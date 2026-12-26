@@ -7,12 +7,29 @@ codes are in `zlib_codes.byn`. A program cannot import this file.
 from zlib_codes import Block as _Block
 from zlib_codes import Writer as _Writer
 from zlib_codes import align as _align
-from zlib_codes import distance_code as _distance_code
+from zlib_codes import distance_codes as _distance_codes
 from zlib_codes import fixed_lengths as _fixed_lengths
 from zlib_codes import huffman_codes as _codes
-from zlib_codes import length_symbol as _length_symbol
+from zlib_codes import length_symbols as _length_symbols
 from zlib_codes import limited_lengths as _limited_lengths
 from zlib_codes import put as _put
+from zlib_codes import room_for as _room_for
+from zlib_matches import Window as _Window
+from zlib_matches import enter as _enter
+from zlib_matches import enter_one as _enter_one
+from zlib_matches import load as _load
+from zlib_matches import longest as _longest
+
+
+class _Limits(Struct):
+    """How hard a level looks for matches, by the names of zlib's `configuration_table`."""
+
+    good: int  # with a match this long already, a quarter of `tries` is enough
+    lazy: int  # levels 1 to 3: the longest match whose positions are entered; others: with a
+    #            match this long already, the next position is not searched
+    nice: int  # a match this long ends the search
+    tries: int  # the most candidates to look at
+    reach: int  # a match starts at most this many bytes back
 
 
 def _data_bits(
@@ -23,8 +40,8 @@ def _data_bits(
     bits = 0
     for symbol in range(286):
         bits += block.literal_counts[symbol] * int(literal_lengths[symbol])
-        if symbol >= 265 and symbol < 285:
-            bits += block.literal_counts[symbol] * ((symbol - 261) // 4)
+    for symbol in range(265, 285):
+        bits += block.literal_counts[symbol] * ((symbol - 261) // 4)
     for code in range(30):
         bits += block.distance_counts[code] * int(distance_lengths[code])
         if code >= 4:
@@ -71,32 +88,86 @@ def _code_length_runs(lengths: Array[i32, 1], start: int, count: int, runs: InOu
             i += run
 
 
+def _paired(lengths: Array[i32, 1]) -> Array[u32, 1]:
+    """The code of each symbol above the five bits of its length in `lengths`, so that writing a
+    symbol reads one number."""
+    codes = _codes(lengths)
+    pairs = Array.zeros(len(lengths), u32)
+    for symbol in range(len(lengths)):
+        pairs[symbol] = u32((int(codes[symbol]) << 5) | int(lengths[symbol]))
+    return pairs
+
+
 def _write_symbols(
     writer: InOut[_Writer],
     block: _Block,
     literal_lengths: Array[i32, 1],
     distance_lengths: Array[i32, 1],
+    bits: int,
 ):
-    """Writes a block's symbols and its end-of-block with the given code lengths."""
-    literal_codes = _codes(literal_lengths)
-    distance_codes = _codes(distance_lengths)
+    """Writes a block's symbols and its end-of-block with the given code lengths. They take at
+    most `bits` bits, for which room is made once. The bits are gathered in a number of 64 bits
+    that never holds more than 59: up to 31 left over, and 28 of a distance with its extra bits."""
+    literals = _paired(literal_lengths)
+    distances = _paired(distance_lengths)
+    _room_for(writer, bits // 8 + 8)
+    length = writer.length
+    buffer = writer.buffer
+    held = writer.count
     for i in range(block.count):
         distance = int(block.distances[i])
         value = int(block.lengths[i])
-        if distance == 0:
-            _put(writer, int(literal_codes[value]), int(literal_lengths[value]))
-        else:
-            symbol = _length_symbol(value)
-            _put(writer, int(literal_codes[symbol]), int(literal_lengths[symbol]))
+        symbol = value if distance == 0 else int(block.length_symbols[value - 3])
+        pair = int(literals[symbol])
+        buffer = buffer | ((pair >> 5) << held)
+        held += pair & 31
+        if distance > 0:
             if symbol >= 265 and symbol < 285:
                 extra = (symbol - 261) // 4
-                _put(writer, (value - 3) & ((1 << extra) - 1), extra)
-            code = _distance_code(distance)
-            _put(writer, int(distance_codes[code]), int(distance_lengths[code]))
+                buffer = buffer | (((value - 3) & ((1 << extra) - 1)) << held)
+                held += extra
+            if held >= 32:
+                length = _write_word(writer.data, length, buffer)
+                buffer = buffer >> 32
+                held -= 32
+            code = _distance_code(block, distance)
+            pair = int(distances[code])
+            buffer = buffer | ((pair >> 5) << held)
+            held += pair & 31
             if code >= 4:
                 extra = (code - 2) // 2
-                _put(writer, (distance - 1) & ((1 << extra) - 1), extra)
-    _put(writer, int(literal_codes[256]), int(literal_lengths[256]))
+                buffer = buffer | (((distance - 1) & ((1 << extra) - 1)) << held)
+                held += extra
+        if held >= 32:
+            length = _write_word(writer.data, length, buffer)
+            buffer = buffer >> 32
+            held -= 32
+    while held >= 8:
+        writer.data[length] = u8(buffer & 255)
+        length += 1
+        buffer = buffer >> 8
+        held -= 8
+    writer.length = length
+    writer.buffer = buffer
+    writer.count = held
+    _put(writer, int(literals[256]) >> 5, int(literal_lengths[256]))
+
+
+def _write_word(data: InOut[Array[u8, 1]], at: int, word: int) -> int:
+    """Writes the lowest 32 bits of `word` into `data` from `at`, the lowest byte first, and gives
+    the place after them."""
+    data[at] = u8(word & 255)
+    data[at + 1] = u8((word >> 8) & 255)
+    data[at + 2] = u8((word >> 16) & 255)
+    data[at + 3] = u8((word >> 24) & 255)
+    return at + 4
+
+
+def _distance_code(block: _Block, distance: int) -> int:
+    """The distance code, 0 to 29, of a distance from 1 to 32768."""
+    if distance <= 256:
+        return int(block.distance_codes[distance - 1])
+    return int(block.distance_codes[256 + (distance - 1) // 128])
 
 
 def _write_stored(writer: InOut[_Writer], data: Array[u8, 1], start: int, stop: int, last: bool):
@@ -110,8 +181,10 @@ def _write_stored(writer: InOut[_Writer], data: Array[u8, 1], start: int, stop: 
         _align(writer)
         _put(writer, size, 16)
         _put(writer, size ^ 65535, 16)
-        for i in range(size):
-            _put(writer, int(data[position + i]), 8)
+        # The stream is at a whole byte here, so the bytes go in as they are.
+        _room_for(writer, size)
+        writer.data[writer.length : writer.length + size] = data[position : position + size]
+        writer.length += size
         position += size
         if position == stop:
             return
@@ -121,7 +194,7 @@ def _flush(writer: InOut[_Writer], data: Array[u8, 1], block: InOut[_Block], sto
     """Writes the gathered block, covering `data[block.start:stop]`, in whichever of the three
     forms is smallest (stored, fixed or dynamic codes), as zlib's `_tr_flush_block` chooses,
     then starts an empty block at `stop`."""
-    block.literal_counts[256] += 1
+    _count(block)
     literal_lengths = _limited_lengths(block.literal_counts, 286, 15)
     distance_lengths = _limited_lengths(block.distance_counts, 30, 15)
     literal_count = 286
@@ -156,7 +229,7 @@ def _flush(writer: InOut[_Writer], data: Array[u8, 1], block: InOut[_Block], sto
         _write_stored(writer, data, block.start, stop, last)
     elif fixed_bits <= dynamic_bits:
         _put(writer, final | 2, 3)
-        _write_symbols(writer, block, fixed_literals, fixed_distances)
+        _write_symbols(writer, block, fixed_literals, fixed_distances, fixed_bits)
     else:
         _put(writer, final | 4, 3)
         _put(writer, literal_count - 257, 5)
@@ -174,13 +247,9 @@ def _flush(writer: InOut[_Writer], data: Array[u8, 1], block: InOut[_Block], sto
                 _put(writer, runs[i + 1], 3)
             elif symbol == 18:
                 _put(writer, runs[i + 1], 7)
-        _write_symbols(writer, block, literal_lengths, distance_lengths)
+        _write_symbols(writer, block, literal_lengths, distance_lengths, dynamic_bits)
     block.count = 0
     block.start = stop
-    for symbol in range(286):
-        block.literal_counts[symbol] = 0
-    for code in range(30):
-        block.distance_counts[code] = 0
 
 
 def _add(
@@ -194,72 +263,112 @@ def _add(
     """Gathers one symbol, a literal when `distance` is 0, flushing the block once it holds
     16383 symbols, as zlib's 16 KiB symbol buffer does. `position` is the input position after
     the symbol."""
-    block.lengths[block.count] = i32(length)
-    block.distances[block.count] = i32(distance)
+    block.lengths[block.count] = u16(length)
+    block.distances[block.count] = u16(distance)
     block.count += 1
-    if distance == 0:
-        block.literal_counts[length] += 1
-    else:
-        block.literal_counts[_length_symbol(length)] += 1
-        block.distance_counts[_distance_code(distance)] += 1
     if block.count == 16383:
         _flush(writer, data, block, position, False)
 
 
-def _hash(data: Array[u8, 1], position: int) -> int:
-    """zlib's hash of the three bytes at `position`, 15 bits."""
-    return (
-        (int(data[position]) << 10) ^ (int(data[position + 1]) << 5) ^ int(data[position + 2])
-    ) & 32767
+def _count(block: InOut[_Block]):
+    """Counts how often the block's symbols and its end-of-block occur."""
+    block.literal_counts[:] = 0
+    block.distance_counts[:] = 0
+    block.literal_counts[256] = 1
+    for i in range(block.count):
+        length = int(block.lengths[i])
+        distance = int(block.distances[i])
+        if distance == 0:
+            block.literal_counts[length] += 1
+        else:
+            block.literal_counts[int(block.length_symbols[length - 3])] += 1
+            block.distance_counts[_distance_code(block, distance)] += 1
 
 
-def _longest(
+def _best_at_once(
+    writer: InOut[_Writer],
     data: Array[u8, 1],
-    position: int,
-    candidate: int,
-    previous: int,
-    chain: int,
-    nice: int,
-    links: Array[i32, 1],
-    reach: int,
-) -> tuple[int, int]:
-    """The longest match, at most 258 bytes, for the bytes at `position` among the earlier
-    positions on the hash chain from `candidate` (stored plus one, 0 ending the chain), trying
-    at most `chain` of them, stopping at one of `nice` bytes and looking at most `reach` bytes
-    back, as zlib's `longest_match` does. Gives the length and distance; a match must be longer
-    than `previous`, at least 2, and with none the length is `previous` and the distance 0.
+    block: InOut[_Block],
+    window: InOut[_Window],
+    limits: _Limits,
+):
+    """Gathers and writes the symbols of `data` from `block.start`, taking each match as soon as
+    it is found, as zlib's `deflate_fast` does at levels 1 to 3."""
+    n = len(data)
+    position = block.start
+    while position < n:
+        length = 2
+        distance = 0
+        if position + 2 < n:
+            if window.stop < min(position + 262, n):
+                _load(window, data, position)
+            here = position - window.base
+            step = _enter_one(window, here)
+            if step <= min(here, limits.reach - 1):
+                length, distance = _longest(
+                    window, here, step, 2, limits.tries, limits.nice, limits.reach
+                )
+        if length >= 3:
+            _add(writer, data, block, length, distance, position + length)
+            if length <= limits.lazy and position + length + 2 < n:
+                here = position - window.base
+                _enter(window, here + 1, here + length)
+            position += length
+        else:
+            _add(writer, data, block, int(data[position]), 0, position + 1)
+            position += 1
 
-    A candidate's bytes are compared from the start only when its last two, up to the length
-    to beat, agree, so most of a long chain costs two reads each."""
-    best = previous
-    distance = 0
-    stop = min(len(data) - position, 258)
-    if best >= stop:
-        return (best, distance)
-    if nice > stop:
-        nice = stop
-    limit = position - reach
-    last = data[position + best]
-    before = data[position + best - 1]
-    while candidate > 0 and candidate - 1 > limit and chain > 0:
-        start = candidate - 1
-        if data[start + best] == last and data[start + best - 1] == before:
-            length = 0
-            while length < stop and data[start + length] == data[position + length]:
-                length += 1
-            if length > best:
-                best = length
-                distance = position - start
-                if length >= nice:
-                    break
-                last = data[position + best]
-                before = data[position + best - 1]
-        next = int(links[start & 32767])
-        if next >= candidate:
-            break
-        candidate = next
-        chain -= 1
-    return (best, distance)
+
+def _best_of_two(
+    writer: InOut[_Writer],
+    data: Array[u8, 1],
+    block: InOut[_Block],
+    window: InOut[_Window],
+    limits: _Limits,
+    filtered: bool,
+):
+    """Gathers and writes the symbols of `data` from `block.start`, taking a match only when the
+    next position has no longer one, as zlib's `deflate_slow` does at levels 4 to 9."""
+    n = len(data)
+    position = block.start
+    # A match found at the previous position, and whether that position's literal is still to
+    # be written.
+    previous_length = 2
+    previous_distance = 0
+    waiting = False
+    while position < n:
+        length = 2
+        distance = 0
+        if position + 2 < n:
+            if window.stop < min(position + 262, n):
+                _load(window, data, position)
+            here = position - window.base
+            step = _enter_one(window, here)
+            if step <= min(here, limits.reach - 1) and previous_length < limits.lazy:
+                tries = limits.tries >> 2 if previous_length >= limits.good else limits.tries
+                length, distance = _longest(
+                    window, here, step, previous_length, tries, limits.nice, limits.reach
+                )
+                if (length == 3 and distance > 4096) or (filtered and length <= 5):
+                    length = 2
+        if previous_length >= 3 and length <= previous_length:
+            # The match from the previous position is at least as long: take it.
+            stop = position - 1 + previous_length
+            _add(writer, data, block, previous_length, previous_distance, stop)
+            here = position - window.base
+            _enter(window, here + 1, min(stop, n - 2) - window.base)
+            position = stop
+            previous_length = 2
+            waiting = False
+        else:
+            if waiting:
+                _add(writer, data, block, int(data[position - 1]), 0, position)
+            previous_length = length
+            previous_distance = distance
+            waiting = True
+            position += 1
+    if waiting:
+        _add(writer, data, block, int(data[n - 1]), 0, n)
 
 
 def deflate(
@@ -293,92 +402,34 @@ def deflate(
     goods = [4, 4, 4, 4, 8, 8, 8, 32, 32]
     lazies = [4, 5, 6, 4, 16, 16, 32, 128, 258]
     nices = [8, 16, 32, 16, 32, 128, 128, 258, 258]
-    chains = [4, 8, 32, 16, 32, 128, 256, 1024, 4096]
-    good = goods[level - 1]
-    lazy = lazies[level - 1]
-    nice = nices[level - 1]
-    chain = chains[level - 1]
-    heads = Array.zeros(32768, i32)
-    links = Array.zeros(32768, i32)
-    for inserted in range(min(start, n - 2)):
-        hash = _hash(data, inserted)
-        links[inserted & 32767] = heads[hash]
-        heads[hash] = i32(inserted + 1)
+    tries = [4, 8, 32, 16, 32, 128, 256, 1024, 4096]
+    limits = _Limits(
+        goods[level - 1], lazies[level - 1], nices[level - 1], tries[level - 1],
+        (1 << window) - 262,
+    )
+    # A match reaches less than 32,768 bytes back, so earlier ones are left out.
+    base = max(start - 32768, 0)
+    view = _Window(
+        Fixed[u8, (65544,)].zeros(), Fixed[u16, (32768,)].zeros(), Fixed[u16, (32768,)].zeros(),
+        base, base,
+    )
+    _load(view, data, start)
+    _enter(view, 0, min(start, n - 2) - base)
+    room = min(n - start + 1, 16383)
     block = _Block(
-        Array.zeros(16383, i32),
-        Array.zeros(16383, i32),
+        Array.zeros(room, u16),
+        Array.zeros(room, u16),
         0,
         start,
         Array.zeros(286, int),
         Array.zeros(30, int),
+        _length_symbols(),
+        _distance_codes(),
     )
-    position = start
-    # Lazy matching's state: a match found at the previous position, and whether that
-    # position's literal is still to be written.
-    previous_length = 2
-    previous_distance = 0
-    waiting = False
-    while position < n:
-        length = 2
-        distance = 0
-        if position + 2 < n:
-            hash = _hash(data, position)
-            candidate = int(heads[hash])
-            links[position & 32767] = i32(candidate)
-            heads[hash] = i32(position + 1)
-            if candidate > 0 and (level <= 3 or previous_length < lazy):
-                tries = chain
-                if level > 3 and previous_length >= good:
-                    tries = chain >> 2
-                found = _longest(
-                    data, position, candidate, previous_length, tries, nice, links,
-                    (1 << window) - 262,
-                )
-                length = found[0]
-                distance = found[1]
-                if level > 3 and length == 3 and distance > 4096:
-                    length = 2
-                if level > 3 and filtered and length <= 5:
-                    length = 2
-        if level <= 3:
-            if length >= 3:
-                _add(writer, data, block, length, distance, position + length)
-                if length <= lazy and position + length + 2 < n:
-                    for inserted in range(position + 1, position + length):
-                        hash = _hash(data, inserted)
-                        links[inserted & 32767] = heads[hash]
-                        heads[hash] = i32(inserted + 1)
-                position += length
-            else:
-                _add(writer, data, block, int(data[position]), 0, position + 1)
-                position += 1
-        elif previous_length >= 3 and length <= previous_length:
-            # The match from the previous position is at least as long: take it.
-            _add(
-                writer,
-                data,
-                block,
-                previous_length,
-                previous_distance,
-                position - 1 + previous_length,
-            )
-            stop = min(position - 1 + previous_length, n - 2)
-            for inserted in range(position + 1, stop):
-                hash = _hash(data, inserted)
-                links[inserted & 32767] = heads[hash]
-                heads[hash] = i32(inserted + 1)
-            position = position - 1 + previous_length
-            previous_length = 2
-            waiting = False
-        else:
-            if waiting:
-                _add(writer, data, block, int(data[position - 1]), 0, position)
-            previous_length = length
-            previous_distance = distance
-            waiting = True
-            position += 1
-    if waiting:
-        _add(writer, data, block, int(data[n - 1]), 0, n)
+    if level <= 3:
+        _best_at_once(writer, data, block, view, limits)
+    else:
+        _best_of_two(writer, data, block, view, limits, filtered)
     _flush(writer, data, block, n, last)
     if last:
         _align(writer)

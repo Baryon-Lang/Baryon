@@ -3326,7 +3326,8 @@ Copyright notice:
 
 | File | Holds |
 | --- | --- |
-| [`crates/driver/library/zlib_deflate.byn`](crates/driver/library/zlib_deflate.byn) | `longest_match`, `configuration_table`, `scan_tree` and `_tr_flush_block` |
+| [`crates/driver/library/zlib_deflate.byn`](crates/driver/library/zlib_deflate.byn) | `deflate_fast`, `deflate_slow`, `configuration_table`, `scan_tree` and `_tr_flush_block` |
+| [`crates/driver/library/zlib_matches.byn`](crates/driver/library/zlib_matches.byn) | `longest_match`, `fill_window` and `slide_hash` |
 | [`crates/driver/library/zlib_codes.byn`](crates/driver/library/zlib_codes.byn) | The rule that at least two symbols get a code |
 | [`crates/driver/library/zlib_inflate.byn`](crates/driver/library/zlib_inflate.byn) | The check for an incomplete set of codes |
 | [`crates/driver/library/zlib_streams.byn`](crates/driver/library/zlib_streams.byn) | `NMAX`, and the checks and messages of the zlib and gzip containers |

@@ -148,9 +148,10 @@ keep 64-bit whole numbers in 32 bits, raising `ValueError` when one does not fit
 - **Cost.** Each tile is cut from the image once and compressed once, and the file is built in
   memory, then written in one call. Tiles are compressed on every core. On four cores a 2048 by
   2048 image of `i16`s writes in 0.06 s coded `RICE_1`, AstroPy's 0.07 s, the same bytes; in
-  0.38 s coded `GZIP_2`, AstroPy's 0.61 s; and in 0.23 s coded `GZIP_1`, AstroPy's 0.28 s. A
+  0.17 s coded `GZIP_2`, AstroPy's 0.61 s; and in 0.09 s coded `GZIP_1`, AstroPy's 0.26 s. A
   4096 by 4096 one coded `HCOMPRESS_1` writes in 0.43 s, AstroPy's 0.90 s.
-  AstroPy compresses on one core, where its C library is faster than Baryon's gzip at level 9.
+  AstroPy compresses on one core, where Baryon's `GZIP_2` takes 0.63 s, AstroPy's 0.81 s, and the
+  two take the same time for `GZIP_1`.
 - **Refusals raise `ValueError`** where AstroPy warns and writes something else, or writes a
   wrong file: an unknown codec, a tile or dither method AstroPy does not take, floats kept
   whole by `RICE_1`, `PLIO_1` or `HCOMPRESS_1`, which AstroPy would cut to whole numbers, and a

@@ -40,7 +40,7 @@ const ENCODE: &str = include_str!("../fixtures/png/encode.byn");
 
 /// The library's files that encode a PNG file beyond the decoder's, by name: the encoder, and the
 /// internal files of `zlib` it uses besides.
-const ENCODER: [(&str, &str); 3] = [
+const ENCODER: [(&str, &str); 4] = [
     ("png_write.byn", include_str!("../../library/png_write.byn")),
     (
         "zlib_codes.byn",
@@ -49,6 +49,10 @@ const ENCODER: [(&str, &str); 3] = [
     (
         "zlib_deflate.byn",
         include_str!("../../library/zlib_deflate.byn"),
+    ),
+    (
+        "zlib_matches.byn",
+        include_str!("../../library/zlib_matches.byn"),
     ),
 ];
 

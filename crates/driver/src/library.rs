@@ -1074,6 +1074,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "zlib_codes",
     "zlib_deflate",
     "zlib_inflate",
+    "zlib_matches",
     "zlib_streams",
     "zstd_decoder",
     "zstd_encoder",
