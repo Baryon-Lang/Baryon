@@ -10,8 +10,9 @@ from images_checks import check_count, check_finite, check_radius
 from images_edges import sharpened
 from images_gauss import blurred_bytes, blurred_floats, blurred_words
 from images_light import image_of, light_of
-from images_modes import depth_in
+from images_modes import channels_in, depth_in
 from images_ranks import median_bytes, median_words
+from images_sharpen import sharpened_bytes
 from images_smooth import Neighborhood, median_blurred
 from images_solid import solid_mode
 from images_whole import is_empty
@@ -104,4 +105,7 @@ def unsharp_mask(
     check_finite(threshold)
     if threshold < 0.0:
         raise ValueError("threshold must be >= 0")
-    return image_of(sharpened(light_of(image), radius, amount, threshold), solid_mode(image))
+    mode = solid_mode(image)
+    if threshold == 0.0 and depth_in(mode) == 8 and channels_in(mode) >= 3:
+        return Image._of(sharpened_bytes(image.to_array(u8), radius, amount))
+    return image_of(sharpened(light_of(image), radius, amount, threshold), mode)
