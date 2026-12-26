@@ -18,7 +18,7 @@ from astrobaryon_viz_curves import AsinhStretch, LogStretch, SinhStretch
 from astrobaryon_viz_interval import AsymmetricPercentileInterval, Interval, ManualInterval
 from astrobaryon_viz_interval import MinMaxInterval, PercentileInterval, duplicate_interval
 from astrobaryon_viz_interval import image_limits, limits_of
-from astrobaryon_viz_steps import finite_values, flat, largest, scale_all, smallest
+from astrobaryon_viz_steps import finite_extremes, finite_values, flat, largest, scale_all, smallest
 from astrobaryon_viz_stretch import LinearStretch, PowerStretch, SqrtStretch
 
 _MANY: Final = 4096  # pixels; below it, starting the threads costs more than they save
@@ -367,7 +367,7 @@ def _filled(
     if vmin is not None and vmax is not None:
         return (vmin, vmax)
     if interval is None:
-        return _filled(vmin, vmax, interval, flat(image))
+        return _filled(vmin, vmax, interval, finite_extremes(image))
     limits = image_limits(interval, image)
     return (limits[0] if vmin is None else vmin, limits[1] if vmax is None else vmax)
 

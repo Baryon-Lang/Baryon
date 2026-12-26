@@ -247,3 +247,77 @@ fn an_image_has_the_zscale_limits_of_its_pixels() -> io::Result<()> {
         "8730 False\n8730 True\n364200 False\n364200 True\n",
     )
 }
+
+/// The limits of an image read where it lies are those of its pixels as one line, with values that
+/// are not finite among them, and an image without a finite value raises the same error. A large
+/// image, whose rows run on every core, has the colours of the small one it repeats (roadmap
+/// 4.2.10.10).
+#[test]
+fn an_image_has_the_extremes_of_its_pixels() -> io::Result<()> {
+    let program = "\
+from math import inf, nan, sin
+
+from astrobaryon.visualization import (
+    ImageNormalize, LinearStretch, ManualInterval, MinMaxInterval, SymmetricInterval,
+    make_lupton_rgb, make_rgb,
+)
+
+
+def pair(limits: tuple[f64, f64]) -> str:
+    return f\"{limits[0]} {limits[1]}\"
+
+
+def shown(image: Array[f64, 2]) -> Raises[None, ValueError]:
+    line = image.copy().reshape(image.shape[0] * image.shape[1]).copy()
+    same = pair(MinMaxInterval().get_limits(image)) == pair(MinMaxInterval().get_limits(line))
+    for by_hand in [
+        ManualInterval(), ManualInterval(0.5), ManualInterval(None, 0.5), ManualInterval(0.25, 0.5)
+    ]:
+        same = same and pair(by_hand.get_limits(image)) == pair(by_hand.get_limits(line))
+    around = SymmetricInterval(midpoint=0.1)
+    same = same and pair(around.get_limits(image)) == pair(around.get_limits(line))
+    norm = ImageNormalize(image, stretch=LinearStretch())
+    print(same, pair(MinMaxInterval().get_limits(image)), norm.vmin, norm.vmax)
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    image: Array[f64, 2] = Array.zeros((37, 53))
+    for i in range(37):
+        for j in range(53):
+            image[i, j] = sin(f64(i * j))
+    shown(image)
+    image[0, 0], image[20, 3], image[36, 52] = nan, inf, -inf
+    image[12, 40], image[13, 0] = -7.5, 1.0e300
+    shown(image)
+    shown(image * 0.0)
+    large: Array[f64, 2] = Array.zeros((111, 106))
+    for i in range(111):
+        for j in range(106):
+            large[i, j] = image[i % 37, j % 53]
+    shown(large)
+    fixed = ManualInterval(-1.0, 2.0)
+    lupton = make_lupton_rgb(large, large * 0.5, large + 0.2, fixed)
+    basic = make_rgb(large, large * 0.5, large + 0.2, fixed)
+    one = make_lupton_rgb(image, image * 0.5, image + 0.2, fixed)
+    other = make_rgb(image, image * 0.5, image + 0.2, fixed)
+    print((lupton[74:, 53:, :] == one).all(), (basic[74:, 53:, :] == other).all(), basic.sum())
+    for by_hand in [ManualInterval(0.0, None), ManualInterval(None, 1.0)]:
+        try:
+            print(by_hand.get_limits(image * nan))
+        except ValueError as error:
+            print(error.message)
+    print(pair(ManualInterval(0.0, 1.0).get_limits(image * nan)))
+";
+    prints(
+        "astrobaryon-image-extremes",
+        program,
+        "True -0.9999908622413068 0.9999130566754362 -0.9999908622413068 0.9999130566754362\n\
+         True -7.5 1e+300 -7.5 1e+300\n\
+         True 0.0 0.0 0.0 0.0\n\
+         True -7.5 1e+300 -7.5 1e+300\n\
+         True True 3182682\n\
+         zero-size array to reduction operation maximum which has no identity\n\
+         zero-size array to reduction operation minimum which has no identity\n\
+         0.0 1.0\n",
+    )
+}

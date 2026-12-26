@@ -5,7 +5,9 @@ limits and scaling, and `Positive`, a number already checked to be above zero, w
 to `astrobaryon.visualization`.
 """
 
-from math import isfinite, isnan
+from math import inf, isfinite, isnan
+
+SHARED_PIXELS: Final = 4096  # below it, starting the threads costs more than they save
 
 
 class Positive(Struct):
@@ -58,6 +60,44 @@ def finite_values(values: Array[f64, 1]) -> Array[f64, 1]:
             out[count] = values[k]
             count += 1
     return out
+
+
+def finite_extremes(image: Array[f64, 2]) -> Array[f64, 1]:
+    """The smallest and the largest finite value of `image`, in that order, or no value when none is
+    finite: all of `finite_values` that `smallest` and `largest` need. The image is read where it
+    lies, the rows of a large one on every core."""
+    if image.size >= SHARED_PIXELS:
+        return _shared_extremes(image)
+    least = inf
+    most = -inf
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            value = image[i, j]
+            least = value if value < least and value > -inf else least
+            most = value if value > most and value < inf else most
+    return Array([least, most]) if least < inf else Array.zeros(0)
+
+
+def _shared_extremes(image: Array[f64, 2]) -> Array[f64, 1]:
+    """`finite_extremes` with the rows on every core."""
+    rows = image.shape[0]
+    low = Array.fill(rows, inf)
+    high = Array.fill(rows, -inf)
+    for i in prange(rows):
+        least = inf
+        most = -inf
+        for j in range(image.shape[1]):
+            value = image[i, j]
+            least = value if value < least and value > -inf else least
+            most = value if value > most and value < inf else most
+        low[i] = least
+        high[i] = most
+    least = inf
+    most = -inf
+    for i in range(rows):
+        least = low[i] if low[i] < least else least
+        most = high[i] if high[i] > most else most
+    return Array([least, most]) if least < inf else Array.zeros(0)
 
 
 def scale_all(values: InOut[Array[f64, 1]], vmin: f64, vmax: f64, clip: bool):

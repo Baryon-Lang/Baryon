@@ -118,6 +118,11 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Colour images and the limits of an image use every core**, with the same pixels:
+  `make_lupton_rgb` of three 2048 by 2048 images takes 0.05 s on four cores where it took 0.20,
+  `make_rgb` 0.03 where it took 0.14, and an `ImageNormalize` from the smallest to the largest value
+  0.012 where it took 0.041 ([Cost](docs/reference/astrobaryon-visualization.md#cost), roadmap
+  4.2.10.10).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
