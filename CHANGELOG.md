@@ -183,6 +183,9 @@ each may carry new features as well as fixes.
 - **Clear layers of an `Editor` take no memory** until something is painted there, and are there at
   once: eight on 24 million pixels take 20 MB and 5 ms together where they took 760 MB and 1.7 s
   ([reference](docs/reference/image-editing.md#layers), roadmap 4.8.131).
+- **A stroke of an `Editor` begins at once**: `begin()` takes less than 1 ms on 24 million pixels
+  where it copied the whole layer in 30 to 80
+  ([reference](docs/reference/image-editing.md#a-first-edit), roadmap 4.8.133).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's

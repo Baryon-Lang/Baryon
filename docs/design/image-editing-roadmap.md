@@ -29,8 +29,9 @@ GPL or LGPL code. So:
 - **Permissively licensed libraries that GIMP calls may be ported**, with their notices in
   [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md), under
   [CONTRIBUTING rule 6](../../CONTRIBUTING.md#rule-6-few-dependencies): Little CMS (MIT) for
-  colour management, libmypaint (ISC) for the MyPaint brush engine, HarfBuzz (Old MIT) for text
-  shaping, dav1d (BSD-2-Clause) for AV1. Each licence is checked again when its row starts.
+  colour management, dav1d (BSD-2-Clause) for AV1, and, if they are
+  [asked for again](#from-the-example-editor-to-everyday-use), libmypaint (ISC) for MyPaint's brushes
+  and HarfBuzz (Old MIT) for the scripts of India. Each licence is checked again when its row starts.
   Porting them also makes Baryon's numbers match GIMP's, since GIMP calls the same code.
 - **GIMP's artwork is not copied**: icons, brushes, patterns, gradients, palettes and splash
   images are its contributors' work. Baryon draws its own.
@@ -61,7 +62,7 @@ recreate:
 | 4.8.14 | Paths and vector layers, stroking and filling | Paths tool and dialog |
 | 4.8.15 | Font files, shaping and text layout, text layers | Text tool |
 | 4.8.16 | Brush engine, dynamics, paint tools, bucket fill, gradient fill, resource files | Paint tools; Brushes, Patterns, Gradients, Palettes |
-| 4.8.17 | MyPaint engine, clone, heal, perspective clone, smudge, dodge and burn, symmetry | Paint tools |
+| 4.8.17 | Clone, heal, perspective clone, smudge, dodge and burn, symmetry | Paint tools |
 | 4.8.18 | XCF, read and written | Save, Open |
 | 4.8.19 | Classic raster formats: BMP, GIF, PNM, PAM, PFM, TGA, QOI, Farbfeld, ICO, XPM, XBM, SGI, PCX, Sun, Radiance HDR, DDS | Import and Export |
 | 4.8.20 | OpenEXR | Import and Export |
@@ -133,9 +134,14 @@ little to `images.editing` and the rest to the example. They take the parts of t
 that everyday work needs, and those rows keep the rest. The editor draws with the CPU until 4.6.7
 exists.
 
-Three things that people also ask of an editor wait for a decision about a licence and are in none
-of the rows above: shaping of scripts such as Arabic and Hindi (4.8.15), MyPaint's brushes (4.8.17)
-and Fattal's tone mapping (4.8.6).
+Three things that people also ask of an editor are in none of the rows above:
+
+- **Texts in Arabic, Hebrew and the scripts of India** (4.8.15). Arabic and Hebrew come first, written
+  from Unicode's and OpenType's public specifications. Whether the scripts of India come by a port of
+  HarfBuzz, by HarfRust or not at all is asked when they come up.
+- **MyPaint's brushes** (4.8.17). Nearly all of them need a pen's pressure, so brush files in the
+  editor's window and pressure on Linux and a Mac come first, and the port is asked again then.
+- **Fattal's tone mapping** (4.8.6), which waits for a decision about a licence.
 
 ## Build order
 
@@ -296,7 +302,8 @@ as current limits, worded as the AstroBaryon roadmap words them.
   dialog. The long tail (4.8.10) is plus or minus 50%.
 - **Codecs.** JPEG XL and AV1 decoders are each larger than any format Baryon reads today; 4.8.22
   could grow, and it is last for that reason.
-- **Text.** Shaping complex scripts is the open end of 4.8.15; porting HarfBuzz bounds it.
+- **Text.** The scripts of India are the open end of 4.8.15; Arabic and Hebrew are bounded by their
+  specifications.
 - **Unpublished methods.** A few GIMP operations, such as LoHalo's downsampling, have no published
   description; Baryon documents its own method there, and the reference images show how close
   it is.

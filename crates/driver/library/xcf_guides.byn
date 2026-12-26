@@ -12,8 +12,8 @@ _LONG: Final = 5  # how many bytes each takes
 
 
 def guides_of(file: Xcf) -> Raises[Guides, OSError]:
-    """The guides in the picture of `file`. Those beside it, which old files and new ones may have,
-    are left out.
+    """The guides in the picture of `file`. Those outside of it are left out, which `has_outside`
+    says.
 
     # Errors
 
@@ -38,6 +38,13 @@ def guides_of(file: Xcf) -> Raises[Guides, OSError]:
         else:
             found.columns.append(place)
     return found
+
+
+def has_outside(file: Xcf, guides: Guides) -> bool:
+    """Whether `file` holds more than `guides`, those in its picture."""
+    i = last(file.properties, GUIDES)
+    held = 0 if i < 0 else file.properties[i].length // _LONG
+    return held > len(guides.rows) + len(guides.columns)
 
 
 def guides_property(guides: Guides) -> Array[u8, 1]:
