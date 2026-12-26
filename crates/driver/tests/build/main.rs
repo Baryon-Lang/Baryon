@@ -429,6 +429,7 @@ mod photo_editor_layers;
 mod photo_editor_retouch;
 mod photo_editor_selecting;
 mod photo_editor_sizing;
+mod photo_editor_tracing;
 mod photo_editor_window;
 mod photo_editor_writing;
 mod photoshop;

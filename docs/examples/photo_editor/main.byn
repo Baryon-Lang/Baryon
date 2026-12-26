@@ -48,7 +48,8 @@ opens and saves with them, in PNG, TIFF and `.xcf` files.
 
 Fill lays the colour on all that looks like the place of a click and hangs together with it.
 Gradient lays colours from where the button goes down to where it comes up: from the chosen one to a
-second, which a click with the right button in the colours sets, or to nothing.
+second, which a click with the right button in the colours sets, or to nothing. Path draws curves
+through points, to select inside them or to paint along them.
 
 A filter with settings shows them in place of the tools, and what they do on the picture, until Keep
 or Drop, which Enter and Escape press too. The Adjust menu lays such settings on a layer of their
@@ -58,10 +59,11 @@ turn has handles to pull in the picture. These are in `filters.byn`, `adjusting.
 and `handles.byn`, and `stand_in.byn` keeps a large picture quick meanwhile.
 
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
-Fill and Gradient in `filling.byn`, Write in `writing.byn`, rulers, guides and the grid in
-`lining.byn`, the clipboard in `exchange.byn`, what happens to the layers themselves in
-`arranging.byn`, questions about sizes and turns in `sizing.byn` and `straighten.byn`, the lists at
-the right in `listing.byn`, and the other open pictures in `pictures.byn`.
+Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers,
+guides and the grid in `lining.byn`, the clipboard in `exchange.byn`, what happens to the layers
+themselves in `arranging.byn`, questions about sizes and turns in `sizing.byn` and
+`straighten.byn`, the lists at the right in `listing.byn`, and the other open pictures in
+`pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -71,7 +73,7 @@ together only the pixels under it.
 import sys
 import gui
 from adjusting import Adjusting, adjustments
-from arranging import arrange, refusal, reshape
+from arranging import arrange, edit_names, layer_names, refusal, reshape
 from brushes import Brushes
 from colors import choose_colors, palette, seen_at
 from effects import Effects
@@ -91,6 +93,7 @@ from sizing import Ask, Sizing
 from stand_in import StandIn, is_large, move_view
 from straighten import Straighten
 from tools import Tool, taken_up, tool_names
+from tracing import Tracing
 from writing import Writing
 
 
@@ -121,13 +124,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     is_held = False  # whether the left button is down
     export = Export.first()
     lining = Lining.first()
+    tracing = Tracing.first()
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
-    edits = ["Undo", "Redo", "Cut", "Copy", "Paste", "Fill", "Clear",
-             "Crop to selection", "Turn left", "Turn right", "Mirror",
-             "Upside down", "Scale", "Canvas size", "Straighten", ""]
-    changes = ["New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
-               "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
-               "Merge group", ""]
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
     snapping = [Tool.PAINT, Tool.ERASE, Tool.SELECT, Tool.GRADIENT]  # to the guides
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture
@@ -155,7 +153,14 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 is_held = True
             elif event.kind == gui.EventKind.RELEASE or event.kind == gui.EventKind.BLUR:
                 is_held = False
-            is_guide = trial is None and lining.follow(event, editor, view, tool, scale)
+            is_taken = trial is None and lining.follow(event, editor, view, tool, scale)
+            if trial is None and tool == Tool.PATH and not is_taken:
+                place = (view.column(event.x), view.row(event.y))
+                place = lining.snapped(editor, view, place, scale)
+                unit = scale / max(view.zoom, 1e-6)
+                is_taken = tracing.follow(event, editor, view, place, unit, is_key)
+            else:
+                tracing.let_go()
             if trial is not None:
                 if event.kind == gui.EventKind.KEY_PRESS:
                     shortcut = event.key.copy()
@@ -174,7 +179,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     editor.choose(min(editor.chosen + 1, len(editor.layers) - 1))
                 elif event.key == "pagedown":
                     editor.choose(max(editor.chosen - 1, 0))
-            elif is_guide:
+            elif is_taken:
                 last = None
             elif event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
                 began = (view.column(event.x), view.row(event.y))
@@ -252,6 +257,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             filling.end()
             if not lifted:
                 lining.holds = False  # an undo may take away the guide itself
+                tracing.let_go()  # or the point
             last = None  # a dialog, too, would take the release for itself
 
         if trial is not None:
@@ -298,12 +304,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 
         asked = ui.menu("File", ["New", "Open", "Save as", "Close"])
         ui.beside()
-        edits[15] = "16 bits a colour" if editor.mode == "RGBA" else "8 bits a colour"
-        edit = ui.menu("Edit", edits)
+        edit = ui.menu("Edit", edit_names(editor))
         ui.beside()
         is_adjustment = editor.layers[editor.chosen].adjustment is not None
-        changes[15] = "Settings" if is_adjustment else "Effects"
-        change = ui.menu("Layer", changes)
+        change = ui.menu("Layer", layer_names(is_adjustment))
         ui.beside()
         filter = ui.menu("Filter", filters)
         opened: Editor | None = None
@@ -430,6 +434,13 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 said = "That font cannot write this."
         elif tool == Tool.SELECT:
             everything = selecting.panel(ui, editor) or everything
+        elif tool == Tool.PATH:
+            selecting.choose_way(ui)
+            tips.panel(ui, False)
+            part = tracing.panel(ui, editor, selecting, tips, editor.ink(color))
+            changed = part if part[0] < part[2] else changed
+            if tracing.is_refused:
+                said = refusal(editor)
         elif tool == Tool.FILL:
             filling.fill_panel(ui)
         elif tool == Tool.GRADIENT:
@@ -444,9 +455,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 heard = tips.choose(ui)
                 if heard is not None:
                     said = heard
-            else:
+            elif tool != Tool.PATH:
                 selecting.width = ui.slider("Width", selecting.width, 0.0, 100.0)
-        now = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 218.0 * scale))
+        now = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 242.0 * scale))
         if now != tool:
             tool = now
             writing.color = color.copy()  # taking up the tool changes no text
@@ -509,6 +520,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             view.lines = tips.lines(view, False)
         elif tool == Tool.SELECT:
             view.lines = selecting.lines()
+        elif tool == Tool.PATH and view.zoom > 0.0:
+            view.lines = tracing.lines(editor, scale / view.zoom)
         elif tool == Tool.GRADIENT and last is not None:
             view.lines = [(began[0], began[1], last[0], last[1])]
         view.marks = lining.marks(editor, view)

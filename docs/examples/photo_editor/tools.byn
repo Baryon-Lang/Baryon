@@ -18,13 +18,14 @@ class Tool(Enum):
     RETOUCH = 6  # change what is on the layer with a brush, as `retouch.byn` says
     FILL = 7  # lay the colour on all that looks like a place, as `filling.byn` says
     GRADIENT = 8  # lay colours that run into each other
+    PATH = 9  # draw curves to select inside or to paint along, as `tracing.byn` says
 
 
 def tool_names() -> list[str]:
     """The tools as the list in the window has them, in the order of `Tool`."""
     return [
         "Paint", "Erase", "Select", "Pick a colour", "Move the layer", "Write", "Retouch", "Fill",
-        "Gradient",
+        "Gradient", "Path",
     ]
 
 
@@ -51,7 +52,7 @@ def taken_up(
             return Tool.RETOUCH
     for letter, tool in [
         ("p", Tool.PAINT), ("o", Tool.PICK), ("m", Tool.MOVE), ("t", Tool.WRITE),
-        ("g", Tool.GRADIENT),
+        ("g", Tool.GRADIENT), ("b", Tool.PATH),
     ]:
         if key == letter:
             return tool

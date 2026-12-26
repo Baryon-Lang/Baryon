@@ -10,7 +10,7 @@ use std::process::Command;
 /// Hides the rulers by the menu View, for a test whose places were measured without them, and waits
 /// until the picture reaches the corner between them.
 pub(super) fn hide_rulers(screen: &Screen) -> io::Result<()> {
-    screen.act("mousemove 46 448 click 1 mousemove 60 475 click 1")?;
+    screen.act("mousemove 46 472 click 1 key Down key Return")?;
     let beside = [0x50, 0x54, 0x59];
     let found = wait_for(screen, [(345, 15)], [beside])?;
     assert_eq!(found, [beside], "the rulers stay");
@@ -58,9 +58,9 @@ fn the_example_photo_editor_pulls_guides_and_snaps_to_them() -> io::Result<()> {
         ),
         ("key ctrl+z", [on, near, blue]),
         // Hide guides, after which the picture lies elsewhere, and show them again.
-        ("mousemove 46 448 click 1 mousemove 60 475 click 1", hidden),
+        ("mousemove 46 472 click 1 key Down key Return", hidden),
         (
-            "mousemove 46 448 click 1 mousemove 60 475 click 1",
+            "mousemove 46 472 click 1 key Down key Return",
             [on, near, blue],
         ),
     ];
