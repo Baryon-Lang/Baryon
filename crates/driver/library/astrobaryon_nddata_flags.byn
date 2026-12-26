@@ -1,0 +1,67 @@
+"""AstroBaryon's `nddata` (roadmap 4.2.15.10): `FlagCollection`, arrays of flags by name for one
+image. Internal to `astrobaryon.nddata`, which re-exports it.
+"""
+
+from astrobaryon_nddata_data import same_shape
+
+
+@default_types(bool)
+class FlagCollection[T: Copy](Struct):
+    """Arrays of flags for one image, each under a name and of the image's shape, AstroPy's
+    `FlagCollection`: a `dict` that checks shapes. The flags are true or false, or of the type the
+    collection is declared with, such as whole numbers in a `FlagCollection[i64]`.
+
+    ```
+    from astrobaryon.nddata import FlagCollection
+
+    flags = FlagCollection(shape=(2, 3))
+    flags["saturated"] = Array([[False, True, False], [False, False, False]])
+    print(len(flags), "saturated" in flags, flags["saturated"].sum())  # 1 True 1
+    ```
+    """
+
+    shape: tuple[int, int]  # the shape every array has, `(rows, columns)`
+    _flags: dict[str, Array[T, 2]]  # each array by its name, in the order they were added
+
+    def __init__(self, *, shape: tuple[int, int]):
+        """No flags yet, for an image of the shape `shape`."""
+        self.shape = shape
+        self._flags = {}
+
+    def __setitem__(
+        self: InOut[Self], name: str, flags: Array[T, 2],
+    ) -> Raises[None, ValueError]:
+        """Makes a copy of `flags` the flags called `name`. Raises AstroPy's `ValueError` for
+        another shape than the image's."""
+        if not same_shape(flags.shape, self.shape):
+            raise ValueError(
+                f"flags array shape {flags.shape} does not match data shape {self.shape}"
+            )
+        self._flags[name.copy()] = flags.copy()
+
+    def __getitem__(self, name: str) -> Borrow[Array[T, 2]]:
+        """The flags called `name`; a name without flags stops the program with a `KeyError`, as
+        for a `dict`."""
+        return self._flags[name]
+
+    def __delitem__(self: InOut[Self], name: str):
+        """Removes the flags called `name`."""
+        del self._flags[name]
+
+    def __contains__(self, name: str) -> bool:
+        """Whether there are flags called `name`."""
+        return name in self._flags
+
+    def __len__(self) -> int:
+        """How many arrays of flags there are."""
+        return len(self._flags)
+
+    def keys(self) -> list[str]:
+        """The names, in the order they were added."""
+        return [name.copy() for name in self._flags]
+
+    def get(self, name: str) -> Array[T, 2] | None:
+        """A copy of the flags called `name`, `None` without any."""
+        if name in self._flags:
+            return self._flags[name].copy()
+        return None
