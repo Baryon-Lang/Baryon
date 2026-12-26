@@ -50,6 +50,18 @@ fn images_and_lines_have_the_same_extremes() -> io::Result<()> {
     )
 }
 
+/// A mask dilated by runs of the structure is the one dilated by a look at each of its points (roadmap
+/// 3.22.15): 3,000 random masks with even sides, origins, repeats and structures wider than the 255
+/// columns that a byte counts.
+#[test]
+fn masks_grow_as_by_each_point_of_the_structure() -> io::Result<()> {
+    prints(
+        "ndimage-dilation",
+        include_str!("../fixtures/ndimage/dilation.byn"),
+        "404180 pixels compared, 0 differ\n",
+    )
+}
+
 /// A rank filter of a line under a wide window gives the value of that rank in each window sorted
 /// alone, with ties, NaN and lines shorter than the window (roadmap 3.22.6).
 #[test]

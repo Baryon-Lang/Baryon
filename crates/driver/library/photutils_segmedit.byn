@@ -11,7 +11,7 @@ Internal to the standard library: `photutils_segmimage` uses it. Photutils is co
 import warnings
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
-from ndimage_morphology import grey_dilation
+from ndimage_dilate import grown, reversed_element
 from photutils_labels import LabelStats, index_of, label_stats, labels_where, list_text
 
 
@@ -22,58 +22,24 @@ def warn_no_labels() -> None:
     )
 
 
-def _dilated(mask: Array[bool, 2], footprint: Array[bool, 2]) -> Array[bool, 2]:
-    """`mask` grown by a footprint with False points, placed as Photutils' FFT convolution
-    `fftconvolve(mask, footprint, "same") > 0.5` places it: a pixel is set when the footprint,
-    reflected and centred on it at `(rows - 1) // 2, (columns - 1) // 2`, covers a set pixel.
-    Exact where the FFT rounds, since this counts instead of convolving."""
-    rows = mask.shape[0]
-    columns = mask.shape[1]
-    height = footprint.shape[0]
-    width = footprint.shape[1]
-    shift_rows = (height - 1) // 2
-    shift_columns = (width - 1) // 2
-    result: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
-    for i in range(rows):
-        for j in range(columns):
-            found = False
-            for a in range(height):
-                r = i + shift_rows - a
-                if found or r < 0 or r >= rows:
-                    continue
-                for b in range(width):
-                    c = j + shift_columns - b
-                    if footprint[a, b] and c >= 0 and c < columns and mask[r, c]:
-                        found = True
-            result[i, j] = found
-    return result
-
-
 def grown_mask(
     mask: Array[bool, 2], footprint: Array[bool, 2],
 ) -> Raises[Array[bool, 2], ValueError]:
-    """`mask` grown by `footprint` as `make_source_mask` grows it: SciPy's `grey_dilation` for a
-    footprint that is all True, the FFT path's placement otherwise. Raises SciPy's `ValueError`
-    for an empty footprint, as Photutils does."""
-    rows = mask.shape[0]
-    columns = mask.shape[1]
-    if footprint.shape[0] < 1 or footprint.shape[1] < 1:
+    """`mask` grown by `footprint` as `make_source_mask` grows it: a pixel is set when the
+    footprint, reflected and centred on it, covers a set pixel. Raises SciPy's `ValueError` for an
+    empty footprint, as Photutils does.
+
+    An even side has no centre, and Photutils works a footprint that is all True with SciPy's
+    `grey_dilation`, whose centre is the first of the middle two, and any other with
+    `fftconvolve(mask, footprint, "same") > 0.5`, whose centre is the second. The mirrored edges of
+    `grey_dilation` add nothing: a pixel that sees a mirrored one sees the pixel itself too. This
+    counts instead of convolving, so it is exact where the FFT rounds."""
+    height, width = footprint.shape
+    if height < 1 or width < 1:
         raise ValueError("All-zero footprint is not supported.")
-    full = True
-    for a in range(footprint.shape[0]):
-        for b in range(footprint.shape[1]):
-            full = full and footprint[a, b]
-    if not full:
-        return _dilated(mask, footprint)
-    values: Array[f64, 2] = Array.zeros((rows, columns))
-    for i in range(rows):
-        for j in range(columns):
-            if mask[i, j]:
-                values[i, j] = 1.0
-    try:
-        return grey_dilation(values, footprint=footprint) > 0.5
-    except RuntimeError:
-        return mask.copy()
+    if footprint.all():
+        return grown(mask, footprint, ((height % 2) - 1, (width % 2) - 1))
+    return grown(mask, reversed_element(footprint), (0, 0))
 
 
 def consecutive_numbers(numbers: InOut[Array[int, 1]]) -> None:

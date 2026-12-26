@@ -207,13 +207,15 @@ columns one for each value up to 32 and then no more than along a row. A small i
 line and an image with a NaN keep a ring of candidates, whose cost does not grow with `size`
 either. `correlate`, `convolve`, their `1d` forms and the Gaussian and edge filters built on them,
 the rank filters, the maximum and minimum filters of a box, `zoom`, `shift`, `rotate`,
-`affine_transform`, the first round of a dilation or erosion of a mask, and
+`affine_transform`, the dilation or erosion of a mask, and
 `distance_transform_edt` share the rows of all but a small image among every core. A rank filter
 of an image looks at the whole window for each pixel, a few times over. One of a line keeps a window
 below 64 values sorted as it moves; from there on it sorts each `size` values once and links them in
 order (Suomela, [arXiv:1406.1717](https://arxiv.org/abs/1406.1717)), so its cost hardly grows with
-`size`. Repeating a dilation or erosion
-whose structure holds its centre looks only at the pixels that changed in the round before, and
+`size`. A dilation or erosion of a mask takes one comparison per pixel for each run of True points
+in the rows of the structure, however long the run: a disk of radius 15 is 31 comparisons, not 709,
+and grows a 2048 by 2048 mask in 28 ms on one core. Repeating one whose structure holds its centre
+looks only at the pixels that changed in the round before, once they are few, and
 `distance_transform_edt` takes a few steps per pixel however far the distances are. A
 `generic_filter` calls its function once per pixel with a fresh line of the neighbours.
 Interpolation of order `n` reads `(n + 1)²` coefficients per output pixel, after a `spline_filter`
