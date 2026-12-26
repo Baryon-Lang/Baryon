@@ -1,5 +1,5 @@
-//! The filters of `images.filters` that follow the shape of a picture: its shadows, a glow inside it
-//! and an edge under a lamp, as in GIMP's menu Light and Shadow (roadmap 4.8.10.12).
+//! The filters of `images.filters` that follow the shape of a picture: its shadows, a glow inside
+//! it and an edge under a lamp, as in GIMP's menu Light and Shadow (roadmap 4.8.10.12).
 
 use super::images::{page_holds, printed};
 use std::io;
@@ -21,7 +21,10 @@ fn shadows_lie_where_geometry_puts_them() -> io::Result<()> {
 const SHADOWS: &str = "\
 drop 0.00 1.00 0.50 0.50 0.00 0.00
 1.0 0.0 [1. 0. 0. 1.] [1. 1. 1. 1.]
-0.00 1.00 1.00 0.00 1.00 0.00; 0.00 1.00 1.00 0.00 1.00 1.00; 0.00 1.00 1.00 0.00 0.00 0.00; 0.00 1.00 1.00 0.00
+0.00 1.00 1.00 0.00 1.00 0.00
+0.00 1.00 1.00 0.00 1.00 1.00
+0.00 1.00 1.00 0.00 0.00 0.00
+0.00 1.00 1.00 0.00
 True (126, 86) RGBA;F 1.00 0.00 (64, 64) LA 0.95 0.88 0.05
 long 0.00 1.00 1.00 0.00 0.00; (100, 60) 0.00 1.00 1.00; (120, 80) 1.00 0.00 1.00 1.00 1.00 0.00
 0.50 0.15 0.00; 0.50 0.25 0.13 0.00; 1.00 1.00 0.00

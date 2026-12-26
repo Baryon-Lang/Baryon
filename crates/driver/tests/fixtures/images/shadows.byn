@@ -50,7 +50,7 @@ def drops() -> Raises[None, ValueError]:
 
     for metric in [Metric.EUCLIDEAN, Metric.CHEBYSHEV, Metric.MANHATTAN]:
         wide = drop_shadow(card(), (0, -5), 0.0, opacity=1.0, grow=6.0, metric=metric, expand=False)
-        print(solids(wide, [(35, 8), (35, 9), (75, 20), (76, 20), (73, 11), (74, 10)]), end="; ")
+        print(solids(wide, [(35, 8), (35, 9), (75, 20), (76, 20), (73, 11), (74, 10)]))
     less = drop_shadow(card(), (30, 0), 0.0, opacity=1.0, grow=-3.0, expand=False)
     print(solids(less, [(80, 22), (80, 23), (96, 30), (97, 30)]))
     ink = Image.new("RGBA;F", (100, 60), "#00000000")
