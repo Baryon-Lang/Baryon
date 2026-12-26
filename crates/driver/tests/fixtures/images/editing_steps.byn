@@ -1,6 +1,7 @@
 """The steps of an `Editor` in a picture of several tiles: what each keeps in memory, turned back and
 made again to the last sample after random changes, and the oldest forgotten (roadmap 4.8.89)."""
 
+import os
 from random import default_rng
 from zlib import crc32
 
@@ -149,7 +150,28 @@ def turned_back() -> Raises[None, RuntimeError | ValueError]:
     print("wrong:", wrong)
 
 
-def main() -> Raises[None, RuntimeError | ValueError]:
+def taken() -> Raises[int, OSError | ValueError]:
+    """How many kilobytes of memory the program takes, as Linux says. 0 on a Mac."""
+    if not os.path.exists("/proc/self/status"):
+        return 0
+    with open("/proc/self/status") as file:
+        for line in file:
+            if line.startswith("VmRSS"):
+                return int(line.split()[1])
+    return 0
+
+
+def clear_layers() -> Raises[None, OSError | ValueError]:
+    """Ten clear layers of 16 MB each take no memory until something is painted there."""
+    editor = Editor.from_image(Image.new("RGB", (2000, 2000), "white"))
+    before = taken()
+    for k in range(10):
+        editor.add_layer(f"Layer {k}")
+    print("clear layers take memory:", taken() - before > 40_000)
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     memory()
     limited()
     turned_back()
+    clear_layers()
