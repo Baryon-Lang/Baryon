@@ -112,6 +112,7 @@ data in a unit of their own, so a comparison shows a difference there
 | `astropy.io.fits`: `fits.open(name, mode="update")` | `fits` | [Changing a FITS file in place](fits-updates.md) |
 | `astropy.io.fits`: `FITSDiff`, `HDUDiff`, `HeaderDiff`, `printdiff` | `fits` | [Comparing FITS files](fits-compare.md) |
 | `astropy.io.fits`: `GroupsHDU`, `GroupData`, `Group` | `fits` | [Random groups in FITS files](fits-groups.md) |
+| `astropy.io.fits`: `StreamingHDU` | `fits` | [Writing an image piece by piece](data-files.md#writing-an-image-piece-by-piece) |
 | `astropy.io.fits`: `Column`, `ColDefs`, `BinTableHDU.from_columns`, `hdu.columns` | `fits` | [Tables made of columns](fits-tables.md#tables-made-of-columns) |
 | `astropy.io.fits`: `TableHDU.from_columns` | `fits` | [Making an ASCII table](fits-tables.md#making-an-ascii-table) |
 | `astropy.io.fits`: `tabledump`, `tableload` | `fits` | [A table as text files to edit](fits-tables.md#a-table-as-text-files-to-edit) |

@@ -146,8 +146,8 @@ A `prange` loop runs on the GPU when its body uses a device array. It keeps [eve
 2. **The body computes.** It holds numbers, [with units](#numbers-with-units) or without, `bool`,
    `Fixed` arrays, enums, and tuples and structs of those, and it uses device arrays that are
    fields of a struct. Text, lists, dicts, making an array, `print`, files and `try` are compile
-   errors. A struct or a tuple may hold text or lists beside what the loop uses, as long as the
-   loop leaves those alone.
+   errors. A struct may hold text or lists beside what the loop uses, as long as the loop leaves
+   those alone; a tuple may not, so take what the loop needs out of it first.
 3. **It may call functions** that keep the same rules, but not ones that call themselves or that
    can raise, nor a function held in a variable.
 4. **Numbers from before the loop are copied in** when it starts.

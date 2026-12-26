@@ -88,10 +88,18 @@ each may carry new features as well as fixes.
 - `fits.GroupsHDU`, `GroupData` and `Group` read and write random groups, the `.uvfits` files of
   radio interferometers, as AstroPy does
   ([Random groups](docs/reference/fits-groups.md), roadmap 4.2.5.14).
+- `fits.StreamingHDU` writes an image larger than memory to a FITS file piece by piece, AstroPy's
+  file byte for byte
+  ([Writing an image piece by piece](docs/reference/data-files.md#writing-an-image-piece-by-piece),
+  roadmap 4.2.5.15).
+- `q.to_string(precision=3)`, `unit.to_string("vounit")`, the way VOTables write units, and
+  `u.get_physical_type(q)`, as in AstroPy
+  ([Units and quantities as text](docs/reference/quantity-functions.md#units-and-quantities-as-text),
+  roadmap 3.35.15).
 
 ### How much of AstroPy is there
 
-- 420 of AstroPy's 919 public names are built, 31 more than in 1.0.0, and 47 are to come. That is
+- 421 of AstroPy's 919 public names are built, 32 more than in 1.0.0, and 46 are to come. That is
   90% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
   that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
   69%; counted as before, 75% are there. The names left out are mostly error classes, base classes
@@ -115,6 +123,13 @@ each may carry new features as well as fixes.
   ([#3407](https://github.com/Baryon-Lang/Baryon/issues/3407)).
 - A FITS file of random groups that was opened and written again lost most of its groups, without an
   error ([#3465](https://github.com/Baryon-Lang/Baryon/issues/3465)).
+- Printing an array of `f32` whose smallest value is `0.0001` writes `[0.0001]`, as NumPy does, where
+  it wrote `[1.e-04]` ([#3388](https://github.com/Baryon-Lang/Baryon/issues/3388)).
+- `baryon check` reports the errors of a class's `__len__` and `__getitem__` in `list(reversed(x))`,
+  `list(zip(x, y))`, `max(reversed(x))` and the like, where only `baryon build` stopped before
+  ([#3389](https://github.com/Baryon-Lang/Baryon/issues/3389)).
+- A source line longer than 65,535 characters builds, such as a table of 14,000 numbers written on
+  one ([#3381](https://github.com/Baryon-Lang/Baryon/issues/3381)).
 - A loop on a GPU may use the device array and the numbers of a struct that holds a text or a list
   too, where the build stopped ([GPU loops](docs/reference/gpu.md#loops-on-the-gpu),
   [#3398](https://github.com/Baryon-Lang/Baryon/issues/3398)).
@@ -126,6 +141,11 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
+  million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
+  300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
+  than 100,000 floats is faster too. With a second key and about 5 or 20 rows in each group it still
+  takes up to 1.2 times as long as in 0.5.0 on one core (roadmap 3.13.79).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
