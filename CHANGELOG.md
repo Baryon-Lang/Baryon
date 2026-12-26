@@ -94,13 +94,15 @@ each may carry new features as well as fixes.
   **`variable_blur`** 2.3 s where it took 3.4. Small pictures and narrow blurs gain too, and the
   results are the same (roadmap 4.8.126).
 - **`tileable_blur`** takes 0.73 s on one core for 24 million 8-bit pixels where it took 1.3, and 16
-  bits 1.25 s for 2.6. **Grey pictures** no longer take longer than colour in the filters that work
-  in light: `tileable_blur` 0.39 s for 2.6 and `box_blur` 0.78 for 2.1. The results are the same
-  (roadmap 4.8.127).
+  bits gain as much. **Grey pictures** gain more than a second in each filter that works in light:
+  `tileable_blur` takes 0.39 s for 2.6. The results are the same (roadmap 4.8.127).
 - **`Image.rotate`** and **`Image.transform`** with `BILINEAR` take 0.45 s on one core for 24 million
   8-bit RGB pixels where they took 0.62, and with an alpha 0.72 s for 1.25, `BICUBIC` 1.4 for 1.9.
   With an alpha **`resize`** takes a quarter less time and **`reduce`** half. The results are the
   same (roadmap 4.8.128).
+- **`box_blur`** takes 0.4 s on one core for 24 million 8-bit RGB pixels where it took 0.8, with an
+  alpha 0.73 for 1.0, 16 bits 0.8 for 2.1 and grey 0.3 for 2.1, at any radius. The results are the
+  same (roadmap 4.8.129).
 
 ### What may need a change in your program
 

@@ -246,6 +246,50 @@ def unchanged(number: f64) -> f64:
     return number
 
 
+def in_singles(tables: Tables) -> Tables:
+    """`tables` with each light rounded to an `f32`, for the filters that do without the picture of
+    light that `images_light` makes, but for the same numbers."""
+    light = tables.light.copy()
+    for i in range(len(light)):
+        light[i] = f64(f32(light[i]))
+    return Tables(light, tables.ends.copy(), tables.starts.copy(), tables.curve.copy())
+
+
+def byte_share(sample: u8) -> f64:
+    """The alpha of an 8-bit sample, 0 to 1, rounded to an `f32`."""
+    return f64(f32(f64(sample) / 255.0))
+
+
+def word_share(sample: u16) -> f64:
+    """The alpha of a 16-bit sample, rounded to an `f32`."""
+    return f64(f32(f64(sample) / 65535.0))
+
+
+def store_single_byte(light: f64, tables: Tables) -> u8:
+    """`store_byte` for `light` rounded to an `f32`."""
+    return store_byte(f64(f32(light)), tables)
+
+
+def store_single_grey(light: f64, tables: Tables) -> u8:
+    """`grey_byte` for `light` rounded to an `f32`."""
+    return grey_byte(f64(f32(light)), tables)
+
+
+def store_single_word(light: f64, tables: Tables) -> u16:
+    """`store_word` for `light` rounded to an `f32`."""
+    return store_word(f64(f32(light)), tables)
+
+
+def byte_for_share(share: f64) -> u8:
+    """The way back from `byte_share`."""
+    return to_byte(f64(f32(share)) * 255.0)
+
+
+def word_for_share(share: f64) -> u16:
+    """The way back from `word_share`."""
+    return to_word(f64(f32(share)) * 65535.0)
+
+
 def _curve() -> Array[f64, 1]:
     """The parabolas for `store_word`: at each 1,024th of the square root of light the sample as a
     float, how fast it changes from one to the next, and half the change of that. The curve over the

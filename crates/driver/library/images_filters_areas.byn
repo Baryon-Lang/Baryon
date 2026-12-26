@@ -6,7 +6,7 @@ with what GIMP gives.
 """
 
 from images import Image
-from images_areas import boxed, selected
+from images_areas import boxed, boxed_samples, selected
 from images_blur import Block, Border, balance, convolved, pixelized
 from images_checks import check_count, check_finite, check_radius, check_share
 from images_colors import linear
@@ -17,8 +17,11 @@ from images_smooth import curvature_blurred
 from images_solid import solid_mode
 from images_tables import (
     byte_for_number,
+    byte_for_share,
+    byte_share,
     byte_tables,
     float_for_number,
+    in_singles,
     load_byte,
     load_float,
     load_word,
@@ -28,8 +31,13 @@ from images_tables import (
     number_in_word,
     store_byte,
     store_float,
+    store_single_byte,
+    store_single_grey,
+    store_single_word,
     store_word,
     word_for_number,
+    word_for_share,
+    word_share,
     word_tables_for,
 )
 from images_whole import closed, opened
@@ -50,7 +58,30 @@ def box_blur(image: Image, radius: int = 2) -> Raises[Image, ValueError]:
     `ValueError` when `radius` is not from 0 to 1000000.
     """
     check_count("radius", radius, 0, 1000000)
-    return image_of(boxed(light_of(image), radius), solid_mode(image))
+    mode = solid_mode(image)
+    if mode in ("RGB", "RGBA"):
+        return Image._of(
+            boxed_samples(
+                image.to_array(u8), radius, in_singles(byte_tables()), byte_share, load_byte,
+                store_single_byte, byte_for_share,
+            )
+        )
+    if mode in ("L", "LA"):
+        return Image._of(
+            boxed_samples(
+                image.to_array(u8), radius, in_singles(byte_tables()), byte_share, load_byte,
+                store_single_grey, byte_for_share,
+            )
+        )
+    if mode in ("RGB;16", "RGBA;16"):
+        words = image.to_array(u16)
+        return Image._of(
+            boxed_samples(
+                words, radius, in_singles(word_tables_for(words)), word_share, load_word,
+                store_single_word, word_for_share,
+            )
+        )
+    return image_of(boxed(light_of(image), radius), mode)
 
 
 def selective_blur(
