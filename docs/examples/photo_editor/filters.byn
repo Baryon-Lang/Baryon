@@ -17,7 +17,8 @@ from stand_in import StandIn
 
 
 class Filter(Enum):
-    """What the Filter menu does to the chosen layer, in its order."""
+    """What the Filter menu does to the chosen layer, in its order, and after `TILES` what only the
+    Adjust menu has."""
 
     LEVELS = 0
     CURVES = 1
@@ -31,6 +32,11 @@ class Filter(Enum):
     GREY = 9
     EDGES = 10
     TILES = 11
+    EXPOSURE = 12
+    BLACK_AND_WHITE = 13
+    ONE_COLOUR = 14
+    TWO_SHADES = 15
+    FEW_SHADES = 16
 
 
 class Setting(Struct):
@@ -74,6 +80,26 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [Setting("Amount", 0.0, 4.0, 1.0)]
         case Filter.TILES:
             return [Setting("Side", 2.0, 100.0, 16.0)]
+        case Filter.EXPOSURE:
+            return [
+                Setting("Stops", -5.0, 5.0, 0.0), Setting("Dark parts", -50.0, 50.0, 0.0),
+                Setting("Middle", -100.0, 100.0, 0.0),
+            ]
+        case Filter.BLACK_AND_WHITE:
+            return [
+                Setting("Reds", -200.0, 300.0, 40.0), Setting("Yellows", -200.0, 300.0, 60.0),
+                Setting("Greens", -200.0, 300.0, 40.0), Setting("Cyans", -200.0, 300.0, 60.0),
+                Setting("Blues", -200.0, 300.0, 20.0), Setting("Magentas", -200.0, 300.0, 80.0),
+            ]
+        case Filter.ONE_COLOUR:
+            return [
+                Setting("Hue", 0.0, 360.0, 30.0), Setting("Colour", 0.0, 100.0, 25.0),
+                Setting("Light", -100.0, 100.0, 0.0),
+            ]
+        case Filter.TWO_SHADES:
+            return [Setting("White from", 0.0, 100.0, 50.0)]
+        case Filter.FEW_SHADES:
+            return [Setting("Shades", 2.0, 64.0, 4.0)]
         case _:
             return []
 
@@ -204,6 +230,8 @@ class Trial(Struct):
             case Filter.TILES:
                 side = max(round(v[0] / step), 1)
                 return pixelize(image, (side, side))
+            case _:
+                pass  # only on a layer of its own: `adjusting.byn`
         return image
 
     def panel(
@@ -323,7 +351,11 @@ class Trial(Struct):
                     if math.hypot(x - along, y - up) < near:
                         near = math.hypot(x - along, y - up)
                         self.pulled = k
-                if self.pulled < 0:
+                # A curve goes from dark to light, and has up to 19 points.
+                is_free = len(self.points[part]) < 19
+                for point in self.points[part]:
+                    is_free = is_free and abs(point[0] - along) > 0.003
+                if self.pulled < 0 and is_free:
                     at = 0
                     while at < len(self.points[part]) and self.points[part][at][0] < along:
                         at += 1

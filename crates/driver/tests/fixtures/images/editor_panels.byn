@@ -1,0 +1,148 @@
+"""Every adjustment and effect of the photo editor's panels, at both ends of each setting."""
+
+import gui
+from adjusting import Adjusting, adjustments
+from effects import Effects
+from filters import settings_of
+from images import Image
+from images.editing import Editor
+from images.layers import Adjustment, Effect, Ramp
+from images.selections import Selection
+from stand_in import StandIn
+
+
+def view_at(zoom: f64, x: f64, y: f64) -> gui.View:
+    """A view of 640 by 360 pixels of the window."""
+    view = gui.view()
+    view.place = gui.Box(0.0, 0.0, 640.0, 360.0)
+    view.zoom = zoom
+    view.x = x
+    view.y = y
+    return view
+
+
+def unlike(editor: Editor, stand: StandIn) -> Raises[int, ValueError]:
+    """How many of 1,000 pixels of the whole small picture are more than 4 of 255 from the mean of
+    what they stand for."""
+    small = Image.fromarray(editor.flat).reduce(stand.step).to_array(u8)
+    rows, columns, _ = small.shape
+    found = 0
+    for row in range(rows):
+        for column in range(columns):
+            most = 0
+            for channel in range(3):
+                difference = int(small[row, column, channel])
+                difference -= int(stand.editor.flat[row, column, channel])
+                most = max(most, abs(difference))
+            found += 1 if most > 4 else 0
+    return 1000 * found // (rows * columns)
+
+
+def is_alike(first: Array[u8, 3], second: Array[u8, 3]) -> bool:
+    """Whether no colour differs by more than one."""
+    for row in range(first.shape[0]):
+        for column in range(first.shape[1]):
+            for channel in range(3):
+                difference = int(first[row, column, channel]) - int(second[row, column, channel])
+                if abs(difference) > 1:
+                    return False
+    return True
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    pixels: Array[u8, 3] = Array.zeros((90, 160, 3), dtype=u8)
+    for row in range(90):
+        for column in range(160):
+            pixels[row, column, 0] = u8(2 * row)
+            pixels[row, column, 1] = u8(column)
+            pixels[row, column, 2] = u8(255 - row - column)
+    editor = Editor.from_image(Image.fromarray(pixels))
+    before = editor.flat.copy()
+    for filter in adjustments():
+        made = Adjusting.begin(filter, editor)
+        count = len(made.trial.values)
+        for k in range(count):
+            settings = settings_of(filter)
+            low, high = settings[k % len(settings)].low, settings[k % len(settings)].high
+            for value in [low, high, 0.75 * low + 0.25 * high]:
+                made.trial.values[k] = value
+                made.change(editor)
+        if made.trial.filter.name == "CURVES":
+            made.trial.points[1] = [(0.0, 1.0), (0.25, 0.5), (1.0, 0.0)]
+            made.change(editor)
+        kept = editor.flat.copy()
+        steps = editor.steps_made
+        said = "again"
+        if filter.name != "NEGATIVE":
+            again = Adjusting.again(editor)
+            for k in range(count):
+                if abs(again.trial.values[k] - made.trial.values[k]) > 0.6:
+                    said = f"setting {k} was {made.trial.values[k]}, not {again.trial.values[k]}"
+            again.change(editor)
+            if not is_alike(editor.flat, kept):
+                said = "looks otherwise"
+            again.trial.is_shown = False
+            again.change(editor)
+            if not is_alike(editor.flat, before):
+                said = "shows when it should not"
+            editor.undo()
+        print(filter.name, steps, said, is_alike(editor.flat, kept))
+        editor.undo()
+        if editor.steps_made != 0 or not is_alike(editor.flat, before):
+            print("not undone")
+    others = [
+        Adjustment.levels(high_output=0.5), Adjustment.channel_mixer(),
+        Adjustment.exposure(9.0), Adjustment.curves([]),
+    ]
+    for other in others:
+        editor.add_adjustment(other)
+        try:
+            print(Adjusting.again(editor).title())
+        except ValueError as error:
+            print(error.message, editor.steps_made)
+        editor.go_to_step(0)
+    print(editor.steps())
+    # A setting changed after another layer was chosen goes to that one, as a step of its own.
+    editor.add_adjustment(Adjustment.invert(), "Lower")
+    editor.add_adjustment(Adjustment.invert(), "Upper")
+    editor.choose(editor.chosen - 1)
+    editor.change_adjustment(Adjustment.levels(), same_step=True)
+    print(editor.layers[editor.chosen].name, editor.steps_made)
+    editor.go_to_step(0)
+    # Effects from elsewhere stay, and those of the panel are found again.
+    editor.select(Selection.ellipse(editor.size, (40, 20, 120, 70)))
+    editor.fill("#ffffff")
+    editor.select(None)
+    ramp = Ramp.through([(0.0, "red"), (1.0, "blue")])
+    editor.change_effects([Effect.gradient_overlay(ramp), Effect.stroke("#102030", 2.0)])
+    panel = Effects.begin(editor, 1.0)
+    print(panel.row, len(panel.others), panel.ours[2].size, panel.ours[0].visible)
+    panel.ours[0].visible = True
+    panel.ours[2].visible = False
+    panel.change(editor)
+    print([effect.kind.name for effect in editor.layers[editor.chosen].effects])
+    print(editor.steps())
+    # The small picture that stands for a large one while a slider is pulled.
+    large = Editor.from_image(Image.fromarray(pixels).resize((1600, 900)))
+    large.add_layer("Shape")
+    large.select(Selection.ellipse(large.size, (400, 200, 1200, 700)))
+    large.fill("#40a0e0")
+    large.select(None)
+    shadow = Effects.begin(large, 1.0)
+    shadow.ours[0].size = 60.0
+    shadow.ours[0].distance = 80.0
+    shadow.ours[2].size = 40.0
+    shadow.ours[2].visible = True
+    shadow.change(large)
+    stand = shadow.small(large, view_at(0.25, 0.0, 0.0))
+    print("copied", stand.step, unlike(large, stand) < 20)
+    shadow.ours[2].size = 80.0
+    shadow.follow(stand)
+    shadow.change(large)
+    print("effects", unlike(large, stand) < 20)
+    levels = Adjusting.begin(adjustments()[0], large)
+    stand = levels.small(large, view_at(0.25, 0.0, 0.0))
+    levels.trial.values[0] = 30.0
+    levels.follow(stand)
+    levels.change(large)
+    print("adjusted", unlike(large, stand) < 20)

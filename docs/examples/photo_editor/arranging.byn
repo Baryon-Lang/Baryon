@@ -7,9 +7,14 @@ from images.editing import Editor
 from images.selections import Selection
 
 
-def is_group(editor: Editor) -> bool:
-    """Whether the chosen layer is a group, which has no pixels to change, only perhaps a mask."""
-    return editor.layers[editor.chosen].is_group and not editor.is_on_mask
+def refusal(editor: Editor) -> str:
+    """Why the pixels of the chosen layer cannot be changed, or nothing when they can. A group and
+    an adjustment have none, only perhaps a mask."""
+    if editor.is_on_mask or editor.layers[editor.chosen].has_pixels():
+        return ""
+    if editor.layers[editor.chosen].is_group:
+        return "Choose a layer of the group."
+    return "An adjustment has no pixels. Choose another layer."
 
 
 def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:

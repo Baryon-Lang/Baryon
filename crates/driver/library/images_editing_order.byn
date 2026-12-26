@@ -116,13 +116,14 @@ class Order(Struct):
         layer = Layer.adjust(adjustment.copy(), name=name)
         layer.mask = self._area.selection()
         self._put_in(layer)
+        self._going = Going.ADJUST
 
     def change_adjustment(
         self: InOut[Self], adjustment: Adjustment, *, same_step: bool = False
     ) -> Raises[None, ValueError]:
         """Gives the chosen layer, one with an adjustment, another one, as one step. With
-        `same_step`, a call that follows another takes its place in the same step, as while a person
-        pulls a slider.
+        `same_step`, a call that follows another or `add_adjustment` changes the layer in that step,
+        as while a person pulls a slider.
 
         # Errors
 
@@ -130,7 +131,13 @@ class Order(Struct):
         if self.layers[self.chosen].adjustment is None:
             raise ValueError("the chosen layer has no adjustment")
         goes_on = same_step and self._going == Going.ADJUST
-        self._change_group(goes_on, lambda layer: with_adjustment(layer, adjustment), "Adjustment")
+        if goes_on and self._done[-1].layer == self.chosen:
+            self.layers[self.chosen].adjustment = adjustment.copy()
+            self._refresh_all()
+        else:
+            self._change_group(
+                False, lambda layer: with_adjustment(layer, adjustment), "Adjustment"
+            )
         self._going = Going.ADJUST
 
     def change_effects(self: InOut[Self], effects: list[Effect]) -> Raises[None, ValueError]:
