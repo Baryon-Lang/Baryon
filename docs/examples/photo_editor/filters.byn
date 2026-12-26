@@ -135,7 +135,9 @@ class Trial(Struct):
     ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
         """Puts what the filter makes on the chosen layer of `editor`, and gives the part that
         changed."""
-        return editor.replace(self.made(), same_step=True)
+        changed = editor.replace(self.made(), same_step=True)
+        editor.name_step(self.title())
+        return changed
 
     def small(
         self, editor: InOut[Editor], view: gui.View

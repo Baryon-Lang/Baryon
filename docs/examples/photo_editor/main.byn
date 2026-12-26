@@ -10,6 +10,15 @@ and for GIMP; any other holds what the window shows.
 Retouch clones, heals, smudges, lightens, darkens, blurs or sharpens under the brush. Clone and Heal
 copy from where a click with Control was.
 
+Several pictures can be open: the list Picture turns from one to another, and Close in the File menu
+leaves one. At the right are the layers, with a box to hide each and a small picture of it and of
+its mask, which can be pulled into another order, and below them the steps so far; a click on one
+goes there.
+
+The single keys of GIMP take up the tools, such as P to paint and Shift and E to erase; `tools.byn`
+has them all. X swaps the two colours, D makes them black and white, and Page Up and Page Down
+choose the layer above or below.
+
 Drag with the left button to use the tool chosen in the list. Once a part of the picture is
 selected, the brush, Fill, Clear and the filters change that part alone; a click with Select ends
 that. With Shift Select adds to it, with Control it takes from it, and a pull inside moves it.
@@ -18,9 +27,9 @@ chosen layer about. Write puts a text on a layer of its own where the button goe
 then pulls it into place. A click on a text chooses it again: its words, size, font and colour can
 still be changed.
 
-Add mask, in the Layer menu, hides what is not selected of a layer without losing it. While Change
-its mask is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer
-and black hides it.
+Add mask, in the Layer menu, hides what is not selected of a layer without losing it. While Mask is
+ticked, or after a click on its small picture, the brush, Fill, Clear and the filters change the
+mask: white shows the layer and black hides it.
 
 Group, in the Layer menu, puts a group around the chosen layer, and Raise and Lower then put others
 into it and out again. The look and the mask of a group hold for all in it, and Move the layer moves
@@ -38,7 +47,8 @@ or Drop, which Enter and Escape press too. So does Scale and turn, in the Layer 
 to pull in the picture. These are in `filters.byn` and `handles.byn`, and `stand_in.byn` keeps a
 large picture quick meanwhile. The tools Select and Retouch are in `selecting.byn` and
 `retouch.byn`, Fill and Gradient in `filling.byn`, Write in `writing.byn`, the clipboard is in
-`exchange.byn`, and what happens to the layers themselves in `arranging.byn`.
+`exchange.byn`, what happens to the layers themselves in `arranging.byn`, the lists at the right in
+`listing.byn`, and the other open pictures in `pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -48,6 +58,7 @@ together only the pixels under it.
 import sys
 import gui
 from arranging import arrange, is_group, reshape
+from colors import choose_colors, palette, seen_at
 from exchange import Exchange
 from export import Export
 from filling import Filling
@@ -56,31 +67,14 @@ from handles import Handles
 from images import Image
 from images.brushes import Brush
 from images.editing import Editor
-from images.layers import Blend
 from images.transforms import Transform
+from listing import WIDTH, Listing, list_steps, named
+from pictures import UNSAVED, Pictures, name_in
 from retouch import Retouch
 from selecting import Change, Selecting
 from stand_in import StandIn, is_large
+from tools import Tool, taken_up, tool_names
 from writing import Writing
-
-
-class Tool(Enum):
-    """What the left button does in the picture."""
-
-    PAINT = 0  # lay the colour on the chosen layer
-    ERASE = 1  # make the chosen layer clear
-    SELECT = 2  # keep what follows to a part of the picture, as `selecting.byn` says
-    PICK = 3  # take the colour under the mouse
-    MOVE = 4  # pull the chosen layer about
-    WRITE = 5  # put a text on a layer of its own, and pull that
-    RETOUCH = 6  # change what is on the layer with a brush, as `retouch.byn` says
-    FILL = 7  # lay the colour on all that looks like a place, as `filling.byn` says
-    GRADIENT = 8  # lay colours that run into each other
-
-
-def named(name: str) -> str:
-    """The `name` of a member of an enum as people write it: `HARD_LIGHT` as "Hard light"."""
-    return name.replace("_", " ").capitalize()
 
 
 def night() -> Raises[Image, ValueError]:
@@ -93,70 +87,41 @@ def night() -> Raises[Image, ValueError]:
     return Image.fromarray(sky)
 
 
-def color_at(picture: Array[u8, 3], column: int, row: int) -> str:
-    """The colour of the pixel nearest to a place, as `#rrggbb`."""
-    rows, columns, _ = picture.shape
-    pixel = picture[min(max(row, 0), rows - 1), min(max(column, 0), columns - 1), :].copy()
-    return f"#{int(pixel[0]):02x}{int(pixel[1]):02x}{int(pixel[2]):02x}"
-
-
-def seen_at(editor: Editor, column: int, row: int) -> Raises[str, ValueError]:
-    """The colour that a screen shows of the picture there, without the line around what is
-    selected."""
-    pixel = Image.new("RGB", (1, 1), color_at(editor.flat, column, row))
-    return color_at(editor.to_screen(pixel).to_array(u8), 0, 0)
-
-
-def palette(width: int, height: int) -> Array[u8, 3]:
-    """The colours to choose from: greys in the lowest quarter, and above it every hue from left to
-    right, from pale to dark."""
-    colors: Array[u8, 3] = Array.zeros((height, width, 3), dtype=u8)
-    for row in range(height):
-        down = float(row) / (0.75 * float(height))
-        for column in range(width):
-            along = float(column) / float(width - 1)
-            for channel in range(3):
-                hue = (6.0 * along + 2.0 * float(channel)) % 6.0
-                full = min(max(abs(hue - 3.0) - 1.0, 0.0), 1.0)
-                pale = 1.0 - 2.0 * down * (1.0 - full) if down < 0.5 else full * 2.0 * (1.0 - down)
-                colors[row, column, channel] = u8(255.0 * (along if down >= 1.0 else pale))
-    return colors
-
-
 def show(
     ui: InOut[gui.Ui], picture: Array[u8, 3], view: InOut[gui.View],
-    changed: tuple[int, int, int, int], everything: bool, said: str
+    changed: tuple[int, int, int, int], everything: bool, start: f64
 ) -> None:
-    """Shows what the editor last `said` and `picture` in the rest of the window, drawing only what
+    """Shows `picture` from `start` pixels on, up to the column at the right, drawing only what
     `changed` again, or `everything`."""
-    ui.text(said)
-    ui.column()
+    ui.column(left=start)
     left, top, right, bottom = changed
     part: gui.Box | None = None
     if not everything:
         part = gui.Box(float(left), float(top), float(right - left), float(bottom - top))
-    ui.canvas("The picture", picture, view, changed=part)
+    end = float(ui.view.width) - (WIDTH + 16.0) * ui.view.scale
+    ui.canvas("The picture", picture, view, changed=part, width=max(end - start, 1.0))
 
 
 def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
     editor = Editor.open(sys.argv[1]) if len(sys.argv) > 1 else Editor.from_image(night())
     said = "Opened as plain layers." if editor.is_simplified else ""
-    ui = gui.open("Baryon photo editor", 1100, 720)
+    ui = gui.open("Baryon photo editor", 1425, 720)
     view = gui.view()
     radius = 8.0
     soft = 0.0  # how much of the brush is soft edge, in percent
     color = "#ffd060"
     colors = palette(int(250.0 * ui.view.scale), int(48.0 * ui.view.scale))
     tool = Tool.PAINT
-    tools = ["Paint", "Erase", "Select", "Pick a colour", "Move the layer", "Write", "Retouch",
-             "Fill", "Gradient"]
+    tools = tool_names()
+    pictures = Pictures.first(name_in(sys.argv[1]) if len(sys.argv) > 1 else "Night sky")
+    listing = Listing.first()
+    is_new = True  # whether a picture shows that did not in the last turn
     retouch = Retouch.first()
     selecting = Selecting.first()
     filling = Filling.first()
     began = (0.0, 0.0)  # where the left button went down in the picture
     pulled = (0, 0)  # how far right and down it has pulled the layer since
     writing = Writing.first()
-    blends = [named(Blend(k).name) for k in range(33)]
     filters = [named(Filter(k).name) for k in range(12)]
     trial: Trial | Handles | None = None  # the filter or the handles that a person tries
     stand_in: StandIn | None = None  # shows while a large picture waits for the filter
@@ -173,19 +138,26 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
     no_pixels = "Choose a layer of the group."
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture
+    start = 0.0  # where the picture begins in the window, once it has shown
     while ui.frame():
         scale = ui.view.scale
         size = editor.size
+        made = editor.steps_made
         changed = (0, 0, 0, 0)  # the part of the picture to draw again
-        everything = False  # whether that is all of it
+        everything = is_new  # whether that is all of it
+        is_new = False
         shortcut = ""
         lifted = False
+        held = tool
+        goes_on = False  # whether the person did something beside the controls at the left
         tip: tuple[f64, f64] | None = None  # where the brush went in this turn
         for event in ui.events:
             # Typing is one step, so that undo does not go letter by letter.
             is_key = event.kind == gui.EventKind.KEY_PRESS and not ui.is_typing()
             if event.kind == gui.EventKind.PRESS or is_key:
                 editor.settle()
+            if event.kind == gui.EventKind.PRESS or event.kind == gui.EventKind.SCROLL:
+                goes_on = goes_on or event.x >= start
             if event.kind == gui.EventKind.PRESS and event.button == 1:
                 is_held = True
             elif event.kind == gui.EventKind.RELEASE or event.kind == gui.EventKind.BLUR:
@@ -195,6 +167,19 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     shortcut = event.key.copy()
             elif event.kind == gui.EventKind.KEY_PRESS and (event.control or event.command):
                 shortcut = event.key.copy()
+            elif is_key and not event.alt and last is None:
+                before = tool
+                tool = taken_up(event.key, event.shift, tool, selecting, retouch)
+                if tool != before:
+                    writing.color = color.copy()  # taking up the tool changes no text
+                if event.key == "x":
+                    color, filling.second = filling.second.copy(), color
+                elif event.key == "d" and not event.shift:
+                    color, filling.second = "#000000", "#ffffff"
+                elif event.key == "pageup":
+                    editor.choose(min(editor.chosen + 1, len(editor.layers) - 1))
+                elif event.key == "pagedown":
+                    editor.choose(max(editor.chosen - 1, 0))
             elif event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
                 last = (view.column(event.x), view.row(event.y))
                 tip = last
@@ -205,6 +190,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     last = None
                 elif tool == Tool.PAINT or tool == Tool.ERASE:
                     editor.begin()
+                    editor.name_step("Stroke" if tool == Tool.PAINT else "Eraser")
                 elif tool == Tool.RETOUCH:
                     said = retouch.begin(editor, began, event.control or event.command)
                     if said != "":
@@ -284,19 +270,22 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 if not is_held:
                     ui.again()
             view.lines = [] if keeps or drops else trial.lines()
-            line = f"{100.0 * view.zoom:.0f}%"
+            start = ui.room().x
+            ui.text(f"{100.0 * view.zoom:.0f}%")
             if is_behind and not drops and stand_in is not None:
-                show(ui, stand_in.editor.shown, stand_in.view, changed, True, line)
+                show(ui, stand_in.editor.shown, stand_in.view, changed, True, start)
             else:
-                show(ui, editor.shown, view, changed, False, line)
+                show(ui, editor.shown, view, changed, False, start)
             if keeps or drops:
                 trial = None
                 stand_in = None
                 is_behind = False
+                pictures.is_saved[pictures.shown] = False
+                is_new = True  # for the small pictures of the layers
                 ui.again()
             continue
 
-        asked = ui.menu("File", ["Open", "Save as"])
+        asked = ui.menu("File", ["Open", "Save as", "Close"])
         ui.beside()
         edits[14] = "16 bits a colour" if editor.mode == "RGBA" else "8 bits a colour"
         edit = ui.menu("Edit", edits)
@@ -311,9 +300,13 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 try:
                     opened = Editor.open(path)
                     exchange.turn_to(opened, editor)
+                    pictures.rest(editor, view)
+                    pictures.add(name_in(path))
                     editor = opened
-                    said = "Opened as plain layers." if editor.is_simplified else ""
                     view = gui.view()
+                    size = editor.size
+                    made = editor.steps_made
+                    said = "Opened as plain layers." if editor.is_simplified else ""
                     everything = True
                 except (OSError, ValueError) as error:
                     said = "That file does not open."
@@ -322,9 +315,16 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             if path is not None:
                 try:
                     said = export.save(ui, editor, path)
+                    if said != "":  # and not when the person left the questions
+                        pictures.names[pictures.shown] = name_in(path)
+                        pictures.is_saved[pictures.shown] = True
                     everything = True
                 except (OSError, ValueError) as error:
                     said = "It was not saved."
+        closes = False
+        if asked == 2:
+            said = pictures.refusal()
+            closes = said == ""
         is_cut = edit == 2 or shortcut == "x"
         needs_pixels = is_cut or edit == 5 or edit == 6 or change == 9 or filter >= 0
         if needs_pixels and is_group(editor):
@@ -346,6 +346,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             everything = True
         elif edit == 5 or edit == 6:
             changed = editor.fill(editor.ink(color) if edit == 5 else "#00000000")
+            if edit == 6:
+                editor.name_step("Clear")
         elif edit >= 7:
             reshape(editor, edit - 7)
             everything = True
@@ -376,11 +378,13 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 if len(settings_of(tried.filter)) > 0 or tried.filter == Filter.CURVES:
                     # A step that changes nothing yet: Drop takes it back.
                     changed = editor.replace(tried.before)
+                    editor.name_step(tried.title())
                     is_behind = True
                     trial = tried
                     ui.again()
                 else:
                     changed = editor.replace(tried.made())
+                    editor.name_step(tried.title())
         if tool == Tool.WRITE:
             try:
                 part = writing.panel(ui, editor, color)
@@ -402,21 +406,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if tool == Tool.RETOUCH:
             retouch.panel(ui)
         else:
-            place = ui.picture("Colours", colors)
-            for event in ui.events:
-                if event.kind == gui.EventKind.PRESS and place.holds(event.x, event.y):
-                    picked = color_at(colors, int(event.x - place.x), int(event.y - place.y))
-                    if event.button == 1:
-                        color = picked
-                    else:
-                        filling.second = picked
-            ui.beside()
-            square = (int(32.0 * scale), int(48.0 * scale))
-            sample = Image.new("RGB", square, color)
-            # The lower right half is the second colour, which a gradient ends in.
-            wide, tall = square
-            sample.polygon([(wide, 0), (wide, tall), (0, tall)], filling.second)
-            ui.picture("The chosen colours", sample.to_array(u8))
+            color = choose_colors(ui, colors, color, filling.second)
             selecting.width = ui.slider("Width", selecting.width, 0.0, 100.0)
         now = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 218.0 * scale))
         if now != tool:
@@ -424,37 +414,43 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             writing.color = color.copy()  # taking up the tool changes no text
             ui.again()  # with the controls of that tool
 
-        count = len(editor.layers)
-        # The list shows the highest layer first, as it lies on the others, and what a group holds
-        # under it, further in.
-        names = ["      " * layer.depth + layer.name for layer in editor.layers]
-        names.reverse()
-        row = ui.list_box("Layers", names, count - 1 - editor.chosen, 250.0 * scale, 98.0 * scale)
-        editor.choose(count - 1 - max(row, 0))
-        look = editor.look()
-        visible = ui.check_box("Show this layer", look.visible)
-        if editor.layers[editor.chosen].mask is not None:
-            ui.beside()
-            editor.edit_mask(ui.check_box("Change its mask", editor.is_on_mask))
-        percent = 100.0 * look.opacity
-        faded = ui.slider("Opacity", percent, 0.0, 100.0)
-        # A group has one way more: its layers mix with what is below it one by one.
-        ways = blends + (["Pass through"] if editor.layers[editor.chosen].is_group else [])
-        way = len(blends) if look.pass_through else look.mode.value
-        mode = ui.drop_down("Blending", ways, way)
-        if visible != look.visible or faded != percent or mode != way:
-            if faded != percent:
-                look.opacity = 0.01 * faded
-            if mode != way:
-                look.pass_through = mode == len(blends)
-                look.is_older = False
-                if mode < len(blends):
-                    look.mode = Blend(mode)
-            look.visible = visible
-            editor.change_look(look)
+        has_chosen = max(edit, change, filter) >= 0 or asked == 0 or asked == 1
+        if pictures.is_warned and (goes_on or has_chosen or shortcut != "" or tool != held):
+            pictures.is_warned = False
+            if said == UNSAVED:
+                said = ""
+        start = ui.room().x
+        ui.text(f"{100.0 * view.zoom:.0f}%  {said}")
+
+        ui.column(left=float(ui.view.width) - (WIDTH + 8.0) * scale)
+        picture = ui.drop_down("Picture", pictures.names, pictures.shown, 230.0 * scale)
+        if closes or picture != pictures.shown:
+            turn, seen = pictures.taken(picture, closes)
+            exchange.turn_to(turn, editor)
+            if not closes:
+                pictures.rest(editor, view)
+            editor = turn
+            view = seen
+            pictures.shown = picture if not closes else min(pictures.shown, len(pictures.names) - 1)
+            size = editor.size
+            made = editor.steps_made
+            said = ""
             everything = True
+        everything = everything or changed == (0, 0, editor.size[0], editor.size[1])
+        listing.follow(editor, changed[0] < changed[2], everything, scale)
+        is_edited = listing.layers(ui, editor)
+        everything = everything or is_edited
         if ui.button("Whole picture"):
             view.fit()
+        back = list_steps(ui, editor)
+        if back[0] < back[2]:
+            changed = back
+            is_new = True
+            ui.again()
+        # A change may join the step before it, or push the oldest one out, and leave their number.
+        is_edited = is_edited or change >= 0 or edit >= 4 or changed[0] < changed[2]
+        if is_edited or editor.steps_made != made:
+            pictures.is_saved[pictures.shown] = False
         if editor.size != size:
             view = gui.view()  # the old one may show a place that is gone
             retouch.source = None
@@ -465,6 +461,4 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             view.lines = selecting.lines()
         elif tool == Tool.GRADIENT and last is not None:
             view.lines = [(began[0], began[1], last[0], last[1])]
-        show(
-            ui, editor.shown, view, changed, everything, f"{100.0 * view.zoom:.0f}%  {said}"
-        )
+        show(ui, editor.shown, view, changed, everything, start)
