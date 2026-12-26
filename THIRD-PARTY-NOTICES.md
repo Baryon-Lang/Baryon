@@ -3608,9 +3608,9 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## psd-tools
 
-The tests carry seven files that Photoshop saved, from the tests of
-[psd-tools](https://github.com/psd-tools/psd-tools), unchanged. None of its code is used. It is under
-the MIT License:
+The tests carry files that Photoshop saved, from the tests of
+[psd-tools](https://github.com/psd-tools/psd-tools): eleven unchanged, and one put together from
+parts of others. None of its code is used. It is under the MIT License:
 
 ```text
 Copyright (c) 2019 Kota Yamaguchi
@@ -3643,3 +3643,8 @@ THE SOFTWARE.
 | [`crates/driver/tests/fixtures/photoshop/clipping-independent-no-shapes-small.psd`](crates/driver/tests/fixtures/photoshop/clipping-independent-no-shapes-small.psd) | The same with a lower layer whose clear parts count as solid |
 | [`crates/driver/tests/fixtures/photoshop/mask-density-layervectormask.psd`](crates/driver/tests/fixtures/photoshop/mask-density-layervectormask.psd) | Layers with a painted mask and an outline of some density |
 | [`crates/driver/tests/fixtures/photoshop/layer_mask_data.psd`](crates/driver/tests/fixtures/photoshop/layer_mask_data.psd) | Shapes with masks of every kind |
+| [`crates/driver/tests/fixtures/photoshop/adjustment_clipping.psd`](crates/driver/tests/fixtures/photoshop/adjustment_clipping.psd) | Curves clipped to gradients and in groups |
+| [`crates/driver/tests/fixtures/photoshop/passthrough_clipping_mask_adjustment.psd`](crates/driver/tests/fixtures/photoshop/passthrough_clipping_mask_adjustment.psd) | An exposure in a group that others are clipped to |
+| [`crates/driver/tests/fixtures/photoshop/selectivecolor_rgb.psd`](crates/driver/tests/fixtures/photoshop/selectivecolor_rgb.psd) | Three adjustments of the kind Selective Color |
+| [`crates/driver/tests/fixtures/photoshop/channelmixer_rgb.psd`](crates/driver/tests/fixtures/photoshop/channelmixer_rgb.psd) | Three adjustments of the kind Channel Mixer |
+| [`crates/driver/tests/fixtures/photoshop/adjustments.psd`](crates/driver/tests/fixtures/photoshop/adjustments.psd) | Settings of 13 adjustments from twelve files, with 48 colours each before and after |

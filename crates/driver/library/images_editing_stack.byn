@@ -34,6 +34,7 @@ class Going(Enum):
     REPLACE = 3  # a try of `replace`, with the same selection
     TRANSFORM = 4  # a try of `transform_layer`, with the same selection
     TEXT = 5  # a change of a text
+    ADJUST = 6  # a try of `change_adjustment`
 
 
 class Stack(Struct):
@@ -231,7 +232,7 @@ class Stack(Struct):
             return
         layers: list[Layer] = []
         for layer in self.layers:
-            if layer.is_group:
+            if not layer.has_pixels():
                 layers.append(layer.copy())
                 continue
             layers.append(with_image(layer, layer.image.convert(mode)))
@@ -395,7 +396,7 @@ class Stack(Struct):
 
     def _end_tries(self: InOut[Self]) -> None:
         """Makes the next try a step of its own, since it would change other pixels."""
-        if self._going == Going.REPLACE or self._going == Going.TRANSFORM:
+        if self._going in [Going.REPLACE, Going.TRANSFORM, Going.ADJUST]:
             self._going = Going.NOTHING
 
     def _put_in(self: InOut[Self], layer: Owned[Layer]) -> Raises[None, ValueError]:

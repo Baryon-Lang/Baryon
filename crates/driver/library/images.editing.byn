@@ -47,7 +47,7 @@ from images_editing_depth import applied, clear_image, mode_for, mode_for_all
 from images_editing_masks import moved_mask, part_of, shares_from
 from images_editing_moves import Move
 from images_editing_steps import (
-    Change, Patch, Step, clear_layer, look_of, picture_of, plain_layer,
+    Change, Patch, Step, clear_layer, look_of, no_pixels, picture_of, plain_layer,
 )
 from images_editing_painter import Painter
 from images_editing_stack import Going
@@ -300,8 +300,8 @@ class Editor(Struct):
         `ValueError` to `apply` the mask of a group, which has no pixels: `merge_group` does it."""
         if self.layers[self.chosen].mask is None:
             return
-        if apply and self.layers[self.chosen].is_group:
-            raise ValueError("a group has no pixels of its own: choose one of its layers")
+        if apply and not self.layers[self.chosen].has_pixels():
+            raise ValueError(no_pixels(self.layers[self.chosen]))
         shares = shares_of(self.layers[self.chosen])
         self._change_mask(None)
         if apply:
@@ -322,6 +322,8 @@ class Editor(Struct):
             first = start_of(self.layers, self.chosen)
             made = picture_of(self.layers, first, self.chosen)
             return Cutout.of(made, box, self._area.within(box))
+        if not self.layers[self.chosen].has_pixels():
+            raise ValueError(no_pixels(self.layers[self.chosen]))
         return Cutout.of(self.layers[self.chosen].image, box, self._area.within(box))
 
     def cut(self: InOut[Self]) -> Raises[Cutout, ValueError]:
@@ -431,7 +433,7 @@ class Editor(Struct):
         chosen = self.chosen
         if by == (0, 0):
             return (0, 0, 0, 0)
-        if self.layers[chosen].is_group:
+        if not self.layers[chosen].has_pixels():
             return self._move_group(by)
         if self._going != Going.MOVE:
             move = Move.of(self.layers[chosen].image)
@@ -475,7 +477,7 @@ class Editor(Struct):
         person pulls a handle: each starts from the layer as it was before the first, so nothing is
         blurred twice and what left the picture comes back. An empty layer stays, and that is no
         step. Of a group each layer goes."""
-        if self.layers[self.chosen].is_group:
+        if not self.layers[self.chosen].has_pixels():
             return self._transform_group(transform, same_step)
         chosen = self.chosen
         columns, rows = self.size

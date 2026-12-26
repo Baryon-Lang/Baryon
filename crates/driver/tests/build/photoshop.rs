@@ -50,6 +50,16 @@ fn files_give_the_picture_photoshop_shows() -> io::Result<()> {
     Ok(())
 }
 
+/// Adjustment layers make the colours that Photoshop made with the same settings, and are kept in
+/// files, groups and an editor (roadmap 4.8.23.3).
+#[test]
+fn adjustments_make_the_colours_photoshop_makes() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/adjust.byn");
+    let expected = include_str!("../fixtures/photoshop/adjusted.txt");
+    run("photoshop-adjust", main, false, expected)?;
+    Ok(())
+}
+
 /// The files written are, byte for byte, those that psd-tools showed the same picture for.
 #[test]
 fn written_photoshop_files_are_those_psd_tools_opened() -> io::Result<()> {

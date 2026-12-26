@@ -32,6 +32,22 @@ fn stacks_of_layers_match_gimp() -> io::Result<()> {
         &[
             ("main.byn", include_str!("../fixtures/gimp_layers/main.byn")),
             (
+                "images_adjusted.byn",
+                include_str!("../../library/images_adjusted.byn"),
+            ),
+            (
+                "images_adjustment_tables.byn",
+                include_str!("../../library/images_adjustment_tables.byn"),
+            ),
+            (
+                "images_adjustments.byn",
+                include_str!("../../library/images_adjustments.byn"),
+            ),
+            (
+                "images_checks.byn",
+                include_str!("../../library/images_checks.byn"),
+            ),
+            (
                 "images_layered.byn",
                 include_str!("../../library/images_layered.byn"),
             ),

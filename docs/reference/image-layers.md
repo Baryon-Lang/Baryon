@@ -9,6 +9,7 @@ on another once and be done, use [`with_layer`](image-filters.md#laying-one-pict
 | --- | --- |
 | [`Layer(image, mode=Blend.NORMAL, opacity=1.0, *, at=(0, 0), mask=None, name="", visible=True, composite=None)`](#a-layer) | One layer |
 | [`Layer.group(layers, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True, composite=None, pass_through=False)`](#a-group) | Several layers treated as one |
+| [`Layer.adjust(adjustment, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True)`](#adjustment-layers) | A layer that changes the colours of those below it |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
 | [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, paths, size and mode of an XCF, PSD or PSB file, and what was not read |
 | [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None)`](#saving-an-xcf-file) | An XCF file, or for a name in `.psd` or `.psb` one of Photoshop |
@@ -82,12 +83,14 @@ Every argument of `Layer` is also a field that can be read and changed.
 `Composite.UNION` keeps both, `BACKDROP` only where something lies below, `LAYER` only
 where the layer is, and `INTERSECTION` only where both are.
 
-Six more fields are set for you: `layers` and `is_group` by `Layer.group`, `is_older` by
+Seven more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
+[`Layer.adjust`](#adjustment-layers), `is_older` by
 `open_layers`, for a layer whose mode mixes as in GIMP 2.8 and before, `in_numbers` for one that
 mixes [as in Photoshop](#photoshop-files), `text` by [`Editor.add_text`](image-editing.md#texts),
 for a layer that is a text, and `depth` in the [list of an `Editor`](image-editing.md#groups), in
 how many groups the layer lies. `merge_layers` and `save_layers` take such a list too, or a part of
-it: `save_layers("a.xcf", editor.layers, editor.size)`.
+it: `save_layers("a.xcf", editor.layers, editor.size)`. `layer.has_pixels()` says whether a layer
+has a picture of its own, which a group and an adjustment have not.
 
 ## A group
 
@@ -100,6 +103,62 @@ and the group's opacity and mask still hold for all of them at once. One case di
 group under full opacity that holds a layer composited by `LAYER` or `INTERSECTION`. GIMP then fades
 the picture below too, until it is gone at opacity 0. Here a group at opacity 0 does nothing, which
 is the published rule for groups of the PDF standard (ISO 32000-1).
+
+## Adjustment layers
+
+An adjustment layer has no picture. It changes the colours of all that lies below it, and leaves
+those pixels as they are, so that it can be changed later or taken away. In a group it changes only
+what lies below it in the group, unless that passes through. Its mask, as large as the whole
+picture, says where it works, its opacity how strongly, and its mode how the changed colours mix
+with those before. It never changes what is clear.
+
+```python
+from images import Image
+from images.layers import Adjustment, Layer, merge_layers, save_layers
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    size = (4, 1)
+    photo = Layer(Image.new("RGB", size, "#804020"), name="Photo")
+    for adjustment in [
+        Adjustment.levels(0.0, 0.8, 1.2), Adjustment.hue_saturation(120.0),
+        Adjustment.black_and_white(),
+    ]:
+        layers = [photo.copy(), Layer.adjust(adjustment.copy(), name="Look")]
+        print(adjustment.kind.name, merge_layers(layers, size).getpixel((0, 0)))
+        save_layers("look.psd", layers, size)
+```
+
+```text
+LEVELS [173, 97, 54, 255]
+HUE_SATURATION [32, 128, 64, 255]
+BLACK_AND_WHITE [77, 77, 77, 255]
+```
+
+| Function of `Adjustment` | What it does |
+| --- | --- |
+| `invert()` | Each colour becomes its opposite |
+| `threshold(level=0.5)` | White for what is as bright as `level` or brighter, black for the rest |
+| `posterize(count=4)` | Only `count` values for each channel, 2 to 255 |
+| `levels(low_input=0.0, high_input=1.0, gamma=1.0, low_output=0.0, high_output=1.0, *, red, green, blue)` | Stretches a range of numbers over another. `red`, `green` and `blue` are the same five for one channel |
+| `curves(points, *, red=[], green=[], blue=[])` | A smooth curve through 2 to 19 points, each a number and what becomes of it |
+| `exposure(stops=0.0, offset=0.0, gamma=1.0)` | More or less light, in stops of a camera |
+| `brightness_contrast(brightness=0.0, contrast=0.0, middle=127/255)` | As Photoshop does with "Use Legacy" |
+| `hue_saturation(hue=0.0, saturation=0.0, lightness=0.0, *, bands=[])` | Turns the hues by degrees and makes colours stronger or lighter; up to six `HueBand` values do more to some hues |
+| `colorize(hue, saturation=0.25, lightness=0.0)` | One hue for everything |
+| `channel_mixer(red, green, blue)` | Each channel from shares of all three and a number that is added |
+| `black_and_white(red=0.4, yellow=0.6, green=0.4, cyan=0.6, blue=0.2, magenta=0.8)` | Grey, with a brightness for each of six colours |
+| `selective_color(inks, is_absolute=False)` | More or less ink for each of nine ranges of colours |
+
+Numbers go from 0, black, to 1, white, and changes from -1 to 1. A setting out of range raises
+`ValueError`. An `Adjustment` can be read, in its fields `kind`, an `AdjustmentKind`, and
+`settings`, a list of numbers in the order of the function; to change one, make another. The
+formulas are Photoshop's, which work on the sRGB numbers of a picture even when the layers mix
+light. The functions of [`images.filters`](image-colors.md) follow GIMP and give somewhat other
+colours.
+
+A [Photoshop file](#photoshop-files) keeps adjustment layers. An XCF file has no room for them, and
+`save_layers` raises `ValueError`, which names the layer; merge it down first.
 
 ## Putting layers together
 
@@ -256,15 +315,20 @@ your own layers, the groups too, to see before saving what Photoshop will make o
 | A layer mask, an outline as a mask, or both, each with its density | `mask`, with everything outside the layer cut off |
 | A clipping mask, layers clipped to the one below | A group of that layer and the clipped ones, which have `composite=Composite.BACKDROP`. Such a group is written as a clipping mask again |
 | The same on a group that passes through, or with "Blend Clipped Layers as Group" off | A group with `pass_through`, which lets the clipped layers mix with what lies below too. Its mask, or that of a group named `clipped` in it, says where they show |
+| The [adjustment layers](#adjustment-layers) of the twelve kinds above | `adjustment` |
 | Alpha channels and paths | `channels` and `paths` |
 | 8, 16 and 32 bits; RGB, grey, a palette, bitmap, duotone | Images of 8 or 16 bits or floats, in colour or grey |
 
 Kept as pixels, and named in `left_out`: texts, shapes, fills, smart objects. Left out, and named
-there too: layer effects such as shadows, adjustment layers, knockout, a range of colours to blend
-in, the soft edge of a mask, the edges and the background of an artboard, guides, locks and colour
+there too: layer effects such as shadows, knockout, a range of colours to blend in, the other
+adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, Color Lookup,
+Brightness/Contrast without "Use Legacy", curves drawn by hand, a tint in Black & White and any in a
+file of 32 bits, the soft edge of a mask, the edges and the background of an artboard, guides, locks and colour
 tags. The fill opacity is read as plain opacity, and named in the modes that treat it in another
 way. Whatever changes how the picture looks says so in `left_out`. The edges of a text can be up to
-40 of 255 away from Photoshop, which blends them by a rule of its own. CMYK, Lab and multichannel
+40 of 255 away from Photoshop, which blends them by a rule of its own. An adjustment is within 5 of
+255 but in a few pixels: those that Threshold or Posterize puts on the other side of a step, those
+at a steep place of a curve, and nearly grey ones whose saturation is raised far. CMYK, Lab and multichannel
 pictures raise an `OSError`; change them to RGB in Photoshop first.
 
 A layer in Hue, Saturation, Color, Luminosity, Lighter Color or Darker Color looks different once it
@@ -282,6 +346,7 @@ outside a clipping mask, `BACKDROP`.
 | --- | --- |
 | An opacity outside 0 to 1, a mask of another size than its layer, a channel of another size than the picture, a place of a path past 1e9 pixels, a size that is not positive | `ValueError` |
 | A side longer than 524288 pixels in an XCF file, 30000 in a `.psd` and 300000 in a `.psb` file, in `save_layers` | `ValueError` |
+| A setting of an `Adjustment` out of its range, or an adjustment layer in an XCF file | `ValueError` |
 | A layer that a [Photoshop file](#photoshop-files) has no room for | `ValueError`, which names it |
 | A file that cannot be read or written | `OSError` |
 | A file that is not XCF, PSD or PSB, is damaged, or holds something that cannot be left out | `OSError`, which says what |
@@ -300,3 +365,6 @@ clear ones take 0.7 seconds with 16 bits and 1.4 with floats. The pixels are the
 The same three layers as a Photoshop file, whose numbers are mixed, are put together in 0.4 seconds,
 saved in 2.4 and opened in 0.4. An `Editor` opens that file in 0.9 seconds, and takes 0.4 after a
 change that the whole picture shows, such as another opacity.
+
+An adjustment over a layer of 12 million pixels takes 0.01 to 0.1 seconds more where numbers are
+mixed, and 0.3 to 0.5 where light is.

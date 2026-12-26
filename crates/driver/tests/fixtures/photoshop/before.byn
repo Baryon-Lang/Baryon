@@ -1,0 +1,14 @@
+"""Writes the colours that lie below the adjustments of Photoshop files, for `record_adjustments.py`.
+Takes the folder of the files, that for the arrays, and the names of the files without `.psd`."""
+
+from images.layers import merge_layers, open_layers
+from sys import argv
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for name in argv[3:]:
+        picture = open_layers(f"{argv[1]}/{name}.psd")
+        for i in range(len(picture.layers)):
+            if picture.layers[i].adjustment is not None:
+                picture.layers[i].visible = False
+        merge_layers(picture.layers, picture.size).to_array(u8).tofile(f"{argv[2]}/{name}.raw")

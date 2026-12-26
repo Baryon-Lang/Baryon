@@ -5,12 +5,12 @@ cannot import this file; it reaches all of this through its `Editor`.
 How groups lie in the list is in `images_groups`. What concerns a group concerns all it holds.
 """
 
-from images.layers import Layer
+from images.layers import Adjustment, Layer
 from images.transforms import Transform
 from images_editing_moves import held_back
 from images_editing_stack import Going, Stack
-from images_editing_steps import Change, Step, look_of, merged
-from images_editing_turns import moved_layer, transformed_layer
+from images_editing_steps import Change, Step, look_of, merged, no_pixels
+from images_editing_turns import moved_layer, transformed_layer, with_adjustment
 from images_groups import move, pictures_in, start_of
 
 
@@ -68,8 +68,8 @@ class Order(Struct):
 
         # Errors
 
-        `ValueError` when the chosen layer is the lowest, or the lowest of its group, or one of the
-        two is hidden.
+        `ValueError` when the chosen layer is the lowest, or the lowest of its group, one of the
+        two is hidden, or the lower one is an adjustment.
         """
         upper = self.chosen
         lower = start_of(self.layers, upper) - 1
@@ -77,6 +77,8 @@ class Order(Struct):
             raise ValueError("the lowest layer has none below it")
         if not (self.layers[lower].visible and self.layers[upper].visible):
             raise ValueError("a hidden layer is not merged")
+        if self.layers[lower].adjustment is not None:
+            raise ValueError(no_pixels(self.layers[lower]))
         first = start_of(self.layers, lower)
         self._merge(first, upper, lower)
 
@@ -102,6 +104,32 @@ class Order(Struct):
             lowest += 1
         last = len(self.layers) - 1
         self._merge(0, last, lowest)
+
+    def add_adjustment(
+        self: InOut[Self], adjustment: Adjustment, name: str = "Adjustment"
+    ) -> Raises[None, ValueError]:
+        """Puts a layer with an `adjustment` above the chosen one, or into the chosen group, as one
+        step, and chooses it. It changes the colours of all that lies below it, and none of those
+        pixels. When something is selected, the layer gets a mask that lets it work only there."""
+        layer = Layer.adjust(adjustment.copy(), name=name)
+        layer.mask = self._area.selection()
+        self._put_in(layer)
+
+    def change_adjustment(
+        self: InOut[Self], adjustment: Adjustment, *, same_step: bool = False
+    ) -> Raises[None, ValueError]:
+        """Gives the chosen layer, one with an adjustment, another one, as one step. With
+        `same_step`, a call that follows another takes its place in the same step, as while a person
+        pulls a slider.
+
+        # Errors
+
+        `ValueError` when the chosen layer has no adjustment."""
+        if self.layers[self.chosen].adjustment is None:
+            raise ValueError("the chosen layer has no adjustment")
+        goes_on = same_step and self._going == Going.ADJUST
+        self._change_group(goes_on, lambda layer: with_adjustment(layer, adjustment), "Adjustment")
+        self._going = Going.ADJUST
 
     def add_group(self: InOut[Self], name: str) -> Raises[None, ValueError]:
         """Puts a group around the chosen layer, as one step, and chooses the group. It shows as if
@@ -223,9 +251,9 @@ class Order(Struct):
             raise ValueError("the chosen layer is no group")
 
     def _check_pixels(self) -> Raises[None, ValueError]:
-        """Raises the error for a change of the pixels of a group, which has none."""
-        if self.layers[self.chosen].is_group and not self.is_on_mask:
-            raise ValueError("a group has no pixels of its own: choose one of its layers")
+        """Raises the error for a change of the pixels of a layer that has none."""
+        if not (self.layers[self.chosen].has_pixels() or self.is_on_mask):
+            raise ValueError(no_pixels(self.layers[self.chosen]))
 
     def _put_at(self: InOut[Self], start: int, to: int, deeper: int) -> Raises[None, ValueError]:
         """Puts the chosen layer, which with all it holds begins at `start`, so that this is at

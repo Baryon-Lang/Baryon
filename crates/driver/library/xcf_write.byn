@@ -66,8 +66,9 @@ def written(
 
     # Errors
 
-    `ValueError` as for `layered`, when a channel is not as large as the picture, when a place of a
-    path is not finite or past 1e9 pixels, or when a side is longer than XCF files are read."""
+    `ValueError` as for `layered`, for a layer with an adjustment, when a channel is not as
+    large as the picture, when a place of a path is not finite or past 1e9 pixels, or when a side is
+    longer than XCF files are read."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
@@ -161,12 +162,18 @@ def _count(layers: list[Layer]) -> int:
     return count
 
 
-def _find_kind(layers: list[Layer], out: InOut[Out]) -> None:
-    """Raises the depth and the colours of `out` to what the layers have."""
+def _find_kind(layers: list[Layer], out: InOut[Out]) -> Raises[None, ValueError]:
+    """Raises the depth and the colours of `out` to what the layers have. A layer with an adjustment
+    is refused."""
     for layer in layers:
         if layer.is_group:
             _find_kind(layer.layers, out)
             continue
+        if layer.adjustment is not None:
+            raise ValueError(
+                f"an XCF file has no room for the adjustment \"{layer.name}\": merge it down, or "
+                "save a .psd file"
+            )
         mode = solid_mode(layer.image)
         out.depth = max(out.depth, 32 if mode.endswith(";F") else 16 if ";" in mode else 8)
         if mode.startswith("RGB"):

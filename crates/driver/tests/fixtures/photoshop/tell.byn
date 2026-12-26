@@ -24,6 +24,11 @@ def _tell(layers: list[Layer], indent: str):
 def _tell_one(layer: Layer, indent: str):
     """Prints a layer, and those in it."""
     size = "group" if layer.is_group else f"{layer.image.width}x{layer.image.height}"
+    match layer.adjustment:
+        case None:
+            pass
+        case adjustment:
+            size = adjustment.kind.name.copy()
     mode = "PASS_THROUGH" if layer.pass_through else layer.mode.name
     mask = " masked" if layer.mask is not None else ""
     shown = "" if layer.visible else " hidden"

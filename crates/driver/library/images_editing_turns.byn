@@ -4,7 +4,7 @@ file.
 """
 
 from images import Image
-from images.layers import Layer, with_layer
+from images.layers import Adjustment, Layer, with_layer
 from images.selections import Selection
 from images.transforms import Transform, resample
 from images_editing_depth import applied, clear_image, cleaned
@@ -41,12 +41,12 @@ def transformed(
 
 
 def moved_layer(layer: Layer, by: tuple[int, int]) -> Raises[Layer, ValueError]:
-    """`layer` with all that is on it, and its mask, so far to the right and down. A group in the
-    list of an `Editor` has only a mask."""
+    """`layer` with all that is on it, and its mask, so far to the right and down. A layer
+    without pixels has only a mask."""
     made = layer.copy()
     if layer.mask is not None:
         made.mask = Selection.from_array(moved_mask(shares_of(layer), by[0], by[1]))
-    if not layer.is_group:
+    if layer.has_pixels():
         made.image = clear_image(layer.image.size, layer.image.mode)
         made.image.paste(layer.image, by)
         made.text = moved_text(layer.text, by)
@@ -60,11 +60,18 @@ def transformed_layer(
     made = layer.copy()
     if selected is None and layer.mask is not None:
         made.mask = Selection.from_array(transformed_mask(shares_of(layer), transform))
-    if not layer.is_group and not is_nothing(transform):
+    if layer.has_pixels() and not is_nothing(transform):
         image = transformed(layer.image, transform, selected)
         if image is not None:
             made.image = image
             made.text = None
+    return made
+
+
+def with_adjustment(layer: Layer, adjustment: Adjustment) -> Raises[Layer, ValueError]:
+    """`layer` with another `adjustment`."""
+    made = layer.copy()
+    made.adjustment = adjustment.copy()
     return made
 
 

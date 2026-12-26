@@ -12,7 +12,7 @@ from images.layers import Blend, Layer, merge_layers
 from images.selections import Selection
 from images_editing_depth import clear_image, fill_box, mode_of
 from images_editing_masks import (
-    MaskPart, changed_mask, copied_mask, mask_in, part_of, put_shares,
+    MaskPart, changed_mask, copied_adjustment, copied_mask, mask_in, part_of, put_shares,
 )
 from images_flat import are_flat, flatten, on_black
 from images_flat_light import deep_picture
@@ -209,6 +209,13 @@ def exchange(layers: InOut[list[Layer]], others: InOut[list[Layer]]) -> None:
         others.append(before.pop(0))
 
 
+def no_pixels(layer: Layer) -> str:
+    """What is wrong with a change of the pixels of `layer`, which has none."""
+    if layer.is_group:
+        return "a group has no pixels of its own: choose one of its layers"
+    return "an adjustment has no pixels of its own: choose another layer"
+
+
 def look_of(layer: Layer) -> Look:
     """How `layer` shows."""
     return Look(
@@ -250,9 +257,8 @@ def plain_layer(
     layer: Owned[Layer], size: tuple[int, int], mode: str
 ) -> Raises[Layer, ValueError]:
     """`layer` as one picture of `size`, a width and a height, and `mode`, with a mask as large when
-    it had one. It shows as `layer` did. A group in the list of an `Editor` is plain
-    already."""
-    if layer.is_group:
+    it had one. It shows as `layer` did. A layer without pixels is plain already."""
+    if not layer.has_pixels():
         return layer
     look = look_of(layer)
     name = layer.name.copy()
@@ -296,6 +302,8 @@ def changed_layer(
     if layer.is_group:
         made.is_group = True
         made.pass_through = layer.pass_through
+    elif layer.adjustment is not None:
+        made.adjustment = copied_adjustment(layer)
     else:
         made.image = change(layer.image)
     return made
@@ -345,10 +353,11 @@ def _older_picture(
         is_group = layers[k].is_group
         if not (is_group or layers[k].visible):
             continue
-        image = layers[k].image.copy() if is_group else layers[k].image.crop(box)
+        image = layers[k].image.crop(box) if layers[k].has_pixels() else layers[k].image.copy()
         mask = Selection(part_of(layers[k], box).before)
         part = Layer(image, mask=mask, composite=layers[k].composite)
         part.is_group = is_group
+        part.adjustment = copied_adjustment(layers[k])
         part.depth = layers[k].depth - layers[last].depth
         show_as(part, look_of(layers[k]))
         parts.append(part)

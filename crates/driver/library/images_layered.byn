@@ -15,10 +15,15 @@ as for `with_layer`. Two rules come on top of it:
 A layer that `is_older` is mixed by `laid_over_older`, as in the files of GIMP 2.8 and before, and
 one that is `in_numbers` by `laid_over_numbers`, as in those of Photoshop. When all layers are, the
 picture is kept as numbers too, which saves turning each pixel into light and back.
+
+A layer with an `adjustment` changes the colours below it instead of covering them, which
+`images_adjusted` works out. Where nothing lies below there is nothing to change.
 """
 
 from images import Image
 from images.selections import Selection
+from images_adjusted import Way, lay_adjustment
+from images_adjustments import Adjustment
 from images_blend import (
     Blend,
     Composite,
@@ -51,12 +56,14 @@ class Layer(Struct):
     ```
     """
 
-    image: Image  # what a layer shows; not used in a group
+    image: Image  # what a layer shows; not used in one without `has_pixels`
     opacity: f64  # 0 to 1
     at: tuple[int, int]  # where its left and upper edges lie in the picture; not used in a group
-    mask: Selection | None  # where it shows, as large as the layer, and for a group as the picture
+    mask: Selection | None  # where it shows, as large as the layer, or without `has_pixels` as the
+    # picture
     name: str  # for people; it changes nothing
     layers: list[Layer]  # those of a group, the lowest first
+    adjustment: Adjustment | None  # what it changes below it, for a layer that shows nothing itself
     text: Text | None  # what `image` says, for a layer that `Editor` can still write anew
     depth: int  # how many groups it lies in, in the list of an `Editor`, and 0 anywhere else
     mode: Blend  # how its colours mix with what is below
@@ -90,6 +97,19 @@ class Layer(Struct):
         self.text = None
         self.depth = 0
         self.in_numbers = False
+        self.adjustment = None
+
+    def adjust(
+        adjustment: Owned[Adjustment], mode: Blend = Blend.NORMAL, opacity: f64 = 1.0, *,
+        mask: Owned[Selection | None] = None, name: str = "", visible: bool = True,
+    ) -> Layer:
+        """A layer that shows nothing itself. It changes the colours of all that lies below it, or
+        in a group below it in that group, and leaves those pixels as they are, so that it can be
+        changed or taken away again. A `mask` as large as the picture says where. `mode` mixes the
+        changed colours with those before."""
+        made = Layer(_nothing(), mode, opacity, mask=mask, name=name, visible=visible)
+        made.adjustment = adjustment
+        return made
 
     def group(
         layers: Owned[list[Layer]], mode: Blend = Blend.NORMAL, opacity: f64 = 1.0, *,
@@ -107,6 +127,10 @@ class Layer(Struct):
         made.pass_through = pass_through
         return made
 
+    def has_pixels(self) -> bool:
+        """Whether it has a picture of its own, unlike a group and a layer with an `adjustment`."""
+        return not self.is_group and self.adjustment is None
+
 
 def shares_of(layer: Layer) -> Array[f32, 2]:
     """How much the mask of `layer` shows of each pixel, 0 to 1, or no rows when it has none."""
@@ -123,6 +147,8 @@ def deepest(layers: list[Layer]) -> int:
     for layer in layers:
         if layer.is_group:
             most = max(most, deepest(layer.layers))
+        elif not layer.has_pixels():
+            continue
         elif layer.image.mode.endswith(";F"):
             most = 32
         elif ";16" in layer.image.mode:
@@ -200,8 +226,8 @@ def check(layers: list[Layer], width: int, height: int) -> Raises[None, ValueErr
                 columns, rows = mask.size
             case None:
                 pass
-        wide = width if layer.is_group else layer.image.width
-        high = height if layer.is_group else layer.image.height
+        wide = layer.image.width if layer.has_pixels() else width
+        high = layer.image.height if layer.has_pixels() else height
         if rows > 0 and (rows != high or columns != wide):
             raise ValueError(f"a mask is {columns} by {rows} and its layer {wide} by {high}")
         check(layer.layers, width, height)
@@ -215,7 +241,7 @@ def _lay_all(
     rows, columns, _ = picture.shape
     lowest = is_clear
     for layer in layers:
-        if not layer.visible:
+        if not layer.visible or (lowest and layer.adjustment is not None):
             continue
         if layer.pass_through:
             if layer.opacity == 1.0 and layer.mask is None:
@@ -228,11 +254,36 @@ def _lay_all(
             own = Array.zeros((rows, columns, 4), f32)
             _lay_all(own, layer.layers, True, is_plain)
             _lay(picture, own, layer, lowest, is_plain)
+        elif layer.adjustment is not None:
+            _adjust(picture, layer, is_plain)
         elif is_plain:
             _lay(picture, numbers_of(layer.image), layer, lowest, True)
         else:
             _lay(picture, light_of(layer.image), layer, lowest, False)
         lowest = False
+
+
+def _adjust(picture: InOut[Array[f32, 3]], layer: Layer, is_plain: bool) -> None:
+    """Lays the adjustment of `layer`, if it has one, on `picture`."""
+    rows, columns, _ = picture.shape
+    way = Way(layer.opacity, layer.mode, is_plain, layer.in_numbers)
+    match layer.adjustment:
+        case Adjustment() as adjustment:
+            for row in prange(rows):
+                line = picture[row, :, :].copy()
+                lay_adjustment(line, adjustment, _row_of_mask(layer, row, columns), way)
+                picture[row, :, :] = line
+        case None:
+            pass
+
+
+def _row_of_mask(layer: Layer, row: int, columns: int) -> Array[f32, 1]:
+    """How much the mask of `layer`, one as large as the picture, shows of a row."""
+    match layer.mask:
+        case Selection() as mask:
+            return mask._mask[row, :].copy()
+        case None:
+            return Array.fill(columns, f32(1.0))
 
 
 def _lay(
