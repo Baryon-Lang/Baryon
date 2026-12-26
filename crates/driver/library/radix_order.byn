@@ -14,7 +14,7 @@ floats take 7 microseconds on one core of a 2.3 GHz Xeon, where a merge sort too
 
 More than 65,536 keys are first dealt into parts that fit in the processor's cache, by which of
 16,384 equal steps from the smallest key to the largest each lies in. The keys of one part lie
-evenly enough for one pass into about as many piles as keys and the walk.
+evenly enough for one pass into about as many piles as keys and the walk (roadmap 3.13.79).
 """
 
 from math import copysign
