@@ -287,6 +287,7 @@ mod images_range;
 mod images_render;
 mod images_retouch;
 mod images_selections;
+mod images_webp;
 mod independent_loops;
 mod inflate;
 mod initializers;

@@ -1,0 +1,197 @@
+"""Internal file of the image library (roadmap 4.8.110): what the coded data of a lossy WebP picture
+say, as RFC 6386 describes it: the decoder of single flags (section 7), the trees that numbers and
+modes are read by (8, 11), and the coefficients of a block (13). A program cannot import this file.
+
+Damaged data cannot make these functions read or write outside their arrays: past the end of a part
+come zeros, which `is_past` finds.
+"""
+
+
+class Flags(Struct):
+    """Where a decoder stands in one part of the data. A flag takes less than a bit when it is what
+    its probability lets expect."""
+
+    position: int  # the next byte to load
+    end: int  # where the part ends
+    value: int  # the number read so far, less what the flags before took away
+    count: int  # how many bits of `value` lie below the 8 that the next flag looks at
+    range: int  # from 128 to 255, what `value` stays below when `count` is taken off
+
+
+def flags_of(start: int, end: int) -> Flags:
+    """A decoder of the part from byte `start` to byte `end`."""
+    return Flags(start, end, 0, -8, 255)
+
+
+def is_past(flags: Flags) -> bool:
+    """Whether the flags took more bytes than their part has. The two bytes that the decoder looks
+    ahead do not count."""
+    return flags.position - (flags.count + 8) // 8 > flags.end + 2
+
+
+def flag(flags: InOut[Flags], data: Array[u8, 1], odds: int) -> int:
+    """The next flag, 0 or 1, where a 0 has the probability `odds`, in parts of 256 (7.3)."""
+    if flags.count < 0:
+        at = flags.position
+        flags.value = flags.value & 255  # more is there only in damaged data
+        if at + 4 <= flags.end:
+            word = (int(data[at]) << 24) | (int(data[at + 1]) << 16)
+            flags.value = (flags.value << 32) | word | (int(data[at + 2]) << 8) | int(data[at + 3])
+        else:
+            for place in range(at, at + 4):
+                byte = int(data[place]) if place < flags.end else 0
+                flags.value = (flags.value << 8) | byte
+        flags.position = at + 4
+        flags.count += 32
+    split = 1 + (((flags.range - 1) * odds) >> 8)
+    found = 0
+    if flags.value >= split << flags.count:
+        flags.value -= split << flags.count
+        flags.range -= split
+        found = 1
+    else:
+        flags.range = split
+    while flags.range < 128:
+        flags.range = flags.range << 1
+        flags.count -= 1
+    return found
+
+
+def number(flags: InOut[Flags], data: Array[u8, 1], size: int) -> int:
+    """The next number of `size` bits, the highest first, each as likely 0 as 1."""
+    made = 0
+    for _ in range(size):
+        made = 2 * made + flag(flags, data, 128)
+    return made
+
+
+def signed(flags: InOut[Flags], data: Array[u8, 1], size: int) -> int:
+    """The next number of `size` bits with its sign after it, or 0 when a flag before says that
+    there is none."""
+    if flag(flags, data, 128) == 0:
+        return 0
+    made = number(flags, data, size)
+    return -made if flag(flags, data, 128) == 1 else made
+
+
+# How a square of 16 by 16 or of 8 by 8 is predicted, and a small block, which has more ways.
+MEAN: Final = 0
+SLOPE: Final = 1  # "True Motion": the row above and the column to the left, added
+DOWN: Final = 2  # as the row above
+ACROSS: Final = 3  # as the column to the left
+SMALL: Final = 10  # a square whose 16 blocks of 4 by 4 each have a way of their own
+
+
+def light_mode(flags: InOut[Flags], data: Array[u8, 1]) -> int:
+    """How the lightness of the next square is predicted (11.2)."""
+    if flag(flags, data, 145) == 0:
+        return SMALL
+    if flag(flags, data, 156) == 0:
+        return DOWN if flag(flags, data, 163) == 1 else MEAN
+    return SLOPE if flag(flags, data, 128) == 1 else ACROSS
+
+
+def color_mode(flags: InOut[Flags], data: Array[u8, 1]) -> int:
+    """How its two colours are (11.4)."""
+    if flag(flags, data, 142) == 0:
+        return MEAN
+    if flag(flags, data, 114) == 0:
+        return DOWN
+    return SLOPE if flag(flags, data, 183) == 1 else ACROSS
+
+
+def small_mode(flags: InOut[Flags], data: Array[u8, 1], odds: Array[u8, 1], first: int) -> int:
+    """How the next small block is (11.2), with the 9 probabilities from place `first` of `odds` on:
+    0 to 9 in the order of the RFC, whose first four are those above."""
+    if flag(flags, data, int(odds[first])) == 0:
+        return MEAN
+    if flag(flags, data, int(odds[first + 1])) == 0:
+        return SLOPE
+    if flag(flags, data, int(odds[first + 2])) == 0:
+        return DOWN
+    if flag(flags, data, int(odds[first + 3])) == 0:
+        if flag(flags, data, int(odds[first + 4])) == 0:
+            return ACROSS
+        return 5 + flag(flags, data, int(odds[first + 5]))
+    if flag(flags, data, int(odds[first + 6])) == 0:
+        return 4
+    if flag(flags, data, int(odds[first + 7])) == 0:
+        return 7
+    return 8 + flag(flags, data, int(odds[first + 8]))
+
+
+def coefficients(
+    flags: InOut[Flags], data: Array[u8, 1], odds: Array[u8, 1], kind: int, near: int, first: int,
+    steps: tuple[int, int], found: InOut[Array[i32, 1]], start: int,
+    order: Array[u8, 1], bands: Array[u8, 1],
+) -> bool:
+    """Reads the coefficients of a block from place `first` on into the 16 places of `found` from
+    `start` on, each times its step (13.2, 13.3), and says whether there were any. `near` is how
+    many of the blocks above and to the left had some. `order` and `bands` are those below."""
+    place = first
+    context = near
+    ends = True  # whether the block can end here, which it cannot after a 0
+    while place < 16:
+        at = 264 * kind + 33 * int(bands[place]) + 11 * context
+        if ends and flag(flags, data, int(odds[at])) == 0:
+            break
+        if flag(flags, data, int(odds[at + 1])) == 0:
+            context = 0
+            ends = False
+            place += 1
+            continue
+        level = 1
+        context = 1
+        if flag(flags, data, int(odds[at + 2])) == 1:
+            level = _level(flags, data, odds, at)
+            context = 2
+        if flag(flags, data, 128) == 1:
+            level = -level
+        found[start + int(order[place])] = i32(level * (steps[0] if place == 0 else steps[1]))
+        ends = True
+        place += 1
+    return place > first
+
+
+def order_of_places() -> Array[u8, 1]:
+    """For each place in the order of the data, its row times 4 plus its column (13)."""
+    return _bytes([0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15])
+
+
+def bands_of_places() -> Array[u8, 1]:
+    """For each, which of 8 groups of probabilities it has (13.3)."""
+    return _bytes([0, 1, 2, 3, 6, 4, 5, 6, 6, 6, 6, 6, 6, 6, 6, 7])
+
+
+def _level(flags: InOut[Flags], data: Array[u8, 1], odds: Array[u8, 1], at: int) -> int:
+    """A coefficient of 2 or more, without its sign. The large ones say in which range they lie and
+    then how far from its start."""
+    if flag(flags, data, int(odds[at + 3])) == 0:
+        if flag(flags, data, int(odds[at + 4])) == 0:
+            return 2
+        return 3 + flag(flags, data, int(odds[at + 5]))
+    if flag(flags, data, int(odds[at + 6])) == 0:
+        if flag(flags, data, int(odds[at + 7])) == 0:
+            return 5 + flag(flags, data, 159)
+        high = flag(flags, data, 165)
+        return 7 + 2 * high + flag(flags, data, 145)
+    if flag(flags, data, int(odds[at + 8])) == 0:
+        if flag(flags, data, int(odds[at + 9])) == 0:
+            return 11 + _bits(flags, data, [173, 148, 140])
+        return 19 + _bits(flags, data, [176, 155, 140, 135])
+    if flag(flags, data, int(odds[at + 10])) == 0:
+        return 35 + _bits(flags, data, [180, 157, 141, 134, 130])
+    return 67 + _bits(flags, data, [254, 254, 243, 230, 196, 177, 153, 140, 133, 130, 129])
+
+
+def _bytes(numbers: list[int]) -> Array[u8, 1]:
+    """`numbers` as bytes."""
+    return Array([u8(number) for number in numbers])
+
+
+def _bits(flags: InOut[Flags], data: Array[u8, 1], odds: list[int]) -> int:
+    """A number whose bits, the highest first, have these probabilities of being 0."""
+    made = 0
+    for each in odds:
+        made = 2 * made + flag(flags, data, each)
+    return made

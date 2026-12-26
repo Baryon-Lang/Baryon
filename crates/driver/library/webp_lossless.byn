@@ -1,0 +1,197 @@
+"""Internal file of the image library (roadmap 4.8.110): reads the data of a lossless WebP picture,
+as RFC 9649 describes it (section 3). A program cannot import this file.
+
+A pixel is one number here, as in the RFC: alpha in its highest 8 bits, then red, green and blue.
+"""
+
+from webp_codes import (
+    Bits, Codes, bad_webp, fill, is_past, no_codes, read, read_code, symbol, take,
+)
+from webp_transforms import Transform, undone
+
+_LENGTHS: Final = 24  # how many symbols stand for the length of a copy
+_DISTANCES: Final = 40  # and how many for its distance
+
+
+class Lossless(Struct):
+    """A picture as the file holds it."""
+
+    pixels: Array[u32, 2]  # rows by columns
+    width: int
+    height: int
+    has_alpha: bool
+
+
+def lossless_size(data: Array[u8, 1]) -> Raises[tuple[int, int, bool], OSError]:
+    """The width, the height and whether there is alpha, from the head of a `VP8L` chunk."""
+    if len(data) < 5 or data[0] != 0x2F:
+        raise bad_webp("its picture does not start as a lossless one does")
+    word = int(data[1]) | int(data[2]) << 8 | int(data[3]) << 16 | int(data[4]) << 24
+    if word >> 29 != 0:
+        raise bad_webp(f"version {word >> 29} of lossless pictures is not known")
+    return ((word & 0x3FFF) + 1, ((word >> 14) & 0x3FFF) + 1, (word >> 28) & 1 == 1)
+
+
+def read_lossless(data: Array[u8, 1]) -> Raises[Lossless, OSError]:
+    """The picture in `data`, a whole `VP8L` chunk."""
+    width, height, has_alpha = lossless_size(data)
+    return Lossless(lossless_pixels(data, 5, width, height), width, height, has_alpha)
+
+
+def lossless_pixels(
+    data: Array[u8, 1], start: int, width: int, height: int
+) -> Raises[Array[u32, 2], OSError]:
+    """The pixels that byte `start` of `data` and what follows give, without the head that says
+    their number, as the alpha of a lossy picture comes."""
+    bits = Bits(start, 0, 0, False)
+    changes: list[Transform] = []
+    known = 0
+    columns = width
+    while read(bits, data, 1) == 1:
+        kind = take(bits, 2)
+        if (known >> kind) & 1 == 1:
+            raise bad_webp("it has one kind of transform twice")
+        known = known | (1 << kind)
+        size = 0
+        numbers: Array[u32, 1] = Array.zeros(0, u32)
+        before = columns
+        if kind < 2:
+            size = take(bits, 3) + 2
+            numbers = _picture(
+                bits, data, _shared(columns, size), _shared(height, size), False
+            )
+        elif kind == 3:
+            count = take(bits, 8) + 1
+            numbers = _picture(bits, data, count, 1, False)
+            size = 3 if count <= 2 else 2 if count <= 4 else 1 if count <= 16 else 0
+            columns = _shared(columns, size)
+        changes.append(Transform(kind, size, before, numbers))
+    held = _picture(bits, data, columns, height, True)
+    pixels = held.reshape((height, columns)).copy()
+    while len(changes) > 0:
+        pixels = undone(pixels, changes.pop())
+    return pixels
+
+
+def _shared(size: int, bits: int) -> int:
+    """How many blocks of `1 << bits` pixels cover `size`."""
+    return (size + (1 << bits) - 1) >> bits
+
+
+def _picture(
+    bits: InOut[Bits], data: Array[u8, 1], width: int, height: int, is_main: bool
+) -> Raises[Array[u32, 1], OSError]:
+    """The numbers of a picture, before the transforms are undone (RFC 9649, 3.6 and 3.7). Only the
+    main one can have a map of codes, which gives each block of pixels its own."""
+    cache_bits = 0
+    if read(bits, data, 1) == 1:
+        cache_bits = take(bits, 4)
+        if cache_bits == 0 or cache_bits > 11:
+            raise bad_webp("its colour cache has a wrong size")
+    block = 0
+    across = 1
+    groups = 1
+    blocks: Array[u32, 1] = Array.zeros(1, u32)
+    if is_main and read(bits, data, 1) == 1:
+        block = take(bits, 3) + 2
+        across = _shared(width, block)
+        blocks = _picture(bits, data, across, _shared(height, block), False)
+        for place in range(len(blocks)):
+            blocks[place] = (blocks[place] >> u32(8)) & u32(0xFFFF)
+        groups = int(blocks.max()) + 1
+        # The shortest code takes 4 bits, so no small file can ask for much memory.
+        if 20 * groups > 8 * (len(data) - bits.position) + bits.count:
+            raise bad_webp("it ends inside its codes")
+    codes = no_codes(5 * groups)
+    greens = 256 + _LENGTHS + (1 << cache_bits if cache_bits > 0 else 0)
+    for group in range(groups):
+        read_code(bits, data, codes, 5 * group, greens)
+        for color in range(1, 4):
+            read_code(bits, data, codes, 5 * group + color, 256)
+        read_code(bits, data, codes, 5 * group + 4, _DISTANCES)
+        if bits.is_damaged or is_past(bits, data):
+            raise bad_webp("a prefix code is damaged")
+    pixels: Array[u32, 1] = Array.zeros(width * height, u32)
+    _read_pixels(bits, data, codes, pixels, width, cache_bits, (block, across), blocks)
+    if bits.is_damaged or is_past(bits, data):
+        raise bad_webp("its picture is damaged or cut short")
+    return pixels
+
+
+def _read_pixels(
+    bits: InOut[Bits], data: Array[u8, 1], codes: Codes, pixels: InOut[Array[u32, 1]], width: int,
+    cache_bits: int, map: tuple[int, int], blocks: Array[u32, 1],
+):
+    """Fills `pixels`. Each symbol gives a colour, one that the cache remembers, or a copy of pixels
+    that came before."""
+    block, across = map
+    is_mapped = block > 0
+    cache: Array[u32, 1] = Array.zeros(1 << cache_bits, u32)
+    near = _near_places(width)
+    column, row, group = 0, 0, 0
+    if is_mapped:
+        group = 5 * int(blocks[0])
+    mask = (1 << block) - 1
+    at = 0
+    while at < len(pixels):
+        fill(bits, data)
+        green = symbol(bits, codes, group)
+        count = 1
+        if green < 256:
+            red = symbol(bits, codes, group + 1)
+            fill(bits, data)
+            blue = symbol(bits, codes, group + 2)
+            alpha = symbol(bits, codes, group + 3)
+            pixels[at] = u32((alpha << 24) | (red << 16) | (green << 8) | blue)
+        elif green >= 256 + _LENGTHS:
+            pixels[at] = cache[green - 256 - _LENGTHS]
+        else:
+            count = _more(bits, green - 256)
+            fill(bits, data)
+            code = symbol(bits, codes, group + 4)
+            fill(bits, data)
+            distance = _more(bits, code)
+            distance = near[distance - 1] if distance <= 120 else distance - 120
+            if distance > at or count > len(pixels) - at or bits.is_damaged:
+                bits.is_damaged = True
+                return
+            for place in range(at, at + count):
+                pixels[place] = pixels[place - distance]
+        if cache_bits > 0:
+            for place in range(at, at + count):
+                found = ((0x1E35A7BD * int(pixels[place])) & 0xFFFFFFFF) >> (32 - cache_bits)
+                cache[found] = pixels[place]
+        at += count
+        column += count
+        is_new = column >= width
+        while column >= width:
+            column -= width
+            row += 1
+        if is_mapped and at < len(pixels) and (is_new or count > 1 or column & mask == 0):
+            group = 5 * int(blocks[(row >> block) * across + (column >> block)])
+
+
+def _more(bits: InOut[Bits], code: int) -> int:
+    """The length or the distance that `code` and the bits after it stand for (3.6.2.2)."""
+    if code < 4:
+        return code + 1
+    size = (code - 2) >> 1
+    return ((2 + (code & 1)) << size) + take(bits, size) + 1
+
+
+def _near_places(width: int) -> Array[int, 1]:
+    """How far back each of the 120 nearest pixels lies in a picture of `width`. The list is that of
+    RFC 9649 (3.6.2.2.1), as 16 times the rows above plus 8 less the columns to the left."""
+    places = [
+        24, 7, 23, 25, 40, 6, 39, 41, 22, 26, 38, 42, 56, 5, 55, 57, 21, 27, 54, 58, 37, 43, 72,
+        4, 71, 73, 20, 28, 53, 59, 70, 74, 36, 44, 88, 69, 75, 52, 60, 3, 87, 89, 19, 29, 86, 90,
+        35, 45, 68, 76, 85, 91, 51, 61, 104, 2, 103, 105, 18, 30, 102, 106, 34, 46, 84, 92, 67,
+        77, 101, 107, 50, 62, 120, 1, 119, 121, 83, 93, 17, 31, 100, 108, 66, 78, 118, 122, 33,
+        47, 117, 123, 49, 63, 99, 109, 82, 94, 0, 116, 124, 65, 79, 16, 32, 98, 110, 48, 115, 125,
+        81, 95, 64, 114, 126, 97, 111, 80, 113, 127, 96, 112,
+    ]
+    distances = Array.zeros(120, int)
+    for place in range(120):
+        above, left = places[place] >> 4, 8 - (places[place] & 15)
+        distances[place] = max(above * width + left, 1)
+    return distances

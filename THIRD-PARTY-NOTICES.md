@@ -3524,3 +3524,48 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | [`crates/driver/library/xml_names.byn`](crates/driver/library/xml_names.byn) | The words of expat's errors about a prefix |
 | [`crates/driver/library/xml_scan.byn`](crates/driver/library/xml_scan.byn) | The steps of the tokenizer |
 | [`crates/driver/library/xml_values.byn`](crates/driver/library/xml_values.byn) | The steps that read the XML declaration |
+
+## The tables of RFC 6386 (VP8)
+
+The internal file below holds the fixed numbers of the VP8 format, which a lossy WebP picture is
+stored in: the probabilities of the ways to predict a block and of its coefficients, and the sizes
+of the steps. They are the tables of [RFC 6386](https://www.rfc-editor.org/rfc/rfc6386), "VP8 Data
+Format and Decoding Guide" (J. Bankoski and others, 2011), and any program that reads such a picture
+needs the same. The RFC's section 20.26 gives this license for the code in it:
+
+```text
+Copyright (c) 2010, 2011, Google Inc.  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+o  Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+o  Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in
+   the documentation and/or other materials provided with the
+   distribution.
+
+o  Neither the name of Google nor the names of its contributors may
+   be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS
+OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED
+AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY
+WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/vp8_tables.byn`](crates/driver/library/vp8_tables.byn) | The tables of sections 11.5, 13.4, 13.5 and 14.1 |

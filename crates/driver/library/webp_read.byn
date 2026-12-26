@@ -1,0 +1,291 @@
+"""Internal file of the image library (roadmap 4.8.110): reads a WebP file as RFC 9649 lays it out
+(section 2). A program cannot import this file.
+
+A file is a list of chunks: a lossy or a lossless picture, or an animation of such, and beside it
+the alpha of a lossy one, a colour profile and a camera's notes. `vp8_read` and `webp_lossless` read
+the two kinds of picture.
+"""
+
+from images_limit import MOST_PIXELS, past_limit
+from vp8_read import lossy_size, read_lossy
+from webp_codes import bad_webp
+from webp_colors import colors_of
+from webp_lossless import lossless_pixels, lossless_size, read_lossless
+
+_ALPHA: Final = 0x48504C41  # "ALPH", the names of chunks as the number that their bytes make
+_FRAME: Final = 0x464D4E41  # "ANMF"
+_LOSSLESS: Final = 0x4C385056  # "VP8L"
+_LOSSY: Final = 0x20385056  # "VP8 "
+_MORE: Final = 0x58385056  # "VP8X", what a file of more than one chunk holds
+
+PROFILE: Final = 0x50434349  # "ICCP"
+NOTES: Final = 0x46495845  # "EXIF"
+
+
+class WebpPart(Struct, Copy):
+    """A picture of the file, or one of an animation, before it is unpacked."""
+
+    left: int  # its place in the frame that all share
+    top: int
+    width: int
+    height: int
+    alpha: tuple[int, int]  # where its alpha starts and ends; 0 and 0 without it
+    data: tuple[int, int]  # and its picture
+    is_laid_over: bool  # whether what was there shows through it, where it is clear
+    is_wiped: bool  # whether its place is cleared before the next one
+    is_lossy: bool
+
+
+class WebpFile(Struct):
+    """What a file holds."""
+
+    width: int  # of the frame
+    height: int
+    has_alpha: bool
+    parts: list[WebpPart]
+
+
+def is_webp(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as a WebP file does: `RIFF`, its size, and `WEBP`."""
+    if len(data) < 20:
+        return False
+    return _number(data, 0, 4) == 0x46464952 and _number(data, 8, 4) == 0x50424557
+
+
+def _number(data: Array[u8, 1], at: int, size: int) -> int:
+    """The number of `size` bytes at byte `at`, the lowest first."""
+    made = 0
+    for k in range(size):
+        made = made | (int(data[at + k]) << (8 * k))
+    return made
+
+
+def _chunks(data: Array[u8, 1], start: int, end: int) -> list[tuple[int, int, int]]:
+    """The name of each chunk from byte `start` to `end`, and where what it holds starts and ends.
+    One that is cut short is left out."""
+    found: list[tuple[int, int, int]] = []
+    at = start
+    while at + 8 <= end:
+        size = _number(data, at + 4, 4)
+        if size > end - at - 8:
+            break
+        found.append((_number(data, at, 4), at + 8, at + 8 + size))
+        at += 8 + size + size % 2
+    return found
+
+
+def webp_chunk(data: Array[u8, 1], name: int) -> Array[u8, 1]:
+    """What the first chunk `name`, `PROFILE` or `NOTES`, of a whole file holds; empty without."""
+    for found, start, end in _chunks(data, 12, len(data)):
+        if found == name:
+            return data[start:end].copy()
+    return Array.zeros(0, u8)
+
+
+def _part_in(
+    data: Array[u8, 1], chunks: list[tuple[int, int, int]]
+) -> Raises[WebpPart, OSError]:
+    """The picture among `chunks`, at the corner of the frame."""
+    alpha = (0, 0)
+    for name, start, end in chunks:
+        if name == _ALPHA:
+            alpha = (start, end)
+        if name == _LOSSY:
+            width, height = lossy_size(data[start:end])
+            return WebpPart(0, 0, width, height, alpha, (start, end), False, False, True)
+        if name == _LOSSLESS:
+            width, height, has_alpha = lossless_size(data[start:end])
+            alpha = (start, start) if has_alpha else (0, 0)
+            return WebpPart(0, 0, width, height, alpha, (start, end), False, False, False)
+    raise bad_webp("it holds no whole picture")
+
+
+def webp_parts(data: Array[u8, 1]) -> Raises[WebpFile, OSError]:
+    """The pictures in `data`, the bytes of a whole file, none of them unpacked.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not a WebP file, holds no whole
+    picture, or one of another size than it says.
+    """
+    if not is_webp(data):
+        raise bad_webp("the first bytes are not a WebP file's")
+    chunks = _chunks(data, 12, len(data))
+    if len(chunks) == 0:
+        raise bad_webp("it holds no whole picture")
+    name, start, end = chunks[0]
+    if name != _MORE:
+        only = _part_in(data, chunks)
+        return WebpFile(only.width, only.height, not only.is_lossy and only.alpha[0] > 0, [only])
+    if end - start < 10:
+        raise bad_webp("its header is damaged")
+    flags = int(data[start])
+    width, height = _number(data, start + 4, 3) + 1, _number(data, start + 7, 3) + 1
+    file = WebpFile(width, height, flags & 0x10 != 0, [])
+    if flags & 0x02 == 0:
+        only = _part_in(data, chunks)
+        if only.width != width or only.height != height:
+            raise bad_webp("its picture has another size than its header says")
+        file.has_alpha = file.has_alpha or only.alpha[0] > 0
+        file.parts.append(only)
+        return file
+    for each, first, last in chunks:
+        if each != _FRAME:
+            continue
+        if last - first < 16:
+            raise bad_webp("a frame of its animation is damaged")
+        part = _part_in(data, _chunks(data, first + 16, last))
+        part.left, part.top = 2 * _number(data, first, 3), 2 * _number(data, first + 3, 3)
+        wide, high = _number(data, first + 6, 3) + 1, _number(data, first + 9, 3) + 1
+        is_inside = part.left + wide <= width and part.top + high <= height
+        if wide != part.width or high != part.height or not is_inside:
+            raise bad_webp("a frame of its animation is damaged")
+        part.is_laid_over, part.is_wiped = data[first + 15] & 2 == 0, data[first + 15] & 1 == 1
+        file.parts.append(part)
+    if len(file.parts) == 0:
+        raise bad_webp("it holds no whole picture")
+    return file
+
+
+def read_webp(
+    data: Array[u8, 1], file: WebpFile, page: int, most_pixels: int = MOST_PIXELS
+) -> Raises[Array[u8, 3], OSError]:
+    """What is seen of the `file` that `webp_parts` found in `data` when the picture numbered
+    `page`, counted from 0, has its turn: rows by columns by red, green and blue, and alpha if there
+    is any.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for damaged data, or when the frame has more than
+    `most_pixels` pixels.
+    """
+    return _shown(data, file, page, page, most_pixels)[0].copy()
+
+
+def read_webp_frames(
+    data: Array[u8, 1], file: WebpFile, most_pixels: int = MOST_PIXELS
+) -> Raises[list[Array[u8, 3]], OSError]:
+    """What is seen at each turn, as `read_webp` gives it. `most_pixels` is for all together."""
+    count = len(file.parts)
+    problem = past_limit(file.width * count, file.height, most_pixels)
+    if problem != "" and count > 1:
+        raise bad_webp(f"its {count} pictures have more than {most_pixels} pixels together")
+    return _shown(data, file, 0, count - 1, most_pixels)
+
+
+def _shown(
+    data: Array[u8, 1], file: WebpFile, first: int, last: int, most_pixels: int
+) -> Raises[list[Array[u8, 3]], OSError]:
+    """What is seen at the turns from `first` to `last`."""
+    problem = past_limit(file.width, file.height, most_pixels)
+    if problem != "":
+        raise bad_webp(problem)
+    if len(file.parts) == 1 and file.parts[0].width == file.width:
+        if file.parts[0].height == file.height:
+            return [_unpacked(data, file.parts[0], file.has_alpha)]
+    seen: Array[u8, 3] = Array.zeros((file.height, file.width, 4), u8)
+    found: list[Array[u8, 3]] = []
+    start = first
+    while start > 0 and not _hides(file, start):
+        start -= 1
+    for place in range(start, last + 1):
+        part = file.parts[place]
+        _lay(seen, _unpacked(data, part, True), part)
+        if place >= first:
+            found.append(seen.copy() if file.has_alpha else seen[:, :, :3].copy())
+        if part.is_wiped:
+            seen[part.top : part.top + part.height, part.left : part.left + part.width, :] = 0
+    return found
+
+
+def _hides(file: WebpFile, place: int) -> bool:
+    """Whether nothing of the pictures before shows in the one at `place`."""
+    part = file.parts[place]
+    is_whole = part.width == file.width and part.height == file.height
+    return is_whole and (not part.is_laid_over or (part.is_lossy and part.alpha[1] == 0))
+
+
+def _lay(seen: InOut[Array[u8, 3]], picture: Array[u8, 3], part: WebpPart):
+    """Puts `picture` in its place in the frame `seen`, both with alpha. Where it is partly clear
+    what was there shows through (RFC 9649, 2.7.1.1)."""
+    top, left, is_laid_over = part.top, part.left, part.is_laid_over
+    for row in range(part.height):
+        for column in range(part.width):
+            alpha = int(picture[row, column, 3])
+            if is_laid_over and alpha < 255:
+                below = int(seen[top + row, left + column, 3]) * (255 - alpha)
+                total = 255 * alpha + below
+                if total == 0:
+                    continue
+                for k in range(3):
+                    level = 255 * alpha * int(picture[row, column, k])
+                    level += below * int(seen[top + row, left + column, k])
+                    seen[top + row, left + column, k] = u8((level + total // 2) // total)
+                seen[top + row, left + column, 3] = u8((total + 127) // 255)
+            else:
+                for k in range(4):
+                    seen[top + row, left + column, k] = picture[row, column, k]
+
+
+def _unpacked(
+    data: Array[u8, 1], part: WebpPart, has_alpha: bool
+) -> Raises[Array[u8, 3], OSError]:
+    """The picture `part` alone."""
+    height, width = part.height, part.width
+    channels = 4 if has_alpha else 3
+    start, end = part.data
+    made: Array[u8, 3] = Array.zeros((height, width, channels), u8)
+    if not part.is_lossy:
+        held = read_lossless(data[start:end])
+        is_clear = held.has_alpha
+        for row in prange(height):
+            for column in range(width):
+                pixel = held.pixels[row, column]
+                made[row, column, 0] = u8((pixel >> u32(16)) & u32(255))
+                made[row, column, 1] = u8((pixel >> u32(8)) & u32(255))
+                made[row, column, 2] = u8(pixel & u32(255))
+                if channels == 4:
+                    made[row, column, 3] = u8(pixel >> u32(24)) if is_clear else u8(255)
+        return made
+    colors = colors_of(read_lossy(data[start:end]))
+    if channels == 3:
+        return colors
+    made[:, :, :3] = colors
+    made[:, :, 3] = 255
+    start, end = part.alpha
+    if end > start:
+        made[:, :, 3] = _alpha(data[start:end], width, height)
+    return made
+
+
+def _alpha(data: Array[u8, 1], width: int, height: int) -> Raises[Array[u8, 2], OSError]:
+    """The alpha of a lossy picture, from a whole `ALPH` chunk (2.7.1.2). Each sample is the
+    difference from what those before it let expect."""
+    packing, guess = int(data[0]) & 3, (int(data[0]) >> 2) & 3
+    made: Array[u8, 2] = Array.zeros((height, width), u8)
+    if packing == 0:
+        if len(data) - 1 < width * height:
+            raise bad_webp("its alpha is cut short")
+        made[:] = data[1 : 1 + width * height].copy().reshape((height, width))
+    elif packing == 1:
+        pixels = lossless_pixels(data, 1, width, height)
+        for row in prange(height):
+            for column in range(width):
+                made[row, column] = u8((pixels[row, column] >> u32(8)) & u32(255))
+    else:
+        raise bad_webp("its alpha is packed in an unknown way")
+    if guess == 0:
+        return made
+    for row in range(height):
+        for column in range(width):
+            left = int(made[row, column - 1]) if column > 0 else 0
+            above = int(made[row - 1, column]) if row > 0 else 0
+            expected = left if guess == 1 else above
+            if row == 0:
+                expected = left
+            elif column == 0:
+                expected = above
+            elif guess == 3:
+                expected = max(0, min(255, left + above - int(made[row - 1, column - 1])))
+            made[row, column] = u8((int(made[row, column]) + expected) & 255)
+    return made

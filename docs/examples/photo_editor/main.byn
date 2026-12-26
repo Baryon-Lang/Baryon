@@ -339,7 +339,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         ui.beside()
         filter = ui.menu("Filter", filters)
         if asked == 0 or shortcut == "o":
-            endings = [".png", ".jpg", ".jpeg", ".bmp", ".xcf"]
+            endings = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".xcf"]
             path = gui.open_file(ui, "Open a picture", endings=endings)
             if path is not None:
                 try:

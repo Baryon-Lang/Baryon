@@ -68,6 +68,9 @@ each may carry new features as well as fixes.
 - **A JPEG file as it will be**: the example photo editor asks for the quality before it saves one,
   shows the picture at that quality and the size of the file, and asks what of the camera's notes
   goes along. `Editor.save` has `quality`, `notes` and `place` for that (roadmap 4.8.91).
+- **WebP files open**: `Image.open` and `Image.open_all` of `images` read every kind, with and
+  without loss, with alpha and as an animation, with their profile and camera notes
+  ([reference](docs/reference/images.md#opening-a-file), roadmap 4.8.110). Writing them comes later.
 - `Editor.save` of `images.editing` keeps what is clear in PNG, TIFF and other files with room for
   it, where it laid the picture on black ([reference](docs/reference/image-editing.md#files),
   roadmap 4.8.100).

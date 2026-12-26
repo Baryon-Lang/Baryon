@@ -146,6 +146,7 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 | TIFF | Grey, RGB and palettes, with alpha, of 1 to 16 bits or in floats of 16 and 32; stored plainly or as PackBits, LZW or deflate; strips or tiles; BigTIFF too. Other kinds, such as JPEG inside TIFF or 32-bit whole numbers, are an `OSError` that names them |
 | BMP | Every kind Windows and OS/2 wrote, but not those with a JPEG or PNG inside |
 | GIF | Every file, with its palette. `page=3` gives what an [animation](#animations) shows in the turn of its fourth picture |
+| WebP | Every file, with or without loss, with alpha; `page=3` for an animation, as for GIF. The colours of a lossy one can differ from Pillow's by 1 of 255 |
 | PBM, PGM, PPM, PAM, PFM | Netpbm's files, as text or as bytes, of 8 or 16 bits; PFM has floats |
 | TGA, QOI, Sun raster | 8 bits, compressed or not |
 | PCX | The same, but not the colours of the old CGA screens |
@@ -168,8 +169,8 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 says how to turn it. `Image.open` turns it, as every photo viewer does, so the width and the height
 can be swapped against Pillow, which turns TIFF files but not JPEG. `Image.open("photo.jpg",
 upright=False)` gives the picture as stored; use it when places or masks were made with Pillow for
-the same file. The note counts in JPEG, PNG and TIFF files. A saved picture has no note and needs
-none.
+the same file. The note counts in JPEG, PNG, TIFF and WebP files. A saved picture has no note and
+needs none.
 
 **A picture over 178,956,970 pixels is refused**, the size at which Pillow refuses one too, before
 any memory is taken for it: a small file can hold an enormous picture, and one from a stranger could
@@ -204,9 +205,9 @@ TIFF file: it is 4000 by 3000, more than the limit of 10000000 pixels
 `OSError` is raised, too, when the file cannot be read, is of another kind, is damaged, or has no
 such page. `error.strerror` says which, as `PNG file: it ends before its IEND chunk`.
 
-`image.format` is the kind of file, `"PNG"`, `"JPEG"`, `"TIFF"`, `"GIF"` or another of Pillow's
-names, and `None` for a picture made in the program. The file is closed as soon as `Image.open` has
-read it. `with Image.open(fp) as image:` works as in Pillow and changes nothing.
+`image.format` is the kind of file, `"PNG"`, `"JPEG"`, `"TIFF"`, `"GIF"`, `"WEBP"` or another of
+Pillow's names, and `None` for a picture made in the program. The file is closed as soon as
+`Image.open` has read it. `with Image.open(fp) as image:` works as in Pillow and changes nothing.
 
 `fp` is text or a [`Path`](files-and-processes.md#paths-and-directories), such as one that
 `Path.iterdir` gives; `Image.open_all`, `image.save` and `Image.save_all` take both too.
@@ -904,9 +905,10 @@ web browser shows it: the earlier pictures under it, and nothing where there is 
 comes in mode `"RGBA"`, and one that fills the frame by itself in mode `"P"`. How long it is shown
 is not kept.
 
-`Image.open_all("moving.gif")` gives them all in a list, so `for frame in Image.open_all(path):` goes
-over them and `len` counts them. The pages of a TIFF file come the same way. All are in memory at
-once, so `max_pixels` counts the pixels of all together.
+`Image.open_all("moving.gif")` gives them all in a list, so `for frame in Image.open_all(path):`
+goes over them and `len` counts them. The pages of a TIFF file and the pictures of an animated WebP
+file come the same way. All are in memory at once, so `max_pixels` counts the pixels of all
+together.
 
 ## Cost
 
@@ -925,8 +927,8 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
 - **An animation is saved by `Image.save_all(fp, frames, ...)`**, where Pillow has
   `frames[0].save(fp, save_all=True, append_images=frames[1:], ...)`. Each frame keeps its own table
   of colours and covers the whole picture.
-- **JPEG and PNG photographs are turned upright**, as TIFF files are, where Pillow needs
-  `ImageOps.exif_transpose` for both. The width and the height can then be swapped against
+- **JPEG, PNG and WebP photographs are turned upright**, as TIFF files are, where Pillow needs
+  `ImageOps.exif_transpose`. The width and the height can then be swapped against
   Pillow's; `upright=False` leaves them.
 - **The limit on the size is an argument**, `max_pixels`, where Pillow has the global
   `Image.MAX_IMAGE_PIXELS`. **A page of a TIFF file or a picture of an animation is one too**,
