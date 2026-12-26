@@ -101,17 +101,25 @@ def zigzag() -> Array[int, 1]:
     return order
 
 
+def bits_at(data: Array[u8, 1], place: int) -> Bits:
+    """A decoder that stands at bit `place` of `data`."""
+    result = Bits(place // 8, 0, 0, 0, 0)
+    _fill(result, data)
+    result.count -= place % 8
+    return result
+
+
 def _fill(bits: InOut[Bits], data: Array[u8, 1]):
     """Loads four bytes if fewer than 32 bits are left. Past the end of `data` come zeros, and
     `position` goes on, which is how `jpeg_read` sees that the data ended too soon."""
     if bits.count < 32:
-        word = _loaded(data, bits.position)
+        word = loaded(data, bits.position)
         bits.buffer = ((bits.buffer & ((1 << bits.count) - 1)) << 32) | word
         bits.position += 4
         bits.count += 32
 
 
-def _loaded(data: Array[u8, 1], at: int) -> int:
+def loaded(data: Array[u8, 1], at: int) -> int:
     """The four bytes at `at` as a number, the first one highest, or 0 past the end of `data`."""
     if at + 4 > len(data):
         return 0
@@ -138,7 +146,7 @@ def _value(found: int, size: int) -> int:
     return found
 
 
-def _symbol(bits: InOut[Bits], data: Array[u8, 1], codes: Codes) -> int:
+def next_symbol(bits: InOut[Bits], data: Array[u8, 1], codes: Codes) -> int:
     """The next symbol of the code, with at least 16 bits loaded after it."""
     _fill(bits, data)
     ahead = (bits.buffer >> (bits.count - 16)) & 0xFFFF
@@ -155,9 +163,9 @@ def _symbol(bits: InOut[Bits], data: Array[u8, 1], codes: Codes) -> int:
     return 0
 
 
-def _difference(bits: InOut[Bits], data: Array[u8, 1], codes: Codes) -> int:
+def difference(bits: InOut[Bits], data: Array[u8, 1], codes: Codes) -> int:
     """How much the first coefficient of a block differs from that of the block before it."""
-    size = _symbol(bits, data, codes)
+    size = next_symbol(bits, data, codes)
     if size > 11:
         bits.fault = BAD_NUMBER
         return 0
@@ -176,7 +184,7 @@ def whole_block(
 ) -> int:
     """Reads all 64 coefficients of `block` into its row of `numbers` (T.81, F.2.2). `before` is the
     first coefficient of the component's block before it, and the result is this one's."""
-    value = before + _difference(bits, data, first)
+    value = before + difference(bits, data, first)
     if value < -32768 or value > 32767:
         bits.fault = BAD_NUMBER
         return 0
@@ -188,7 +196,7 @@ def whole_block(
     buffer, count, position = bits.buffer, bits.count, bits.position
     while place < 64:
         if count < 32:  # as `_fill` does
-            word = _loaded(data, position)
+            word = loaded(data, position)
             buffer = ((buffer & ((1 << count) - 1)) << 32) | word
             position += 4
             count += 32
@@ -199,7 +207,7 @@ def whole_block(
             found = int(others.direct.unchecked[(buffer >> (count - _AHEAD)) & mask])
             if found == 0:
                 bits.buffer, bits.count, bits.position = buffer, count, position
-                symbol = _symbol(bits, data, others)
+                symbol = next_symbol(bits, data, others)
                 size = symbol & 15
                 if size == 0 and symbol != 0xF0:
                     return value
@@ -230,7 +238,7 @@ def first_of_dc(
     low: int,
 ) -> int:
     """Reads the first coefficient of `block` without its `low` lowest bits (T.81, G.1.2.1)."""
-    value = before + _difference(bits, data, first)
+    value = before + difference(bits, data, first)
     if abs(value) << low > 32767:
         bits.fault = BAD_NUMBER
         return 0
@@ -264,7 +272,7 @@ def first_of_ac(
         return
     place = band[0]
     while place <= band[1]:
-        symbol = _symbol(bits, data, others)
+        symbol = next_symbol(bits, data, others)
         zeros, size = symbol >> 4, symbol & 15
         if size == 0:
             if zeros < 15:
@@ -297,7 +305,7 @@ def more_of_ac(
     place = band[0]
     if bits.run == 0:
         while place <= band[1]:
-            symbol = _symbol(bits, data, others)
+            symbol = next_symbol(bits, data, others)
             zeros, fresh = symbol >> 4, 0
             if symbol & 15 == 0:
                 if zeros < 15:

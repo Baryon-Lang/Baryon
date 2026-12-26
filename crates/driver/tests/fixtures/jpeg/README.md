@@ -1,6 +1,7 @@
 # JPEG files and what they hold
 
-The files [`../../build/jpeg.rs`](../../build/jpeg.rs) reads (roadmap 4.6.4.1 to 4.6.4.3).
+The files [`../../build/jpeg.rs`](../../build/jpeg.rs) reads (roadmap 4.6.4.1 to 4.6.4.3,
+4.8.190 and 4.8.191).
 
 | File | What it is |
 | --- | --- |

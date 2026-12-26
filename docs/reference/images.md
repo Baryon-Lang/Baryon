@@ -914,9 +914,10 @@ A photograph of that size takes about 0.6 seconds to open and 1 to save as PNG o
 Pillow takes 0.4 and 8 ([the benchmark](../../bench/images/README.md)). Saving uses every core: on
 one it takes about 2.7 seconds. `compress_level=1` is faster and gives a larger file.
 
-A JPEG photograph of 24 million pixels and 5 MB opens in 0.13 seconds on 4 cores and 0.22 on one,
-one of 11 MB in 0.23 and 0.36, and a progressive one of 5 MB in 0.4 and 0.5. Pillow, which uses one
-core, takes 0.10, 0.16 and 0.27.
+A JPEG photograph of 24 million pixels and 5 MB opens in 0.09 seconds on 4 cores and 0.21 on one,
+one of 11 MB in 0.16 and 0.35, and a progressive one of 5 MB in 0.4 and 0.5. Pillow, which uses one
+core, takes 0.11, 0.17 and 0.28. From 100 KB on, every core reads some of a file's rows; the scans
+of a progressive one are read one after another.
 
 Shrinking it to 1500 by 1000 takes 0.04 seconds with `BICUBIC` and 0.05 with `LANCZOS` on 4 cores,
 and enlarging the result back 0.05 and 0.07. Rotating it takes 0.6 seconds with `BICUBIC`.

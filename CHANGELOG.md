@@ -82,9 +82,10 @@ each may carry new features as well as fixes.
   32 by 32 pixels 0.2 ms where it took 1.9. `variable_blur` and `focus_blur` take a tenth to a
   quarter less (roadmap 4.8.111).
 - **Opening JPEG files**, with the same samples as before: one of 24 million pixels and 5.3 MB takes
-  0.13 s on four cores where it took 0.18, and 0.22 s on one where it took 0.31. Finer ones, of
-  10.7 MB, take 0.23 s and 0.36 where they took 0.32 and 0.53, and progressive ones a tenth less
-  ([Cost](docs/reference/images.md#cost), roadmap 4.8.113 and 4.8.190).
+  0.09 s on four cores where it took 0.18, and 0.21 s on one where it took 0.31. Finer ones, of
+  10.7 MB, take 0.16 s and 0.35 where they took 0.35 and 0.53, and progressive ones a tenth less.
+  A file of one scan is now read on every core, and opening it takes a quarter less memory
+  ([Cost](docs/reference/images.md#cost), roadmap 4.8.113, 4.8.190 and 4.8.191).
 - **Adding noise to pictures** gives the same samples in a third of the time or less: `rgb_noise`
   takes 1.5 s on one core for 24 million pixels where it took 5.1, `hurl`, `pick`, `slur` and
   `spread` 0.4 to 0.5 s where they took 1.4 to 1.8, and none of them holds the picture as floats
