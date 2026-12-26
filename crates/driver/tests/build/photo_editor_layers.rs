@@ -169,14 +169,8 @@ fn the_example_photo_editor_takes_a_look_from_a_file() -> io::Result<()> {
         return Ok(());
     };
     // It halves green and lifts blue by a fifth, and leaves red as it is.
-    let mut table = String::from("LUT_3D_SIZE 2\n");
-    for blue in ["0.2", "1"] {
-        for green in ["0", "0.5"] {
-            for red in ["0", "1"] {
-                table += &format!("{red} {green} {blue}\n");
-            }
-        }
-    }
+    let table = "LUT_3D_SIZE 2\n0 0 0.2\n1 0 0.2\n0 0.5 0.2\n1 0.5 0.2\n\
+                 0 0 1\n1 0 1\n0 0.5 1\n1 0.5 1\n";
     fs::write(directory.join("warm.cube"), table)?;
     let mut running = Command::new(program)
         .current_dir(&*directory)
