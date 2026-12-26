@@ -419,9 +419,12 @@ class Stack(Struct):
         if self._going == Going.REPLACE or self._going == Going.TRANSFORM:
             self._going = Going.NOTHING
 
-    def _put_in(self: InOut[Self], layer: Owned[Layer]) -> Raises[None, ValueError]:
-        """Puts `layer` above the chosen one, or into it at the top when that is a group, as a step,
-        and chooses it."""
+    def _put_in(
+        self: InOut[Self], layer: Owned[Layer], box: tuple[int, int, int, int]
+    ) -> Raises[None, ValueError]:
+        """Puts `layer`, a new one that is clear outside of `box`, above the chosen one, or into it
+        at the top when that is a group, as a step, and chooses it."""
+        below = self.layers[self.chosen].visible and not self.layers[self.chosen].is_group
         layer.depth = self.layers[self.chosen].depth
         if self.layers[self.chosen].is_group:
             layer.depth += 1  # and under the line of the group
@@ -431,7 +434,10 @@ class Stack(Struct):
         self._record(Step(Change.ADD, self.chosen, look_of(layer)), "Add layer")
         self.layers.insert(self.chosen, layer)
         # Even a clear layer shows when it is the lowest: the next one then has a layer to mix with.
-        self._refresh_all()
+        if not below:
+            self._refresh_all()
+        elif box[0] < box[2] and box[1] < box[3]:
+            self._refresh(box)
 
     def _change_mask(self: InOut[Self], mask: Owned[Selection | None]) -> Raises[None, ValueError]:
         """Gives the chosen layer another `mask`, or none, as a step."""
