@@ -31,6 +31,9 @@ const LANES: usize = 8;
 /// The largest run of values added as one block of running totals rather than split in two.
 const BLOCK: usize = 128;
 
+/// The longest leaf of a dot product that is copied into short buffers.
+const SHORT: usize = 32;
+
 /// The branches of the tree that the cores share, all those a fixed number of splits below its top.
 /// Sixteen keep four cores busy to the end when one of them is slower.
 const BRANCHES: usize = 16;
@@ -110,17 +113,36 @@ pub(crate) fn dot_read<T: Number + Mul<Output = T>>(
     left: &(impl Fn(usize, &mut [T]) + Sync),
     right: &(impl Fn(usize, &mut [T]) + Sync),
 ) -> T {
-    let leaf = |leaf: Range<usize>| {
-        let mut values = [[zero; BLOCK]; 2];
-        let [first, second] = values.each_mut().map(|values| &mut values[..leaf.len()]);
-        left(leaf.start, first);
-        right(leaf.start, second);
-        if count < LANES {
-            return dot(first, second, zero, negative_zero);
+    if count < LANES {
+        return dot_copied::<T, LANES>(0..count, zero, left, right, |left, right| {
+            dot(left, right, zero, negative_zero)
+        });
+    }
+    let add = |left: &[T], right: &[T]| run_dot(left, right, negative_zero);
+    zero + whole(count, zero, &|leaf| {
+        if leaf.len() <= SHORT {
+            return dot_copied::<T, SHORT>(leaf, zero, left, right, add);
         }
-        run_dot(first, second, negative_zero)
-    };
-    zero + whole(count, zero, &leaf)
+        dot_copied::<T, BLOCK>(leaf, zero, left, right, add)
+    })
+}
+
+/// What `add` makes of the values of `run` that `left` and `right` copy, in buffers for `ROOM`
+/// values each, which is as many as `run` has or more. Filling the buffers first takes longer than
+/// the products of a few values, so a short run asks for little room.
+#[inline]
+fn dot_copied<T: Number, const ROOM: usize>(
+    run: Range<usize>,
+    zero: T,
+    left: &impl Fn(usize, &mut [T]),
+    right: &impl Fn(usize, &mut [T]),
+    add: impl Fn(&[T], &[T]) -> T,
+) -> T {
+    let mut values = [[zero; ROOM]; 2];
+    let [first, second] = values.each_mut().map(|values| &mut values[..run.len()]);
+    left(run.start, first);
+    right(run.start, second);
+    add(first, second)
 }
 
 /// The sum of fewer than [`LANES`] `values`, one at a time, with nothing of the tree around it: a
@@ -294,7 +316,9 @@ pub(crate) fn combine<T: Copy + Add<Output = T>>(count: usize, sums: &[T], zero:
 
 #[cfg(test)]
 mod tests {
-    use super::{BRANCHES, SHARED, branch, combine, dot, leaf_end, leaves, pairwise, sum};
+    use super::{
+        BRANCHES, SHARED, SHORT, branch, combine, dot, dot_read, leaf_end, leaves, pairwise, sum,
+    };
 
     /// The sum of `f64` values, as `a.sum()` computes it.
     fn sum_f64(values: &[f64]) -> f64 {
@@ -352,6 +376,23 @@ mod tests {
         small.extend(std::iter::repeat_n(1e-16, 1000));
         let running = small.iter().fold(0.0_f64, |total, value| total + value);
         assert!(dot(&ones, &small, 0.0, -0.0) > running);
+    }
+
+    /// Copying the values through short or long buffers keeps the bits of the dot product, at the
+    /// lengths around those where the buffers change.
+    #[test]
+    fn copied_dot_products_keep_their_bits() {
+        let values: Vec<f64> = (0..300_u32).map(|i| 1.0 / f64::from(i + 1) - 0.1).collect();
+        let copy = |start: usize, to: &mut [f64]| {
+            to.copy_from_slice(&values[start..start + to.len()]);
+        };
+        for count in [0, 1, 7, 8, 9, SHORT, SHORT + 1, 128, 129, 300] {
+            assert_eq!(
+                dot_read(count, 0.0, -0.0, &copy, &copy).to_bits(),
+                dot(&values[..count], &values[..count], 0.0, -0.0).to_bits(),
+                "{count} values"
+            );
+        }
     }
 
     /// The sum of `values` as the module's documentation describes the order, one value at a time.
