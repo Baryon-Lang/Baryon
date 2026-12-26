@@ -2,8 +2,9 @@
 //! and how its classes print (4.7.62), against what Photutils 3.1.1 printed in
 //! `tests/fixtures/photutils_small/` and `photutils_prints/`; the faults of 3.1.1 that Photutils
 //! 3.2.0 fixes, against what 3.2.0 printed in `tests/fixtures/photutils_later/`; the angles of pixel
-//! apertures, in `tests/fixtures/photutils_angles/` (roadmap 4.7.71); and that whole apertures
-//! measured at once give what their masks give pixel by pixel.
+//! apertures, in `tests/fixtures/photutils_angles/` (roadmap 4.7.71); measures of a large image, in
+//! `tests/fixtures/photutils_large/`; and that whole apertures measured at once give what their
+//! masks give pixel by pixel.
 
 use super::examples::prints;
 use std::io;
@@ -18,6 +19,18 @@ fn overlaps_and_label_mappings_match_photutils() -> io::Result<()> {
         "photutils-small",
         include_str!("../fixtures/photutils_small/small.byn"),
         include_str!("../fixtures/photutils_small/small.txt"),
+    )
+}
+
+/// Sigma-clipped statistics, the Gini coefficient, the detection threshold and the total error of
+/// an image of 310,000 pixels, which every core works on, and `ShepardIDWInterpolator` among
+/// points that tie and points that do not, give `AstroPy`'s and Photutils' values (roadmap 4.7.86).
+#[test]
+fn measures_of_a_large_image_match_photutils() -> io::Result<()> {
+    prints(
+        "photutils-large",
+        include_str!("../fixtures/photutils_large/large.byn"),
+        include_str!("../fixtures/photutils_large/large.txt"),
     )
 }
 

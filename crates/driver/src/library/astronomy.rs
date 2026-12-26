@@ -162,6 +162,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_stats_intervals",
     "astrobaryon_stats_kuiper",
     "astrobaryon_stats_nan",
+    "astrobaryon_stats_passes",
     "astrobaryon_stats_resample",
     "astrobaryon_stats_ripley",
     "astrobaryon_stats_summary",

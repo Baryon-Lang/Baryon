@@ -153,6 +153,38 @@ which clips each edge pixel in one pass over the corners with no memory asked fo
 The weights are the same to the last bit before and after. With more than 128 corners the few left
 in a pixel's column are kept in lists, since there are often too many for the fixed arrays.
 
+### Measures of a whole image
+
+Four measures of the field, or of its lower left corner, and 100,000 positions among 100,000
+scattered points, in milliseconds, before and after roadmap 4.7.86, which kept every bit. Measured
+on 2026-12-25, each the fastest of 3 runs; AstroPy 8.0.3, Photutils 3.2.0 and SciPy 1.18.1 run on
+one core.
+
+| Measure | Python | Before, 1 core | After, 1 core | Before, 4 cores | After, 4 cores |
+| --- | --- | --- | --- | --- | --- |
+| `sigma_clipped_stats`, 1024 by 1024 | 112 | 23 | 23 | 21 | 14 |
+| `sigma_clipped_stats`, 4096 by 4096 | 2,597 | 743 | 741 | 515 | 286 |
+| `detect_threshold`, 1024 by 1024 | 174 | 41 | 37 | 40 | 23 |
+| `detect_threshold`, 4096 by 4096 | 4,575 | 1,463 | 1,367 | 1,079 | 537 |
+| `gini`, 1024 by 1024 | 15 | 64 | 44 | 30 | 17 |
+| `gini`, 4096 by 4096 | 462 | 1,495 | 995 | 770 | 377 |
+| `calc_total_error`, 4096 by 4096 | 130 | 150 | 60 | 127 | 20 |
+| `ShepardIDWInterpolator`, 8 neighbours | 202 | 544 | 289 | 539 | 85 |
+| `KDTree.query`, 8 neighbours | 165 | 222 | 224 | 222 | 67 |
+
+- **Clipping** makes up to ten passes over the pixels. The mean and the standard deviation of a pass
+  are now added in pieces that one core's cache holds, cut where NumPy's pairwise sum cuts them, and
+  joined in its order. Packing the kept values together stays on one core, but no longer waits on a
+  comparison for each.
+- **The Gini coefficient** is a sort. Before, the pixels' places were sorted, and then the pixels
+  fetched; NumPy sorts eight numbers at a time, which this processor's AVX-512 instructions allow.
+- **Scattered points** were searched for twice each, once for the nearest and once for any other as
+  near as the last. One neighbour more in the first search answers both. SciPy's compiled search is
+  still faster on one core.
+- `MMMBackground` and the other estimators called on a whole image stay on one core, level with
+  Photutils: they follow AstroPy's compiled clipping, whose sums run in the order that its search
+  for the median leaves, so adding them in any other order would change the last digits.
+
 ### Why one core is slower
 
 Measured on 2026-12-23 by timing each step inside the two programs:

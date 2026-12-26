@@ -73,7 +73,8 @@ nearest it, against `n` distances for a search through every point: for 100,000 
 levels of boxes and a few dozen distances. The cost grows with the dimension, and past about 20
 dimensions a tree is little better than measuring every distance. `query_ball_point` and
 `query_pairs` also visit every box wholly inside the distance and take its points without
-measuring them, so their cost grows with how many they find.
+measuring them, so their cost grows with how many they find. `query` shares the rows of a matrix of
+points among the cores.
 
 ## For SciPy users
 
