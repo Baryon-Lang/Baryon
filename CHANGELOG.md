@@ -126,6 +126,11 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Smoothing an image that has missing pixels takes half the time**, with the same bits:
+  `astrobaryon.convolution.convolve` of 1024 by 1024 pixels with a gap at every 77th takes 26 ms on
+  one core where it took 57 (AstroPy 90), and `interpolate_replace_nans`, which now works out only the
+  missing pixels, 5 ms where it took 63 (108)
+  ([Cost](docs/reference/astrobaryon-convolution.md#cost), roadmap 4.2.9.16).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's

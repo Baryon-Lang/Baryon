@@ -45,6 +45,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_convolution_arithmetic",
     "astrobaryon_convolution_core",
     "astrobaryon_convolution_fft",
+    "astrobaryon_convolution_gaps",
     "astrobaryon_convolution_kernels",
     "astrobaryon_convolution_model_kernels",
     "astrobaryon_convolution_models",

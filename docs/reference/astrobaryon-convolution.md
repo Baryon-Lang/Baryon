@@ -164,6 +164,18 @@ million multiply-adds. Sampling a kernel evaluates its model once per pixel, fou
 `"integrate"`. The rows of an image, and the
 pieces of a line longer than 4096 values, run on every core.
 
+Missing values interpolated over cost a second add per value and weight in the rows that they
+reach, so `convolve` takes up to about twice as long. `interpolate_replace_nans` works out only the
+missing values while they are less than an eighth of all. An image of 1024 by 1024 with a 9 by 9
+kernel, beside AstroPy, which uses one core:
+
+| Call | Missing | One core | Four cores | AstroPy |
+| --- | --- | ---: | ---: | ---: |
+| `convolve` | none | 15 ms | 8 ms | 63 ms |
+| `convolve` | one in 77 | 26 ms | 12 ms | 90 ms |
+| `interpolate_replace_nans` | one in 77 | 5 ms | 5 ms | 108 ms |
+| `interpolate_replace_nans` | one in 5 | 42 ms | 20 ms | 267 ms |
+
 `convolve_fft` takes five transforms of the padded size n, three with `nan_treatment="fill"`, each
 about 5 n log₂ n operations, and holds three complex arrays of n with two more during a transform.
 Rows that are equal are transformed once: the zeros above and below the kernel, and the weights of

@@ -1,0 +1,124 @@
+"""AstroBaryon's filling of missing pixels (roadmap 4.2.9.16): `interpolate_replace_nans` of
+`AstroPy` 8.0's `astropy/convolution/convolve.py`, which convolves the whole image and keeps what
+comes out at its NaN pixels. Here only those are worked out, with the sums that `convolve` takes
+there, so every value has `AstroPy`'s bits.
+
+Internal to the standard library: `astrobaryon.convolution` calls it. `AstroPy` is copyright (c)
+2011-2026, The Astropy Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, isnan, nan
+
+from astrobaryon_convolution_core import (
+    Options, check_sizes, convolve_image, kernel_sum, options, padded_index, warn_left_nan,
+)
+from astrobaryon_convolution_kernels import KernelSizeError
+
+_FEW: Final = 8  # one pixel in this many missing, at the most, is sooner worked out by itself
+_TAME: Final = 1e200  # no weighted mean of numbers below this overflows
+
+
+def filled_gaps(
+    data: Array[f64, 2], kernel: Array[f64, 2], boundary: str | None, fill_value: f64,
+) -> Raises[Array[f64, 2], ValueError | KernelSizeError]:
+    """A copy of `data` with each NaN replaced by the mean, weighted by `kernel`, of the values
+    around it that are not NaN, or left where there are none, with `AstroPy`'s warning. Raises what
+    `convolve` raises. Cost: two adds and a product for each missing pixel and weight."""
+    rows, columns = data.shape
+    counts = Array.zeros(rows, int)
+    for i in prange(rows):
+        found = 0
+        for j in range(columns):
+            found += int(isnan(data[i, j]))
+        counts[i] = found
+    if counts.sum() == 0:
+        return data.copy()
+    settings = options(boundary, fill_value, "interpolate", True, False, 1e-8)
+    if counts.sum() * _FEW > data.size or not _tame(data, kernel, fill_value):
+        out = convolve_image(data, kernel, settings)
+        for i in prange(rows):
+            for j in range(columns):
+                out[i, j] = out[i, j] if isnan(data[i, j]) else data[i, j]
+        return out
+    places = _places(data, counts)
+    check_sizes(data, kernel, settings)
+    kernel_sum(kernel.sum(), True, settings)
+    weights = kernel[::-1, ::-1].copy()
+    means = Array.zeros(len(places))
+    for p in prange(len(places)):
+        means[p] = _mean_around(data, weights, places[p], settings)
+    out = data.copy()
+    left = False
+    for p in range(len(places)):
+        out[places[p] // columns, places[p] % columns] = means[p]
+        left = left or isnan(means[p])
+    if left:
+        warn_left_nan()
+    return out
+
+
+def _places(data: Array[f64, 2], counts: Array[int, 1]) -> Array[int, 1]:
+    """The pixels of `data` that are NaN, `counts` in each row, counted row after row."""
+    columns = data.shape[1]
+    places = Array.zeros(counts.sum(), int)
+    at = 0
+    for i in range(data.shape[0]):
+        if counts[i] == 0:
+            continue
+        for j in range(columns):
+            if isnan(data[i, j]):
+                places[at] = i * columns + j
+                at += 1
+    return places
+
+
+def _tame(data: Array[f64, 2], kernel: Array[f64, 2], fill_value: f64) -> bool:
+    """Whether only a NaN pixel can come out as NaN, so that whether to warn needs no other pixel:
+    no weight is negative or infinite, and no value so large that a sum could overflow."""
+    for i in range(kernel.shape[0]):
+        for j in range(kernel.shape[1]):
+            if not (kernel[i, j] >= 0.0 and kernel[i, j] < inf):
+                return False
+    wild = Array.zeros(data.shape[0], int)
+    for i in prange(data.shape[0]):
+        found = 0
+        for j in range(data.shape[1]):
+            found += int(abs(data[i, j]) > _TAME)
+        wild[i] = found
+    return not abs(fill_value) > _TAME and wild.max() == 0
+
+
+def _mean_around(
+    data: Array[f64, 2], weights: Array[f64, 2], place: int, settings: Options,
+) -> f64:
+    """What `convolve` gives at pixel `place` of `data`, which is NaN: the mean of the values that
+    are not NaN under the kernel, whose `weights` are flipped. NaN when their
+    weights come to 0, and 0 when the kernel reaches beyond an image without a boundary."""
+    rows, columns = data.shape
+    height, width = weights.shape
+    first_row = place // columns - height // 2
+    first_column = place % columns - width // 2
+    inside = (
+        first_row >= 0 and first_column >= 0 and first_row + height <= rows
+        and first_column + width <= columns
+    )
+    if settings.boundary == "none" and not inside:
+        return 0.0
+    top = 0.0
+    bottom = 0.0
+    for i in range(height):
+        row = first_row + i
+        if not inside:
+            row = padded_index(row, rows, settings.boundary)
+        for j in range(width):
+            column = first_column + j
+            if not inside:
+                column = padded_index(column, columns, settings.boundary)
+            value = settings.fill_value
+            if row >= 0 and column >= 0:
+                value = data[row, column]
+            known = not isnan(value)
+            top += value * weights[i, j] if known else 0.0
+            bottom += weights[i, j] if known else 0.0
+    return nan if bottom == 0.0 else top / bottom
