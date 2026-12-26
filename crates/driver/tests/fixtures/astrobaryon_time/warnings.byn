@@ -344,6 +344,18 @@ def main():
         check("Time('2040-01-01 23:59:60.5')", log.records(), [
             'ERFA function "dtf2d" yielded 1 of "both of next two"',
         ])
+        # Forty dates share a table of the starts of their years, and still count each warning.
+        days = 58849.0 + Array.arange(40).astype(f64) * 365.25
+        yearly = Time(days, format="mjd")
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made55 = yearly.decimalyear
+        check("yearly.decimalyear", log.records(), [
+            'ERFA function "d2dtf" yielded 31 of "dubious year (Note 5)"',
+            'ERFA function "dtf2d" yielded 30 of "dubious year (Note 6)"',
+        ])
+        if made55[3] != 2022.9993150684932 or made55[39] != 2058.999315068493:
+            print("yearly.decimalyear", made55[3], made55[39])
     except ValueError as error:
         print(error.message)
     print("done")

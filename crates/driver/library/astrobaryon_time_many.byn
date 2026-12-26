@@ -16,9 +16,10 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from erfa import ErfaError, fairhead
 from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
 from astrobaryon_time_choices import (
-    guess_end, guess_line, guess_start, guessed_formats, number_form, read_number, text_in,
+    guess_end, guess_line, guess_start, guessed_formats, likely_format, number_form, read_number,
+    text_in,
 )
-from astrobaryon_time_counts import to_count, to_decimal_year, to_epoch_text, to_epoch_year
+from astrobaryon_time_counts import to_count, to_decimal_years, to_epoch_text, to_epoch_year
 from astrobaryon_time_formats import to_iso, to_jd, to_mjd
 from astrobaryon_time_order import in_order
 from astrobaryon_time_rules import (
@@ -95,12 +96,16 @@ def texts_in(
         raise ValueError(
             "cannot guess format from input values with zero-size array or all elements masked"
         )
+    likely = likely_format(values[0])
     lines = guess_start()
     for code in guessed_formats():
         if code < 0:
             lines += guess_line(code, "")
             continue
         try:
+            if code != likely and (code == ISO or code == ISOT or code == YDAY):
+                # Refuses the first text, which saves the others a message each.
+                text_in(values[0], code, scale)
             jd1, jd2, scale_read = _all_in(values, code, scale)
             return (jd1, jd2, scale_read, code)
         except ValueError as error:
@@ -140,14 +145,12 @@ def numbers_in(
 
 
 def _number_of(jd1: f64, jd2: f64, scale: int, format: int) -> f64:
-    """One date written as a number in the number format `format`, as `Time`'s member of that
-    name writes it."""
+    """One date written as a number in the number format `format`, any but the decimal year, as
+    `Time`'s member of that name writes it."""
     if format == JD:
         return to_jd(jd1, jd2)
     if format == MJD:
         return to_mjd(jd1, jd2)
-    if format == DECIMALYEAR:
-        return to_decimal_year(jd1, jd2, scale)
     if format == JYEAR or format == BYEAR:
         return to_epoch_year(jd1, jd2, format)
     return to_count(jd1, jd2, scale, format)
@@ -158,6 +161,8 @@ def numbers_written(
 ) -> Array[f64, 1]:
     """The dates `jd1 + jd2` in scale `scale` written in the number format `format`, each as
     one time writes it."""
+    if format == DECIMALYEAR:
+        return to_decimal_years(jd1, jd2, scale)
     n = jd1.shape[0]
     out: Array[f64, 1] = Array.zeros(n)
     for i in prange(n):
