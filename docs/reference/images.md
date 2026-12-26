@@ -799,7 +799,8 @@ or capitals, says what kind:
 | `.png` | 8 and 16 bits, with or without alpha, and palettes | The same to the last bit |
 | `.tif`, `.tiff` | Every mode, floats and palettes too | The same to the last bit |
 | `.jpg`, `.jpeg` | `"L"` and `"RGB"` | Nearly the same, in a much smaller file |
-| `.webp`, with `lossless=True` | 8 bits, up to 16,383 pixels a side | The same colours, as `"RGB"` or `"RGBA"`, in a file smaller than PNG |
+| `.webp` | 8 bits, up to 16,383 pixels a side | Nearly the same colours and the same alpha, as `"RGB"` or `"RGBA"`, in half the size of a JPEG file |
+| `.webp`, with `lossless=True` | The same | The same colours and alpha, in a file smaller than PNG |
 | `.bmp`, `.dib` | 8 bits | The same, but `"LA"` as `"RGBA"` |
 | `.pgm`, `.ppm`, `.pnm` | 8 and 16 bits without alpha | The same |
 | `.pam` | 8 and 16 bits, with or without alpha | The same |
@@ -817,17 +818,19 @@ or capitals, says what kind:
 
 - `format` says the kind whatever the name is: `"PNG"`, `"JPEG"`, `"TIFF"`, `"GIF"`, `"BMP"` or an
   ending of the table without its dot, in small letters or capitals.
-- `lossless=True` is for WebP, and needed there for now: files with loss are the rest of roadmap
-  4.8.112. A photograph of 24 million pixels takes 5 seconds on 4 cores.
+- `lossless=True` is for WebP. A photograph of 24 million pixels takes 5 seconds on 4 cores with it,
+  and 1.5 without. What lies under pixels that are clear all through is kept with it alone.
 - A program builds faster where the names it saves under stand in its text, `"sky.png"` or
   `f"sky{k}.png"`, or the `format` does: only the writers of those formats are compiled. A name from
   outside, one of a list or a `Path` can ask for any of them, so it keeps them all.
 - `compress_level` is for PNG and TIFF: from 0, stored without compression, to 9, the smallest and
   slowest. The picture is the same at each.
-- `quality` is for JPEG: from 1, small and rough, to 100, large and nearly exact. 75 is Pillow's
-  default, too. Each save loses a little, so keep the work in PNG or TIFF and save JPEG last.
-- JPEG keeps one colour sample for every 2 by 2 pixels, as Pillow does by default. Few eyes notice
-  it in a photograph; thin coloured lines, as in a plot, get soft edges.
+- `quality` is for JPEG and WebP: from 1, small and rough, to 100, large and nearly exact. 75 is
+  Pillow's default for JPEG, too, and 80 its default for WebP. Each save loses a little, so keep the
+  work in PNG or TIFF and save JPEG or WebP last. At 75 a WebP file is on average half as large as a
+  JPEG file and as near to the picture.
+- JPEG and WebP keep one colour sample for every 2 by 2 pixels, as Pillow does by default. Few eyes
+  notice it in a photograph; thin coloured lines, as in a plot, get soft edges.
 
 This saves one gradient three ways and opens each again:
 
@@ -945,6 +948,8 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
   as the standard allows. Files with a quarter of the colour samples (4:1:1, rare), and pictures up
   to 4 pixels wide with half of them, can differ by up to 60 steps at sharp colour edges, where
   Pillow repeats a sample and `images` draws a line between two.
+- **WebP files with loss are of another size than Pillow's**, about as large on average at the same
+  `quality`, and a little nearer to the picture.
 - **An animation is read as web browsers show it.** Pillow fills the empty part of a frame with the
   file's background colour.
 - **An icon file holds one picture**, the one saved, where Pillow adds smaller copies.

@@ -2034,9 +2034,10 @@ class Image(Struct):
 
         PNG and TIFF keep every sample. `compress_level` is `zlib`'s for them, from 0, which only
         stores, to 9, the smallest; the picture is the same at each. JPEG makes a photograph much
-        smaller and changes it a little; `quality` runs from 1, small and rough, to 100. A picture
-        in mode `"P"` keeps its palette in PNG, TIFF and GIF, and is saved as colours elsewhere.
-        A WebP file with `lossless` keeps every sample too, and is smaller than PNG.
+        smaller and changes it a little; `quality` runs from 1, small and rough, to 100. So does
+        WebP, in smaller files, and it keeps the alpha as it is. With `lossless` it keeps every
+        sample, and is smaller than PNG. A picture in mode `"P"` keeps its palette in PNG, TIFF and
+        GIF, and is saved as colours elsewhere.
 
         `icc_profile` holds the bytes of the colour profile that the samples have, `Profile.data` of
         `images.profiles`, for a PNG, JPEG, TIFF or WebP file to carry. The samples stay as they

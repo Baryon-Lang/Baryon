@@ -33,6 +33,20 @@ def lossless_chunk(pixels: Array[u32, 2], has_alpha: bool) -> Array[u8, 1]:
     return finished(packer)
 
 
+def alpha_chunk(pixels: Array[u32, 2]) -> Array[u8, 1]:
+    """What an `ALPH` chunk holds for the alpha of these pixels: a picture without loss, with the
+    alpha as its green (2.7.1.2)."""
+    packer = Packer(Array.zeros(1024, u8), 0, 0, 0)
+    put(packer, 1, 8)
+    height, width = pixels.shape
+    greens: Array[u32, 2] = Array.zeros((height, width), u32)
+    for row in prange(height):
+        for column in range(width):
+            greens[row, column] = u32(_BLACK | int(pixels[row, column]) >> 24 << 8)
+    pack(packer, greens)
+    return finished(packer)
+
+
 def pack(packer: InOut[Packer], pixels: Array[u32, 2]):
     """Writes `pixels`, without a head that says how many they are."""
     height, width = pixels.shape

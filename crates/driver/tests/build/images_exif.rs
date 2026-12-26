@@ -46,6 +46,7 @@ a .tif file has no room for a camera's notes: use PNG, JPEG or WebP
 a .bmp file has no room for a camera's notes: use PNG, JPEG or WebP
 Make Baryon Optics; Model B1; Orientation 1; DateTime 2026:12:25 18:30:00; ExposureTime 1/250; FNumber 2.8; ISOSpeedRatings 400; ExifVersion 0232; DateTimeOriginal 2026:12:25 18:29:59; ExposureBiasValue -1/3; FocalLength 50; ExifImageWidth 10; ExifImageHeight 12; LensModel 50mm f/2; GPSLatitudeRef N; GPSLatitude 48, 51, 29.52; GPSLongitudeRef E; GPSLongitude 2, 17, 40.21; GPSAltitude 35
 True False
+True
 none
 4 1 True False False B1
 13 1 True False False B1
