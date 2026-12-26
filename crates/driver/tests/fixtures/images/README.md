@@ -56,7 +56,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
 | `adjust.byn` | The program that checks the colour adjustments of `images.filters` one pixel at a time: what each gives, that all depths agree, and each error |
 | `balance.byn` | The same for the colour adjustments that look at the whole picture |
-| `tiled.byn` | The program that checks that White Balance and Stretch Contrast, which look up the samples of a large picture, make of each of its tiles what they make of the tile alone |
+| `tiled.byn` | The program that checks that White Balance and Stretch Contrast, which look up the samples of a large picture, make of each of its tiles what they make of the tile alone, and that Selective Blur makes of a wide picture what it makes of its parts |
 | `range_maths.byn` | The program that prints what `images_range.byn`, `images_stress.byn` and `images_dither.byn` make of a picture of random light, for comparison with NumPy |
 | `range.byn` | The program that checks tone mapping, `stress`, `color_to_grey`, `retinex` and `dither` of `images.filters`: all depths, alpha, grey, what each is for, and every error |
 | `areas.byn` | The program that checks the blurs and area filters of `images.filters`: what each makes of a bright speck, that a flat picture stays flat, that all depths agree, and each error |
