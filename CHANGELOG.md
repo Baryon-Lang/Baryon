@@ -118,6 +118,11 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Kernels are sampled faster, on every core**, with the same bits:
+  `Gaussian2DKernel(20.0, mode="oversample")` takes 10 ms on one core and 2.6 on four where it took
+  37, a tilted one 17 and 5 where it took 125, and `discretize_model` and `Model2DKernel` of many
+  samples a third of the time or less on four cores
+  ([Cost](docs/reference/astrobaryon-convolution.md#cost), roadmap 4.2.9.14).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
@@ -140,6 +145,9 @@ each may carry new features as well as fixes.
 
 ### What may need a change in your program
 
+- `Model2DKernel` and `discretize_model` give a model of your own the points of one row of pixels at
+  a time, several rows at once, where it was given all of them together: its value at a point must
+  depend on that point alone, and what it prints comes in any order (roadmap 4.2.9.14).
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
