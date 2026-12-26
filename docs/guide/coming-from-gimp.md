@@ -292,8 +292,9 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Filters > Artistic, Decor | Filter: Painting, Decoration, with nine and five of them |
 | Colors > White Balance, Color Temperature, Sepia, Threshold Alpha | Filter: Colours |
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour |
-| Paintbrush, Pencil, Eraser, Bucket Fill, Gradient, Text, Color Picker | Paint, Erase, Fill, Gradient, Write, Pick a colour |
+| Paintbrush, Pencil, Eraser, Ink, Bucket Fill, Gradient, Text, Color Picker | Paint, where Ink is the tip Nib, Erase, Fill, Gradient, Write, Pick a colour |
 | Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen, Warp Transform | Retouch |
+| Cage Transform | Layer: Cage |
 | Rectangle, Ellipse, Free and Fuzzy Select | Select, with a choice of the shape |
 | Select > Save to Channel, Channel to Selection | Select: Kept |
 | Scissors Select | Path: a point here and there on the edge, then Along edges |

@@ -111,6 +111,10 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
         "trial.byn",
         include_str!("../../../../docs/examples/photo_editor/trial.byn"),
     ),
+    (
+        "cage.byn",
+        include_str!("../../../../docs/examples/photo_editor/cage.byn"),
+    ),
 ];
 
 /// A stroke that something interrupts: the keyboard, a new size, another window or a dialog. The

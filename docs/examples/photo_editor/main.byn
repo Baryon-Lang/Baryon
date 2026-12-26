@@ -8,7 +8,8 @@ picture, Control and O open one, and Control and S save one. A name that ends in
 layers, for this program and for GIMP, and one in `.psd` for Photoshop; any other holds what the
 window shows.
 
-Paint and Erase take a round, a square or a diamond tip, or a brush from a file of GIMP's.
+Paint and Erase take a round, a square or a diamond tip, the nib of an ink pen, which is thinner the
+faster it goes, or a brush from a file of GIMP's. Retouch takes the first four.
 
 Retouch clones, heals, smudges, lightens, darkens, blurs or sharpens under the brush, or pushes,
 grows, shrinks and swirls the picture there. Clone and Heal copy from where a click with Control
@@ -57,9 +58,10 @@ its others, their settings, and what they do on the picture, until Keep or Drop,
 Escape press too. The Adjust menu lays such settings on a layer of their
 own, which changes the colours of all below it and no pixel: Settings, in the Layer menu, opens them
 again. Effects, there too, gives a layer a shadow, a glow, an outline or one colour, and Scale and
-turn has handles to pull in the picture. These are in `filters.byn`, `making.byn`, `trial.byn`,
-`adjusting.byn`, `effects.byn` and `handles.byn`, and `stand_in.byn` keeps a large picture quick
-meanwhile.
+turn has handles to pull in the picture, and Cage corners that a person sets around a part to bend
+it. These are in `filters.byn`, `making.byn`, `trial.byn`,
+`adjusting.byn`, `effects.byn`, `handles.byn` and `cage.byn`, and `stand_in.byn` keeps a large
+picture quick meanwhile.
 
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
 Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers, guides
@@ -78,6 +80,7 @@ import gui
 from adjusting import Adjusting, add_table, adjustments
 from arranging import arrange, edit_names, layer_names, refusal, reshape
 from brushes import Brushes
+from cage import Cage
 from colors import choose_colors, palette, seen_at
 from counting import Histogram
 from effects import Effects
@@ -124,7 +127,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     filters = groups()
     grouped = [group.label.copy() for group in filters]
     adjusted = [named(filter.name) for filter in adjustments()] + ["Table from a file"]
-    trial: Trial | Handles | Adjusting | Effects | None = None  # what a person tries
+    trial: Trial | Handles | Cage | Adjusting | Effects | None = None  # what a person tries
     stand_in: StandIn | None = None  # shows while a large picture waits for the filter
     is_behind = False  # whether the picture does not show the filter's settings yet
     is_held = False  # whether the left button is down
@@ -243,7 +246,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         # All the movements of a turn make one line of the brush.
         if last is not None and tip is not None:
             if tool == Tool.RETOUCH:
-                changed = retouch.pull(editor, last, tip, tips.plain(), lifted)
+                changed = retouch.pull(editor, last, tip, tips.tip(), lifted)
             elif tool == Tool.PAINT or tool == Tool.ERASE:
                 ink = editor.ink(color) if tool == Tool.PAINT else "#00000000"
                 changed = tips.pull(editor, last, tip, ink)
@@ -356,7 +359,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             closes = said == ""
         is_cut = edit == 2 or shortcut == "x"
         is_copy = edit == 3 or shortcut == "c"
-        needs_pixels = is_cut or edit == 5 or edit == 6 or change == 9 or filter >= 0
+        needs_pixels = is_cut or edit == 5 or edit == 6 or change in [9, 16] or filter >= 0
         if (needs_pixels or is_copy and is_adjustment) and refusal(editor) != "":
             said = refusal(editor)
         elif edit == 0 or shortcut == "z":
@@ -402,6 +405,12 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 # A step that changes nothing yet: Drop takes it back.
                 changed = editor.transform_layer(Transform.shift(0.0, 0.0), same_step=True)
                 ui.again()
+        elif change == 16:
+            caged = Cage.begin(editor)
+            changed = editor.replace(caged.before)
+            editor.name_step(caged.title())
+            trial = caged
+            ui.again()
         elif change == 15:
             try:
                 if is_adjustment:
@@ -457,12 +466,12 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             retouch.panel(ui)
         else:
             color = choose_colors(ui, colors, color, filling.second)
-            if tool == Tool.PAINT or tool == Tool.ERASE:
-                heard = tips.choose(ui)
-                if heard is not None:
-                    said = heard
-            elif tool != Tool.PATH:
-                selecting.width = ui.slider("Width", selecting.width, 0.0, 100.0)
+        if tool == Tool.PAINT or tool == Tool.ERASE or tool == Tool.RETOUCH:
+            heard = tips.choose(ui)
+            if heard is not None:
+                said = heard
+        elif tool != Tool.PATH:
+            selecting.width = ui.slider("Width", selecting.width, 0.0, 100.0)
         now = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 242.0 * scale))
         if now != tool:
             tool = now
@@ -528,7 +537,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             retouch.source = None
         view.lines = []
         if tool == Tool.RETOUCH and view.zoom > 0.0:
-            view.lines = retouch.lines(scale / view.zoom) + tips.lines(view, True)
+            view.lines = retouch.lines(scale / view.zoom) + tips.lines(view, retouch.is_round())
         elif tool == Tool.PAINT or tool == Tool.ERASE:
             view.lines = tips.lines(view, False)
         elif tool == Tool.SELECT:
