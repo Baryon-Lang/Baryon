@@ -140,6 +140,7 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 | --- | --- |
 | Color Balance, Color Temperature | `color_balance` ≠, `color_temperature` ≠ |
 | Hue-Chroma, Hue-Saturation, Saturation | `hue_chroma`, `hue_saturation`, `saturation` |
+| Shadows-Highlights | [`shadows_highlights`](../reference/image-colors.md#photographs) ≠ |
 | Exposure, Levels, Curves | `exposure`, `levels`, `curves`; `channel="B"` for one channel |
 | Brightness-Contrast | `brightness_contrast` ≠ |
 | Invert, Value Invert | `invert`, `value_invert` |
@@ -156,7 +157,7 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 | Map > Rotate Colors, Sample Colorize | `rotate_colors` ≠, `match_colors` ≠ |
 | Info > Histogram, Border Average | Work on the numbers of `image.to_array(f32)` |
 
-Not here: Shadows-Highlights, Linear Invert, RGB Clip, Hot, Map > Alien Map and Color
+Not here: Linear Invert, RGB Clip, Hot, Map > Alien Map and Color
 Exchange.
 
 ## Filters
@@ -175,13 +176,14 @@ in `images.filters` too.
 | Enhance > Noise Reduction, Wavelet-decompose | `noise_reduction` ≠, `wavelet_decompose` ≠ |
 | Enhance > Symmetric Nearest Neighbor, Deinterlace | `symmetric_nearest_neighbor` ≠, `deinterlace` ≠ |
 | Enhance > Despeckle | `median_blur` ≠, its plain form |
+| Enhance > Red Eye Removal | [`remove_red_eye`](../reference/image-colors.md#photographs) ≠, on a selection |
 | Edge-Detect > Edge, Laplace | `edge` ≠, `laplace` ≠ |
 | Edge-Detect > Sobel, Difference of Gaussians, Image Gradient | `sobel`, `difference_of_gaussians`, `image_gradient` |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
-Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise and CIE LCh Noise. The menus
+Not here: Antialias, NL Filter, Neon, HSV Noise and CIE LCh Noise. The menus
 Distorts, Light and Shadow, Map, Artistic, Decor, Combine, Web and Animation are planned.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
@@ -247,6 +249,7 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Colors > Exposure, Mono Mixer, Colorize, Threshold, Posterize | Adjust |
 | Filters > Blur > Gaussian, Median, Pixelize, Selective Gaussian, Linear Motion, Lens | Filter: Blur, Remove specks, Tiles, Smooth surfaces, Motion blur, Lens blur |
 | Filters > Enhance > Sharpen, Noise Reduction, High Pass; Edge-Detect; RGB Noise | Filter: Sharpen, Reduce noise, Fine detail; Edges; Grain |
+| Colors > Shadows-Highlights; Filters > Enhance > Red Eye Removal | Filter: Shadows and lights, Red eyes |
 | Colors > White Balance, Color Temperature, Sepia | Filter: White balance, Warmth, Old photograph |
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour |
 | Paintbrush, Pencil, Eraser, Bucket Fill, Gradient, Text, Color Picker | Paint, Erase, Fill, Gradient, Write, Pick a colour |

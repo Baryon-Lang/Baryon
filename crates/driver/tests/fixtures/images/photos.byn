@@ -1,0 +1,102 @@
+"""`shadows_highlights` and `remove_red_eye` of `images.filters` (roadmap 4.8.5.10 and 4.8.165):
+what they make of small pictures, that all depths agree, that alpha and grey stay, that clear pixels
+do not count, and that wrong settings raise."""
+
+from math import inf, nan
+
+from images import Image
+from images.filters import remove_red_eye, shadows_highlights
+
+
+def main() -> Raises[None, ValueError]:
+    relit()
+    alike()
+    eyes()
+    odd()
+    refused()
+
+
+def window() -> Raises[Image, ValueError]:
+    """A dark room with a bright window in it, 60 by 40, and fine stripes over both."""
+    pixels: Array[u8, 3] = Array.zeros((40, 60, 3), u8)
+    for row in range(40):
+        for column in range(60):
+            light = 200 if 20 <= column < 50 and 10 <= row < 30 else 40
+            stripe = 20 * (column % 2)
+            pixels[row, column, 0] = u8(light + stripe)
+            pixels[row, column, 1] = u8(light + stripe // 2)
+            pixels[row, column, 2] = u8(light - 10)
+    return Image.fromarray(pixels)
+
+
+def relit() -> Raises[None, ValueError]:
+    """Prints a row of the window with either strength alone, both, and below 0."""
+    photo = window()
+    for settings in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (0.6, 0.3), (-1.0, -1.0)]:
+        made = shadows_highlights(photo, settings[0], settings[1], 6.0).to_array(u8)
+        print(settings, made[20, 4:36:5, 0], made[20, 35, :])
+
+
+def alike() -> Raises[None, ValueError]:
+    """Prints how far 16 bits and floats are from 8 bits, in steps of 255, and what stays."""
+    photo = window()
+    bytes = shadows_highlights(photo, 0.8, 0.8, 6.0).to_array(f32)
+    for mode in ["RGB;16", "RGB;F"]:
+        made = shadows_highlights(photo.convert(mode), 0.8, 0.8, 6.0)
+        print(mode, made.mode, abs(made.to_array(f32) - bytes).max() < f32(0.51 / 255.0))
+    grey = shadows_highlights(photo.convert("L"), 0.8, 0.8, 6.0)
+    print(grey.mode, grey.to_array(u8)[20, 4:36:5, 0])
+    # A clear half, bright, says nothing about the dark half beside it.
+    pixels: Array[u8, 3] = Array.fill((40, 60, 4), u8(255))
+    pixels[:, :30, :3] = 40
+    pixels[:, 30:, 3] = 0
+    half = shadows_highlights(Image.fromarray(pixels), 1.0, 0.0, 6.0).to_array(u8)
+    print("beside clear", half[20, 5, :], half[20, 29, :], half[20, 45, :])
+
+
+def eyes() -> Raises[None, ValueError]:
+    """Prints a flashed eye, skin, lips, black, and what lies between, after the filter."""
+    colors = [(200, 50, 60), (224, 172, 150), (180, 90, 90), (0, 0, 0), (100, 55, 40), (50, 90, 200)]
+    pixels: Array[u8, 3] = Array.zeros((1, len(colors), 3), u8)
+    for k, color in enumerate(colors):
+        pixels[0, k, 0] = u8(color[0])
+        pixels[0, k, 1] = u8(color[1])
+        pixels[0, k, 2] = u8(color[2])
+    photo = Image.fromarray(pixels)
+    for threshold in [0.4, 0.0, 1.0]:
+        print("eyes", threshold, remove_red_eye(photo, threshold).to_array(u8)[0, :, 0])
+    grey = remove_red_eye(photo.convert("L"))
+    print("grey", grey.mode, (grey.to_array(u8) == photo.convert("L").to_array(u8)).all())
+
+
+def odd() -> Raises[None, ValueError]:
+    """Prints what NaN, a colour below 0 and one above 1 become, and a picture with no pixels."""
+    pixels: Array[f32, 3] = Array.fill((8, 8, 3), f32(0.25))
+    pixels[2, 2, 0] = f32(nan)
+    pixels[3, 3, 0] = f32(-0.5)
+    pixels[4, 4, 0] = f32(4.0)
+    photo = Image.fromarray(pixels)
+    made = shadows_highlights(photo, 1.0, 1.0, 2.0).to_array(f32)
+    print("odd", made[2, 2, 0], made[3, 3, 0], made[4, 4, 0] > f32(1.0), made[7, 0, 0])
+    print("odd eyes", remove_red_eye(photo).to_array(f32)[2:5, 2, 0])
+    empty = Image.fromarray(Array.zeros((0, 5, 3), u8))
+    print("empty", shadows_highlights(empty).size, remove_red_eye(empty).size)
+
+
+def refused() -> Raises[None, ValueError]:
+    """Prints what wrong settings say."""
+    photo = window()
+    for case in range(5):
+        try:
+            if case == 0:
+                shadows_highlights(photo, 1.5)
+            elif case == 1:
+                shadows_highlights(photo, 0.5, nan)
+            elif case == 2:
+                shadows_highlights(photo, radius=-1.0)
+            elif case == 3:
+                shadows_highlights(photo, radius=inf)
+            else:
+                remove_red_eye(photo, 2.0)
+        except ValueError as error:
+            print(case, error.message)

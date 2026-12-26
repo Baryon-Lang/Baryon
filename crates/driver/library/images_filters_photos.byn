@@ -1,0 +1,140 @@
+"""Internal file of `images.filters` (roadmap 4.8.5.10 and 4.8.165): what goes wrong when a
+photograph is taken, and how to mend it. GIMP has it under Colors > Shadows-Highlights and
+Filters > Enhance > Red Eye Removal. A program imports the functions from `images.filters`.
+
+`shadows_highlights` is the method of N. Moroney, "Local Color Correction Using Non-Linear Masking",
+IS&T/SID Eighth Color Imaging Conference, 2000, in the form of J. G. Gomila Salas and J. L. Lisani,
+"Local Color Correction", Image Processing On Line, 2011, with a strength for either end. The rule
+of `remove_red_eye` is our own.
+"""
+
+from images import Image
+from images_checks import check_radius, check_share, check_signed
+from images_each import numbers_changed
+from images_gauss import blurred_light
+from images_modes import depth_in
+from images_solid import solid_mode
+from images_tables import (
+    Tables,
+    byte_for_number,
+    float_for_number,
+    no_tables,
+    number_in_byte,
+    number_in_float,
+    number_in_word,
+    word_for_number,
+)
+
+# How much redder than `threshold` a pixel is that `remove_red_eye` changes all through.
+_EDGE: Final = 0.15
+
+
+def shadows_highlights(
+    image: Image, shadows: f64 = 0.5, highlights: f64 = 0.0, radius: f64 = 40.0
+) -> Raises[Image, ValueError]:
+    """The picture with its dark parts opened by `shadows` and its bright ones held back by
+    `highlights`, as for a face against a window or a wall in the sun. Both go from 0, no change, to
+    1, and below 0 to -1 they do the opposite.
+
+    What counts as dark is judged from the surroundings, a blur with a standard deviation of
+    `radius` pixels, so fine detail keeps its contrast, which one curve for the whole picture would
+    flatten. A small `radius` flattens it too, and leaves halos along edges. Clear pixels do not
+    count. Works on sRGB numbers.
+
+    The cost is that of a blur of one channel, whatever the radius. It needs 8 bytes a pixel beside
+    the pictures, 192 MB for 24 million.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        shadows_highlights(Image.open("window.png"), 0.7, 0.3).save("seen.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `shadows` or `highlights` is outside -1 to 1, or `radius` below 0 or not
+    finite.
+    """
+    check_signed("shadows", shadows)
+    check_signed("highlights", highlights)
+    check_radius(radius)
+    depth, strengths = depth_in(solid_mode(image)), (shadows, highlights)
+    if depth == 8:
+        bytes = image.to_array(u8)
+        _relight(bytes, strengths, radius, number_in_byte, byte_for_number)
+        return Image._of(bytes)
+    if depth == 16:
+        words = image.to_array(u16)
+        _relight(words, strengths, radius, number_in_word, word_for_number)
+        return Image._of(words)
+    floats = image.to_array(f32)
+    _relight(floats, strengths, radius, number_in_float, float_for_number)
+    return Image._of(floats)
+
+
+def remove_red_eye(image: Image, threshold: f64 = 0.4) -> Raises[Image, ValueError]:
+    """The picture with the red that a flash leaves in eyes turned into a dark grey. Use it on a
+    selection around the eyes, since lips and red clothes are as red.
+
+    A pixel changes when its red stands out by more than `threshold`, from 0 to 1: the share of the
+    red by which it is above both green and blue. Skin has about 0.2 and such an eye 0.6 or more.
+    Its red then becomes the mean of its green and blue. Just above the threshold it changes in
+    part, so that no edge shows. Works on sRGB numbers.
+
+    ```python
+    from images import Image
+    from images.filters import remove_red_eye
+    from images.selections import Selection
+
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("face.png")
+        eye = Selection.ellipse(photo.size, (210, 140, 236, 166)).feather(2.0)
+        eye.apply(photo, remove_red_eye(photo)).save("mended.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `threshold` is outside 0 to 1.
+    """
+    check_share("threshold", threshold)
+    return numbers_changed(image, threshold, _without_red)
+
+
+def _without_red(numbers: tuple[f64, f64, f64], threshold: f64) -> tuple[f64, f64, f64]:
+    """A pixel of `remove_red_eye`."""
+    red, green, blue = numbers
+    excess = red - max(green, blue)
+    if not excess > threshold * red:  # neither for black nor for NaN
+        return numbers
+    share = min((excess / red - threshold) / _EDGE, 1.0)
+    return (red + share * (0.5 * (green + blue) - red), green, blue)
+
+
+def _relight[T: Number](
+    samples: InOut[Array[T, 3]], strengths: tuple[f64, f64], radius: f64,
+    number: Callable[[T, Tables], f64], store: Callable[[f64, Tables], T],
+) -> None:
+    """`shadows_highlights` in place, for samples that `number` makes 0 to 1 and `store` brings
+    back."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    tables = no_tables()
+    # How light each pixel is, and its alpha where there is one.
+    around: Array[f32, 3] = Array.zeros((rows, columns, 1 + channels - colors), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            total = 0.0
+            for channel in range(colors):
+                total += number(samples[row, column, channel], tables)
+            mean = total / float(colors)
+            around[row, column, 0] = f32(min(mean, 1.0)) if mean > 0.0 else f32(0.0)
+            if colors < channels:
+                around[row, column, 1] = f32(number(samples[row, column, colors], tables))
+    around = blurred_light(around, radius, radius, 0.0)
+    for row in prange(rows):
+        for column in range(columns):
+            away = 2.0 * f64(around[row, column, 0]) - 1.0
+            power = 2.0 ** (away * (strengths[0] if away < 0.0 else strengths[1]))
+            for channel in range(colors):
+                old = number(samples[row, column, channel], tables)
+                if old > 0.0:
+                    samples[row, column, channel] = store(old**power, tables)
