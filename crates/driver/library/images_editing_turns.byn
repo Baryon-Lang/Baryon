@@ -4,10 +4,11 @@ file.
 """
 
 from images import Image
-from images.layers import Layer
+from images.layers import Layer, with_layer
 from images.selections import Selection
 from images.transforms import Transform, resample
-from images_editing_masks import applied, moved_mask
+from images_editing_depth import applied, clear_image, cleaned
+from images_editing_masks import moved_mask
 from images_layered import shares_of
 from images_texts import moved_text
 from images_warp import Clamp
@@ -21,8 +22,8 @@ _AROUND: Final = 2
 def transformed(
     image: Image, transform: Transform, selected: Selection | None
 ) -> Raises[Image | None, ValueError]:
-    """An "RGBA" `image` after `transform`, as large as before, or `None` when it is empty. Of what
-    is `selected`, as large as the image, only that goes, and lies over what stays."""
+    """An `image` with alpha after `transform`, as large as before, or `None` when it is empty. Of
+    what is `selected`, as large as the image, only that goes, and lies over what stays."""
     if is_nothing(transform):
         return image.copy() if image.getbbox() is not None else None
     match selected:
@@ -31,7 +32,10 @@ def transformed(
             taken = _sent(applied(image, shares), transform)
             if taken is None:
                 return None
-            return Image.alpha_composite(applied(image, f32(1.0) - shares), taken)
+            stays = applied(image, f32(1.0) - shares)
+            if image.mode == "RGBA":
+                return Image.alpha_composite(stays, taken)
+            return with_layer(stays, taken)
         case None:
             return _sent(image, transform)
 
@@ -43,7 +47,7 @@ def moved_layer(layer: Layer, by: tuple[int, int]) -> Raises[Layer, ValueError]:
     if layer.mask is not None:
         made.mask = Selection.from_array(moved_mask(shares_of(layer), by[0], by[1]))
     if not layer.is_group:
-        made.image = Image.new("RGBA", layer.image.size, "#00000000")
+        made.image = clear_image(layer.image.size, layer.image.mode)
         made.image.paste(layer.image, by)
         made.text = moved_text(layer.text, by)
     return made
@@ -82,26 +86,15 @@ def _sent(image: Image, transform: Transform) -> Raises[Image | None, ValueError
         return None
     left, top, right, bottom = filled
     left, top, right, bottom = left - _AROUND, top - _AROUND, right + _AROUND, bottom + _AROUND
-    made = Image.new("RGBA", image.size, "#00000000")
+    made = clear_image(image.size, image.mode)
     goal = _goal((left, top, right, bottom), transform, image.size)
     if goal[0] < goal[2]:
         way = Transform.shift(f64(left), f64(top)).then(transform)
         way = way.then(Transform.shift(-f64(goal[0]), -f64(goal[1])))
         size = (goal[2] - goal[0], goal[3] - goal[1])
         part = image.crop((left, top, right, bottom))
-        made.paste(_cleaned(resample(part, way, size, clamp=Clamp.BOTH)), (goal[0], goal[1]))
+        made.paste(cleaned(resample(part, way, size, clamp=Clamp.BOTH)), (goal[0], goal[1]))
     return made
-
-
-def _cleaned(image: Image) -> Raises[Image, ValueError]:
-    """`image` with no colour left in its clear pixels, where a sum of next to nothing has one."""
-    pixels = image.to_array(u8)
-    rows, columns, _ = pixels.shape
-    for row in prange(rows):
-        for column in range(columns):
-            if pixels[row, column, 3] == 0:
-                pixels[row, column, :3] = 0
-    return Image.fromarray(pixels)
 
 
 def _goal(

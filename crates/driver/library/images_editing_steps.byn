@@ -10,12 +10,14 @@ turned. `turn_back` gives another step, the one that makes it again.
 from images import Image
 from images.layers import Blend, Layer, merge_layers
 from images.selections import Selection
+from images_editing_depth import clear_image, fill_box, mode_of
 from images_editing_masks import (
     MaskPart, changed_mask, copied_mask, mask_in, part_of, put_shares,
 )
 from images_flat import flatten, is_flat, on_black
+from images_flat_light import deep_picture
 from images_groups import move, nested, size_of
-from images_layered import shares_of
+from images_layered import deepest, shares_of
 from images_tables import byte_tables
 from images_texts import Text, around, copied_text, text_name
 
@@ -31,6 +33,7 @@ class Change(Enum):
     SIZE = 5  # cut, scaled, turned or mirrored every layer
     MASK = 6  # gave a layer a mask or took it away, and perhaps changed its pixels with it
     PAINT_MASK = 7  # as `PAINT`, but of the mask alone, which `finish` finds out
+    DEPTH = 9  # gave every layer another mode
     MERGE = 8  # put some layers, or none, in place of others that lay on each other
 
 
@@ -69,7 +72,7 @@ class Step(Struct):
     parts: list[MaskPart] = []  # for `PAINT`, the same of the layer's mask
     mask: Selection | None = None  # for `MASK`, the mask before
     text: Text | None = None  # for `PAINT` and `MASK`, what the layer said before
-    held: list[Layer] = []  # for `REMOVE`, the layer itself, for `SIZE` all of them, and for
+    held: list[Layer] = []  # for `REMOVE`, the layer itself, for `SIZE` and `DEPTH` all, and for
     #                        `MERGE` those that lay there before
     count: int = 1  # for `MERGE`, how many layers took their place, and for `RAISE`, how many moved
     to: int = 0  # for `RAISE`, where the lowest of them lies now
@@ -117,7 +120,7 @@ def turn_back(
             change, step.to, look, count=step.count, to=layer, deeper=-step.deeper
         )
         return (back, (0, 0, columns, rows))
-    elif change == Change.SIZE:
+    elif change == Change.SIZE or change == Change.DEPTH:
         exchange(layers, step.held)
     elif change == Change.MERGE:
         count = len(step.held)
@@ -182,8 +185,7 @@ def put_patch(
     left, top, right, bottom = patch.box()
     left, top, right, bottom = left + by[0], top + by[1], right + by[0], bottom + by[1]
     if patch.plain[0] > 0:
-        for channel in range(4):
-            image._bytes[top:bottom, left:right, channel] = patch.before._bytes[0, 0, channel]
+        fill_box(image, (left, top, right, bottom), patch.before)
     else:
         image.paste(patch.before, (left, top))
 
@@ -213,10 +215,11 @@ def show_as(layer: InOut[Layer], look: Look) -> None:
     layer.pass_through = look.pass_through and layer.is_group
 
 
-def clear_layer(size: tuple[int, int], name: str) -> Raises[Layer, ValueError]:
-    """A layer of `size`, a width and a height, with nothing on it."""
-    clear: Array[u8, 3] = Array.zeros((size[1], size[0], 4), dtype=u8)
-    return Layer(Image.fromarray(clear), name=name)
+def clear_layer(size: tuple[int, int], mode: str, name: str) -> Raises[Layer, ValueError]:
+    """A layer of `size`, a width and a height, and `mode`, with nothing on it."""
+    layer = Layer(Image.new("RGBA", (1, 1)), name=name)
+    layer.image = clear_image(size, mode)
+    return layer
 
 
 def with_image(layer: Layer, image: Owned[Image]) -> Raises[Layer, ValueError]:
@@ -231,9 +234,11 @@ def with_image(layer: Layer, image: Owned[Image]) -> Raises[Layer, ValueError]:
     return made
 
 
-def plain_layer(layer: Owned[Layer], size: tuple[int, int]) -> Raises[Layer, ValueError]:
-    """`layer` as one picture of `size`, a width and a height, at 8 bits for a colour, with a mask
-    as large when it had one. It shows as `layer` did. A group in the list of an `Editor` is plain
+def plain_layer(
+    layer: Owned[Layer], size: tuple[int, int], mode: str
+) -> Raises[Layer, ValueError]:
+    """`layer` as one picture of `size`, a width and a height, and `mode`, with a mask as large when
+    it had one. It shows as `layer` did. A group in the list of an `Editor` is plain
     already."""
     if layer.is_group:
         return layer
@@ -243,14 +248,10 @@ def plain_layer(layer: Owned[Layer], size: tuple[int, int]) -> Raises[Layer, Val
     composite = layer.composite
     depth = layer.depth
     mask = mask_in(layer, size)
-    # Alone and seen in full, so that its pixels come out as they are.
-    layer.opacity = 1.0
-    layer.visible = True
-    layer.mask = None
-    layer.depth = 0
-    alone = [layer]
-    image = merge_layers(alone, size).convert("RGBA")
-    made = Layer(image, mask=mask, name=name, composite=composite)
+    made = clear_layer(size, mode, name)
+    made.image.paste(layer.image, layer.at)
+    made.mask = mask
+    made.composite = composite
     made.text = text
     made.depth = depth
     show_as(made, look)
@@ -288,12 +289,14 @@ def changed_layer(
 
 
 def picture_of(layers: list[Layer], first: int, last: int) -> Raises[Image, ValueError]:
-    """What the layers from `first` to `last` make, in mode "RGBA". The last one lies in as few
-    groups as any of them."""
+    """What the layers from `first` to `last` make, in the mode that all have. The last one lies in
+    as few groups as any of them."""
     columns, rows = size_of(layers)
     whole = (0, 0, columns, rows)
     if not all(is_flat(layers[k]) for k in range(first, last + 1)):
-        return _older_picture(layers, first, last, whole)
+        return _older_picture(layers, first, last, whole).convert(mode_of(layers))
+    if mode_of(layers) != "RGBA":
+        return deep_picture(layers, whole, first, last, deepest(layers))
     made: Array[u8, 3] = Array.zeros((rows, columns, 4), u8)
     flatten(made, layers, whole, first, last)
     return Image._of(made)

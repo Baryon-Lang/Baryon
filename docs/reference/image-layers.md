@@ -213,10 +213,10 @@ its locks and the pen pressure at its nodes are not kept: a saved path shows.
 ## Cost
 
 On 4 cores, three layers of 24 million 8-bit pixels, one of them in a group, are put together in
-0.4 seconds, saved in 1.9 and opened in 1.4. The layers are copied for it. When one of them has
-more bits or an older mode it takes 0.7 seconds, and 16 bytes a pixel and as much again for each
+0.4 seconds, saved in 1.9 and opened in 1.4. The layers are copied for it. When one of them is
+grey or has an older mode it takes 0.7 seconds, and 16 bytes a pixel and as much again for each
 group inside another.
 
-Layers without a group or an older mode, all with 8 bits for a colour, are not copied: two of that
-size in 0.1 seconds, in 0.2 when the upper one is half clear, and in 0.2 in the mode `SCREEN`. The
-pixels are the same.
+Colour layers without a group or an older mode are not copied. Two of that size with 8 bits for a
+colour take 0.1 seconds, 0.2 when the upper one is half clear, and 0.2 in the mode `SCREEN`. Half
+clear ones take 0.7 seconds with 16 bits and 1.4 with floats. The pixels are the same.

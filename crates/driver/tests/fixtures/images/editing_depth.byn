@@ -1,0 +1,212 @@
+"""Layers of 16 bits and of floats in an `Editor` (roadmap 4.8.92): they keep their samples, every
+kind of change works on them and can be taken back to the last bit, and files keep what they can."""
+
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor, Text
+from images.filters import gaussian_blur, levels
+from images.layers import Blend, Layer, merge_layers
+from images.selections import Selection
+from images.transforms import Transform
+from random import Random
+
+
+def ramp(mode: str) -> Raises[Image, ValueError]:
+    """A picture in which nearly every pixel has a red of its own."""
+    samples: Array[f32, 3] = Array.zeros((60, 90, 4), f32)
+    for row in range(60):
+        for column in range(90):
+            samples[row, column, 0] = f32((row * 90 + column) / 5400.0)
+            samples[row, column, 1] = f32(0.3 + 0.001 * column)
+            samples[row, column, 2] = f32(0.2)
+            samples[row, column, 3] = f32(1.0)
+    return Image.fromarray(samples).convert(mode)
+
+
+def off(one: Image, other: Image) -> Raises[f64, ValueError]:
+    """By how much two pictures differ at most, with white as 1."""
+    here, there = one.convert("RGBA;F").to_array(f32), other.convert("RGBA;F").to_array(f32)
+    return f64(abs(here - there).max())
+
+
+def is_in_step(editor: Editor) -> Raises[bool, ValueError]:
+    """Whether `flat` is what the layers make when all of it is put together at once."""
+    copies = [layer.copy() for layer in editor.layers]
+    return bool((Editor.from_layers(copies, editor.size).flat == editor.flat).all())
+
+
+def change_all(editor: InOut[Editor]) -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Some of every kind of change."""
+    editor.begin()
+    editor.paint((5.0, 5.0), (60.0, 40.0), Brush(12.0), "#ff8000")
+    editor.paint((60.0, 40.0), (80.0, 10.0), Brush(12.0), "#ff800080")
+    look = editor.look()
+    look.mode = Blend.SCREEN
+    look.opacity = 0.7
+    editor.change_look(look)
+    editor.choose(0)
+    editor.replace(gaussian_blur(editor.pixels(), 1.0))
+    editor.replace(gaussian_blur(editor.pixels(), 2.0), same_step=True)
+    editor.select(Selection.ellipse(editor.size, (10, 10, 70, 50)).feather(3.0))
+    editor.replace(levels(editor.pixels(), gamma=1.3))
+    editor.fill("#123456", Selection.rectangle(editor.size, (0, 0, 30, 30)))
+    editor.choose(1)
+    editor.transform_layer(Transform.rotation(10.0, (45.0, 30.0)))
+    editor.select(None)
+    editor.transform_layer(Transform.rotation(-10.0, (45.0, 30.0)))
+    editor.move_layer((5, -7))
+    editor.move_layer((4, 3))
+    editor.paste(editor.copied())
+    editor.add_mask()
+    editor.begin()
+    editor.paint((5.0, 30.0), (80.0, 30.0), Brush(20.0), "#404040")
+    editor.remove_mask(apply=True)
+    editor.add_group("Both")
+    editor.move_layer((3, 3))
+    editor.choose(0)
+    for tool in range(6):
+        editor.begin()
+        start, end, brush = (20.0, 20.0), (50.0, 40.0), Brush(14.0)
+        if tool == 0:
+            editor.clone(start, end, brush, (15.0, 10.0))
+        elif tool == 1:
+            editor.heal(start, end, brush, (15.0, 10.0))
+        elif tool == 2:
+            editor.dodge(start, end, brush)
+        elif tool == 3:
+            editor.smudge(start, end, brush)
+        elif tool == 4:
+            editor.blur(start, end, brush)
+        else:
+            editor.sharpen(start, end, brush)
+    editor.add_text(Text("deep", at=(5, 5), size=20.0))
+    editor.crop((2, 3, 88, 59))
+    editor.resize((70, 50))
+
+
+def changes() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Every change, its steps back and again, and files."""
+    for mode in ["RGB;16", "RGB;F"]:
+        start = ramp(mode)
+        editor = Editor.from_image(start)
+        made = editor.picture()
+        print(mode, "in", editor.mode, "makes", made.mode, off(made, start) < 1e-6)
+        change_all(editor)
+        end = editor.picture()
+        modes = [layer.image.mode for layer in editor.layers if not layer.is_group]
+        print(modes, is_in_step(editor))
+        for name in ["o.xcf", "o.png", "o.tif", "o.pam", "o.bmp", "o.webp"]:
+            editor.save(name, lossless=True)
+            again = Editor.open(name)
+            least = 1e-6 if ";" in again.mode else 0.003
+            is_near = off(again.picture(), end.convert(again.mode)) < least
+            print(name, again.mode, again.is_simplified, is_near)
+        while editor.can_undo:
+            editor.undo()
+        print("back:", off(editor.picture(), start) < 1e-6, is_in_step(editor))
+        while editor.can_redo:
+            editor.redo()
+        print("again:", off(editor.picture(), end), is_in_step(editor))
+
+
+def conversions() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Another depth is one step, which leaves what is selected and a text as they are."""
+    editor = Editor.from_image(ramp("RGB"))
+    editor.add_text(Text("deep", at=(5, 5), size=20.0))
+    editor.select(Selection.rectangle(editor.size, (10, 10, 40, 40)))
+    start = editor.picture()
+    editor.convert("RGBA;16")
+    print(editor.mode, off(editor.picture(), start) < 0.003, editor.selection() is not None)
+    print(editor.text() is not None, editor.layers[2].image.mode)
+    editor.convert("RGBA;16")
+    editor.undo()
+    print(editor.mode, off(editor.picture(), start), editor.can_undo, editor.can_redo)
+    print(editor.selection() is not None, editor.text() is not None)
+    editor.redo()
+    editor.add_layer("Eight", ramp("RGB"), (3, 3))
+    print(editor.mode, [layer.image.mode for layer in editor.layers])
+    try:
+        editor.convert("RGB;16")
+    except ValueError as error:
+        print(error)
+    layers = [Layer(ramp("RGB")), Layer(ramp("LA;16")), Layer.group([Layer(ramp("RGBA;F"))])]
+    print(Editor.from_layers(layers, (90, 60)).mode, Editor.from_image(ramp("L")).mode)
+
+
+def shades() -> Raises[None, RuntimeError | ValueError]:
+    """How many shades of red are left after a picture was made dark and light again."""
+    for mode in ["RGBA", "RGBA;16"]:
+        editor = Editor.from_image(ramp("RGB;16"))
+        editor.convert(mode)
+        editor.choose(0)
+        editor.replace(levels(editor.pixels(), gamma=0.3))
+        editor.replace(levels(editor.pixels(), gamma=1.0 / 0.3))
+        reds: set[int] = set()
+        samples = editor.pixels().to_array(u16)
+        for row in range(60):
+            for column in range(90):
+                reds.add(int(samples[row, column, 0]))
+        print(mode, "keeps", len(reds), "shades")
+
+
+def memory() -> Raises[None, ValueError]:
+    """A tile of one colour takes one pixel, whatever its depth."""
+    for mode in ["RGB", "RGB;16", "RGB;F"]:
+        editor = Editor.from_image(Image.new(mode, (512, 384), "#203040"))
+        editor.choose(0)
+        whole = editor.steps_memory
+        editor.fill("#ff8000")
+        editor.begin()
+        print(mode, whole, editor.steps_memory)
+
+
+def random_layers(draw: InOut[Random]) -> Raises[list[Layer], ValueError]:
+    """One to four layers of any depth, some in a group."""
+    modes = ["RGBA", "RGB", "RGBA;16", "RGB;16", "RGBA;F", "RGB;F"]
+    blends = [Blend.NORMAL, Blend.MULTIPLY, Blend.SCREEN, Blend.HSV_HUE]
+    layers: list[Layer] = []
+    for _ in range(1 + draw.randrange(4)):
+        samples: Array[f32, 3] = Array.zeros((9, 14, 4), f32)
+        for row in range(9):
+            for column in range(14):
+                for channel in range(3):
+                    samples[row, column, channel] = f32(1.2 * draw.random() - 0.1)
+                samples[row, column, 3] = f32(min(max(2.0 * draw.random() - 0.5, 0.0), 1.0))
+        image = Image.fromarray(samples).convert(draw.choice(modes))
+        at = (draw.randrange(7) - 3, draw.randrange(7) - 3)
+        layer = Layer(image, draw.choice(blends), draw.random(), at=at)
+        if draw.random() < 0.3:
+            layers.append(Layer.group([layer], opacity=0.8, pass_through=draw.random() < 0.5))
+        else:
+            layers.append(layer)
+    return layers
+
+
+def same_as_the_slow_way() -> Raises[None, ValueError]:
+    """What `merge_layers` makes of layers of any depth, beside what it makes through a picture of
+    light: a hidden grey layer makes it go that way."""
+    draw = Random(11)
+    wrong = 0
+    for _ in range(150):
+        layers = random_layers(draw)
+        quick = merge_layers(layers, (12, 8))
+        layers.append(Layer(Image.new("LA", (1, 1)), visible=False))
+        slow = merge_layers(layers, (12, 8))
+        here, there = quick.to_array(f32), slow.to_array(f32)
+        for row in range(8):
+            for column in range(12):
+                for channel in range(4):
+                    # A clear pixel has no colour to see.
+                    if channel == 3 or here[row, column, 3] > f32(0.0):
+                        if here[row, column, channel] != there[row, column, channel]:
+                            wrong += 1
+        wrong += 0 if quick.mode == slow.mode else 1
+    print("other than the slow way:", wrong)
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    changes()
+    conversions()
+    shades()
+    memory()
+    same_as_the_slow_way()
