@@ -43,6 +43,9 @@ from images_filters_auto import white_balance as white_balance
 from images_filters_blurs import gaussian_blur as gaussian_blur
 from images_filters_blurs import median_blur as median_blur
 from images_filters_blurs import unsharp_mask as unsharp_mask
+from images_filters_clear import crop_to_content as crop_to_content
+from images_filters_clear import semi_flatten as semi_flatten
+from images_filters_clear import threshold_alpha as threshold_alpha
 from images_filters_edges import difference_of_gaussians as difference_of_gaussians
 from images_filters_edges import dilate as dilate
 from images_filters_edges import distance_map as distance_map

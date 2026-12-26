@@ -117,6 +117,7 @@ Not here: Distort. Quick Mask and Float belong to an editor.
 | Scale Image, Scale Layer | `image.resize(size)`, or `image.thumbnail(size)` to fit into a size |
 | Canvas Size | `image.crop(box)`, which may reach past the edges |
 | Crop to Selection | `image.crop(selection.bounds())` |
+| Crop to Content, Zealous Crop | [`crop_to_content(image)`](../reference/image-filters.md#empty-edges), `crop_to_content(image, inside=True)` ≠ |
 | Transform > Flip, Rotate 90° | `image.transpose(...)` |
 | Transform > Arbitrary Rotation | `image.rotate(angle)`, or [`editor.rotate(angle)`](../reference/image-editing.md#straightening) of an `Editor`, which cuts the corners off |
 | Transform > Offset | `image.offset(across, down)` |
@@ -126,11 +127,10 @@ Not here: Distort. Quick Mask and Float belong to an editor.
 | Layer groups, several layers | [`merge_layers([Layer(below), Layer(above, opacity=0.5)], size)`](../reference/image-layers.md); `editor.add_group(name)` of an [`Editor`](../reference/image-editing.md#groups) |
 | Transparency > Add, Remove Alpha Channel | `image.convert("RGBA")`, `image.convert("RGB")` |
 | Transparency > Color to Alpha | `color_to_alpha(image, "white")` |
+| Transparency > Semi-Flatten, Threshold Alpha | `semi_flatten(image, "navy")`, `threshold_alpha(image, 0.5)` |
 
 Remove Alpha Channel in GIMP lays the picture on the background colour, and `convert("RGB")` only
 drops the alpha. For the former, lay the picture on a plain one with `with_layer`.
-
-Not here: Zealous Crop, Threshold Alpha and Semi-Flatten.
 
 ## Colors
 

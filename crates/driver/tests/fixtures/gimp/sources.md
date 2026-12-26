@@ -38,6 +38,14 @@ are, and so is **Red Eye Removal**.
 | `temperature_gains` | Published: Krystek (1985). It differs a little from GIMP's |
 | `color_to_alpha` | Published: the manual says what the two thresholds do. Tried: how they act on each channel |
 
+## Empty edges and half clear pixels (`images_filters_clear`)
+
+| Function | Source |
+| --- | --- |
+| `crop_to_content` | Published: the manual says what Crop to Content and Zealous Crop take away. Our own: which corner gives the background, and the tolerance |
+| `threshold_alpha` | Published: the manual |
+| `semi_flatten` | Published: the manual, and the mix of `with_layer` in light |
+
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 
 | Function | Source |

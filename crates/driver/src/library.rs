@@ -557,6 +557,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_filters_areas",
     "images_filters_auto",
     "images_filters_blurs",
+    "images_filters_clear",
     "images_filters_edges",
     "images_filters_hues",
     "images_filters_noise",
