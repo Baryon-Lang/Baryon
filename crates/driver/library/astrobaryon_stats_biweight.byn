@@ -1,4 +1,4 @@
-"""AstroBaryon's robust statistics (roadmap 4.2.9.1): `median_absolute_deviation`, `mad_std`,
+"""AstroBaryon's robust statistics (roadmap 4.2.9.1 and 4.2.9.17): `median_absolute_deviation`, `mad_std`,
 `biweight_location`, `biweight_scale` and `biweight_midvariance`, as `AstroPy` 8.0's
 `astropy.stats` has them, of a whole array.
 
@@ -17,9 +17,13 @@ from math import isnan, nan
 from stats import median
 
 from astrobaryon_stats_bounds import MAD_TO_STD
-from astrobaryon_stats_nan import nan_median, nan_sum
+from astrobaryon_stats_nan import nan_median
+from astrobaryon_stats_stretches import STRETCH, stretches, stretches_added
 
-_MANY: Final = 16384  # values; below it, starting the threads costs more than they save
+# Below so many values, starting the threads costs more than they save: for the weights of values,
+_MANY: Final = 32768
+# and for their distances from one, which are quicker found.
+_MANY_DISTANCES: Final = 262144
 
 
 def flat(data: Array[f64, 2]) -> Array[f64, 1]:
@@ -36,14 +40,6 @@ def _median(values: Array[f64, 1], ignore_nan: bool) -> f64:
     return median(values)
 
 
-def _sum(values: Array[f64, 1], ignore_nan: bool, running: bool) -> f64:
-    """NumPy's pairwise `sum` of `values`, or its `nansum` with `ignore_nan`, which adds NaNs as
-    zeros, one after another with `running`."""
-    if not ignore_nan:
-        return values.sum()
-    return nan_sum(values, running)
-
-
 def deviation(values: Array[f64, 1], ignore_nan: bool) -> f64:
     """The median absolute deviation of `values`: the median of `|x - median|`, each median
     NumPy's, as `AstroPy`'s `median_absolute_deviation` finds it."""
@@ -52,7 +48,7 @@ def deviation(values: Array[f64, 1], ignore_nan: bool) -> f64:
 
 def _deviation_about(values: Array[f64, 1], middle: f64, ignore_nan: bool) -> f64:
     """`deviation` of `values` whose median `middle` is known."""
-    if len(values) < _MANY:
+    if len(values) < _MANY_DISTANCES:
         return _median(abs(values - middle), ignore_nan)
     apart: Array[f64, 1] = Array.zeros(len(values))
     for i in prange(len(values)):
@@ -60,10 +56,147 @@ def _deviation_about(values: Array[f64, 1], middle: f64, ignore_nan: bool) -> f6
     return _median(apart, ignore_nan)
 
 
+def _square(x: f64) -> tuple[f64, f64]:
+    """`x * x` rounded, and what the rounding took away, exactly: Dekker's product, from `x` cut
+    into two halves whose own products are exact."""
+    cut = 134217729.0 * x  # 2**27 + 1
+    high = cut - (cut - x)
+    low = x - high
+    square = x * x
+    return (square, high * high - square + 2.0 * high * low + low * low)
+
+
+def _fourths(values: Array[f64, 1]) -> Array[f64, 1]:
+    """`values` to the fourth power, correctly rounded as `** 4.0` is. Each is 0, or from 2**-53 to
+    1, as 1 less a square is.
+
+    The square of a square is worked out in two numbers, to about 104 bits. All but the results
+    that lie next to the middle of two neighbours are certain then, and the processor finds several
+    of them at a time. `**` decides the others."""
+    powers: Array[f64, 1] = Array.zeros(len(values))
+    doubtful = 0
+    for i in range(len(values)):
+        first, first_rest = _square(values[i])
+        high, rest = _square(first)
+        low = rest + 2.0 * first * first_rest
+        error = high * 3.1554436208840472e-30  # 2**-98, more than all that was left out
+        powers[i] = high + low
+        doubtful += int(high + (low - error) != high + (low + error))
+    if doubtful > 0:
+        for i in range(len(values)):
+            powers[i] = values[i] ** 4.0
+    return powers
+
+
 def _weight(u: f64) -> f64:
     """The biweight's weight of a value `u` tuning distances from the centre: 0 from 1 on."""
     far = 1.0 - u * u
     return 0.0 if abs(u) >= 1.0 else far * far
+
+
+class _Parts(Struct, Copy):
+    """The two sums a biweight statistic divides, of some of its values, and how many there are."""
+
+    first: f64  # the sum above the line
+    second: f64  # the sum below it
+    counted: int  # the values that are counted: not NaN, or any without `ignore_nan`
+    inside: int  # the values the biweight gives a weight
+
+
+def _sum(terms: Array[f64, 1], running: bool) -> f64:
+    """NumPy's pairwise sum of `terms`, or the sum of one after another with `running`."""
+    if not running:
+        return terms.sum()
+    total = 0.0
+    for term in terms:
+        total += term
+    return total
+
+
+def _location_parts(
+    values: Array[f64, 1], m: f64, scale: f64, ignore_nan: bool, running: bool,
+) -> _Parts:
+    """The sums of a biweight location: the `values` less `m` times their weights, and the weights
+    of values `scale` apart. NaNs add nothing with `ignore_nan`."""
+    count = len(values)
+    weights: Array[f64, 1] = Array.zeros(count)
+    weighted: Array[f64, 1] = Array.zeros(count)
+    for i in range(count):
+        weights[i] = _weight((values[i] - m) / scale)
+        weighted[i] = (values[i] - m) * weights[i]
+    if ignore_nan:
+        for i in range(count):
+            weights[i] = 0.0 if isnan(weights[i]) else weights[i]
+            weighted[i] = 0.0 if isnan(weighted[i]) else weighted[i]
+    return _Parts(_sum(weighted, running), _sum(weights, running), count, count)
+
+
+def _variance_parts(
+    values: Array[f64, 1], m: f64, scale: f64, ignore_nan: bool, running: bool,
+) -> _Parts:
+    """The sums of a biweight midvariance of `values` about `m`, those from `scale` away on, and
+    NaNs, adding nothing. `ignore_nan` leaves NaNs out of the count too."""
+    count = len(values)
+    first: Array[f64, 1] = Array.zeros(count)
+    second: Array[f64, 1] = Array.zeros(count)
+    counted = count
+    if ignore_nan:
+        for i in range(count):
+            counted -= int(isnan(values[i]))
+    inside = 0
+    for i in range(count):
+        u = (values[i] - m) / scale
+        within = abs(u) < 1.0
+        far = 1.0 - u * u
+        inside += int(within)
+        first[i] = far if within else 0.0
+        second[i] = far * (1.0 - 5.0 * (u * u)) if within else 0.0
+    fourths = _fourths(first)
+    for i in range(count):
+        d = values[i] - m
+        # A value that adds nothing may lie infinitely far away.
+        first[i] = d * d * fourths[i] if fourths[i] > 0.0 else 0.0
+    return _Parts(_sum(first, running), _sum(second, running), counted, inside)
+
+
+def _parts(
+    values: Array[f64, 1], m: f64, scale: f64, variance: bool, ignore_nan: bool, running: bool,
+) -> _Parts:
+    """`_variance_parts` of all the `values`, or `_location_parts` without `variance`. The values
+    are taken one stretch of NumPy's sum after another, and many of them on every core."""
+    count = len(values)
+    if count <= STRETCH or running:
+        if variance:
+            return _variance_parts(values, m, scale, ignore_nan, running)
+        return _location_parts(values, m, scale, ignore_nan, running)
+    starts = stretches(count)
+    pieces = len(starts) - 1
+    first: Array[f64, 1] = Array.zeros(pieces)
+    second: Array[f64, 1] = Array.zeros(pieces)
+    counted: Array[int, 1] = Array.zeros(pieces, int)
+    inside: Array[int, 1] = Array.zeros(pieces, int)
+    if count < _MANY:
+        for p in range(pieces):
+            part = _parts(
+                values[starts[p] : starts[p + 1]], m, scale, variance, ignore_nan, False,
+            )
+            first[p] = part.first
+            second[p] = part.second
+            counted[p] = part.counted
+            inside[p] = part.inside
+    else:
+        for p in prange(pieces):
+            part = _parts(
+                values[starts[p] : starts[p + 1]], m, scale, variance, ignore_nan, False,
+            )
+            first[p] = part.first
+            second[p] = part.second
+            counted[p] = part.counted
+            inside[p] = part.inside
+    return _Parts(
+        stretches_added(first, count), stretches_added(second, count), counted.sum(),
+        inside.sum(),
+    )
 
 
 def location(
@@ -80,18 +213,8 @@ def location(
         return nan
     if mad == 0.0:
         return m
-    weights: Array[f64, 1] = Array.zeros(len(values))
-    weighted: Array[f64, 1] = Array.zeros(len(values))
-    if len(values) < _MANY:
-        for i in range(len(values)):
-            weights[i] = _weight((values[i] - m) / (c * mad))
-            weighted[i] = (values[i] - m) * weights[i]
-    else:
-        for i in prange(len(values)):
-            weight = _weight((values[i] - m) / (c * mad))
-            weights[i] = weight
-            weighted[i] = (values[i] - m) * weight
-    return m + _sum(weighted, ignore_nan, running) / _sum(weights, ignore_nan, running)
+    parts = _parts(values, m, c * mad, False, ignore_nan, running)
+    return m + parts.first / parts.second
 
 
 def midvariance(
@@ -110,22 +233,7 @@ def midvariance(
     mad = _deviation_about(values, middle, ignore_nan)
     if mad == 0.0 or isnan(mad):
         return mad * mad
-    d = values - m
-    u = d / (c * mad)
-    first: Array[f64, 1] = Array.zeros(len(values))
-    second: Array[f64, 1] = Array.zeros(len(values))
-    inside = 0
-    counted = 0
-    for i in range(len(values)):
-        if not ignore_nan or not isnan(values[i]):
-            counted += 1
-        if abs(u[i]) < 1.0:
-            inside += 1
-            square = u[i] * u[i]
-            first[i] = d[i] * d[i] * (1.0 - square) ** 4.0
-            second[i] = (1.0 - square) * (1.0 - 5.0 * square)
-    n = counted
-    if modify_sample_size:
-        n = inside
-    total = abs(_sum(second, ignore_nan, running))
-    return float(n) * _sum(first, ignore_nan, running) / (total * total)
+    parts = _parts(values, m, c * mad, True, ignore_nan, running)
+    n = parts.inside if modify_sample_size else parts.counted
+    total = abs(parts.second)
+    return float(n) * parts.first / (total * total)

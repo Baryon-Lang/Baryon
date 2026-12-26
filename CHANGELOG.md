@@ -118,6 +118,14 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **AstroBaryon's biweight statistics run on every core**, with the same digits:
+  `biweight_midvariance` and `biweight_scale` of 4 million values take 10.5 ms on four cores, from
+  95, and 43 on one, from 108; `biweight_location` takes 7 ms, from 21
+  ([cost](docs/reference/astrobaryon-stats.md#cost), roadmap 4.2.9.17).
+- **`RipleysKEstimator` no longer holds every pair of points**, which took 1.6 GB for 10,000 stars,
+  and runs on every core: K of 2,000 stars at 50 radii takes 18 ms on four cores, from 145, and 74 on
+  one, from 210
+  ([modes and cost](docs/reference/astrobaryon-stats-models.md), roadmap 4.2.9.17).
 - **Sigma clipping an image as a whole runs on every core**, with the same bits:
   `sigma_clipped_stats` of 2048 by 2048 pixels takes 41 ms on four cores where it took 120 (AstroPy
   588 on one), and Photutils' `detect_threshold` 60 ms where it took 195 (808)
