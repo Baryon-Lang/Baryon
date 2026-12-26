@@ -58,6 +58,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_fitting_slsqp",
     "astrobaryon_fitting_solve",
     "astrobaryon_fitting_solvers",
+    "astrobaryon_fitting_tall",
     "astrobaryon_fitting_units",
     "astrobaryon_ephemeris",
     "astrobaryon_ephemeris_earth",

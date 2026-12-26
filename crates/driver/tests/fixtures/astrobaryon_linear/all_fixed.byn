@@ -1,0 +1,19 @@
+from astrobaryon.modeling.fitting import LinearLSQFitter
+from astrobaryon.modeling.models import Linear1D
+from linalg import LinAlgError
+
+
+def main() -> Raises[None, ValueError | LinAlgError]:
+    line = Linear1D(2.0, 1.0)
+    line.slope.fixed = True
+    line.intercept.fixed = True
+    for count in [20, 3000]:
+        x = Array.arange(f64(count))
+        for asked in [False, True]:
+            fitter = LinearLSQFitter(calc_uncertainties=asked)
+            print(fitter(line, x, 2.0 * x + 1.5).parameters)
+            info = fitter.fit_info
+            if info is not None:
+                print(info.residuals, info.rank, len(info.singular_values), len(info.params))
+                covariance = info.param_cov
+                print(covariance is not None and covariance.shape == (0, 0))
