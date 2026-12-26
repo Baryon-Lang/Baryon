@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Looks from `.cube` files**: `load_color_lookup(path)` of
+  [`images.resources`](docs/reference/image-resources.md#tables-of-colours) reads the tables of
+  colours, or LUTs, that programs for photographs and films exchange, as an adjustment of the layers
+  below. The example photo editor has it in Adjust (roadmap 4.8.168).
 - **How a layer mixes, in the window**: the example photo editor sets for each layer what it lies
   on, which makes holes, whether it mixes as Photoshop does, and the gamma of its edges
   ([reference](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.167).

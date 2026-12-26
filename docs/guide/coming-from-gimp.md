@@ -245,6 +245,7 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Mode, opacity | Blending and Opacity below the list of layers |
 | Layer mode in perceptual or linear light | More, beside Blending: "Mix as Photoshop does" is perceptual |
 | Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter; most also in Adjust, as a layer that changes no pixel |
+| A look from a `.cube` file, for which GIMP needs a plug-in | Adjust: Table from a file |
 | Colors > Exposure, Mono Mixer, Colorize, Threshold, Posterize | Adjust |
 | Filters > Blur > Gaussian, Median, Pixelize, Selective Gaussian, Linear Motion, Lens | Filter: Blur, Remove specks, Tiles, Smooth surfaces, Motion blur, Lens blur |
 | Filters > Enhance > Sharpen, Noise Reduction, High Pass; Edge-Detect; RGB Noise | Filter: Sharpen, Reduce noise, Fine detail; Edges; Grain |
