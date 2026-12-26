@@ -416,7 +416,7 @@ shape-stroke-raster-mask-density: RGBA 0 True True
   left out: the locks of layer "Background"
   left out: the shape, which is kept as pixels, of layer "Shape Rectangle"
 mask-fill-canvas-edge-shadow-45: RGBA 0 True True
-  Color Fill 1: 444x344 at -22,-22 NORMAL 1.00 masked
+  Color Fill 1: 416x316 at 0,-16 NORMAL 1.00 masked
     DROP_SHADOW NORMAL 1.00 size 0.0
   Background: 400x300 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
