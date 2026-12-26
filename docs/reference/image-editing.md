@@ -18,7 +18,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
 | [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time |
 | [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
-| [`fill(color)`](#a-first-edit) | One colour over the layer |
+| [`fill(color, area=None)`](#a-first-edit) | One colour over the layer, or over [an area of it](#a-part-of-the-picture) |
 | [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
@@ -154,6 +154,32 @@ def main() -> Raises[None, ValueError]:
 ```
 
 Selecting is not a step: `undo` leaves the selection as it is.
+
+**An area of one colour.** `fill` takes a selection of its own as `area`, and fills only that, still
+not beyond what is selected. With `Selection.region` it is GIMP's Bucket Fill:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    photo = Image.new("RGB", (640, 480), "#203040")
+    photo.rectangle((300, 0, 639, 479), fill="#ffffff")
+    editor = Editor.from_image(photo)
+    editor.fill("#ffd060", Selection.region(Image.fromarray(editor.flat), (400, 100)))
+    print(editor.flat[100, 600, :], editor.flat[100, 100, :])
+```
+
+```text
+[255 208  96] [32 48 64]
+```
+
+In a large photograph most of the time goes into [finding the area](image-selections.md#cost). A
+[`Gradient`](image-fills.md) becomes a step with `replace`:
+`editor.replace(fill(editor.pixels(), gradient.render(editor.size)))`, with `fill` of
+`images.fills`.
 
 ## Filters
 

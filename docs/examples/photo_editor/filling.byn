@@ -1,0 +1,79 @@
+"""The tools Fill and Gradient of the photo editor: a click lays the colour on all that looks like
+the place under the mouse, and a pull lays colours that run into each other from where the button
+went down to where it comes up.
+
+Both keep to what is selected. What a click fills is what the window shows there, all layers
+together, and the colour goes on the chosen layer.
+"""
+
+import gui
+import math
+from images import Image
+from images.editing import Editor
+from images.fills import Gradient, Shape, Spread, fill
+from images.selections import Selection
+
+
+class Filling(Struct):
+    """The settings of the two tools, and the gradient that is being pulled."""
+
+    threshold: f64  # how different two colours may look for Fill: 1 is the least an eye can see
+    is_apart: bool  # whether Fill also takes what does not hang together with the place
+    fades: bool  # whether a gradient ends clear, and not in the second colour
+    shape: Shape
+    spread: Spread
+    second: str  # the colour a gradient ends in
+    before: Image | None  # the layer before the gradient
+
+    def first() -> Filling:
+        """Straight gradients from the colour to white, and fills of one shade."""
+        return Filling(10.0, False, False, Shape.LINEAR, Spread.PAD, "#ffffff", None)
+
+    def fill_panel(self: InOut[Self], ui: InOut[gui.Ui]) -> None:
+        """Shows the settings of Fill."""
+        self.threshold = ui.slider("Threshold", self.threshold, 0.0, 100.0)
+        self.is_apart = ui.check_box("Wherever it is", self.is_apart)
+
+    def gradient_panel(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[None, ValueError]:
+        """Shows the settings of Gradient."""
+        shapes = [Shape(k).name.capitalize() for k in range(5)]
+        self.shape = Shape(max(ui.drop_down("Shape", shapes, self.shape.value), 0))
+        ui.beside()
+        self.fades = ui.check_box("Fades", self.fades)
+        ends = ["Stays", "Goes back", "Begins again"]
+        self.spread = Spread(max(ui.drop_down("Past its end", ends, self.spread.value), 0))
+
+    def fill(
+        self, editor: InOut[Editor], place: tuple[f64, f64], color: str
+    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+        """Lays `color` on what looks like `place`, and gives the part of the picture that
+        changed."""
+        shown = Image.fromarray(editor.flat)
+        at = (math.floor(place[0]), math.floor(place[1]))
+        if self.is_apart:
+            return editor.fill(color, Selection.by_color(shown, at, self.threshold))
+        return editor.fill(color, Selection.region(shown, at, self.threshold))
+
+    def pull(
+        self: InOut[Self], editor: InOut[Editor], start: tuple[f64, f64], end: tuple[f64, f64],
+        color: str,
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Lays the gradient from `start` to `end`, in place of the one of the last call in the same
+        pull, and gives the part of the picture that changed."""
+        if start == end:
+            return (0, 0, 0, 0)
+        is_first = self.before is None
+        if is_first:
+            self.before = editor.pixels()
+        last = f"{color}00" if self.fades else self.second.copy()
+        stops = [(0.0, color.copy()), (1.0, last)]
+        laid = Gradient(stops, start, end, self.shape, self.spread).render(editor.size)
+        match self.before:
+            case Image() as before:
+                return editor.replace(fill(before, laid), same_step=not is_first)
+            case None:
+                return (0, 0, 0, 0)
+
+    def end(self: InOut[Self]) -> None:
+        """Ends the pull, so that the next one is a step of its own."""
+        self.before = None

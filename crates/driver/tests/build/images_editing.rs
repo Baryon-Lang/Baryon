@@ -237,12 +237,38 @@ stops is -20 to 20, not 21.0
 rate is 0 to 1, not 1.5
 ";
 
+/// An area of one colour is filled, only where it is selected, on a mask, and taken back.
+#[test]
+fn an_editor_fills_an_area() -> io::Result<()> {
+    let found = printed(
+        "images-editing-fills",
+        include_str!("../fixtures/images/editing_fills.byn"),
+        &[],
+    )?;
+    assert_eq!(found, FILLS);
+    Ok(())
+}
+
+/// What `editing_fills.byn` prints: the red of a row through two boxes after each step.
+const FILLS: &str = "\
+0 255 255 0 0 255 255 0
+(0, 0, 40, 20) 0 128 128 0 0 255 255 0
+both 0 128 128 0 0 128 128 0
+undo 0 255 255 0 0 255 255 0
+selected 0 255 128 0 0 128 255 0
+cleared 0 255 128 0 0 255 255 0
+half 0 188 128 0 0 188 188 0
+mask 0 255 128 0 0 0 0 0
+ramp 1.0 True
+images and selection do not match
+";
+
 /// Each program of the page on editing prints what the page says.
 #[test]
 fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        12,
+        13,
     )
 }
