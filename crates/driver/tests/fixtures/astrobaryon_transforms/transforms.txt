@@ -1,0 +1,427 @@
+rotation -1.92836282906 0.44465063828 -4.48626154654 2.29813332936 1.02580983125 1.45720874826
+-2.00000000000 1.00000000000
+1.00000000000 2.00000000000
+back 1.92836282906 1.08743824796 0.65603933095 2.29813332936 -0.25976538813 4.67114679669
+Model: Rotation2D
+Inputs: ('x', 'y')
+Outputs: ('x', 'y')
+Model set size: 1
+Parameters:
+    angle
+    -----
+     40.0
+angle 2 2
+affine 11.00000000000 7.00000000000 10.50000000000 7.50000000000 -0.75000000000 4.50000000000
+Model: AffineTransformation2D
+Inputs: ('x', 'y')
+Outputs: ('x', 'y')
+Model set size: 1
+Parameters:
+      matrix   translation
+    ---------- -----------
+    1.0 .. 4.5 5.0 .. -6.0
+matrix, translation 1.00000000000 2.00000000000 3.00000000000 4.50000000000 5.00000000000 -6.00000000000 3.0
+-6.0
+0.00000000000 1.00000000000 -2.50000000000 3.00000000000 0.50000000000 4.00000000000
+5.00000000000 6.00000000000 2.50000000000 -3.00000000000 -5.50000000000 -2.00000000000
+(2, 3) (2, 3) 30.00000000000 30.00000000000
+3.00000000000 0.50000000000 4.00000000000 1
+3.00000000000 0.50000000000 4.00000000000 0.00000000000 1.00000000000 -2.50000000000
+0.00000000000 1.00000000000 -2.50000000000 0.00000000000 1.00000000000 -2.50000000000
+0.00000000000 1.00000000000 -2.50000000000 3.00000000000 0.50000000000 4.00000000000 0.00000000000 1.00000000000 -2.50000000000
+0.00000000000 1.00000000000 -2.50000000000 3.00000000000 0.50000000000 4.00000000000 0.00000000000 1.00000000000 -2.50000000000 3.00000000000 0.50000000000 4.00000000000
+Model: Mapping
+Inputs: ('x0', 'x1')
+Outputs: ('x0', 'x1', 'x2', 'x3')
+Model set size: 1
+Parameters:
+Model: Mapping
+Inputs: ('x0', 'x1', 'x2')
+Outputs: ('x0',)
+Model set size: 1
+Parameters:
+3 3
+0.00000000000 1.00000000000 -2.50000000000
+0.00000000000 1.00000000000 -2.50000000000 3.00000000000 0.50000000000 4.00000000000
+Model: Identity
+Inputs: ('x0', 'x1', 'x2')
+Outputs: ('x0', 'x1', 'x2')
+Model set size: 1
+Parameters:
+0 0
+1.63347246674 2.81997920041 0.35452310800 -4.86265790747 -5.18073878200 -5.07288905275
+2.33788849314 -4.89347211583
+Model: CompoundModel
+Inputs: ('x0', 'x1')
+Outputs: ('y0', 'y1')
+Model set size: 1
+Expression: [0] & [1] | [2] | [3] & [4]
+Components: 
+    [0]: <Shift(offset=-10.)>
+
+    [1]: <Shift(offset=-20.)>
+
+    [2]: <Rotation2D(angle=40.)>
+
+    [3]: <Scale(factor=0.5)>
+
+    [4]: <Scale(factor=0.25)>
+Parameters:
+    offset_0 offset_1 angle_2 factor_3 factor_4
+    -------- -------- ------- -------- --------
+       -10.0    -20.0    40.0      0.5     0.25
+offset_0, offset_1, angle_2, factor_3, factor_4 5 -10.00000000000 -20.00000000000 40.00000000000 0.50000000000 0.25000000000
+1.00000000000 3.00000000000 -4.00000000000 0.00000000000 0.25000000000 -5.00000000000
+Model: CompoundModel
+Inputs: ('x0', 'x1')
+Outputs: ('z0', 'z1')
+Model set size: 1
+Expression: [0] | [1] & [2]
+Components: 
+    [0]: <Mapping((0, 1, 0, 1))>
+
+    [1]: <Polynomial2D(1, c0_0=1., c1_0=2., c0_1=0.)>
+
+    [2]: <Polynomial2D(2, c0_0=0., c1_0=0., c2_0=0., c0_1=0., c0_2=0., c1_1=0.5)>
+Parameters:
+    c0_0_1 c1_0_1 c0_1_1 c0_0_2 c1_0_2 c2_0_2 c0_1_2 c0_2_2 c1_1_2
+    ------ ------ ------ ------ ------ ------ ------ ------ ------
+       1.0    2.0    0.0    0.0    0.0    0.0    0.0    0.0    0.5
+0.52067056647 2.25000000000 0.25000000005 4.00000000000 1.50000000000 5.00000000000
+Model: CompoundModel
+Inputs: ('x0', 'x1')
+Outputs: ('y0', 'y1')
+Model set size: 1
+Expression: [0] + [1] & [2]
+Components: 
+    [0]: <Gaussian1D(amplitude=2., mean=1., stddev=0.5)>
+
+    [1]: <Const1D(amplitude=0.25)>
+
+    [2]: <Shift(offset=1.)>
+Parameters:
+    amplitude_0 mean_0 stddev_0 amplitude_1 offset_2
+    ----------- ------ -------- ----------- --------
+            2.0    1.0      0.5        0.25      1.0
+1.00000000000 2.00000000000 -1.50000000000 0.06665397923 5.29498141551 0.00201277577
+Model: CompoundModel
+Inputs: ('x0', 'x1')
+Outputs: ('y0', 'y1')
+Model set size: 1
+Expression: [0] & ([1] * [2] | [3])
+Components: 
+    [0]: <Shift(offset=1.)>
+
+    [1]: <Gaussian1D(amplitude=1., mean=0., stddev=1.)>
+
+    [2]: <Const1D(amplitude=2.)>
+
+    [3]: <Scale(factor=3.)>
+Parameters:
+    offset_0 amplitude_1 mean_1 stddev_1 amplitude_2 factor_3
+    -------- ----------- ------ -------- ----------- --------
+         1.0         1.0    0.0      1.0         2.0      3.0
+16.00000000000 26.00000000000 -0.25000000000 222.00000000000 7.00000000000 392.00000000000
+Model: CompoundModel
+Inputs: ('x0', 'x1')
+Outputs: ('y0', 'y1')
+Model set size: 1
+Expression: ([0] & [1]) + ([2] & [3]) * ([4] & [5])
+Components: 
+    [0]: <Shift(offset=1.)>
+
+    [1]: <Scale(factor=2.)>
+
+    [2]: <Shift(offset=3.)>
+
+    [3]: <Scale(factor=4.)>
+
+    [4]: <Shift(offset=5.)>
+
+    [5]: <Scale(factor=6.)>
+Parameters:
+    offset_0 factor_1 offset_2 factor_3 offset_4 factor_5
+    -------- -------- -------- -------- -------- --------
+         1.0      2.0      3.0      4.0      5.0      6.0
+4.00000000000 2.50000000000 2.50000000000 6.00000000000 0.00000000000 10.50000000000
+0.03333333333 0.06451612903 -0.05454545455 0.13953488372 0.02469135802 0.18181818182
+81.00000000000 100.00000000000 42.25000000000 1331.00000000000 614.12500000000 1728.00000000000
+1.00000000000 2.00000000000 -1.50000000000 5.00000000000 2.50000000000 6.00000000000 3.00000000000 4.00000000000 0.50000000000
+Model: CompoundModel
+Inputs: ('x0', 'x1', 'x')
+Outputs: ('y0', 'y1', 'y')
+Model set size: 1
+Expression: [0] & [1] & [2]
+Components: 
+    [0]: <Shift(offset=1.)>
+
+    [1]: <Shift(offset=2.)>
+
+    [2]: <Shift(offset=3.)>
+Parameters:
+    offset_0 offset_1 offset_2
+    -------- -------- --------
+         1.0      2.0      3.0
+Model: CompoundModel
+Inputs: ('x', 'x0', 'x1')
+Outputs: ('y', 'y0', 'y1')
+Model set size: 1
+Expression: [0] & [1] & [2]
+Components: 
+    [0]: <Shift(offset=1.)>
+
+    [1]: <Shift(offset=2.)>
+
+    [2]: <Shift(offset=3.)>
+Parameters:
+    offset_0 offset_1 offset_2
+    -------- -------- --------
+         1.0      2.0      3.0
+-1.92836282906 0.44465063828 -4.48626154654 2.29813332936 1.02580983125 1.45720874826 0.00000000000 -1.00000000000 2.50000000000 3.00000000000 0.50000000000 4.00000000000
+Model: CompoundModel
+Inputs: ('x0', 'y0', 'x1', 'y1')
+Outputs: ('x0', 'y0', 'x1', 'y1')
+Model set size: 1
+Expression: [0] & [1]
+Components: 
+    [0]: <Rotation2D(angle=40.)>
+
+    [1]: <Rotation2D(angle=90.)>
+Parameters:
+    angle_0 angle_1
+    ------- -------
+       40.0    90.0
+4.00000000000 5.00000000000 1.50000000000 6.00000000000 3.50000000000 7.00000000000 5.00000000000 2.50000000000 6.00000000000 1.00000000000 2.00000000000 -1.50000000000
+Model: CompoundModel
+Inputs: ('x0', 'x1', 'x')
+Outputs: ('x0', 'x1', 'y')
+Model set size: 1
+Expression: [0] & [1]
+Components: 
+    [0]: <Identity(2)>
+
+    [1]: <Shift(offset=1.)>
+Parameters:
+    offset_1
+    --------
+         1.0
+Model: CompoundModel
+Inputs: ('x', 'x0', 'x1')
+Outputs: ('y', 'x0', 'x1')
+Model set size: 1
+Expression: [0] & [1]
+Components: 
+    [0]: <Shift(offset=1.)>
+
+    [1]: <Identity(2)>
+Parameters:
+    offset_0
+    --------
+         1.0
+Model: CompoundModel
+Inputs: ('x0', 'y0', 'x1')
+Outputs: ('x0', 'y0', 'y1')
+Model set size: 1
+Expression: [0] & [1]
+Components: 
+    [0]: <Rotation2D(angle=40.)>
+
+    [1]: <Shift(offset=1.)>
+Parameters:
+    angle_0 offset_1
+    ------- --------
+       40.0      1.0
+Model: CompoundModel
+Inputs: ('x0', 'x1', 'y1')
+Outputs: ('y0', 'x1', 'y1')
+Model set size: 1
+Expression: [0] & [1]
+Components: 
+    [0]: <Shift(offset=1.)>
+
+    [1]: <Rotation2D(angle=40.)>
+Parameters:
+    offset_0 angle_1
+    -------- -------
+         1.0    40.0
+Model: CompoundModel
+Inputs: ('x00', 'x01', 'x0', 'x1')
+Outputs: ('x00', 'x01', 'x0', 'x1')
+Model set size: 1
+Expression: [0] & [1] & [2]
+Components: 
+    [0]: <Identity(1)>
+
+    [1]: <Identity(1)>
+
+    [2]: <Identity(2)>
+Parameters:
+Model: CompoundModel
+Inputs: ('x0', 'x1', 'x')
+Outputs: ('x0', 'x1')
+Model set size: 1
+Expression: [0] & [1] & [2] | [3]
+Components: 
+    [0]: <Shift(offset=1.)>
+
+    [1]: <Shift(offset=2.)>
+
+    [2]: <Shift(offset=3.)>
+
+    [3]: <Mapping((0, 2))>
+Parameters:
+    offset_0 offset_1 offset_2
+    -------- -------- --------
+         1.0      2.0      3.0
+Model: CompoundModel
+Inputs: ('x0', 'x1', 'x')
+Outputs: ('x0',)
+Model set size: 1
+Expression: [0] & [1] & [2] | [3]
+Components: 
+    [0]: <Shift(offset=1.)>
+
+    [1]: <Shift(offset=2.)>
+
+    [2]: <Shift(offset=3.)>
+
+    [3]: <Mapping((1,))>
+Parameters:
+    offset_0 offset_1 offset_2
+    -------- -------- --------
+         1.0      2.0      3.0
+5.00000000000 2.50000000000 6.00000000000
+1.71069065461 1.71069065461 0.00721312627
+Model: CompoundModel
+Inputs: ('x0',)
+Outputs: ('z',)
+Model set size: 1
+Expression: [0] | [1]
+Components: 
+    [0]: <Mapping((0, 0))>
+
+    [1]: <Gaussian2D(amplitude=2., x_mean=0.5, y_mean=0.5, x_stddev=1., y_stddev=2., theta=0.)>
+Parameters:
+    amplitude_1 x_mean_1 y_mean_1 x_stddev_1 y_stddev_1 theta_1
+    ----------- -------- -------- ---------- ---------- -------
+            2.0      0.5      0.5        1.0        2.0     0.0
+2.71069065461 2.71069065461 1.00721312627 -0.71069065461 -0.71069065461 0.99278687373
+5.13207196384 5.13207196384 0.02163937882 1.71069065461 0.49012107849 0.16416999725
+17.00000000000 11.50000000000 15.00000000000
+1.00000000000 2.00000000000 -1.50000000000 1.00000000000 2.00000000000 -1.50000000000
+1.00000000000 0.60653065971 0.04393693362 0.01110899654 0.53526142852 0.00001473920
+Model: CompoundModel
+Inputs: ('x0', 'x1', 'y1')
+Outputs: ('y', 'z')
+Model set size: 1
+Expression: [0] & [1]
+Components: 
+    [0]: <Gaussian1D(amplitude=1., mean=0., stddev=1.)>
+
+    [1]: <Gaussian2D(amplitude=1., x_mean=0., y_mean=0., x_stddev=1., y_stddev=1., theta=0.)>
+Parameters:
+    amplitude_0 mean_0 stddev_0 amplitude_1 ... x_stddev_1 y_stddev_1 theta_1
+    ----------- ------ -------- ----------- ... ---------- ---------- -------
+            1.0    0.0      1.0         1.0 ...        1.0        1.0     0.0
+0.00386592014 0.02856550078 0.00000372665 4.00000000000 1.50000000000 5.00000000000
+2.00000000000 4.00000000000 -3.00000000000 13.00000000000 8.00000000000 15.00000000000
+Model: CompoundModel
+Inputs: ('x0', 'x1')
+Outputs: ('y0', 'y1')
+Model set size: 1
+Expression: ([0] | [1]) & ([2] | [3])
+Components: 
+    [0]: <Shift(offset=1.)>
+
+    [1]: <Scale(factor=2.)>
+
+    [2]: <Shift(offset=1.)>
+
+    [3]: <Scale(factor=2.)>
+Parameters:
+    offset_0 factor_1 offset_2 factor_3
+    -------- -------- -------- --------
+         1.0      2.0      1.0      2.0
+0.25000000000 1.00000000000 -2.50000000000 3.00000000000 0.50000000000 4.00000000000
+True True
+Model: AffineTransformation2D
+Inputs: ('x', 'y')
+Outputs: ('x', 'y')
+Model set size: 1
+Parameters:
+               matrix            translation 
+    --------------------------- -------------
+    -3.0 .. -0.6666666666666666 23.0 .. -14.0
+Model: CompoundModel
+Inputs: ('x0', 'x1')
+Outputs: ('y0', 'y1')
+Model set size: 1
+Expression: [0] & [1] | [2] | [3] & [4]
+Components: 
+    [0]: <Scale(factor=2.)>
+
+    [1]: <Scale(factor=4.)>
+
+    [2]: <AffineTransformation2D(matrix=[[-3.        ,  1.33333333], [ 2.        , -0.66666667]], translation=[ 23., -14.])>
+
+    [3]: <Shift(offset=10.)>
+
+    [4]: <Shift(offset=20.)>
+Parameters:
+    factor_0 factor_1           matrix_2          translation_2 offset_3 offset_4
+    -------- -------- --------------------------- ------------- -------- --------
+         2.0      4.0 -3.0 .. -0.6666666666666666 23.0 .. -14.0     10.0     20.0
+0.25000000000 1.00000000000 -2.50000000000 3.00000000000 0.50000000000 4.00000000000
+Model: CompoundModel
+Inputs: ('x0', 'x1')
+Outputs: ('y0', 'y1')
+Model set size: 1
+Expression: [0] | [1] & [2]
+Components: 
+    [0]: <Mapping((1, 0))>
+
+    [1]: <Linear1D(slope=0.5, intercept=-1.5)>
+
+    [2]: <Logarithmic1D(amplitude=3., tau=2.)>
+Parameters:
+    slope_1 intercept_1 amplitude_2 tau_2
+    ------- ----------- ----------- -----
+        0.5        -1.5         3.0   2.0
+Model: Mapping
+Inputs: ('x0', 'x1')
+Outputs: ('x0', 'x1')
+Model set size: 1
+Parameters:
+Model: Identity
+Inputs: ('x0', 'x1')
+Outputs: ('x0', 'x1')
+Model set size: 1
+Parameters:
+Model: CompoundModel
+Inputs: ('x0', 'x00', 'x1')
+Outputs: ('y0', 'x00', 'y1')
+Model set size: 1
+Expression: [0] & [1] & [2]
+Components: 
+    [0]: <Shift(offset=-1.)>
+
+    [1]: <Identity(1)>
+
+    [2]: <Scale(factor=0.25)>
+Parameters:
+    offset_0 factor_2
+    -------- --------
+        -1.0     0.25
+Model: CompoundModel
+Inputs: ('x0', 'x1')
+Outputs: ('y0', 'y1')
+Model set size: 1
+Expression: [0] & [1]
+Components: 
+    [0]: <ArcSine1D(amplitude=1., frequency=0.1, phase=0.)>
+
+    [1]: <Shift(offset=-1.)>
+Parameters:
+    amplitude_0 frequency_0 phase_0 offset_1
+    ----------- ----------- ------- --------
+            1.0         0.1     0.0     -1.0

@@ -1,0 +1,189 @@
+"""Models that give several values, run by Baryon and by AstroPy 8.0.3 with the same text (roadmap
+4.2.7.7). An angle is one that AstroPy shows as it was given."""
+
+from astrobaryon.modeling import fix_inputs
+from astrobaryon.modeling.models import (
+    AffineTransformation2D, Const1D, Exponential1D, Gaussian1D, Gaussian2D, Identity, Linear1D,
+    Mapping, Polynomial1D, Polynomial2D, Rotation2D, Scale, Shift, Sine1D,
+)
+
+
+def text(x: Array[f64, 1]) -> str:
+    """The numbers of `x` with eleven decimals."""
+    return " ".join([f"{value:.11f}" for value in x])
+
+
+def leaves():
+    """`Rotation2D` and `AffineTransformation2D` alone."""
+    x = Array([0.0, 1.0, -2.5])
+    y = Array([3.0, 0.5, 4.0])
+    a, b = Rotation2D(40.0)(x, y)
+    print("rotation", text(a), text(b))
+    p, q = Rotation2D(angle=90.0)(1.0, 2.0)
+    print(f"{p:.11f} {q:.11f}")
+    p, q = Rotation2D()(1.0, 2.0)
+    print(f"{p:.11f} {q:.11f}")
+    turned_back = Rotation2D(40.0).inverse
+    a, b = turned_back(x, y)
+    print("back", text(a), text(b))
+    print(Rotation2D(40.0))
+    print(", ".join(Rotation2D(40.0).param_names), Rotation2D(40.0).n_inputs, Rotation2D(40.0).n_outputs)
+    affine = AffineTransformation2D(Array([[1.0, 2.0], [3.0, 4.5]]), Array([5.0, -6.0]))
+    a, b = affine(x, y)
+    print("affine", text(a), text(b))
+    print(affine)
+    print(", ".join(affine.param_names), text(affine.parameters), affine.matrix.value[1, 0])
+    print(affine.translation.value[1])
+    a, b = AffineTransformation2D()(x, y)
+    print(text(a), text(b))
+    moved = AffineTransformation2D(translation=Array([5.0, -6.0]))
+    a, b = moved(x, y)
+    print(text(a), text(b))
+    grid = Array([[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]])
+    c, d = affine(grid, grid * 2.0)
+    print(c.shape, d.shape, f"{c[1, 2]:.11f} {d[1, 0]:.11f}")
+
+
+def rearranged():
+    """`Mapping` and `Identity` alone."""
+    x = Array([0.0, 1.0, -2.5])
+    y = Array([3.0, 0.5, 4.0])
+    print(text(Mapping((1,))(x, y)), Mapping((0,)).n_inputs)
+    a, b = Mapping((1, 0))(x, y)
+    print(text(a), text(b))
+    a, b = Mapping((0, 0))(x)
+    print(text(a), text(b))
+    a, b, c = Mapping((0, 1, 0))(x, y)
+    print(text(a), text(b), text(c))
+    a, b, c, d = Mapping((0, 1, 0, 1))(x, y)
+    print(text(a), text(b), text(c), text(d))
+    print(Mapping((0, 1, 0, 1)))
+    print(Mapping((0,), n_inputs=3))
+    print(Mapping((0,), n_inputs=3).n_inputs, Mapping((2, 0)).n_inputs)
+    print(text(Identity(1)(x)))
+    a, b = Identity(2)(x, y)
+    print(text(a), text(b))
+    print(Identity(3))
+    print(len(Identity(4).parameters), len(Identity(4).param_names))
+
+
+def pipelines():
+    """Models side by side, fed into one another, and joined by arithmetic."""
+    x = Array([0.0, 1.0, -2.5])
+    y = Array([3.0, 0.5, 4.0])
+    sky = Shift(-10.0) & Shift(-20.0) | Rotation2D(40.0) | Scale(0.5) & Scale(0.25)
+    a, b = sky(x, y)
+    print(text(a), text(b))
+    p, q = sky(1.0, 2.0)
+    print(f"{p:.11f} {q:.11f}")
+    print(sky)
+    print(", ".join(sky.param_names), sky.n_submodels, text(sky.parameters))
+    sip = Mapping((0, 1, 0, 1)) | Polynomial2D(1, c0_0=1.0, c1_0=2.0) & Polynomial2D(2, c1_1=0.5)
+    a, b = sip(x, y)
+    print(text(a), text(b))
+    print(sip)
+    both = Gaussian1D(2.0, 1.0, 0.5) + Const1D(0.25) & Shift(1.0)
+    a, b = both(x, y)
+    print(text(a), text(b))
+    print(both)
+    nested = Shift(1.0) & (Gaussian1D() * Const1D(2.0) | Scale(3.0))
+    a, b = nested(x, y)
+    print(text(a), text(b))
+    print(nested)
+    added = (Shift(1.0) & Scale(2.0)) + (Shift(3.0) & Scale(4.0)) * (Shift(5.0) & Scale(6.0))
+    a, b = added(x, y)
+    print(text(a), text(b))
+    print(added)
+    a, b = ((Shift(1.0) & Scale(2.0)) - Rotation2D(90.0))(x, y)
+    print(text(a), text(b))
+    a, b = ((Shift(1.0) & Scale(2.0)) / (Shift(30.0) & Shift(40.0)))(x, y)
+    print(text(a), text(b))
+    a, b = ((Shift(9.0) & Shift(8.0)) ** (Const1D(2.0) & Const1D(3.0)))(x, y)
+    print(text(a), text(b))
+
+
+def counts():
+    """Three values and four."""
+    x = Array([0.0, 1.0, -2.5])
+    y = Array([3.0, 0.5, 4.0])
+    three = Shift(1.0) & Shift(2.0) & Shift(3.0)
+    a, b, c = three(x, y, x)
+    print(text(a), text(b), text(c))
+    print(three)
+    right = Shift(1.0) & (Shift(2.0) & Shift(3.0))
+    print(right)
+    four = Rotation2D(40.0) & Rotation2D(90.0)
+    a, b, c, d = four(x, y, y, x)
+    print(text(a), text(b), text(c), text(d))
+    print(four)
+    four = Shift(1.0) & Shift(2.0) & Shift(3.0) & Shift(4.0) | Mapping((3, 2, 1, 0))
+    a, b, c, d = four(x, y, y, x)
+    print(text(a), text(b), text(c), text(d))
+    print(Identity(2) & Shift(1.0))
+    print(Shift(1.0) & Identity(2))
+    print(Rotation2D(40.0) & Shift(1.0))
+    print(Shift(1.0) & Rotation2D(40.0))
+    print(Identity(1) & Identity(1) & Identity(2))
+    print(three | Mapping((0, 2)))
+    print(three | Mapping((1,), n_inputs=3))
+    print(text((three | Mapping((1,), n_inputs=3))(x, y, x)))
+
+
+def single() -> Raises[None, ValueError]:
+    """Transforms that give one value, and the other compounds inside a transform."""
+    x = Array([0.0, 1.0, -2.5])
+    y = Array([3.0, 0.5, 4.0])
+    round_one = Mapping((0, 0)) | Gaussian2D(2.0, 0.5, 0.5, 1.0, 2.0)
+    print(text(round_one(x)))
+    print(round_one)
+    print(text((round_one + Const1D(1.0))(x)), text((Const1D(1.0) - round_one)(x)))
+    print(text((round_one | Scale(3.0))(x)), text((Shift(1.0) | round_one)(x)))
+    print(text((Shift(1.0) & Shift(2.0) | Polynomial2D(1, c1_0=2.0, c0_1=3.0))(x, y)))
+    a, b = (Shift(1.0) | Mapping((0, 0)))(x)
+    print(text(a), text(b))
+    a, b = (Gaussian1D() & Gaussian2D())(x, y, x)
+    print(text(a), text(b))
+    print(Gaussian1D() & Gaussian2D())
+    held = fix_inputs(Gaussian2D(1.0, 5.0, 5.0, 1.5, 1.5), {"y": 5.0})
+    a, b = (held & Shift(1.0))(x, y)
+    print(text(a), text(b))
+    chained = Shift(1.0) | Scale(2.0)
+    a, b = (chained & (Shift(3.0) | Polynomial1D(1, c0=1.0, c1=2.0)))(x, y)
+    print(text(a), text(b))
+    print(chained & chained)
+
+
+def inverses() -> Raises[None, RuntimeError]:
+    """The way back."""
+    x = Array([0.25, 1.0, -2.5])
+    y = Array([3.0, 0.5, 4.0])
+    affine = AffineTransformation2D(Array([[1.0, 2.0], [3.0, 4.5]]), Array([5.0, -6.0]))
+    sky = Shift(-10.0) & Shift(-20.0) | affine | Scale(0.5) & Scale(0.25)
+    a, b = sky(x, y)
+    sky_back = sky.inverse
+    c, d = sky_back(a, b)
+    print(text(c), text(d))
+    affine_back = affine.inverse
+    p, q = affine_back(5.0, -6.0)
+    print(abs(p) < 1e-12, abs(q) < 1e-12)
+    print(affine.inverse)
+    print(sky.inverse)
+    line = Linear1D(2.0, 3.0) & Exponential1D(2.0, 3.0) | Mapping((1, 0))
+    a, b = line(x, y)
+    line_back = line.inverse
+    c, d = line_back(a, b)
+    print(text(c), text(d))
+    print(line.inverse)
+    print(Mapping((1, 0)).inverse)
+    print(Identity(2).inverse)
+    print((Shift(1.0) & Identity(1) & Scale(4.0)).inverse)
+    print((Sine1D(1.0, 0.1) & Shift(1.0)).inverse)
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    leaves()
+    rearranged()
+    pipelines()
+    counts()
+    single()
+    inverses()

@@ -57,6 +57,7 @@ impl<'db> Body<'db> {
             .or_else(|| self.device_method(node, (value, base), callee, arguments))
             .or_else(|| self.netcdf_method(node, (value, base), callee, arguments, expected))
             .or_else(|| self.h5by_method(node, (value, base), callee, arguments))
+            .or_else(|| self.stream_method(node, (value, base), callee, arguments))
     }
 
     /// `value.method(arguments)` on a struct.
