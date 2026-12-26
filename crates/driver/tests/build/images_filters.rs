@@ -636,13 +636,77 @@ fn the_page_on_prints_prints_what_it_says() -> io::Result<()> {
     )
 }
 
-/// The program of the page on bending prints what the page says.
+/// Wind, spreading colours, blinds, bent sheets and curled pages show at each place what their rules
+/// say, in every mode.
+#[test]
+fn wind_and_sheets_keep_to_their_rules() -> io::Result<()> {
+    let found = printed(
+        "images-sheets",
+        include_str!("../fixtures/images/sheets.byn"),
+        &[],
+    )?;
+    assert_eq!(found, SHEETS);
+    Ok(())
+}
+
+/// What `sheets.byn` prints.
+const SHEETS: &str = "\
+one long['0.00', '1.00', '0.50', '0.00'] ['0.00', '1.00', '0.50', '0.00'] 
+trails 1 12 True
+blast True True 0 1.0
+dark 0.0 True True 0.0
+from the right True
+faint True
+spread [True, True, True, True, True]
+[10, 200, 30, 255] [0, 0, 0, 0] [0, 0, 0, 0] [10, 200, 30, 255] True
+blinds True [(0, 0)]
+['240.0/1.0', '5.0/1.0', '21.0/1.0', '35.0/1.0', '240.0/1.0', '45.0/1.0']
+['0.0/0.0', '11.0/1.0', '31.0/1.0', '0.0/0.0', '71.0/1.0']
+curves True
+['0.0/0.0', '41.8/1.0', '0.0/0.0', '21.0/1.0', '140.7/1.0', '80.8/1.0']
+crossed [(0, 0)]
+page RGBA;F (240, 160)
+20.5/1.0 20.5  202.3/1.0 202.3  183.3/1.0 183.3  171.8/1.0 171.8  0.0/0.0 145.5  
+True True True True
+[255, 0, 0, 255] [255, 0, 0, 255]
+[23, 12, 0] True
+in every mode
+['L', 'LA'] True
+['LA'] True
+['RGB', 'RGBA'] True
+['RGBA'] True
+['I;16', 'LA;16'] True
+['RGB;16', 'RGBA;16'] True
+['RGBA;F'] True
+True True True True (30, 20) (30, 20) (30, 20)
+refused
+strength is 1 to 1000000, not 0
+threshold is 0 to 1, not nan
+a seed is at least 0, not -1
+rate is 0 to 1, not 2.0
+low must be <= high, not 0.5 and 0.4
+angle is 0 to 90, not 91.0
+slats is 1 to 1000000, not 0
+border is NONE, BLACK or WHITE here
+a curve needs a point
+the points of a curve must go from left to right
+a point is 0 to 1, not 1.5
+border is NONE, BLACK or WHITE here
+size is 0 to 1, not 1.1
+radius must be >= 1, not 0.0
+a setting must be finite
+angle is 0 to 90, not nan
+unknown color specifier: 'reddish'
+see_through is 0 to 1, not -0.1
+";
+
+/// The programs of the page on bending print what the page says.
 #[test]
 fn the_page_on_bending_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-distorts",
         include_str!("../../../../docs/reference/image-distorts.md"),
-        1,
+        2,
     )
 }
 

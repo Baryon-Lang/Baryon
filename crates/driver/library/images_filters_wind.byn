@@ -1,0 +1,173 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.8): the filters of GIMP's Distorts menu in
+which pixels spread over the ones beside them, Wind and Value Propagate. A program imports the
+functions from `images.filters`.
+
+What each is for and which settings it has is in GIMP's manual. The rules are our own, and stand
+with each function, so the pictures differ from GIMP's.
+"""
+
+from images import Image
+from images_between import by_alpha
+from images_checks import check_count, check_seed, check_share
+from images_colors import encoded
+from images_light import image_of, light_of, numbers_of
+from images_solid import solid_mode
+from images_tones import luminance
+from random import Philox
+
+# How many rows the trails of a blast are thick.
+_THICK: Final = 3
+
+
+class Gust(Enum):
+    """What `wind` blows away: the light things in front of dark ones, the dark ones in front of
+    light ones, or both."""
+
+    LIGHT = 0
+    DARK = 1
+    BOTH = 2
+
+
+class Toward(Enum):
+    """What spreads in `value_propagate`: the lighter pixels, the darker, the more solid or the
+    clearer."""
+
+    LIGHT = 0
+    DARK = 1
+    SOLID = 2
+    CLEAR = 3
+
+
+def wind(
+    image: Image,
+    strength: int = 10,
+    threshold: f64 = 0.05,
+    blast: bool = False,
+    gust: Gust = Gust.LIGHT,
+    from_right: bool = False,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture as if a wind blew from the left, or `from_right`, before the paint was dry: from
+    each edge of a light thing thin trails run on over the dark ground behind it. `gust` says
+    whether light things trail, dark ones or both. An edge is where the lightness changes by more
+    than `threshold` from one pixel to the next, as a share of the way from black to white.
+
+    Each trail has a random length up to `strength` pixels and fades evenly to nothing. In a
+    `blast` trails are three rows thick, up to twice as long, and do not fade. The same `seed` gives
+    the same picture.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        wind(Image.open("racer.png"), 40, from_right=True).save("fast.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `strength` is not from 1 to 1000000, `threshold` is outside 0 to 1, or `seed`
+    is below 0.
+    """
+    check_count("strength", strength, 1, 1000000)
+    check_share("threshold", threshold)
+    check_seed(seed)
+    light = light_of(image)
+    by_alpha(light, False)
+    rows, columns, channels = light.shape
+    values = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            red, green = f64(light[row, column, 0]), f64(light[row, column, 1])
+            values[row, column] = f32(encoded(luminance(red, green, f64(light[row, column, 2]))))
+    longest = 2 * strength if blast else strength
+    made = light.copy()
+    for row in prange(rows):
+        line = row // _THICK if blast else row
+        source, length, gone = 0, 0, 0
+        for place in range(1, columns):
+            column = columns - 1 - place if from_right else place
+            before = column + 1 if from_right else column - 1
+            change = f64(values[row, column]) - f64(values[row, before])
+            is_light = change < -threshold and gust != Gust.DARK
+            if is_light or change > threshold and gust != Gust.LIGHT:
+                draw = Philox(seed, line * columns + place).uniform()
+                source, length, gone = before, 1 + int(draw * f64(longest)), 0
+            if gone < length:
+                share = 1.0 if blast else f64(length - gone) / f64(length + 1)
+                for channel in range(channels):
+                    own, blown = f64(light[row, column, channel]), f64(light[row, source, channel])
+                    made[row, column, channel] = f32(own + share * (blown - own))
+                gone += 1
+    by_alpha(made, True)
+    return image_of(made, solid_mode(image))
+
+
+def value_propagate(
+    image: Image,
+    toward: Toward = Toward.LIGHT,
+    low: f64 = 0.0,
+    high: f64 = 1.0,
+    rate: f64 = 1.0,
+    sides: tuple[bool, bool, bool, bool] = (True, True, True, True),
+) -> Raises[Image, ValueError]:
+    """The picture with its light things grown by a pixel, or its dark, solid or clear ones, as
+    `toward` says. Each pixel takes the colour of the one of its neighbours that is the lightest, if
+    it is lighter than itself. `sides` says which neighbours count: the left, the right, the upper
+    and the lower one.
+
+    Only differences from `low` to `high` count, shares of the way from black to white, so that
+    faint edges can stay, or sharp ones. A `rate` below 1 goes only that share of the way. Works on
+    the sRGB numbers.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        value_propagate(Image.open("letters.png"), Toward.DARK).save("bolder.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `low`, `high` or `rate` is outside 0 to 1, or `low` is above `high`.
+    """
+    check_share("low", low)
+    check_share("high", high)
+    check_share("rate", rate)
+    if low > high:
+        raise ValueError(f"low must be <= high, not {low} and {high}")
+    before = numbers_of(image)
+    by_alpha(before, False)
+    rows, columns, channels = before.shape
+    made = before.copy()
+    is_even = toward == Toward.LIGHT or toward == Toward.SOLID
+    of_alpha = toward == Toward.SOLID or toward == Toward.CLEAR
+    for row in prange(rows):
+        for column in range(columns):
+            own = _value(before, row, column, of_alpha)
+            best, best_row, best_column = 0.0, row, column
+            for side in range(4):
+                if not (sides[0] if side == 0 else sides[1] if side == 1
+                        else sides[2] if side == 2 else sides[3]):
+                    continue
+                i = row - 1 if side == 2 else row + 1 if side == 3 else row
+                j = column - 1 if side == 0 else column + 1 if side == 1 else column
+                if i < 0 or i >= rows or j < 0 or j >= columns:
+                    continue
+                if channels == 4 and not of_alpha and before[i, j, 3] <= f32(0.0):
+                    continue  # nothing is there that could spread
+                more = _value(before, i, j, of_alpha) - own
+                more = more if is_even else -more
+                if more > best and more >= low and more <= high:
+                    best, best_row, best_column = more, i, j
+            if best > 0.0:
+                for channel in range(channels):
+                    now = f64(before[row, column, channel])
+                    goal = f64(before[best_row, best_column, channel])
+                    made[row, column, channel] = f32(now + rate * (goal - now))
+    by_alpha(made, True)
+    return Image.fromarray(made).convert(solid_mode(image))
+
+
+def _value(numbers: Array[f32, 3], row: int, column: int, of_alpha: bool) -> f64:
+    """How light a pixel of `numbers`, which have the alpha multiplied in, is, or how solid."""
+    alpha = f64(numbers[row, column, 3]) if numbers.shape[2] == 4 else 1.0
+    if of_alpha or alpha <= 0.0:
+        return alpha
+    red, green = f64(numbers[row, column, 0]), f64(numbers[row, column, 1])
+    return luminance(red, green, f64(numbers[row, column, 2])) / alpha

@@ -183,13 +183,14 @@ Exchange.
 | Distorts > Lens Distortion, Polar Coordinates, Kaleidoscope | `lens_distortion` ≠, `polar_coordinates` ≠, `kaleidoscope` ≠ |
 | Distorts > Emboss, Engrave, Newsprint | `emboss` ≠, `engrave` ≠, `newsprint` ≠ |
 | Distorts > Mosaic, Video Degradation | `mosaic` ≠, `video_degradation` ≠ |
+| Distorts > Wind, Value Propagate | `wind` ≠, `value_propagate` ≠ |
+| Distorts > Blinds, Curve Bend, Page Curl | `blinds` ≠, `curve_bend` ≠, `page_curl` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
-Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise and CIE LCh Noise. Value
-Propagate, Wind, Blinds, Curve Bend and Page Curl of Distorts and the menus Light and Shadow, Map,
-Artistic, Decor, Combine, Web and Animation are planned.
+Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise and CIE LCh Noise. The
+menus Light and Shadow, Map, Artistic, Decor, Combine, Web and Animation are planned.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
 [`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours, so

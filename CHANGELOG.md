@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Wind, cloth and paper**: `wind`, `value_propagate`, `blinds`, `curve_bend` and `page_curl` of
+  `images.filters` complete [GIMP's Distorts](docs/reference/image-distorts.md). The example photo
+  editor has Wind and Page curl in its Filter menu (roadmap 4.8.10.8).
 - **Relief, prints and tiles**: `emboss`, `engrave`, `newsprint`, `video_degradation` and `mosaic`
   of `images.filters` are five more of GIMP's Distorts, on a
   [page of their own](docs/reference/image-prints.md). The example photo editor has three of them in

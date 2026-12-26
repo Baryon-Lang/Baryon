@@ -12,15 +12,15 @@ from images.editing import Editor
 from images.filters import (
     Edge, Ink, Tiling, brightness_contrast, color_balance, color_temperature, curves, desaturate,
     edge, emboss, gaussian_blur, high_pass, hue_saturation, invert, lens_blur, lens_distortion,
-    levels, median_blur, mosaic, motion_blur, newsprint, noise_reduction, pixelize, rgb_noise,
-    ripple, selective_blur, sepia, spherize, threshold_alpha, unsharp_mask, whirl_pinch,
-    white_balance,
+    levels, median_blur, mosaic, motion_blur, newsprint, noise_reduction, page_curl, pixelize,
+    rgb_noise, ripple, selective_blur, sepia, spherize, threshold_alpha, unsharp_mask, whirl_pinch,
+    white_balance, wind,
 )
 from stand_in import StandIn
 
 
 class Filter(Enum):
-    """What the Filter menu does to the chosen layer, in its order, and after `MOSAIC` what
+    """What the Filter menu does to the chosen layer, in its order, and after `PAGE_CURL` what
     only the Adjust menu has."""
 
     LEVELS = 0
@@ -52,14 +52,16 @@ class Filter(Enum):
     RELIEF = 26
     NEWSPRINT = 27
     MOSAIC = 28
-    EXPOSURE = 29
-    BLACK_AND_WHITE = 30
-    ONE_COLOUR = 31
-    TWO_SHADES = 32
-    FEW_SHADES = 33
+    WIND = 29
+    PAGE_CURL = 30
+    EXPOSURE = 31
+    BLACK_AND_WHITE = 32
+    ONE_COLOUR = 33
+    TWO_SHADES = 34
+    FEW_SHADES = 35
 
 
-IN_MENU: Final = 29  # how many of them the Filter menu has
+IN_MENU: Final = 31  # how many of them the Filter menu has
 
 
 class Setting(Struct):
@@ -138,6 +140,10 @@ def settings_of(filter: Filter) -> list[Setting]:
                 Setting("Tiles", 4.0, 200.0, 24.0), Setting("Joints", 0.0, 10.0, 1.0),
                 Setting("Broken", 0.0, 100.0, 35.0),
             ]
+        case Filter.WIND:
+            return [Setting("To the right", -200.0, 200.0, 30.0), Setting("Edges", 0.0, 50.0, 5.0)]
+        case Filter.PAGE_CURL:
+            return [Setting("Lifted", 0.0, 100.0, 40.0), Setting("Roll", 2.0, 400.0, 60.0)]
         case Filter.EXPOSURE:
             return [
                 Setting("Stops", -5.0, 5.0, 0.0), Setting("Dark parts", -50.0, 50.0, 0.0),
@@ -224,7 +230,7 @@ class Trial(Struct):
         corner, so that any part of the picture may be needed."""
         return self.filter in [
             Filter.RIPPLES, Filter.WHIRL_AND_PINCH, Filter.LENS, Filter.BALL, Filter.NEWSPRINT,
-            Filter.MOSAIC,
+            Filter.MOSAIC, Filter.PAGE_CURL,
         ]
 
     def change(
@@ -339,6 +345,13 @@ class Trial(Struct):
                 size = max(v[0] / step, 2.0)
                 neat = 1.0 - 0.01 * v[2]
                 return mosaic(image, Tiling.HEXAGONS, size, 0.2 * size, neat, spacing=v[1] / step)
+            case Filter.WIND:
+                long = round(abs(v[0]) / step)
+                if long == 0:
+                    return image
+                return wind(image, long, 0.01 * v[1], from_right=v[0] < 0.0)
+            case Filter.PAGE_CURL:
+                return page_curl(image, 0.01 * v[0], max(v[1] / step, 1.0))
             case _:
                 pass  # only on a layer of its own: `adjusting.byn`
         return image

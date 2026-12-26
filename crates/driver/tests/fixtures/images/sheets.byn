@@ -1,0 +1,263 @@
+"""The filters of `images.filters` that blow the paint of a picture, spread it, or treat it as a
+sheet of cloth or paper (roadmap 4.8.10.8), held against numbers worked out by hand."""
+
+from images import Image, Transpose
+from images.filters import (
+    Border, Corner, Gust, Toward, blinds, curve_bend, page_curl, value_propagate, wind,
+)
+from math import asin, inf, nan, pi
+
+Curve = list[tuple[f64, f64]]
+
+
+def linear(number: f64) -> f64:
+    """The light of an sRGB `number`."""
+    return number / 12.92 if number <= 0.04045 else ((number + 0.055) / 1.055) ** 2.4
+
+
+def encoded(light: f64) -> f64:
+    """The sRGB number of a `light` from 0 to 1."""
+    return 12.92 * light if light <= 0.0031308 else 1.055 * light ** (1.0 / 2.4) - 0.055
+
+
+def ground() -> Raises[Image, ValueError]:
+    """A picture whose red light says in which column a pixel was and whose green in which row."""
+    samples: Array[f32, 3] = Array.zeros((160, 240, 3), f32)
+    for row in range(160):
+        for column in range(240):
+            samples[row, column, 0] = f32(encoded((f64(column) + 0.5) / 240.0))
+            samples[row, column, 1] = f32(encoded((f64(row) + 0.5) / 240.0))
+    return Image.fromarray(samples)
+
+
+def column_at(image: Image, row: int, column: int) -> Raises[str, ValueError]:
+    """The column that the picture of `ground` had there, and how solid it is."""
+    pixels = image.convert("RGBA;F").to_array(f32)
+    place = 240.0 * linear(f64(pixels[row, column, 0]))
+    return f"{place:.1f}/{f64(pixels[row, column, 3]):.1f}"
+
+
+def row_at(image: Image, row: int, column: int) -> Raises[str, ValueError]:
+    """The same for the row."""
+    pixels = image.convert("RGBA;F").to_array(f32)
+    place = 240.0 * linear(f64(pixels[row, column, 1]))
+    return f"{place:.1f}/{f64(pixels[row, column, 3]):.1f}"
+
+
+def same(first: Image, second: Image) -> bool:
+    """Whether two pictures are equal but for a step in 1000."""
+    if first.size != second.size or first.mode != second.mode:
+        return False
+    return abs(first.to_array(f32) - second.to_array(f32)).max() < f32(0.001)
+
+
+def trails() -> Raises[None, ValueError]:
+    """A white bar on black, in the wind."""
+    bar: Array[f32, 3] = Array.zeros((60, 40, 1), f32)
+    bar[:, 5:10, 0] = 1.0
+    picture = Image.fromarray(bar)
+    print("one long", end="")
+    for row in [0, 7]:
+        blown = wind(picture, 1).to_array(f32)
+        print([f"{linear(f64(blown[row, column, 0])):.2f}" for column in [4, 9, 10, 11]], end=" ")
+    print()
+    blown = wind(picture, 12, seed=4).to_array(f32)
+    lengths: list[int] = []
+    even = True
+    for row in range(60):
+        long = 0
+        while 10 + long < 40 and blown[row, 10 + long, 0] > f32(0.0):
+            long += 1
+        lengths.append(long)
+        for k in range(long):
+            share = f64(long - k) / f64(long + 1)
+            even = even and abs(linear(f64(blown[row, 10 + k, 0])) - share) < 1e-5
+    print("trails", min(lengths), max(lengths), even)
+    gust = wind(picture, 8, blast=True).to_array(f32)
+    print("blast", all([bool((gust[3 * (row // 3), :, 0] == gust[row, :, 0]).all())
+                        for row in range(60)]), int((gust[:, 25, 0] > 0.0).sum()) > 0,
+          int((gust[:, 26, 0] > 0.0).sum()), gust[0, 10, 0])
+    dark = wind(picture, 8, gust=Gust.DARK).to_array(f32)
+    print("dark", dark[0, 4, 0], dark[0, 5, 0] < f32(1.0), dark[0, 9, 0] >= dark[0, 5, 0],
+          dark[0, 10, 0])
+    turned = wind(picture.transpose(Transpose.FLIP_LEFT_RIGHT), 12, from_right=True, seed=4)
+    back = turned.transpose(Transpose.FLIP_LEFT_RIGHT).to_array(f32)
+    print("from the right", bool((back == blown).all()))
+    print("faint", same(wind(picture, 12, 1.0), picture))
+
+
+def spreading() -> Raises[None, ValueError]:
+    """Light and dark that grow by a pixel, against the largest and the smallest neighbour."""
+    grey: Array[f32, 3] = Array.zeros((30, 40, 1), f32)
+    for row in range(30):
+        for column in range(40):
+            grey[row, column, 0] = f32(f64((row * 7919 + column * 1009) % 101) / 100.0)
+    picture = Image.fromarray(grey)
+    light, dark = value_propagate(picture).to_array(f32), value_propagate(picture, Toward.DARK)
+    shade, half = dark.to_array(f32), value_propagate(picture, rate=0.5).to_array(f32)
+    left = value_propagate(picture, sides=(True, False, False, False)).to_array(f32)
+    near = value_propagate(picture, low=0.1, high=0.2).to_array(f32)
+    most: list[f64] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    for row in range(30):
+        for column in range(40):
+            own = f64(grey[row, column, 0])
+            high, low, some = own, own, own
+            for i, j in [
+                (row, column - 1), (row, column + 1), (row - 1, column), (row + 1, column)
+            ]:
+                if i < 0 or j < 0 or i > 29 or j > 39:
+                    continue
+                other = f64(grey[i, j, 0])
+                high, low = max(high, other), min(low, other)
+                if other - own >= 0.1 and other - own <= 0.2:
+                    some = max(some, other)
+            beside = max(own, f64(grey[row, max(column - 1, 0), 0]))
+            goals = [high, low, 0.5 * (own + high), beside, some]
+            found = [light[row, column, 0], shade[row, column, 0], half[row, column, 0],
+                     left[row, column, 0], near[row, column, 0]]
+            for k in range(5):
+                most[k] = max(most[k], abs(goals[k] - f64(found[k])))
+    print("spread", [far < 1e-5 for far in most])
+    dot = Image.new("RGBA", (5, 5), (0, 0, 0, 0))
+    dot.putpixel((2, 2), (10, 200, 30, 255))
+    solid, clear = value_propagate(dot, Toward.SOLID), value_propagate(dot, Toward.CLEAR)
+    print(solid.getpixel((2, 1)), solid.getpixel((1, 1)), clear.getpixel((2, 2)), end=" ")
+    print(value_propagate(dot).getpixel((2, 1)), same(value_propagate(dot, Toward.DARK), dot))
+
+
+def sheets(place: Image) -> Raises[None, ValueError]:
+    """Where blinds and bent sheets show which part of the picture."""
+    shut, open_ = blinds(place, 0.0), blinds(place, 90.0)
+    print("blinds", same(shut, place), open_.convert("L").getextrema())
+    # Four slats, each 40 pixels high and seen half as high: the first from row 10 to 30.
+    half = blinds(place, 60.0, 4, border=Border.WHITE)
+    print([row_at(half, row, 80) for row in [5, 12, 20, 27, 35, 52]])
+    upright = blinds(place.convert("RGBA;F"), 60.0, 4, True)
+    print([column_at(upright, 80, column) for column in [10, 20, 30, 50, 80]])
+    flat: Curve = [(0.0, 0.0), (1.0, 0.0)]
+    low: Curve = [(0.0, 1.0), (1.0, 1.0)]
+    print("curves", same(curve_bend(place, flat, low), place))
+    quarter: Curve = [(0.5, 0.25)]
+    tilted: Curve = [(0.0, 0.5), (1.0, 1.0)]
+    bent = curve_bend(place.convert("RGBA;F"), quarter, tilted)
+    print([row_at(bent, row, column)
+           for row, column in [(30, 0), (50, 0), (90, 0), (50, 120), (110, 120), (100, 239)]])
+    crossed = curve_bend(place, low, flat)
+    print("crossed", crossed.convert("L").getextrema())
+
+
+def pages(place: Image) -> Raises[None, ValueError]:
+    """Which part of the page lies where when its right half is rolled round 20 pixels."""
+    page = page_curl(place, 0.5, 20.0, angle=0.0, see_through=1.0, shade=False)
+    print("page", page.mode, page.size)
+    for column in [20, 100, 119, 130, 145]:
+        past = f64(column) + 0.5 - 120.0
+        turned = asin(past / 20.0) if past > 0.0 and past < 20.0 else 0.0
+        goal = f64(column) + 0.5
+        if past < 20.0:
+            back = 20.0 * pi - past if past <= 0.0 else 20.0 * (pi - turned)
+            goal = 120.0 + back if back <= 120.0 else goal
+        print(column_at(page, 80, column), f"{goal:.1f}", end="  ")
+    print()
+    # The same at every corner, as a mirror shows it.
+    page = page_curl(place, 0.4, 15.0)
+    ways = [
+        (Transpose.FLIP_LEFT_RIGHT, Corner.LOWER_LEFT), (Transpose.FLIP_TOP_BOTTOM,
+         Corner.UPPER_RIGHT), (Transpose.ROTATE_180, Corner.UPPER_LEFT),
+    ]
+    for way, corner in ways:
+        other = page_curl(place.transpose(way), 0.4, 15.0, corner)
+        print(same(other.transpose(way), page), end=" ")
+    print(same(page_curl(place, 0.0), place.convert("RGBA;F")))
+    plain = page_curl(place, 0.5, 20.0, angle=0.0, back="red", see_through=0.0, shade=False)
+    shaded = page_curl(place, 0.5, 20.0, angle=0.0, back="red", see_through=0.0)
+    print(plain.convert("RGBA").getpixel((90, 80)), shaded.convert("RGBA").getpixel((90, 80)))
+    print([round(100.0 * f64(shaded.to_array(f32)[80, column, 3])) for column in [141, 150, 161]],
+          shaded.convert("RGBA").getpixel((137, 80))[0] < 220)
+
+
+def every(image: Image) -> Raises[list[Image], ValueError]:
+    """`image` after each filter."""
+    arch: Curve = [(0.0, 0.3), (0.5, 0.0), (1.0, 0.3)]
+    low: Curve = [(0.0, 1.0), (0.5, 0.7), (1.0, 1.0)]
+    return [
+        wind(image), wind(image, blast=True, gust=Gust.BOTH), value_propagate(image),
+        blinds(image, border=Border.WHITE), curve_bend(image, arch, low), page_curl(image),
+    ]
+
+
+def refused(which: int, image: Image) -> None:
+    """Prints what a setting that cannot be says."""
+    line: Curve = [(0.0, 0.0), (1.0, 1.0)]
+    try:
+        match which:
+            case 0:
+                wind(image, 0)
+            case 1:
+                wind(image, threshold=nan)
+            case 2:
+                wind(image, seed=-1)
+            case 3:
+                value_propagate(image, rate=2.0)
+            case 4:
+                value_propagate(image, low=0.5, high=0.4)
+            case 5:
+                blinds(image, 91.0)
+            case 6:
+                blinds(image, slats=0)
+            case 7:
+                blinds(image, border=Border.LOOP)
+            case 8:
+                curve_bend(image, line, [])
+            case 9:
+                curve_bend(image, line, [(0.5, 0.0), (0.5, 1.0)])
+            case 10:
+                curve_bend(image, [(0.0, 1.5)], line)
+            case 11:
+                curve_bend(image, line, line, Border.CLAMP)
+            case 12:
+                page_curl(image, 1.1)
+            case 13:
+                page_curl(image, radius=0.0)
+            case 14:
+                page_curl(image, radius=inf)
+            case 15:
+                page_curl(image, angle=nan)
+            case 16:
+                page_curl(image, back="reddish")
+            case _:
+                page_curl(image, see_through=-0.1)
+        print("taken")
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, ValueError]:
+    place = ground()
+    trails()
+    spreading()
+    sheets(place)
+    pages(place)
+    print("in every mode")
+    photo = Image.new("RGB;F", (30, 20), "orange")
+    photo.line([(0, 0), (29, 19)], "navy", width=5)
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGB;16", "RGBA;F"]:
+        made, near = every(photo.convert(mode)), every(photo.convert(mode).convert("RGBA;F"))
+        most: f32 = 0.0
+        modes: list[str] = []
+        for k in range(len(made)):
+            # The edge of a sheet is clear in the one and black in the other.
+            if k == 4 and "A" not in mode:
+                continue
+            there = near[k].convert(made[k].mode).convert("RGBA;F").to_array(f32)
+            most = max(most, abs(made[k].convert("RGBA;F").to_array(f32) - there).max())
+            if made[k].mode not in modes:
+                modes.append(made[k].mode)
+        print(modes, most < f32(0.02))
+    for size in [(0, 4), (4, 0), (1, 1), (1, 7)]:
+        print(all([made.size == size for made in every(Image.new("RGB", size, "red"))]), end=" ")
+    print(page_curl(photo, 1.0, 1e6).size, wind(photo, 1000000, 0.0).size, end=" ")
+    print(blinds(photo, 10.0, 1000000).size)
+    print("refused")
+    for which in range(18):
+        refused(which, photo)
