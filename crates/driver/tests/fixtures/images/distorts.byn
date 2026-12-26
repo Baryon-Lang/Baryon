@@ -1,6 +1,6 @@
 """The filters of `images.filters` that move pixels (roadmap 4.8.10.6), on a picture whose light
-says where each pixel was: red its column and green its row. What each should show is worked out here in
-another way than in the library where there is one."""
+says where each pixel was: red its column and green its row. What each should show is
+worked out here in another way than in the library where there is one."""
 
 from images import Image
 from images.filters import (
