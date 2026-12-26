@@ -15,10 +15,13 @@ from images_gauss import difference_of_blurs
 from images_maps import Metric, distance_map as distances_in, normal_map as normals_of
 from images_maps import spread_by_one, spread_bytes_by_one
 from images_modes import channels_in, depth_in, mode_name
-from images_outlines import MOST_EDGE, edges_of_bytes
+from images_outlines import MOST_EDGE, edges_of_bytes, sobel_of_samples
+from images_pillow import byte_as_number, word_as_number
 from images_sharpen import LEAST_FOR_HIGH_PASS, high_passed_bytes
 from images_solid import solid_mode
-from images_tables import from_float, from_word
+from images_tables import (
+    byte_tables, from_float, from_word, store_byte, store_word, word_tables
+)
 from images_whole import closed, opened
 
 
@@ -119,6 +122,13 @@ def sobel(
     """
     if not across and not down:
         raise ValueError("across or down must be True")
+    depth, ways = depth_in(solid_mode(image)), (across, down, keep_sign)
+    if depth == 8:
+        bytes = image.to_array(u8)
+        return Image._of(sobel_of_samples(bytes, ways, byte_tables(), byte_as_number, store_byte))
+    if depth == 16:
+        words = image.to_array(u16)
+        return Image._of(sobel_of_samples(words, ways, word_tables(), word_as_number, store_word))
     return closed(image, slopes(opened(image, True, 4), across, down, keep_sign), True)
 
 
