@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Bent pictures**: `ripple`, `waves`, `whirl_pinch`, `spherize`, `apply_lens`, `lens_distortion`,
+  `polar_coordinates`, `kaleidoscope` and `shift` of `images.filters` are GIMP's
+  [Distorts](docs/reference/image-distorts.md) that move pixels. The example photo editor has four
+  of them in its Filter menu (roadmap 4.8.10.6).
 - **Empty edges and half clear pixels**: `crop_to_content` of
   [`images.filters`](docs/reference/image-filters.md#empty-edges) cuts off the empty edges of a
   picture, or with `inside` every empty row and column. `threshold_alpha` and `semi_flatten` make

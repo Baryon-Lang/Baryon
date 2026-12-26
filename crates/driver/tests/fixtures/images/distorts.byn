@@ -1,0 +1,220 @@
+"""The filters of `images.filters` that move pixels (roadmap 4.8.10.6), on a picture whose light
+says where each pixel was: red its column and green its row. What each should show is
+worked out here in another way than in the library where there is one."""
+
+from images import Image
+from images.filters import (
+    Along, Border, Wave, apply_lens, kaleidoscope, lens_distortion, polar_coordinates, ripple,
+    shift, spherize, waves, whirl_pinch,
+)
+from math import acos, asin, atan2, cos, exp, floor, hypot, inf, nan, pi, sin, tan
+
+_WIDE: Final = 240
+_HIGH: Final = 160
+
+
+def encoded(light: f64) -> f64:
+    """The sRGB number of a `light` from 0 to 1."""
+    return 12.92 * light if light <= 0.0031308 else 1.055 * light ** (1.0 / 2.4) - 0.055
+
+
+def linear(number: f64) -> f64:
+    """The light of an sRGB `number`."""
+    return number / 12.92 if number <= 0.04045 else ((number + 0.055) / 1.055) ** 2.4
+
+
+def ground() -> Raises[Image, ValueError]:
+    """The picture that knows its places."""
+    samples: Array[f32, 3] = Array.zeros((_HIGH, _WIDE, 3), f32)
+    for row in range(_HIGH):
+        for column in range(_WIDE):
+            samples[row, column, 0] = f32(encoded((f64(column) + 0.5) / 240.0))
+            samples[row, column, 1] = f32(encoded((f64(row) + 0.5) / 240.0))
+    return Image.fromarray(samples)
+
+
+def off(
+    image: Image, way: Callable[[f64, f64], tuple[f64, f64]], within: f64 = 70.0
+) -> Raises[str, ValueError]:
+    """The most by which a pixel of `image` no further than `within` from the middle misses the
+    place that `way` names for it, both counted from the middle, in hundredths of a pixel. Places
+    near the edge or past it do not count, nor do those next to the middle."""
+    pixels = image.to_array(f32)
+    most, count = 0.0, 0
+    for row in range(_HIGH):
+        for column in range(_WIDE):
+            x, y = f64(column) - 119.5, f64(row) - 79.5
+            far = hypot(x, y)
+            goal = way(x, y)
+            if far > within or far < 4.0 or not (abs(goal[0]) < 117.0 and abs(goal[1]) < 77.0):
+                continue
+            red, green = f64(pixels[row, column, 0]), f64(pixels[row, column, 1])
+            most = max(most, abs(240.0 * linear(red) - 120.0 - goal[0]))
+            most = max(most, abs(240.0 * linear(green) - 80.0 - goal[1]))
+            count += 1
+    return f"{100.0 * most:.0f} of {count}"
+
+
+def onto(x: f64, y: f64, scale: f64, turn: f64 = 0.0) -> tuple[f64, f64]:
+    """The place `scale` times as far from the middle, `turn` radians further clockwise."""
+    far, angle = scale * hypot(x, y), atan2(y, x) + turn
+    return (far * cos(angle), far * sin(angle))
+
+
+def in_glass(far: f64, refraction: f64) -> f64:
+    """Where a ray that comes down at `far` from the middle of half a ball of glass, 1 at its rim,
+    meets the ground, by the angles of Snell's law."""
+    steep = asin(far)
+    return far - cos(steep) * tan(steep - asin(far / refraction))
+
+
+def same(first: Image, second: Image) -> Raises[bool, ValueError]:
+    """Whether two pictures have the same pixels, as 8 bits."""
+    return bool((first.convert("RGBA").to_array(u8) == second.convert("RGBA").to_array(u8)).all())
+
+
+def refused(which: int, image: Image) -> None:
+    """Prints why one of the filters does not take a setting."""
+    try:
+        match which:
+            case 0:
+                ripple(image, period=0.0)
+            case 1:
+                ripple(image, amplitude=nan)
+            case 2:
+                waves(image, period=-1.0)
+            case 3:
+                waves(image, aspect=0.0)
+            case 4:
+                whirl_pinch(image, pinch=1.5)
+            case 5:
+                whirl_pinch(image, radius=0.0)
+            case 6:
+                lens_distortion(image, main=2.0)
+            case 7:
+                lens_distortion(image, zoom=0.0)
+            case 8:
+                polar_coordinates(image, depth=1.1)
+            case 9:
+                spherize(image, curvature=-0.1)
+            case 10:
+                kaleidoscope(image, mirrors=0)
+            case 11:
+                kaleidoscope(image, center=(inf, 0.0))
+            case 12:
+                apply_lens(image, 0.9)
+            case 13:
+                shift(image, -1)
+            case _:
+                shift(image, seed=-1)
+        print("taken")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, ValueError]:
+    place = ground()
+    print("where pixels come from, in hundredths of a pixel")
+    print("ripple", off(ripple(place, 5.0, 40.0, 0.25),
+          lambda x, y: (x, y + 5.0 * cos(2.0 * pi * (x + 120.0) / 40.0))))
+    print("ripple down", off(ripple(place, 5.0, 40.0, angle=90.0),
+          lambda x, y: (x - 5.0 * sin(2.0 * pi * (y + 80.0) / 40.0), y)))
+    print("waves", off(waves(place, 4.0, 50.0),
+          lambda x, y: onto(x, y, 1.0 + 4.0 * sin(2.0 * pi * hypot(x, y) / 50.0) / hypot(x, y))))
+    print("whirl", off(whirl_pinch(place, 90.0), lambda x, y: onto(
+        x, y, 1.0, 0.5 * pi * (1.0 - (x * x + y * y) / 6400.0) ** 2)))
+    print("pinch", off(whirl_pinch(place, 0.0, 0.5),
+          lambda x, y: onto(x, y, (hypot(x, y) / 80.0) ** -0.5)))
+    print("lens", off(lens_distortion(place, 0.2, -0.1, 1.25), lambda x, y: onto(
+        x, y, 0.8 + 0.16 * (0.64 * (x * x + y * y) / 20800.0)
+        - 0.08 * (0.64 * (x * x + y * y) / 20800.0) ** 2)))
+    print("sphere", off(spherize(place), lambda x, y: onto(
+        x, y, (1.0 - acos(hypot(x, y) / 80.0) * 2.0 / pi) * 80.0 / hypot(x, y))))
+    print("hollow", off(spherize(place, -1.0),
+          lambda x, y: onto(x, y, sin(hypot(x, y) * pi / 160.0) * 80.0 / hypot(x, y))))
+    print("column", off(spherize(place, 0.5, along=Along.WIDTH),
+          lambda x, y: (0.5 * x + 120.0 / pi * asin(x / 120.0), y)))
+    print("mirrors", off(kaleidoscope(place, 2),
+          lambda x, y: (abs(x), abs(y))))
+    square = place.crop((40, 0, 200, 160))
+    glass = Image.new("RGB;F", (240, 160))
+    glass.paste(apply_lens(square, 1.5), (40, 0))
+    print("glass", off(glass, lambda x, y: onto(
+        x, y, 80.0 * in_glass(hypot(x, y) / 80.0, 1.5) / hypot(x, y))))
+    ring = polar_coordinates(place, angle=90.0)
+    print("ring", off(ring, lambda x, y: (
+        240.0 * (atan2(y, x) / (2.0 * pi) - floor(atan2(y, x) / (2.0 * pi))) - 120.0,
+        80.0 - 2.0 * hypot(x, y))))
+    print("waves shapes", end="")
+    for wave in [Wave.SINE, Wave.TRIANGLE, Wave.SAWTOOTH]:
+        pulled = ripple(place, 8.0, 80.0, 0.0, 0.0, wave).to_array(f32)
+        for column in [10, 30, 50]:
+            print(f" {240.0 * linear(f64(pulled[80, column, 1])) - 80.5:.2f}", end="")
+    print()
+
+    print("nothing done, and undone")
+    photo = place.convert("RGB")
+    print(same(ripple(photo, 0.0), photo), same(waves(photo, 0.0), photo), end=" ")
+    print(same(whirl_pinch(photo, 0.0), photo), same(lens_distortion(photo), photo), end=" ")
+    print(same(spherize(photo, 0.0), photo), same(spherize(photo, curvature=0.0), photo), end=" ")
+    print(same(apply_lens(photo, 1.0), photo), same(shift(photo, 0), photo))
+    there = whirl_pinch(whirl_pinch(place, 0.0, 0.4), 0.0, -0.4)
+    print(off(there, lambda x, y: (x, y)))
+    print(off(polar_coordinates(ring, False, 90.0), lambda x, y: (x, y), 50.0))
+    ring = polar_coordinates(place, True, 0.0, 0.0, True, True)
+    print(off(polar_coordinates(ring, False, 0.0, 0.0, True, True), lambda x, y: (x, y), 50.0))
+
+    print("past the edges")
+    small = Image.new("RGB", (40, 40), "red")
+    clear = small.convert("RGBA")
+    for border in [Border.NONE, Border.CLAMP, Border.LOOP, Border.BLACK, Border.WHITE]:
+        for mode in ["RGB", "RGBA"]:
+            corner = lens_distortion(clear.convert(mode), 1.0, border=border).getpixel((0, 0))
+            print(corner, end=" ")
+        rows = shift(clear, 30, seed=5, border=border).to_array(u8)
+        print(rows[:, 0, :].min(axis=0), rows[:, 0, :].max(axis=0))
+    print(apply_lens(clear, 1.5, False).getpixel((0, 0)), apply_lens(clear, 1.5).getpixel((0, 0)))
+
+    print("in every mode")
+    for mode in ["L", "LA", "RGBA", "I;16", "RGB;16", "RGBA;F"]:
+        there = photo.convert(mode)
+        made = whirl_pinch(there, 60.0)
+        near = photo.convert("RGB;F").convert(mode)
+        most = abs(made.convert("RGB;F").to_array(f32)
+                   - whirl_pinch(near, 60.0).convert("RGB;F").to_array(f32)).max()
+        torn = shift(there, 9, seed=3)
+        print(made.mode, most <= f32(0.004), torn.mode, same(torn, shift(there, 9, seed=3)),
+              same(torn, shift(there, 9, seed=4)))
+    # Each row of a torn picture is a row of the old one, moved.
+    rows_moved = shift(photo, 9, down=False).to_array(u8)
+    before = photo.to_array(u8)
+    ways: list[int] = []
+    for row in range(_HIGH):
+        for way in range(-9, 10):
+            if bool((rows_moved[row, 20:220, :] == before[row, 20 - way : 220 - way, :]).all()):
+                ways.append(way)
+                break
+    print(len(ways), min(ways), max(ways))
+    # A fine pattern far away becomes an even grey, of half the light.
+    lines: Array[u8, 2] = Array.zeros((200, 200), u8)
+    lines[:, ::2] = 255
+    faded = whirl_pinch(Image.fromarray(lines), 0.0, 1.0, 2.0).to_array(f32)
+    print(faded[90:95, 95:110].min() > f32(0.6), faded[90:95, 95:110].max() < f32(0.85))
+    for size in [(1, 1), (1, 5), (0, 4)]:
+        dot = Image.new("RGB", size, "red")
+        print(polar_coordinates(dot).size, spherize(dot).size, apply_lens(dot).size, end=" ")
+        print(shift(dot).size, kaleidoscope(dot).size, lens_distortion(dot, 0.5).size)
+
+    # Numbers far beyond any picture.
+    print(ripple(small, 1e300, 1e-300, 1e300).getpixel((3, 3)), end=" ")
+    far = ripple(small, 1e300, 1.0, 1e300, 45.0, Wave.SAWTOOTH, Border.LOOP)
+    print(far.getpixel((3, 3)), end=" ")
+    print(waves(small, 1e300, 1e-300, 1e300, aspect=1e-300).getpixel((3, 3)), end=" ")
+    print(whirl_pinch(small, 1e300, 1.0, 1e300).getpixel((3, 3)), end=" ")
+    print(lens_distortion(small, 1.0, 1.0, 1e-300).getpixel((3, 3)), end=" ")
+    print(polar_coordinates(small, angle=1e300).size, end=" ")
+    print(kaleidoscope(small, 9, 1e300, 1e300, 1e-300).size)
+
+    print("refused")
+    for which in range(15):
+        refused(which, small)

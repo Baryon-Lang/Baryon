@@ -1,0 +1,91 @@
+"""Internal file of the image library (roadmap 4.8.10.6): the loop of the filters that move pixels,
+which `images_filters_distorts` calls. A program cannot import this file.
+
+A filter is a function that says, for a place of the new picture, which place of the old one is seen
+there (Heckbert, *Fundamentals of Texture Mapping and Image Warping*, 1989). Places are columns and
+rows in pixels, counted from the upper left corner of the picture, so the middle of the first pixel
+is at 0.5.
+"""
+
+from images import Image
+from images_between import Four, by_alpha, read_between, read_linearly
+from images_blur import Border
+from images_light import image_of, light_of
+from images_solid import solid_mode
+from math import ceil, hypot, isfinite
+
+# The most places to a side of which one pixel of the new picture is the mean.
+_FINEST: Final = 8
+
+
+def moved[S](
+    image: Image, border: Border, settings: S,
+    way: Callable[[f64, f64, S], tuple[f64, f64]],
+) -> Raises[Image, ValueError]:
+    """The picture that shows at each place what `image` has where `way` says. Past its edges it has
+    what `border` says. A place that is not a number is past them.
+
+    Where one pixel sees more than one pixel's width of the old picture, it is the mean of several
+    places, so that fine patterns fade and do not flicker. All of it is done in light."""
+    mode = solid_mode(image)
+    if border == Border.NONE and "A" not in mode:
+        border = Border.BLACK  # there is no clear
+    light = light_of(image)
+    by_alpha(light, False)
+    made = _seen(light, border, settings, way)
+    by_alpha(made, True)
+    return image_of(made, mode)
+
+
+def _seen[S](
+    light: Array[f32, 3], border: Border, settings: S,
+    way: Callable[[f64, f64, S], tuple[f64, f64]],
+) -> Array[f32, 3]:
+    """The loop of `moved` over `light`, which has its alpha multiplied in."""
+    rows, columns, channels = light.shape
+    made = Array.zeros((rows, columns, channels), f32)
+    for row in prange(rows):
+        y = f64(row) + 0.5
+        here = way(0.5, y, settings)
+        for column in range(columns):
+            x = f64(column) + 0.5
+            beside, below = way(x + 1.0, y, settings), way(x, y + 1.0, settings)
+            wide = max(
+                hypot(beside[0] - here[0], beside[1] - here[1]),
+                hypot(below[0] - here[0], below[1] - here[1]),
+            )
+            if not wide > 1.05:
+                color = _color(light, here, border, False)
+                for channel in range(channels):
+                    made[row, column, channel] = f32(color[channel])
+            else:
+                count = int(ceil(min(wide, f64(_FINEST))))
+                step = 1.0 / f64(count)
+                total: Four = Four(0.0, 0.0, 0.0, 0.0)
+                for i in range(count * count):
+                    part_x = x - 0.5 + step * (f64(i % count) + 0.5)
+                    part_y = y - 0.5 + step * (f64(i // count) + 0.5)
+                    color = _color(light, way(part_x, part_y, settings), border, True)
+                    for channel in range(channels):
+                        total[channel] += color[channel]
+                for channel in range(channels):
+                    made[row, column, channel] = f32(total[channel] * step * step)
+            here = beside
+    return made
+
+
+def _color(
+    light: Array[f32, 3], place: tuple[f64, f64], border: Border, is_one_of_many: bool
+) -> Four:
+    """What the old picture has at `place`, or what `border` says past its edges."""
+    x, y = place
+    wide, high = f64(light.shape[1]), f64(light.shape[0])
+    if not (x >= 0.0 and x <= wide and y >= 0.0 and y <= high):
+        if border == Border.LOOP and isfinite(x) and isfinite(y):
+            x, y = x % wide, y % high
+        elif border != Border.CLAMP or not (isfinite(x) and isfinite(y)):
+            full = 1.0 if border == Border.WHITE else 0.0
+            return Four(full, full, full, 1.0 if border in [Border.WHITE, Border.BLACK] else 0.0)
+    if is_one_of_many:
+        return read_linearly(light, x - 0.5, y - 0.5)
+    return read_between(light, x - 0.5, y - 0.5)
