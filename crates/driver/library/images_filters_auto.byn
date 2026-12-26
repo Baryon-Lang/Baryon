@@ -15,17 +15,17 @@ from images_hues import light_to_lch
 from images_local import locally_thresholded
 from images_modes import depth_in
 from images_solid import solid_mode
-from images_transfer import colors_given
+from images_transfer import color_given, colors_given, given, means_and_spreads
 from images_spread import (
     ALIKE, balanced_numbers, chroma_alone, counted_samples, ends_of, enhanced, equalized,
     equalized_whole, from_spread_hsv, from_spread_lch, hsv_stretched, saturation_and_value,
     spread_out, stretched, stretched_numbers, to_hsv, white_balanced,
 )
 from images_tables import (
-    Tables, byte_for_number, byte_tables, byte_tables_quick, float_for_number, from_byte, from_word,
-    load_byte, load_float, load_word, no_tables, number_in_byte, number_in_float, number_in_word,
-    store_byte, store_float, store_word, to_byte, to_word, unchanged, word_for_number, word_tables,
-    word_tables_back, word_tables_for,
+    Tables, byte_for_number, byte_tables, byte_tables_quick, byte_tables_there, float_for_number,
+    from_byte, from_word, load_byte, load_float, load_word, no_tables, number_in_byte,
+    number_in_float, number_in_word, same, store_byte, store_float, store_word, to_byte, to_word,
+    unchanged, word_for_number, word_tables, word_tables_back, word_tables_for,
 )
 from images_whole import closed, opened
 
@@ -156,7 +156,32 @@ def match_colors(image: Image, sample: Image) -> Raises[Image, ValueError]:
         match_colors(noon, sunset).save("evening.png")
     ```
     """
-    return closed(image, colors_given(opened(image, True, 3), opened(sample, True, 3)), True)
+    depth, none = depth_in(solid_mode(image)), no_tables()
+    if depth == 32:
+        # The light of a float takes a power, so it is worked out once.
+        light = opened(image, True, 3)
+        how = given(means_and_spreads(light, none, same), _measured(sample))
+        return closed(image, colors_given(light, how, none, same, same), True)
+    how = given(_measured(image), _measured(sample))
+    if depth == 8:
+        bytes, tables = image.to_array(u8), byte_tables()
+        if bytes.shape[2] < 3 and bytes.size >= 512:
+            # What each of the greys there are becomes.
+            greys = Array.zeros((1, 256, 1), u8)
+            for i in range(256):
+                greys[0, i, 0] = u8(i)
+            greys = colors_given(greys, how, tables, load_byte, store_byte)
+            table = Array.zeros(256 * bytes.shape[2], u8)
+            for i in range(table.size):
+                table[i] = greys[0, i, 0] if i < 256 else u8(i & 255)
+            return Image._of(looked_up_each(bytes, table))
+        if pays(bytes, 1000000):
+            looked_up_colors(bytes, answers(bytes, how, tables, load_byte, color_given, store_byte))
+            return Image._of(bytes)
+        return Image._of(colors_given(bytes, how, tables, load_byte, store_byte))
+    words = image.to_array(u16)
+    tables = word_tables_for(words)
+    return Image._of(colors_given(words, how, tables, load_word, store_word))
 
 
 def local_threshold(
@@ -275,6 +300,17 @@ def _table[T: Number](
         else:
             result[place] = number(f64(sample))
     return result
+
+
+def _measured(image: Image) -> tuple[list[f64], list[f64]]:
+    """`means_and_spreads` of `image`."""
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return means_and_spreads(image.to_array(u8), byte_tables_there(), load_byte)
+    if depth == 16:
+        words = image.to_array(u16)
+        return means_and_spreads(words, word_tables_for(words), load_word)
+    return means_and_spreads(image.to_array(f32), no_tables(), load_float)
 
 
 def _stretch_hsv[T: Number](
