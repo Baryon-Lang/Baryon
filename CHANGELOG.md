@@ -88,10 +88,18 @@ each may carry new features as well as fixes.
 - `fits.GroupsHDU`, `GroupData` and `Group` read and write random groups, the `.uvfits` files of
   radio interferometers, as AstroPy does
   ([Random groups](docs/reference/fits-groups.md), roadmap 4.2.5.14).
+- `fits.StreamingHDU` writes an image larger than memory to a FITS file piece by piece, AstroPy's
+  file byte for byte
+  ([Writing an image piece by piece](docs/reference/data-files.md#writing-an-image-piece-by-piece),
+  roadmap 4.2.5.15).
+- `q.to_string(precision=3)`, `unit.to_string("vounit")`, the way VOTables write units, and
+  `u.get_physical_type(q)`, as in AstroPy
+  ([Units and quantities as text](docs/reference/quantity-functions.md#units-and-quantities-as-text),
+  roadmap 3.35.15).
 
 ### How much of AstroPy is there
 
-- 420 of AstroPy's 919 public names are built, 31 more than in 1.0.0, and 47 are to come. That is
+- 421 of AstroPy's 919 public names are built, 32 more than in 1.0.0, and 46 are to come. That is
   90% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
   that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
   69%; counted as before, 75% are there. The names left out are mostly error classes, base classes

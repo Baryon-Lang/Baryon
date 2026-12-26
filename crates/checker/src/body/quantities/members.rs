@@ -10,6 +10,7 @@ use super::super::calls::Arguments;
 use super::super::operator_methods::Operand;
 use super::super::units::Side;
 use super::systems::{self, System};
+use database::File;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{BaseUnit, Call, Callee, Dimension, Key, Primitive, Type, TypeKind, Unit};
 
@@ -50,6 +51,35 @@ impl<'db> Body<'db> {
             self.lowerer
                 .error(node, &message, "no such unit in the system", None),
         )
+    }
+
+    /// The type of the call `node` of `u.get_physical_type(value)`, the item `item`, for a unit or
+    /// a quantity: `value.unit.physical_type`. `None` for any other item or argument, which the
+    /// library's own function takes.
+    pub(in super::super) fn physical_type_called(
+        &mut self,
+        node: NodeId,
+        item: (File, NodeId),
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let value = match (
+            arguments.positional.as_slice(),
+            arguments.keywords.as_slice(),
+        ) {
+            (&[value], []) => value,
+            (&[], &[(keyword, value)]) if self.tree.text(keyword, self.text) == "obj" => value,
+            _ => return None,
+        };
+        if self.library_function(KIND_FILE, "get_physical_type") != Some(item) {
+            return None;
+        }
+        let found = self.expression(value, None);
+        if !matches!(self.side(found), Side::Unit(_) | Side::Quantity(..)) {
+            return None;
+        }
+        let kind = self.library_class_in(KIND_FILE, "PhysicalType")?;
+        let kind = kind.kind(self.db).clone();
+        Some(self.unit_answer(node, "Unit.physical_type", &[value], kind))
     }
 
     /// Whether `node` is `unit.physical_type`, a text made where it is read.
