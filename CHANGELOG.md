@@ -153,6 +153,8 @@ each may carry new features as well as fixes.
   2048 by 2048 image of `i16`s is written in 65 ms on one core, from 170, and read in 69, from 159,
   where AstroPy takes 118 and 120
   ([Compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.18).
+  Tiles of one value, as in an empty mask, are coded and read without their bit planes: 1500 by
+  1500 zeros are written in 10.6 ms on one core, from 16.9, and read in 7.7, from 12.4 (4.2.5.19).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
