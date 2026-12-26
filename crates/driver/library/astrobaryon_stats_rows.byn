@@ -75,6 +75,21 @@ def finite_rows(data: Array[f64, 2]) -> Rows:
     return Rows(values, counts)
 
 
+def finite_rows(line: Array[f64, 1]) -> Rows:
+    """The finite values of a line, in order."""
+    count = (len(line) + _WIDE - 1) // _WIDE
+    values: Array[f64, 2] = Array.zeros((count, _WIDE))
+    counts: Array[int, 1] = Array.zeros(count, int)
+    for r in prange(count):
+        first = r * _WIDE
+        many = min(_WIDE, len(line) - first)
+        values[r, :many] = line[first : first + many]
+        if _finite(values[r, :many]) < many:
+            many = _packed(values[r, :], many, -_LARGEST, _LARGEST)
+        counts[r] = many
+    return Rows(values, counts)
+
+
 def keep_between(rows: InOut[Rows], lower: f64, upper: f64) -> None:
     """Leaves in `rows` the values from `lower` to `upper`, none when a bound is NaN."""
     for r in prange(len(rows.counts)):
@@ -182,6 +197,14 @@ def _either_side(line: Array[f64, 1], low: f64, high: f64) -> tuple[int, int]:
         smaller += int(value < low)
         larger += int(value > high)
     return smaller, larger
+
+
+def surely_apart(line: Array[f64, 1], lower: f64, upper: f64, doubt: f64) -> bool:
+    """Whether no value of `line` lies within `doubt` of `lower` or of `upper`."""
+    close = 0
+    for value in line:
+        close += int(abs(value - lower) <= doubt) | int(abs(value - upper) <= doubt)
+    return close == 0
 
 
 def _sifted(line: Array[f64, 1], low: f64, high: f64, count: int) -> Array[f64, 1]:

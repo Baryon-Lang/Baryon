@@ -19,6 +19,7 @@ from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_stats_axis import clip_stack, clip_whole_stack
 from astrobaryon_stats_bounds import Clipping, clipped, lane_bounds
 from astrobaryon_stats_biweight import flat
+from astrobaryon_stats_certain import CERTAIN, clip_certainly
 from astrobaryon_stats_grow import grown
 from astrobaryon_stats_rows import finite_rows
 from astrobaryon_stats_whole import SHARED, clip_rows, whole_bounds
@@ -225,6 +226,13 @@ class SigmaClip(Struct):
             if not isfinite(data).all():
                 warn_invalid()
             return grown(data, len(data), self._clipping()).values.copy()
+        if axis is not None and len(data) >= CERTAIN:
+            axis_of(axis, 1)
+            found = clip_certainly(data, self._clipping())
+            if found is not None:
+                if found.invalid:
+                    warn_invalid()
+                return found.values
         bounds = self.bounds(data, axis)
         result: Array[f64, 1] = Array.zeros(len(data))
         for i in range(len(data)):
