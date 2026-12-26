@@ -128,6 +128,9 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- `to_string` of 512 angles or positions or more writes on every core: 20,000 positions in 13 ms on
+  four cores, from 30
+  ([Angles](docs/reference/angles-and-locations.md), roadmap 4.2.18.76).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
