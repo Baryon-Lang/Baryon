@@ -25,7 +25,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from math import trunc
 
 from erfa import ErfaError, d2dtf, dtf2d, epb, epb2jd, epj, epj2jd
-from erfa_calendar import dtf2d_status
+from erfa_calendar import d2dtf_status, dtf2d_status
 from erfa_common import failure
 from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
 from astrobaryon_time_arithmetic import (
@@ -40,6 +40,7 @@ from astrobaryon_time_scales import (
 )
 
 TAI: Final = 0  # the scale code of TAI, as `scale_name` numbers scales
+MANY_DATES: Final = 32  # fewer dates than this take less time than finding their years' starts
 TT: Final = 4  # the scale code of TT
 UTC: Final = 6  # the scale code of UTC
 DAY_SECONDS: Final = 86400.0  # AstroPy's `1.0 / unit` for a count of seconds, exact
@@ -224,6 +225,66 @@ def to_decimal_year(jd1: f64, jd2: f64, scale: int) -> f64:
     except ErfaError as error:
         assert False, error.message
     return value + 0.0
+
+
+class _Starts(Struct):
+    """Where the calendar years `first` to one past the last of many dates start."""
+
+    first: int  # the first of the years
+    sound: Array[bool, 1]  # whether `erfa` takes the year without a warning
+    d1: Array[f64, 1]  # the two parts of the date its 1 January starts
+    d2: Array[f64, 1]
+
+
+def _starts(jd1: Array[f64, 1], jd2: Array[f64, 1], scale: int) -> _Starts:
+    """The starts of the years of the dates `jd1 + jd2` in `scale`, or none when the dates lie in
+    more years than there are dates, or hold NaN, or when `erfa` warns of most of the years, whose
+    dates `to_decimal_year` works out."""
+    dates = jd1 + jd2
+    # A year of 365.25 days and one to each side hold the calendar's.
+    first = (dates.min() - 2451545.0) / 365.25 + 1998.0 if len(dates) > 0 else 0.0
+    last = (dates.max() - 2451545.0) / 365.25 + 2003.0 if len(dates) > 0 else 0.0
+    count = int(last) - int(first) + 1 if last - first < float(len(dates)) else 0
+    table = _Starts(
+        first=int(first) if count > 0 else 0, sound=Array.zeros(count, bool),
+        d1=Array.zeros(count), d2=Array.zeros(count),
+    )
+    name = scale_name(scale).upper()
+    for k in range(count):
+        status, d1, d2 = dtf2d_status(name, table.first + k, 1, 1, 0, 0, 0.0)
+        table.sound[k] = status == 0
+        table.d1[k] = d1
+        table.d2[k] = d2
+    if 2 * table.sound.sum() < count:
+        return _Starts(first=0, sound=Array.zeros(0, bool), d1=Array.zeros(0), d2=Array.zeros(0))
+    return table
+
+
+def to_decimal_years(jd1: Array[f64, 1], jd2: Array[f64, 1], scale: int) -> Array[f64, 1]:
+    """`to_decimal_year` of each date, on every core. Many dates lie in few years, whose starts
+    are found once; a year `erfa` warns of is left to `to_decimal_year`, which warns for each
+    date."""
+    n = len(jd1)
+    years: Array[f64, 1] = Array.zeros(n)
+    if n < MANY_DATES:
+        for i in prange(n):  # in one loop, so a warning counts its dates
+            years[i] = to_decimal_year(jd1[i], jd2[i], scale)
+        return years
+    starts = _starts(jd1, jd2, scale)
+    name = scale_name(scale).upper()
+    for i in prange(n):
+        if len(starts.sound) == 0:
+            years[i] = to_decimal_year(jd1[i], jd2[i], scale)
+            continue
+        status, year, month, day, clock = d2dtf_status(name, 0, jd1[i], jd2[i])
+        k = year - starts.first
+        if status != 0 or k < 0 or k + 1 >= len(starts.sound) or not starts.sound[k]:
+            years[i] = to_decimal_year(jd1[i], jd2[i], scale)
+            continue
+        elapsed = (jd1[i] - starts.d1[k]) + (jd2[i] - starts.d2[k])
+        length = (starts.d1[k + 1] - starts.d1[k]) + (starts.d2[k + 1] - starts.d2[k])
+        years[i] = float(year) + elapsed / length + 0.0
+    return years
 
 
 def _epoch_name(format: int) -> str:

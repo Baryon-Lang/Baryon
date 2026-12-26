@@ -283,6 +283,11 @@ from Julian dates takes 0.013 s, UTC to TT 0.03 s and UTC to TDB 3.9 s, against 
 ERFA's `dtdb` series for every time. A UTC time plus 1,000,000 intervals takes 0.12 s, 0.42 on one
 core, and the times less one of them 0.06 s, 0.21 on one core; AstroPy takes 0.43 and 0.19.
 
+Texts take little longer with no format named than with one, as the first text rules out the
+formats that cannot be meant: 100,000 ISOT texts in UTC take 18 ms on one core, AstroPy 25. Decimal
+years find the start of each calendar year once for all the times in it: 100,000 of them take 5 ms
+on one core, or 16 in UTC, whose leap seconds are looked up for each date, where AstroPy takes 29.
+
 A time of many changes each run of equal neighbouring times once and copies the result along
 the run, so a million rows taken at 2,000 exposures change scale in 0.04 s on one core.
 
