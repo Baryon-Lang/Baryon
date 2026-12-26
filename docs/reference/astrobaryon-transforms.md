@@ -72,10 +72,11 @@ def main():
 ```
 
 The models of [the models page](astrobaryon-modeling.md) stand on either side of `&`, and so do
-their compounds: `Gaussian1D() + Const1D() & Shift(1.0)`. The exceptions are the tables and splines
-`Tabular1D`, `Tabular2D` and `Spline1D`, the physical models `NFW` and `BlackBody`, and a model of
-your own: call each beside the transform. A table's call can raise `ValueError`, for a point
-outside it, which a transform's call does not.
+their compounds: `Gaussian1D() + Const1D() & Shift(1.0)`. So does a
+[table](astrobaryon-modeling.md#tables-as-models), `Tabular1D(...) & Shift(1.0)`: outside its points
+it stops the program, as a transform's call does not raise. The exceptions are `Tabular2D` and
+`Spline1D`, the physical models `NFW` and `BlackBody`, and a model of your own: call each beside the
+transform.
 
 ## On the sky
 
@@ -213,7 +214,7 @@ A program that uses none of this runs as before.
 | `model[1]`, `model.offset_0` | Not provided | `param_names` and `parameters` read them |
 | `Rotation2D(1.0) + Rotation2D(2.0)` | `Rotation2D(1.0) \| Identity(2)` first | A transform takes arithmetic, a rotation alone does not |
 | `MyModel() & Shift(1.0)` | Not provided | `&` joins the library's models |
-| `Shift(1.0) & Tabular1D(...)`, and `Tabular2D`, `Spline1D`, `NFW` and `BlackBody` | Not provided | Call each beside the transform: `wavelength = table(row)` |
+| `Shift(1.0) & Spline1D(...)`, and `Tabular2D`, `NFW` and `BlackBody` | Not provided | Call each beside the transform: `flat = table(row, column)` |
 | `EulerAngleRotation(10, 20, 45, "zxz").phi`, `sip.sip1d_a` | Not provided | `param_names` and `parameters` read a rotation's angles; a `SIP` has none, as in AstroPy, and `print` shows its coefficients |
 | `projcodes` | `projcodes()` | A function: a module's constant cannot be a list |
 | `is_separable(Gaussian2D())` | `[False]` | AstroPy raises `NotImplementedError` for a model of two inputs |
