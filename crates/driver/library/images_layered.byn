@@ -37,7 +37,7 @@ from images_blend import (
     laid_over_older,
     usual_composite,
 )
-from images_colors import encoded, linear
+from images_colors import linear
 from images_effect_sheets import has_effects, sheets_of
 from images_effected import Manner, lay_effected
 from images_effects import Effect, check_effect
@@ -51,7 +51,7 @@ from images_knockout import (
     shape_in,
 )
 from images_light import image_of, light_of, numbers_of
-from images_numbers import has_own_fill, laid_over_numbers
+from images_numbers import has_own_fill, laid_over_as_numbers, laid_over_numbers
 from images_shapes import check_place
 from images_texts import Text
 
@@ -76,6 +76,7 @@ class Layer(Struct):
     image: Image  # what a layer shows; not used in one without `has_pixels`
     opacity: f64  # 0 to 1
     fill: f64  # 0 to 1, as `opacity`, but one that `fills_color` takes it another way
+    gamma: f64  # at which its colour mixes when `in_numbers`, or 0 to mix numbers as they are
     alpha_fills: bool  # whether these modes take what is half clear in it that way too
     knockout: Knockout  # what it mixes with, instead of all that lies below
     at: tuple[int, int]  # where its left and upper edges lie in the picture; not used in a group
@@ -107,6 +108,7 @@ class Layer(Struct):
         self.mode = mode
         self.opacity = opacity
         self.fill = 1.0
+        self.gamma = 0.0
         self.alpha_fills = False
         self.at = at
         self.mask = mask
@@ -209,9 +211,9 @@ def layered(layers: list[Layer], width: int, height: int, mode: str) -> Raises[I
 
     # Errors
 
-    `ValueError` when an opacity or a fill is outside 0 to 1, a mask is not as large as its layer,
-    an older mode does not exist, an effect cannot be drawn, the size is not positive, a layer lies
-    further than 2147483647 pixels away or there is no such mode of images."""
+    `ValueError` when an opacity or a fill is outside 0 to 1, a gamma is below 0, a mask is not as
+    large as its layer, an older mode does not exist, an effect cannot be drawn, the size is not
+    positive, a layer lies further than 2147483647 pixels away or there is no such mode."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
@@ -258,6 +260,8 @@ def check(layers: list[Layer], width: int, height: int) -> Raises[None, ValueErr
             raise ValueError(f"opacity is 0 to 1, not {layer.opacity}")
         if not (layer.fill >= 0.0 and layer.fill <= 1.0):
             raise ValueError(f"fill is 0 to 1, not {layer.fill}")
+        if not layer.gamma >= 0.0:
+            raise ValueError(f"gamma is 0 or more, not {layer.gamma}")
         if layer.is_older and not has_older(layer.mode):
             raise ValueError(f"{layer.mode} is not one of the older modes")
         check_place(layer.at[0], layer.at[1], 0)
@@ -446,10 +450,12 @@ def _lay(
             )
             if is_plain:
                 made = laid_over_numbers(
-                    below, above, mode, share, composite, fill, alpha_fills
+                    below, above, mode, share, composite, fill, alpha_fills, layer.gamma
                 )
             elif layer.in_numbers and not is_lowest:
-                made = _as_numbers(below, above, mode, share, composite, fill, alpha_fills)
+                made = laid_over_as_numbers(
+                    below, above, mode, share, composite, fill, alpha_fills, layer.gamma
+                )
             elif is_older:
                 made = laid_over_older(below, above, mode, share)
             else:
@@ -471,31 +477,19 @@ def _lay_effects(
     shares = shares_of(layer)
     is_masked = shares.shape[0] > 0
     in_numbers = is_plain or layer.in_numbers
-    has_fill = fills_color(layer) and not is_lowest
+    alpha_fills = layer.alpha_fills and in_numbers  # so its effects follow its mask alone
     shape: Array[f32, 2] = Array.fill((high, wide), f32(1.0))
     for row in prange(high):
         for column in range(wide):
             if is_masked:
                 shape[row, column] = shares[row, column]
-            if channels == 4 and not (has_fill and layer.alpha_fills):
+            if channels == 4 and not alpha_fills:
                 shape[row, column] *= light[row, column, 3]
     sheets = sheets_of(layer.effects, shape, (left, top), (columns, rows), not in_numbers)
     mode = Blend.NORMAL if is_lowest or layer.pass_through else layer.mode
     manner = Manner(
-        layer.opacity, layer.fill, mode, has_fill and layer.alpha_fills,
+        layer.opacity, layer.fill, mode, alpha_fills,
         composite_of(layer) == Composite.BACKDROP and not is_lowest, in_numbers, is_plain,
+        layer.gamma if in_numbers else 0.0,
     )
     lay_effected(picture, light, shares, (left, top), sheets, manner)
-
-
-def _as_numbers(
-    below: tuple[f64, f64, f64, f64], above: tuple[f64, f64, f64, f64], mode: Blend, share: f64,
-    composite: Composite, fill: f64, alpha_fills: bool,
-) -> tuple[f64, f64, f64, f64]:
-    """`laid_over_numbers` for colours that are light, and are again after it."""
-    made = laid_over_numbers(
-        (encoded(below[0]), encoded(below[1]), encoded(below[2]), below[3]),
-        (encoded(above[0]), encoded(above[1]), encoded(above[2]), above[3]),
-        mode, share, composite, fill, alpha_fills,
-    )
-    return (linear(made[0]), linear(made[1]), linear(made[2]), made[3])

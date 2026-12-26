@@ -172,6 +172,10 @@ each may carry new features as well as fixes.
   between, as a hole in them, and `GROUP` what lies below its group. `.psd` files keep it, and
   `look.knockout` changes it in an `Editor`
   ([reference](docs/reference/image-layers.md#knockout), roadmap 4.8.23.10).
+- Texts of a `.psd` file have the edges that Photoshop gives them, through the new `layer.gamma`.
+  Artboards have their edges and their background. Effects follow the outline of a shape where its
+  gradient is clear, and a shadow falls into the picture from a fill that goes on beyond it
+  ([reference](docs/reference/image-layers.md#the-gamma-of-a-layer), roadmap 4.8.23.11).
 
 ### Fixed
 

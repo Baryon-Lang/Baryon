@@ -283,7 +283,8 @@ chosen then. `change_look` changes the opacity, from 0 to 1, the [blend
 mode](image-filters.md#laying-one-picture-on-another) and whether the layer shows. A slider calls it
 many times while it is pulled; calls that follow each other are one step, until `settle`, which a
 window calls when the mouse button goes down. In a picture from a Photoshop file a look also has a
-[`fill`](image-layers.md#a-layer), the opacity of the pixels alone, and in any picture a
+[`fill`](image-layers.md#a-layer), the opacity of the pixels alone, a
+[`gamma`](image-layers.md#the-gamma-of-a-layer), which its texts have, and in any picture a
 [`knockout`](image-layers.md#knockout).
 
 `merge_down()` lays the chosen layer on the one below for good, with its mask and its opacity. The

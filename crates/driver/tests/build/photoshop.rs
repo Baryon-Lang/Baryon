@@ -111,6 +111,16 @@ fn a_knockout_shows_what_lies_further_below() -> io::Result<()> {
     Ok(())
 }
 
+/// Texts mix at the gamma that Photoshop uses for them, artboards have their edges and colour, and
+/// effects follow the mask of a layer whose clear parts count as solid (roadmap 4.8.23.11).
+#[test]
+fn texts_and_artboards_look_as_in_photoshop() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/texts.byn");
+    let expected = include_str!("../fixtures/photoshop/texts.txt");
+    run("photoshop-texts", main, false, expected)?;
+    Ok(())
+}
+
 /// A file cut short or changed anywhere is refused, or read as a stack that makes a picture.
 #[test]
 fn damaged_photoshop_files_are_refused() -> io::Result<()> {
