@@ -15,7 +15,7 @@ from images.selections import Selection
 from images_blend import Blend, Composite, blended, is_by_channel, laid_over, shares_of_two
 from images_flat_light import light_row, lights_for
 from images_groups import Task, tasks_of
-from images_layered import Layer, composite_of
+from images_layered import Layer, composite_of, opacity_of
 from images_tables import Tables, byte_tables, load_byte, store_byte, to_byte
 
 # From how many pixels on the 65,536 answers for a layer are worked out first.
@@ -76,19 +76,20 @@ def flatten(
             k = task.layer
             mode = Blend.NORMAL if task.is_lowest else layers[k].mode
             composite = Composite.UNION if task.is_lowest else composite_of(layers[k])
+            opacity = opacity_of(layers[k], task.is_lowest)
             y = row - layers[k].at[1]
             if 0 <= y < layers[k].image.height:
                 match layers[k].mask:
                     case Selection() as mask:
                         _lay_row(
                             held, light, is_mixed, layers[k].image._bytes, mask._mask, y,
-                            left - layers[k].at[0], mode, layers[k].opacity, composite, tables,
+                            left - layers[k].at[0], mode, opacity, composite, tables,
                             answers[k],
                         )
                     case None:
                         _lay_row(
                             held, light, is_mixed, layers[k].image._bytes, unmasked, y,
-                            left - layers[k].at[0], mode, layers[k].opacity, composite, tables,
+                            left - layers[k].at[0], mode, opacity, composite, tables,
                             answers[k],
                         )
             elif composite == Composite.LAYER or composite == Composite.INTERSECTION:

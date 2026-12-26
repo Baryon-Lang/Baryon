@@ -65,7 +65,7 @@ def _plan(
                 tasks.append(Task(top, Deed.OPEN, True))
                 _plan(tasks, layers, start, top, depth + 1, True)
                 tasks.append(Task(top, Deed.CLOSE, is_lowest))
-            elif layers[top].opacity == 1.0 and layers[top].mask is None:
+            elif layers[top].opacity * layers[top].fill == 1.0 and layers[top].mask is None:
                 _plan(tasks, layers, start, top, depth + 1, is_lowest)
             else:
                 tasks.append(Task(top, Deed.COPY, is_lowest))

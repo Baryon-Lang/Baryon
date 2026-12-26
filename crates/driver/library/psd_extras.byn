@@ -180,10 +180,11 @@ def _left_out_of_layer(data: Array[u8, 1], layer: PsdLayer) -> Raises[list[str],
     if layer.is_ranged:
         found.append("the range of colours it blends in, which changes how it looks,")
     if layer.fill < 255 and layer.mode in [
-        "idiv", "lbrn", "div ", "lddg", "vLit", "lLit", "hMix", "diff",
+        "hMix", "lLit", "diff",
     ]:
-        # Adobe's help says that these eight treat the opacity of the pixels in a way of their own.
-        found.append("the fill opacity, read as plain opacity, which changes how it looks,")
+        # Adobe's help says that these three treat it in a way of their own, as do five others,
+        # whose way was read off files. No file with one of the three was there to compare.
+        found.append("the fill opacity, which may change how it looks,")
     if layer.fill < 255 and layer.mode == "pass":
         found.append("the fill opacity, read as plain opacity, which changes how it looks,")
     for name, what in [
@@ -215,7 +216,9 @@ def _left_out_of_layer(data: Array[u8, 1], layer: PsdLayer) -> Raises[list[str],
         found.append("the soft edge of the outline, which changes how it looks,")
     if find(layer.parts, "artb") >= 0 or find(layer.parts, "artd") >= 0:
         found.append("the edges and the background of the artboard, which change how it looks,")
-    if layer.is_whole and not layer.is_apart:
+    if layer.is_whole and not layer.is_apart and not layer.mode in [
+        "idiv", "lbrn", "div ", "lddg", "vLit", "lLit", "diff",
+    ]:
         found.append("the clear parts, which count as solid and change how it looks,")
     for name, what in [("lspf", "the locks"), ("lclr", "the colour tag")]:
         i = find(layer.parts, name)

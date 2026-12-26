@@ -14,7 +14,7 @@ from images_adjustments import Adjustment
 from images_blend import Blend, Composite, laid_over
 from images_colors import linear
 from images_groups import Deed, Task, tasks_of
-from images_layered import Layer, composite_of
+from images_layered import Layer, composite_of, fills_color, opacity_of
 from images_numbers import laid_over_numbers
 from images_tables import (
     Tables, byte_tables, from_byte, from_float, from_word, load_byte, load_float, load_word,
@@ -23,6 +23,13 @@ from images_tables import (
 
 # From how many pixels on the 65,536 samples of 16 bits get a table of their light.
 _MANY: Final = 100_000
+
+
+class Filling(Struct, Copy):
+    """The fields of a layer that `fills_color`, or 1 and False."""
+
+    fill: f64
+    alpha_fills: bool
 
 
 class Lights(Struct):
@@ -94,7 +101,10 @@ def light_row(
             continue
         mode = Blend.NORMAL if task.is_lowest else layers[k].mode
         composite = Composite.UNION if task.is_lowest else composite_of(layers[k])
-        opacity = layers[k].opacity
+        opacity = opacity_of(layers[k], task.is_lowest)
+        filling = Filling(1.0, False)
+        if fills_color(layers[k]) and not task.is_lowest:
+            filling = Filling(layers[k].fill, layers[k].alpha_fills)
         if layers[k].adjustment is not None:
             _adjust(light, layers[k], (left, row), lights.in_numbers)
             continue
@@ -102,12 +112,12 @@ def light_row(
             x, y = left - layers[k].at[0], row - layers[k].at[1]
             above = _light_of_row(layers[k].image, x, y, right - left, lights)
             shares = _shares_of_row(layers[k], x, y, right - left)
-            _lay(light, above, shares, mode, opacity, composite, lights.in_numbers)
+            _lay(light, above, shares, mode, opacity, composite, lights.in_numbers, filling)
             continue
         shares = _shares_of_row(layers[k], left, row, right - left)
         below = outer.pop()
         if task.deed == Deed.CLOSE:
-            _lay(below, light, shares, mode, opacity, composite, lights.in_numbers)
+            _lay(below, light, shares, mode, opacity, composite, lights.in_numbers, filling)
         else:
             _mix(below, light, shares, opacity)
         light = below
@@ -122,7 +132,7 @@ def _adjust(
     match layer.adjustment:
         case Adjustment() as adjustment:
             shares = _shares_of_row(layer, place[0], place[1], light.shape[0])
-            way = Way(layer.opacity, layer.mode, in_numbers, in_numbers)
+            way = Way(layer.opacity * layer.fill, layer.mode, in_numbers, in_numbers)
             lay_adjustment(light, adjustment, shares, way)
         case None:
             pass
@@ -197,7 +207,7 @@ def _shares_of_row(layer: Layer, x: int, y: int, width: int) -> Array[f32, 1]:
 
 def _lay(
     below: InOut[Array[f32, 2]], above: Array[f32, 2], shares: Array[f32, 1], mode: Blend,
-    opacity: f64, composite: Composite, in_numbers: bool,
+    opacity: f64, composite: Composite, in_numbers: bool, filling: Filling,
 ) -> None:
     """Lays the row `above`, light with alpha, or numbers when both are `in_numbers`, on the row
     `below`, as far as `shares` and `opacity` let it. Most pixels of a layer are clear, or cover
@@ -217,9 +227,12 @@ def _lay(
         share = opacity * f64(shares[column])
         made = new
         is_solid = mode == Blend.NORMAL and new[3] == 1.0
-        if composite != Composite.UNION or share != 1.0 or not (is_solid or old[3] == 0.0):
+        is_shown = share == 1.0 and (is_solid or (old[3] == 0.0 and filling.fill == 1.0))
+        if composite != Composite.UNION or not is_shown:
             if in_numbers:
-                made = laid_over_numbers(old, new, mode, share, composite)
+                made = laid_over_numbers(
+                    old, new, mode, share, composite, filling.fill, filling.alpha_fills
+                )
             else:
                 made = laid_over(old, new, mode, share, composite)
         below[column, 0] = f32(made[0])

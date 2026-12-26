@@ -153,6 +153,9 @@ each may carry new features as well as fixes.
   and white and seven more. `.psd` files keep them, `Editor.add_adjustment` and `change_adjustment`
   edit them, and they give the colours of Photoshop
   ([reference](docs/reference/image-layers.md#adjustment-layers), roadmap 4.8.23.3).
+- **Fill opacity**: `layer.fill`, and `look.fill` in an `Editor`, is the fill opacity of a Photoshop
+  file, which weakens the colour of a layer in modes such as Color Burn and Vivid Light
+  ([reference](docs/reference/image-layers.md#a-layer), roadmap 4.8.23.4).
 
 ### Fixed
 

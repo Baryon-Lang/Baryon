@@ -83,6 +83,13 @@ Every argument of `Layer` is also a field that can be read and changed.
 `Composite.UNION` keeps both, `BACKDROP` only where something lies below, `LAYER` only
 where the layer is, and `INTERSECTION` only where both are.
 
+Two fields are for layers that mix [as in Photoshop](#photoshop-files) and are set after the layer
+is made. `fill`, 1.0 at first, is how much of the layer's own pixels shows. It is one more opacity,
+but in the modes `BURN`, `LINEAR_BURN`, `DODGE`, `ADDITION`, `VIVID_LIGHT`, `LINEAR_LIGHT` and
+`DIFFERENCE` of a layer that is `in_numbers` it weakens the colour of the layer, and not how much it
+covers. `alpha_fills` says that what is half clear in the layer weakens its colour too in these
+modes, which Photoshop calls "Transparency Shapes Layer" when it is off.
+
 Seven more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
 [`Layer.adjust`](#adjustment-layers), `is_older` by
 `open_layers`, for a layer whose mode mixes as in GIMP 2.8 and before, `in_numbers` for one that
@@ -310,7 +317,7 @@ your own layers, the groups too, to see before saving what Photoshop will make o
 
 | In the file | In `Layer` |
 | --- | --- |
-| Layers, groups, opacity, hidden layers, names | The same. A file holds opacity in steps of 1/255; the fill opacity is a part of it |
+| Layers, groups, opacity, hidden layers, names | The same. A file holds opacity in steps of 1/255. The fill opacity is `fill` |
 | 27 blend modes and Pass Through | The mode with the same formula. Hue, Saturation, Color and Luminosity are `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR` and `LCH_LIGHTNESS`, Lighter Color and Darker Color `LUMA_LIGHTEN` and `LUMA_DARKEN`, Linear Dodge `ADDITION`. Dissolve is read as `NORMAL` |
 | A layer mask, an outline as a mask, or both, each with its density | `mask`, with everything outside the layer cut off |
 | A clipping mask, layers clipped to the one below | A group of that layer and the clipped ones, which have `composite=Composite.BACKDROP`. Such a group is written as a clipping mask again |
@@ -323,13 +330,14 @@ Kept as pixels, and named in `left_out`: texts, shapes, fills, smart objects. Le
 there too: layer effects such as shadows, knockout, a range of colours to blend in, the other
 adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, Color Lookup,
 Brightness/Contrast without "Use Legacy", curves drawn by hand, a tint in Black & White and any in a
-file of 32 bits, the soft edge of a mask, the edges and the background of an artboard, guides, locks and colour
-tags. The fill opacity is read as plain opacity, and named in the modes that treat it in another
-way. Whatever changes how the picture looks says so in `left_out`. The edges of a text can be up to
-40 of 255 away from Photoshop, which blends them by a rule of its own. An adjustment is within 5 of
-255 but in a few pixels: those that Threshold or Posterize puts on the other side of a step, those
-at a steep place of a curve, and nearly grey ones whose saturation is raised far. CMYK, Lab and multichannel
-pictures raise an `OSError`; change them to RGB in Photoshop first.
+file of 32 bits, the soft edge of a mask, the edges and the background of an artboard, guides, locks
+and colour tags. The fill opacity is named in Linear Light, Difference and Hard Mix, where it could
+not be compared with Photoshop, and for a group that passes through. Whatever changes how the
+picture looks says so in `left_out`. The edges of a text can be up to 40 of 255 away from Photoshop,
+which blends them by a rule of its own. An adjustment is within 5 of 255 but in a few pixels: those
+that Threshold or Posterize puts on the other side of a step, those at a steep place of a curve, and
+nearly grey ones whose saturation is raised far. CMYK, Lab and multichannel pictures raise an
+`OSError`; change them to RGB in Photoshop first.
 
 A layer in Hue, Saturation, Color, Luminosity, Lighter Color or Darker Color looks different once it
 is saved in an [XCF file](#saving-an-xcf-file). A file whose layers are all left out opens as an
@@ -344,7 +352,7 @@ outside a clipping mask, `BACKDROP`.
 
 | What went wrong | Error |
 | --- | --- |
-| An opacity outside 0 to 1, a mask of another size than its layer, a channel of another size than the picture, a place of a path past 1e9 pixels, a size that is not positive | `ValueError` |
+| An opacity or a fill outside 0 to 1, a mask of another size than its layer, a channel of another size than the picture, a place of a path past 1e9 pixels, a size that is not positive | `ValueError` |
 | A side longer than 524288 pixels in an XCF file, 30000 in a `.psd` and 300000 in a `.psb` file, in `save_layers` | `ValueError` |
 | A setting of an `Adjustment` out of its range, or an adjustment layer in an XCF file | `ValueError` |
 | A layer that a [Photoshop file](#photoshop-files) has no room for | `ValueError`, which names it |
