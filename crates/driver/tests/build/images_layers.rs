@@ -92,6 +92,10 @@ Blend.MULTIPLY True
 Blend.SOFT_LIGHT True
 Blend.DIVIDE True
 Blend.LUMINANCE True
+half clear Blend.NORMAL True
+half clear Blend.MULTIPLY True
+half clear Blend.SOFT_LIGHT True
+half clear Blend.HSV_HUE True
 ";
 
 /// Each program of the page on layers prints what the page says.
@@ -100,6 +104,6 @@ fn the_page_on_layers_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-layers",
         include_str!("../../../../docs/reference/image-layers.md"),
-        7,
+        8,
     )
 }

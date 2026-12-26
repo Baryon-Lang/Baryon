@@ -3609,7 +3609,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## psd-tools
 
 The tests carry files that Photoshop saved, from the tests of
-[psd-tools](https://github.com/psd-tools/psd-tools): twenty-four unchanged, and one put
+[psd-tools](https://github.com/psd-tools/psd-tools): twenty-six unchanged, and one put
 together from parts of others. None of its code is used. It is under the MIT License:
 
 ```text
@@ -3660,4 +3660,6 @@ THE SOFTWARE.
 | [`crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd`](crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd) | Squares with gradients that mix in three ways |
 | [`crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd) | A layer clipped to one with a colour over it, which it covers |
 | [`crates/driver/tests/fixtures/photoshop/clipping-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-independent.psd) | The same with the colour over both |
+| [`crates/driver/tests/fixtures/photoshop/pattern-downscale.psd`](crates/driver/tests/fixtures/photoshop/pattern-downscale.psd) | Squares with a pattern over them, around them and in them, made smaller |
+| [`crates/driver/tests/fixtures/photoshop/patt-scrn-dodge-fill128-lop255.psd`](crates/driver/tests/fixtures/photoshop/patt-scrn-dodge-fill128-lop255.psd) | A pattern in Screen over a layer in Color Dodge with a fill opacity |
 | [`crates/driver/tests/fixtures/photoshop/adjustments.psd`](crates/driver/tests/fixtures/photoshop/adjustments.psd) | Settings of 13 adjustments from twelve files, with 48 colours each before and after |

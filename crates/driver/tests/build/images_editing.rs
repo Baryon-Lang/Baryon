@@ -197,7 +197,55 @@ back (120, 80) True 1
 again True
 an angle must be a finite number
 an angle must be a finite number
+pattern True
 small (1, 1)
+";
+
+/// A pattern that follows its layer goes along when an editor moves, turns, crops or scales it, and
+/// comes back with `undo` and from a file, where `merge_layers` has it.
+#[test]
+fn an_editor_takes_patterns_along() -> io::Result<()> {
+    let found = printed(
+        "images-editing-patterns",
+        include_str!("../fixtures/images/editing_patterns.byn"),
+        &[],
+    )?;
+    assert_eq!(found, PATTERNS);
+    Ok(())
+}
+
+/// What `editing_patterns.byn` prints.
+const PATTERNS: &str = "\
+follows True
+moved True
+opened True
+in layers True
+undone True
+redone True
+moved back True
+sent True
+undone True
+stays True
+moved True
+opened True
+in layers True
+undone True
+redone True
+moved back True
+sent True
+undone True
+cropped True
+undone True
+resized (26.0, 14.0)
+Transpose.ROTATE_90 True
+Transpose.ROTATE_270 True
+Transpose.ROTATE_180 True
+Transpose.FLIP_LEFT_RIGHT True
+Transpose.TRANSPOSE True
+Transpose.TRANSVERSE True
+redone True
+group True
+moved True
 ";
 
 /// A layer is scaled, turned, slanted and mirrored, whole or as far as it is selected, with its

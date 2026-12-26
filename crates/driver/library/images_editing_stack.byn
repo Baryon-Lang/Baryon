@@ -1,10 +1,10 @@
 """Internal file of the image library (roadmap 4.8.71): the layers of an `Editor` of
 `images.editing`, the picture they make, what is selected, and the steps so far. A program cannot
-import this file; it reaches all of this through its `Editor`. `images_editing_order` adds what
-changes the list of the layers, and the `Editor` what changes pixels.
+import this file; it reaches all of this through its `Editor`. `images_editing_whole` adds what
+changes all layers alike, `images_editing_order` what changes their list, and the `Editor` what
+changes pixels.
 """
 
-from images import Image, Transpose
 from images.layers import Layer
 from images.profiles import Profile
 from images.selections import Selection
@@ -13,17 +13,15 @@ from images_editing_colors import Colors
 from images_editing_depth import mode_of
 from images_editing_masks import copied_mask
 from images_editing_small import small_layer, small_mask, small_size
+from images_editing_starts import starts_of
 from images_editing_steps import (
-    Change, Look, Step, changed_layer, exchange, look_of, put_together, reach_in, show_as,
-    turn_back, widened, with_image,
+    Change, Look, Step, look_of, put_together, reach_in, show_as, turn_back, widened,
 )
 from images_editing_tiles import finish, keep_changed, memory_of
-from images_editing_turns import turned_size, turned_way, turned_whole
 from images_groups import size_of
-from images_guides import Guides, check_guides, cut, scaled, turned
+from images_guides import Guides, check_guides
 from images_layered import check_takes_effects
-from images_texts import around, copied_text, moved_text
-from math import isfinite
+from images_texts import around, copied_text
 
 # How many bytes the steps of an editor may take, if a program does not say.
 _MEMORY: Final = 2_000_000_000
@@ -214,86 +212,6 @@ class Stack(Struct):
         window calls it at each press."""
         self._is_settled = True
 
-    def crop(self: InOut[Self], box: tuple[int, int, int, int]) -> Raises[None, ValueError]:
-        """Cuts the picture to `box`, its left, top, right and bottom, as one step. A side beyond
-        the picture adds clear space there instead. This ends a selection, as `resize` and
-        `transpose` do. `selection.bounds()` is the box of what is selected.
-
-        # Errors
-
-        `ValueError` when no pixel is left.
-        """
-        left, top, right, bottom = box
-        if right <= left or bottom <= top:
-            raise ValueError("a picture has at least one pixel")
-        texts = [moved_text(layer.text, (-left, -top)) for layer in self.layers]
-        self._change_all(lambda image: image.crop(box), "Crop", cut(self.guides, box))
-        for k in range(len(texts)):
-            self.layers[k].text = copied_text(texts[k])
-
-    def resize(self: InOut[Self], size: tuple[int, int]) -> Raises[None, ValueError]:
-        """Scales the picture to `size`, a width and a height, as `Image.resize` does, as one step.
-
-        # Errors
-
-        `ValueError` when a side is less than 1.
-        """
-        guides = scaled(self.guides, self.size, size)
-        self._change_all(lambda image: image.resize(size), "Resize", guides)
-
-    def transpose(self: InOut[Self], method: Transpose) -> Raises[None, ValueError]:
-        """Turns the picture by quarters or mirrors it, as `Image.transpose` does, as one step."""
-        guides = turned(self.guides, self.size, method)
-        self._change_all(lambda image: image.transpose(method), "Turn", guides)
-
-    def rotate(self: InOut[Self], angle: f64, crop: bool = True) -> Raises[None, ValueError]:
-        """Turns the picture by `angle` degrees against the clock, as `Image.rotate` does, as one
-        step: 1.5 levels a horizon that falls to the right by so much. With `crop` it keeps the
-        largest upright part of the picture's shape that is full to the corners, and without it all
-        of the picture, with clear corners. Guides are gone after it, and texts are pixels.
-
-        # Errors
-
-        `ValueError` when `angle` is not finite.
-        """
-        if not isfinite(angle):
-            raise ValueError("an angle must be a finite number")
-        if angle % 90.0 == 0.0:
-            quarters = [Transpose.ROTATE_90, Transpose.ROTATE_180, Transpose.ROTATE_270]
-            if angle % 360.0 != 0.0:
-                self.transpose(quarters[int(angle % 360.0 / 90.0) - 1])
-            return
-        size = turned_size(self.size, angle, crop)
-        way = turned_way(self.size, angle, size)
-        self._change_all(lambda image: turned_whole(image, way, size), "Turn", Guides([], []))
-
-    def convert(self: InOut[Self], mode: str) -> Raises[None, ValueError]:
-        """Gives all layers another `mode`, `"RGBA"`, `"RGBA;16"` or `"RGBA;F"`, as one step. More
-        bits for a colour keep a gradient smooth through many changes, and take twice the memory, or
-        four times with floats.
-
-        # Errors
-
-        `ValueError` for any other mode.
-        """
-        if mode not in ["RGBA", "RGBA;16", "RGBA;F"]:
-            raise ValueError(f"layers have the mode RGBA, RGBA;16 or RGBA;F, not {mode}")
-        if mode == self.mode:
-            return
-        layers: list[Layer] = []
-        for layer in self.layers:
-            if not layer.has_pixels():
-                layers.append(layer.copy())
-                continue
-            layers.append(with_image(layer, layer.image.convert(mode)))
-            layers[-1].text = copied_text(layer.text)
-        self._finish()
-        step = Step(Change.DEPTH, self.chosen, self.look())
-        exchange(self.layers, layers)
-        step.held = layers
-        self._record(step, "Colour depth")
-        self._refresh_all()
-
     def add_mask(self: InOut[Self]) -> Raises[None, ValueError]:
         """Gives the chosen layer a mask, which hides what is not selected, or nothing when nothing
         is selected. The methods that change pixels then change the mask, until `edit_mask(False)`:
@@ -434,6 +352,7 @@ class Stack(Struct):
         layer whose pixels change is no text any more, unless the caller says so again."""
         if step.change == Change.PAINT or step.change == Change.MASK:
             step.text = copied_text(self.layers[step.layer].text)
+            step.starts = starts_of(self.layers[step.layer].effects)
             if step.change == Change.PAINT and not self.is_on_mask:
                 self.layers[step.layer].text = None
         step.title = title.copy()
@@ -479,25 +398,6 @@ class Stack(Struct):
         self._record(step, "Mask")
         self.is_on_mask = mask is not None
         self.layers[chosen].mask = mask
-        self._refresh_all()
-
-    def _change_all(
-        self: InOut[Self], change: Callable[[Image], Raises[Image, ValueError]], title: str,
-        guides: Owned[Guides],
-    ) -> Raises[None, ValueError]:
-        """Does `change` to each layer and its mask, all to one size, as a step called `title`,
-        after which the picture has these `guides`."""
-        self._finish()
-        layers: list[Layer] = []
-        for layer in self.layers:
-            layers.append(changed_layer(layer, change))
-        step = Step(Change.SIZE, self.chosen, self.look())
-        exchange(self.layers, layers)
-        self._fit()
-        step.held = layers
-        step.guides = self.guides.copy()
-        self.guides = guides
-        self._record(step, title)
         self._refresh_all()
 
     def _fit(self: InOut[Self]) -> None:
