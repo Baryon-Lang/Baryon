@@ -148,13 +148,17 @@ impl<T: Real> Lines<T> {
     /// sure that the smallest or largest is not asked of one.
     pub(crate) fn reduce(&self, reduction: Reduction, divisor: T, result: &mut [T]) {
         let finish = |part: &mut [T]| match reduction {
-            Reduction::Sum | Reduction::Squares => {
-                part.iter_mut().for_each(|value| *value = *value / divisor);
+            Reduction::Sum | Reduction::Squares if divisor != T::of(1) => {
+                for value in part {
+                    *value = *value / divisor;
+                }
             }
-            Reduction::Root => part
-                .iter_mut()
-                .for_each(|value| *value = (*value / divisor).root()),
-            Reduction::Min | Reduction::Max => {}
+            Reduction::Root => {
+                for value in part {
+                    *value = (*value / divisor).root();
+                }
+            }
+            _ => {}
         };
         if self.axis.length == 0 {
             result.fill(T::ZERO);
