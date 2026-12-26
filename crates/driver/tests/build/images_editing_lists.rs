@@ -36,6 +36,7 @@ there is no layer 3: there are 3
 there is no layer -1: there are 3
 a picture has at least one pixel, not 0 by 9
 an empty group: 204 204 204
+unlike the picture with odd numbers: 0
 a .b .c G d
 a to 0: a .b .c G d | .a .b .c G d
 a to 1: a .b .c G d | .a .b .c G d

@@ -87,7 +87,8 @@ def _small_samples[T: Number](
     samples: Array[T, 3], size: tuple[int, int], number: Callable[[T], f64], white: f64
 ) -> Array[u8, 3]:
     """`_small_image` for any number type, whose full scale is `white`. Each pixel is the mean of
-    some that lie in its place, those that are clear left out."""
+    some that lie in its place, those that are clear left out. A number that a picture of floats
+    lacks, NaN, counts as 0, as in the whole picture, and one past the scale as its end."""
     columns, rows = size
     high, wide, _ = samples.shape
     made: Array[u8, 3] = Array.zeros((rows, columns, 4), dtype=u8)
@@ -99,13 +100,15 @@ def _small_samples[T: Number](
             for point in range(_POINTS * _POINTS):
                 down = _place(row, point // _POINTS, rows, high)
                 along = _place(column, point % _POINTS, columns, wide)
-                alpha = number(samples[down, along, 3])
+                # In this order `min` and `max` make 0 of NaN.
+                alpha = max(0.0, min(number(samples[down, along, 3]), white))
                 for channel in range(3):
-                    sums[channel] += alpha * number(samples[down, along, channel])
+                    sample = max(0.0, min(number(samples[down, along, channel]), white))
+                    sums[channel] += alpha * sample
                 sums[3] += alpha
             if sums[3] > 0.0:
                 for channel in range(3):
-                    part = min(max(sums[channel] / (sums[3] * white), 0.0), 1.0)
+                    part = min(sums[channel] / (sums[3] * white), 1.0)
                     made[row, column, channel] = u8(round(255.0 * part))
                 part = min(sums[3] / (float(_POINTS * _POINTS) * white), 1.0)
                 made[row, column, 3] = u8(round(255.0 * part))

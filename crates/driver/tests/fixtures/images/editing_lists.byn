@@ -6,6 +6,7 @@ from images.brushes import Brush
 from images.editing import Editor
 from images.layers import Layer
 from images.selections import Selection
+from math import inf, nan
 from random import Random
 
 
@@ -53,6 +54,21 @@ def thumbnails() -> Raises[None, ValueError]:
             print(error)
     empty = Editor.from_layers([Layer(Image.new("RGBA", (9, 9))), Layer.group([], name="E")], (9, 9))
     print("an empty group:", corner(empty.thumbnail(1, (9, 9)), 0, 0))
+    unlike = 0
+    for odd in [nan, inf, -inf, 1.5, -0.5]:
+        for channel in range(5):
+            # Such a number in a colour or in alpha, and in a pixel that is clear.
+            samples = Array.fill((8, 8, 4), f32(0.5))
+            samples[:, :, 3] = f32(float(channel < 4))
+            samples[:, :, channel % 4] = f32(odd)
+            floats = Editor.from_layers([Layer(Image.fromarray(samples))], (8, 8))
+            small = floats.thumbnail(0, (2, 2))
+            is_clear = channel == 4 or (channel == 3 and not odd > 0.0)
+            for each in range(3):
+                shown = small[1, 1, each]
+                expected = 204 if is_clear else int(floats.flat[4, 4, each])
+                unlike += int(int(shown) != expected)
+    print("unlike the picture with odd numbers:", unlike)
 
 
 def places() -> Raises[None, ValueError]:
