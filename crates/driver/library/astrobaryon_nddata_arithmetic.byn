@@ -212,9 +212,9 @@ def result_mask(
     if first is None:
         if second is None:
             return None
-        return second | (Array.zeros((shape[0], shape[1])) != 0.0)
+        return second | Array.zeros((shape[0], shape[1]), bool)
     if second is None:
-        return first | (Array.zeros((shape[0], shape[1])) != 0.0)
+        return first | Array.zeros((shape[0], shape[1]), bool)
     return first | second
 
 

@@ -167,7 +167,7 @@ def _dilated(
 ) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
     """`input` dilated by the reversed `element` `iterations` times, or until nothing changes
     when `iterations` is below 1."""
-    allowed: Array[bool, 2] = Array.zeros((input.shape[0], input.shape[1])) == 0.0
+    allowed: Array[bool, 2] = Array.ones((input.shape[0], input.shape[1]), bool)
     if mask is not None:
         if mask.shape[0] != input.shape[0] or mask.shape[1] != input.shape[1]:
             raise RuntimeError("mask and input must have equal sizes")
@@ -344,7 +344,7 @@ def binary_fill_holes(
     """`input` with its holes filled: every False pixel that cannot be reached from outside the
     image through False pixels, stepping by `structure`, turns True. Cost: for a structure whose
     centre is True, one look at it for each pixel."""
-    empty: Array[bool, 2] = Array.zeros((input.shape[0], input.shape[1])) != 0.0
+    empty: Array[bool, 2] = Array.zeros((input.shape[0], input.shape[1]), bool)
     return ~binary_dilation(empty, structure, -1, ~input, border_value=1, origin=origin)
 
 
@@ -399,7 +399,7 @@ def grey_dilation(
     for a in range(height):
         for b in range(width):
             weights[a, b] = structure[height - 1 - a, width - 1 - b]
-    full: Array[bool, 2] = Array.zeros((height, width)) == 0.0
+    full: Array[bool, 2] = Array.ones((height, width), bool)
     origins = (_turned(origin, height), _turned(origin, width))
     return extreme_footprint(input, full, weights, True, mode, cval, origins, False)
 
@@ -425,7 +425,7 @@ def grey_erosion(
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The minimum, over the rectangle of `structure`, of each pixel less the structure's value
     at that point: grey erosion by a non-flat element."""
-    full: Array[bool, 2] = Array.zeros((structure.shape[0], structure.shape[1])) == 0.0
+    full: Array[bool, 2] = Array.ones((structure.shape[0], structure.shape[1]), bool)
     return extreme_footprint(input, full, structure, True, mode, cval, (origin, origin), True)
 
 

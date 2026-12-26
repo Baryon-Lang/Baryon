@@ -236,7 +236,7 @@ def _checked_footprint(
 def _box(size: int, origin: int) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
     """The full footprint of `size` by `size` points, after SciPy's checks."""
     _checked_window(size, origin, 2)
-    return Array.zeros((size, size)) == 0.0
+    return Array.ones((size, size), bool)
 
 
 def rank_filter(

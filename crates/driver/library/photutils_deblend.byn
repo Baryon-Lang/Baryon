@@ -227,7 +227,7 @@ def _deblended(
         return _Outcome(nothing, sinh_used, retried, False)
     values: Array[f64, 1] = Array.zeros(rows * columns)
     image: Array[f64, 1] = Array.zeros(rows * columns)
-    mask: Array[bool, 1] = Array.zeros(rows * columns) != 0.0
+    mask: Array[bool, 1] = Array.zeros(rows * columns, bool)
     for i in range(rows):
         for j in range(columns):
             p = i * columns + j

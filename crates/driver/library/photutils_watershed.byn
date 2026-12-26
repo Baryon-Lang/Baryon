@@ -208,7 +208,7 @@ def contrast_watershed(
                     dim = True
         if not dim:
             break
-        removed: Array[bool, 1] = Array.zeros(largest + 1) != 0.0
+        removed: Array[bool, 1] = Array.zeros(largest + 1, bool)
         for place in _faint(fractions, contrast, source_min):
             removed[labels[place]] = True
         for p in range(len(output)):

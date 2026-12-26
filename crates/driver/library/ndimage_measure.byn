@@ -30,7 +30,7 @@ def generate_binary_structure(
     Raises `ValueError` for a rank other than 2, which only images are built for."""
     if rank != 2:
         raise ValueError(f"generate_binary_structure is built for rank 2 only, not {rank}")
-    structure: Array[bool, 2] = Array.zeros((3, 3)) != 0.0
+    structure: Array[bool, 2] = Array.zeros((3, 3), bool)
     for i in range(3):
         for j in range(3):
             structure[i, j] = abs(i - 1) + abs(j - 1) <= connectivity
@@ -64,7 +64,7 @@ def label(
     input: Array[bool, 2], structure: Array[bool, 2] | None = None,
 ) -> Raises[tuple[Array[int, 2], int], RuntimeError]:
     """The connected groups of the True pixels of a mask, numbered from 1, and how many."""
-    neighbours: Array[bool, 2] = Array.zeros((3, 3)) != 0.0
+    neighbours: Array[bool, 2] = Array.zeros((3, 3), bool)
     neighbours[0, 1] = True
     neighbours[1, 0] = True
     neighbours[1, 1] = True
@@ -87,7 +87,7 @@ def find_objects(labels: Array[int, 2], max_label: int = 0) -> list[ObjectSlice 
             for j in range(labels.shape[1]):
                 largest = max(largest, labels[i, j])
     found: Array[int, 2] = Array.zeros((largest + 1, 4), dtype=int)
-    seen: Array[bool, 1] = Array.zeros(largest + 1) != 0.0
+    seen: Array[bool, 1] = Array.zeros(largest + 1, bool)
     for i in range(labels.shape[0]):
         for j in range(labels.shape[1]):
             k = labels[i, j]
