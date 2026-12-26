@@ -150,6 +150,7 @@ def refused() -> Raises[None, OSError | ValueError]:
     attempts = [
         (Blend.NORMAL, Composite.INTERSECTION, (4, 4), "no.psd"),
         (Blend.NORMAL, Composite.BACKDROP, (4, 4), "no.psd"),
+        (Blend.MULTIPLY, Composite.BACKDROP, (4, 4), "no.psd"),
         (Blend.HSV_HUE, Composite.UNION, (4, 4), "no.psd"),
         (Blend.NORMAL, Composite.UNION, (30001, 4), "no.psd"),
         (Blend.NORMAL, Composite.UNION, (300001, 4), "no.psb"),

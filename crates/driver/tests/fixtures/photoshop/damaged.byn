@@ -22,7 +22,7 @@ def refused(data: Array[u8, 1]) -> Raises[int, OSError | ValueError]:
 def main() -> Raises[None, OSError | ValueError]:
     for name in [
         "written-stack.psd", "written-stack.psb", "gimp-gray-u8-non-linear.psd",
-        "gimp-rgb-float-linear.psd",
+        "gimp-rgb-float-linear.psd", "mask-density-layervectormask.psd", "clipping-mask4.psd",
     ]:
         whole = Array.fromfile(name, u8)
         step = max(1, len(whole) // STEPS)

@@ -176,14 +176,16 @@ def _left_out_of_layer(data: Array[u8, 1], layer: PsdLayer) -> Raises[list[str],
     if _has_effects(data, layer):
         found.append("the effects, which change how it looks,")
     if layer.mode == "diss":
-        found.append("the blend mode Dissolve, read as Normal,")
+        found.append("the blend mode Dissolve, read as Normal, which changes how it looks,")
     if layer.is_ranged:
         found.append("the range of colours it blends in, which changes how it looks,")
     if layer.fill < 255 and layer.mode in [
         "idiv", "lbrn", "div ", "lddg", "vLit", "lLit", "hMix", "diff",
     ]:
         # Adobe's help says that these eight treat the opacity of the pixels in a way of their own.
-        found.append("the fill opacity, read as plain opacity,")
+        found.append("the fill opacity, read as plain opacity, which changes how it looks,")
+    if layer.fill < 255 and layer.mode == "pass":
+        found.append("the fill opacity, read as plain opacity, which changes how it looks,")
     for name, what in [
         ("TySh", "the text, which is kept as pixels,"),
         ("tySh", "the text, which is kept as pixels,"),
@@ -196,14 +198,25 @@ def _left_out_of_layer(data: Array[u8, 1], layer: PsdLayer) -> Raises[list[str],
     if is_fill(layer):
         what = "the shape" if has_outline else "the fill"
         found.append(f"{what}, which is kept as pixels,")
+        if layer.mask.outline_density < 255:
+            found.append("the density of the outline, which changes how it looks,")
     elif has_outline and layer.has_mask:
         found.append("the outline, which is kept as a mask,")
+        if layer.has_painted and layer.mask.density < 255:
+            # The file has the outline only where the painted mask shows something.
+            found.append("the outline where the mask is black, which changes how it looks,")
     elif has_outline:
         found.append("the outline, which changes how it looks,")
     if layer.has_mask and layer.mask.is_off:
         found.append("the mask, which is turned off,")
     if layer.has_mask and layer.mask.feather:
-        found.append("the soft edge of the mask")
+        found.append("the soft edge of the mask, which changes how it looks,")
+    if layer.has_mask and layer.mask.outline_feather:
+        found.append("the soft edge of the outline, which changes how it looks,")
+    if find(layer.parts, "artb") >= 0 or find(layer.parts, "artd") >= 0:
+        found.append("the edges and the background of the artboard, which change how it looks,")
+    if layer.is_whole and not layer.is_apart:
+        found.append("the clear parts, which count as solid and change how it looks,")
     for name, what in [("lspf", "the locks"), ("lclr", "the colour tag")]:
         i = find(layer.parts, name)
         if i >= 0 and layer.parts[i].length >= 4:
@@ -226,8 +239,8 @@ def is_fill(layer: PsdLayer) -> bool:
 
 def _has_effects(data: Array[u8, 1], layer: PsdLayer) -> bool:
     """Whether some effect of `layer` is turned on. The block `lfx2` lists them by name, each with a
-    switch "enab", and has one for them all, "masterFXSwitch"."""
-    for name in ["lfx2", "lmfx"]:
+    switch "enab", and has one for them all, "masterFXSwitch". The others hold several of a kind."""
+    for name in ["lfx2", "lmfx", "lfxs"]:
         i = find(layer.parts, name)
         if i < 0:
             continue

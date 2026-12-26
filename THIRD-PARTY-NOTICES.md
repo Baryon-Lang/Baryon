@@ -3605,3 +3605,41 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | --- | --- |
 | [`crates/driver/tests/fixtures/photoshop/locked.psd`](crates/driver/tests/fixtures/photoshop/locked.psd) | Drawn lines on layers and in groups, some of them locked |
 | [`crates/driver/tests/fixtures/photoshop/blendmodes.psd`](crates/driver/tests/fixtures/photoshop/blendmodes.psd) | A clear layer for each blend mode |
+
+## psd-tools
+
+The tests carry seven files that Photoshop saved, from the tests of
+[psd-tools](https://github.com/psd-tools/psd-tools), unchanged. None of its code is used. It is under
+the MIT License:
+
+```text
+Copyright (c) 2019 Kota Yamaguchi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/tests/fixtures/photoshop/vivid-light.psd`](crates/driver/tests/fixtures/photoshop/vivid-light.psd) | Three circles in the mode Vivid Light |
+| [`crates/driver/tests/fixtures/photoshop/hard-mix.psd`](crates/driver/tests/fixtures/photoshop/hard-mix.psd) | Three circles in the mode Hard Mix |
+| [`crates/driver/tests/fixtures/photoshop/clipping-mask4.psd`](crates/driver/tests/fixtures/photoshop/clipping-mask4.psd) | A square clipped to a group that passes through |
+| [`crates/driver/tests/fixtures/photoshop/clipping-independent-multiply-base-soft-edge.psd`](crates/driver/tests/fixtures/photoshop/clipping-independent-multiply-base-soft-edge.psd) | A layer clipped to one that does not blend as a group with it |
+| [`crates/driver/tests/fixtures/photoshop/clipping-independent-no-shapes-small.psd`](crates/driver/tests/fixtures/photoshop/clipping-independent-no-shapes-small.psd) | The same with a lower layer whose clear parts count as solid |
+| [`crates/driver/tests/fixtures/photoshop/mask-density-layervectormask.psd`](crates/driver/tests/fixtures/photoshop/mask-density-layervectormask.psd) | Layers with a painted mask and an outline of some density |
+| [`crates/driver/tests/fixtures/photoshop/layer_mask_data.psd`](crates/driver/tests/fixtures/photoshop/layer_mask_data.psd) | Shapes with masks of every kind |

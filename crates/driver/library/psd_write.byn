@@ -371,11 +371,10 @@ def _letters_of(layer: Layer, is_clipped: bool) -> Raises[str, ValueError]:
     kept = layer.composite
     if kept is not None and kept != Composite.UNION and kept != Composite.BACKDROP:
         raise ValueError(f"layer \"{layer.name}\": Photoshop has no {kept}")
-    if kept is not None and kept == Composite.BACKDROP and layer.mode == Blend.NORMAL:
-        if not is_clipped:
-            raise ValueError(
-                f"layer \"{layer.name}\": Photoshop has {kept} only for a layer clipped to another"
-            )
+    if kept is not None and kept == Composite.BACKDROP and not is_clipped:
+        raise ValueError(
+            f"layer \"{layer.name}\": Photoshop has {kept} only for a layer clipped to another"
+        )
     for key, mode in modes():
         if mode == layer.mode or (mode == Blend.LCH_LIGHTNESS and layer.mode == Blend.LUMINANCE):
             return key.copy()

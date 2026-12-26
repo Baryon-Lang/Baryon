@@ -10,12 +10,14 @@ modes Adobe wrote down, for all it names, the four that take the hue, saturation
 luminosity among them; W3C, "Compositing and Blending Level 1", has the same formulas. Adobe's help
 page on blending modes says in words what the others do, and `images_blend` has their formulas. A
 layer adds to the picture where that is clear, in every mode (ISO 32000-1, 11.3.6). That Photoshop
-mixes numbers, and no light, was read off pictures it saved: `tests/fixtures/photoshop/README.md`
-of the driver has the measurements, and says which modes no file has checked.
+mixes numbers, and no light, and where Vivid Light and Hard Mix go their own way, was read off
+pictures it saved: `tests/fixtures/photoshop/README.md` of the driver has the measurements.
 """
 
 from images_blend import Blend, Composite, channel_of, hsv_mixed, is_hsv, is_simple, perceptual
 from images_blend import shares_of_two
+
+TIE: Final = 1e-6  # samples are 32-bit floats, so that 0.2 and 0.8 may miss 1 by a little
 
 
 def laid_over_numbers(
@@ -73,6 +75,10 @@ def _number_of(mode: Blend, b: f64, t: f64) -> f64:
     """One channel of a mode that treats each alone: `b` below and `t` on top."""
     if mode == Blend.SOFT_LIGHT:
         return _soft(b, t)
+    if mode == Blend.VIVID_LIGHT and (t <= 0.0 or t >= 1.0):
+        return t  # black and white cover, whatever lies below
+    if mode == Blend.HARD_MIX and abs(b + t - 1.0) < TIE:
+        return 1.0 if b > 0.5 else 0.0
     made = channel_of(mode, b, t) if is_simple(mode) else perceptual(mode, b, t)
     return max(0.0, min(1.0, made))
 

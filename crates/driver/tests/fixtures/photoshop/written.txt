@@ -34,6 +34,7 @@ written-grey.psd: as in psd-tools True
 written-grey.psd: the same both ways True
 layer "Small": Photoshop has no Composite.INTERSECTION
 layer "Small": Photoshop has Composite.BACKDROP only for a layer clipped to another
+layer "Small": Photoshop has Composite.BACKDROP only for a layer clipped to another
 layer "Small": Photoshop has no Blend.HSV_HUE
 a Photoshop file has sides of up to 30000 pixels: a .psb file has room for ten times as many
 a Photoshop file has sides of up to 300000 pixels

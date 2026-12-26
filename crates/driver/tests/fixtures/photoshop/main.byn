@@ -3,7 +3,7 @@ into its file or with what GIMP shows, and prints what they hold, and what is sa
 not read. Then it opens and saves one in an editor."""
 
 from images.editing import Editor
-from images.layers import open_layers
+from images.layers import open_layers, save_layers
 from images.profiles import profile_in
 from tell import farthest, shown, tell
 
@@ -43,8 +43,13 @@ def off_white(picture: InOut[Array[f32, 3]]) -> None:
 
 def from_photoshop() -> Raises[None, OSError | ValueError]:
     """Files that Photoshop saved. The layers make the flat picture beside them within the rounding
-    to 8 bits."""
-    for name in ["locked", "blendmodes"]:
+    to 8 bits, but for "layer_mask_data", whose masks have soft edges that are left out. So do those
+    of the file that is saved again."""
+    for name in [
+        "locked", "blendmodes", "vivid-light", "hard-mix", "clipping-mask4",
+        "clipping-independent-multiply-base-soft-edge", "clipping-independent-no-shapes-small",
+        "mask-density-layervectormask", "layer_mask_data",
+    ]:
         picture = open_layers(name + ".psd")
         flat_alone(Array.fromfile(name + ".psd", u8)).tofile("flat.psd")
         flat = open_layers("flat.psd")
@@ -53,8 +58,11 @@ def from_photoshop() -> Raises[None, OSError | ValueError]:
             shares = alpha.to_array()
             theirs[:, :, 3] = shares
         off_white(theirs)
-        far = farthest(shown(picture), theirs) * 255.0
-        print(f"{name}: {picture.mode} {len(flat.channels)} {far < 1.5}")
+        ours = shown(picture)
+        far = farthest(ours, theirs) * 255.0
+        save_layers("again.psd", picture.layers, picture.size)
+        lost = farthest(ours, shown(open_layers("again.psd"))) * 255.0
+        print(f"{name}: {picture.mode} {len(flat.channels)} {far < 1.5} {lost < 1.5}")
         tell(picture, "  ")
 
 
@@ -124,8 +132,46 @@ def edited() -> Raises[None, OSError | ValueError]:
         print(name, is_same, profile is not None)
 
 
+def moved() -> Raises[None, OSError | ValueError]:
+    """Gives the layers of a file of Photoshop more bits, and moves one into a group and out of it,
+    in an editor. They go on mixing numbers, so a saved file shows the same."""
+    editor = Editor.open("vivid-light.psd")
+    before = editor.flat.copy()
+    editor.convert("RGBA;16")
+    most = 0
+    for row in range(before.shape[0]):
+        for column in range(before.shape[1]):
+            for channel in range(3):
+                here = int(editor.flat[row, column, channel])
+                most = max(most, abs(here - int(before[row, column, channel])))
+    print("16 bits:", editor.mode, most <= 1, _all_in_numbers(editor))
+    editor.convert("RGBA")
+    editor.add_group("Pair")
+    editor.choose(0)
+    editor.put_layer(2, 1)
+    print("moved in:", editor.layers[1].depth, _all_in_numbers(editor), _is_kept(editor))
+    editor.put_layer(len(editor.layers), 0)
+    print("moved out:", editor.layers[-1].depth, _all_in_numbers(editor), _is_kept(editor))
+
+
+def _all_in_numbers(editor: Editor) -> bool:
+    """Whether every layer mixes numbers."""
+    for layer in editor.layers:
+        if not layer.in_numbers:
+            return False
+    return True
+
+
+def _is_kept(editor: Editor) -> Raises[bool, OSError | ValueError]:
+    """Whether a saved file shows what the editor does, within the rounding to 8 bits."""
+    editor.save("moved.psd")
+    again = Editor.open("moved.psd")
+    return (again.flat == editor.flat).all()
+
+
 def main() -> Raises[None, OSError | ValueError]:
     from_photoshop()
     from_gimp()
     refused()
     edited()
+    moved()

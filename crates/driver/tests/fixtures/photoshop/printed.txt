@@ -1,4 +1,4 @@
-locked: RGBA 1 True
+locked: RGBA 1 True True
   all_locked: 125x80 at 350,67 NORMAL 1.00
   position_locked: 87x87 at 63,374 NORMAL 1.00
   composite_locked: 327x203 at 423,382 NORMAL 1.00
@@ -32,7 +32,7 @@ locked: RGBA 1 True
   left out: the locks of layer "composite_locked"
   left out: the locks of layer "position_locked"
   left out: the locks of layer "all_locked"
-blendmodes: RGBA 1 True
+blendmodes: RGBA 1 True True
   normal: 1x1 at 0,0 NORMAL 1.00
   dissolve: 1x1 at 0,0 NORMAL 1.00
   darken: 1x1 at 0,0 DARKEN 1.00
@@ -62,7 +62,81 @@ blendmodes: RGBA 1 True
   luminosity: 1x1 at 0,0 LCH_LIGHTNESS 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the blend mode Dissolve, read as Normal, of layer "dissolve"
+  left out: the blend mode Dissolve, read as Normal, which changes how it looks, of layer "dissolve"
+vivid-light: RGBA 1 True True
+  Ellipse 3: 50x50 at 7,15 VIVID_LIGHT 0.50
+  Ellipse 2: 50x50 at 15,-1 VIVID_LIGHT 0.50
+  Ellipse 1: 50x50 at -1,-1 VIVID_LIGHT 0.50
+  left out: the metadata, such as Exif
+  left out: the shape, which is kept as pixels, of layer "Ellipse 1"
+  left out: the shape, which is kept as pixels, of layer "Ellipse 2"
+  left out: the shape, which is kept as pixels, of layer "Ellipse 3"
+hard-mix: RGBA 1 True True
+  Ellipse 3: 50x50 at 7,15 HARD_MIX 0.50
+  Ellipse 2: 50x50 at 15,-1 HARD_MIX 0.50
+  Ellipse 1: 50x50 at -1,-1 HARD_MIX 0.50
+  left out: the metadata, such as Exif
+  left out: the shape, which is kept as pixels, of layer "Ellipse 1"
+  left out: the shape, which is kept as pixels, of layer "Ellipse 2"
+  left out: the shape, which is kept as pixels, of layer "Ellipse 3"
+clipping-mask4: RGBA 1 True True
+  Group 1: group at 0,0 PASS_THROUGH 1.00
+    clipped: group at 0,0 PASS_THROUGH 1.00 masked
+      Rectangle 2: 24x24 at 4,-7 LUMA_LIGHTEN 1.00
+    Group 1: group at 0,0 PASS_THROUGH 1.00
+      Rectangle 1: 24x24 at 4,4 EXCLUSION 1.00
+  Layer 0: 32x32 at -16,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the guides
+  left out: the colour profile: colours are read as sRGB
+  left out: the shape, which is kept as pixels, of layer "Rectangle 1"
+  left out: the shape, which is kept as pixels, of layer "Rectangle 2"
+clipping-independent-multiply-base-soft-edge: RGBA 0 True True
+  Base: group at 0,0 PASS_THROUGH 1.00 masked
+    Clip: 48x48 at 8,8 NORMAL 1.00
+    Base: 64x64 at 0,0 MULTIPLY 1.00
+  Backdrop: 64x64 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+clipping-independent-no-shapes-small: RGBA 0 True True
+  base: group at 0,0 PASS_THROUGH 1.00
+    clip: 32x32 at 0,0 NORMAL 1.00
+    base: 20x16 at 6,8 NORMAL 1.00
+  bg: 32x32 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+mask-density-layervectormask: RGBA 0 True True
+  Layer 1 copy 3: 32x8 at 0,24 NORMAL 1.00 masked
+  Layer 1 copy 2: 32x8 at 0,16 NORMAL 1.00 masked
+  Layer 1 copy: 32x8 at 0,8 NORMAL 1.00 masked
+  Layer 1: 32x8 at 0,0 NORMAL 1.00 masked
+  Background: 32x32 at 0,0 NORMAL 1.00
+  path Work Path 1
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the locks of layer "Background"
+  left out: the outline, which is kept as a mask, of layer "Layer 1"
+  left out: the outline where the mask is black, which changes how it looks, of layer "Layer 1"
+  left out: the outline, which is kept as a mask, of layer "Layer 1 copy"
+  left out: the outline where the mask is black, which changes how it looks, of layer "Layer 1 copy"
+  left out: the outline, which is kept as a mask, of layer "Layer 1 copy 2"
+  left out: the outline where the mask is black, which changes how it looks, of layer "Layer 1 copy 2"
+  left out: the outline, which is kept as a mask, of layer "Layer 1 copy 3"
+layer_mask_data: RGBA 0 False True
+  4: 176x50 at 12,141 NORMAL 1.00 masked
+  3: 55x157 at 137,21 NORMAL 1.00 masked
+  2: 200x200 at 0,0 NORMAL 1.00 masked
+  1: 56x162 at 12,17 NORMAL 1.00
+  0: 200x200 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the timeline
+  left out: the shape, which is kept as pixels, of layer "1"
+  left out: the density of the outline, which changes how it looks, of layer "1"
+  left out: the shape, which is kept as pixels, of layer "2"
+  left out: the soft edge of the mask, which changes how it looks, of layer "2"
+  left out: the shape, which is kept as pixels, of layer "3"
+  left out: the shape, which is kept as pixels, of layer "4"
+  left out: the soft edge of the mask, which changes how it looks, of layer "4"
+  left out: the soft edge of the outline, which changes how it looks, of layer "4"
 layers.psd: RGBA True
   Clipped: 30x20 at 10,25 LCH_COLOR 0.50
   Mask turned off: 30x20 at 45,50 LCH_HUE 1.00
@@ -112,3 +186,6 @@ Photoshop file: it is 40 by 30, more than the limit of 1199 pixels
 edited.psd True True
 edited.psb True True
 edited.xcf True True
+16 bits: RGBA;16 True True
+moved in: 1 True True
+moved out: 0 True True

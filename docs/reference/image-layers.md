@@ -238,30 +238,33 @@ Glow SCREEN 0.502 True
 
 The two pictures differ because Photoshop mixes the numbers of a file as they are, and GIMP and
 `Layer` mix light. A layer that `open_layers` read from a Photoshop file has `in_numbers` set, and
-`merge_layers` then shows what Photoshop shows: within 1 step of 255 for the files of Photoshop that
-this was compared with. Set `in_numbers` to `True` on each of your own layers, the groups too, to
-see before saving what Photoshop will make of them. In a file of 32-bit floats Photoshop mixes
-light, and so does this.
+`merge_layers` then shows what Photoshop shows: within about 2 steps of 255 where `left_out` names
+nothing that changes the look, but for the edges of texts. Set `in_numbers` to `True` on each of
+your own layers, the groups too, to see before saving what Photoshop will make of them. In a file of
+32-bit floats Photoshop mixes light, and so does this.
 
 | In the file | In `Layer` |
 | --- | --- |
 | Layers, groups, opacity, hidden layers, names | The same. A file holds opacity in steps of 1/255; the fill opacity is a part of it |
 | 27 blend modes and Pass Through | The mode with the same formula. Hue, Saturation, Color and Luminosity are `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR` and `LCH_LIGHTNESS`, Lighter Color and Darker Color `LUMA_LIGHTEN` and `LUMA_DARKEN`, Linear Dodge `ADDITION`. Dissolve is read as `NORMAL` |
-| A layer mask | `mask`, with everything outside the layer cut off |
+| A layer mask, an outline as a mask, or both, each with its density | `mask`, with everything outside the layer cut off |
 | A clipping mask, layers clipped to the one below | A group of that layer and the clipped ones, which have `composite=Composite.BACKDROP`. Such a group is written as a clipping mask again |
+| The same on a group that passes through, or with "Blend Clipped Layers as Group" off | A group with `pass_through`, which lets the clipped layers mix with what lies below too. Its mask, or that of a group named `clipped` in it, says where they show |
 | Alpha channels and paths | `channels` and `paths` |
 | 8, 16 and 32 bits; RGB, grey, a palette, bitmap, duotone | Images of 8 or 16 bits or floats, in colour or grey |
 
 Kept as pixels, and named in `left_out`: texts, shapes, fills, smart objects. Left out, and named
 there too: layer effects such as shadows, adjustment layers, knockout, a range of colours to blend
-in, guides, locks and colour tags. Those of them that change how the picture looks say so in
-`left_out`. The edges of a text can be up to 18 of 255 away from Photoshop, which blends them by a
-rule of its own. CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in
-Photoshop first.
+in, the soft edge of a mask, the edges and the background of an artboard, guides, locks and colour
+tags. The fill opacity is read as plain opacity, and named in the modes that treat it in another
+way. Whatever changes how the picture looks says so in `left_out`. The edges of a text can be up to
+40 of 255 away from Photoshop, which blends them by a rule of its own. CMYK, Lab and multichannel
+pictures raise an `OSError`; change them to RGB in Photoshop first.
 
 Every file also gets the flat picture that programs without layers show. `ValueError` says which
 layer Photoshop has no room for: one of the modes `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`,
-`HSL_COLOR`, `GRAIN_EXTRACT` and `GRAIN_MERGE`, or the ways to composite `LAYER` and `INTERSECTION`.
+`HSL_COLOR`, `GRAIN_EXTRACT` and `GRAIN_MERGE`, or the ways to composite `LAYER`, `INTERSECTION` and,
+outside a clipping mask, `BACKDROP`.
 
 ## Errors
 

@@ -42,17 +42,20 @@ class Part(Struct):
 
 
 class PsdMask(Struct):
-    """The mask of a layer or a group."""
+    """The mask of a layer or a group. Photoshop keeps two kinds, one that is painted and one that
+    is an outline, and for a layer with both a third, which hides what either does."""
 
     left: int
     top: int
     right: int
     bottom: int
     outside: int  # what it shows where it has no samples, 0 to 255
-    density: int  # how much it hides at most, 255 for all
+    density: int  # how much the painted one hides at most, 255 for all
+    outline_density: int  # the same for the outline
     is_off: bool
-    is_drawn: bool  # whether Photoshop drew it from an outline
-    feather: bool  # whether its edge is softened when it is shown
+    is_drawn: bool  # whether Photoshop drew it from an outline, alone or with a painted one
+    feather: bool  # whether the edge of the painted one is softened when it is shown
+    outline_feather: bool  # the same for the outline
 
 
 class PsdLayer(Struct):
@@ -63,18 +66,23 @@ class PsdLayer(Struct):
     top: int
     right: int
     bottom: int
-    ids: list[int]  # what each of `planes` is: 0 and up a colour, -1 the alpha, -2 the mask
+    ids: list[int]  # what each of `planes` is: 0 and up a colour, -1 the alpha, -2 the mask,
+    # and -3 the painted mask of a layer that has an outline too
     planes: list[Plane]
     mode: str  # the four letters of the blend mode
     opacity: int  # 0 to 255
     fill: int  # the opacity of the pixels alone, 0 to 255
     divider: int  # 0 for a layer, else what is said above
     mask: PsdMask
+    painted: PsdMask  # that of the plane -3, where `has_painted`
     parts: list[Part]
     is_clipped: bool  # whether it shows only where the layer below it does
     is_hidden: bool
     has_mask: bool
+    has_painted: bool
     is_ranged: bool  # whether it shows only where a colour lies in some range
+    is_apart: bool  # whether layers clipped to it mix with what is below it, and not with it alone
+    is_whole: bool  # whether these show where it is clear too, as far as its mask lets them
 
 
 class Psd(Struct):
@@ -250,8 +258,7 @@ def _read_list(file: InOut[Psd], start: int) -> Raises[None, OSError]:
             size = sizes[next]
             next += 1
             made = Plane(Array.zeros((0, 0), u8))
-            # The mask of a layer that was drawn by hand alone, -3, is in the whole one, -2.
-            if size >= 2 and id >= -2:
+            if size >= 2 and (id >= -2 or (id == -3 and file.layers[i].has_painted)):
                 shape = _shape(file.layers[i], id, file.depth)
                 wide = 4 if file.is_large else 2
                 kind = number(file.data, at, 2)
@@ -267,6 +274,9 @@ def _shape(layer: PsdLayer, id: int, depth: int) -> tuple[int, int]:
     high, wide = layer.bottom - layer.top, layer.right - layer.left
     if id == -2:
         high, wide = layer.mask.bottom - layer.mask.top, layer.mask.right - layer.mask.left
+    elif id == -3:
+        high = layer.painted.bottom - layer.painted.top
+        wide = layer.painted.right - layer.painted.left
     return (high, (wide * depth + 7) // 8)
 
 
@@ -289,14 +299,14 @@ def _settings(
         raise bad_psd("the file ends too soon")
     layer = PsdLayer(
         "", left, top, right, bottom, ids, [], letters(data, at + 4, 4), number(data, at + 8, 1),
-        255, 0, PsdMask(0, 0, 0, 0, 255, 255, False, False, False), [],
-        number(data, at + 9, 1) != 0, flags & 2 != 0, False, False,
+        255, 0, _no_mask(), _no_mask(), [], number(data, at + 9, 1) != 0, flags & 2 != 0, False,
+        False, False, False, False,
     )
     at += 16
     length = number(data, at, 4)
     if length >= 18:
         layer.has_mask = True
-        layer.mask = _mask(data, at + 4, length)
+        _read_masks(data, at + 4, length, layer)
     at += 4 + length
     length = number(data, at, 4)
     # Pairs of ranges, of the layer and of what is below: 0 to 0 for black and 255 to 255 for white.
@@ -316,36 +326,64 @@ def _settings(
                 layer.mode = letters(data, block.start + 8, 4)
         elif block.name == "iOpa":
             layer.fill = number(data, block.start, 1)
+        elif block.name == "clbl":
+            layer.is_apart = number(data, block.start, 1) == 0
+        elif block.name == "tsly":
+            layer.is_whole = number(data, block.start, 1) == 0
     return (layer, end)
 
 
 def _box(data: Array[u8, 1], at: int) -> Raises[tuple[int, int, int, int], OSError]:
-    """The top, left, bottom and right at `at`, no side longer than a picture can be."""
+    """The top, left, bottom and right at `at`, no side longer than a picture can be. An
+    empty layer of Photoshop can have its right side left of its left one."""
     top, left = signed(data, at, 4), signed(data, at + 4, 4)
     bottom, right = signed(data, at + 8, 4), signed(data, at + 12, 4)
-    if bottom < top or right < left or bottom - top > 300000 or right - left > 300000:
+    bottom, right = max(bottom, top), max(right, left)
+    if bottom - top > 300000 or right - left > 300000:
         raise bad_psd(f"a layer is {right - left} by {bottom - top} pixels")
     return (top, left, bottom, right)
 
 
-def _mask(data: Array[u8, 1], at: int, length: int) -> Raises[PsdMask, OSError]:
-    """The settings of a mask, `length` bytes from `at` on."""
-    top, left, bottom, right = _box(data, at)
-    flags = number(data, at + 17, 1)
-    made = PsdMask(
-        left, top, right, bottom, number(data, at + 16, 1), 255, flags & 2 != 0, flags & 8 != 0,
-        False,
+def _no_mask() -> PsdMask:
+    """The mask of a layer that has none."""
+    return PsdMask(0, 0, 0, 0, 255, 255, 255, False, False, False, False)
+
+
+def _read_masks(
+    data: Array[u8, 1], start: int, length: int, layer: InOut[PsdLayer]
+) -> Raises[None, OSError]:
+    """Reads the settings of the masks of `layer`, `length` bytes from `start` on."""
+    top, left, bottom, right = _box(data, start)
+    flags = number(data, start + 17, 1)
+    layer.mask = PsdMask(
+        left, top, right, bottom, number(data, start + 16, 1), 255, 255,
+        flags & 2 != 0, flags & 8 != 0, False, False,
     )
-    if flags & 16 != 0 and length > 18:
-        which = number(data, at + 18, 1)
-        after = at + 19
-        if which & 1 != 0:
-            made.density = number(data, after, 1)
-            after += 1
-        if which & 2 != 0:
-            # A 64-bit float above 0, whose sign and exponent come first.
-            made.feather = number(data, after, 2) != 0
-    return made
+    at = start + 18
+    layer.has_painted = length >= 36 and -3 in layer.ids
+    if layer.has_painted:
+        top, left, bottom, right = _box(data, at + 2)
+        layer.painted = PsdMask(
+            left, top, right, bottom, number(data, at + 1, 1), 255, 255,
+            number(data, at, 1) & 2 != 0, False, False, False,
+        )
+        at += 18
+    if flags & 16 == 0 or at >= start + length:
+        return
+    # A density is a byte. A softness is a 64-bit float above 0, whose sign and exponent come first.
+    which = number(data, at, 1)
+    at += 1
+    if which & 1 != 0:
+        layer.mask.density = number(data, at, 1)
+        at += 1
+    if which & 2 != 0:
+        layer.mask.feather = number(data, at, 2) != 0
+        at += 8
+    if which & 4 != 0:
+        layer.mask.outline_density = number(data, at, 1)
+        at += 1
+    if which & 8 != 0:
+        layer.mask.outline_feather = number(data, at, 2) != 0
 
 
 def _blocks(

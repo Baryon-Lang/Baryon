@@ -9,6 +9,9 @@ have some, and the words say that they change how the picture looks.
 A layer that Photoshop clips to the one below it shows only where that one does. The two become a
 group, with the look of the lower one, in which the upper one is kept to what lies below it. That
 is what ISO 32000-1, 11.4.6, calls a group, and Photoshop's own pictures of such layers agree.
+Two kinds of lower layers let the upper ones mix with what lies below both: a group that passes
+through, and a layer for which "Blend Clipped Layers as Group" is off. `_open` and `_clip_apart` say
+how these are kept.
 """
 
 from images import Image
@@ -16,7 +19,7 @@ from images.paths import Path
 from images.selections import Selection
 from images_blend import Blend, Composite
 from images_colors import encoded
-from images_layered import Layer
+from images_layered import Layer, layered
 from images_limit import MOST_PIXELS
 from images_modes import mode_name
 from psd_extras import channel_names, colored, is_fill, left_out_of, paths_in
@@ -29,6 +32,7 @@ from psd_read import (
     INDEXED,
     Psd,
     PsdLayer,
+    PsdMask,
     find,
     flat_planes,
     is_psd,
@@ -95,56 +99,165 @@ def photoshop_picture(
 
 def _stack(file: Psd, left_out: InOut[list[str]]) -> Raises[list[Layer], OSError]:
     """The layers of `file`, nested. The words for what they lose go into `left_out`."""
-    # Each list holds the layers so far of one group inside the one before it, and `is_clipping`
-    # whether the last of them is a group that `_clip` made.
+    # Each list holds the layers so far of one group inside the one before it. `bases` has where the
+    # file has the last of them, or -1, and `is_clipping` whether that is a group that `_clip` made.
     waiting: list[list[Layer]] = [[]]
     is_clipping: list[bool] = [False]
+    bases: list[int] = [-1]
+    place = -1
     for given in file.layers:
+        place += 1
         if given.divider == GROUP_END:
             if len(waiting) > DEEPEST:
                 raise bad_psd("too many groups lie in each other")
             waiting.append([])
             is_clipping.append(False)
+            bases.append(-1)
             continue
         if given.divider == 0:
             effect = adjustment_of(given)
             if effect != "":
                 left_out.append(f"{effect} \"{given.name}\", which changes how the picture looks")
                 continue
-            made = Layer(_image(file, given), at=(given.left, given.top))
+            made = Layer(_image(file, given, True), at=(given.left, given.top))
         else:
             if len(waiting) == 1:
                 raise bad_psd(f"the group \"{given.name}\" has no end")
             is_clipping.pop()
+            bases.pop()
             made = Layer.group(waiting.pop(), pass_through=given.mode == "pass")
         _set_look(file, given, made)
         if given.is_clipped and len(waiting[-1]) > 0:
-            made.composite = Composite.BACKDROP
             made.pass_through = False
             if not is_clipping[-1]:
                 base = waiting[-1].pop()
-                waiting[-1].append(_clip(base))
+                waiting[-1].append(_clip(file, file.layers[bases[-1]], base, left_out))
                 is_clipping[-1] = True
-            waiting[-1][-1].layers.append(made)
+            if not waiting[-1][-1].pass_through:
+                made.composite = Composite.BACKDROP
+                waiting[-1][-1].layers.append(made)
+            elif waiting[-1][-1].layers[0].pass_through:
+                waiting[-1][-1].layers[1].layers.append(made)
+            else:
+                waiting[-1][-1].layers.append(made)
         else:
             waiting[-1].append(made)
             is_clipping[-1] = False
+            bases[-1] = place
     if len(waiting) != 1:
         raise bad_psd("a group has no line of its own")
     return waiting.pop()
 
 
-def _clip(base: Owned[Layer]) -> Layer:
+def _clip(
+    file: Psd, given: PsdLayer, base: Owned[Layer], left_out: InOut[list[str]]
+) -> Raises[Layer, OSError]:
     """A group of `base` alone, for the layers that are clipped to it. It has the look of `base`,
-    which shows in full inside it."""
+    which shows in full inside it. `given` is `base` in the file."""
+    if base.pass_through:
+        return _open(file, base, left_out)
+    # A layer in Normal that shows in full hides what the others would mix with otherwise.
+    if given.is_apart and (base.mode != Blend.NORMAL or given.fill < 255 or given.is_whole):
+        if not base.is_group:
+            return _clip_apart(file, given, base)
+        left_out.append(
+            f"the mixing of what is clipped, which changes how it looks, of layer \"{given.name}\""
+        )
     made = Layer.group([], base.mode, base.opacity, name=base.name, visible=base.visible)
     made.in_numbers = base.in_numbers
     base.mode = Blend.NORMAL
     base.opacity = 1.0
     base.visible = True
-    base.pass_through = False
     made.layers.append(base)
     return made
+
+
+def _open(
+    file: Psd, base: Owned[Layer], left_out: InOut[list[str]]
+) -> Raises[Layer, OSError]:
+    """The same for a group `base` that passes through. What it holds and what is clipped to it both
+    mix with what lies below. So the group made passes through too, and holds `base` and a second
+    group, for the clipped layers, whose mask shows as much of them as `base` covers.
+
+    Where the picture below is clear, a soft edge of `base` counts twice then, and comes out up to a
+    quarter more solid. A picture with clear parts says so in `left_out`."""
+    made = Layer.group([], opacity=base.opacity, name=base.name, visible=base.visible,
+                       pass_through=True)
+    made.in_numbers = base.in_numbers
+    base.opacity = 1.0
+    base.visible = True
+    made.layers.append(base)
+    try:
+        alone = layered(made.layers, file.width, file.height, "RGBA;F").to_array(f32)
+    except ValueError as error:
+        raise bad_psd(error.message)
+    clipped = Layer.group([], name="clipped", pass_through=True)
+    shares = alone[:, :, 3].copy()
+    if file.is_clear and _is_soft(shares):
+        what = "the soft edge of what is clipped, which changes how it looks,"
+        left_out.append(f"{what} of layer \"{made.name}\"")
+    clipped.mask = _selection(shares)
+    clipped.in_numbers = made.in_numbers
+    made.layers.append(clipped)
+    return made
+
+
+def _is_soft(shares: Array[f32, 2]) -> bool:
+    """Whether some of `shares` lies between 0 and 1."""
+    rows, columns = shares.shape
+    for row in range(rows):
+        for column in range(columns):
+            if shares[row, column] > 0.0 and shares[row, column] < 1.0:
+                return True
+    return False
+
+
+def _clip_apart(file: Psd, given: PsdLayer, base: Owned[Layer]) -> Raises[Layer, OSError]:
+    """The same for a layer `base` with "Blend Clipped Layers as Group" off. It mixes with what lies
+    below, and the others mix with the outcome, all as if `base` had no clear part. Where it has
+    some, that much of the picture below stays. So the group made passes through, and its mask is
+    the alpha of `base` with its mask. The opacity of the pixels of `base` is for them alone.
+
+    With "Transparency Shapes Layer" off too, `base` keeps its alpha, and the mask of `base` alone
+    says how much the clipped layers show."""
+    made = Layer.group([], opacity=f64(given.opacity) / 255.0, name=base.name,
+                       visible=base.visible, pass_through=True)
+    made.in_numbers = base.in_numbers
+    shares = _mask_of(file, given, (0, 0, file.width, file.height), False)
+    if not given.is_whole:
+        shares = _alpha_of(file, given, shares)
+        base.image = _image(file, given, False)
+    if shares.shape[0] > 0:
+        made.mask = _selection(shares)
+    base.mask = None
+    base.opacity = f64(given.fill) / 255.0
+    base.visible = True
+    made.layers.append(base)
+    return made
+
+
+def _alpha_of(
+    file: Psd, given: PsdLayer, shares: Array[f32, 2]
+) -> Raises[Array[f32, 2], OSError]:
+    """How much `given` covers of each pixel of the picture. `shares` are those of its mask, or no
+    rows without one."""
+    whole = (0, 0, file.width, file.height)
+    inside = (given.left, given.top, given.right, given.bottom)
+    # Without an alpha the layer covers all of its own box.
+    found = _shares(_full(given), inside, 0, 255, 8, whole)
+    for i in range(len(given.ids)):
+        if given.ids[i] == -1:
+            found = _shares(given.planes[i], inside, 0, 255, file.depth, whole)
+    if shares.shape[0] > 0:
+        for row in prange(file.height):
+            for column in range(file.width):
+                found[row, column] *= shares[row, column]
+    return found
+
+
+def _full(given: PsdLayer) -> Plane:
+    """An alpha of 8 bits for `given` that hides nothing."""
+    return Plane(Array.fill((given.bottom - given.top, given.right - given.left), u8(255)))
 
 
 def _set_look(file: Psd, given: PsdLayer, made: InOut[Layer]) -> Raises[None, OSError]:
@@ -155,23 +268,62 @@ def _set_look(file: Psd, given: PsdLayer, made: InOut[Layer]) -> Raises[None, OS
     made.opacity = f64(given.opacity * given.fill) / 65025.0
     if not made.pass_through:
         made.mode = _mode(given)
-    if given.has_mask and not given.mask.is_off:
-        box = (given.left, given.top, given.right, given.bottom)
-        if made.is_group:
-            box = (0, 0, file.width, file.height)
-        elif given.right == given.left or given.bottom == given.top:
-            return
-        elif given.mask.is_drawn and is_fill(given):
-            return  # the alpha of the layer has the outline too
-        inside = (given.mask.left, given.mask.top, given.mask.right, given.mask.bottom)
-        for i in range(len(given.ids)):
-            if given.ids[i] == -2:
-                shares = _shares(
-                    given.planes[i], inside, given.mask.outside, given.mask.density,
-                    file.depth, box,
-                )
-                made.mask = _selection(shares)
-                return
+    box = (given.left, given.top, given.right, given.bottom)
+    if made.is_group:
+        box = (0, 0, file.width, file.height)
+    elif given.right == given.left or given.bottom == given.top:
+        return
+    shares = _mask_of(file, given, box, made.is_group)
+    if shares.shape[0] > 0:
+        made.mask = _selection(shares)
+
+
+def _mask_of(
+    file: Psd, given: PsdLayer, box: tuple[int, int, int, int], is_group: bool
+) -> Raises[Array[f32, 2], OSError]:
+    """How much the masks of `given` show of each pixel in `box`, 0 to 1, or no rows when it has
+    none. Photoshop keeps the painted mask of a layer with an outline by itself, and with the
+    outline cut out of it, both before their densities count."""
+    nothing: Array[f32, 2] = Array.zeros((0, 0), f32)
+    if not given.has_mask or (given.mask.is_off and not given.has_painted):
+        return nothing
+    is_painted = given.has_painted and not given.painted.is_off
+    if given.mask.is_drawn and not is_group and is_fill(given):
+        # The alpha of the layer has the outline too.
+        if not is_painted:
+            return nothing
+        return _plane_shares(file, given, -3, given.painted, given.mask.density, box)
+    if not given.mask.is_drawn or not is_painted:
+        density = given.mask.outline_density if given.mask.is_drawn else given.mask.density
+        return _plane_shares(file, given, -2, given.mask, density, box)
+    both = _plane_shares(file, given, -2, given.mask, 255, box)
+    if given.mask.density == 255 and given.mask.outline_density == 255:
+        return both
+    alone = _plane_shares(file, given, -3, given.painted, 255, box)
+    if both.shape[0] == 0 or alone.shape[0] == 0:
+        return both
+    paint, line = f64(given.mask.density) / 255.0, f64(given.mask.outline_density) / 255.0
+    high, wide = both.shape
+    for row in prange(high):
+        for column in range(wide):
+            share = f64(alone[row, column])
+            outline = min(f64(both[row, column]) / share, 1.0) if share > 0.0 else 0.0
+            shown = (1.0 - (1.0 - share) * paint) * (1.0 - (1.0 - outline) * line)
+            both[row, column] = f32(shown)
+    return both
+
+
+def _plane_shares(
+    file: Psd, given: PsdLayer, id: int, mask: PsdMask, density: int,
+    box: tuple[int, int, int, int],
+) -> Array[f32, 2]:
+    """What `_shares` gives for the plane `id` of `given`, whose place is that of `mask`, or no rows
+    when there is no such plane."""
+    inside = (mask.left, mask.top, mask.right, mask.bottom)
+    for i in range(len(given.ids)):
+        if given.ids[i] == id:
+            return _shares(given.planes[i], inside, mask.outside, density, file.depth, box)
+    return Array.zeros((0, 0), f32)
 
 
 def _mode(given: PsdLayer) -> Raises[Blend, OSError]:
@@ -214,13 +366,14 @@ def adjustment_of(given: PsdLayer) -> str:
     return ""
 
 
-def _image(file: Psd, given: PsdLayer) -> Raises[Image, OSError]:
-    """The picture that a layer shows, a clear pixel for one that is empty."""
+def _image(file: Psd, given: PsdLayer, has_alpha: bool) -> Raises[Image, OSError]:
+    """The picture that a layer shows, a clear pixel for one that is empty. When not `has_alpha`,
+    its alpha is left out."""
     colors = 3 if file.mode == COLORS else 1
     if given.right == given.left or given.bottom == given.top:
         return _joined([], colors + 1, 1, 1, 8)
     planes: list[Plane] = []
-    for id in range(colors + 1):
+    for id in range(colors + (1 if has_alpha else 0)):
         for i in range(len(given.ids)):
             if given.ids[i] == (id if id < colors else -1) and len(planes) <= id:
                 planes.append(Plane(given.planes[i].rows.copy()))
