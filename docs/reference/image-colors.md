@@ -328,23 +328,24 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | `color_to_alpha` | 1.8 |
 | `decompose` and `compose` with `Model.HSV`, with `Model.LAB` | 0.1 and 0.2, 0.5 and 0.4 |
 | `white_balance`, `stretch_contrast`, `equalize` | 0.1 |
-| `match_colors` | 2 |
+| `match_colors` | 0.2 |
 | `stretch_contrast_hsv`, `color_enhance` | 0.1, 0.5 |
 | `local_threshold` | 0.6 |
 
-`match_colors` and `local_threshold` work in 64-bit floats and take up to 3.8 GB of memory for such
-a picture, `local_threshold` 1.9 GB. `stretch_contrast_hsv` and `color_enhance` take 80 MB, or 0.6
-GB where they cannot look the colours up. The rest take one more copy of the picture, but for
-`color_to_alpha`, which holds it in 32-bit floats.
+`local_threshold` works in 64-bit floats and takes 1.9 GB of memory for such a picture.
+`stretch_contrast_hsv` and `color_enhance` take 80 MB, or 0.6 GB where they cannot look the colours
+up. The rest take one more copy of the picture, but for `color_to_alpha`, which holds it in 32-bit
+floats, and `match_colors` for a picture of floats, which it holds twice in 64-bit floats.
 
-The six filters of the third line, `stretch_contrast_hsv` and `color_enhance` give a colour the same
-answer wherever it stands. In an 8-bit colour picture of 3 million pixels or more (1 million for
-`hue_chroma` and `color_enhance`) they work out each colour once and look the pixels up, which takes
-up to 80 MB more memory. A picture that hardly repeats a colour, such as one of pure noise, and
-pictures of 16 bits, floats or greys are worked out pixel by pixel. For 24 million pixels that takes
-0.2 to 0.3 seconds in `hue_saturation`, `rotate_colors` and `color_balance`, 0.8 in `gradient_map`
-and `palette_map`, 1.1 in `hue_chroma`, 0.3 in `stretch_contrast_hsv` and 1.2 to 1.7 in
-`color_enhance`. The least gain is in noise that was made larger with `NEAREST`, so that each colour
+The six filters of the third line, `stretch_contrast_hsv`, `color_enhance` and `match_colors` give a
+colour the same answer wherever it stands. In an 8-bit colour picture of 3 million pixels or more (1
+million for `hue_chroma`, `color_enhance` and `match_colors`) they work out each colour once and
+look the pixels up, which takes up to 80 MB more memory. A picture that hardly repeats a colour,
+such as one of pure noise, and pictures of 16 bits, floats or greys are worked out pixel by pixel.
+For 24 million pixels that takes 0.2 to 0.3 seconds in `hue_saturation`, `rotate_colors` and
+`color_balance`, 0.8 in `gradient_map` and `palette_map`, 1.1 in `hue_chroma`, 0.3 in
+`stretch_contrast_hsv`, 1.2 to 1.7 in `color_enhance` and 0.6 to 1.8 in `match_colors`, but 0.1 for
+8-bit greys. The least gain is in noise that was made larger with `NEAREST`, so that each colour
 stands a few times: there looking the colours up can take a little longer than working out every
 pixel. The samples are the same either way.
 

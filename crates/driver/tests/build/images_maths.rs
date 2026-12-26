@@ -246,10 +246,20 @@ fn colours_go_from_one_picture_to_another() -> io::Result<()> {
     let found = printed_beside(
         "images-transfer",
         include_str!("../fixtures/images/transfer.byn"),
-        &[(
-            "images_transfer.byn",
-            include_str!("../../library/images_transfer.byn"),
-        )],
+        &[
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_transfer.byn",
+                include_str!("../../library/images_transfer.byn"),
+            ),
+        ],
         &[
             "transfer_in.npy",
             "transfer_sample.npy",
@@ -410,12 +420,16 @@ fn each_colour_once_changes_no_sample() -> io::Result<()> {
                 "images_tones.byn",
                 include_str!("../../library/images_tones.byn"),
             ),
+            (
+                "images_transfer.byn",
+                include_str!("../../library/images_transfer.byn"),
+            ),
         ],
         &[],
     )?;
     assert_eq!(
         found,
-        "numbers 0\nlight 0\nstretched and stronger 0 0\nfew colours: True\nnoise: False\n"
+        "numbers 0\nlight 0\nstretched, stronger, matched 0 0 0\nfew colours: True\nnoise: False\n"
     );
     Ok(())
 }

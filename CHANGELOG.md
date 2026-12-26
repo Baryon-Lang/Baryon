@@ -135,6 +135,8 @@ each may carry new features as well as fixes.
 - **`stretch_contrast_hsv` and `color_enhance`** take 0.1 and 0.45 s on four cores for 24 million
   RGB pixels where they took 0.65 and 1.45, and need 0.2 GB for 1.3. The results are the same
   (roadmap 4.8.154).
+- **`match_colors`** takes 0.23 s on four cores for 24 million RGB pixels where it took 0.8, and
+  grey pictures 0.12 s for 1.5. It needs 0.2 GB for 1.3. The results are the same (roadmap 4.8.155).
 
 ### What may need a change in your program
 
