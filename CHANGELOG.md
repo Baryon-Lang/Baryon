@@ -272,6 +272,9 @@ each may carry new features as well as fixes.
   that a program never saves. One that opens a file and saves a PNG builds with `--release` in
   4.9 s where it took 5.9 ([Saving](docs/reference/images.md#saving), roadmap 2.61).
   `Editor.save` of `images.editing` does the same (roadmap 2.63).
+- **Clear layers of an `Editor` take no memory** until something is painted there, and are there at
+  once: eight on 24 million pixels take 20 MB and 5 ms together where they took 760 MB and 1.7 s
+  ([reference](docs/reference/image-editing.md#layers), roadmap 4.8.131).
 
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
