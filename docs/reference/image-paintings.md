@@ -92,18 +92,8 @@ is sharp and leaves the rest.
 
 The edges can be those of another picture of the same size, the `guide`. A picture of noise with a
 photograph as its guide gives a texture in which the photograph can be seen:
-
-```python
-from images import Image
-from images.filters import stretch_contrast, van_gogh
-from images.render import noise
-
-
-def main() -> Raises[None, OSError | ValueError]:
-    photo = Image.open("cypress.png")
-    drawn = van_gogh(noise(photo.size, 2.0), photo, 20.0)
-    stretch_contrast(drawn).save("texture.png")
-```
+`van_gogh(noise(photo.size, 2.0), photo, 20.0)`, with [`noise`](image-render.md) of `images.render`.
+It is faint, and `stretch_contrast` makes it clearer.
 
 ## Canvas and cloth
 
