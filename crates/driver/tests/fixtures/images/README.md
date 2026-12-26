@@ -74,6 +74,9 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `scissors.byn` | The program that compares the ways `images_scissors.byn` finds with `scissors_costs.npy`, and follows a circle in noise |
 | `scissors_in.npy`, `scissors_costs.npy` | A small noisy picture, and what the cheapest way from one pixel to each other costs after three blurs |
 | `scissors.py` | The script that writes those two with NumPy and SciPy |
+| `exif.byn` | The program that reads, tidies, writes and damages the notes of a camera with `images.exif` |
+| `exif_low.jpg`, `exif_high.jpg` | A photograph that lies on its side, with the same notes in both orders of bytes, a place and a small copy |
+| `record_exif.py` | The script that writes those two files with Pillow |
 | `profiles.byn` | The program that compares `images.profiles` with the `profiles*.npy` files, and checks files, damaged bytes and what is refused |
 | `profiles.npy`, `profiles_in.npy`, `profiles_to.npy`, `profiles_from.npy` | 36 colour profiles made for the test, a small picture, and what Little CMS 2.19 makes of it, into sRGB and out of it |
 | `record_profiles.py` | The script that makes those profiles and writes the four files with Pillow's Little CMS |
@@ -165,4 +168,5 @@ python3 font_postscript.py
 python3 transfer.py
 python3 focus.py
 python3 record_profiles.py
+python3 record_exif.py
 ```

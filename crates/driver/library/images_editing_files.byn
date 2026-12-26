@@ -3,19 +3,25 @@ import it.
 """
 
 from images import Image
+from images.exif import Exif
 from images.layers import Layer, merge_layers, save_layers
 from images.profiles import Profile
 from images_editing_colors import Colors
+from images_exif_files import LONGEST
 
 
 def write(
-    path: str, layers: list[Layer], flat: Array[u8, 3], colors: Colors
+    path: str, layers: list[Layer], flat: Array[u8, 3], colors: Colors, quality: int,
+    notes: bool, place: bool,
 ) -> Raises[None, OSError | ValueError]:
-    """What `Editor.save` does with the `layers`, the picture they make, `flat`, and its `colors`.
+    """What `Editor.save` does with the `layers`, the picture they make, `flat`, its `colors`
+    and the notes of its camera, and the `quality` of a JPEG file. `notes` and `place` say whether
+    those go into the file. A JPEG file goes without notes that it has no room for.
 
     # Errors
 
-    `OSError` when the file cannot be written, and `ValueError` for an ending of no format.
+    `OSError` when the file cannot be written, and `ValueError` for an ending of no format
+    or a quality outside 1 to 100.
     """
     name = path.lower()
     data: Array[u8, 1] | None = None
@@ -34,7 +40,17 @@ def write(
         if merged.getchannel("A").to_array(u8).min() < 255:
             picture = merged  # and else a smaller file, without an alpha of no use
     if any(name.endswith(ending) for ending in [".png", ".tif", ".tiff", ".jpg", ".jpeg"]):
-        picture.save(path, icc_profile=data)
+        exif: Array[u8, 1] | None = None
+        match colors.exif:
+            case Exif() as held:
+                if notes and not (name.endswith(".tif") or name.endswith(".tiff")):
+                    kept = held.for_picture(size)
+                    found = kept.data.copy() if place else kept.without_place().data.copy()
+                    if name.endswith(".png") or len(found) <= LONGEST:
+                        exif = found
+            case None:
+                pass
+        picture.save(path, quality=quality, icc_profile=data, exif=exif)
     else:
         colors.to_screen(picture).save(path)
 
