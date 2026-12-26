@@ -149,8 +149,8 @@ def _paint(
     made: InOut[Sheets], effect: Effect, place: tuple[Box, tuple[int, int]], more: int,
     as_light: bool,
 ) -> None:
-    """Gives the last sheet the colours of the ramp or the pattern of `effect`, if it has one. A ramp
-    runs over the box in `place` and so many pixels `more` on each side."""
+    """Gives the last sheet the colours of the ramp or the pattern of `effect`, if it has one. A
+    ramp runs over the box in `place` and so many pixels `more` on each side."""
     box = place[0]
     match effect.ramp:
         case Ramp() as ramp:

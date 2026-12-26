@@ -17,7 +17,8 @@ def put_effects(out: InOut[Out], effects: list[Effect]) -> Raises[None, ValueErr
 
     # Errors
 
-    `ValueError` for a mode that Photoshop has not, and for two outer glows or two pattern overlays."""
+    `ValueError` for a mode that Photoshop has not, and for two outer glows or two pattern
+    overlays."""
     if len(effects) == 0:
         return
     kinds = [

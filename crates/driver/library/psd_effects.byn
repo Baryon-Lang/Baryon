@@ -9,7 +9,9 @@ the descriptor holds under which key was read off files.
 
 from images_blend import Blend
 from images_colors import hsv_to_rgb
-from images_effects import Effect, EffectKind, Ramp, RampMix, RampShape, Rgb, StrokeSide, check_effect
+from images_effects import (
+    Effect, EffectKind, Ramp, RampMix, RampShape, Rgb, StrokeSide, check_effect,
+)
 from images_tiles import Pattern
 from psd_descriptors import Node, child, descriptor, text_of, value_of
 from psd_parts import number, signed
@@ -106,7 +108,7 @@ def _name_of(kind: str) -> str:
 
 
 def _is_turned(effect: Effect) -> bool:
-    """Whether its pattern is turned in a way that mixes pixels, which Photoshop does another way."""
+    """Whether its pattern is turned so that pixels mix, which Photoshop does another way."""
     match effect.pattern:
         case Pattern() as pattern:
             return pattern.angle % (360.0 if pattern.scale != 1.0 else 90.0) != 0.0

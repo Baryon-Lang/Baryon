@@ -159,6 +159,53 @@ from its file: False True 0 255 0 0 True
 a group: False True 255 255 0 0 True
 ";
 
+/// A pattern that follows its layer goes along when an editor moves, turns, crops or scales it, and
+/// comes back with `undo` and from a file, where `merge_layers` has it.
+#[test]
+fn an_editor_takes_patterns_along() -> io::Result<()> {
+    let found = printed(
+        "images-editing-patterns",
+        include_str!("../fixtures/images/editing_patterns.byn"),
+        &[],
+    )?;
+    assert_eq!(found, PATTERNS);
+    Ok(())
+}
+
+/// What `editing_patterns.byn` prints.
+const PATTERNS: &str = "\
+follows True
+moved True
+opened True
+in layers True
+undone True
+redone True
+moved back True
+sent True
+undone True
+stays True
+moved True
+opened True
+in layers True
+undone True
+redone True
+moved back True
+sent True
+undone True
+cropped True
+undone True
+resized (26.0, 14.0)
+Transpose.ROTATE_90 True
+Transpose.ROTATE_270 True
+Transpose.ROTATE_180 True
+Transpose.FLIP_LEFT_RIGHT True
+Transpose.TRANSPOSE True
+Transpose.TRANSVERSE True
+redone True
+group True
+moved True
+";
+
 /// A layer is scaled, turned, slanted and mirrored, whole or as far as it is selected, with its
 /// mask, tried again and again in one step, and taken back.
 #[test]
