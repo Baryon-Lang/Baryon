@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Lamps, and pictures on solid bodies**: `lighting` with suns, bulbs and spots, a relief, a
+  material and a mirror, and `on_plane`, `on_sphere`, `on_box` and `on_cylinder`, from
+  [GIMP's Lighting Effects and Map Object](docs/reference/image-lamps.md) (roadmap 4.8.10.13).
 - **Shadows, glows and edges of a shape**: `drop_shadow`, `long_shadow`, `perspective_shadow`,
   `inner_glow`, `bevel` and `lift` of `images.filters`, from
   [GIMP's Light and Shadow menu](docs/reference/image-shadows.md) (roadmap 4.8.10.12).
