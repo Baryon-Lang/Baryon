@@ -142,11 +142,20 @@ fn units_have_astropy_s_text_for_fits_files() -> io::Result<()> {
     let expected = include_str!("../fixtures/unit_functions/fits.txt");
     prints("unit-for-fits", program, expected)?;
     let page = include_str!("../../../../docs/reference/quantity-functions.md");
-    let block = page.split("```python\n").nth(3).unwrap_or_default();
+    let block = page.split("```python\n").nth(4).unwrap_or_default();
     let program = &block[..block.find("```").unwrap_or_default()];
-    let shown = page.split("```text\n").nth(2).unwrap_or_default();
+    let shown = page.split("```text\n").nth(3).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("unit-for-fits-page", program, shown)
+}
+
+/// Quantities with `precision=`, 75 units as `VOTable`s write them and the kinds that
+/// `u.get_physical_type` gives are `AstroPy`'s texts.
+#[test]
+fn texts_with_a_precision_and_vounits_are_astropy_s() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/text.byn");
+    let expected = include_str!("../fixtures/unit_functions/text.txt");
+    prints("unit-texts", program, expected)
 }
 
 /// A call in the unit given to `to`, `to_value` or `Quantity` runs once, after the value before it

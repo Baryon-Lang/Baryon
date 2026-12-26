@@ -17,7 +17,10 @@ use crate::lower::Lowerer;
 use crate::outline::{Kind, outline};
 use database::Definition;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{BaseUnit, Declaration, Exponent, Float, Item, Primitive, Type, TypeKind, Unit, Value};
+use types::{
+    BaseUnit, Conversion, Declaration, Exponent, Float, Item, Primitive, Type, TypeKind, Unit,
+    Value,
+};
 
 /// The largest denominator a fractional power is matched against, as `AstroPy` matches a float
 /// power to a fraction: `0.5` is `1/2` and `0.3333333333333333` is `1/3`.
@@ -59,7 +62,8 @@ impl<'db> Lowerer<'db> {
             SyntaxKind::Name | SyntaxKind::Attribute => self.unit_constant(node),
             SyntaxKind::Call => self
                 .defined_unit(node)
-                .or_else(|| self.unit_from_text(node)),
+                .or_else(|| self.unit_from_text(node))
+                .or_else(|| self.logarithm_with_reference(node)),
             SyntaxKind::BinaryOperation => {
                 let left = self.tree.child(node, Role::Left)?;
                 let right = self.tree.child(node, Role::Right)?;
@@ -156,6 +160,61 @@ impl<'db> Lowerer<'db> {
         }
     }
 
+    /// The unit of the call `node` of another, `u.mag(u.ct / u.s)`: the logarithm with that
+    /// reference (decision 0119), or the plain unit when it is given none. `None` when it calls
+    /// something else, or after reporting a reference it does not take.
+    fn logarithm_with_reference(&mut self, node: NodeId) -> Option<Unit> {
+        let function = self.tree.child(node, Role::Function)?;
+        let function = self.unit_constant(function)?;
+        let arguments: Vec<NodeId> = self
+            .tree
+            .child(node, Role::Arguments)
+            .map(|arguments| self.tree.children(arguments).collect())
+            .unwrap_or_default();
+        let reference = match *arguments.as_slice() {
+            [] => Unit::number(),
+            [reference] if self.tree.kind(reference) == SyntaxKind::StringLiteral => {
+                self.text_unit(reference)?
+            }
+            [reference] => self.unit_expression(reference, false)?,
+            _ => {
+                self.reference_refused(node, &function, None);
+                return None;
+            }
+        };
+        let unit = function.logarithm_of(&reference);
+        if unit.is_none() {
+            self.reference_refused(node, &function, Some(&reference));
+        }
+        unit
+    }
+
+    /// Reports the call `node` of the unit `function`, which is no logarithm, or which does not
+    /// take `reference`; without one, the call's arguments are wrong. Returns the unknown type.
+    pub(crate) fn reference_refused(
+        &mut self,
+        node: NodeId,
+        function: &Unit,
+        reference: Option<&Unit>,
+    ) -> Type<'db> {
+        let message = match reference {
+            _ if !function.takes_reference() => {
+                format!("`{function}` is a unit that takes no reference")
+            }
+            Some(reference) => format!("`{function}` cannot be counted from `{reference}`"),
+            None => format!("`{function}` takes one unit, what it is counted from"),
+        };
+        self.error(
+            node,
+            &message,
+            "not a logarithm's reference",
+            Some(
+                "`u.mag`, `u.dex` and `u.dB` take a unit that is no logarithm: \
+                 `u.mag(u.ct / u.s)`",
+            ),
+        )
+    }
+
     /// The number `node` scales a unit by, as `1000.0` in `1000.0 * u.m`.
     fn unit_scale(&mut self, node: NodeId) -> Option<f64> {
         match self.evaluate(node)? {
@@ -249,6 +308,15 @@ impl<'db> Lowerer<'db> {
                     );
                     return None;
                 };
+                if unit.reference().is_some() {
+                    self.error(
+                        *represents,
+                        "a logarithm with a reference takes no other name",
+                        "not a unit to name",
+                        Some("name its reference, `def_unit(\"zero\", 3631.0 * u.Jy)`, and write `u.mag(zero)`"),
+                    );
+                    return None;
+                }
                 Some(Unit::named(&name, unit.decomposed()))
             }
             _ => {
@@ -264,8 +332,15 @@ impl<'db> Lowerer<'db> {
     }
 
     /// `Quantity[unit]` or `Quantity[T, unit]`, written at `node` with the type arguments of
-    /// `subscript`: a number or an array of numbers with a unit (decision 0078, point 1).
-    pub(crate) fn quantity(&mut self, node: NodeId, subscript: Option<NodeId>) -> Type<'db> {
+    /// `subscript`: a number or an array of numbers with a unit (decision 0078, point 1). `class`
+    /// is the unit of `AstroPy`'s class where one is written in place of `Quantity`, `mag` for
+    /// `u.Magnitude[u.ABmag]`.
+    pub(crate) fn quantity(
+        &mut self,
+        node: NodeId,
+        subscript: Option<NodeId>,
+        class: Option<Unit>,
+    ) -> Type<'db> {
         let arguments = subscript.map(|subscript| self.arguments(subscript));
         let (value, unit) = match arguments.as_deref() {
             Some(&[unit]) => (None, unit),
@@ -310,6 +385,12 @@ impl<'db> Lowerer<'db> {
                 Some("a unit is a constant such as `u.km`, or a product such as `u.km / u.s`"),
             );
         };
+        if class.is_some_and(|class| unit.without_reference() != class) {
+            let message = format!("this class of logarithms is not in `{unit}`");
+            let hint = "`u.Magnitude` is in `u.mag`, `u.Dex` in `u.dex` and `u.Decibel` in `u.dB`, \
+                        each with its reference: `u.Magnitude[u.ABmag]`";
+            return self.error(node, &message, "another unit", Some(hint));
+        }
         Type::new(self.db, TypeKind::Quantity { value, unit })
     }
 }
@@ -323,6 +404,13 @@ pub(crate) fn holds_floats<'db>(db: &'db dyn types::TypeDb, ty: Type<'db>) -> bo
         }
         _ => false,
     }
+}
+
+/// What turns a value in `unit` into one in `target` where the program only names the unit: at most
+/// a multiplication and an addition. `None` for two units of different kinds, and for a magnitude
+/// and a flux, which `.to()` alone converts (decision 0119, rule 6).
+pub(crate) fn conversion_unasked(unit: &Unit, target: &Unit) -> Option<Conversion> {
+    unit.conversion(target).ok().filter(Conversion::is_straight)
 }
 
 /// `power` as a fraction with a denominator up to [`LARGEST_DENOMINATOR`], or `None` when it
