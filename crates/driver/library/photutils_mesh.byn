@@ -20,8 +20,6 @@ from photutils_estimators import (
 )
 from photutils_idw import filled_mesh
 
-_RUN: Final = 8  # the values sorted by insertion before any are merged
-
 
 class Mesh(Struct):
     """The background and RMS of each box, and how many good pixels each kept."""
@@ -43,56 +41,20 @@ class Region(Struct, Copy):
 def _sorted_values(
     data: Array[f64, 2], bad: Array[bool, 2], region: Region,
 ) -> Array[f64, 1]:
-    """The pixels of `region`, NaN where `bad`, sorted with NaN last, as Photutils hands a box
-    to the batch."""
-    count = (region.bottom - region.top) * (region.right - region.left)
-    values = Array.fill((count,), nan)
+    """The pixels of `region` that are not `bad`, in rising order."""
+    width = region.right - region.left
+    values = Array.zeros((region.bottom - region.top) * width)
     good = 0
     for i in range(region.top, region.bottom):
-        for j in range(region.left, region.right):
-            if not bad[i, j]:
-                values[good] = data[i, j]
-                good += 1
-    sort_values(values, good)
-    return values
-
-
-def sort_values(values: InOut[Array[f64, 1]], count: int) -> None:
-    """Sorts the first `count` of `values`, none of them NaN, rising: runs of `_RUN` by insertion,
-    then merges of two runs at a time. A box's pixels are noise, whose order no processor can
-    guess, so the merge picks each value without a branch, which makes it several times faster
-    than `argsort`."""
-    for low in range(0, count, _RUN):
-        for at in range(low + 1, min(low + _RUN, count)):
-            value = values[at]
-            place = at
-            while place > low and values[place - 1] > value:
-                values[place] = values[place - 1]
-                place -= 1
-            values[place] = value
-    width = _RUN
-    while width < count:
-        merged = values.copy()
-        for low in range(0, count, 2 * width):
-            left = low
-            middle = min(low + width, count)
-            right = middle
-            stop = min(low + 2 * width, count)
-            at = low
-            while left < middle and right < stop:
-                first = values[left]
-                second = values[right]
-                later = second < first
-                merged[at] = second if later else first
-                left += 0 if later else 1
-                right += 1 if later else 0
-                at += 1
-            while left < middle:
-                merged[at] = values[left]
-                left += 1
-                at += 1
-        values = merged
-        width *= 2
+        if bad[i, region.left:region.right].any():
+            for j in range(region.left, region.right):
+                if not bad[i, j]:
+                    values[good] = data[i, j]
+                    good += 1
+        else:
+            values[good:good + width] = data[i, region.left:region.right]
+            good += width
+    return Array.sort(values[:good])
 
 
 def background_of(
@@ -180,8 +142,7 @@ def _kept_pixels(
     good = values[isfinite(values)]
     if not spec.clip or spec.grow > 0.0 or len(good) == 0:
         return good
-    ordered = good.copy()
-    sort_values(ordered, len(ordered))
+    ordered = Array.sort(good)
     lower, upper = clip_bounds(ordered, len(ordered), spec)
     return good[(good >= lower) & (good <= upper)]
 
@@ -282,56 +243,35 @@ def _range_of(mesh: Array[f64, 2]) -> tuple[f64, f64]:
     return (lowest, highest)
 
 
-def _zoomed(mesh: Array[f64, 2], box: tuple[int, int]) -> Raises[Array[f64, 2], ValueError]:
+def _zoomed(mesh: Array[f64, 2], box: tuple[int, int]) -> Array[f64, 2]:
     """`mesh` zoomed by the box size, a cubic spline with the mesh reflected past its edges,
-    each box's centre at the centre of its pixels. The order and mode are fixed, so `zoom`
-    never raises its `RuntimeError` here; the `except` passes the message on as a `ValueError`
-    only because the call must handle it."""
+    each box's centre at the centre of its pixels. `zoom` refuses only an order, a mode or a
+    size that these are not: the size is the image's, less than one box larger. So the NaN map
+    of the `except` is never made; it is there because the call must handle the errors."""
     try:
         return zoom(
             mesh, (float(box[0]), float(box[1])), order=3, mode="reflect", cval=0.0,
             grid_mode=True,
         )
-    except RuntimeError as error:
-        raise ValueError(error.message)
+    except (RuntimeError, ValueError):
+        return Array.fill((mesh.shape[0] * box[0], mesh.shape[1] * box[1]), nan)
 
 
 def resampled(
     mesh: Array[f64, 2], shape: tuple[int, int], box: tuple[int, int],
-) -> Raises[Array[f64, 2], ValueError]:
+) -> Array[f64, 2]:
     """The image-sized map of `mesh`, as `_BkgZoomInterpolator` makes it: a cubic spline zoom
     by the box size with the mesh reflected past its edges, each box's centre at the centre of
     its pixels, cut to `shape` and kept within the mesh's own range. A flat mesh gives a flat
-    map."""
+    map. Cost: a new image, made on every core."""
     lowest, highest = _range_of(mesh)
-    result: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
-    if isnan(lowest):
-        for i in range(shape[0]):
-            for j in range(shape[1]):
-                result[i, j] = nan
-        return result
-    if highest - lowest == 0.0:
-        for i in range(shape[0]):
-            for j in range(shape[1]):
-                result[i, j] = lowest
-        return result
+    if isnan(lowest) or highest - lowest == 0.0:
+        return Array.fill((shape[0], shape[1]), lowest)
     zoomed = _zoomed(mesh, box)
-    for i in prange(shape[0]):
-        for j in range(shape[1]):
-            value = zoomed[i, j]
-            if value < lowest:
-                value = lowest
-            if value > highest:
-                value = highest
-            result[i, j] = value
-    return result
-
-
-def finite_mask(data: Array[f64, 2]) -> Array[bool, 2]:
-    """True where `data` is NaN or infinite."""
-    bad: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1])) != 0.0
-    for i in prange(data.shape[0]):
-        for j in range(data.shape[1]):
-            bad[i, j] = not isfinite(data[i, j])
-    return bad
-
+    width = zoomed.shape[1]
+    for i in prange(zoomed.shape[0]):
+        for j in range(width):
+            zoomed[i, j] = min(max(zoomed[i, j], lowest), highest)
+    if zoomed.shape[0] == shape[0] and zoomed.shape[1] == shape[1]:
+        return zoomed
+    return zoomed[:shape[0], :shape[1]].copy()

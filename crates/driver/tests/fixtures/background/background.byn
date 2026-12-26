@@ -228,6 +228,10 @@ def main() -> Raises[None, ValueError | OSError]:
             print(f"case {case}: no error, want {expected}")
             wrong += 1
             continue
+        # The maps are made when read: what a program does to its arrays meanwhile changes nothing.
+        data[:, :] = 0.0
+        if coverage is not None:
+            coverage[:, :] = True
         meshes = _floats(expected)
         rms_meshes = _floats(lines[start + 5])
         near = bound
