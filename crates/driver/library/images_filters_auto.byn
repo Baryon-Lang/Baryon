@@ -17,8 +17,9 @@ from images_spread import (
     stretched, stretched_numbers, white_balanced,
 )
 from images_tables import (
-    Tables, byte_for_number, byte_tables, from_byte, from_word, no_tables, store_byte,
-    store_word, to_byte, to_word, word_for_number, word_tables, word_tables_back,
+    Tables, byte_for_number, byte_tables, byte_tables_quick, from_byte, from_word, load_byte,
+    load_float, load_word, no_tables, number_in_byte, number_in_float, number_in_word, store_byte,
+    store_word, to_byte, to_word, word_for_number, word_tables, word_tables_back, word_tables_for,
 )
 from images_whole import closed, opened
 
@@ -145,7 +146,30 @@ def local_threshold(
     check_finite(high)
     if low > high:
         raise ValueError("low must be <= high")
-    return closed(image, locally_thresholded(opened(image, True, 4), radius, low, high), True)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(
+            locally_thresholded(
+                image.to_array(u8), radius, low, high, u8(255), byte_tables_quick(), load_byte,
+                number_in_byte,
+            )
+        )
+    if depth == 16:
+        words = image.to_array(u16)
+        return Image._of(
+            locally_thresholded(
+                words, radius, low, high, u16(65535), word_tables_for(words), load_word,
+                number_in_word,
+            )
+        )
+    # The curve takes longer than the powers of a small picture.
+    is_small = image.width * image.height < 1024
+    return Image._of(
+        locally_thresholded(
+            image.to_array(f32), radius, low, high, f32(1.0),
+            no_tables() if is_small else word_tables_back(), load_float, number_in_float,
+        )
+    )
 
 
 def _is_looked_up(image: Image, in_light: bool) -> bool:
