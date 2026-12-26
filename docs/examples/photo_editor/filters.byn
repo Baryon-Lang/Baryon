@@ -10,15 +10,16 @@ import math
 from images import Image
 from images.editing import Editor
 from images.filters import (
-    Edge, brightness_contrast, color_balance, curves, desaturate, edge, gaussian_blur,
-    hue_saturation, invert, levels, median_blur, pixelize, unsharp_mask,
+    Edge, brightness_contrast, color_balance, color_temperature, curves, desaturate, edge,
+    gaussian_blur, high_pass, hue_saturation, invert, lens_blur, levels, median_blur, motion_blur,
+    noise_reduction, pixelize, rgb_noise, selective_blur, sepia, unsharp_mask, white_balance,
 )
 from stand_in import StandIn
 
 
 class Filter(Enum):
-    """What the Filter menu does to the chosen layer, in its order, and after `TILES` what only the
-    Adjust menu has."""
+    """What the Filter menu does to the chosen layer, in its order, and after `FINE_DETAIL` what
+    only the Adjust menu has."""
 
     LEVELS = 0
     CURVES = 1
@@ -32,11 +33,23 @@ class Filter(Enum):
     GREY = 9
     EDGES = 10
     TILES = 11
-    EXPOSURE = 12
-    BLACK_AND_WHITE = 13
-    ONE_COLOUR = 14
-    TWO_SHADES = 15
-    FEW_SHADES = 16
+    WHITE_BALANCE = 12
+    WARMTH = 13
+    OLD_PHOTOGRAPH = 14
+    REDUCE_NOISE = 15
+    SMOOTH_SURFACES = 16
+    MOTION_BLUR = 17
+    LENS_BLUR = 18
+    GRAIN = 19
+    FINE_DETAIL = 20
+    EXPOSURE = 21
+    BLACK_AND_WHITE = 22
+    ONE_COLOUR = 23
+    TWO_SHADES = 24
+    FEW_SHADES = 25
+
+
+IN_MENU: Final = 21  # how many of them the Filter menu has
 
 
 class Setting(Struct):
@@ -80,6 +93,22 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [Setting("Amount", 0.0, 4.0, 1.0)]
         case Filter.TILES:
             return [Setting("Side", 2.0, 100.0, 16.0)]
+        case Filter.WARMTH:
+            return [Setting("Warmer", -100.0, 100.0, 0.0)]
+        case Filter.OLD_PHOTOGRAPH:
+            return [Setting("Strength", 0.0, 100.0, 80.0)]
+        case Filter.REDUCE_NOISE:
+            return [Setting("Strength", 0.0, 6.0, 3.0)]
+        case Filter.SMOOTH_SURFACES:
+            return [Setting("Radius", 1.0, 8.0, 4.0), Setting("Difference", 1.0, 50.0, 10.0)]
+        case Filter.MOTION_BLUR:
+            return [Setting("Length", 1.0, 60.0, 15.0), Setting("Turn", -90.0, 90.0, 0.0)]
+        case Filter.LENS_BLUR:
+            return [Setting("Radius", 0.5, 15.0, 6.0), Setting("Bright lights", 0.0, 100.0, 0.0)]
+        case Filter.GRAIN:
+            return [Setting("Amount", 0.0, 100.0, 15.0)]
+        case Filter.FINE_DETAIL:
+            return [Setting("Radius", 0.5, 20.0, 4.0), Setting("Contrast", 0.0, 5.0, 1.0)]
         case Filter.EXPOSURE:
             return [
                 Setting("Stops", -5.0, 5.0, 0.0), Setting("Dark parts", -50.0, 50.0, 0.0),
@@ -156,6 +185,10 @@ class Trial(Struct):
         self.is_shown = True
         return not was_shown
 
+    def waits(self) -> bool:
+        """Whether a large picture is to wait for Keep, because the filter takes seconds for it."""
+        return self.filter in [Filter.SMOOTH_SURFACES, Filter.MOTION_BLUR, Filter.LENS_BLUR]
+
     def change(
         self, editor: InOut[Editor]
     ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
@@ -230,6 +263,26 @@ class Trial(Struct):
             case Filter.TILES:
                 side = max(round(v[0] / step), 1)
                 return pixelize(image, (side, side))
+            case Filter.WHITE_BALANCE:
+                return white_balance(image)
+            case Filter.WARMTH:
+                # Even steps in the inverse of the temperature look even.
+                return color_temperature(image, 6500.0, 1e6 / (1e6 / 6500.0 - 0.8 * v[0]))
+            case Filter.OLD_PHOTOGRAPH:
+                return sepia(image, 0.01 * v[0])
+            case Filter.REDUCE_NOISE:
+                return noise_reduction(image, v[0])
+            case Filter.SMOOTH_SURFACES:
+                return selective_blur(image, max(v[0] / step, 1.0), 0.01 * v[1])
+            case Filter.MOTION_BLUR:
+                return motion_blur(image, max(v[0] / step, 1.0), v[1])
+            case Filter.LENS_BLUR:
+                return lens_blur(image, max(v[0] / step, 0.5), 0.01 * v[1], 0.5)
+            case Filter.GRAIN:
+                amount = 0.01 * v[0] / step  # the mean of so many pixels has less
+                return rgb_noise(image, (amount, amount, amount))
+            case Filter.FINE_DETAIL:
+                return high_pass(image, v[0] / step, v[1])
             case _:
                 pass  # only on a layer of its own: `adjusting.byn`
         return image
