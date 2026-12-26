@@ -1,0 +1,206 @@
+"""What the photo editor lines things up by: rulers beside the picture, guides pulled out of them,
+and a grid. The tools Select, Gradient, Paint and Erase snap to guides and grid where they are near,
+and so does a layer that is moved, by its edges and its middle.
+"""
+
+import math
+import gui
+from images.editing import Editor
+from tools import Tool
+
+_NEAR: Final = 8.0  # how far a guide pulls, in units of the desktop
+_BLUE: Final = 0x2E9BFF  # a guide, which shows on dark and on light
+_GREY: Final = 0x9EA3AD  # the grid
+_FINEST: Final = 6.0  # a grid with lines nearer to each other in the window does not show
+
+
+class Lining(Struct):
+    """What shows and pulls, and the guide that the mouse holds. The guides themselves belong to the
+    picture: `Editor.guides`."""
+
+    shows: bool  # whether rulers, guides and grid show; nothing snaps to what does not
+    snaps: bool
+    grid: int  # how many pixels of the picture lie between the lines of the grid, 0 for none
+    rulers: gui.Rulers  # where they were in the last turn
+    holds: bool  # whether the mouse holds a guide
+    is_row: bool  # whether that one runs from left to right
+    held: int  # which of its kind it was, or -1 for a new one from a ruler
+    line: int  # the column or row where it is now
+    box: tuple[f64, f64, f64, f64]  # what the layer that is moved covered at first
+
+    def first() -> Lining:
+        """All but the grid."""
+        nowhere = gui.Box(0.0, 0.0, 0.0, 0.0)
+        rulers = gui.Rulers(nowhere, nowhere)
+        return Lining(True, True, 0, rulers, False, False, -1, 0, (0.0, 0.0, 0.0, 0.0))
+
+    def menu(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], view: InOut[gui.View]
+    ) -> Raises[None, ValueError]:
+        """The menu that switches them."""
+        steps = [0, 8, 16, 32, 64, 100]
+        names = [
+            "Hide guides" if self.shows else "Show guides",
+            "Do not snap" if self.snaps else "Snap", "Remove guides",
+        ]
+        for step in steps:
+            names.append(f"Grid of {step}" if step > 0 else "No grid")
+        chosen = ui.menu("View", names)
+        if chosen == 0:
+            self.shows = not self.shows
+            if view.x <= 0.0 and view.y <= 0.0 and max(view.x, view.y) > -0.5:
+                view.fit()  # the whole picture filled its place, whose size changes
+        elif chosen == 1:
+            self.snaps = not self.snaps
+        elif chosen == 2 and len(editor.guides.columns) + len(editor.guides.rows) > 0:
+            none = editor.guides.copy()
+            none.columns = []
+            none.rows = []
+            editor.put_guides(none)
+        elif chosen >= 3:
+            self.grid = steps[chosen - 3]
+            self.shows = True
+        if chosen >= 0:
+            ui.again()
+
+    def follow(
+        self: InOut[Self], event: gui.Event, editor: InOut[Editor], view: gui.View, tool: Tool,
+        scale: f64
+    ) -> Raises[bool, ValueError]:
+        """Takes, pulls or drops a guide as `event` says, and gives whether it did."""
+        if event.kind == gui.EventKind.PRESS and event.button == 1:
+            return self._takes(event, editor, view, tool, scale)
+        if not self.holds:
+            return False
+        if event.kind == gui.EventKind.MOVE:
+            self._pull(event, view)
+        elif event.kind == gui.EventKind.RELEASE and event.button == 1:
+            self._drop(event, editor, view)
+        elif event.kind == gui.EventKind.BLUR:
+            self.holds = False
+        else:
+            return False
+        return True
+
+    def _takes(
+        self: InOut[Self], event: gui.Event, editor: Editor, view: gui.View, tool: Tool, scale: f64
+    ) -> bool:
+        """Whether a press takes a guide: a new one on a ruler, or with Move the one under it."""
+        if not self.shows or view.zoom <= 0.0:
+            return False
+        self.held = -1
+        self.is_row = self.rulers.top.holds(event.x, event.y)
+        self.holds = self.is_row or self.rulers.left.holds(event.x, event.y)
+        if not self.holds and tool == Tool.MOVE and view.holds(event):
+            near = 0.5 * _NEAR * scale / view.zoom
+            for is_row in [False, True]:
+                place = view.row(event.y) if is_row else view.column(event.x)
+                count = len(editor.guides.rows) if is_row else len(editor.guides.columns)
+                for k in range(count):
+                    line = editor.guides.rows[k] if is_row else editor.guides.columns[k]
+                    if abs(float(line) - place) <= near:
+                        self.holds = True
+                        self.is_row = is_row
+                        self.held = k
+        if self.holds:
+            self._pull(event, view)
+        return self.holds
+
+    def _pull(self: InOut[Self], event: gui.Event, view: gui.View) -> None:
+        """Takes the guide that the mouse holds along to where it is at `event`."""
+        self.line = round(view.row(event.y) if self.is_row else view.column(event.x))
+
+    def _drop(
+        self: InOut[Self], event: gui.Event, editor: InOut[Editor], view: gui.View
+    ) -> Raises[None, ValueError]:
+        """Leaves the guide where the mouse lets go of it. Beside the picture it is gone."""
+        self._pull(event, view)
+        self.holds = False
+        columns, rows = editor.guides.columns.copy(), editor.guides.rows.copy()
+        most = editor.size[1] if self.is_row else editor.size[0]
+        stays = view.holds(event) and 0 <= self.line <= most
+        if 0 <= self.held < len(rows if self.is_row else columns):
+            now = rows[self.held] if self.is_row else columns[self.held]
+            if stays and now == self.line:
+                return
+            if self.is_row:
+                rows.pop(self.held)
+            else:
+                columns.pop(self.held)
+        elif not stays:
+            return
+        if stays and self.is_row:
+            rows.append(self.line)
+        elif stays:
+            columns.append(self.line)
+        guides = editor.guides.copy()
+        guides.columns = columns
+        guides.rows = rows
+        editor.settle()  # each guide is a step of its own
+        editor.put_guides(guides)
+
+    def snapped(
+        self, editor: Editor, view: gui.View, place: tuple[f64, f64], scale: f64
+    ) -> tuple[f64, f64]:
+        """`place` in the picture, or the guide or line of the grid beside it."""
+        if not self.shows or not self.snaps:
+            return place
+        return editor.guides.snapped(place, _NEAR * scale / view.zoom, float(self.grid))
+
+    def lift(self: InOut[Self], editor: Editor) -> Raises[None, ValueError]:
+        """Notes what the chosen layer covers before it is moved."""
+        columns, rows = editor.size
+        self.box = (0.0, 0.0, float(columns), float(rows))
+        if not self.shows or not self.snaps:
+            return
+        if self.grid == 0 and len(editor.guides.columns) + len(editor.guides.rows) == 0:
+            return  # and spares a large layer the search
+        box = editor.layers[editor.chosen].image.getbbox()
+        if box is not None:
+            left, top = editor.layers[editor.chosen].at
+            self.box = (
+                float(left + box[0]), float(top + box[1]), float(left + box[2]), float(top + box[3])
+            )
+
+    def moved(
+        self, editor: Editor, view: gui.View, right: f64, down: f64, scale: f64
+    ) -> tuple[int, int]:
+        """How far the layer goes that the mouse pulled so far `right` and `down`."""
+        if self.shows and self.snaps:
+            x0, y0, x1, y1 = self.box
+            box = (x0 + right, y0 + down, x1 + right, y1 + down)
+            reach = _NEAR * scale / view.zoom
+            across, along = editor.guides.snapped_box(box, reach, float(self.grid))
+            return (round(right + across), round(down + along))
+        return (round(right), round(down))
+
+    def marks(self, editor: Editor, view: gui.View) -> list[tuple[f64, f64, f64, f64, int]]:
+        """The grid and the guides, for `gui.View.marks`."""
+        found: list[tuple[f64, f64, f64, f64, int]] = []
+        if not self.shows or view.zoom <= 0.0:
+            return found
+        wide, high = float(editor.size[0]), float(editor.size[1])
+        if self.grid > 0 and float(self.grid) * view.zoom >= _FINEST:
+            step = float(self.grid)
+            # Only the lines that show, however large the picture is.
+            left = max(math.ceil(view.x / step), 0)
+            right = min(view.x + view.place.width / view.zoom, wide)
+            for k in range(left, math.floor(right / step) + 1):
+                found.append((step * float(k), 0.0, step * float(k), high, _GREY))
+            top = max(math.ceil(view.y / step), 0)
+            bottom = min(view.y + view.place.height / view.zoom, high)
+            for k in range(top, math.floor(bottom / step) + 1):
+                found.append((0.0, step * float(k), wide, step * float(k), _GREY))
+        for k in range(len(editor.guides.columns)):
+            if not self.holds or self.is_row or k != self.held:
+                column = float(editor.guides.columns[k])
+                found.append((column, 0.0, column, high, _BLUE))
+        for k in range(len(editor.guides.rows)):
+            if not self.holds or not self.is_row or k != self.held:
+                row = float(editor.guides.rows[k])
+                found.append((0.0, row, wide, row, _BLUE))
+        if self.holds:
+            line = float(self.line)
+            found.append((0.0, line, wide, line, _BLUE) if self.is_row
+                         else (line, 0.0, line, high, _BLUE))
+        return found

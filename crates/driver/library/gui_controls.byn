@@ -16,6 +16,7 @@ from gui_popup import (
     SELECTED as _SELECTED, TEXT as _TEXT, TRACK as _TRACK, Popup, no_popup,
 )
 from gui_rows import ROW_HEIGHT, ListUse, Pull, Row, draw_rows, no_pull, use_rows
+from gui_rulers import Rulers, draw_rulers, rulers_in
 from gui_typing import Line, first_letters, in_a_line, no_line
 from gui_view import View
 from window import Event, EventKind, Window, WindowError
@@ -205,6 +206,30 @@ class Ui(Struct):
         which a brush changed 40 by 40 pixels, and 7 to 20 ms when all of it is drawn again, the
         most when a photograph of 24 megapixels is fitted in it.
         """
+        self._show_picture(label, picture, view, changed, self._rest(width, height))
+
+    def ruled_canvas(
+        self: InOut[Self], label: str, picture: Array[u8, 3], view: InOut[View],
+        changed: Box | None = None, width: f64 = 0.0, height: f64 = 0.0
+    ) -> Rulers:
+        """As `canvas`, with a ruler above the picture and one left of it, in its columns and rows,
+        on which a line follows the mouse. `width` and `height` are with the rulers. Gives where
+        the rulers are, so that a program sees when one is pressed."""
+        scale = self.view.scale
+        box = self._rest(width, height)
+        rulers = rulers_in(box, scale)
+        across, down = rulers.left.width, rulers.top.height
+        inside = Box(
+            box.x + across, box.y + down, max(box.width - across, 1.0), max(box.height - down, 1.0)
+        )
+        self._show_picture(label, picture, view, changed, inside)
+        if not self._hidden:
+            draw_rulers(self._canvas, rulers, view, (self._input.x, self._input.y), scale)
+        return rulers
+
+    def _rest(self: InOut[Self], width: f64, height: f64) -> Box:
+        """The place of the next control, `width` by `height` pixels, each 0 for all that is left of
+        the window but a margin."""
         gap = _GAP * self.view.scale
         # As `_place` puts it, with the same gap at the window's right and bottom edges.
         left = self._left
@@ -213,7 +238,13 @@ class Ui(Struct):
         top = self._top if self._beside else self._bottom + gap
         wide = width if width > 0.0 else max(float(self.view.width) - left - gap, 1.0)
         high = height if height > 0.0 else max(float(self.view.height) - top - gap, 1.0)
-        box = self._place(wide, high)
+        return self._place(wide, high)
+
+    def _show_picture(
+        self: InOut[Self], label: str, picture: Array[u8, 3], view: InOut[View],
+        changed: Box | None, box: Box
+    ) -> None:
+        """Shows the part of `picture` that `view` chooses in `box`, as `canvas` says."""
         if self._hidden:
             # A dialog moved the controls in this turn, so this is not the picture's place.
             view.forget()
@@ -612,10 +643,9 @@ class Ui(Struct):
             self.view.show(self._canvas.pixels)
             self._shown = self._canvas.pixels.copy()
             return
-        first, last = changed_rows(self._canvas.pixels, self._shown)
-        if last >= 0:
-            self.view.show(self._canvas.pixels[first : last + 1, :, :], top=first)
-            self._shown[first : last + 1, :, :] = self._canvas.pixels[first : last + 1, :, :]
+        for first, end in changed_rows(self._canvas.pixels, self._shown):
+            self.view.show(self._canvas.pixels[first:end, :, :], top=first)
+            self._shown[first:end, :, :] = self._canvas.pixels[first:end, :, :]
 
     def _place(self: InOut[Self], width: f64, height: f64) -> Box:
         """Where the next control goes, `width` by `height` pixels: below the last line, or beside

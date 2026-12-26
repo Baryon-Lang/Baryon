@@ -19,6 +19,7 @@ from images_editing_steps import (
 )
 from images_editing_tiles import finish, keep_changed, memory_of
 from images_groups import size_of
+from images_guides import Guides, check_guides, cut, scaled, turned
 from images_texts import around, copied_text, moved_text
 
 # How many bytes the steps of an editor may take, if a program does not say.
@@ -46,6 +47,7 @@ class Stack(Struct):
     #                      selected, for a window
     _colors: Embed[Colors]  # what the samples mean as colours
     chosen: int  # the layer that the methods change, counted from the lowest, 0
+    guides: Guides  # lines to put things in line by
     _area: Area  # what is selected
     _done: list[Step]  # every step, the oldest first
     _undone: list[Step]  # the steps taken back, the last one to make again first
@@ -65,7 +67,7 @@ class Stack(Struct):
         return Stack(
             layers, Array.zeros((rows, columns, 3), dtype=u8),
             Array.zeros((rows, columns, 3), dtype=u8), Colors.of(profile), chosen,
-            Area.everywhere(), [], [], _MEMORY, False, Going.NOTHING, True, True,
+            Guides([], []), Area.everywhere(), [], [], _MEMORY, False, Going.NOTHING, True, True,
         )
 
     @property
@@ -157,6 +159,23 @@ class Stack(Struct):
             self._is_settled = False
         self.layers[chosen].name = name.copy()
 
+    def put_guides(self: InOut[Self], guides: Owned[Guides]) -> Raises[None, ValueError]:
+        """Puts `guides` in place of those in the field `guides`. Calls that follow each other are
+        one step, as while a person pulls one, until `settle` or another step. `crop`, `resize` and
+        `transpose` take the guides along.
+
+        # Errors
+
+        `ValueError` for one outside of the picture.
+        """
+        check_guides(guides, self.size)
+        before = self.guides.copy()
+        self.guides = guides
+        if self._is_settled or self._done[-1].change != Change.GUIDES:
+            step = Step(Change.GUIDES, self.chosen, self.look(), guides=before)
+            self._record(step, "Guides")
+            self._is_settled = False
+
     def thumbnail(
         self, layer: int, size: tuple[int, int], mask: bool = False
     ) -> Raises[Array[u8, 3], ValueError]:
@@ -199,7 +218,7 @@ class Stack(Struct):
         if right <= left or bottom <= top:
             raise ValueError("a picture has at least one pixel")
         texts = [moved_text(layer.text, (-left, -top)) for layer in self.layers]
-        self._change_all(lambda image: image.crop(box), "Crop")
+        self._change_all(lambda image: image.crop(box), "Crop", cut(self.guides, box))
         for k in range(len(texts)):
             self.layers[k].text = copied_text(texts[k])
 
@@ -210,11 +229,13 @@ class Stack(Struct):
 
         `ValueError` when a side is less than 1.
         """
-        self._change_all(lambda image: image.resize(size), "Resize")
+        guides = scaled(self.guides, self.size, size)
+        self._change_all(lambda image: image.resize(size), "Resize", guides)
 
     def transpose(self: InOut[Self], method: Transpose) -> Raises[None, ValueError]:
         """Turns the picture by quarters or mirrors it, as `Image.transpose` does, as one step."""
-        self._change_all(lambda image: image.transpose(method), "Turn")
+        guides = turned(self.guides, self.size, method)
+        self._change_all(lambda image: image.transpose(method), "Turn", guides)
 
     def convert(self: InOut[Self], mode: str) -> Raises[None, ValueError]:
         """Gives all layers another `mode`, `"RGBA"`, `"RGBA;16"` or `"RGBA;F"`, as one step. More
@@ -423,9 +444,11 @@ class Stack(Struct):
         self._refresh_all()
 
     def _change_all(
-        self: InOut[Self], change: Callable[[Image], Raises[Image, ValueError]], title: str
+        self: InOut[Self], change: Callable[[Image], Raises[Image, ValueError]], title: str,
+        guides: Owned[Guides],
     ) -> Raises[None, ValueError]:
-        """Does `change` to each layer and its mask, all to one size, as a step called `title`."""
+        """Does `change` to each layer and its mask, all to one size, as a step called `title`,
+        after which the picture has these `guides`."""
         self._finish()
         layers: list[Layer] = []
         for layer in self.layers:
@@ -434,6 +457,8 @@ class Stack(Struct):
         exchange(self.layers, layers)
         self._fit()
         step.held = layers
+        step.guides = self.guides.copy()
+        self.guides = guides
         self._record(step, title)
         self._refresh_all()
 
@@ -458,8 +483,17 @@ class Stack(Struct):
         is_of_mask = step.change == Change.MASK or step.change == Change.PAINT_MASK
         self.chosen = step.layer
         title = step.title.copy()
+        guides = self.guides.copy()
+        match step.guides:
+            case Guides() as before:
+                self.guides = before.copy()
+            case None:
+                pass
+        has_guides = step.guides is not None
         back, box = turn_back(self.layers, step)
         back.title = title
+        if has_guides:
+            back.guides = guides
         if back.change == Change.MERGE or back.change == Change.RAISE:
             self.chosen += back.count - 1  # the highest of those that came back
         self.chosen = max(min(self.chosen, len(self.layers) - 1), 0)

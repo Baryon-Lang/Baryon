@@ -70,6 +70,7 @@ a turn that computes for a second leaves the buttons dead for a second.
 | `ui.menu(label, rows)` | The place of the row in the turn in which it was chosen, -1 in every other; a button that opens rows of things to do |
 | `ui.picture(label, picture)` | The `Box` it was drawn in; `picture` is an `Array[u8, 3]`, and `label` says what it shows for a person who cannot see it |
 | `ui.canvas(label, picture, view)` | Nothing; shows a part of a large picture, which the person [scrolls and zooms](#large-pictures) |
+| `ui.ruled_canvas(label, picture, view)` | The same with [rulers](#rulers-and-lines-to-go-by): where they are, as `gui.Rulers` |
 
 Each goes below the last. `ui.column()` starts a new column at the top of the window, to the right
 of every control so far, and `ui.beside()` puts the next control to the right of the last instead:
@@ -222,6 +223,7 @@ middle button moves the picture. At first the whole picture is shown, not above 
 | `column(event.x)`, `row(event.y)` | Where in the picture the mouse was; `math.floor` gives the pixel |
 | `place` | The `Box` of the window it was last shown in |
 | `lines` | Lines over the picture, such as a frame with handles, each `(column, row, column, row)` from where it starts to where it ends. They stay one pixel of the window wide at any zoom, and the picture is not changed |
+| `marks` | The same under `lines`, without their dark rim and each with a colour of its own as the last number: a grid, or guides |
 
 The canvas takes the rest of the window, or `width=` by `height=` pixels.
 
@@ -295,6 +297,25 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 `photo` stays sharp and `edited` is made from it each time, so moving the slider back takes the blur
 away again.
 
+### Rulers and lines to go by
+
+`ui.ruled_canvas` is `ui.canvas` with a ruler above the picture and one left of it. They count the
+picture's columns and rows, at any zoom, and a line on each follows the mouse. The `gui.Rulers` that
+it gives have the places of the two, `top` and `left`, so a program sees a press on one:
+
+```python
+view.marks = [(320.0, 0.0, 320.0, 480.0, 0x2E9BFF)]  # a guide at column 320, 480 rows long
+rulers = ui.ruled_canvas("The photo", photo, view)
+for event in ui.events:
+    if event.kind == gui.EventKind.PRESS and rulers.top.holds(event.x, event.y):
+        print("a guide begins at row", view.row(event.y))
+```
+
+[`Guides`](image-layers.md#guides) of `images.layers` find what is near such lines, and
+[`lining.byn`](../examples/photo_editor/lining.byn) of the example below does all of it.
+
+### The example photo editor
+
 [`photo_editor`](../examples/photo_editor/main.byn) among the example programs is a larger one, for
 pictures in layers. What it does to a picture is [`images.editing`](image-editing.md), and the program
 is the window around it:
@@ -326,6 +347,8 @@ is the window around it:
 | Filter | Twelve filters for the chosen layer: Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges and Tiles. Negative and Grey act at once; the others show their settings |
 | A filter's settings | Take the place of the tools. The picture follows them until Keep, or Enter, makes them a step, or Drop, or Escape, puts the layer back. "Show it on the picture" shows the layer as it was. Levels and Curves, for all colours or one, show how many pixels are dark and light, and Auto sets the levels from that. A press on the curve sets a point, dragging pulls it, and a point pulled past the next one goes. In a picture above 1.5 million pixels the filter works on what the window shows, as small as it is shown, until the mouse lets go: a colour change of 24 million pixels then answers in less than a thirtieth of a second instead of up to half a second |
 | Opacity, Blending | How strongly the chosen layer shows, and which of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) mixes it with what is below |
+| The rulers | Count the picture's columns and rows. A pull out of one puts a guide where the button comes up. With Move a guide goes to another place, and pulled off the picture it is gone. `.xcf` files keep them, as GIMP does |
+| View | Hides or shows rulers, guides and grid, removes the guides, and sets a grid of 8 to 100 pixels. Select, Gradient, Paint and Erase go to a guide or a line of the grid within 8 pixels of the window, and a layer that is moved does so with its edges and its middle, unless "Do not snap" was chosen |
 | Steps | Every change so far, the newest first. A click goes to the picture as it was after it |
 
 The tools have the single keys of GIMP, which count while no line of text has the keyboard:
@@ -345,8 +368,9 @@ Once a part of the picture is selected, a dashed line runs around it, and the br
 Clear and the filters change that part alone. A click with Select ends the selection. The
 line is not saved, and selecting is not a step that Undo takes back.
 
-An `.xcf` file may hold more than the editor can show. It makes one plain layer of each group, has 8
-bits for a colour, and leaves out saved channels, paths and guides. It then says "Opened as plain layers."; save such a picture under a new name to keep the file as it was.
+An `.xcf` file may hold more than the editor can show: saved channels and paths are left out. It
+then says "Opened as plain layers."; save such a picture under a new name to keep the file as it
+was.
 [`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
 ([its page](../guide/astronomy-viewer.md)).
 

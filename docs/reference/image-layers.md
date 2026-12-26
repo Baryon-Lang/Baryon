@@ -11,7 +11,7 @@ files, GIMP's own format. To lay one picture on another once and be done, use
 | [`Layer.group(layers, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True, composite=None, pass_through=False)`](#a-group) | Several layers treated as one |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
 | [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, paths, size and mode of an XCF file, and what was not read |
-| [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None)`](#saving-an-xcf-file) | An XCF file |
+| [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None, guides=None)`](#saving-an-xcf-file) | An XCF file |
 
 A stack of layers is an ordinary list, the lowest layer first. `append`, `pop`, slices and
 loops work on it as on any list.
@@ -121,14 +121,15 @@ a palette. It gives a `LayeredImage`:
 | `layers` | The layers, the lowest first |
 | `channels` | A `dict` of the saved channels: each name with its [`Selection`](image-selections.md), as large as the picture |
 | `paths` | A `dict` of the paths: each name with its [`Path`](image-paths.md), the topmost first |
+| `guides` | [Lines](#guides) to put things in line by |
 | `size` | The width and the height |
 | `mode` | The mode of an image that holds the picture without loss, such as `"LA"` for a grey one. `merge_layers` gives colours in any case; `convert(opened.mode)` changes that |
-| `left_out` | What else the file holds, in words, such as `the guides`. Saving the layers again loses it |
+| `left_out` | What else the file holds, in words, such as `the sample points`. Saving the layers again loses it |
 
 A picture of more than `max_pixels`, 178,956,970 unless you say otherwise, raises `OSError` before
 memory is taken for it, because a small file can claim to hold a very large picture.
 
-Guides, metadata and the letters of a text layer are left out; the text's pixels are kept. So is the
+Metadata and the letters of a text layer are left out; the text's pixels are kept. So is the
 colour profile, which [`profile_in`](image-profiles.md) reads. Something whose absence would make
 the picture look wrong is an error instead: layer effects, a floating selection, and the modes
 Dissolve, Behind, Erase, Merge and Split. The message names the layer, so that you can merge it in
@@ -200,6 +201,43 @@ Horizon 40.0 (0.0, 20.0, 40.0, 20.0)
 
 The places are kept as 32-bit floats, about seven digits. Whether GIMP shows a path, its colour tag,
 its locks and the pen pressure at its nodes are not kept: a saved path shows.
+
+### Guides
+
+`guides` keeps the lines that GIMP pulls out of its rulers. `Guides(columns, rows)` holds the
+columns of the upright ones and the rows of the level ones, counted from the left and the upper edge
+of the picture, so that `[0, 40]` are the two edges of one 40 wide. One outside of the picture is a
+`ValueError`.
+
+```python
+from images import Image
+from images.layers import Guides, Layer, open_layers, save_layers
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ground: Array[u8, 2] = Array.zeros((30, 40), u8)
+    layers = [Layer(Image.fromarray(ground), name="Sky")]
+    save_layers("thirds.xcf", layers, (40, 30), guides=Guides([13, 27], [10, 20]))
+    guides = open_layers("thirds.xcf").guides
+    print(guides.columns, guides.rows)
+    print(guides.snapped((12.0, 15.0), 3.0))
+    print(guides.snapped_box((20.0, 2.0, 26.0, 12.0), 3.0))
+    print(guides.snapped((3.0, 15.0), 3.0, grid=8.0))
+```
+
+It prints:
+
+```text
+[13, 27] [10, 20]
+(13.0, 15.0)
+(1.0, -2.0)
+(0.0, 16.0)
+```
+
+`snapped(place, reach)` moves a place, a column and a row, to the guides that are at most `reach`
+pixels away, each of the two by itself. `snapped_box(box, reach)` says how far right and down to
+move a box, its left, top, right and bottom, so that an edge or its middle lies on a guide. With
+`grid=8.0` both also find lines 8 pixels apart, where no guide is near enough.
 
 ## Errors
 
