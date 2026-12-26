@@ -58,12 +58,14 @@ class Adjusting(Struct):
         filter = _filter_of(was.kind)
         if filter is None:
             raise ValueError(unknown)
+        asked = Trial.begin(filter, Image.new("RGBA", (1, 1)))
+        if not _read(was, asked):
+            raise ValueError(unknown)  # with the picture and its steps as they were
         # Without it for a moment, to count the pixels as they are before it.
         editor.change_adjustment(_nothing())
         trial = Trial.begin(filter, _seen(editor))
-        if not _read(was, trial):
-            editor.undo()
-            raise ValueError(unknown)
+        trial.values = asked.values.copy()
+        trial.points = asked.points.copy()
         made = Adjusting(trial)
         editor.change_adjustment(made.made(), same_step=True)
         editor.name_step(made.title())
