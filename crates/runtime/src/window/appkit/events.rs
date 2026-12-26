@@ -2,10 +2,13 @@
 
 #![allow(unsafe_code, reason = "calls AppKit")]
 
-use super::super::{COMMAND, CONTROL, Event, EventKind};
+use super::super::{COMMAND, CONTROL, Event, EventKind, Pen};
 use super::library::{Handle, Point, Rectangle, send};
 use super::{CLOSING, Window, count, keys, pixels};
 use std::ffi::{CStr, c_char};
+
+/// The `NSEventSubtype` of what a tablet's pen did as a mouse would.
+const PEN: i16 = 1;
 
 /// How many units a touch pad moves for one step of a wheel.
 const STEP: f64 = 10.0;
@@ -17,6 +20,7 @@ impl Window {
         let mut told = Event::new(EventKind::Move);
         let flags = send!(calls, event, c"modifierFlags"; usize);
         told.modifiers = keys::modifiers(flags);
+        told.time = send!(calls, event, c"timestamp"; f64);
         match kind {
             CLOSING => told.kind = EventKind::Close,
             1..=7 | 22 | 25..=27 => return self.add_mouse(kind, event, told),
@@ -24,6 +28,7 @@ impl Window {
             _ => return,
         }
         told.modifiers = 0;
+        told.time = 0.0;
         self.waiting.push_back(told);
     }
 
@@ -72,6 +77,13 @@ impl Window {
                 };
             }
             _ => {}
+        }
+        // Only an event of a button or of the mouse moving has a subtype that speaks of a pen.
+        if kind != 22 && send!(calls, event, c"subtype"; i16) == PEN {
+            let pressure = send!(calls, event, c"pressure"; f32);
+            // From -1 to 1, a quarter turn each way.
+            let tilt = send!(calls, event, c"tilt"; Point);
+            told.pen = Some(Pen::new(pressure.into(), tilt.x * 90.0, tilt.y * 90.0));
         }
         self.waiting.push_back(told);
     }

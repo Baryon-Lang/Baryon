@@ -235,7 +235,7 @@ today, before it can be built.
 
 | Works today | Coming |
 | --- | --- |
-| [`window.open`](window.md), `show` of a picture or a part of one, `set_title` and `events`: the mouse, the wheel, keys, typed text, a new size, closing and focus; `copy_text`, `copy_png`, `pasted_text` and `pasted_png` for [the clipboard](window.md#the-clipboard); on Linux through X11 and on a Mac | A Mac's Retina screen and touch pad, not yet tried; Wayland without XWayland; pen pressure and mouse cursors |
+| [`window.open`](window.md), `show` of a picture or a part of one, `set_title` and `events`: the mouse, the wheel, keys, typed text, a new size, closing and focus, and how hard a tablet's pen is pressed and how far it leans (roadmap 4.8.136), not yet tried with a real one; `copy_text`, `copy_png`, `pasted_text` and `pasted_png` for [the clipboard](window.md#the-clipboard); on Linux through X11 and on a Mac | A Mac's Retina screen and touch pad, not yet tried; Wayland without XWayland; mouse cursors, and the end of a pen that erases |
 | [`gui.open`](gui.md), `ui.frame`, and `text`, `button`, `check_box`, `slider`, `spin_box`, `text_field` with selecting, copying and pasting, `list_box`, `drop_down`, `menu`, `picture`, `picture_list`, whose rows have small pictures and can be pulled into order, `beside` and `column`, by mouse and keyboard; `canvas`, which scrolls and zooms a large picture, and `ruled_canvas`, with rulers; `open_file` and `save_file`; the letters of Europe's Latin alphabets | Laying controls out in a grid, other scripts on the screen, screen readers |
 
 ## Linear algebra and FFT

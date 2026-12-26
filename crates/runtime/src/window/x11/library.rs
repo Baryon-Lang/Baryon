@@ -224,6 +224,29 @@ pub(super) struct Answer {
     pub(super) time: c_ulong,
 }
 
+/// An event of an extension of the server, whose data Xlib hands out by itself:
+/// `XGenericEventCookie`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Cookie {
+    /// Which event it is: 35.
+    kind: c_int,
+    /// How many requests the server had handled.
+    serial: c_ulong,
+    /// Whether another program sent it.
+    sent: c_int,
+    /// The connection it came by.
+    display: Handle,
+    /// Which extension.
+    pub(super) extension: c_int,
+    /// Which event of the extension.
+    pub(super) event: c_int,
+    /// Xlib's number for the data.
+    number: c_uint,
+    /// The data, once Xlib has handed it out.
+    pub(super) data: *const c_void,
+}
+
 /// Any event: `XEvent`.
 #[repr(C)]
 pub(super) union Report {
@@ -243,6 +266,8 @@ pub(super) union Report {
     pub(super) request: Request,
     /// The answer to a request.
     pub(super) answer: Answer,
+    /// An event of an extension.
+    pub(super) cookie: Cookie,
     /// The room every event has.
     pub(super) room: [c_long; 24],
 }
@@ -355,6 +380,15 @@ functions! {
             unsafe extern "C" fn(*mut Report, *mut c_char, c_int, *mut Id, Handle) -> c_int,
         /// The meaning of a key, by its place in the key's list.
         symbol: c"XLookupKeysym" => unsafe extern "C" fn(*mut Report, c_int) -> Id,
+        /// The numbers of an extension of the server, its events and its errors, if it has it.
+        extension: c"XQueryExtension" =>
+            unsafe extern "C" fn(
+                Handle, *const c_char, *mut c_int, *mut c_int, *mut c_int,
+            ) -> c_int,
+        /// Hands out the data of an extension's event, and gives whether there is any.
+        event_data: c"XGetEventData" => unsafe extern "C" fn(Handle, *mut Report) -> c_int,
+        /// Takes them back.
+        free_event_data: c"XFreeEventData" => unsafe extern "C" fn(Handle, *mut Report),
         /// Sends what was asked, and gives how many events are waiting.
         pending: c"XPending" => unsafe extern "C" fn(Handle) -> c_int,
         /// Takes the next event.
@@ -420,6 +454,10 @@ mod tests {
         assert_eq!(
             (offset_of!(Answer, selection), offset_of!(Answer, property)),
             (40, 56)
+        );
+        assert_eq!(
+            (offset_of!(Cookie, extension), offset_of!(Cookie, data)),
+            (32, 48)
         );
     }
 }

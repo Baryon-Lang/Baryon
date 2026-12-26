@@ -32,7 +32,7 @@ use crate::window::{Content, Event, EventKind, NoPaste, Picture, open};
 const LARGEST: i64 = 32767;
 
 /// How many numbers describe an event: see [`baryon_rt_window_next`].
-const NUMBERS: i64 = 6;
+const NUMBERS: i64 = 10;
 
 /// A `str` that compiled code lends.
 #[repr(C)]
@@ -196,13 +196,15 @@ pub unsafe extern "C" fn baryon_rt_window_show(
 /// kind, the position of a member of `EventKind`; 0 is that nothing happened, at once for a window
 /// that is not open. The numbers are
 /// the mouse's x and y, a width or horizontal scroll, a height or vertical scroll, a button, key
-/// or character, and the modifier keys.
+/// or character, the modifier keys, when it happened in seconds, 1 for a pen and 0 for a mouse, how
+/// hard the pen is pressed, from 0 to 1, and how far it leans in degrees. A mouse has a pressure of
+/// 1 and leans 0.
 ///
 /// `seconds` is 0 to not wait, or infinity to wait without end. The thread sleeps meanwhile.
 ///
 /// # Panics
 ///
-/// When `numbers` holds fewer than 6 numbers side by side.
+/// When `numbers` holds fewer than 10 numbers side by side.
 ///
 /// # Safety
 ///
@@ -220,13 +222,17 @@ pub unsafe extern "C" fn baryon_rt_window_next(
     let event =
         open::with(window, |window| window.next(seconds)).unwrap_or(Event::new(EventKind::Nothing));
     // SAFETY: the array has at least as many numbers, side by side.
-    unsafe { header.data.cast::<[f64; 6]>().write(described(event)) };
+    unsafe { header.data.cast::<[f64; 10]>().write(described(event)) };
     event.kind as i64
 }
 
 /// The numbers that describe `event`.
-fn described(event: Event) -> [f64; 6] {
+fn described(event: Event) -> [f64; 10] {
     let (detail, modifiers) = (event.detail.into(), event.modifiers.into());
+    let (pen, pressure, tilt) = match event.pen {
+        Some(pen) => (1.0, pen.pressure, pen.tilt),
+        None => (0.0, 1.0, 0.0),
+    };
     [
         event.x,
         event.y,
@@ -234,6 +240,10 @@ fn described(event: Event) -> [f64; 6] {
         event.down,
         detail,
         modifiers,
+        event.time,
+        pen,
+        pressure,
+        tilt,
     ]
 }
 
