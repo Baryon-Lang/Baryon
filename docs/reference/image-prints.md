@@ -3,8 +3,8 @@
 `images.filters` makes a picture from [`images`](images.md) look hammered in metal, engraved,
 printed in dots, shown on an old television or laid out of tiles. These are the tools of GIMP's
 Distorts menu that draw the picture anew; [Bending pictures](image-distorts.md) has those that move
-its pixels. [Image filters and layers](image-filters.md) explains what holds for all filters. It is a
-**preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
+its pixels. [Image filters and layers](image-filters.md) explains what holds for all filters. It is
+a **preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
 
 | Name | What it does |
 | --- | --- |
