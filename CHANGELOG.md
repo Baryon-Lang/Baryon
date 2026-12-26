@@ -169,6 +169,11 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`a.sum()`, `a.mean()` and `a.dot(b)` of large arrays run on every core**, with the same bits:
+  16 million `f64` take 2.3 ms on four cores where they took 7.5. Those of a view, such as a column,
+  a transpose or `image[::2, ::2]`, no longer copy it whole first: 2 to 7 times as fast on one core,
+  and a transpose of 3000 × 3000 on four cores in 2.6 ms where it took 54
+  ([the order `sum` adds in](docs/reference/array-methods.md#the-order-sum-adds-in)).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
