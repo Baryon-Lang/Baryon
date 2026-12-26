@@ -98,7 +98,7 @@ def primaries_of(corners: list[f64]) -> Array[f64, 2]:
         x, y = corners[2 * k], corners[2 * k + 1]
         places[0, k], places[1, k], places[2, k] = x / y, 1.0, (1.0 - x - y) / y
     white = Array([0.3127 / 0.3290, 1.0, 0.3583 / 0.3290])
-    shares = inverse(places) @ white
+    shares = _mixed(inverse(places), white)
     for k in range(3):
         for row in range(3):
             places[row, k] *= shares[k]
@@ -108,13 +108,21 @@ def primaries_of(corners: list[f64]) -> Array[f64, 2]:
 def adaptation() -> Array[f64, 2]:
     """What turns the XYZ of a colour under D65 into those under D50, the white of profiles."""
     eyes = Array([[0.8951, 0.2664, -0.1614], [-0.7502, 1.7135, 0.0367], [0.0389, -0.0685, 1.0296]])
-    before = eyes @ Array([0.3127 / 0.3290, 1.0, 0.3583 / 0.3290])
-    after = eyes @ Array([0.9642, 1.0, 0.8249])
+    before = _mixed(eyes, Array([0.3127 / 0.3290, 1.0, 0.3583 / 0.3290]))
+    after = _mixed(eyes, Array([0.9642, 1.0, 0.8249]))
     scaled = eyes.copy()
     for row in range(3):
         for k in range(3):
             scaled[row, k] *= after[row] / before[row]
     return inverse(eyes) @ scaled
+
+
+def _mixed(m: Array[f64, 2], x: Array[f64, 1]) -> Array[f64, 1]:
+    """`m @ x` for 3 by 3 numbers, without the code that `@` has for large ones."""
+    made = Array.zeros(3, f64)
+    for row in range(3):
+        made[row] = m[row, 0] * x[0] + m[row, 1] * x[1] + m[row, 2] * x[2]
+    return made
 
 
 def inverse(m: Array[f64, 2]) -> Array[f64, 2]:

@@ -3,10 +3,10 @@
 //! 20 formats, a quarter of all its code.
 //!
 //! The library marks each writer with a call of `written_as(".webp")`, of its internal file
-//! `images_endings`. Where every `Image.save` in the compiled code says its name or its format in
-//! the program's text, the code after a mark for none of them is left out, as an arm of a `match`
-//! is for a struct that nothing makes (the [`members`](super::members) module), and panics if it
-//! is reached. One name that the program makes as it runs keeps every writer.
+//! `images_endings`. Where every `Image.save` and `Editor.save` in the compiled code says its name
+//! or its format in the program's text, the code after a mark for none of them is left out, as an
+//! arm of a `match` is for a struct that nothing makes (the [`members`](super::members) module),
+//! and panics if it is reached. One name that the program makes as it runs keeps every writer.
 
 use mir::{
     Argument, Body, Callee, ConstantValue, Local, Operand, Piece, Place, Rvalue, StatementKind,
@@ -38,8 +38,8 @@ impl Endings {
         self.known.len() + usize::from(self.any)
     }
 
-    /// Adds what the call `terminator` of `body` saves, when it is one of `Image.save`: its picture
-    /// comes first, then the name and the format.
+    /// Adds what the call `terminator` of `body` saves, when it is one of `Image.save`, whose
+    /// picture comes first, then the name and the format, or of `Editor.save`, which has no format.
     pub(super) fn add(
         &mut self,
         db: &dyn TypeDb,
@@ -57,10 +57,14 @@ impl Endings {
         let [_, name, format, _, ..] = arguments.as_slice() else {
             return;
         };
-        if !is_of_library(db, *item, "images", "save") {
+        let format = if is_of_library(db, *item, "images", "save") {
+            value(body, format)
+        } else if is_of_library(db, *item, "images.editing", "save") {
+            Some(Known::Nothing)
+        } else {
             return;
-        }
-        let ending = match value(body, format) {
+        };
+        let ending = match format {
             Some(Known::Whole(format)) => Some(format!(".{}", format.to_lowercase())),
             Some(Known::Nothing) => value(body, name).and_then(|name| ending(&name)),
             Some(Known::End(_)) | None => None,

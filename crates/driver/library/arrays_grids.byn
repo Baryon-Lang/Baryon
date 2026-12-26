@@ -73,7 +73,7 @@ def _below(xp: Array[f64, 1], value: f64) -> int:
     return high if xp[high] <= value else low
 
 
-def _interp_sorted(
+def interp_sorted(
     x: Array[f64, 1], xp: Array[f64, 1], fp: Array[f64, 1], left: f64, right: f64
 ) -> Array[f64, 1]:
     """`numpy.interp` of `x` on the points `xp` with values `fp`, of one length and at least
@@ -130,7 +130,7 @@ def interp(
     if period is None:
         low = fp[0] if left is None else left
         high = fp[len(fp) - 1] if right is None else right
-        return _interp_sorted(x, xp, fp, low, high)
+        return interp_sorted(x, xp, fp, low, high)
     assert period != 0.0, "period must be a non-zero value"
     length = abs(period)
     n = len(xp)
@@ -150,7 +150,7 @@ def interp(
     fs[0] = fs[n]
     xs[n + 1] = xs[1] + length
     fs[n + 1] = fs[1]
-    return _interp_sorted(wrapped, xs, fs, fs[0], fs[n + 1])
+    return interp_sorted(wrapped, xs, fs, fs[0], fs[n + 1])
 
 
 def interp(
