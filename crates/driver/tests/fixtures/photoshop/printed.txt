@@ -101,7 +101,7 @@ clipping-independent-multiply-base-soft-edge: RGBA 0 True True
 clipping-independent-no-shapes-small: RGBA 0 True True
   base: group at 0,0 PASS_THROUGH 1.00
     clip: 32x32 at 0,0 NORMAL 1.00
-    base: 20x16 at 6,8 NORMAL 1.00
+    base: 20x16 at 6,8 NORMAL 1.00 with its alpha
   bg: 32x32 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
 mask-density-layervectormask: RGBA 0 True True
@@ -181,6 +181,31 @@ channelmixer_rgb: RGBA 0 True True
   Background: 8x8 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the locks of layer "Background"
+vivid-flag0-fill128-16bit: RGBA;16 0 True True
+  Synthetic RGB dodge: 31x32 at 1,0 VIVID_LIGHT 1.00 fill 0.50 with its alpha
+  Synthetic RGB backdrop: 32x32 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+colorburn-flag1-fill204-16bit: RGBA;16 0 True True
+  Synthetic RGB dodge: 31x32 at 1,0 BURN 1.00 fill 0.80
+  Synthetic RGB backdrop: 32x32 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+linearburn-flag1-fill128-baseclip-ca128-u: RGBA 0 True True
+  base: group at 0,0 PASS_THROUGH 1.00 masked
+    clip: 32x32 at 0,0 NORMAL 1.00
+    base: 32x32 at 0,0 LINEAR_BURN 1.00 fill 0.50
+  bd: 32x32 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+lineardodge-flag0-fill128-baseclip-ca128-g: RGBA 0 True True
+  base: group at 0,0 ADDITION 1.00 fill 0.50 with its alpha
+    clip: 32x32 at 0,0 NORMAL 1.00
+    base: 32x32 at 0,0 NORMAL 1.00
+  bd: 32x32 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+colordodge-flag1-fill204-clip-a192: RGBA 1 True True
+  Synthetic RGB backdrop: group at 0,0 NORMAL 1.00
+    Synthetic RGB dodge: 32x32 at 0,0 DODGE 1.00 fill 0.80
+    Synthetic RGB backdrop: 32x32 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
 layers.psd: RGBA True
   Clipped: 30x20 at 10,25 LCH_COLOR 0.50
   Mask turned off: 30x20 at 45,50 LCH_HUE 1.00

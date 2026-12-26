@@ -229,7 +229,9 @@ def save_layers(
     For a name that ends in `.psd` or `.psb` it is a file of Photoshop, which mixes the layers as
     sRGB numbers, as `merge_layers` does with those that are `in_numbers`. An XCF file keeps that too,
     but not in the modes `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR`, `LCH_LIGHTNESS`, `LUMA_LIGHTEN` and
-    `LUMA_DARKEN`, which GIMP cannot mix so: the picture then changes.
+    `LUMA_DARKEN`, which GIMP cannot mix so: the picture then changes. It also changes where a `fill`
+    below 1 weakens the colour of a layer, in the seven modes that the page on layers lists: an XCF
+    file has no place for it, and keeps it as plain opacity.
 
     # Errors
 

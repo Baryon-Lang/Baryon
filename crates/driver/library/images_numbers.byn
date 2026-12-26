@@ -26,8 +26,13 @@ def laid_over_numbers(
     mode: Blend,
     opacity: f64,
     composite: Composite,
+    fill: f64 = 1.0,
+    alpha_fills: bool = False,
 ) -> tuple[f64, f64, f64, f64]:
-    """`laid_over` of `images_blend` for red, green, blue and alpha that are sRGB numbers."""
+    """`laid_over` of `images_blend` for red, green, blue and alpha that are sRGB numbers. A `fill`
+    below 1 and `alpha_fills` are only for a mode that `has_own_fill`."""
+    if fill < 1.0 or alpha_fills:
+        return _filled(below, above, mode, opacity, composite, fill, alpha_fills)
     alpha, layer, picture = shares_of_two(below[3], above[3] * opacity, composite)
     if alpha == 0.0:
         return (below[0], below[1], below[2], 0.0)
@@ -39,6 +44,53 @@ def laid_over_numbers(
         layer * above[0] + picture * below[0] + both * red,
         layer * above[1] + picture * below[1] + both * green,
         layer * above[2] + picture * below[2] + both * blue,
+        alpha,
+    )
+
+
+def has_own_fill(mode: Blend) -> bool:
+    """Whether the fill opacity in `mode` weakens the colour, and not how much of it shows."""
+    return _neutral(mode) >= 0.0
+
+
+def _neutral(mode: Blend) -> f64:
+    """The number that changes nothing in a `mode` that `has_own_fill`, and -1 in any other. Hard Mix
+    has such a fill in Photoshop too, but how it works was not found out."""
+    if mode == Blend.DODGE or mode == Blend.ADDITION or mode == Blend.DIFFERENCE:
+        return 0.0
+    if mode == Blend.BURN or mode == Blend.LINEAR_BURN:
+        return 1.0
+    return 0.5 if mode == Blend.VIVID_LIGHT or mode == Blend.LINEAR_LIGHT else -1.0
+
+
+def _filled(
+    below: tuple[f64, f64, f64, f64], above: tuple[f64, f64, f64, f64], mode: Blend, opacity: f64,
+    composite: Composite, fill: f64, alpha_fills: bool,
+) -> tuple[f64, f64, f64, f64]:
+    """`laid_over_numbers` with a fill opacity. Over the picture the colour of the layer is moved
+    towards the one that changes nothing in this `mode`, as far as `fill` is below 1, and covers as
+    much as without it. When `alpha_fills`, the alpha of the layer moves it too, and it covers all.
+    Where nothing lies below, the layer shows as far as its alpha, its `fill` and its opacity say."""
+    alpha, layer, picture = shares_of_two(below[3], above[3] * fill * opacity, composite)
+    if alpha == 0.0:
+        return (below[0], below[1], below[2], 0.0)
+    if composite != Composite.LAYER and composite != Composite.INTERSECTION:
+        picture = 0.0  # what lies below is in the mixed colour already
+    share = fill * above[3] if alpha_fills else fill
+    covers = opacity if alpha_fills else opacity * above[3]
+    neutral = _neutral(mode)
+    red, green, blue = blended_numbers(
+        mode, (below[0], below[1], below[2]),
+        (
+            neutral + share * (above[0] - neutral), neutral + share * (above[1] - neutral),
+            neutral + share * (above[2] - neutral),
+        ),
+    )
+    both = 1.0 - layer - picture
+    return (
+        layer * above[0] + picture * below[0] + both * (below[0] + covers * (red - below[0])),
+        layer * above[1] + picture * below[1] + both * (below[1] + covers * (green - below[1])),
+        layer * above[2] + picture * below[2] + both * (below[2] + covers * (blue - below[2])),
         alpha,
     )
 

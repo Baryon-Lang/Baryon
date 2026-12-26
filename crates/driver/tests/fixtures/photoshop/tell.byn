@@ -33,7 +33,10 @@ def _tell_one(layer: Layer, indent: str):
     mask = " masked" if layer.mask is not None else ""
     shown = "" if layer.visible else " hidden"
     place = f"{layer.at[0]},{layer.at[1]} {mode} {layer.opacity:.2f}"
-    print(f"{indent}{layer.name}: {size} at {place}{mask}{shown}")
+    fill = "" if layer.fill == 1.0 else f" fill {layer.fill:.2f}"
+    if layer.alpha_fills:
+        fill += " with its alpha"
+    print(f"{indent}{layer.name}: {size} at {place}{fill}{mask}{shown}")
     _tell(layer.layers, indent + "  ")
 
 

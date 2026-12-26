@@ -134,10 +134,12 @@ class Stack(Struct):
 
         # Errors
 
-        `ValueError` when the opacity is not from 0 to 1.
+        `ValueError` when the opacity or the fill is not from 0 to 1.
         """
         if not (look.opacity >= 0.0 and look.opacity <= 1.0):
             raise ValueError(f"opacity is 0 to 1, not {look.opacity}")
+        if not (look.fill >= 0.0 and look.fill <= 1.0):
+            raise ValueError(f"fill is 0 to 1, not {look.fill}")
         chosen = self.chosen
         if self._is_settled or self._done[-1].change != Change.LOOK:
             self._record(Step(Change.LOOK, chosen, look_of(self.layers[chosen])), "Look")

@@ -38,9 +38,11 @@ class Change(Enum):
     NAME = 10  # gave a layer another name
 
 
+@layout("C")
 class Look(Struct, Copy):
     """How a layer shows. `editor.look()` gives that of the chosen layer, and `editor.change_look`
-    takes it back with some fields changed."""
+    takes it back with some fields changed. Its order is kept so that `Look(0.5, mode, True, False)`
+    goes on working when a field is added at the end."""
 
     opacity: f64  # 0 to 1
     mode: Blend  # how its colours mix with what is below
@@ -48,6 +50,8 @@ class Look(Struct, Copy):
     is_older: bool  # whether `mode` mixes as in GIMP 2.8, which only an opened file wants
     pass_through: bool = False  # for a group, whether its layers mix with what lies below it
     in_numbers: bool = False  # whether it mixes sRGB numbers, as in Photoshop, and not light
+    fill: f64 = 1.0  # 0 to 1, as `opacity`, but some modes of Photoshop's take it another way
+    alpha_fills: bool = False  # whether these modes take what is half clear in it that way too
 
 
 class Patch(Struct):
@@ -220,7 +224,7 @@ def look_of(layer: Layer) -> Look:
     """How `layer` shows."""
     return Look(
         layer.opacity, layer.mode, layer.visible, layer.is_older, layer.pass_through,
-        layer.in_numbers,
+        layer.in_numbers, layer.fill, layer.alpha_fills,
     )
 
 
@@ -231,6 +235,8 @@ def show_as(layer: InOut[Layer], look: Look) -> None:
     layer.visible = look.visible
     layer.is_older = look.is_older
     layer.in_numbers = look.in_numbers
+    layer.fill = look.fill
+    layer.alpha_fills = look.alpha_fills
     layer.pass_through = look.pass_through and layer.is_group
 
 

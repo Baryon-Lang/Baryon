@@ -34,7 +34,7 @@ from images_blend import (
 )
 from images_colors import encoded, linear
 from images_light import image_of, light_of, numbers_of
-from images_numbers import laid_over_numbers
+from images_numbers import has_own_fill, laid_over_numbers
 from images_shapes import check_place
 from images_texts import Text
 
@@ -58,6 +58,8 @@ class Layer(Struct):
 
     image: Image  # what a layer shows; not used in one without `has_pixels`
     opacity: f64  # 0 to 1
+    fill: f64  # 0 to 1, as `opacity`, but one that `fills_color` takes it another way
+    alpha_fills: bool  # whether these modes take what is half clear in it that way too
     at: tuple[int, int]  # where its left and upper edges lie in the picture; not used in a group
     mask: Selection | None  # where it shows, as large as the layer, or without `has_pixels` as the
     # picture
@@ -85,6 +87,8 @@ class Layer(Struct):
         self.image = image.copy()
         self.mode = mode
         self.opacity = opacity
+        self.fill = 1.0
+        self.alpha_fills = False
         self.at = at
         self.mask = mask
         self.name = name.copy()
@@ -164,15 +168,29 @@ def composite_of(layer: Layer) -> Composite:
     return usual_composite(layer.mode) if chosen is None else chosen
 
 
+def fills_color(layer: Layer) -> bool:
+    """Whether `layer` has a fill opacity that weakens its colour, as in Photoshop. Any other makes
+    less of it show, and so does that of a group that passes through, whose mode counts for
+    nothing."""
+    is_filled = (layer.fill < 1.0 or layer.alpha_fills) and not layer.pass_through
+    return is_filled and layer.in_numbers and has_own_fill(layer.mode)
+
+
+def opacity_of(layer: Layer, is_lowest: bool) -> f64:
+    """How much of `layer` shows where it is solid, 0 to 1. `is_lowest` says that nothing lies below
+    it, so that its mode does not count."""
+    return layer.opacity if fills_color(layer) and not is_lowest else layer.opacity * layer.fill
+
+
 def layered(layers: list[Layer], width: int, height: int, mode: str) -> Raises[Image, ValueError]:
     """The picture that `layers`, the lowest first, make together, `width` by `height` and of
     `mode`. Where nothing lies it is clear, or black in a mode without alpha.
 
     # Errors
 
-    `ValueError` when an opacity is outside 0 to 1, a mask is not as large as its layer, an older
-    mode does not exist, the size is not positive, a layer lies further than 2147483647 pixels
-    away or there is no such mode of images."""
+    `ValueError` when an opacity or a fill is outside 0 to 1, a mask is not as large as its layer,
+    an older mode does not exist, the size is not positive, a layer lies further than 2147483647
+    pixels away or there is no such mode of images."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
@@ -217,6 +235,8 @@ def check(layers: list[Layer], width: int, height: int) -> Raises[None, ValueErr
     for layer in layers:
         if not (layer.opacity >= 0.0 and layer.opacity <= 1.0):
             raise ValueError(f"opacity is 0 to 1, not {layer.opacity}")
+        if not (layer.fill >= 0.0 and layer.fill <= 1.0):
+            raise ValueError(f"fill is 0 to 1, not {layer.fill}")
         if layer.is_older and not has_older(layer.mode):
             raise ValueError(f"{layer.mode} is not one of the older modes")
         check_place(layer.at[0], layer.at[1], 0)
@@ -244,12 +264,14 @@ def _lay_all(
         if not layer.visible or (lowest and layer.adjustment is not None):
             continue
         if layer.pass_through:
-            if layer.opacity == 1.0 and layer.mask is None:
+            opacity = layer.opacity * layer.fill
+            if opacity == 1.0 and layer.mask is None:
                 _lay_all(picture, layer.layers, lowest, is_plain)
             else:
                 before = picture.copy()
                 _lay_all(picture, layer.layers, lowest, is_plain)
-                _give_back(picture, before, shares_of(layer), layer.opacity)
+                _give_back(picture, before, shares_of(layer), opacity,
+                           layer.in_numbers and not is_plain)
         elif layer.is_group:
             own = Array.zeros((rows, columns, 4), f32)
             _lay_all(own, layer.layers, True, is_plain)
@@ -266,7 +288,7 @@ def _lay_all(
 def _adjust(picture: InOut[Array[f32, 3]], layer: Layer, is_plain: bool) -> None:
     """Lays the adjustment of `layer`, if it has one, on `picture`."""
     rows, columns, _ = picture.shape
-    way = Way(layer.opacity, layer.mode, is_plain, layer.in_numbers)
+    way = Way(layer.opacity * layer.fill, layer.mode, is_plain, layer.in_numbers)
     match layer.adjustment:
         case Adjustment() as adjustment:
             for row in prange(rows):
@@ -298,7 +320,10 @@ def _lay(
     if is_lowest or is_older or (is_plain and layer.composite is None):
         composite = Composite.UNION
     left, top = (0, 0) if layer.is_group else layer.at
-    opacity = layer.opacity
+    opacity = opacity_of(layer, is_lowest)
+    has_fill = fills_color(layer) and not is_lowest
+    fill = layer.fill if has_fill else 1.0
+    alpha_fills = has_fill and layer.alpha_fills
     high, wide, channels = light.shape
     rows, columns, _ = picture.shape
     # Where the layer does not reach, these two leave nothing of the picture, and the others all.
@@ -326,9 +351,11 @@ def _lay(
                 f64(light[y, x, 3]) if channels == 4 else 1.0,
             )
             if is_plain:
-                made = laid_over_numbers(below, above, mode, share, composite)
+                made = laid_over_numbers(
+                    below, above, mode, share, composite, fill, alpha_fills
+                )
             elif layer.in_numbers and not is_lowest:
-                made = _as_numbers(below, above, mode, share, composite)
+                made = _as_numbers(below, above, mode, share, composite, fill, alpha_fills)
             elif is_older:
                 made = laid_over_older(below, above, mode, share)
             else:
@@ -341,22 +368,23 @@ def _lay(
 
 def _as_numbers(
     below: tuple[f64, f64, f64, f64], above: tuple[f64, f64, f64, f64], mode: Blend, share: f64,
-    composite: Composite,
+    composite: Composite, fill: f64, alpha_fills: bool,
 ) -> tuple[f64, f64, f64, f64]:
     """`laid_over_numbers` for colours that are light, and are again after it."""
     made = laid_over_numbers(
         (encoded(below[0]), encoded(below[1]), encoded(below[2]), below[3]),
         (encoded(above[0]), encoded(above[1]), encoded(above[2]), above[3]),
-        mode, share, composite,
+        mode, share, composite, fill, alpha_fills,
     )
     return (linear(made[0]), linear(made[1]), linear(made[2]), made[3])
 
 
 def _give_back(
-    picture: InOut[Array[f32, 3]], before: Array[f32, 3], shares: Array[f32, 2], opacity: f64
+    picture: InOut[Array[f32, 3]], before: Array[f32, 3], shares: Array[f32, 2], opacity: f64,
+    is_turned: bool,
 ) -> None:
     """Keeps only `opacity`, and the part in `shares`, of the way from `before` to `picture`. Each
-    pixel counts by its alpha."""
+    pixel counts by its alpha. When it `is_turned`, both are light and are mixed as sRGB numbers."""
     rows, columns, _ = picture.shape
     is_masked = shares.shape[0] > 0
     for row in prange(rows):
@@ -367,7 +395,12 @@ def _give_back(
             alpha = old + new
             for channel in range(3):
                 if alpha > 0.0:
-                    mixed = old * f64(before[row, column, channel])
-                    mixed += new * f64(picture[row, column, channel])
-                    picture[row, column, channel] = f32(mixed / alpha)
+                    under = f64(before[row, column, channel])
+                    over = f64(picture[row, column, channel])
+                    if is_turned:
+                        mixed = (old * encoded(under) + new * encoded(over)) / alpha
+                        picture[row, column, channel] = f32(linear(mixed))
+                    else:
+                        mixed = old * under + new * over
+                        picture[row, column, channel] = f32(mixed / alpha)
             picture[row, column, 3] = f32(alpha)

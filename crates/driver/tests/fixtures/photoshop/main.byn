@@ -50,6 +50,9 @@ def from_photoshop() -> Raises[None, OSError | ValueError]:
         "clipping-independent-multiply-base-soft-edge", "clipping-independent-no-shapes-small",
         "mask-density-layervectormask", "layer_mask_data", "adjustment_clipping",
         "passthrough_clipping_mask_adjustment", "selectivecolor_rgb", "channelmixer_rgb",
+        "vivid-flag0-fill128-16bit", "colorburn-flag1-fill204-16bit",
+        "linearburn-flag1-fill128-baseclip-ca128-u", "lineardodge-flag0-fill128-baseclip-ca128-g",
+        "colordodge-flag1-fill204-clip-a192",
     ]:
         picture = open_layers(name + ".psd")
         flat_alone(Array.fromfile(name + ".psd", u8)).tofile("flat.psd")

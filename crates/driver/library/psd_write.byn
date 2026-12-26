@@ -279,7 +279,7 @@ def _is_clipping(group: Layer) -> bool:
         return False
     if group.layers[0].mode != Blend.NORMAL and not group.pass_through:
         return False
-    if group.layers[0].opacity != 1.0:
+    if group.layers[0].opacity * group.layers[0].fill != 1.0:
         return False
     if group.layers[0].pass_through or _is_clipping(group.layers[0]):
         return False
@@ -368,6 +368,14 @@ def _put_layer(
         put(out, 12, 4)
         put(out, OPEN_GROUP, 4)
         put_letters(out, "8BIM" + mode)
+    if look.fill < 1.0:
+        put_letters(out, "8BIMiOpa")
+        put(out, 4, 4)
+        put(out, int(look.fill * 255.0 + 0.5) << 24, 4)
+    if look.alpha_fills:
+        put_letters(out, "8BIMtsly")
+        put(out, 4, 4)
+        put(out, 0, 4)
     match layer.adjustment:
         case Adjustment() as adjustment:
             put_adjustment(out, adjustment)

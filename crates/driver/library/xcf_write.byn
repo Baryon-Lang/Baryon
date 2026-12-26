@@ -267,9 +267,9 @@ def _put_settings(
         for place in path:
             _put(out, place, 4)
     _put_property(out, OPACITY, 4)
-    _put(out, int(layer.opacity * 255.0 + 0.5), 4)
+    _put(out, int(layer.opacity * layer.fill * 255.0 + 0.5), 4)
     _put_property(out, FLOAT_OPACITY, 4)
-    _put_reversed(out, Array.fill((1,), f32(layer.opacity)).tobytes())
+    _put_reversed(out, Array.fill((1,), f32(layer.opacity * layer.fill)).tobytes())
     for kind, value in [
         (VISIBLE, int(layer.visible)),
         (APPLY_MASK, int(has_mask)),

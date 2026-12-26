@@ -60,6 +60,16 @@ fn adjustments_make_the_colours_photoshop_makes() -> io::Result<()> {
     Ok(())
 }
 
+/// The fill opacity weakens the colour of a layer in the modes where Photoshop does so, and its
+/// cover in the others, through a file and in an editor (roadmap 4.8.23.4).
+#[test]
+fn a_fill_opacity_works_as_photoshop_does_it() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/fill.byn");
+    let expected = include_str!("../fixtures/photoshop/filled.txt");
+    run("photoshop-fill", main, false, expected)?;
+    Ok(())
+}
+
 /// The files written are, byte for byte, those that psd-tools showed the same picture for.
 #[test]
 fn written_photoshop_files_are_those_psd_tools_opened() -> io::Result<()> {

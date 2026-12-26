@@ -169,6 +169,8 @@ def _clip(
         around = Layer.group([], opacity=base.opacity, name=base.name, visible=base.visible,
                              pass_through=True)
         around.in_numbers = base.in_numbers
+        around.fill = base.fill
+        base.fill = 1.0
         match base.mask:
             case Selection() as mask:
                 around.mask = mask.copy()
@@ -188,8 +190,12 @@ def _clip(
         )
     made = Layer.group([], base.mode, base.opacity, name=base.name, visible=base.visible)
     made.in_numbers = base.in_numbers
+    made.fill = base.fill
+    made.alpha_fills = base.alpha_fills
     base.mode = Blend.NORMAL
     base.opacity = 1.0
+    base.fill = 1.0
+    base.alpha_fills = False
     base.visible = True
     made.layers.append(base)
     return made
@@ -207,7 +213,9 @@ def _open(
     made = Layer.group([], opacity=base.opacity, name=base.name, visible=base.visible,
                        pass_through=True)
     made.in_numbers = base.in_numbers
+    made.fill = base.fill
     base.opacity = 1.0
+    base.fill = 1.0
     base.visible = True
     _hide_adjustments(base, left_out)
     made.layers.append(base)
@@ -257,7 +265,7 @@ def _clip_apart(file: Psd, given: PsdLayer, base: Owned[Layer]) -> Raises[Layer,
     if shares.shape[0] > 0:
         made.mask = selection_of(shares)
     base.mask = None
-    base.opacity = f64(given.fill) / 255.0
+    base.opacity = 1.0
     base.visible = True
     made.layers.append(base)
     return made
@@ -287,7 +295,9 @@ def _set_look(file: Psd, given: PsdLayer, made: InOut[Layer]) -> Raises[None, OS
     made.name = given.name.copy()
     made.in_numbers = file.depth != 32  # Photoshop keeps floats as light
     made.visible = not given.is_hidden
-    made.opacity = f64(given.opacity * given.fill) / 65025.0
+    made.opacity = f64(given.opacity) / 255.0
+    made.fill = f64(given.fill) / 255.0
+    made.alpha_fills = given.is_whole
     if not made.pass_through:
         made.mode = _mode(given)
     box = (given.left, given.top, given.right, given.bottom)

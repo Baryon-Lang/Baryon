@@ -3609,7 +3609,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## psd-tools
 
 The tests carry files that Photoshop saved, from the tests of
-[psd-tools](https://github.com/psd-tools/psd-tools): eleven unchanged, and one put together from
+[psd-tools](https://github.com/psd-tools/psd-tools): sixteen unchanged, and one put together from
 parts of others. None of its code is used. It is under the MIT License:
 
 ```text
@@ -3647,4 +3647,9 @@ THE SOFTWARE.
 | [`crates/driver/tests/fixtures/photoshop/passthrough_clipping_mask_adjustment.psd`](crates/driver/tests/fixtures/photoshop/passthrough_clipping_mask_adjustment.psd) | An exposure in a group that others are clipped to |
 | [`crates/driver/tests/fixtures/photoshop/selectivecolor_rgb.psd`](crates/driver/tests/fixtures/photoshop/selectivecolor_rgb.psd) | Three adjustments of the kind Selective Color |
 | [`crates/driver/tests/fixtures/photoshop/channelmixer_rgb.psd`](crates/driver/tests/fixtures/photoshop/channelmixer_rgb.psd) | Three adjustments of the kind Channel Mixer |
+| [`crates/driver/tests/fixtures/photoshop/vivid-flag0-fill128-16bit.psd`](crates/driver/tests/fixtures/photoshop/vivid-flag0-fill128-16bit.psd) | Vivid Light with a fill opacity, whose clear parts count as solid |
+| [`crates/driver/tests/fixtures/photoshop/colorburn-flag1-fill204-16bit.psd`](crates/driver/tests/fixtures/photoshop/colorburn-flag1-fill204-16bit.psd) | Color Burn with a fill opacity |
+| [`crates/driver/tests/fixtures/photoshop/linearburn-flag1-fill128-baseclip-ca128-u.psd`](crates/driver/tests/fixtures/photoshop/linearburn-flag1-fill128-baseclip-ca128-u.psd) | A layer clipped to one in Linear Burn with a fill opacity, which does not blend as a group with it |
+| [`crates/driver/tests/fixtures/photoshop/lineardodge-flag0-fill128-baseclip-ca128-g.psd`](crates/driver/tests/fixtures/photoshop/lineardodge-flag0-fill128-baseclip-ca128-g.psd) | A layer clipped to one in Linear Dodge with a fill opacity |
+| [`crates/driver/tests/fixtures/photoshop/colordodge-flag1-fill204-clip-a192.psd`](crates/driver/tests/fixtures/photoshop/colordodge-flag1-fill204-clip-a192.psd) | A clipped layer in Color Dodge with a fill opacity |
 | [`crates/driver/tests/fixtures/photoshop/adjustments.psd`](crates/driver/tests/fixtures/photoshop/adjustments.psd) | Settings of 13 adjustments from twelve files, with 48 colours each before and after |
