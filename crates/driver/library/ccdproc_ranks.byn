@@ -1,0 +1,45 @@
+"""Internal file of `ccdproc` (roadmap 4.2.15.13): the median of the values that many frames have at
+a pixel and the median of their distances from it, read off the values once sorted. A program cannot
+import this file.
+"""
+
+from math import inf
+
+
+def middle_of(room: Array[f64, 2], c: int, start: int, stop: int) -> f64:
+    """The median of the sorted values `room[start:stop, c]`, at least one."""
+    half = (start + stop) // 2
+    if (stop - start) % 2 == 1:
+        return room[half, c]
+    return (room[half - 1, c] + room[half, c]) / 2.0
+
+
+def middle_distance(room: Array[f64, 2], c: int, start: int, stop: int, middle: f64) -> f64:
+    """The median of the distances from `middle` of the sorted values `room[start:stop, c]`, at
+    least one and all finite, whose median `middle` is.
+
+    The nearest values stand side by side. Of the runs of as many values as half of them, the one
+    whose farther end is nearest holds them; going right, the left end of a run comes nearer and
+    the right end goes away, so it is found by halving."""
+    count = stop - start
+    near = (count + 1) // 2
+    low = start
+    high = stop - near  # where the last run starts
+    while low < high:
+        at = (low + high) // 2
+        if middle - room[at, c] <= room[at + near - 1, c] - middle:
+            high = at
+        else:
+            low = at + 1
+    farthest = max(middle - room[low, c], room[low + near - 1, c] - middle)
+    if low > start:
+        before = max(middle - room[low - 1, c], room[low + near - 2, c] - middle)
+        if before < farthest:
+            farthest = before
+            low -= 1
+    if count % 2 == 1:
+        return farthest
+    # Of an even number there are two in the middle: the next one out is beside the run.
+    left = middle - room[low - 1, c] if low > start else inf
+    right = room[low + near, c] - middle if low + near < stop else inf
+    return (farthest + min(left, right)) / 2.0

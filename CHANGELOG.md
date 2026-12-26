@@ -113,6 +113,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`ccdproc.combine` and `Combiner` sort the values of many pixels side by side**, with the same
+  digits: 50 files of 2048 by 2048 pixels, clipped about their median by `mad_std` and averaged,
+  take 2.6 s on one core where they took 9.9, and 0.8 s on four from 2.4; a median takes half its
+  time ([Cost](docs/reference/ccdproc.md#cost), roadmap 4.2.15.13).
 - **Median, percentile and rank filters of images no longer search each window**, with the same
   values: `ndimage.median_filter(image, 15)` of a 1024 by 1024 image takes 0.10 s on one core where
   it took 3.0 and SciPy takes 2.4, and a 3 by 3 one 0.014 s where it took 0.11 and SciPy takes 0.12.
