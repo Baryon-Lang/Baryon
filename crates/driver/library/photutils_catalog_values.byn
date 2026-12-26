@@ -14,8 +14,8 @@ from photutils_apshape import ellipse_coefficient, matrix_entry, square_roots
 from photutils_catalog_core import CatalogCore
 from photutils_catcutout import box_cutouts, cutout_masks, label_cutouts, optional_cutouts
 from photutils_catflags import decode_segmentation_flags
+from photutils_catmeasure import boxes_held
 from photutils_catview import area, column, extreme_index, less_local
-from photutils_catwindow import boxes_held
 
 
 class CatalogValues(Struct):
@@ -40,42 +40,42 @@ class CatalogValues(Struct):
     def cutout_min_value_index(self) -> Array[f64, 2]:
         """The pixel `(y, x)` of each source's smallest value, from its box's first pixel; the
         first in row order on a tie, NaN when every pixel is masked."""
-        return extreme_index(self.measured, self.inputs.boxes, 0, False)
+        return extreme_index(self.measured, self.inputs, 0, False)
 
     @property
     def cutout_max_value_index(self) -> Array[f64, 2]:
         """The pixel `(y, x)` of each source's largest value, from its box's first pixel."""
-        return extreme_index(self.measured, self.inputs.boxes, 2, False)
+        return extreme_index(self.measured, self.inputs, 2, False)
 
     @property
     def min_value_index(self) -> Array[f64, 2]:
         """The pixel `(y, x)` of each source's smallest value on the image."""
-        return extreme_index(self.measured, self.inputs.boxes, 0, True)
+        return extreme_index(self.measured, self.inputs, 0, True)
 
     @property
     def max_value_index(self) -> Array[f64, 2]:
         """The pixel `(y, x)` of each source's largest value on the image."""
-        return extreme_index(self.measured, self.inputs.boxes, 2, True)
+        return extreme_index(self.measured, self.inputs, 2, True)
 
     @property
     def min_value_xindex(self) -> Array[f64, 1]:
         """The column of each source's smallest value."""
-        return column(extreme_index(self.measured, self.inputs.boxes, 0, True), 1)
+        return column(extreme_index(self.measured, self.inputs, 0, True), 1)
 
     @property
     def min_value_yindex(self) -> Array[f64, 1]:
         """The row of each source's smallest value."""
-        return column(extreme_index(self.measured, self.inputs.boxes, 0, True), 0)
+        return column(extreme_index(self.measured, self.inputs, 0, True), 0)
 
     @property
     def max_value_xindex(self) -> Array[f64, 1]:
         """The column of each source's largest value."""
-        return column(extreme_index(self.measured, self.inputs.boxes, 2, True), 1)
+        return column(extreme_index(self.measured, self.inputs, 2, True), 1)
 
     @property
     def max_value_yindex(self) -> Array[f64, 1]:
         """The row of each source's largest value."""
-        return column(extreme_index(self.measured, self.inputs.boxes, 2, True), 0)
+        return column(extreme_index(self.measured, self.inputs, 2, True), 0)
 
     @property
     def segment_flux(self) -> Array[f64, 1]:
@@ -131,11 +131,19 @@ class CatalogValues(Struct):
             found[k] = sqrt(found[k] / pi)
         return found
 
+    def own_perimeter(self) -> Array[f64, 1]:
+        """Each source's perimeter, also where every pixel is masked. Internal."""
+        match self.measured.perimeter:
+            case None:
+                return self.inputs.perimeter.copy()
+            case perimeter:
+                return perimeter.copy()
+
     @property
     def perimeter(self) -> Array[f64, 1]:
         """Each source's perimeter: the length of the boundary of its unmasked pixels, counting
         a straight step as 1 and a diagonal as the square root of 2; NaN when all are masked."""
-        found = self.measured.perimeter.copy()
+        found = self.own_perimeter()
         for k in range(found.shape[0]):
             if self.shape_counts[k] == 0:
                 found[k] = nan
@@ -242,7 +250,7 @@ class CatalogValues(Struct):
     def gini(self) -> Array[f64, 1]:
         """Each source's Gini coefficient of its pixels' absolute values: 0 when the light is
         spread evenly, near 1 when one pixel holds it."""
-        return self.measured.gini.copy()
+        return self.inputs.gini.copy()
 
     @property
     def local_background(self) -> Array[f64, 1]:

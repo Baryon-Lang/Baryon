@@ -112,7 +112,9 @@ class SourceCatalog(Struct):
             shape_counts = measured.counts.copy()
             given: Given | None = None
         else:
-            measured = detected(inputs, measured, detection_catalog.measured)
+            measured = detected(
+                inputs, measured, detection_catalog.measured, detection_catalog.own_perimeter(),
+            )
             shape_counts = detection_catalog.shape_counts.copy()
             kron_measured = detected_kron(
                 inputs, ellipses(measured, inputs.boxes), detection_catalog.shape_counts,

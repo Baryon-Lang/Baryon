@@ -70,17 +70,6 @@ def placed(shapes: Owned[Ellipses], inputs: Inputs) -> Ellipses:
     return shapes
 
 
-def boxes_held(inputs: Inputs) -> Array[int, 2]:
-    """The sources' bounding boxes, counted from the first pixel of the images held."""
-    boxes = inputs.boxes.copy()
-    for k in range(boxes.shape[0]):
-        boxes[k, 0] -= inputs.top
-        boxes[k, 1] -= inputs.top
-        boxes[k, 2] -= inputs.left
-        boxes[k, 3] -= inputs.left
-    return boxes
-
-
 def check_held(
     inputs: Inputs, shapes: Ellipses, k: int, across: f64, up: f64,
 ) -> Raises[None, ValueError]:
