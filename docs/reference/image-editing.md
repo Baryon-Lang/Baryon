@@ -111,12 +111,12 @@ def main() -> Raises[None, ValueError]:
     editor.begin()
     editor.paint(Touch(20.0, 80.0), Touch(30.0, 80.0), tile, "#ff8000")
     editor.paint(Touch(30.0, 80.0), Touch(60.0, 80.0), tile, "#ff8000")
-    print((editor.flat[80, 14:58, 0] > 0).astype(u8))
+    print((editor.flat[80, 14:50, 0] > 0).astype(u8))
 ```
 
 ```text
 [4, 10, 18]
-[0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0]
+[0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 1]
 ```
 
 The marks go on from piece to piece as along one line, so a stroke looks the same however often the

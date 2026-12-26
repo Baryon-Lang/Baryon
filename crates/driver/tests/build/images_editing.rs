@@ -212,9 +212,9 @@ fn an_editor_retouches() -> io::Result<()> {
     Ok(())
 }
 
-/// What `editing_retouch.byn` prints: pixels copied from another tile, then for each tool whether it is near the whole stroke and changed
-/// the layer, how far undo and redo miss, whether anything changed outside the part it gave, and
-/// the same with a selection and on a mask.
+/// What `editing_retouch.byn` prints: pixels copied from another tile, then for each tool whether it
+/// is near the whole stroke and changed the layer, how far undo and redo miss, whether anything
+/// changed outside the part it gave, and the same with a selection and on a mask.
 const RETOUCHES: &str = "\
 [255 128   0] [16 32 48] [16 32 48]
 [  0 128 255] [16 32 48] [16 32 48]
