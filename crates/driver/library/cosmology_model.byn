@@ -8,7 +8,7 @@ core, `cosmology_flrw`, `cosmology_densities` and `cosmology_integrals`, and put
 on the result, so the value has the core's bits. A method that integrates raises the core's
 `IntegrationError` where SciPy's `quad` would warn (decision 0065). Every method
 of one redshift also takes an array of them and runs under `prange`, through `cosmology_arrays`
-and `cosmology_arrays_each`.
+and `cosmology_arrays_each`, and `z_at_value` takes an array of values.
 
 The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program cannot import it.
 """
@@ -18,7 +18,7 @@ from integrate import IntegrationError
 from cosmology_compare import models_equal
 from cosmology_flrw import FLRW as _Model
 from cosmology_shown import shown
-from cosmology_solve import CosmologyError, DISTANCES, MAGNITUDES, NUMBERS, TIMES, z_at
+from cosmology_solve import CosmologyError, DISTANCES, MAGNITUDES, NUMBERS, TIMES, z_at, z_at_many
 from cosmology_text import cosmology_write
 from cosmology_densities import H as _H, Ob as _Ob, Ode as _Ode, Odm as _Odm, Odm0 as _Odm0
 from cosmology_densities import Ogamma as _Ogamma, Ok as _Ok, Om as _Om, Onu as _Onu, Otot as _Otot
@@ -579,6 +579,35 @@ class FLRW(Struct):
         """The redshift at which the method `name` that gives a plain number, such as `"Om"`,
         equals `fval`."""
         return z_at(self._model, name, NUMBERS, fval, zmin, zmax, ztol, maxfun)
+
+    def z_at_value(
+        self, name: str, fval: Quantity[Array[f64, 1], u.Gyr], zmin: f64 = 1e-8,
+        zmax: f64 = 1000.0, ztol: f64 = 1e-8, maxfun: int = 500,
+    ) -> Raises[Array[f64, 1], ValueError | CosmologyError]:
+        """The redshift for each of the times `fval`, found on every core, in one range."""
+        return z_at_many(self._model, name, TIMES, fval.value, zmin, zmax, ztol, maxfun)
+
+    def z_at_value(
+        self, name: str, fval: Quantity[Array[f64, 1], u.Mpc], zmin: f64 = 1e-8,
+        zmax: f64 = 1000.0, ztol: f64 = 1e-8, maxfun: int = 500,
+    ) -> Raises[Array[f64, 1], ValueError | CosmologyError]:
+        """The redshift for each of the distances `fval`, found on every core, in one range."""
+        return z_at_many(self._model, name, DISTANCES, fval.value, zmin, zmax, ztol, maxfun)
+
+    def z_at_value(
+        self, name: str, fval: Quantity[Array[f64, 1], u.mag], zmin: f64 = 1e-8,
+        zmax: f64 = 1000.0, ztol: f64 = 1e-8, maxfun: int = 500,
+    ) -> Raises[Array[f64, 1], ValueError | CosmologyError]:
+        """The redshift for each of the distance moduli `fval`, found on every core, in one
+        range."""
+        return z_at_many(self._model, name, MAGNITUDES, fval.value, zmin, zmax, ztol, maxfun)
+
+    def z_at_value(
+        self, name: str, fval: Array[f64, 1], zmin: f64 = 1e-8, zmax: f64 = 1000.0,
+        ztol: f64 = 1e-8, maxfun: int = 500,
+    ) -> Raises[Array[f64, 1], ValueError | CosmologyError]:
+        """The redshift for each of the plain numbers `fval`, found on every core, in one range."""
+        return z_at_many(self._model, name, NUMBERS, fval, zmin, zmax, ztol, maxfun)
 
 
 def cosmology_equal(cosmo1: FLRW, cosmo2: FLRW, *, allow_equivalent: bool = False) -> bool:
