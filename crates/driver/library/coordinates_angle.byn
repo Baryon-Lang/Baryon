@@ -17,7 +17,7 @@ from math import cos, sin, tan
 from astrobaryon.units import arcmin as _arcmin, arcsec as _arcsec, deg as _deg
 from astrobaryon.units import hourangle as _hourangle, mas as _mas, one as _one, rad as _rad
 from astrobaryon.units import uas as _uas
-from coordinates_angle_many import angles_to, angles_wrap
+from coordinates_angle_many import angles_texts, angles_to, angles_wrap
 from coordinates_angle_parts import angle_shown, angles_shown, made_angle
 from coordinates_angle_parts import precision_digits, quantities_named, made_angles
 from coordinates_angle_parts import texts_read, wrap_or_full, wrapped_at
@@ -320,13 +320,10 @@ class Angle[V](Struct):
         fields: int = 3,
     ) -> Raises[list[str], ValueError]:
         """The text of each angle, as one's `to_string` writes it (roadmap 4.2.18.42)."""
-        texts: list[str] = []
-        for value in self.value:
-            angle = made_angle(value, self.unit)
-            texts.append(
-                angle.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
-            )
-        return texts
+        digits = precision_digits(precision)
+        return angles_texts(
+            self.value, self.unit, unit, decimal, sep, digits, alwayssign, pad, fields
+        )
 
     def __str__(self: Angle[f64]) -> str:
         """What `print` writes, AstroPy's text: `10d30m00s` in degrees, `10h30m00s` in hours."""
