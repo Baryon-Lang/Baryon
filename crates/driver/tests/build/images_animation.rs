@@ -46,7 +46,7 @@ a setting must be finite
 images do not match
 unknown color specifier: 'no colour'
 speed must be > 0, not 0.0
-there are at most 10000 pictures, not 108000000
+there are at most 10000 pictures, not 108000000.0
 fade must be >= 0
 count is 1 to 10000, not 0
 a setting must be finite
@@ -54,6 +54,7 @@ a setting must be finite
 scale must be >= 2, not 1.0
 a seed is at least 0, not -1
 count is 1 to 10000, not 0
+there are at most 10000 pictures, not inf
 period must be > 0, not 0.0
 ";
 
