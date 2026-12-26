@@ -1,0 +1,83 @@
+//! What a window needs of `images.editing` for its lists of layers and of steps (roadmap 4.8.93).
+
+use super::images::printed;
+use std::io;
+
+/// Small pictures of layers, groups and masks in every mode, a layer and a group put to every place
+/// of a list and back, names, and 200 ways from one of 17 states of a picture to another.
+#[test]
+fn an_editor_lists_its_layers_and_steps() -> io::Result<()> {
+    let found = printed(
+        "images-editing-lists",
+        include_str!("../fixtures/images/editing_lists.byn"),
+        &[],
+    )?;
+    assert_eq!(found, LISTS);
+    Ok(())
+}
+
+/// What `editing_lists.byn` prints: colours of the small pictures, each layer's places with what the
+/// list is then, with a dot for each group that a layer lies in, and the names of the steps.
+const LISTS: &str = "\
+in (30, 30): 30 by 10
+in (30, 5): 15 by 5
+in (1, 1): 1 by 1
+in (1000, 1000): 300 by 100
+RGBA 74 99 147 | 153 153 153 | 204 204 204
+  its mask: 255 255 255 | 0 0 0
+RGBA;16 74 99 147 | 153 153 153 | 204 204 204
+  its mask: 255 255 255 | 0 0 0
+RGBA;F 74 99 147 | 153 153 153 | 204 204 204
+  its mask: 255 255 255 | 0 0 0
+under it: 255 128 0
+the group: 255 128 0 | 153 153 153
+white without a mask: 255 255 255
+there is no layer 3: there are 3
+there is no layer -1: there are 3
+a picture has at least one pixel, not 0 by 9
+an empty group: 204 204 204
+a .b .c G d
+a to 0: a .b .c G d | .a .b .c G d
+a to 1: a .b .c G d | .a .b .c G d
+a to 2: .b .a .c G d
+a to 3: .b .c .a G d
+a to 4: .b .c G a d
+a to 5: .b .c G d a
+b to 0: b a .c G d
+b to 1: a b .c G d | a .b .c G d
+b to 2: a b .c G d | a .b .c G d
+b to 3: a .c .b G d
+b to 4: a .c G b d
+b to 5: a .c G d b
+c to 0: c a .b G d
+c to 1: a c .b G d | a .c .b G d
+c to 2: a .b .c G d
+c to 3: a .b .c G d
+c to 4: a .b G c d
+c to 5: a .b G d c
+G to 0: .b .c G a d
+G to 1: a .b .c G d
+G to 2: a .b .c G d
+G to 3: a .b .c G d
+G to 4: a .b .c G d
+G to 5: a d .b .c G
+d to 0: d a .b .c G
+d to 1: a d .b .c G | a .d .b .c G
+d to 2: a .b .d .c G
+d to 3: a .b .c .d G
+d to 4: a .b .c G d
+d to 5: a .b .c G d
+wrong: 0
+there is no place -1 among 5 layers
+there is no place 6 among 5 layers
+['Name', 'Name'] Picture Sky 2
+Picture Paint 1
+Picture Sky 1 of 2
+['Name', 'Look', 'Name', 'Look']
+['Stroke', 'Green', 'Look', 'Copy layer', 'Fill', 'Move', 'Group', 'Order', 'Turn', 'Crop', 'Colour depth', 'Mask', 'Name', 'Remove group', 'Merge', 'Resize']
+steps: 16 16
+wrong: 0
+['Stroke', 'Green', 'Look', 'Fill']
+there is no step -1: there are 4
+there is no step 5: there are 4
+";

@@ -275,6 +275,7 @@ mod images_brushes;
 mod images_damaged;
 mod images_editing;
 mod images_editing_depth;
+mod images_editing_lists;
 mod images_exif;
 mod images_filters;
 mod images_fonts;
