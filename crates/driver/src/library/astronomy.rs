@@ -218,6 +218,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_timeseries_bins",
     "astrobaryon_timeseries_functions",
     "astrobaryon_timeseries_steps",
+    "astrobaryon_units_alike",
     "astrobaryon_units_cds",
     "astrobaryon_units_close",
     "astrobaryon_units_equivalencies",

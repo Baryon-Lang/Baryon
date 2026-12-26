@@ -397,7 +397,7 @@ def _listed(parts: UnitParts, sign: int) -> str:
     return " ".join(words)
 
 
-def _written(parts: UnitParts) -> str:
+def parts_text(parts: UnitParts) -> str:
     """What AstroPy's `str(unit)` writes for `parts`, already gathered: the number unless it is
     1, then the units, with those divided by after ` / `, in parentheses when there are two."""
     scale = "" if is_one(parts.scale) else f"{parts.scale:g}"
@@ -437,7 +437,7 @@ def unit_logarithm(text: str) -> Raises[tuple[str, UnitParts], ValueError]:
         parts = unit_parts(inner)
     except ValueError as error:
         raise ValueError(error.message.replace(f"'{inner}'", f"'{text}'"))
-    written = _written(parts)
+    written = parts_text(parts)
     if written in ["mag", "dex", "dB"]:
         message = f"'{text}' did not parse as unit: {written} is not a physical unit."
         raise ValueError(message + unit_ending())
@@ -453,8 +453,8 @@ def unit_text(text: str) -> Raises[str, ValueError]:
     Raises `ValueError` with AstroPy's message when `text` is not a unit."""
     name, parts = unit_logarithm(text)
     if name != "":
-        return f"{name}({_written(parts)})"
-    return _written(parts)
+        return f"{name}({parts_text(parts)})"
+    return parts_text(parts)
 
 
 def unit_product(first: str, second: str, power: int) -> Raises[str, ValueError]:
@@ -470,7 +470,7 @@ def unit_product(first: str, second: str, power: int) -> Raises[str, ValueError]
         parts.tops.append(top)
         parts.bottoms.append(raised.bottoms[index])
     parts.scale = parts.scale * raised.scale ** float(power)
-    return _written(gathered(parts, second))
+    return parts_text(gathered(parts, second))
 
 
 def unit_root(text: str) -> Raises[str, ValueError]:
@@ -485,7 +485,7 @@ def unit_root(text: str) -> Raises[str, ValueError]:
         else:
             parts.bottoms[index] = parts.bottoms[index] * 2
     parts.scale = parts.scale ** 0.5
-    return _written(gathered(parts, text))
+    return parts_text(gathered(parts, text))
 
 
 def unit_factor(text: str, scale: float, bases: str) -> Raises[float | None, ValueError]:
