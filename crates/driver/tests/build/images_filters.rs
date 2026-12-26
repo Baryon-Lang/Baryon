@@ -368,6 +368,10 @@ distance L;F 8.0
 distance L;F 4.0
 nothing dark 18.0
 a dark frame 5.0
+8 bits apart from 16: 0
+8 bits apart from 16: 0
+8 bits apart from 16: 0
+8 bits apart from 16: 0
 gradient L;F 0.1414 towards -2.3562
 detail below 0: True
 RGB 4 RGB;F True

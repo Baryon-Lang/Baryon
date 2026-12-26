@@ -182,12 +182,12 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 | Function | Seconds |
 | --- | --- |
 | `hurl`, `pick`, `slur`, `spread` | 0.2 |
-| `edge` | 0.1 |
+| `edge`, `dilate`, `erode` | 0.1 |
 | `unsharp_mask`, `high_pass`, `rgb_noise` | 0.4, 0.6, 0.5 |
 | `symmetric_nearest_neighbor` | 0.6 |
 | `difference_of_gaussians` | 0.5 |
 | `distance_map` | 1.3 |
-| `sobel`, `normal_map`, `dilate` | 2.1, 2.2, 2.3 |
+| `sobel`, `normal_map` | 2.1, 2.2 |
 | `noise_reduction` | 0.9 |
 | `deinterlace`, `image_gradient`, `laplace` | 3.0, 3.0, 3.3 |
 | `wavelet_decompose` into 3 sizes | 8.0 |
