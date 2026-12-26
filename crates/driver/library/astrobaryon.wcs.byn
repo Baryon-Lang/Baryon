@@ -19,5 +19,9 @@ from astrobaryon_wcs_prm import Wcsprm as Wcsprm
 from astrobaryon_wcs_sip import Sip as Sip
 from astrobaryon_wcs_solve import NoConvergence as NoConvergence
 from astrobaryon_wcs_tables import DistortionLookupTable as DistortionLookupTable
+from astrobaryon_wcs_validate import FileReport as FileReport
+from astrobaryon_wcs_validate import HduReport as HduReport
+from astrobaryon_wcs_validate import WcsReport as WcsReport
+from astrobaryon_wcs_validate import validate as validate
 from astrobaryon_wcs_wcs import WCS as WCS
 from astrobaryon_wcs_wcs import wcs_info_str as wcs_info_str

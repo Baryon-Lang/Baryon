@@ -77,13 +77,17 @@ each may carry new features as well as fixes.
   `Celprm` and `Prjprm`
   ([The observer and the projection](docs/reference/astrobaryon-wcs.md#the-observer-and-the-projection),
   roadmap 3.32.4). `to_header()` now keeps cards such as `DSUN_OBS`, which it dropped.
+- `validate("image.fits")` says what is wrong with the coordinates of a FITS file, in AstroPy's
+  words: old dates, units in capitals, axes that don't belong together
+  ([Checking a file's coordinates](docs/reference/astrobaryon-wcs.md#checking-a-files-coordinates),
+  roadmap 3.32.5).
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
 
 ### How much of AstroPy is there
 
-- 406 of AstroPy's 919 public names are built, 17 more than in 1.0.0, and 61 are to come. That is
+- 407 of AstroPy's 919 public names are built, 18 more than in 1.0.0, and 60 are to come. That is
   87% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
   that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
   69%; counted as before, 72% are there. The names left out are mostly error classes, base classes

@@ -907,6 +907,7 @@ gnomonic False [  0.     0.25 180.     0.25]
 | A CAR, CEA, MER or AIT map centred within 0.01 degrees of the south pole | The right longitudes | wcslib loses digits there: 7e-8 degrees at 1e-4 from the pole, 90 degrees at 1e-7 |
 | `w.to_header(relax)` | The same | Values written whole, not to 14 digits; Baryon's own comments |
 | `WCS(header, key="A")`, `add_stokes_axis_to_wcs(w, 2)` | The same | A new axis has the size 0, not `None`, in `print(w)`; a `WCS` with a distortion takes none |
+| `validate(source)` | The same | [Some faults](#checking-a-files-coordinates) are told in other words or not |
 | `find_all_wcs(header)` | The same | Each keeps the header's SIP distortion, as `WCS(header, key=...)` does in both; AstroPy leaves it out here. No `relax`, `keysel` and `fix` |
 | `from astropy.wcs.wcsapi.utils import wcs_info_str` | `from astrobaryon.wcs import wcs_info_str` | |
 | `w.world_axis_physical_types` and its kin | The same | A longitude without its latitude has a correlation matrix, where AstroPy raises an error |
@@ -1007,6 +1008,58 @@ spectrum, 38 ways: the kinds of axes, the units and the places are the same.
 `tests/fixtures/wcs/indices.py` had AstroPy name the axes of 43 systems, drop and swap those of
 images and a cube, and turn places a little under half a pixel from the middles of pixels into array
 indices; every line is the same, the coordinates to ten decimals.
+
+## Checking a file's coordinates
+
+`validate` says what reading the coordinates of a FITS file had to repair or fill in, and why a
+system can't be used if it can't. It takes a file's name or an open file's HDUs:
+
+```python
+import fits
+from astrobaryon.wcs import validate
+
+
+def main() -> Raises[None, KeyError]:
+    header = fits.Header()
+    header["CTYPE1"] = "RA---TAN"
+    header["CTYPE2"] = "DEC--TAN"
+    header["CUNIT1"] = "DEGREES"
+    header["CUNIT2"] = "deg"
+    header["DATE-OBS"] = "15/02/98"
+    hdu = fits.ImageHDU(Array.zeros((4, 4)), header, name="SCI")
+    report = validate(fits.HDUList([fits.PrimaryHDU(), hdu]))
+    print(report)
+    for system in report[1]:
+        print(len(system), "issues")
+```
+
+```text
+HDU 1 (SCI):
+  WCS key ' ':
+    - 'datfix' made the change 'Set MJD-OBS to 50859.000000 from DATE-
+      OBS.
+      Changed DATE-OBS from '15/02/98' to '1998-02-15''.
+    - 'unitfix' made the change 'Changed units:
+        'DEGREES' -> 'deg'.
+2 issues
+```
+
+`report[1]` is the second HDU's report, with one report for each coordinate system it has, and each
+of those holds its issues as texts. `datfix` looks at the dates of the observation, of its start,
+middle and end, and at the date times count from; `unitfix` at units that are not written as the
+standard says; `celfix` at the axes on the sky.
+
+The dates, units and mismatched axes are told in AstroPy's words, the odd last quotation mark of
+`unitfix` included. These differ:
+
+- A unit or a number that can't be read, a matrix that can't be turned round and a projection that
+  isn't built yet are told in the words of the error `WCS` raises.
+- A velocity axis in the older form `VELO-LSR`, `OBSGEO-X` without `OBSGEO-L`, and `PC1-1` for
+  `PC1_1` are not reported.
+- `MJDREFI` without `MJDREFF` gives the date it names, where AstroPy says 1858-11-17.
+
+`tests/fixtures/wcs/validate.py` had AstroPy report on 16 headers, each with one kind of fault;
+every line is the same.
 
 ## Coming
 
