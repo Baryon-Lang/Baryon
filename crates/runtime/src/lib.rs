@@ -35,6 +35,7 @@
 //! | [`baryon_rt_text_copy`] | Copy a `str` into memory of its own, for `copy()` |
 //! | [`baryon_rt_text_append`] | Add to the end of a `str` where it is, for `text += piece` |
 //! | [`baryon_rt_sum_f64`], [`baryon_rt_sum_f32`] | Add a float array's elements in `NumPy`'s pairwise order, for `a.sum()` |
+//! | [`baryon_rt_reduce_lines_f64`], [`baryon_rt_reduce_lines_f32`] | The sum, smallest, largest or summed squares of each line along an axis of a large array, on every core |
 //! | [`baryon_rt_sum_strided_f64`], [`baryon_rt_sum_strided_f32`] | The same for an `Array` that may be a view, with any strides |
 //! | [`baryon_rt_pairwise_leaves`], [`baryon_rt_pairwise_leaf_end`], [`baryon_rt_pairwise_combine_f64`], [`baryon_rt_pairwise_combine_f32`] | Sum a whole-array expression one pairwise leaf at a time without storing it, with the bits of `a.sum()` (decision 0041) |
 //! | [`baryon_rt_dot_f64`], [`baryon_rt_dot_f32`] | Add the products of two float arrays' elements in the same order, for `a.dot(b)` |
@@ -113,6 +114,7 @@
 
 mod abi;
 mod accumulate;
+mod along;
 mod backtrace;
 mod complex;
 mod deep_calls;
@@ -202,7 +204,8 @@ pub use abi::{
     baryon_rt_power_complex64, baryon_rt_power_complex128, baryon_rt_print_array,
     baryon_rt_print_bool, baryon_rt_print_complex64, baryon_rt_print_complex128,
     baryon_rt_print_f32, baryon_rt_print_f64, baryon_rt_print_i64, baryon_rt_print_missing_file,
-    baryon_rt_print_str, baryon_rt_print_str_quoted, baryon_rt_print_u64, baryon_rt_round_f32,
+    baryon_rt_print_str, baryon_rt_print_str_quoted, baryon_rt_print_u64,
+    baryon_rt_reduce_lines_f32, baryon_rt_reduce_lines_f64, baryon_rt_round_f32,
     baryon_rt_round_f64, baryon_rt_round_i64, baryon_rt_show_begin, baryon_rt_show_end,
     baryon_rt_sin_and_cos_f64, baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f32, baryon_rt_sin_f64,
     baryon_rt_sin_f64x8, baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_sleep, baryon_rt_sort,
