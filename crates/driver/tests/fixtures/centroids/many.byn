@@ -1,0 +1,61 @@
+"""`centroid_sources` of enough sources to be divided among the cores (roadmap 4.7.88), beside the
+same sources one at a time, which are not: every bit the same. Then a centroid function that fails
+for some sources, whose warnings come in the order of the sources, and a source with every pixel
+masked, whose error is raised."""
+
+import warnings
+
+from math import exp, sin
+
+from photutils.centroids import (
+    CentroidQuadratic, centroid_1dg, centroid_com, centroid_quadratic, centroid_sources,
+)
+
+
+def corner(image: Array[f64, 2], mask: Array[bool, 2] | None) -> Raises[Array[f64, 1], ValueError]:
+    """The first pixel's value as both coordinates; it fails where that is above 4.9."""
+    if image[0, 0] > 4.9:
+        raise ValueError(f"the corner is {image[0, 0]:.3f}")
+    return Array([image[0, 0], image[0, 0]])
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints whether each method's bits are the same, the warnings and the error."""
+    image: Array[f64, 2] = Array.zeros((200, 200))
+    for i in range(200):
+        for j in range(200):
+            up, across = f64(i % 20) - 10.3, f64(j % 20) - 9.8
+            image[i, j] = 100.0 * exp(-(up * up + across * across) / 8.0) + 5.0 * sin(f64(i * j))
+    count = 100
+    x = Array([f64(20 * (k % 10) + 10) for k in range(count)])
+    y = Array([f64(20 * (k // 10) + 10) for k in range(count)])
+    same = [True, True, True, True]
+    com = centroid_sources(image, x, y, box_size=19)
+    peak = centroid_sources(image, x, y, box_size=19, centroid_func=centroid_quadratic)
+    boxed = CentroidQuadratic(fit_boxsize=3)
+    small = centroid_sources(image, x, y, box_size=19, centroid_func=boxed)
+    fitted = centroid_sources(image, x, y, box_size=19, error=None, centroid_func=centroid_1dg)
+    for k in range(count):
+        one = centroid_sources(image, x[k], y[k], box_size=19)
+        same[0] = same[0] and one[0][0] == com[0][k] and one[1][0] == com[1][k]
+        one = centroid_sources(image, x[k], y[k], box_size=19, centroid_func=centroid_quadratic)
+        same[1] = same[1] and one[0][0] == peak[0][k] and one[1][0] == peak[1][k]
+        one = centroid_sources(image, x[k], y[k], box_size=19, centroid_func=boxed)
+        same[2] = same[2] and one[0][0] == small[0][k] and one[1][0] == small[1][k]
+        one = centroid_sources(
+            image, x[k], y[k], box_size=19, error=None, centroid_func=centroid_1dg
+        )
+        same[3] = same[3] and one[0][0] == fitted[0][k] and one[1][0] == fitted[1][k]
+    print(same)
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        found = centroid_sources(image, x, y, box_size=19, centroid_func=corner)
+        for warning in log.records():
+            print(warning.message)
+    print(sum([1 if value != value else 0 for value in found[0]]))
+    mask = Array.zeros((200, 200), bool)
+    mask[60:, :] = True
+    try:
+        centroid_sources(image, x, y, box_size=19, mask=mask)
+    except ValueError as wrong:
+        print(wrong.message[:62])
