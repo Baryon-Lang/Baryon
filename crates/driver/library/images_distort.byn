@@ -8,9 +8,9 @@ is at 0.5.
 """
 
 from images import Image
-from images_between import Four, by_alpha, read_between, read_linearly
 from images_blur import Border
 from images_light import image_of, light_of
+from images_light_between import Four, by_alpha, read_between, read_linearly
 from images_solid import solid_mode
 from math import ceil, hypot, isfinite
 

@@ -7,11 +7,11 @@ with each function.
 """
 
 from images import Image
-from images_between import Four, by_alpha, read_linearly
 from images_blur import Border
 from images_checks import check_count, check_radius, check_share
 from images_distort import moved
 from images_light import image_of, light_of
+from images_light_between import Four, by_alpha, read_linearly
 from images_modes import channels_in, depth_in, mode_name
 from images_solid import solid_mode
 from images_tones import Curve, curve_through
