@@ -51,8 +51,9 @@ class Colors(Struct):
         """
         match self.profile:
             case Profile() as profile:
-                has_alpha = "A" in image.mode
-                return profile.from_srgb(image.convert("RGBA" if has_alpha else "RGB"))
+                mode = "RGBA" if "A" in image.mode else "RGB"
+                is_deep = ";16" in image.mode
+                return profile.from_srgb(image.convert(mode + ";16" if is_deep else mode))
             case None:
                 return image.copy()
 

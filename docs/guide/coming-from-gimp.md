@@ -54,7 +54,8 @@ To treat a folder of pictures, put the steps in a function and call it for each 
 - **Settings are shares of 1, not steps of 255.** A level of 128 is written 0.5, at any precision.
 - **Precision belongs to the picture.** `convert("RGB;16")` is Image > Encoding > 16 bit integer,
   and `convert("RGB;F")` is 32 bit floating point. Do it first when several filters follow each
-  other.
+  other. For all layers of an `Editor` it is
+  [`editor.convert("RGBA;16")`](../reference/image-editing.md#more-than-8-bits-for-a-colour).
 - **A selection is a value**, with a name and as many as you like. `ground.apply(photo, changed)`
   takes the ground from `changed` and the rest from `photo`.
 - **Many filters give GIMP's result.** They are compared with what GIMP 3.2.2 makes, and most agree

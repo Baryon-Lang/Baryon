@@ -98,7 +98,7 @@ def channel_of(part: int) -> str | None:
 class Trial(Struct):
     """A filter that a person tries on a layer, with its settings so far."""
 
-    before: Image  # the layer as it was, in mode "RGBA"
+    before: Image  # the layer as it was
     counts: list[int]  # how many of its pixels have each value: 256 numbers a channel
     values: list[f64]  # the settings, those of the first part first
     points: list[list[tuple[f64, f64]]]  # for Curves, the points of each part's curve
@@ -108,7 +108,7 @@ class Trial(Struct):
     is_shown: bool  # whether the picture shows what the filter does
 
     def begin(filter: Filter, layer: Image) -> Raises[Trial, ValueError]:
-        """The first try of `filter` on `layer`, in mode "RGBA"."""
+        """The first try of `filter` on `layer`, one with alpha."""
         values: list[f64] = []
         points: list[list[tuple[f64, f64]]] = []
         for _ in range(max(len(parts_of(filter)), 1)):
@@ -116,7 +116,7 @@ class Trial(Struct):
                 values.append(setting.start)
             points.append([(0.0, 0.0), (1.0, 1.0)])
         # Only what can be seen counts.
-        counts = layer.histogram(mask=layer.getchannel("A"))
+        counts = layer.convert("RGBA").histogram(mask=layer.getchannel("A"))
         return Trial(layer.copy(), counts, values, points, 0, -1, filter, True)
 
     def title(self) -> str:

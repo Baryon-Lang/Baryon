@@ -1,0 +1,100 @@
+"""Internal file of the image library (roadmap 4.8.92): how many bits the layers of an `Editor` of
+`images.editing` have for a colour, and what has to be done to their samples one by one. A program
+cannot import this file.
+
+All layers of an editor have one mode: `"RGBA"`, `"RGBA;16"` or `"RGBA;F"`. Most of the editor works
+with whole images, which take care of that themselves.
+"""
+
+from images import Image
+from images.layers import Layer
+from images_box import box_of
+from images_layered import deepest
+from images_modes import depth_in, mode_name
+from images_tables import from_byte, from_float, from_word, to_byte, to_float, to_word
+
+
+def mode_for(image: Image) -> str:
+    """The mode of a layer that holds `image` without loss."""
+    return mode_name(max(depth_in(image.mode), 8), 4)
+
+
+def mode_for_all(layers: list[Layer]) -> str:
+    """The mode of layers that hold all these without loss, those in groups too."""
+    return mode_name(deepest(layers), 4)
+
+
+def mode_of(layers: list[Layer]) -> str:
+    """The mode of the `layers` of an editor, at least one of which is no group."""
+    for layer in layers:
+        if not layer.is_group:
+            return layer.image.mode
+    return "RGBA"
+
+
+def clear_image(size: tuple[int, int], mode: str) -> Raises[Image, ValueError]:
+    """A clear image of `size`, a width and a height, and `mode`."""
+    return Image.new(mode, size, "#00000000")
+
+
+def fill_box(image: InOut[Image], box: tuple[int, int, int, int], pixel: Image) -> None:
+    """Makes the part `box` of `image`, inside it, the colour of `pixel`, one of the same mode."""
+    left, top, right, bottom = box
+    for channel in range(4):
+        if image._depth == 8:
+            image._bytes[top:bottom, left:right, channel] = pixel._bytes[0, 0, channel]
+        elif image._depth == 16:
+            image._words[top:bottom, left:right, channel] = pixel._words[0, 0, channel]
+        else:
+            image._floats[top:bottom, left:right, channel] = pixel._floats[0, 0, channel]
+
+
+def filled_box(image: Image) -> tuple[int, int, int, int]:
+    """The left, top, right and bottom of the pixels of `image` that hold anything, the last two
+    left out, or four zeros for none. A clear pixel that keeps a colour counts, so that nothing is
+    left behind when the box moves."""
+    box = image.getbbox(False)
+    return (0, 0, 0, 0) if box is None else box
+
+
+def applied(image: Image, shares: Array[f32, 2]) -> Raises[Image, ValueError]:
+    """An `image` with alpha that takes the place of the mask `shares`."""
+    if image._depth == 8:
+        return Image._of(_applied(image._bytes, shares, from_byte, to_byte))
+    if image._depth == 16:
+        return Image._of(_applied(image._words, shares, from_word, to_word))
+    return Image._of(_applied(image._floats, shares, from_float, to_float))
+
+
+def _applied[T: Number](
+    samples: Array[T, 3], shares: Array[f32, 2], number: Callable[[T], f64],
+    sample: Callable[[f64], T],
+) -> Array[T, 3]:
+    """`applied` for any number type."""
+    made = samples.copy()
+    rows, columns, _ = made.shape
+    for row in prange(rows):
+        for column in range(columns):
+            made[row, column, 3] = sample(number(made[row, column, 3]) * f64(shares[row, column]))
+    return made
+
+
+def cleaned(image: Owned[Image]) -> Image:
+    """`image` with no colour left in its clear pixels, where a sum of next to nothing has one."""
+    if image._depth == 8:
+        _clean(image._bytes)
+    elif image._depth == 16:
+        _clean(image._words)
+    else:
+        _clean(image._floats)
+    return image
+
+
+def _clean[T: Number](samples: InOut[Array[T, 3]]) -> None:
+    """`cleaned` for any number type."""
+    rows, columns, _ = samples.shape
+    for row in prange(rows):
+        for column in range(columns):
+            if samples[row, column, 3] == T(0):
+                for channel in range(3):
+                    samples[row, column, channel] = T(0)

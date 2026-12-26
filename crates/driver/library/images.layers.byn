@@ -41,11 +41,13 @@ from images_blend import Composite as Composite
 from images_blend import usual_composite
 from images_box import box_of, part_of, put_back
 from images_flat import flatten, is_flat
+from images_flat_light import deep_picture
 from images_groups import copied_in_groups, is_listed, is_whole, listed
 from images_layered import Layer as Layer
-from images_layered import check, layered
+from images_layered import check, deepest, layered
 from images_limit import MOST_PIXELS
 from images_mixed import How, mixed
+from images_modes import mode_name
 from images_texts import Text as Text
 from images_xcf import gimp_picture
 from xcf_write import written
@@ -106,9 +108,9 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
 
     Colours are mixed as light, as in `with_layer`. The lowest layer that shows covers, whatever its
     mode, as nothing lies under it to mix with. Layers of 8 bits in mode `"RGB"` or `"RGBA"` take a
-    fraction of the time of `with_layer`, and those in groups are copied for it. Any others take its
-    time, and 16 bytes a pixel, and as much again for each group inside another. The `layers` of an
-    `Editor`, whose groups lie in the list, do as well.
+    fraction of the time of `with_layer`, and those in groups are copied for it. Grey ones and those
+    with an older mode take 16 bytes a pixel, and as much again for each group inside another. The
+    `layers` of an `Editor`, whose groups lie in the list, do as well.
 
     # Errors
 
@@ -116,20 +118,22 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
     than 2147483647 pixels away, or a mask is not as large as its layer, or for a group as the
     picture.
     """
+    depth = deepest(layers)
     is_right = is_whole(layers)
     if len(layers) > 0 and is_right and _are_flat(layers) and min(size[0], size[1]) > 0:
         check(layers, size[0], size[1])
         if any(len(layer.layers) > 0 for layer in layers):
             copies = [layer.copy() for layer in layers]
             return merge_layers(listed(copies), size)
+        whole = (0, 0, size[0], size[1])
+        if depth > 8:
+            return deep_picture(layers, whole, 0, len(layers) - 1, depth)
         made: Array[u8, 3] = Array.zeros((size[1], size[0], 4), u8)
-        flatten(made, layers, (0, 0, size[0], size[1]), 0, len(layers) - 1)
+        flatten(made, layers, whole, 0, len(layers) - 1)
         return Image._of(made)
     if is_listed(layers):
         return merge_layers(copied_in_groups(layers), size)
-    deepest = _deepest(layers)
-    mode = "RGBA" if deepest == 8 else "RGBA;16" if deepest == 16 else "RGBA;F"
-    return layered(layers, size[0], size[1], mode)
+    return layered(layers, size[0], size[1], mode_name(depth, 4))
 
 
 def _are_flat(layers: list[Layer]) -> bool:
@@ -141,19 +145,6 @@ def _are_flat(layers: list[Layer]) -> bool:
         elif not is_flat(layer):
             return False
     return True
-
-
-def _deepest(layers: list[Layer]) -> int:
-    """The most bits that a sample of the layers has, 8, 16 or 32."""
-    most = 8
-    for layer in layers:
-        if layer.is_group:
-            most = max(most, _deepest(layer.layers))
-        elif layer.image.mode.endswith(";F"):
-            most = 32
-        elif ";16" in layer.image.mode:
-            most = max(most, 16)
-    return most
 
 
 class LayeredImage(Struct):

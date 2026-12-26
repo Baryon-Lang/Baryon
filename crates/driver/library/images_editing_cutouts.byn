@@ -5,6 +5,7 @@ this file.
 
 from images import Image
 from images.selections import Selection
+from images_editing_depth import clear_image
 
 
 class Cutout(Struct):
@@ -14,7 +15,7 @@ class Cutout(Struct):
     Its colours are whole and its alpha says how much of each pixel was selected, so a soft edge
     stays soft wherever it is laid."""
 
-    image: Image  # the pixels, in mode "RGBA"
+    image: Image  # the pixels, in the mode of the editor they come from
     at: tuple[int, int]  # the column and the row of their upper left corner in the picture
 
     def of(
@@ -25,7 +26,7 @@ class Cutout(Struct):
         part = layer.crop(box)
         match selected:
             case Selection() as chosen:
-                part = chosen.apply(Image.new("RGBA", part.size, "#00000000"), part)
+                part = chosen.apply(clear_image(part.size, part.mode), part)
             case None:
                 pass
         return Cutout(part, (box[0], box[1]))
