@@ -539,6 +539,61 @@ The arrays are true or false, or of the type the collection is declared with:
 `flags["cosmic"]` can be changed in place, `flags.get(name)` gives a copy or `None`, and
 `del flags[name]` removes one. An array of another shape is AstroPy's `ValueError`.
 
+## Covariance
+
+Smoothing or rebinning mixes neighbouring pixels, so their errors go up and down together, and a
+variance for each pixel no longer says how sure a sum of them is. `Covariance` holds the covariance
+of each pair of values (roadmap 4.2.15.11):
+
+```python
+from astrobaryon.nddata import Covariance
+
+
+def main() -> Raises[None, ValueError]:
+    # Six pixels with independent errors, each new value the mean of three neighbours.
+    weights: Array[f64, 2] = Array.zeros((4, 6))
+    for i in range(4):
+        weights[i, i : i + 3] = 1.0 / 3.0
+    cov = Covariance.from_matrix_multiplication(weights, Array.ones(6), unit="adu2")
+    print(cov.to_dense(correlation=True))
+    print(cov.variance.sum(), cov.to_dense().sum())
+    print(cov.nnz, cov.stored_nnz, cov.unit)
+```
+
+```text
+[[1.         0.66666667 0.33333333 0.        ]
+ [0.66666667 1.         0.66666667 0.33333333]
+ [0.33333333 0.66666667 1.         0.66666667]
+ [0.         0.33333333 0.66666667 1.        ]]
+1.3333333333333333 3.1111111111111107
+14 9 adu2
+```
+
+The variances alone would give the sum of the four new values a variance of 1.33; with the
+covariances it is 3.11, so its error is 1.5 times as large.
+
+| Name | What it does |
+| --- | --- |
+| `Covariance(array, data_shape=None, assume_symmetric=False, unit=None)` | The square matrix `array`. For an image, `data_shape` is its shape, and value `k` its pixel `k`, counted row by row |
+| `Covariance.from_matrix_multiplication(T, covar)` | The covariance of `T @ x`, for values `x` with the covariance matrix `covar`, or with the variances `covar` and independent |
+| `Covariance.from_variance(variance)` | Independent values |
+| `Covariance.from_samples(samples)` | From many draws, `samples[i, k]` the value `i` of draw `k` |
+| `Covariance.from_array(covar, cov_tol=None, rho_tol=None)` | `covar` without its small covariances, or small correlations |
+| `cov.variance`, `cov.shape`, `cov.unit`, `cov.data_shape` | The diagonal, the matrix's shape, the unit and the image's shape |
+| `cov.nnz`, `cov.stored_nnz` | How many elements are not 0, and how many of them are kept |
+| `cov.to_dense(correlation=False)` | The whole matrix, or the correlations |
+| `cov.find(correlation=False)`, `cov.coordinate_data()` | The rows, columns and values of the elements that are not 0: all, or the upper triangle's |
+| `cov.apply_new_variance(var)` | The same correlations with other variances |
+| `cov.data_index_map`, `cov.match_to_data_slice(places)` | The place of each pixel in the matrix, and the covariance of a part: `cov.match_to_data_slice(cov.data_index_map[:, 1])` |
+| `cov.covariance_to_data_indices(i, j)`, `cov.data_to_covariance_indices(i, j)` | From an element to its two pixels, and back |
+| `Covariance.to_correlation(cov)`, `Covariance.revert_correlation(var, rho)` | From a matrix to its variances and correlations, and back |
+
+Every `from_` function takes `data_shape=` and `unit=` too. Only the elements of the upper triangle
+that are not 0 are kept, so the memory grows with those; `to_dense` makes the whole matrix, and
+`from_matrix_multiplication` an array of the old values by the new ones on the way. A matrix that
+is not symmetric gives an `AstropyUserWarning` and its upper triangle counts, unless
+`assume_symmetric=True`.
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon | Differences |
@@ -584,6 +639,11 @@ The arrays are true or false, or of the type the collection is declared with:
 | `new = add_array(large, small, (1, 2))` | `add_array(large, small, (1.0, 2.0))` | It changes `large`, as AstroPy's does, and returns nothing |
 | The block functions on an `NDData`, or on more than two dimensions | Not built | Give them `ccd.data` |
 | `FlagCollection({"cosmic": array}, shape=(2, 3))`, arrays of different types in one | `flags["cosmic"] = array`, one type of array for each collection | Images have two dimensions |
+| `cov.match_to_data_slice(np.s_[:, 1])` | `cov.match_to_data_slice(cov.data_index_map[:, 1])` | The part's places; it keeps the unit, which AstroPy drops, as `apply_new_variance` does |
+| `cov.to_sparse()`, a sparse matrix in `Covariance(...)`, `to_table`, `from_table`, `quantity` | Not built | `to_dense`, and `coordinate_data` for the three columns of the table |
+| `cov.data_shape` of values in a line is `(n,)` | `None` | Images have two dimensions |
+| `coordinate_data(reshape=True)`, arrays in `covariance_to_data_indices` | One pair at a time | |
+| `ccd.uncertainty = cov` | Not built | Keep the covariance beside the image: AstroPy's arithmetic does not carry it on either |
 | `extend_bit_flag_map("ST", CR=1)`, a `BitFlagNameMap` | `{"CR": 1}` | A `dict[str, int]`, which AstroPy's functions take too |
 | `bitfield_to_boolean_mask(dq, dtype=np.uint8)`, a `dq` of any integer type | An `Array[i64, 1]` or `Array[i64, 2]`; the mask is always `bool` | Convert before or after with `.astype` |
 | `interpret_bit_flags(None)` | Does not compile | AstroPy returns None; `bitfield_to_boolean_mask` takes None |
