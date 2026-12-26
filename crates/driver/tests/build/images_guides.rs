@@ -40,4 +40,5 @@ a guide at row 101 is outside of the picture, 0 to 80
 opened: [0, 299, 300] [130] False
 none: [] []
 a guide at row 201 is outside of the picture, 0 to 200
+[0, 299] [130] ['the guides outside of the picture'] True
 ";
