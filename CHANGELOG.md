@@ -637,7 +637,7 @@ each may carry new features as well as fixes.
   where it took 4.2, `high_pass` 0.66 where it took 3.8 and `difference_of_gaussians` 0.59 where it
   took 1.9, and the last takes 1.1 s with floats where it took 2.5 (roadmap 4.8.177). `edge`,
   `laplace` and `image_gradient` of floats take 0.5 to 0.7 s where they took 4.5, 2.2 and 2.6
-  (roadmap 4.8.178).
+  (roadmap 4.8.178), and `high_pass` 2.4 s where it took 4.0 (roadmap 4.8.180).
 - **Pillow's `GaussianBlur`** takes 0.46 s on one core for 24 million pixels of 8 bits where it took
   1.06, `BoxBlur` 0.30 where it took 0.55, and `UnsharpMask` 0.61 where it took 1.24, with the same
   samples. Small pictures take about a third of the time (roadmap 4.8.119).
