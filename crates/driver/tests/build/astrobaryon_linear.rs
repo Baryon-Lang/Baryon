@@ -141,3 +141,38 @@ fn a_fit_to_many_points_is_exact_to_rounding() -> io::Result<()> {
         "False\n6 4.39495792 0.00935566974494\nFalse\n2 0\n",
     )
 }
+
+/// Fits to 999 points and more, solved a piece of the points at a time from 1,000 on, print what
+/// `AstroPy` prints: coefficients, residuals, singular values and covariances (roadmap 4.2.14.22).
+#[test]
+fn fits_to_many_points_print_what_astropy_prints() -> io::Result<()> {
+    super::examples::prints(
+        "astrobaryon-linear-many-points",
+        include_str!("../fixtures/astrobaryon_linear/many_points.byn"),
+        include_str!("../fixtures/astrobaryon_linear/many_points.txt"),
+    )
+}
+
+/// A fit with every parameter held gives the model back, with rank 0, the sum of the squared
+/// residuals and an empty covariance, to few points and to many, as `AstroPy` does (issue #3511).
+#[test]
+fn a_fit_with_every_parameter_fixed_gives_the_model_back() -> io::Result<()> {
+    super::examples::prints(
+        "astrobaryon-linear-all-fixed",
+        include_str!("../fixtures/astrobaryon_linear/all_fixed.byn"),
+        "\
+[2. 1.]
+[5.] 0 0 0
+False
+[2. 1.]
+[5.] 0 0 0
+True
+[2. 1.]
+[750.] 0 0 0
+False
+[2. 1.]
+[750.] 0 0 0
+True
+",
+    )
+}

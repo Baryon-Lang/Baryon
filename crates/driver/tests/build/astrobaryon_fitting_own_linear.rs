@@ -4,9 +4,10 @@
 use super::examples::prints;
 use std::io;
 
-/// A struct that names `Linear1DModel` and has its six methods is fitted by `LinearLSQFitter`, with
-/// a parameter held too. The outlier clipper of a robust fit can be read back, and the two colour
-/// mappings give what each intensity is multiplied by, below 0 and NaN included.
+/// A struct that names `Linear1DModel` and has its six methods is fitted by `LinearLSQFitter`,
+/// with a parameter held too, and with 3,000 points, which it gets a piece at a time. The outlier
+/// clipper of a robust fit can be read back, and the two colour mappings give what each intensity
+/// is multiplied by, below 0 and NaN included.
 #[test]
 fn a_program_s_own_linear_model_fits() -> io::Result<()> {
     prints(
@@ -67,6 +68,9 @@ def main() -> Raises[None, ValueError | LinAlgError]:
     held.level.fixed = True
     fitted = LinearLSQFitter()(held, x, y)
     print(f\"{fitted.level.value:.6f} {fitted.slope.value:.6f}\")
+    far = Array.arange(1.0, 3001.0)
+    fitted = LinearLSQFitter()(Reciprocal(), far, 2.0 + 3.0 / far)
+    print(f\"{fitted.level.value:.12f} {fitted.slope.value:.12f}\")
     robust = FittingWithOutlierRemoval(LinearLSQFitter(), SigmaClip(sigma=2.5), niter=5)
     print(robust.outlier_func.sigma, robust.niter)
     I: Array[f64, 2] = Array([[-1.0, 0.5, 20.0], [300.0, 0.0, nan]])
@@ -76,6 +80,7 @@ def main() -> Raises[None, ValueError | LinAlgError]:
         "\
 0.964653 4.097509
 1.000000 4.041723
+2.000000000000 3.000000000000
 2.5 5
 [[0.    1.275 1.275]
  [0.85  0.    1.275]]

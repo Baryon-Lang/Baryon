@@ -35,15 +35,14 @@ def terms_along(
     count = x.shape[0]
     out: Array[f64, 2] = Array.zeros((degree + 1, count))
     if count < MANY_POINTS:
+        # A term of every point before the next term: two points at a time.
         for k in range(count):
-            before = 0.0
-            last = x[k] * 0.0 + 1.0 if spoils else 1.0
-            out[0, k] = last
-            for i in range(1, degree + 1):
-                term = x[k] if i == 1 else step(f64(i), x[k], last, before)
-                out[i, k] = term
-                before = last
-                last = term
+            out[0, k] = x[k] * 0.0 + 1.0 if spoils else 1.0
+        if degree > 0:
+            out[1, :] = x
+        for i in range(2, degree + 1):
+            for k in range(count):
+                out[i, k] = step(f64(i), x[k], out[i - 1, k], out[i - 2, k])
         return out
     for k in prange(count):
         before = 0.0

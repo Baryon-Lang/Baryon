@@ -6,6 +6,8 @@ Internal to the standard library. `AstroPy` is copyright (c) 2011-2026, The Astr
 Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import math
+
 
 class Window(Struct, Copy):
     """The map of points from a domain to a window, `offset + scale * x`, as `AstroPy`'s
@@ -42,14 +44,12 @@ def low_high(x: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
         raise ValueError("zero-size array to reduction operation minimum which has no identity")
     low = x[0]
     high = x[0]
-    for k in range(x.shape[0]):
-        if x[k] != x[k]:
-            return (x[k], x[k])
-        if x[k] < low:
-            low = x[k]
-        if x[k] > high:
-            high = x[k]
-    return (low, high)
+    missing = 0
+    for k in simd(range(x.shape[0])):
+        low = min(low, x[k])
+        high = max(high, x[k])
+        missing += int(x[k] != x[k])
+    return (low, high) if missing == 0 else (math.nan, math.nan)
 
 
 def mapped_all(window: Window, x: Array[f64, 1]) -> Array[f64, 1]:
@@ -62,8 +62,4 @@ def mapped_all(window: Window, x: Array[f64, 1]) -> Array[f64, 1]:
 
 def raveled(grid: Array[f64, 2]) -> Array[f64, 1]:
     """The values of `grid`, row after row."""
-    out: Array[f64, 1] = Array.zeros(grid.shape[0] * grid.shape[1])
-    for i in range(grid.shape[0]):
-        for j in range(grid.shape[1]):
-            out[i * grid.shape[1] + j] = grid[i, j]
-    return out
+    return grid.copy().reshape(grid.size)
