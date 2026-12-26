@@ -420,13 +420,11 @@ def trf_cov_and_loose(
     for k in range(len(s)):
         if s[k] > threshold:
             kept += 1
-    out: Array[f64, 2] = Array.zeros((n, n))
-    for i in range(n):
-        for j in range(n):
-            total = 0.0
-            for k in range(kept):
-                total += (vt[k, i] / (s[k] * s[k])) * vt[k, j]
-            out[i, j] = total
+    scaled = vt[:kept].copy()
+    for k in range(kept):
+        for i in range(n):
+            scaled[k, i] /= s[k] * s[k]
+    out = scaled.T @ vt[:kept]
     loose: Array[f64, 1] = Array.zeros(n) + 1.0
     for i in range(n):
         for k in range(kept):

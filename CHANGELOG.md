@@ -103,6 +103,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- PSF photometry of a large group of stars, fitted together, takes half the time or less: 100 stars
+  0.6 s on four cores, from 1.3, and 400 stars 15 s. `linalg.qr` of 1000 rows takes 74 ms on four
+  cores, from 98
+  ([PSF photometry](docs/reference/photutils-psf-photometry.md#cost), roadmap 4.7.91).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's

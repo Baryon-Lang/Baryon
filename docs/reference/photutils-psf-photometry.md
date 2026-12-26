@@ -449,7 +449,10 @@ maximum, which is the width to give a model for the rest of the image.
 
 Each group's fit evaluates the model and its derivatives over the pixels of every star's box about
 ten times, so the cost grows with the stars, the box and, for groups, about the square of the
-group's size. The groups are fitted on every core.
+group's size, and of its cube once a group is large. The groups are fitted on every core, and so is
+a group of more than 42 stars, whose steps are made of matrix products: 100 stars 7 pixels apart
+in one group take 0.7 s on one core and 0.6 on four (Photutils 3.2.0: 17 s), 200 take 4.3 and 2.7,
+and 400 take 15 on four.
 
 5,000 stars in an image of 1000 by 1000 pixels, boxes of 5 by 5, release build, four cores, Linux.
 Photutils 3.1.1 took as long with `n_threads=4` as without:

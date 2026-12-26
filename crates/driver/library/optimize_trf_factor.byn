@@ -9,17 +9,23 @@ reduced a block at a time, on every core, and then the blocks' triangles togethe
 skinny QR of J. Demmel, L. Grigori, M. Hoemmen and J. Langou, "Communication-optimal parallel and
 sequential QR and LU factorizations", SIAM Journal on Scientific Computing 34 (2012): as accurate as
 the reduction of whole columns, and each block stays in a core's own memory. The blocks do not
-depend on the number of cores, so neither do the bits. A program cannot import this file directly.
+depend on the number of cores, so neither do the bits. The blocks of one of more than `WIDE`
+parameters are reduced by matrix products, as `linalg.qr` does it. A program cannot import this file
+directly.
 """
 
 import math
 
 from linalg import LinAlgError, svd
+from linalg_qr import reflections
 from optimize_trf_subproblem import mat_t_vec
 
 # Residuals from which a Jacobian is made square first. Below it nothing is gained that a fit of a
 # star's few pixels would notice, and such fits keep the results they had.
 TALL: Final = 1000
+# The parameters above which a tall Jacobian is made square by matrix products, such as that of 43
+# stars fitted together: up to here `linalg` reflects the columns one by one too.
+WIDE: Final = 128
 # The columns' squared lengths between which a reflection loses no digits.
 _LEAST: Final = 1e-200
 _MOST: Final = 1e200
@@ -40,10 +46,10 @@ def step_factor(
     n = jac.shape[1]
     if not math.isfinite(diagonal).all():
         raise ValueError("array must not contain infs or NaNs")
-    if m >= TALL and n > 0:
+    if m >= TALL and n > 0 and (n <= WIDE or math.isfinite(jac).all()):
         triangle = _by_blocks(jac, diagonal, residuals)
         if triangle.shape[0] == 0:
-            triangle = _triangle(jac, residuals, 0, m, diagonal, False)
+            triangle = _reduced(jac, residuals, 0, m, diagonal, False)
         # A column that was reduced holds no infinity and no NaN.
         if triangle.shape[0] > 0:
             u, s, vt = _decomposed(triangle[:, :n])
@@ -76,10 +82,37 @@ def _decomposed(
         raise ValueError(error.message)
 
 
+def _reduced(
+    jac: Array[f64, 2], residuals: Array[f64, 1], first: int, end: int, diagonal: Array[f64, 1],
+    skips: bool,
+) -> Array[f64, 2]:
+    """`_triangle` of the same arguments, by matrix products when there are more than `WIDE`
+    parameters, all finite: the reflections of 32 columns or more cross the later ones together, as
+    in `linalg.qr`, which works in the caches and on every core. That way reflects a column of any
+    length, and gives no rows only where A has fewer rows than columns."""
+    n = jac.shape[1]
+    if n <= WIDE:
+        return _triangle(jac, residuals, first, end, diagonal, skips)
+    size = end - first
+    if size + len(diagonal) < n:
+        return Array.zeros((0, 0))
+    work: Array[f64, 2] = Array.zeros((size + len(diagonal), n + 1))
+    work[:size, :n] = jac[first:end]
+    work[:size, n] = residuals[first:end]
+    for j in range(len(diagonal)):
+        work[size + j, j] = diagonal[j]
+    _ = reflections(work, n)
+    triangle: Array[f64, 2] = Array.zeros((n, n + 1))
+    for k in range(n):
+        for j in range(k, n + 1):
+            triangle[k, j] = work[k, j]
+    return triangle
+
+
 def _by_blocks(
     jac: Array[f64, 2], diagonal: Array[f64, 1], residuals: Array[f64, 1]
 ) -> Array[f64, 2]:
-    """`_triangle` of `step_factor`'s A from the triangles of its blocks of rows, one above the
+    """`_reduced` of `step_factor`'s A from the triangles of its blocks of rows, one above the
     other, and then `diagonal`. No rows where there are not two blocks to share out, or where a
     column is too short or too long to reduce by blocks."""
     m, n = jac.shape
@@ -93,7 +126,7 @@ def _by_blocks(
     failed: Array[bool, 1] = Array.zeros(blocks)
     for b in prange(blocks):
         first = b * m // blocks
-        block = _triangle(jac, residuals, first, (b + 1) * m // blocks, empty, True)
+        block = _reduced(jac, residuals, first, (b + 1) * m // blocks, empty, True)
         failed[b] = block.shape[0] == 0
         for k in range(block.shape[0]):
             for j in range(n):
@@ -110,7 +143,7 @@ def _by_blocks(
         if not (total > _LEAST_WHOLE and total < _MOST):
             return none
     count = blocks * n
-    return _triangle(stacked.reshape(count, n), along.reshape(count), 0, count, diagonal, False)
+    return _reduced(stacked.reshape(count, n), along.reshape(count), 0, count, diagonal, False)
 
 
 def _triangle(
