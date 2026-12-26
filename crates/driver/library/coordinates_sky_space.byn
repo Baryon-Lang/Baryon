@@ -4,13 +4,15 @@ time, for `apply_space_motion(dt=...)` (roadmap 4.2.18.30). The compiler reads t
 """
 
 from astrobaryon.time import Time, TimeDelta
+from astrobaryon_frames import DEG_TO_RAD
 from coordinates_dated_many import HeldMany, held_at
+from coordinates_lengths import LENGTH_PC, length_factor
 from coordinates_sky import SkyCoord
 from coordinates_sky_many import moved_many, times_copy, times_filled
 from coordinates_sky_match import parsecs_between
 from coordinates_sky_parts import equinox_time
 from coordinates_sky_steps import sky_space_moved
-from math import isnan
+from math import cos, isnan, sin, sqrt
 
 J2000: Final = 2451545.0  # the Julian date in TT a star with no `obstime` is moved from
 
@@ -52,6 +54,28 @@ def in_frame_alone(c: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
     return out
 
 
+class _Units(Struct, Copy):
+    """What takes the angles and distances of a set of positions to radians and parsecs."""
+
+    to_radians: f64
+    to_parsecs: f64
+
+    def __init__(self, h: HeldMany):
+        """The factors for the units `h` is held in."""
+        self.to_radians = DEG_TO_RAD if h.unit_code == 0 else 1.0
+        self.to_parsecs = length_factor(h.length_unit, LENGTH_PC)
+
+
+def _between_points(lon1: f64, lat1: f64, r1: f64, lon2: f64, lat2: f64, r2: f64) -> f64:
+    """`parsecs_between` of two positions given in radians and parsecs, by the same operations but
+    without a question, so that the compiler computes eight at a time: a missing distance, NaN,
+    gives NaN of itself."""
+    x = r1 * (cos(lon1) * cos(lat1)) - r2 * (cos(lon2) * cos(lat2))
+    y = r1 * (sin(lon1) * cos(lat1)) - r2 * (sin(lon2) * cos(lat2))
+    z = r1 * sin(lat1) - r2 * sin(lat2)
+    return sqrt(x * x + y * y + z * z)
+
+
 def spaces(here: HeldMany, there: HeldMany, n: int) -> Array[f64, 1]:
     """For each of `n` pairs of a position of `here` and one of `there`, both in one frame, the
     distance between them in parsecs, in parallel. A set of one position is compared with each of
@@ -59,6 +83,18 @@ def spaces(here: HeldMany, there: HeldMany, n: int) -> Array[f64, 1]:
     step_here = 0 if here.lon.shape[0] == 1 else 1
     step_there = 0 if there.lon.shape[0] == 1 else 1
     out = Array.zeros(n)
+    if not here.is_vector and not there.is_vector:
+        first = _Units(here)
+        second = _Units(there)
+        for i in prange(n):
+            j = i * step_here
+            k = i * step_there
+            out[i] = _between_points(
+                here.lon[j] * first.to_radians, here.lat[j] * first.to_radians,
+                here.distance[j] * first.to_parsecs, there.lon[k] * second.to_radians,
+                there.lat[k] * second.to_radians, there.distance[k] * second.to_parsecs,
+            )
+        return out
     for i in prange(n):
         out[i] = parsecs_between(held_at(here, i * step_here), held_at(there, i * step_there))
     return out
