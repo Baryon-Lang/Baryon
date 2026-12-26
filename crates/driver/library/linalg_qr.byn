@@ -5,7 +5,7 @@ reflections. `linalg` re-exports it (decision 0062); a program cannot import thi
 A reflection sums each column down its rows. The columns are summed side by side here, row by row
 as they lie in memory, with the bits of one column after the other (roadmap 3.10.17). For a matrix
 of more than `SMALL` rows and columns the reflections of `PANEL` columns are gathered into one
-matrix product.
+matrix product, and past `MANY` those of `BLOCK` columns.
 """
 
 from math import copysign, fabs, hypot, sqrt
@@ -14,6 +14,11 @@ from linalg_complex import complex_qr
 
 # The columns whose reflections are applied to the rest of the matrix together.
 PANEL: Final = 32
+# The columns whose reflections cross the rest of a matrix of more than `MANY` columns together,
+# after `PANEL` of them at a time have crossed each other: the products then add four times as much
+# for each number they move.
+BLOCK: Final = 128
+MANY: Final = 512
 # The most reflections that are applied one by one, which takes less time up to here.
 SMALL: Final = 128
 # The most rows for which a reflection takes one column after the other, the least work there.
@@ -44,8 +49,9 @@ def qr[T: Float](a: Array[T, 2]) -> tuple[Array[T, 2], Array[T, 2]]:
     q = Array.zeros((m, k), T)
     for i in range(k):
         q[i, i] = 1.0
-    for first in range((k - 1) // PANEL * PANEL, -1, -PANEL):
-        v, t = gathered(work, tau, first, min(first + PANEL, k))
+    block = BLOCK if k > MANY else PANEL
+    for first in range((k - 1) // block * block, -1, -block):
+        v, t = gathered(work, tau, first, min(first + block, k))
         q[first:, first:] -= v @ (t @ (v.T @ q[first:, first:]))
     return q, r
 
@@ -65,14 +71,22 @@ def reflections[T: Float](work: InOut[Array[T, 2]], k: int) -> Array[T, 1]:
     tau = Array.zeros(k, T)
     sums = Array.zeros(n if work.shape[0] > FEW else 0, T)
     panel = PANEL if k > SMALL else max(k, 1)
-    for first in range(0, k, panel):
-        stop = min(first + panel, k)
-        # The last panel takes the columns past the last reflection along.
-        end = n if stop == k else stop
-        _factor_panel(work, tau, sums, first, stop, end)
-        if end < n:
-            v, t = gathered(work, tau, first, stop)
-            work[first:, stop:] -= v @ (t.T @ (v.T @ work[first:, stop:]))
+    block = BLOCK if k > MANY else max(k, 1)
+    for start in range(0, k, block):
+        finish = min(start + block, k)
+        # The last block, and in it the last panel, takes the columns past the last reflection
+        # along.
+        last = n if finish == k else finish
+        for first in range(start, finish, panel):
+            stop = min(first + panel, finish)
+            end = last if stop == finish else stop
+            _factor_panel(work, tau, sums, first, stop, end)
+            if end < last:
+                v, t = gathered(work, tau, first, stop)
+                work[first:, stop:last] -= v @ (t.T @ (v.T @ work[first:, stop:last]))
+        if last < n:
+            v, t = gathered(work, tau, start, finish)
+            work[start:, finish:] -= v @ (t.T @ (v.T @ work[start:, finish:]))
     return tau
 
 
