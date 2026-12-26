@@ -682,8 +682,7 @@ from images.layers import Guides
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    paper: Array[u8, 3] = Array.full((80, 100, 3), 255, dtype=u8)
-    editor = Editor.from_image(Image.fromarray(paper))
+    editor = Editor.from_image(Image.new("RGB", (100, 80), "white"))
     editor.put_guides(Guides([50], [20]))
     editor.transpose(Transpose.ROTATE_90)
     print(editor.guides.columns, editor.guides.rows)
