@@ -514,7 +514,10 @@ fn parabolas_change_no_sample() -> io::Result<()> {
         ],
         &[],
     )?;
-    assert_eq!(found, "1048699 lights, samples that differ: 0\n");
+    assert_eq!(
+        found,
+        "1048699 lights, samples that differ: 0\nwithout tables: 0\n"
+    );
     Ok(())
 }
 
