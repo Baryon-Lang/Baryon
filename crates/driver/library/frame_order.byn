@@ -145,7 +145,7 @@ def ordered_floats(
     column: Array[f64, 1], start: Array[i64, 1], ascending: bool
 ) -> Array[i64, 1]:
     """`ordered` for a column of floats, in the same stable order, by the bits of the values
-    (`<std>/radix_order.byn`) and, above 65,536 rows, on every core."""
+    (`<std>/radix_order.byn`) and, above 100,000 rows, on every core."""
     return ordered_by_bits(column, start, ascending, float_keys)
 
 

@@ -4,14 +4,14 @@
 use super::time_columns::run;
 use std::io;
 
-/// Tables of 66,000 rows with a key of floats that lie evenly, that one far value sets apart, that
+/// Tables of 102,000 rows with a key of floats that lie evenly, that one far value sets apart, that
 /// gather near zero, that hold NaN, infinities and zeros of both signs, or that are few. Each group
 /// is compared with what a plain list of its values gives, by the floats alone and with a whole
 /// number beside them. Some values need more than two floats for their exact sum, and some are NaN.
 const PROGRAM: &str = r#"
 from math import copysign, fsum, inf, nan
 
-ROWS: Final = 66000
+ROWS: Final = 102000
 
 
 def key_of(kind: int, code: int, groups: int) -> f64:
@@ -79,7 +79,7 @@ def check(kind: int, groups: int):
 
 
 def main():
-    for (kind, groups) in [(0, 33000), (0, 6600), (1, 33000), (2, 22000), (3, 22000), (4, 90)]:
+    for (kind, groups) in [(0, 51000), (0, 10200), (1, 51000), (2, 34000), (3, 34000), (4, 90)]:
         check(kind, groups)
 "#;
 
@@ -88,7 +88,7 @@ def main():
 fn many_float_keys_group_as_lists_do() -> io::Result<()> {
     assert_eq!(
         run("frame-float-keys", PROGRAM, &[], &[])?.0,
-        "0 33000 33000\n0 6600 6600\n1 33000 33000\n2 22000 22000\n3 21998 21998\n4 90 90\n"
+        "0 51000 51000\n0 10200 10200\n1 51000 51000\n2 34000 34000\n3 33998 33998\n4 90 90\n"
     );
     Ok(())
 }

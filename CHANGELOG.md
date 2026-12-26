@@ -116,7 +116,7 @@ each may carry new features as well as fixes.
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
-  than 65,536 floats is faster too. With a second key and about 5 or 20 rows in each group it still
+  than 100,000 floats is faster too. With a second key and about 5 or 20 rows in each group it still
   takes up to 1.2 times as long as in 0.5.0 on one core (roadmap 3.13.79).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to

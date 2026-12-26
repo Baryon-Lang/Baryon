@@ -12,7 +12,7 @@ sort them; a few passes for the highest bits that differ leave almost every key 
 since few of `n` keys share those, and one walk moves the others. The positions of a thousand
 floats take 7 microseconds on one core of a 2.3 GHz Xeon, where a merge sort took 34.
 
-More than 65,536 keys are first dealt into parts that fit in the processor's cache, by which of
+More than 100,000 keys are first dealt into parts that fit in the processor's cache, by which of
 16,384 equal steps from the smallest key to the largest each lies in. The keys of one part lie
 evenly enough for one pass into about as many piles as keys and the walk (roadmap 3.13.79).
 """
@@ -20,7 +20,7 @@ evenly enough for one pass into about as many piles as keys and the walk (roadma
 from math import copysign
 
 # Up to this many numbers are sorted at once, on one core, and more in parts, on every core.
-_AT_ONCE: Final = 65536
+_AT_ONCE: Final = 100000
 
 # How many steps the way from the smallest key to the largest is cut into to find the parts. A float
 # twice as large as another is at least four steps on.
@@ -149,6 +149,17 @@ def _shift(wide: u64, steps: int) -> u64:
     return shift
 
 
+def _repeats(keys: Array[u64, 1]) -> bool:
+    """Whether 64 of the many `keys`, at even steps, hold equal ones so often that fewer than about
+    250 are different. Cost: 2,016 comparisons."""
+    picked = Array([keys[at * len(keys) // 64] for at in range(64)])
+    pairs = 0
+    for at in range(64):
+        for other in range(at):
+            pairs += 1 if picked[at] == picked[other] else 0
+    return pairs >= 8
+
+
 def _spread(keys: InOut[Array[u64, 1]], order: InOut[Array[i64, 1]]) -> bool:
     """`_sorted` for a part of many keys, in one pass: the way from the smallest key to the largest
     is cut into at least as many equal steps as there are keys, each key goes to the pile of its
@@ -156,6 +167,8 @@ def _spread(keys: InOut[Array[u64, 1]], order: InOut[Array[i64, 1]]) -> bool:
     many keys share a step, as when most are equal. Memory: a copy of both arrays and a counter for
     each step."""
     count = len(keys)
+    if count >= 2048 and _repeats(keys):
+        return False
     low = min(keys)
     steps = 64
     while steps < count:
@@ -410,10 +423,10 @@ def ordered_by_bits[T: Number](
     keys_of: Callable[[Array[T, 1], bool], Array[u64, 1]],
 ) -> Array[i64, 1]:
     """The positions `start` put in the order of the values of `column` they name, whose keys
-    `keys_of` gives; the sort is stable. Up to 65,536 are sorted at once, on one core, and more on
+    `keys_of` gives; the sort is stable. Up to 100,000 are sorted at once, on one core, and more on
     every core: to divide them does twice the work.
 
-    Cost: three to five passes over the positions, twice for more than 65,536, and four arrays of
+    Cost: three to five passes over the positions, twice for more than 100,000, and four arrays of
     `n` numbers. Numbers of which many share their highest bits take up to nine passes."""
     count = len(start)
     if count <= _AT_ONCE:
