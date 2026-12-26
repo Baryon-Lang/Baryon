@@ -1,0 +1,340 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.14): pictures drawn in ink, painted in oil, laid
+of paper and seen through glass tiles, the first part of GIMP's Artistic menu. A program imports
+them from `images.filters`.
+
+Ink follows Winnemoeller, Kyprianidis and Olsen, "XDoG: an eXtended difference-of-Gaussians
+compendium" (2012), and oil Papari, Petkov and Campisi, "Artistic edge and corner enhancing
+smoothing" (2007). `crates/driver/tests/fixtures/gimp/sources.md` says what is our own.
+"""
+
+from images import Image
+from images_checks import check_count, check_radius, check_seed, check_share
+from images_colors import encoded
+from images_filters_glows import light_of_color
+from images_gauss import blurred_light
+from images_light import image_of, light_of
+from images_light_between import by_alpha, read_linearly
+from images_solid import solid_mode
+from images_tones import luminance
+from math import cos, floor, pi, sin
+from random import Philox
+
+# By how much of what is around it a place must be darker to get ink, and by how much more for ink
+# that covers it, at the least `black`.
+_CLEAN: Final = 0.02
+_FAINT: Final = 0.5
+
+# How many places around a pixel the brush looks at, the deviation of each and how far away it is,
+# as shares of the radius. The places reach a little over each other, and hardly past the pixel.
+_SIDES: Final = 8
+_WIDE: Final = 0.3
+_AWAY: Final = 0.6
+
+# A spread too small to tell from the steps of 8 bits: that of one step up and down.
+_STEP: Final = 1.5e-5
+
+# How wide the squares of paper are, for each pixel from one to the next.
+_OVERLAP: Final = 1.5
+
+
+def cartoon(image: Image, radius: f64 = 7.0, black: f64 = 0.2) -> Raises[Image, ValueError]:
+    """The picture with black ink where it is darker than what lies up to about `radius` pixels
+    around it, as if its outlines were drawn with a pen. A larger `radius` gives thicker lines and
+    fewer of them. More `black`, 0 to 1, makes them darker and harder, at 1 without any grey.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        cartoon(Image.open("friends.png"), 10.0, 0.4).save("comic.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000 or `black` is not from 0 to 1.
+    """
+    check_radius(radius)
+    check_share("black", black)
+    light = light_of(image)
+    ink = _ink(light, 0.1 * radius, radius, _CLEAN, black)
+    columns = light.shape[1]
+    for row in prange(light.shape[0]):
+        for column in range(columns):
+            left = f32(1.0) - ink[row, column]
+            for channel in range(3):
+                light[row, column, channel] = light[row, column, channel] * left
+    return image_of(light, solid_mode(image))
+
+
+def photocopy(
+    image: Image, radius: f64 = 8.0, sharpness: f64 = 0.8, black: f64 = 0.2, white: f64 = 0.2
+) -> Raises[Image, ValueError]:
+    """The picture as an old copier prints it: toner where it is darker than what lies up to about
+    `radius` pixels around it, and white paper everywhere else. `sharpness` keeps fine detail, more
+    `black` makes the toner darker and harder, and more `white` leaves out what is only a little
+    darker. All three are from 0 to 1.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photocopy(Image.open("letter.png"), 12.0, black=0.6).save("copy.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000 or another setting is not from 0 to 1.
+    """
+    check_radius(radius)
+    check_share("sharpness", sharpness)
+    check_share("black", black)
+    check_share("white", white)
+    light = light_of(image)
+    ink = _ink(light, 0.5 * (1.0 - sharpness) * radius, radius, 0.2 * white, black)
+    columns = light.shape[1]
+    for row in prange(light.shape[0]):
+        for column in range(columns):
+            paper = f32(1.0) - ink[row, column]
+            for channel in range(3):
+                light[row, column, channel] = paper
+    return image_of(light, solid_mode(image))
+
+
+def _ink(
+    light: Array[f32, 3], fine: f64, wide: f64, clean: f64, black: f64
+) -> Array[f32, 2]:
+    """How much ink each pixel of `light` gets, 0 to 1: none up to where a blur of `fine` pixels is
+    darker than one of `wide` by the share `clean`, and all of it from the farther on the less
+    `black` there is."""
+    rows, columns, channels = light.shape
+    # How light the eye sees each pixel, and its alpha where it has one.
+    seen = Array.zeros((rows, columns, channels - 2), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            seen[row, column, 0] = f32(_seen(light, row, column))
+            if channels == 4:
+                seen[row, column, 1] = light[row, column, 3]
+    around = blurred_light(seen, wide, wide, 0.0)
+    near = blurred_light(seen, fine, fine, 0.0)
+    ink = Array.zeros((rows, columns), f32)
+    full = _FAINT * (1.0 - black)
+    for row in prange(rows):
+        for column in range(columns):
+            mean = f64(around[row, column, 0])
+            if mean > 0.0:
+                darker = 1.0 - f64(near[row, column, 0]) / mean - clean
+                share = min(darker / full, 1.0) if full > 0.0 else 1.0
+                if darker > 0.0:
+                    ink[row, column] = f32(share * share * (3.0 - 2.0 * share))
+    return ink
+
+
+def _seen(light: Array[f32, 3], row: int, column: int) -> f64:
+    """How light a pixel looks: the sRGB number of the grey as light as it."""
+    red, green = f64(light[row, column, 0]), f64(light[row, column, 1])
+    return encoded(max(luminance(red, green, f64(light[row, column, 2])), 0.0))
+
+
+def oilify(image: Image, radius: f64 = 8.0, sharpness: f64 = 8.0) -> Raises[Image, ValueError]:
+    """The picture as if painted in oil with a brush of about `radius` pixels: detail smaller than
+    the brush melts together, and edges stay. Each pixel gets the mean colour of the places around
+    it, and the more even a place is the more it counts, by the power `sharpness`: 0 is a plain blur
+    and a large one gives patches with hard borders.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        oilify(Image.open("harbour.png"), 6.0).save("painting.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000 or `sharpness` is not from 0 to 100.
+    """
+    check_radius(radius)
+    if not 0.0 <= sharpness <= 100.0:
+        raise ValueError(f"sharpness is 0 to 100, not {sharpness}")
+    light = light_of(image)
+    rows, columns, channels = light.shape
+    # What a pixel looks like, the square of that, and its alpha, each times the alpha.
+    seen = Array.zeros((rows, columns, 3), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            alpha = f64(light[row, column, 3]) if channels == 4 else 1.0
+            value = _seen(light, row, column)
+            seen[row, column, 0] = f32(alpha * value)
+            seen[row, column, 1] = f32(alpha * value * value)
+            seen[row, column, 2] = f32(alpha)
+    seen = blurred_light(seen, _WIDE * radius, _WIDE * radius, 0.0)
+    paint = blurred_light(light, _WIDE * radius, _WIDE * radius, 0.0)
+    across, down = Array.zeros(_SIDES, i64), Array.zeros(_SIDES, i64)
+    for side in range(_SIDES):
+        turn = 2.0 * pi * f64(side) / f64(_SIDES)
+        across[side] = i64(floor(_AWAY * radius * cos(turn) + 0.5))
+        down[side] = i64(floor(_AWAY * radius * sin(turn) + 0.5))
+    for row in prange(rows):
+        for column in range(columns):
+            red, green, blue, total = 0.0, 0.0, 0.0, 0.0
+            for side in range(_SIDES):
+                y = min(max(row + int(down[side]), 0), rows - 1)
+                x = min(max(column + int(across[side]), 0), columns - 1)
+                alpha = f64(seen[y, x, 2])
+                if alpha <= 0.0:
+                    continue
+                mean = f64(seen[y, x, 0]) / alpha
+                spread = max(f64(seen[y, x, 1]) / alpha - mean * mean, 0.0)
+                share = alpha * (_STEP / (_STEP + spread)) ** (0.5 * sharpness)
+                red += share * f64(paint[y, x, 0])
+                green += share * f64(paint[y, x, 1])
+                blue += share * f64(paint[y, x, 2])
+                total += share
+            if total > 0.0:
+                light[row, column, 0] = f32(red / total)
+                light[row, column, 1] = f32(green / total)
+                light[row, column, 2] = f32(blue / total)
+    return image_of(light, solid_mode(image))
+
+
+class _Papers(Struct):
+    """Squares of paper, one in each cell of a grid."""
+
+    columns: int  # how many lie beside each other
+    size: f64  # how far apart they lie, in pixels
+    opacity: f64
+    # Of each its middle's column and row, the cosine and sine of its turn, how high it lies in the
+    # pile, and its colour and alpha.
+    places: Array[f64, 2]
+
+
+def cubism(
+    image: Image, size: f64 = 10.0, opacity: f64 = 0.8, background: str = "black", seed: int = 0
+) -> Raises[Image, ValueError]:
+    """The picture laid of squares of thin paper, one for about every `size` by `size` pixels, moved,
+    turned and piled up by chance. Each has the colour of the picture under its middle, and what
+    lies below shines through as `opacity`, 0 to 1, lets it, down to the colour `background`. The
+    same `seed` gives the same squares.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        cubism(Image.open("violin.png"), 14.0, background="#403020").save("cubes.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `size` is not from 2 to 1000000, `opacity` is not from 0 to 1, `background`
+    cannot be read or `seed` is below 0.
+    """
+    check_radius(size, "size")
+    if size < 2.0:
+        raise ValueError(f"size must be >= 2, not {size}")
+    check_share("opacity", opacity)
+    check_seed(seed)
+    below = light_of_color(background)
+    light = light_of(image)
+    rows, columns, channels = light.shape
+    if rows == 0 or columns == 0:
+        return image.convert(solid_mode(image))
+    papers = _cut(light, size, opacity, seed)
+    for row in prange(rows):
+        found = Array.zeros((25, 2), f64)
+        for column in range(columns):
+            count = _over(papers, f64(column) + 0.5, f64(row) + 0.5, found)
+            # From the top of the pile down, until nothing shines through.
+            red, green, blue, left = 0.0, 0.0, 0.0, 1.0
+            for k in range(count):
+                paper, share = int(found[k, 0]), left * found[k, 1]
+                red += share * papers.places[paper, 5]
+                green += share * papers.places[paper, 6]
+                blue += share * papers.places[paper, 7]
+                left -= share
+            light[row, column, 0] = f32(red + left * below[0])
+            light[row, column, 1] = f32(green + left * below[1])
+            light[row, column, 2] = f32(blue + left * below[2])
+    return image_of(light, solid_mode(image))
+
+
+def _cut(light: Array[f32, 3], size: f64, opacity: f64, seed: int) -> _Papers:
+    """The squares for the picture `light`, with two cells more than it needs on each side."""
+    rows, columns, channels = light.shape
+    wide, high = int(f64(columns) / size) + 5, int(f64(rows) / size) + 5
+    places = Array.zeros((high * wide, 9), f64)
+    for k in prange(high * wide):
+        draws = Philox(seed, k)
+        x = (f64(k % wide - 2) + draws.uniform()) * size
+        y = (f64(k // wide - 2) + draws.uniform()) * size
+        turn = 0.5 * pi * draws.uniform()
+        places[k, 0], places[k, 1] = x, y
+        places[k, 2], places[k, 3] = cos(turn), sin(turn)
+        places[k, 4] = draws.uniform()
+        row, column = min(max(int(y), 0), rows - 1), min(max(int(x), 0), columns - 1)
+        for channel in range(3):
+            places[k, 5 + channel] = f64(light[row, column, channel])
+        places[k, 8] = f64(light[row, column, 3]) if channels == 4 else 1.0
+    return _Papers(wide, size, opacity, places)
+
+
+def _over(papers: _Papers, x: f64, y: f64, found: InOut[Array[f64, 2]]) -> int:
+    """How many squares lie over a place, and in `found` which, the highest first, and how much of
+    what is below each hides."""
+    column, row = int(x / papers.size) + 2, int(y / papers.size) + 2
+    half = 0.5 * _OVERLAP * papers.size + 0.5
+    count = 0
+    for i in range(row - 2, row + 3):
+        for k in range(i * papers.columns + column - 2, i * papers.columns + column + 3):
+            if k < 0 or k >= papers.places.shape[0]:
+                continue
+            across, down = x - papers.places[k, 0], y - papers.places[k, 1]
+            cosine, sine = papers.places[k, 2], papers.places[k, 3]
+            # How far inside two sides the place is; an edge covers half of a pixel it goes through.
+            inside = half - abs(across * cosine + down * sine)
+            along = half - abs(down * cosine - across * sine)
+            if inside <= 0.0 or along <= 0.0:
+                continue
+            hidden = papers.opacity * papers.places[k, 8] * min(inside, 1.0) * min(along, 1.0)
+            at = count
+            while at > 0 and papers.places[int(found[at - 1, 0]), 4] < papers.places[k, 4]:
+                found[at, 0], found[at, 1] = found[at - 1, 0], found[at - 1, 1]
+                at -= 1
+            found[at, 0], found[at, 1] = f64(k), hidden
+            count += 1
+    return count
+
+
+def glass_tile(image: Image, size: tuple[int, int] = (25, 25)) -> Raises[Image, ValueError]:
+    """The picture seen through a wall of glass bricks, each `size` pixels wide and high. Every brick
+    shows twice as much as it covers, half as large, around its own middle, so that neighbours
+    repeat each other. Past an edge the picture goes on as in a mirror.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        glass_tile(Image.open("garden.png"), (40, 30)).save("bricks.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a side of `size` is not from 1 to 1000000.
+    """
+    check_count("width", size[0], 1, 1000000)
+    check_count("height", size[1], 1, 1000000)
+    light = light_of(image)
+    by_alpha(light, False)
+    rows, columns, channels = light.shape
+    made = Array.zeros((rows, columns, channels), f32)
+    wide, high = f64(size[0]), f64(size[1])
+    for row in prange(rows):
+        middle_y = (f64(row // size[1]) + 0.5) * high
+        y = 2.0 * (f64(row) + 0.5) - middle_y
+        for column in range(columns):
+            middle_x = (f64(column // size[0]) + 0.5) * wide
+            x = 2.0 * (f64(column) + 0.5) - middle_x
+            # A pixel shows two by two of the picture.
+            for part in range(4):
+                left = _mirrored(x + f64(part % 2) - 0.5, columns) - 0.5
+                top = _mirrored(y + f64(part // 2) - 0.5, rows) - 0.5
+                color = read_linearly(light, left, top)
+                for channel in range(channels):
+                    made[row, column, channel] += f32(0.25 * color[channel])
+    by_alpha(made, True)
+    return image_of(made, solid_mode(image))
+
+
+def _mirrored(place: f64, size: int) -> f64:
+    """Where a place is in a row of `size` pixels that goes on in a mirror past both ends."""
+    whole = 2.0 * f64(size)
+    place = place - floor(place / whole) * whole
+    return whole - place if place > f64(size) else place

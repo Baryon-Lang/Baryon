@@ -114,6 +114,11 @@ from images_filters_places import motion_blur as motion_blur
 from images_filters_places import tileable_blur as tileable_blur
 from images_filters_places import variable_blur as variable_blur
 from images_filters_places import zoom_blur as zoom_blur
+from images_filters_paints import cartoon as cartoon
+from images_filters_paints import cubism as cubism
+from images_filters_paints import glass_tile as glass_tile
+from images_filters_paints import oilify as oilify
+from images_filters_paints import photocopy as photocopy
 from images_filters_prints import Halftone as Halftone
 from images_filters_prints import Ink as Ink
 from images_filters_prints import Screen as Screen

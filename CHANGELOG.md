@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Drawings and paintings from a photograph**: `cartoon`, `photocopy`, `oilify`, `cubism` and
+  `glass_tile` of `images.filters`, from [GIMP's Artistic menu](docs/reference/image-paintings.md)
+  (roadmap 4.8.10.14).
 - **Lamps, and pictures on solid bodies**: `lighting` with suns, bulbs and spots, a relief, a
   material and a mirror, and `on_plane`, `on_sphere`, `on_box` and `on_cylinder`, from
   [GIMP's Lighting Effects and Map Object](docs/reference/image-lamps.md) (roadmap 4.8.10.13).

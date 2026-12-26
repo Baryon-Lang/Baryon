@@ -18,6 +18,7 @@ come is in [roadmap](../../ROADMAP.md) 4.8.
 | [Light in a photograph](image-lights.md) | 5 functions, `bloom`, `vignette`, `supernova`, `sparkle` and `lens_flare`, on a page of their own |
 | [Lamps, and pictures on solid bodies](image-lamps.md) | 5 functions, `lighting`, `on_plane`, `on_sphere`, `on_box` and `on_cylinder`, and the structs `Lamp` and `Material`, on a page of their own |
 | [Shadows, glows and edges of a shape](image-shadows.md) | 6 functions, `drop_shadow`, `long_shadow`, `perspective_shadow`, `inner_glow`, `bevel` and `lift`, on a page of their own |
+| [Drawings and paintings](image-paintings.md) | 5 functions, `cartoon`, `photocopy`, `oilify`, `cubism` and `glass_tile`, on a page of their own |
 | [Tone mapping and dithering](image-range.md) | 5 functions, `tone_map`, `stress`, `retinex`, `color_to_grey` and `dither`, on a page of their own |
 | [`crop_to_content(image, inside=False, tolerance=0.0)`](#empty-edges) | The picture without its empty edges |
 | [`with_layer(image, layer, mode=Blend.NORMAL, opacity=1.0, selection=None)`](#laying-one-picture-on-another) | The picture with another on top |
@@ -187,4 +188,5 @@ of memory, and 0.1 with a small selection. A 16-bit picture takes somewhat longe
 [colours](image-colors.md#cost), [blurs](image-blurs.md#cost) and [detail](image-detail.md#cost),
 [bending](image-distorts.md#cost), [prints](image-prints.md#cost), [mapping](image-mapping.md#cost),
 [tiles](image-tiles.md#cost), [light](image-lights.md#cost),
-[shadows](image-shadows.md#cost) and [lamps](image-lamps.md#cost) have the others.
+[shadows](image-shadows.md#cost), [lamps](image-lamps.md#cost) and
+[paintings](image-paintings.md#cost) have the others.

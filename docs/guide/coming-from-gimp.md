@@ -196,13 +196,15 @@ Exchange.
 | Light and Shadow > Perspective, Inner Glow | `perspective_shadow`, `inner_glow` ≠ |
 | Light and Shadow > Bevel, Xach-Effect | `bevel` ≠, `lift` ≠ |
 | Light and Shadow > Lighting Effects | [`lighting`](../reference/image-lamps.md) ≠ |
+| Artistic > Cartoon, Photocopy, Softglow | [`cartoon`, `photocopy`](../reference/image-paintings.md) ≠, `bloom(limit=True)` ≠ |
+| Artistic > Oilify, Cubism, Glass Tile | `oilify` ≠, `cubism` ≠, `glass_tile` ≠ |
 | Map > Map Object | `on_plane`, `on_sphere`, `on_box`, `on_cylinder` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
 Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise, CIE LCh Noise and Gradient Flare.
-The menus Artistic, Decor, Combine, Web and Animation are planned.
+The rest of Artistic and the menus Decor, Combine, Web and Animation are planned.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
 [`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours,

@@ -1,0 +1,158 @@
+"""Pictures in ink, in oil, in squares of paper and behind glass tiles, against what can be worked
+out by hand (roadmap 4.8.10.14)."""
+
+from images import Image
+from images.filters import cartoon, cubism, glass_tile, oilify, photocopy
+from math import nan
+
+
+def halves(mode: str = "RGB") -> Raises[Image, ValueError]:
+    """40 x 24 pixels, the left half dark and the right one light."""
+    image = Image.new(mode, (40, 24), "#c0c0c0")
+    image.rectangle((0, 0, 19, 23), "#404040")
+    return image
+
+
+def reds(image: Image) -> Raises[list[int], ValueError]:
+    """The red samples of the middle row at five places: far left, left of the middle, right of it,
+    farther right and far right."""
+    return [image.getpixel((x, 12))[0] for x in [1, 19, 20, 23, 38]]
+
+
+def levels_in(image: Image) -> int:
+    """How many different red samples a picture has."""
+    samples = image.to_array(u8)
+    found: dict[int, bool] = {}
+    for row in range(samples.shape[0]):
+        for column in range(samples.shape[1]):
+            found[int(samples[row, column, 0])] = True
+    return len(found)
+
+
+def ink() -> Raises[None, ValueError]:
+    """Ink lies on the dark side of an edge alone, and with all `black` there is no grey."""
+    flat = Image.new("RGB", (20, 20), "#336699")
+    print("flat", cartoon(flat).getpixel((9, 9)), photocopy(flat).getpixel((9, 9)))
+    drawn, copied = reds(cartoon(halves())), reds(photocopy(halves()))
+    print("drawn", drawn[0], drawn[1] < 64, drawn[2:])
+    print("copied", copied[0], copied[1] < 200, copied[2:])
+    hard = cartoon(halves(), 5.0, 1.0)
+    print("hard", reds(hard)[1:3], levels_in(hard), levels_in(photocopy(halves(), 5.0, black=1.0)))
+    # White leaves out what is only a little darker.
+    faint = Image.new("L", (40, 24), "#808080")
+    faint.rectangle((0, 0, 19, 23), "#606060")
+    print("faint", photocopy(faint, white=0.0).getpixel((19, 12))[0] < 255, end=" ")
+    print(photocopy(faint, white=1.0).getpixel((19, 12))[0])
+
+
+def oil() -> Raises[None, ValueError]:
+    """An edge stays where it is, and a speck melts away; without sharpness the edge melts too."""
+    print("edge", reds(oilify(halves())))
+    soft = reds(oilify(halves(), 8.0, 0.0))
+    print("soft", soft[1] > 90, soft[2] < 170)
+    specks = Image.new("RGB", (40, 40), "#808080")
+    specks.putpixel((20, 20), (255, 255, 255))
+    painted = oilify(specks, 10.0).getpixel((20, 20))[0]
+    print("speck", painted < 132, oilify(specks, 0.0).getpixel((20, 20))[0])
+    # A clear pixel has no part in the paint around it.
+    hidden = Image.new("RGBA", (30, 30), "red")
+    hidden.rectangle((10, 0, 29, 29), (0, 0, 255, 0))
+    print("hidden", oilify(hidden).getpixel((9, 9)), oilify(hidden).getpixel((25, 9))[3])
+
+
+def paper() -> Raises[None, ValueError]:
+    """Squares have the picture's colour or let the background through, as `opacity` says."""
+    white = Image.new("RGB", (120, 90), "white")
+    print("none", cubism(white, 10.0, 0.0, "#102030").getpixel((60, 40)))
+    samples = cubism(white, 10.0, 1.0, "black", 3).to_array(u8)
+    seen, bare = 0, 0
+    for row in range(90):
+        for column in range(120):
+            seen += 1 if samples[row, column, 0] == 255 else 0
+            bare += 1 if samples[row, column, 0] == 0 else 0
+    print("covered", seen > 10000, 10 < bare < 300)
+    # One square lets a half through, two a quarter: light of 0.5 is 188, of 0.75 225.
+    thin = cubism(white, 20.0, 0.5, "black", 3).to_array(u8)
+    halved, twice = 0, 0
+    for row in range(90):
+        for column in range(120):
+            halved += 1 if thin[row, column, 0] == 188 else 0
+            twice += 1 if thin[row, column, 0] == 225 else 0
+    print("thin", halved > 1000, twice > 1000)
+    same = cubism(halves(), seed=5).to_array(u8) == cubism(halves(), seed=5).to_array(u8)
+    other = cubism(halves(), seed=5).to_array(u8) == cubism(halves(), seed=6).to_array(u8)
+    print("seeds", same.all(), other.all())
+
+
+def glass() -> Raises[None, ValueError]:
+    """A tile of 10 pixels shows the 20 around its middle, two for each of its own."""
+    lines = Image.new("RGB", (40, 20), "black")
+    lines.rectangle((14, 0, 15, 19), "white")
+    lines.rectangle((0, 8, 39, 9), "red")
+    seen = glass_tile(lines, (10, 10))
+    # Columns 14 and 15 lie in the tile from 10 to 19, which shows those from 5 to 24, so that pixels
+    # 14 and 15 show one of the two each, and one that is black. The tiles beside it show one each.
+    greens = [(x, seen.getpixel((x, 1))[1]) for x in range(40)]
+    print("columns", [(x, green) for x, green in greens if green > 0])
+    print("rows", [y for y in range(20) if seen.getpixel((30, y))[0] > 180])
+    print("whole", glass_tile(halves(), (1, 1)).getpixel((3, 3)))
+
+
+def modes() -> Raises[None, ValueError]:
+    """Each filter keeps the mode, the size and the alpha."""
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGBA;16", "RGB;F"]:
+        image = Image.new(mode, (20, 16), "#a06040")
+        made = [cartoon(image), photocopy(image), oilify(image), cubism(image), glass_tile(image)]
+        kept = True
+        for one in made:
+            kept = kept and one.mode == mode and one.size == image.size
+        print(mode, kept)
+    empty = Image.new("RGBA", (0, 5))
+    print(cartoon(empty).size, photocopy(empty).size, oilify(empty).size, end=" ")
+    print(cubism(empty).size, glass_tile(empty).size)
+    print(cartoon(halves().convert("P")).mode)
+
+
+def refused(which: int) -> Raises[Image, ValueError]:
+    """One call that cannot be."""
+    image = Image.new("RGB", (8, 8))
+    match which:
+        case 0:
+            return cartoon(image, -1.0)
+        case 1:
+            return cartoon(image, 5.0, 1.5)
+        case 2:
+            return photocopy(image, nan)
+        case 3:
+            return photocopy(image, 5.0, 2.0)
+        case 4:
+            return photocopy(image, white=-0.5)
+        case 5:
+            return oilify(image, 2e6)
+        case 6:
+            return oilify(image, 5.0, nan)
+        case 7:
+            return cubism(image, 0.5)
+        case 8:
+            return cubism(image, 5.0, 2.0)
+        case 9:
+            return cubism(image, background="no colour")
+        case 10:
+            return cubism(image, seed=-1)
+        case 11:
+            return glass_tile(image, (0, 5))
+        case _:
+            return glass_tile(image, (5, 2000000))
+
+
+def main() -> Raises[None, ValueError]:
+    ink()
+    oil()
+    paper()
+    glass()
+    modes()
+    for which in range(13):
+        try:
+            refused(which)
+        except ValueError as error:
+            print(error)
