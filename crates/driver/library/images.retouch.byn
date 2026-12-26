@@ -14,7 +14,7 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 The maths, and where it comes from, is in the files `images_retouch_move`,
-`images_retouch_heal`, `images_retouch_light` and `images_retouch_warp`.
+`images_retouch_heal`, `images_retouch_light`, `images_retouch_warp` and `images_retouch_cage`.
 """
 
 from math import isfinite
@@ -25,6 +25,8 @@ from images.layers import with_layer
 from images.selections import Selection
 from images_box import box_of, part_of, put_back
 from images_linear import light_of, of_light
+from images_paths_curves import FARTHEST
+from images_retouch_cage import field_of
 from images_retouch_heal import healed
 from images_retouch_light import Tones as Tones
 from images_retouch_light import lit
@@ -190,6 +192,67 @@ def warp(
     source = source_of(field, box)
     made = seen_through(image.crop(source), (source[0], source[1]), field, box)
     return put_back(image, made, box)
+
+
+def cage(
+    image: Image, corners: list[tuple[f64, f64]], moved: list[tuple[f64, f64]],
+    fill: str | None = None,
+) -> Raises[Image, ValueError]:
+    """`image` with what lies in the polygon `corners` bent to fit the polygon `moved`, which has as
+    many corners, each a column and a row: an arm lifted, a tower made straight. Each corner takes
+    what is near it along. The lines between them stay straight, and nothing tears.
+
+    Outside `moved` the picture stays as it is, so the old place of a part that goes elsewhere is
+    still there. With `fill` the old place gets that colour; `"#00000000"` makes it clear, in a
+    picture with alpha.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        tower = Image.open("tower.png")
+        around = [(90.0, 40.0), (150.0, 40.0), (150.0, 300.0), (90.0, 300.0)]
+        upright = [(110.0, 40.0), (170.0, 40.0), (150.0, 300.0), (90.0, 300.0)]
+        cage(tower, around, upright, fill="skyblue").save("upright.png")
+    ```
+
+    # Errors
+
+    `ValueError` when there are fewer than 3 `corners`, not as many in `moved`, one is not finite or
+    farther than 1e9, or `fill` cannot be read.
+    """
+    if len(corners) < 3:
+        raise ValueError(f"a cage has at least 3 corners, not {len(corners)}")
+    if len(moved) != len(corners):
+        raise ValueError(f"a cage of {len(corners)} corners cannot get {len(moved)}")
+    for x, y in corners + moved:
+        if not (abs(x) <= FARTHEST and abs(y) <= FARTHEST):
+            raise ValueError("a corner must stay within 1e9 pixels of the picture")
+    cover = Selection.polygon(image.size, moved).to_array()
+    whole = image.copy()
+    if fill is not None:
+        old = Selection.polygon(image.size, corners).to_array()
+        # A line that stays gets none of it.
+        for row in prange(image.height):
+            for column in range(image.width):
+                old[row, column] = max(old[row, column] - cover[row, column], f32(0.0))
+        left_over = Selection.from_array(old)
+        whole = left_over.apply(image, Image.new(image.mode, image.size, fill))
+    box = box_of(cover)
+    if box[0] >= box[2] or corners == moved:
+        return whole
+    field = field_of(_as_array(corners), _as_array(moved), cover, box)
+    source = source_of(field, box)
+    made = seen_through(image.crop(source), (source[0], source[1]), field, box)
+    part = Selection.from_array(part_of(cover, box)).apply(whole.crop(box), made)
+    whole.paste(part, (box[0], box[1]))
+    return whole
+
+
+def _as_array(places: list[tuple[f64, f64]]) -> Array[f64, 2]:
+    """A row of x and y for each of `places`."""
+    made: Array[f64, 2] = Array.zeros((len(places), 2))
+    for k, place in enumerate(places):
+        made[k, 0], made[k, 1] = place
+    return made
 
 
 def _check_size(image: Image, selection: Selection) -> Raises[None, ValueError]:

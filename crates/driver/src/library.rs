@@ -667,6 +667,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_render_noise",
     "images_render_patterns",
     "images_resample",
+    "images_retouch_cage",
     "images_retouch_heal",
     "images_retouch_light",
     "images_retouch_move",

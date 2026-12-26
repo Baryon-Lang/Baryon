@@ -9,6 +9,8 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **A cage around a part of a picture**: `cage` of `images.retouch` bends what lies in a polygon
+  to fit [another one](docs/reference/image-retouch.md#cage) (roadmap 4.8.10.24).
 - **Nine groups in the Filter menu** of the example
   [photo editor](docs/examples/photo_editor/main.byn): it has 56 filters where it had 31, and
   turns from one to another of a group while the picture shows it (roadmap 4.8.10.23).
