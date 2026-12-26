@@ -102,8 +102,8 @@ each may carry new features as well as fixes.
   for 1.9. With an alpha **`resize`** takes a quarter less time and **`reduce`** half. The results
   are the same (roadmap 4.8.128).
 - **`box_blur`** takes 0.4 s on one core for 24 million 8-bit RGB pixels where it took 0.8, with an
-  alpha 0.73 for 1.0, 16 bits 0.8 for 2.1 and grey 0.3 for 2.1, at any radius. The results are the
-  same (roadmap 4.8.129).
+  alpha 0.67 for 1.0, 16 bits 0.8 for 2.0 and grey 0.2 for 2.1. A wide blur takes up to a sixth
+  longer than a narrow one. The results are the same (roadmap 4.8.129).
 
 ### What may need a change in your program
 

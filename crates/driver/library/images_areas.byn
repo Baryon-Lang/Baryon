@@ -21,8 +21,8 @@ _REACH: Final = 6.0  # deviations; a neighbour farther away counts less than 1 /
 
 def boxed(light: Array[f32, 3], radius: int) -> Array[f32, 3]:
     """Box Blur: the mean of the square that reaches `radius` pixels to each side, of linear light.
-    A pixel counts by its alpha, and a clear one becomes black. The time does not depend on the
-    radius."""
+    A pixel counts by its alpha, and a clear one becomes black. The time hardly
+    depends on the radius."""
     return boxed_samples(
         light, radius, no_tables(), from_float, same_float, to_float_light, to_float
     )
@@ -148,10 +148,29 @@ def _add_times[T: Number](
     _, columns, channels = samples.shape
     if times == 0.0:
         return
+    if channels >= 3:
+        # Written out, which is faster than a loop.
+        for column in range(columns):
+            place = channels * column
+            red = load(samples[row, column, 0], tables)
+            green = load(samples[row, column, 1], tables)
+            blue = load(samples[row, column, 2], tables)
+            if channels == 4:
+                alpha = number(samples[row, column, 3])
+                red, green, blue = _times(red, alpha), _times(green, alpha), _times(blue, alpha)
+                sums[place + 3] += times * alpha
+            sums[place] += times * red
+            sums[place + 1] += times * green
+            sums[place + 2] += times * blue
+        return
     for column in range(columns):
-        for channel in range(channels):
-            light = _weighed(samples, row, column, channel, tables, number, load)
-            sums[column * channels + channel] += times * light
+        light = load(samples[row, column, 0], tables)
+        if channels == 1:
+            sums[column] += times * light
+            continue
+        alpha = number(samples[row, column, 1])
+        sums[2 * column] += times * _times(light, alpha)
+        sums[2 * column + 1] += times * alpha
 
 
 def _move_on[T: Number](
@@ -184,25 +203,15 @@ def _move_on[T: Number](
             sums[place + 3] = sums[place + 3] + many - few
         return
     for column in range(columns):
-        for channel in range(channels):
-            more = _weighed(samples, into, column, channel, tables, number, load)
-            less = _weighed(samples, out, column, channel, tables, number, load)
-            place = column * channels + channel
-            sums[place] = sums[place] + more - less
-
-
-def _weighed[T: Number](
-    samples: Array[T, 3], row: int, column: int, channel: int, tables: Tables,
-    number: Callable[[T], f64], load: Callable[[T, Tables], f64],
-) -> f64:
-    """The light of a sample times the pixel's alpha, as an `f32`, or the alpha itself."""
-    last = samples.shape[2] - 1
-    if last % 2 == 0:
-        return load(samples[row, column, channel], tables)
-    alpha = number(samples[row, column, last])
-    if channel == last:
-        return alpha
-    return _times(load(samples[row, column, channel], tables), alpha)
+        more = load(samples[into, column, 0], tables)
+        less = load(samples[out, column, 0], tables)
+        if channels == 1:
+            sums[column] = sums[column] + more - less
+            continue
+        many, few = number(samples[into, column, 1]), number(samples[out, column, 1])
+        place = 2 * column
+        sums[place] = sums[place] + _times(more, many) - _times(less, few)
+        sums[place + 1] = sums[place + 1] + many - few
 
 
 def _times(light: f64, alpha: f64) -> f64:
