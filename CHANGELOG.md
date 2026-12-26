@@ -626,6 +626,9 @@ each may carry new features as well as fixes.
 - **`edge`** takes 0.12 s and **`difference_of_gaussians`** 0.46 s on four cores for 24 million
   pixels of 8 bits, where 1.0.0 took 4.7 and 2.0, with the same samples. The change in roadmap
   4.8.98 had brought them to 0.42 and 0.80 (roadmap 4.8.118).
+- **Pillow's `GaussianBlur`** takes 0.46 s on one core for 24 million pixels of 8 bits where it took
+  1.06, `BoxBlur` 0.30 where it took 0.55, and `UnsharpMask` 0.61 where it took 1.24, with the same
+  samples. Small pictures take about a third of the time (roadmap 4.8.119).
 - **Saving PNG and TIFF files**, with the same bytes as before: the filters of the rows are chosen in
   less time. On one core a photograph of 24 million pixels is saved as TIFF in 3.4 s where it took
   4.7 ([Cost](docs/reference/images.md#cost), roadmap 4.8.107).
