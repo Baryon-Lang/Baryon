@@ -104,6 +104,9 @@ each may carry new features as well as fixes.
 - **`box_blur`** takes 0.4 s on one core for 24 million 8-bit RGB pixels where it took 0.8, with an
   alpha 0.67 for 1.0, 16 bits 0.8 for 2.0 and grey 0.2 for 2.1. A wide blur takes up to a sixth
   longer than a narrow one. The results are the same (roadmap 4.8.129).
+- **`deinterlace`** takes 0.15 s on one core for 24 million 8-bit RGB pixels where it took 1.5, with
+  an alpha 0.35 s for 1.6, 16 bits 0.34 for 2.6 and grey 0.07 for 1.4. It needs no memory beside the
+  picture and its result. The results are the same (roadmap 4.8.130).
 
 ### What may need a change in your program
 

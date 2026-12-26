@@ -48,11 +48,16 @@ def rows() -> None:
     for row in range(5):
         for channel in range(3):
             frame[row, 0, channel] = float(row * row)
-    print("even rows kept:", deinterlaced(frame, True)[:, 0, 0])
-    print("odd rows kept:", deinterlaced(frame, False)[:, 0, 0])
-    print("one row:", deinterlaced(frame[4:, :, :].copy(), False)[:, 0, 0])
+    print("even rows kept:", mended(frame, True)[:, 0, 0])
+    print("odd rows kept:", mended(frame, False)[:, 0, 0])
+    print("one row:", mended(frame[4:, :, :].copy(), False)[:, 0, 0])
     frame[1, 0, 3] = 0.0
-    print("beside a clear row:", deinterlaced(frame, False)[2, 0, :])
+    print("beside a clear row:", mended(frame, False)[2, 0, :])
+
+
+def mended(frame: Array[f64, 3], keep_even: bool) -> Array[f64, 3]:
+    """Deinterlace for a picture that is light already."""
+    return deinterlaced(frame, keep_even, False, no_tables(), same, same, same, same)
 
 
 def step() -> None:
