@@ -129,6 +129,17 @@ def judged() -> Raises[None, ValueError]:
     for dots in [Dots.FLOYD_STEINBERG, Dots.BLUE_NOISE]:
         seen = dither(Image.fromarray(flat), (2, 2, 2), dots).to_array(f32)
         print("nan", seen[30, 30, 0], seen.sum())
+    # A large picture of 16 bits takes the steps from a table, and a part of it does not.
+    words: Array[u16, 3] = Array.zeros((320, 320, 4), u16)
+    for row in range(320):
+        for column in range(320):
+            for channel in range(4):
+                sample = row * 65521 + column * 163 * (channel + 1)
+                words[row, column, channel] = u16(sample % 65536)
+    wide = Image.fromarray(words)
+    part = dither(wide.crop((64, 128, 128, 192)), (2, 3, 4), Dots.BAYER).to_array(u16)
+    whole = dither(wide, (2, 3, 4), Dots.BAYER).crop((64, 128, 128, 192)).to_array(u16)
+    print("a part", (part == whole).all(), part.max(), int(part[:, :, 1].min()))
     far = stress(plant, radius=100000.0).to_array(f32)
     print("a long radius", (far - stress(plant).to_array(f32)).max())
     # 16 bits of colour are drawn from another way near by than from far off, and as 8 bits are.
