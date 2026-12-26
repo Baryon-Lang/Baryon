@@ -14,8 +14,27 @@ from images_dither import bayer_matrix, blue_noise, diffused, ordered, random_li
 from images_modes import depth_in
 from images_range import adapted, without_shade
 from images_solid import solid_mode
-from images_stress import greyed, stressed
+from images_stress import by_range
+from images_tables import (
+    byte_for_number,
+    byte_numbers,
+    byte_tables,
+    float_for_number,
+    load_byte,
+    load_word,
+    no_tables,
+    number_in_float,
+    number_in_word,
+    same,
+    store_byte,
+    store_word,
+    word_for_number,
+    word_tables_for,
+)
 from images_whole import closed, is_empty, opened
+
+# How far `stress` and `color_to_grey` look, in pixels, for `_is_near` at most.
+_NEAR: Final = 128.0
 
 
 class Dots(Enum):
@@ -92,8 +111,31 @@ def stress(
     """
     _check_spray(radius, samples, rounds)
     check_seed(seed)
-    numbers = opened(image, False, 3)
-    return closed(image, stressed(numbers, _reach(image, radius), samples, rounds, seed), False)
+    reach, depth, none = _reach(image, radius), depth_in(solid_mode(image)), no_tables()
+    if depth == 8:
+        return Image._of(
+            by_range(
+                image.to_array(u8), reach, samples, rounds, seed, False, byte_numbers(), load_byte,
+                byte_for_number,
+            )
+        )
+    if depth == 16 and _is_near(image, reach, samples * rounds):
+        numbers = opened(image, False, 3)
+        shares = by_range(numbers, reach, samples, rounds, seed, False, none, same, same)
+        return closed(image, shares, False)
+    if depth == 16:
+        return Image._of(
+            by_range(
+                image.to_array(u16), reach, samples, rounds, seed, False, none, number_in_word,
+                word_for_number,
+            )
+        )
+    return Image._of(
+        by_range(
+            image.to_array(f32), reach, samples, rounds, seed, False, none, number_in_float,
+            float_for_number,
+        )
+    )
 
 
 def color_to_grey(
@@ -116,8 +158,27 @@ def color_to_grey(
     """
     _check_spray(radius, samples, rounds)
     check_seed(seed)
+    reach, depth = _reach(image, radius), depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(
+            by_range(
+                image.to_array(u8), reach, samples, rounds, seed, True, byte_tables(), load_byte,
+                store_byte,
+            )
+        )
+    if depth == 16 and not _is_near(image, reach, samples * rounds):
+        words = image.to_array(u16)
+        return Image._of(
+            by_range(
+                words, reach, samples, rounds, seed, True, word_tables_for(words), load_word,
+                store_word,
+            )
+        )
+    # A float is changed into light once and not each time it is drawn, which takes a power.
+    # `_is_near` says why some pictures of 16 bits are too.
     light = opened(image, True, 3)
-    return closed(image, greyed(light, _reach(image, radius), samples, rounds, seed), True)
+    greys = by_range(light, reach, samples, rounds, seed, True, no_tables(), same, same)
+    return closed(image, greys, True)
 
 
 def retinex(
@@ -198,6 +259,14 @@ def _check_spray(radius: f64, samples: int, rounds: int) -> Raises[None, ValueEr
         raise ValueError(f"radius is 0 or at least 1, not {radius}")
     check_count("samples", samples, 1, 1000)
     check_count("rounds", rounds, 1, 1000)
+
+
+def _is_near(image: Image, reach: f64, places: int) -> bool:
+    """Whether to change a picture of 16 bits, of which `places` are drawn for each pixel from up to
+    `reach` pixels away, into 64-bit floats first. A colour picture is quicker so while the floats
+    around a pixel stay in the memory of a core, and enough of them are read to be worth the change.
+    Farther away its own samples are, as they take a quarter of the room."""
+    return reach <= min(_NEAR, 4.0 * float(places)) and solid_mode(image).startswith("RGB")
 
 
 def _reach(image: Image, radius: f64) -> f64:

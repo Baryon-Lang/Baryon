@@ -669,6 +669,10 @@ each may carry new features as well as fixes.
 - **`normal_map`** takes 0.6 s on one core for 24 million 8-bit pixels where it took 2.8, and 16
   bits 0.8 s for 3.9. Beside the picture and its result it needs 0.2 GB for 1.7. The results are the
   same (roadmap 4.8.132).
+- **`stress`** and **`color_to_grey`** take 4.5 s on four cores for 24 million 8-bit RGB pixels
+  where they took 13, and grey pictures 2.9 s for 12. Pictures of 8 bits, and of 16 when looked at
+  as a whole, need no memory beside the picture and its result. The results are the same (roadmap
+  4.8.135).
 - **Saving PNG and TIFF files**, with the same bytes as before: the filters of the rows are chosen in
   less time. On one core a photograph of 24 million pixels is saved as TIFF in 3.4 s where it took
   4.7 ([Cost](docs/reference/images.md#cost), roadmap 4.8.107).
