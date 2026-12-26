@@ -140,6 +140,7 @@ def stepped() -> Raises[None, ValueError]:
     blurred = mean_curvature_blur(Image.fromarray(waves), steps).to_array(f32).astype(f64)
     moved = abs(wanted - waves.astype(f64)).max()
     print("27 steps", abs(blurred - wanted).max() < 0.000001, moved > 0.1)
+    print("no width", changed(4, Image.new("RGB", (0, 5))).size)
 
 
 def bent(now: Array[f64, 3], row: int, column: int, channel: int) -> f64:

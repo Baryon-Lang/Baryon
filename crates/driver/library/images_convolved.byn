@@ -68,7 +68,9 @@ def convolved[T: Number](
     clear = 0 if is_opaque else 1
     around = columns + wide - 1
     result = Array.zeros((rows, columns, channels), T)
-    if rows < _LOW and columns > 0:
+    if columns == 0:
+        return result
+    if rows < _LOW:
         # Every row is read once, and then each core adds up what it needs. With a border of one
         # colour, a row of it comes last, for all the rows past the edges.
         is_repeated = border == Border.CLAMP or border == Border.LOOP
@@ -99,7 +101,7 @@ def convolved[T: Number](
             result[row, :, :] = made
         return result
     tall = max(_BAND_LEAST, (rows + _BANDS - 1) // _BANDS)
-    bands = (rows + tall - 1) // tall if columns > 0 else 0
+    bands = (rows + tall - 1) // tall
     # Within a band each row but the first few is read once.
     parts = Array.zeros((bands, tall, columns, channels), T)
     for band in prange(bands):
