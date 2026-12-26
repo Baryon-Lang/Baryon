@@ -102,6 +102,15 @@ def byte_numbers() -> Tables:
     return Tables(numbers, none.copy(), Array.zeros(0, int), none)
 
 
+def in_numbers(tables: Tables) -> Tables:
+    """`tables` that make `load_byte` and `load_word` give the sRGB number of the light of a sample.
+    It can differ from `number_in_byte` and `number_in_word` in the last digits."""
+    numbers = tables.light.copy()
+    for i in prange(numbers.size):
+        numbers[i] = encoded(tables.light[i])
+    return Tables(numbers, tables.ends.copy(), tables.starts.copy(), tables.curve.copy())
+
+
 def no_tables() -> Tables:
     """For numbers that need none."""
     none = Array.zeros(0, f64)
