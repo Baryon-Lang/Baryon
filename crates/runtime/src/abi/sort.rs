@@ -220,7 +220,14 @@ const SHORT: usize = 64;
 /// told apart, by a sort that need not be stable, which takes half the time. Each gives the same
 /// result.
 fn sort_floats<T: radix::Keyed>(values: &mut [T], reverse: bool) {
-    if values.len() > SHORT && radix::pieces(values) < radix::MANY_PIECES {
+    let pieces = if values.len() > SHORT {
+        radix::pieces(values)
+    } else {
+        radix::MANY_PIECES
+    };
+    if pieces == 1 && !reverse && values.first() <= values.last() {
+        // One rising piece is in order: a NaN or a fall would have ended it.
+    } else if pieces < radix::MANY_PIECES {
         compare_floats(values, reverse);
     } else if radix::pays(values) {
         radix::sort(values, reverse);
