@@ -1,4 +1,5 @@
-//! What a window needs of `images.editing` for its lists of layers and of steps (roadmap 4.8.93).
+//! What a window needs of `images.editing`: its lists of layers and of steps (roadmap 4.8.93), and
+//! a picture that follows a change near effects at once (roadmap 4.8.141).
 
 use super::images::printed;
 use std::io;
@@ -81,4 +82,35 @@ wrong: 0
 ['Stroke', 'Green', 'Look', 'Fill']
 there is no step -1: there are 4
 there is no step 5: there are 4
+";
+
+/// After a small change to layers with effects, the picture is what the same layers make when they
+/// are put together whole, pixel by pixel, in a group with a shadow of its own too.
+#[test]
+fn an_editor_refreshes_as_far_as_effects_reach() -> io::Result<()> {
+    let found = printed(
+        "images-editing-near",
+        include_str!("../fixtures/images/editing_near.byn"),
+        &[],
+    )?;
+    assert_eq!(found, NEAR);
+    Ok(())
+}
+
+/// What `editing_near.byn` prints: how often the picture was not whole.
+const NEAR: &str = "\
+['DROP_SHADOW', 'STROKE'] 0
+in a group 0
+['DROP_SHADOW'] 0
+in a group 0
+['OUTER_GLOW'] 0
+in a group 0
+['OUTER_GLOW'] 0
+in a group 0
+['STROKE', 'COLOR_OVERLAY'] 0
+in a group 0
+['STROKE'] 0
+in a group 0
+['GRADIENT_OVERLAY'] 0
+in a group 0
 ";
