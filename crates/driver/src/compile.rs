@@ -21,6 +21,7 @@ mod kernels;
 mod left_out;
 mod members;
 mod queries;
+mod saved_files;
 mod sorts;
 
 use crate::{Database, Profile, Session};
@@ -481,12 +482,10 @@ fn define<'db>(
                 }
             }
         }
-        // A struct made since a body was read may open an arm that was closed.
+        // A struct made since a body was read may open an arm that was closed, and a picture saved
+        // the writer of its format.
         let count = made.count();
-        for (_, body, reach) in bodies
-            .iter_mut()
-            .filter(|(_, _, reach)| !reach.unmade.is_empty())
-        {
+        for (_, body, reach) in bodies.iter_mut().filter(|(_, _, reach)| !reach.is_whole()) {
             *reach = made.reach(body);
             made.add(body, reach);
             instances.follow(db, body, &reach.blocks, &mut errors);
@@ -497,7 +496,12 @@ fn define<'db>(
     }
     let bodies: Vec<_> = bodies
         .into_iter()
-        .map(|(wanted, _, reach)| (wanted, queries::Unmade::new(db, reach.unmade)))
+        .map(|(wanted, _, reach)| {
+            (
+                wanted,
+                queries::Unmade::new(db, reach.unmade, reach.unasked),
+            )
+        })
         .collect();
     on_every_core(database, &bodies, |db, &(wanted, unmade)| {
         queries::written(db, settings, wanted, unmade);

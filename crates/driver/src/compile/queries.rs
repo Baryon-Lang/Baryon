@@ -32,13 +32,16 @@ pub(super) struct Wanted<'db> {
     pub(super) arguments: Vec<types::Type<'db>>,
 }
 
-/// The structs that a function's body has an arm for and the program never makes, interned so a
-/// query can take them (the `members` module).
+/// The structs that a function's body has an arm for and the program never makes, and the marks of
+/// the writers it never asks for, interned so a query can take them (the `members` module).
 #[salsa::interned(debug)]
 pub(super) struct Unmade<'db> {
     /// The structs, in the order the body tests for them; none for most functions.
     #[returns(ref)]
     pub(super) structs: Vec<types::Type<'db>>,
+    /// The marks, in the order met; none but in the few functions that pick a writer.
+    #[returns(ref)]
+    pub(super) marks: Vec<String>,
 }
 
 /// What a build is for, which every function's text depends on.
@@ -105,8 +108,7 @@ pub(super) fn ready_body<'db>(
 
 /// The LLVM text of `wanted`, written by a module of its own and taken out of it, or the
 /// error the backend gives for what it cannot write yet, at the function's name. `None` when
-/// the body itself has errors, which [`ready_body`] reports. The arms for the structs `unmade` are
-/// left out.
+/// the body itself has errors, which [`ready_body`] reports. What `unmade` holds is left out.
 #[salsa::tracked(returns(ref))]
 pub(super) fn written<'db>(
     db: &'db dyn TypeDb,
@@ -119,10 +121,11 @@ pub(super) fn written<'db>(
     };
     let package = *settings.package(db);
     let shorter;
-    let body = if unmade.structs(db).is_empty() {
+    let (structs, marks) = (unmade.structs(db), unmade.marks(db));
+    let body = if structs.is_empty() && marks.is_empty() {
         body
     } else {
-        shorter = members::cut(db, &declared(db, package), body, unmade.structs(db));
+        shorter = members::cut(db, &declared(db, package), body, structs, marks);
         &shorter
     };
     let item = *wanted.item(db);
