@@ -123,6 +123,8 @@ each may carry new features as well as fixes.
   ([#3407](https://github.com/Baryon-Lang/Baryon/issues/3407)).
 - A FITS file of random groups that was opened and written again lost most of its groups, without an
   error ([#3465](https://github.com/Baryon-Lang/Baryon/issues/3465)).
+- A source line longer than 65,535 characters builds, such as a table of 14,000 numbers written on
+  one ([#3381](https://github.com/Baryon-Lang/Baryon/issues/3381)).
 
 ### Speed
 
