@@ -8,13 +8,14 @@ does what a table of colours in a file says.
 
 import gui
 import math
-from filters import Filter, Trial, settings_of
+from filters import Filter, settings_of
 from images import Image
 from images.editing import Editor
 from images.layers import Adjustment, AdjustmentKind
 from images.resources import load_color_lookup
 from pictures import name_in
 from stand_in import StandIn
+from trial import Trial
 
 
 def adjustments() -> list[Filter]:

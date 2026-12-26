@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Nine groups in the Filter menu** of the example
+  [photo editor](docs/examples/photo_editor/main.byn): it has 56 filters where it had 31, and
+  turns from one to another of a group while the picture shows it (roadmap 4.8.10.23).
 - **Five more filters** of `images.filters`: `antialias`, `nl_filter`, `neon`, `hsv_noise` and
   `lch_noise`, on [the page about detail](docs/reference/image-detail.md) (roadmap 4.8.10.22).
 - **Smaller GIF files**: `Image.save_all` stores of each frame only what changes, in a tenth to a

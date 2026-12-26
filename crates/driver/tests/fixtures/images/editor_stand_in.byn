@@ -1,12 +1,13 @@
 """How far the photo editor's small stand-in is from the whole picture drawn as small."""
 
 import gui
-from filters import Filter, Trial
+from filters import Filter
 from images import Image
 from images.editing import Editor
 from images.layers import Blend, Effect, Pattern
 from images.selections import Selection
 from stand_in import StandIn, is_large
+from trial import Trial
 
 
 def farthest(editor: Editor, zoom: f64, x: f64, y: f64, trial: Trial) -> Raises[

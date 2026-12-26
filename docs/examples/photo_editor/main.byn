@@ -52,12 +52,14 @@ Gradient lays colours from where the button goes down to where it comes up: from
 second, which a click with the right button in the colours sets, or to nothing. Path draws curves
 through points, to select inside them or to paint along them.
 
-A filter with settings shows them in place of the tools, and what they do on the picture, until Keep
-or Drop, which Enter and Escape press too. The Adjust menu lays such settings on a layer of their
+The Filter menu has nine groups. One shows its first filter in place of the tools, a list to turn to
+its others, their settings, and what they do on the picture, until Keep or Drop, which Enter and
+Escape press too. The Adjust menu lays such settings on a layer of their
 own, which changes the colours of all below it and no pixel: Settings, in the Layer menu, opens them
 again. Effects, there too, gives a layer a shadow, a glow, an outline or one colour, and Scale and
-turn has handles to pull in the picture. These are in `filters.byn`, `adjusting.byn`, `effects.byn`
-and `handles.byn`, and `stand_in.byn` keeps a large picture quick meanwhile.
+turn has handles to pull in the picture. These are in `filters.byn`, `making.byn`, `trial.byn`,
+`adjusting.byn`, `effects.byn` and `handles.byn`, and `stand_in.byn` keeps a large picture quick
+meanwhile.
 
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
 Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers, guides
@@ -82,7 +84,7 @@ from effects import Effects
 from exchange import Exchange
 from export import Export
 from filling import Filling
-from filters import IN_MENU, Filter, Trial, settings_of
+from filters import groups
 from handles import Handles
 from images.editing import Editor
 from images.transforms import Transform
@@ -96,6 +98,7 @@ from stand_in import StandIn, is_large, move_view
 from straighten import Straighten
 from tools import Tool, taken_up, tool_names
 from tracing import Tracing
+from trial import Trial
 from writing import Writing
 
 
@@ -118,7 +121,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     began = (0.0, 0.0)  # where the left button went down in the picture
     pulled = (0, 0)  # how far right and down it has pulled the layer since
     writing = Writing.first()
-    filters = [named(Filter(k).name) for k in range(IN_MENU)]
+    filters = groups()
+    grouped = [group.label.copy() for group in filters]
     adjusted = [named(filter.name) for filter in adjustments()] + ["Table from a file"]
     trial: Trial | Handles | Adjusting | Effects | None = None  # what a person tries
     stand_in: StandIn | None = None  # shows while a large picture waits for the filter
@@ -315,7 +319,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         is_adjustment = editor.layers[editor.chosen].adjustment is not None
         change = ui.menu("Layer", layer_names(is_adjustment))
         ui.beside()
-        filter = ui.menu("Filter", filters)
+        filter = ui.menu("Filter", grouped)
         opened: Editor | None = None
         name = "New picture"
         if asked == 0 or shortcut == "n":
@@ -415,20 +419,16 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 said = f"{error.message.capitalize()}."
             everything = True
         elif filter >= 0:
-            tried = Trial.begin(Filter(filter), editor.pixels())
+            tried = Trial.of(filters[filter], editor.pixels())
             if sum(tried.counts) == 0:
                 said = "The chosen layer is empty."
             else:
-                if len(settings_of(tried.filter)) > 0 or tried.filter == Filter.CURVES:
-                    # A step that changes nothing yet: Drop takes it back.
-                    changed = editor.replace(tried.before)
-                    editor.name_step(tried.title())
-                    is_behind = True
-                    trial = tried
-                    ui.again()
-                else:
-                    changed = editor.replace(tried.made())
-                    editor.name_step(tried.title())
+                # A step that changes nothing yet: Drop takes it back.
+                changed = editor.replace(tried.before)
+                editor.name_step(tried.title())
+                is_behind = True
+                trial = tried
+                ui.again()
         if tool == Tool.WRITE:
             try:
                 part = writing.panel(ui, editor, color)
