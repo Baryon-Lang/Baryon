@@ -373,6 +373,12 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **CCD images are made and divided faster.** `CCDData(image, unit="adu")` takes 2.4 µs more than
+  its copies where it took 50, as do other small jobs that read a unit from text, and dividing a
+  512 by 512 image by a flat, both with uncertainties, takes 2.2 ms on one core where it took 4.4;
+  the numbers keep every bit. `CCDData.read` no longer
+  copies what it read: 0.02 s for a 2048 by 2048 image with an uncertainty and a mask on four
+  cores, where it took 0.03 ([Cost](docs/reference/astrobaryon-nddata.md#cost), roadmap 4.2.15.12).
 - **Colour images and the limits of an image use every core**, with the same pixels:
   `make_lupton_rgb` of three 2048 by 2048 images takes 0.05 s on four cores where it took 0.20,
   `make_rgb` 0.03 where it took 0.14, and an `ImageNormalize` from the smallest to the largest value
