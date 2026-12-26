@@ -2,8 +2,8 @@
 
 `images.resources` reads palettes, gradients, patterns and brushes from files, in the formats GIMP
 saves them in, and tables of colours. Baryon carries none of GIMP's own; you find them in its
-folder, and many more on the web. It is a **preview**: a later release may change its names and forms.
-[Roadmap](../../ROADMAP.md) 4.8.16 lists what follows.
+folder, and many more on the web. It is a **preview**: a later release may change its names and
+forms. [Roadmap](../../ROADMAP.md) 4.8.16 lists what follows.
 
 | Name | What it gives |
 | --- | --- |
