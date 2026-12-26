@@ -93,6 +93,7 @@ mod fits_make;
 mod fits_open;
 mod fits_pair;
 mod fits_section;
+mod fits_stream;
 mod fits_table;
 mod fits_update;
 mod float_bits;

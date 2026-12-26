@@ -329,6 +329,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fits_rice",
     "fits_save",
     "fits_section",
+    "fits_stream",
     "fits_tiles",
     "fits_tiles_code",
     "fits_tiles_header",

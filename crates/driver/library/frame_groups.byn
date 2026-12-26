@@ -58,29 +58,76 @@ def _values(column: Array[f64, 1], order: Array[i64, 1], low: int, high: int) ->
     return values
 
 
-def _reduced(values: list[f64], how: int) -> f64:
-    """One group's values, which hold no NaN, reduced the way `how` numbers; see
+def _summed(
+    column: Array[f64, 1], order: Array[i64, 1], low: int, high: int
+) -> tuple[f64, int]:
+    """The exact sum, rounded once, of one group's values, rows `low` to `high` of `order`, and how
+    many they are, NaN left out. The sum is kept as two floats, as `math.fsum` first keeps one, so
+    a group needs no memory of its own. Values whose sum two floats don't hold are added again by
+    `exact_sum`."""
+    above = 0.0
+    below = 0.0
+    lost = 0.0
+    count = 0
+    for at in range(low, high):
+        value = column[order[at]]
+        if value == value:
+            total = above + value
+            part = total - above
+            error = (above - (total - part)) + (value - part)
+            rest = below + error
+            part = rest - below
+            lost += abs((below - (rest - part)) + (error - part))
+            above = total
+            below = rest
+            count += 1
+    # An infinity on the way makes `lost` NaN.
+    if lost == 0.0:
+        return above + below, count
+    return exact_sum(_values(column, order, low, high)), count
+
+
+def _extreme(
+    column: Array[f64, 1], order: Array[i64, 1], low: int, high: int, largest: bool
+) -> f64:
+    """The largest or the smallest of one group's values, rows `low` to `high` of `order`, the first
+    of equal ones, or NaN for a group with none."""
+    best = nan
+    for at in range(low, high):
+        value = column[order[at]]
+        if best != best or (value > best if largest else value < best):
+            best = value
+    return best
+
+
+def _reduced(column: Array[f64, 1], order: Array[i64, 1], low: int, high: int, how: int) -> f64:
+    """One group's values, rows `low` to `high` of `order`, reduced the way `how` numbers; see
     `group_floats`."""
-    count = len(values)
+    if how == 1 or how == 2:
+        return _extreme(column, order, low, high, how == 2)
+    if how == 3:
+        for at in range(low, high):
+            if column[order[at]] == column[order[at]]:
+                return column[order[at]]
+        return nan
+    if how == 4:
+        for at in range(high - 1, low - 1, -1):
+            if column[order[at]] == column[order[at]]:
+                return column[order[at]]
+        return nan
+    total, count = _summed(column, order, low, high)
+    if how == 0:
+        return total
     if how == 5:
         return f64(count)
-    if how == 0:
-        return exact_sum(values)
     if count == 0:
         return nan
-    if how == 1:
-        return min(values)
-    if how == 2:
-        return max(values)
-    if how == 3:
-        return values[0]
-    if how == 4:
-        return values[count - 1]
-    mean = exact_sum(values) / f64(count)
+    mean = total / f64(count)
     if how == 6:
         return mean
     if count == 1:
         return nan
+    values = _values(column, order, low, high)
     spread = fsum([(value - mean) * (value - mean) for value in values]) / f64(count - 1)
     return spread if how == 7 else sqrt(spread)
 
@@ -97,11 +144,10 @@ def group_floats(
     result = Array.zeros(groups)
     if len(order) < SHORT:
         for group in range(groups):
-            values = _values(column, order, starts[group], starts[group + 1])
-            result[group] = _reduced(values, how)
+            result[group] = _reduced(column, order, starts[group], starts[group + 1], how)
         return result
     for group in prange(groups):
-        result[group] = _reduced(_values(column, order, starts[group], starts[group + 1]), how)
+        result[group] = _reduced(column, order, starts[group], starts[group + 1], how)
     return result
 
 
