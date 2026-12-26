@@ -29,8 +29,8 @@ on its side: equal to 1e-6
 16 bits against floats: at most 1 step True
 ";
 
-/// Empty edges go, in every mode and whatever clear pixels hide, and half clear pixels become clear,
-/// or what `with_layer` makes of them on the colour.
+/// Empty edges go, in every mode and whatever clear pixels hide, and half clear pixels become
+/// clear, or what `with_layer` makes of them on the colour.
 #[test]
 fn empty_edges_go_and_half_clear_pixels_are_settled() -> io::Result<()> {
     let found = printed(

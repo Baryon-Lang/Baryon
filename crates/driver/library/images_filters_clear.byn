@@ -1,5 +1,5 @@
-"""Internal file of `images.filters` (roadmap 4.8.174): half clear pixels made wholly clear or solid,
-and empty edges cut off. A program imports the functions from `images.filters`.
+"""Internal file of `images.filters` (roadmap 4.8.174): half clear pixels made wholly clear or
+solid, and empty edges cut off. A program imports the functions from `images.filters`.
 
 What is empty is our own rule, which `crop_to_content` states.
 """
@@ -18,7 +18,8 @@ _BAND: Final = 64
 
 def threshold_alpha(image: Image, threshold: f64 = 0.5) -> Raises[Image, ValueError]:
     """The picture with every pixel either solid, where its alpha was above `threshold`, a share
-    from 0 to 1, or clear: with 0 all that shows at all is solid. Its colours stay. A picture without alpha comes back as it was.
+    from 0 to 1, or clear: with 0 all that shows at all is solid. Its colours
+    stay. A picture without alpha comes back as it was.
 
     ```python
     def main() -> Raises[None, OSError | ValueError]:

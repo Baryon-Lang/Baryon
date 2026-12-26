@@ -76,7 +76,8 @@ def main() -> Raises[None, OSError | ValueError]:
     print(crop_to_content(picture).size, flat(crop_to_content(picture, inside=True)))
     empty = Image.new("RGBA", (7, 5))
     print(crop_to_content(empty).size, crop_to_content(empty, inside=True).size)
-    print(crop_to_content(Image.new("RGB", (0, 5))).size, crop_to_content(Image.new("L", (1, 1))).size)
+    print(crop_to_content(Image.new("RGB", (0, 5))).size, end=" ")
+    print(crop_to_content(Image.new("L", (1, 1))).size)
 
     print("refused")
     for wrong in range(4):
