@@ -58,8 +58,9 @@ fn robust_statistics_match_astropy_to_the_bit() -> io::Result<()> {
     Ok(())
 }
 
-/// The biweight statistics and Ripley's K of thousands of values, added up one stretch after another
-/// and on every core, have the bits of `AstroPy`'s steps on whole arrays (roadmap 4.2.9.17).
+/// The biweight statistics and Ripley's K of thousands of values, added up one stretch after
+/// another and on every core, have the bits of `AstroPy`'s steps on whole arrays (roadmap
+/// 4.2.9.17).
 #[test]
 fn statistics_of_many_values_match_those_of_whole_arrays() -> io::Result<()> {
     let program = include_str!("../fixtures/astrobaryon_stats/many_values.byn");

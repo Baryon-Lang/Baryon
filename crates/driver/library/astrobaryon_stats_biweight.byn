@@ -1,5 +1,5 @@
-"""AstroBaryon's robust statistics (roadmap 4.2.9.1 and 4.2.9.17): `median_absolute_deviation`, `mad_std`,
-`biweight_location`, `biweight_scale` and `biweight_midvariance`, as `AstroPy` 8.0's
+"""AstroBaryon's robust statistics (roadmap 4.2.9.1 and 4.2.9.17): `median_absolute_deviation`,
+`mad_std`, `biweight_location`, `biweight_scale` and `biweight_midvariance`, as `AstroPy` 8.0's
 `astropy.stats` has them, of a whole array.
 
 Each follows `AstroPy`'s NumPy expressions step by step, with NumPy's medians and pairwise sums,
