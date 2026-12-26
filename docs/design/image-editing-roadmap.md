@@ -143,7 +143,7 @@ not from a count of users: what most photographs need comes first.
 | 31 | 4.8.168 | Give a photograph the look that a `.cube` file holds |
 | 32 | 4.8.170 | Push, grow, shrink or swirl a part of a picture under the brush |
 | 33 | 4.8.174 | Empty edges cut off, also between things, and half clear pixels made clear or solid |
-| 34 | 4.8.10.6, 4.8.10.7 | The filters of the menu Distorts: first those that move pixels, then the rest |
+| 34 | 4.8.10.6 to 4.8.10.8 | The filters of the menu Distorts: first those that move pixels, then relief, prints and tiles, then the rest |
 | 35 | 4.8.105 | Edit a picture larger than memory |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a

@@ -78,6 +78,8 @@ from images_filters_hues import hue_chroma as hue_chroma
 from images_filters_hues import hue_saturation as hue_saturation
 from images_filters_hues import palette_map as palette_map
 from images_filters_hues import rotate_colors as rotate_colors
+from images_filters_mosaic import Tiling as Tiling
+from images_filters_mosaic import mosaic as mosaic
 from images_filters_noise import deinterlace as deinterlace
 from images_filters_noise import hurl as hurl
 from images_filters_noise import noise_reduction as noise_reduction
@@ -94,6 +96,13 @@ from images_filters_places import motion_blur as motion_blur
 from images_filters_places import tileable_blur as tileable_blur
 from images_filters_places import variable_blur as variable_blur
 from images_filters_places import zoom_blur as zoom_blur
+from images_filters_prints import Halftone as Halftone
+from images_filters_prints import Ink as Ink
+from images_filters_prints import Screen as Screen
+from images_filters_prints import emboss as emboss
+from images_filters_prints import engrave as engrave
+from images_filters_prints import newsprint as newsprint
+from images_filters_prints import video_degradation as video_degradation
 from images_filters_range import Dots as Dots
 from images_filters_range import color_to_grey as color_to_grey
 from images_filters_range import dither as dither

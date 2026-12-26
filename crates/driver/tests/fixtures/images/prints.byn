@@ -1,0 +1,229 @@
+"""The filters of `images.filters` that make a relief, an engraving, a print or a mosaic of a
+picture (roadmap 4.8.10.7), held against what their rules say: shades worked out by hand, and light
+that must stay as it was on the whole."""
+
+from images import Image
+from images.filters import (
+    Halftone, Ink, Screen, Tiling, emboss, engrave, mosaic, newsprint, video_degradation,
+)
+from math import cos, inf, nan, pi, sin, sqrt
+
+
+def linear(number: f64) -> f64:
+    """The light of an sRGB `number`."""
+    return number / 12.92 if number <= 0.04045 else ((number + 0.055) / 1.055) ** 2.4
+
+
+def encoded(light: f64) -> f64:
+    """The sRGB number of a `light` from 0 to 1."""
+    return 12.92 * light if light <= 0.0031308 else 1.055 * light ** (1.0 / 2.4) - 0.055
+
+
+def plain(red: f64, green: f64, blue: f64, side: int = 240) -> Raises[Image, ValueError]:
+    """A square picture of one light."""
+    samples: Array[f32, 3] = Array.zeros((side, side, 3), f32)
+    for channel, light in enumerate([red, green, blue]):
+        samples[:, :, channel] = f32(encoded(light))
+    return Image.fromarray(samples)
+
+
+def mean_light(image: Image) -> Raises[list[f64], ValueError]:
+    """The mean red, green and blue light of `image`."""
+    pixels = image.convert("RGB;F").to_array(f32)
+    totals = [0.0, 0.0, 0.0]
+    for row in range(image.height):
+        for column in range(image.width):
+            for channel in range(3):
+                totals[channel] += linear(f64(pixels[row, column, channel]))
+    return [total / f64(image.width * image.height) for total in totals]
+
+
+def reliefs() -> Raises[None, ValueError]:
+    """A ramp of a known slope, lit from eight sides, and a flat place."""
+    ramp: Array[f32, 2] = Array.zeros((9, 9), f32)
+    for row in range(9):
+        for column in range(9):
+            ramp[row, column] = f32(0.05 * f64(column) - 0.03 * f64(row) + 0.4)
+    picture = Image.fromarray(ramp)
+    most = 0.0
+    for k in range(8):
+        around, up = 0.25 * pi * f64(k), pi / 3.0
+        # It rises by 1 to the right and by 0.6 to the top when white is 20 pixels high.
+        across, along = 1.0, 0.6
+        shade = -across * cos(around) * cos(up) - along * sin(around) * cos(up) + sin(up)
+        shade = max(shade, 0.0) / sqrt(1.0 + across * across + along * along)
+        found = emboss(picture, 45.0 * f64(k), 60.0).to_array(f32)
+        most = max(most, abs(f64(found[4, 4, 0]) - shade))
+    print("relief", most < 1e-6)
+    flat = plain(0.5, 0.2, 0.1, 5)
+    made, kept = emboss(flat).to_array(f32), emboss(flat, keep_colors=True).to_array(f32)
+    print("flat", f"{made[2, 2, 0]:.4f} {made[2, 2, 2]:.4f}", end=" ")
+    print(abs(kept - flat.to_array(f32)).max() < f32(1e-6))
+
+
+def engravings() -> Raises[None, ValueError]:
+    """The light of a plain picture stays, and the line is in the middle of its band."""
+    for light in [0.0, 0.13, 0.5, 1.0]:
+        made = engrave(plain(light, light, light), 10)
+        print(f"{mean_light(made)[0]:.3f}", end=" ")
+    line = engrave(plain(0.6, 0.6, 0.6, 14), 10).to_array(f32)
+    print()
+    print([round(100.0 * linear(f64(line[row, 3, 0]))) for row in range(14)])
+
+
+def prints() -> Raises[None, ValueError]:
+    """How far the mean light is from that of the picture, for each ink and dot."""
+    for ink in [Ink.BLACK, Ink.WHITE, Ink.RGB, Ink.CMYK]:
+        for dot in [
+            Halftone.ROUND, Halftone.EUCLIDEAN, Halftone.DIAMOND, Halftone.LINE, Halftone.CROSS
+        ]:
+            most = 0.0
+            for light in [0.04, 0.2, 0.5, 0.8, 0.96]:
+                grey = ink == Ink.BLACK or ink == Ink.WHITE
+                green = light if grey else 0.7 * light
+                made = newsprint(plain(light, green, light, 192), ink, dot, 12.0)
+                means = mean_light(made)
+                most = max(most, max(abs(means[0] - light), abs(means[1] - green)))
+            print(f"{ink.name} {dot.name}", most < 0.012)
+    page = plain(0.3, 0.3, 0.3)
+    shares = [mean_light(newsprint(page, Ink.CMYK, black=share))[0] for share in [0.0, 0.5, 1.0]]
+    print("black", all([abs(share - 0.3) < 0.012 for share in shares]))
+    # One dot in the middle of each cell, upright: the first cell is its own mirror image.
+    cell = newsprint(plain(0.6, 0.6, 0.6, 24), angles=(0.0, 0.0, 0.0, 0.0)).to_array(f32)
+    even = True
+    for row in range(24):
+        for column in range(24):
+            even = even and cell[row, column, 0] == cell[23 - row, column, 0]
+            even = even and cell[row, column, 0] == cell[column, row, 0]
+            even = even and cell[row, column, 0] == cell[row, (column + 12) % 24, 0]
+    print("dots", even, cell[6, 6, 0], cell[0, 0, 0])
+
+
+def screens() -> Raises[None, ValueError]:
+    """Which colours glow in the first rows of each screen, and how light the picture is."""
+    white = Image.new("RGB", (12, 12), "white")
+    grey = plain(0.25, 0.25, 0.25, 12)
+    for screen in [Screen.COLUMNS, Screen.DIAGONALS, Screen.BRICKS]:
+        glow = video_degradation(white, screen, False).to_array(u8)
+        for row in range(4):
+            for column in range(6):
+                place = ["-", "r", "g", "?", "b"]
+                lit = [k for k in range(3) if glow[row, column, k] == u8(255)]
+                print(place[1 << lit[0] if len(lit) > 0 else 0], end="")
+            print(end=" ")
+        print(f"{mean_light(video_degradation(grey, screen))[0]:.4f}")
+
+
+def tiles() -> Raises[None, ValueError]:
+    """How many tiles there are, how much of the picture lies between them, and its mean light."""
+    noise: Array[f32, 3] = Array.zeros((240, 240, 3), f32)
+    for row in range(240):
+        for column in range(240):
+            noise[row, column, 0] = f32(0.2 + 0.6 * f64((row * 7919 + column * 104729) % 997) / 997)
+            noise[row, column, 1] = f32(0.2 + 0.6 * f64((row * 331 + column * 7717) % 613) / 613)
+    picture = Image.fromarray(noise)
+    for tiling in [Tiling.SQUARES, Tiling.HEXAGONS, Tiling.OCTAGONS, Tiling.TRIANGLES]:
+        for neatness in [1.0, 0.0]:
+            flat = mosaic(picture, tiling, 20.0, 0.0, neatness, 0.0, 0.0)
+            pixels = flat.to_array(f32)
+            found = {(int(1e7 * f64(pixels[row, column, 0])), int(1e7 * f64(pixels[row, column, 1])))
+                     for row in range(60, 180) for column in range(60, 180)}
+            kept = abs(mean_light(flat)[0] - mean_light(picture)[0]) < 1e-6
+            joints = mosaic(plain(1.0, 1.0, 1.0), tiling, 20.0, 0.0, neatness, 0.0, 4.0)
+            print(tiling.name, len(found), kept, f"{mean_light(joints)[0]:.2f}")
+    # The upper left of a tile shines, the lower right does not, and its middle is as it was.
+    grey = plain(0.25, 0.25, 0.25, 60)
+    made = mosaic(grey, Tiling.SQUARES, 20.0, 4.0, 1.0, 0.0, 2.0, "red").to_array(f32)
+    print([f"{linear(f64(made[k, 30, 1])):.3f}" for k in [20, 22, 30, 37, 39]])
+    print([f"{linear(f64(made[20, 30, k])):.3f}" for k in range(3)])
+    painted = mosaic(picture, Tiling.SQUARES, 20.0, 0.0, 1.0, 0.0, 0.0, averaged=False)
+    print("painted", abs(painted.to_array(f32) - picture.to_array(f32)).max() < f32(1e-6))
+    one, two = mosaic(picture, seed=1).to_array(f32), mosaic(picture, seed=1).to_array(f32)
+    print("seeds", bool((one == two).all()), bool((mosaic(picture).to_array(f32) == one).all()))
+    light = mosaic(grey, height=0.0, spacing=0.0, variation=1.0).to_array(f32)
+    print("variation", light.max() > light.min(), linear(f64(light.max())) <= 0.5)
+
+
+def every(image: Image) -> Raises[list[Image], ValueError]:
+    """`image` after each filter."""
+    return [
+        emboss(image), emboss(image, keep_colors=True), engrave(image, 4), newsprint(image),
+        newsprint(image, Ink.CMYK), video_degradation(image), mosaic(image, size=5.0),
+        mosaic(image, averaged=False),
+    ]
+
+
+def refused(which: int, image: Image) -> None:
+    """Prints what a setting that cannot be says."""
+    try:
+        match which:
+            case 0:
+                emboss(image, nan)
+            case 1:
+                emboss(image, elevation=0.0)
+            case 2:
+                emboss(image, elevation=nan)
+            case 3:
+                emboss(image, depth=inf)
+            case 4:
+                engrave(image, 1)
+            case 5:
+                newsprint(image, period=0.5)
+            case 6:
+                newsprint(image, period=inf)
+            case 7:
+                newsprint(image, angles=(0.0, nan, 0.0, 0.0))
+            case 8:
+                newsprint(image, black=1.5)
+            case 9:
+                mosaic(image, size=1.0)
+            case 10:
+                mosaic(image, height=-1.0)
+            case 11:
+                mosaic(image, neatness=2.0)
+            case 12:
+                mosaic(image, light=inf)
+            case 13:
+                mosaic(image, joint="reddish")
+            case _:
+                mosaic(image, seed=-1)
+        print("taken")
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, ValueError]:
+    reliefs()
+    print("engraved")
+    engravings()
+    print("printed")
+    prints()
+    print("on a screen")
+    screens()
+    print("tiles")
+    tiles()
+    print("in every mode")
+    photo = Image.new("RGB;F", (30, 20), "orange")
+    photo.line([(0, 0), (29, 19)], "navy", width=5)
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGB;16", "RGBA;F"]:
+        made, near = every(photo.convert(mode)), every(photo.convert(mode).convert("RGB;F"))
+        most: f32 = 0.0
+        modes: list[str] = []
+        for k in range(len(made)):
+            there = near[k].convert(made[k].mode).convert("RGB;F").to_array(f32)
+            most = max(most, abs(made[k].convert("RGB;F").to_array(f32) - there).max())
+            if made[k].mode not in modes:
+                modes.append(made[k].mode)
+        print(modes, most < f32(0.02))
+    half = Image.new("RGBA", (12, 12), (200, 100, 50, 128))
+    print([made.getpixel((6, 6))[3] for made in every(half)])
+    clear = Image.new("RGBA", (12, 12), (200, 100, 50, 0))
+    print([made.getpixel((6, 6))[3] for made in every(clear)])
+    for size in [(0, 4), (4, 0), (1, 1), (1, 7)]:
+        print(all([made.size == size for made in every(Image.new("RGB", size, "red"))]), end=" ")
+    huge = mosaic(photo, Tiling.TRIANGLES, 1e6, 1e6, 0.0, 1.0, 1e6)
+    print(huge.size, newsprint(photo, period=1e300, angles=(1e300, 0.0, 0.0, 0.0)).size, end=" ")
+    print(emboss(photo, 1e300, 1e-300, 1e300, True).size, engrave(photo, 1000000).size)
+    print("refused")
+    for which in range(15):
+        refused(which, photo)
