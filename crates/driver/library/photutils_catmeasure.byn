@@ -16,7 +16,7 @@ from ndimage_interpolation import map_coordinates
 from photutils_apshape import PIXEL_VARIANCE, Shapes, light_shapes, max_eigval, min_eigval
 from photutils_catlocal import LocalBackgrounds, local_backgrounds
 from photutils_catpass import (
-    copied_image, extreme_indices, gather, moment_errors, moments, perimeters, plane_of,
+    extreme_indices, gather, moment_errors, moments, perimeters, plane_of,
     segment_extremes, segment_gini, segment_sums,
 )
 from photutils_segmimage import SegmentationImage
@@ -103,8 +103,8 @@ def checked_inputs(
         boxes[k, 3] = slices[k].column_stop
     plane, masked = plane_of(data, mask)
     return Inputs(
-        data=copied_image(data), convolved=_copied(convolved_data), error=_copied(error),
-        background=_copied(background), segm=copied_image(segmentation_image._data),
+        data=data.copy(), convolved=_copied(convolved_data), error=_copied(error),
+        background=_copied(background), segm=segmentation_image.data,
         masked=masked, plane=plane, labels=labels, boxes=boxes,
         areas=segmentation_image.areas, top=0, left=0, rows=rows, columns=columns,
     )
@@ -137,7 +137,7 @@ def _copied(image: Array[f64, 2] | None) -> Array[f64, 2] | None:
     """A copy of `image`, or `None`."""
     if image is None:
         return None
-    return copied_image(image)
+    return image.copy()
 
 
 def measure(inputs: Inputs, local_bkg_width: int) -> Measured:

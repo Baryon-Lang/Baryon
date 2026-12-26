@@ -57,16 +57,6 @@ def plane_of(
     return (plane, masked)
 
 
-def copied_image[T: Number](image: Array[T, 2]) -> Array[T, 2]:
-    """A copy of `image`, made on every core: most of the time goes to memory never used before,
-    which each core can take for itself."""
-    rows, columns = image.shape
-    copy: Array[T, 2] = Array.zeros((rows, columns), T)
-    for iy in prange(rows):
-        copy[iy, :] = image[iy, :]
-    return copy
-
-
 def error_at(error: Array[f64, 2] | None, iy: int, ix: int) -> f64:
     """The 1-sigma error of pixel (`ix`, `iy`), 0 without an error image."""
     if error is None:

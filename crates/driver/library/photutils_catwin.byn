@@ -44,8 +44,11 @@ class _Window(Struct):
     side: int  # how many pixels the window is wide and high, an odd number
     x: int  # the pixel at the window's middle
     y: int
-    missed: bool  # whether the window misses the image
-    held: Array[f64, 1]  # the value of each pixel, a row at a time, 0 for one left out
+    left: int  # the first column and the first row of the part that lies on the image
+    top: int
+    wide: int  # how many columns and rows that part has, 0 or less when there is none
+    high: int
+    held: Array[f64, 1]  # the value of each pixel of it, a row at a time, 0 for one left out
     errors: Array[f64, 1]  # the error of each, 0 for one left out, and empty without an error image
     along: Array[f64, 1]  # room for the x offset of each column from the centre
     weights: Array[f64, 1]  # room for the Gaussian's values at the pixels of a row
@@ -142,10 +145,12 @@ def _stepped(
     side = 2 * halfsize + 1
     if float(side * side) > limit:
         return (nan, nan, 0.0, no_moments, no_errors)
-    cells = 0 if inputs.error is None else side * side
+    columns = min(side, inputs.data.shape[1])
+    cells = columns * min(side, inputs.data.shape[0])
     window = _Window(
-        side=side, x=0, y=0, missed=True, held=Array.zeros(side * side),
-        errors=Array.zeros(cells), along=Array.zeros(side), weights=Array.zeros(side),
+        side=side, x=0, y=0, left=0, top=0, wide=0, high=0, held=Array.zeros(cells),
+        errors=Array.zeros(0 if inputs.error is None else cells), along=Array.zeros(columns),
+        weights=Array.zeros(columns),
     )
     placed = False
     x = x0
@@ -166,7 +171,7 @@ def _stepped(
             window.y = int(y + 0.5)
             _look(window, inputs, method, label)
             placed = True
-        if window.missed:
+        if window.wide <= 0 or window.high <= 0:
             return (nan, nan, flux, no_moments, no_errors)
         sums = _offsets(window, sigma, x, y, radius)
         flux = sums.flux
@@ -192,21 +197,22 @@ def _stepped(
 
 
 def _look(window: InOut[_Window], inputs: Inputs, method: int, label: int):
-    """Fills `window` about its middle pixel from the image: the values and errors of the pixels
-    that are in it, not masked, and contributing to source `label` under the segmentation masking
-    `method`."""
+    """Fills `window` about its middle pixel from the image: which part of it lies there, and the
+    values and errors of the pixels that are not masked and contribute to source `label` under the
+    segmentation masking `method`."""
     halfsize = window.side // 2
-    left = window.x - halfsize
-    top = window.y - halfsize
-    x0 = max(left, 0)
-    x1 = min(left + window.side, inputs.data.shape[1])
-    y0 = max(top, 0)
-    y1 = min(top + window.side, inputs.data.shape[0])
-    window.missed = y0 >= y1 or x0 >= x1
+    x0 = max(window.x - halfsize, 0)
+    x1 = min(window.x + halfsize + 1, inputs.data.shape[1])
+    y0 = max(window.y - halfsize, 0)
+    y1 = min(window.y + halfsize + 1, inputs.data.shape[0])
+    window.left = x0
+    window.top = y0
+    window.wide = x1 - x0
+    window.high = y1 - y0
     window.held[:] = 0.0
     window.errors[:] = 0.0
     for iy in range(y0, y1):
-        row = (iy - top) * window.side - left
+        row = (iy - y0) * window.wide - x0
         for ix in range(x0, x1):
             if inputs.masked[iy, ix]:
                 continue
@@ -225,23 +231,24 @@ def _look(window: InOut[_Window], inputs: Inputs, method: int, label: int):
                 window.errors[row + ix] = error_at(inputs.error, sy, sx)
 
 
-def _measure(along: InOut[Array[f64, 1]], first: int, x: f64):
-    """Fills `along` with the offsets from `x` of the columns from `first` on."""
-    for index in range(len(along)):
-        along[index] = float(first + index) - x
+def _measure(window: InOut[_Window], x: f64):
+    """Fills `window.along` with the offsets of the columns from `x`."""
+    for index in range(window.wide):
+        window.along[index] = float(window.left + index) - x
 
 
 def _weigh(
-    weights: InOut[Array[f64, 1]], along: Array[f64, 1], dy: f64, radius: f64, sigma: f64,
+    weights: InOut[Array[f64, 1]], along: Array[f64, 1], wide: int, dy: f64, radius: f64,
+    sigma: f64,
 ) -> tuple[int, int]:
-    """Fills `weights` with the Gaussian's value at the pixels of a row, `along` from the centre
-    in x and `dy` in y, and returns where in it the pixels within `radius` begin and end. The row
-    is a loop of its own, which works out several exponentials at once."""
+    """Fills `weights` with the Gaussian's value at the `wide` pixels of a row, `along` from the
+    centre in x and `dy` in y, and returns where in it the pixels within `radius` begin and end.
+    The row is a loop of its own, which works out several exponentials at once."""
     limit = radius * radius
     scale = -1.0 / (2.0 * sigma * sigma)
     high = dy * dy
     start = 0
-    stop = len(weights) if high <= limit else 0
+    stop = wide if high <= limit else 0
     while start < stop and along[start] * along[start] + high > limit:
         start += 1
     while stop > start and along[stop - 1] * along[stop - 1] + high > limit:
@@ -254,15 +261,14 @@ def _weigh(
 def _offsets(window: InOut[_Window], sigma: f64, x: f64, y: f64, radius: f64) -> _Offsets:
     """The sums over the pixels of `window` within `radius` of (`x`, `y`), in Photutils' order,
     a row at a time. A pixel left out adds 0, which changes no sum."""
-    _measure(window.along, window.x - window.side // 2, x)
-    top = window.y - window.side // 2
+    _measure(window, x)
     flux = 0.0
     sum_x = 0.0
     sum_y = 0.0
-    for row in range(window.side):
-        dy = float(top + row) - y
-        start, stop = _weigh(window.weights, window.along, dy, radius, sigma)
-        at = row * window.side
+    for row in range(window.high):
+        dy = float(window.top + row) - y
+        start, stop = _weigh(window.weights, window.along, window.wide, dy, radius, sigma)
+        at = row * window.wide
         for index in range(start, stop):
             wv = window.held[at + index] * window.weights[index]
             flux += wv
@@ -273,15 +279,14 @@ def _offsets(window: InOut[_Window], sigma: f64, x: f64, y: f64, radius: f64) ->
 
 def _squares(window: InOut[_Window], sigma: f64, x: f64, y: f64, radius: f64) -> _Squares:
     """As `_offsets`, the sums of the second powers and the errors."""
-    _measure(window.along, window.x - window.side // 2, x)
-    top = window.y - window.side // 2
+    _measure(window, x)
     sums = _Squares(
         xx=0.0, yy=0.0, xy=0.0, error=0.0, error_xx=0.0, error_yy=0.0, error_xy=0.0,
     )
-    for row in range(window.side):
-        dy = float(top + row) - y
-        start, stop = _weigh(window.weights, window.along, dy, radius, sigma)
-        at = row * window.side
+    for row in range(window.high):
+        dy = float(window.top + row) - y
+        start, stop = _weigh(window.weights, window.along, window.wide, dy, radius, sigma)
+        at = row * window.wide
         for index in range(start, stop):
             dx = window.along[index]
             w = window.weights[index]
