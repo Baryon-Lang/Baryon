@@ -80,6 +80,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `webp.byn` | The program that opens every WebP file of `webp.npy`, compares it with `webp_colors.npy`, and damages it |
 | `webp.npy`, `webp_colors.npy` | The bytes of 45 small WebP files, one after another, and the samples that Pillow reads from them |
 | `notes.webp` | A small one with a colour profile and a camera's notes that say to turn it |
+| `webp_saved.byn` | The program that writes the pictures of `webp.npy`, and others, as WebP without loss and opens them again |
 | `record_webp.py` | The script that writes those three with Pillow, NumPy and a small maker of odd lossy pictures |
 | `profiles.byn` | The program that compares `images.profiles` with the `profiles*.npy` files, and checks files, damaged bytes and what is refused |
 | `profiles.npy`, `profiles_in.npy`, `profiles_to.npy`, `profiles_from.npy` | 36 colour profiles made for the test, a small picture, and what Little CMS 2.19 makes of it, into sRGB and out of it |

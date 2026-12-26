@@ -9,6 +9,7 @@ from images_profile_files import put32, put_in
 from jpeg_read import exif_in, is_jpeg
 from png_read import is_png, word32
 from webp_read import NOTES, is_webp, webp_chunk
+from webp_write import with_chunk
 from zlib import crc32
 
 LONGEST: Final = 65527  # the most bytes of notes that a JPEG file has room for
@@ -37,13 +38,14 @@ def exif_of(data: Array[u8, 1]) -> Array[u8, 1]:
 
 def with_exif(
     file: Array[u8, 1], extension: str, exif: Array[u8, 1]
-) -> Raises[Array[u8, 1], ValueError]:
-    """`file`, a whole PNG or JPEG file that this library wrote, as `extension` says, with the notes
-    `exif` in it.
+) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """`file`, a whole PNG, JPEG or WebP file that this library wrote, as `extension` says, with the
+    notes `exif` in it.
 
     # Errors
 
     `ValueError` for another `extension`, and for notes that are too long for a JPEG file.
+    `OSError` for a `file` that is not whole.
     """
     if extension == ".png":
         chunk: Array[u8, 1] = Array.zeros(len(exif) + 12, u8)
@@ -52,8 +54,12 @@ def with_exif(
         chunk[8 : 8 + len(exif)] = exif
         put32(chunk, 8 + len(exif), crc32(chunk[4 : 8 + len(exif)]))
         return put_in(file, chunk, 33)  # after the signature and the `IHDR` chunk
+    if extension == ".webp":
+        return with_chunk(file, NOTES, exif)
     if not extension.startswith(".j"):
-        raise ValueError(f"a {extension} file has no room for a camera's notes: use PNG or JPEG")
+        raise ValueError(
+            f"a {extension} file has no room for a camera's notes: use PNG, JPEG or WebP"
+        )
     if len(exif) > LONGEST:
         raise ValueError("a JPEG file has no room for notes as long as these")
     segment: Array[u8, 1] = Array.zeros(len(exif) + 10, u8)

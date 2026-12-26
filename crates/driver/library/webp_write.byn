@@ -1,0 +1,78 @@
+"""Internal file of the image library (roadmap 4.8.112): writes a WebP file as RFC 9649 lays it out
+(section 2). A program cannot import this file.
+"""
+
+from webp_pack import lossless_chunk
+from webp_read import PROFILE, webp_parts
+
+_SIDE: Final = 16383  # the most pixels a side
+_LOSSLESS: Final = 0x4C385056  # "VP8L", the names of chunks as the number that their bytes make
+_MORE: Final = 0x58385056  # "VP8X"
+
+
+def _put_number(file: InOut[Array[u8, 1]], at: int, value: int, size: int):
+    """Puts `value` into the `size` bytes from byte `at` on, the lowest first."""
+    for k in range(size):
+        file[at + k] = u8((value >> (8 * k)) & 255)
+
+
+def _file_of(chunks: Array[u8, 1]) -> Array[u8, 1]:
+    """The file that holds these whole chunks."""
+    file: Array[u8, 1] = Array.zeros(12 + len(chunks), u8)
+    _put_number(file, 0, 0x46464952, 4)  # "RIFF"
+    _put_number(file, 4, 4 + len(chunks), 4)
+    _put_number(file, 8, 0x50424557, 4)  # "WEBP"
+    file[12:] = chunks
+    return file
+
+
+def _chunk(name: int, data: Array[u8, 1]) -> Array[u8, 1]:
+    """A whole chunk, filled up to an even number of bytes."""
+    made: Array[u8, 1] = Array.zeros(8 + len(data) + len(data) % 2, u8)
+    _put_number(made, 0, name, 4)
+    _put_number(made, 4, len(data), 4)
+    made[8 : 8 + len(data)] = data
+    return made
+
+
+def write_webp(samples: Array[u8, 3]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of a WebP file that keeps every sample of a picture: rows by columns by grey or
+    red, green and blue, and alpha if there is any.
+
+    # Errors
+
+    `ValueError` for a picture with no pixels, or with more than 16,383 a side.
+    """
+    height, width, channels = samples.shape
+    if height == 0 or width == 0:
+        raise ValueError("cannot write empty image")
+    if height > _SIDE or width > _SIDE:
+        raise ValueError(f"a WebP file is at most {_SIDE} pixels wide and high")
+    pixels: Array[u32, 2] = Array.zeros((height, width), u32)
+    green, blue = (1, 2) if channels > 2 else (0, 0)
+    has_alpha = channels % 2 == 0
+    for row in prange(height):
+        for column in range(width):
+            pixel = int(samples[row, column, 0]) << 16 | int(samples[row, column, green]) << 8
+            alpha = int(samples[row, column, channels - 1]) if has_alpha else 255
+            pixels[row, column] = u32(alpha << 24 | pixel | int(samples[row, column, blue]))
+    return _file_of(_chunk(_LOSSLESS, lossless_chunk(pixels, has_alpha)))
+
+
+def with_chunk(
+    file: Array[u8, 1], name: int, data: Array[u8, 1]
+) -> Raises[Array[u8, 1], OSError]:
+    """`file`, a whole WebP file that this library wrote, with a chunk more: a colour profile as
+    `PROFILE`, which goes before the picture, or a camera's notes as `NOTES`, which go last."""
+    chunks = file[12:].copy()
+    if file[15] != 0x58:  # the "X" of "VP8X", what a file of more than one chunk starts with
+        held = webp_parts(file)
+        head: Array[u8, 1] = Array.zeros(10, u8)
+        head[0] = u8(0x10) if held.has_alpha else u8(0)
+        _put_number(head, 4, held.width - 1, 3)
+        _put_number(head, 7, held.height - 1, 3)
+        chunks = Array.concatenate([_chunk(_MORE, head), chunks])
+    chunks[8] = chunks[8] | (u8(0x20) if name == PROFILE else u8(0x08))
+    if name == PROFILE:
+        return _file_of(Array.concatenate([chunks[:18], _chunk(name, data), chunks[18:]]))
+    return _file_of(Array.concatenate([chunks, _chunk(name, data)]))
