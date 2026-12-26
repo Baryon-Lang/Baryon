@@ -1,6 +1,6 @@
 """Internal file of `images` (roadmap 4.8.128): reads a picture between its pixels, for
-`images_places`: the two filters of `Image.rotate` and `Image.transform` that weigh pixels. A program
-cannot import this file.
+`images_places`: the two filters of `Image.rotate` and `Image.transform` that weigh pixels. A
+program cannot import this file.
 
 The sums are those of Pillow's `Geometry.c`, in its order, on which the last step of a sample
 depends; `THIRD-PARTY-NOTICES.md` has its license.
@@ -71,8 +71,8 @@ def bicubic_run[T: Number](
     made: InOut[Array[T, 1]], count: int, channel: int, samples: Array[T, 3], run: Run,
     load: Callable[[T], f64], store: Callable[[f64], T],
 ) -> None:
-    """The same for `bicubic` and its sixteen samples. It is faster than that for a grey picture, and
-    slower for one of more channels."""
+    """The same for `bicubic` and its sixteen samples. It is faster than that for a grey picture,
+    and slower for one of more channels."""
     with unsafe:
         for i in range(count):
             line, place = run.lines.unchecked[i], run.places.unchecked[i]
