@@ -1,0 +1,144 @@
+"""Texts, artboards and the shapes that effects follow (roadmap 4.8.23.11): layers that mix at a
+gamma, in every way that stacks are put together; artboards of other colours and with edges that cut
+their layers; and effects around a layer whose clear parts count as solid."""
+
+from images import Image
+from images.editing import Editor
+from images.layers import Effect, Layer, merge_layers, open_layers, save_layers
+from images.selections import Selection
+
+SIZE: Final = 8  # how wide and high the pictures are
+
+
+def covered() -> Raises[list[Layer], ValueError]:
+    """A black layer on a white one, both as numbers, whose columns are more and more solid."""
+    samples: Array[u8, 3] = Array.zeros((SIZE, SIZE, 4), u8)
+    for column in range(SIZE):
+        samples[:, column, 3] = u8(32 * column)
+    layers = [Layer(Image.new("RGB", (SIZE, SIZE), "white")), Layer(Image.fromarray(samples))]
+    for i in range(2):
+        layers[i].in_numbers = True
+    return layers
+
+
+def row_of(layers: list[Layer]) -> Raises[list[int], ValueError]:
+    """The red of the first row that they show, in steps of 255."""
+    red = merge_layers(layers, (SIZE, SIZE)).convert("RGB").to_array(u8)[0, :, 0].copy()
+    return [int(sample) for sample in red]
+
+
+def at_a_gamma() -> Raises[None, OSError | ValueError]:
+    """The same pixels in 8 bits, in floats, in a group, with an effect that shows nothing of
+    itself, beside a layer that mixes light, and in an editor."""
+    layers = covered()
+    print("as numbers:", row_of(layers))
+    layers[1].gamma = 1.45
+    usual = row_of(layers)
+    print("at 1.45:   ", usual)
+    layers[0].image = layers[0].image.convert("RGB;F")
+    print("as floats:", row_of(layers) == usual)
+    layers[0].image = layers[0].image.convert("RGB")
+    group = Layer.group([layers[1].copy()], pass_through=True)
+    group.in_numbers = True
+    print("in a group:", row_of([layers[0].copy(), group]) == usual)
+    layers[1].effects = [Effect.color_overlay("black")]
+    print("with an effect:", row_of(layers) == usual)
+    layers[1].effects = []
+    layers[0].in_numbers = False
+    print("over light:", row_of(layers) == usual)
+    layers[1].in_numbers = False
+    layers[1].gamma = 0.0
+    light = row_of(layers)
+    layers[1].gamma = 1.45
+    print("as light:", row_of(layers) == light)
+    layers[1].gamma = -1.0
+    try:
+        row_of(layers)
+    except ValueError as error:
+        print(error.message)
+    editor = Editor.open("artboard-duplicate.psd")
+    editor.save("again.png")
+    picture = open_layers("artboard-duplicate.psd")
+    merged = merge_layers(picture.layers, picture.size).to_array(u8)
+    again = Image.open("again.png").convert("RGBA").to_array(u8)
+    far = 0
+    for row in range(merged.shape[0]):
+        for column in range(merged.shape[1]):
+            for channel in range(4):
+                if merged[row, column, 3] > 0 or channel == 3:
+                    here = int(again[row, column, channel])
+                    there = int(merged[row, column, channel])
+                    far = max(far, abs(here - there))
+    print("in an editor:", far)
+
+
+def place_of(data: Array[u8, 1], key: str, start: int) -> int:
+    """Where the first `key` from `start` on ends in `data`, or -1."""
+    wanted = key.encode()
+    for at in range(start, len(data) - len(wanted)):
+        if all([data[at + i] == wanted[i] for i in range(len(wanted))]):
+            return at + len(wanted)
+    return -1
+
+
+def artboards() -> Raises[None, OSError | ValueError]:
+    """The first artboard of a file with another background, and with a right edge at 256 pixels in
+    place of 900, which cuts what lies beyond."""
+    data = Array.fromfile("artboard-duplicate.psd", u8)
+    start = place_of(data, "8BIMartb", 0)
+    kind = place_of(data, "artboardBackgroundTypelong", start)
+    edge = place_of(data, "Rghtdoub", start)
+    names = ["", "white", "black", "none", "its own"]
+    for k in range(1, 5):
+        changed = data.copy()
+        changed[kind + 3] = u8(k)
+        if k == 4:  # half of its red
+            red = place_of(changed, "Rd  doub", start)
+            changed[red] = u8(0x40)
+            changed[red + 1] = u8(0x60)
+            changed[red + 2:red + 8] = u8(0)
+        changed.tofile("changed.psd")
+        picture = open_layers("changed.psd")
+        inside = picture.layers[0].layers.copy()
+        lowest = inside[0].image.to_array(u8)[0, 0, :].copy()
+        print(f"{names[k]}: {len(inside)} {inside[0].name} {lowest}")
+    changed = data.copy()
+    changed[edge:edge + 8] = u8(0)
+    changed[edge] = u8(0x40)  # the first bytes of 256.0
+    changed[edge + 1] = u8(0x70)
+    changed.tofile("changed.psd")
+    picture = open_layers("changed.psd")
+    alpha = merge_layers(picture.layers, picture.size).to_array(u8)[:, :, 3].copy()
+    print("cut:", [int(alpha[20, column]) for column in [0, 255, 256, 399]])
+    for layer in picture.layers:
+        print(layer.name, layer.mask is not None)
+
+
+def solid_shapes() -> Raises[None, OSError | ValueError]:
+    """A stroke around a layer that is clear on its right half: around the solid part, and around
+    all of its mask when `alpha_fills`. A file keeps that."""
+    samples: Array[u8, 3] = Array.zeros((SIZE, SIZE, 4), u8)
+    samples[:, :4, :] = u8(255)
+    shares: Array[f32, 2] = Array.zeros((SIZE, SIZE), f32)
+    shares[2:6, 2:6] = 1.0
+    layers = [
+        Layer(Image.new("RGB", (SIZE, SIZE), "black")),
+        Layer(Image.fromarray(samples), mask=Selection.from_array(shares)),
+    ]
+    layers[1].effects = [Effect.stroke("#ff0000", 1.0)]
+    for i in range(2):
+        layers[i].in_numbers = True
+    for is_whole in [False, True]:
+        layers[1].alpha_fills = is_whole
+        shown = merge_layers(layers, (SIZE, SIZE)).to_array(u8)
+        for channel in range(2):
+            print([int(sample) for sample in shown[3, :, channel]])
+        save_layers("shape.psd", layers, (SIZE, SIZE))
+        again = open_layers("shape.psd")
+        print((merge_layers(again.layers, again.size).to_array(u8) == shown).all())
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    at_a_gamma()
+    artboards()
+    solid_shapes()

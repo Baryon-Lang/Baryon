@@ -2,8 +2,8 @@
 
 Files of Photoshop, of GIMP 3.2.2 and of Baryon, and the pictures they make, which
 [`../../build/photoshop.rs`](../../build/photoshop.rs) compares with `open_layers`, `merge_layers`,
-`save_layers` and `Editor` of the image library (roadmap 4.8.23.1 and 4.8.23.3 to 4.8.23.7 and 4.8.23.10). The
-format is read from Adobe's
+`save_layers` and `Editor` of the image library (roadmap 4.8.23.1, 4.8.23.3 to 4.8.23.7, 4.8.23.10
+and 4.8.23.11). The format is read from Adobe's
 [Photoshop File Formats Specification](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/).
 GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) says, and so is
 [psd-tools](https://github.com/psd-tools/psd-tools) 1.29.
@@ -18,6 +18,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `adjustments.psd` | Thirteen adjustment layers with the settings that Photoshop wrote, 48 colours for each, and the colours that Photoshop made of them as the flat picture. Put together by `record_adjustments.py` from files of the same tests |
 | `mask-feather-*.psd`, `vivid-flag0-fill128-vmask-feather.psd`, `vector-mask2.psd`, `gradient-fill-float.psd` | Files that Photoshop saved: soft edges of painted masks and outlines, a fill that a soft mask cuts, one with an outline that has no curve, and a gradient in 32 bits, the last two without their pixels. From the same tests, where the last is `gradient-fill.psd` |
 | `knockout-*.psd`, `linearburn-deep-flag1-fill128-knockout.psd` | Files that Photoshop saved: a half filled group that knocks out, deep and shallow in a group that passes through, and deep where no layer is the Background, and a layer that does it in a mode of its own. From the same tests |
+| `artboard-duplicate.psd`, `shape-stroke-raster-mask-density.psd`, `mask-fill-canvas-edge-shadow-45.psd` | Files that Photoshop saved: two white artboards with a text on each, a stroke around a gradient that is partly clear, with an outline and a mask of half density, and a fill whose shadow falls into the picture from beyond its edge. From the same tests |
 | `outline-*.psd` | A shape whose outline has a group of curves left out, taken away or kept, and the picture that Photoshop made. Files of the same tests without the pixels of the shape, written by `record_outlines.py` |
 | `gimp-*.psd`, `gimp-extras.psb` | Files that GIMP saved, from files of [`../gimp_xcf`](../gimp_xcf/README.md) |
 | `gimp.npy` | What GIMP shows for them, one after another, as red, green, blue and alpha in linear light |
@@ -29,6 +30,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `adjust.byn`, `adjusted.txt` | The program that compares `adjustments.psd`, writes and edits adjustment layers, and what it prints |
 | `fill.byn`, `filled.txt` | The program that mixes and edits layers with a fill opacity in each mode, and what it prints |
 | `knockout.byn`, `knocked.txt` | The program that compares each knockout with plain layers, writes and edits them, and what it prints |
+| `texts.byn`, `texts.txt` | The program that mixes layers at a gamma, changes the settings of an artboard in the file, and draws a stroke around a layer whose clear parts count as solid, and what it prints |
 | `effects.byn`, `effects.txt` | The program that draws each effect in every way that layers are mixed, writes and edits them, and what it prints |
 | `tell.byn` | Prints a stack and compares pictures, for the programs |
 | `record.py`, `inside_gimp.py` | The scripts that write the files of GIMP and psd-tools, the second run by GIMP |
@@ -39,13 +41,14 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 
 A file holds a flat picture beside its layers, so each file of Photoshop says what its layers must
 make. The 16 files of the gem, the 8 of Pillow's tests that can be read and the 679 of the tests of
-psd-tools were compared; thirty-seven are kept here.
+psd-tools were compared; forty are kept here.
 
 | What | Found |
 | --- | --- |
 | Whether light or numbers are mixed | Numbers. The half clear layers of the gem's `example.psd` are at most 0.5 of 255 from Photoshop's picture that way, and 5.1 when light is mixed |
 | How close the pictures are | Within 1 of 255 for the files of the gem and of Pillow without layer effects, away from the edges of texts |
-| The edges of texts | Up to 40 of 255 away. Photoshop has a setting of its own for them, "Blend Text Colors Using Gamma", which is 1.45 at first; mixed that way they agree |
+| The edges of texts | Photoshop has a setting for them, "Blend Text Colors Using Gamma", which is 1.45 at first. Each number becomes light, and that the number of a curve of this gamma; these are mixed, and the outcome turned back. Five files saved by four versions, CS5 to 27.11, agree within 1 of 255. A file does not keep the setting: two others were saved with it off and one with another gamma, and their texts are up to 40 away. In 32 bits texts mix as light, as everything there |
+| Artboards | A group whose block `artb` has its edges, which cut what lies in it, and the kind of its background: 1 is white, 2 black, 3 none and 4 the colour in the block. Of the files, some have each but black, and one from before there was a setting has none |
 | The mask of a layer that is a shape or a fill | It is in the alpha of the layer already when its flag 8 is set |
 | The flat picture where it is partly clear | Laid on white, with the alpha as one more channel |
 | Vivid Light | A layer that is black or white covers, whatever lies below |
@@ -66,12 +69,12 @@ psd-tools were compared; thirty-seven are kept here.
 | Knockout | The layer mixes with a picture further down, and that takes the place of the picture below as far as the alpha of the layer says, whatever its fill is. Deep goes down to the Background, the lowest layer when it has no alpha, and to nothing without one; shallow to the picture before the group, and like deep in no group. In a group that does not pass through both go down to nothing. A group that passes through is put together first when it knocks out. All 25 files are within 1 of 255. No file has a knockout with an opacity, which is taken to let less give way, or with effects, which are laid on the picture that is left |
 | A fill without pixels | One colour, a gradient or a pattern over the whole picture. A gradient runs over the box of the outline, or of a mask that hides the rest. In 32 bits the numbers of a colour are light, 0 to 1 |
 
-Of the 679 files 39 are CMYK, Lab or multichannel, which are not read, and 21 have no flat picture in
-colours to compare. 534 make the flat picture within 2 of 255, and 41 differ and say why in
-`left_out`: most have adjustments and effects that are not read, artboards or Dissolve. The last 44 have
-adjustment layers (17, below), have effects (6, below), are 2.1 of 255 away (3), have texts or
-outlines, whose edges are up to 40 and 47 of 255 away (9), have a
-gradient in grey, whose way of mixing was not found out (2, up to 19), or hold a flat picture that is not one of
+Of the 679 files 39 are CMYK, Lab or multichannel, which are not read, and 21 have no flat picture
+in colours to compare. 542 make the flat picture within 2 of 255, and 34 differ and say why in
+`left_out`: most have adjustments and effects that are not read or Dissolve. The last 43 have
+adjustment layers (17, below), have effects (7, below), are 2.1 of 255 away (3), have texts mixed by
+another setting or outlines, whose edges are up to 40 and 47 of 255 away (7), have a gradient in
+grey, whose way of mixing was not found out (2, up to 19), or hold a flat picture that is not one of
 their layers (7).
 
 No layer with a fill opacity in Linear Light, Difference or Hard Mix was there to compare. How the
@@ -97,12 +100,13 @@ Adobe's help says what a setting is for. How the effects are drawn was read off 
 | Where a pattern starts | At the corner that the block `fxrp` names, which moves with the layer, or at that of the picture when it is not linked, and the offset further. When it is not made larger, smaller or turned, all this is rounded to whole pixels, a half up | 0 |
 | How a pattern is scaled | Down to a half or less, each two by two pixels become their mean, again and again, while the scale is a half or less. An odd side goes on in the next copy of the pattern. For the rest of the way four pixels are mixed by their distance, from the corners of the pixels: pixel x shows the place x / scale | 2 |
 | How a pattern is turned | Around the start, against the clock, with the middles of the pixels turned. Four are mixed here; Photoshop mixes them in a way that was not found out | 0 by 90, 180 and 270 degrees at full size, else 17, and 127 for one of noise that is scaled too |
+| What the effects of a fill follow | Its outline with its mask, also where a gradient is clear, as those of a layer with "Transparency Shapes Layer" off follow its mask. A fill goes on beside the picture where its mask shows it there, and its shadow falls in from there | 1 |
 | Layers clipped to one with effects | Lie under all its effects. With "Blend Interior Effects as Group" on and "Blend Clipped Layers as Group" off they cover its overlays | 1 |
 
 Farther away are four pixels under the corners of a half clear stroke (41), single pixels of a
 gradient where a step falls on its edge (172), and shapes a few pixels wide (11). The effects of a
-group follow what of it lies in the picture, where Photoshop knows the rest too, and those of an
-outline with a painted mask follow both here and the outline alone there; `left_out` names these.
+group follow what of it lies in the picture, where Photoshop knows the rest too, and the line of a
+shape lies under what is clipped to it, where Photoshop draws it over that; `left_out` names both.
 
 ## Adjustment layers
 

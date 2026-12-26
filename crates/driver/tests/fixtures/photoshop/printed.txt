@@ -377,6 +377,52 @@ linearburn-deep-flag1-fill128-knockout: RGBA 0 True True
   Background: 32x32 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the locks of layer "Background"
+artboard-duplicate: RGBA 1 True False
+  Artboard 1 copy: group at 0,0 NORMAL 1.00
+    text copy: 51x18 at 701,413 NORMAL 1.00
+    smart copy: 100x100 at 700,250 NORMAL 1.00
+    rect copy: 52x62 at 674,319 NORMAL 1.00
+    shape copy: 102x102 at 549,369 NORMAL 1.00
+    pixel copy: 100x100 at 550,250 NORMAL 1.00 masked
+    seed copy: 400x300 at 500,200 NORMAL 1.00
+    Layer 1 copy: 1x1 at 0,0 NORMAL 1.00
+    Artboard Background: 400x300 at 500,200 NORMAL 1.00
+  Artboard 1: group at 0,0 NORMAL 1.00
+    text: 51x18 at 201,213 NORMAL 1.00
+    smart: 100x100 at 200,50 NORMAL 1.00
+    rect: 52x62 at 174,119 NORMAL 1.00
+    shape: 102x102 at 49,169 NORMAL 1.00
+    pixel: 100x100 at 50,50 NORMAL 1.00 masked
+    seed: 400x300 at 0,0 NORMAL 1.00
+    Layer 1: 1x1 at 0,0 NORMAL 1.00
+    Artboard Background: 400x300 at 0,0 NORMAL 1.00
+  path tmp 1
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the shape, which is kept as pixels, of layer "shape"
+  left out: the shape, which is kept as pixels, of layer "rect"
+  left out: the smart object, which is kept as pixels, of layer "smart"
+  left out: the text, which is kept as pixels, of layer "text"
+  left out: the shape, which is kept as pixels, of layer "shape copy"
+  left out: the shape, which is kept as pixels, of layer "rect copy"
+  left out: the smart object, which is kept as pixels, of layer "smart copy"
+  left out: the text, which is kept as pixels, of layer "text copy"
+shape-stroke-raster-mask-density: RGBA 0 True True
+  Shape Rectangle: 25x24 at 2,2 NORMAL 1.00 with its alpha masked
+    STROKE NORMAL 1.00 size 3.0
+  Background: 40x40 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the locks of layer "Background"
+  left out: the shape, which is kept as pixels, of layer "Shape Rectangle"
+mask-fill-canvas-edge-shadow-45: RGBA 0 True True
+  Color Fill 1: 444x344 at -22,-22 NORMAL 1.00 masked
+    DROP_SHADOW NORMAL 1.00 size 0.0
+  Background: 400x300 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the locks of layer "Background"
+  left out: the fill, which is kept as pixels, of layer "Color Fill 1"
 exclude-group: True 0 True
   Ellipse 1: 64x64 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif

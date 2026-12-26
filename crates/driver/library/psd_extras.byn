@@ -9,7 +9,7 @@ from images import Image
 from images.paths import Curve, Node, Path
 from images_effects import Effect, EffectKind
 from images_knockout import Knockout
-from psd_effects import effects_in, is_faded
+from psd_effects import effects_in
 from psd_parts import Plane, bad_psd, letters, number, signed, wide_text
 from psd_read import (
     INDEXED,
@@ -204,8 +204,6 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
         found.append("the outline, which is kept as a mask,")
     if layer.has_mask and (layer.mask.is_off or (layer.has_painted and layer.painted.is_off)):
         found.append("the mask, which is turned off,")
-    if find(layer.parts, "artb") >= 0 or find(layer.parts, "artd") >= 0:
-        found.append("the edges and the background of the artboard, which change how it looks,")
     if layer.is_whole and not layer.is_apart and not layer.mode in [
         "idiv", "lbrn", "div ", "lddg", "vLit", "lLit", "diff", "hMix",
     ]:
@@ -240,14 +238,6 @@ def _left_out_of_effects(
 ) -> Raises[list[str], OSError]:
     """What the look of `layer` lacks because of its `effects`, in words."""
     found: list[str] = []
-    is_shaped = has_outline(layer)
-    if has_outer(effects):
-        if is_fill(layer) and layer.has_mask and not is_shaped:
-            found.append("the effects of what lies beside the picture, which change how it looks,")
-        if is_shaped and is_faded(file, layer):
-            found.append("the effects of its outline, which change how it looks where it is clear,")
-        if is_shaped and layer.has_mask and (layer.has_painted or not layer.mask.is_drawn):
-            found.append("the effects where the mask hides the outline, which change how it looks,")
     if any(is_overlay(effect) and effect.visible for effect in effects):
         i = find(layer.parts, "infx")
         is_plain = (layer.mode == "norm" or layer.mode == "pass") and layer.fill == 255
@@ -280,6 +270,11 @@ def is_fill(layer: PsdLayer) -> bool:
         if find(layer.parts, name) >= 0:
             return True
     return False
+
+
+def is_text(layer: PsdLayer) -> bool:
+    """Whether `layer` is a text."""
+    return find(layer.parts, "TySh") >= 0 or find(layer.parts, "tySh") >= 0
 
 
 def is_stroked(file: Psd, layer: PsdLayer) -> bool:

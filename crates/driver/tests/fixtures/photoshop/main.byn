@@ -44,7 +44,7 @@ def off_white(picture: InOut[Array[f32, 3]]) -> None:
 def from_photoshop() -> Raises[None, OSError | ValueError]:
     """Files that Photoshop saved. The layers make the flat picture beside them within the rounding
     to 8 bits, but for "layer_mask_data", whose narrow soft edges are up to 10 of 255 away. So do
-    those of the file that is saved again."""
+    those of the file that is saved again, but for the edges of texts, which it holds as pixels."""
     for name in [
         "locked", "blendmodes", "vivid-light", "hard-mix", "clipping-mask4",
         "clipping-independent-multiply-base-soft-edge", "clipping-independent-no-shapes-small",
@@ -59,7 +59,8 @@ def from_photoshop() -> Raises[None, OSError | ValueError]:
         "patt-scrn-dodge-fill128-lop255", "mask-feather-user-21-vector-10",
         "mask-feather-fill-selection-21", "vivid-flag0-fill128-vmask-feather", "vector-mask2",
         "gradient-fill-float", "knockout-deep-nested-pt", "knockout-shallow-nested-pt",
-        "knockout-deep-nobg", "linearburn-deep-flag1-fill128-knockout",
+        "knockout-deep-nobg", "linearburn-deep-flag1-fill128-knockout", "artboard-duplicate",
+        "shape-stroke-raster-mask-density", "mask-fill-canvas-edge-shadow-45",
     ]:
         picture = open_layers(name + ".psd")
         flat_alone(Array.fromfile(name + ".psd", u8)).tofile("flat.psd")

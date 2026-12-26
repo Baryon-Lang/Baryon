@@ -1,0 +1,128 @@
+"""Internal file of the image library (roadmap 4.8.23.11): the masks of a layer of a `.psd` or
+`.psb` file, and the shape that the effects of a fill follow. A program cannot import this file.
+"""
+
+from images import Image
+from images_effect_sheets import reach_of
+from images_layered import Layer
+from images_tables import from_byte, from_float, from_word, to_byte, to_float, to_word
+from psd_drawn import MASK, OUTLINE, PAINTED
+from psd_effects import is_faded
+from psd_extras import has_outline, is_fill
+from psd_outlines import outline_of
+from psd_planes import selection_of, shares_in
+from psd_read import Psd, PsdLayer, PsdMask
+
+Box = tuple[int, int, int, int]  # left, top, right and bottom, the last two left out
+
+
+def mask_of(
+    file: Psd, given: PsdLayer, box: tuple[int, int, int, int], is_group: bool
+) -> Raises[Array[f32, 2], OSError]:
+    """How much the masks of `given` show of each pixel in `box`, 0 to 1, or no rows when it has
+    none. Photoshop keeps the painted mask of a layer with an outline by itself, and with the
+    outline cut out of it, both before their densities count."""
+    nothing: Array[f32, 2] = Array.zeros((0, 0), f32)
+    if not given.has_mask or (given.mask.is_off and not given.has_painted):
+        return nothing
+    is_painted = given.has_painted and not given.painted.is_off
+    line, paint = given.mask.outline_density, given.mask.density
+    if given.mask.is_drawn and not is_group and is_fill(given):
+        # The alpha of the layer has the outline too.
+        if not is_painted:
+            return nothing
+        return _plane_shares(file, given, PAINTED, given.painted, paint, box)
+    if OUTLINE in given.ids:
+        whole = given.mask.copy()
+        whole.left, whole.top, whole.right, whole.bottom = 0, 0, file.width, file.height
+        shares = _plane_shares(file, given, OUTLINE, whole, line, box)
+        if is_painted:
+            shares *= _plane_shares(file, given, PAINTED, given.painted, paint, box)
+        return shares
+    return _plane_shares(file, given, MASK, given.mask, line if given.mask.is_drawn else paint, box)
+
+
+def _plane_shares(
+    file: Psd, given: PsdLayer, id: int, mask: PsdMask, density: int,
+    box: tuple[int, int, int, int],
+) -> Array[f32, 2]:
+    """What `shares_in` gives for the plane `id` of `given`, whose place is that of `mask`, or no
+    rows when there is no such plane."""
+    inside = (mask.left, mask.top, mask.right, mask.bottom)
+    for i in range(len(given.ids)):
+        if given.ids[i] == id:
+            return shares_in(given.planes[i], inside, mask.outside, density, file.depth, box)
+    return Array.zeros((0, 0), f32)
+
+
+def follow_outline(
+    file: Psd, given: PsdLayer, made: InOut[Layer]
+) -> Raises[None, OSError]:
+    """Changes `made`, a fill with effects such as a shadow, so that these follow the shape that
+    Photoshop lets them follow. That is the outline with the mask, also where a gradient is clear.
+    And a fill goes on beside the picture, where its mask shows it, so its shadow may fall into the
+    picture from there."""
+    nothing: Array[f32, 2] = Array.zeros((0, 0), f32)
+    if not has_outline(given):
+        box = (given.left, given.top, given.right, given.bottom)
+        is_wide = box == (0, 0, file.width, file.height)
+        if is_wide and given.has_mask and given.mask.outside > 0 and not given.mask.is_off:
+            more = max([reach_of(effect) for effect in made.effects if effect.visible])
+            box = (-more, -more, file.width + more, file.height + more)
+            made.image = _remade(made.image, more, nothing)
+            made.at = (-more, -more)
+            made.mask = selection_of(mask_of(file, given, box, False))
+        return
+    if not is_faded(file, given):
+        return
+    box = (given.left, given.top, given.right, given.bottom)
+    shares = mask_of(file, given, box, False)
+    shape = nothing.copy()
+    if given.has_mask and given.mask.is_drawn and not given.has_painted:
+        shape = _plane_shares(file, given, MASK, given.mask, 255, box)
+    if shape.shape[0] == 0:
+        match outline_of(file, given, 0):
+            case None:
+                return
+            case outline:
+                shape = Array.zeros((box[3] - box[1], box[2] - box[0]), f32)
+                for row in range(max(box[1], 0), min(box[3], file.height)):
+                    for column in range(max(box[0], 0), min(box[2], file.width)):
+                        shape[row - box[1], column - box[0]] = outline[row, column]
+    # The gradient alone is in the image then, and the outline is in the mask.
+    made.image = _remade(made.image, 0, shape)
+    if shares.shape[0] > 0:
+        shape *= shares
+    made.mask = selection_of(shape)
+    made.alpha_fills = True
+
+
+def _remade(image: Image, more: int, outline: Array[f32, 2]) -> Image:
+    """`image` with so many pixels `more` on each side, which are as the outermost ones, and with
+    `outline` taken out of its alpha when that has rows."""
+    if image._depth == 8:
+        return Image._of(_samples(image._bytes, more, outline, 255.0, from_byte, to_byte))
+    if image._depth == 16:
+        return Image._of(_samples(image._words, more, outline, 65535.0, from_word, to_word))
+    return Image._of(_samples(image._floats, more, outline, 1.0, from_float, to_float))
+
+
+def _samples[T: Number](
+    old: Array[T, 3], more: int, outline: Array[f32, 2], white: f64,
+    value: Callable[[T], f64], number: Callable[[f64], T],
+) -> Array[T, 3]:
+    """`_remade` for any number type, whose full scale is `white`."""
+    high, wide, channels = old.shape
+    made: Array[T, 3] = Array.zeros((high + 2 * more, wide + 2 * more, channels), T)
+    has_alpha = channels == 2 or channels == 4
+    is_cut = has_alpha and outline.shape[0] > 0
+    for row in prange(high + 2 * more):
+        y = max(0, min(row - more, high - 1))
+        for column in range(wide + 2 * more):
+            x = max(0, min(column - more, wide - 1))
+            for channel in range(channels):
+                sample = old[y, x, channel]
+                if is_cut and channel == channels - 1 and outline[y, x] > 0.0:
+                    sample = number(min(white, value(sample) / f64(outline[y, x])))
+                made[row, column, channel] = sample
+    return made

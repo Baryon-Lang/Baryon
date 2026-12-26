@@ -57,6 +57,7 @@ class Look(Struct, Copy):
     fill: f64 = 1.0  # 0 to 1, as `opacity`, but some modes of Photoshop's take it another way
     alpha_fills: bool = False  # whether these modes take what is half clear in it that way too
     knockout: Knockout = Knockout.NONE  # what it mixes with, instead of all that lies below
+    gamma: f64 = 0.0  # at which it mixes when `in_numbers`, as texts do, or 0 for the numbers
 
 
 class Patch(Struct):
@@ -239,6 +240,7 @@ def look_of(layer: Layer) -> Look:
     return Look(
         layer.opacity, layer.mode, layer.visible, layer.is_older, layer.pass_through,
         layer.in_numbers, layer.fill, layer.alpha_fills, layer.knockout,
+        layer.gamma,
     )
 
 
@@ -252,6 +254,7 @@ def show_as(layer: InOut[Layer], look: Look) -> None:
     layer.fill = look.fill
     layer.alpha_fills = look.alpha_fills
     layer.knockout = look.knockout
+    layer.gamma = look.gamma
     layer.pass_through = look.pass_through and layer.is_group
 
 
