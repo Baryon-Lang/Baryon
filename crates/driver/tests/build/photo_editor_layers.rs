@@ -1,5 +1,6 @@
 //! Layers that adjust colours and effects of layers in the example photo editor
-//! (`docs/examples/photo_editor`, roadmap 4.8.140): the panels in which a person sets them.
+//! (`docs/examples/photo_editor`, roadmap 4.8.140 and 4.8.167): the panels in which a person sets
+//! them.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
@@ -23,6 +24,7 @@ NEGATIVE 1 again True
 the settings of this adjustment cannot be changed here 1 2
 the settings of this adjustment cannot be changed here 1 2
 the settings of this adjustment cannot be changed here 1 2
+the settings of this adjustment cannot be changed here 1 2
 Curves
 ['Add layer', 'Curves']
 Lower 3
@@ -32,6 +34,10 @@ Lower 3
 copied 4 True
 effects True
 adjusted True
+mixed LOWEST 1.45
+True
+16
+16
 ";
 
 /// Every adjustment takes each setting at either end as one step, and opens again with the same
@@ -96,6 +102,57 @@ fn the_example_photo_editor_adjusts_and_outlines() -> io::Result<()> {
     ];
     for (action, expected) in steps {
         screen.act(action)?;
+        assert_eq!(wait_for(&screen, places, expected)?, expected, "{action}");
+    }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
+/// The box More shows how a layer mixes: what it lies on, so that a clear one makes a hole, whether
+/// its numbers mix as in Photoshop, and at which gamma. Each is a step of its own.
+#[test]
+fn the_example_photo_editor_sets_how_a_layer_mixes() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-mixing", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // Once the window has moved, on the stroke and below it.
+    let places = [(165, 60), (165, 90)];
+    let (yellow, night) = ([255, 208, 96], [16, 25, 67]);
+    let steps = [
+        // The settings are at the right of the window, past the screen's edge until it moves.
+        (
+            "search --name Baryon windowmove -- -485 0 sleep 0.3 \
+             mousemove 315 300 mousedown 1 mousemove 575 300 mouseup 1 sleep 0.2 \
+             search --name Baryon windowmove -- -785 -240",
+            yellow,
+        ),
+        // More, then the last row of Lies on: Nothing.
+        (
+            "mousemove 552 100 click 1 sleep 0.2 mousemove 455 172 click 1 sleep 0.2 \
+             mousemove 415 265 click 1",
+            yellow,
+        ),
+        // Fill at 0.
+        ("mousemove 347 136 click 1", [0, 0, 0]),
+        ("key ctrl+z", yellow),
+        ("key ctrl+z", yellow),
+        // Fill at 47: light, then as numbers, then at a gamma of 0.87, which is nearly light.
+        ("mousemove 431 136 click 1", [183, 149, 81]),
+        ("mousemove 324 208 click 1", [128, 110, 79]),
+        ("mousemove 455 244 click 1", [191, 156, 81]),
+        ("key ctrl+z", [128, 110, 79]),
+    ];
+    for (action, expected) in steps {
+        screen.act(action)?;
+        let expected = [expected, night];
         assert_eq!(wait_for(&screen, places, expected)?, expected, "{action}");
     }
     running.kill()?;
