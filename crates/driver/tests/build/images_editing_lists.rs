@@ -16,8 +16,8 @@ fn an_editor_lists_its_layers_and_steps() -> io::Result<()> {
     Ok(())
 }
 
-/// What `editing_lists.byn` prints: colours of the small pictures, each layer's places with what the
-/// list is then, with a dot for each group that a layer lies in, and the names of the steps.
+/// What `editing_lists.byn` prints: colours of the small pictures, each layer's places with what
+/// the list is then, with a dot for each group that a layer lies in, and the names of the steps.
 const LISTS: &str = "\
 in (30, 30): 30 by 10
 in (30, 5): 15 by 5

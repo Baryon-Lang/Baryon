@@ -52,7 +52,8 @@ def thumbnails() -> Raises[None, ValueError]:
             editor.thumbnail(layer, size)
         except ValueError as error:
             print(error)
-    empty = Editor.from_layers([Layer(Image.new("RGBA", (9, 9))), Layer.group([], name="E")], (9, 9))
+    both = [Layer(Image.new("RGBA", (9, 9))), Layer.group([], name="E")]
+    empty = Editor.from_layers(both, (9, 9))
     print("an empty group:", corner(empty.thumbnail(1, (9, 9)), 0, 0))
     unlike = 0
     for odd in [nan, inf, -inf, 1.5, -0.5]:
