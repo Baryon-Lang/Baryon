@@ -1,5 +1,5 @@
-//! The frames, wear and stencils of `images.filters`, as in GIMP's Decor menu (roadmap 4.8.10.17 and
-//! 4.8.10.18).
+//! The frames, wear and stencils of `images.filters`, as in GIMP's Decor menu (roadmap 4.8.10.17
+//! and 4.8.10.18).
 
 use super::images::{page_holds, printed};
 use std::io;

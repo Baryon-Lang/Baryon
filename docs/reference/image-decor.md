@@ -124,7 +124,8 @@ source of each.
 
 ## Cost
 
-Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, which need up to 1.4 GB of memory:
+Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels. They need up to 1.4 GB of
+memory:
 
 | Function | Seconds |
 | --- | --- |
