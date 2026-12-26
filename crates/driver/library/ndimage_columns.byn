@@ -1,11 +1,12 @@
 """Many short lists of numbers sorted side by side (roadmap 3.22.14), for the filters of
-`ndimage_order.byn` whose windows hold few points. Internal to the standard library.
+`ndimage_order.byn` whose windows hold few points and for the frames that `ccdproc_pixels.byn`
+combines. Internal to the standard library.
 
 Finding one rank of a list by selection takes a branch for each number, which a processor guesses
 wrong half the time. A sorting network compares the same pairs of places whatever the numbers are,
-so a table's columns go through it together, several at a time. The network
-is K. E. Batcher's odd-even merge sort, "Sorting networks and their applications" (1968), without
-the pairs that the ranks sought do not depend on, and is written from the paper.
+so a table's columns go through it together, several at a time. The network is K. E. Batcher's
+odd-even merge sort, "Sorting networks and their applications" (1968), without the pairs that the
+ranks sought do not depend on, and is written from the paper.
 """
 
 LANES: Final = 32  # the columns sorted together
