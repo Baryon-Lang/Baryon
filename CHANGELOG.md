@@ -162,7 +162,9 @@ each may carry new features as well as fixes.
   `nanmax` of `stats` use every core and store no copy of the array. The mean of 15 images of 1024
   by 1024 pixels takes 7 ms on four cores where it took 47, and 23 on one where it took 51 and NumPy
   takes 77; its digits are the same
-  ([Leaving out NaNs](docs/reference/statistics.md#leaving-out-nans), roadmap 4.2.19.41).
+  ([Leaving out NaNs](docs/reference/statistics.md#leaving-out-nans), roadmap 4.2.19.41). `nanmean`
+  and `nanstd` of a matrix with no columns along axis 0 give an empty array, as NumPy's do, where
+  they ended the program.
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more

@@ -18,7 +18,8 @@ fn statistics_without_nans_match_numpy() -> io::Result<()> {
 }
 
 /// The same statistics along each axis of arrays large enough to be shared among the cores and to
-/// be read in pieces: matrices wide, tall and even, and a stack of images (roadmap 4.2.19.41).
+/// be read in pieces: matrices wide, tall and even, and stacks of images and of short rows
+/// (roadmap 4.2.19.41).
 #[test]
 fn statistics_without_nans_of_large_arrays_match_numpy() -> io::Result<()> {
     assert_prints(

@@ -1,0 +1,257 @@
+"""The statistics of `stats_nan` along one axis of an array of three dimensions, on every core when
+there is much to read (roadmap 4.2.19.31 and 4.2.19.41): `nansum`, `nanmean`, `nanstd`, `nanmin` and
+`nanmax` of each line, with NumPy's bits.
+
+Large arrays are read a piece at a time, small enough to stay in the nearest caches for the passes
+a statistic takes, and each piece goes to a core.
+
+Internal to the standard library: `stats_nan` reads an array of one or two dimensions as the last
+planes of one of three, and gives the results the array's own shape.
+"""
+
+from math import inf, isnan, nan, sqrt
+
+_SMALL: Final = 200000  # below this many elements, one core is faster than starting the others
+_PIECE: Final = 16384  # about how many elements a core reads at a time of rows it reduces
+_NARROW: Final = 1024  # how many results of a stack are worked out at a time, or one line's
+_WIDE: Final = 4096  # how many columns of a matrix are reduced at a time
+SUM: Final = 0  # the statistics `reduced` knows: the sum of the elements that are not NaN,
+MEAN: Final = 1  # their mean,
+SPREAD: Final = 2  # their standard deviation,
+LEAST: Final = 3  # the smallest of them,
+LARGEST: Final = 4  # and the largest
+
+
+def term(value: f64, mean: f64, squared: bool) -> f64:
+    """What `value` adds to a sum: itself, or the square of its distance from `mean`; 0 for a
+    NaN."""
+    if isnan(value):
+        return 0.0
+    return (value - mean) * (value - mean) if squared else value
+
+
+def _summed_onto(a: Array[f64, 3], place: int) -> Array[f64, 2]:
+    """`nansum` of `a` along axis `place`, 0 or 1, each row added onto its line's sums as NumPy
+    adds them."""
+    planes, rows, columns = a.shape
+    sums = Array.zeros((rows if place == 0 else planes, columns))
+    for i in range(planes):
+        for j in range(rows):
+            at = j if place == 0 else i
+            for k in range(columns):
+                sums[at, k] += term(a[i, j, k], 0.0, False)
+    return sums
+
+
+def _squared_onto(a: Array[f64, 3], place: int, means: Array[f64, 2]) -> Array[f64, 2]:
+    """`_summed_onto` for the square of each element's distance from its line's mean."""
+    planes, rows, columns = a.shape
+    squares = Array.zeros(means.shape)
+    for i in range(planes):
+        for j in range(rows):
+            at = j if place == 0 else i
+            for k in range(columns):
+                squares[at, k] += term(a[i, j, k], means[at, k], True)
+    return squares
+
+
+def _counted_onto(a: Array[f64, 3], place: int) -> Array[f64, 2]:
+    """How many elements of each line of `a` along axis `place` are not NaN."""
+    planes, rows, columns = a.shape
+    counts = Array.zeros((rows if place == 0 else planes, columns))
+    for i in range(planes):
+        for j in range(rows):
+            at = j if place == 0 else i
+            for k in range(columns):
+                counts[at, k] += 0.0 if isnan(a[i, j, k]) else 1.0
+    return counts
+
+
+def _least_onto(a: Array[f64, 3], place: int, sign: f64) -> Array[f64, 2]:
+    """The smallest of the elements that are not NaN of each line of `a` along axis `place` for a
+    `sign` of 1, and the largest for -1; NaN for a line of nothing but NaN."""
+    planes, rows, columns = a.shape
+    least = Array.fill((rows if place == 0 else planes, columns), inf)
+    for i in range(planes):
+        for j in range(rows):
+            at = j if place == 0 else i
+            for k in range(columns):
+                least[at, k] = min(least[at, k], sign * a[i, j, k])  # keeps it beside a NaN
+    if (least == inf).any():
+        return Array.where(_counted_onto(a, place) > 0.0, sign * least, nan)
+    return sign * least
+
+
+def _onto(a: Array[f64, 3], place: int, statistic: int, ddof: int) -> Array[f64, 2]:
+    """`statistic` of each line of `a` along axis `place`, 0 or 1. Only `a` is read, so where it is
+    a piece of a larger array, all but the first of the passes over it find it in the nearest
+    caches."""
+    if statistic == LEAST:
+        return _least_onto(a, place, 1.0)
+    if statistic == LARGEST:
+        return _least_onto(a, place, -1.0)
+    sums = _summed_onto(a, place)
+    if statistic == SUM:
+        return sums
+    counts = _counted_onto(a, place)
+    means = sums / counts
+    if statistic == MEAN:
+        return means
+    squares = _squared_onto(a, place, means)
+    return sqrt(Array.where(counts > ddof, squares, nan) / (counts - ddof))
+
+
+def _row_total(row: Array[f64, 1], lane: InOut[Array[f64, 1]], mean: f64, squared: bool) -> f64:
+    """The sum of the terms of `row`, added pairwise as NumPy adds the lines of the last axis.
+    `lane` is room for them, which fewer than eight, added one onto the next, do without."""
+    if len(row) < 8:
+        total = 0.0
+        for k in range(len(row)):
+            total += term(row[k], mean, squared)
+        return total
+    for k in range(len(row)):
+        lane[k] = term(row[k], mean, squared)
+    return lane.sum()
+
+
+def _of_rows(
+    a: Array[f64, 3], first: int, count: int, statistic: int, ddof: int,
+) -> Array[f64, 1]:
+    """`statistic`, one that adds, of `count` rows of `a` from row `first` on, counted through its
+    planes; 0 past the last."""
+    planes, rows, columns = a.shape
+    results = Array.zeros(count)
+    if count == 0:
+        return results
+    lane = Array.zeros(columns)
+    i = first // rows
+    j = first % rows
+    for at in range(min(count, planes * rows - first)):
+        results[at] = _row_total(a[i, j, :], lane, 0.0, False)
+        if statistic != SUM:
+            kept = columns - isnan(a[i, j, :]).sum()
+            results[at] /= kept
+            if statistic == SPREAD:
+                squares = _row_total(a[i, j, :], lane, results[at], True)
+                results[at] = sqrt((squares if kept > ddof else nan) / (kept - ddof))
+        j += 1
+        if j == rows:
+            i += 1
+            j = 0
+    return results
+
+
+def _across(a: Array[f64, 3], statistic: int, ddof: int) -> Array[f64, 3]:
+    """`statistic` of each row of `a`, the last axis kept at length 1."""
+    planes, rows, columns = a.shape
+    if statistic == LEAST or statistic == LARGEST:
+        sign = 1.0 if statistic == LEAST else -1.0
+        least = row_leasts(a, sign)
+        for i in range(planes):
+            for j in range(rows):
+                missing = least[i, j, 0] == inf and isnan(a[i, j, :]).all()
+                least[i, j, 0] = nan if missing else sign * least[i, j, 0]
+        return least
+    count = planes * rows
+    if a.size < _SMALL:
+        return _of_rows(a, 0, count, statistic, ddof).reshape((planes, rows, 1))
+    piece = _PIECE // columns + 1
+    results = Array.zeros(((count + piece - 1) // piece, piece))
+    for at in prange(results.shape[0]):
+        results[at, :] = _of_rows(a, at * piece, piece, statistic, ddof)
+    return results.reshape(results.size)[:count].copy().reshape((planes, rows, 1))
+
+
+def _beside(lines: Array[f64, 2], statistic: int, ddof: int) -> Array[f64, 1]:
+    """`_onto` for each column of a large matrix, a few thousand columns at a time, which stay in
+    the nearest caches and can go to a core each."""
+    columns = lines.shape[1]
+    results = Array.zeros(((columns + _WIDE - 1) // _WIDE, 1, _WIDE))
+    for at in prange(results.shape[0]):
+        first = at * _WIDE
+        width = min(_WIDE, columns - first)
+        piece = _onto(lines[:, None, first:first + width], 0, statistic, ddof)
+        results[at, :, :width] = piece
+    return results.flatten()[:columns].copy()
+
+
+def _pieces(
+    a: Array[f64, 3], place: int, statistic: int, ddof: int, piece: int,
+) -> Array[f64, 3]:
+    """`_onto` for a large `a`, on every core: `piece` of its rows at a time for axis 0, and of its
+    planes for axis 1. The results are those of a piece in each plane, the last filled up."""
+    planes, rows, columns = a.shape
+    lines = rows if place == 0 else planes
+    results = Array.zeros(((lines + piece - 1) // piece, piece, columns))
+    for at in prange(results.shape[0]):
+        first = at * piece
+        count = min(piece, lines - first)
+        if place == 0:
+            results[at, :count, :] = _onto(a[:, first:first + count, :], 0, statistic, ddof)
+        else:
+            results[at, :count, :] = _onto(a[first:first + count, :, :], 1, statistic, ddof)
+    return results
+
+
+def reduced(a: Array[f64, 3], place: int, statistic: int, ddof: int = 0) -> Array[f64, 3]:
+    """`statistic` of each line of `a` along axis `place`, that axis kept at length 1, on every
+    core when there is much to read.
+
+    NumPy adds the lines of the last axis pairwise, and the others one image or row onto the next,
+    unless no longer axis follows them in memory. So does this.
+    """
+    planes, rows, columns = a.shape
+    if statistic == LEAST or statistic == LARGEST:
+        assert a.size > 0, "an empty array has no smallest or largest element"
+    if place == 2:
+        return _across(a, statistic, ddof)
+    if place == 0 and rows * columns == 1:
+        return _across(a[:, 0, 0][None, None, :], statistic, ddof)
+    if place == 0 and columns == 1:
+        return reduced(a[:, :, 0][:, None, :], 0, statistic, ddof).reshape((1, rows, 1))
+    if place == 1 and columns == 1:
+        return _across(a[:, :, 0][:, None, :], statistic, ddof)
+    shape = (1, rows, columns) if place == 0 else (planes, 1, columns)
+    if a.size < _SMALL:
+        return _onto(a, place, statistic, ddof).reshape(shape)
+    if place == 0 and rows == 1:
+        return _beside(a[:, 0, :], statistic, ddof).reshape(shape)
+    if place == 1 and planes == 1:
+        return _beside(a[0, :, :], statistic, ddof).reshape(shape)
+    lines = rows if place == 0 else planes
+    piece = min(lines, _NARROW // max(1, columns if place == 0 else rows * columns))
+    if piece <= 1:
+        return _pieces(a, place, statistic, ddof, 1).reshape(shape)
+    if a.size < 4 * lines * columns:
+        # Putting the pieces together would take as long as adding so few rows.
+        return _onto(a, place, statistic, ddof).reshape(shape)
+    pieces = _pieces(a, place, statistic, ddof, piece)
+    return pieces.reshape(pieces.size)[:lines * columns].copy().reshape(shape)
+
+
+def _row_least(row: Array[f64, 1], sign: f64) -> f64:
+    """The smallest of the elements of `row` times `sign` that are not NaN; infinite when there is
+    none."""
+    least = inf
+    for value in row:
+        least = sign * value if sign * value < least else least
+    return least
+
+
+def row_leasts(a: Array[f64, 3], sign: f64) -> Array[f64, 3]:
+    """`_row_least` of each row of `a`, on every core when there is much to read."""
+    planes, rows, _ = a.shape
+    result = Array.zeros((planes, rows, 1))
+    if a.size < _SMALL:
+        for i in range(planes):
+            for j in range(rows):
+                result[i, j, 0] = _row_least(a[i, j, :], sign)
+        return result
+    if planes == 1:
+        for j in prange(rows):
+            result[0, j, 0] = _row_least(a[0, j, :], sign)
+        return result
+    for i in prange(planes):
+        for j in range(rows):
+            result[i, j, 0] = _row_least(a[i, j, :], sign)
+    return result
