@@ -10,6 +10,15 @@ and for GIMP; any other holds what the window shows.
 Retouch clones, heals, smudges, lightens, darkens, blurs or sharpens under the brush. Clone and Heal
 copy from where a click with Control was.
 
+Several pictures can be open: the list Picture turns from one to another, and Close in the File menu
+leaves one. At the right are the layers, with a box to hide each and a small picture of it and of
+its mask, which can be pulled into another order, and below them the steps so far; a click on one
+goes there.
+
+The single keys of GIMP take up the tools, such as P to paint and Shift and E to erase; `tools.byn`
+has them all. X swaps the two colours, D makes them black and white, and Page Up and Page Down
+choose the layer above or below.
+
 Drag with the left button to use the tool chosen in the list. Once a part of the picture is
 selected, the brush, Fill, Clear and the filters change that part alone; a click with Select ends
 that. With Shift Select adds to it, with Control it takes from it, and a pull inside moves it.
@@ -18,9 +27,9 @@ chosen layer about. Write puts a text on a layer of its own where the button goe
 then pulls it into place. A click on a text chooses it again: its words, size, font and colour can
 still be changed.
 
-Add mask, in the Layer menu, hides what is not selected of a layer without losing it. While Change
-its mask is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer
-and black hides it.
+Add mask, in the Layer menu, hides what is not selected of a layer without losing it. While Mask is
+ticked, or after a click on its small picture, the brush, Fill, Clear and the filters change the
+mask: white shows the layer and black hides it.
 
 Group, in the Layer menu, puts a group around the chosen layer, and Raise and Lower then put others
 into it and out again. The look and the mask of a group hold for all in it, and Move the layer moves
@@ -38,7 +47,8 @@ or Drop, which Enter and Escape press too. So does Scale and turn, in the Layer 
 to pull in the picture. These are in `filters.byn` and `handles.byn`, and `stand_in.byn` keeps a
 large picture quick meanwhile. The tools Select and Retouch are in `selecting.byn` and
 `retouch.byn`, Fill and Gradient in `filling.byn`, Write in `writing.byn`, the clipboard is in
-`exchange.byn`, and what happens to the layers themselves in `arranging.byn`.
+`exchange.byn`, what happens to the layers themselves in `arranging.byn`, the lists at the right in
+`listing.byn`, and the other open pictures in `pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -48,6 +58,7 @@ together only the pixels under it.
 import sys
 import gui
 from arranging import arrange, is_group, reshape
+from colors import choose_colors, palette, seen_at
 from exchange import Exchange
 from export import Export
 from filling import Filling
@@ -74,36 +85,6 @@ def night() -> Raises[Image, ValueError]:
         sky[row, :, 1] = u8(12 + row // 25)
         sky[row, :, 2] = u8(40 + row // 12)
     return Image.fromarray(sky)
-
-
-def color_at(picture: Array[u8, 3], column: int, row: int) -> str:
-    """The colour of the pixel nearest to a place, as `#rrggbb`."""
-    rows, columns, _ = picture.shape
-    pixel = picture[min(max(row, 0), rows - 1), min(max(column, 0), columns - 1), :].copy()
-    return f"#{int(pixel[0]):02x}{int(pixel[1]):02x}{int(pixel[2]):02x}"
-
-
-def seen_at(editor: Editor, column: int, row: int) -> Raises[str, ValueError]:
-    """The colour that a screen shows of the picture there, without the line around what is
-    selected."""
-    pixel = Image.new("RGB", (1, 1), color_at(editor.flat, column, row))
-    return color_at(editor.to_screen(pixel).to_array(u8), 0, 0)
-
-
-def palette(width: int, height: int) -> Array[u8, 3]:
-    """The colours to choose from: greys in the lowest quarter, and above it every hue from left to
-    right, from pale to dark."""
-    colors: Array[u8, 3] = Array.zeros((height, width, 3), dtype=u8)
-    for row in range(height):
-        down = float(row) / (0.75 * float(height))
-        for column in range(width):
-            along = float(column) / float(width - 1)
-            for channel in range(3):
-                hue = (6.0 * along + 2.0 * float(channel)) % 6.0
-                full = min(max(abs(hue - 3.0) - 1.0, 0.0), 1.0)
-                pale = 1.0 - 2.0 * down * (1.0 - full) if down < 0.5 else full * 2.0 * (1.0 - down)
-                colors[row, column, channel] = u8(255.0 * (along if down >= 1.0 else pale))
-    return colors
 
 
 def show(
@@ -334,6 +315,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     everything = True
                 except (OSError, ValueError) as error:
                     said = "It was not saved."
+        closes = False
         if asked == 2:
             if len(pictures.names) == 1:
                 said = "It is the only picture."
@@ -341,16 +323,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 said = "Not saved. Close it again to drop it."
                 pictures.is_saved[pictures.shown] = True
             else:
-                next = pictures.close()
-                turn = pictures.editors.pop(next)
-                exchange.turn_to(turn, editor)
-                editor = turn
-                view = pictures.views.pop(next)
-                pictures.shown = next
-                size = editor.size
-                made = editor.steps_made
-                said = ""
-                everything = True
+                closes = True
         is_cut = edit == 2 or shortcut == "x"
         needs_pixels = is_cut or edit == 5 or edit == 6 or change == 9 or filter >= 0
         if needs_pixels and is_group(editor):
@@ -432,21 +405,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if tool == Tool.RETOUCH:
             retouch.panel(ui)
         else:
-            place = ui.picture("Colours", colors)
-            for event in ui.events:
-                if event.kind == gui.EventKind.PRESS and place.holds(event.x, event.y):
-                    picked = color_at(colors, int(event.x - place.x), int(event.y - place.y))
-                    if event.button == 1:
-                        color = picked
-                    else:
-                        filling.second = picked
-            ui.beside()
-            square = (int(32.0 * scale), int(48.0 * scale))
-            sample = Image.new("RGB", square, color)
-            # The lower right half is the second colour, which a gradient ends in.
-            wide, tall = square
-            sample.polygon([(wide, 0), (wide, tall), (0, tall)], filling.second)
-            ui.picture("The chosen colours", sample.to_array(u8))
+            color = choose_colors(ui, colors, color, filling.second)
             selecting.width = ui.slider("Width", selecting.width, 0.0, 100.0)
         now = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 218.0 * scale))
         if now != tool:
@@ -459,13 +418,14 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 
         ui.column(left=float(ui.view.width) - (WIDTH + 8.0) * scale)
         picture = ui.drop_down("Picture", pictures.names, pictures.shown, 230.0 * scale)
-        if picture != pictures.shown:
-            pictures.rest(editor, view)
-            turn = pictures.editors.pop(picture)
-            exchange.turn_to(turn, pictures.editors[pictures.shown - int(picture < pictures.shown)])
+        if closes or picture != pictures.shown:
+            turn, seen = pictures.taken(picture, closes)
+            exchange.turn_to(turn, editor)
+            if not closes:
+                pictures.rest(editor, view)
             editor = turn
-            view = pictures.views.pop(picture)
-            pictures.shown = picture
+            view = seen
+            pictures.shown = picture if not closes else min(pictures.shown, len(pictures.names) - 1)
             size = editor.size
             made = editor.steps_made
             said = ""

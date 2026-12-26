@@ -30,12 +30,18 @@ class Pictures(Struct):
         self.is_saved.append(True)
         self.shown = len(self.names) - 1
 
-    def close(self: InOut[Self]) -> int:
-        """Forgets the picture that shows, when there are others, and gives which of them, as they
-        are counted then, is to show in its place."""
-        self.names.pop(self.shown)
-        self.is_saved.pop(self.shown)
-        return min(self.shown, len(self.names) - 1)
+    def taken(self: InOut[Self], picture: int, closes: bool) -> tuple[Editor, gui.View]:
+        """Takes out the editor of a `picture` that is to show in place of the one that does, which
+        rests next. Or that one `closes`, and what is taken is the next in the list."""
+        now = self.shown
+        if closes:
+            self.names.pop(now)
+            self.is_saved.pop(now)
+            place = min(now, len(self.names) - 1)
+        else:
+            place = picture - int(picture > now)
+            self.shown = now - int(picture < now)  # where it rests, in a list without the other
+        return self.editors.pop(place), self.views.pop(place)
 
 
 def name_in(path: str) -> str:

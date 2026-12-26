@@ -84,7 +84,8 @@ fn rows_with_pictures_are_switched_and_pulled() -> io::Result<()> {
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Rows windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
-    // The second picture of "b", the paper of its box and the red picture of "d", cut off by the list's edge.
+    // The second picture of "b", the paper of its box and the red picture of "d", cut off by the
+    // list's edge.
     let places = [(233, 69), (160, 64), (195, 147), (195, 151)];
     let drawn = [[77; 3], [255; 3], [200, 0, 0], BACKGROUND];
     let seen = wait_for(&screen, places, drawn)?;
