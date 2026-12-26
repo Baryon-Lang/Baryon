@@ -16,8 +16,8 @@ use types::Type;
 
 impl<'db> Builder<'db> {
     /// The sums of the squared distances of the elements of `source`, of type `ty`, from the means
-    /// of their lines along `axes`, which hold `along` elements each, into `place`, an array of type
-    /// `result`.
+    /// of their lines along `axes`, which hold `along` elements each, into `place`, an array of
+    /// type `result`.
     pub(crate) fn squares_from_means(
         &mut self,
         place: Place,

@@ -33,6 +33,9 @@
 //! of [`Builtin::SumAlong`] instead, which array expansion turns into these loops over the
 //! expression without storing it (decision 0041, amended).
 //!
+//! A large array of floats along one axis goes to the runtime, which shares it among the cores
+//! ([`axis_large`](crate::axis_large)).
+//!
 //! Cost: one pass over the array, plus one call per row for a float sum along the last axis.
 
 use crate::builder::Builder;
