@@ -84,6 +84,9 @@ impl<'db> Builder<'db> {
             ("fits.set_data", &[Some(hdu), Some(data)]) => {
                 return self.fits_set_data(place, hdu, data, node);
             }
+            ("fits.stream", &[Some(hdu), Some(data)]) => {
+                return self.fits_stream(place, hdu, data, node);
+            }
             _ => {}
         }
         let given = match (name, arguments) {
