@@ -142,9 +142,9 @@ fn units_have_astropy_s_text_for_fits_files() -> io::Result<()> {
     let expected = include_str!("../fixtures/unit_functions/fits.txt");
     prints("unit-for-fits", program, expected)?;
     let page = include_str!("../../../../docs/reference/quantity-functions.md");
-    let block = page.split("```python\n").nth(3).unwrap_or_default();
+    let block = page.split("```python\n").nth(4).unwrap_or_default();
     let program = &block[..block.find("```").unwrap_or_default()];
-    let shown = page.split("```text\n").nth(2).unwrap_or_default();
+    let shown = page.split("```text\n").nth(3).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("unit-for-fits-page", program, shown)
 }

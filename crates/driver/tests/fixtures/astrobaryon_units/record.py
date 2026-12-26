@@ -459,10 +459,10 @@ def write_names():
     unit's text, after the name AstroPy writes the unit by, for reading units held as text
     (roadmap 4.2.15.1, card 204)."""
     groups = {}
-    for name, unit in u.get_current_unit_registry().registry.items():
-        groups.setdefault(unit.to_string(), set()).add(name)
+    for unit in u.get_current_unit_registry().registry.values():
+        groups[unit.to_string()] = unit.names  # in AstroPy's order, for `find_equivalent_units`
     table = wrapped(
-        "| " + " ".join([written] + sorted(groups[written] - {written}))
+        "| " + " ".join([written] + [name for name in groups[written] if name != written])
         for written in sorted(groups)
     )
     decomposed, prefixes = sizes()

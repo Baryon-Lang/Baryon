@@ -39,6 +39,7 @@ def scaled(factor: f64):
     star *= 2.0
     star += 1.0 * u.Jy
     flux: Quantity[u.Jy] = star
+    print(u.ABmag.find_equivalent_units())
 
 
 def main():

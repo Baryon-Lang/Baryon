@@ -720,3 +720,34 @@ error: `decompose` takes the units to write a value in, `bases`
    = note: for example `q.decompose(bases=[u.cm, u.g, u.s])`"
     );
 }
+
+/// `find_equivalent_units` takes `include_prefix_units` alone, written out as `True` or `False`
+/// (roadmap 3.35.16).
+#[test]
+fn units_of_one_kind_take_one_argument() {
+    let program = r"
+import units as u
+
+
+def main():
+    print(u.m.find_equivalent_units(units=[u.m]))
+    prefixed = 1 < 2
+    print(u.m.find_equivalent_units(include_prefix_units=prefixed))
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `find_equivalent_units` takes only `include_prefix_units`, `True` or `False`
+ --> main.byn:5:11
+  |
+5 |     print(u.m.find_equivalent_units(units=[u.m]))
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+  = note: for example `u.m.find_equivalent_units(include_prefix_units=True)`
+
+error: `find_equivalent_units` takes only `include_prefix_units`, `True` or `False`
+ --> main.byn:7:11
+  |
+7 |     print(u.m.find_equivalent_units(include_prefix_units=prefixed))
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+  = note: for example `u.m.find_equivalent_units(include_prefix_units=True)`"
+    );
+}

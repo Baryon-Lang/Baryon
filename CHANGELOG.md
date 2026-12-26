@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- `unit.find_equivalent_units()` lists AstroPy's units of the same kind, as its table, with
+  `include_prefix_units=True` those with a prefix too
+  ([The units of one kind](docs/reference/quantity-functions.md#the-units-of-one-kind),
+  roadmap 3.35.16).
 - **Pull a layer about**: `Editor.move_layer((right, down))` of
   [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
   undo, and the example photo editor has a tool for it (roadmap 4.8.78).
