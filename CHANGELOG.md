@@ -155,8 +155,10 @@ each may carry new features as well as fixes.
 - **Sorting**: 16 million whole numbers sort in 0.54 s on one core where they took 1.14, and in 0.28
   on four where they took 0.55. A list of 1,000 floats takes 8 microseconds, from 20. An array in
   order already takes an eighth of the time. Every order stays the same
-  ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.68). ### What may need a change in
-  your program
+  ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.68).
+
+### What may need a change in your program
+
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
