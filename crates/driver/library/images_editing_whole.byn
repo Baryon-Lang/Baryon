@@ -5,6 +5,7 @@ colours have. A program cannot import this file; it reaches all of this through 
 
 from images import Image, Transpose
 from images.layers import Layer
+from images_editing_paths import copied_paths, moved_paths
 from images_editing_stack import Stack
 from images_editing_starts import (
     Start, sent, shifted, start_at, starts_of, transformed_start, turned_start,
@@ -120,8 +121,8 @@ class Whole(Struct):
         way: Callable[[f64, f64], Start], title: str, guides: Owned[Guides],
     ) -> Raises[None, ValueError]:
         """Does `change` to each layer and its mask, all to one size, as a step called `title`,
-        after which the picture has these `guides`. A pattern that follows its layer starts where
-        `way` takes its start."""
+        after which the picture has these `guides`. `way` says where a place of the picture goes,
+        for the paths and for the start of a pattern that follows its layer."""
         self._finish()
         layers: list[Layer] = []
         for layer in self.layers:
@@ -133,5 +134,7 @@ class Whole(Struct):
         step.held = layers
         step.guides = self.guides.copy()
         self.guides = guides
+        step.paths = copied_paths(self.paths)
+        self.paths = moved_paths(self.paths, way)
         self._record(step, title)
         self._refresh_all()

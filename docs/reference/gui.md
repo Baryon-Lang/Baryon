@@ -379,8 +379,8 @@ Once a part of the picture is selected, a dashed line runs around it, and the br
 Clear and the filters change that part alone. A click with Select ends the selection. The
 line is not saved, and selecting is not a step that Undo takes back.
 
-An `.xcf`, `.psd` or `.psb` file may hold more than the editor can show: saved channels and paths
-are left out, and the guides of a Photoshop file. It then says "Opened as plain layers."; save
+An `.xcf`, `.psd` or `.psb` file may hold more than the editor can show: saved channels are
+left out, and the guides of a Photoshop file. It then says "Opened as plain layers."; save
 such a picture under a new name to keep the file as it was.
 [`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
 ([its page](../guide/astronomy-viewer.md)).

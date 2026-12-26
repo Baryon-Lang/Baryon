@@ -9,6 +9,7 @@ turned. `turn_back` gives another step, the one that makes it again.
 
 from images import Image
 from images.layers import Blend, Layer, merge_layers
+from images.paths import Path
 from images.selections import Selection
 from images_editing_starts import Start, start_at, starts_of
 from images_effect_sheets import reach_of
@@ -42,6 +43,7 @@ class Change(Enum):
     NAME = 10  # gave a layer another name
     GUIDES = 11  # put guides elsewhere
     EFFECTS = 12  # gave a layer other effects
+    PATHS = 13  # changed the paths, which lie on no layer
 
 
 @layout("C")
@@ -95,6 +97,7 @@ class Step(Struct):
     starts: list[Start] = []  # for `PAINT` and `MASK`, where the patterns of the layer started
     title: str = ""  # what a person reads of it in a list of the steps
     guides: Guides | None = None  # for `GUIDES` and `SIZE`, where the guides were before
+    paths: dict[str, Path] = {}  # for `PATHS` and `SIZE`, the paths before
     inside: int = 0  # for `ADD` and `REMOVE` of a group, how many layers under it are concerned
 
 
@@ -122,7 +125,7 @@ def turn_back(
         columns, rows = size_of(layers)
         return (back, (0, 0, columns, rows) if change == Change.MASK else box)
     look = step.look
-    if change == Change.GUIDES:
+    if change == Change.GUIDES or change == Change.PATHS:
         return (Step(change, layer, look), (0, 0, 0, 0))
     if change == Change.NAME:
         name = layers[layer].name.copy()

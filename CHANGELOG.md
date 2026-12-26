@@ -181,6 +181,10 @@ each may carry new features as well as fixes.
   that take seconds for a large photograph show on a small one until Keep. `ui.ruled_canvas` takes
   `corner` and `pixel`, for a part of a picture drawn small
   ([reference](docs/reference/gui.md#rulers-and-lines-to-go-by), roadmap 4.8.148).
+- **Paths in an `Editor`**: `editor.paths` of `images.editing` holds curves by their names, and
+  `editor.put_paths` changes them as a step. Files in `.xcf` and `.psd` keep them, where an `Editor`
+  dropped them, and `crop`, `resize`, `transpose` and `rotate` take them along
+  ([reference](docs/reference/image-editing.md#paths), roadmap 4.8.152).
 - **Photoshop files**: `open_layers`, `save_layers`, `Editor.open` and `editor.save` read and write
   `.psd` and `.psb` files with their layers, groups, masks, clipping masks, channels and paths, and
   `merge_layers` mixes them as Photoshop does
