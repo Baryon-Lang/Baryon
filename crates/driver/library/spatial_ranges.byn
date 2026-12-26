@@ -181,7 +181,7 @@ def ball(
     axis = tree.axes[node]
     if axis == LEAF:
         for j in range(tree.starts[node], tree.ends[node]):
-            if point_distance(tree, j, x, tracker.p, tracker.bound) <= tracker.bound:
+            if point_distance(tree.rows, j, x, tracker.p, tracker.bound) <= tracker.bound:
                 found.append(tree.indices[j])
         return
     enter(tracker, 1, True, axis, tree.splits[node])
@@ -242,7 +242,7 @@ def _leaf_pairs(tree: Tree, tracker: Tracker, one: int, two: int, found: InOut[l
             first = i + 1
         for j in range(first, tree.ends[two]):
             other = _row(tree, j)
-            distance = point_distance(tree, i, other, tracker.p, tracker.bound)
+            distance = point_distance(tree.rows, i, other, tracker.p, tracker.bound)
             if distance <= reach:
                 _ordered(found, tree.indices[i], tree.indices[j])
 

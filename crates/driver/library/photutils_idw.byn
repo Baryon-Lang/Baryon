@@ -52,7 +52,7 @@ def _with_ties(
         point[axis] = positions[row, axis]
     near = _Near(distances=[], indices=[])
     for index in tree.query_ball_point(point, last * (1.0 + 1.0e-9) + 1.0e-300):
-        distance = sqrt(point_distance(tree.tree, index, point, 2.0, inf))
+        distance = sqrt(point_distance(tree.tree.data, index, point, 2.0, inf))
         if distance > last:
             continue
         # The indices rise, so inserting after every equal distance keeps ties by index.
