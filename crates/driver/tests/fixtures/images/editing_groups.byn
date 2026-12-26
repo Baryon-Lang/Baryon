@@ -359,6 +359,50 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
     print("wrong:", wrong, refused)
 
 
+def after_a_change() -> Raises[None, RuntimeError | ValueError]:
+    """A group changes right after a layer in it did, or its mask, and both are taken back and made
+    again. The step before must be made small while the layers lie where it left them."""
+    size = (400, 300)
+    wrong: list[str] = []
+    for before in range(4):
+        for change in range(3):
+            editor = Editor.from_image(Image.new("RGB", size, "#806040"))
+            if before > 1:
+                editor.fill("#c0d0e0", Selection.ellipse(size, (90, 60, 250, 200)))
+            editor.add_group("All")
+            editor.choose(1)
+            if before == 1:
+                editor.add_mask()
+            states = [editor.flat.copy()]
+            if before < 2:
+                editor.begin()
+                editor.paint((20.0, 20.0), (380.0, 280.0), Brush(60.0), "#305070")
+            elif before == 2:
+                editor.replace(Image.new("RGB", size, "#305070"))
+            else:
+                editor.move_layer((40, 30))
+            states.append(editor.flat.copy())
+            editor.choose(2)
+            if change == 0:
+                editor.move_layer((-130, 64))
+            elif change == 1:
+                editor.transform_layer(Transform.shift(128.0, 0.0))
+            else:
+                editor.copy_layer("More")
+                states.append(editor.flat.copy())
+                editor.move_layer((9, 128))
+            states.append(editor.flat.copy())
+            for k in range(len(states) - 2, -1, -1):
+                editor.undo()
+                if not (editor.flat == states[k]).all():
+                    wrong.append(f"{before} {change} back to {k}")
+            for k in range(1, len(states)):
+                editor.redo()
+                if not (editor.flat == states[k]).all():
+                    wrong.append(f"{before} {change} again to {k}")
+    print("a group after a layer in it:", wrong)
+
+
 def outside() -> Raises[None, OSError | ValueError]:
     """The list of an editor makes the same picture in `merge_layers` and in a file of
     `save_layers`, with a layer in an older mode too, and a wrong list is refused."""
@@ -410,3 +454,4 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     looks()
     merges()
     many()
+    after_a_change()
