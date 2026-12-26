@@ -1,0 +1,107 @@
+"""Strokes of an `Editor` that come a piece at a time leave what the brush itself makes of the whole
+line: with scattered marks, pressure, time and pictures as marks, too (roadmap 4.8.134)."""
+
+from images import Image
+from images.brushes import Brush, Dynamic, Input, Setting, Stamp, Tip, Touch
+from images.editing import Editor
+
+
+def farthest(one: Image, other: Image) -> int:
+    """How far apart the two are where they differ most."""
+    a, b = one.to_array(u8), other.to_array(u8)
+    most = 0
+    for row in range(a.shape[0]):
+        for column in range(a.shape[1]):
+            for channel in range(a.shape[2]):
+                most = max(most, abs(int(a[row, column, channel]) - int(b[row, column, channel])))
+    return most
+
+
+def places() -> list[Touch]:
+    """A pen that is pressed harder and harder, on pieces no whole number of marks long."""
+    made: list[Touch] = []
+    for k in range(30):
+        step = float(k)
+        made.append(Touch(20.0 + 7.3 * step, 60.0, 0.2 + 0.02 * step, 0.0, 0.01 * step))
+    return made
+
+
+def begun(paper: Image) -> Raises[Editor, ValueError]:
+    """An editor of `paper` with a stroke on it begun."""
+    editor = Editor.from_image(paper)
+    editor.choose(0)
+    editor.begin()
+    return editor
+
+
+def pictures(colored: bool) -> Raises[list[Image], ValueError]:
+    """Three small pictures, grey or with colours that are clear in part."""
+    made: list[Image] = []
+    for turn in range(3):
+        samples: Array[u8, 3] = Array.zeros((9, 13, 4 if colored else 1), u8)
+        for row in range(9):
+            for column in range(13):
+                for channel in range(samples.shape[2]):
+                    value = row * 40 + column * 17 * (turn + 1) + 60 * channel
+                    samples[row, column, channel] = u8(value % 256)
+        made.append(Image.fromarray(samples))
+    return made
+
+
+def tips(paper: Image) -> Raises[None, ValueError]:
+    """Brushes of every kind, against the whole line at once."""
+    fades = Dynamic(Input.FADE, Setting.OPACITY, 200.0, [(0.0, 1.0), (1.0, 0.0)])
+    for brush in [
+        Brush(18.0, hardness=0.3),
+        Brush(3.0, hard=True),
+        Brush(18.0, spacing=1.3, tip=Tip.SQUARE, aspect=0.5, angle=30.0, jitter=0.4, flow=0.6),
+        Brush(18.0, dynamics=[Dynamic(Input.PRESSURE, Setting.SIZE), fades]),
+        Brush(18.0, flow=0.1, rate=300.0, hardness=0.0),
+    ]:
+        editor = begun(paper)
+        spots = places()
+        for k in range(1, len(spots)):
+            editor.paint(spots[k - 1], spots[k], brush, "#ff8000")
+        whole = brush.paint(paper, spots, "#ff8000", seed=editor.steps_made)
+        print(farthest(editor.pixels(), whole), farthest(whole, paper) > 50)
+
+
+def stamps(paper: Image) -> Raises[None, ValueError]:
+    """The same with pictures as marks, at their own size, larger and smaller, and to erase."""
+    for colored in [False, True]:
+        for size in [0.0, 30.0, 5.0]:
+            stamp = Stamp(pictures(colored), size=size, spacing=0.7, jitter=0.1)
+            editor = begun(paper)
+            spots = places()
+            for k in range(1, len(spots)):
+                editor.paint(spots[k - 1], spots[k], stamp, "#ff8000")
+            whole = stamp.paint(paper, spots, "#ff8000", seed=editor.steps_made)
+            print(farthest(editor.pixels(), whole) <= 1, farthest(whole, paper) > 50, end=" ")
+            editor.begin()
+            editor.paint(Touch(100.0, 60.0), Touch(140.0, 60.0), stamp, "#00000000")
+            print(editor.pixels().to_array(u8)[:, :, 3].min() < 100)
+
+
+def apart(paper: Image) -> Raises[None, ValueError]:
+    """A pen that comes down elsewhere in the same stroke, a dot, one too far away, and errors."""
+    dot = Brush(1.0, spacing=100.0, hard=True)
+    editor = begun(paper)
+    print(editor.paint(Touch(10.5, 10.5), Touch(30.5, 10.5), dot, "white"))
+    print(editor.paint(Touch(30.5, 10.5), Touch(50.5, 10.5), dot, "white"))
+    print(editor.paint(Touch(70.5, 10.5), Touch(70.5, 10.5), dot, "white"))
+    print(editor.paint(Touch(70.5, 10.5), Touch(1e300, 10.5), dot, "white"))
+    try:
+        editor.paint(Touch(70.5, 10.5, float("nan")), Touch(80.5, 10.5), dot, "white")
+    except ValueError as error:
+        print(error.message)
+    try:
+        editor.paint(Touch(70.5, 10.5), Touch(80.5, 10.5), Stamp([]), "white")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, ValueError]:
+    paper = Image.new("RGBA", (260, 120), "#204060")
+    tips(paper)
+    stamps(paper)
+    apart(paper)

@@ -1,42 +1,137 @@
 """Internal file of the image library (roadmap 4.8.71): what a stroke covers, for `Editor.paint` of
 `images.editing`. A program cannot import this file.
+
+A stroke comes a piece at a time, as a mouse or a pen moves. The marks go on from one piece to the
+next as they do along one line (roadmap 4.8.134): their distance, the turns that several pictures
+take, and what fades, scatters or comes by chance.
 """
 
 import math
+from random import Philox
 
-from images.brushes import Brush, Touch
+from images import Image
+from images.brushes import Brush, Stamp, Tip, Touch
+from images_brushes_dabs import Dab, pressed
+from images_brushes_paint import check_touches
+from images_brushes_stamps import Shapes, apart, marked, placed
+from images_brushes_strokes import Bristles, Trail
 
 # How far from the upper left corner a brush may be, in pixels, as for `Brush.stroke`.
 _FARTHEST: Final = 1.0e9
 
 
-def cover_line(
-    cover: InOut[Array[f32, 2]], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush
-) -> Raises[tuple[int, int, int, int], ValueError]:
-    """Draws `brush` from `start` to `end`, each a column and a row, into `cover`, how much of each
-    pixel the stroke covers so far, 0 to 1. Gives the part it may have changed, as its left, top,
-    right and bottom, or four zeros when the line is outside or too far away.
+class Stroke(Struct):
+    """What a stroke covers so far, and where it goes on."""
 
-    A pixel keeps the most that any piece of the stroke covers, so soft edges do not add up."""
-    rows, columns = cover.shape
-    radius = 0.5 * brush.size
-    x0, y0 = start
-    x1, y1 = end
-    is_near = abs(x0) <= _FARTHEST and abs(y0) <= _FARTHEST
-    if not (is_near and abs(x1) <= _FARTHEST and abs(y1) <= _FARTHEST):
-        return (0, 0, 0, 0)
-    left = max(math.floor(max(min(x0, x1) - radius, -1.0)) - 1, 0)
-    top = max(math.floor(max(min(y0, y1) - radius, -1.0)) - 1, 0)
-    right = math.ceil(min(max(x0, x1) + radius, float(columns))) + 2
-    bottom = math.ceil(min(max(y0, y1) + radius, float(rows))) + 2
-    right, bottom = min(right, columns), min(bottom, rows)
-    if left >= right or top >= bottom:
-        return (0, 0, 0, 0)
-    x, y = float(left), float(top)
-    touches = [Touch(x0 - x, y0 - y), Touch(x1 - x, y1 - y)]
-    marks = brush.stroke((right - left, bottom - top), touches).to_array()
-    for row in range(bottom - top):
-        for column in range(right - left):
-            now = cover[top + row, left + column]
-            cover[top + row, left + column] = max(now, marks[row, column])
-    return (left, top, right, bottom)
+    cover: Array[f32, 2]  # how much of each pixel, 0 to 1
+    ink: Array[f32, 3]  # the colours of a coloured stamp by their alpha, no rows for other brushes
+    shapes: Shapes  # the pictures of a stamp
+    trail: Trail
+    last: Touch | None  # where the pen is, `None` before the first piece
+    speed: f64  # and how fast, in pixels a second
+
+    def of(size: tuple[int, int], seed: int) -> Stroke:
+        """No mark yet, on a picture of `size`, a width and a height. What comes by chance goes by
+        the `seed`, 0 or more."""
+        return Stroke(
+            Array.zeros((size[1], size[0]), dtype=f32), Array.zeros((0, 0, 0), dtype=f32),
+            Shapes.none(), Trail(Philox(seed), 0.0, 0.0, 0.0, 0), None, 0.0,
+        )
+
+    def draw(
+        self: InOut[Self], start: Touch, end: Touch, brush: Brush
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Goes on with `brush` from `start` to `end`, and gives the part of the picture that the
+        new marks may have changed, as its left, top, right and bottom, or four zeros for none."""
+        dabs = self._dabs(start, end, brush._bristles())
+        # A square tip reaches farther at its corners, and an edge takes a pixel more.
+        reach = 1.0 if brush.tip == Tip.ROUND else math.sqrt(2.0)
+        places = [(dab.x, dab.y, reach * max(dab.radius, 0.5) + 1.0) for dab in dabs]
+        box = _around(places, self.cover.shape)
+        left, top, right, bottom = box
+        if left >= right or top >= bottom:
+            return (0, 0, 0, 0)
+        near: list[Dab] = []
+        for dab in dabs:
+            moved = dab
+            moved.x -= float(left)
+            moved.y -= float(top)
+            near.append(moved)
+        so_far = self.cover[top:bottom, left:right].copy()
+        self.cover[top:bottom, left:right] = pressed(so_far, brush.tip, near, brush.hard)
+        return box
+
+    def stamp(
+        self: InOut[Self], start: Touch, end: Touch, stamp: Stamp
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """The same with the pictures of `stamp`."""
+        before = self.trail.count
+        dabs = self._dabs(start, end, stamp._bristles())
+        marks = placed(stamp.pictures, dabs, before)
+        places = [(mark.x, mark.y, max(mark.across, mark.down) + 1.0) for mark in marks]
+        left, top, right, bottom = _around(places, self.cover.shape)
+        if left >= right or top >= bottom:
+            return (0, 0, 0, 0)
+        for k in range(len(marks)):
+            marks[k].x -= float(left)
+            marks[k].y -= float(top)
+        self.shapes.make(stamp.pictures, marks)
+        is_colored = not stamp._is_grey()
+        if is_colored and self.ink.size == 0:
+            rows, columns = self.cover.shape
+            self.ink = Array.zeros((rows, columns, 4), dtype=f32)
+        ink: Array[f32, 3] = Array.zeros((bottom - top, right - left, 4), dtype=f32)
+        if is_colored:
+            ink = self.ink[top:bottom, left:right].copy()
+        else:
+            ink[:, :, 3] = self.cover[top:bottom, left:right]
+        ink = marked(ink, self.shapes, marks, is_colored)
+        self.cover[top:bottom, left:right] = ink[:, :, 3]
+        if is_colored:
+            self.ink[top:bottom, left:right] = ink
+        return (left, top, right, bottom)
+
+    def colors(self, box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
+        """The colours that a coloured stamp left in the part `box`."""
+        left, top, right, bottom = box
+        return Image.fromarray(apart(self.ink[top:bottom, left:right].copy()))
+
+    def _dabs(
+        self: InOut[Self], start: Touch, end: Touch, brush: Bristles
+    ) -> Raises[list[Dab], ValueError]:
+        """The marks of `brush` from `start` to `end`: none when one of them is too far away. A pen
+        that comes down in another place begins with a mark there."""
+        dabs: list[Dab] = []
+        for place in [start.x, start.y, end.x, end.y]:
+            if not abs(place) <= _FARTHEST:
+                return dabs
+        check_touches([start, end])
+        right, down = end.x - start.x, end.y - start.y
+        way = math.atan2(down, right)
+        time = end.time - start.time
+        speed = math.hypot(right, down) / time if time > 0.0 else 0.0
+        last = self.last
+        if last is None or last.x != start.x or last.y != start.y:
+            self.speed = speed
+            dabs.append(self.trail.put_down(brush, start, way, speed))
+        speeds = (self.speed, speed)
+        dabs.extend(self.trail.along(brush, start, end, way, speeds))
+        self.last = end
+        self.speed = speed
+        return dabs
+
+
+def _around(
+    places: list[tuple[f64, f64, f64]], shape: tuple[int, int]
+) -> tuple[int, int, int, int]:
+    """The part of a picture of `shape`, rows first, around all of `places`: a column, a row, and
+    how far a mark reaches from there."""
+    rows, columns = shape
+    left, top, right, bottom = float(columns), float(rows), 0.0, 0.0
+    for x, y, reach in places:
+        left, top = min(left, x - reach), min(top, y - reach)
+        right, bottom = max(right, x + reach), max(bottom, y + reach)
+    return (
+        int(math.floor(max(left, 0.0))), int(math.floor(max(top, 0.0))),
+        int(math.ceil(min(right, float(columns)))), int(math.ceil(min(bottom, float(rows)))),
+    )

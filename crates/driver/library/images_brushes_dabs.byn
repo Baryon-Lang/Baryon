@@ -38,14 +38,21 @@ class Dab(Struct, Copy):
 
 def stroked(shape: tuple[int, int], tip: Tip, dabs: list[Dab], hard: bool) -> Array[f32, 2]:
     """How strongly each pixel of a picture of `shape`, rows first, is painted by `dabs`, one after
-    another, from 0 to 1. With `hard`, a pixel is inside a dab or outside, as under a pencil.
+    another, from 0 to 1. With `hard`, a pixel is inside a dab or outside, as under a pencil."""
+    return pressed(Array.zeros((shape[0], shape[1]), f32), tip, dabs, hard)
+
+
+def pressed(
+    mask: Owned[Array[f32, 2]], tip: Tip, dabs: list[Dab], hard: bool
+) -> Array[f32, 2]:
+    """`mask`, how strongly the stroke painted each pixel so far, once it went on with `dabs`.
 
     Each dab aims at its opacity times how much of the pixel it covers, and moves a pixel that is
     below that by the share `flow` of the way. So the edge of a stroke is as soft as the brush,
     however close its dabs are. The rows are worked out side by side, each through all dabs."""
     if tip == Tip.ROUND and not hard and _are_even(dabs):
-        return _even(shape, dabs)
-    mask = Array.zeros((shape[0], shape[1]), f32)
+        return _even(mask, dabs)
+    shape = mask.shape
     turns = [(cos(dab.angle), sin(dab.angle)) for dab in dabs]
     for row in prange(shape[0]):
         for k, dab in enumerate(dabs):
@@ -80,10 +87,10 @@ def _are_even(dabs: list[Dab]) -> bool:
     return True
 
 
-def _even(shape: tuple[int, int], dabs: list[Dab]) -> Array[f32, 2]:
-    """`stroked` for such dabs, the commonest. A circle covers less the further out, so of all
+def _even(mask: Owned[Array[f32, 2]], dabs: list[Dab]) -> Array[f32, 2]:
+    """`pressed` for such dabs, the commonest. A circle covers less the further out, so of all
     those over a pixel only the nearest counts, and how much it covers is worked out once."""
-    mask = Array.zeros((shape[0], shape[1]), f32)
+    shape = mask.shape
     for row in prange(shape[0]):
         # For each column the square of the distance to the nearest middle, and whose that is.
         nearest = Array.fill(shape[1], inf)
@@ -109,7 +116,7 @@ def _even(shape: tuple[int, int], dabs: list[Dab]) -> Array[f32, 2]:
                 dab = dabs[owners[column]]
                 right, below = float(column) + 0.5 - dab.x, float(row) + 0.5 - dab.y
                 aim = dab.opacity * cover(Tip.ROUND, dab, (1.0, 0.0), right, below)
-                mask[row, column] = f32(aim)
+                mask[row, column] = max(mask[row, column], f32(aim))
     return mask
 
 

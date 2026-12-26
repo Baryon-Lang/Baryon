@@ -7,6 +7,8 @@ paste what is selected of the chosen layer, here or in another program, Control 
 picture, and Control and S save one. A name that ends in `.xcf` keeps the layers, for this program
 and for GIMP; any other holds what the window shows.
 
+Paint and Erase take a round, a square or a diamond tip, or a brush from a file of GIMP's.
+
 Retouch clones, heals, smudges, lightens, darkens, blurs or sharpens under the brush. Clone and Heal
 copy from where a click with Control was.
 
@@ -49,10 +51,10 @@ A filter with settings shows them in place of the tools, and what they do on the
 or Drop, which Enter and Escape press too. So does Scale and turn, in the Layer menu, with handles
 to pull in the picture. These are in `filters.byn` and `handles.byn`, and `stand_in.byn` keeps a
 large picture quick meanwhile. The tools Select and Retouch are in `selecting.byn` and
-`retouch.byn`, Fill and Gradient in `filling.byn`, Write in `writing.byn`, rulers, guides and the
-grid are in `lining.byn`, the clipboard is in `exchange.byn`, what happens to the layers themselves
-in `arranging.byn`, the lists at the right in `listing.byn`, and the other open pictures in
-`pictures.byn`.
+`retouch.byn`, the brushes in `brushes.byn`, Fill and Gradient in `filling.byn`, Write in
+`writing.byn`, rulers, guides and the grid are in `lining.byn`, the clipboard is in `exchange.byn`,
+what happens to the layers themselves in `arranging.byn`, the lists at the right in `listing.byn`,
+and the other open pictures in `pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -62,6 +64,7 @@ together only the pixels under it.
 import sys
 import gui
 from arranging import arrange, is_group, reshape
+from brushes import Brushes
 from colors import choose_colors, palette, seen_at
 from exchange import Exchange
 from export import Export
@@ -69,7 +72,6 @@ from filling import Filling
 from filters import Filter, Trial, settings_of
 from handles import Handles
 from images import Image
-from images.brushes import Brush
 from images.editing import Editor
 from images.transforms import Transform
 from lining import Lining
@@ -116,8 +118,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     said = "Opened as plain layers." if editor.is_simplified else ""
     ui = gui.open("Baryon photo editor", 1425, 720)
     view = gui.view()
-    radius = 8.0
-    soft = 0.0  # how much of the brush is soft edge, in percent
+    tips = Brushes.first()
     color = "#ffd060"
     colors = palette(int(250.0 * ui.view.scale), int(48.0 * ui.view.scale))
     tool = Tool.PAINT
@@ -206,6 +207,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     last = None
                 elif tool == Tool.PAINT or tool == Tool.ERASE:
                     editor.begin()
+                    tips.begin()
                     editor.name_step("Stroke" if tool == Tool.PAINT else "Eraser")
                 elif tool == Tool.RETOUCH:
                     said = retouch.begin(editor, began, event.control or event.command)
@@ -244,12 +246,11 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 lifted = True  # another window has the keyboard, and may get the release
         # All the movements of a turn make one line of the brush.
         if last is not None and tip is not None:
-            brush = Brush(2.0 * radius, hardness=1.0 - 0.01 * soft)
             if tool == Tool.RETOUCH:
-                changed = retouch.pull(editor, last, tip, brush, lifted)
+                changed = retouch.pull(editor, last, tip, tips.plain(), lifted)
             elif tool == Tool.PAINT or tool == Tool.ERASE:
                 ink = editor.ink(color) if tool == Tool.PAINT else "#00000000"
-                changed = editor.paint(last, tip, brush, ink)
+                changed = tips.pull(editor, last, tip, ink)
             elif tool == Tool.PICK:
                 color = seen_at(editor, int(tip[0]), int(tip[1]))
             elif tool == Tool.MOVE or tool == Tool.WRITE:
@@ -426,13 +427,17 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         elif tool == Tool.GRADIENT:
             filling.gradient_panel(ui)
         else:
-            radius = ui.slider("Brush", radius, 1.0, 60.0)
-            soft = ui.slider("Soft", soft, 0.0, 100.0)
+            tips.panel(ui, tool != Tool.PAINT and tool != Tool.ERASE)
         if tool == Tool.RETOUCH:
             retouch.panel(ui)
         else:
             color = choose_colors(ui, colors, color, filling.second)
-            selecting.width = ui.slider("Width", selecting.width, 0.0, 100.0)
+            if tool == Tool.PAINT or tool == Tool.ERASE:
+                heard = tips.choose(ui)
+                if heard is not None:
+                    said = heard
+            else:
+                selecting.width = ui.slider("Width", selecting.width, 0.0, 100.0)
         now = Tool(ui.list_box("Tools", tools, tool.value, 250.0 * scale, 218.0 * scale))
         if now != tool:
             tool = now

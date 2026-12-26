@@ -157,6 +157,11 @@ each may carry new features as well as fixes.
   quantities, `[60.0 * u.s, 1.0 * u.min]`, as AstroPy does; `q.decompose(bases=[u.cm, u.g, u.s])`
   writes a quantity in the base units named, and `u.Unit("")` is the unit of a plain number
   ([Units of measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
+- **Brush files and a pen in an `Editor`**: `Editor.paint` takes a `Stamp`, such as `load_brush`
+  reads from GIMP's `.gbr` and `.gih` files, and two `Touch`es with a pen's pressure, tilt and time.
+  The marks go on from piece to piece as along one line
+  ([reference](docs/reference/image-editing.md#a-pen-and-brushes-from-files), roadmap 4.8.134). The
+  example photo editor has a list of tips that opens such files.
 
 ### Fixed
 

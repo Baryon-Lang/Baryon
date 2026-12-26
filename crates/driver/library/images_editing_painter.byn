@@ -9,7 +9,7 @@ pieces overlap. Only `smudge` goes on from what the last piece left, as a finger
 """
 
 from images import Image
-from images.brushes import Brush, Touch
+from images.brushes import Brush, Stamp, Touch
 from images.filters import gaussian_blur, unsharp_mask
 from images.layers import Layer
 from images.profiles import Profile
@@ -22,7 +22,7 @@ from images_editing_masks import (
 from images_editing_order import Order
 from images_editing_stack import Going, Stack
 from images_editing_steps import Change, Patch, Step, look_of, with_image
-from images_editing_strokes import cover_line
+from images_editing_strokes import Stroke
 from math import ceil, hypot, isfinite
 
 # How many pixels wide and high a tile is.
@@ -38,7 +38,7 @@ class Painter(Struct):
     _base: Image  # a layer as it was before the newest stroke on it, or the moves in a row
     _kept: Array[bool, 2]  # which tiles of the layer the stroke has put into `_base`, or none
     _mask_base: Array[f32, 2]  # the same of the layer's mask, no rows when neither concerns it
-    _cover: Array[f32, 2]  # how much of each pixel that stroke covers so far, 0 to 1
+    _stroke: Stroke  # what that stroke covers so far
     _reach: tuple[int, int, int, int]  # the part it covers: left, top, right and bottom
     _has_base: bool  # whether `_base` is made: from a mask only once a tool needs it
     _last: tuple[f64, f64] | None  # where `smudge` came to, `None` before its first piece
@@ -50,7 +50,8 @@ class Painter(Struct):
         nothing: Array[f32, 2] = Array.zeros((0, 0), dtype=f32)
         return Painter(
             Order(Stack.of(layers, size, profile)), Image.new("RGBA", (1, 1)),
-            Array.zeros((0, 0), dtype=bool), nothing.copy(), nothing, (0, 0, 0, 0), False, None,
+            Array.zeros((0, 0), dtype=bool), nothing, Stroke.of((0, 0), 0), (0, 0, 0, 0), False,
+            None,
         )
 
     def begin(self: InOut[Self]) -> None:
@@ -70,7 +71,7 @@ class Painter(Struct):
         else:
             self._mask_base = Array.zeros((0, 0), dtype=f32)
             self._kept = Array.zeros((0, 0), dtype=bool)
-        self._cover = Array.zeros((rows, columns), dtype=f32)
+        self._stroke = Stroke.of(self.size, self.steps_made)
         self._reach = (columns, rows, 0, 0)
         self._last = None
         self._has_base = not self.is_on_mask
@@ -91,8 +92,42 @@ class Painter(Struct):
         """
         if self._going != Going.PAINT:
             return (0, 0, 0, 0)
-        box = cover_line(self._cover, start, end, brush)
+        box = self._stroke.draw(_at(start), _at(end), brush)
         return box if box[0] >= box[2] else self._lay(box, color)
+
+    def paint(
+        self: InOut[Self], start: Touch, end: Touch, brush: Brush, color: str
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """The same from one touch of a pen to another, for a brush whose `dynamics` go by how hard
+        the pen is pressed, how it is tilted or how fast it goes.
+
+        # Errors
+
+        As above, and for a touch that is not finite."""
+        if self._going != Going.PAINT:
+            return (0, 0, 0, 0)
+        box = self._stroke.draw(start, end, brush)
+        return box if box[0] >= box[2] else self._lay(box, color)
+
+    def paint(
+        self: InOut[Self], start: Touch, end: Touch, brush: Stamp, color: str
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """The same with a brush whose marks are pictures, as `load_brush` of `images.resources`
+        reads one from a file. Those with colours of their own take no `color`, but a clear one
+        erases with them, too. Give all of a stroke the same brush.
+
+        # Errors
+
+        As above, and for a stamp without pictures, or with grey ones among coloured ones."""
+        if self._going != Going.PAINT:
+            return (0, 0, 0, 0)
+        box = self._stroke.stamp(start, end, brush)
+        if box[0] >= box[2]:
+            return box
+        # A picture of one pixel says whether the colour is clear.
+        if self._stroke.ink.size == 0 or Image.new("RGBA", (1, 1), color).getbbox() is None:
+            return self._lay(box, color)
+        return self._lay_colors(box)
 
     def clone(
         self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush,
@@ -115,11 +150,11 @@ class Painter(Struct):
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """The same, but what is laid takes on the light and the colour round the stroke, so that no
         seam shows. All of the stroke is worked out again each time, since its rim has changed."""
-        box = self._covered(start, end, brush)
-        if box[0] >= box[2]:
-            return box
+        self._covered(start, end, brush)
         columns, rows = self.size
         left, top, right, bottom = self._reach
+        if self._going != Going.PAINT or left >= right:
+            return (0, 0, 0, 0)
         whole = (max(left - 1, 0), max(top - 1, 0), min(right + 1, columns), min(bottom + 1, rows))
         source, target = self._from_offset(whole, offset)
         chosen = Selection.from_array(self._shares(whole))
@@ -235,7 +270,7 @@ class Painter(Struct):
         for none, and when no stroke goes on. Makes `_base` ready for a tool."""
         if self._going != Going.PAINT:
             return (0, 0, 0, 0)
-        box = cover_line(self._cover, start, end, brush)
+        box = self._stroke.draw(_at(start), _at(end), brush)
         if box[0] >= box[2]:
             return box
         left, top, right, bottom = self._reach
@@ -251,7 +286,7 @@ class Painter(Struct):
     def _shares(self, box: tuple[int, int, int, int]) -> Array[f32, 2]:
         """How much of each pixel in the part `box` the stroke covers, as far as it is selected."""
         left, top, right, bottom = box
-        shares = self._cover[top:bottom, left:right].copy()
+        shares = self._stroke.cover[top:bottom, left:right].copy()
         if self._area.is_set:
             shares = shares * self._area.shares[top:bottom, left:right]
         return shares
@@ -343,7 +378,7 @@ class Painter(Struct):
             covered: Array[f32, 2] = Array.zeros(now.before.shape, dtype=f32)
             for row in range(bottom - top):
                 for column in range(right - left):
-                    is_there = self._cover[top + row, left + column] > f32(0.0)
+                    is_there = self._stroke.cover[top + row, left + column] > f32(0.0)
                     covered[row, column] = f32(1.0) if is_there else f32(0.0)
             put_part(
                 self.layers[layer],
@@ -362,9 +397,22 @@ class Painter(Struct):
         what is selected. It starts from the layer before the stroke, so that no share counts
         twice."""
         left, top, right, bottom = box
+        ink = Image.new(self.mode, (right - left, bottom - top), color)
+        return self._lay_ink(box, ink)
+
+    def _lay_colors(
+        self: InOut[Self], box: tuple[int, int, int, int]
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """The same with the colours that a stamp left there."""
+        return self._lay_ink(box, _solid(self._stroke.colors(box)).convert(self.mode))
+
+    def _lay_ink(
+        self: InOut[Self], box: tuple[int, int, int, int], ink: Image
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Mixes `ink`, a picture of that part, into it by the same shares."""
+        left, top, right, bottom = box
         layer = self._done[-1].layer
         shares = self._shares(box)
-        ink = Image.new(self.mode, (right - left, bottom - top), color)
         if self._mask_base.size > 0:
             self._done[-1].parts.append(part_of(self.layers[layer], box))
             before = self._mask_base[top:bottom, left:right].copy()
@@ -424,3 +472,15 @@ class Painter(Struct):
         put_part(self.layers[chosen], MaskPart(box[0], box[1], made))
         self._going = Going.REPLACE
         return self._refresh(box)
+
+
+def _at(place: tuple[f64, f64]) -> Touch:
+    """A pen at `place`, a column and a row, pressed in full."""
+    return Touch(place[0], place[1])
+
+
+def _solid(image: Image) -> Raises[Image, ValueError]:
+    """`image`, one of floats with alpha, with every pixel solid."""
+    samples = image.to_array(f32)
+    samples[:, :, 3] = f32(1.0)
+    return Image.fromarray(samples)

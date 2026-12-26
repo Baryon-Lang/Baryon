@@ -201,6 +201,15 @@ class Stamp(Struct):
             self.flow, checked_dynamics(self.dynamics), self.rate,
         )
 
+    def _is_grey(self) -> Raises[bool, ValueError]:
+        """Whether the marks take the colour they are given. `ValueError` when only some do."""
+        grey = 0
+        for picture in self.pictures:
+            grey += 1 if channels_in(solid_mode(picture)) == 1 else 0
+        if 0 < grey < len(self.pictures):
+            raise ValueError("the pictures of a stamp are all grey, or none is")
+        return grey > 0
+
     def _pressed(
         self, size: tuple[int, int], dabs: list[Dab]
     ) -> Raises[Selection, ValueError]:
@@ -214,13 +223,8 @@ class Stamp(Struct):
         self, image: Image, dabs: list[Dab], color: str, mode: Blend
     ) -> Raises[Image, ValueError]:
         """`image` with the marks `dabs`."""
-        grey = 0
-        for picture in self.pictures:
-            grey += 1 if channels_in(solid_mode(picture)) == 1 else 0
-        if grey == len(self.pictures):
+        if self._is_grey():
             return painted(image, self._pressed(image.size, dabs), color, mode)
-        if grey > 0:
-            raise ValueError("the pictures of a stamp are all grey, or none is")
         layer = _stamped((image.height, image.width), self.pictures, dabs, True)
         return with_layer(image, Image.fromarray(layer), mode)
 
@@ -233,24 +237,58 @@ def _widest(pictures: list[Image]) -> f64:
     return float(width)
 
 
+class Shapes(Struct):
+    """The pictures of a stamp, halved as often as its marks need so far. A stroke that comes a
+    piece at a time keeps it, since halving takes longer than a mark."""
+
+    copies: list[Array[f32, 3]]  # each picture `_LEVELS` times, without rows where not needed yet
+
+    def none() -> Shapes:
+        """No picture yet."""
+        return Shapes([])
+
+    def make(
+        self: InOut[Self], pictures: list[Image], marks: list[Mark]
+    ) -> Raises[None, ValueError]:
+        """Makes the copies of `pictures` that `marks` read and that are not there yet."""
+        while len(self.copies) < len(pictures) * _LEVELS:
+            self.copies.append(Array.zeros((0, 0, 0), f32))
+        for mark in marks:
+            if self.copies[mark.copy].shape[0] > 0:
+                continue
+            first = mark.copy // _LEVELS * _LEVELS
+            smaller = _with_alpha(pictures[mark.copy // _LEVELS])
+            for copy in range(first, mark.copy + 1):
+                if copy > first:
+                    half = ((smaller.width + 1) // 2, (smaller.height + 1) // 2)
+                    smaller = smaller.resize(half, Resampling.BILINEAR)
+                self.copies[copy] = _multiplied(smaller)
+
+
 def _stamped(
     shape: tuple[int, int], pictures: list[Image], dabs: list[Dab], colored: bool
 ) -> Raises[Array[f32, 3], ValueError]:
     """`dabs` as marks of `pictures` on a clear picture of `shape`, rows first, red, green, blue and
-    alpha. When `colored` each mark covers those before it. Otherwise only the alpha counts, and a
-    pixel goes towards the stronger mark, as in `stroked`."""
-    copies: list[Array[f32, 3]] = []
-    for picture in pictures:
-        smaller = _with_alpha(picture)
-        for level in range(_LEVELS):
-            if level > 0:
-                half = ((smaller.width + 1) // 2, (smaller.height + 1) // 2)
-                smaller = smaller.resize(half, Resampling.BILINEAR)
-            copies.append(_multiplied(smaller))
-    marks = _placed(pictures, dabs)
-    width = shape[1]
-    out = Array.zeros((shape[0], shape[1], 4), f32)
-    for row in prange(shape[0]):
+    alpha."""
+    marks = placed(pictures, dabs)
+    shapes = Shapes.none()
+    shapes.make(pictures, marks)
+    out: Array[f32, 3] = Array.zeros((shape[0], shape[1], 4), f32)
+    made = marked(out, shapes, marks, colored)
+    if colored:
+        return apart(made)
+    return made
+
+
+def marked(
+    ink: Owned[Array[f32, 3]], shapes: Shapes, marks: list[Mark], colored: bool
+) -> Array[f32, 3]:
+    """`ink`, red, green, blue and alpha of what a stroke painted so far, once it went on with
+    `marks` of `shapes`. When `colored` each mark covers those before it, and the colours are
+    multiplied by their alpha. Otherwise only the alpha counts, and a pixel goes towards the
+    stronger mark, as in `pressed`."""
+    width = ink.shape[1]
+    for row in prange(ink.shape[0]):
         for mark in marks:
             if abs(float(row) + 0.5 - mark.y) > mark.down:
                 continue
@@ -258,34 +296,37 @@ def _stamped(
             last = min(width, int(ceil(max(min(mark.x + mark.across, float(width)), 0.0))))
             for column in range(first, last):
                 right, below = float(column) + 0.5 - mark.x, float(row) + 0.5 - mark.y
-                alpha = _read(copies[mark.copy], mark, right, below, 3)
+                alpha = _read(shapes.copies[mark.copy], mark, right, below, 3)
                 if alpha <= 0.0:
                     continue
                 if colored:
                     strength = mark.opacity * mark.flow
                     for channel in range(3):
-                        paint = strength * _read(copies[mark.copy], mark, right, below, channel)
-                        left = f64(out[row, column, channel]) * (1.0 - strength * alpha)
-                        out[row, column, channel] = f32(paint + left)
-                    left = f64(out[row, column, 3]) * (1.0 - strength * alpha)
-                    out[row, column, 3] = f32(strength * alpha + left)
+                        color = _read(shapes.copies[mark.copy], mark, right, below, channel)
+                        left = f64(ink[row, column, channel]) * (1.0 - strength * alpha)
+                        ink[row, column, channel] = f32(strength * color + left)
+                    left = f64(ink[row, column, 3]) * (1.0 - strength * alpha)
+                    ink[row, column, 3] = f32(strength * alpha + left)
                 else:
-                    now, aim = f64(out[row, column, 3]), mark.opacity * alpha
+                    now, aim = f64(ink[row, column, 3]), mark.opacity * alpha
                     if aim > now:
-                        out[row, column, 3] = f32(now + mark.flow * (aim - now))
-    if colored:
-        # Back to colours without alpha multiplied in, as pictures have them.
-        for row in prange(shape[0]):
-            for column in range(width):
-                alpha = f64(out[row, column, 3])
-                for channel in range(3):
-                    if alpha > 0.0:
-                        plain = f64(out[row, column, channel]) / alpha
-                        out[row, column, channel] = f32(plain)
-    return out
+                        ink[row, column, 3] = f32(now + mark.flow * (aim - now))
+    return ink
 
 
-class _Mark(Struct, Copy):
+def apart(ink: Owned[Array[f32, 3]]) -> Array[f32, 3]:
+    """`ink` with its colours as pictures have them, not multiplied by their alpha."""
+    rows, columns = ink.shape[0], ink.shape[1]
+    for row in prange(rows):
+        for column in range(columns):
+            alpha = f64(ink[row, column, 3])
+            for channel in range(3):
+                if alpha > 0.0:
+                    ink[row, column, channel] = f32(f64(ink[row, column, channel]) / alpha)
+    return ink
+
+
+class Mark(Struct, Copy):
     """One mark, with everything about its picture worked out."""
 
     x: f64  # the middle
@@ -302,15 +343,15 @@ class _Mark(Struct, Copy):
     parts: int  # into how many a pixel is divided each way, to read the picture in each
 
 
-def _placed(pictures: list[Image], dabs: list[Dab]) -> list[_Mark]:
-    """`dabs` as marks of `pictures`. One at its own size that is not turned lies on whole pixels,
-    so its pixels come out unchanged."""
-    marks: list[_Mark] = []
+def placed(pictures: list[Image], dabs: list[Dab], before: int = 0) -> list[Mark]:
+    """`dabs` as marks of `pictures`, when the stroke has so many marks `before` them. One at its
+    own size that is not turned lies on whole pixels, so its pixels come out unchanged."""
+    marks: list[Mark] = []
     widest = _widest(pictures)
     for k, dab in enumerate(dabs):
         if dab.radius <= 0.0:
             continue
-        which = k % len(pictures)
+        which = (before + k) % len(pictures)
         if dab.picture >= 0.0:
             which = min(int(floor(dab.picture * float(len(pictures)))), len(pictures) - 1)
         scale = 2.0 * dab.radius / widest
@@ -329,7 +370,7 @@ def _placed(pictures: list[Image], dabs: list[Dab]) -> list[_Mark]:
         cosine, sine = cos(dab.angle), sin(dab.angle)
         # A copy that is drawn larger paints half of one of its pixels past its edge.
         edge = 1.0 + 0.5 * max(left, 1.0)
-        marks.append(_Mark(
+        marks.append(Mark(
             x, y, wide, tall, cosine, sine,
             0.5 * (wide * abs(cosine) + tall * abs(sine)) + edge,
             0.5 * (wide * abs(sine) + tall * abs(cosine)) + edge,
@@ -339,7 +380,7 @@ def _placed(pictures: list[Image], dabs: list[Dab]) -> list[_Mark]:
 
 
 def _read(
-    picture: Array[f32, 3], mark: _Mark, right: f64, below: f64, channel: int
+    picture: Array[f32, 3], mark: Mark, right: f64, below: f64, channel: int
 ) -> f64:
     """One channel of `picture` as `mark` lays it on the pixel whose middle is `right` and `below`
     of its own: the mean over the parts of the pixel."""

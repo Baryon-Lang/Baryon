@@ -17,7 +17,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`Editor.open(path)`, `editor.save(path)`](#files) | From and to a file: `.xcf` with its layers, any other as one picture |
 | [`ink(color)`, `to_screen(image)`, `from_screen(image)`](#colours) | Between the colours of a screen and those of a photograph with a colour profile |
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
-| [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time |
+| [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time, also [with a pen or a brush file](#a-pen-and-brushes-from-files) |
 | [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
 | [`fill(color, area=None)`](#a-first-edit) | One colour over the layer, or over [an area of it](#a-part-of-the-picture) |
 | [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
@@ -71,7 +71,7 @@ def main() -> Raises[None, ValueError]:
 ```
 
 ```text
-(79, 219, 322, 262) [255 208  96]
+(79, 219, 321, 261) [255 208  96]
 [32 48 64] [32 48 64]
 ```
 
@@ -83,6 +83,46 @@ Methods that change pixels give the part of the picture they changed, as its lef
 bottom, the last two left out, or `(0, 0, 0, 0)` for none. A window that draws only that part again
 stays quick on a large photograph: one touch of a brush on 24 million pixels takes less than 3
 thousandths of a second in a `--release` build.
+
+### A pen, and brushes from files
+
+`paint` also takes two [`Touch`es](image-brushes.md#a-pen) in place of the two places: where a pen
+was, how hard it was pressed, how it was tilted and when. Then a brush can follow the hand, by its
+[dynamics](image-brushes.md#dynamics). And in place of a `Brush` it takes a
+[`Stamp`](image-brushes.md#marks-from-pictures), whose marks are pictures, such as
+[`load_brush`](image-resources.md#brushes) reads from GIMP's brush files:
+
+```python
+from images import Image
+from images.brushes import Brush, Dynamic, Input, Setting, Stamp, Touch
+from images.editing import Editor
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (200, 100), "black"))
+    pen = Brush(20.0, dynamics=[Dynamic(Input.PRESSURE, Setting.SIZE)])
+    editor.begin()
+    # Pressed harder and harder, in two pieces.
+    editor.paint(Touch(20.0, 30.0, 0.1), Touch(100.0, 30.0, 0.5), pen, "white")
+    editor.paint(Touch(100.0, 30.0, 0.5), Touch(180.0, 30.0, 1.0), pen, "white")
+    print([int((editor.flat[:60, column, 0] > 127).sum()) for column in [40, 100, 160]])
+
+    tile = Stamp([Image.new("L", (8, 8), "white")], spacing=2.0)
+    editor.begin()
+    editor.paint(Touch(20.0, 80.0), Touch(30.0, 80.0), tile, "#ff8000")
+    editor.paint(Touch(30.0, 80.0), Touch(60.0, 80.0), tile, "#ff8000")
+    print((editor.flat[80, 14:58, 0] > 0).astype(u8))
+```
+
+```text
+[4, 10, 18]
+[0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0]
+```
+
+The marks go on from piece to piece as along one line, so a stroke looks the same however often the
+mouse reported its place: the second tile above lies 16 pixels after the first, across the two
+pieces. Give all of a stroke the same brush. A stamp with colours of its own takes no notice of
+`color`, but for a clear one, with which it erases.
 
 ## Retouching
 

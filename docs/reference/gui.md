@@ -327,6 +327,7 @@ is the window around it:
 | File: Close, Picture | Several pictures can be open. The list Picture turns to another, which keeps its layers, steps and place, and Close leaves the one that shows. One with changes since it was saved closes at the second time of asking |
 | Edit: Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
 | Brush, Soft | How far the brush reaches, in pixels of the picture, and how much of that is a soft edge, in percent |
+| Tip | For Paint and Erase: round, square or diamond, or a brush file of GIMP's, `.gbr` or `.gih`, which the last line of the list opens. Its marks are as wide as twice Brush says |
 | Brush does, Strength | In place of the colours while the tool is Retouch: clone, heal, smudge, make lighter or darker, blur or sharpen what is on the layer. Clone and Heal copy from the cross, which a click with Control sets; each stroke begins there again |
 | Threshold, Wherever it is | In place of the brush's two while the tool is Fill: how different from the place of the click a colour may look, 1 being the least an eye can see, and whether to fill it also where it does not hang together with the place |
 | Shape, Fades, Past its end | In place of the brush's two while the tool is Gradient: how the colours run, whether to nothing and not to the second colour, and what comes after the end |
