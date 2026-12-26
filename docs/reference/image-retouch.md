@@ -1,7 +1,7 @@
 # Image retouching
 
 `images.retouch` repairs a picture from [`images`](images.md) with its own parts, as GIMP's Clone,
-Heal, Dodge/Burn, Warp and Cage tools do. Each tool works in a [selection](image-selections.md), which is most
+Heal, Dodge/Burn, Warp and Cage tools do. Most work in a [selection](image-selections.md), which is
 often the stroke of a [brush](image-brushes.md). It is a **preview**: a later release may change its
 names and forms. [Roadmap](../../ROADMAP.md) 4.8.17 lists what follows.
 
@@ -254,21 +254,22 @@ def main() -> Raises[None, ValueError]:
     page.rectangle((4, 4, 11, 11), fill="black")
     square = [(2.0, 2.0), (14.0, 2.0), (14.0, 14.0), (2.0, 14.0)]
     pulled = [(2.0, 2.0), (14.0, 2.0), (22.0, 14.0), (2.0, 14.0)]
-    for picture in [page.copy(), cage(page, square, pulled)]:
+    for name, picture in [("before", page.copy()), ("after", cage(page, square, pulled))]:
+        print(name)
         pixels = picture.to_array(u8)
         for row in range(3, 13, 2):
             line = ["#" if pixels[row, column, 0] < 128 else "." for column in range(24)]
             print("".join(line))
-        print()
 ```
 
 ```text
+before
 ........................
 ....########............
 ....########............
 ....########............
 ....########............
-
+after
 ........................
 .....########...........
 .....#########..........
