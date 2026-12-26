@@ -53,6 +53,7 @@ from images_editing_painter import Painter
 from images_editing_stack import Going
 from images_editing_steps import Look as Look
 from images_editing_turns import transformed, transformed_mask
+from images_endings import opened_as
 from images_groups import is_whole, listed, pictures_in, start_of
 from images_layered import check, shares_of
 from images_texts import Text as Text
@@ -166,6 +167,7 @@ class Editor(Struct):
         if profile is not None and profile.is_grey:
             profile = None  # the layers here have colours
             is_known = False
+        opened_as(".xcf .psd .psb")
         opened = open_layers(path)
         extras = len(opened.channels) + len(opened.paths)
         for what in opened.left_out:

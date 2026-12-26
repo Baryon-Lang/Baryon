@@ -295,7 +295,8 @@ each may carry new features as well as fixes.
 - **Programs that save pictures build faster**: the compiler leaves out the writers of the formats
   that a program never saves. One that opens a file and saves a PNG builds with `--release` in
   4.9 s where it took 5.9 ([Saving](docs/reference/images.md#saving), roadmap 2.61).
-  `Editor.save` of `images.editing` does the same (roadmap 2.63).
+  `Editor.save` of `images.editing` does the same (roadmap 2.63), and `Editor.open` leaves out the
+  readers of GIMP's and Photoshop's files (roadmap 2.64).
 - **Clear layers of an `Editor` take no memory** until something is painted there, and are there at
   once: eight on 24 million pixels take 20 MB and 5 ms together where they took 760 MB and 1.7 s
   ([reference](docs/reference/image-editing.md#layers), roadmap 4.8.131).
