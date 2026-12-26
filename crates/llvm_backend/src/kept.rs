@@ -1,4 +1,4 @@
-//! The slots of `@cached_property` (roadmap idea I.102): [`Builtin::KeptFilled`],
+//! The slots of `@cached_property` (decision 0125): [`Builtin::KeptFilled`],
 //! [`Builtin::KeptFill`] and [`Builtin::KeptEmpty`](mir::Builtin::KeptEmpty).
 //!
 //! A slot is a `list[list[T]]` of exactly one inner list, which is empty until the property is
@@ -81,8 +81,18 @@ impl<'db> Function<'_, '_, 'db> {
         Ok(())
     }
 
-    /// Whether the slot at `slot` holds a value, an `i1`.
+    /// Whether the slot at `slot` holds a value, an `i1`: one load in a release build, and a call
+    /// that does the same load in a debug build. The nightly race check runs debug builds, and
+    /// can follow the call but not the load (`docs/bug-hunts.md`).
     fn slot_filled(&mut self, slot: &str) -> String {
+        if !self.constants.wraps {
+            self.declare(
+                "baryon_rt_kept_length",
+                "declare i64 @baryon_rt_kept_length(ptr) nounwind",
+            );
+            let length = self.emit(&format!("call i64 @baryon_rt_kept_length(ptr {slot})"));
+            return self.emit(&format!("icmp ne i64 {length}, 0"));
+        }
         let length_at = self.emit(&format!(
             "getelementptr inbounds {HEADER}, ptr {slot}, i32 0, i32 1"
         ));

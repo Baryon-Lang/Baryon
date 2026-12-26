@@ -1,0 +1,280 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.5): what is wrong with the coordinates of a
+FITS file, AstroPy's `validate`. Internal to `astrobaryon.wcs`, which re-exports it.
+
+A system is read as `WCS(header)` reads it, and the report names what that had to change or fill in,
+such as an old date or a unit in capitals, and why the system can't be used if it can't. The words
+are AstroPy's, which are wcslib's, but where a unit can't be read or a projection isn't built yet:
+there the report says what `WCS` raises.
+"""
+
+import fits
+from math import isnan, nan
+from textwrap import wrap
+
+from astrobaryon_wcs_dates import date_mjd, mjd_date, whole_date
+from astrobaryon_wcs_header import header_wcsprm
+from astrobaryon_wcs_letters import alternate_keys, header_of_key
+from astrobaryon_wcs_prm import Wcsprm, celestial_axes, setup
+from astrobaryon_wcs_types import angle_scale, axis_kind, plain_kind, projection_of, spectral_unit
+
+
+class WcsReport(Struct):
+    """What `validate` found in one coordinate system of an HDU: `len(report)` issues, each a text,
+    `report[0]`. Printed, it lists them."""
+
+    key: str  # the letter of the system in its header, `" "` without one
+    issues: list[str]  # each issue, several lines when it holds several changes
+
+    def __len__(self) -> int:
+        """How many issues there are."""
+        return len(self.issues)
+
+    def __getitem__(self, index: int) -> str:
+        """The issue at `index`."""
+        return self.issues[index].copy()
+
+    def __str__(self) -> str:
+        """AstroPy's list of them, in lines of at most 70 characters."""
+        lines = [f"  WCS key '{self.key}':"]
+        if len(self.issues) == 0:
+            lines.append("    No issues.")
+        for issue in self.issues:
+            start = "    - "
+            for line in issue.split("\n"):
+                for part in wrap(line, initial_indent=start, subsequent_indent="      "):
+                    lines.append(part.copy())
+                start = "      "
+        return "\n".join(lines)
+
+
+class HduReport(Struct):
+    """What `validate` found in one HDU: `len(report)` coordinate systems, each a `WcsReport`,
+    `report[0]`."""
+
+    index: int  # the number of the HDU in its file, from 0
+    name: str  # its `EXTNAME`, empty without one
+    systems: list[WcsReport]  # one for each system its header describes
+
+    def __len__(self) -> int:
+        """How many systems the HDU has."""
+        return len(self.systems)
+
+    def __getitem__(self, index: int) -> WcsReport:
+        """The report of the system at `index`."""
+        return self.systems[index].copy()
+
+    def __str__(self) -> str:
+        """AstroPy's text, empty for an HDU without a coordinate system."""
+        if len(self.systems) == 0:
+            return ""
+        title = f"HDU {self.index}:" if self.name == "" else f"HDU {self.index} ({self.name}):"
+        return "\n".join([title] + [str(system) for system in self.systems])
+
+
+class FileReport(Struct):
+    """What `validate` found in a file: `len(report)` HDUs, each an `HduReport`, `report[1]`.
+    Printed, it is AstroPy's report."""
+
+    hdus: list[HduReport]  # one for each HDU, in the file's order
+
+    def __len__(self) -> int:
+        """How many HDUs the file has."""
+        return len(self.hdus)
+
+    def __getitem__(self, index: int) -> HduReport:
+        """The report of the HDU at `index`."""
+        return self.hdus[index].copy()
+
+    def __str__(self) -> str:
+        """The HDUs that have a coordinate system, a blank line between them."""
+        shown = [str(hdu) for hdu in self.hdus]
+        return "\n\n".join([text.copy() for text in shown if text != ""])
+
+
+def validate(source: str) -> Raises[FileReport, OSError]:
+    """What is wrong with the coordinates of the FITS file `source`, AstroPy's `validate`. Raises
+    `OSError` for a file that can't be read as FITS.
+
+    ```
+    from astrobaryon.wcs import validate
+
+    print(validate("image.fits"))
+    ```
+    """
+    with fits.open(source) as hdul:
+        return validate(hdul)
+
+
+def validate(source: fits.HDUList) -> FileReport:
+    """The same of the HDUs of an open file."""
+    hdus: list[HduReport] = []
+    for index in range(len(source)):
+        header = source[index].header.copy()
+        systems = [WcsReport(key.copy(), _issues(header, key)) for key in alternate_keys(header)]
+        hdus.append(HduReport(index, source[index].name.copy(), systems))
+    return FileReport(hdus)
+
+
+def _issues(given: fits.Header, key: str) -> list[str]:
+    """The issues of the system `key` of the header `given`, in wcslib's order: dates, units, the
+    axes on the sky."""
+    issues: list[str] = []
+    for card in given._cards:
+        complaint = _complaint(card)
+        if complaint != "":
+            issues.append(" ".join(card.split()) + "\n" + complaint)
+    try:
+        header = given.copy() if key == " " else header_of_key(given, key)
+        _add_change(issues, "datfix", _dates(header))
+        prm = header_wcsprm(header)
+        _add_change(issues, "unitfix", _units(header, prm))
+        _add_change(issues, "celfix", _fault(prm).replace("in CTYPE2)", f"in CTYPE2{key.strip()})"))
+    except KeyError as error:
+        issues.append(error.message.copy())
+    except ValueError as error:
+        issues.append(error.message.copy())
+    return issues
+
+
+def _complaint(card: str) -> str:
+    """What is wrong with `card` by itself, empty when nothing is: the old name of a frame's card,
+    a text where a day belongs, and a number where a date belongs."""
+    if card.startswith("RADECSYS="):
+        return "the RADECSYS keyword is deprecated, use RADESYSa."
+    if len(card) < 9 or card[8:9] != "=":
+        return ""
+    name = card[:8].strip()
+    value = card[9:].strip()
+    if name in ["DATEREF", "DATE-OBS", "DATE-BEG", "DATE-AVG", "DATE-END"]:
+        return "" if value.startswith("'") else "a string value was expected."
+    if name in ["MJDREF", "MJDREFI", "MJDREFF", "MJD-OBS", "MJD-BEG", "MJD-AVG", "MJD-END"]:
+        number = value != "" and (value[:1].isdigit() or value[:1] in ["+", "-", "."])
+        return "" if number else "a floating-point value was expected."
+    return ""
+
+
+def _add_change(issues: InOut[list[str]], step: str, change: str):
+    """Adds the issue that the step `step` of reading a header made `change`, if it made any."""
+    if change != "":
+        issues.append(f"'{step}' made the change '{change}'.")
+
+
+def _text(header: fits.Header, key: str) -> str:
+    """The text of the card `key`; empty without one or when it holds something else."""
+    try:
+        held: str = header.get(key, "")
+        return held.rstrip()
+    except KeyError:
+        return ""
+
+
+def _day(header: fits.Header, key: str) -> f64:
+    """The number of the card `key`; NaN without one or when it holds something else."""
+    try:
+        return header.get(key, nan)
+    except KeyError:
+        return nan
+
+
+def _fraction(header: fits.Header) -> f64:
+    """`MJDREFF`, the part of a day beside `MJDREFI`; 0 without it."""
+    part = _day(header, "MJDREFF")
+    return 0.0 if isnan(part) else part
+
+
+def _dates(header: fits.Header) -> str:
+    """What reading the dates of `header` fills in or changes, a line for each: the date that times
+    count from, and those of the observation and of its start, middle and end, each as text and as
+    a Modified Julian Date. A day of 0 counts as none."""
+    lines: list[str] = []
+    for which in ["REF", "-OBS", "-BEG", "-AVG", "-END"]:
+        text = _text(header, f"DATE{which}")
+        day = _day(header, f"MJD{which}")
+        if which == "REF" and isnan(day):
+            day = _day(header, "MJDREFI") + _fraction(header)
+        if text == "":
+            if not isnan(day) and day != 0.0:
+                lines.append(f"Set DATE{which} to '{mjd_date(day)}' from MJD{which}")
+            continue
+        # Only the date of the observation may be in the form of before 1999, `15/02/98`.
+        old = len(text) > 2 and text[2:3] == "/"
+        whole = whole_date(text) if which == "-OBS" or not old else text.copy()
+        found = date_mjd(whole)
+        if isnan(found):
+            short = " is too short" if len(text) < 8 else ""
+            lines.append(f"Invalid DATE{which} format '{text}'{short}")
+            continue
+        if isnan(day):
+            lines.append(f"Set MJD{which} to {found:.6f} from DATE{which}")
+        elif abs(day - found) > 0.001:
+            lines.append(f"Invalid parameter values: MJD{which} and DATE{which} are inconsistent")
+        if whole != text:
+            lines.append(f"Changed DATE{which} from '{text}' to '{whole}'")
+    return ".\n".join(lines)
+
+
+def _units(header: fits.Header, prm: Wcsprm) -> str:
+    """The units of `header` that aren't written as the standard says and are read all the same.
+    The last quotation mark is missing, as in AstroPy."""
+    changes: list[str] = []
+    for i in range(prm.naxis):
+        unit = _text(header, f"CUNIT{i + 1}")
+        standard = _standard(unit, prm.ctype[i])
+        if standard != unit:
+            changes.append(f"  '{unit}' -> '{standard}'")
+    return "" if len(changes) == 0 else "Changed units:\n" + ",\n".join(changes).removesuffix("'")
+
+
+def _standard(unit: str, ctype: str) -> str:
+    """The unit `unit` of an axis `ctype` as the FITS standard writes it; `unit` when it is so
+    already or isn't known."""
+    name = unit.strip()
+    if axis_kind(ctype) != 0 or plain_kind(ctype) != 0:
+        lower = name.lower() if name == name.upper() else name.copy()
+        if name != "" and angle_scale(name) != 0.0:
+            if lower in ["degree", "degrees"]:
+                return "deg"
+            if lower in ["radian", "radians"]:
+                return "rad"
+            if lower in ["arcmins", "arcsecs"]:
+                return lower[:6].copy()
+            return lower
+    if spectral_unit(ctype) == "Hz":
+        for standard in ["Hz", "kHz", "MHz", "GHz", "THz"]:
+            if name != "mHz" and name.upper() == standard.upper():
+                return standard.copy()
+    return unit.copy()
+
+
+def _fault(prm: Wcsprm) -> str:
+    """Why `prm` can't map points, or empty when it can. Of a cube, its two axes on the sky are
+    looked at."""
+    try:
+        if prm.naxis == 2:
+            setup(prm)
+            return ""
+        lng, lat = celestial_axes(prm)
+        if lng >= 0:
+            setup(_sky_of(prm, lng, lat))
+            return ""
+        for ctype in prm.ctype:
+            if projection_of(ctype) != "" and axis_kind(ctype) != 0:
+                return "Unmatched celestial axes"
+        return ""
+    except ValueError as error:
+        return error.message.removesuffix(".")
+
+
+def _sky_of(prm: Wcsprm, lng: int, lat: int) -> Wcsprm:
+    """The axes `lng` and `lat` of `prm` alone, each with a step of 1."""
+    sky = Wcsprm(2)
+    for k, i in [(0, lng), (1, lat)]:
+        sky.ctype[k] = prm.ctype[i].copy()
+        sky.cunit[k] = prm.cunit[i].copy()
+        sky.crval[k] = prm.crval[i]
+        for axis, number, value in prm.pv:
+            if axis == i + 1:
+                sky.pv.append((k + 1, number, value))
+    sky.lonpole = prm.lonpole
+    sky.latpole = prm.latpole
+    return sky

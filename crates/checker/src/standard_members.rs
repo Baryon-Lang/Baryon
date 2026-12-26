@@ -29,7 +29,7 @@ use types::TypeDb;
 
 /// The public members the compiler builds in, by module: the ones no file of the standard library
 /// defines. A new one is added here, or no program can import it by name.
-const BUILT_IN: [(&str, &[&str]); 14] = [
+const BUILT_IN: [(&str, &[&str]); 15] = [
     (
         "math",
         &[
@@ -109,6 +109,7 @@ const BUILT_IN: [(&str, &[&str]); 14] = [
     ("os.path", &["getsize"]),
     ("time", &["monotonic", "perf_counter", "sleep", "time"]),
     ("enum", &["Enum", "auto"]),
+    ("functools", &["cached_property"]),
     ("subprocess", &["run"]),
     (
         "warnings",
@@ -139,6 +140,7 @@ const BUILT_IN: [(&str, &[&str]); 14] = [
             "BinTableHDU",
             "ImageHDU",
             "PrimaryHDU",
+            "TableHDU",
             "append",
             "getdata",
             "getheader",

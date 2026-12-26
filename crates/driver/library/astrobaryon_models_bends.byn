@@ -13,8 +13,11 @@ from math import exp, log, pow
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
-from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_operands import Single
+from astrobaryon_models_parameter import Bounds, Parameter, hold_five, hold_three
+from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
+from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 FAR: Final = 30.0  # how far from the break, in units of `delta`, `AstroPy` takes one power alone
@@ -45,7 +48,7 @@ class SmoothlyBrokenPowerLaw1D(Struct, Fittable1DModel):
 
     def __init__(
         self, amplitude: f64 = 1.0, x_break: f64 = 1.0, alpha_1: f64 = -2.0, alpha_2: f64 = 2.0,
-        delta: f64 = 1.0,
+        delta: f64 = 1.0, fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A power law with `AstroPy`'s defaults: 1 at a break at 1, index -2 before it and 2 after,
         `delta` 1. Stops the program with `AstroPy`'s message for an `amplitude` that is not above 0
@@ -57,6 +60,11 @@ class SmoothlyBrokenPowerLaw1D(Struct, Fittable1DModel):
         self.alpha_1 = Parameter("alpha_1", alpha_1)
         self.alpha_2 = Parameter("alpha_2", alpha_2)
         self.delta = Parameter("delta", delta, min=0.001)
+        if fixed is not None or bounds is not None:
+            hold_five(
+                "SmoothlyBrokenPowerLaw1D", fixed, bounds, self.amplitude, self.x_break,
+                self.alpha_1, self.alpha_2, self.delta,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -91,14 +99,13 @@ class SmoothlyBrokenPowerLaw1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The power law at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _smoothly_broken(
-                    x[i, j], self.amplitude.value, self.x_break.value, self.alpha_1.value,
-                    self.alpha_2.value, self.delta.value,
-                )
-        return out
+        return at_grid(
+            x, _smoothly_broken,
+            (
+                self.amplitude.value, self.x_break.value, self.alpha_1.value, self.alpha_2.value,
+                self.delta.value,
+            ),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], amplitude: f64, x_break: f64, alpha_1: f64, alpha_2: f64,
@@ -106,10 +113,7 @@ class SmoothlyBrokenPowerLaw1D(Struct, Fittable1DModel):
     ) -> Array[f64, 1]:
         """The power law of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _smoothly_broken(x[k], amplitude, x_break, alpha_1, alpha_2, delta)
-        return out
+        return at_points(x, _smoothly_broken, (amplitude, x_break, alpha_1, alpha_2, delta))
 
     def fit_deriv(
         self, x: Array[f64, 1], amplitude: f64, x_break: f64, alpha_1: f64, alpha_2: f64,
@@ -171,6 +175,10 @@ class SmoothlyBrokenPowerLaw1D(Struct, Fittable1DModel):
         `AstroPy`'s."""
         return piped(self, other)
 
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
+
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
@@ -216,12 +224,17 @@ class Schechter1D(Struct, Fittable1DModel):
     m_star: Parameter  # the magnitude of the bend
     alpha: Parameter  # the slope at the faint end
 
-    def __init__(self, phi_star: f64 = 1.0, m_star: f64 = -20.0, alpha: f64 = -1.0):
+    def __init__(
+        self, phi_star: f64 = 1.0, m_star: f64 = -20.0, alpha: f64 = -1.0,
+        fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
+    ):
         """A luminosity function with `AstroPy`'s defaults: density 1, bend at magnitude -20, slope
         -1."""
         self.phi_star = Parameter("phi_star", phi_star)
         self.m_star = Parameter("m_star", m_star)
         self.alpha = Parameter("alpha", alpha)
+        if fixed is not None or bounds is not None:
+            hold_three("Schechter1D", fixed, bounds, self.phi_star, self.m_star, self.alpha)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -247,21 +260,12 @@ class Schechter1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The luminosity function at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _schechter1d(
-                    x[i, j], self.phi_star.value, self.m_star.value, self.alpha.value,
-                )
-        return out
+        return at_grid(x, _schechter1d, (self.phi_star.value, self.m_star.value, self.alpha.value))
 
     def evaluate(self, x: Array[f64, 1], phi_star: f64, m_star: f64, alpha: f64) -> Array[f64, 1]:
         """The luminosity function of the parameters given, not the model's, at each point of `x`,
         as `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _schechter1d(x[k], phi_star, m_star, alpha)
-        return out
+        return at_points(x, _schechter1d, (phi_star, m_star, alpha))
 
     def fit_deriv(self, x: Array[f64, 1], phi_star: f64, m_star: f64, alpha: f64) -> Array[f64, 2]:
         """The derivatives of the luminosity function of the parameters given with respect to each
@@ -301,6 +305,10 @@ class Schechter1D(Struct, Fittable1DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,

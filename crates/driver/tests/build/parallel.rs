@@ -3,6 +3,7 @@
 //! fixed order, so the result is the same on every run.
 
 mod complex_sums;
+mod kept;
 mod quantities;
 mod writes;
 

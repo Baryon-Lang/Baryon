@@ -1,4 +1,4 @@
-//! The value a `@cached_property` keeps (roadmap idea I.102): `stats.gini` calls the method at
+//! The value a `@cached_property` keeps (decision 0125): `stats.gini` calls the method at
 //! the first read only, and every read names the kept value where it is.
 //!
 //! The struct has a slot for each, after its own fields: a `list[list[T]]` of one inner list,
@@ -182,20 +182,28 @@ impl<'db> Builder<'db> {
                 (&Projection::Field(field), TypeKind::Tuple(items)) => {
                     items.get(field as usize).copied()
                 }
-                (Projection::Field(field), TypeKind::Dict { key, value }) => {
-                    Some(if *field == 0 { *key } else { *value })
-                }
                 (
                     Projection::Index(_),
                     TypeKind::List(element)
                     | TypeKind::Array { element, .. }
                     | TypeKind::Fixed { element, .. },
                 ) => Some(*element),
+                // An entry of a dict is its key and its value.
+                (Projection::Index(_), &TypeKind::Dict { key, value }) => {
+                    Some(Type::new(self.db, TypeKind::Tuple(vec![key, value])))
+                }
+                // A view has the elements of what it shows, and the next step is to one of them.
+                (Projection::Slice(_) | Projection::Transpose(_) | Projection::Reshape(_), _) => {
+                    Some(ty)
+                }
                 (Projection::Value, TypeKind::Optional(value)) => Some(*value),
+                (&Projection::Error(error), TypeKind::Fallible { errors, .. }) => {
+                    errors.get(error as usize).copied()
+                }
                 (&Projection::Member(member), TypeKind::Union(members)) => {
                     members.get(member as usize).copied()
                 }
-
+                // Part of a number, or a column of a frame: no struct is below them.
                 _ => None,
             };
             let Some(next) = next else { break };

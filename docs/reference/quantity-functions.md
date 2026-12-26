@@ -97,10 +97,15 @@ Besides [those that keep the unit](units.md#members-of-a-quantity):
 | `q.si`, `u.Jy.si` | In SI units, as few as describe it: `(3.0 * u.J / u.mol / u.K).si` stays so, and an erg is in `J` |
 | `q.cgs`, `u.Pa.cgs` | In CGS units |
 | `q.decompose()`, `u.Ry.decompose()` | In base units: `m`, `s`, `kg`, `A`, `K`, `mol`, `cd`, `rad` |
-| `u.pc.to(u.m)`, `u.h.to(u.s, 2.0)` | The number a unit is worth in another, times a value or an array |
+| `q.decompose(bases=[u.cm, u.g, u.s])`, `u.Pa.decompose(bases=u.cgs.bases)` | In the base units named |
+| `u.pc.to(u.m)`, `u.h.to(u.s, 2.0)`, `u.h.to(u.s, [1, 2])` | The number a unit is worth in another, times a value, an array or a list, which gives an array |
 | `u.m.is_equivalent(u.pc)` | Whether the two are of one kind |
 | `u.J == u.N * u.m`, `q.unit != u.m` | Whether one of each is the same amount, as AstroPy compares units |
 | `u.m.physical_type` | The [kind](#the-kind-of-a-unit) of thing it measures: `length` |
+
+Each of `bases` is a unit of one base kind, such as `u.cm` or `u.pc`, and `u.si.bases` and
+`u.cgs.bases` are those of the two systems. A quantity with a base unit that none of them measures
+is a compile error, and so is a unit made of several, `u.N`, which AstroPy can sometimes use.
 
 An electric unit has no CGS form, since AstroPy keeps three CGS systems for charge; asking for one
 is a compile error.
@@ -119,8 +124,8 @@ print(energy == (u.N * u.m).physical_type)          # True
 
 A `for` loop over it gives each name. A kind AstroPy has no name for is `unknown`, and two of
 those are equal when their units are of one kind. `str(energy)`, or an f-string, makes it a
-`str`. `u.get_physical_type(unit)` is not built: write `unit.physical_type`, or
-`q.unit.physical_type` for a quantity.
+`str`. `u.get_physical_type(x)` is the same for a unit, or for the unit of a quantity. AstroPy's
+function also takes a plain number and the name of a kind; compare with the name instead.
 
 ## Units and quantities as text
 
@@ -128,6 +133,8 @@ those are equal when their units are of one kind. `str(energy)`, or an f-string,
 | --- | --- |
 | `unit.to_string(format)` | `"generic"`, `"console"`, `"unicode"`, `"latex"` or `"latex_inline"`, with `fraction=False`, `"inline"` or `"multiline"` |
 | `unit.to_string("fits")` | `erg s-1 cm-2`, as a FITS header holds it. `ValueError` for a unit FITS cannot write |
+| `unit.to_string("vounit")` | `erg.s**-1.cm**-2`, as a VOTable holds it, by the IVOA's VOUnits standard. `ValueError` for a unit that is a number alone |
+| `q.to_string(precision=3)` | `1.235 km / s`: so many decimals, and a power of ten from 1e8 and below 1e-4, as NumPy writes a number |
 | `q.to_string(format="latex", precision=4)` | `$1.248 \times 10^{12} \; \mathrm{\frac{pc}{Myr}}$` |
 | `f"{unit:unicode}"`, `f"{q:latex}"` | The same formats in an f-string; a quantity takes `latex` and `latex_inline` |
 | `f"{q:.2f}"` | The number so, then the unit: `2.35 km` |
@@ -160,7 +167,8 @@ erg s-1 cm-2
 10**5 Pa
 ```
 
-This text is made when the program runs, in about a microsecond.
+This text is made when the program runs, in about a microsecond, and so are those of `"vounit"` and
+of `precision=`.
 
 ## Where the answers differ from AstroPy's
 
@@ -175,18 +183,20 @@ This text is made when the program runs, in about a microsecond.
 - **Which of several equally short forms** `.si` and `.cgs` pick can differ for products of four
   unusual units, 3 of the 925. For a few, such as `u.Gy / u.K`, AstroPy's own answer changes from
   one run to the next.
+- **`to_string("vounit")`** keeps every digit of a number in front of the unit, where AstroPy keeps
+  eight, and quotes a unit the standard has no name for, `'electron'.s**-1`, as the standard asks,
+  where AstroPy raises `ValueError`.
 - **`numbers.dot(q)`**, a plain array times a quantity, keeps the unit, which AstroPy drops.
 
 ## Coming
 
 - `prod`: its unit depends on how many elements the array holds when the program runs.
-- `find_equivalent_units`, `compose`, `to_system`, `get_converter`, `get_physical_type`, arithmetic
-  on a `physical_type`, and `<` between two units.
-- `decompose(bases=...)`, `represents`, and `repr(q)` in AstroPy's form.
+- `find_equivalent_units`, `compose`, `to_system`, `get_converter`, arithmetic on a `physical_type`,
+  and `<` between two units.
+- `represents`, and `repr(q)` in AstroPy's form.
 - `q << u.km`, and comparing or adding a plain zero, `q > 0`, which AstroPy allows for 0, infinity
   and NaN alone: write `q > 0.0 * u.km`, or `q.value > 0`.
-- The formats `vounit`, `cds` and `ogip` of `to_string`, `precision=` without a format, and
-  an array as LaTeX.
+- The formats `cds` and `ogip` of `to_string`, its `unit=`, and an array as LaTeX.
 
 The tests run the program above and 150 more lines, whose results AstroPy 8.0.3 gave, and compare
 every digit.

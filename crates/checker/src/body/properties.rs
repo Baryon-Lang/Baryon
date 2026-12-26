@@ -94,7 +94,7 @@ impl<'db> Body<'db> {
             return false;
         };
         // A `Card`'s value is read by a call the context picks (decision 0044), as a property.
-        if wanted == "value" && self.is_card(ty) || wanted == "data" && self.is_hdu(ty) {
+        if wanted == "value" && self.is_card(ty) || wanted == "data" && self.has_data(ty) {
             return true;
         }
         matches!(

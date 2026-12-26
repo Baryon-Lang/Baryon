@@ -260,7 +260,7 @@ pub type Test<'a, 'db> = (&'a str, &'a [Type<'db>]);
 /// the application passes them to [`Module::new`] through a callback, so this crate needs no
 /// type checker.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ClassNames {
+pub struct ClassNames<'db> {
     /// The class's name, without type arguments: `Pair`, not `Pair[f64]`, as a Python
     /// dataclass prints itself.
     pub class: String,
@@ -272,6 +272,10 @@ pub struct ClassNames {
     /// How many slots for values of a `@cached_property` a struct has after those fields.
     /// `print` leaves them out, and a copy starts with them empty.
     pub kept: usize,
+    /// The types of a struct's fields as its text writes them, one for each of `members`: the
+    /// types it declares, with a quantity in place of its number where the unit follows the value.
+    /// Empty for an enum, and for a struct whose fields are written as they are declared.
+    pub written: Vec<Type<'db>>,
 }
 
 /// The `__del__` of a struct's class, which a drop of the struct calls before it drops the

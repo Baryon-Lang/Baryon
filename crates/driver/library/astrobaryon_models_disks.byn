@@ -14,8 +14,11 @@ from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable2DModel, copied, holding
-from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_operands import Single
+from astrobaryon_models_parameter import Bounds, Parameter, hold_five, hold_four
+from astrobaryon_models_points import at_grid_2d, at_points_2d
 from astrobaryon_models_text import text_2d
+from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
@@ -36,12 +39,17 @@ class Disk2D(Struct, Fittable2DModel):
     y_0: Parameter  # the middle's y
     R_0: Parameter  # the radius
 
-    def __init__(self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, R_0: f64 = 1.0):
+    def __init__(
+        self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, R_0: f64 = 1.0,
+        fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
+    ):
         """A disk with `AstroPy`'s defaults: height 1, radius 1, about the origin."""
         self.amplitude = Parameter("amplitude", amplitude)
         self.x_0 = Parameter("x_0", x_0)
         self.y_0 = Parameter("y_0", y_0)
         self.R_0 = Parameter("R_0", R_0)
+        if fixed is not None or bounds is not None:
+            hold_four("Disk2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.R_0)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -69,24 +77,16 @@ class Disk2D(Struct, Fittable2DModel):
 
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
         """The disk at each point of a grid, such as the `x` and `y` of `mgrid`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _disk2d(
-                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
-                    self.R_0.value,
-                )
-        return out
+        return at_grid_2d(
+            x, y, _disk2d, (self.amplitude.value, self.x_0.value, self.y_0.value, self.R_0.value),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, R_0: f64,
     ) -> Array[f64, 1]:
         """The disk of the parameters given, not the model's, at each point, as `AstroPy`'s
         `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _disk2d(x[k], y[k], amplitude, x_0, y_0, R_0)
-        return out
+        return at_points_2d(x, y, _disk2d, (amplitude, x_0, y_0, R_0))
 
     def __add__(self, other: Operand2D) -> CompoundModel2D:
         """The compound model `self + other`, as `AstroPy`'s."""
@@ -112,6 +112,10 @@ class Disk2D(Struct, Fittable2DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped_2d(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
@@ -162,7 +166,8 @@ class Ring2D(Struct, Fittable2DModel):
 
     def __init__(
         self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, r_in: f64 | None = None,
-        width: f64 | None = None, r_out: f64 | None = None,
+        width: f64 | None = None, r_out: f64 | None = None, fixed: dict[str, bool] | None = None,
+        bounds: Bounds | None = None,
     ):
         """A ring with `AstroPy`'s defaults: height 1, about the origin, inner radius 1 and
         width 1. The outer radius `r_out` may stand in for `r_in` or for `width`.
@@ -187,6 +192,10 @@ class Ring2D(Struct, Fittable2DModel):
         self.y_0 = Parameter("y_0", y_0)
         self.r_in = Parameter("r_in", inner)
         self.width = Parameter("width", across)
+        if fixed is not None or bounds is not None:
+            hold_five(
+                "Ring2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.r_in, self.width,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -220,14 +229,13 @@ class Ring2D(Struct, Fittable2DModel):
 
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
         """The ring at each point of a grid, such as the `x` and `y` of `mgrid`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _ring2d(
-                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
-                    self.r_in.value, self.width.value,
-                )
-        return out
+        return at_grid_2d(
+            x, y, _ring2d,
+            (
+                self.amplitude.value, self.x_0.value, self.y_0.value, self.r_in.value,
+                self.width.value,
+            ),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, r_in: f64,
@@ -235,10 +243,7 @@ class Ring2D(Struct, Fittable2DModel):
     ) -> Array[f64, 1]:
         """The ring of the parameters given, not the model's, at each point, as `AstroPy`'s
         `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _ring2d(x[k], y[k], amplitude, x_0, y_0, r_in, width)
-        return out
+        return at_points_2d(x, y, _ring2d, (amplitude, x_0, y_0, r_in, width))
 
     def __add__(self, other: Operand2D) -> CompoundModel2D:
         """The compound model `self + other`, as `AstroPy`'s."""
@@ -264,6 +269,10 @@ class Ring2D(Struct, Fittable2DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped_2d(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
@@ -318,7 +327,7 @@ class TrapezoidDisk2D(Struct, Fittable2DModel):
 
     def __init__(
         self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, R_0: f64 = 1.0,
-        slope: f64 = 1.0,
+        slope: f64 = 1.0, fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A disk with `AstroPy`'s defaults: height 1, flat to radius 1, slope 1, about the
         origin."""
@@ -327,6 +336,11 @@ class TrapezoidDisk2D(Struct, Fittable2DModel):
         self.y_0 = Parameter("y_0", y_0)
         self.R_0 = Parameter("R_0", R_0)
         self.slope = Parameter("slope", slope)
+        if fixed is not None or bounds is not None:
+            hold_five(
+                "TrapezoidDisk2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.R_0,
+                self.slope,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -360,14 +374,13 @@ class TrapezoidDisk2D(Struct, Fittable2DModel):
 
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
         """The disk at each point of a grid, such as the `x` and `y` of `mgrid`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _trapezoid_disk2d(
-                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
-                    self.R_0.value, self.slope.value,
-                )
-        return out
+        return at_grid_2d(
+            x, y, _trapezoid_disk2d,
+            (
+                self.amplitude.value, self.x_0.value, self.y_0.value, self.R_0.value,
+                self.slope.value,
+            ),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, R_0: f64,
@@ -375,10 +388,7 @@ class TrapezoidDisk2D(Struct, Fittable2DModel):
     ) -> Array[f64, 1]:
         """The disk of the parameters given, not the model's, at each point, as `AstroPy`'s
         `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _trapezoid_disk2d(x[k], y[k], amplitude, x_0, y_0, R_0, slope)
-        return out
+        return at_points_2d(x, y, _trapezoid_disk2d, (amplitude, x_0, y_0, R_0, slope))
 
     def __add__(self, other: Operand2D) -> CompoundModel2D:
         """The compound model `self + other`, as `AstroPy`'s."""
@@ -404,6 +414,10 @@ class TrapezoidDisk2D(Struct, Fittable2DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped_2d(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,

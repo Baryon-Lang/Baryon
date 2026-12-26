@@ -1,4 +1,4 @@
-//! `@cached_property` (roadmap idea I.102), built and run in debug and release, under Valgrind
+//! `@cached_property` (decision 0125), built and run in debug and release, under Valgrind
 //! where there is one: a value computed at the first read and kept, dropped when the struct
 //! changes, and read by several threads at once.
 
@@ -6,7 +6,10 @@ use super::borrowing_captures::runs_clean;
 
 /// Prints when each property runs: once for any number of reads, again after a field, an element
 /// or an embedded value changes, and anew in a copy. `print` leaves kept values out.
-const ONCE: &str = r#"class Inner(Struct):
+const ONCE: &str = r#"from functools import cached_property
+
+
+class Inner(Struct):
     scale: f64
     names: list[str]
 
@@ -90,7 +93,10 @@ doubled runs
 /// Kept values in an embedded generic struct, in a list of structs, in a struct with an
 /// `__init__`, after a call that changes a field and raises, in a loop's condition, and read
 /// first by every thread of a `prange` loop at once.
-const SHARED: &str = r#"class Table[T](Struct):
+const SHARED: &str = r#"from functools import cached_property
+
+
+class Table[T](Struct):
     rows: list[T]
 
     @cached_property
@@ -188,4 +194,65 @@ fn a_kept_property_runs_once_until_its_struct_changes() {
 #[test]
 fn a_kept_property_is_read_by_many_threads() {
     runs_clean("kept_properties_shared", SHARED, SHARED_PRINTS).unwrap();
+}
+
+/// A property that raises, written `@functools.cached_property`, and one that reads it. An error
+/// is not kept, so the next read tries again.
+const RAISES: &str = r#"import functools
+
+
+class Reader(Struct):
+    lines: list[str]
+
+    @functools.cached_property
+    def number(self) -> Raises[int, ValueError]:
+        print("reading")
+        return int(self.lines[0])
+
+    @functools.cached_property
+    def twice(self) -> Raises[list[int], ValueError]:
+        n = self.number
+        return [n, n]
+
+
+def use(reader: Reader) -> Raises[int, ValueError]:
+    return reader.number + reader.twice[1]
+
+
+def main() -> None:
+    reader = Reader(["x7"])
+    for _ in range(2):
+        try:
+            print(reader.twice)
+        except ValueError as e:
+            print(e.message)
+    reader.lines[0] = "7"
+    try:
+        print(reader.number, use(reader), reader.twice)
+    except ValueError as e:
+        print(e.message)
+"#;
+
+/// What [`RAISES`] prints.
+const RAISES_PRINTS: &str = "\
+reading
+invalid literal for int() with base 10: 'x7'
+reading
+invalid literal for int() with base 10: 'x7'
+reading
+7 14 [7, 7]
+";
+
+/// An error a property raises is not kept: a read after it computes again.
+#[test]
+fn a_kept_property_that_raises_is_tried_again() {
+    runs_clean("kept_properties_raises", RAISES, RAISES_PRINTS).unwrap();
+}
+
+/// However a part of a struct changes, by itself or through a call, a loop, a view, a method, a
+/// list, a dict or a tuple that holds the struct, the kept value is dropped.
+#[test]
+fn every_change_of_a_struct_drops_what_it_keeps() {
+    let program = include_str!("../fixtures/kept_properties/changes.byn");
+    runs_clean("kept_properties_changes", program, "done 2068.25\n").unwrap();
 }

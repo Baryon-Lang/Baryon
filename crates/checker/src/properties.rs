@@ -5,11 +5,12 @@
 //! method of a struct, takes `self` and nothing else, and declares the type it gives. Reading
 //! one is checked with the bodies (the `body::properties` module).
 //!
-//! A `@cached_property` (roadmap idea I.102) is a property that keeps the value of its first
+//! A `@cached_property` (decision 0125) is a property that keeps the value of its first
 //! read: the struct's declaration gives it a slot, and a read is a place in the struct.
 //!
 //! Not built yet, each reported at the definition: a property whose `self` is `InOut` or
-//! `Owned`, one with type parameters of its own, and a `@cached_property` that can raise.
+//! `Owned`, one with type parameters of its own, and a `@cached_property` that gives a data frame
+//! or an array of text.
 
 use crate::classes::Classes;
 use crate::outline::{Base, Entry, Kind, outline};
@@ -86,11 +87,12 @@ fn kept_properties(db: &dyn Db, file: File) -> BTreeSet<NodeId> {
 
 /// Whether the definition `method` is marked `@cached_property`.
 pub(crate) fn is_marked_kept(tree: &SyntaxTree, text: &str, method: NodeId) -> bool {
-    marked(tree, text, method, &["cached_property"]).is_some()
+    marked(tree, text, method, &DECORATORS[1..]).is_some()
 }
 
-/// The decorators of a method that is read as an attribute.
-const DECORATORS: &[&str] = &["property", "cached_property"];
+/// The decorators of a method that is read as an attribute: first `@property`, then the ways to
+/// write the one that keeps its value.
+const DECORATORS: &[&str] = &["property", "cached_property", "functools.cached_property"];
 
 /// The decorator of the definition `method` that is one of `names`, if it is a function with one.
 fn marked(tree: &SyntaxTree, text: &str, method: NodeId, names: &[&str]) -> Option<NodeId> {
@@ -100,7 +102,8 @@ fn marked(tree: &SyntaxTree, text: &str, method: NodeId, names: &[&str]) -> Opti
     tree.children_with(method, Role::Decorator)
         .find(|&decorator| {
             tree.child(decorator, Role::Value).is_some_and(|value| {
-                tree.kind(value) == SyntaxKind::Name && names.contains(&tree.text(value, text))
+                matches!(tree.kind(value), SyntaxKind::Name | SyntaxKind::Attribute)
+                    && names.contains(&tree.text(value, text))
             })
         })
 }
@@ -136,12 +139,11 @@ impl Classes<'_> {
             )
     }
 
-    /// Why a `@cached_property` of the type `ty` is not built, if it is not: one that can raise
-    /// would have to say what a read after a failed one does, and a frame, an array of text or
-    /// an array with gaps is stored in another form than its type.
+    /// Why a `@cached_property` of the type `ty` is not built, if it is not: a frame, an array of
+    /// text or an array with gaps is stored in another form than its type.
     fn unbuilt_kept(&self, ty: types::Type<'_>) -> Option<&'static str> {
         match ty.kind(self.db) {
-            types::TypeKind::Fallible { .. } => Some("a `@cached_property` that can raise"),
+            &types::TypeKind::Fallible { value, .. } => self.unbuilt_kept(value),
             types::TypeKind::DataFrame { .. }
             | types::TypeKind::TextArray
             | types::TypeKind::OptionalArray(_)
@@ -187,11 +189,13 @@ impl Classes<'_> {
                 .with_note(format!("declare it: `def {written}(self) -> f64:`")),
             );
         }
+        let mut instead = "write it as a method, without `@property`, and call it";
         let unbuilt = if signature.parameters[0].mode != Mode::Borrow {
             Some("a property that takes `self` as `InOut` or `Owned`")
         } else if !signature.type_parameters.is_empty() {
             Some("a property with type parameters of its own")
         } else if is_marked_kept(self.tree, self.text, method) {
+            instead = "write `@property`, which computes the value on every read";
             self.unbuilt_kept(signature.returns)
         } else {
             None
@@ -199,7 +203,7 @@ impl Classes<'_> {
         unbuilt.map(|what| {
             Diagnostic::error(format!("{what} is not built yet"))
                 .with_primary(span, "not built yet")
-                .with_note("write it as a method, without `@property`, and call it")
+                .with_note(instead)
         })
     }
 }

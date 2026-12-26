@@ -190,10 +190,14 @@ holds none.
 print(u.Quantity(5.0, u.km))                    # 5.0 km, as 5.0 * u.km
 print(u.Quantity(Array([1, 2]), unit=u.m))      # [1. 2.] m: whole numbers become floats
 print(u.Quantity(3.0 * u.km, u.m))              # 3000.0 m, as (3.0 * u.km).to(u.m)
+print(u.Quantity([1, 2.5], u.m))                # [1.  2.5] m, as [1, 2.5] * u.m
+print(u.Quantity([60.0 * u.s, 1.0 * u.min]))    # [60. 60.] s
 ```
 
 An array is copied. With no unit, a number has the unit one, and a quantity keeps its own. A list
-is a compile error: make it an `Array`.
+of numbers, or of lists of them, makes an array. So does a list of quantities, one number each:
+they are converted to the unit of the first, or to the unit given. The items of a list held in a
+variable have one unit already, `list[Quantity[u.s]]`.
 
 ### Units written as text
 
@@ -218,12 +222,14 @@ of another kind, is a compile error at the text. The same text works in a type,
 | `"J / kg K"` | `u.J / (u.kg * u.K)`: `/` divides by the whole product after it |
 | `"m2"`, `"s-1"`, `"m**2"`, `"m^2"`, `"Hz(1/2)"`, `"Hz(0.5)"` | A power |
 | `"erg / (s cm2)"` | Parentheses hold a product, with no `/` inside |
+| `"mag(AB)"`, `"dex(cm / s2)"`, `"dB(mW)"` | [A magnitude and its reference](astrobaryon-units.md#magnitudes-of-a-flux), `u.mag(u.AB)` |
+| `"sqrt(m)"`, `"km / sqrt(s)"` | A square root |
 | `"1000 m"`, `"1e-17 erg"`, `"10**-17 erg"` | A scaled unit, which only text and `def_unit` write |
 
 The names are those of [`astrobaryon.units`](astrobaryon-units.md), and AstroPy's `%`, `µm`, `Å` and
-`kΩ`. Text that only the running program knows, `v.to(name)`, is a compile error, since a unit is
-part of the type (roadmap 4.2.3). Also not built: `format=`, functions such as `mag(AB)`, and a
-name defined with `def_unit`, which the text cannot see.
+`kΩ`. An empty text is the unit of a plain number, `u.dimensionless_unscaled`, and so is `u.Unit(1)`.
+Text that only the running program knows, `v.to(name)`, is a compile error, since a unit is
+part of the type (roadmap 4.2.3). Also not built: `format=`, and a name defined with `def_unit`, which the text cannot see.
 
 ## Defining units
 
@@ -302,9 +308,11 @@ Each of these is a compile error that says so, never a number without its unit
 A quantity keeps its unit inside a list, a tuple, a dictionary or a struct:
 `print([3.0 * u.km])` writes `[3.0 km]`, and a struct writes `Star(name='Vega', away=7.68 pc)`.
 AstroPy writes `[<Quantity 3. km>]`; Baryon writes the same text inside a list as outside it.
-Two places write the numbers alone: a struct that holds structs of its own class, such as a tree,
-and a list, tuple or dictionary of `T` inside a generic function, `print(values)` with
-`values: list[T]`.
+A struct writes its units inside a generic function too, `print(value)` with `value: T`, and so
+does one that holds structs of its own class, such as a tree. In a generic function a list, tuple
+or dictionary of quantities writes the numbers alone, `print(values)` with `values: list[T]` or a
+`T` that is a `list[Quantity[u.km]]`, and so does a generic struct given a quantity, `Box[T]` with
+`T` a `Quantity[u.km]`, there and inside a tree.
 
 An array with a unit is written in a parallel loop as a plain array is, `total[i] = apart[i]` in
 `for i in prange(n)`, converted to the array's unit ([rules](parallel-loops.md)). A quantity is a

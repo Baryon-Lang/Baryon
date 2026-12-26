@@ -2,7 +2,7 @@
 
 Status: Proposed
 Date: 2026-12-25
-Roadmap: idea I.102
+Roadmap: decision 0125
 
 ## Context
 

@@ -67,6 +67,7 @@
 //! | [`baryon_rt_file_standard`], [`baryon_rt_file_print`], [`baryon_rt_input`] | Make the `File` that `sys.stdin`, `sys.stdout` or `sys.stderr` gives, write a `print(..., file=f)` to its file, and read a line for `input`, raising `EOFError` at the end of the input (decision 0036) |
 //! | [`baryon_rt_subprocess_run`] | Run another program from an argument list, with no shell, wait for it and write a [`CompletedProcess`]: its exit status and, when asked, its output, for `subprocess.run` (decision 0036) |
 //! | [`baryon_rt_kept_exchange`] | Fill or empty the slot that keeps the value of a `@cached_property`, whichever thread is first |
+//! | [`baryon_rt_kept_length`] | How many values such a slot keeps, 0 or 1 |
 //! | [`baryon_rt_monotonic_clock`], [`baryon_rt_wall_clock`] | Read a clock that never goes back and the system's date, as `f64` seconds, for `time.perf_counter`, `time.monotonic` and `time.time` (roadmap 1.13.19) |
 //! | [`baryon_rt_format_spec`], [`baryon_rt_format_filled`] | Read a format specification the program made as it ran, `f"{x:{spec}}"`, and check one whose width or precision alone is a value, `f"{x:{width}.2f}"` |
 //! | [`baryon_rt_system_number`] | A clock in whole nanoseconds, the process id or the number of processors, for the standard `time` and `os` modules (roadmap 1.7.155) |
@@ -185,9 +186,9 @@ pub use abi::{
     baryon_rt_hashlib_sha512, baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create,
     baryon_rt_hdf5_drop, baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_hypot_f32,
     baryon_rt_hypot_f64, baryon_rt_hypot_f64x8, baryon_rt_input, baryon_rt_kept_exchange,
-    baryon_rt_local_offset, baryon_rt_log_f32, baryon_rt_log_f64, baryon_rt_log_f64x8,
-    baryon_rt_log2_f32, baryon_rt_log2_f64, baryon_rt_log2_f64x8, baryon_rt_log10_f32,
-    baryon_rt_log10_f64, baryon_rt_log10_f64x8, baryon_rt_matrix_product_f32,
+    baryon_rt_kept_length, baryon_rt_local_offset, baryon_rt_log_f32, baryon_rt_log_f64,
+    baryon_rt_log_f64x8, baryon_rt_log2_f32, baryon_rt_log2_f64, baryon_rt_log2_f64x8,
+    baryon_rt_log10_f32, baryon_rt_log10_f64, baryon_rt_log10_f64x8, baryon_rt_matrix_product_f32,
     baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_multiply_matrices_f32,
     baryon_rt_multiply_matrices_f64, baryon_rt_netcdf_chunks, baryon_rt_netcdf_define,
     baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,

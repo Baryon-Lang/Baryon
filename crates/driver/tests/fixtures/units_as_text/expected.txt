@@ -46,6 +46,17 @@
 2.0 Ohm
 2.0 kOhm
 2.0 ml
+2.0 mag(AB)
+2.0 mag(AB)
+2.0 mag(ct / s)
+2.0 mag
+2.0 mag(0.001 Jy)
+2.0 dex(cm / s2)
+2.0 dB(mW)
+2.0 m(1/2)
+2.0 1.41421 m(1/2)
+2.0 km / s(1/2)
+2.0 erg / (Hz(1/2) s)
 2.0 as
 2.0 hourangle
 2.0 deg2

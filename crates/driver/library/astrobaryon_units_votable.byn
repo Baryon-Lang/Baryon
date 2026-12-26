@@ -12,18 +12,22 @@ for such units and AstroPy reads, where AstroPy writes an error.
 """
 
 from astrobaryon_units_fits import fits_parts
-from astrobaryon_units_text import unit_parts
+from astrobaryon_units_logarithm import logarithm_parts
+from astrobaryon_units_text import unit_parts, unit_text
 
 
 def votable_unit_read(text: str) -> str:
     """The unit a VOTable writes as `text`, as `unit_parts` reads it: without the quotes around a
     unit the standard does not name, with `1.5x10+11m` as `1.5 10+11m`, with nothing for `-` and
-    `---`, a plain number, and with `dex` for `[-]`, the logarithm of one."""
+    `---`, a plain number, and with `dex(cm/s2)` for `[cm/s2]`, the logarithm of one, and `dex` for
+    `[-]`."""
     unit = text.strip()
     if unit == "-" or unit == "---":
         return ""
     if unit == "[-]":
         return "dex"
+    if unit.startswith("[") and unit.endswith("]"):
+        unit = f"dex({unit[1 : len(unit) - 1]})"
     return unit.replace("'", "").replace("\"", "").replace("x10", " 10")
 
 
@@ -53,10 +57,13 @@ def _number(scale: float) -> str:
 
 def votable_unit(text: str) -> Raises[str, ValueError]:
     """How a VOTable writes the unit AstroPy writes as `text`: `km / s` gives `km.s**-1`, and empty
-    text gives empty text. Raises `ValueError` for a unit that is only a number, such as `1000`,
-    which the standard cannot say of a plain number."""
+    text gives empty text. The standard has no magnitudes that say what they count from, so
+    `mag(AB)` is written as it is, as AstroPy does. Raises `ValueError` for a unit that is only a
+    number, such as `1000`, which the standard cannot say of a plain number."""
     if text == "%":
         return "'percent'"
+    if logarithm_parts(text)[0] != "":
+        return unit_text(text)
     parts = fits_parts(text, True)
     if len(parts.names) == 0 and parts.scale != 1.0:
         raise ValueError(f"a VOTable cannot write the unit '{text}', a number alone")
@@ -76,7 +83,7 @@ def is_unit(text: str) -> bool:
     """Whether `text`, as `votable_unit_read` gives it, is a unit, and not a way to write an angle,
     `h:m:s`, or anything else Baryon has no unit for."""
     try:
-        unit_parts(text)
+        unit_text(text)
         return True
     except ValueError:
         return False

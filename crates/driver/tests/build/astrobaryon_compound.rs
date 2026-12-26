@@ -101,7 +101,8 @@ def main() -> Raises[None, KeyError | ValueError]:
     show(model.submodel(0))
     model.set_value("factor_3", 0.5)
     print(model(5.0))
-    show(model.submodel(3))
+    show(model[3])
+    show((Const2D(1.0) + Gaussian2D(2.0, 7.0, 6.0))[-1])
     back = Shift(2.0).inverse
     less = Scale(4.0).inverse
     part = Multiply(4.0).inverse
@@ -133,6 +134,7 @@ fn nested_compounds_have_astropy_s_parts() -> io::Result<()> {
          another model\n\
          1.5\n\
          scale 0.5\n\
+         star 7.0\n\
          6.0 2.0 2.0\n\
          ['offset_0', 'amplitude_1', 'mean_1', 'stddev_1', 'amplitude_2', 'factor_3'] 3.0\n",
     );

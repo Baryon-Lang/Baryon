@@ -5,6 +5,7 @@
 
 import gpu
 import json
+from functools import cached_property
 from gpu import DeviceArray, DeviceError
 
 

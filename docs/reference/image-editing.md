@@ -7,7 +7,7 @@ promise](README.md#what-100-promises) to keep it as it is, and a later release m
 and forms.
 
 Use it for a window of your own, as the example program
-[`photo_editor.byn`](../examples/photo_editor.byn) is one, or for a program that tries changes and
+[`photo_editor`](../examples/photo_editor/main.byn) is one, or for a program that tries changes and
 takes some back. A program that changes pictures one way, without going back, needs only
 [`images`](images.md) and [`images.filters`](image-filters.md).
 
@@ -18,11 +18,14 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
 | [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time |
 | [`fill(color)`](#a-first-edit) | One colour over the layer |
-| [`replace(image)`](#filters) | Another picture in place of the layer's: how a filter becomes a step |
+| [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
-| [`choose(layer)`, `add_layer(name)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`](#layers) | Which layer the rest changes, and the list of layers |
+| [`choose(layer)`, `add_layer(name, image, at)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`](#layers) | Which layer the rest changes, and the list of layers |
+| [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
+| [`add_mask()`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
+| [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
 | [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all |
 
 These fields are there to read. Change them only through the methods, or the change is no step.
@@ -31,7 +34,8 @@ These fields are there to read. Change them only through the methods, or the cha
 | --- | --- |
 | `size` | The picture's width and height |
 | `layers`, `chosen` | The [`Layer`](image-layers.md) values, the lowest first, each as large as the picture, and which one the methods change |
-| `flat` | The picture that the layers make: `u8`, rows by columns by red, green and blue |
+| `is_on_mask` | Whether the methods that change pixels change that layer's [mask](#masks) |
+| `flat` | The picture that the layers make, on black where they are clear: `u8`, rows by columns by red, green and blue |
 | `shown` | The same with a dashed line around what is selected, for a window |
 | `is_simplified` | Whether what was opened held [more than the editor keeps](#files) |
 
@@ -122,6 +126,38 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 True 0
 ```
 
+A person seldom knows the right strength beforehand. With `same_step=True`, `replace`
+takes the place of the `replace` before it, and both are one step. Make each try from the layer as
+it was, not from the last try:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.filters import levels
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#406080"))
+    editor.choose(0)
+    before = editor.layers[0].image.copy()
+    for gamma in [1.0, 1.5, 2.0]:
+        editor.replace(levels(before, gamma=gamma), same_step=True)
+        print(gamma, editor.flat[0, 0, :])
+    editor.undo()
+    print(editor.flat[0, 0, :], editor.can_undo)
+```
+
+```text
+1.0 [ 64  96 128]
+1.5 [101 133 161]
+2.0 [128 156 181]
+[ 64  96 128] False
+```
+
+`undo` drops the try. Any other step, another layer or another selection in between ends it, and the
+next `replace` is a step of its own. In [`photo_editor`](../examples/photo_editor/main.byn) a slider
+calls it for every movement.
+
 ## Layers
 
 ```python
@@ -152,6 +188,161 @@ chosen then. `change_look` changes the opacity, from 0 to 1, the [blend
 mode](image-filters.md#laying-one-picture-on-another) and whether the layer shows. A slider calls it
 many times while it is pulled; calls that follow each other are one step, until `settle`, which a
 window calls when the mouse button goes down.
+
+### A picture or a text as a layer
+
+`add_layer("Notes")` makes a clear layer. Given a picture as well, it puts that on the new layer,
+with its upper left corner at a column and a row. This is how a text gets a layer of its own, which
+can then be [moved](#moving-a-layer) without touching what is below:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.fonts import Font
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    label = Image.new("RGBA", (300, 60), "#ffd06000")
+    label.text((0, 0), "Vega", "#ffd060", Font.default(48.0))
+    editor.add_layer("Label", label, (200, 100))
+    print(editor.layers[2].name, editor.chosen)
+    editor.move_layer((0, 250))
+    editor.undo()
+    editor.undo()
+    print(len(editor.layers))
+```
+
+```text
+Label 2
+2
+```
+
+The picture to write on is clear, but of the text's own colour, `"#ffd06000"`: the soft edges of the
+letters mix with it. What lies beyond the edited picture is cut off. The text is pixels then, as a
+brush stroke is; to change its words, undo it and write it again.
+
+### Cut, copy and paste
+
+`copied()` gives what is selected of the chosen layer, or all of the layer when nothing is, as a
+`Cutout`. `cut()` gives the same and clears it on the layer, as one step. `paste(cutout)` puts it on
+a layer of its own, called "Pasted" or what you say, which is chosen then:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    editor.choose(0)
+    editor.select(Selection.ellipse(editor.size, (100, 100, 300, 250)))
+    moon = editor.copied()
+    print(moon.image.size, moon.at)
+    editor.paste(moon, "Moon")
+    editor.select(None)
+    editor.move_layer((200, 50))
+    other = Editor.from_image(Image.new("RGB", (100, 80), "black"))
+    other.paste(moon)
+    print(len(editor.layers), other.layers[2].name, other.flat[40, 50, :])
+```
+
+```text
+(200, 150) (100, 100)
+3 Pasted [32 48 64]
+```
+
+A cutout holds its pixels as an `image` with alpha, and `at`, where they were. A soft edge of the
+selection stays soft. `paste` puts it where it was when all of it fits there, and otherwise in the
+middle; what is larger than the picture is cut off. `add_layer(name, cutout.image, at)` puts it
+anywhere else. No editor owns a cutout, so it goes from one picture to another.
+
+### Masks
+
+A mask hides a part of a layer, and the pixels stay under it. `add_mask()` gives the chosen layer
+one that shows what is selected, or everything when nothing is. From then on `paint`, `fill` and
+`replace` change the mask: white shows the layer, black hides it, a grey shows it in part, and a
+clear colour hides too. `edit_mask(False)` goes back to the layer's own pixels, and `edit_mask()` to
+the mask.
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    editor.fill("#ff8040")
+    editor.select(Selection.rectangle(editor.size, (0, 0, 320, 480)))
+    editor.add_mask()
+    editor.select(None)
+    print(editor.is_on_mask, editor.flat[240, 100, :], editor.flat[240, 500, :])
+    editor.begin()
+    editor.paint((100.0, 240.0), (500.0, 240.0), Brush(40.0), "white")
+    print(editor.flat[240, 500, :], editor.flat[400, 500, :])
+    editor.remove_mask()
+    print(editor.is_on_mask, editor.flat[400, 500, :])
+```
+
+```text
+True [255 128  64] [32 48 64]
+[255 128  64] [32 48 64]
+False [255 128  64]
+```
+
+| Call | What it does |
+| --- | --- |
+| `add_mask()` | A mask from what is selected. One that was there goes |
+| `edit_mask(on=True)` | Which of the two the other methods change |
+| `remove_mask()` | Takes the mask away: all of the layer shows |
+| `remove_mask(apply=True)` | Takes it away and clears what it hid |
+| `mask()` | A copy of the mask as a [`Selection`](image-selections.md), or `None`. `select(mask())` selects what shows |
+| `pixels()` | A copy of what is being changed, the layer's image or its mask as greys: what to give a filter |
+
+Making, changing and removing a mask are steps like any other. The mask moves, turns and scales with
+its layer, `copy_layer` copies it, and an `.xcf` file keeps it. A touch of a brush on a mask copies
+the mask, so in a picture of 24 million pixels it takes about 30 thousandths of a second.
+
+### Moving a layer
+
+`move_layer` moves what is on the chosen layer by so many pixels to the right and down, or to the
+left and up with numbers below 0:
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    editor.begin()
+    editor.paint((100.0, 100.0), (200.0, 100.0), Brush(40.0), "#ffd060")
+    print(editor.move_layer((-300, 0)))
+    print(editor.move_layer((400, 200)))
+    print(editor.flat[100, 150, :], editor.flat[300, 250, :])
+    editor.undo()
+    print(editor.flat[100, 150, :])
+```
+
+```text
+(80, 80, 220, 120)
+(180, 280, 320, 320)
+[32 48 64] [255 208  96]
+[255 208  96]
+```
+
+Like `change_look`, calls that follow each other are one step until `settle`. What leaves the
+picture is cut off, as the whole stroke was here, but a later move brings it back as long as nothing
+else changed the picture in between, not even another layer being chosen. A selection stays where it
+is and does not hold back what moves. A layer without anything on it does not move.
+
+The time goes with what is on the layer: about 5 thousandths of a second for a stroke of 600 by 160
+pixels in a picture of 24 million, and about 0.15 seconds for that whole picture, in a `--release`
+build.
 
 ## The whole picture
 
@@ -202,9 +393,8 @@ of large changes, save the file and open it again.
 picture as `Image.open` does, with a clear layer above it. `save` writes the layers to a name that
 ends in `.xcf`, and `flat` to any other, in the format its ending names. The steps are not saved.
 
-The editor keeps plain layers with 8 bits for a colour. From a file or a list of layers that holds
-more it makes that: a group becomes one layer, a mask is applied, and saved channels, paths and
-guides are left out. `is_simplified` is `True` then, so a program can say so before it saves over
+The editor keeps plain layers, with a mask or without, and 8 bits for a colour. From a file or a list of layers that holds
+more it makes that: a group becomes one layer, and saved channels, paths and guides are left out. `is_simplified` is `True` then, so a program can say so before it saves over
 such a file.
 
 ## Errors

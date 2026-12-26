@@ -138,7 +138,7 @@ except ValueError:                             except ValueError:
 
 ## Properties that keep their first value
 
-A prototype (roadmap idea I.102): the rules below are proposed in
+A prototype (decision 0125): the rules below are proposed in
 [decision 0125](../decisions/0125-properties-that-keep-their-first-value.md) and may still change.
 
 A method decorated `@cached_property` is computed the first time it is read, or never, and the

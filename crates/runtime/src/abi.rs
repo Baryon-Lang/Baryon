@@ -97,7 +97,7 @@ pub use hdf5::{
     baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
     baryon_rt_hdf5_open, baryon_rt_hdf5_read,
 };
-pub use kept::{KeptList, baryon_rt_kept_exchange};
+pub use kept::{KeptList, baryon_rt_kept_exchange, baryon_rt_kept_length};
 pub use lanes::{
     baryon_rt_asin_f64x8, baryon_rt_atan_f64x8, baryon_rt_atan2_f64x8, baryon_rt_cos_f64x8,
     baryon_rt_exp_f64x8, baryon_rt_hypot_f64x8, baryon_rt_log_f64x8, baryon_rt_log2_f64x8,

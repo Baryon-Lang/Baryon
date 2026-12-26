@@ -1,0 +1,58 @@
+"""FITS files written piece by piece, which must be those that `generate.py` beside this has AstroPy
+write, and the errors."""
+
+import fits
+
+
+def written_whole(header: fits.Header) -> Raises[None, OSError | KeyError | ValueError]:
+    """Two HDUs in one file, the second with the primary header of the first."""
+    with fits.StreamingHDU("made.fits", header) as hdu:
+        for part in range(4):
+            full = hdu.write(Array.fill((5, 4), f32(part)))
+            print(full, hdu.writecomplete, hdu.size)
+    numbers = Array.arange(80).astype(f32)
+    second = fits.StreamingHDU("made.fits", header)
+    print(second.write(numbers[:7]))
+    print(second.write(data=numbers[7:]))
+    try:
+        second.write(numbers[:1])
+    except OSError as error:
+        print(error)
+    second.close()
+    print("XTENSION" in second.header, "XTENSION" in header)
+
+
+def refused(header: fits.Header) -> Raises[None, OSError | KeyError | ValueError]:
+    """What a file cannot take; the file stays as it is, but for the header."""
+    hdu = fits.StreamingHDU("refused.fits", header)
+    try:
+        hdu.write(Array([1.0]))
+    except ValueError as error:
+        print(error)
+    try:
+        hdu.write(Array.zeros((21, 4), f32))
+    except OSError as error:
+        print(error)
+    print(hdu.writecomplete)
+    shorter = header.copy()
+    del shorter["NAXIS2"]
+    for name in ["refused.fits", "refused.fits.gz", "no/such/place.fits"]:
+        try:
+            print(fits.StreamingHDU(name, shorter if name == "refused.fits" else header).size)
+        except KeyError as error:
+            print(error)
+        except OSError as error:
+            print(error)
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
+    header = fits.PrimaryHDU(Array.zeros((0, 4), f32)).header.copy()
+    header["NAXIS2"] = 20
+    header["OBJECT"] = "M31"
+    written_whole(header)
+    counts = Array.arange(6).astype(i16)
+    small = fits.StreamingHDU("small.fits", fits.ImageHDU(counts.reshape(2, 3), name="X").header)
+    print(small.write(counts))
+    refused(header)
+    image: Array[f32, 2] = fits.getdata("made.fits", 1)
+    print(image[-1])

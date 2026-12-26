@@ -149,6 +149,15 @@ fn units_have_astropy_s_text_for_fits_files() -> io::Result<()> {
     prints("unit-for-fits-page", program, shown)
 }
 
+/// Quantities with `precision=`, 75 units as `VOTable`s write them and the kinds that
+/// `u.get_physical_type` gives are `AstroPy`'s texts.
+#[test]
+fn texts_with_a_precision_and_vounits_are_astropy_s() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/text.byn");
+    let expected = include_str!("../fixtures/unit_functions/text.txt");
+    prints("unit-texts", program, expected)
+}
+
 /// A call in the unit given to `to`, `to_value` or `Quantity` runs once, after the value before it
 /// and before what follows, for one number, an array and a library's class, and may raise
 /// (issue #3194).
@@ -167,4 +176,36 @@ fn a_call_that_gives_a_unit_runs() -> io::Result<()> {
     let program = include_str!("../fixtures/unit_functions/unit_calls.byn");
     let expected = include_str!("../fixtures/unit_functions/unit_calls.txt");
     prints("unit-calls", program, expected)
+}
+
+/// `Quantity` of a list of numbers or of quantities, `unit.to` of a list, `decompose(bases=...)`
+/// and the unit of an empty text or of a number print what `AstroPy` prints (roadmap 3.35.14).
+#[test]
+fn lists_and_chosen_base_units_print_what_astropy_prints() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/lists.byn");
+    let expected = include_str!("../fixtures/unit_functions/lists.txt");
+    prints("unit-lists", program, expected)
+}
+
+/// The calls in a list given to `Quantity` or to `unit.to` run once each, in the order written,
+/// with the call that gives the unit (roadmap 3.35.14).
+#[test]
+fn a_list_given_a_unit_runs_its_calls_once() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/list_calls.byn");
+    let expected = include_str!("../fixtures/unit_functions/list_calls.txt");
+    prints("unit-list-calls", program, expected)
+}
+
+/// A list whose item raises, given to `Quantity` or to `unit.to`, leaves no memory behind and
+/// changes nothing when no item raises, also where the error is forwarded out of a function
+/// (roadmap 3.35.14).
+#[test]
+fn a_list_whose_item_raises_frees_what_it_built() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/list_raises.byn");
+    let expected = include_str!("../fixtures/unit_functions/list_raises.txt");
+    assert_eq!(
+        super::unwind_leaks::memchecked("unit-list-raises", program)?,
+        expected
+    );
+    Ok(())
 }

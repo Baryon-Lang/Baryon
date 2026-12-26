@@ -1,0 +1,45 @@
+from linalg import LinAlgError
+from math import exp
+from astrobaryon.modeling.models import (
+    Chebyshev1D, Chebyshev2D, Gaussian1D, Gaussian2D, Hermite1D, Legendre1D, Legendre2D,
+    Linear1D, Moffat2D, Polynomial1D, Polynomial2D, PowerLaw1D, Sersic1D, Shift, Voigt1D,
+)
+from astrobaryon.modeling.fitting import LinearLSQFitter, NonFiniteValueError, TRFLSQFitter
+
+
+def main() -> Raises[None, ValueError | LinAlgError | NonFiniteValueError]:
+    p = Polynomial1D(2, c0=1.0, c1=-2.0)
+    print(p.c0, p.c1, p.c2)
+    print(p.c1.value, p(2.0), p.parameters)
+    q = Polynomial1D(1, c1=3.0, fixed={"c1": True}, bounds={"c0": (None, 4.0)})
+    print(q.c1.fixed, q.c0.bounds, q.c1.bounds, q.c0.fixed)
+    print(q)
+    print(Chebyshev1D(3, c3=0.5, c0=1.0)(0.25), Legendre1D(2, c2=2.0).c2)
+    print(Hermite1D(1, c1=2.0, domain=(0.0, 4.0))(3.0))
+    s = Polynomial2D(2, c0_0=1.0, c1_1=0.5, fixed={"c2_0": True})
+    print(s.c1_1, s.c2_0.fixed, " ".join(s.param_names))
+    print(s(1.0, 2.0), s.parameters)
+    t = Chebyshev2D(1, 2, c0_0=1.0, c1_2=3.0)
+    print(t.c1_2.value, t(0.5, 0.25), " ".join(t.param_names))
+    print(Legendre2D(3, 3, c3_3=1.0).c3_3.value)
+    g = Gaussian1D(2.0, 1.0, 0.5, fixed={"mean": True}, bounds={"stddev": (None, 5)})
+    print(g.mean.fixed, g.stddev.bounds, g.amplitude.bounds)
+    h = Gaussian1D(bounds={"amplitude": (0, 10.0)})
+    print(h.amplitude, h.stddev.min is not None, h.amplitude.bounds)
+    print(Gaussian2D(1.0, 2.0, 3.0, 1.0, 1.0, fixed={"theta": True, "x_mean": False}).theta.fixed)
+    print(Moffat2D(bounds={"gamma": (0.5, None)}).gamma.bounds)
+    print(Shift(2.0, fixed={"offset": True}).offset.fixed)
+    print(Voigt1D(1.0, 2.0, 3.0, 4.0, bounds={"fwhm_L": (1.0, 9.0)}).fwhm_L.bounds)
+    print(PowerLaw1D(1.0, 2.0, 3.0, fixed={"x_0": True}).x_0.fixed)
+    print(Sersic1D(1.0, 2.0, 3.0, bounds={"n": (0.5, 8.0)}).n.bounds)
+    x = Array.linspace(-1.0, 1.0, 21)
+    y = 1.0 + 2.0 * x - 3.0 * x * x
+    line = LinearLSQFitter()(Polynomial1D(2, c1=2.0, fixed={"c1": True}), x, y)
+    print(round(line.c0.value, 9), line.c1.value, round(line.c2.value, 9), line.c1.fixed)
+    y = 3.0 * exp(-0.5 * ((x - 0.2) / 0.3) ** 2)
+    start = Gaussian1D(1.0, 0.0, 0.5, bounds={"amplitude": (0.0, 2.5)})
+    best = TRFLSQFitter()(start, x, y)
+    print(round(best.amplitude.value, 6), round(best.mean.value, 6), round(best.stddev.value, 6))
+    print(best.amplitude.bounds)
+    r = Linear1D(1.0, 2.0, fixed={"slope": True}) + Gaussian1D(1.0, 0.0, 1.0)
+    print(r(1.0))

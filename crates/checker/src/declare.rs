@@ -291,7 +291,11 @@ impl<'db> Lowerer<'db> {
         let returns = self.tree.child(method, Role::Returns)?;
         // The method's own declaration reports an annotation that does not fit.
         let before = self.diagnostics.len();
-        let value = self.lower(returns);
+        let value = match self.lower(returns) {
+            // An error is not kept: the next read tries again.
+            ty if let &TypeKind::Fallible { value, .. } = ty.kind(self.db) => value,
+            ty => ty,
+        };
         self.diagnostics.truncate(before);
         let list = |ty| Type::new(self.db, TypeKind::List(ty));
         Some(Field {
