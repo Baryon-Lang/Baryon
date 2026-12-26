@@ -502,6 +502,43 @@ image, a small array larger than the large one, a flag that is not a power of tw
 text that is not a list of flags. A name the map does not hold raises `KeyError`. A flag given
 twice counts once, with AstroPy's warning. A small array off the large one is `NoOverlapError`. Each function makes one pass over its image.
 
+### Flags by name
+
+`FlagCollection` keeps an array for each kind of flag instead, each under its name and all of the
+image's shape (roadmap 4.2.15.10):
+
+```python
+from astrobaryon.nddata import FlagCollection
+
+
+def main() -> Raises[None, ValueError]:
+    flags = FlagCollection(shape=(2, 3))
+    flags["saturated"] = Array([[False, True, False], [False, False, False]])
+    flags["cosmic"] = Array([[True, True, False], [False, False, True]])
+    print(len(flags), "cosmic" in flags, flags.shape)
+    print(flags["saturated"] | flags["cosmic"])
+    for name in flags.keys():
+        print(name, flags[name].sum())
+    try:
+        flags["line"] = Array([[False, True]])
+    except ValueError as error:
+        print(error)
+```
+
+```text
+2 True (2, 3)
+[[ True  True False]
+ [False False  True]]
+saturated 1
+cosmic 3
+flags array shape (1, 2) does not match data shape (2, 3)
+```
+
+The arrays are true or false, or of the type the collection is declared with:
+`grades: FlagCollection[i64] = FlagCollection(shape=(2, 3))`. It copies each array it is given.
+`flags["cosmic"]` can be changed in place, `flags.get(name)` gives a copy or `None`, and
+`del flags[name]` removes one. An array of another shape is AstroPy's `ValueError`.
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon | Differences |
@@ -546,6 +583,7 @@ twice counts once, with AstroPy's warning. A small array off the large one is `N
 | `reshape_as_blocks(data, 2)` is a view | A copy | Writing to it does not change the image |
 | `new = add_array(large, small, (1, 2))` | `add_array(large, small, (1.0, 2.0))` | It changes `large`, as AstroPy's does, and returns nothing |
 | The block functions on an `NDData`, or on more than two dimensions | Not built | Give them `ccd.data` |
+| `FlagCollection({"cosmic": array}, shape=(2, 3))`, arrays of different types in one | `flags["cosmic"] = array`, one type of array for each collection | Images have two dimensions |
 | `extend_bit_flag_map("ST", CR=1)`, a `BitFlagNameMap` | `{"CR": 1}` | A `dict[str, int]`, which AstroPy's functions take too |
 | `bitfield_to_boolean_mask(dq, dtype=np.uint8)`, a `dq` of any integer type | An `Array[i64, 1]` or `Array[i64, 2]`; the mask is always `bool` | Convert before or after with `.astype` |
 | `interpret_bit_flags(None)` | Does not compile | AstroPy returns None; `bitfield_to_boolean_mask` takes None |

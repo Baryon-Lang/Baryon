@@ -81,3 +81,29 @@ fn the_nddata_page_s_tools_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("astrobaryon-nddata-tools-page", program, shown)
 }
+
+/// `FlagCollection` keeps arrays by name, refuses another shape with `AstroPy`'s message, changes
+/// one in place, and holds whole numbers when it is declared to.
+#[test]
+fn flags_are_kept_by_name() -> io::Result<()> {
+    prints(
+        "astrobaryon-nddata-flags",
+        include_str!("../fixtures/nddata/flags.byn"),
+        include_str!("../fixtures/nddata/flags.txt"),
+    )
+}
+
+/// The reference page's example of `FlagCollection` runs and prints the output the page shows.
+#[test]
+fn the_reference_s_example_of_flags_by_name_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-nddata.md");
+    let section = page.split("\n### Flags by name\n").nth(1);
+    let section = section.unwrap_or_default();
+    let program = section.split("```python\n").nth(1).unwrap_or_default();
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    prints(
+        "astrobaryon-nddata-flags-page",
+        &program[..program.find("```").unwrap_or_default()],
+        &shown[..shown.find("```").unwrap_or_default()],
+    )
+}
