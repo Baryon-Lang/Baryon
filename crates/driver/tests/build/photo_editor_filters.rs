@@ -159,6 +159,8 @@ fn the_example_photo_editor_waits_with_a_slow_filter() -> io::Result<()> {
     wait_for(&screen, [(500, 300)], [BACKGROUND])?;
     screen
         .act("mousemove 140 58 click 1 key ctrl+a key 2 key 4 key 0 key 0 key Return sleep 0.5")?;
+    // The chosen tool, whose list comes back with the larger picture.
+    wait_for(&screen, [(60, 221)], [[38, 102, 204]])?;
     screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
     let yellow = [255, 208, 96];
     assert_eq!(wait_for(&screen, [(590, 300)], [yellow])?, [yellow]);
