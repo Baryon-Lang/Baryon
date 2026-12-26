@@ -42,13 +42,16 @@ class Retouch(Struct):
         """Whether the brush needs a place to copy from."""
         return self.kind == Kind.CLONE or self.kind == Kind.HEAL
 
-    def panel(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[None, ValueError]:
-        """Shows which kind it is, and how strong."""
-        kinds = [Kind(k).name.capitalize() for k in range(7)]
-        kind = Kind(max(ui.drop_down("Brush does", kinds, self.kind.value), 0))
+    def take(self: InOut[Self], kind: Kind) -> None:
+        """Makes the brush do `kind` from now on, at the strength that suits it."""
         if kind != self.kind:
             self.kind = kind
             self.strength = 100.0 if self.copies() else 50.0
+
+    def panel(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[None, ValueError]:
+        """Shows which kind it is, and how strong."""
+        kinds = [Kind(k).name.capitalize() for k in range(7)]
+        self.take(Kind(max(ui.drop_down("Brush does", kinds, self.kind.value), 0)))
         self.strength = ui.slider("Strength", self.strength, 0.0, 100.0)
 
     def begin(
@@ -65,6 +68,7 @@ class Retouch(Struct):
             return "There is nothing on the layer here."
         self.began = place
         editor.begin()
+        editor.name_step(self.kind.name.capitalize())
         return ""
 
     def pull(
