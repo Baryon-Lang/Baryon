@@ -636,8 +636,8 @@ fn the_page_on_prints_prints_what_it_says() -> io::Result<()> {
     )
 }
 
-/// Wind, spreading colours, blinds, bent sheets and curled pages show at each place what their rules
-/// say, in every mode.
+/// Wind, spreading colours, blinds, bent sheets and curled pages show at each place what their
+/// rules say, in every mode.
 #[test]
 fn wind_and_sheets_keep_to_their_rules() -> io::Result<()> {
     let found = printed(
