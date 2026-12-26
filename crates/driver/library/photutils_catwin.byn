@@ -37,13 +37,32 @@ class Centred(Struct):
     fallback: Array[bool, 1]  # whether the source fell back
 
 
-class _Sums(Struct):
-    """The Gaussian-weighted sums over one window, offsets from its centre."""
+class _Window(Struct):
+    """What a source's window holds about one pixel of the image. The steps seldom leave that
+    pixel, so the image is read once for several of them."""
 
-    missed: bool  # whether the window missed the image, so the sums are 0
+    side: int  # how many pixels the window is wide and high, an odd number
+    x: int  # the pixel at the window's middle
+    y: int
+    missed: bool  # whether the window misses the image
+    held: Array[f64, 1]  # the value of each pixel, a row at a time, 0 for one left out
+    errors: Array[f64, 1]  # the error of each, 0 for one left out, and empty without an error image
+    along: Array[f64, 1]  # room for the x offset of each column from the centre
+    weights: Array[f64, 1]  # room for the Gaussian's values at the pixels of a row
+
+
+class _Offsets(Struct):
+    """The Gaussian-weighted sums over one window that give the next step."""
+
     flux: f64  # the sum of weight times value
-    x: f64  # the sum of weight times value times x offset
+    x: f64  # the sum of weight times value times x offset from the centre
     y: f64  # the sum of weight times value times y offset
+
+
+class _Squares(Struct):
+    """The Gaussian-weighted sums over one window of the second powers and of the errors, offsets
+    from its centre."""
+
     xx: f64  # the sum of weight times value times x offset squared
     yy: f64  # the same for y
     xy: f64  # the same for x times y
@@ -123,32 +142,46 @@ def _stepped(
     side = 2 * halfsize + 1
     if float(side * side) > limit:
         return (nan, nan, 0.0, no_moments, no_errors)
+    cells = 0 if inputs.error is None else side * side
+    window = _Window(
+        side=side, x=0, y=0, missed=True, held=Array.zeros(side * side),
+        errors=Array.zeros(cells), along=Array.zeros(side), weights=Array.zeros(side),
+    )
+    placed = False
     x = x0
     y = y0
+    from_x = x0
+    from_y = y0
     step = 1.0
-    last = _Sums(
-        missed=True, flux=0.0, x=0.0, y=0.0, xx=0.0, yy=0.0, xy=0.0, error=0.0, error_xx=0.0,
-        error_yy=0.0, error_xy=0.0,
-    )
+    flux = 0.0
     dx = 0.0
     dy = 0.0
     steps = 0
     while steps < WINDOW_STEPS and step > WINDOW_TOLERANCE:
-        sums = _summed(inputs, method, sigma, label, x, y, radius, halfsize)
-        if sums.missed:
-            x = nan
-            y = nan
-            break
-        dx = sums.x / sums.flux
-        dy = sums.y / sums.flux
+        if not (abs(x) < 1.0e15 and abs(y) < 1.0e15):
+            # NaN, or so far off that Photutils' integer cast would overflow.
+            return (nan, nan, flux, no_moments, no_errors)
+        if not placed or int(x + 0.5) != window.x or int(y + 0.5) != window.y:
+            window.x = int(x + 0.5)
+            window.y = int(y + 0.5)
+            _look(window, inputs, method, label)
+            placed = True
+        if window.missed:
+            return (nan, nan, flux, no_moments, no_errors)
+        sums = _offsets(window, sigma, x, y, radius)
+        flux = sums.flux
+        dx = sums.x / flux
+        dy = sums.y / flux
         step = sqrt(dx * dx + dy * dy)
-        last = sums
+        from_x = x
+        from_y = y
         x += dx * 2.0
         y += dy * 2.0
         steps += 1
-    flux = last.flux
-    if last.missed or not (isfinite(flux) and flux > 0.0):
+    if not (isfinite(flux) and flux > 0.0):
         return (x, y, flux, no_moments, no_errors)
+    # The second powers are asked of the last window alone, which `window` still holds.
+    last = _squares(window, sigma, from_x, from_y, radius)
     moments = (last.xx / flux - dx * dx, last.yy / flux - dy * dy, last.xy / flux - dx * dy)
     if inputs.error is None:
         return (x, y, flux, moments, no_errors)
@@ -158,40 +191,24 @@ def _stepped(
     return (x, y, flux, moments, errors)
 
 
-def _summed(
-    inputs: Inputs, method: int, sigma: f64, label: int, x: f64, y: f64, radius: f64,
-    halfsize: int,
-) -> _Sums:
-    """The Gaussian-weighted sums over the window of half-width `halfsize` about (`x`, `y`),
-    in Photutils' order: pixels in rows within `radius` of the centre, not masked, and
-    contributing under the segmentation masking method. `missed` when the window misses the
-    image or its centre is too far off for an integer pixel."""
-    sums = _Sums(
-        missed=True, flux=0.0, x=0.0, y=0.0, xx=0.0, yy=0.0, xy=0.0, error=0.0, error_xx=0.0,
-        error_yy=0.0, error_xy=0.0,
-    )
-    if not (abs(x) < 1.0e15 and abs(y) < 1.0e15):
-        # NaN, or so far off that Photutils' integer cast would overflow.
-        return sums
-    ccx = int(x + 0.5)
-    ccy = int(y + 0.5)
-    x0 = max(ccx - halfsize, 0)
-    x1 = min(ccx - halfsize + 2 * halfsize + 1, inputs.data.shape[1])
-    y0 = max(ccy - halfsize, 0)
-    y1 = min(ccy - halfsize + 2 * halfsize + 1, inputs.data.shape[0])
-    if y0 >= y1 or x0 >= x1:
-        return sums
-    sums.missed = False
-    radius_sq = radius * radius
-    scale = -1.0 / (2.0 * sigma * sigma)
+def _look(window: InOut[_Window], inputs: Inputs, method: int, label: int):
+    """Fills `window` about its middle pixel from the image: the values and errors of the pixels
+    that are in it, not masked, and contributing to source `label` under the segmentation masking
+    `method`."""
+    halfsize = window.side // 2
+    left = window.x - halfsize
+    top = window.y - halfsize
+    x0 = max(left, 0)
+    x1 = min(left + window.side, inputs.data.shape[1])
+    y0 = max(top, 0)
+    y1 = min(top + window.side, inputs.data.shape[0])
+    window.missed = y0 >= y1 or x0 >= x1
+    window.held[:] = 0.0
+    window.errors[:] = 0.0
     for iy in range(y0, y1):
-        dy = float(iy) - y
-        if dy * dy > radius_sq:
-            continue
+        row = (iy - top) * window.side - left
         for ix in range(x0, x1):
-            dx = float(ix) - x
-            rr = dx * dx + dy * dy
-            if rr > radius_sq or inputs.masked[iy, ix]:
+            if inputs.masked[iy, ix]:
                 continue
             sx = ix
             sy = iy
@@ -199,20 +216,81 @@ def _summed(
             if method != NONE and other != 0 and other != label:
                 outcome, sx, sy = classify(
                     inputs.segm, inputs.masked, method, label, ix, iy, (x0, x1, y0, y1),
-                    ccx, ccy,
+                    window.x, window.y,
                 )
                 if outcome != CORRECTED:
                     continue
-            w = exp(rr * scale)
-            wv = inputs.data[sy, sx] * w
-            sums.flux += wv
-            sums.x += wv * dx
-            sums.y += wv * dy
+            window.held[row + ix] = inputs.data[sy, sx]
+            if inputs.error is not None:
+                window.errors[row + ix] = error_at(inputs.error, sy, sx)
+
+
+def _measure(along: InOut[Array[f64, 1]], first: int, x: f64):
+    """Fills `along` with the offsets from `x` of the columns from `first` on."""
+    for index in range(len(along)):
+        along[index] = float(first + index) - x
+
+
+def _weigh(
+    weights: InOut[Array[f64, 1]], along: Array[f64, 1], dy: f64, radius: f64, sigma: f64,
+) -> tuple[int, int]:
+    """Fills `weights` with the Gaussian's value at the pixels of a row, `along` from the centre
+    in x and `dy` in y, and returns where in it the pixels within `radius` begin and end. The row
+    is a loop of its own, which works out several exponentials at once."""
+    limit = radius * radius
+    scale = -1.0 / (2.0 * sigma * sigma)
+    high = dy * dy
+    start = 0
+    stop = len(weights) if high <= limit else 0
+    while start < stop and along[start] * along[start] + high > limit:
+        start += 1
+    while stop > start and along[stop - 1] * along[stop - 1] + high > limit:
+        stop -= 1
+    for index in range(start, stop):
+        weights[index] = exp((along[index] * along[index] + high) * scale)
+    return (start, stop)
+
+
+def _offsets(window: InOut[_Window], sigma: f64, x: f64, y: f64, radius: f64) -> _Offsets:
+    """The sums over the pixels of `window` within `radius` of (`x`, `y`), in Photutils' order,
+    a row at a time. A pixel left out adds 0, which changes no sum."""
+    _measure(window.along, window.x - window.side // 2, x)
+    top = window.y - window.side // 2
+    flux = 0.0
+    sum_x = 0.0
+    sum_y = 0.0
+    for row in range(window.side):
+        dy = float(top + row) - y
+        start, stop = _weigh(window.weights, window.along, dy, radius, sigma)
+        at = row * window.side
+        for index in range(start, stop):
+            wv = window.held[at + index] * window.weights[index]
+            flux += wv
+            sum_x += wv * window.along[index]
+            sum_y += wv * dy
+    return _Offsets(flux=flux, x=sum_x, y=sum_y)
+
+
+def _squares(window: InOut[_Window], sigma: f64, x: f64, y: f64, radius: f64) -> _Squares:
+    """As `_offsets`, the sums of the second powers and the errors."""
+    _measure(window.along, window.x - window.side // 2, x)
+    top = window.y - window.side // 2
+    sums = _Squares(
+        xx=0.0, yy=0.0, xy=0.0, error=0.0, error_xx=0.0, error_yy=0.0, error_xy=0.0,
+    )
+    for row in range(window.side):
+        dy = float(top + row) - y
+        start, stop = _weigh(window.weights, window.along, dy, radius, sigma)
+        at = row * window.side
+        for index in range(start, stop):
+            dx = window.along[index]
+            w = window.weights[index]
+            wv = window.held[at + index] * w
             sums.xx += wv * dx * dx
             sums.yy += wv * dy * dy
             sums.xy += wv * dx * dy
-            if inputs.error is not None:
-                e = error_at(inputs.error, sy, sx)
+            if len(window.errors) > 0:
+                e = window.errors[at + index]
                 wsq = w * w
                 sums.error += wsq * e * e
                 sums.error_xx += wsq * e * e * dx * dx

@@ -606,6 +606,9 @@ A catalog passes over each source's bounding box about ten times; the Kron sums 
 background cover boxes a few times larger. The windowed centroid needs each half-light radius
 first, so a catalog also runs `flux_radius(0.5)`, about ten partial circle sums per source, and
 up to 16 passes over a Gaussian window per source.
+The window's radius is 3.4 times the half-light radius, so an image whose background was not
+subtracted, where the sources look far wider than they are, takes many times as long: 5,560
+sources on 4096 by 4096 pixels take 0.16 s on four cores, and 1.1 s with the background left in.
 
 ## For Photutils users
 

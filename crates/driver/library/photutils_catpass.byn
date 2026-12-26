@@ -12,7 +12,7 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import fabs, isfinite, nan
+from math import fabs, inf, isfinite, nan
 
 USER_MASKED: Final = 1  # plane bit: the caller's mask marks the pixel
 NON_FINITE: Final = 2  # plane bit: the data pixel is NaN or infinite
@@ -40,14 +40,31 @@ def plane_of(
     plane: Array[u8, 2] = Array.zeros((rows, columns), u8)
     masked: Array[bool, 2] = Array.zeros((rows, columns), bool)
     for iy in prange(rows):
+        if mask is not None:
+            for ix in range(columns):
+                plane[iy, ix] = u8(int(mask[iy, ix]) * USER_MASKED)
+        # A row is seldom without finite data, and asking that of a whole row is quick.
+        others = 0
         for ix in range(columns):
-            bits = 0 if isfinite(data[iy, ix]) else NON_FINITE
-            if mask is not None:
-                if mask[iy, ix]:
-                    bits = bits | USER_MASKED
-            plane[iy, ix] = u8(bits)
-            masked[iy, ix] = bits != 0
+            others += int(not abs(data[iy, ix]) < inf)
+        if others > 0:
+            for ix in range(columns):
+                if not isfinite(data[iy, ix]):
+                    plane[iy, ix] = plane[iy, ix] | u8(NON_FINITE)
+        if others > 0 or mask is not None:
+            for ix in range(columns):
+                masked[iy, ix] = plane[iy, ix] != 0
     return (plane, masked)
+
+
+def copied_image[T: Number](image: Array[T, 2]) -> Array[T, 2]:
+    """A copy of `image`, made on every core: most of the time goes to memory never used before,
+    which each core can take for itself."""
+    rows, columns = image.shape
+    copy: Array[T, 2] = Array.zeros((rows, columns), T)
+    for iy in prange(rows):
+        copy[iy, :] = image[iy, :]
+    return copy
 
 
 def error_at(error: Array[f64, 2] | None, iy: int, ix: int) -> f64:

@@ -156,6 +156,12 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`SourceCatalog` takes a third less time on large images, and less than half where sources look
+  wide**, as on an image whose background was not subtracted: 5,560 sources on 4096 by 4096 pixels
+  take 0.16 s on four cores where they took 0.23, and with the background left in 1.1 s where they
+  took 3.1. The windowed centroids read the image once for all their steps, and the images are
+  copied on every core. The numbers are the same
+  ([Cost](docs/reference/photutils-catalog.md#cost), roadmap 4.7.92).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
