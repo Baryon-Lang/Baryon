@@ -77,7 +77,7 @@ keywords are Photutils':
 | `kron_params` | The Kron scale, the smallest Kron radius, and optionally the radius of the circle used where the Kron radius is undefined | `Array([2.5, 1.4, 0.0])` |
 
 NaN and infinite data are left out of every property, as if masked, and flagged. A catalog
-measures everything when it is made, so reading a property again costs only a copy.
+measures each source once, however often a property is read: [Cost](#cost) says when.
 
 `decode_segmentation_flags(flags)` turns a flag value, or a list or an array of them, into Photutils'
 flag names, and `catalog.decode_flags()` decodes the catalog's own flags by label. With
@@ -594,17 +594,19 @@ It prints:
 
 ### Cost
 
-Making a catalog measures everything at once, the sources shared between the cores; reading a
-property afterwards costs a copy of it. Photutils measures a property when it is first read, so a
-program that reads one or two on one core can be faster there
-([benchmark](../../bench/photutils/README.md)).
+Making a catalog measures the fluxes, centroids, shapes and extremes, the sources shared between the
+cores. The Kron apertures, the flags, and the windowed and quadratic centroids are the dear ones, and
+each is measured when a property first needs it, as in Photutils, then
+[kept](properties.md#properties-that-keep-their-first-value). Reading a property afterwards costs a
+copy of it. With `wcs` all are measured at once, since the sky positions come from them. On one core
+the fluxes of 5,560 sources in 4096 × 4096 pixels take 0.19 s, where measuring all takes 8.
 
 `select_labels` copies the catalog's images and the chosen sources' measurements, and measures
 nothing again.
 
 A catalog passes over each source's bounding box about ten times; the Kron sums and the local
 background cover boxes a few times larger. The windowed centroid needs each half-light radius
-first, so a catalog also runs `flux_radius(0.5)`, about ten partial circle sums per source, and
+first, so it also runs `flux_radius(0.5)`, about ten partial circle sums per source, and
 up to 16 passes over a Gaussian window per source.
 
 ## For Photutils users

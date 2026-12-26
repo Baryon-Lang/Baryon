@@ -101,10 +101,10 @@ What they say:
   compiled code does the same work one edge pixel at a time.
 - **Detecting and deblending are level.** Photutils does these in compiled code too. On one core
   `deblend` is 1.4 times slower.
-- **`catalog` is slower on one core and faster on four**, for about 18,000 sources. Photutils
-  measures a source's property when it is first read; Baryon measures them all when the catalog is
-  made, on every core. So on one core Baryon takes 1.7 times as long for three properties and 1.1
-  times for thirteen, and on four cores it is 1.4 and 2.4 times faster.
+- **`catalog` is slower on one core in the table and faster on four**, for about 18,000 sources. The
+  table is from before roadmap 4.7.94, when Baryon measured everything as the catalog was made. Now it
+  measures the dear things when they are first read, as Photutils does, and the three properties take
+  0.41 s on one core and 0.19 on four; the thirteen take what they took.
 
 ### Every shape, size and method
 

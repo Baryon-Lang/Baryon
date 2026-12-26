@@ -21,7 +21,7 @@ from astrobaryon_wcs_wcs import WCS
 from byplot import Axes
 from photutils_apsegment import method_code
 from photutils_boxes import RectangularAnnulus
-from photutils_catalog_core import CatalogCore
+from photutils_catalog_core import CatalogCore, Given, sized_radius
 from photutils_catalog_values import CatalogValues
 from photutils_catapertures import background_apertures, circular_apertures, kron_apertures
 from photutils_catapertures import kron_radii, plot_circles, plot_ellipses
@@ -35,7 +35,7 @@ from photutils_catmeasure import checked_inputs, measure
 from photutils_catquad import quadratic
 from photutils_catradius import circular_photometry, flux_radius
 from photutils_catselect import chosen, chosen_near, places
-from photutils_catsky import catalog_sky, copied_sky
+from photutils_catsky import CatalogSky, catalog_sky, copied_sky
 from photutils_cattable import CatalogRow, table_rows
 from photutils_catview import centroids, ellipses
 from photutils_catwin import positions, recentred, windowed
@@ -77,7 +77,7 @@ class SourceCatalog(Struct):
         kron_params: Array[f64, 1] | None = None,
         detection_catalog: SourceCatalog | None = None, wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
-        """Measures every source of `segmentation_image` on `data`, the background-subtracted
+        """A catalog of the sources of `segmentation_image` on `data`, the background-subtracted
         image. `convolved_data` is the smoothed image the centroids and shapes come from,
         `data` when not given; `error` is each pixel's 1-sigma error; `mask` marks pixels to
         leave out; `background` is the background that was subtracted, for the background
@@ -91,7 +91,8 @@ class SourceCatalog(Struct):
         `ValueError` with Photutils' messages, in its order, for an image of another shape, a
         negative `local_bkg_width`, an unknown `aperture_mask_method`, bad `kron_params`, a
         segmentation image with no source or a detection catalog of another segmentation
-        image. Cost: each source's bounding box about ten times."""
+        image. Cost: each source's bounding box about five times, and as much again when a property
+        first needs the Kron apertures or another centroid."""
         params: Array[f64, 1] = Array([2.5, 1.4, 0.0])
         if kron_params is not None:
             params = kron_params.copy()
@@ -109,16 +110,7 @@ class SourceCatalog(Struct):
         measured = measure(inputs, local_bkg_width)
         if detection_catalog is None:
             shape_counts = measured.counts.copy()
-            shapes = ellipses(measured, inputs.boxes)
-            kron_measured = kron(inputs, shapes, measured.local.values, params, method)
-            half_light = _flux_radius(inputs, measured, kron_measured, params, 0.5, method)
-            centred_win = windowed(
-                inputs, half_light, shapes.xcen, shapes.ycen, (shapes.cxx.copy(),
-                shapes.cxy.copy(), shapes.cyy.copy()), measured.centroid_cov, method,
-            )
-            centred_quad = quadratic(
-                inputs, centroids(measured.moments, inputs.boxes, False), measured.centroid_cov,
-            )
+            given: Given | None = None
         else:
             measured = detected(inputs, measured, detection_catalog.measured)
             shape_counts = detection_catalog.shape_counts.copy()
@@ -126,24 +118,34 @@ class SourceCatalog(Struct):
                 inputs, ellipses(measured, inputs.boxes), detection_catalog.shape_counts,
                 detection_catalog.kron_measured, measured.local.values, params, method,
             )
-            centred_win = copied_centred(detection_catalog.windowed)
-            centred_quad = copied_centred(detection_catalog.quadratic)
-        flagged = catalog_flags(
-            inputs, measured, kron_measured, local_bkg_width, segmentation_image.flags,
-        )
-        if detection_catalog is None:
-            sky = catalog_sky(
-                wcs, centroids(measured.moments, inputs.boxes, True), measured.centroid_cov,
-                positions(centred_win, inputs.boxes, 0), centred_win,
-                positions(centred_quad, inputs.boxes, 1), centred_quad, inputs.boxes,
-                measured.shapes.covariance,
+            flagged = catalog_flags(
+                inputs, measured, kron_measured, local_bkg_width, segmentation_image.flags,
             )
-        else:
+            given = Given(
+                kron_measured, flagged, copied_centred(detection_catalog.windowed),
+                copied_centred(detection_catalog.quadratic),
+            )
+        sky: CatalogSky | None = None
+        if detection_catalog is not None:
             sky = copied_sky(detection_catalog.sky)
         core = CatalogCore(
-            local_bkg_width, mask_method, params, inputs, measured, kron_measured, flagged,
-            centred_win, centred_quad, shape_counts, sky,
+            local_bkg_width, mask_method, params.copy(), method, params, inputs, measured,
+            segmentation_image.flags.copy(), given, shape_counts, sky,
         )
+        if detection_catalog is None and wcs is not None:
+            sky = catalog_sky(
+                wcs, core.centroid, core.measured.centroid_cov, core.centroid_win, core.windowed,
+                core.centroid_quad, core.quadratic, core.inputs.boxes,
+                core.measured.shapes.covariance,
+            )
+            # A change of a field drops what the properties keep, so what the sky needed is handed
+            # over.
+            given = Given(
+                core.kron_measured.copy(), core.flagged.copy(), core.windowed.copy(),
+                core.quadratic.copy(),
+            )
+            core.given = given
+            core.sky = sky
         self.values = CatalogValues(core)
 
     def __init__(self, core: Owned[CatalogCore]):
@@ -415,7 +417,7 @@ class SourceCatalog(Struct):
         partial circle sums per source."""
         if fraction <= 0.0 or fraction > 1.0:
             raise ValueError("fraction must be > 0 and <= 1")
-        return _flux_radius(
+        return sized_radius(
             self.inputs, self.measured, self.kron_measured, self.kron_params, fraction,
             method_code(self.aperture_mask_method),
         )
@@ -431,19 +433,3 @@ class SourceCatalog(Struct):
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""
         return f"{self}"
-
-
-def _flux_radius(
-    inputs: Inputs, measured: Measured, kron_measured: Kron, kron_params: Array[f64, 1],
-    fraction: f64, method: int,
-) -> Array[f64, 1]:
-    """Each source's flux radius for `fraction`, searched out to its Kron aperture's
-    semimajor axis, or the circular radius where that is 0."""
-    shapes = placed(ellipses(measured, inputs.boxes), inputs)
-    largest: Array[f64, 1] = Array.zeros(inputs.labels.shape[0])
-    for k in range(inputs.labels.shape[0]):
-        largest[k] = kron_reach(shapes, kron_measured.radius, kron_params, k)
-    return flux_radius(
-        inputs, fraction, shapes.xcen, shapes.ycen, measured.local.values, kron_measured.flux,
-        largest, method,
-    )
