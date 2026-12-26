@@ -9,18 +9,22 @@ from images import Image
 from images_areas import boxed, boxed_samples, selected
 from images_blur import Block, Border, balance, convolved, pixelized
 from images_checks import check_count, check_finite, check_radius, check_share
-from images_colors import linear
+from images_colors import encoded, linear
 from images_light import image_of, light_of
 from images_modes import depth_in
 from images_named import color_of
 from images_smooth import curvature_blurred
 from images_solid import solid_mode
 from images_tables import (
+    Tables,
+    byte_at_number,
     byte_for_number,
     byte_for_share,
     byte_share,
     byte_tables,
+    byte_tables_there,
     float_for_number,
+    in_numbers,
     in_singles,
     load_byte,
     load_float,
@@ -35,6 +39,8 @@ from images_tables import (
     store_single_grey,
     store_single_word,
     store_word,
+    unchanged,
+    word_at_number,
     word_for_number,
     word_for_share,
     word_share,
@@ -121,7 +127,37 @@ def mean_curvature_blur(image: Image, steps: int = 20) -> Raises[Image, ValueErr
     `ValueError` when `steps` is not from 0 to 10000.
     """
     check_count("steps", steps, 0, 10000)
-    return closed(image, curvature_blurred(opened(image, True, 4), steps), True)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        tables = in_numbers(byte_tables_there())
+        return Image._of(
+            curvature_blurred(
+                image.to_array(u8), steps, tables, load_byte, unchanged, unchanged, _byte_within
+            )
+        )
+    if depth == 16:
+        words = image.to_array(u16)
+        tables = in_numbers(word_tables_for(words))
+        return Image._of(
+            curvature_blurred(
+                words, steps, tables, load_word, unchanged, unchanged, _word_within
+            )
+        )
+    return Image._of(
+        curvature_blurred(
+            image.to_array(f32), steps, no_tables(), load_float, encoded, linear, store_float
+        )
+    )
+
+
+def _byte_within(number: f64, tables: Tables) -> u8:
+    """The 8-bit sample for an sRGB number, which may lie outside 0 to 1."""
+    return byte_at_number(max(0.0, min(1.0, number)), tables)
+
+
+def _word_within(number: f64, tables: Tables) -> u16:
+    """The 16-bit sample for an sRGB number, which may lie outside 0 to 1."""
+    return word_at_number(max(0.0, min(1.0, number)), tables)
 
 
 def pixelize(
