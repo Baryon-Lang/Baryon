@@ -90,8 +90,9 @@ def glass() -> Raises[None, ValueError]:
     lines.rectangle((14, 0, 15, 19), "white")
     lines.rectangle((0, 8, 39, 9), "red")
     seen = glass_tile(lines, (10, 10))
-    # Columns 14 and 15 lie in the tile from 10 to 19, which shows those from 5 to 24, so that pixels
-    # 14 and 15 show one of the two each, and one that is black. The tiles beside it show one each.
+    # Columns 14 and 15 lie in the tile from 10 to 19, which shows those from 5 to 24, so that
+    # pixels 14 and 15 show one of the two each, and one that is black. The tiles beside it show
+    # one each.
     greens = [(x, seen.getpixel((x, 1))[1]) for x in range(40)]
     print("columns", [(x, green) for x, green in greens if green > 0])
     print("rows", [y for y in range(20) if seen.getpixel((30, y))[0] > 180])

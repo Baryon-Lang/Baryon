@@ -1,6 +1,6 @@
-"""Internal file of `images.filters` (roadmap 4.8.10.14): pictures drawn in ink, painted in oil, laid
-of paper and seen through glass tiles, the first part of GIMP's Artistic menu. A program imports
-them from `images.filters`.
+"""Internal file of `images.filters` (roadmap 4.8.10.14): pictures drawn in ink, painted in oil,
+laid of paper and seen through glass tiles, the first part of GIMP's Artistic menu. A program
+imports them from `images.filters`.
 
 Ink follows Winnemoeller, Kyprianidis and Olsen, "XDoG: an eXtended difference-of-Gaussians
 compendium" (2012), and oil Papari, Petkov and Campisi, "Artistic edge and corner enhancing
@@ -204,10 +204,10 @@ class _Papers(Struct):
 def cubism(
     image: Image, size: f64 = 10.0, opacity: f64 = 0.8, background: str = "black", seed: int = 0
 ) -> Raises[Image, ValueError]:
-    """The picture laid of squares of thin paper, one for about every `size` by `size` pixels, moved,
-    turned and piled up by chance. Each has the colour of the picture under its middle, and what
-    lies below shines through as `opacity`, 0 to 1, lets it, down to the colour `background`. The
-    same `seed` gives the same squares.
+    """The picture laid of squares of thin paper, one for about every `size` by `size` pixels,
+    moved, turned and piled up by chance. Each has the colour of the picture under its middle, and
+    what lies below shines through as `opacity`, 0 to 1, lets it, down to the colour `background`.
+    The same `seed` gives the same squares.
 
     ```python
     def main() -> Raises[None, OSError | ValueError]:
@@ -296,8 +296,8 @@ def _over(papers: _Papers, x: f64, y: f64, found: InOut[Array[f64, 2]]) -> int:
 
 
 def glass_tile(image: Image, size: tuple[int, int] = (25, 25)) -> Raises[Image, ValueError]:
-    """The picture seen through a wall of glass bricks, each `size` pixels wide and high. Every brick
-    shows twice as much as it covers, half as large, around its own middle, so that neighbours
+    """The picture seen through a wall of glass bricks, each `size` pixels wide and high. Every
+    brick shows twice as much as it covers, half as large, around its own middle, so that neighbours
     repeat each other. Past an edge the picture goes on as in a mirror.
 
     ```python
