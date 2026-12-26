@@ -67,6 +67,27 @@ pub(crate) fn layout(bytes: usize, align: usize) -> Result<Layout, Failure<'stat
 ///
 /// [`Failure::OutOfMemory`] when the system allocator returns null.
 pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
+    allocate_for::<false>(layout)
+}
+
+/// [`allocate`] for an array, whose large ones may lie on disk (`large_blocks/disk.rs`). A text
+/// never does, since the system allocator resizes it ([`resize`]).
+///
+/// # Errors
+///
+/// As [`allocate`], and [`Failure::Message`] when the array fits neither in memory nor on the disk
+/// that it may use.
+pub(crate) fn allocate_array(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
+    allocate_for::<true>(layout)
+}
+
+/// [`allocate_array`] or, unless `ARRAY`, [`allocate`]. The two differ only past the comparisons
+/// that every request makes.
+///
+/// # Errors
+///
+/// As [`allocate_array`].
+fn allocate_for<const ARRAY: bool>(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
     if layout.size() == 0 {
         return Ok(dangling(layout));
     }
@@ -77,11 +98,11 @@ pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> 
             System.alloc(layout)
         }
     } else {
-        allocate_large(layout)
+        allocate_large::<ARRAY>(layout)?
     };
     match NonNull::new(pointer) {
         Some(pointer) => Ok(pointer),
-        None => again(layout.size(), || allocate(layout)),
+        None => again(layout.size(), || allocate_for::<ARRAY>(layout)),
     }
 }
 
@@ -105,23 +126,55 @@ fn again(
     }
 }
 
-/// [`allocate`] for a layout of at least `large_blocks::SMALL` bytes. Null when the system
+/// [`allocate_for`] for a layout of at least `large_blocks::SMALL` bytes. Null when the system
 /// allocator returns null.
+///
+/// # Errors
+///
+/// [`Failure::Message`] as [`allocate_array`].
 #[cold]
 #[inline(never)]
-fn allocate_large(layout: Layout) -> *mut u8 {
+fn allocate_large<const ARRAY: bool>(layout: Layout) -> Result<*mut u8, Failure<'static>> {
     large_blocks::raise();
     if layout.size() < large_blocks::MAPPED {
         // SAFETY: the caller's layout has at least `SMALL` bytes, so its size is not zero.
         #[allow(unsafe_code, reason = "calls the system allocator")]
-        return unsafe { System.alloc(layout) };
+        return Ok(unsafe { System.alloc(layout) });
     }
-    match large_blocks::whole(layout) {
-        Some(whole) => large_blocks::allocate(whole, layout, false),
-        // SAFETY: the caller's layout has at least `SMALL` bytes, so its size is not zero.
-        #[allow(unsafe_code, reason = "calls the system allocator")]
-        None => large_blocks::plain(unsafe { System.alloc(large_blocks::apart(layout)) }, layout),
+    if ARRAY && layout.size() >= large_blocks::LONG {
+        return match large_blocks::on_disk(layout) {
+            Some(on_disk) => on_disk.map(NonNull::as_ptr),
+            None => Ok(in_memory(layout, false)),
+        };
     }
+    Ok(new_block(layout, false))
+}
+
+/// [`new_block`] for an array of at least `large_blocks::LONG` bytes that [`large_blocks::on_disk`]
+/// left to the memory, and which it then counts.
+fn in_memory(layout: Layout, zeroed: bool) -> *mut u8 {
+    let pointer = new_block(layout, zeroed);
+    large_blocks::in_memory(pointer, layout);
+    pointer
+}
+
+/// Memory for `layout`, at least `large_blocks::MAPPED` bytes, all zeros when `zeroed`. Null when
+/// the system has none.
+fn new_block(layout: Layout, zeroed: bool) -> *mut u8 {
+    if let Some(whole) = large_blocks::whole(layout) {
+        return large_blocks::allocate(whole, layout, zeroed);
+    }
+    let apart = large_blocks::apart(layout);
+    // SAFETY: the caller's layout is not empty, and `apart` makes none smaller.
+    #[allow(unsafe_code, reason = "calls the system allocator")]
+    let block = unsafe {
+        if zeroed {
+            System.alloc_zeroed(apart)
+        } else {
+            System.alloc(apart)
+        }
+    };
+    large_blocks::plain(block, layout)
 }
 
 /// The size in bytes below which [`allocate_zeroed`] writes the zeros itself: 2.5 MiB, the size up
@@ -177,14 +230,13 @@ pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'st
 #[cold]
 #[inline(never)]
 fn allocate_zeroed_large(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
-    let pointer = match large_blocks::whole(layout) {
-        Some(whole) => large_blocks::allocate(whole, layout, true),
-        // SAFETY: `GlobalAlloc::alloc_zeroed` requires a layout of non-zero size, checked above.
-        #[allow(unsafe_code, reason = "calls the system allocator")]
-        None => large_blocks::plain(
-            unsafe { System.alloc_zeroed(large_blocks::apart(layout)) },
-            layout,
-        ),
+    let pointer = if layout.size() < large_blocks::LONG {
+        new_block(layout, true)
+    } else if let Some(on_disk) = large_blocks::on_disk(layout) {
+        // The file is full of zeros, and writing to each page would send all of it to the disk.
+        return on_disk;
+    } else {
+        in_memory(layout, true)
     };
     match NonNull::new(pointer) {
         Some(pointer) => {
@@ -229,6 +281,10 @@ pub(crate) unsafe fn deallocate(pointer: NonNull<u8>, layout: Layout) {
 #[cold]
 #[inline(never)]
 unsafe fn deallocate_large(pointer: NonNull<u8>, layout: Layout) {
+    // SAFETY: the caller gives the array or the text up.
+    if layout.size() >= large_blocks::LONG && unsafe { large_blocks::free_on_disk(pointer) } {
+        return;
+    }
     if let Some(whole) = large_blocks::whole(layout) {
         // SAFETY: the caller guarantees `pointer` came from `allocate` with this layout, for which
         // `whole` gives the same answer again.

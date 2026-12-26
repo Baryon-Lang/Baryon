@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Arrays larger than memory**: after `scratch.allow()`, or with `BARYON_SCRATCH=/data` before the
+  program's name, an array that does not fit in memory lies on disk, on Linux
+  ([reference](docs/reference/scratch.md), a preview, roadmap 4.8.184).
 - **Pull a layer about**: `Editor.move_layer((right, down))` of
   [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
   undo, and the example photo editor has a tool for it (roadmap 4.8.78).

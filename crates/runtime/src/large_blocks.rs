@@ -53,8 +53,13 @@
 //! Arrays of up to 2.5 MiB get the memory of freed ones from glibc, whose limits are raised for it
 //! by the first of 16 KiB or more (`large_blocks/limits.rs`).
 //!
+//! An array of 64 MiB or more that does not fit in memory lies in a file when the program or the
+//! person running it allows it (`large_blocks/disk.rs`, roadmap 4.8.105).
+//!
 //! macOS has pages of 16 KiB and offers no choice, so blocks there are the system allocator's own.
 
+#[cfg(target_os = "linux")]
+mod disk;
 #[cfg(target_os = "linux")]
 mod kept;
 #[cfg(target_os = "linux")]
@@ -65,9 +70,14 @@ mod zeros;
 use std::alloc::Layout;
 use std::ptr::NonNull;
 
+#[cfg(target_os = "linux")]
+pub(crate) use disk::{
+    allocate as on_disk, allow as allow_disk, free as free_on_disk, in_memory, start as start_disk,
+};
 #[cfg(not(target_os = "linux"))]
 pub(crate) use elsewhere::{
-    allocate, apart, deallocate, freed, plain, raise, release, touch, whole,
+    allocate, allow_disk, apart, deallocate, free_on_disk, freed, in_memory, on_disk, plain, raise,
+    release, start_disk, touch, whole,
 };
 #[cfg(target_os = "linux")]
 pub(crate) use kept::release;
@@ -87,6 +97,10 @@ pub(crate) const SMALL: usize = 16 << 10;
 
 /// The size from which glibc asks Linux for a block of its own, until [`raise`] is called.
 pub(crate) const MAPPED: usize = 128 << 10;
+
+/// The size from which an array may lie on disk: 64 MiB. Smaller ones are many, and each file costs
+/// a few calls of the system.
+pub(crate) const LONG: usize = 64 << 20;
 
 /// The size of the largest array that gets the memory of a freed one from glibc: 2.5 MiB, which
 /// holds an image of 570 by 570 `f64`.
@@ -293,6 +307,35 @@ mod linux {
 #[cfg(not(target_os = "linux"))]
 mod elsewhere {
     use super::{Layout, NonNull};
+    use crate::panic::Failure;
+
+    /// `None`: macOS moves memory to its own disk space when it runs short.
+    pub(crate) fn on_disk(_: Layout) -> Option<Result<NonNull<u8>, Failure<'static>>> {
+        None
+    }
+
+    /// Nothing, as `on_disk` gives nothing.
+    pub(crate) fn in_memory(_: *mut u8, _: Layout) {}
+
+    /// Nothing: a program may allow what the system does anyway.
+    pub(crate) fn allow_disk(_: &str) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    /// Nothing: the variable is not read.
+    pub(crate) fn start_disk() -> Result<(), String> {
+        Ok(())
+    }
+
+    /// `false`: no array lies on disk.
+    ///
+    /// # Safety
+    ///
+    /// None is needed; the signature is that of Linux.
+    #[allow(unsafe_code, reason = "has the signature of the Linux function")]
+    pub(crate) unsafe fn free_on_disk(_: NonNull<u8>) -> bool {
+        false
+    }
 
     /// `None`: every array takes a block of just its size.
     pub(crate) fn whole(_: Layout) -> Option<Layout> {

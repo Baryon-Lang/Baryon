@@ -20,16 +20,17 @@ notes then say what to change.
 
 A 1.x release may add modules to the standard library. If your program already has a file of that
 name, `import` goes on finding your file. The module [`constants`](constants.md) of 1.0.0 already
-works that way.
+works that way, and so does [`scratch`](scratch.md).
 A union that a library defines, such as [`Model1D`](astrobaryon-modeling.md), may gain members in a
 1.x release, so end a `match` on one with `case _:`. A union of your own never changes by itself.
 
 The promise covers the names this reference describes. A name that starts with an underscore, or a
 library field, function or module that no reference page lists, may change in any release.
 
-Three parts are previews and may change in any release: the image library, the
-[`gpu` module](gpu.md) with the loops that run on a graphics card, and windows with their controls,
-the [`window`](window.md) and [`gui`](gui.md) modules. Each preview says so at the top of its page.
+Four parts are previews and may change in any release: the image library, the
+[`gpu` module](gpu.md) with the loops that run on a graphics card, windows with their controls, the
+[`window`](window.md) and [`gui`](gui.md) modules, and [large arrays on disk](scratch.md), the
+`scratch` module. Each preview says so at the top of its page.
 The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-promises.md).
 
 ## How it relates to the other documents
@@ -67,6 +68,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Errors and panics](errors.md) | `Raises`, `raise`, `try`/`except`, and failures that stop the program |
 | [Warnings](warnings.md) | The `warnings` module: `warn`, categories, filters and `catch_warnings`, with Python's names and lines, and the categories `erfa`, AstroBaryon and Photutils-Baryon warn with, `astrobaryon.utils.exceptions` among them |
 | [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
+| [Arrays larger than memory](scratch.md) | `scratch.allow` and `BARYON_SCRATCH`: arrays that do not fit in memory lie on disk, which ones, where, who can read them, and which loops suit them |
 | [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
 | [Windows, the mouse and the keyboard](window.md) | The `window` module: opening a window, showing pixels, and what a person does, as a list of events |
 | [Buttons, sliders and text fields](gui.md) | The `gui` module: controls in a window, the loop that shows them, the keyboard, and controls with the same label |
