@@ -1,0 +1,110 @@
+"""Turning the whole picture of an `Editor` by any angle: sizes, colours, corners and steps."""
+
+from images import Image, Transpose
+from images.editing import Editor
+from images.layers import Guides
+from images.selections import Selection
+from math import cos, inf, nan, radians, sin
+
+
+def ramp(wide: int, high: int, mode: str) -> Raises[Image, ValueError]:
+    """Red grows to the right and green downwards, by even steps, which a turn keeps even."""
+    pixels: Array[f32, 3] = Array.zeros((high, wide, 3), dtype=f32)
+    for row in range(high):
+        for column in range(wide):
+            pixels[row, column, 0] = f32(0.2 + 0.6 * float(column) / float(wide))
+            pixels[row, column, 1] = f32(0.2 + 0.6 * float(row) / float(high))
+            pixels[row, column, 2] = f32(0.5)
+    return Image.fromarray(pixels).convert(mode)
+
+
+def is_same(one: Array[u8, 3], other: Array[u8, 3]) -> bool:
+    """Whether both have the same pixels."""
+    if one.shape != other.shape:
+        return False
+    for row in range(one.shape[0]):
+        for column in range(one.shape[1]):
+            for channel in range(3):
+                if one[row, column, channel] != other[row, column, channel]:
+                    return False
+    return True
+
+
+def compared(editor: Editor, size: tuple[int, int], angle: f64) -> Raises[str, ValueError]:
+    """The most a full pixel differs from the even steps of `ramp` turned by `angle`, in millionths,
+    whether the corners are full, and how much of the picture is clear, in percent."""
+    now = editor.picture().convert("RGBA;F").to_array(f32)
+    rows, columns, _ = now.shape
+    along, across = cos(radians(angle)), sin(radians(angle))
+    most = 0.0
+    clear = 0
+    for row in range(rows):
+        for column in range(columns):
+            alpha = now[row, column, 3]
+            clear += 1 if alpha == f32(0.0) else 0
+            right = float(column) - 0.5 * float(columns - 1)
+            down = float(row) - 0.5 * float(rows - 1)
+            x = right * along - down * across + 0.5 * float(size[0] - 1)
+            y = right * across + down * along + 0.5 * float(size[1] - 1)
+            # At the very edge the curve through the pixels lacks some of them.
+            if min(x, y, float(size[0]) - 1.0 - x, float(size[1]) - 1.0 - y) < 1.0:
+                continue
+            red = 0.2 + 0.6 * x / float(size[0])
+            green = 0.2 + 0.6 * y / float(size[1])
+            most = max(most, abs(float(now[row, column, 0]) - red))
+            most = max(most, abs(float(now[row, column, 1]) - green))
+            most = max(most, 1.0 - float(alpha))
+    is_full = min(now[0, 0, 3], now[0, columns - 1, 3], now[rows - 1, 0, 3]) == f32(1.0)
+    return f"{1e6 * most:.0f} full {is_full} clear {100 * clear // (rows * columns)}%"
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    for angle in [1.5, -7.0, 45.0, 100.0, 359.5]:
+        for crop in [True, False]:
+            editor = Editor.from_image(ramp(120, 80, "RGB;F"))
+            editor.convert("RGBA;F")
+            editor.rotate(angle, crop)
+            print(angle, crop, editor.size, compared(editor, (120, 80), angle))
+    for mode in ["RGBA", "RGBA;16"]:
+        editor = Editor.from_image(ramp(120, 80, "RGB;F"))
+        print(mode, end=" ")
+        editor.convert(mode)
+        editor.rotate(3.0)
+        print(editor.mode, editor.size, compared(editor, (120, 80), 3.0))
+
+    # Quarters of a turn are exact, and none is no step.
+    before = Editor.from_image(ramp(12, 8, "RGB"))
+    for angle, method in [
+        (90.0, Transpose.ROTATE_90), (-180.0, Transpose.ROTATE_180), (-90.0, Transpose.ROTATE_270),
+    ]:
+        turned = Editor.from_image(ramp(12, 8, "RGB"))
+        turned.rotate(angle)
+        print(angle, is_same(turned.flat, ramp(12, 8, "RGB").transpose(method).to_array(u8)))
+    before.rotate(720.0)
+    print("steps", before.steps_made)
+
+    # The mask goes along, a clear layer stays clear, a guide is gone, and undo brings all back.
+    editor = Editor.from_image(ramp(120, 80, "RGB"))
+    editor.put_guides(Guides([50], [20]))
+    editor.choose(0)
+    editor.select(Selection.rectangle(editor.size, (60, 0, 120, 80)))
+    editor.add_mask()
+    flat = editor.flat.copy()
+    editor.rotate(10.0)
+    columns, rows = editor.size
+    seen = editor.picture().convert("RGBA").to_array(u8)
+    print("mask", seen[rows // 2, columns // 2 - 9, 3], seen[rows // 2, columns // 2 + 9, 3])
+    print("above", editor.layers[1].image.getbbox(), len(editor.guides.columns))
+    editor.undo()
+    print("back", editor.size, is_same(editor.flat, flat), len(editor.guides.columns))
+    editor.redo()
+    print("again", editor.size == (columns, rows))
+    for angle in [nan, inf]:
+        try:
+            editor.rotate(angle)
+        except ValueError as error:
+            print(error.message)
+    editor.rotate(1e300)  # as any other angle
+    small = Editor.from_image(ramp(2, 1, "RGB"))
+    small.rotate(20.0)
+    print("small", small.size)

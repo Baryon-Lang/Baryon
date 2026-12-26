@@ -91,6 +91,10 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
         "sizing.byn",
         include_str!("../../../../docs/examples/photo_editor/sizing.byn"),
     ),
+    (
+        "straighten.byn",
+        include_str!("../../../../docs/examples/photo_editor/straighten.byn"),
+    ),
 ];
 
 /// A stroke that something interrupts: the keyboard, a new size, another window or a dialog. The
@@ -165,7 +169,7 @@ fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
     screen.act("mousemove 400 300 mousedown 1 mousemove 500 300 mouseup 1")?;
     screen.act("mousemove 400 350 mousedown 1 mousemove 500 350 mouseup 1 key ctrl+z")?;
     // The last row of the Edit menu gives colours 16 bits.
-    screen.act("mousemove 118 22 click 1 mousemove 118 385 click 1")?;
+    screen.act("mousemove 118 22 click 1 mousemove 118 409 click 1")?;
     screen.act("key ctrl+s key Home key 7 key Return")?;
     let saved = directory.join("7picture.png");
     let mut waits = 0;
