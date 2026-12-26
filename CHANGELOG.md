@@ -130,6 +130,14 @@ each may carry new features as well as fixes.
   ([#3389](https://github.com/Baryon-Lang/Baryon/issues/3389)).
 - A source line longer than 65,535 characters builds, such as a table of 14,000 numbers written on
   one ([#3381](https://github.com/Baryon-Lang/Baryon/issues/3381)).
+- A loop on a GPU may use the device array and the numbers of a struct that holds a text or a list
+  too, where the build stopped ([GPU loops](docs/reference/gpu.md#loops-on-the-gpu),
+  [#3398](https://github.com/Baryon-Lang/Baryon/issues/3398)).
+- A loop on a GPU that calls `math.sin` starts in 2 seconds with Mesa's driver for the processor,
+  where it took 19, with the same results
+  ([#3400](https://github.com/Baryon-Lang/Baryon/issues/3400)).
+- When a GPU has no memory left to open or to build a loop, what was made up to then is given back
+  ([#3399](https://github.com/Baryon-Lang/Baryon/issues/3399)).
 
 ### Speed
 

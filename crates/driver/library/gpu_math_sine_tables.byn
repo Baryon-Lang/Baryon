@@ -386,3 +386,57 @@ def wide_sine_low_half(i: int) -> u32:
 def wide_sine_low(i: int) -> u64:
     """The lower 64 bits that go with `wide_sine_high(i)`."""
     return joined(u64(wide_sine_low_half(2 * i)), u64(wide_sine_low_half(2 * i + 1)))
+
+
+SeriesExponentTable = Fixed[int, (14,)]
+
+
+def series_exponent(i: int) -> int:
+    """The exponent of term `i` of the two Taylor series of `accurate_sin`, the highest power of
+    each first: 0 to 6 are the sine of an angle over the angle, `1 - x/3! + x**2/5! - ...`, and 7
+    to 13 the cosine, `1 - x/2! + x**2/4! - ...`, for `x` the square of the angle.
+    """
+    table = SeriesExponentTable(
+        -160, -153, -146, -140, -134, -130, -127, -156, -149, -143, -137, -132, -128, -127,
+    )
+    return table[i]
+
+
+SeriesHighHalfTable = Fixed[u32, (28,)]
+
+
+def series_high_half(i: int) -> u32:
+    """Half `i` of the 64-bit numbers of `series_high`, the upper one of each first."""
+    table = SeriesHighHalfTable(
+        0xB092309D, 0x43684BE5, 0xD7322B3F, 0xAA271C7F, 0xB8EF1D2A, 0xB6399C7D,
+        0xD00D00D0, 0x0D00D00D, 0x88888888, 0x88888888, 0xAAAAAAAA, 0xAAAAAAAA,
+        0x80000000, 0x00000000, 0x8F76C77F, 0xC6C4BDAA, 0x93F27DBB, 0xC4FAE397,
+        0xD00D00D0, 0x0D00D00D, 0xB60B60B6, 0x0B60B60B, 0xAAAAAAAA, 0xAAAAAAAA,
+        0x80000000, 0x00000000, 0x80000000, 0x00000000,
+    )
+    return table[i]
+
+
+def series_high(i: int) -> u64:
+    """The upper 64 bits of that term's fraction."""
+    return joined(u64(series_high_half(2 * i)), u64(series_high_half(2 * i + 1)))
+
+
+SeriesLowHalfTable = Fixed[u32, (28,)]
+
+
+def series_low_half(i: int) -> u32:
+    """Half `i` of the 64-bit numbers of `series_low`, the upper one of each first."""
+    table = SeriesLowHalfTable(
+        0x1C198E91, 0xD7B4269E, 0x3A3F25C1, 0xBEE38F10, 0x560E4472, 0x800B8EF2,
+        0x00D00D00, 0xD00D00D0, 0x88888888, 0x88888889, 0xAAAAAAAA, 0xAAAAAAAB,
+        0x00000000, 0x00000000, 0x26D4C3D6, 0x7F425F60, 0x780B69F5, 0x333C725B,
+        0x00D00D00, 0xD00D00D0, 0x60B60B60, 0xB60B60B6, 0xAAAAAAAA, 0xAAAAAAAB,
+        0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    )
+    return table[i]
+
+
+def series_low(i: int) -> u64:
+    """The lower 64 bits that go with `series_high(i)`."""
+    return joined(u64(series_low_half(2 * i)), u64(series_low_half(2 * i + 1)))
