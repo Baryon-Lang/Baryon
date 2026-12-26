@@ -46,7 +46,7 @@ are, and so is **Red Eye Removal**.
 | `threshold_alpha` | Published: the manual |
 | `semi_flatten` | Published: the manual, and the mix of `with_layer` in light |
 
-## Bending (`images_distort`, `images_between`, `images_filters_distorts`)
+## Bending (`images_distort`, `images_light_between`, `images_filters_distorts`)
 
 What each filter is for and its settings are in GIMP's manual. The formulas are not from it.
 
