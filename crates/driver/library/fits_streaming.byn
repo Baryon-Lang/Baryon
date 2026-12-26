@@ -1,0 +1,199 @@
+"""AstroPy's `fits.StreamingHDU` (roadmap 4.2.5.17): an image written to a FITS file piece by piece,
+so that it need never be in memory whole. A program cannot import this file; it uses the class as
+`fits.StreamingHDU`.
+
+The bytes go to the runtime as `<std>/fits_plan.byn` says, to a path no file can have: a NUL, `more`
+and a NUL before the file's own, which writes them after what the file holds.
+"""
+
+import os
+
+from fits import Header
+from fits_header_edit import edit_find
+from fits_make import image_header
+from fits_plan import whole
+from fits_tiles_header import damaged, data_bytes
+from fits_tiles_header import whole as whole_number
+
+# What AstroPy says of pixels past the image's end.
+_FULL: Final = "Attempt to write more data to the stream than the header specified."
+
+# The bytes turned around at a time: few enough to stay in the processor's cache.
+_PIECE: Final = 262144
+
+
+class StreamingHDU(Struct):
+    """An image that a program writes to a FITS file as it makes it: `header` says how large the
+    image will be, and each `write` puts the next pixels after the last ones. An image larger than
+    memory is written so, a few rows at a time.
+
+    ```
+    import fits
+    import os
+
+    def main() -> Raises[None, OSError | ValueError]:
+        header = fits.Header()
+        header["SIMPLE"] = True
+        header["BITPIX"] = -32
+        header["NAXIS"] = 2
+        header["NAXIS1"] = 100
+        header["NAXIS2"] = 3
+        with fits.StreamingHDU("strips.fits", header) as hdu:
+            for row in range(3):
+                hdu.write(Array.fill(100, f32(row)))
+        print(fits.getdata("strips.fits")[2, 0])
+        os.remove("strips.fits")
+    ```
+    """
+
+    size: int  # the bytes of the image, as the header says
+    _path: str  # the file
+    _kind: str  # the type of the pixels, such as `"f32"`
+    _written: int  # the bytes of the image written so far
+    writecomplete: bool  # whether the whole image is written, and the file filled to a whole block
+    _closed: bool  # whether `close` was called
+
+    def __init__(self, name: str, header: Header) -> Raises[None, OSError | ValueError]:
+        """Writes `header` to the file `name`. In a new or an empty file it starts the file, and one
+        without `SIMPLE` comes after an empty first HDU, so it needs `XTENSION`. In a file that is
+        there it goes after the last HDU, `SIMPLE` turned into `XTENSION`. `header` itself stays as
+        it is.
+
+        Raises `OSError` when the file cannot be written, for a gzipped one, and for a header without
+        `NAXIS`, an axis's length or a `BITPIX` that FITS has; `ValueError` for a card that cannot be
+        written. All but the first leave the file as it was."""
+        cards = header.copy()
+        self._path = name.copy()
+        self._kind = _pixels(cards, name)
+        self.size = data_bytes(cards._cards, name)
+        self.writecomplete = self.size == 0
+        self._written = 0
+        self._closed = False
+        if not os.path.exists(name) or os.path.getsize(name) == 0:
+            if "SIMPLE" not in cards:
+                first = Header(image_header([], 8, "", True, None, ("", [])))
+                whole(first.tostring().encode(), name)
+        elif "SIMPLE" in cards:
+            try:
+                _extension(cards)
+            except KeyError as error:
+                raise damaged(name, f"the header has no {error.message}")
+        _more(cards.tostring().encode(), name)
+
+    def __enter__(self: Owned[Self]) -> Self:
+        """The image itself, for `with fits.StreamingHDU(name, header) as hdu:`."""
+        return self
+
+    def __exit__(self: InOut[Self]) -> None:
+        """`close`, also when an error ends the block."""
+        self.close()
+
+    def write[T: Number](
+        self: InOut[Self], data: Array[T, 1],
+    ) -> Raises[bool, OSError | ValueError]:
+        """Writes the pixels `data` after the ones written before, and returns whether the image is
+        now complete; it is then filled to a whole block.
+
+        Raises `OSError` with AstroPy's message when `data` has more pixels than the image has left,
+        and `ValueError` when its type is not `BITPIX`'s, where AstroPy raises `TypeError`, or after
+        `close`. Neither writes anything. Cost: a copy of `data`, whose numbers are turned
+        around 256 KiB at a time."""
+        return self._put(data.tobytes(), _kind(Array.zeros(1, T)))
+
+    def write[T: Number](
+        self: InOut[Self], data: Array[T, 2],
+    ) -> Raises[bool, OSError | ValueError]:
+        """Writes the rows of `data`, in order."""
+        return self._put(data.tobytes(), _kind(Array.zeros(1, T)))
+
+    def write[T: Number](
+        self: InOut[Self], data: Array[T, 3],
+    ) -> Raises[bool, OSError | ValueError]:
+        """Writes the planes of `data`, in order."""
+        return self._put(data.tobytes(), _kind(Array.zeros(1, T)))
+
+    def close(self: InOut[Self]) -> None:
+        """Ends the writing. As in AstroPy, an image that is not complete stays so, and the file is
+        then too short to read: `writecomplete` tells."""
+        self._closed = True
+
+    def _put(
+        self: InOut[Self], raw: Array[u8, 1], kind: str,
+    ) -> Raises[bool, OSError | ValueError]:
+        """`write`, for the bytes `raw` of pixels of the type `kind`."""
+        if self._closed:
+            raise ValueError("I/O operation on closed file")
+        if self.writecomplete or self._written + len(raw) > self.size:
+            raise OSError(os.ErrorKind.OTHER, i32(0), _FULL, "")
+        if kind != self._kind:
+            raise ValueError("Supplied data does not match the type specified in the header.")
+        for at in range(0, len(raw), _PIECE):
+            _turned(raw[at : min(at + _PIECE, len(raw))], kind, self._path)
+        self._written += len(raw)
+        if self._written == self.size:
+            _more(Array.zeros((2880 - self.size % 2880) % 2880, u8), self._path)
+            self.writecomplete = True
+        return self.writecomplete
+
+
+def _pixels(cards: Header, name: str) -> Raises[str, OSError]:
+    """The type of the pixels that the header `cards` of the file `name` describes, once it is sure
+    that an image can be written with it."""
+    if name.endswith(".gz"):
+        raise damaged(name, "an image cannot be written to a gzipped file piece by piece")
+    records = cards._cards.copy()
+    needed = ["BITPIX", "NAXIS"]
+    for axis in range(whole_number(records, "NAXIS", 0, name)):
+        needed.append(f"NAXIS{axis + 1}")
+    for keyword in needed:
+        if edit_find(records, keyword) < 0:
+            raise damaged(name, f"the header has no {keyword}")
+    kinds = {8: "u8", 16: "i16", 32: "i32", 64: "i64", -32: "f32", -64: "f64"}
+    bitpix = whole_number(records, "BITPIX", 0, name)
+    if bitpix not in kinds:
+        raise damaged(name, f"the FITS header has BITPIX = {bitpix}")
+    return kinds[bitpix].copy()
+
+
+def _kind[T: Number](some: Array[T, 1]) -> str:
+    """The name of the type `T` of the elements of `some`, one or more, found from how it writes 1
+    and from what a number of only ones is: below 0 where `T` has a sign, and no number for a float.
+    A program cannot ask for it by name."""
+    one = Array.fill(1, T(1)).tobytes()
+    size = len(one)
+    if one[0] == u8(0):
+        return "f32" if size == 4 else "f64"
+    ones: Array[T, 1] = Array.frombuffer(Array.fill(size, u8(255)), T)
+    return f"i{8 * size}" if ones[0] < some[0] - some[0] else f"u{8 * size}"
+
+
+def _turned(raw: Array[u8, 1], kind: str, name: str) -> Raises[None, OSError]:
+    """Writes the numbers of the type `kind` whose bytes in memory are `raw` after what the file
+    `name` holds, in FITS's order."""
+    end = f"\0more\0{name}"
+    if kind == "u8":
+        raw.tofile(end)
+    elif kind == "i16":
+        Array.frombuffer(raw, u16, byteorder=">").tofile(end)
+    elif kind == "i32" or kind == "f32":
+        Array.frombuffer(raw, u32, byteorder=">").tofile(end)
+    else:
+        Array.frombuffer(raw, u64, byteorder=">").tofile(end)
+
+
+def _extension(cards: InOut[Header]) -> Raises[None, KeyError | ValueError]:
+    """Turns the header `cards` of a file's first HDU into that of an image after others, as AstroPy
+    does."""
+    cards.set("XTENSION", "IMAGE", "Image extension", after="SIMPLE")
+    cards.remove("SIMPLE")
+    if "PCOUNT" not in cards:
+        axes: int = cards["NAXIS"]
+        last = "NAXIS" if axes == 0 else f"NAXIS{axes}"
+        cards.set("PCOUNT", 0, "number of parameters", after=last)
+    if "GCOUNT" not in cards:
+        cards.set("GCOUNT", 1, "number of groups", after="PCOUNT")
+
+
+def _more(held: Array[u8, 1], name: str) -> Raises[None, OSError]:
+    """Writes `held` after what the file `name` holds, making it where there is none."""
+    held.tofile(f"\0more\0{name}")

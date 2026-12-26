@@ -122,9 +122,12 @@ pub unsafe extern "C" fn baryon_rt_array_from_file(
 /// memory, in row-major order. Returns `true`, with the error at `error`, when the operating
 /// system refuses or a write fails.
 ///
-/// Two forms with NULs, which no path holds, are for `<std>/fits_plan.byn` (`files/fits/saving.rs`,
+/// Three forms with NULs are for the library, since no path holds one. Two are for
+/// `<std>/fits_plan.byn` (`files/fits/saving.rs`,
 /// roadmap 4.2.19.17). After a NUL, `plan` and a NUL comes a FITS file to save as the plan in the
-/// array says; after a NUL, `whole` and a NUL, one whose bytes the array holds.
+/// array says; after a NUL, `whole` and a NUL, one whose bytes the array holds. For
+/// `<std>/fits_streaming.byn`, after a NUL, `more` and a NUL, comes a file to make longer by the
+/// array.
 ///
 /// Cost: one pass over the bytes. An array that is not a view is one write; a view is written
 /// one run of neighbouring elements at a time, through a 64 KiB buffer.
@@ -188,6 +191,8 @@ pub unsafe extern "C" fn baryon_rt_array_to_file(
         emit(&mut plan)
             .map_err(|error| OsFailure::from_io(&error, planned))
             .and_then(|()| fits::save(planned, &plan))
+    } else if let Some(longer) = path.strip_prefix("\0more\0") {
+        arrays::append(longer, emit)
     } else {
         arrays::write(path, emit)
     };

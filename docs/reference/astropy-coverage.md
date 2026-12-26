@@ -18,11 +18,11 @@ Each name is one of:
 - **Coming**: planned, in the roadmap row named.
 - **Not provided**: left out, with the reason and what to use instead.
 
-**How much is there.** 417 names are mapped, 50 are coming and 452 are not provided: 89% of the
+**How much is there.** 418 names are mapped, 49 are coming and 452 are not provided: 90% of the
 names meant to be built, the mapped and the coming ones. Release 1.0.0 gave 69%, and most of the
 rise is not new work. On 2026-12-25 the chief designer agreed to leave out 95 of the 172 names that
 were coming then, so fewer names count: that alone took the 389 names of 1.0.0 from 69% to 83%.
-Counted as 1.0.0 counted, 74% are there now, with 28 names built since. Of all 919 names it is 45%.
+Counted as 1.0.0 counted, 74% are there now, with 29 names built since. Of all 919 names it is 45%.
 [The roadmap](../../ROADMAP.md#the-172-astropy-names-left-after-100) sorts the 172, and each name
 left out says below why. One of the 95, `mrt_identify`, came with other work and is mapped.
 
@@ -316,7 +316,7 @@ where.
 | `RawDataDiff` | Not provided | Holds pairs of values of types known only when the program runs; `fits.HDUDiff`'s [report](fits-compare.md#differences-from-astropy) shows them |
 | `Rice1` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
 | `Section` | Mapped | [`hdu.section`](data-files.md#reading-a-part-of-an-image) |
-| `StreamingHDU` | Coming | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `StreamingHDU` | Mapped | [`fits.StreamingHDU`](data-files.md#writing-an-image-piece-by-piece) |
 | `TableDataDiff` | Not provided | Holds pairs of values of types known only when the program runs; `fits.HDUDiff`'s [report](fits-compare.md#differences-from-astropy) shows them |
 | `TableHDU` | Mapped | [`TableHDU.from_columns`](fits-tables.md#making-an-ascii-table); [a file's are read](fits-tables.md#ascii-tables) |
 | `Undefined` | Not provided | An inner part of AstroPy's reader; [`Header`](fits-headers.md) and the HDUs do without it |

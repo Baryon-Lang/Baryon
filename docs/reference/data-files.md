@@ -669,6 +669,60 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
   whole](fits-updates.md#the-calls-that-write-in-one-step). To add many HDUs, collect them in a
   `fits.HDUList` and write once.
 
+### Writing an image piece by piece
+
+An image larger than memory is written as it is made, a few rows at a time, with
+`fits.StreamingHDU` (roadmap 4.2.5.17). Its header says beforehand how large the image will be;
+each `write` puts the next pixels after the last ones:
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    header = fits.Header()
+    header["SIMPLE"] = True
+    header["BITPIX"] = -32
+    header["NAXIS"] = 2
+    header["NAXIS1"] = 4000
+    header["NAXIS2"] = 3000
+    header["OBJECT"] = "M31"
+
+    with fits.StreamingHDU("mosaic.fits", header) as hdu:
+        for start in range(0, 3000, 500):
+            strip = Array.fill((500, 4000), f32(start))
+            hdu.write(strip)
+        print(hdu.writecomplete)
+    fits.info("mosaic.fits")
+```
+
+It prints:
+
+```text
+True
+Filename: mosaic.fits
+No.    Name      Ver    Type      Cards   Dimensions   Format
+  0  PRIMARY       1 PrimaryHDU       6   (4000, 3000)   float32   
+```
+
+- `write` takes an array of one, two or three dimensions whose type is the one `BITPIX` names: `u8`
+  for 8, `i16`, `i32` and `i64` for 16, 32 and 64, `f32` for -32 and `f64` for -64. It returns
+  whether the image is complete, as `hdu.writecomplete` says; `hdu.size` is its size in bytes.
+- In a file that is there already the image goes after the last HDU, and `SIMPLE` becomes
+  `XTENSION`. The header you gave stays as it is.
+- More pixels than the header has room for raise `OSError`, and another type `ValueError`, where
+  AstroPy raises `TypeError`. Neither writes anything.
+- A header without `BITPIX`, `NAXIS` or an axis raises `OSError` before the file is touched; AstroPy
+  raises `KeyError` once it has written the header. A gzipped file is refused.
+- An image that `close` finds incomplete stays so, as in AstroPy, and the file is then too short to
+  read.
+- A crash halfway leaves the part written so far, since the pixels go straight to the file.
+
+- **Cost.** Memory for a copy of each piece. An image of 800 MB in pieces of 4 MB takes 0.3 seconds
+  into the system's file cache, as long as AstroPy takes.
+
+The files are AstroPy's byte for byte.
+
 ### Changing and listing a file
 
 Four functions work on a file in one call, with AstroPy's names (roadmap 4.2.5.8):

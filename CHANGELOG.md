@@ -41,6 +41,10 @@ each may carry new features as well as fixes.
   `fits.tableload` makes a table of them again
   ([A table as text files](docs/reference/fits-tables.md#a-table-as-text-files-to-edit), roadmap
   4.2.5.13).
+- `fits.StreamingHDU` writes an image to a FITS file piece by piece, so that one larger than memory
+  can be written as it is made
+  ([Writing an image piece by piece](docs/reference/data-files.md#writing-an-image-piece-by-piece),
+  roadmap 4.2.5.17).
 - `join_skycoord` and `join_distance`, from `astrobaryon.table`, number the rows of two tables whose
   positions or numbers are near each other, so that `merge` joins on them: AstroPy's numbers, five to
   seven times as fast
@@ -88,12 +92,12 @@ each may carry new features as well as fixes.
 
 ### How much of AstroPy is there
 
-- 417 of AstroPy's 919 public names are built, 28 more than in 1.0.0, and 50 are to come. That is 89%
-  of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names that
-  were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's 69%;
-  counted as before, 74% are there. The names left out are mostly error classes, base classes and
-  inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what to
-  use instead (roadmap 4.2.11.2).
+- 418 of AstroPy's 919 public names are built, 29 more than in 1.0.0, and 49 are to come. That is
+  90% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
+  that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
+  69%; counted as before, 74% are there. The names left out are mostly error classes, base classes
+  and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
+  to use instead (roadmap 4.2.11.2).
 
 ### Fixed
 

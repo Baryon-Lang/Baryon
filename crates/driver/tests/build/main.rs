@@ -180,6 +180,7 @@ mod fits_header_numbers;
 mod fits_header_place;
 mod fits_headers;
 mod fits_section;
+mod fits_streaming;
 mod fits_tables;
 mod fits_tables_write;
 mod fits_update_mode;

@@ -180,3 +180,14 @@ fn a_pipe_is_read_to_its_end() {
         thread.join().unwrap();
     }
 }
+
+/// `append` makes a file where there is none and then writes after what it holds.
+#[test]
+fn appended_bytes_follow_the_ones_there() {
+    let directory = directory("append");
+    let path = path(&directory, "strips.bin");
+    append(&path, |writer| writer.write_all(b"one ")).expect("the file is made");
+    append(&path, |writer| writer.write_all(b"two")).expect("the file is made longer");
+    assert_eq!(std::fs::read(&path).expect("the file is there"), b"one two");
+    std::fs::remove_dir_all(directory).expect("the directory is removed");
+}

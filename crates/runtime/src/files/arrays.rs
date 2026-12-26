@@ -218,11 +218,32 @@ pub(crate) fn write(
     path: &str,
     emit: impl FnOnce(&mut dyn Write) -> io::Result<()>,
 ) -> Result<(), OsFailure> {
-    let failed = |error: io::Error| OsFailure::from_io(&error, path);
-    let file = fs::File::create(path).map_err(failed)?;
+    fs::File::create(path)
+        .and_then(|file| emitted(file, emit))
+        .map_err(|error| OsFailure::from_io(&error, path))
+}
+
+/// Writes an array after what the file at `path` holds, making the file where there is none, for
+/// `<std>/fits_streaming.byn` (roadmap 4.2.5.17). `emit` is as [`write`] takes it.
+///
+/// # Errors
+///
+/// Fails as the operating system does. A write that failed part way has made the file longer.
+pub(crate) fn append(
+    path: &str,
+    emit: impl FnOnce(&mut dyn Write) -> io::Result<()>,
+) -> Result<(), OsFailure> {
+    let opened = fs::OpenOptions::new().append(true).create(true).open(path);
+    opened
+        .and_then(|file| emitted(file, emit))
+        .map_err(|error| OsFailure::from_io(&error, path))
+}
+
+/// Gives `emit` a writer to `file`, and writes what it gathers.
+fn emitted(file: fs::File, emit: impl FnOnce(&mut dyn Write) -> io::Result<()>) -> io::Result<()> {
     let mut writer = BufWriter::with_capacity(BUFFER, file);
-    emit(&mut writer).map_err(failed)?;
-    writer.flush().map_err(failed)
+    emit(&mut writer)?;
+    writer.flush()
 }
 
 #[cfg(test)]

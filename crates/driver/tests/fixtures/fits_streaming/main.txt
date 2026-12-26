@@ -1,0 +1,27 @@
+48 False
+False
+False
+False
+True
+0 True
+Filename: images.fits
+No.    Name      Ver    Type      Cards   Dimensions   Format
+  0  PRIMARY       1 PrimaryHDU       7   (3, 4)   float32   
+  1                1 ImageHDU         8   (2, 1, 2)   uint8   
+  2                1 ImageHDU         8   (2, 1, 2)   int16   
+  3                1 ImageHDU         8   (2, 1, 2)   int32   
+  4                1 ImageHDU         8   (2, 1, 2)   int64   
+  5                1 ImageHDU         8   (2, 1, 2)   float64   
+  6                1 ImageHDU         5   ()      
+OSError: Attempt to write more data to the stream than the header specified.
+OSError: Attempt to write more data to the stream than the header specified.
+ValueError: Supplied data does not match the type specified in the header.
+OSError: Attempt to write more data to the stream than the header specified.
+False
+OSError: Attempt to write more data to the stream than the header specified.
+ValueError: I/O operation on closed file
+none.fits.gz: an image cannot be written to a gzipped file piece by piece False
+none.fits: the header has no BITPIX False
+none.fits: the FITS header has BITPIX = 7 False
+none.fits: the header has no NAXIS2 False
+[Errno 2] No such file or directory: 'no/such/folder.fits' False

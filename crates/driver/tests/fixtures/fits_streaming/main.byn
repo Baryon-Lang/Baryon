@@ -1,0 +1,93 @@
+"""Images written piece by piece with `fits.StreamingHDU`, as `generate.py` writes them with AstroPy
+8.0.3, and what is refused. Compared by `../../build/fits_streaming.rs`."""
+
+import fits
+import os
+
+
+def header(axes: list[int], bitpix: int) -> Raises[fits.Header, KeyError | ValueError]:
+    """A header for an image of `axes`, `NAXIS1` first, stored as `bitpix`."""
+    made = fits.Header()
+    made["SIMPLE"] = (True, "made by hand")
+    made["BITPIX"] = bitpix
+    made["NAXIS"] = len(axes)
+    for number, length in enumerate(axes):
+        made[f"NAXIS{number + 1}"] = length
+    return made
+
+
+def pieces[T: Number](
+    bitpix: int, plane: Array[T, 3],
+) -> Raises[None, OSError | KeyError | ValueError]:
+    """Appends an image of two planes: `plane`, and one of 1 and 2 as a row."""
+    with fits.StreamingHDU("images.fits", header([2, 1, 2], bitpix)) as hdu:
+        hdu.write(plane)
+        row: Array[T, 2] = Array.zeros((1, 2), T)
+        row[0, 0] = T(1)
+        row[0, 1] = T(2)
+        hdu.write(row)
+
+
+def refused(hdu: InOut[fits.StreamingHDU], case: int):
+    """Prints why a piece is refused."""
+    try:
+        if case == 0:
+            hdu.write(Array.ones(2))
+        elif case == 1:
+            hdu.write(Array.ones(2, i32))
+        elif case == 2:
+            hdu.write(Array.ones(2, u16))
+        else:
+            hdu.write(Array.ones(4, i16))
+    except OSError as error:
+        print("OSError:", error)
+    except ValueError as error:
+        print("ValueError:", error)
+
+
+def no_file(name: str, cards: fits.Header) -> Raises[None, ValueError]:
+    """Prints why no image can be written with a header."""
+    try:
+        fits.StreamingHDU(name, cards)
+    except OSError as error:
+        print(error, os.path.exists(name))
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    strips = header([3, 4], -32)
+    strips["OBJECT"] = "M31"
+    strips.add_history("written in strips")
+    with fits.StreamingHDU("images.fits", strips) as hdu:
+        print(hdu.size, hdu.writecomplete)
+        for row in range(1, 5):
+            print(hdu.write(Array([f32(row), f32(row) + 0.5, -f32(row)])))
+    pieces(8, Array([[[7, 100]]]).astype(u8))
+    pieces(16, Array([[[7, 100]]]).astype(i16))
+    pieces(32, Array([[[7, 100]]]).astype(i32))
+    pieces(64, Array([[[7, 100]]]))
+    pieces(-64, Array([[[7.0, 100.0]]]))
+    empty = fits.StreamingHDU("images.fits", header([], 8))
+    print(empty.size, empty.writecomplete)
+    fits.info("images.fits")
+
+    extension = fits.Header()
+    extension["XTENSION"] = "IMAGE"
+    extension["BITPIX"] = 16
+    extension["NAXIS"] = 1
+    extension["NAXIS1"] = 3
+    extension["PCOUNT"] = 0
+    extension["GCOUNT"] = 1
+    short = fits.StreamingHDU("short.fits", extension)
+    for case in range(4):
+        refused(short, case)
+    print(short.write(Array([1, 2]).astype(i16)))
+    refused(short, 3)
+    short.close()
+    refused(short, 3)
+
+    no_file("none.fits.gz", strips)
+    no_file("none.fits", fits.Header())
+    no_file("none.fits", header([2], 7))
+    del strips["NAXIS2"]
+    no_file("none.fits", strips)
+    no_file("no/such/folder.fits", header([2], 8))
