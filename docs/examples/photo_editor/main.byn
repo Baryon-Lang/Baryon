@@ -272,7 +272,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 if not is_held:
                     ui.again()
             view.lines = [] if keeps or drops else trial.lines()
-            start = ui.room().x
+            start = max(start, ui.room().x)  # a narrow panel does not move the picture
             ui.text(f"{100.0 * view.zoom:.0f}%")
             if is_behind and not drops and stand_in is not None:
                 show(ui, stand_in.editor.shown, stand_in.view, changed, True, start, lining)

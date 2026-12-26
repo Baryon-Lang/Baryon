@@ -75,9 +75,11 @@ fn the_example_photo_editor_adjusts_and_outlines() -> io::Result<()> {
             "mousemove 500 300 mousedown 1 mousemove 700 300 mouseup 1 mousemove 900 100",
             [yellow, night],
         ),
-        // The last row of Adjust: Negative.
+        // The last row of Adjust, Negative. The menu is beyond the screen, so the window moves.
         (
-            "mousemove 1270 376 click 1 mousemove 1290 619 click 1",
+            "search --name Baryon windowmove -- -790 -240 sleep 0.3 \
+             mousemove 480 136 click 1 mousemove 500 379 click 1 sleep 0.3 \
+             search --name Baryon windowmove 0 0",
             [opposite(yellow), opposite(night)],
         ),
         ("key Return", [opposite(yellow), opposite(night)]),
