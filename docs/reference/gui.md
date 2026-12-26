@@ -344,6 +344,7 @@ is the window around it:
 | Edit: Fill, Clear | Lay the colour on the chosen layer, or make it clear, where the picture is selected, or everywhere when nothing is |
 | Shape, Selects | In place of the text while the tool is Select: a box or an ellipse from corner to corner, a free line round what is wanted, or by a click what looks like that place and hangs together with it. That takes the place of what was selected, or with Shift is selected too, with Control is taken from it, and with both keys leaves what lies in both. "Selects" does the same without keys. A pull that begins inside the selection moves it |
 | Change, Width | Select all (Ctrl+A), nothing, or what was not selected (Ctrl+I). Soften the edge of the selection, let it grow or shrink, or select only its border, as far as Width says, in pixels of the picture |
+| Kept | "Keep this" keeps what is selected by a name, also in files with layers. The menu then has it to select again, joined as Selects says, and to drop |
 | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down | Change the whole picture, every layer of it |
 | Edit: Scale, Canvas size | Ask for a width and a height, up to 100 million pixels. Scale brings all layers to that size, and one side follows the other unless "Keep its shape" is off. Canvas size leaves the layers as they are and adds clear room around them or cuts them off, with the picture at one of nine places. Enter agrees and Escape leaves |
 | Edit: Straighten | Shows the picture alone. A line drawn along the horizon, or along a wall, sets the angle that makes it level or upright, and a frame shows what is left. The angle can be typed too. "Cut off the corners" keeps only what is full to the corners |
@@ -381,8 +382,8 @@ Once a part of the picture is selected, a dashed line runs around it, and the br
 Clear and the filters change that part alone. A click with Select ends the selection. The
 line is not saved, and selecting is not a step that Undo takes back.
 
-An `.xcf`, `.psd` or `.psb` file may hold more than the editor can show: saved channels are
-left out, and the guides of a Photoshop file. It then says "Opened as plain layers."; save
+An `.xcf`, `.psd` or `.psb` file may hold more than the editor can show, such as the guides of a
+Photoshop file. It then says "Opened as plain layers."; save
 such a picture under a new name to keep the file as it was.
 [`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
 ([its page](../guide/astronomy-viewer.md)).
