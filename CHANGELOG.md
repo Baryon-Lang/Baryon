@@ -185,6 +185,9 @@ each may carry new features as well as fixes.
   `editor.put_paths` changes them as a step. Files in `.xcf` and `.psd` keep them, where an `Editor`
   dropped them, and `crop`, `resize`, `transpose` and `rotate` take them along
   ([reference](docs/reference/image-editing.md#paths), roadmap 4.8.152).
+- **Draw a path in the example photo editor**: the tool Path sets points, bends the curve between
+  them, and selects inside it or paints along it. It changes the paths of GIMP's and Photoshop's
+  files too ([reference](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.153).
 - **Photoshop files**: `open_layers`, `save_layers`, `Editor.open` and `editor.save` read and write
   `.psd` and `.psb` files with their layers, groups, masks, clipping masks, channels and paths, and
   `merge_layers` mixes them as Photoshop does

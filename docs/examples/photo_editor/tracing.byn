@@ -1,0 +1,399 @@
+"""The tool Path of the photo editor: curves through points that a person sets and pulls, to select
+what they go round or to paint along them.
+
+A click sets a point, and a pull while it is set bends the curve there. A point, one of its two
+handles or the line itself can be pulled later. The paths belong to the picture: undo knows them,
+and files with layers keep them.
+"""
+
+import gui
+import math
+from arranging import refusal
+from brushes import Brushes
+from images.editing import Editor
+from images.paths import Curve, Node, Path
+from selecting import Selecting
+
+# How near the mouse has to be to a point to take it, and half the side of the box that shows one,
+# in units of the desktop.
+_NEAR: Final = 8.0
+_HALF: Final = 3.5
+
+# How far a straight line may lie from the curve that it stands for, in pixels of the picture for a
+# brush. On the screen it is that many pixels of the window.
+_AWAY: Final = 0.25
+
+# With more points than this only the held one has a box.
+_MANY: Final = 500
+
+
+class Hold(Enum):
+    """What the mouse holds."""
+
+    NOTHING = 0
+    POINT = 1
+    BEFORE = 2  # the handle that the curve comes in by
+    AFTER = 3  # the handle that it goes out by
+
+
+class Tracing(Struct):
+    """Which path the tool works on, and what the mouse holds of it."""
+
+    row: int  # which of the picture's paths, the topmost 0, or one past them for a new one
+    curve: int  # the curve and the point in it that was held last
+    node: int
+    hold: Hold
+    closes: bool  # whether the curve closes when the button goes up here, on its first point
+    selects: bool  # whether Enter asked to select inside
+    is_refused: bool  # whether the last turn asked to paint where nothing can be painted
+
+    def first() -> Tracing:
+        """Nothing held."""
+        return Tracing(0, 0, 0, Hold.NOTHING, False, False, False)
+
+    def path(self, editor: Editor) -> Path:
+        """The path as it is, an empty one before the first point."""
+        for row, path in enumerate(editor.paths.values()):
+            if row == self.row:
+                return _copied(path)
+        return Path([])
+
+    def follow(
+        self: InOut[Self], event: gui.Event, editor: InOut[Editor], view: gui.View,
+        place: tuple[f64, f64], unit: f64, is_key: bool,
+    ) -> Raises[bool, ValueError]:
+        """Takes what the mouse and the keys do in the picture that `view` shows, where the mouse is
+        at `place` and a unit of the desktop as wide as `unit` pixels. Gives whether the event was
+        for the path."""
+        if is_key:
+            if event.key == "backspace" or event.key == "delete":
+                self._remove_node(editor)
+            self.selects = self.selects or event.key == "enter"
+        elif event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
+            self._take(editor, place, unit, event.control or event.command)
+            return True
+        elif event.kind == gui.EventKind.MOVE and self.hold != Hold.NOTHING:
+            self._pull(editor, place, event.shift)
+            return True
+        elif event.kind == gui.EventKind.RELEASE and event.button == 1:
+            path = self.path(editor)
+            if self.closes and self.curve < len(path.curves):
+                path.curves[self.curve].closed = True
+                self._put(editor, path)
+            self.closes = False
+            self.hold = Hold.NOTHING
+        elif event.kind == gui.EventKind.BLUR:
+            self.hold = Hold.NOTHING
+        return False
+
+    def panel(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], selecting: Selecting,
+        tips: InOut[Brushes], ink: str
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Shows which path it is and what to do with it, and gives the part of the picture that
+        changed. `selecting` says how a selection joins the one there was, and `tips` paints in the
+        colour `ink`."""
+        self.is_refused = False
+        names = list(editor.paths.keys())
+        self.row = min(self.row, len(names))
+        names.append("New path")
+        row = ui.drop_down("Path", names, self.row, 170.0 * ui.view.scale)
+        if row != self.row:
+            self.row = row
+            self.curve = 0
+            self.node = 0
+        selects = ui.button("Select inside") or self.selects
+        self.selects = False
+        ui.beside()
+        paints = ui.button("Paint along")
+        traces = ui.button("From selection")
+        ui.beside()
+        removes = ui.button("Remove")
+        path = self.path(editor)
+        if traces:
+            self._trace(editor)
+        if len(path.curves) == 0:
+            return (0, 0, 0, 0)
+        if removes:
+            self._put(editor, Path([]))
+        elif selects:
+            selecting.join(editor, path.to_selection(editor.size))
+            columns, rows = editor.size
+            return (0, 0, columns, rows)
+        elif paints and refusal(editor) != "":
+            self.is_refused = True
+        elif paints:
+            return _painted(editor, path, tips, ink)
+        return (0, 0, 0, 0)
+
+    def lines(self, editor: Editor, unit: f64) -> list[tuple[f64, f64, f64, f64]]:
+        """The path, its points and the handles of the held one, for `gui.View.lines`."""
+        found: list[tuple[f64, f64, f64, f64]] = []
+        path = self.path(editor)
+        count = sum(len(curve.nodes) for curve in path.curves)
+        for k, curve in enumerate(path.curves):
+            for i in range(_pieces(curve)):
+                places = _along(curve.nodes[i], curve.nodes[(i + 1) % len(curve.nodes)], unit)
+                for (x, y), (to_x, to_y) in zip(places, places[1:]):
+                    found.append((x, y, to_x, to_y))
+            for i, node in enumerate(curve.nodes):
+                is_held = k == self.curve and i == self.node
+                if is_held or count <= _MANY:
+                    _add_box(found, node.point, _HALF * unit)
+                if is_held:
+                    for handle in [node.before, node.after]:
+                        if handle != node.point:
+                            found.append((node.point[0], node.point[1], handle[0], handle[1]))
+                            _add_box(found, handle, 0.6 * _HALF * unit)
+        return found
+
+    def _take(
+        self: InOut[Self], editor: InOut[Editor], place: tuple[f64, f64], unit: f64, bends: bool
+    ) -> Raises[None, ValueError]:
+        """Takes hold of what is at `place`, or sets a point there. With `bends` a point gives new
+        handles in place of moving."""
+        path = self.path(editor)
+        self.closes = False
+        nearest = _NEAR * unit
+        self.hold = Hold.NOTHING
+        # The handles that show come first, since they may lie near a point.
+        if self._has(path) and not bends:
+            node = path.curves[self.curve].nodes[self.node]
+            for handle, hold in [(node.before, Hold.BEFORE), (node.after, Hold.AFTER)]:
+                away = _between(handle, place)
+                if handle != node.point and away <= nearest:
+                    nearest = away
+                    self.hold = hold
+        if self.hold != Hold.NOTHING:
+            return
+        for k, curve in enumerate(path.curves):
+            for i, node in enumerate(curve.nodes):
+                away = _between(node.point, place)
+                if away <= nearest:
+                    nearest = away
+                    self.curve = k
+                    self.node = i
+                    self.hold = Hold.POINT
+        if self.hold == Hold.POINT:
+            if bends:
+                self.hold = Hold.AFTER
+            else:
+                is_open = not path.curves[self.curve].closed
+                self.closes = is_open and self.node == 0 and len(path.curves[self.curve].nodes) > 1
+            return
+        if self._insert(path, place, _NEAR * unit):
+            self.hold = Hold.POINT
+        else:
+            last = len(path.curves) - 1
+            if last < 0 or path.curves[last].closed:
+                path.move_to(place)
+            else:
+                path.line_to(place)
+            self.curve = len(path.curves) - 1
+            self.node = len(path.curves[self.curve].nodes) - 1
+            self.hold = Hold.AFTER
+        self._put(editor, path)
+
+    def _insert(
+        self: InOut[Self], path: InOut[Path], place: tuple[f64, f64], nearest: f64
+    ) -> Raises[bool, ValueError]:
+        """Sets a point on the line of `path` itself, if it passes `place` at most `nearest` pixels
+        away, without changing its shape. Gives whether it did."""
+        least = nearest
+        share = 0.0
+        for k, curve in enumerate(path.curves):
+            for i in range(_pieces(curve)):
+                a, b = curve.nodes[i], curve.nodes[(i + 1) % len(curve.nodes)]
+                count = max(_steps(a, b, 0.25 * nearest), 8)
+                for step in range(count):
+                    start, end = float(step) / float(count), float(step + 1) / float(count)
+                    away, part = _to_line(place, _at(a, b, start), _at(a, b, end))
+                    if away < least:
+                        least = away
+                        share = start + part * (end - start)
+                        self.curve = k
+                        self.node = i + 1
+        if least == nearest:
+            return False
+        path.insert_node(self.curve, self.node - 1, share)
+        return True
+
+    def _pull(
+        self: InOut[Self], editor: InOut[Editor], place: tuple[f64, f64], is_free: bool
+    ) -> Raises[None, ValueError]:
+        """Pulls what is held to `place`. The other handle turns along, unless it `is_free`."""
+        path = self.path(editor)
+        if not self._has(path):
+            self.hold = Hold.NOTHING  # an undo took it away
+            return
+        self.closes = False
+        node = path.curves[self.curve].nodes[self.node]
+        x, y = node.point
+        opposite = (2.0 * x - place[0], 2.0 * y - place[1])
+        match self.hold:
+            case Hold.POINT:
+                right, down = place[0] - x, place[1] - y
+                node = Node(
+                    place, (node.before[0] + right, node.before[1] + down),
+                    (node.after[0] + right, node.after[1] + down),
+                )
+            case Hold.AFTER:
+                node = Node(node.point, node.before if is_free else opposite, place)
+            case Hold.BEFORE:
+                node = Node(node.point, place, node.after if is_free else opposite)
+            case Hold.NOTHING:
+                return
+        path.curves[self.curve].nodes[self.node] = node
+        self._put(editor, path)
+
+    def _has(self, path: Path) -> bool:
+        """Whether `path` has the point that was held last."""
+        return self.curve < len(path.curves) and self.node < len(path.curves[self.curve].nodes)
+
+    def _remove_node(self: InOut[Self], editor: InOut[Editor]) -> Raises[None, ValueError]:
+        """Takes out the point that was held last, and goes to the one before it."""
+        path = self.path(editor)
+        self.hold = Hold.NOTHING
+        if not self._has(path):
+            return
+        path.curves[self.curve].nodes.pop(self.node)
+        if len(path.curves[self.curve].nodes) == 0:
+            path.curves.pop(self.curve)
+            self.curve = max(len(path.curves) - 1, 0)
+            self.node = 0
+            if len(path.curves) > 0:
+                self.node = len(path.curves[self.curve].nodes) - 1
+        else:
+            if len(path.curves[self.curve].nodes) == 1:
+                path.curves[self.curve].closed = False
+            self.node = max(self.node - 1, 0)
+        self._put(editor, path)
+
+    def _trace(self: InOut[Self], editor: InOut[Editor]) -> Raises[None, ValueError]:
+        """Makes a new path round what is selected."""
+        selection = editor.selection()
+        if selection is None:
+            return
+        self.row = len(editor.paths)
+        self.curve = 0
+        self.node = 0
+        self._put(editor, Path.from_selection(selection))
+
+    def _put(self, editor: InOut[Editor], path: Owned[Path]) -> Raises[None, ValueError]:
+        """Puts `path` in place of the one it was, or behind the others when it is new. An empty
+        one goes."""
+        paths: dict[str, Path] = {}
+        is_new = True
+        for row, (name, other) in enumerate(editor.paths.items()):
+            if row != self.row:
+                paths[name] = _copied(other)
+                continue
+            is_new = False
+            if len(path.curves) > 0:
+                paths[name] = _copied(path)
+        if is_new and len(path.curves) > 0:
+            name = "Path"
+            count = 1
+            while name in paths:
+                count += 1
+                name = f"Path {count}"
+            paths[name] = path
+        editor.put_paths(paths)
+
+
+def _painted(
+    editor: InOut[Editor], path: Path, tips: InOut[Brushes], ink: str
+) -> Raises[tuple[int, int, int, int], ValueError]:
+    """Paints along `path` with the brush, as one stroke, and gives the part that changed."""
+    left, top = editor.size
+    right, bottom = 0, 0
+    editor.settle()
+    editor.begin()
+    tips.begin()
+    for curve in path.curves:
+        last = curve.nodes[0].point
+        for i in range(max(_pieces(curve), 1)):
+            next = curve.nodes[(i + 1) % len(curve.nodes)]
+            for place in _along(curve.nodes[i], next, 1.0)[1:]:
+                box = tips.pull(editor, last, place, ink)
+                if box[0] < box[2]:
+                    left, top = min(left, box[0]), min(top, box[1])
+                    right, bottom = max(right, box[2]), max(bottom, box[3])
+                last = place
+    editor.name_step("Stroke")
+    editor.settle()
+    return (left, top, right, bottom) if left < right else (0, 0, 0, 0)
+
+
+def _copied(path: Path) -> Path:
+    """The same path in a value of its own."""
+    whole = Path([])
+    whole.append(path)
+    return whole
+
+
+def _pieces(curve: Curve) -> int:
+    """How many pieces, from one point to the next, `curve` has."""
+    count = len(curve.nodes)
+    return count if curve.closed else max(count - 1, 0)
+
+
+def _along(a: Node, b: Node, unit: f64) -> list[tuple[f64, f64]]:
+    """Places on the piece of a curve from `a` to `b`, both with it, so near to each other that
+    straight lines between them look like the curve where a pixel is `unit` wide."""
+    count = _steps(a, b, _AWAY * unit)
+    return [_at(a, b, float(k) / float(count)) for k in range(count + 1)]
+
+
+def _steps(a: Node, b: Node, away: f64) -> int:
+    """How many straight lines stay within `away` of the curve from `a` to `b`. One of n lines
+    strays by at most 1 / (8 n n) of the largest second derivative, 6 times how far the handles are
+    from an even spread."""
+    bend = 0.0
+    for first, middle, last in [(a.point, a.after, b.before), (a.after, b.before, b.point)]:
+        x = first[0] - 2.0 * middle[0] + last[0]
+        y = first[1] - 2.0 * middle[1] + last[1]
+        bend = max(bend, math.hypot(x, y))
+    return int(min(max(math.sqrt(0.75 * bend / away), 1.0), 500.0)) + 1 if bend > 0.0 else 1
+
+
+def _at(a: Node, b: Node, t: f64) -> tuple[f64, f64]:
+    """The place on the curve from `a` to `b` at `t`, 0 at `a` and 1 at `b`."""
+    s = 1.0 - t
+    shares = (s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t)
+    return (
+        shares[0] * a.point[0] + shares[1] * a.after[0] + shares[2] * b.before[0]
+        + shares[3] * b.point[0],
+        shares[0] * a.point[1] + shares[1] * a.after[1] + shares[2] * b.before[1]
+        + shares[3] * b.point[1],
+    )
+
+
+def _between(a: tuple[f64, f64], b: tuple[f64, f64]) -> f64:
+    """How far two places are apart."""
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def _to_line(
+    place: tuple[f64, f64], start: tuple[f64, f64], end: tuple[f64, f64]
+) -> tuple[f64, f64]:
+    """How far `place` is from the line from `start` to `end`, and which share of the line lies
+    before the nearest place on it."""
+    right, down = end[0] - start[0], end[1] - start[1]
+    square = right * right + down * down
+    share = 0.0
+    if square > 0.0:
+        share = ((place[0] - start[0]) * right + (place[1] - start[1]) * down) / square
+        share = min(max(share, 0.0), 1.0)
+    return _between(place, (start[0] + share * right, start[1] + share * down)), share
+
+
+def _add_box(
+    lines: InOut[list[tuple[f64, f64, f64, f64]]], middle: tuple[f64, f64], half: f64
+) -> None:
+    """Adds the four sides of a box round `middle` to `lines`."""
+    left, top, right, bottom = middle[0] - half, middle[1] - half, middle[0] + half, middle[1] + half
+    lines.append((left, top, right, top))
+    lines.append((right, top, right, bottom))
+    lines.append((right, bottom, left, bottom))
+    lines.append((left, bottom, left, top))
