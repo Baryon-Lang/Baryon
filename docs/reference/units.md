@@ -222,13 +222,14 @@ of another kind, is a compile error at the text. The same text works in a type,
 | `"J / kg K"` | `u.J / (u.kg * u.K)`: `/` divides by the whole product after it |
 | `"m2"`, `"s-1"`, `"m**2"`, `"m^2"`, `"Hz(1/2)"`, `"Hz(0.5)"` | A power |
 | `"erg / (s cm2)"` | Parentheses hold a product, with no `/` inside |
+| `"mag(AB)"`, `"dex(cm / s2)"`, `"dB(mW)"` | [A magnitude and its reference](astrobaryon-units.md#magnitudes-of-a-flux), `u.mag(u.AB)` |
+| `"sqrt(m)"`, `"km / sqrt(s)"` | A square root |
 | `"1000 m"`, `"1e-17 erg"`, `"10**-17 erg"` | A scaled unit, which only text and `def_unit` write |
 
 The names are those of [`astrobaryon.units`](astrobaryon-units.md), and AstroPy's `%`, `µm`, `Å` and
 `kΩ`. An empty text is the unit of a plain number, `u.dimensionless_unscaled`, and so is `u.Unit(1)`.
 Text that only the running program knows, `v.to(name)`, is a compile error, since a unit is
-part of the type (roadmap 4.2.3). Also not built: `format=`, functions such as `mag(AB)`, and a
-name defined with `def_unit`, which the text cannot see.
+part of the type (roadmap 4.2.3). Also not built: `format=`, and a name defined with `def_unit`, which the text cannot see.
 
 ## Defining units
 

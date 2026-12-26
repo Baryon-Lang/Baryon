@@ -707,5 +707,5 @@ into `pow`, which Baryon rounds [correctly](array-functions.md#correct-rounding)
 | `model[i]` of an input `fix_inputs` holds | `model[i]` stops the program | It is not a model |
 | `LinearLSQFitter()(Shift(), x, y)` | Does not compile | `Shift` has a term its parameter does not multiply, which `LinearLSQFitter` does not take yet; `Scale` and `Multiply` are fitted |
 | `MyModel() + Gaussian1D()` | `CompoundModel1D(MyModel(...)) + Gaussian1D()` | A model of your own, or a `BlackBody`, is put into a compound first. A compound holds one type of them; `fix_inputs` takes none, and `\|` feeds an image model into one-input models of the library alone. A `BlackBody` gives its plain number, without its unit, inside a compound ([models of your own](#models-of-your-own-in-a-compound)) |
-| `a & b`, `Mapping`, `Identity`, `Rotation2D`, `AffineTransformation2D` | The same | [Models that give several values](astrobaryon-transforms.md), which has their differences |
-| The other models of `astropy.modeling` | Coming | Such as the rotations and projections, roadmap 4.2.7; [every name](astropy-coverage.md#astropymodeling) |
+| `a & b`, `Mapping`, `Rotation2D`, `RotateNative2Celestial`, `SIP` and the others of several values | The same | [Models that give several values](astrobaryon-transforms.md), which has their differences |
+| The other models of `astropy.modeling` | Coming | Such as the projections of the sky, roadmap 4.2.7; [every name](astropy-coverage.md#astropymodeling) |

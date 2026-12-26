@@ -74,25 +74,25 @@ def image_header(
     name and version, a list of one or none."""
     records: list[str] = []
     if primary:
-        _set(records, "SIMPLE", entry_bool(True), "conforms to FITS standard", "")
+        header_put(records, "SIMPLE", entry_bool(True), "conforms to FITS standard", "")
     else:
-        _set(records, "XTENSION", entry_str("IMAGE"), "Image extension", "")
-    _set(records, "BITPIX", entry_int(bitpix), "array data type", "")
-    _set(records, "NAXIS", entry_int(len(shape)), "number of array dimensions", "")
+        header_put(records, "XTENSION", entry_str("IMAGE"), "Image extension", "")
+    header_put(records, "BITPIX", entry_int(bitpix), "array data type", "")
+    header_put(records, "NAXIS", entry_int(len(shape)), "number of array dimensions", "")
     if not primary:
-        _set(records, "PCOUNT", entry_int(0), "number of parameters", "")
-        _set(records, "GCOUNT", entry_int(1), "number of groups", "")
+        header_put(records, "PCOUNT", entry_int(0), "number of parameters", "")
+        header_put(records, "GCOUNT", entry_int(1), "number of groups", "")
     if given is not None:
         _extend(records, given)
     _name(records, named)
     after = "NAXIS"
     for axis in range(len(shape)):
-        _set(records, f"NAXIS{axis + 1}", entry_int(shape[len(shape) - 1 - axis]), "", after)
+        header_put(records, f"NAXIS{axis + 1}", entry_int(shape[len(shape) - 1 - axis]), "", after)
         after = f"NAXIS{axis + 1}"
     if zero != "":
         scaling_set(records, "1", zero)
     if primary and given is None:
-        _set(records, "EXTEND", entry_bool(True), "", after)
+        header_put(records, "EXTEND", entry_bool(True), "", after)
     return records
 
 
@@ -113,22 +113,22 @@ def scaling_set(records: InOut[list[str]], scale: str, zero: str):
     """Sets `BSCALE` and `BZERO`, as written, where AstroPy puts them: after the `GCOUNT` of an
     extension, and among the cards of a primary header."""
     after = "GCOUNT" if edit_find(records, "GCOUNT") >= 0 else ""
-    _set(records, "BSCALE", _number(scale), None, after)
-    _set(records, "BZERO", _number(zero), None, "BSCALE")
+    header_put(records, "BSCALE", _number(scale), None, after)
+    header_put(records, "BZERO", _number(zero), None, "BSCALE")
 
 
 def image_reset(records: InOut[list[str]], layout: list[str], zero: str):
     """Makes the image header `records` say that its data is laid out as `layout` says, with the
     `BZERO` `zero`, `""` for none, as AstroPy's `update_header` does after `hdu.data = image`: the
     cards that are there keep their places and comments."""
-    _set(records, "BITPIX", _number(plain(field_of(layout, "BITPIX")).strip()), None, "")
+    header_put(records, "BITPIX", _number(plain(field_of(layout, "BITPIX")).strip()), None, "")
     axes = int_of(plain(field_of(layout, "NAXIS")))
     before = int_of(plain(field_of(records, "NAXIS")))
-    _set(records, "NAXIS", entry_int(axes), None, "")
+    header_put(records, "NAXIS", entry_int(axes), None, "")
     after = "NAXIS"
     for axis in range(1, axes + 1):
         length = _number(plain(field_of(layout, f"NAXIS{axis}")).strip())
-        _set(records, f"NAXIS{axis}", length, None, after)
+        header_put(records, f"NAXIS{axis}", length, None, after)
         after = f"NAXIS{axis}"
     for axis in range(axes + 1, before + 1):
         edit_remove_card(records, edit_find(records, f"NAXIS{axis}"))
@@ -160,7 +160,7 @@ def extend_set(records: InOut[list[str]]):
         return
     axes = plain(field_of(records, "NAXIS")).strip()
     after = "NAXIS" if axes == "0" else f"NAXIS{axes}"
-    _set(records, "EXTEND", entry_bool(True), None, after)
+    header_put(records, "EXTEND", entry_bool(True), None, after)
 
 
 def layout_of(records: list[str]) -> list[str]:
@@ -177,10 +177,14 @@ def layout_of(records: list[str]) -> list[str]:
 
 def laid_out(records: list[str], layout: list[str]) -> list[str]:
     """The header `records` with the cards `layout` first, whatever the program did to them; a
-    header that still starts with them, but for their comments, is given as it is."""
-    kept = len(records) >= len(layout)
+    header that still starts with them, but for their comments, is given as it is. In one of random
+    groups `EXTEND` and `GROUPS` may stand among them."""
+    first = records.copy()
+    if edit_find(records, "GROUPS") >= 0:
+        first = [card.copy() for card in records if card[:8].rstrip() not in ["EXTEND", "GROUPS"]]
+    kept = len(first) >= len(layout)
     for card in range(len(layout)):
-        kept = kept and _says(records[card]) == _says(layout[card])
+        kept = kept and _says(first[card]) == _says(layout[card])
     if kept:
         return [record.copy() for record in records]
     out = [card.copy() for card in layout]
@@ -274,9 +278,10 @@ def _name(records: InOut[list[str]], named: tuple[str, list[int]]):
     """Sets the cards `EXTNAME`, in capitals, and `EXTVER`, as AstroPy's `hdu.name` and
     `hdu.ver` do: a card that is there keeps its comment."""
     if named[0] != "":
-        _set(records, "EXTNAME", entry_str(named[0].upper()), _new(records, "EXTNAME", "name"), "")
+        name = entry_str(named[0].upper())
+        header_put(records, "EXTNAME", name, _new(records, "EXTNAME", "name"), "")
     for ver in named[1]:
-        _set(records, "EXTVER", entry_int(ver), _new(records, "EXTVER", "value"), "")
+        header_put(records, "EXTVER", entry_int(ver), _new(records, "EXTVER", "value"), "")
 
 
 def _new(records: list[str], keyword: str, what: str) -> str | None:
@@ -286,7 +291,7 @@ def _new(records: list[str], keyword: str, what: str) -> str | None:
     return f"extension {what}"
 
 
-def _set(
+def header_put(
     records: InOut[list[str]], keyword: str, entry: tuple[str, str, str], comment: str | None,
     after: str,
 ):
@@ -299,7 +304,7 @@ def _set(
         pass
     except ValueError:
         edit_remove_card(records, edit_find(records, keyword))
-        _set(records, keyword, entry, comment, after)
+        header_put(records, keyword, entry, comment, after)
 
 
 def stripped(records: list[str]) -> list[str]:

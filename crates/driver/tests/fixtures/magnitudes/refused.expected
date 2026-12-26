@@ -1,0 +1,210 @@
+error: a quantity in `mag(AB)` takes a factor the compiler knows
+  --> main.byn:12:18
+   |
+12 |     print(star * factor)
+   |                  ^^^^^^ not such a factor
+   = note: the reference is raised to the factor, so it must be a literal or a `Final`, whole or a simple fraction; scale the number alone with `.value`
+
+error: a quantity in `mag(AB)` takes a factor the compiler knows
+  --> main.byn:13:11
+   |
+13 |     print(0.123456 * star)
+   |           ^^^^^^^^ not such a factor
+   = note: the reference is raised to the factor, so it must be a literal or a `Final`, whole or a simple fraction; scale the number alone with `.value`
+
+error: `*` does not combine `Quantity[f64, mag(AB)]` and `Quantity[f64, mag(AB)]`
+  --> main.byn:14:11
+   |
+14 |     print(star * star)
+   |           ^^^^^^^^^^^ a logarithm with a reference
+   = note: a magnitude takes `+` and `-` of another, and `*` and `/` of a number; `.to(...)` makes it the flux it stands for, and `.value` its number
+
+error: `**` does not combine `Quantity[f64, mag(AB)]` and `f64`
+  --> main.byn:15:11
+   |
+15 |     print(star ** 2)
+   |           ^^^^^^^^^ a logarithm with a reference
+   = note: a magnitude takes `+` and `-` of another, and `*` and `/` of a number; `.to(...)` makes it the flux it stands for, and `.value` its number
+
+error: `/` does not combine `f64` and `Quantity[f64, mag(AB)]`
+  --> main.byn:16:11
+   |
+16 |     print(2.0 / star)
+   |           ^^^^^^^^^^ a logarithm with a reference
+   = note: a magnitude takes `+` and `-` of another, and `*` and `/` of a number; `.to(...)` makes it the flux it stands for, and `.value` its number
+
+error: `/` does not combine `Quantity[f64, mag(AB)]` and `Unit[s]`
+  --> main.byn:17:11
+   |
+17 |     print(star / u.s)
+   |           ^^^^^^^^^^ a logarithm with a reference
+   = note: a magnitude takes `+` and `-` of another, and `*` and `/` of a number; `.to(...)` makes it the flux it stands for, and `.value` its number
+
+error: `+` cannot combine a plain number and a quantity in `mag(AB)`
+  --> main.byn:18:11
+   |
+18 |     print(star + 1.0)
+   |           ^^^^^^^^^^ one side has no unit
+   = note: multiply the number by a unit first, or take the quantity's number with `.value`
+
+error: `Jy` and `mag(AB)` are different kinds of unit
+  --> main.byn:19:11
+   |
+19 |     print(star + 1.0 * u.Jy)
+   |           ^^^^^^^^^^^^^^^^^ cannot be converted
+   = note: one is the logarithm of the other: `.to(...)` converts them, at the cost of a logarithm or a power, which never happens on its own
+
+error: `mag(ST)` and `mag(AB)` are different kinds of unit
+  --> main.byn:20:15
+   |
+20 |     print(star < 3.0 * u.STmag)
+   |               ^^^^^^^^^^^^^^^^ cannot be converted
+   = note: `mag(ST)` is counted from `ST`, and `mag(AB)` is counted from `AB`
+
+error: `mag` and `mag(AB)` are different kinds of unit
+  --> main.byn:21:15
+   |
+21 |     print(star == 3.0 * u.mag)
+   |               ^^^^^^^^^^^^^^^ cannot be converted
+   = note: `mag` has no reference, and `mag(AB)` is counted from `AB`
+
+error: `mag(AB)` and `mag(ST)` are different kinds of unit
+  --> main.byn:22:11
+   |
+22 |     print(star.to(u.STmag))
+   |           ^^^^^^^^^^^^^^^^ cannot be converted
+   = note: `mag(AB)` is counted from `AB`, and `mag(ST)` is counted from `ST`
+
+error: `mag(AB)` and `m` are different kinds of unit
+  --> main.byn:23:11
+   |
+23 |     print(star.to(u.m))
+   |           ^^^^^^^^^^^^ cannot be converted
+   = note: `mag(AB)` is counted from `AB`, and `m` reduces to `m`
+
+error: `-` does not take a quantity in `mag(AB)`
+  --> main.byn:24:11
+   |
+24 |     print(-star)
+   |           ^^^^^ a logarithm with a reference
+   = note: take its number with `.value`, the flux it stands for with `.to(...)`, or first a difference of two, which has no reference
+
+error: `abs` does not take a quantity in `mag(AB)`
+  --> main.byn:25:15
+   |
+25 |     print(abs(star))
+   |               ^^^^ a logarithm with a reference
+   = note: take its number with `.value`, the flux it stands for with `.to(...)`, or first a difference of two, which has no reference
+
+error: `sqrt` does not take a quantity in `mag(AB)`
+  --> main.byn:26:21
+   |
+26 |     print(math.sqrt(star))
+   |                     ^^^^ a logarithm with a reference
+   = note: take its number with `.value`, the flux it stands for with `.to(...)`, or first a difference of two, which has no reference
+
+error: `sum` does not take a quantity in `mag(AB)`
+  --> main.byn:27:11
+   |
+27 |     print(many.sum())
+   |           ^^^^^^^^^^ a logarithm with a reference
+   = note: take its number with `.value`, the flux it stands for with `.to(...)`, or first a difference of two, which has no reference
+
+error: `sum` does not take a quantity in `mag(AB)`
+  --> main.byn:28:15
+   |
+28 |     print(sum([star]))
+   |               ^^^^^^ a logarithm with a reference
+   = note: take its number with `.value`, the flux it stands for with `.to(...)`, or first a difference of two, which has no reference
+
+error: `dot` does not take a quantity in `mag(AB)`
+  --> main.byn:29:11
+   |
+29 |     print(many.dot(many))
+   |           ^^^^^^^^^^^^^^ a logarithm with a reference
+   = note: take its number with `.value`, the flux it stands for with `.to(...)`, or first a difference of two, which has no reference
+
+error: `mmag` is a unit that takes no reference
+  --> main.byn:30:11
+   |
+30 |     print(u.mmag(u.AB))
+   |           ^^^^^^^^^^^^ not a logarithm's reference
+   = note: `u.mag`, `u.dex` and `u.dB` take a unit that is no logarithm: `u.mag(u.ct / u.s)`
+
+error: `mag` cannot be counted from `mag`
+  --> main.byn:31:11
+   |
+31 |     print(u.mag(u.mag))
+   |           ^^^^^^^^^^^^ not a logarithm's reference
+   = note: `u.mag`, `u.dex` and `u.dB` take a unit that is no logarithm: `u.mag(u.ct / u.s)`
+
+error: `mag` takes one unit, what it is counted from
+  --> main.byn:32:11
+   |
+32 |     print(u.mag(u.AB, u.ST))
+   |           ^^^^^^^^^^^^^^^^^ not a logarithm's reference
+   = note: `u.mag`, `u.dex` and `u.dB` take a unit that is no logarithm: `u.mag(u.ct / u.s)`
+
+error: `mag` takes a unit, found `f64`
+  --> main.byn:33:17
+   |
+33 |     print(u.mag(3.0))
+   |                 ^^^ not a unit
+   = note: for example `u.mag(u.ct / u.s)`
+
+error: `**` does not combine `Unit[mag(AB)]` and `f64`
+  --> main.byn:34:11
+   |
+34 |     print(u.ABmag ** 2)
+   |           ^^^^^^^^^^^^ a logarithm with a reference
+   = note: a magnitude takes `+` and `-` of another, and `*` and `/` of a number; `.to(...)` makes it the flux it stands for, and `.value` its number
+
+error: a logarithm with a reference takes no other name
+  --> main.byn:35:30
+   |
+35 |     print(u.def_unit("zero", u.ABmag))
+   |                              ^^^^^^^ not a unit to name
+   = note: name its reference, `def_unit("zero", 3631.0 * u.Jy)`, and write `u.mag(zero)`
+
+error: `Magnitude` is in `mag`, not in `dex(Jy)`
+  --> main.byn:36:35
+   |
+36 |     print(u.Magnitude(3.0 * u.Jy, u.dex(u.Jy)))
+   |                                   ^^^^^^^^^^^ another unit
+   = note: write its reference in it, `u.mag(u.AB)`
+
+error: `Magnitude` takes a quantity or a number, found `str`
+  --> main.byn:37:23
+   |
+37 |     print(u.Magnitude("bright"))
+   |                       ^^^^^^^^ not a quantity
+   = note: for example `u.Magnitude(10.0 * u.ct / u.s)`
+
+error: `Magnitude` takes a value and its unit
+  --> main.byn:38:11
+   |
+38 |     print(u.Magnitude())
+   |           ^^^^^^^^^^^^^ wrong arguments
+   = note: for example `u.Magnitude(flux)` or `20.0 * u.ABmag`
+
+error: `*=` gives `Quantity[f64, mag(AB2)]`, but the target has type `Quantity[f64, mag(AB)]`
+  --> main.byn:39:5
+   |
+39 |     star *= 2.0
+   |     ^^^^^^^^^^^ would change the target's type
+   = note: a variable keeps one type for its whole scope; convert the value, or use a new name
+
+error: `Jy` and `mag(AB)` are different kinds of unit
+  --> main.byn:40:5
+   |
+40 |     star += 1.0 * u.Jy
+   |     ^^^^^^^^^^^^^^^^^^ cannot be converted
+   = note: one is the logarithm of the other: `.to(...)` converts them, at the cost of a logarithm or a power, which never happens on its own
+
+error: `mag(AB)` and `Jy` are different kinds of unit
+  --> main.byn:41:28
+   |
+41 |     flux: Quantity[u.Jy] = star
+   |                            ^^^^ cannot be converted
+   = note: one is the logarithm of the other: `.to(...)` converts them, at the cost of a logarithm or a power, which never happens on its own
+

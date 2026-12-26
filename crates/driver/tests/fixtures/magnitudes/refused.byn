@@ -1,0 +1,45 @@
+"""What the compiler refuses of magnitudes with a reference, each line once (decision 0119)."""
+
+import math
+
+from astrobaryon import units as u
+
+
+def scaled(factor: f64):
+    """Every line but the assignments of `star` and `many` is refused."""
+    star = 20.0 * u.ABmag
+    many = Array([20.0, 21.0]) * u.ABmag
+    print(star * factor)
+    print(0.123456 * star)
+    print(star * star)
+    print(star ** 2)
+    print(2.0 / star)
+    print(star / u.s)
+    print(star + 1.0)
+    print(star + 1.0 * u.Jy)
+    print(star < 3.0 * u.STmag)
+    print(star == 3.0 * u.mag)
+    print(star.to(u.STmag))
+    print(star.to(u.m))
+    print(-star)
+    print(abs(star))
+    print(math.sqrt(star))
+    print(many.sum())
+    print(sum([star]))
+    print(many.dot(many))
+    print(u.mmag(u.AB))
+    print(u.mag(u.mag))
+    print(u.mag(u.AB, u.ST))
+    print(u.mag(3.0))
+    print(u.ABmag ** 2)
+    print(u.def_unit("zero", u.ABmag))
+    print(u.Magnitude(3.0 * u.Jy, u.dex(u.Jy)))
+    print(u.Magnitude("bright"))
+    print(u.Magnitude())
+    star *= 2.0
+    star += 1.0 * u.Jy
+    flux: Quantity[u.Jy] = star
+
+
+def main():
+    scaled(2.0)

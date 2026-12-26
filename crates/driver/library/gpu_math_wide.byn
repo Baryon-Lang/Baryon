@@ -110,7 +110,9 @@ def normalized(negative: bool, exponent: int, size: Whole) -> Wide:
     """`size * 2**exponent`, below zero when `negative`."""
     if size.high == 0 and size.low == 0:
         return Wide(False, 0, 0, 0)
-    shift = leading_zeros(size.high) if size.high != 0 else 64 + leading_zeros(size.low)
+    # One call for both halves, since a driver copies a function to each place that calls it.
+    in_high = size.high != 0
+    shift = leading_zeros(size.high if in_high else size.low) + (0 if in_high else 64)
     moved = shifted_up(size, shift)
     return Wide(negative, exponent - shift, moved.high, moved.low)
 
@@ -128,9 +130,8 @@ def from_float(x: f64) -> Wide:
     negative = bits >> 63 == 1
     fraction = bits & 0xFFFFFFFFFFFFF
     field = exponent_field(x)
-    if field == 0:
-        return normalized(negative, -1074, Whole(0, fraction))
-    return normalized(negative, field - 1075, Whole(0, fraction | 0x10000000000000))
+    hidden: u64 = 0 if field == 0 else 0x10000000000000
+    return normalized(negative, max(field, 1) - 1075, Whole(0, fraction | hidden))
 
 
 def plus(a: Wide, b: Wide) -> Wide:
