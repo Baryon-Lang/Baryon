@@ -915,10 +915,10 @@ It prints:
 `image.save("still.gif")` writes one picture.
 
 `Image.open("moving.gif", page=3)` gives the picture that is seen fourth. Most files, those of
-`save_all` too, store only what changes from one picture to the next. `page` gives the whole of what is seen, as a
-web browser shows it: the earlier pictures under it, and nothing where there is none. Such a picture
-comes in mode `"RGBA"`, and one that fills the frame by itself in mode `"P"`. How long it is shown
-is not kept.
+`save_all` too, store only what changes from one picture to the next. `page` gives the whole of what
+is seen, as a web browser shows it: the earlier pictures under it, and nothing where there is none.
+Such a picture comes in mode `"RGBA"`, and one that fills the frame by itself in mode `"P"`. How
+long it is shown is not kept.
 
 `Image.open_all("moving.gif")` gives them all in a list, so `for frame in Image.open_all(path):`
 goes over them and `len` counts them. The pages of a TIFF file and the pictures of an animated WebP

@@ -10,8 +10,8 @@ each may carry new features as well as fixes.
 ### Added
 
 - **Smaller GIF files**: `Image.save_all` stores of each frame only what changes, in a tenth to a
-  twentieth of the room for something that moves over a still ground. Such a frame reads back in mode
-  `"RGBA"`, no longer `"P"` (roadmap 4.8.10.21).
+  twentieth of the room for something that moves over a still ground. Such a frame reads back in
+  mode `"RGBA"`, no longer `"P"` (roadmap 4.8.10.21).
 - **Animations from pictures**: the module `images.animation` with `blend_frames`, `burn_in`,
   `globe_frames`, `ripple_frames` and `wave_frames`, from
   [GIMP's Animation menu](docs/reference/image-animation.md) (roadmap 4.8.10.20).
