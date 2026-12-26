@@ -1,0 +1,149 @@
+"""AstroBaryon's sigma clipping of data as a whole (roadmaps 4.2.9.1 and 4.2.9.15), with no axis, as
+AstroPy 8.0's `SigmaClip` does it: the finite values are filtered in a loop, with NumPy's `median`,
+`mean` and `std` of those left. `whole_bounds` does it for the values of one array, `clip_rows`
+for those of a large image, on every core.
+
+Internal to the standard library: AstroBaryon's sigma clipping and Photutils' `detect_threshold`
+use it. AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan
+
+from astrobaryon_stats_bounds import MAD_TO_STD, Clipping
+from astrobaryon_stats_rows import Rows, Spread, keep_between, median_of_rows, spread_of
+from stats_select import median_of, unmoved_median
+
+SHARED: Final = 262144  # pixels; from here on `clip_rows` clips an image sooner than `whole_bounds`
+_MANY: Final = 20000  # values; below it, a copy kept nearly in order gives each median sooner
+
+
+class Clipped(Struct, Copy):
+    """What `clip_rows` found besides the values it left."""
+
+    lower: f64  # the bounds of the last pass, NaN when there was none
+    upper: f64
+    settled: bool  # whether the last pass left every value, so that what it measured still holds
+    median: f64  # as the last pass found it, NaN when the clipping has no use for it
+    spread: Spread  # the same, its `count` 0 when the clipping has no use for it
+
+
+def clip_rows(rows: InOut[Rows], clipping: Clipping) -> Clipped:
+    """Leaves in `rows` what AstroPy's loop with no axis leaves of the values: centre and spread by
+    NumPy's `median`, `mean`, `std` or `mad_std` of the values left, then the values inside the
+    bounds, until a pass keeps them all or `maxiters` passes, or a pass rejects every value, whose
+    bounds then stay."""
+    lower = nan
+    upper = nan
+    middle = nan
+    spread = Spread(0, nan, nan)
+    size = rows.size()
+    changed = 1
+    iteration = 0
+    while changed != 0 and (clipping.unlimited or iteration < clipping.maxiters):
+        iteration += 1
+        if clipping.use_median or clipping.use_mad_std:
+            middle = median_of_rows(rows)
+        if not clipping.use_median or not clipping.use_mad_std:
+            spread = spread_of(rows)
+        centre = middle if clipping.use_median else spread.mean
+        width = spread.std()
+        if clipping.use_mad_std:
+            width = median_of_rows(rows, True, middle) * MAD_TO_STD
+        lower = centre - width * clipping.sigma_lower
+        upper = centre + width * clipping.sigma_upper
+        keep_between(rows, lower, upper)
+        left = rows.size()
+        changed = size - left
+        size = left
+        # When every value is rejected, this pass's bounds stay, so every value is clipped, as
+        # AstroPy 8 stops; a further pass on no values gave NaN bounds, which clip none (roadmap
+        # 1.9.1043).
+        if size == 0:
+            break
+    return Clipped(lower, upper, changed == 0, middle, spread)
+
+
+def left_spread(rows: Rows, clipped: Clipped) -> Spread:
+    """The `Spread` of the values that `clip_rows` left."""
+    if clipped.settled and clipped.spread.count > 0:
+        return clipped.spread
+    return spread_of(rows)
+
+
+def left_median(rows: Rows, clipped: Clipped) -> f64:
+    """The median of the values that `clip_rows` left."""
+    if clipped.settled and clipped.median == clipped.median:
+        return clipped.median
+    return median_of_rows(rows)
+
+
+def _pack(values: InOut[Array[f64, 1]], count: int, lower: f64, upper: f64) -> int:
+    """Packs those of the first `count` values that are from `lower` to `upper`, bounds included,
+    to the front in order, NumPy's `values[(values >= lower) & (values <= upper)]`, and returns
+    how many there are."""
+    kept = 0
+    for i in range(count):
+        if values[i] >= lower and values[i] <= upper:
+            values[kept] = values[i]
+            kept += 1
+    return kept
+
+
+class Kept(Struct):
+    """What `whole_bounds` leaves: the values it kept and the last bounds it found."""
+
+    values: Array[f64, 1]  # the finite values inside the bounds, in the data's C order
+    lower: f64  # the lower bound, or NaN when no pass ran
+    upper: f64  # the upper bound, or NaN when no pass ran
+
+
+def whole_bounds(finite: Owned[Array[f64, 1]], clipping: Clipping) -> Kept:
+    """The clipping bounds of `finite`, the data's finite values in C order, as `AstroPy`'s
+    no-axis path finds them: centre and spread by NumPy's `median`, `mean`, `std` or `mad_std`
+    of the values left, then the values inside the bounds kept, until a pass keeps them all or
+    `maxiters` passes, or a pass rejects every value, whose bounds then stay. NaN bounds when
+    no pass runs or no value is given.
+
+    The sums need the values in order, but the median does not: it is found in a copy that keeps
+    the order the last selection left, which the next one starts from (roadmap 4.7.22). Many
+    values need no such copy: `unmoved_median` reads them where they lie.
+    """
+    lower = nan
+    upper = nan
+    values = finite
+    needs_middle = clipping.use_median or clipping.use_mad_std
+    size = len(values)
+    many = size >= _MANY
+    pool = values.copy() if needs_middle and not many else Array.zeros(0)
+    changed = 1
+    iteration = 0
+    while changed != 0 and (clipping.unlimited or iteration < clipping.maxiters):
+        iteration += 1
+        centre = nan
+        spread = nan
+        if size > 0:
+            middle = nan
+            if needs_middle:
+                middle = unmoved_median(values, size) if many else median_of(pool, size)
+            centre = middle if clipping.use_median else values[:size].mean()
+            if clipping.use_mad_std:
+                deviations = abs((values if many else pool)[:size] - middle)
+                spread = unmoved_median(deviations, size) * MAD_TO_STD
+            else:
+                spread = values[:size].std()
+        lower = centre - spread * clipping.sigma_lower
+        upper = centre + spread * clipping.sigma_upper
+        kept = _pack(values, size, lower, upper)
+        if needs_middle and not many:
+            _pack(pool, size, lower, upper)
+        changed = size - kept
+        size = kept
+        # When every value is rejected, this pass's bounds stay, so every value is clipped,
+        # as `AstroPy` 8 stops; a further pass on no values gave NaN bounds, which clip none
+        # (roadmap 1.9.1043).
+        if size == 0:
+            break
+    if size < len(values):
+        values = values[:size].copy()
+    return Kept(values=values, lower=lower, upper=upper)

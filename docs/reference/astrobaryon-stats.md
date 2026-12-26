@@ -107,7 +107,9 @@ It prints what AstroPy does:
 ## Cost
 
 Clipping with no axis copies the finite values once, or twice below 20,000 of them, and reads the
-values left in each pass, up to `maxiters` passes, with a [median](statistics.md#median) in each.
+values left in each pass, up to `maxiters` passes, with a [median](statistics.md#median) in each. An
+image of 262,144 pixels or more is clipped on every core: 2048 by 2048 pixels take
+`sigma_clipped_stats` 150 ms on one core and 50 on four, with the same bits.
 Along an axis, each line is copied to a buffer once, each pass reads it about four times, and the
 lines run on every core. The robust statistics copy the data two or three times and take two
 medians, and those of 16,384 values or more run on every core. Nothing is sorted. On a million

@@ -1,0 +1,279 @@
+"""The mean, standard deviation and median of many values on every core with NumPy's bits, for sigma
+clipping them as a whole (roadmap 4.2.9.15).
+
+The values lie in the rows of a table, each packed to the front of its row, so that every core
+works on rows of its own: it leaves values out, counts those about the median, and adds them up.
+NumPy adds an array by halves, down to short stretches, so the order of the values decides the last
+bits of their sum. Here each stretch of the halving is added up by itself, wherever it lies in the
+rows, and the sums of the stretches are then added as NumPy's halves are.
+
+Internal to the standard library: `astrobaryon_stats_whole` clips with it.
+"""
+
+from math import ceil, exp, floor, inf, log, nan, sqrt
+
+from stats_select import selected, smallest_after
+
+_WIDE: Final = 16384  # the values that one core works on at a time
+_STRETCH: Final = 8192  # the most values added up in one stretch
+_LARGEST: Final = 1.7976931348623157e308  # the largest finite number
+_CHUNK: Final = 16  # the values looked at together for one that lies near the median
+
+
+class Rows(Struct):
+    """Values in order, row after row."""
+
+    values: Array[f64, 2]  # those of row `r` are its first `counts[r]`
+    counts: Array[int, 1]
+
+    def size(self) -> int:
+        """How many values there are."""
+        return self.counts.sum()
+
+
+def _finite(row: Array[f64, 1]) -> int:
+    """How many values of `row` are finite."""
+    found = 0
+    for value in row:
+        found += int(abs(value) < inf)
+    return found
+
+
+def _packed(row: InOut[Array[f64, 1]], count: int, lower: f64, upper: f64) -> int:
+    """Packs those of the first `count` values of `row` that are from `lower` to `upper` to its
+    front, in order, and returns how many there are."""
+    kept = 0
+    for i in range(count):
+        value = row[i]
+        # Every value is stored, and the next one over it unless it stays, so that the processor
+        # has no branch to guess.
+        row[kept] = value
+        kept += int(value >= lower) & int(value <= upper)
+    return kept
+
+
+def finite_rows(data: Array[f64, 2]) -> Rows:
+    """The finite values of an image, in C order."""
+    height, columns = data.shape
+    # A row of the table is some whole rows of the image, or a part of a long one.
+    wide = columns if columns <= _WIDE else _WIDE
+    across = (columns + wide - 1) // max(wide, 1)
+    tall = max(1, _WIDE // max(columns, 1))
+    count = (height + tall - 1) // tall * across
+    values: Array[f64, 2] = Array.zeros((count, tall * wide))
+    counts: Array[int, 1] = Array.zeros(count, int)
+    for r in prange(count):
+        left = r % across * wide
+        top = r // across * tall
+        put = 0
+        for i in range(top, min(top + tall, height)):
+            many = min(wide, columns - left)
+            values[r, put : put + many] = data[i, left : left + many]
+            put += many
+        if _finite(values[r, :put]) < put:
+            put = _packed(values[r, :], put, -_LARGEST, _LARGEST)
+        counts[r] = put
+    return Rows(values, counts)
+
+
+def keep_between(rows: InOut[Rows], lower: f64, upper: f64) -> None:
+    """Leaves in `rows` the values from `lower` to `upper`."""
+    for r in prange(len(rows.counts)):
+        rows.counts[r] = _packed(rows.values[r, :], rows.counts[r], lower, upper)
+
+
+def _stretches(size: int) -> Array[int, 1]:
+    """Where the stretches of `size` values begin that NumPy's halving comes to, each of at most
+    `_STRETCH`, and `size` after the last."""
+    starts: list[int] = []
+    waiting = [(0, size)]
+    while len(waiting) > 0:
+        first, count = waiting.pop()
+        if count <= _STRETCH:
+            starts.append(first)
+            continue
+        half = count // 2
+        half -= half % 8
+        waiting.append((first + half, count - half))
+        waiting.append((first, half))
+    starts.append(size)
+    return Array(starts)
+
+
+def _added(sums: Array[f64, 1], at: InOut[int], count: int) -> f64:
+    """The sum of `count` values, those of their stretches being in `sums` from `at` on: the two
+    halves' sums added, as NumPy does. Moves `at` past them."""
+    if count <= _STRETCH:
+        at += 1
+        return sums[at - 1]
+    half = count // 2
+    half -= half % 8
+    first = _added(sums, at, half)
+    return first + _added(sums, at, count - half)
+
+
+def _total(
+    rows: Rows, before: Array[int, 1], starts: Array[int, 1], squares: bool, centre: f64,
+) -> f64:
+    """NumPy's sum of the values of `rows`, or of the squares of their distances from `centre`.
+    `before` is how many values lie before each row, and `starts` are the `_stretches`."""
+    pieces = len(starts) - 1
+    sums: Array[f64, 1] = Array.zeros(pieces)
+    for p in prange(pieces):
+        size = starts[p + 1] - starts[p]
+        low = 0
+        high = len(before) - 1
+        while high - low > 1:  # the row that holds the first value
+            middle = (low + high) // 2
+            if before[middle] <= starts[p]:
+                low = middle
+            else:
+                high = middle
+        first = starts[p] - before[low]
+        if first + size <= rows.counts[low]:
+            if squares:
+                apart = rows.values[low, first : first + size] - centre
+                sums[p] = (apart * apart).sum()
+            else:
+                sums[p] = rows.values[low, first : first + size].sum()
+            continue
+        stretch: Array[f64, 1] = Array.zeros(size)
+        place = 0
+        while place < size:
+            many = min(rows.counts[low] - first, size - place)
+            stretch[place : place + many] = rows.values[low, first : first + many]
+            place += many
+            first = 0
+            low += 1
+        if squares:
+            stretch = stretch - centre
+            stretch = stretch * stretch
+        sums[p] = stretch.sum()
+    at = 0
+    return _added(sums, at, starts[pieces])
+
+
+class Spread(Struct, Copy):
+    """The mean of values and the sum of the squares of their distances from it."""
+
+    count: int
+    mean: f64
+    squares: f64
+
+    def std(self, ddof: int = 0) -> f64:
+        """NumPy's `std` of the values, NaN for no more of them than `ddof`."""
+        if self.count <= ddof:
+            return nan
+        return sqrt(self.squares / f64(self.count - ddof))
+
+
+def spread_of(rows: Rows) -> Spread:
+    """The `Spread` of the values, NaN for none, the mean being NumPy's."""
+    before: Array[int, 1] = Array.zeros(len(rows.counts) + 1, int)
+    for r in range(len(rows.counts)):
+        before[r + 1] = before[r] + rows.counts[r]
+    size = before[len(rows.counts)]
+    if size == 0:
+        return Spread(0, nan, nan)
+    starts = _stretches(size)
+    mean = _total(rows, before, starts, False, 0.0) / f64(size)
+    return Spread(size, mean, _total(rows, before, starts, True, mean))
+
+
+def _sample(rows: Rows, size: int, distances: bool, centre: f64) -> Array[f64, 1]:
+    """The values at even steps, as many as their number `size` to the power of 2/3, or with
+    `distances` how far they are from `centre`."""
+    many = max(1, int(exp(2.0 * log(f64(size)) / 3.0)))
+    step = size // many
+    sample: Array[f64, 1] = Array.zeros(many)
+    r = 0
+    before = 0
+    for k in range(many):
+        at = k * step + step // 2
+        while at - before >= rows.counts[r]:
+            before += rows.counts[r]
+            r += 1
+        value = rows.values[r, at - before]
+        sample[k] = abs(value - centre) if distances else value
+    return sample
+
+
+def _below(line: Array[f64, 1], low: f64) -> int:
+    """How many values of `line` are smaller than `low`."""
+    found = 0
+    for value in line:
+        found += int(value < low)
+    return found
+
+
+def _sifted(line: Array[f64, 1], low: f64, high: f64, taken: InOut[Array[f64, 1]]) -> int:
+    """Puts the values of `line` from `low` to `high` in `taken`, as far as there is room for all
+    but one, and returns how many there are. Few are, so `_CHUNK` values are looked at together."""
+    last = len(taken) - 1
+    found = 0
+    whole = len(line) // _CHUNK * _CHUNK
+    for c in range(0, whole, _CHUNK):
+        there = 0
+        for k in range(_CHUNK):
+            there += int(line[c + k] >= low) & int(line[c + k] <= high)
+        if there > 0:
+            for k in range(_CHUNK):
+                taken[min(found, last)] = line[c + k]
+                found += int(line[c + k] >= low) & int(line[c + k] <= high)
+    for c in range(whole, len(line)):
+        taken[min(found, last)] = line[c]
+        found += int(line[c] >= low) & int(line[c] <= high)
+    return found
+
+
+def median_of_rows(rows: Rows, distances: bool = False, centre: f64 = 0.0) -> f64:
+    """NumPy's `median` of the values, or with `distances` of how far they are from `centre`: NaN
+    for none. A sample gives two numbers with the median between them, all but surely. One reading
+    counts the values below and takes out those between, among which the median is selected."""
+    size = rows.size()
+    if size == 0:
+        return nan
+    blocks = len(rows.counts)
+    all_of_a_row = rows.values.shape[1] + 1
+    sample = _sample(rows, size, distances, centre)
+    size_of_it = len(sample)
+    many = f64(size_of_it)
+    margin = 2.0 * sqrt(many)
+    first = floor(many / 2.0 - margin)
+    after = ceil(many / 2.0 + margin) + 1
+    low = selected(sample, first) if first >= 0 else -inf
+    high = selected(sample, after) if after < size_of_it else inf
+    # Three times the room that the values between take when they are spread evenly.
+    room = min(all_of_a_row, int(12.0 * margin / many * f64(all_of_a_row)) + 2)
+    while True:
+        taken: Array[f64, 2] = Array.zeros((blocks, room))
+        below: Array[int, 1] = Array.zeros(blocks, int)
+        between: Array[int, 1] = Array.zeros(blocks, int)
+        for r in prange(blocks):
+            line = rows.values[r, : rows.counts[r]].copy()
+            if distances:
+                line = abs(line - centre)
+            below[r] = _below(line, low)
+            between[r] = _sifted(line, low, high, taken[r, :])
+        k = (size - 1) // 2 - below.sum()  # the lower middle's place among those between
+        kept = between.sum()
+        if k < 0 or k + 1 - size % 2 >= kept:  # the sample misled: take them all
+            low = -inf
+            high = inf
+            room = all_of_a_row
+            continue
+        if low == high:
+            return 0.0 + low
+        if between.max() >= room:
+            room = between.max() + 1
+            continue
+        middle: Array[f64, 1] = Array.zeros(kept)
+        place = 0
+        for r in range(blocks):
+            for i in range(between[r]):
+                middle[place] = taken[r, i]
+                place += 1
+        lower = selected(middle, k)
+        if size % 2 == 1:
+            return 0.0 + lower
+        return (0.0 + (lower + smallest_after(middle, k))) / 2.0

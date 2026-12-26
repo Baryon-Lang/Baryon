@@ -118,6 +118,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Sigma clipping an image as a whole runs on every core**, with the same bits:
+  `sigma_clipped_stats` of 2048 by 2048 pixels takes 58 ms on four cores where it took 159 (AstroPy
+  588 on one), and Photutils' `detect_threshold` 76 ms where it took 276 (808)
+  ([Cost](docs/reference/astrobaryon-stats.md#cost), roadmap 4.2.9.15).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's

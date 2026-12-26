@@ -227,6 +227,20 @@ nan 145.26280906869124
     prints("astrobaryon-stats-many", MANY_VALUES, expected)
 }
 
+/// A large image clipped as a whole, on every core, leaves what `AstroPy`'s loop leaves when it is
+/// written out, to the last bit (roadmap 4.2.9.15): images with missing and infinite values, values
+/// that repeat, one value only, a mask, and few columns or few rows.
+#[test]
+fn large_images_are_clipped_as_by_astropys_loop() -> io::Result<()> {
+    prints_and_warns(
+        "astrobaryon-stats-large",
+        include_str!("../fixtures/astrobaryon_stats/large_images.byn"),
+        "360 results compared, 0 differ\n",
+        "AstropyUserWarning: Input data contains invalid values (NaNs or infs), which were \
+         automatically clipped.\n",
+    )
+}
+
 /// A `mask_value` that is an infinity masks that infinity alone, and a histogram counts the
 /// values beside NaN edges, given or found by a rule, as `NumPy` does (issues #3050 and #3051,
 /// roadmap 4.2.9.10). `astropy` 8.0.3 with `NumPy` 2.5.5 prints the same numbers.

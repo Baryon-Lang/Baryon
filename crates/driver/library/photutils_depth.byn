@@ -15,10 +15,10 @@ import warnings
 from math import ceil, inf, isfinite, log10, nan
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
-from astrobaryon_stats_bounds import whole_bounds
 from astrobaryon_stats_clip import SigmaClip, warn_invalid
 from astrobaryon_stats_grow import grown
 from astrobaryon_stats_nan import numbers
+from astrobaryon_stats_whole import whole_bounds
 from ndimage_morphology import binary_dilation
 from photutils_calc import default_clip
 from photutils_errors import circular_footprint
