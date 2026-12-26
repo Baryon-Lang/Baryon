@@ -16,6 +16,9 @@ use types::{BaseUnit, Call, Callee, Dimension, Key, Primitive, Type, TypeKind, U
 /// The library file that defines `PhysicalType`, what `unit.physical_type` gives.
 const KIND_FILE: &str = "astrobaryon_units_shown";
 
+/// The library file that defines `EquivalentUnits`, what `unit.find_equivalent_units()` gives.
+const ALIKE_FILE: &str = "astrobaryon_units_alike";
+
 impl<'db> Body<'db> {
     /// The type of `value.si`, `value.cgs` or `value.physical_type` at `node`, on a quantity or a
     /// unit; `None` for any other name or value.
@@ -114,8 +117,47 @@ impl<'db> Body<'db> {
                 Some(self.unit_answer(node, "Unit.is_equivalent", &[value.0, target], answer))
             }
             ("to_string", _) => Some(self.unit_to_string(node, value, arguments)),
+            ("find_equivalent_units", _) if alone => {
+                Some(self.units_alike(node, value.0, arguments))
+            }
             _ => None,
         }
+    }
+
+    /// The type of the call `node` of `unit.find_equivalent_units(include_prefix_units=True)`, the
+    /// list of the units of the kind of `unit` (roadmap 3.35.16). Reports any other argument, and
+    /// one that is not written out.
+    fn units_alike(&mut self, node: NodeId, unit: NodeId, arguments: &Arguments) -> Type<'db> {
+        let written = match (
+            arguments.positional.as_slice(),
+            arguments.keywords.as_slice(),
+        ) {
+            ([], []) => Some("False"),
+            ([], &[(keyword, prefixed)])
+                if self.tree.text(keyword, self.text) == "include_prefix_units" =>
+            {
+                Some(self.tree.text(prefixed, self.text))
+            }
+            _ => None,
+        };
+        let question = match written {
+            Some("False") => "Unit.alike",
+            Some("True") => "Unit.alike/prefixed",
+            _ => {
+                self.untyped(arguments);
+                return self.lowerer.error(
+                    node,
+                    "`find_equivalent_units` takes only `include_prefix_units`, `True` or `False`",
+                    "wrong arguments",
+                    Some("for example `u.m.find_equivalent_units(include_prefix_units=True)`"),
+                );
+            }
+        };
+        let Some(alike) = self.library_class_in(ALIKE_FILE, "EquivalentUnits") else {
+            return self.lowerer.unknown();
+        };
+        let alike = alike.kind(self.db).clone();
+        self.unit_answer(node, question, &[unit], alike)
     }
 
     /// The type of the call `node` of `value.decompose(bases=[u.cm, u.g])`, where `value` is a

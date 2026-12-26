@@ -5,7 +5,7 @@
 //! The checker recorded each as a built-in named `Unit.` and the question, whose arguments are
 //! read for their types alone. A `bool` and a unit's text are constants; a physical type's name,
 //! the LaTeX of a number and a unit as a FITS file writes it are the library's
-//! `astrobaryon_units_shown.byn`'s.
+//! `astrobaryon_units_shown.byn`'s, and the units of one kind `astrobaryon_units_alike.byn`'s.
 
 use crate::builder::Builder;
 use crate::unit_equivalencies::irreducible;
@@ -16,6 +16,9 @@ use types::{FormatClass, FormatSpec, Type, TypeKind, Unit};
 
 /// The library file whose `physical_kind`, `in_latex` and `unit_in_header` the questions are lowered to.
 const LIBRARY_FILE: &str = "astrobaryon_units_shown";
+
+/// The library file whose `equivalent_units` lists the units of one kind.
+const ALIKE_FILE: &str = "astrobaryon_units_alike";
 
 impl<'db> Builder<'db> {
     /// The answer to `question` of `arguments`, the call or the attribute `node`, into `place`:
@@ -49,6 +52,18 @@ impl<'db> Builder<'db> {
             ("physical_type", [unit]) => {
                 let units = self.borrowed_text(&irreducible(unit), node);
                 self.shown_by_library(place, "physical_kind", vec![units], node);
+            }
+            ("alike" | "alike/prefixed", [unit]) => {
+                let units = self.borrowed_text(&irreducible(unit), node);
+                let prefixed = Constant {
+                    ty: self.boolean_type(),
+                    value: ConstantValue::Bool(question == "alike/prefixed"),
+                };
+                let flag = self.temporary(prefixed.ty, node);
+                let prefixed = Rvalue::Use(Operand::Constant(prefixed));
+                self.assign(Place::from(flag), prefixed, node);
+                let arguments = vec![units, mir::Argument::Borrow(Place::from(flag))];
+                self.library_answer(place, ALIKE_FILE, "equivalent_units", arguments, node);
             }
             ("shown", [_]) => {
                 if let &[Some(value)] = arguments {
@@ -127,7 +142,7 @@ impl<'db> Builder<'db> {
         self.shown_by_library(place, "in_latex", arguments, node);
     }
 
-    /// The call of `function` of the library's file with `arguments`, a new `str` into `place`.
+    /// The call of `function` of the file that writes units with `arguments`, into `place`.
     fn shown_by_library(
         &mut self,
         place: Place,
@@ -135,7 +150,19 @@ impl<'db> Builder<'db> {
         arguments: Vec<mir::Argument<'db>>,
         node: NodeId,
     ) {
-        let Some(item) = self.library_item(LIBRARY_FILE, function) else {
+        self.library_answer(place, LIBRARY_FILE, function, arguments, node);
+    }
+
+    /// The call of `function` of the library's `file` with `arguments`, a new value into `place`.
+    fn library_answer(
+        &mut self,
+        place: Place,
+        file: &str,
+        function: &str,
+        arguments: Vec<mir::Argument<'db>>,
+        node: NodeId,
+    ) {
+        let Some(item) = self.library_item(file, function) else {
             return self.unsupported(node, "a unit's text without the library's functions");
         };
         let callee = Callee::Function {

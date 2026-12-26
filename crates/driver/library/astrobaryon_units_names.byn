@@ -18,9 +18,9 @@ def unit_names() -> str:
     for it between those, and the name it is written by is the first of its group. One group
     is never split across lines, and each line starts and ends with `|`."""
     return """
-| % pct percent| A amp ampere| AB ABflux| AU astronomical_unit au| Angstrom AA angstrom Å|
+| % percent pct| A ampere amp| AB ABflux| AU au astronomical_unit| Angstrom AA angstrom Å|
 | Ba Barye barye| Bi Biot abA abampere| Bol L_bol| Bq becquerel| C coulomb| Ci curie|
-| D Debye debye| DN dn| EA exaamp exaampere| EAU Eau exaastronomical_unit|
+| D Debye debye| DN dn| EA exaampere exaamp| EAU Eau exaastronomical_unit|
 | EBa exaBarye exabarye| EBq exabecquerel| EC exacoulomb| ECi exacurie| ED exaDebye exadebye|
 | EF exaFarad exafarad| EG exaGauss exagauss| EGal exagal| EGy exagray| EH exaHenry exahenry|
 | EHz exaHertz exahertz| EJ exaJoule exajoule| EJy exaJansky exajansky| EK exaKelvin|
@@ -35,8 +35,8 @@ def unit_names() -> str:
 | Emag| Emin examinute| Emol examole| Epc exaparsec| Eph Ephoton exaphoton|
 | Epix Epixel exapixel| Erad exaradian| Es exasecond| EsolLum exaL_sun exaLsun|
 | EsolMass exaM_sun exaMsun| EsolRad exaR_sun exaRsun| Esr exasteradian| Eu exaDa exaDalton|
-| Evox Evoxel exavoxel| Eyr exayear| F Farad farad| Fr Franklin esu statC statcoulomb|
-| G Gauss gauss| GA gigaamp gigaampere| GAU Gau gigaastronomical_unit| GBa gigaBarye gigabarye|
+| Evox Evoxel exavoxel| Eyr exayear| F Farad farad| Fr Franklin statcoulomb statC esu|
+| G Gauss gauss| GA gigaampere gigaamp| GAU Gau gigaastronomical_unit| GBa gigaBarye gigabarye|
 | GBq gigabecquerel| GC gigacoulomb| GCi gigacurie| GD gigaDebye gigadebye|
 | GF gigaFarad gigafarad| GG gigaGauss gigagauss| GGal gigagal| GGy gigagray|
 | GH gigaHenry gigahenry| GHz gigaHertz gigahertz| GJ gigaJoule gigajoule|
@@ -54,7 +54,7 @@ def unit_names() -> str:
 | Gs gigasecond| GsolLum gigaL_sun gigaLsun| GsolMass gigaM_sun gigaMsun|
 | GsolRad gigaR_sun gigaRsun| Gsr gigasteradian| Gu gigaDa gigaDalton| Gvox Gvoxel gigavoxel|
 | Gy gray| Gyr gigayear| H Henry henry| Hz Hertz hertz| J Joule joule| Jy Jansky jansky|
-| K Kelvin| Kibit Kib kibibit| Kibyte KiB kibibyte| MA megaamp megaampere|
+| K Kelvin| Kibit Kib kibibit| Kibyte KiB kibibyte| MA megaampere megaamp|
 | MAU Mau megaastronomical_unit| MBa megaBarye megabarye| MBq megabecquerel| MC megacoulomb|
 | MCi megacurie| MD megaDebye megadebye| MF megaFarad megafarad| MG megaGauss megagauss|
 | MGal megagal| MGy megagray| MH megaHenry megahenry| MHz megaHertz megahertz|
@@ -72,7 +72,7 @@ def unit_names() -> str:
 | Ms megasecond| MsolLum megaL_sun megaLsun| MsolMass megaM_sun megaMsun|
 | MsolRad megaR_sun megaRsun| Msr megasteradian| Mu megaDa megaDalton| Mvox Mvoxel megavoxel|
 | Mx Maxwell maxwell| Myr megayear| N Newton newton| Oe Oersted oersted| Ohm ohm Ω| P poise|
-| PA petaamp petaampere| PAU Pau petaastronomical_unit| PBa petaBarye petabarye|
+| PA petaampere petaamp| PAU Pau petaastronomical_unit| PBa petaBarye petabarye|
 | PBq petabecquerel| PC petacoulomb| PCi petacurie| PD petaDebye petadebye|
 | PF petaFarad petafarad| PG petaGauss petagauss| PGal petagal| PGy petagray|
 | PH petaHenry petahenry| PHz petaHertz petahertz| PJ petaJoule petajoule|
@@ -89,7 +89,7 @@ def unit_names() -> str:
 | Pph Pphoton petaphoton| Ppix Ppixel petapixel| Prad petaradian| Ps petasecond|
 | PsolLum petaL_sun petaLsun| PsolMass petaM_sun petaMsun| PsolRad petaR_sun petaRsun|
 | Psr petasteradian| Pu petaDa petaDalton| Pvox Pvoxel petavoxel| Pyr petayear|
-| QA quettaamp quettaampere| QAU Qau quettaastronomical_unit| QBa quettaBarye quettabarye|
+| QA quettaampere quettaamp| QAU Qau quettaastronomical_unit| QBa quettaBarye quettabarye|
 | QBq quettabecquerel| QC quettacoulomb| QCi quettacurie| QD quettaDebye quettadebye|
 | QF quettaFarad quettafarad| QG quettaGauss quettagauss| QGal quettagal| QGy quettagray|
 | QH quettaHenry quettahenry| QHz quettaHertz quettahertz| QJ quettaJoule quettajoule|
@@ -108,7 +108,7 @@ def unit_names() -> str:
 | Qrad quettaradian| Qs quettasecond| QsolLum quettaL_sun quettaLsun|
 | QsolMass quettaM_sun quettaMsun| QsolRad quettaR_sun quettaRsun| Qsr quettasteradian|
 | Qu quettaDa quettaDalton| Qvox Qvoxel quettavoxel| Qyr quettayear| R Rayleigh rayleigh|
-| RA ronnaamp ronnaampere| RAU Rau ronnaastronomical_unit| RBa ronnaBarye ronnabarye|
+| RA ronnaampere ronnaamp| RAU Rau ronnaastronomical_unit| RBa ronnaBarye ronnabarye|
 | RBq ronnabecquerel| RC ronnacoulomb| RCi ronnacurie| RD ronnaDebye ronnadebye|
 | RF ronnaFarad ronnafarad| RG ronnaGauss ronnagauss| RGal ronnagal| RGy ronnagray|
 | RH ronnaHenry ronnahenry| RHz ronnaHertz ronnahertz| RJ ronnaJoule ronnajoule|
@@ -126,7 +126,7 @@ def unit_names() -> str:
 | Rrad ronnaradian| Rs ronnasecond| RsolLum ronnaL_sun ronnaLsun| RsolMass ronnaM_sun ronnaMsun|
 | RsolRad ronnaR_sun ronnaRsun| Rsr ronnasteradian| Ru ronnaDa ronnaDalton|
 | Rvox Rvoxel ronnavoxel| Ry rydberg| Ryr ronnayear| S Siemens siemens| ST STflux| St stokes|
-| Sun| Sv sievert| T Tesla tesla| TA teraamp teraampere| TAU Tau teraastronomical_unit|
+| Sun| Sv sievert| T Tesla tesla| TA teraampere teraamp| TAU Tau teraastronomical_unit|
 | TBa teraBarye terabarye| TBq terabecquerel| TC teracoulomb| TCi teracurie|
 | TD teraDebye teradebye| TF teraFarad terafarad| TG teraGauss teragauss| TGal teragal|
 | TGy teragray| TH teraHenry terahenry| THz teraHertz terahertz| TJ teraJoule terajoule|
@@ -143,7 +143,7 @@ def unit_names() -> str:
 | Tpc teraparsec| Tph Tphoton teraphoton| Tpix Tpixel terapixel| Trad teraradian| Ts terasecond|
 | TsolLum teraL_sun teraLsun| TsolMass teraM_sun teraMsun| TsolRad teraR_sun teraRsun|
 | Tsr terasteradian| Tu teraDa teraDalton| Tvox Tvoxel teravoxel| Tyr terayear| V Volt volt|
-| W Watt watt| Wb Weber weber| YA yottaamp yottaampere| YAU Yau yottaastronomical_unit|
+| W Watt watt| Wb Weber weber| YA yottaampere yottaamp| YAU Yau yottaastronomical_unit|
 | YBa yottaBarye yottabarye| YBq yottabecquerel| YC yottacoulomb| YCi yottacurie|
 | YD yottaDebye yottadebye| YF yottaFarad yottafarad| YG yottaGauss yottagauss| YGal yottagal|
 | YGy yottagray| YH yottaHenry yottahenry| YHz yottaHertz yottahertz| YJ yottaJoule yottajoule|
@@ -161,7 +161,7 @@ def unit_names() -> str:
 | Yph Yphoton yottaphoton| Ypix Ypixel yottapixel| Yrad yottaradian| Ys yottasecond|
 | YsolLum yottaL_sun yottaLsun| YsolMass yottaM_sun yottaMsun| YsolRad yottaR_sun yottaRsun|
 | Ysr yottasteradian| Yu yottaDa yottaDalton| Yvox Yvoxel yottavoxel| Yyr yottayear|
-| ZA zettaamp zettaampere| ZAU Zau zettaastronomical_unit| ZBa zettaBarye zettabarye|
+| ZA zettaampere zettaamp| ZAU Zau zettaastronomical_unit| ZBa zettaBarye zettabarye|
 | ZBq zettabecquerel| ZC zettacoulomb| ZCi zettacurie| ZD zettaDebye zettadebye|
 | ZF zettaFarad zettafarad| ZG zettaGauss zettagauss| ZGal zettagal| ZGy zettagray|
 | ZH zettaHenry zettahenry| ZHz zettaHertz zettahertz| ZJ zettaJoule zettajoule|
@@ -179,29 +179,29 @@ def unit_names() -> str:
 | Zph Zphoton zettaphoton| Zpix Zpixel zettapixel| Zrad zettaradian| Zs zettasecond|
 | ZsolLum zettaL_sun zettaLsun| ZsolMass zettaM_sun zettaMsun| ZsolRad zettaR_sun zettaRsun|
 | Zsr zettasteradian| Zu zettaDa zettaDalton| Zvox Zvoxel zettavoxel| Zyr zettayear| a annum|
-| aA attoamp attoampere| aAU aau attoastronomical_unit| aBa attoBarye attobarye|
+| aA attoampere attoamp| aAU aau attoastronomical_unit| aBa attoBarye attobarye|
 | aBq attobecquerel| aC attocoulomb| aCi attocurie| aD attoDebye attodebye|
 | aF attoFarad attofarad| aG attoGauss attogauss| aGal attogal| aGy attogray|
 | aH attoHenry attohenry| aHz attoHertz attohertz| aJ attoJoule attojoule|
 | aJy attoJansky attojansky| aK attoKelvin| aN attoNewton attonewton|
-| aOe attoOersted attooersted| aOhm aohm attoOhm aΩ| aP attopoise| aPa attoPascal attopascal|
+| aOe attoOersted attooersted| aOhm aohm aΩ attoOhm| aP attopoise| aPa attoPascal attopascal|
 | aR attoRayleigh attorayleigh| aRy attorydberg| aS attoSiemens attosiemens| aSt attostokes|
 | aSv attosievert| aT attoTesla attotesla| aV attoVolt attovolt| aW attoWatt attowatt|
 | aWb attoWeber attoweber| aa attoannum| aadu| aarcmin attoarcminute| aarcsec attoarcsecond|
 | abC abcoulomb| abarn attobarn| abeam| abin| abit ab attobit| abyte aB attobyte|
 | acd attocandela| achan| act acount attocount| ad attoday| adeg attodegree| adu| adyn attodyne|
 | aeV attoelectronvolt| aerg| ag attogram| ah attohour attohr| ak attoKayser attokayser|
-| akat attokatal| al aL attoliter aℓ| alm attolumen| alx attolux| alyr attolightyear|
+| akat attokatal| al aL aℓ attoliter| alm attolumen| alx attolux| alyr attolightyear|
 | am attometer| amag| amin attominute| amol attomole| apc attoparsec| aph aphoton attophoton|
 | apix apixel attopixel| arad attoradian| arcmin arcminute| arcsec arcsecond| as attosecond|
 | asolLum attoL_sun attoLsun| asolMass attoM_sun attoMsun| asolRad attoR_sun attoRsun|
-| asr attosteradian| attoDa attoDalton| avox attovoxel avoxel| ayr attoyear| bar| barn| beam|
-| bin| bit b| bol f_bol| byte B| cA centiamp centiampere| cAU cau centiastronomical_unit|
+| asr attosteradian| attoDa attoDalton| avox avoxel attovoxel| ayr attoyear| bar| barn| beam|
+| bin| bit b| bol f_bol| byte B| cA centiampere centiamp| cAU cau centiastronomical_unit|
 | cBa centiBarye centibarye| cBq centibecquerel| cC centicoulomb| cCi centicurie|
 | cD centiDebye centidebye| cF centiFarad centifarad| cG centiGauss centigauss| cGal centigal|
 | cGy centigray| cH centiHenry centihenry| cHz centiHertz centihertz| cJ centiJoule centijoule|
 | cJy centiJansky centijansky| cK centiKelvin| cN centiNewton centinewton|
-| cOe centiOersted centioersted| cOhm centiOhm cohm cΩ| cP centipoise|
+| cOe centiOersted centioersted| cOhm cohm cΩ centiOhm| cP centipoise|
 | cPa centiPascal centipascal| cR centiRayleigh centirayleigh| cRy centirydberg|
 | cS centiSiemens centisiemens| cSt centistokes| cSv centisievert| cT centiTesla centitesla|
 | cV centiVolt centivolt| cW centiWatt centiwatt| cWb centiWeber centiweber| ca centiannum|
@@ -209,83 +209,83 @@ def unit_names() -> str:
 | cbit cb centibit| cbyte cB centibyte| ccd centicandela| cchan| cct ccount centicount|
 | cd candela| cdeg centidegree| cdyn centidyne| ceV centielectronvolt| centiday| cerg|
 | cg centigram| ch centihour centihr| chan| ck centiKayser centikayser| ckat centikatal|
-| cl cL centiliter cℓ| clm centilumen| clx centilux| clyr centilightyear| cm centimeter| cmag|
-| cmin centiminute| cmol centimole| cpc centiparsec| cph centiphoton cphoton|
-| cpix centipixel cpixel| crad centiradian| cs centisecond| csolLum centiL_sun centiLsun|
+| cl cL cℓ centiliter| clm centilumen| clx centilux| clyr centilightyear| cm centimeter| cmag|
+| cmin centiminute| cmol centimole| cpc centiparsec| cph cphoton centiphoton|
+| cpix cpixel centipixel| crad centiradian| cs centisecond| csolLum centiL_sun centiLsun|
 | csolMass centiM_sun centiMsun| csolRad centiR_sun centiRsun| csr centisteradian| ct count|
-| cu centiDa centiDalton| cvox centivoxel cvoxel| cycle cy| cyr centiyear| d day|
-| dA deciamp deciampere| dAU dau deciastronomical_unit| dB decibel| dBa deciBarye decibarye|
+| cu centiDa centiDalton| cvox cvoxel centivoxel| cycle cy| cyr centiyear| d day|
+| dA deciampere deciamp| dAU dau deciastronomical_unit| dB decibel| dBa deciBarye decibarye|
 | dBq decibecquerel| dC decicoulomb| dCi decicurie| dD deciDebye decidebye|
 | dF deciFarad decifarad| dG deciGauss decigauss| dGal decigal| dGy decigray|
 | dH deciHenry decihenry| dHz deciHertz decihertz| dJ deciJoule decijoule|
 | dJy deciJansky decijansky| dK deciKelvin| dN deciNewton decinewton|
-| dOe deciOersted decioersted| dOhm deciOhm dohm dΩ| dP decipoise| dPa deciPascal decipascal|
+| dOe deciOersted decioersted| dOhm dohm dΩ deciOhm| dP decipoise| dPa deciPascal decipascal|
 | dR deciRayleigh decirayleigh| dRy decirydberg| dS deciSiemens decisiemens| dSt decistokes|
 | dSv decisievert| dT deciTesla decitesla| dV deciVolt decivolt| dW deciWatt deciwatt|
-| dWb deciWeber deciweber| da deciannum| daA decaamp decaampere dekaamp dekaampere|
-| daAU daau decaastronomical_unit dekaastronomical_unit|
-| daBa decaBarye decabarye dekaBarye dekabarye| daBq decabecquerel dekabecquerel|
-| daC decacoulomb dekacoulomb| daCi decacurie dekacurie|
-| daD decaDebye decadebye dekaDebye dekadebye| daF decaFarad decafarad dekaFarad dekafarad|
-| daG decaGauss decagauss dekaGauss dekagauss| daGal decagal dekagal| daGy decagray dekagray|
-| daH decaHenry decahenry dekaHenry dekahenry| daHz decaHertz decahertz dekaHertz dekahertz|
-| daJ decaJoule decajoule dekaJoule dekajoule| daJy decaJansky decajansky dekaJansky dekajansky|
-| daK decaKelvin dekaKelvin| daN decaNewton decanewton dekaNewton dekanewton|
-| daOe decaOersted decaoersted dekaOersted dekaoersted| daOhm daohm daΩ decaOhm dekaOhm|
-| daP decapoise dekapoise| daPa decaPascal decapascal dekaPascal dekapascal|
-| daR decaRayleigh decarayleigh dekaRayleigh dekarayleigh| daRy decarydberg dekarydberg|
-| daS decaSiemens decasiemens dekaSiemens dekasiemens| daSt decastokes dekastokes|
-| daSv decasievert dekasievert| daT decaTesla decatesla dekaTesla dekatesla|
-| daV decaVolt decavolt dekaVolt dekavolt| daW decaWatt decawatt dekaWatt dekawatt|
-| daWb decaWeber decaweber dekaWeber dekaweber| daa decaannum dekaannum| daadu|
-| daarcmin decaarcminute dekaarcminute| daarcsec decaarcsecond dekaarcsecond|
-| dabarn decabarn dekabarn| dabeam| dabin| dabit dab decabit dekabit|
-| dabyte daB decabyte dekabyte| dacd decacandela dekacandela| dachan|
-| dact dacount decacount dekacount| dad decaday dekaday| dadeg decadegree dekadegree| dadu|
-| dadyn decadyne dekadyne| daeV decaelectronvolt dekaelectronvolt| daerg| dag decagram dekagram|
-| dah decahour decahr dekahour dekahr| dak decaKayser decakayser dekaKayser dekakayser|
-| dakat decakatal dekakatal| dal daL daℓ decaliter dekaliter| dalm decalumen dekalumen|
-| dalx decalux dekalux| dalyr decalightyear dekalightyear| dam decameter dekameter| damag|
-| damin decaminute dekaminute| damol decamole dekamole| dapc decaparsec dekaparsec|
-| daph daphoton decaphoton dekaphoton| dapix dapixel decapixel dekapixel|
-| darad decaradian dekaradian| darcmin deciarcminute| darcsec deciarcsecond|
-| das decasecond dekasecond| dasolLum decaL_sun decaLsun dekaL_sun dekaLsun|
-| dasolMass decaM_sun decaMsun dekaM_sun dekaMsun|
-| dasolRad decaR_sun decaRsun dekaR_sun dekaRsun| dasr decasteradian dekasteradian|
-| davox davoxel decavoxel dekavoxel| dayr decayear dekayear| dbarn decibarn| dbeam| dbin|
+| dWb deciWeber deciweber| da deciannum| daA dekaampere dekaamp decaampere decaamp|
+| daAU daau dekaastronomical_unit decaastronomical_unit|
+| daBa dekaBarye dekabarye decaBarye decabarye| daBq dekabecquerel decabecquerel|
+| daC dekacoulomb decacoulomb| daCi dekacurie decacurie|
+| daD dekaDebye dekadebye decaDebye decadebye| daF dekaFarad dekafarad decaFarad decafarad|
+| daG dekaGauss dekagauss decaGauss decagauss| daGal dekagal decagal| daGy dekagray decagray|
+| daH dekaHenry dekahenry decaHenry decahenry| daHz dekaHertz dekahertz decaHertz decahertz|
+| daJ dekaJoule dekajoule decaJoule decajoule| daJy dekaJansky dekajansky decaJansky decajansky|
+| daK dekaKelvin decaKelvin| daN dekaNewton dekanewton decaNewton decanewton|
+| daOe dekaOersted dekaoersted decaOersted decaoersted| daOhm daohm daΩ dekaOhm decaOhm|
+| daP dekapoise decapoise| daPa dekaPascal dekapascal decaPascal decapascal|
+| daR dekaRayleigh dekarayleigh decaRayleigh decarayleigh| daRy dekarydberg decarydberg|
+| daS dekaSiemens dekasiemens decaSiemens decasiemens| daSt dekastokes decastokes|
+| daSv dekasievert decasievert| daT dekaTesla dekatesla decaTesla decatesla|
+| daV dekaVolt dekavolt decaVolt decavolt| daW dekaWatt dekawatt decaWatt decawatt|
+| daWb dekaWeber dekaweber decaWeber decaweber| daa dekaannum decaannum| daadu|
+| daarcmin dekaarcminute decaarcminute| daarcsec dekaarcsecond decaarcsecond|
+| dabarn dekabarn decabarn| dabeam| dabin| dabit dab dekabit decabit|
+| dabyte daB dekabyte decabyte| dacd dekacandela decacandela| dachan|
+| dact dacount dekacount decacount| dad dekaday decaday| dadeg dekadegree decadegree| dadu|
+| dadyn dekadyne decadyne| daeV dekaelectronvolt decaelectronvolt| daerg| dag dekagram decagram|
+| dah dekahour dekahr decahour decahr| dak dekaKayser dekakayser decaKayser decakayser|
+| dakat dekakatal decakatal| dal daL daℓ dekaliter decaliter| dalm dekalumen decalumen|
+| dalx dekalux decalux| dalyr dekalightyear decalightyear| dam dekameter decameter| damag|
+| damin dekaminute decaminute| damol dekamole decamole| dapc dekaparsec decaparsec|
+| daph daphoton dekaphoton decaphoton| dapix dapixel dekapixel decapixel|
+| darad dekaradian decaradian| darcmin deciarcminute| darcsec deciarcsecond|
+| das dekasecond decasecond| dasolLum dekaL_sun dekaLsun decaL_sun decaLsun|
+| dasolMass dekaM_sun dekaMsun decaM_sun decaMsun|
+| dasolRad dekaR_sun dekaRsun decaR_sun decaRsun| dasr dekasteradian decasteradian|
+| davox davoxel dekavoxel decavoxel| dayr dekayear decayear| dbarn decibarn| dbeam| dbin|
 | dbit db decibit| dcd decicandela| dchan| dct dcount decicount| dd deciday| ddeg decidegree|
 | ddyn decidyne| deV decielectronvolt| decibyte| deg degree| deg_C Celsius|
-| dekaDa decaDa decaDalton dekaDalton| derg| dex| dg decigram| dh decihour decihr|
-| dk deciKayser decikayser| dkat decikatal| dl dL deciliter dℓ| dlm decilumen| dlx decilux|
+| dekaDa dekaDalton decaDa decaDalton| derg| dex| dg decigram| dh decihour decihr|
+| dk deciKayser decikayser| dkat decikatal| dl dL dℓ deciliter| dlm decilumen| dlx decilux|
 | dlyr decilightyear| dm decimeter| dmag| dmin deciminute| dmol decimole| dpc deciparsec|
-| dph deciphoton dphoton| dpix decipixel dpixel| drad deciradian| ds decisecond|
+| dph dphoton deciphoton| dpix dpixel decipixel| drad deciradian| ds decisecond|
 | dsolLum deciL_sun deciLsun| dsolMass deciM_sun deciMsun| dsolRad deciR_sun deciRsun|
-| dsr decisteradian| du deciDa deciDalton| dvox decivoxel dvoxel| dyn dyne| dyr deciyear|
+| dsr decisteradian| du deciDa deciDalton| dvox dvoxel decivoxel| dyn dyne| dyr deciyear|
 | eV electronvolt| earthMass M_earth Mearth| earthRad R_earth Rearth| electron| erg|
-| fA femtoamp femtoampere| fAU fau femtoastronomical_unit| fBa femtoBarye femtobarye|
+| fA femtoampere femtoamp| fAU fau femtoastronomical_unit| fBa femtoBarye femtobarye|
 | fBq femtobecquerel| fC femtocoulomb| fCi femtocurie| fD femtoDebye femtodebye|
 | fF femtoFarad femtofarad| fG femtoGauss femtogauss| fGal femtogal| fGy femtogray|
 | fH femtoHenry femtohenry| fHz femtoHertz femtohertz| fJ femtoJoule femtojoule|
 | fJy femtoJansky femtojansky| fK femtoKelvin| fN femtoNewton femtonewton|
-| fOe femtoOersted femtooersted| fOhm femtoOhm fohm fΩ| fP femtopoise|
+| fOe femtoOersted femtooersted| fOhm fohm fΩ femtoOhm| fP femtopoise|
 | fPa femtoPascal femtopascal| fR femtoRayleigh femtorayleigh| fRy femtorydberg|
 | fS femtoSiemens femtosiemens| fSt femtostokes| fSv femtosievert| fT femtoTesla femtotesla|
 | fV femtoVolt femtovolt| fW femtoWatt femtowatt| fWb femtoWeber femtoweber| fa femtoannum|
 | fadu| farcmin femtoarcminute| farcsec femtoarcsecond| fbarn femtobarn| fbeam| fbin|
 | fbit fb femtobit| fbyte fB femtobyte| fcd femtocandela| fchan| fct fcount femtocount|
 | fd femtoday| fdeg femtodegree| fdyn femtodyne| feV femtoelectronvolt| ferg| fg femtogram|
-| fh femtohour femtohr| fk femtoKayser femtokayser| fkat femtokatal| fl fL femtoliter fℓ|
+| fh femtohour femtohr| fk femtoKayser femtokayser| fkat femtokatal| fl fL fℓ femtoliter|
 | flm femtolumen| flx femtolux| flyr femtolightyear| fm femtometer| fmag| fmin femtominute|
-| fmol femtomole| foe Bethe bethe| fortnight| fpc femtoparsec| fph femtophoton fphoton|
-| fpix femtopixel fpixel| frad femtoradian| fs femtosecond| fsolLum femtoL_sun femtoLsun|
+| fmol femtomole| foe Bethe bethe| fortnight| fpc femtoparsec| fph fphoton femtophoton|
+| fpix fpixel femtopixel| frad femtoradian| fs femtosecond| fsolLum femtoL_sun femtoLsun|
 | fsolMass femtoM_sun femtoMsun| fsolRad femtoR_sun femtoRsun| fsr femtosteradian|
-| fu femtoDa femtoDalton| fvox femtovoxel fvoxel| fyr femtoyear| g gram| h hour hr|
-| hA hectoamp hectoampere| hAU hau hectoastronomical_unit| hBa hectoBarye hectobarye|
+| fu femtoDa femtoDalton| fvox fvoxel femtovoxel| fyr femtoyear| g gram| h hour hr|
+| hA hectoampere hectoamp| hAU hau hectoastronomical_unit| hBa hectoBarye hectobarye|
 | hBq hectobecquerel| hC hectocoulomb| hCi hectocurie| hD hectoDebye hectodebye|
 | hF hectoFarad hectofarad| hG hectoGauss hectogauss| hGal hectogal| hGy hectogray|
 | hH hectoHenry hectohenry| hHz hectoHertz hectohertz| hJ hectoJoule hectojoule|
 | hJy hectoJansky hectojansky| hK hectoKelvin| hN hectoNewton hectonewton|
-| hOe hectoOersted hectooersted| hOhm hectoOhm hohm hΩ| hP hectopoise|
+| hOe hectoOersted hectooersted| hOhm hohm hΩ hectoOhm| hP hectopoise|
 | hPa hectoPascal hectopascal| hR hectoRayleigh hectorayleigh| hRy hectorydberg|
 | hS hectoSiemens hectosiemens| hSt hectostokes| hSv hectosievert| hT hectoTesla hectotesla|
 | hV hectoVolt hectovolt| hW hectoWatt hectowatt| hWb hectoWeber hectoweber| ha hectare| hadu|
@@ -293,36 +293,36 @@ def unit_names() -> str:
 | hbit hb hectobit| hbyte hB hectobyte| hcd hectocandela| hchan| hct hcount hectocount|
 | hd hectoday| hdeg hectodegree| hdyn hectodyne| heV hectoelectronvolt| hectoannum| herg|
 | hg hectogram| hh hectohour hectohr| hk hectoKayser hectokayser| hkat hectokatal|
-| hl hL hectoliter hℓ| hlm hectolumen| hlx hectolux| hlyr hectolightyear| hm hectometer| hmag|
-| hmin hectominute| hmol hectomole| hourangle| hpc hectoparsec| hph hectophoton hphoton|
-| hpix hectopixel hpixel| hrad hectoradian| hs hectosecond| hsolLum hectoL_sun hectoLsun|
+| hl hL hℓ hectoliter| hlm hectolumen| hlx hectolux| hlyr hectolightyear| hm hectometer| hmag|
+| hmin hectominute| hmol hectomole| hourangle| hpc hectoparsec| hph hphoton hectophoton|
+| hpix hpixel hectopixel| hrad hectoradian| hs hectosecond| hsolLum hectoL_sun hectoLsun|
 | hsolMass hectoM_sun hectoMsun| hsolRad hectoR_sun hectoRsun| hsr hectosteradian|
-| hu hectoDa hectoDalton| hvox hectovoxel hvoxel| hyr hectoyear|
-| jupiterMass M_jup M_jupiter Mjup Mjupiter| jupiterRad R_jup R_jupiter Rjup Rjupiter|
-| k Kayser kayser| kA kiloamp kiloampere| kAU kau kiloastronomical_unit|
+| hu hectoDa hectoDalton| hvox hvoxel hectovoxel| hyr hectoyear|
+| jupiterMass M_jup Mjup M_jupiter Mjupiter| jupiterRad R_jup Rjup R_jupiter Rjupiter|
+| k Kayser kayser| kA kiloampere kiloamp| kAU kau kiloastronomical_unit|
 | kBa kiloBarye kilobarye| kBq kilobecquerel| kC kilocoulomb| kCi kilocurie|
 | kD kiloDebye kilodebye| kF kiloFarad kilofarad| kG kiloGauss kilogauss| kGal kilogal|
 | kGy kilogray| kH kiloHenry kilohenry| kHz kiloHertz kilohertz| kJ kiloJoule kilojoule|
 | kJy kiloJansky kilojansky| kK kiloKelvin| kN kiloNewton kilonewton|
-| kOe kiloOersted kilooersted| kOhm kiloOhm kohm kΩ| kP kilopoise| kPa kiloPascal kilopascal|
+| kOe kiloOersted kilooersted| kOhm kohm kΩ kiloOhm| kP kilopoise| kPa kiloPascal kilopascal|
 | kR kiloRayleigh kilorayleigh| kRy kilorydberg| kS kiloSiemens kilosiemens| kSt kilostokes|
 | kSv kilosievert| kT kiloTesla kilotesla| kV kiloVolt kilovolt| kW kiloWatt kilowatt|
 | kWb kiloWeber kiloweber| ka kiloannum| kadu| karcmin kiloarcminute| karcsec kiloarcsecond|
 | kat katal| kbarn kilobarn| kbeam| kbin| kbit kb kilobit| kbyte kB kilobyte| kcd kilocandela|
 | kchan| kct kcount kilocount| kd kiloday| kdeg kilodegree| kdyn kilodyne| keV kiloelectronvolt|
 | kerg| kg kilogram| kh kilohour kilohr| kk kiloKayser kilokayser| kkat kilokatal|
-| kl kL kiloliter kℓ| klm kilolumen| klx kilolux| klyr kilolightyear| km kilometer| kmag|
-| kmin kilominute| kmol kilomole| kpc kiloparsec| kph kilophoton kphoton| kpix kilopixel kpixel|
+| kl kL kℓ kiloliter| klm kilolumen| klx kilolux| klyr kilolightyear| km kilometer| kmag|
+| kmin kilominute| kmol kilomole| kpc kiloparsec| kph kphoton kilophoton| kpix kpixel kilopixel|
 | krad kiloradian| ks kilosecond| ksolLum kiloL_sun kiloLsun| ksolMass kiloM_sun kiloMsun|
-| ksolRad kiloR_sun kiloRsun| ksr kilosteradian| ku kiloDa kiloDalton| kvox kilovoxel kvoxel|
-| kyr kiloyear| l L liter ℓ| lm lumen| lsec lightsecond| lx lux| lyr lightyear| m meter|
-| mA milliamp milliampere| mAU mau milliastronomical_unit|
-| mAngstrom mAA mangstrom milliAA milliAngstrom milliangstrom milliÅ mÅ|
+| ksolRad kiloR_sun kiloRsun| ksr kilosteradian| ku kiloDa kiloDalton| kvox kvoxel kilovoxel|
+| kyr kiloyear| l L ℓ liter| lm lumen| lsec lightsecond| lx lux| lyr lightyear| m meter|
+| mA milliampere milliamp| mAU mau milliastronomical_unit|
+| mAngstrom milliAngstrom milliAA milliangstrom milliÅ mAA mangstrom mÅ|
 | mBa milliBarye millibarye| mBq millibecquerel| mC millicoulomb| mCi millicurie|
 | mD milliDebye millidebye| mF milliFarad millifarad| mG milliGauss milligauss| mGal milligal|
 | mGy milligray| mH milliHenry millihenry| mHz milliHertz millihertz| mJ milliJoule millijoule|
 | mJy milliJansky millijansky| mK milliKelvin| mN milliNewton millinewton|
-| mOe milliOersted millioersted| mOhm milliOhm mohm mΩ| mP millipoise|
+| mOe milliOersted millioersted| mOhm mohm mΩ milliOhm| mP millipoise|
 | mPa milliPascal millipascal| mR milliRayleigh millirayleigh| mRy millirydberg|
 | mS milliSiemens millisiemens| mSt millistokes| mSv millisievert| mT milliTesla millitesla|
 | mTorr millitorr| mV milliVolt millivolt| mW milliWatt milliwatt| mWb milliWeber milliweber|
@@ -330,145 +330,145 @@ def unit_names() -> str:
 | mbarn millibarn| mbeam| mbin| mbit mb millibit| mbyte mB millibyte| mcd millicandela| mchan|
 | mct mcount millicount| md milliday| mdeg millidegree| mdyn millidyne| meV millielectronvolt|
 | merg| mg milligram| mgy maggy| mh millihour millihr| micron| min minute|
-| mk milliKayser millikayser| mkat millikatal| ml mL milliliter mℓ| mlm millilumen|
+| mk milliKayser millikayser| mkat millikatal| ml mL mℓ milliliter| mlm millilumen|
 | mlx millilux| mlyr millilightyear| mm millimeter| mmag| mmin milliminute| mmol millimole|
-| mol mole| mpc milliparsec| mph milliphoton mphoton| mpix millipixel mpixel| mrad milliradian|
+| mol mole| mpc milliparsec| mph mphoton milliphoton| mpix mpixel millipixel| mrad milliradian|
 | ms millisecond| msolLum milliL_sun milliLsun| msolMass milliM_sun milliMsun|
 | msolRad milliR_sun milliRsun| msr millisteradian| mu milliDa milliDalton|
-| mvox millivoxel mvoxel| myr milliyear| nA nanoamp nanoampere| nAU nanoastronomical_unit nau|
+| mvox mvoxel millivoxel| myr milliyear| nA nanoampere nanoamp| nAU nau nanoastronomical_unit|
 | nBa nanoBarye nanobarye| nBq nanobecquerel| nC nanocoulomb| nCi nanocurie|
 | nD nanoDebye nanodebye| nF nanoFarad nanofarad| nG nanoGauss nanogauss| nGal nanogal|
 | nGy nanogray| nH nanoHenry nanohenry| nHz nanoHertz nanohertz| nJ nanoJoule nanojoule|
 | nJy nanoJansky nanojansky| nK nanoKelvin| nN nanoNewton nanonewton|
-| nOe nanoOersted nanooersted| nOhm nanoOhm nohm nΩ| nP nanopoise| nPa nanoPascal nanopascal|
+| nOe nanoOersted nanooersted| nOhm nohm nΩ nanoOhm| nP nanopoise| nPa nanoPascal nanopascal|
 | nR nanoRayleigh nanorayleigh| nRy nanorydberg| nS nanoSiemens nanosiemens| nSt nanostokes|
 | nSv nanosievert| nT nanoTesla nanotesla| nV nanoVolt nanovolt| nW nanoWatt nanowatt|
 | nWb nanoWeber nanoweber| na nanoannum| nadu| narcmin nanoarcminute| narcsec nanoarcsecond|
-| nbarn nanobarn| nbeam| nbin| nbit nanobit nb| nbyte nB nanobyte| ncd nanocandela| nchan|
-| nct nanocount ncount| nd nanoday| ndeg nanodegree| ndyn nanodyne| neV nanoelectronvolt| nerg|
-| ng nanogram| nh nanohour nanohr| nk nanoKayser nanokayser| nkat nanokatal| nl nL nanoliter nℓ|
+| nbarn nanobarn| nbeam| nbin| nbit nb nanobit| nbyte nB nanobyte| ncd nanocandela| nchan|
+| nct ncount nanocount| nd nanoday| ndeg nanodegree| ndyn nanodyne| neV nanoelectronvolt| nerg|
+| ng nanogram| nh nanohour nanohr| nk nanoKayser nanokayser| nkat nanokatal| nl nL nℓ nanoliter|
 | nlm nanolumen| nlx nanolux| nlyr nanolightyear| nm nanometer| nmag| nmgy nanomaggy|
-| nmin nanominute| nmol nanomole| npc nanoparsec| nph nanophoton nphoton| npix nanopixel npixel|
+| nmin nanominute| nmol nanomole| npc nanoparsec| nph nphoton nanophoton| npix npixel nanopixel|
 | nrad nanoradian| ns nanosecond| nsolLum nanoL_sun nanoLsun| nsolMass nanoM_sun nanoMsun|
-| nsolRad nanoR_sun nanoRsun| nsr nanosteradian| nu nanoDa nanoDalton| nvox nanovoxel nvoxel|
-| nyr nanoyear| pA picoamp picoampere| pAU pau picoastronomical_unit| pBa picoBarye picobarye|
+| nsolRad nanoR_sun nanoRsun| nsr nanosteradian| nu nanoDa nanoDalton| nvox nvoxel nanovoxel|
+| nyr nanoyear| pA picoampere picoamp| pAU pau picoastronomical_unit| pBa picoBarye picobarye|
 | pBq picobecquerel| pC picocoulomb| pCi picocurie| pD picoDebye picodebye|
 | pF picoFarad picofarad| pG picoGauss picogauss| pGal picogal| pGy picogray|
 | pH picoHenry picohenry| pHz picoHertz picohertz| pJ picoJoule picojoule|
 | pJy picoJansky picojansky| pK picoKelvin| pN picoNewton piconewton|
-| pOe picoOersted picooersted| pOhm picoOhm pohm pΩ| pP picopoise| pPa picoPascal picopascal|
+| pOe picoOersted picooersted| pOhm pohm pΩ picoOhm| pP picopoise| pPa picoPascal picopascal|
 | pR picoRayleigh picorayleigh| pRy picorydberg| pS picoSiemens picosiemens| pSt picostokes|
 | pSv picosievert| pT picoTesla picotesla| pV picoVolt picovolt| pW picoWatt picowatt|
 | pWb picoWeber picoweber| pa picoannum| padu| parcmin picoarcminute| parcsec picoarcsecond|
 | pbarn picobarn| pbeam| pbin| pbit pb picobit| pbyte pB picobyte| pc parsec| pcd picocandela|
 | pchan| pd picoday| pdeg picodegree| pdyn picodyne| peV picoelectronvolt| perg| petaannum|
 | pg picogram| ph photon| picocount| picohour picohr| pix pixel| pk picoKayser picokayser|
-| pkat picokatal| pl pL picoliter pℓ| plm picolumen| plx picolux| plyr picolightyear|
-| pm picometer| pmag| pmin picominute| pmol picomole| ppc picoparsec| pph picophoton pphoton|
-| ppix picopixel ppixel| prad picoradian| ps picosecond| psolLum picoL_sun picoLsun|
+| pkat picokatal| pl pL pℓ picoliter| plm picolumen| plx picolux| plyr picolightyear|
+| pm picometer| pmag| pmin picominute| pmol picomole| ppc picoparsec| pph pphoton picophoton|
+| ppix ppixel picopixel| prad picoradian| ps picosecond| psolLum picoL_sun picoLsun|
 | psolMass picoM_sun picoMsun| psolRad picoR_sun picoRsun| psr picosteradian|
-| pu picoDa picoDalton| pvox picovoxel pvoxel| pyr picoyear| qA quectoamp quectoampere|
+| pu picoDa picoDalton| pvox pvoxel picovoxel| pyr picoyear| qA quectoampere quectoamp|
 | qAU qau quectoastronomical_unit| qBa quectoBarye quectobarye| qBq quectobecquerel|
 | qC quectocoulomb| qCi quectocurie| qD quectoDebye quectodebye| qF quectoFarad quectofarad|
 | qG quectoGauss quectogauss| qGal quectogal| qGy quectogray| qH quectoHenry quectohenry|
 | qHz quectoHertz quectohertz| qJ quectoJoule quectojoule| qJy quectoJansky quectojansky|
 | qK quectoKelvin| qN quectoNewton quectonewton| qOe quectoOersted quectooersted|
-| qOhm qohm quectoOhm qΩ| qP quectopoise| qPa quectoPascal quectopascal|
+| qOhm qohm qΩ quectoOhm| qP quectopoise| qPa quectoPascal quectopascal|
 | qR quectoRayleigh quectorayleigh| qRy quectorydberg| qS quectoSiemens quectosiemens|
 | qSt quectostokes| qSv quectosievert| qT quectoTesla quectotesla| qV quectoVolt quectovolt|
 | qW quectoWatt quectowatt| qWb quectoWeber quectoweber| qa quectoannum| qadu|
 | qarcmin quectoarcminute| qarcsec quectoarcsecond| qbarn quectobarn| qbeam| qbin|
 | qbit qb quectobit| qbyte qB quectobyte| qcd quectocandela| qchan| qct qcount quectocount|
 | qd quectoday| qdeg quectodegree| qdyn quectodyne| qeV quectoelectronvolt| qerg| qg quectogram|
-| qh quectohour quectohr| qk quectoKayser quectokayser| qkat quectokatal| ql qL quectoliter qℓ|
+| qh quectohour quectohr| qk quectoKayser quectokayser| qkat quectokatal| ql qL qℓ quectoliter|
 | qlm quectolumen| qlx quectolux| qlyr quectolightyear| qm quectometer| qmag| qmin quectominute|
 | qmol quectomole| qpc quectoparsec| qph qphoton quectophoton| qpix qpixel quectopixel|
 | qrad quectoradian| qs quectosecond| qsolLum quectoL_sun quectoLsun|
 | qsolMass quectoM_sun quectoMsun| qsolRad quectoR_sun quectoRsun| qsr quectosteradian|
-| qu quectoDa quectoDalton| qvox quectovoxel qvoxel| qyr quectoyear| rA rontoamp rontoampere|
+| qu quectoDa quectoDalton| qvox qvoxel quectovoxel| qyr quectoyear| rA rontoampere rontoamp|
 | rAU rau rontoastronomical_unit| rBa rontoBarye rontobarye| rBq rontobecquerel|
 | rC rontocoulomb| rCi rontocurie| rD rontoDebye rontodebye| rF rontoFarad rontofarad|
 | rG rontoGauss rontogauss| rGal rontogal| rGy rontogray| rH rontoHenry rontohenry|
 | rHz rontoHertz rontohertz| rJ rontoJoule rontojoule| rJy rontoJansky rontojansky|
 | rK rontoKelvin| rN rontoNewton rontonewton| rOe rontoOersted rontooersted|
-| rOhm rohm rontoOhm rΩ| rP rontopoise| rPa rontoPascal rontopascal|
+| rOhm rohm rΩ rontoOhm| rP rontopoise| rPa rontoPascal rontopascal|
 | rR rontoRayleigh rontorayleigh| rRy rontorydberg| rS rontoSiemens rontosiemens|
 | rSt rontostokes| rSv rontosievert| rT rontoTesla rontotesla| rV rontoVolt rontovolt|
 | rW rontoWatt rontowatt| rWb rontoWeber rontoweber| ra rontoannum| rad radian| radu|
 | rarcmin rontoarcminute| rarcsec rontoarcsecond| rbarn rontobarn| rbeam| rbin|
 | rbit rb rontobit| rbyte rB rontobyte| rcd rontocandela| rchan| rct rcount rontocount|
 | rd rontoday| rdeg rontodegree| rdyn rontodyne| reV rontoelectronvolt| rerg| rg rontogram|
-| rh rontohour rontohr| rk rontoKayser rontokayser| rkat rontokatal| rl rL rontoliter rℓ|
+| rh rontohour rontohr| rk rontoKayser rontokayser| rkat rontokatal| rl rL rℓ rontoliter|
 | rlm rontolumen| rlx rontolux| rlyr rontolightyear| rm rontometer| rmag| rmin rontominute|
-| rmol rontomole| rpc rontoparsec| rph rontophoton rphoton| rpix rontopixel rpixel|
+| rmol rontomole| rpc rontoparsec| rph rphoton rontophoton| rpix rpixel rontopixel|
 | rrad rontoradian| rs rontosecond| rsolLum rontoL_sun rontoLsun| rsolMass rontoM_sun rontoMsun|
 | rsolRad rontoR_sun rontoRsun| rsr rontosteradian| ru rontoDa rontoDalton|
-| rvox rontovoxel rvoxel| ryr rontoyear| s second| sday| solLum L_sun Lsun| solMass M_sun Msun|
+| rvox rvoxel rontovoxel| ryr rontoyear| s second| sday| solLum L_sun Lsun| solMass M_sun Msun|
 | solRad R_sun Rsun| spat sp| sr steradian| statA statampere| t tonne| u Da Dalton|
-| uA microamp microampere µA μA| uAU microastronomical_unit uau µAU µau μAU μau|
-| uBa microBarye microbarye µBa μBa| uBq microbecquerel µBq μBq| uC microcoulomb µC μC|
-| uCi microcurie µCi μCi| uD microDebye microdebye µD μD| uF microFarad microfarad µF μF|
-| uG microGauss microgauss µG μG| uGal microgal µGal μGal| uGy microgray µGy μGy|
-| uH microHenry microhenry µH μH| uHz microHertz microhertz µHz μHz|
-| uJ microJoule microjoule µJ μJ| uJy microJansky microjansky µJy μJy| uK microKelvin µK μK|
-| uN microNewton micronewton µN μN| uOe microOersted microoersted µOe μOe|
-| uOhm microOhm uohm uΩ µOhm µohm µΩ μOhm μohm μΩ| uP micropoise µP μP|
-| uPa microPascal micropascal µPa μPa| uR microRayleigh microrayleigh µR μR|
-| uRy microrydberg µRy μRy| uS microSiemens microsiemens µS μS| uSt microstokes µSt μSt|
-| uSv microsievert µSv μSv| uT microTesla microtesla µT μT| uV microVolt microvolt µV μV|
-| uW microWatt microwatt µW μW| uWb microWeber microweber µWb μWb| ua microannum µa μa|
-| uadu µadu μadu| uarcmin microarcminute µarcmin μarcmin|
-| uarcsec microarcsecond µarcsec μarcsec| uas µas μas| ubarn microbarn µbarn μbarn|
-| ubeam µbeam μbeam| ubin µbin μbin| ubit microbit ub µb µbit μb μbit|
-| ubyte microbyte uB µB µbyte μB μbyte| ucd microcandela µcd μcd| uchan µchan μchan|
-| uct microcount ucount µcount µct μcount μct| ud microday µd μd| udeg microdegree µdeg μdeg|
-| udyn microdyne µdyn μdyn| ueV microelectronvolt µeV μeV| uerg µerg μerg| ug microgram µg μg|
-| uh microhour microhr µh μh| uk microKayser microkayser µk μk| ukat microkatal µkat μkat|
-| ul microliter uL uℓ µL µl µℓ μL μl μℓ| ulm microlumen µlm μlm| ulx microlux µlx μlx|
-| ulyr microlightyear µlyr μlyr| um micrometer µm μm| umag µmag μmag|
-| umin microminute µmin μmin| umol micromole µmol μmol| upc microparsec µpc μpc|
-| uph microphoton uphoton µph µphoton μph μphoton|
-| upix micropixel upixel µpix µpixel μpix μpixel| urad microradian µrad μrad|
-| us microsecond µs μs| usolLum microL_sun microLsun µsolLum μsolLum|
-| usolMass microM_sun microMsun µsolMass μsolMass| usolRad microR_sun microRsun µsolRad μsolRad|
-| usr microsteradian µsr μsr| uu microDa microDalton µu μu|
-| uvox microvoxel uvoxel µvox µvoxel μvox μvoxel| uyr microyear µyr μyr| vox voxel| wk week|
-| yA yoctoamp yoctoampere| yAU yau yoctoastronomical_unit| yBa yoctoBarye yoctobarye|
+| uA µA μA microampere microamp| uAU uau µAU µau μAU μau microastronomical_unit|
+| uBa µBa μBa microBarye microbarye| uBq µBq μBq microbecquerel| uC µC μC microcoulomb|
+| uCi µCi μCi microcurie| uD µD μD microDebye microdebye| uF µF μF microFarad microfarad|
+| uG µG μG microGauss microgauss| uGal µGal μGal microgal| uGy µGy μGy microgray|
+| uH µH μH microHenry microhenry| uHz µHz μHz microHertz microhertz|
+| uJ µJ μJ microJoule microjoule| uJy µJy μJy microJansky microjansky| uK µK μK microKelvin|
+| uN µN μN microNewton micronewton| uOe µOe μOe microOersted microoersted|
+| uOhm uohm uΩ µOhm µohm µΩ μOhm μohm μΩ microOhm| uP µP μP micropoise|
+| uPa µPa μPa microPascal micropascal| uR µR μR microRayleigh microrayleigh|
+| uRy µRy μRy microrydberg| uS µS μS microSiemens microsiemens| uSt µSt μSt microstokes|
+| uSv µSv μSv microsievert| uT µT μT microTesla microtesla| uV µV μV microVolt microvolt|
+| uW µW μW microWatt microwatt| uWb µWb μWb microWeber microweber| ua µa μa microannum|
+| uadu µadu μadu| uarcmin µarcmin μarcmin microarcminute|
+| uarcsec µarcsec μarcsec microarcsecond| uas µas μas| ubarn µbarn μbarn microbarn|
+| ubeam µbeam μbeam| ubin µbin μbin| ubit ub µbit µb μbit μb microbit|
+| ubyte uB µbyte µB μbyte μB microbyte| ucd µcd μcd microcandela| uchan µchan μchan|
+| uct ucount µct µcount μct μcount microcount| ud µd μd microday| udeg µdeg μdeg microdegree|
+| udyn µdyn μdyn microdyne| ueV µeV μeV microelectronvolt| uerg µerg μerg| ug µg μg microgram|
+| uh µh μh microhour microhr| uk µk μk microKayser microkayser| ukat µkat μkat microkatal|
+| ul uL uℓ µl µL µℓ μl μL μℓ microliter| ulm µlm μlm microlumen| ulx µlx μlx microlux|
+| ulyr µlyr μlyr microlightyear| um µm μm micrometer| umag µmag μmag|
+| umin µmin μmin microminute| umol µmol μmol micromole| upc µpc μpc microparsec|
+| uph uphoton µph µphoton μph μphoton microphoton|
+| upix upixel µpix µpixel μpix μpixel micropixel| urad µrad μrad microradian|
+| us µs μs microsecond| usolLum µsolLum μsolLum microL_sun microLsun|
+| usolMass µsolMass μsolMass microM_sun microMsun| usolRad µsolRad μsolRad microR_sun microRsun|
+| usr µsr μsr microsteradian| uu µu μu microDa microDalton|
+| uvox uvoxel µvox µvoxel μvox μvoxel microvoxel| uyr µyr μyr microyear| vox voxel| wk week|
+| yA yoctoampere yoctoamp| yAU yau yoctoastronomical_unit| yBa yoctoBarye yoctobarye|
 | yBq yoctobecquerel| yC yoctocoulomb| yCi yoctocurie| yD yoctoDebye yoctodebye|
 | yF yoctoFarad yoctofarad| yG yoctoGauss yoctogauss| yGal yoctogal| yGy yoctogray|
 | yH yoctoHenry yoctohenry| yHz yoctoHertz yoctohertz| yJ yoctoJoule yoctojoule|
 | yJy yoctoJansky yoctojansky| yK yoctoKelvin| yN yoctoNewton yoctonewton|
-| yOe yoctoOersted yoctooersted| yOhm yoctoOhm yohm yΩ| yP yoctopoise|
+| yOe yoctoOersted yoctooersted| yOhm yohm yΩ yoctoOhm| yP yoctopoise|
 | yPa yoctoPascal yoctopascal| yR yoctoRayleigh yoctorayleigh| yRy yoctorydberg|
 | yS yoctoSiemens yoctosiemens| ySt yoctostokes| ySv yoctosievert| yT yoctoTesla yoctotesla|
 | yV yoctoVolt yoctovolt| yW yoctoWatt yoctowatt| yWb yoctoWeber yoctoweber| ya yoctoannum|
 | yadu| yarcmin yoctoarcminute| yarcsec yoctoarcsecond| ybarn yoctobarn| ybeam| ybin|
 | ybit yb yoctobit| ybyte yB yoctobyte| ycd yoctocandela| ychan| yct ycount yoctocount|
 | ydeg yoctodegree| ydyn yoctodyne| yeV yoctoelectronvolt| yerg| yg yoctogram|
-| yh yoctohour yoctohr| yk yoctoKayser yoctokayser| ykat yoctokatal| yl yL yoctoliter yℓ|
+| yh yoctohour yoctohr| yk yoctoKayser yoctokayser| ykat yoctokatal| yl yL yℓ yoctoliter|
 | ylm yoctolumen| ylx yoctolux| ylyr yoctolightyear| ym yoctometer| ymag| ymin yoctominute|
-| ymol yoctomole| yoctoday| ypc yoctoparsec| yph yoctophoton yphoton| ypix yoctopixel ypixel|
+| ymol yoctomole| yoctoday| ypc yoctoparsec| yph yphoton yoctophoton| ypix ypixel yoctopixel|
 | yr year| yrad yoctoradian| ys yoctosecond| ysolLum yoctoL_sun yoctoLsun|
 | ysolMass yoctoM_sun yoctoMsun| ysolRad yoctoR_sun yoctoRsun| ysr yoctosteradian|
-| yu yoctoDa yoctoDalton| yvox yoctovoxel yvoxel| yyr yoctoyear| zA zeptoamp zeptoampere|
+| yu yoctoDa yoctoDalton| yvox yvoxel yoctovoxel| yyr yoctoyear| zA zeptoampere zeptoamp|
 | zAU zau zeptoastronomical_unit| zBa zeptoBarye zeptobarye| zBq zeptobecquerel|
 | zC zeptocoulomb| zCi zeptocurie| zD zeptoDebye zeptodebye| zF zeptoFarad zeptofarad|
 | zG zeptoGauss zeptogauss| zGal zeptogal| zGy zeptogray| zH zeptoHenry zeptohenry|
 | zHz zeptoHertz zeptohertz| zJ zeptoJoule zeptojoule| zJy zeptoJansky zeptojansky|
 | zK zeptoKelvin| zN zeptoNewton zeptonewton| zOe zeptoOersted zeptooersted|
-| zOhm zeptoOhm zohm zΩ| zP zeptopoise| zPa zeptoPascal zeptopascal|
+| zOhm zohm zΩ zeptoOhm| zP zeptopoise| zPa zeptoPascal zeptopascal|
 | zR zeptoRayleigh zeptorayleigh| zRy zeptorydberg| zS zeptoSiemens zeptosiemens|
 | zSt zeptostokes| zSv zeptosievert| zT zeptoTesla zeptotesla| zV zeptoVolt zeptovolt|
 | zW zeptoWatt zeptowatt| zWb zeptoWeber zeptoweber| za zeptoannum| zadu|
 | zarcmin zeptoarcminute| zarcsec zeptoarcsecond| zbarn zeptobarn| zbeam| zbin|
 | zbit zb zeptobit| zbyte zB zeptobyte| zcd zeptocandela| zchan| zct zcount zeptocount|
 | zd zeptoday| zdeg zeptodegree| zdyn zeptodyne| zeV zeptoelectronvolt| zerg| zg zeptogram|
-| zh zeptohour zeptohr| zk zeptoKayser zeptokayser| zkat zeptokatal| zl zL zeptoliter zℓ|
+| zh zeptohour zeptohr| zk zeptoKayser zeptokayser| zkat zeptokatal| zl zL zℓ zeptoliter|
 | zlm zeptolumen| zlx zeptolux| zlyr zeptolightyear| zm zeptometer| zmag| zmin zeptominute|
-| zmol zeptomole| zpc zeptoparsec| zph zeptophoton zphoton| zpix zeptopixel zpixel|
+| zmol zeptomole| zpc zeptoparsec| zph zphoton zeptophoton| zpix zpixel zeptopixel|
 | zrad zeptoradian| zs zeptosecond| zsolLum zeptoL_sun zeptoLsun| zsolMass zeptoM_sun zeptoMsun|
 | zsolRad zeptoR_sun zeptoRsun| zsr zeptosteradian| zu zeptoDa zeptoDalton|
-| zvox zeptovoxel zvoxel| zyr zeptoyear|
+| zvox zvoxel zeptovoxel| zyr zeptoyear|
 """
 
 

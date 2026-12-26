@@ -70,3 +70,22 @@ fn text_that_is_no_unit_is_reported() -> io::Result<()> {
     );
     Ok(())
 }
+
+/// The units of one kind print as `AstroPy`'s table, with and without those with a prefix, and a
+/// loop gives their names, as the page's example does.
+#[test]
+fn units_of_one_kind_match_astropy() -> io::Result<()> {
+    prints(
+        "units-alike",
+        include_str!("../fixtures/units_alike/main.byn"),
+        include_str!("../fixtures/units_alike/expected.txt"),
+    )?;
+    let page = include_str!("../../../../docs/reference/quantity-functions.md");
+    let page = page.split("### The units of one kind").nth(1);
+    let page = page.unwrap_or_default();
+    let block = page.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = page.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("units-alike-page", program, shown)
+}
