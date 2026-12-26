@@ -18,6 +18,7 @@ from images_editing_steps import (
     with_image,
 )
 from images_editing_tiles import finish, keep_changed, memory_of
+from images_effect_sheets import has_effects
 from images_groups import size_of
 from images_guides import Guides, check_guides, cut, scaled, turned
 from images_texts import around, copied_text, moved_text
@@ -35,6 +36,7 @@ class Going(Enum):
     REPLACE = 3  # a try of `replace`, with the same selection
     TRANSFORM = 4  # a try of `transform_layer`, with the same selection
     TEXT = 5  # a change of a text
+    ADJUST = 6  # a try of `change_adjustment`
 
 
 class Stack(Struct):
@@ -135,10 +137,12 @@ class Stack(Struct):
 
         # Errors
 
-        `ValueError` when the opacity is not from 0 to 1.
+        `ValueError` when the opacity or the fill is not from 0 to 1.
         """
         if not (look.opacity >= 0.0 and look.opacity <= 1.0):
             raise ValueError(f"opacity is 0 to 1, not {look.opacity}")
+        if not (look.fill >= 0.0 and look.fill <= 1.0):
+            raise ValueError(f"fill is 0 to 1, not {look.fill}")
         chosen = self.chosen
         if self._is_settled or self._done[-1].change != Change.LOOK:
             self._record(Step(Change.LOOK, chosen, look_of(self.layers[chosen])), "Look")
@@ -252,7 +256,7 @@ class Stack(Struct):
             return
         layers: list[Layer] = []
         for layer in self.layers:
-            if layer.is_group:
+            if not layer.has_pixels():
                 layers.append(layer.copy())
                 continue
             layers.append(with_image(layer, layer.image.convert(mode)))
@@ -416,16 +420,18 @@ class Stack(Struct):
 
     def _end_tries(self: InOut[Self]) -> None:
         """Makes the next try a step of its own, since it would change other pixels."""
-        if self._going == Going.REPLACE or self._going == Going.TRANSFORM:
+        if self._going in [Going.REPLACE, Going.TRANSFORM, Going.ADJUST]:
             self._going = Going.NOTHING
 
     def _put_in(
-        self: InOut[Self], layer: Owned[Layer], box: tuple[int, int, int, int]
+        self: InOut[Self], layer: Owned[Layer], box: tuple[int, int, int, int] | None = None
     ) -> Raises[None, ValueError]:
-        """Puts `layer`, a new one that is clear outside of `box`, above the chosen one, or into it
-        at the top when that is a group, as a step, and chooses it."""
+        """Puts `layer`, a new one that shows in `box` alone or anywhere, above the chosen one, or
+        into it at the top when that is a group, as a step, and chooses it. Its colours mix in the
+        way that those of the chosen one do."""
         below = self.layers[self.chosen].visible and not self.layers[self.chosen].is_group
         layer.depth = self.layers[self.chosen].depth
+        layer.in_numbers = self.layers[self.chosen].in_numbers
         if self.layers[self.chosen].is_group:
             layer.depth += 1  # and under the line of the group
         else:
@@ -434,7 +440,7 @@ class Stack(Struct):
         self._record(Step(Change.ADD, self.chosen, look_of(layer)), "Add layer")
         self.layers.insert(self.chosen, layer)
         # Even a clear layer shows when it is the lowest: the next one then has a layer to mix with.
-        if not below:
+        if not below or box is None:
             self._refresh_all()
         elif box[0] < box[2] and box[1] < box[3]:
             self._refresh(box)
@@ -513,7 +519,13 @@ class Stack(Struct):
     def _refresh(
         self: InOut[Self], box: tuple[int, int, int, int]
     ) -> Raises[tuple[int, int, int, int], ValueError]:
-        """Puts the layers together again in the part `box` of the picture, and gives `box`."""
+        """Puts the layers together again in the part `box` of the picture, and gives `box`, or the
+        whole picture and its box when a layer has effects, which reach out of what changed."""
+        if any(has_effects(layer.effects) for layer in self.layers):
+            columns, rows = self.size
+            put_together(self.flat, self.layers, (0, 0, columns, rows))
+            self._area.show(self.flat, self.shown, self._colors, (0, 0, columns, rows))
+            return (0, 0, columns, rows)
         put_together(self.flat, self.layers, box)
         self._area.show(self.flat, self.shown, self._colors, box)
         return box

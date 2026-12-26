@@ -1,0 +1,94 @@
+"""The fill opacity of a layer (roadmap 4.8.23.4): in each mode, over a solid and a half clear
+picture, in every way that layers are put together, through a file and in an editor."""
+
+from images import Image
+from images.editing import Editor
+from images.layers import Blend, Layer, merge_layers, open_layers, save_layers
+
+WIDE: Final = 3  # how wide the pictures are, which have one row
+
+
+def row(colors: list[tuple[int, int, int, int]]) -> Raises[Image, ValueError]:
+    """A picture of one row."""
+    samples: Array[u8, 3] = Array.zeros((1, len(colors), 4), u8)
+    for column in range(len(colors)):
+        red, green, blue, alpha = colors[column]
+        samples[0, column, 0] = u8(red)
+        samples[0, column, 1] = u8(green)
+        samples[0, column, 2] = u8(blue)
+        samples[0, column, 3] = u8(alpha)
+    return Image.fromarray(samples)
+
+
+def every_mode() -> Raises[None, OSError | ValueError]:
+    """Prints the pixels of each mode with half a fill, and whether the other ways give the same."""
+    below = Layer(row([(200, 120, 40, 255), (200, 120, 40, 128), (0, 0, 0, 0)]))
+    colors = [(230, 60, 100, 255), (230, 60, 100, 255), (230, 60, 100, 128)]
+    for mode in [
+        Blend.NORMAL, Blend.SCREEN, Blend.BURN, Blend.LINEAR_BURN, Blend.DODGE, Blend.ADDITION,
+        Blend.VIVID_LIGHT, Blend.LINEAR_LIGHT, Blend.DIFFERENCE, Blend.HARD_MIX,
+    ]:
+        above = Layer(row(colors), mode)
+        above.fill = 128.0 / 255.0
+        light = merge_layers([below.copy(), above.copy()], (WIDE, 1))
+        above.opacity, above.fill = above.fill, 1.0
+        as_opacity = merge_layers([below.copy(), above.copy()], (WIDE, 1))
+        above.opacity, above.fill = 1.0, above.opacity
+        layers = [below.copy(), above.copy()]
+        for i in range(2):
+            layers[i].in_numbers = True
+        fast = merge_layers(layers, (WIDE, 1))
+        mixed = [layers[0].copy(), layers[1].copy(), Layer(row(colors), visible=False)]
+        save_layers("fill.psd", layers, (WIDE, 1))
+        opened = open_layers("fill.psd")
+        same = [
+            is_near(light, as_opacity, 0), is_near(fast, merge_layers(mixed, (WIDE, 1)), 1),
+            is_near(fast, merge_layers(opened.layers, (WIDE, 1)), 0), opened.layers[1].fill < 0.6,
+        ]
+        print(mode.name, [fast.getpixel((column, 0)) for column in range(3)], same)
+
+
+def is_near(ours: Image, theirs: Image, most: int) -> Raises[bool, ValueError]:
+    """Whether no sample differs by more than `most`."""
+    here, there = ours.to_array(u8), theirs.to_array(u8)
+    for column in range(here.shape[1]):
+        for channel in range(4):
+            if abs(int(here[0, column, channel]) - int(there[0, column, channel])) > most:
+                return False
+    return True
+
+
+def edited() -> Raises[None, OSError | ValueError]:
+    """The fill is a part of the look of a layer in an editor, which its copies have too."""
+    editor = Editor.open("vivid-flag0-fill128-16bit.psd")
+    before = editor.flat.copy()
+    look = editor.look()
+    print(f"{look.fill:.3f} {look.alpha_fills}")
+    look.fill = 1.0
+    editor.change_look(look)
+    editor.settle()
+    print("changed", (editor.flat == before).all())
+    editor.undo()
+    print("undone", (editor.flat == before).all())
+    editor.copy_layer("Copy")
+    copy = editor.look()
+    print(f"copy {copy.fill:.3f} {copy.alpha_fills}")
+    editor.remove_layer()
+    editor.save("edited.psd")
+    print("saved", (Editor.open("edited.psd").flat == before).all())
+    look.fill = 1.5
+    try:
+        editor.change_look(look)
+    except ValueError as error:
+        print(error.message)
+    layer = Layer(Image.new("RGB", (WIDE, 1)))
+    layer.fill = -0.5
+    try:
+        merge_layers([layer], (WIDE, 1))
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    every_mode()
+    edited()

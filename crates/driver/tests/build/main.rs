@@ -428,6 +428,7 @@ mod photo_editor_retouch;
 mod photo_editor_selecting;
 mod photo_editor_window;
 mod photo_editor_writing;
+mod photoshop;
 mod photutils;
 mod photutils_depth;
 mod photutils_epsf;

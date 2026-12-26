@@ -1,0 +1,65 @@
+invert_rgb 0: True True
+threshold_rgb 1: True True
+posterize_rgb 0: True True
+levels_rgb 0: True True
+levels_rgb 2: True True
+curves_rgb 1: True True
+exposure_rgb 0: True True
+brightnesscontrast_legacy_rgb 0: True True
+huesaturation_rgb 3: True True
+huesaturation_saturation_rgb 2: True True
+huesaturation_lightness_rgb 1: True True
+huesaturation_colorize_rgb 0: True True
+blackandwhite_rgb 0: True True
+saved again: True
+INVERT [116, 138, 151, 255] [131, 149, 195, 255] True True True
+THRESHOLD [145, 210, 248, 255] [177, 214, 248, 255] True True True
+POSTERIZE [69, 184, 248, 255] [69, 185, 248, 255] True True True
+LEVELS [61, 181, 228, 255] [63, 181, 229, 255] True True True
+CURVES [93, 192, 167, 255] [98, 193, 197, 255] True True True
+EXPOSURE [43, 199, 248, 255] [56, 200, 248, 255] True True True
+BRIGHTNESS_CONTRAST [92, 210, 248, 255] [96, 214, 248, 255] True True True
+HUE_SATURATION [62, 136, 242, 255] [63, 149, 242, 255] True True True
+COLORIZE [93, 181, 231, 255] [97, 181, 232, 255] True True True
+CHANNEL_MIXER [145, 180, 146, 255] [177, 180, 195, 255] True True True
+BLACK_AND_WHITE [103, 168, 206, 255] [111, 169, 213, 255] True True True
+SELECTIVE_COLOR [45, 186, 243, 255] [56, 186, 243, 255] True True True
+group [32, 64, 96, 255]
+the slow way [32, 64, 96, 255]
+group [223, 191, 159, 255]
+the slow way [223, 191, 159, 255]
+lowest [32, 64, 96, 255]
+alone [0, 0, 0, 0]
+darken [32, 64, 96, 255]
+an XCF file has no room for the adjustment "": merge it down, or save a .psd file
+grey LA True
+grey LA True
+grey RGBA True
+[223, 223, 32, 32] True
+pulled [19, 19, 32, 32]
+undone [223, 223, 32, 32]
+redone [19, 19, 32, 32]
+filled below [153, 153, 255, 255]
+the chosen layer has no adjustment
+an adjustment has no pixels of its own: choose another layer
+an adjustment has no pixels of its own: choose another layer
+an adjustment has no pixels of its own: choose another layer
+an adjustment has no pixels of its own: choose another layer
+moved [153, 153, 153, 255]
+16 bits [153, 153, 153, 255]
+saved [153, 153, 153, 255]
+merged 1 [153, 153, 153, 255]
+undone 3 [153, 153, 153, 255]
+level is 0 to 1, not 1.5
+count is 2 to 255, not 1
+the low input must be below the high one
+gamma is 0.01 to 9.99, not 0.0
+a curve has 2 to 19 points, not 1
+the points of a curve must go from dark to light
+gamma is 0.01 to 9.99, not nan
+contrast is -1 to 1, not 2.0
+saturation is -1 to 1, not -2.0
+a setting must be finite
+a setting is -2.0 to 2.0, not 9.0
+a setting is -3.0 to 3.0, not 4.0
+inks has nine parts, not 0

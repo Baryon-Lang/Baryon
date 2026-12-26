@@ -1,0 +1,207 @@
+"""Internal file of the image library (roadmap 4.8.23.5): writes the effects of a layer into a
+Photoshop file, for `psd_write`. A program cannot import this file. `psd_effects` reads them, and
+says how they are kept.
+"""
+
+from images_blend import Blend
+from images_effects import Effect, EffectKind, Ramp, RampMix, Rgb, StrokeSide
+from psd_descriptors import put_choice, put_float, put_key, put_switch, put_tree, put_whole
+from psd_effects import WHOLE, descriptor_modes, descriptor_shapes
+from psd_out import Out, begin, end, put, put_letters, put_wide_text
+
+
+def put_effects(out: InOut[Out], effects: list[Effect]) -> Raises[None, ValueError]:
+    """Writes the block of the `effects` of a layer, if it has some.
+
+    # Errors
+
+    `ValueError` for a mode that Photoshop has not, and for two outer glows."""
+    if len(effects) == 0:
+        return
+    kinds = [
+        (EffectKind.DROP_SHADOW, "dropShadowMulti"), (EffectKind.OUTER_GLOW, "OrGl"),
+        (EffectKind.COLOR_OVERLAY, "solidFillMulti"),
+        (EffectKind.GRADIENT_OVERLAY, "gradientFillMulti"), (EffectKind.STROKE, "frameFXMulti"),
+    ]
+    keys = 2
+    for kind, _ in kinds:
+        keys += int(any(effect.kind == kind for effect in effects))
+    # Only a list has room for two of a kind, and only this block may hold a list of two.
+    put_letters(out, "8BIMlmfx" if _is_many(effects) else "8BIMlfx2")
+    at = begin(out, 4)
+    put(out, 0, 4)
+    put(out, 16, 4)
+    put_tree(out, "null", keys)
+    put_float(out, "Scl ", "#Prc", 100.0)
+    put_switch(out, "masterFXSwitch", True)
+    for kind, name in kinds:
+        own = [effect.copy() for effect in effects if effect.kind == kind]
+        if len(own) == 0:
+            continue
+        if kind == EffectKind.OUTER_GLOW and len(own) > 1:
+            raise ValueError("a layer in a Photoshop file has room for one outer glow")
+        put_key(out, name)
+        if kind != EffectKind.OUTER_GLOW:
+            put_letters(out, "VlLs")
+            put(out, len(own), 4)
+        for effect in own:
+            put_letters(out, "Objc")
+            _put_effect(out, effect)
+    end(out, at, 4, 4)
+
+
+def _is_many(effects: list[Effect]) -> bool:
+    """Whether two of the `effects` are of one kind."""
+    for i in range(len(effects)):
+        for j in range(i):
+            if effects[i].kind == effects[j].kind:
+                return True
+    return False
+
+
+def _put_effect(out: InOut[Out], effect: Effect) -> Raises[None, ValueError]:
+    """Writes one effect."""
+    kind = effect.kind
+    if kind == EffectKind.DROP_SHADOW:
+        _put_start(out, "DrSh", 15, effect)
+        _put_color(out, effect.color)
+        put_switch(out, "uglg", False)
+        put_float(out, "lagl", "#Ang", effect.angle)
+        put_float(out, "Dstn", "#Pxl", effect.distance)
+        _put_blur(out, effect)
+        put_switch(out, "AntA", False)
+        _put_contour(out)
+        put_switch(out, "layerConceals", effect.is_cut)
+    elif kind == EffectKind.OUTER_GLOW:
+        _put_start(out, "OrGl", 14, effect)
+        _put_color(out, effect.color)
+        put_choice(out, "GlwT", "BETE", "PrBL" if effect.is_even else "SfBL")
+        _put_blur(out, effect)
+        put_float(out, "ShdN", "#Prc", 0.0)
+        put_switch(out, "AntA", False)
+        _put_contour(out)
+        put_float(out, "Inpr", "#Prc", 100.0 * effect.reach)
+    elif kind == EffectKind.COLOR_OVERLAY:
+        _put_start(out, "SoFi", 6, effect)
+        _put_color(out, effect.color)
+    elif kind == EffectKind.GRADIENT_OVERLAY:
+        _put_start(out, "GrFl", 14, effect)
+        _put_ramp(out, effect.ramp, "gs99")
+    else:
+        has_ramp = effect.ramp is not None
+        _put_start(out, "FrFX", 17 if has_ramp else 9, effect)
+        side = "InsF" if effect.side == StrokeSide.INSIDE else "OutF"
+        put_choice(out, "Styl", "FStl", "CtrF" if effect.side == StrokeSide.CENTER else side)
+        put_choice(out, "PntT", "FrFl", "GrFl" if has_ramp else "SClr")
+        put_float(out, "Sz  ", "#Pxl", effect.size)
+        if has_ramp:
+            _put_ramp(out, effect.ramp, "gradientsInterpolationMethod")
+        else:
+            _put_color(out, effect.color)
+
+
+def _put_start(
+    out: InOut[Out], kind: str, count: int, effect: Effect
+) -> Raises[None, ValueError]:
+    """Writes the start of an effect with `count` keys, and the five that all have."""
+    put_tree(out, kind, count)
+    put_switch(out, "enab", effect.visible)
+    put_switch(out, "present", True)
+    put_switch(out, "showInDialog", True)
+    name = ""
+    for _, newer, mode in descriptor_modes():
+        if mode == effect.mode or (
+            mode == Blend.LCH_LIGHTNESS and effect.mode == Blend.LUMINANCE
+        ):
+            name = newer.copy()
+    if name == "":
+        raise ValueError(f"an effect in a Photoshop file has no {effect.mode}")
+    put_choice(out, "Md  ", "BlnM", name)
+    put_float(out, "Opct", "#Prc", 100.0 * effect.opacity)
+
+
+def _put_blur(out: InOut[Out], effect: Effect) -> None:
+    """Writes how a shadow or a glow fades."""
+    put_float(out, "Ckmt", "#Pxl", 100.0 * effect.spread)
+    put_float(out, "blur", "#Pxl", effect.size)
+    put_float(out, "Nose", "#Prc", 0.0)
+
+
+def _put_color(out: InOut[Out], color: Rgb) -> None:
+    """Writes a colour."""
+    put_key(out, "Clr ")
+    put_letters(out, "Objc")
+    put_tree(out, "RGBC", 3)
+    put_float(out, "Rd  ", "", 255.0 * color[0])
+    put_float(out, "Grn ", "", 255.0 * color[1])
+    put_float(out, "Bl  ", "", 255.0 * color[2])
+
+
+def _put_contour(out: InOut[Out]) -> None:
+    """Writes the contour of a shadow that is as it is."""
+    put_key(out, "TrnS")
+    put_letters(out, "Objc")
+    put_tree(out, "ShpC", 2)
+    put_key(out, "Nm  ")
+    put_letters(out, "TEXT")
+    put_wide_text(out, "Linear\0")
+    put_key(out, "Crv ")
+    put_letters(out, "VlLs")
+    put(out, 2, 4)
+    for level in [0.0, 255.0]:
+        put_letters(out, "Objc")
+        put_tree(out, "CrPt", 2)
+        put_float(out, "Hrzn", "", level)
+        put_float(out, "Vrtc", "", level)
+
+
+def _put_ramp(out: InOut[Out], given: Ramp | None, method: str) -> None:
+    """Writes the nine keys of a gradient, the way its colours mix under the name `method`."""
+    match given:
+        case Ramp() as ramp:
+            put_key(out, "Grad")
+            put_letters(out, "Objc")
+            put_tree(out, "Grdn", 5)
+            put_key(out, "Nm  ")
+            put_letters(out, "TEXT")
+            put_wide_text(out, "Custom\0")
+            put_choice(out, "GrdF", "GrdF", "CstS")
+            put_float(out, "Intr", "", WHOLE * ramp.smoothness)
+            put_key(out, "Clrs")
+            put_letters(out, "VlLs")
+            put(out, len(ramp.colors), 4)
+            for place, color in ramp.colors:
+                put_letters(out, "Objc")
+                put_tree(out, "Clrt", 4)
+                _put_color(out, color)
+                put_choice(out, "Type", "Clry", "UsrS")
+                put_whole(out, "Lctn", int(round(WHOLE * place)))
+                put_whole(out, "Mdpn", 50)
+            put_key(out, "Trns")
+            put_letters(out, "VlLs")
+            put(out, len(ramp.alphas), 4)
+            for place, alpha in ramp.alphas:
+                put_letters(out, "Objc")
+                put_tree(out, "TrnS", 3)
+                put_float(out, "Opct", "#Prc", 100.0 * alpha)
+                put_whole(out, "Lctn", int(round(WHOLE * place)))
+                put_whole(out, "Mdpn", 50)
+            put_float(out, "Angl", "#Ang", ramp.angle)
+            for key, shape in descriptor_shapes():
+                if shape == ramp.shape:
+                    put_choice(out, "Type", "GrdT", "Lnr " if key == "Lnr" else
+                               "Rdl " if key == "Rdl" else key)
+            put_switch(out, "Rvrs", ramp.is_reversed)
+            put_switch(out, "Dthr", False)
+            mix = "Perc" if ramp.mix == RampMix.PERCEPTUAL else "Gcls"
+            put_choice(out, method, "gradientInterpolationMethodType",
+                       "Lnr " if ramp.mix == RampMix.LIGHT else mix)
+            put_switch(out, "Algn", True)
+            put_float(out, "Scl ", "#Prc", 100.0 * ramp.scale)
+            put_key(out, "Ofst")
+            put_letters(out, "Objc")
+            put_tree(out, "Pnt ", 2)
+            put_float(out, "Hrzn", "#Prc", 100.0 * ramp.offset[0])
+            put_float(out, "Vrtc", "#Prc", 100.0 * ramp.offset[1])
+        case None:
+            pass

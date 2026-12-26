@@ -322,8 +322,8 @@ is the window around it:
 
 | Control | What it does |
 | --- | --- |
-| File: Open, Ctrl+O | Opens a PNG, JPEG or BMP file as the lowest layer with a clear one above it to paint on, or an `.xcf` file, GIMP's own, with its layers |
-| File: Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP. Any other name saves what the window shows |
+| File: Open, Ctrl+O | Opens a PNG, JPEG or BMP file as the lowest layer with a clear one above it to paint on, or an `.xcf` file, GIMP's own, or a `.psd` or `.psb` file, Photoshop's, with its layers |
+| File: Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP, and one in `.psd` or `.psb` for Photoshop. Any other name saves what the window shows |
 | File: Close, Picture | Several pictures can be open. The list Picture turns to another, which keeps its layers, steps and place, and Close leaves the one that shows. One with changes since it was saved closes at the second time of asking |
 | Edit: Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
 | Brush, Soft | How far the brush reaches, in pixels of the picture, and how much of that is a soft edge, in percent. The keys `[` and `]` make it a fifth smaller or larger, past the 60 that the slider begins with, up to 500. An outline as large as the brush follows the mouse |
@@ -369,9 +369,9 @@ Once a part of the picture is selected, a dashed line runs around it, and the br
 Clear and the filters change that part alone. A click with Select ends the selection. The
 line is not saved, and selecting is not a step that Undo takes back.
 
-An `.xcf` file may hold more than the editor can show: saved channels and paths are left out. It
-then says "Opened as plain layers."; save such a picture under a new name to keep the file as it
-was.
+An `.xcf`, `.psd` or `.psb` file may hold more than the editor can show: saved channels and paths
+are left out, and the guides of a Photoshop file. It then says "Opened as plain layers."; save
+such a picture under a new name to keep the file as it was.
 [`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
 ([its page](../guide/astronomy-viewer.md)).
 

@@ -14,7 +14,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | Name | What it does |
 | --- | --- |
 | [`Editor.from_image(picture)`](#a-first-edit) | An editor of a picture, with a clear layer above it to paint on |
-| [`Editor.open(path)`, `editor.save(path)`](#files) | From and to a file: `.xcf` with its layers, any other as one picture |
+| [`Editor.open(path)`, `editor.save(path)`](#files) | From and to a file: `.xcf`, `.psd` and `.psb` with its layers, any other as one picture |
 | [`ink(color)`, `to_screen(image)`, `from_screen(image)`](#colours) | Between the colours of a screen and those of a photograph with a colour profile |
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
 | [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time, also [with a pen or a brush file](#a-pen-and-brushes-from-files) |
@@ -31,6 +31,8 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`thumbnail(layer, size, mask=False)`, `rename_layer(name)`, `put_layer(at, depth)`](#a-list-of-layers-in-a-window) | A small picture of a layer or its mask, another name, and another place in the list |
 | [`add_group(name)`, `remove_group()`, `merge_group()`](#groups) | Layers that show, move and turn as one |
 | [`picture()`](#files) | What all layers make, with what is clear |
+| [`add_adjustment(adjustment, name)`, `change_adjustment(adjustment, *, same_step=False)`](#adjustment-layers) | A layer that changes the colours of those below it, and other settings for it |
+| [`change_effects(effects)`](#layer-effects) | The shadow, stroke, glow or colours that follow the shape of a layer or a group |
 | [`add_text(text)`, `text()`, `change_text(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
 | [`add_mask()`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
@@ -321,7 +323,8 @@ chosen then. A clear layer takes no memory until something is painted there, and
 the paint lies. `change_look` changes the opacity, from 0 to 1, the [blend
 mode](image-filters.md#laying-one-picture-on-another) and whether the layer shows. A slider calls it
 many times while it is pulled; calls that follow each other are one step, until `settle`, which a
-window calls when the mouse button goes down.
+window calls when the mouse button goes down. In a picture from a Photoshop file a look also has a
+[`fill`](image-layers.md#a-layer), the opacity of the pixels alone.
 
 `merge_down()` lays the chosen layer on the one below for good, with its mask and its opacity. The
 layer that comes out has the name and the blend mode of the lower one. When that is `NORMAL` the
@@ -429,6 +432,78 @@ own look.
 
 A group has no pixels. On one, a stroke does nothing, and `fill`, `replace` and `pixels()` raise
 `ValueError`, unless [its mask](#masks) is what they change. `copied()` gives what its layers make.
+
+### Adjustment layers
+
+`add_adjustment(adjustment)` puts an [adjustment](image-layers.md#adjustment-layers) above the
+chosen layer and chooses it. All that lies below shows in changed colours, and no pixel is lost:
+paint on a lower layer, and the new paint is changed too. When something is selected the adjustment
+gets a mask, and works only there. `change_adjustment(adjustment, same_step=True)` is for a slider:
+calls that follow each other are one step.
+
+```python
+from images import Image
+from images.editing import Editor
+from images.layers import Adjustment
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#804020"))
+    editor.add_adjustment(Adjustment.levels(), "Levels")
+    for gamma in [1.2, 1.4, 1.6]:
+        editor.change_adjustment(Adjustment.levels(gamma=gamma), same_step=True)
+    print(editor.flat[0, 0, :])
+    editor.undo()
+    print(editor.flat[0, 0, :])
+```
+
+```text
+[166 107  70]
+[128  64  32]
+```
+
+Its look and its mask change, and it moves in the list, as those of any layer. It has no pixels: to
+fill, copy or replace them, to apply its mask, or to merge a layer down onto it raises
+`ValueError`, and a brush does nothing on it. `merge_down()` on the adjustment itself makes the
+change for good in the layer below. A `.psd` file keeps it, an `.xcf` file has no room for it.
+
+### Layer effects
+
+`change_effects(effects)` gives the chosen layer or group these
+[effects](image-layers.md#layer-effects) in place of those it has, and `[]` takes them away. They
+follow the layer: paint on it, move it or write another word, and its shadow is drawn anew. Like
+`change_look`, calls that follow each other are one step until `settle`, so a slider can call it at
+every move.
+
+```python
+from images import Image
+from images.editing import Editor
+from images.layers import Effect
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    size = (64, 48)
+    editor = Editor.from_image(Image.new("RGB", size, "white"))
+    editor.add_layer("Badge")
+    editor.fill("#4080c0", Selection.rectangle(size, (20, 10, 40, 30)))
+    for width in [1.0, 2.0, 3.0]:
+        editor.change_effects([Effect.stroke("gold", width)])
+    editor.settle()
+    print(editor.flat[20, 18, :], len(editor.layers[editor.chosen].effects))
+    editor.undo()
+    print(editor.flat[20, 18, :], len(editor.layers[editor.chosen].effects))
+```
+
+```text
+[255 215   0] 1
+[255 255 255] 0
+```
+
+`merge_down()` draws them into the layer below for good. `ValueError` for an effect with a setting
+out of range, and for an adjustment, which has no shape. While a layer has an effect, every change
+puts the whole picture together, which takes about 0.5 seconds for 12 million pixels, and not only
+the part that changed.
 
 ### A picture as a layer
 
@@ -904,25 +979,31 @@ sRGB when it is opened, as the layers have colours.
 
 ## Files
 
-`Editor.open` reads the layers of a file whose name ends in `.xcf`, GIMP's own, and any other
-picture as `Image.open` does, with a clear layer above it. `save` writes the layers to a name that
-ends in `.xcf`, and the picture they make to any other, in the format its ending names. PNG, WebP,
-TIFF, BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only what is clear all
-through. The others, such as JPEG, have no room for that and get `flat`, on black. A picture with
-nothing clear in it is saved without an alpha. `picture()` gives what `save` writes into a PNG file,
-in the `mode` of the layers, without its alpha when nothing is clear. The `profile` goes into PNG,
-WebP, TIFF, JPEG and `.xcf` files, and for any other the colours are turned into sRGB. The steps are
-not saved.
+`Editor.open` reads the layers of a file whose name ends in `.xcf`, GIMP's own, or in `.psd` or
+`.psb`, [Photoshop's](image-layers.md#photoshop-files), and any other picture as `Image.open` does,
+with a clear layer above it. `save` writes the layers to a name that ends so, and the picture they
+make to any other, in the format its ending names. PNG, WebP, TIFF, BMP, TGA, QOI, PAM, SGI, ICO and
+GIF files keep what is clear, GIF only what is clear all through. The others, such as JPEG, have no
+room for that and get `flat`, on black. A picture with nothing clear in it is saved without an
+alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of the layers, without
+its alpha when nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF
+and JPEG files, and for any other the colours are turned into sRGB. The steps are not saved.
+
+The layers of a Photoshop file mix as they do there, and a layer or a group that is added mixes as
+the chosen one does. An `.xcf` file keeps that for the modes that GIMP can mix so. `save` raises
+`ValueError` for a layer that a Photoshop file has no room for, such as one in the mode `HSV_HUE`.
 
 The [notes of the camera](image-exif.md) in a PNG, WebP or JPEG file become `exif`, and `save`
 writes them into PNG, WebP and JPEG files, put right for the picture as it is now and without the
 camera's small copy of it. Where the photograph was taken goes along only with `place=True`, and
 nothing with `notes=False`, nor in a JPEG file when the notes are longer than it has room for, about
 65,000 bytes. `quality=90` is that of a JPEG or WebP file, 1 to 100, and 75 without it;
-`lossless=True` keeps every pixel in a WebP file as it is. An `.xcf` file does not get the notes.
+`lossless=True` keeps every pixel in a WebP file as it is. A file with layers does not get the
+notes.
 
-With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) an `.xcf` or TIFF file keeps
-the samples as they are, and a PNG, PAM or SGI file 16 bits. In any other format they become 8.
+With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) a file with layers or a TIFF
+file keeps the samples as they are, and a PNG, PAM or SGI file 16 bits. In any other format they
+become 8.
 
 The editor keeps layers and [groups](#groups), with a mask or without. Saved channels and
 paths are left out. `is_simplified` is `True` for a file that has some, and for a colour profile
@@ -933,4 +1014,5 @@ that is damaged or not read, so a program can say so before it saves over such a
 `ValueError` for a picture or a selection of another size, a colour that cannot be read, an opacity
 beyond 0 to 1, a crop or a size without pixels, a layer that does not exist, a mode that layers do
 not have, and for removing the only layer or moving one past the end, and for changing the pixels of
-a group; `OSError` for a file that cannot be read or written. The picture is then as it was.
+a group or an adjustment, or the settings of a layer that has none; `OSError` for a file that cannot
+be read or written. The picture is then as it was.

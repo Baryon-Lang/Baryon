@@ -1,0 +1,9 @@
+written-stack.psd: 201 of 201 cut and True changed files refused
+written-stack.psb: 201 of 201 cut and True changed files refused
+gimp-gray-u8-non-linear.psd: 193 of 206 cut and True changed files refused
+gimp-rgb-float-linear.psd: 157 of 201 cut and True changed files refused
+mask-density-layervectormask.psd: 188 of 202 cut and True changed files refused
+clipping-mask4.psd: 196 of 201 cut and True changed files refused
+adjustments.psd: 160 of 204 cut and True changed files refused
+clipping-interior-independent.psd: 158 of 201 cut and True changed files refused
+outer-glow-softer-range.psd: 154 of 201 cut and True changed files refused

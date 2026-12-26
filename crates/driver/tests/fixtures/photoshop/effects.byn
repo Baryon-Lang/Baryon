@@ -1,0 +1,237 @@
+"""Layer effects (roadmap 4.8.23.5): each kind over a solid and a clear picture, in every way that
+layers are put together, through a file, on groups and clipped layers, and in an editor."""
+
+from images import Image
+from images.editing import Editor
+from images.layers import (
+    Adjustment, Blend, Composite, Effect, EffectKind, Layer, LayeredImage, Ramp, RampMix,
+    RampShape, StrokeSide, merge_layers, open_layers, save_layers,
+)
+from images.selections import Selection
+from tell import farthest, shown
+
+SIDE: Final = 24  # how wide and high the pictures are
+
+
+def size() -> tuple[int, int]:
+    """The same as a pair."""
+    return (SIDE, SIDE)
+
+
+def square(color: str = "#4080c0") -> Raises[Layer, ValueError]:
+    """A square of 10 pixels in the middle, whose lowest row is half clear."""
+    samples = Image.new("RGBA", (10, 10), color).to_array(u8)
+    samples[9, :, 3] = 128
+    return Layer(Image.fromarray(samples), at=(7, 7), name="Square")
+
+
+def every_kind() -> Raises[list[Effect], ValueError]:
+    """One of each, and of each way to draw it."""
+    warm = Ramp.through([(0.0, "#ff0000"), (0.6, "#ffff00"), (1.0, "#ffffff80")], angle=30.0)
+    made = [
+        Effect.drop_shadow(distance=4.0, size=3.0), Effect.drop_shadow("#202080", spread=0.5),
+        Effect.outer_glow(size=4.0), Effect.outer_glow("red", spread=0.25, is_even=True),
+        Effect.color_overlay("#ffc000", opacity=0.5, mode=Blend.MULTIPLY),
+        Effect.stroke("white", 2.0), Effect.stroke("white", 2.0, StrokeSide.INSIDE, opacity=0.5),
+        Effect.stroke("white", 3.0, StrokeSide.CENTER, mode=Blend.DIFFERENCE),
+        Effect.stroke(size=3.0, ramp=warm.copy()), Effect.gradient_overlay(warm.copy()),
+    ]
+    made[0].is_cut = False
+    made[2].reach = 0.75
+    for shape in [RampShape.RADIAL, RampShape.ANGLE, RampShape.REFLECTED, RampShape.DIAMOND]:
+        ramp = Ramp.through(
+            [(0.0, "blue"), (1.0, "yellow")], shape=shape, scale=0.8, offset=(0.1, 0.0),
+            mix=RampMix.PERCEPTUAL if shape == RampShape.ANGLE else RampMix.LIGHT,
+        )
+        ramp.is_reversed = shape == RampShape.DIAMOND
+        made.append(Effect.gradient_overlay(ramp, opacity=0.75, mode=Blend.SCREEN))
+    return made
+
+
+def one_of_each() -> Raises[None, OSError | ValueError]:
+    """Prints four pixels of each: beside the square, on its edge, in the middle and in the half
+    clear row. Then whether light gives the same shape, a hidden layer changes nothing, and a file
+    keeps it."""
+    for is_solid in [True, False]:
+        ground = Layer(Image.new("RGBA", size(), "#c0c0a0" if is_solid else "#00000000"))
+        for effect in every_kind():
+            above = square()
+            above.fill = 0.6 if effect.kind == EffectKind.DROP_SHADOW else 1.0
+            above.effects = [effect.copy()]
+            layers = [ground.copy(), above.copy()]
+            light = merge_layers(layers, size())
+            for i in range(2):
+                layers[i].in_numbers = True
+            made = merge_layers(layers, size())
+            layers.append(Layer(Image.new("RGBA", size()), visible=False))
+            slow = merge_layers(layers, size())
+            layers.pop()
+            save_layers("effect.psd", layers, size())
+            again = open_layers("effect.psd")
+            opened = merge_layers(again.layers, size())
+            checks = [
+                far(light, made, True) == 0.0, far(made, slow) < 1.1, far(made, opened) < 1.1,
+                len(again.left_out) == 0,
+            ]
+            places = [(18, 18), (12, 6), (11, 12), (12, 16)]
+            print(effect.kind.name, [made.getpixel(place) for place in places], checks)
+
+
+def far(ours: Image, theirs: Image, only_alpha: bool = False) -> Raises[f64, ValueError]:
+    """How far the samples of two pictures lie apart at most, of 255."""
+    here = ours.convert("RGBA;F").to_array(f32)
+    there = theirs.convert("RGBA;F").to_array(f32)
+    if only_alpha:
+        here[:, :, :3] = 0.0
+        there[:, :, :3] = 0.0
+    return 255.0 * farthest(here, there)
+
+
+def stacked() -> Raises[None, OSError | ValueError]:
+    """Effects on a group, on one that passes through, on a layer beside the picture, with a mask,
+    two of a kind, and under and over what is clipped."""
+    ground = Layer(Image.new("RGB", size(), "#c0c0a0"))
+    shadow = Effect.drop_shadow(distance=3.0, size=0.0, opacity=1.0, mode=Blend.NORMAL)
+    left, right = square("red"), square("blue")
+    left.at, right.at = (3, 7), (9, 7)
+    for passes in [False, True]:
+        group = Layer.group([left.copy(), right.copy()], name="Pair", pass_through=passes)
+        group.effects = [shadow.copy(), Effect.stroke("white", 1.0)]
+        told("group", [ground.copy(), group])
+    for distance in [14.0, 30000.0]:  # from beside the picture into it, and far past it
+        beside = square()
+        beside.at = (-11, 7)
+        beside.effects = [Effect.drop_shadow(distance=distance, size=2.0, angle=180.0)]
+        told("beside", [ground.copy(), beside])
+    half: Array[f32, 2] = Array.fill((10, 10), f32(1.0))
+    half[:, 5:] = 0.0
+    masked = square()
+    masked.mask = Selection.from_array(half)
+    masked.effects = [Effect.stroke("white", 1.0), Effect.stroke("black", 3.0)]
+    told("mask", [ground.copy(), masked])
+    over = square("lime")
+    over.at = (10, 5)
+    over.composite = Composite.BACKDROP
+    for is_first in [True, False]:
+        base = square()
+        clipped = Layer.group([], name="Base")
+        paint = [Effect.color_overlay("orange")]
+        if is_first:
+            base.effects = paint
+            clipped.effects = [shadow.copy()]
+        else:
+            clipped.effects = paint
+        clipped.layers = [base, over.copy()]
+        told("clipped", [ground.copy(), clipped])
+
+
+def told(name: str, layers: list[Layer]) -> Raises[None, OSError | ValueError]:
+    """Prints the pixels of a row in the middle, and whether a file keeps them."""
+    held = layers.copy()
+    in_numbers(held)
+    made = merge_layers(held, size())
+    save_layers("stack.psd", held, size())
+    again = open_layers("stack.psd")
+    print(name, [hexed(made, (column, 12)) for column in range(2, 23, 2)],
+          farthest(shown(LayeredImage(held, {}, {}, size(), "RGB", [])), shown(again)) < 0.005)
+
+
+def hexed(image: Image, place: tuple[int, int]) -> Raises[str, ValueError]:
+    """The colour of a pixel in six digits."""
+    pixel = image.getpixel(place)
+    return f"{pixel[0]:02x}{pixel[1]:02x}{pixel[2]:02x}"
+
+
+def in_numbers(layers: InOut[list[Layer]]) -> None:
+    """Has all layers mixed as Photoshop mixes them."""
+    for i in range(len(layers)):
+        layers[i].in_numbers = True
+        in_numbers(layers[i].layers)
+
+
+def edited() -> Raises[None, OSError | ValueError]:
+    """In an editor the effects are a part of a layer, which its copies and its files have too, and
+    painting on it draws them again."""
+    ground = [Layer(Image.new("RGB", size(), "#c0c0a0"))]
+    in_numbers(ground)
+    save_layers("ground.psd", ground, size())
+    editor = Editor.open("ground.psd")
+    editor.add_layer("Square")
+    editor.select(Selection.rectangle(size(), (7, 7, 17, 17)))
+    editor.fill("#4080c0")
+    editor.select(None)
+    plain = editor.flat.copy()
+    for width in [1.0, 2.0, 3.0]:  # a slider that is pulled is one step
+        editor.change_effects([Effect.stroke("white", width)])
+    editor.settle()
+    print("stroke", red(editor), len(editor.layers[editor.chosen].effects))
+    editor.undo()
+    print("undone", (editor.flat == plain).all())
+    editor.redo()
+    editor.select(Selection.rectangle(size(), (0, 0, 9, 24)))
+    editor.fill("#4080c0")
+    editor.select(None)
+    print("painted", red(editor))
+    editor.undo()
+    editor.copy_layer("Copy")
+    editor.move_layer((6, 0))
+    print("copy", red(editor))
+    before = editor.flat.copy()
+    editor.save("edited.psd")
+    print("saved", (Editor.open("edited.psd").flat == before).all())
+    editor.merge_down()
+    print("merged", (editor.flat == before).all(), len(editor.layers[editor.chosen].effects))
+    editor.undo()
+    try:
+        editor.save("edited.xcf")
+    except ValueError as error:
+        print(error.message)
+    editor.add_adjustment(Adjustment.invert())
+    try:
+        editor.change_effects([Effect.stroke()])
+    except ValueError as error:
+        print(error.message)
+
+
+def red(editor: Editor) -> list[int]:
+    """The red of a row in the middle."""
+    return [int(editor.flat[12, column, 0]) for column in range(1, SIDE, 2)]
+
+
+def refused() -> Raises[None, OSError | ValueError]:
+    """What is said of settings that are out of range, and of what a file has no room for."""
+    say(lambda: Effect.drop_shadow(opacity=1.5))
+    say(lambda: Effect.drop_shadow(distance=-1.0))
+    say(lambda: Effect.drop_shadow(angle=float("nan")))
+    say(lambda: Effect.outer_glow(size=1001.0))
+    say(lambda: Effect.stroke("no colour"))
+    say(lambda: Effect.gradient_overlay(Ramp.through([])))
+    say(lambda: Effect.gradient_overlay(Ramp.through([(0.5, "red"), (0.2, "blue")])))
+    say(lambda: Effect.gradient_overlay(Ramp.through([(0.0, "red")], scale=0.0)))
+    glow = Effect.outer_glow()
+    glow.reach = 0.0
+    for effects in [[glow], [Effect.outer_glow(), Effect.outer_glow()],
+                    [Effect.stroke(mode=Blend.GRAIN_MERGE)]]:
+        layer = square()
+        layer.effects = effects.copy()
+        try:
+            save_layers("no.psd", [layer], size())
+            print("saved")
+        except ValueError as error:
+            print(error.message)
+
+
+def say(make: Callable[[], Raises[Effect, ValueError]]) -> None:
+    """Prints the error that `make` raises."""
+    try:
+        make()
+        print("made")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    one_of_each()
+    stacked()
+    edited()
+    refused()

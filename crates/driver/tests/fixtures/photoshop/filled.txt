@@ -1,0 +1,17 @@
+NORMAL [[215, 90, 70, 255], [220, 80, 80, 192], [230, 60, 100, 64]] [True, True, True, True]
+SCREEN [[225, 136, 82, 255], [227, 111, 88, 192], [230, 60, 100, 64]] [True, True, True, True]
+BURN [[197, 36, 0, 255], [208, 44, 33, 192], [230, 60, 100, 64]] [True, True, True, True]
+LINEAR_BURN [[187, 22, 0, 255], [202, 35, 33, 192], [230, 60, 100, 64]] [True, True, True, True]
+DODGE [[255, 136, 50, 255], [247, 111, 66, 192], [230, 60, 100, 64]] [True, True, True, True]
+ADDITION [[255, 150, 90, 255], [247, 120, 93, 192], [230, 60, 100, 64]] [True, True, True, True]
+VIVID_LIGHT [[255, 71, 14, 255], [247, 67, 43, 192], [230, 60, 100, 64]] [True, True, True, True]
+LINEAR_LIGHT [[255, 52, 12, 255], [247, 55, 42, 192], [230, 60, 100, 64]] [True, True, True, True]
+DIFFERENCE [[85, 90, 10, 255], [133, 80, 40, 192], [230, 60, 100, 64]] [True, True, True, True]
+HARD_MIX [[255, 44, 0, 255], [247, 50, 33, 192], [230, 60, 100, 64]] [True, True, True, True]
+0.502 True
+changed False
+undone True
+copy 0.502 True
+saved True
+fill is 0 to 1, not 1.5
+fill is 0 to 1, not -0.5

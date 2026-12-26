@@ -164,6 +164,23 @@ each may carry new features as well as fixes.
   example photo editor has a list of tips that opens such files.
 - **The outline of the brush** follows the mouse in the example photo editor, and the keys `[` and
   `]` change its size, up to a radius of 500 pixels (roadmap 4.8.138).
+- **Photoshop files**: `open_layers`, `save_layers`, `Editor.open` and `editor.save` read and write
+  `.psd` and `.psb` files with their layers, groups, masks, clipping masks, channels and paths, and
+  `merge_layers` mixes them as Photoshop does
+  ([reference](docs/reference/image-layers.md#photoshop-files), roadmap 4.8.23.1).
+- **Adjustment layers**: `Layer.adjust(Adjustment.levels(0.1, 0.9))` changes the colours of the
+  layers below it and none of their pixels, and so do curves, exposure, hue and saturation, black
+  and white and seven more. `.psd` files keep them, `Editor.add_adjustment` and `change_adjustment`
+  edit them, and they give the colours of Photoshop
+  ([reference](docs/reference/image-layers.md#adjustment-layers), roadmap 4.8.23.3).
+- **Fill opacity**: `layer.fill`, and `look.fill` in an `Editor`, is the fill opacity of a Photoshop
+  file, which weakens the colour of a layer in modes such as Color Burn and Vivid Light
+  ([reference](docs/reference/image-layers.md#a-layer), roadmap 4.8.23.4).
+- **Layer effects**: `layer.effects = [Effect.drop_shadow(), Effect.stroke("white", 2.0)]` draws a
+  shadow and a line that follow the shape of a layer or a group, and there are outer glows, colour
+  overlays and gradient overlays. `.psd` files keep them, `Editor.change_effects` edits them, and
+  they look as in Photoshop ([reference](docs/reference/image-layers.md#layer-effects), roadmap
+  4.8.23.5).
 
 ### Fixed
 

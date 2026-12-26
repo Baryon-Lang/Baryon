@@ -42,12 +42,12 @@ from images.profiles import Profile, profile_in
 from images.selections import Selection
 from images.transforms import Transform
 from images_editing_cutouts import Cutout as Cutout
-from images_editing_files import whole_picture, write
+from images_editing_files import has_layers, whole_picture, write
 from images_editing_depth import applied, clear_image, mode_for, mode_for_all
 from images_editing_masks import moved_mask, part_of, shares_from
 from images_editing_moves import Move
 from images_editing_steps import (
-    Change, Patch, Step, clear_layer, look_of, picture_of, plain_layer,
+    Change, Patch, Step, clear_layer, look_of, no_pixels, picture_of, plain_layer,
 )
 from images_editing_painter import Painter
 from images_editing_stack import Going
@@ -133,8 +133,8 @@ class Editor(Struct):
 
     def open(path: str) -> Raises[Editor, OSError | ValueError]:
         """An editor of the file at `path`: the layers of one whose name ends in `.xcf`, GIMP's own,
-        or any picture that `Image.open` reads, with a clear layer above it. More than 8 bits for a
-        colour stay, as `mode` says.
+        or in `.psd` or `.psb`, Photoshop's, or any picture that `Image.open` reads, with a clear
+        layer above it. More than 8 bits for a colour stay, as `mode` says.
 
         The colour profile of the file becomes `profile`: `flat` and the layers keep their samples,
         and `shown` has the colours they mean. The notes of a camera in a PNG or JPEG file become
@@ -155,7 +155,7 @@ class Editor(Struct):
             profile = profile_in(path)
         except ValueError as error:
             is_known = False
-        if not path.lower().endswith(".xcf"):
+        if not has_layers(path):
             editor = Editor.from_image(Image.open(path), profile)
             editor.is_simplified = not is_known
             try:
@@ -187,15 +187,16 @@ class Editor(Struct):
         self, path: str, quality: int = 75, notes: bool = True, place: bool = False,
         lossless: bool = False,
     ) -> Raises[None, OSError | ValueError]:
-        """Saves the layers when the name ends in `.xcf`, and otherwise the picture they make, in
-        the format that the ending names, as `Image.save` does.
+        """Saves the layers for a name that `Editor.open` takes them from, and otherwise the
+        picture they make, in the format that the ending names, as `Image.save` does.
 
         PNG, WebP, TIFF, BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only
         what is clear all through. The others have no room for that and get `flat`, on black.
 
-        The `profile` goes into `.xcf`, PNG, WebP, TIFF and JPEG files. For any other the colours
-        are turned into sRGB. The notes in `exif` go into PNG, WebP and JPEG files, changed to say
-        that the picture is upright and how large it is, and without the camera's small copy of it.
+        The `profile` goes into a file with layers and PNG, WebP, TIFF and JPEG files. For any other
+        the colours are turned into sRGB. The notes in `exif` go into PNG, WebP and JPEG files,
+        changed to say that the picture is upright and how large it is, and without the camera's
+        small copy of it.
         Where the photograph was taken goes along only with `place`, and nothing without `notes`,
         nor in a JPEG file when they are longer than it has room for, about 65,000 bytes.
         `quality` is that of a JPEG or WebP file, 1 to 100, and a WebP file that is `lossless` keeps
@@ -203,8 +204,9 @@ class Editor(Struct):
 
         # Errors
 
-        `OSError` when the file cannot be written, and `ValueError` for an ending of no format
-        or a quality outside 1 to 100.
+        `OSError` when the file cannot be written, and `ValueError` for an ending of no format, a
+        quality outside 1 to 100, or a layer that Photoshop's files cannot hold, as `save_layers`
+        says.
         """
         write(
             path, self.layers, self.flat, self._painter._order._stack._colors, quality, notes,
@@ -320,8 +322,8 @@ class Editor(Struct):
         `ValueError` to `apply` the mask of a group, which has no pixels: `merge_group` does it."""
         if self.layers[self.chosen].mask is None:
             return
-        if apply and self.layers[self.chosen].is_group:
-            raise ValueError("a group has no pixels of its own: choose one of its layers")
+        if apply and not self.layers[self.chosen].has_pixels():
+            raise ValueError(no_pixels(self.layers[self.chosen]))
         shares = shares_of(self.layers[self.chosen])
         self._change_mask(None)
         if apply:
@@ -342,6 +344,8 @@ class Editor(Struct):
             first = start_of(self.layers, self.chosen)
             made = picture_of(self.layers, first, self.chosen)
             return Cutout.of(made, box, self._area.within(box))
+        if not self.layers[self.chosen].has_pixels():
+            raise ValueError(no_pixels(self.layers[self.chosen]))
         return Cutout.of(self.layers[self.chosen].image, box, self._area.within(box))
 
     def cut(self: InOut[Self]) -> Raises[Cutout, ValueError]:
@@ -451,7 +455,7 @@ class Editor(Struct):
         chosen = self.chosen
         if by == (0, 0):
             return (0, 0, 0, 0)
-        if self.layers[chosen].is_group:
+        if not self.layers[chosen].has_pixels():
             return self._move_group(by)
         if self._going != Going.MOVE:
             move = Move.of(self.layers[chosen].image)
@@ -495,7 +499,7 @@ class Editor(Struct):
         person pulls a handle: each starts from the layer as it was before the first, so nothing is
         blurred twice and what left the picture comes back. An empty layer stays, and that is no
         step. Of a group each layer goes."""
-        if self.layers[self.chosen].is_group:
+        if not self.layers[self.chosen].has_pixels():
             return self._transform_group(transform, same_step)
         chosen = self.chosen
         columns, rows = self.size

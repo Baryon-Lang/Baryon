@@ -1,0 +1,304 @@
+"""Internal file of the image library (roadmap 4.8.23.3): the settings of an adjustment, a layer that
+has no picture of its own but changes the colours of all that lies below it. A program cannot
+import this file; `images.layers` re-exports `Adjustment`, `AdjustmentKind` and `HueBand`.
+
+An `Adjustment` is only numbers, so that a file can keep it and a program can show and change it.
+`images_adjusted` works out what it makes of a row of pixels, with the formulas of Photoshop. The
+functions of `images.filters` have GIMP's instead, and many of the same names: their curves, hues
+and exposures come out a little different.
+"""
+
+from images_adjustment_tables import curves_table, exposure_table, levels_table
+from images_checks import check_finite, check_share, check_signed
+
+Range = tuple[f64, f64, f64, f64, f64]  # the five numbers of `Adjustment.levels`
+Points = list[tuple[f64, f64]]  # those of `Adjustment.curves`
+
+POWER: Final = 2.2  # what turns a number into light where Photoshop works out an exposure
+MOST_POINTS: Final = 19  # how many points a curve of Photoshop has at most
+
+
+class AdjustmentKind(Enum):
+    """What an `Adjustment` does. The numbers in its `settings` stand in the order in which the
+    function of the same name takes them."""
+
+    INVERT = 0
+    THRESHOLD = 1
+    POSTERIZE = 2
+    LEVELS = 3
+    CURVES = 4
+    EXPOSURE = 5
+    BRIGHTNESS_CONTRAST = 6
+    HUE_SATURATION = 7
+    COLORIZE = 8
+    CHANNEL_MIXER = 9
+    BLACK_AND_WHITE = 10
+    SELECTIVE_COLOR = 11
+
+
+class HueBand(Struct, Copy):
+    """What `Adjustment.hue_saturation` does to some of the hues. The change is whole from `start` to
+    `stop`, and fades out from there to `fade_in` before them and `fade_out` after them. All four are
+    in degrees, and go around the circle in this order."""
+
+    fade_in: f64
+    start: f64
+    stop: f64
+    fade_out: f64
+    hue: f64
+    saturation: f64
+    lightness: f64
+
+
+class Adjustment(Struct):
+    """A change of colours, for `Layer.adjust`. One of the functions below makes it. To change its
+    settings, make another. All of them work on sRGB numbers from 0, black, to 1, white, and cut
+    what they make to that range.
+
+    ```python
+    from images import Image
+    from images.layers import Adjustment, Layer, merge_layers
+
+
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("moon.png")
+        brighter = Adjustment.levels(0.1, 0.9, 1.4)
+        layers = [Layer(photo), Layer.adjust(brighter, name="Levels")]
+        merge_layers(layers, photo.size).save("bright.png")
+    ```
+    """
+
+    kind: AdjustmentKind
+    settings: list[f64]
+    _table: Array[f64, 2]  # what becomes of the numbers of each channel, or no rows
+
+    def invert() -> Adjustment:
+        """Black for white, and each colour for its opposite."""
+        return Adjustment(AdjustmentKind.INVERT, [], _no_table())
+
+    def threshold(level: f64 = 0.5) -> Raises[Adjustment, ValueError]:
+        """White for all that is as bright as `level`, 0 to 1, or brighter, and black for the rest.
+
+        # Errors
+
+        `ValueError` when `level` is out of range."""
+        check_share("level", level)
+        return Adjustment(AdjustmentKind.THRESHOLD, [level], _no_table())
+
+    def posterize(count: int = 4) -> Raises[Adjustment, ValueError]:
+        """Only `count` values, 2 to 255, for each channel.
+
+        # Errors
+
+        `ValueError` when `count` is out of range."""
+        if count < 2 or count > 255:
+            raise ValueError(f"count is 2 to 255, not {count}")
+        return Adjustment(AdjustmentKind.POSTERIZE, [f64(count)], _no_table())
+
+    def levels(
+        low_input: f64 = 0.0, high_input: f64 = 1.0, gamma: f64 = 1.0, low_output: f64 = 0.0,
+        high_output: f64 = 1.0, *, red: Range = (0.0, 1.0, 1.0, 0.0, 1.0),
+        green: Range = (0.0, 1.0, 1.0, 0.0, 1.0), blue: Range = (0.0, 1.0, 1.0, 0.0, 1.0),
+    ) -> Raises[Adjustment, ValueError]:
+        """Stretches the numbers from `low_input` to `high_input` over `low_output` to `high_output`.
+        A `gamma` above 1 brightens the middle. `red`, `green` and `blue` hold the same five for one
+        channel, which are applied before those for all.
+
+        # Errors
+
+        `ValueError` when a low input is not below the high one, a number is outside 0 to 1, or a
+        gamma outside 0.01 to 9.99."""
+        settings: list[f64] = []
+        for part in [(low_input, high_input, gamma, low_output, high_output), red, green, blue]:
+            for share in [part[0], part[1], part[3], part[4]]:
+                check_share("a level", share)
+            if part[0] >= part[1]:
+                raise ValueError("the low input must be below the high one")
+            if not (part[2] >= 0.01 and part[2] <= 9.99):
+                raise ValueError(f"gamma is 0.01 to 9.99, not {part[2]}")
+            settings.extend([part[0], part[1], part[2], part[3], part[4]])
+        table = levels_table(settings)
+        return Adjustment(AdjustmentKind.LEVELS, settings, table)
+
+    def curves(
+        points: Points, *, red: Points = [], green: Points = [], blue: Points = [],
+    ) -> Raises[Adjustment, ValueError]:
+        """A smooth curve through `points`, each a number and what becomes of it, from dark to light.
+        Before the first and after the last it is level. `red`, `green` and `blue` are curves for one
+        channel, which are applied before the one for all. No points leave everything as it is.
+        `settings` has, for each of the four, how many points there are and then these.
+
+        # Errors
+
+        `ValueError` when a curve has one point or more than 19, a number is outside 0 to 1, or the
+        points do not go from dark to light."""
+        settings: list[f64] = []
+        _add_curve(settings, points)
+        _add_curve(settings, red)
+        _add_curve(settings, green)
+        _add_curve(settings, blue)
+        table = curves_table(settings)
+        return Adjustment(AdjustmentKind.CURVES, settings, table)
+
+    def exposure(
+        stops: f64 = 0.0, offset: f64 = 0.0, gamma: f64 = 1.0
+    ) -> Raises[Adjustment, ValueError]:
+        """The picture as a camera would have caught it with `stops` more exposure, -20 to 20, each
+        of which doubles the light. `offset`, -0.5 to 0.5, is added to the light, which changes the
+        dark parts most. A `gamma` above 1 brightens the middle.
+
+        # Errors
+
+        `ValueError` when a setting is out of range."""
+        return exposed(stops, offset, gamma, POWER)
+
+    def brightness_contrast(
+        brightness: f64 = 0.0, contrast: f64 = 0.0, middle: f64 = 127.0 / 255.0
+    ) -> Raises[Adjustment, ValueError]:
+        """Adds `brightness`, -1 to 1, to each number, and moves it away from `middle` with a
+        `contrast` above 0, or towards it below 0, down to -1. It cuts off bright and dark parts,
+        as Photoshop does with "Use Legacy"; `levels` and `curves` keep them.
+
+        # Errors
+
+        `ValueError` when a setting is out of range."""
+        check_signed("brightness", brightness)
+        check_signed("contrast", contrast)
+        check_share("middle", middle)
+        settings = [brightness, contrast, middle]
+        return Adjustment(AdjustmentKind.BRIGHTNESS_CONTRAST, settings, _no_table())
+
+    def hue_saturation(
+        hue: f64 = 0.0, saturation: f64 = 0.0, lightness: f64 = 0.0, *, bands: list[HueBand] = [],
+    ) -> Raises[Adjustment, ValueError]:
+        """Turns all hues by `hue` degrees, and makes colours stronger by `saturation` and lighter by
+        `lightness`, both -1 to 1. Up to six `bands` do more to some of the hues.
+
+        # Errors
+
+        `ValueError` when there are more bands, or a setting is out of range."""
+        if len(bands) > 6:
+            raise ValueError(f"there are up to 6 bands, not {len(bands)}")
+        settings: list[f64] = []
+        _add_change(settings, hue, saturation, lightness)
+        for band in bands:
+            for place in [band.fade_in, band.start, band.stop, band.fade_out]:
+                check_finite(place)
+                settings.append(place % 360.0)
+            _add_change(settings, band.hue, band.saturation, band.lightness)
+        return Adjustment(AdjustmentKind.HUE_SATURATION, settings, _no_table())
+
+    def colorize(
+        hue: f64, saturation: f64 = 0.25, lightness: f64 = 0.0
+    ) -> Raises[Adjustment, ValueError]:
+        """One `hue`, in degrees, for everything, as strong as `saturation`, 0 to 1, and lighter by
+        `lightness`, -1 to 1.
+
+        # Errors
+
+        `ValueError` when a setting is out of range."""
+        check_share("saturation", saturation)
+        settings: list[f64] = []
+        _add_change(settings, hue, saturation, lightness)
+        return Adjustment(AdjustmentKind.COLORIZE, settings, _no_table())
+
+    def channel_mixer(
+        red: tuple[f64, f64, f64, f64] = (1.0, 0.0, 0.0, 0.0),
+        green: tuple[f64, f64, f64, f64] = (0.0, 1.0, 0.0, 0.0),
+        blue: tuple[f64, f64, f64, f64] = (0.0, 0.0, 1.0, 0.0),
+    ) -> Raises[Adjustment, ValueError]:
+        """Each channel put together from all three: how much of the red, the green and the blue goes
+        into it, and a number that is added, each -2 to 2. The same four for all make a grey
+        picture.
+
+        # Errors
+
+        `ValueError` when a number is out of range."""
+        settings: list[f64] = []
+        for part in [red, green, blue]:
+            for share in [part[0], part[1], part[2], part[3]]:
+                _check_within(share, 2.0)
+                settings.append(share)
+        return Adjustment(AdjustmentKind.CHANNEL_MIXER, settings, _no_table())
+
+    def black_and_white(
+        red: f64 = 0.4, yellow: f64 = 0.6, green: f64 = 0.4, cyan: f64 = 0.6, blue: f64 = 0.2,
+        magenta: f64 = 0.8,
+    ) -> Raises[Adjustment, ValueError]:
+        """A grey picture in which each of six colours is as bright as its number says, -2 to 3.
+
+        # Errors
+
+        `ValueError` when a number is out of range."""
+        settings = [red, yellow, green, cyan, blue, magenta]
+        for share in settings:
+            _check_within(share, 3.0)
+        return Adjustment(AdjustmentKind.BLACK_AND_WHITE, settings, _no_table())
+
+    def selective_color(
+        inks: list[tuple[f64, f64, f64, f64]], is_absolute: bool = False
+    ) -> Raises[Adjustment, ValueError]:
+        """More or less ink for some colours, as if the picture were printed. `inks` has nine parts:
+        for the reds, yellows, greens, cyans, blues, magentas, whites, greys and blacks. Each says
+        how much cyan, magenta, yellow and black to add, -1 to 1: as a share of what is there, or of
+        full ink when it `is_absolute`. In `settings` that comes first, as 0 or 1.
+
+        # Errors
+
+        `ValueError` when there are not nine parts, or a number is out of range."""
+        if len(inks) != 9:
+            raise ValueError(f"inks has nine parts, not {len(inks)}")
+        settings = [1.0 if is_absolute else 0.0]
+        for part in inks:
+            for share in [part[0], part[1], part[2], part[3]]:
+                _check_within(share, 1.0)
+                settings.append(share)
+        return Adjustment(AdjustmentKind.SELECTIVE_COLOR, settings, _no_table())
+
+
+def exposed(stops: f64, offset: f64, gamma: f64, power: f64) -> Raises[Adjustment, ValueError]:
+    """`Adjustment.exposure` for numbers that are light to the 1 / `power`.
+
+    # Errors
+
+    `ValueError` when a setting is out of range."""
+    _check_within(stops, 20.0)
+    _check_within(offset, 0.5)
+    if not (gamma >= 0.01 and gamma <= 9.99):
+        raise ValueError(f"gamma is 0.01 to 9.99, not {gamma}")
+    settings = [stops, offset, gamma]
+    return Adjustment(AdjustmentKind.EXPOSURE, settings, exposure_table(settings, power))
+
+
+def _no_table() -> Array[f64, 2]:
+    """The table of a kind that needs none."""
+    return Array.zeros((0, 0), f64)
+
+
+def _check_within(value: f64, most: f64) -> Raises[None, ValueError]:
+    """Raises the error for a setting that is further from 0 than `most`."""
+    if not abs(value) <= most:
+        raise ValueError(f"a setting is {-most} to {most}, not {value}")
+
+
+def _add_change(
+    settings: InOut[list[f64]], hue: f64, saturation: f64, lightness: f64
+) -> Raises[None, ValueError]:
+    """Adds a change of colours to `settings`."""
+    check_finite(hue)
+    check_signed("saturation", saturation)
+    check_signed("lightness", lightness)
+    settings.extend([hue, saturation, lightness])
+
+
+def _add_curve(settings: InOut[list[f64]], points: Points) -> Raises[None, ValueError]:
+    """Adds how many `points` there are, and these, to `settings`."""
+    if len(points) == 1 or len(points) > MOST_POINTS:
+        raise ValueError(f"a curve has 2 to {MOST_POINTS} points, not {len(points)}")
+    settings.append(f64(len(points)))
+    for i in range(len(points)):
+        check_share("a point", points[i][0])
+        check_share("a point", points[i][1])
+        if i > 0 and points[i][0] <= points[i - 1][0]:
+            raise ValueError("the points of a curve must go from dark to light")
+        settings.extend([points[i][0], points[i][1]])

@@ -8,6 +8,7 @@ light. In a colour that is laid on a mask, white shows, black hides, and so does
 from images import Image
 from images.layers import Layer
 from images.selections import Selection
+from images_adjustments import Adjustment
 from images_layered import shares_of
 
 
@@ -32,6 +33,15 @@ def copied_mask(layer: Layer) -> Selection | None:
     match layer.mask:
         case Selection() as mask:
             return mask.copy()
+        case None:
+            return None
+
+
+def copied_adjustment(layer: Layer) -> Adjustment | None:
+    """A copy of the adjustment of `layer`, when it is one."""
+    match layer.adjustment:
+        case Adjustment() as adjustment:
+            return adjustment.copy()
         case None:
             return None
 
@@ -115,11 +125,11 @@ def moved_mask(before: Array[f32, 2], right: int, down: int) -> Array[f32, 2]:
 
 
 def mask_in(layer: Layer, size: tuple[int, int]) -> Raises[Selection | None, ValueError]:
-    """The mask of `layer`, or of a group, as one of a picture of `size`, a width and a height, that
-    the layer lies in. Outside the layer it hides."""
+    """The mask of `layer`, which may have no pixels, as one of a picture of `size`, a width
+    and a height, that the layer lies in. Outside the layer it hides."""
     match layer.mask:
         case Selection() as mask:
-            if layer.is_group:
+            if not layer.has_pixels():
                 return mask.copy()
             columns, rows = size
             left, top = layer.at

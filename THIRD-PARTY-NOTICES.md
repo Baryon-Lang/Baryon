@@ -3569,3 +3569,95 @@ POSSIBILITY OF SUCH DAMAGE.
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/vp8_tables.byn`](crates/driver/library/vp8_tables.byn) | The tables of sections 11.5, 13.4, 13.5 and 14.1 |
+
+## psd.rb
+
+The tests carry two files that Photoshop saved, from the examples of the Ruby gem
+[`psd`](https://rubygems.org/gems/psd) 3.9.0, unchanged. None of its code is used. It is under the
+MIT License:
+
+```text
+Copyright (c) 2013 LayerVault
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/tests/fixtures/photoshop/locked.psd`](crates/driver/tests/fixtures/photoshop/locked.psd) | Drawn lines on layers and in groups, some of them locked |
+| [`crates/driver/tests/fixtures/photoshop/blendmodes.psd`](crates/driver/tests/fixtures/photoshop/blendmodes.psd) | A clear layer for each blend mode |
+
+## psd-tools
+
+The tests carry files that Photoshop saved, from the tests of
+[psd-tools](https://github.com/psd-tools/psd-tools): twenty-four unchanged, and one put
+together from parts of others. None of its code is used. It is under the MIT License:
+
+```text
+Copyright (c) 2019 Kota Yamaguchi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/tests/fixtures/photoshop/vivid-light.psd`](crates/driver/tests/fixtures/photoshop/vivid-light.psd) | Three circles in the mode Vivid Light |
+| [`crates/driver/tests/fixtures/photoshop/hard-mix.psd`](crates/driver/tests/fixtures/photoshop/hard-mix.psd) | Three circles in the mode Hard Mix |
+| [`crates/driver/tests/fixtures/photoshop/clipping-mask4.psd`](crates/driver/tests/fixtures/photoshop/clipping-mask4.psd) | A square clipped to a group that passes through |
+| [`crates/driver/tests/fixtures/photoshop/clipping-independent-multiply-base-soft-edge.psd`](crates/driver/tests/fixtures/photoshop/clipping-independent-multiply-base-soft-edge.psd) | A layer clipped to one that does not blend as a group with it |
+| [`crates/driver/tests/fixtures/photoshop/clipping-independent-no-shapes-small.psd`](crates/driver/tests/fixtures/photoshop/clipping-independent-no-shapes-small.psd) | The same with a lower layer whose clear parts count as solid |
+| [`crates/driver/tests/fixtures/photoshop/mask-density-layervectormask.psd`](crates/driver/tests/fixtures/photoshop/mask-density-layervectormask.psd) | Layers with a painted mask and an outline of some density |
+| [`crates/driver/tests/fixtures/photoshop/layer_mask_data.psd`](crates/driver/tests/fixtures/photoshop/layer_mask_data.psd) | Shapes with masks of every kind |
+| [`crates/driver/tests/fixtures/photoshop/adjustment_clipping.psd`](crates/driver/tests/fixtures/photoshop/adjustment_clipping.psd) | Curves clipped to gradients and in groups |
+| [`crates/driver/tests/fixtures/photoshop/passthrough_clipping_mask_adjustment.psd`](crates/driver/tests/fixtures/photoshop/passthrough_clipping_mask_adjustment.psd) | An exposure in a group that others are clipped to |
+| [`crates/driver/tests/fixtures/photoshop/selectivecolor_rgb.psd`](crates/driver/tests/fixtures/photoshop/selectivecolor_rgb.psd) | Three adjustments of the kind Selective Color |
+| [`crates/driver/tests/fixtures/photoshop/channelmixer_rgb.psd`](crates/driver/tests/fixtures/photoshop/channelmixer_rgb.psd) | Three adjustments of the kind Channel Mixer |
+| [`crates/driver/tests/fixtures/photoshop/vivid-flag0-fill128-16bit.psd`](crates/driver/tests/fixtures/photoshop/vivid-flag0-fill128-16bit.psd) | Vivid Light with a fill opacity, whose clear parts count as solid |
+| [`crates/driver/tests/fixtures/photoshop/colorburn-flag1-fill204-16bit.psd`](crates/driver/tests/fixtures/photoshop/colorburn-flag1-fill204-16bit.psd) | Color Burn with a fill opacity |
+| [`crates/driver/tests/fixtures/photoshop/linearburn-flag1-fill128-baseclip-ca128-u.psd`](crates/driver/tests/fixtures/photoshop/linearburn-flag1-fill128-baseclip-ca128-u.psd) | A layer clipped to one in Linear Burn with a fill opacity, which does not blend as a group with it |
+| [`crates/driver/tests/fixtures/photoshop/lineardodge-flag0-fill128-baseclip-ca128-g.psd`](crates/driver/tests/fixtures/photoshop/lineardodge-flag0-fill128-baseclip-ca128-g.psd) | A layer clipped to one in Linear Dodge with a fill opacity |
+| [`crates/driver/tests/fixtures/photoshop/colordodge-flag1-fill204-clip-a192.psd`](crates/driver/tests/fixtures/photoshop/colordodge-flag1-fill204-clip-a192.psd) | A clipped layer in Color Dodge with a fill opacity |
+| [`crates/driver/tests/fixtures/photoshop/drop-shadow-stroke-center.psd`](crates/driver/tests/fixtures/photoshop/drop-shadow-stroke-center.psd) | A shape with a line around it and a shadow |
+| [`crates/driver/tests/fixtures/photoshop/drop-shadow-stroke-effect-knockout.psd`](crates/driver/tests/fixtures/photoshop/drop-shadow-stroke-effect-knockout.psd) | A square with a half clear stroke over its shadow |
+| [`crates/driver/tests/fixtures/photoshop/outer-glow-softer-range.psd`](crates/driver/tests/fixtures/photoshop/outer-glow-softer-range.psd) | A square with a blurred glow of another range |
+| [`crates/driver/tests/fixtures/photoshop/outer-glow-precise-feathered.psd`](crates/driver/tests/fixtures/photoshop/outer-glow-precise-feathered.psd) | A soft square with a glow that fades by its distance |
+| [`crates/driver/tests/fixtures/photoshop/center-stroke-sizes.psd`](crates/driver/tests/fixtures/photoshop/center-stroke-sizes.psd) | Squares with strokes of five widths |
+| [`crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd`](crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd) | Squares with gradients that mix in three ways |
+| [`crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd) | A layer clipped to one with a colour over it, which it covers |
+| [`crates/driver/tests/fixtures/photoshop/clipping-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-independent.psd) | The same with the colour over both |
+| [`crates/driver/tests/fixtures/photoshop/adjustments.psd`](crates/driver/tests/fixtures/photoshop/adjustments.psd) | Settings of 13 adjustments from twelve files, with 48 colours each before and after |

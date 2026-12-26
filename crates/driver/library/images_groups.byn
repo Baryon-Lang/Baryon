@@ -56,14 +56,16 @@ def _plan(
         top = start
         while top < last - 1 and layers[top].depth > depth:
             top += 1
-        if layers[top].visible:
+        # An adjustment has nothing to change where nothing lies.
+        is_idle = is_lowest and layers[top].adjustment is not None
+        if layers[top].visible and not is_idle:
             if not layers[top].is_group:
                 tasks.append(Task(top, Deed.LAY, is_lowest))
             elif not layers[top].pass_through:
                 tasks.append(Task(top, Deed.OPEN, True))
                 _plan(tasks, layers, start, top, depth + 1, True)
                 tasks.append(Task(top, Deed.CLOSE, is_lowest))
-            elif layers[top].opacity == 1.0 and layers[top].mask is None:
+            elif layers[top].opacity * layers[top].fill == 1.0 and layers[top].mask is None:
                 _plan(tasks, layers, start, top, depth + 1, is_lowest)
             else:
                 tasks.append(Task(top, Deed.COPY, is_lowest))
@@ -84,14 +86,14 @@ def start_of(layers: list[Layer], layer: int) -> int:
 
 
 def pictures_in(layers: list[Layer], first: int, last: int) -> int:
-    """How many of the layers from `first` to `last` are no groups."""
-    return sum(0 if layers[k].is_group else 1 for k in range(first, last + 1))
+    """How many of the layers from `first` to `last` have pixels."""
+    return sum(1 if layers[k].has_pixels() else 0 for k in range(first, last + 1))
 
 
 def size_of(layers: list[Layer]) -> tuple[int, int]:
-    """The width and height of the first layer that is no group, which are those of the picture."""
+    """The width and height of the first layer with pixels, which are those of the picture."""
     for layer in layers:
-        if not layer.is_group:
+        if layer.has_pixels():
             return layer.image.size
     return (1, 1)
 

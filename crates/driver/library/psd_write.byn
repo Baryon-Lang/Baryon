@@ -1,0 +1,450 @@
+"""Internal file of the image library (roadmap 4.8.23.1): writes a stack of layers as a `.psd` or
+`.psb` file, the formats that Photoshop saves its work in, from Adobe's published "Photoshop File
+Formats Specification" (https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/). A program
+cannot import this file.
+
+`images_psd` reads the same stack back, `images_layered` says what a stack is, and `psd_out` writes
+the numbers and packs the samples. Beside the layers the file holds one flat picture of them, which
+programs show that read no layers. It is mixed as Photoshop mixes them, not as light.
+"""
+
+from images.paths import Path
+from images.selections import Selection
+from images_blend import Blend, Composite
+from images_adjustments import Adjustment
+from images_layered import Layer, check, layered_in_numbers, shares_of
+from images_modes import mode_name
+from images_psd import modes
+from images_solid import solid_mode
+from psd_adjustments import has_colors, put_adjustment
+from psd_effects_out import put_effects
+from psd_extras import ONE, is_overlay
+from psd_out import (
+    Out,
+    begin,
+    end,
+    fill,
+    planes_of,
+    put,
+    put_bytes,
+    put_flat,
+    put_letters,
+    put_name,
+    put_plane,
+    put_wide_text,
+    shares_plane,
+)
+from psd_read import GROUP_END, LAST_PATH, NAMES, OPEN_GROUP, PATHS, PROFILE, WIDE_NAMES
+
+VERSION: Final = 1057  # the resource that says that the flat picture is there
+MOST_BYTES: Final = 2147483647  # how long a `.psd` file can be
+MOST_CHANNELS: Final = 56
+
+
+class Role(Enum):
+    """What a line of the file is to the others."""
+
+    ALONE = 0
+    BASE = 1  # others are clipped to it
+    CLIPPED = 2
+
+
+def photoshop_file(
+    layers: list[Layer], width: int, height: int, is_large: bool,
+    channels: dict[str, Selection] | None = None, paths: dict[str, Path] | None = None,
+    profile: Array[u8, 1] | None = None,
+) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of a `.psd` file, or a `.psb` one when it `is_large`, with `layers`, the lowest
+    first, in a picture `width` by `height`, the saved `channels` and the `paths` by their names. It
+    has colours if a layer has, and the depth of the deepest layer. The colour `profile` is kept as
+    it is.
+
+    # Errors
+
+    `ValueError` as for `layered`, for a mode or a kind of compositing that Photoshop has not, when
+    a channel is not as large as the picture, for a path that reaches too far, and for a picture or
+    a file that is larger than the format allows."""
+    if width < 1 or height < 1:
+        raise ValueError("a picture is at least 1 by 1")
+    longest = 300000 if is_large else 30000
+    if max(width, height) > longest:
+        hint = "" if is_large else ": a .psb file has room for ten times as many"
+        raise ValueError(f"a Photoshop file has sides of up to {longest} pixels{hint}")
+    check(layers, width, height)
+    out = Out(Array.zeros(65536, u8), 0, 8, 1, is_large)
+    _find_kind(layers, out)
+    flat = layered_in_numbers(
+        layers, width, height, mode_name(out.depth, out.colors + 1), out.depth != 32
+    )
+    planes = planes_of(flat, out.depth, out.colors + 1)
+    has_alpha = _has_clear(planes[out.colors], out.depth)
+    if not has_alpha:
+        planes.pop()
+    if channels is not None:
+        for name in channels:
+            wide, high = channels[name].size
+            if wide != width or high != height:
+                raise ValueError(
+                    f"the channel \"{name}\" is {wide} by {high} and the picture {width} by "
+                    f"{height}"
+                )
+            planes.append(shares_plane(channels[name].to_array(), out.depth))
+    if len(planes) > MOST_CHANNELS:
+        raise ValueError(f"a Photoshop file has room for {MOST_CHANNELS} channels")
+    put_letters(out, "8BPS")
+    put(out, 2 if is_large else 1, 2)
+    put(out, 0, 6)
+    put(out, len(planes), 2)
+    put(out, height, 4)
+    put(out, width, 4)
+    depth, kind = out.depth, 3 if out.colors == 3 else 1
+    put(out, depth, 2)
+    put(out, kind, 2)
+    put(out, 0, 4)
+    _put_resources(out, channels, paths, profile, (width, height))
+    _put_layers(out, layers, width, height, has_alpha)
+    put_flat(out, planes)
+    if not is_large and out.length > MOST_BYTES:
+        raise ValueError("the file would be longer than a .psd file can be: save a .psb file")
+    return out.data[0:out.length].copy()
+
+
+def _find_kind(layers: list[Layer], out: InOut[Out]) -> None:
+    """Raises the depth and the colours of `out` to what the layers have."""
+    for layer in layers:
+        if layer.is_group:
+            _find_kind(layer.layers, out)
+            continue
+        match layer.adjustment:
+            case Adjustment() as adjustment:
+                if has_colors(adjustment):
+                    out.colors = 3
+                continue
+            case None:
+                pass
+        mode = solid_mode(layer.image)
+        out.depth = max(out.depth, 32 if mode.endswith(";F") else 16 if ";" in mode else 8)
+        if mode.startswith("RGB"):
+            out.colors = 3
+
+
+def _has_clear(alpha: Array[u8, 2], depth: int) -> bool:
+    """Whether some sample of `alpha` is below the full scale."""
+    rows, line = alpha.shape
+    # The first two bytes of the float 1.0 are 63 and 128, and the others 0.
+    full = [63, 128, 0, 0] if depth == 32 else [255, 255, 255, 255]
+    for row in range(rows):
+        for i in range(line):
+            if int(alpha[row, i]) != full[i % 4]:
+                return True
+    return False
+
+
+def _put_resources(
+    out: InOut[Out], channels: dict[str, Selection] | None, paths: dict[str, Path] | None,
+    profile: Array[u8, 1] | None, size: tuple[int, int],
+) -> Raises[None, ValueError]:
+    """Writes the numbered resources. `size` is the width and height of the picture."""
+    whole = begin(out, 4)
+    if channels is not None and len(channels) > 0:
+        at = _start(out, NAMES, "")
+        for name in channels:
+            put_name(out, name, 1)
+        _stop(out, at)
+        at = _start(out, WIDE_NAMES, "")
+        for name in channels:
+            put_wide_text(out, name + "\0")
+        _stop(out, at)
+    match profile:
+        case None:
+            pass
+        case held:
+            at = _start(out, PROFILE, "")
+            put_bytes(out, held)
+            _stop(out, at)
+    at = _start(out, VERSION, "")
+    put(out, 1, 4)
+    put(out, 1, 1)
+    put_wide_text(out, "Baryon")
+    put_wide_text(out, "Baryon")
+    put(out, 1, 4)
+    _stop(out, at)
+    if paths is not None:
+        if len(paths) > LAST_PATH - PATHS + 1:
+            raise ValueError(f"a Photoshop file has room for {LAST_PATH - PATHS + 1} paths")
+        kind = PATHS
+        for name in paths:
+            at = _start(out, kind, name)
+            _put_path(out, paths[name], name, size)
+            _stop(out, at)
+            kind += 1
+    end(out, whole, 4)
+
+
+def _start(out: InOut[Out], kind: int, name: str) -> int:
+    """Starts a resource, and gives where its length goes."""
+    put_letters(out, "8BIM")
+    put(out, kind, 2)
+    put_name(out, name, 2)
+    return begin(out, 4)
+
+
+def _stop(out: InOut[Out], at: int) -> None:
+    """Ends a resource, whose length does not count the byte that makes it even."""
+    size = out.length - at - 4
+    end(out, at, 4)
+    put(out, 0, size % 2)
+
+
+def _put_path(
+    out: InOut[Out], path: Path, name: str, size: tuple[int, int]
+) -> Raises[None, ValueError]:
+    """Writes the records of `path`, 26 bytes each: one that says how it is filled, and for every
+    curve one with the count of its nodes, and these."""
+    put(out, 6, 2)
+    put(out, 0, 24)
+    for curve in path.curves:
+        if len(curve.nodes) > 65535:
+            raise ValueError(f"the path \"{name}\" has a curve of more than 65535 nodes")
+        put(out, 0 if curve.closed else 3, 2)
+        put(out, len(curve.nodes), 2)
+        put(out, 0, 22)
+        for node in curve.nodes:
+            # Nodes whose handles do not move together, which is right for any.
+            put(out, 2 if curve.closed else 5, 2)
+            for place in [node.before, node.point, node.after]:
+                for value in [place[1] / f64(size[1]), place[0] / f64(size[0])]:
+                    if not (value > -127.0 and value < 127.0):
+                        raise ValueError(f"the path \"{name}\" reaches too far for the format")
+                    put(out, int((value + 128.0) * ONE + 0.5) - (128 << 24), 4)
+
+
+def _put_layers(
+    out: InOut[Out], layers: list[Layer], width: int, height: int, has_alpha: bool
+) -> Raises[None, ValueError]:
+    """Writes the part of the file with the layers. Those of more than 8 bits a sample go into a
+    block of their own at its end, as Photoshop has them."""
+    wide = 8 if out.is_large else 4
+    whole = begin(out, wide)
+    inside = begin(out, wide)
+    if out.depth > 8:
+        put(out, 0, 4)
+        name = "8BIMLr16" if out.depth == 16 else "8BIMLr32"
+        put_letters(out, name)
+        inside = begin(out, wide)
+    count_at = begin(out, 2)
+    # The settings of every layer come first, and then the samples of every layer.
+    samples = Out(Array.zeros(65536, u8), 0, out.depth, out.colors, out.is_large)
+    count = _put_all(out, samples, layers, (width, height))
+    if count > 32767:
+        raise ValueError("a Photoshop file has room for 32767 layers")
+    fill(out, count_at, 2, -count if has_alpha else count)
+    put_bytes(out, samples.data[0:samples.length])
+    end(out, inside, wide, 4)
+    if out.depth == 8:
+        put(out, 0, 4)
+    end(out, whole, wide, 2)
+
+
+def _put_all(
+    out: InOut[Out], samples: InOut[Out], layers: list[Layer], size: tuple[int, int]
+) -> Raises[int, ValueError]:
+    """Writes `layers`, the lowest first, and those in them, and gives how many lines that made."""
+    count = 0
+    for layer in layers:
+        if _is_clipping(layer):
+            # The lowest has the look of the group, and the others are clipped to it.
+            count += _put_one(out, samples, layer.layers[0], layer, size, Role.BASE)
+            for i in range(1, len(layer.layers)):
+                count += _put_one(
+                    out, samples, layer.layers[i], layer.layers[i], size, Role.CLIPPED
+                )
+        else:
+            count += _put_one(out, samples, layer, layer, size, Role.ALONE)
+    return count
+
+
+def _put_one(
+    out: InOut[Out], samples: InOut[Out], layer: Layer, look: Layer, size: tuple[int, int],
+    role: Role,
+) -> Raises[int, ValueError]:
+    """Writes `layer` with all it holds, and gives how many lines that made."""
+    count = 1
+    if layer.is_group:
+        _put_line(out, samples)
+        count += 1 + _put_all(out, samples, layer.layers, size)
+    _put_layer(out, samples, layer, look, size, role)
+    return count
+
+
+def _is_clipping(group: Layer) -> bool:
+    """Whether `group` is a layer with others that show only where that one does, which Photoshop
+    has without a group."""
+    if len(group.layers) < 2:
+        return False
+    if group.layers[0].adjustment is not None and group.pass_through:
+        # The mask of an adjustment shows the others too, and the group has it.
+        if group.layers[0].mask is not None:
+            return False
+    elif group.pass_through or group.mask is not None:
+        return False
+    if group.layers[0].mode != Blend.NORMAL and not group.pass_through:
+        return False
+    if group.layers[0].opacity * group.layers[0].fill != 1.0:
+        return False
+    if group.layers[0].pass_through or _is_clipping(group.layers[0]):
+        return False
+    # What is clipped may cover the overlays of the lowest, but only in a plain group without its
+    # own: the file has one switch for how all of them mix.
+    if any(not is_overlay(effect) for effect in group.layers[0].effects):
+        return False
+    if len(group.layers[0].effects) > 0:
+        if group.mode != Blend.NORMAL or group.fill < 1.0 or group.alpha_fills:
+            return False
+        if any(is_overlay(effect) for effect in group.effects):
+            return False
+    for i in range(1, len(group.layers)):
+        kept = group.layers[i].composite
+        if kept is None or kept != Composite.BACKDROP or _is_clipping(group.layers[i]):
+            return False
+    return group.layers[0].visible
+
+
+def _put_line(out: InOut[Out], samples: InOut[Out]) -> None:
+    """Writes the hidden line below the lowest layer of a group."""
+    put(out, 0, 16)
+    _put_empty(out, samples)
+    put_letters(out, "8BIMnorm")
+    put(out, 0xFF001800, 4)  # solid, not clipped, and without samples that matter
+    extra = begin(out, 4)
+    put(out, 0, 8)
+    put_name(out, "</Layer group>", 4)
+    put_letters(out, "8BIMlsct")
+    put(out, 4, 4)
+    put(out, GROUP_END, 4)
+    end(out, extra, 4)
+
+
+def _put_empty(out: InOut[Out], samples: InOut[Out]) -> None:
+    """Writes the channels of what has no samples of its own."""
+    colors, wide = out.colors, 8 if out.is_large else 4
+    put(out, colors + 1, 2)
+    for id in range(-1, colors):
+        put(out, id, 2)
+        put(out, 2, wide)
+        put(samples, 0, 2)
+
+
+def _put_layer(
+    out: InOut[Out], samples: InOut[Out], layer: Layer, look: Layer, size: tuple[int, int],
+    role: Role,
+) -> Raises[None, ValueError]:
+    """Writes the settings of `layer`, or of the line of a group, to `out`, and its samples to
+    `samples`. The name, mode, opacity and visibility are those of `look`, and for an
+    adjustment with others clipped to it the mask instead of the mode."""
+    is_base = role == Role.BASE and layer.adjustment is not None
+    is_clipped = role == Role.CLIPPED
+    mode = "pass" if look.pass_through else _letters_of(look, is_clipped)
+    if is_base:
+        mode = _letters_of(layer, is_clipped)
+    left, top = layer.at if layer.has_pixels() else (0, 0)
+    wide, high = layer.image.size if layer.has_pixels() else (0, 0)
+    length = 8 if out.is_large else 4  # how many bytes say how many a channel takes
+    for edge in [top, left, top + high, left + wide]:
+        put(out, edge, 4)
+    count_at = out.length
+    if layer.has_pixels():
+        _put_samples(out, samples, layer)
+    else:
+        _put_empty(out, samples)
+    masked = (left, top, left + wide, top + high)
+    if not layer.has_pixels():
+        masked = (0, 0, size[0], size[1])
+    has_mask = look.mask is not None if is_base else layer.mask is not None
+    if has_mask:
+        count = int(out.data[count_at + 1]) + 1
+        fill(out, count_at, 2, count)
+        before = samples.length
+        shares = shares_of(look) if is_base else shares_of(layer)
+        put_plane(samples, shares_plane(shares, out.depth))
+        put(out, -2, 2)
+        put(out, samples.length - before, length)
+    put_letters(out, "8BIM" + mode)
+    put(out, int(look.opacity * 255.0 + 0.5), 1)
+    put(out, int(is_clipped), 1)
+    # That it is hidden, and that it has samples which do not matter.
+    no_samples = 16 if layer.adjustment is not None else 0
+    put(out, (8 if look.visible else 10) + no_samples, 1)
+    put(out, 0, 1)
+    extra = begin(out, 4)
+    put(out, 20 if has_mask else 0, 4)
+    if has_mask:
+        for edge in [masked[1], masked[0], masked[3], masked[2]]:
+            put(out, edge, 4)
+        put(out, 0, 4)
+    put(out, 0, 4)
+    put_name(out, look.name, 4)
+    if layer.is_group:
+        put_letters(out, "8BIMlsct")
+        put(out, 12, 4)
+        put(out, OPEN_GROUP, 4)
+        put_letters(out, "8BIM" + mode)
+    if look.fill < 1.0:
+        put_letters(out, "8BIMiOpa")
+        put(out, 4, 4)
+        put(out, int(look.fill * 255.0 + 0.5) << 24, 4)
+    if look.alpha_fills:
+        put_letters(out, "8BIMtsly")
+        put(out, 4, 4)
+        put(out, 0, 4)
+    match layer.adjustment:
+        case Adjustment() as adjustment:
+            put_adjustment(out, adjustment)
+        case None:
+            pass
+    effects = [effect.copy() for effect in look.effects]
+    if role == Role.BASE and len(layer.effects) > 0:
+        # Its overlays lie under what is clipped to it: the two "as Group" switches say so.
+        effects.extend(layer.effects.copy())
+        for name, value in [("clbl", 0), ("infx", 1)]:
+            put_letters(out, f"8BIM{name}")
+            put(out, 4, 4)
+            put(out, value << 24, 4)
+    put_effects(out, effects)
+    put_letters(out, "8BIMluni")
+    at = begin(out, 4)
+    put_wide_text(out, look.name)
+    end(out, at, 4, 4)
+    end(out, extra, 4)
+
+
+def _put_samples(
+    out: InOut[Out], samples: InOut[Out], layer: Layer
+) -> Raises[None, ValueError]:
+    """Writes the channels of a layer: how many, what each is and how many bytes it takes to `out`,
+    and those bytes to `samples`."""
+    solid = solid_mode(layer.image)
+    colors, length = out.colors, 8 if out.is_large else 4
+    has_alpha = solid.startswith("RGBA") or solid.startswith("LA")
+    planes = planes_of(layer.image, out.depth, out.colors + (1 if has_alpha else 0))
+    put(out, len(planes), 2)
+    for id in range(-1 if has_alpha else 0, colors):
+        before = samples.length
+        put_plane(samples, planes[id if id >= 0 else colors])
+        put(out, id, 2)
+        put(out, samples.length - before, length)
+
+
+def _letters_of(layer: Layer, is_clipped: bool) -> Raises[str, ValueError]:
+    """The four letters of the mode of `layer`."""
+    kept = layer.composite
+    if kept is not None and kept != Composite.UNION and kept != Composite.BACKDROP:
+        raise ValueError(f"layer \"{layer.name}\": Photoshop has no {kept}")
+    if kept is not None and kept == Composite.BACKDROP and not is_clipped:
+        raise ValueError(
+            f"layer \"{layer.name}\": Photoshop has {kept} only for a layer clipped to another"
+        )
+    for key, mode in modes():
+        if mode == layer.mode or (mode == Blend.LCH_LIGHTNESS and layer.mode == Blend.LUMINANCE):
+            return key.copy()
+    raise ValueError(f"layer \"{layer.name}\": Photoshop has no {layer.mode}")

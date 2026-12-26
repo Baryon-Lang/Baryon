@@ -1,0 +1,179 @@
+"""Internal file of the image library (roadmap 4.8.23.5): the settings that a Photoshop file keeps
+by name, such as those of layer effects. A program cannot import this file.
+
+Adobe, "Photoshop File Formats Specification", calls such a block a descriptor: a tree of keys, each
+with a kind of four letters and a value. Here it is one list of nodes, each of which knows the one
+that holds it.
+"""
+
+from math import isfinite
+
+from psd_out import Out, put, put_letters, put_wide_text
+from psd_parts import bad_psd, letters, number, wide_text
+
+_DEEPEST: Final = 20  # how many trees may lie in each other; effects have five
+_MOST: Final = 100_000  # how many nodes a tree may have; effects have some hundred
+
+
+class Node(Struct):
+    """One key of a descriptor."""
+
+    key: str  # without the spaces that fill it up to four letters
+    holder: int  # which node holds it, -1 for the first of all
+    value: f64  # a number, or 1 and 0 for true and false
+    text: str  # a text, the name of a choice, or for a tree what it is
+
+
+class Walk(Struct):
+    """Where the reading of a descriptor is."""
+
+    at: int
+    nodes: list[Node]
+
+
+def descriptor(data: Array[u8, 1], at: int) -> Raises[list[Node], OSError]:
+    """The descriptor at `at`, after its version. The first node is the tree itself.
+
+    # Errors
+
+    `OSError` when it is damaged or holds a kind of value that effects do not have."""
+    walk = Walk(at, [])
+    _read(data, walk, "", "Objc", -1, 0)
+    return walk.nodes
+
+
+def child(nodes: list[Node], holder: int, key: str) -> int:
+    """Which node `holder` holds as `key`, or -1."""
+    for i in range(holder + 1, len(nodes)):
+        if nodes[i].holder < holder:
+            break  # past all that it holds
+        if nodes[i].holder == holder and nodes[i].key == key:
+            return i
+    return -1
+
+
+def value_of(nodes: list[Node], holder: int, key: str, usual: f64 = 0.0) -> f64:
+    """The number that `holder` holds as `key`, or `usual` for none or no finite one."""
+    i = child(nodes, holder, key)
+    return nodes[i].value if i >= 0 and isfinite(nodes[i].value) else usual
+
+
+def text_of(nodes: list[Node], holder: int, key: str) -> str:
+    """The text or the choice that `holder` holds as `key`, without spaces around it."""
+    i = child(nodes, holder, key)
+    return nodes[i].text.strip() if i >= 0 else ""
+
+
+def _read(
+    data: Array[u8, 1], walk: InOut[Walk], key: str, kind: str, holder: int, depth: int
+) -> Raises[None, OSError]:
+    """Adds the value of `kind` at `walk` to its nodes, and goes behind it."""
+    if depth > _DEEPEST or len(walk.nodes) >= _MOST:
+        raise bad_psd("a descriptor has too much in it")
+    me = len(walk.nodes)
+    walk.nodes.append(Node(key.strip(), holder, 0.0, ""))
+    if kind == "Objc" or kind == "GlbO":
+        walk.at = wide_text(data, walk.at)[1]
+        name = _key(data, walk)
+        walk.nodes[me].text = name.copy()
+        count = _number(data, walk, 4)
+        for _ in range(count):
+            name = _key(data, walk)
+            next = _letters(data, walk, 4)
+            _read(data, walk, name, next, me, depth + 1)
+    elif kind == "VlLs":
+        count = _number(data, walk, 4)
+        for _ in range(count):
+            next = _letters(data, walk, 4)
+            _read(data, walk, "", next, me, depth + 1)
+    elif kind == "doub" or kind == "UntF":
+        if kind == "UntF":
+            walk.at += 4  # the unit, which is always the same for a key
+        number(data, walk.at + 4, 4)  # raises where the file ends
+        bytes = data[walk.at:walk.at + 8].tobytes()
+        walk.nodes[me].value = Array.frombuffer(bytes, f64, byteorder=">")[0]
+        walk.at += 8
+    elif kind == "long":
+        value = _number(data, walk, 4)
+        walk.nodes[me].value = f64(value - (1 << 32) if value >= 1 << 31 else value)
+    elif kind == "bool":
+        switch = _number(data, walk, 1)
+        walk.nodes[me].value = f64(switch)
+    elif kind == "enum":
+        _key(data, walk)
+        choice = _key(data, walk)
+        walk.nodes[me].text = choice
+    elif kind == "TEXT":
+        text, walk.at = wide_text(data, walk.at)
+        walk.nodes[me].text = text
+    elif kind == "tdta" or kind == "alis":
+        length = _number(data, walk, 4)
+        if length > len(data) - walk.at:
+            raise bad_psd("the file ends too soon")
+        walk.at += length
+    else:
+        raise bad_psd(f"a descriptor has a value of the kind \"{kind}\"")
+
+
+def _number(data: Array[u8, 1], walk: InOut[Walk], size: int) -> Raises[int, OSError]:
+    """The next `size` bytes as a number."""
+    value = number(data, walk.at, size)
+    walk.at += size
+    return value
+
+
+def _letters(data: Array[u8, 1], walk: InOut[Walk], count: int) -> Raises[str, OSError]:
+    """The next `count` letters."""
+    found = letters(data, walk.at, count)
+    walk.at += count
+    return found
+
+
+def _key(data: Array[u8, 1], walk: InOut[Walk]) -> Raises[str, OSError]:
+    """The next key: how many letters it has, 0 for four, and then these."""
+    count = _number(data, walk, 4)
+    return _letters(data, walk, count if count > 0 else 4)
+
+
+def put_tree(out: InOut[Out], kind: str, count: int) -> None:
+    """Writes the start of a tree of a `kind`, which holds `count` keys."""
+    put_wide_text(out, "\0")
+    put_key(out, kind)
+    put(out, count, 4)
+
+
+def put_key(out: InOut[Out], key: str) -> None:
+    """Writes a key. One of four letters has no length."""
+    put(out, 0 if len(key) == 4 else len(key), 4)
+    put_letters(out, key)
+
+
+def put_float(out: InOut[Out], key: str, unit: str, value: f64) -> None:
+    """Writes `value` as `key`, in a `unit` such as "#Prc" for percent, or none."""
+    put_key(out, key)
+    put_letters(out, "doub" if unit == "" else "UntF" + unit)
+    bytes = Array.frombuffer(Array([value]).tobytes(), u8)
+    for i in range(8):
+        put(out, int(bytes[7 - i]), 1)
+
+
+def put_switch(out: InOut[Out], key: str, is_on: bool) -> None:
+    """Writes a switch."""
+    put_key(out, key)
+    put_letters(out, "bool")
+    put(out, int(is_on), 1)
+
+
+def put_choice(out: InOut[Out], key: str, kind: str, choice: str) -> None:
+    """Writes one `choice` of a `kind`."""
+    put_key(out, key)
+    put_letters(out, "enum")
+    put_key(out, kind)
+    put_key(out, choice)
+
+
+def put_whole(out: InOut[Out], key: str, value: int) -> None:
+    """Writes a whole number."""
+    put_key(out, key)
+    put_letters(out, "long")
+    put(out, value, 4)

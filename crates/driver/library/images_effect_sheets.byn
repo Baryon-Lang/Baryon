@@ -1,0 +1,303 @@
+"""Internal file of the image library (roadmap 4.8.23.5): where each effect of a layer shows, and in
+which colour. A program cannot import this file.
+
+A `Sheet` is one effect as a picture of its own: how much of it covers each pixel, and its colour.
+`images_effected` lays the sheets around and over the layer. The rules were read off pictures that
+Photoshop saved, which `tests/fixtures/photoshop/README.md` of the driver measures:
+
+- A distance from the shape is that of a chess player who may also move as a knight, with steps of
+  1, √2 and √5, from the middles of the pixels. It is the chamfer distance of G. Borgefors,
+  "Distance transformations in digital images", 1986. A pixel that the shape covers in part lies as
+  much further out as it leaves free.
+- A blur is a mean over a square of so many pixels, taken twice.
+"""
+
+from math import ceil, cos, floor, radians, sin, sqrt
+
+from images_blend import Blend
+from images_colors import linear
+from images_effects import Effect, EffectKind, Ramp, Rgb, StrokeSide
+from images_ramps import Box, ramp_colors
+
+_FAR: Final = 1e9  # the distance of a pixel from a shape that has none
+_HALF: Final = 0.5 + 1e-9  # rounds up a half that a cosine misses by its last digit
+
+
+class Sheet(Struct):
+    """One effect of a layer, over the same region as the others."""
+
+    cover: Array[f32, 2]  # how much of it there is, 0 to 1, or no rows for all of the layer
+    colors: Array[f32, 3]  # red, green, blue and alpha of a ramp, or no rows
+    color: Rgb  # without a ramp; light when the layer mixes light
+    opacity: f64
+    mode: Blend
+    kind: EffectKind
+    is_outside: bool  # whether it lies beneath the layer, and not on it
+    is_cut: bool  # for one that `is_outside`, whether the layer hides it where `fill` is low too
+
+
+class Sheets(Struct):
+    """The effects of a layer in a region around it."""
+
+    region: Box  # in the picture that the layer belongs to
+    sheets: list[Sheet]  # the lowest first
+
+
+def has_effects(effects: list[Effect]) -> bool:
+    """Whether one of the `effects` shows."""
+    return any(effect.visible for effect in effects)
+
+
+def sheets_of(
+    effects: list[Effect], shape: Array[f32, 2], at: tuple[int, int], size: tuple[int, int],
+    as_light: bool,
+) -> Sheets:
+    """The sheets of the `effects` that show. `shape` says how much the layer covers of each pixel,
+    0 to 1, and its upper left corner lies `at` a column and a row of a picture of `size`. The
+    colours are sRGB numbers, or `as_light`."""
+    box = _box_of(shape, at)
+    reach, wide = 0, 0
+    for effect in effects:
+        if effect.visible:
+            reach = max(reach, reach_of(effect))
+            wide = max(wide, int(ceil(effect.size)) + 2)
+    # What lies further outside of the picture than an effect is wide cannot change it.
+    left, top = max(box[0] - reach, -wide), max(box[1] - reach, -wide)
+    right, bottom = min(box[2] + reach, size[0] + wide), min(box[3] + reach, size[1] + wide)
+    region = (left, top, max(right, left), max(bottom, top))
+    made = Sheets(region, [])
+    if box[2] == box[0] or right <= left or bottom <= top:
+        return Sheets((0, 0, 0, 0), [])
+    inside = _part_of(shape, at, region)
+    for i in range(len(effects) - 1, -1, -1):
+        if effects[i].visible and effects[i].kind == EffectKind.DROP_SHADOW:
+            made.sheets.append(_sheet(effects[i], _shadow(shape, at, region, effects[i]), True,
+                                      as_light))
+    # The higher ones go last, and the first of a kind is its highest.
+    for order in range(1, 6):
+        for i in range(len(effects) - 1, -1, -1):
+            if effects[i].visible:
+                _add(made, effects[i], order, inside, box, as_light)
+    _knock_out(made)
+    return made
+
+
+def reach_of(effect: Effect) -> int:
+    """How many pixels from the layer `effect` can still show."""
+    if effect.kind == EffectKind.DROP_SHADOW:
+        return int(ceil(effect.distance + effect.size)) + 2
+    return int(ceil(effect.size)) + 2
+
+
+def _knock_out(made: InOut[Sheets]) -> None:
+    """Takes out of each shadow that the layer hides what lies under a stroke outside of it."""
+    for i in range(len(made.sheets)):
+        for j in range(i + 1, len(made.sheets)):
+            is_under = made.sheets[i].kind == EffectKind.DROP_SHADOW and made.sheets[i].is_cut
+            is_over = made.sheets[j].kind == EffectKind.STROKE and made.sheets[j].is_outside
+            if is_under and is_over:
+                over = made.sheets[j].cover.copy()
+                rows, columns = over.shape
+                for row in range(rows):
+                    for column in range(columns):
+                        made.sheets[i].cover[row, column] *= 1.0 - over[row, column]
+
+
+def _add(
+    made: InOut[Sheets], effect: Effect, order: int, shape: Array[f32, 2], box: Box, as_light: bool
+) -> None:
+    """Adds the sheets of `effect` that come in this place of the `order`, which starts above the
+    shadows at 1. `box` is that of the layer, and `shape` what it covers in the region of `made`."""
+    kind = effect.kind
+    if kind == EffectKind.OUTER_GLOW and order == 1:
+        made.sheets.append(_sheet(effect, _glow(shape, effect), True, as_light))
+    elif kind == EffectKind.GRADIENT_OVERLAY and order == 3:
+        made.sheets.append(_sheet(effect, _all(), False, as_light))
+        _paint(made, effect, box, 0, as_light)
+    elif kind == EffectKind.COLOR_OVERLAY and order == 4:
+        made.sheets.append(_sheet(effect, _all(), False, as_light))
+    elif kind == EffectKind.STROKE:
+        outside = 0.0 if effect.side == StrokeSide.INSIDE else effect.size
+        inside = 0.0 if effect.side == StrokeSide.OUTSIDE else effect.size
+        if effect.side == StrokeSide.CENTER:
+            outside, inside = 0.5 * outside, 0.5 * inside
+        more = max(1, int(ceil(outside)))
+        if order == 2 and outside > 0.0:
+            made.sheets.append(_sheet(effect, _grown(shape, outside), True, as_light))
+            _paint(made, effect, box, more, as_light)
+        elif order == 5 and inside > 0.0:
+            made.sheets.append(_sheet(effect, _edge(shape, inside), False, as_light))
+            _paint(made, effect, box, more, as_light)
+
+
+def _sheet(effect: Effect, cover: Owned[Array[f32, 2]], is_outside: bool, as_light: bool) -> Sheet:
+    """A sheet of one colour."""
+    color = effect.color
+    if as_light:
+        color = (linear(color[0]), linear(color[1]), linear(color[2]))
+    none: Array[f32, 3] = Array.zeros((0, 0, 4), f32)
+    is_cut = effect.is_cut or effect.kind != EffectKind.DROP_SHADOW
+    return Sheet(cover, none, color, effect.opacity, effect.mode, effect.kind, is_outside, is_cut)
+
+
+def _paint(made: InOut[Sheets], effect: Effect, box: Box, more: int, as_light: bool) -> None:
+    """Gives the last sheet the colours of the ramp of `effect`, if it has one, which runs over the
+    `box` of the layer and so many pixels `more` on each side."""
+    match effect.ramp:
+        case Ramp() as ramp:
+            wider = (box[0] - more, box[1] - more, box[2] + more, box[3] + more)
+            made.sheets[-1].colors = ramp_colors(ramp, wider, made.region, as_light)
+        case None:
+            pass
+
+
+def _all() -> Array[f32, 2]:
+    """The cover of a sheet that lies over all of the layer."""
+    return Array.zeros((0, 0), f32)
+
+
+def _box_of(shape: Array[f32, 2], at: tuple[int, int]) -> Box:
+    """The smallest box in the picture that holds all that `shape` covers, or one without pixels."""
+    rows, columns = shape.shape
+    left, top, right, bottom = columns, rows, 0, 0
+    for row in range(rows):
+        for column in range(columns):
+            if shape[row, column] > 0.0:
+                left, right = min(left, column), max(right, column + 1)
+                top, bottom = min(top, row), row + 1
+    if right <= left:
+        return (0, 0, 0, 0)
+    return (at[0] + left, at[1] + top, at[0] + right, at[1] + bottom)
+
+
+def _part_of(shape: Array[f32, 2], at: tuple[int, int], region: Box) -> Array[f32, 2]:
+    """What `shape`, whose corner lies `at` a place of the picture, covers of `region`."""
+    rows, columns = shape.shape
+    right, down = region[0] - at[0], region[1] - at[1]
+    high, wide = region[3] - region[1], region[2] - region[0]
+    made: Array[f32, 2] = Array.zeros((high, wide), f32)
+    for row in prange(max(-down, 0), min(rows - down, high)):
+        for column in range(max(-right, 0), min(columns - right, wide)):
+            made[row, column] = shape[row + down, column + right]
+    return made
+
+
+def _shadow(
+    shape: Array[f32, 2], at: tuple[int, int], region: Box, effect: Effect
+) -> Array[f32, 2]:
+    """How much of a drop shadow covers each pixel of `region`, which starts from what the layer
+    covers as far back towards the light."""
+    solid = effect.size * effect.spread
+    turn = radians(effect.angle)
+    right = int(floor(-cos(turn) * effect.distance + _HALF))
+    down = int(floor(sin(turn) * effect.distance + _HALF))
+    behind = (region[0] - right, region[1] - down, region[2] - right, region[3] - down)
+    grown = _grown(_part_of(shape, at, behind), solid)
+    return _blurred(grown, int(floor(effect.size - solid + 0.5)))
+
+
+def _glow(shape: Array[f32, 2], effect: Effect) -> Array[f32, 2]:
+    """How much of a glow covers each pixel."""
+    solid = effect.size * effect.spread
+    if effect.is_even:
+        made = _distances(shape, True)
+        rows, columns = made.shape
+        wide = effect.size + 1.0
+        for row in prange(rows):
+            for column in range(columns):
+                share = (wide - f64(made[row, column])) / (wide - solid)
+                made[row, column] = f32(max(0.0, min(1.0, share)))
+        return made
+    made = _blurred(_grown(shape, solid), int(floor(effect.size - solid + 0.5)))
+    rows, columns = made.shape
+    for row in prange(rows):
+        for column in range(columns):
+            made[row, column] = f32(min(1.0, f64(made[row, column]) / effect.reach))
+    return made
+
+
+def _grown(shape: Array[f32, 2], by: f64) -> Array[f32, 2]:
+    """`shape` with so many pixels more on all sides."""
+    if by <= 0.0:
+        return shape.copy()
+    return _near(_distances(shape, True), by)
+
+
+def _edge(shape: Array[f32, 2], width: f64) -> Array[f32, 2]:
+    """The part of `shape` that lies no further than `width` from its edge."""
+    return _near(_distances(shape, False), width)
+
+
+def _near(distances: Owned[Array[f32, 2]], width: f64) -> Array[f32, 2]:
+    """1 where a distance is at most `width`, and down to 0 for one that is 1 more."""
+    rows, columns = distances.shape
+    for row in prange(rows):
+        for column in range(columns):
+            share = width + 1.0 - f64(distances[row, column])
+            distances[row, column] = f32(max(0.0, min(1.0, share)))
+    return distances
+
+
+def _distances(shape: Array[f32, 2], is_outside: bool) -> Array[f32, 2]:
+    """How far each pixel lies from `shape`, or when not `is_outside`, from what it leaves free.
+    Two passes over the picture, one down and one up, find the shortest way."""
+    rows, columns = shape.shape
+    # Two more on each side, so that no step leaves the array.
+    far: Array[f64, 2] = Array.fill((rows + 4, columns + 4), f64(_FAR))
+    for row in range(rows):
+        for column in range(columns):
+            share = f64(shape[row, column])
+            if is_outside and share > 0.0:
+                far[row + 2, column + 2] = 1.0 - share
+            elif not is_outside and share < 1.0:
+                far[row + 2, column + 2] = share
+    diagonal, knight = sqrt(2.0), sqrt(5.0)
+    for row in range(2, rows + 2):
+        for column in range(2, columns + 2):
+            near = min(far[row, column], far[row, column - 1] + 1.0, far[row - 1, column] + 1.0)
+            near = min(near, far[row - 1, column - 1] + diagonal)
+            near = min(near, far[row - 1, column + 1] + diagonal)
+            near = min(near, far[row - 1, column - 2] + knight, far[row - 1, column + 2] + knight)
+            near = min(near, far[row - 2, column - 1] + knight, far[row - 2, column + 1] + knight)
+            far[row, column] = near
+    made: Array[f32, 2] = Array.zeros((rows, columns), f32)
+    for row in range(rows + 1, 1, -1):
+        for column in range(columns + 1, 1, -1):
+            near = min(far[row, column], far[row, column + 1] + 1.0, far[row + 1, column] + 1.0)
+            near = min(near, far[row + 1, column + 1] + diagonal)
+            near = min(near, far[row + 1, column - 1] + diagonal)
+            near = min(near, far[row + 1, column + 2] + knight, far[row + 1, column - 2] + knight)
+            near = min(near, far[row + 2, column + 1] + knight, far[row + 2, column - 1] + knight)
+            far[row, column] = near
+            made[row - 2, column - 2] = f32(near)
+    return made
+
+
+def _blurred(shape: Owned[Array[f32, 2]], width: int) -> Array[f32, 2]:
+    """`shape` after the mean over a square of `width` pixels was taken twice. When `width` is even
+    one of the two squares lies half a pixel before and one behind."""
+    if width < 2:
+        return shape
+    # Each pass blurs the rows and turns rows into columns, so that two of them do both ways.
+    return _blurred_rows(_blurred_rows(shape, width), width)
+
+
+def _blurred_rows(shape: Array[f32, 2], width: int) -> Array[f32, 2]:
+    """The two means along each row of `shape`, with its rows as columns."""
+    rows, columns = shape.shape
+    made: Array[f32, 2] = Array.zeros((columns, rows), f32)
+    for row in prange(rows):
+        line: Array[f64, 1] = Array.zeros(columns, f64)
+        for column in range(columns):
+            line[column] = f64(shape[row, column])
+        for before in [(width - 1) // 2, width // 2]:
+            sums: Array[f64, 1] = Array.zeros(columns + 1, f64)
+            for column in range(columns):
+                sums[column + 1] = sums[column] + line[column]
+            for column in range(columns):
+                first = max(column - before, 0)
+                last = min(column - before + width, columns)
+                line[column] = (sums[max(last, first)] - sums[first]) / f64(width)
+        for column in range(columns):
+            made[column, row] = f32(max(0.0, line[column]))
+    return made
