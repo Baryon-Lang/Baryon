@@ -52,7 +52,7 @@ from images_editing_painter import Painter
 from images_editing_stack import Going
 from images_editing_steps import Look as Look
 from images_editing_turns import transformed, transformed_mask
-from images_groups import check_depths, listed, pictures_in, start_of
+from images_groups import is_whole, listed, pictures_in, start_of
 from images_layered import check, shares_of
 from images_texts import Text as Text
 from images_texts import around, copied_text, letters_of, moved_text, text_name
@@ -114,7 +114,8 @@ class Editor(Struct):
             raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
         check(layers, size[0], size[1])
         if any(layer.depth != 0 for layer in layers):
-            check_depths(layers)
+            if not is_whole(layers):
+                raise ValueError("a layer lies in more groups than there are above it in the list")
         else:
             layers = listed(layers)
         plain: list[Layer] = []

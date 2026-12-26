@@ -247,6 +247,7 @@ def plain_layer(layer: Owned[Layer], size: tuple[int, int]) -> Raises[Layer, Val
     layer.opacity = 1.0
     layer.visible = True
     layer.mask = None
+    layer.depth = 0
     alone = [layer]
     image = merge_layers(alone, size).convert("RGBA")
     made = Layer(image, mask=mask, name=name, composite=composite)

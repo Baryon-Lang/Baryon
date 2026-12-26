@@ -427,6 +427,8 @@ fn an_editor_keeps_groups() -> io::Result<()> {
 /// it lies in, and the red, green, blue and alpha of pixels.
 const GROUPS: &str = "\
 143 with groups, off by 0 and at most 0
+the list outside: off by 0 and in a file 0
+a part of it: [0, 0, 255, 255] [255, 0, 0, 255]
 Picture Paint 1 *Clouds
 Picture Paint 1 .Clouds *Sky True
 raised into it: Picture .*Paint 1 .Clouds Sky

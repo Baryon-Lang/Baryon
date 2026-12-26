@@ -84,8 +84,10 @@ where the layer is, and `INTERSECTION` only where both are.
 
 Five more fields are set for you: `layers` and `is_group` by `Layer.group`, `is_older` by
 `open_layers`, for a layer whose mode mixes as in GIMP 2.8 and before, `text` by
-[`Editor.add_text`](image-editing.md#texts), for a layer that is a text, and `depth` in the
-[list of an `Editor`](image-editing.md#groups), in how many groups the layer lies.
+[`Editor.add_text`](image-editing.md#texts), for a layer that is a text, and `depth` in the [list of
+an `Editor`](image-editing.md#groups), in how many groups the layer lies. `merge_layers` and
+`save_layers` take such a list too, or a part of it: `save_layers("a.xcf", editor.layers,
+editor.size)`.
 
 ## A group
 

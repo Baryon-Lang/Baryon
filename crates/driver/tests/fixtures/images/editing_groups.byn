@@ -3,7 +3,7 @@ groups, they stay in an `.xcf` file, and every step on them can be taken back.""
 
 from images import Image
 from images.brushes import Brush
-from images.editing import Editor
+from images.editing import Editor, Look
 from images.layers import Blend, Composite, Layer, merge_layers, open_layers, save_layers
 from images.selections import Selection
 from images.transforms import Transform
@@ -359,8 +359,53 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
     print("wrong:", wrong, refused)
 
 
+def outside() -> Raises[None, OSError | ValueError]:
+    """The list of an editor makes the same picture in `merge_layers` and in a file of
+    `save_layers`, with a layer in an older mode too, and a wrong list is refused."""
+    draw = Random(7)
+    size = (_WIDE, _HIGH)
+    off, off_in_file = 0, 0
+    for _ in range(40):
+        editor = Editor.from_layers([Layer(some_picture(draw)) for _ in range(4)], size)
+        editor.choose(1)
+        editor.add_group("Inner")
+        editor.change_look(Look(0.6, Blend.MULTIPLY, True, draw.random() < 0.5))
+        editor.raise_layer()
+        editor.add_group("Outer")
+        editor.choose(4)
+        editor.change_look(Look(0.7, Blend.SCREEN, True, draw.random() < 0.5))
+        shown = editor.picture().convert("RGBA").to_array(u8)
+        merged = merge_layers(editor.layers, size).convert("RGBA").to_array(u8)
+        save_layers("list.xcf", editor.layers, size)
+        opened = open_layers("list.xcf")
+        found = merge_layers(opened.layers, size).convert("RGBA").to_array(u8)
+        off = max(off, most_off(shown, merged))
+        off_in_file = max(off_in_file, most_off(shown, found))
+    print("the list outside: off by", off, "and in a file", off_in_file)
+    editor = Editor.from_image(Image.new("RGB", size, "red"))
+    editor.add_group("Clouds")
+    # A part of the list, in which the layer's group is missing.
+    part = [editor.layers[1].copy(), Layer(Image.new("RGB", (4, 4), "blue"))]
+    part[0].image = Image.new("RGBA", size, "red")
+    made = merge_layers(part, size)
+    print("a part of it:", made.getpixel((0, 0)), made.getpixel((9, 9)))
+
+
+def most_off(one: Array[u8, 3], other: Array[u8, 3]) -> int:
+    """By how much two pictures differ at most, clear pixels left out."""
+    most = 0
+    for row in range(one.shape[0]):
+        for column in range(one.shape[1]):
+            for channel in range(4):
+                if channel == 3 or one[row, column, 3] > 0:
+                    here = int(one[row, column, channel]) - int(other[row, column, channel])
+                    most = max(most, abs(here))
+    return most
+
+
 def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     same_as_merged()
+    outside()
     in_order()
     looks()
     merges()

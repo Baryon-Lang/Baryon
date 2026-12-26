@@ -96,6 +96,12 @@ def size_of(layers: list[Layer]) -> tuple[int, int]:
     return (1, 1)
 
 
+def copied_in_groups(layers: list[Layer]) -> list[Layer]:
+    """Copies of the list of an `Editor`, as `nested` gives them."""
+    copies = [layer.copy() for layer in layers]
+    return nested(copies)
+
+
 def nested(layers: Owned[list[Layer]]) -> list[Layer]:
     """The list as `merge_layers` and `save_layers` take it, where a group holds its layers."""
     return _taken(layers, 0)
@@ -106,7 +112,7 @@ def _taken(rest: InOut[list[Layer]], depth: int) -> list[Layer]:
     found: list[Layer] = []
     while len(rest) > 0 and rest[-1].depth >= depth:
         layer = rest.pop()
-        if layer.is_group:
+        if layer.is_group and len(layer.layers) == 0:
             layer.layers = _taken(rest, layer.depth + 1)
         layer.depth = 0
         found.insert(0, layer)
@@ -127,14 +133,21 @@ def listed(layers: Owned[list[Layer]], depth: int = 0) -> list[Layer]:
     return found
 
 
-def check_depths(layers: list[Layer]) -> Raises[None, ValueError]:
-    """Raises an error for a list in which a layer lies in more groups than there are above it."""
+def is_listed(layers: list[Layer]) -> bool:
+    """Whether some lie in groups as the list of an `Editor` has them."""
+    return any(layer.depth != 0 for layer in layers)
+
+
+def is_whole(layers: list[Layer]) -> bool:
+    """Whether each of them lies in no more groups than there are above it, as in all of the list of
+    an `Editor`, but not always in a part of it."""
     most = 0
     for k in range(len(layers) - 1, -1, -1):
         depth = layers[k].depth
         if depth < 0 or depth > most:
-            raise ValueError(f"layer {k} lies in {depth} groups, and there are {most} above it")
+            return False
         most = depth + (1 if layers[k].is_group else 0)
+    return True
 
 
 def move(

@@ -9,7 +9,6 @@ from images.profiles import Profile
 from images_editing_colors import Colors
 from images_editing_steps import picture_of
 from images_exif_files import LONGEST
-from images_groups import nested
 
 
 def write(
@@ -35,11 +34,7 @@ def write(
             pass
     size = (flat.shape[1], flat.shape[0])
     if name.endswith(".xcf"):
-        if any(layer.is_group for layer in layers):
-            copies = [layer.copy() for layer in layers]
-            save_layers(path, nested(copies), size, icc_profile=data)
-        else:
-            save_layers(path, layers, size, icc_profile=data)
+        save_layers(path, layers, size, icc_profile=data)
         return
     picture = whole_picture(layers, flat) if _keeps_clear(name) else Image.fromarray(flat)
     endings = [".png", ".webp", ".tif", ".tiff", ".jpg", ".jpeg"]
