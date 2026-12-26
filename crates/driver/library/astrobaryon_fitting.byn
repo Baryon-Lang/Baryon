@@ -16,6 +16,7 @@ from optimize_least_squares import LeastSquaresResult, least_squares
 from optimize_lmdif import covariance, message
 from optimize_minpack import EPSILON, larger
 from optimize_trf_factor import step_factor
+from optimize_trf_subproblem import MANY_ROWS
 from optimize_trust import Trust, factored, judged, proposed, trust
 
 
@@ -197,30 +198,33 @@ def free_jacobian(
     """The Jacobian of the residuals, one row per point and one column per parameter a fit
     moves, from the model's derivatives `rows`, one row per parameter, each times the point's
     weight, as `_wrap_deriv` forms it. Empty for a model without derivatives."""
-    m = len(points.measured)
-    n = len(limits.free)
-    out: Array[f64, 2] = Array.zeros((m, n))
     if rows is None:
-        return out
-    ones: Array[f64, 1] = Array.zeros(m) + 1.0
+        return Array.zeros((len(points.measured), len(limits.free)))
     match points.weights:
         case None:
-            _weighted_rows(out, rows, ones, limits)
+            return _weighted_rows(rows, Array.ones(len(points.measured)), limits)
         case weights:
-            _weighted_rows(out, rows, weights, limits)
-    return out
+            return _weighted_rows(rows, weights, limits)
 
 
 def _weighted_rows(
-    out: InOut[Array[f64, 2]], rows: Array[f64, 2], weights: Array[f64, 1], limits: Limits
-):
-    """Fills `out`, the free Jacobian, with the free parameters' `rows`, each value times its
-    point's weight."""
-    for k in range(len(limits.free)):
-        row = limits.free[k]
-        unit = limits.units[k]
-        for i in range(len(weights)):
-            out[i, k] = weights[i] * rows[row, i] * unit
+    rows: Array[f64, 2], weights: Array[f64, 1], limits: Limits
+) -> Array[f64, 2]:
+    """The free Jacobian from the free parameters' `rows`, each value times its point's weight."""
+    m = len(weights)
+    n = len(limits.free)
+    out: Array[f64, 2] = Array.zeros((m, n))
+    if m < MANY_ROWS:
+        for k in range(n):
+            row = limits.free[k]
+            unit = limits.units[k]
+            for i in range(m):
+                out[i, k] = weights[i] * rows[row, i] * unit
+        return out
+    for i in prange(m):
+        for k in range(n):
+            out[i, k] = weights[i] * rows[limits.free[k], i] * limits.units[k]
+    return out
 
 
 def derivative_values(free: Array[f64, 1], limits: Limits) -> Array[f64, 1]:

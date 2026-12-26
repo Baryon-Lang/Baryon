@@ -21,11 +21,12 @@ from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Linear2DModel, copied, holding
 from astrobaryon_models_operands import Single
 from astrobaryon_models_parameter import Bounds, Parameter
+from astrobaryon_models_series_tables import turned
 from astrobaryon_models_text import text_series_2d
 from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_windows import (
-    low_high, mapped_all, raveled, turned, window_of,
+    low_high, mapped_all, raveled, window_of,
 )
 
 
@@ -149,20 +150,26 @@ class Polynomial2D(Struct, Linear2DModel):
         `AstroPy`'s `fit_deriv`: one row per point and one column per coefficient, the powers
         `x**i` and `y**j` by `pow` and each mixed term `x**i * y**j` with NumPy's first and second
         powers the point itself and its square."""
+        return turned(self._terms(x, y))
+
+    def _terms(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
+        """`fit_deriv` with one row per coefficient."""
         degree = self.degree
-        out: Array[f64, 2] = Array.zeros((x.shape[0], len(self.coefficients)))
+        out: Array[f64, 2] = Array.zeros((len(self.coefficients), x.shape[0]))
         for k in range(x.shape[0]):
-            out[k, 0] = 1.0
-            # `pow` is correctly rounded, so `_power`'s shorter ways give the same numbers.
-            for i in range(1, degree + 1):
-                out[k, i] = _power(x[k], i)
-                out[k, degree + i] = _power(y[k], i)
-            column = 2 * degree + 1
-            for i in range(1, degree):
-                for j in range(1, degree):
-                    if i + j <= degree:
-                        out[k, column] = _power(x[k], i) * _power(y[k], j)
-                        column += 1
+            out[0, k] = 1.0
+        # `pow` is correctly rounded, so `_power`'s shorter ways give the same numbers.
+        for i in range(1, degree + 1):
+            for k in range(x.shape[0]):
+                out[i, k] = _power(x[k], i)
+            for k in range(x.shape[0]):
+                out[degree + i, k] = _power(y[k], i)
+        row = 2 * degree + 1
+        for i in range(1, degree):
+            for j in range(1, degree - i + 1):
+                for k in range(x.shape[0]):
+                    out[row, k] = out[i, k] * out[degree + j, k]
+                row += 1
         return out
 
     def with_parameters(self, values: Array[f64, 1]) -> Polynomial2D:
@@ -221,7 +228,7 @@ class Polynomial2D(Struct, Linear2DModel):
         self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
     ) -> Array[f64, 2] | None:
         """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
-        return turned(self.fit_deriv(x, y))
+        return self._terms(x, y)
 
     def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Raises[Polynomial2D, ValueError]:
         """A copy with the range of `x` and of `y` as its domains where it has none, as

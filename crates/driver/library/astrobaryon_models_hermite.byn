@@ -17,12 +17,11 @@ from astrobaryon_models_fittable import Linear1DModel, copied, holding
 from astrobaryon_models_operands import Single
 from astrobaryon_models_parameter import Bounds, Parameter
 from astrobaryon_models_series_terms import coefficient_names
+from astrobaryon_models_series_tables import turned
 from astrobaryon_models_text import text_series
 from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
-from astrobaryon_models_windows import (
-    low_high, mapped_all, turned, window_of,
-)
+from astrobaryon_models_windows import low_high, mapped_all, window_of
 
 
 class Hermite1D(Struct, Linear1DModel):
