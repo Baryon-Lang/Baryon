@@ -45,6 +45,26 @@ fn colour_is_dragged_and_light_goes_by_stops() -> io::Result<()> {
     Ok(())
 }
 
+/// A mark changes the same pixels whether they are looked for in a narrow box or a wide one, and a
+/// selection holds only numbers from 0 to 1.
+#[test]
+fn marks_stay_in_their_boxes() -> io::Result<()> {
+    let found = printed_beside(
+        "images-stroke-boxes",
+        include_str!("../fixtures/images/stroke_boxes.byn"),
+        &[],
+        &[],
+    )?;
+    let expected = "\
+True True
+a selection holds 0 to 1, not nan
+a selection holds 0 to 1, not -0.25
+a selection holds 0 to 1, not 1.5
+";
+    assert_eq!(found, expected);
+    Ok(())
+}
+
 /// `dodge` gives the nearest sample to its definition in every depth, with and without tables, and
 /// `getcolors` counts each grey.
 #[test]

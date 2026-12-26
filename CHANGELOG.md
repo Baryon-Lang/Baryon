@@ -50,6 +50,11 @@ each may carry new features as well as fixes.
   million pixels selected `dodge` takes 0.26 s on four cores where it took 1.4, and 0.12 on a grey
   one ([Cost](docs/reference/image-retouch.md#cost), roadmap 4.8.186). `getcolors` counts the greys of
   such a picture in 0.01 s where it took 0.09.
+- **Brush strokes, `heal`, `clone` and `smudge`**, with the same pixels as before. On four cores a
+  stroke 500 pixels long on a picture of 24 million pixels takes 0.003 s in `Brush.stroke` where it
+  took 0.04, 0.02 s in `paint` where it took 0.07, and 0.04 s in `heal` where it took 0.19. `heal`
+  on a disc 1,000 pixels wide takes 0.3 s where it took 1.2, and `erase` from corner to corner 0.06
+  s where it took 0.7 ([Cost](docs/reference/image-retouch.md#cost), roadmap 4.8.187).
 - **Saving PNG files, and `zlib.compress`**, with the same bytes as before. On one core a photograph
   of 24 million pixels is saved as PNG in 2.6 s where it took 13, and as TIFF in 3.9 s where it took
   4.8. `zlib.compress` takes 47 ms for 1.3 MB of text where it took 72, and so gain `gzip` and the

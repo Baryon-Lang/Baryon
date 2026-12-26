@@ -49,7 +49,7 @@ def stroked(shape: tuple[int, int], tip: Tip, dabs: list[Dab], hard: bool) -> Ar
     turns = [(cos(dab.angle), sin(dab.angle)) for dab in dabs]
     for row in prange(shape[0]):
         for k, dab in enumerate(dabs):
-            across, down = _reach(dab, turns[k])
+            across, down = reach_of(dab, turns[k])
             if abs(float(row) + 0.5 - dab.y) > down:
                 continue
             first = max(0, int(floor(max(dab.x - across, 0.0))))
@@ -91,7 +91,7 @@ def _even(shape: tuple[int, int], dabs: list[Dab]) -> Array[f32, 2]:
         start, stop = shape[1], 0
         for k, dab in enumerate(dabs):
             below = float(row) + 0.5 - dab.y
-            across, down = _reach(dab, (1.0, 0.0))
+            across, down = reach_of(dab, (1.0, 0.0))
             if abs(below) > down:
                 continue
             first = max(0, int(floor(max(dab.x - across, 0.0))))
@@ -167,7 +167,7 @@ def _measure(
     return (out, sqrt(x * x + y * y) / out)
 
 
-def _reach(dab: Dab, turn: tuple[f64, f64]) -> tuple[f64, f64]:
+def reach_of(dab: Dab, turn: tuple[f64, f64]) -> tuple[f64, f64]:
     """How far from its middle `dab` can paint, across and down: half the box around the turned tip,
     and the pixel that an edge takes."""
     wide = max(dab.radius, _THINNEST)

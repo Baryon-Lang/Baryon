@@ -602,6 +602,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_retouch_heal",
     "images_retouch_light",
     "images_retouch_move",
+    "images_retouch_surface",
     "images_samples",
     "images_scissors",
     "images_select",
