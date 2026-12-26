@@ -1,9 +1,9 @@
 # Coming from GIMP
 
 If you know where something is in GIMP's menus, this page tells you what to write in a program
-instead, and what is not here. The image library is no editor: it has no window and no undo, and a
-brush follows the path you write. In return, a program does to a thousand pictures what a menu does
-to one. The library is a **preview**, which [1.0.0 does not
+instead, and what is not here. A program does to a thousand pictures what a menu does to one. To
+work on one picture by hand there is [an example editor with a window](#an-editor-with-a-window).
+The library is a **preview**, which [1.0.0 does not
 promise](../reference/README.md#what-100-promises) to keep as it is: a later release may change its
 names and forms.
 
@@ -47,7 +47,8 @@ To treat a folder of pictures, put the steps in a function and call it for each 
 ## What works differently
 
 - **You always get a new picture.** `levels(photo)` leaves `photo` as it was. That takes the place
-  of undo, and of filters that can be edited later: change a number and run the program again. Only
+  of undo: change a number and run the program again. An [`Editor`](../reference/image-editing.md)
+  has undo, and [layers that adjust colours](../reference/image-editing.md#adjustment-layers). Only
   drawing, `paste`, `thumbnail` and `putalpha` change the picture they are called on, as in Pillow.
 - **A layer is laid on at once.** `with_layer` gives the picture with another on top. For a stack to
   come back to, keep a list of `Layer` and call `merge_layers` on it.
@@ -88,7 +89,7 @@ The clipboard belongs to a window:
 [`window.copy_png` and `pasted_png`](../reference/window.md#the-clipboard), which the example photo
 editor uses to exchange pictures with GIMP and other programs.
 
-Not here: PSD and camera raw files, and printing.
+Not here: camera raw files, and printing.
 
 ## Select
 
@@ -215,6 +216,45 @@ the same settings give another picture of the same kind.
 | Rotate, Scale, Shear, Perspective | [`resample(image, Transform.rotation(5.0))`](../reference/image-transforms.md) ≠, or on a layer of an `Editor` [`editor.transform_layer(...)`](../reference/image-editing.md#scaling-and-turning-a-layer) ≠ |
 
 The Cage, Warp, Ink and MyPaint tools have no counterpart here.
+
+## An editor with a window
+
+[`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 3,000 lines, a
+window around `Editor`. Run it with a picture, or change it to suit you:
+
+```text
+$ baryon run --release docs/examples/photo_editor holiday.jpg
+```
+
+This is where it has what GIMP has. Its single keys are GIMP's.
+
+| GIMP | In the example editor |
+| --- | --- |
+| File > New, Open, Export As, Close View | File: New, Open, Save as, Close. A name in `.xcf` or `.psd` keeps the layers |
+| Edit > Undo, Redo, Cut, Copy, Paste, Clear, Fill with FG Color | Edit, or the same keys with Control |
+| Edit > Undo History | The list of steps at the lower right |
+| Select > All, None, Invert, Feather, Grow, Shrink, Border | The tool Select, and its menu Change |
+| View > Zoom, Fit Image in Window | Control and the wheel; Whole picture |
+| View > Show Guides, Show Grid, Snap to Guides | View. A pull out of a ruler makes a guide |
+| Image > Scale Image, Canvas Size | Edit: Scale, Canvas size |
+| Image > Crop to Selection, Transform | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down |
+| Image > Encoding | Edit: 16 bits a colour |
+| Image > Flatten Image, Layer > Merge Down | Layer: Flatten, Merge down |
+| Layer > New Layer, New Layer Group, Duplicate, Delete, Stack | Layer, or a pull in the list of layers |
+| Layer > Mask | Layer: Add mask, Apply mask, Delete mask, Select by mask; Mask above the list |
+| Mode, opacity | Blending and Opacity above the list of layers |
+| Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter; most also in Adjust, as a layer that changes no pixel |
+| Colors > Exposure, Mono Mixer, Colorize, Threshold, Posterize | Adjust |
+| Filters > Gaussian Blur, Sharpen, Median, Edge, Pixelize | Filter: Blur, Sharpen, Remove specks, Edges, Tiles |
+| Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour |
+| Paintbrush, Pencil, Eraser, Bucket Fill, Gradient, Text, Color Picker | Paint, Erase, Fill, Gradient, Write, Pick a colour |
+| Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen | Retouch |
+| Rectangle, Ellipse, Free and Fuzzy Select | Select, with a choice of the shape |
+| Move, Scale, Rotate, Shear | Move the layer; Layer: Scale and turn |
+
+Not in its window, though a program can do most of them: turning the whole picture by a small angle,
+Perspective, paths, the other selection tools, the histogram of the whole picture, grey and indexed
+pictures, and the other filters. Printing is nowhere.
 
 ## Where to go next
 

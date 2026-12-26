@@ -96,10 +96,12 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     ]
     for other in others:
         editor.add_adjustment(other)
+        editor.add_layer("Later")
+        editor.undo()  # which can still be made again after a refusal
         try:
             print(Adjusting.again(editor).title())
         except ValueError as error:
-            print(error.message, editor.steps_made)
+            print(error.message, editor.steps_made, len(editor.steps()))
         editor.go_to_step(0)
     print(editor.steps())
     # A setting changed after another layer was chosen goes to that one, as a step of its own.
