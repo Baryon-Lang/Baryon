@@ -3,6 +3,7 @@
 //! by its `record.py`. The programs run under Valgrind on Linux.
 
 use super::time_columns::run;
+use super::{baryon_build, package, program_command, stderr};
 use std::io;
 
 /// Random tables read inside, on and outside their points, by both methods and with every kind of
@@ -99,5 +100,62 @@ a table has an inverse only when its values all rise or all fall
 fn tables_print_and_fail_as_astropy_has_them() -> io::Result<()> {
     let (shown, _) = run("astropy-tabular-shown", TABLES, &[], &[])?;
     assert_eq!(shown, TABLES_SHOWN);
+    Ok(())
+}
+
+/// A table joined with other models by `&`, `|` and arithmetic, on either side, gives the values,
+/// the inverses and the errors `AstroPy` gives (roadmap 4.2.7.15).
+#[test]
+fn tables_join_other_models() -> io::Result<()> {
+    let program = include_str!("../fixtures/astropy_tabular/joined.byn");
+    let (shown, _) = run("astropy-tabular-joined", program, &[], &[])?;
+    assert_eq!(
+        shown,
+        include_str!("../fixtures/astropy_tabular/joined.txt")
+    );
+    Ok(())
+}
+
+/// What a transform with a table in it prints, `AstroPy`'s text but for the points, and the end of
+/// a program that calls it outside the points.
+const OUTSIDE: &str = "\
+from astrobaryon.modeling.models import Shift, Tabular1D
+
+
+def main() -> Raises[None, ValueError]:
+    joined = Tabular1D(lookup_table=Array([1.0, 4.0, 9.0])) & Shift(1.0)
+    print(joined)
+    print(joined(2.5, 0.0))
+";
+
+/// A transform prints its table on a line, and stops the program outside the table's points.
+#[test]
+fn a_joined_table_stops_outside_its_points() -> io::Result<()> {
+    let directory = package("astropy-tabular-outside", &[("main.byn", OUTSIDE)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&executable).output()?;
+    assert!(!ran.status.success());
+    let expected = "\
+Model: CompoundModel
+Inputs: ('x0', 'x1')
+Outputs: ('y0', 'y1')
+Model set size: 1
+Expression: [0] & [1]
+Components: 
+    [0]: <Tabular1D(points=([0. 1. 2.],), lookup_table=[1. 4. 9.])>
+
+    [1]: <Shift(offset=1.)>
+Parameters:
+    offset_1
+    --------
+         1.0
+";
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+    let report = stderr(&ran);
+    assert!(
+        report.contains("One of the requested xi is out of bounds in dimension 0"),
+        "{report}"
+    );
     Ok(())
 }

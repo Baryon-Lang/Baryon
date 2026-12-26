@@ -2,8 +2,12 @@
 (roadmap 4.2.19.12), and `tables.txt`, the values AstroPy 8.0.3 with SciPy 1.18.1 gives for them.
 Points rise or fall, one to eight along an axis; calls fall inside, on and outside them, and on
 NaN; some tables hold infinities and negative zeros. Run: `python record.py`.
+
+It also writes `joined.txt`, what `joined.byn` prints with AstroPy (roadmap 4.2.7.15).
 """
 
+import contextlib
+import io
 import warnings
 from pathlib import Path
 
@@ -142,4 +146,18 @@ def main() -> None:
     (HERE / "tables.txt").write_text("\n".join(expected) + "\n")
 
 
+def joined():
+    """Writes `joined.txt`: what `joined.byn` prints as Python."""
+    program = (HERE / "joined.byn").read_text().replace("from astrobaryon", "from astropy")
+    program = program.replace(" -> Raises[None, ValueError | RuntimeError]", "")
+    program = program.replace("Array(", "np.array(").replace("RuntimeError", "NotImplementedError")
+    names = {"np": np}
+    np.set_printoptions(legacy="1.25")
+    exec(program, names)
+    with contextlib.redirect_stdout(io.StringIO()) as shown:
+        names["main"]()
+    (HERE / "joined.txt").write_text(shown.getvalue())
+
+
 main()
+joined()

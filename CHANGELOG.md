@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- `Tabular1D` joins other models with `&`, `|` and arithmetic, `Tabular1D(...) & Shift(1.0)`, as in
+  AstroPy ([Tables as models](docs/reference/astrobaryon-modeling.md#tables-as-models),
+  roadmap 4.2.7.15).
 - **Pull a layer about**: `Editor.move_layer((right, down))` of
   [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
   undo, and the example photo editor has a tool for it (roadmap 4.8.78).
@@ -77,16 +80,21 @@ each may carry new features as well as fixes.
   `sky.inverse`, with `AffineTransformation2D`, `Mapping` and `Identity`. Taking the wrong number of
   values does not compile
   ([Models that give several values](docs/reference/astrobaryon-transforms.md), roadmap 4.2.7.7).
+- The rotations on the sky and the SIP distortion as models: `RotateNative2Celestial`,
+  `RotateCelestial2Native`, `EulerAngleRotation`, `RotationSequence3D`,
+  `SphericalRotationSequence`, `SIP` and `InverseSIP`, and `is_separable` and
+  `separability_matrix`, which tell which input each value of a model depends on
+  ([On the sky](docs/reference/astrobaryon-transforms.md#on-the-sky), roadmap 4.2.7.13).
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
 
 ### How much of AstroPy is there
 
-- 407 of AstroPy's 919 public names are built, 18 more than in 1.0.0, and 60 are to come. That is 87%
+- 417 of AstroPy's 919 public names are built, 28 more than in 1.0.0, and 50 are to come. That is 89%
   of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names that
   were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's 69%;
-  counted as before, 72% are there. The names left out are mostly error classes, base classes and
+  counted as before, 74% are there. The names left out are mostly error classes, base classes and
   inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what to
   use instead (roadmap 4.2.11.2).
 
