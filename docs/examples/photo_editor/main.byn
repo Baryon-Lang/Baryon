@@ -56,31 +56,14 @@ from handles import Handles
 from images import Image
 from images.brushes import Brush
 from images.editing import Editor
-from images.layers import Blend
 from images.transforms import Transform
+from listing import WIDTH, Listing, list_steps, named
+from pictures import Pictures, name_in
 from retouch import Retouch
 from selecting import Change, Selecting
 from stand_in import StandIn, is_large
+from tools import Tool, taken_up, tool_names
 from writing import Writing
-
-
-class Tool(Enum):
-    """What the left button does in the picture."""
-
-    PAINT = 0  # lay the colour on the chosen layer
-    ERASE = 1  # make the chosen layer clear
-    SELECT = 2  # keep what follows to a part of the picture, as `selecting.byn` says
-    PICK = 3  # take the colour under the mouse
-    MOVE = 4  # pull the chosen layer about
-    WRITE = 5  # put a text on a layer of its own, and pull that
-    RETOUCH = 6  # change what is on the layer with a brush, as `retouch.byn` says
-    FILL = 7  # lay the colour on all that looks like a place, as `filling.byn` says
-    GRADIENT = 8  # lay colours that run into each other
-
-
-def named(name: str) -> str:
-    """The `name` of a member of an enum as people write it: `HARD_LIGHT` as "Hard light"."""
-    return name.replace("_", " ").capitalize()
 
 
 def night() -> Raises[Image, ValueError]:
@@ -125,38 +108,39 @@ def palette(width: int, height: int) -> Array[u8, 3]:
 
 def show(
     ui: InOut[gui.Ui], picture: Array[u8, 3], view: InOut[gui.View],
-    changed: tuple[int, int, int, int], everything: bool, said: str
+    changed: tuple[int, int, int, int], everything: bool, start: f64
 ) -> None:
-    """Shows what the editor last `said` and `picture` in the rest of the window, drawing only what
+    """Shows `picture` from `start` pixels on, up to the column at the right, drawing only what
     `changed` again, or `everything`."""
-    ui.text(said)
-    ui.column()
+    ui.column(left=start)
     left, top, right, bottom = changed
     part: gui.Box | None = None
     if not everything:
         part = gui.Box(float(left), float(top), float(right - left), float(bottom - top))
-    ui.canvas("The picture", picture, view, changed=part)
+    end = float(ui.view.width) - (WIDTH + 16.0) * ui.view.scale
+    ui.canvas("The picture", picture, view, changed=part, width=max(end - start, 1.0))
 
 
 def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
     editor = Editor.open(sys.argv[1]) if len(sys.argv) > 1 else Editor.from_image(night())
     said = "Opened as plain layers." if editor.is_simplified else ""
-    ui = gui.open("Baryon photo editor", 1100, 720)
+    ui = gui.open("Baryon photo editor", 1425, 720)
     view = gui.view()
     radius = 8.0
     soft = 0.0  # how much of the brush is soft edge, in percent
     color = "#ffd060"
     colors = palette(int(250.0 * ui.view.scale), int(48.0 * ui.view.scale))
     tool = Tool.PAINT
-    tools = ["Paint", "Erase", "Select", "Pick a colour", "Move the layer", "Write", "Retouch",
-             "Fill", "Gradient"]
+    tools = tool_names()
+    pictures = Pictures.first(name_in(sys.argv[1]) if len(sys.argv) > 1 else "Night sky")
+    listing = Listing.first()
+    is_new = True  # whether a picture shows that did not in the last turn
     retouch = Retouch.first()
     selecting = Selecting.first()
     filling = Filling.first()
     began = (0.0, 0.0)  # where the left button went down in the picture
     pulled = (0, 0)  # how far right and down it has pulled the layer since
     writing = Writing.first()
-    blends = [named(Blend(k).name) for k in range(33)]
     filters = [named(Filter(k).name) for k in range(12)]
     trial: Trial | Handles | None = None  # the filter or the handles that a person tries
     stand_in: StandIn | None = None  # shows while a large picture waits for the filter
@@ -176,8 +160,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     while ui.frame():
         scale = ui.view.scale
         size = editor.size
+        made = editor.steps_made
         changed = (0, 0, 0, 0)  # the part of the picture to draw again
-        everything = False  # whether that is all of it
+        everything = is_new  # whether that is all of it
+        is_new = False
         shortcut = ""
         lifted = False
         tip: tuple[f64, f64] | None = None  # where the brush went in this turn
@@ -195,6 +181,19 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     shortcut = event.key.copy()
             elif event.kind == gui.EventKind.KEY_PRESS and (event.control or event.command):
                 shortcut = event.key.copy()
+            elif is_key and not event.alt and last is None:
+                before = tool
+                tool = taken_up(event.key, event.shift, tool, selecting, retouch)
+                if tool != before:
+                    writing.color = color.copy()  # taking up the tool changes no text
+                if event.key == "x":
+                    color, filling.second = filling.second.copy(), color
+                elif event.key == "d" and not event.shift:
+                    color, filling.second = "#000000", "#ffffff"
+                elif event.key == "pageup":
+                    editor.choose(min(editor.chosen + 1, len(editor.layers) - 1))
+                elif event.key == "pagedown":
+                    editor.choose(max(editor.chosen - 1, 0))
             elif event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
                 last = (view.column(event.x), view.row(event.y))
                 tip = last
@@ -205,6 +204,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     last = None
                 elif tool == Tool.PAINT or tool == Tool.ERASE:
                     editor.begin()
+                    editor.name_step("Stroke" if tool == Tool.PAINT else "Eraser")
                 elif tool == Tool.RETOUCH:
                     said = retouch.begin(editor, began, event.control or event.command)
                     if said != "":
@@ -284,19 +284,22 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 if not is_held:
                     ui.again()
             view.lines = [] if keeps or drops else trial.lines()
-            line = f"{100.0 * view.zoom:.0f}%"
+            start = ui.room().x
+            ui.text(f"{100.0 * view.zoom:.0f}%")
             if is_behind and not drops and stand_in is not None:
-                show(ui, stand_in.editor.shown, stand_in.view, changed, True, line)
+                show(ui, stand_in.editor.shown, stand_in.view, changed, True, start)
             else:
-                show(ui, editor.shown, view, changed, False, line)
+                show(ui, editor.shown, view, changed, False, start)
             if keeps or drops:
                 trial = None
                 stand_in = None
                 is_behind = False
+                pictures.is_saved[pictures.shown] = False
+                is_new = True  # for the small pictures of the layers
                 ui.again()
             continue
 
-        asked = ui.menu("File", ["Open", "Save as"])
+        asked = ui.menu("File", ["Open", "Save as", "Close"])
         ui.beside()
         edits[14] = "16 bits a colour" if editor.mode == "RGBA" else "8 bits a colour"
         edit = ui.menu("Edit", edits)
@@ -311,9 +314,13 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 try:
                     opened = Editor.open(path)
                     exchange.turn_to(opened, editor)
+                    pictures.rest(editor, view)
+                    pictures.add(name_in(path))
                     editor = opened
-                    said = "Opened as plain layers." if editor.is_simplified else ""
                     view = gui.view()
+                    size = editor.size
+                    made = editor.steps_made
+                    said = "Opened as plain layers." if editor.is_simplified else ""
                     everything = True
                 except (OSError, ValueError) as error:
                     said = "That file does not open."
@@ -322,9 +329,28 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             if path is not None:
                 try:
                     said = export.save(ui, editor, path)
+                    pictures.names[pictures.shown] = name_in(path)
+                    pictures.is_saved[pictures.shown] = True
                     everything = True
                 except (OSError, ValueError) as error:
                     said = "It was not saved."
+        if asked == 2:
+            if len(pictures.names) == 1:
+                said = "It is the only picture."
+            elif not pictures.is_saved[pictures.shown]:
+                said = "Not saved. Close it again to drop it."
+                pictures.is_saved[pictures.shown] = True
+            else:
+                next = pictures.close()
+                turn = pictures.editors.pop(next)
+                exchange.turn_to(turn, editor)
+                editor = turn
+                view = pictures.views.pop(next)
+                pictures.shown = next
+                size = editor.size
+                made = editor.steps_made
+                said = ""
+                everything = True
         is_cut = edit == 2 or shortcut == "x"
         needs_pixels = is_cut or edit == 5 or edit == 6 or change == 9 or filter >= 0
         if needs_pixels and is_group(editor):
@@ -346,6 +372,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             everything = True
         elif edit == 5 or edit == 6:
             changed = editor.fill(editor.ink(color) if edit == 5 else "#00000000")
+            if edit == 6:
+                editor.name_step("Clear")
         elif edit >= 7:
             reshape(editor, edit - 7)
             everything = True
@@ -376,11 +404,13 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 if len(settings_of(tried.filter)) > 0 or tried.filter == Filter.CURVES:
                     # A step that changes nothing yet: Drop takes it back.
                     changed = editor.replace(tried.before)
+                    editor.name_step(tried.title())
                     is_behind = True
                     trial = tried
                     ui.again()
                 else:
                     changed = editor.replace(tried.made())
+                    editor.name_step(tried.title())
         if tool == Tool.WRITE:
             try:
                 part = writing.panel(ui, editor, color)
@@ -424,37 +454,34 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             writing.color = color.copy()  # taking up the tool changes no text
             ui.again()  # with the controls of that tool
 
-        count = len(editor.layers)
-        # The list shows the highest layer first, as it lies on the others, and what a group holds
-        # under it, further in.
-        names = ["      " * layer.depth + layer.name for layer in editor.layers]
-        names.reverse()
-        row = ui.list_box("Layers", names, count - 1 - editor.chosen, 250.0 * scale, 98.0 * scale)
-        editor.choose(count - 1 - max(row, 0))
-        look = editor.look()
-        visible = ui.check_box("Show this layer", look.visible)
-        if editor.layers[editor.chosen].mask is not None:
-            ui.beside()
-            editor.edit_mask(ui.check_box("Change its mask", editor.is_on_mask))
-        percent = 100.0 * look.opacity
-        faded = ui.slider("Opacity", percent, 0.0, 100.0)
-        # A group has one way more: its layers mix with what is below it one by one.
-        ways = blends + (["Pass through"] if editor.layers[editor.chosen].is_group else [])
-        way = len(blends) if look.pass_through else look.mode.value
-        mode = ui.drop_down("Blending", ways, way)
-        if visible != look.visible or faded != percent or mode != way:
-            if faded != percent:
-                look.opacity = 0.01 * faded
-            if mode != way:
-                look.pass_through = mode == len(blends)
-                look.is_older = False
-                if mode < len(blends):
-                    look.mode = Blend(mode)
-            look.visible = visible
-            editor.change_look(look)
+        start = ui.room().x
+        ui.text(f"{100.0 * view.zoom:.0f}%  {said}")
+
+        ui.column(left=float(ui.view.width) - (WIDTH + 8.0) * scale)
+        picture = ui.drop_down("Picture", pictures.names, pictures.shown, 230.0 * scale)
+        if picture != pictures.shown:
+            pictures.rest(editor, view)
+            turn = pictures.editors.pop(picture)
+            exchange.turn_to(turn, pictures.editors[pictures.shown - int(picture < pictures.shown)])
+            editor = turn
+            view = pictures.views.pop(picture)
+            pictures.shown = picture
+            size = editor.size
+            made = editor.steps_made
+            said = ""
             everything = True
+        everything = everything or changed == (0, 0, editor.size[0], editor.size[1])
+        listing.follow(editor, changed[0] < changed[2], everything, scale)
+        everything = listing.layers(ui, editor) or everything
         if ui.button("Whole picture"):
             view.fit()
+        back = list_steps(ui, editor)
+        if back[0] < back[2]:
+            changed = back
+            is_new = True
+            ui.again()
+        if editor.steps_made != made:
+            pictures.is_saved[pictures.shown] = False
         if editor.size != size:
             view = gui.view()  # the old one may show a place that is gone
             retouch.source = None
@@ -465,6 +492,4 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             view.lines = selecting.lines()
         elif tool == Tool.GRADIENT and last is not None:
             view.lines = [(began[0], began[1], last[0], last[1])]
-        show(
-            ui, editor.shown, view, changed, everything, f"{100.0 * view.zoom:.0f}%  {said}"
-        )
+        show(ui, editor.shown, view, changed, everything, start)

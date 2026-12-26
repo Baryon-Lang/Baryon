@@ -1,0 +1,58 @@
+"""The tools of the photo editor, and the single keys that take them up: those of GIMP, as its
+manual lists them (https://docs.gimp.org/en/key-reference-tools.html).
+"""
+
+from retouch import Kind, Retouch
+from selecting import Selecting, Shape
+
+
+class Tool(Enum):
+    """What the left button does in the picture."""
+
+    PAINT = 0  # lay the colour on the chosen layer
+    ERASE = 1  # make the chosen layer clear
+    SELECT = 2  # keep what follows to a part of the picture, as `selecting.byn` says
+    PICK = 3  # take the colour under the mouse
+    MOVE = 4  # pull the chosen layer about
+    WRITE = 5  # put a text on a layer of its own, and pull that
+    RETOUCH = 6  # change what is on the layer with a brush, as `retouch.byn` says
+    FILL = 7  # lay the colour on all that looks like a place, as `filling.byn` says
+    GRADIENT = 8  # lay colours that run into each other
+
+
+def tool_names() -> list[str]:
+    """The tools as the list in the window has them, in the order of `Tool`."""
+    return [
+        "Paint", "Erase", "Select", "Pick a colour", "Move the layer", "Write", "Retouch", "Fill",
+        "Gradient",
+    ]
+
+
+def taken_up(
+    key: str, shift: bool, now: Tool, selecting: InOut[Selecting], retouch: InOut[Retouch]
+) -> Tool:
+    """The tool that `key` takes up, with Shift or without, or `now` when it takes up none. One for
+    a shape or for one kind of retouching sets that too."""
+    if shift:
+        for letter, kind in [("d", Kind.LIGHTER), ("u", Kind.BLUR)]:
+            if key == letter:
+                retouch.take(kind)
+                return Tool.RETOUCH
+        return Tool.ERASE if key == "e" else Tool.FILL if key == "b" else now
+    for letter, shape in [
+        ("r", Shape.BOX), ("e", Shape.ELLIPSE), ("f", Shape.FREE_LINE), ("u", Shape.ONE_COLOUR)
+    ]:
+        if key == letter:
+            selecting.shape = shape
+            return Tool.SELECT
+    for letter, kind in [("c", Kind.CLONE), ("h", Kind.HEAL), ("s", Kind.SMUDGE)]:
+        if key == letter:
+            retouch.take(kind)
+            return Tool.RETOUCH
+    for letter, tool in [
+        ("p", Tool.PAINT), ("o", Tool.PICK), ("m", Tool.MOVE), ("t", Tool.WRITE),
+        ("g", Tool.GRADIENT),
+    ]:
+        if key == letter:
+            return tool
+    return now

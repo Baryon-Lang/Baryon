@@ -151,11 +151,14 @@ class Canvas(Struct):
 
     def picture(self: InOut[Self], picture: Array[u8, 3], left: int, top: int) -> None:
         """Copies the red, green and blue of `picture`, its top-left pixel at `(left, top)`.
-        What falls outside is left out."""
-        first_row = max(0, top)
-        first_column = max(0, -left)
-        last_row = min(top + picture.shape[0], self.pixels.shape[0])
-        columns = min(picture.shape[1], self.pixels.shape[1] - left)
+        What falls outside `clip` is left out."""
+        clip = self.clip
+        first_row = max(0, top, whole_pixel(clip.y))
+        first_column = max(0, -left, whole_pixel(clip.x) - left)
+        end = min(whole_pixel(clip.y + clip.height), self.pixels.shape[0])
+        last_row = min(top + picture.shape[0], end)
+        right = min(whole_pixel(clip.x + clip.width), self.pixels.shape[1])
+        columns = min(picture.shape[1], right - left)
         for row in prange(first_row, last_row):
             for column in range(first_column, columns):
                 for channel in range(3):

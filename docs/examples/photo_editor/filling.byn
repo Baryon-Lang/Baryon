@@ -71,7 +71,9 @@ class Filling(Struct):
         laid = Gradient(stops, start, end, self.shape, self.spread).render(editor.size)
         match self.before:
             case Image() as before:
-                return editor.replace(fill(before, laid), same_step=not is_first)
+                changed = editor.replace(fill(before, laid), same_step=not is_first)
+                editor.name_step("Gradient")
+                return changed
             case None:
                 return (0, 0, 0, 0)
 

@@ -1,0 +1,43 @@
+"""The pictures that are open in the photo editor. One of them shows, in variables of the main loop,
+and the others rest here with all their layers and steps.
+"""
+
+import gui
+from images.editing import Editor
+
+
+class Pictures(Struct):
+    """Names of all pictures, and the editors of all but the one that shows."""
+
+    names: list[str]  # in the order in which they were opened
+    shown: int  # which of them shows
+    is_saved: list[bool]  # whether each is as it was saved or opened
+    editors: list[Editor]  # those that rest, in the same order
+    views: list[gui.View]  # which part of each showed
+
+    def first(name: str) -> Pictures:
+        """One, called `name`, which shows."""
+        return Pictures([name.copy()], 0, [True], [], [])
+
+    def rest(self: InOut[Self], editor: Owned[Editor], view: Owned[gui.View]) -> None:
+        """Takes the picture that shows, before another takes its place."""
+        self.editors.insert(self.shown, editor)
+        self.views.insert(self.shown, view)
+
+    def add(self: InOut[Self], name: str) -> None:
+        """Says that a new picture called `name` shows, once the last one rests."""
+        self.names.append(name.copy())
+        self.is_saved.append(True)
+        self.shown = len(self.names) - 1
+
+    def close(self: InOut[Self]) -> int:
+        """Forgets the picture that shows, when there are others, and gives which of them, as they
+        are counted then, is to show in its place."""
+        self.names.pop(self.shown)
+        self.is_saved.pop(self.shown)
+        return min(self.shown, len(self.names) - 1)
+
+
+def name_in(path: str) -> str:
+    """The name of the file at `path`, without the folders."""
+    return path.split("/")[-1].copy()

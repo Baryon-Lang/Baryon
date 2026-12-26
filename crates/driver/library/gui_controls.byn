@@ -15,6 +15,7 @@ from gui_popup import (
     GAP as _GAP, HOVER as _HOVER, INK as _INK, LINE as _LINE, PRESSED as _PRESSED, ROW as _ROW,
     SELECTED as _SELECTED, TEXT as _TEXT, TRACK as _TRACK, Popup, no_popup,
 )
+from gui_rows import ROW_HEIGHT, ListUse, Pull, Row, draw_rows, no_pull, use_rows
 from gui_typing import Line, first_letters, in_a_line, no_line
 from gui_view import View
 from window import Event, EventKind, Window, WindowError
@@ -60,6 +61,7 @@ class Ui(Struct):
     _names: list[str]  # this turn's controls that take the keyboard, by name
     _seen: dict[str, int]  # how many controls of each name this turn has had
     _scrolls: dict[str, f64]  # how many pixels each list box is scrolled down
+    _pull: Pull  # the row of a list that the mouse holds
     _line: Line  # where the person is in the line of text that has the keyboard
     _typed_in: str  # the spin box that has the keyboard, by name, or empty
     _typed: str  # its text, which may be a number half typed
@@ -143,14 +145,25 @@ class Ui(Struct):
         """Puts the next control to the right of the last one instead of below it."""
         self._beside = True
 
-    def column(self: InOut[Self]) -> None:
-        """Starts a new column at the top of the window, to the right of every control so far. The
-        controls after it go there, one below the other."""
-        self._left = self._widest + _GAP * self.view.scale
+    def column(self: InOut[Self], left: f64 = -1.0) -> None:
+        """Starts a new column at the top of the window, to the right of every control so far, or
+        `left` pixels from the window's left edge when that is 0 or more. The controls after it go
+        there, one below the other."""
+        self._left = left if left >= 0.0 else self._widest + _GAP * self.view.scale
         self._right = self._left
         self._top = self._column
         self._bottom = self._top
         self._beside = True
+
+    def room(self) -> Box:
+        """What is free of the window from the next line to the lower edge, and to the right of every
+        control so far: where a new column would begin, less a margin at the right and the bottom.
+        For a program that divides the rest between a picture and a column at the window's right."""
+        gap = _GAP * self.view.scale
+        left = self._widest + gap
+        top = self._bottom + gap
+        wide = max(float(self.view.width) - left - gap, 0.0)
+        return Box(left, top, wide, max(float(self.view.height) - top - gap, 0.0))
 
     def skip_turn(self: InOut[Self]) -> None:
         """Forgets what this turn drew and what happened in it, for a dialog, which runs a loop of
@@ -438,6 +451,56 @@ class Ui(Struct):
         )
         return now
 
+    def picture_list(
+        self: InOut[Self], label: str, rows: list[Row], chosen: int, width: f64 = 0.0,
+        height: f64 = 0.0, key: str = ""
+    ) -> ListUse:
+        """A list as `list_box`, whose rows have small pictures and a box to switch each on or off,
+        and can be pulled to another place with the mouse. Gives what the person did in this turn;
+        the program does it to its own `rows`.
+
+        `use.chosen` is the chosen row now. `use.switched` is the row whose box was clicked, or that
+        Space was pressed on, `use.picture` which picture of the chosen row was clicked, and
+        `use.moved` the row that was pulled and let go above the row `use.to`, each -1 for none.
+
+        It is `width` by `height` pixels, 240 by 200 units of the desktop when they are 0. `key` is
+        as in `button`."""
+        scale = self.view.scale
+        step = ROW_HEIGHT * scale
+        wide = width if width > 0.0 else 240.0 * scale
+        box = self._place(wide, height if height > 0.0 else 200.0 * scale)
+        name = self._name(Role.LIST, label, key)
+        inside = _inset(box, scale)
+        end = max(step * float(len(rows)) - inside.height, 0.0)
+        scroll = self._scrolls.get(name, 0.0)
+        for event in self.events:
+            if event.kind == EventKind.SCROLL and box.holds(event.x, event.y):
+                scroll += step * event.down
+        scroll = min(max(scroll, 0.0), end)
+        self._used(name, box)
+        is_held = self._input.held == name
+        pulled = self._pull if is_held else no_pull()
+        use = use_rows(
+            rows, chosen, inside, scroll, self._input, self._input.focus == name, pulled, scale
+        )
+        if is_held:
+            self._pull = pulled
+        now = use.chosen
+        if now != chosen and self._input.key != "":
+            scroll = max(min(scroll, step * float(now)), step * float(now + 1) - inside.height)
+        if self._fresh and (now != chosen or use.switched >= 0 or use.moved >= 0):
+            self._again = True
+        self._scrolls[name.copy()] = scroll
+        self._outline(name, box)
+        self._canvas.rectangle(box, 0.0, _EDGE)
+        self._canvas.rectangle(inside, 0.0, _FIELD)
+        draw_rows(self._canvas, rows, now, inside, scroll, self._input.y, pulled, scale)
+        value = rows[now].text.copy() if now >= 0 else ""
+        self.controls.append(
+            Control(label.copy(), value, box, Role.LIST, self._input.focus == name)
+        )
+        return use
+
     def menu(self: InOut[Self], label: str, rows: list[str], key: str = "") -> int:
         """A button named `label` that opens `rows` of things to do. Gives the place of the row in
         the turn in which it was chosen, and -1 in every other. `key` is as in `button`."""
@@ -705,6 +768,7 @@ def open_ui(title: str, width: int, height: int) -> Raises[Ui, WindowError]:
         _names=[],
         _seen={},
         _scrolls={},
+        _pull=no_pull(),
         _line=no_line(),
         _typed_in="",
         _typed="",
