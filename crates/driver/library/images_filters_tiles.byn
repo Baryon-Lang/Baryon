@@ -7,11 +7,11 @@ and stand with each function, so the pictures differ from GIMP's.
 """
 
 from images import Image, Resampling
-from images_between import by_alpha, read_between
 from images_blur import Border
 from images_checks import check_center, check_count, check_finite, check_seed, check_share
 from images_distort import seen_in
 from images_light import image_of, light_of
+from images_light_between import by_alpha, read_between
 from images_modes import channels_in, depth_in, mode_name
 from images_solid import solid_mode
 from math import cos, floor, inf, isfinite, pi, radians, sin
