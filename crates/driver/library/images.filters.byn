@@ -109,6 +109,10 @@ from images_filters_range import dither as dither
 from images_filters_range import retinex as retinex
 from images_filters_range import stress as stress
 from images_filters_range import tone_map as tone_map
+from images_filters_sheets import Corner as Corner
+from images_filters_sheets import blinds as blinds
+from images_filters_sheets import curve_bend as curve_bend
+from images_filters_sheets import page_curl as page_curl
 from images_filters_tones import Grey as Grey
 from images_filters_tones import brightness_contrast as brightness_contrast
 from images_filters_tones import channel_mixer as channel_mixer
@@ -123,6 +127,10 @@ from images_filters_tones import saturation as saturation
 from images_filters_tones import sepia as sepia
 from images_filters_tones import threshold as threshold
 from images_filters_tones import value_invert as value_invert
+from images_filters_wind import Gust as Gust
+from images_filters_wind import Toward as Toward
+from images_filters_wind import value_propagate as value_propagate
+from images_filters_wind import wind as wind
 from images_focus import Shape as Shape
 from images_maps import Metric as Metric
 from images_parts import Model as Model
