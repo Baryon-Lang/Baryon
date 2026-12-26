@@ -259,6 +259,27 @@ class Grid(Struct):
     iymax: int  # one past the box's last row
 
 
+class Part(Struct, Copy):
+    """Where the pixels of one source's bounding box lie: on the image, and in the arrays that hold
+    them, which may be the image itself (`whole`) or boxes cut from it."""
+
+    ox: int  # the column of the image that the arrays' first column is, for this box
+    oy: int  # the row of the image that their first row is, for this box
+    left: int  # the first column of the image that may be read
+    right: int  # one past the last such column
+    top: int  # the first row that may be read
+    bottom: int  # one past the last such row
+    rows: int  # the image's rows
+    columns: int  # the image's columns
+
+
+def whole(data: Array[f64, 2]) -> Part:
+    """The part of the image `data` that is all of it."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    return Part(0, 0, 0, columns, 0, rows, rows, columns)
+
+
 def source_grid(cx: f64, cy: f64, shape: Shape) -> Grid:
     """The bounding box of `shape` about (`cx`, `cy`): from `floor(c + off - ext + 0.5)` to
     `ceil(c + off + ext + 0.5)` on each axis, Photutils' `BoundingBox.from_float`."""

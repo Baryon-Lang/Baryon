@@ -1,4 +1,4 @@
-"""Photutils-Baryon's `ApertureStats` driver (roadmap 4.7.5): the pixels of each aperture
+"""The statistics of Photutils-Baryon's `ApertureStats` (roadmap 4.7.5): the pixels of each aperture
 gathered by `photutils_appixels.byn` and reduced as Photutils 3.1.1's batch kernels in
 `aperture/_batch_stats.pyx` do, so every statistic agrees with Photutils' to the bit. Internal to
 `photutils.aperture`.
@@ -16,8 +16,10 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import fabs, isfinite, nan
 
 from astrobaryon_stats_clip import SigmaClip
-from photutils_appixels import Pixels, clipped, gather, mad_sorted, median_sorted, overlaps
-from photutils_photometry import NON_FINITE_DATA, NON_FINITE_ERROR, NO_OVERLAP, NO_PIXELS, Shape
+from photutils_apcutout import Pictures, gathered_at
+from photutils_appixels import Pixels, clipped, mad_sorted, median_sorted, overlaps
+from photutils_photometry import NON_FINITE_DATA, NON_FINITE_ERROR, NO_OVERLAP, NO_PIXELS, Part
+from photutils_photometry import Shape
 from photutils_photometry import count_flags, source_grid
 from photutils_sums import Summed, summed
 
@@ -25,8 +27,8 @@ Moments = Fixed[f64, (4, 4)]  # the moments to third order, y's power by x's
 
 
 class ValueStats(Struct):
-    """The statistics of the values of each aperture's centre pixels, one entry per position.
-    A statistic of an aperture with no pixel left is NaN, and its count 0."""
+    """The statistics of the values of each aperture's centre pixels that need no sort, one entry
+    per position. A statistic of an aperture with no pixel left is NaN, and its count 0."""
 
     counts: Array[int, 1]  # how many pixels were left after masking and clipping
     overlap: Array[bool, 1]  # whether the aperture's bounding box touches the image
@@ -34,18 +36,22 @@ class ValueStats(Struct):
     max: Array[f64, 1]  # the largest value
     mean: Array[f64, 1]  # the mean, summed in row order
     var: Array[f64, 1]  # the variance about the mean, divided by the count
+    moments: Array[f64, 3]  # raw image moments to third order, `[k, y power, x power]`
+    moments_central: Array[f64, 3]  # the same about the values' centroid
+    weighted: Array[int, 1]  # how many pixels of the box on the image the aperture weights
+    valid: Array[int, 1]  # how many of those were left after masking, before clipping
+    flags: Array[int, 1]  # the flag bits of the centre pixels, before clipping
+
+
+class RankStats(Struct):
+    """The statistics of the same values that come from them sorted, one entry per position, NaN for
+    an aperture with no pixel left."""
+
     median: Array[f64, 1]  # the median, NumPy's for an even count
     mad: Array[f64, 1]  # the median absolute deviation, unscaled
     biweight_location: Array[f64, 1]  # Tukey's biweight centre, tuning constant 6
     biweight_midvariance: Array[f64, 1]  # Tukey's biweight midvariance, tuning constant 9
     gini: Array[f64, 1]  # the Gini coefficient of the absolute values
-    moments: Array[f64, 3]  # raw image moments to third order, `[k, y power, x power]`
-    moments_central: Array[f64, 3]  # the same about the values' centroid
-    weighted: Array[int, 1]  # how many pixels of the box on the image the aperture weights
-    valid: Array[int, 1]  # how many of those were left after masking, before clipping
-    x0: Array[int, 1]  # the first column of the box on the image, the moments' origin
-    y0: Array[int, 1]  # the first row of the box on the image
-    flags: Array[int, 1]  # the flag bits of the centre pixels, before clipping
 
 
 class SumStats(Struct):
@@ -60,136 +66,138 @@ class SumStats(Struct):
 
 class _One(Struct):
     """The statistics of one aperture, as `ValueStats` holds them for all: every one NaN, and
-    the count and marks 0, until measured."""
+    the count 0, until measured."""
 
     count: int  # how many pixels were left after masking and clipping
-    weighted: int  # how many pixels of the box on the image the aperture weights
-    valid: int  # how many of those were left after masking, before clipping
     min: f64  # the smallest value
     max: f64  # the largest value
     mean: f64  # the mean
     var: f64  # the variance, divided by the count
-    median: f64  # the median
-    mad: f64  # the unscaled median absolute deviation
-    biweight_location: f64  # the biweight centre
-    biweight_midvariance: f64  # the biweight midvariance
-    gini: f64  # the Gini coefficient
     moments: Array[f64, 2]  # the raw moments, `[y power, x power]`
     moments_central: Array[f64, 2]  # the central moments, the same way
 
 
-def aperture_stats(
-    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None,
-    positions: Array[f64, 2], shape: Shape, backgrounds: Array[f64, 1], use_exact: bool,
-    subpixels: int, clip: SigmaClip | None, segmentation: Array[int, 2] | None, method: int,
-    labels: Array[int, 1],
-) -> tuple[ValueStats, SumStats]:
-    """The statistics of each aperture's centre pixels and the sums of its weighted ones, `_sums`,
-    both found while its part of the image is at hand. The statistics are as Photutils'
-    `ApertureStats` reduces them: the minimum and maximum, mean and variance from the values in
-    row order, the median, MAD and biweight statistics from them sorted, the Gini coefficient from
-    their absolute values sorted, and the raw moments about the box's first pixel on the image.
-    Cost: the box's pixels and one sort per aperture, the apertures shared among the cores."""
+class _Ranked(Struct, Copy):
+    """The statistics of one aperture's sorted values, as `RankStats` holds them for all."""
+
+    median: f64  # the median
+    mad: f64  # the unscaled median absolute deviation
+    biweight_location: f64  # the biweight centre
+    biweight_midvariance: f64  # the biweight midvariance
+
+
+def value_stats(pictures: Pictures, positions: Array[f64, 2]) -> ValueStats:
+    """The statistics of each aperture's centre pixels that need no sort, as Photutils'
+    `ApertureStats` reduces them: the minimum and maximum, mean and variance from the values in row
+    order, and the raw moments about the box's first pixel on the image. Cost: the box's pixels,
+    and with a clipper one sort per aperture, the apertures shared among the cores."""
     count = positions.shape[0]
     found = ValueStats(
         counts=Array.zeros(count, int), overlap=Array.zeros(count, bool),
         min=Array.zeros(count) + nan, max=Array.zeros(count) + nan,
         mean=Array.zeros(count) + nan, var=Array.zeros(count) + nan,
-        median=Array.zeros(count) + nan, mad=Array.zeros(count) + nan,
-        biweight_location=Array.zeros(count) + nan,
-        biweight_midvariance=Array.zeros(count) + nan, gini=Array.zeros(count) + nan,
         moments=Array.zeros((count, 4, 4)) + nan,
         moments_central=Array.zeros((count, 4, 4)) + nan, weighted=Array.zeros(count, int),
-        valid=Array.zeros(count, int), x0=Array.zeros(count, int), y0=Array.zeros(count, int),
-        flags=Array.zeros(count, int) + (NO_OVERLAP | NO_PIXELS),
-    )
-    weighed = SumStats(
-        sums=Array.zeros(count) + nan, variances=Array.zeros(count) + nan,
-        areas=Array.zeros(count) + nan,
-        flags=Array.zeros(count, int) + (NO_OVERLAP | NO_PIXELS),
+        valid=Array.zeros(count, int), flags=Array.zeros(count, int) + (NO_OVERLAP | NO_PIXELS),
     )
     for k in prange(count):
         cx = positions[k, 0]
         cy = positions[k, 1]
-        grid = source_grid(cx, cy, shape)
-        found.x0[k] = max(grid.ixmin, 0)
-        found.y0[k] = max(grid.iymin, 0)
-        if not overlaps(data, cx, cy, shape):
+        if not overlaps(pictures.part(k), cx, cy, pictures.shape):
             continue
         found.overlap[k] = True
-        gathered = gather(
-            data, None, mask, cx, cy, shape, backgrounds[k], False, 1, segmentation, method,
-            labels[k],
-        )
+        gathered = gathered_at(pictures, positions, True, k)
         found.flags[k] = _gathered_flags(
-            gathered, _totals(gathered), shape, cx, cy, data, False, 1,
+            gathered, _totals(gathered), pictures.shape, cx, cy, pictures.part(k), False, 1,
         )
-        one = _reduced(gathered, clip)
-        found.weighted[k] = one.weighted
-        found.valid[k] = one.valid
+        found.weighted[k] = gathered.weighted
+        found.valid[k] = gathered.count
+        one = _reduced(gathered, pictures.clip)
         found.counts[k] = one.count
         found.min[k] = one.min
         found.max[k] = one.max
         found.mean[k] = one.mean
         found.var[k] = one.var
-        found.median[k] = one.median
-        found.mad[k] = one.mad
-        found.biweight_location[k] = one.biweight_location
-        found.biweight_midvariance[k] = one.biweight_midvariance
-        found.gini[k] = one.gini
         for i in range(4):
             for j in range(4):
                 found.moments[k, i, j] = one.moments[i, j]
                 found.moments_central[k, i, j] = one.moments_central[i, j]
-        whole = _sums(
-            data, error, mask, cx, cy, shape, backgrounds[k], use_exact, subpixels, clip,
-            segmentation, method, labels[k],
-        )
-        weighed.flags[k] = whole.flags
-        if whole.area == 0.0:
+    return found
+
+
+def rank_stats(pictures: Pictures, positions: Array[f64, 2]) -> RankStats:
+    """The statistics of each aperture's centre pixels that come from their values sorted, as
+    Photutils' `ApertureStats` reduces them: the median, MAD and biweight statistics, and the Gini
+    coefficient from the absolute values sorted. Cost: the box's pixels and one sort per
+    aperture, the apertures shared among the cores."""
+    count = positions.shape[0]
+    found = RankStats(
+        median=Array.zeros(count) + nan, mad=Array.zeros(count) + nan,
+        biweight_location=Array.zeros(count) + nan,
+        biweight_midvariance=Array.zeros(count) + nan, gini=Array.zeros(count) + nan,
+    )
+    for k in prange(count):
+        if not overlaps(pictures.part(k), positions[k, 0], positions[k, 1], pictures.shape):
             continue
-        weighed.sums[k] = whole.total
-        weighed.areas[k] = whole.area
-        if error is not None:
-            weighed.variances[k] = whole.variance
-    return (found, weighed)
+        pixels, s = clipped(gathered_at(pictures, positions, True, k), pictures.clip)
+        if pixels.count == 0:
+            continue
+        one = _robust(s)
+        found.median[k] = one.median
+        found.mad[k] = one.mad
+        found.biweight_location[k] = one.biweight_location
+        found.biweight_midvariance[k] = one.biweight_midvariance
+        found.gini[k] = _gini(s)
+    return found
+
+
+def sum_stats(pictures: Pictures, positions: Array[f64, 2]) -> SumStats:
+    """The sums of each aperture's weighted pixels, by `_sums`. Cost: the box's pixels, and with a
+    clipper one sort per aperture, the apertures shared among the cores."""
+    count = positions.shape[0]
+    found = SumStats(
+        sums=Array.zeros(count) + nan, variances=Array.zeros(count) + nan,
+        areas=Array.zeros(count) + nan,
+        flags=Array.zeros(count, int) + (NO_OVERLAP | NO_PIXELS),
+    )
+    for k in prange(count):
+        if not overlaps(pictures.part(k), positions[k, 0], positions[k, 1], pictures.shape):
+            continue
+        one = _sums(pictures, positions, k)
+        found.flags[k] = one.flags
+        if one.area == 0.0:
+            continue
+        found.sums[k] = one.total
+        found.areas[k] = one.area
+        if pictures.error is not None:
+            found.variances[k] = one.variance
+    return found
 
 
 def _reduced(gathered: Owned[Pixels], clip: SigmaClip | None) -> _One:
     """The statistics of the pixels `gathered` from one aperture, after clipping: NaN when
     there are none, the moments too, as in Photutils 3.2.0."""
-    weighted = gathered.weighted
-    valid = gathered.count
-    pixels, s = clipped(gathered, clip)
+    pixels = gathered
+    if clip is not None:
+        pixels, _ = clipped(pixels, clip)
     one = _One(
-        count=pixels.count, weighted=weighted, valid=valid, min=nan, max=nan, mean=nan,
-        var=nan, median=nan, mad=nan, biweight_location=nan, biweight_midvariance=nan,
-        gini=nan, moments=Array.zeros((4, 4)) + nan,
-        moments_central=Array.zeros((4, 4)) + nan,
+        count=pixels.count, min=nan, max=nan, mean=nan, var=nan,
+        moments=Array.zeros((4, 4)) + nan, moments_central=Array.zeros((4, 4)) + nan,
     )
     if pixels.count == 0:
         return one
     _moments(one, pixels)
     _central(one, pixels)
-    _order(one, pixels, s, clip is not None)
+    _extremes(one, pixels)
     _mean_var(one, pixels)
-    _robust(one, s)
-    one.gini = _gini(s)
     return one
 
 
-def _order(one: InOut[_One], pixels: Pixels, s: Array[f64, 1], sorted_ends: bool):
-    """The minimum, maximum and median of the aperture: the extremes from the ends of the
-    sorted values after clipping, else from one pass in row order, as Photutils does."""
-    n = pixels.count
-    one.median = median_sorted(s, 0, n)
-    if sorted_ends:
-        one.min = s[0]
-        one.max = s[n - 1]
-        return
+def _extremes(one: InOut[_One], pixels: Pixels):
+    """The minimum and maximum of the aperture, from one pass in row order, as Photutils does."""
     low = pixels.values[0]
     high = low
-    for i in range(1, n):
+    for i in range(1, pixels.count):
         v = pixels.values[i]
         if v < low:
             low = v
@@ -215,17 +223,14 @@ def _mean_var(one: InOut[_One], pixels: Pixels):
     one.var = squares / float(n)
 
 
-def _robust(one: InOut[_One], s: Array[f64, 1]):
-    """The MAD and the biweight location and midvariance of the aperture's sorted values `s`,
-    about their median, as Photutils' `batch_mad` and `batch_biweight`."""
+def _robust(s: Array[f64, 1]) -> _Ranked:
+    """The median of the aperture's sorted values `s`, and the MAD and the biweight location and
+    midvariance about it, as Photutils' `batch_mad` and `batch_biweight`."""
     n = s.shape[0]
-    median = one.median
+    median = median_sorted(s, 0, n)
     mad = mad_sorted(s, 0, n)
-    one.mad = mad
     if mad == 0.0:
-        one.biweight_location = median
-        one.biweight_midvariance = 0.0
-        return
+        return _Ranked(median, 0.0, median, 0.0)
     numerator = 0.0
     denominator = 0.0
     f1 = 0.0
@@ -244,8 +249,9 @@ def _robust(one: InOut[_One], s: Array[f64, 1]):
             rest = 1.0 - u2
             f1 += d * d * rest * rest * rest * rest
             f2 += rest * (1.0 - 5.0 * u2)
-    one.biweight_location = median + numerator / denominator
-    one.biweight_midvariance = float(n) * f1 / (f2 * f2)
+    return _Ranked(
+        median, mad, median + numerator / denominator, float(n) * f1 / (f2 * f2),
+    )
 
 
 def _gini(s: Array[f64, 1]) -> f64:
@@ -323,26 +329,25 @@ def _moments_about(pixels: Pixels, cx: f64, cy: f64) -> Moments:
     return found
 
 
-def _sums(
-    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None, cx: f64,
-    cy: f64, shape: Shape, background: f64, use_exact: bool, subpixels: int,
-    clip: SigmaClip | None, segmentation: Array[int, 2] | None, method: int, label: int,
-) -> Summed:
-    """The weighted sum, its variance and its area of one aperture, whose box touches the image, as
+def _sums(pictures: Pictures, positions: Array[f64, 2], k: int) -> Summed:
+    """The weighted sum, its variance and its area of aperture `k`, whose box touches the image, as
     Photutils' `batch_aperture_sums`: each pixel adds `(data - local_bkg) * fraction`, `error**2 *
     fraction**2` and `fraction`, row by row. With a clipper, the weighted pixels' values are
     clipped on their own and the sums taken over those left."""
-    if clip is None:
+    cx = positions[k, 0]
+    cy = positions[k, 1]
+    if pictures.clip is None:
         return summed(
-            data, error, mask, cx, cy, shape, use_exact, subpixels, True, segmentation, method,
-            label, background,
+            pictures.data, pictures.error, pictures.mask, cx, cy, pictures.shape,
+            pictures.how.use_exact, pictures.how.subpixels, True, pictures.segmentation,
+            pictures.masking, pictures.labels[k], pictures.backgrounds[k], pictures.part(k),
         )
-    pixels = gather(
-        data, error, mask, cx, cy, shape, background, use_exact, subpixels, segmentation, method,
-        label,
+    pixels = gathered_at(pictures, positions, False, k)
+    flags = _gathered_flags(
+        pixels, _totals(pixels), pictures.shape, cx, cy, pictures.part(k),
+        pictures.how.use_exact, pictures.how.subpixels,
     )
-    flags = _gathered_flags(pixels, _totals(pixels), shape, cx, cy, data, use_exact, subpixels)
-    kept, _ = clipped(pixels, clip)
+    kept, _ = clipped(pixels, pictures.clip)
     total, variance, area = _totals(kept)
     return Summed(total=total, variance=variance, area=area, flags=flags)
 
@@ -362,7 +367,7 @@ def _totals(pixels: Pixels) -> tuple[f64, f64, f64]:
 
 def _gathered_flags(
     pixels: Pixels, totals: tuple[f64, f64, f64], shape: Shape, cx: f64, cy: f64,
-    data: Array[f64, 2], use_exact: bool, subpixels: int,
+    part: Part, use_exact: bool, subpixels: int,
 ) -> int:
     """The flag bits of one aperture's gathered pixels, whose `_totals` are `totals`, as
     `segmented_sums` finds them."""
@@ -374,5 +379,5 @@ def _gathered_flags(
     counts = (pixels.weighted, pixels.count, pixels.neighbours, pixels.uncorrected)
     grid = source_grid(cx, cy, shape)
     return bits | count_flags(
-        shape, grid, data.shape[0], data.shape[1], use_exact, subpixels, counts,
+        shape, grid, part.rows, part.columns, use_exact, subpixels, counts,
     )
