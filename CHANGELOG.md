@@ -158,6 +158,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`nanmin` and `nanmax`** of `stats` in a third to a half of the time on one core, with the same
+  results: of 1,000 numbers 0.3 µs where they took 1.1, of an image of 300 by 300 28 where they took
+  92, and of the columns of a table of 500,000 rows and two columns 0.6 ms where they took 2.0
+  ([Leaving out NaNs](docs/reference/statistics.md#leaving-out-nans), roadmap 4.2.19.42).
 - **Statistics that leave out NaNs, along an axis**: `nansum`, `nanmean`, `nanstd`, `nanmin` and
   `nanmax` of `stats` use every core and store no copy of the array. The mean of 15 images of 1024
   by 1024 pixels takes 7 ms on four cores where it took 47, and 23 on one where it took 51 and NumPy

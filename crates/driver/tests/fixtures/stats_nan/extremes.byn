@@ -1,0 +1,63 @@
+"""`nanmin` and `nanmax` of tables of every small shape against one loop over each line: whichever of
+0.0 and -0.0 comes first in the line, NaN for a line of nothing else, and the rest exactly."""
+
+from math import copysign, isnan, nan
+from stats import nanmax, nanmin
+
+
+def element(at: int, pattern: int) -> f64:
+    """Element `at` of a table: numbers with NaNs, zeros of both signs, NaN alone for a stretch."""
+    value = f64(at * 7919 % 101) - 50.0
+    if pattern == 0:
+        return nan if at % 7 == 3 else value
+    if pattern == 1:
+        return -0.0 if at * 5 % 3 == 1 else 0.0
+    if pattern == 2:
+        return -0.0 if at % 5 == 4 else abs(value)
+    return nan if at < 60 else -abs(value)
+
+
+def expected(line: Array[f64, 1], sign: f64) -> f64:
+    """The smallest of `line` times `sign` that is not NaN, times `sign`: the first of equals."""
+    found = nan
+    for value in line:
+        if not isnan(value) and (isnan(found) or sign * value < sign * found):
+            found = value
+    return found
+
+
+def same(one: f64, other: f64) -> bool:
+    """Whether two numbers are the same, down to the sign of 0."""
+    if isnan(one) or isnan(other):
+        return isnan(one) and isnan(other)
+    return one == other and copysign(1.0, one) == copysign(1.0, other)
+
+
+def main():
+    checked = 0
+    wrong = 0
+    for pattern in range(4):
+        for rows in range(1, 41):
+            for columns in range(1, 6):
+                table = Array.zeros((rows, columns))
+                for i in range(rows):
+                    for j in range(columns):
+                        table[i, j] = element(i * columns + j, pattern)
+                stack = table.reshape((1, rows, columns)).copy()
+                line = table.flatten()
+                wrong += int(not same(nanmin(line), expected(line, 1.0)))
+                wrong += int(not same(nanmax(line), expected(line, -1.0)))
+                for j in range(columns):
+                    least = expected(table[:, j], 1.0)
+                    largest = expected(table[:, j], -1.0)
+                    wrong += int(not same(nanmin(table, axis=0)[j], least))
+                    wrong += int(not same(nanmax(table, axis=0)[j], largest))
+                    wrong += int(not same(nanmin(stack, axis=1)[0, j], least))
+                    wrong += int(not same(nanmax(stack, axis=1)[0, j], largest))
+                    checked += 4
+                for i in range(rows):
+                    wrong += int(not same(nanmin(table, axis=1)[i], expected(table[i, :], 1.0)))
+                    wrong += int(not same(nanmax(table, axis=1)[i], expected(table[i, :], -1.0)))
+                    checked += 2
+                checked += 2
+    print(checked, wrong)

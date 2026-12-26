@@ -67,16 +67,61 @@ def _counted_onto(a: Array[f64, 3], place: int) -> Array[f64, 2]:
     return counts
 
 
+def _row_least(row: Array[f64, 1], sign: f64) -> f64:
+    """The smallest of the elements of `row` times `sign` that are not NaN; infinite when there is
+    none. A long row is searched four elements at a time."""
+    if len(row) < 16:
+        return _first_least(row, 0, inf, sign)
+    # `min` keeps its first argument beside a NaN.
+    least, second, third, fourth = inf, inf, inf, inf
+    fours = len(row) // 4
+    for step in range(fours):
+        least = min(least, sign * row[4 * step])
+        second = min(second, sign * row[4 * step + 1])
+        third = min(third, sign * row[4 * step + 2])
+        fourth = min(fourth, sign * row[4 * step + 3])
+    least = _first_least(row, 4 * fours, min(min(least, second), min(third, fourth)), sign)
+    if least == 0.0:
+        # Of 0.0 and -0.0, which are equal, the first in the row is the one to give.
+        for value in row:
+            if value == 0.0:
+                return sign * value
+    return least
+
+
+def _first_least(row: Array[f64, 1], first: int, start: f64, sign: f64) -> f64:
+    """The smallest of `start` and the elements of `row` from `first` on times `sign` that are not
+    NaN, the first of equal ones."""
+    least = start
+    for k in range(first, len(row)):
+        least = sign * row[k] if sign * row[k] < least else least
+    return least
+
+
 def _least_onto(a: Array[f64, 3], place: int, sign: f64) -> Array[f64, 2]:
     """The smallest of the elements that are not NaN of each line of `a` along axis `place` for a
     `sign` of 1, and the largest for -1; NaN for a line of nothing but NaN."""
     planes, rows, columns = a.shape
     least = Array.fill((rows if place == 0 else planes, columns), inf)
+    if columns <= 3 and (rows == 1 if place == 0 else rows >= 16):
+        # Rows this short are quicker read down each column.
+        for at in range(least.shape[0]):
+            for k in range(columns):
+                if place == 0:
+                    least[at, k] = _row_least(a[:, 0, k], sign)
+                else:
+                    least[at, k] = _row_least(a[at, :, k], sign)
+        return _known(a, place, least, sign)
     for i in range(planes):
         for j in range(rows):
             at = j if place == 0 else i
             for k in range(columns):
                 least[at, k] = min(least[at, k], sign * a[i, j, k])  # keeps it beside a NaN
+    return _known(a, place, least, sign)
+
+
+def _known(a: Array[f64, 3], place: int, least: Array[f64, 2], sign: f64) -> Array[f64, 2]:
+    """`_least_onto`'s results from the smallest elements times `sign`."""
     if (least == inf).any():
         return Array.where(_counted_onto(a, place) > 0.0, sign * least, nan)
     return sign * least
@@ -231,15 +276,6 @@ def reduced(a: Array[f64, 3], place: int, statistic: int, ddof: int = 0) -> Arra
         return _onto(a, place, statistic, ddof).reshape(shape)
     pieces = _pieces(a, place, statistic, ddof, piece)
     return pieces.reshape(pieces.size)[:lines * columns].copy().reshape(shape)
-
-
-def _row_least(row: Array[f64, 1], sign: f64) -> f64:
-    """The smallest of the elements of `row` times `sign` that are not NaN; infinite when there is
-    none."""
-    least = inf
-    for value in row:
-        least = sign * value if sign * value < least else least
-    return least
 
 
 def row_leasts(a: Array[f64, 3], sign: f64) -> Array[f64, 3]:
