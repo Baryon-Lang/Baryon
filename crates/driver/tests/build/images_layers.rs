@@ -100,6 +100,6 @@ fn the_page_on_layers_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-layers",
         include_str!("../../../../docs/reference/image-layers.md"),
-        4,
+        5,
     )
 }
