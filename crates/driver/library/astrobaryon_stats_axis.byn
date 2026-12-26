@@ -18,7 +18,8 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from math import isnan, nan, sqrt
 from stats_select import median_of
 
-from astrobaryon_stats_bounds import Clipping, clipped, lane_bounds, whole_bounds
+from astrobaryon_stats_bounds import Clipping, clipped, lane_bounds
+from astrobaryon_stats_whole import whole_bounds
 
 
 class LineStats(Struct, Copy):

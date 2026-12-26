@@ -17,9 +17,11 @@ from math import isfinite
 from astrobaryon.utils.exceptions import AstropyUserWarning
 
 from astrobaryon_stats_axis import clip_stack, clip_whole_stack
-from astrobaryon_stats_bounds import Clipping, clipped, lane_bounds, whole_bounds
+from astrobaryon_stats_bounds import Clipping, clipped, lane_bounds
 from astrobaryon_stats_biweight import flat
 from astrobaryon_stats_grow import grown
+from astrobaryon_stats_rows import finite_rows
+from astrobaryon_stats_whole import SHARED, clip_rows, whole_bounds
 
 
 def finite_values(data: Array[f64, 1]) -> Array[f64, 1]:
@@ -84,12 +86,20 @@ def whole_values(data: Array[f64, 1]) -> Array[f64, 1]:
     return values
 
 
-def whole_values(data: Array[f64, 2]) -> Array[f64, 1]:
-    """`finite_values(data)` of an image, with `AstroPy`'s warning when that leaves a value out."""
-    values = finite_values(data)
-    if len(values) < data.shape[0] * data.shape[1]:
+def _image_bounds(data: Array[f64, 2], clipping: Clipping) -> tuple[f64, f64]:
+    """The bounds of an image clipped as a whole, with AstroPy's warning when a value is not
+    finite."""
+    if data.size < SHARED:
+        finite = finite_values(data)
+        if len(finite) < data.size:
+            warn_invalid()
+        kept = whole_bounds(finite, clipping)
+        return kept.lower, kept.upper
+    rows = finite_rows(data)
+    if rows.size() < data.size:
         warn_invalid()
-    return values
+    found = clip_rows(rows, clipping)
+    return found.lower, found.upper
 
 
 def axis_of(axis: int, ndim: int) -> Raises[int, ValueError]:
@@ -233,10 +243,10 @@ class SigmaClip(Struct):
             return self._grown(data, axis)
         result: Array[f64, 2] = Array.zeros((rows, columns))
         if axis is None:
-            kept = whole_bounds(whole_values(data), self._clipping())
+            lower, upper = _image_bounds(data, self._clipping())
             for i in prange(rows):
                 for j in range(columns):
-                    result[i, j] = clipped(data[i, j], kept.lower, kept.upper)
+                    result[i, j] = clipped(data[i, j], lower, upper)
             return result
         along = axis_of(axis, 2)
         if not isfinite(data).all():

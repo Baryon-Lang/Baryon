@@ -14,10 +14,13 @@ from stats import median
 
 from astrobaryon_stats_axis import image_line_stats, stack_line_stats
 from astrobaryon_stats_biweight import flat
-from astrobaryon_stats_bounds import whole_bounds
-from astrobaryon_stats_clip import SigmaClip, axis_of, finite_values, warn_invalid, whole_values
+from astrobaryon_stats_clip import SigmaClip, axis_of, finite_values, warn_invalid
 from astrobaryon_stats_grow import grown
 from astrobaryon_stats_nan import nan_mean, nan_median, nan_std
+from astrobaryon_stats_rows import finite_rows
+from astrobaryon_stats_whole import (
+    SHARED, clip_rows, left_median, left_spread, whole_bounds,
+)
 
 
 def close_to(value: f64, target: f64) -> bool:
@@ -112,6 +115,50 @@ def all_masked(
     return True
 
 
+def _left_image(
+    data: Array[f64, 2], mask: Array[bool, 1], mask_value: f64 | None,
+) -> Array[f64, 2]:
+    """`_left` of a large image, whose `mask` lies row after row, on every core."""
+    rows, columns = data.shape
+    left: Array[f64, 2] = Array.zeros((rows, columns))
+    invalid: Array[bool, 1] = Array.zeros(rows, dtype=bool)
+    for i in prange(rows):
+        for j in range(columns):
+            value = data[i, j]
+            left[i, j] = value
+            if _left_out(value, mask[i * columns + j], mask_value):
+                left[i, j] = nan
+            elif not isfinite(value):
+                left[i, j] = nan
+                invalid[i] = True
+    if invalid.any():
+        warn_invalid()
+    return left
+
+
+def _image_stats(
+    data: Array[f64, 2], warns: bool, clipper: SigmaClip, std_ddof: int,
+) -> tuple[f64, f64, f64]:
+    """`_stats` of the finite values of an image, with AstroPy's warning, when `warns`, if some are
+    not."""
+    if data.size < SHARED:
+        finite = finite_values(data)
+        if warns and len(finite) < data.size:
+            warn_invalid()
+        return _stats(finite, clipper, std_ddof)
+    rows = finite_rows(data)
+    if warns and rows.size() < data.size:
+        warn_invalid()
+    found = clip_rows(rows, clipper._clipping())
+    spread = left_spread(rows, found)
+    return spread.mean, left_median(rows, found), spread.std(std_ddof)
+
+
+def _left_out(value: f64, masked: bool, mask_value: f64 | None) -> bool:
+    """Whether `value` is left out before the clipping: `masked`, or close to `mask_value`."""
+    return masked or (mask_value is not None and close_to(value, mask_value))
+
+
 def _stats(finite: Owned[Array[f64, 1]], clipper: SigmaClip, std_ddof: int) -> tuple[f64, f64, f64]:
     """The mean, median and standard deviation of the values of `finite` kept when it is clipped
     with no axis, as `AstroPy`'s `SigmaClippedStats` finds them: NumPy's `nanmean`, `nanmedian`
@@ -150,16 +197,14 @@ def sigma_clipped_stats(
     `AstroPy`'s `sigma_clipped_stats` with no axis."""
     clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc, grow)
     if mask is None and mask_value is None and clipper.grow == 0.0:
-        return _stats(whole_values(data), clipper, std_ddof)
-    left = _left(flat(data), image_mask(data, mask), mask_value)
+        return _image_stats(data, True, clipper, std_ddof)
+    excluded = image_mask(data, mask)
     if clipper.grow > 0.0:
+        left = _left(flat(data), excluded, mask_value)
         return _grown_stats(left, data.shape[1], clipper, std_ddof)
-    return _stats(finite_values(left), clipper, std_ddof)
-
-
-def _left_out(value: f64, masked: bool, mask_value: f64 | None) -> bool:
-    """Whether `value` is left out before the clipping: `masked`, or close to `mask_value`."""
-    return masked or (mask_value is not None and close_to(value, mask_value))
+    if data.size < SHARED:
+        return _stats(unmasked(flat(data), excluded, mask_value), clipper, std_ddof)
+    return _image_stats(_left_image(data, excluded, mask_value), False, clipper, std_ddof)
 
 
 def sigma_clipped_stats(

@@ -1,0 +1,115 @@
+"""Compares sigma clipping of large images, which every core works on in rows of a table, with
+AstroPy's loop written out: the finite values in one array, and NumPy's sums and medians of those
+left (roadmap 4.2.9.15). The images hold missing and infinite values, values that repeat, one value
+only, numbers near the largest, and few columns or few rows."""
+
+from math import inf, nan
+from random import default_rng
+from stats import median
+
+from astrobaryon.stats import SigmaClip, SigmaClippedStats, sigma_clipped_stats
+from photutils.segmentation import detect_threshold
+
+
+class Left(Struct):
+    """What the loop leaves: the values and the last bounds."""
+
+    values: Array[f64, 1]
+    lower: f64
+    upper: f64
+
+
+def clipped(
+    data: Array[f64, 2], sigma: f64, maxiters: int, about_mean: bool, by_mad: bool,
+) -> Left:
+    """AstroPy's loop over the finite values of `data`."""
+    flat = data.copy().reshape(data.size)
+    values = flat[abs(flat) < inf]
+    lower = nan
+    upper = nan
+    passes = 0
+    while maxiters < 0 or passes < maxiters:
+        passes += 1
+        centre = values.mean() if about_mean else median(values)
+        spread = median(abs(values - median(values))) * 1.482602218505602
+        if not by_mad:
+            spread = values.std()
+        lower = centre - spread * sigma
+        upper = centre + spread * sigma
+        before = len(values)
+        values = values[(values >= lower) & (values <= upper)]
+        if len(values) == before:
+            break
+    return Left(values, lower, upper)
+
+
+def same(a: f64, b: f64) -> bool:
+    """Whether the two are equal, or both NaN."""
+    return a == b or (a != a and b != b)
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(5)
+    shapes = [(600, 700), (300000, 1), (2, 150000), (7, 40000), (90000, 3)]
+    wrong = 0
+    checked = 0
+    for turn in range(11):
+        rows, columns = shapes[turn % 5]
+        data = rng.normal(50.0, 4.0, (rows, columns))
+        for k in range(data.size // 40):
+            data[(k * 7919) % rows, (k * 104729 + k // rows) % columns] = 90.0 + f64(k % 41)
+        if turn % 3 == 1:
+            data = (data * 0.5).round()
+        if turn == 5:
+            data = data * 0.0 + 3.25
+        if turn == 10:  # the sum of two of the values overflows
+            for i in range(rows):
+                for j in range(columns):
+                    data[i, j] = 1.7e308 if data[i, j] > 49.0 else -1.7e308
+        if turn % 2 == 0:
+            for k in range(500):
+                data[(k * 31) % rows, (k * 17) % columns] = [nan, inf, -inf][k % 3]
+        mask = data > 100.0
+        for way in range(4):
+            about_mean = way == 1 or way == 3
+            by_mad = way >= 2
+            limit = -1 if way == 1 else way + 1
+            centre = "mean" if about_mean else "median"
+            width = "mad_std" if by_mad else "std"
+            passes: int | None = None if limit < 0 else limit
+            left = clipped(data, 2.5, limit, about_mean, by_mad)
+            mean, middle, deviation = sigma_clipped_stats(
+                data, sigma=2.5, maxiters=passes, cenfunc=centre, stdfunc=width, std_ddof=1,
+            )
+            wrong += 0 if same(mean, left.values.mean()) else 1
+            wrong += 0 if same(middle, median(left.values)) else 1
+            wrong += 0 if same(deviation, left.values.std(ddof=1)) else 1
+            clip = SigmaClip(2.5, maxiters=passes, cenfunc=centre, stdfunc=width)
+            level = detect_threshold(data, 2.0, sigma_clip=clip)
+            wrong += 0 if same(level[0, 0], left.values.mean() + left.values.std() * 2.0) else 1
+            stats = SigmaClippedStats(
+                data, sigma=2.5, maxiters=passes, cenfunc=centre, stdfunc=width,
+            )
+            wrong += 0 if same(stats.sum(), left.values.sum()) else 1
+            shown = clip(data)
+            outside = 0
+            for i in range(rows):
+                for j in range(columns):
+                    value = data[i, j]
+                    stays = abs(value) < inf and not (value < left.lower or value > left.upper)
+                    outside += 0 if same(shown[i, j], value if stays else nan) else 1
+            wrong += 1 if outside > 0 else 0
+            hidden = data.copy()
+            for i in range(rows):
+                for j in range(columns):
+                    if mask[i, j]:
+                        hidden[i, j] = nan
+            unmasked = clipped(hidden, 2.5, limit, about_mean, by_mad)
+            mean, middle, deviation = sigma_clipped_stats(
+                data, mask, sigma=2.5, maxiters=passes, cenfunc=centre, stdfunc=width,
+            )
+            wrong += 0 if same(mean, unmasked.values.mean()) else 1
+            wrong += 0 if same(middle, median(unmasked.values)) else 1
+            wrong += 0 if same(deviation, unmasked.values.std()) else 1
+            checked += 9
+    print(f"{checked} results compared, {wrong} differ")
