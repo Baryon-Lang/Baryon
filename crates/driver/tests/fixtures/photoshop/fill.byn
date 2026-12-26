@@ -89,6 +89,27 @@ def edited() -> Raises[None, OSError | ValueError]:
         print(error.message)
 
 
+def passing() -> Raises[None, OSError | ValueError]:
+    """A group that passes through has no mode, so its fill is plain opacity in the mode of a group
+    that is not used, in rows, with a hidden layer more, and out of a file."""
+    below = Layer(Image.new("RGB", (WIDE, 1), "#204060"))
+    for mode in [Blend.NORMAL, Blend.DIFFERENCE]:
+        above = Layer(Image.new("RGB", (WIDE, 1), "#e08040"))
+        above.in_numbers = True
+        group = Layer.group([above], mode, 0.5, pass_through=True)
+        group.fill = 0.2
+        layers = [below.copy(), group]
+        for i in range(2):
+            layers[i].in_numbers = True
+        made = merge_layers(layers, (WIDE, 1))
+        save_layers("passing.psd", layers, (WIDE, 1))
+        opened = merge_layers(open_layers("passing.psd").layers, (WIDE, 1))
+        layers.append(Layer(Image.new("RGB", (WIDE, 1)), visible=False))
+        other = merge_layers(layers, (WIDE, 1))
+        print("passing", made.getpixel((0, 0)), is_near(made, opened, 1), is_near(made, other, 1))
+
+
 def main() -> Raises[None, OSError | ValueError]:
     every_mode()
+    passing()
     edited()

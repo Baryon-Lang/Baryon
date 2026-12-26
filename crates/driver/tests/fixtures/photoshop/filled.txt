@@ -8,6 +8,8 @@ VIVID_LIGHT [[255, 71, 14, 255], [247, 67, 43, 192], [230, 60, 100, 64]] [True, 
 LINEAR_LIGHT [[255, 52, 12, 255], [247, 55, 42, 192], [230, 60, 100, 64]] [True, True, True, True]
 DIFFERENCE [[85, 90, 10, 255], [133, 80, 40, 192], [230, 60, 100, 64]] [True, True, True, True]
 HARD_MIX [[255, 44, 0, 255], [247, 50, 33, 192], [230, 60, 100, 64]] [True, True, True, True]
+passing [51, 70, 93, 255] True True
+passing [51, 70, 93, 255] True True
 0.502 True
 changed False
 undone True

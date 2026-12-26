@@ -178,8 +178,9 @@ def composite_of(layer: Layer) -> Composite:
 
 def fills_color(layer: Layer) -> bool:
     """Whether `layer` has a fill opacity that weakens its colour, as in Photoshop. Any other makes
-    less of it show."""
-    is_filled = layer.fill < 1.0 or layer.alpha_fills
+    less of it show, and so does that of a group that passes through, whose mode counts for
+    nothing."""
+    is_filled = (layer.fill < 1.0 or layer.alpha_fills) and not layer.pass_through
     return is_filled and layer.in_numbers and has_own_fill(layer.mode)
 
 
@@ -293,7 +294,8 @@ def _lay_all(
             else:
                 before = picture.copy()
                 _lay_all(picture, layer.layers, lowest, is_plain)
-                _give_back(picture, before, shares_of(layer), opacity)
+                _give_back(picture, before, shares_of(layer), opacity,
+                           layer.in_numbers and not is_plain)
         elif layer.is_group:
             own = Array.zeros((rows, columns, 4), f32)
             _lay_all(own, layer.layers, True, is_plain)
@@ -433,10 +435,11 @@ def _as_numbers(
 
 
 def _give_back(
-    picture: InOut[Array[f32, 3]], before: Array[f32, 3], shares: Array[f32, 2], opacity: f64
+    picture: InOut[Array[f32, 3]], before: Array[f32, 3], shares: Array[f32, 2], opacity: f64,
+    is_turned: bool,
 ) -> None:
     """Keeps only `opacity`, and the part in `shares`, of the way from `before` to `picture`. Each
-    pixel counts by its alpha."""
+    pixel counts by its alpha. When it `is_turned`, both are light and are mixed as sRGB numbers."""
     rows, columns, _ = picture.shape
     is_masked = shares.shape[0] > 0
     for row in prange(rows):
@@ -447,7 +450,12 @@ def _give_back(
             alpha = old + new
             for channel in range(3):
                 if alpha > 0.0:
-                    mixed = old * f64(before[row, column, channel])
-                    mixed += new * f64(picture[row, column, channel])
-                    picture[row, column, channel] = f32(mixed / alpha)
+                    under = f64(before[row, column, channel])
+                    over = f64(picture[row, column, channel])
+                    if is_turned:
+                        mixed = (old * encoded(under) + new * encoded(over)) / alpha
+                        picture[row, column, channel] = f32(linear(mixed))
+                    else:
+                        mixed = old * under + new * over
+                        picture[row, column, channel] = f32(mixed / alpha)
             picture[row, column, 3] = f32(alpha)
