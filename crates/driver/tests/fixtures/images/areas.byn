@@ -30,6 +30,7 @@ def main() -> Raises[None, ValueError]:
     alike()
     stepped()
     tiled()
+    lowered()
     placed()
     refused()
 
@@ -179,6 +180,29 @@ def tiled() -> Raises[None, ValueError]:
         middle = many.to_array(f32)[70:140, 6:9, :].copy()
         differ += int((one.to_array(f32) != middle).any())
     print("tiled pictures that differ:", differ)
+
+
+def lowered() -> Raises[None, ValueError]:
+    """`circular_blur` and `zoom_blur` of a low, wide picture, where most of the arcs and lines is
+    outside, and of a square one with clear rows above and below it. The colours are the same but
+    for rounding, and those of a line but for where the lines lie, which depends on the size."""
+    low, high = Array.zeros((20, 300, 4), f32), Array.zeros((300, 300, 4), f32)
+    for row in range(20):
+        for column in range(300):
+            low[row, column, 0] = f32(0.5 + 0.4 * sin(column * 0.05 + row * 0.1))
+            low[row, column, 1] = f32(row / 20.0)
+            low[row, column, 2], low[row, column, 3] = f32(column / 300.0), f32(1.0)
+    high[140:160, :, :] = low
+    for case in range(3):
+        pictures = [Image.fromarray(low), Image.fromarray(high)]
+        if case < 2:
+            pictures = [circular_blur(image, [6.0, 90.0][case]) for image in pictures]
+        else:
+            pictures = [zoom_blur(image, 0.4) for image in pictures]
+        one = pictures[0].to_array(f32)
+        other = pictures[1].to_array(f32)[140:160, :, :].copy()
+        most = abs(one[:, :, :3] - other[:, :, :3]).max()
+        print("low as high:", most < (1e-6 if case < 2 else 0.01))
 
 
 def placed() -> Raises[None, ValueError]:

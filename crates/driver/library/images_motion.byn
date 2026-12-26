@@ -24,8 +24,9 @@ _FINENESS: Final = 2.0  # samples for each pixel of a way that is sampled
 _RAYS: Final = 8.0  # the numbers a table of rays may have for each pixel, 16 bytes each
 _RINGS: Final = 4.0  # the same for rings, 32 or 40 bytes each
 _SMALL: Final = 1000000.0  # and a table of this many is fine for any picture
-_TILE: Final = 32  # rows and columns of pixels that are worked on together
-_GROUP: Final = 16  # rays or rings that are read together
+_TILE: Final = 32  # columns, and at most as many rows, of pixels that are worked on together
+_LOW_TILE: Final = 2  # the fewest rows of a tile
+_GROUP: Final = 16  # the most rays or rings that are read together
 _STRETCH: Final = 64  # and samples of each before the next one
 
 
@@ -44,15 +45,16 @@ def zoomed(
     # Rays a pixel apart at the farthest corner, and one more that is the first again.
     count, length = int(ceil(2.0 * pi * far)) + 1, int(ceil(far)) + 3
     # No way is long enough for the table in a small picture.
-    sums = Array.zeros((0, 0, 0, 0), f32)
+    sums = Array.zeros((0, 0, 0), f32)
     if far * abs(factor) >= _SHORT:
-        sums = _along_rays(picture, middle, across, count, length)
-    tiles = Array.zeros(((rows + _TILE - 1) // _TILE, _TILE, columns, channels), f32)
+        sums = _along_rays(picture, middle, across, count, length).reshape(-1, length, 4)
+    tall = _tall(rows)
+    tiles = Array.zeros(((rows + tall - 1) // tall, tall, columns, channels), f32)
     for band in prange(len(tiles)):
-        top = band * _TILE
+        top = band * tall
         aways, turns = Array.zeros(_TILE, f64), Array.zeros(_TILE, f64)
         for left in range(0, columns, _TILE):
-            for row in range(top, min(rows, top + _TILE)):
+            for row in range(top, min(rows, top + tall)):
                 _find(aways, turns, row - middle, left, across)
                 for column in range(left, min(columns, left + _TILE)):
                     away = aways[column - left]
@@ -89,15 +91,20 @@ def turned(
     # Odd, so that rings pair up.
     last = 2 * (int(ceil(far)) // 2) + 3
     arc, half = radians(angle), 0.5 * angle / 360.0
-    sums = Array.zeros((0, 0, 0, 0), f64)
+    width = _in_ring(last) + _in_ring(0) + 10
+    sums = Array.zeros((0, 0, 0), f64)
     if far * arc >= _SHORT:
-        sums = _along_rings(picture, middle, across, last)
-    tiles = Array.zeros(((rows + _TILE - 1) // _TILE, _TILE, columns, channels), f32)
+        least = max(0, int(_SHORT / arc) - 1)  # nearer to the centre every way is sampled
+        sums = _along_rings(
+            picture, middle, across, least, last, width
+        ).reshape(-1, width, channels + 1)
+    tall = _tall(rows)
+    tiles = Array.zeros(((rows + tall - 1) // tall, tall, columns, channels), f32)
     for band in prange(len(tiles)):
-        top = band * _TILE
+        top = band * tall
         aways, turns = Array.zeros(_TILE, f64), Array.zeros(_TILE, f64)
         for left in range(0, columns, _TILE):
-            for row in range(top, min(rows, top + _TILE)):
+            for row in range(top, min(rows, top + tall)):
                 _find(aways, turns, row - middle, left, across)
                 for column in range(left, min(columns, left + _TILE)):
                     away, turn = aways[column - left], turns[column - left]
@@ -114,11 +121,24 @@ def turned(
     return _joined(tiles, rows)
 
 
+def _tall(rows: int) -> int:
+    """The rows of a tile in a picture of `rows`: fewer than `_TILE` in a low one, which would have
+    too few tiles for the cores to share them evenly."""
+    return min(_TILE, max(_LOW_TILE, (rows + 15) // 16))
+
+
+def _together(count: int) -> int:
+    """How many of `count` rays or rings are read together: `_GROUP`, and fewer in a small picture,
+    all of which is in fast memory, so that the cores share them evenly."""
+    return min(_GROUP, (count + 31) // 32)
+
+
 def _joined(tiles: Array[f32, 4], rows: int) -> Array[f32, 3]:
     """The first `rows` rows of the picture whose bands `tiles` holds."""
+    tall = tiles.shape[1]
     result = Array.zeros((rows, tiles.shape[2], tiles.shape[3]), f32)
     for row in prange(rows):
-        result[row, :, :] = tiles[row // _TILE, row % _TILE, :, :]
+        result[row, :, :] = tiles[row // tall, row % tall, :, :]
     return result
 
 
@@ -174,16 +194,23 @@ def _along_rays(
     the sums of its first 0, 1, 2 and so on up to `length` samples, a pixel apart. It holds groups
     of rays. A sum is as exact in 32 bits as is needed, because a way of the same share is the
     longer, the larger the sums are."""
-    sums = Array.zeros((count // _GROUP + 1, _GROUP, length, 4), f32)
+    most = _together(count + 1)
+    sums = Array.zeros((count // most + 1, most, length, 4), f32)
     for group in prange(len(sums)):
-        first = group * _GROUP
-        totals = Array.zeros((min(_GROUP, count + 1 - first), 5), f64)
+        first = group * most
+        totals = Array.zeros((min(most, count + 1 - first), 5), f64)
         angles = [2.0 * pi * ((first + k) % count) / count for k in range(len(totals))]
         for start in range(0, length - 1, _STRETCH):
             for k in range(len(totals)):
                 down, right = sin(angles[k]), cos(angles[k])
                 ys, xs = Array.zeros(_STRETCH, f64), Array.zeros(_STRETCH, f64)
                 size = min(_STRETCH, length - 1 - start)
+                half = start + size // 2
+                if _is_outside(picture, middle + half * down, across + half * right):
+                    for place in range(size):
+                        for channel in range(4):
+                            sums[group, k, start + place + 1, channel] = f32(totals[k, channel])
+                    continue
                 for place in range(size):
                     ys[place] = middle + (start + place) * down
                     xs[place] = across + (start + place) * right
@@ -195,20 +222,18 @@ def _along_rays(
 
 
 def _along_rings(
-    picture: Array[f32, 3], middle: f64, across: f64, last: int
+    picture: Array[f32, 3], middle: f64, across: f64, least: int, last: int, width: int
 ) -> Array[f64, 4]:
-    """The table of `turned`: for each ring the sums of its first 0, 1, 2 and so on samples, those
-    of what was inside after the colours, and the alpha last where there is one. It holds groups of
-    rows. Row i has ring i and then ring `last - i`, which together are about as long in every
-    row."""
-    width = _in_ring(last) + _in_ring(0) + 10
-    pairs = last // 2 + 1
-    sums = Array.zeros(
-        ((pairs + _GROUP - 1) // _GROUP, _GROUP, width, picture.shape[2] + 1), f64
-    )
+    """The table of `turned`: for each ring from `least` to `last` the sums of its first 0, 1, 2 and
+    so on samples, those of what was inside after the colours, and the alpha last where there is
+    one. It holds groups of rows of `width` places. Row i has ring i and then ring `last - i`, which
+    together are about as long in every row."""
+    pairs = min(last // 2, last - least) + 1
+    most = _together(pairs)
+    sums = Array.zeros(((pairs + most - 1) // most, most, width, picture.shape[2] + 1), f64)
     for group in prange(len(sums)):
-        top = group * _GROUP
-        size = min(_GROUP, pairs - top)
+        top = group * most
+        size = min(most, pairs - top)
         for other in range(2):
             totals = Array.zeros((size, 5), f64)
             stretches = _in_ring(last - top if other == 1 else top + size) // _STRETCH + 1
@@ -216,9 +241,21 @@ def _along_rings(
                 for k in range(size):
                     i = top + k
                     ring = last - i if other == 1 else i
+                    if ring < least:
+                        continue
                     count, first = _in_ring(ring), (_in_ring(i) + 1) * other
                     # Each ring is cut into as many stretches, so that they lie side by side.
                     start, end = count * stretch // stretches, count * (stretch + 1) // stretches
+                    half = 2.0 * pi * (start + (end - start) // 2) / count
+                    if _is_outside(picture, middle + ring * sin(half), across + ring * cos(half)):
+                        for at in range(first + start + 1, first + end + 1):
+                            sums[group, k, at, 0] = totals[k, 0]
+                            sums[group, k, at, 1] = totals[k, 1]
+                            sums[group, k, at, 2] = totals[k, 2]
+                            sums[group, k, at, 3] = totals[k, 4]
+                            if picture.shape[2] == 4:
+                                sums[group, k, at, 4] = totals[k, 3]
+                        continue
                     ys, xs = Array.zeros(end - start, f64), Array.zeros(end - start, f64)
                     for place in range(end - start):
                         turn = 2.0 * pi * (start + place) / count
@@ -235,6 +272,15 @@ def _along_rings(
                         if picture.shape[2] == 4:
                             sums[group, k, at, 4] = found[place, 3]
     return sums
+
+
+def _is_outside(picture: Array[f32, 3], y: f64, x: f64) -> bool:
+    """Whether a whole stretch of samples is outside the picture, by the place of its middle. The
+    sums stay as they are along it. The samples are at most a pixel apart, so none is farther from
+    the middle than half a stretch."""
+    rows, columns, _ = picture.shape
+    reach = _STRETCH // 2 + 2
+    return y < -reach or x < -reach or y > rows + reach or x > columns + reach
 
 
 def _summed(
@@ -287,7 +333,7 @@ def _added(total: _Some, more: _Some, share: f64) -> _Some:
 
 
 def _of_rays(
-    sums: Array[f32, 4], ray: int, beside: f64, near: f64, end: f64, size: f64
+    sums: Array[f32, 3], ray: int, beside: f64, near: f64, end: f64, size: f64
 ) -> _Some:
     """The mean from `near` to `end` between `ray` and the next one, `beside` of the way to it. The
     sums are divided by `size`."""
@@ -302,27 +348,27 @@ def _of_rays(
     return (red - q * a, green - q * b, blue - q * c, alpha - q * d, 0.0)
 
 
-def _of_ray(sums: Array[f32, 4], ray: int, away: f64) -> tuple[f64, f64, f64, f64]:
+def _of_ray(sums: Array[f32, 3], ray: int, away: f64) -> tuple[f64, f64, f64, f64]:
     """The sum along a ray from the centre to `away`. Each sample stands for the pixel around it."""
     low = int(away + 0.5)
     part, next = away + 0.5 - low, low + 1
-    rest, i, k = 1.0 - part, ray // _GROUP, ray % _GROUP
+    rest = 1.0 - part
     # `away` is at most a pixel past the farthest corner, and a ray goes on for two more.
     with unsafe:
         return (
-            rest * f64(sums.unchecked[i, k, low, 0]) + part * f64(sums.unchecked[i, k, next, 0]),
-            rest * f64(sums.unchecked[i, k, low, 1]) + part * f64(sums.unchecked[i, k, next, 1]),
-            rest * f64(sums.unchecked[i, k, low, 2]) + part * f64(sums.unchecked[i, k, next, 2]),
-            rest * f64(sums.unchecked[i, k, low, 3]) + part * f64(sums.unchecked[i, k, next, 3]),
+            rest * f64(sums.unchecked[ray, low, 0]) + part * f64(sums.unchecked[ray, next, 0]),
+            rest * f64(sums.unchecked[ray, low, 1]) + part * f64(sums.unchecked[ray, next, 1]),
+            rest * f64(sums.unchecked[ray, low, 2]) + part * f64(sums.unchecked[ray, next, 2]),
+            rest * f64(sums.unchecked[ray, low, 3]) + part * f64(sums.unchecked[ray, next, 3]),
         )
 
 
-def _of_rings(sums: Array[f64, 4], last: int, away: f64, turn: f64, half: f64) -> _Some:
+def _of_rings(sums: Array[f64, 3], last: int, away: f64, turn: f64, half: f64) -> _Some:
     """The sum of `turned` over the part of a ring from `half` a turn before `turn` to `half` a turn
     after, `away` from the centre, between two rings."""
     ring = int(away)
     beside = away - ring
-    has_alpha = sums.shape[3] == 5
+    has_alpha = sums.shape[2] == 5
     red, green, blue, inside, alpha = 0.0, 0.0, 0.0, 0.0, 0.0
     for side in range(2):
         count = _in_ring(ring + side)
@@ -330,7 +376,7 @@ def _of_rings(sums: Array[f64, 4], last: int, away: f64, turn: f64, half: f64) -
         if row > last - row:
             row = last - row
             first = _in_ring(row) + 1
-        i, k, all = row // _GROUP, row % _GROUP, first + count
+        all = first + count
         for end in range(2):
             sign = 1.0 - 2.0 * end
             # The sum from the right to one end of the part, which goes round again past 1. Longer
@@ -344,17 +390,17 @@ def _of_rings(sums: Array[f64, 4], last: int, away: f64, turn: f64, half: f64) -
             rest, low = 1.0 - part, first + low
             next = low + 1
             with unsafe:  # `_along_rings` has a place for the sum of the whole ring
-                a = rest * sums.unchecked[i, k, low, 0] + part * sums.unchecked[i, k, next, 0]
-                b = rest * sums.unchecked[i, k, low, 1] + part * sums.unchecked[i, k, next, 1]
-                c = rest * sums.unchecked[i, k, low, 2] + part * sums.unchecked[i, k, next, 2]
-                d = rest * sums.unchecked[i, k, low, 3] + part * sums.unchecked[i, k, next, 3]
-                red = red + share * (a + round * sums.unchecked[i, k, all, 0])
-                green = green + share * (b + round * sums.unchecked[i, k, all, 1])
-                blue = blue + share * (c + round * sums.unchecked[i, k, all, 2])
-                inside = inside + share * (d + round * sums.unchecked[i, k, all, 3])
+                a = rest * sums.unchecked[row, low, 0] + part * sums.unchecked[row, next, 0]
+                b = rest * sums.unchecked[row, low, 1] + part * sums.unchecked[row, next, 1]
+                c = rest * sums.unchecked[row, low, 2] + part * sums.unchecked[row, next, 2]
+                d = rest * sums.unchecked[row, low, 3] + part * sums.unchecked[row, next, 3]
+                red = red + share * (a + round * sums.unchecked[row, all, 0])
+                green = green + share * (b + round * sums.unchecked[row, all, 1])
+                blue = blue + share * (c + round * sums.unchecked[row, all, 2])
+                inside = inside + share * (d + round * sums.unchecked[row, all, 3])
                 if has_alpha:
-                    e = rest * sums.unchecked[i, k, low, 4] + part * sums.unchecked[i, k, next, 4]
-                    alpha = alpha + share * (e + round * sums.unchecked[i, k, all, 4])
+                    e = rest * sums.unchecked[row, low, 4] + part * sums.unchecked[row, next, 4]
+                    alpha = alpha + share * (e + round * sums.unchecked[row, all, 4])
     return (red, green, blue, alpha if has_alpha else inside, inside)
 
 

@@ -63,8 +63,10 @@ each may carry new features as well as fixes.
   and 0.6 on four where it took 2.0, with the same samples and a fraction of the memory for
   pictures of 8 and 16 bits (roadmap 4.8.115).
 - **`zoom_blur`** takes about a quarter less time and **`circular_blur`** a sixth less, with the
-  same samples: 1.3 and 1.4 s on four cores for 24 million pixels where they took 1.8 (roadmap
-  4.8.117).
+  same samples: 1.3 and 1.4 s on four cores for 24 million pixels where they took 1.8. Pictures
+  below about 100 pixels a side, and low or narrow ones, are shared evenly by the cores, and
+  nothing is worked out for the parts of the lines and arcs outside the picture: one of 20 by 600
+  takes 3.4 ms on one core where it took 6.5 (roadmap 4.8.117, 4.8.173).
 - **`edge`** takes 0.12 s and **`difference_of_gaussians`** 0.46 s on four cores for 24 million
   pixels of 8 bits, where 1.0.0 took 4.7 and 2.0, with the same samples. The change in roadmap
   4.8.98 had brought them to 0.42 and 0.80 (roadmap 4.8.118).
