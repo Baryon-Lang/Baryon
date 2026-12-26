@@ -1,0 +1,131 @@
+"""Opens files of Photoshop and of GIMP, compares the pictures with the flat one that Photoshop put
+into its file or with what GIMP shows, and prints what they hold, and what is said of files that are
+not read. Then it opens and saves one in an editor."""
+
+from images.editing import Editor
+from images.layers import open_layers
+from images.profiles import profile_in
+from tell import farthest, shown, tell
+
+MODE: Final = 25  # where the kind of colours is in a file, in its low byte
+
+
+def flat_alone(data: Array[u8, 1]) -> Array[u8, 1]:
+    """The .psd file `data` without its layers: the flat picture is what is left."""
+    at = 26  # the colours, the resources, and then the layers, each after its length in 4 bytes
+    for _ in range(2):
+        at += 4 + _length(data, at)
+    after = at + 4 + _length(data, at)
+    made: Array[u8, 1] = Array.zeros(at + 4 + len(data) - after, u8)
+    made[:at] = data[:at]
+    made[at + 4 :] = data[after:]
+    return made
+
+
+def _length(data: Array[u8, 1], at: int) -> int:
+    """The number in the 4 bytes at `at`."""
+    found = 0
+    for k in range(4):
+        found = 256 * found + int(data[at + k])
+    return found
+
+
+def off_white(picture: InOut[Array[f32, 3]]) -> None:
+    """Takes away the white that Photoshop lays a flat picture on where it is partly clear."""
+    for row in range(picture.shape[0]):
+        for column in range(picture.shape[1]):
+            alpha = picture[row, column, 3]
+            if alpha > 0.0:
+                for channel in range(3):
+                    here = picture[row, column, channel]
+                    picture[row, column, channel] = (here - (1.0 - alpha)) / alpha
+
+
+def from_photoshop() -> Raises[None, OSError | ValueError]:
+    """Files that Photoshop saved. The layers make the flat picture beside them within the rounding
+    to 8 bits."""
+    for name in ["locked", "blendmodes"]:
+        picture = open_layers(name + ".psd")
+        flat_alone(Array.fromfile(name + ".psd", u8)).tofile("flat.psd")
+        flat = open_layers("flat.psd")
+        theirs = shown(flat)
+        for alpha in flat.channels.values():  # what is clear, which only the layers would say
+            shares = alpha.to_array()
+            theirs[:, :, 3] = shares
+        off_white(theirs)
+        far = farthest(shown(picture), theirs) * 255.0
+        print(f"{name}: {picture.mode} {len(flat.channels)} {far < 1.5}")
+        tell(picture, "  ")
+
+
+def from_gimp() -> Raises[None, OSError | ValueError]:
+    """Files that GIMP saved, and what it shows for them, in linear light. It mixes the layers of
+    "layers.psd" in modes of its own. 8 bits are as close as 1/255."""
+    theirs: Array[f32, 1] = Array.load("gimp.npy")
+    at = 0
+    for name in [
+        "layers.psd", "gray-u8-non-linear.psd", "rgb-u16-non-linear.psd", "rgb-float-linear.psd",
+        "extras.psb",
+    ]:
+        picture = open_layers("gimp-" + name)
+        ours = shown(picture)
+        most = 0.0
+        for row in range(ours.shape[0]):
+            for column in range(ours.shape[1]):
+                here, there = f64(ours[row, column, 3]), f64(theirs[at + 3])
+                most = max(most, abs(here - there))
+                for channel in range(3):
+                    mine = _light(f64(ours[row, column, channel])) * here
+                    most = max(most, abs(mine - f64(theirs[at + channel]) * there))
+                at += 4
+        closest = 1.0 if name == "layers.psd" else 2e-5 if ";" in picture.mode else 0.0045
+        print(f"{name}: {picture.mode} {most < closest}")
+        tell(picture, "  ")
+
+
+def _light(value: f64) -> f64:
+    """The light of the sRGB number `value`."""
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def refused() -> Raises[None, OSError | ValueError]:
+    """Prints what is said of other kinds of file, made from one that is read by changing its
+    head."""
+    whole = Array.fromfile("written-stack.psd", u8)
+    for at, value in [
+        (0, 65), (5, 3), (13, 0), (17, 0), (23, 7), (MODE, 4), (MODE, 7), (MODE, 9), (MODE, 6),
+    ]:
+        other = whole.copy()
+        other[at] = u8(value)
+        other.tofile("other.psd")
+        try:
+            open_layers("other.psd")
+            print(at, value, "was read")
+        except OSError as error:
+            print(f"{at} {value}: {error.strerror}")
+    try:
+        open_layers("written-stack.psd", max_pixels=1199)
+    except OSError as error:
+        print(error.strerror)
+
+
+def edited() -> Raises[None, OSError | ValueError]:
+    """Opens a file in an editor, adds a layer, and saves it in each format that keeps layers. A new
+    layer mixes as those of the file do, and the colour profile stays."""
+    editor = Editor.open("locked.psd")
+    editor.add_layer("New")
+    editor.fill("#40a0e080")
+    print(len(editor.layers), editor.layers[editor.chosen].in_numbers, editor.is_simplified)
+    for name in ["edited.psd", "edited.psb", "edited.xcf"]:
+        editor.save(name)
+        again = Editor.open(name)
+        profile = profile_in(name)
+        is_same = (again.flat == editor.flat).all() and len(again.layers) == len(editor.layers)
+        print(name, is_same, profile is not None)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    from_photoshop()
+    from_gimp()
+    refused()
+    edited()

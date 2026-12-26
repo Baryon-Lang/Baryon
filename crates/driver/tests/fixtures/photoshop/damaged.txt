@@ -1,0 +1,4 @@
+written-stack.psd: 201 of 201 cut and True changed files refused
+written-stack.psb: 201 of 201 cut and True changed files refused
+gimp-gray-u8-non-linear.psd: 193 of 206 cut and True changed files refused
+gimp-rgb-float-linear.psd: 157 of 201 cut and True changed files refused

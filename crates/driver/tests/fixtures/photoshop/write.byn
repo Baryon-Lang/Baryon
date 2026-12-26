@@ -1,0 +1,168 @@
+"""Writes Photoshop files with every blend mode and every way to hold a layer, opens them again and
+compares the pictures with the layers they were made from, and with what psd-tools shows for them.
+Then it prints what such a file cannot hold."""
+
+from images import Image
+from images.layers import Blend, Composite, Layer, LayeredImage, open_layers, save_layers
+from images.paths import Path
+from images.selections import Selection
+from tell import farthest, shown, tell
+
+MODES: Final = 33  # how many blend modes there are
+WIDE: Final = 12  # the width and height of the part of the picture that each mode gets
+HIGH: Final = 10
+ROWS: Final = 5  # how many rows of such parts there are
+
+
+def noise(wide: int, high: int, mode: str, seed: int) -> Raises[Image, ValueError]:
+    """A picture of random colours. A third of its pixels is opaque, when it has an alpha."""
+    channels = len(mode.split(";")[0])
+    made: Array[f32, 3] = Array.zeros((high, wide, channels), f32)
+    state = seed * 7919 + 12345
+    for row in range(high):
+        for column in range(wide):
+            for channel in range(channels):
+                state = (state * 1103515245 + 12345) % 2147483648
+                is_opaque = channels % 2 == 0 and channel == channels - 1 and column % 3 == 0
+                made[row, column, channel] = 1.0 if is_opaque else f32((state >> 12) % 256) / 255.0
+    return Image.fromarray(made).convert(mode)
+
+
+def in_numbers(layers: InOut[list[Layer]]) -> None:
+    """Has all layers mixed as Photoshop mixes them."""
+    for i in range(len(layers)):
+        layers[i].in_numbers = True
+        in_numbers(layers[i].layers)
+
+
+def modes(name: str, depth: str) -> Raises[None, OSError | ValueError]:
+    """A file with a group for each mode: a ground, and a layer over a part of it."""
+    layers: list[Layer] = []
+    refused: list[str] = []
+    for k in range(MODES):
+        mode = Blend(k)
+        left, top = len(layers) // ROWS * WIDE, len(layers) % ROWS * HIGH
+        ground = Layer(noise(WIDE, HIGH, "RGB" + depth, 1), name="Ground", at=(left, top))
+        over = Layer(
+            noise(WIDE - 2, HIGH - 2, "RGBA" + depth, k + 2), mode, 0.8, at=(left + 2, top),
+            name="Over",
+        )
+        group = Layer.group([ground, over], name=mode.name)
+        try:
+            save_layers("one.psd", group.layers, (100, 100))
+            layers.append(group)
+        except ValueError as error:
+            refused.append(mode.name)
+    in_numbers(layers)
+    again = written(
+        name, LayeredImage(layers, {}, {}, (6 * WIDE, ROWS * HIGH), "RGBA" + depth, [])
+    )
+    for group in again.layers:
+        mode = group.layers[1].mode
+        if mode.name != group.name:
+            print(f"  {group.name} is {mode.name}")
+    print("  not in a Photoshop file:", ", ".join(refused))
+
+
+def stack(base: str, depth: str) -> Raises[LayeredImage, ValueError]:
+    """Layers over the edge, hidden, masked, clipped to another, and in groups, one of which passes
+    through, of modes `base`, "RGB" or "L"; and two saved channels and two paths."""
+    kind, clear = base + depth, base + "A" + depth
+    mask = Selection.ellipse((20, 16), (2, 2, 18, 14)).feather(2.0)
+    whole = Selection.ellipse((40, 30), (4, 4, 36, 26)).feather(3.0)
+    clip = Layer.group(
+        [
+            Layer(noise(20, 16, clear, 4), name="Base"),
+            Layer(
+                noise(20, 20, clear, 5), Blend.MULTIPLY, 0.7, at=(6, -2),
+                composite=Composite.BACKDROP, name="Clipped",
+            ),
+        ],
+        Blend.SCREEN, 0.9, name="Base",
+    )
+    inner = Layer.group(
+        [
+            Layer(noise(9, 9, clear, 6), at=(20, 3), name="Deep"),
+            Layer(noise(9, 9, clear, 9), Blend.DIFFERENCE, at=(24, 6), name="Deeper"),
+        ],
+        name="Passes", pass_through=True, opacity=0.6,
+    )
+    outer = Layer.group(
+        [Layer(noise(20, 16, clear, 7), at=(15, 10), mask=mask, name="Masked"), inner],
+        Blend.OVERLAY, 0.8, mask=whole.copy(), name="Überlay ✓ 😀",
+    )
+    layers = [
+        Layer(noise(40, 30, kind, 3), name="Ground"), clip, outer,
+        Layer(noise(9, 9, clear, 8), visible=False, name="Hidden"),
+    ]
+    if depth != ";F":  # Photoshop mixes light in a picture of 32-bit floats
+        in_numbers(layers)
+    channels = {
+        "Slope Ü": whole.copy(), "Two": Selection.rectangle((40, 30), (3, 4, 20, 21))
+    }
+    line = Path.polygon([(1.0, 2.0), (30.0, 60.0), (-5.0, 7.0)], closed=False)
+    paths = {"Box": Path.rectangle((3.0, 4.0, 20.5, 21.0)), "Line": line}
+    return LayeredImage(layers, channels, paths, (40, 30), clear, [])
+
+
+def written(name: str, picture: LayeredImage) -> Raises[LayeredImage, OSError | ValueError]:
+    """Saves `picture`, opens the file, says whether it shows the same, and gives what it holds. A
+    file has opacity in steps of 1/255, and a mask in the steps of its pixels."""
+    save_layers(
+        name, picture.layers, picture.size, channels=picture.channels, paths=picture.paths
+    )
+    again = open_layers(name)
+    far = farthest(shown(again), shown(picture)) * 255.0
+    print(f"{name}: {again.mode} {len(again.layers)} {far < 1.5}")
+    return again
+
+
+def against(name: str, expected: Array[u16, 1], start: int) -> Raises[int, OSError | ValueError]:
+    """Compares what the file `name` shows with what psd-tools does, which is in `expected` from
+    `start` on, and gives where the next picture starts."""
+    ours = shown(open_layers(name))
+    theirs = Array.zeros(ours.shape, f32)
+    at = start
+    for row in range(ours.shape[0]):
+        for column in range(ours.shape[1]):
+            for channel in range(4):
+                theirs[row, column, channel] = f32(f64(expected[at]) / 65535.0)
+                at += 1
+    print(f"{name}: as in psd-tools {farthest(ours, theirs) < 0.8 / 255.0}")
+    return at
+
+
+def refused() -> Raises[None, OSError | ValueError]:
+    """Prints what is said of what the files do not hold."""
+    small = noise(4, 4, "RGBA", 1)
+    layer = [Layer(small, name="Small")]
+    attempts = [
+        (Blend.NORMAL, Composite.INTERSECTION, (4, 4), "no.psd"),
+        (Blend.NORMAL, Composite.BACKDROP, (4, 4), "no.psd"),
+        (Blend.HSV_HUE, Composite.UNION, (4, 4), "no.psd"),
+        (Blend.NORMAL, Composite.UNION, (30001, 4), "no.psd"),
+        (Blend.NORMAL, Composite.UNION, (300001, 4), "no.psb"),
+        (Blend.NORMAL, Composite.UNION, (0, 4), "no.psb"),
+    ]
+    for mode, composite, size, name in attempts:
+        layer[0].mode = mode
+        layer[0].composite = composite
+        try:
+            save_layers(name, layer, size)
+            print("saved")
+        except ValueError as error:
+            print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    modes("written-modes.psd", "")
+    modes("written-modes-16.psd", ";16")
+    tell(written("written-stack.psd", stack("RGB", "")), "  ")
+    written("written-stack.psb", stack("RGB", ""))
+    written("written-grey.psd", stack("L", ""))
+    written("written-float.psd", stack("RGB", ";F"))
+    expected: Array[u16, 1] = Array.load("psd_tools.npy")
+    at = 0
+    for name in ["modes.psd", "modes-16.psd", "stack.psd", "stack.psb", "grey.psd"]:
+        at = against("written-" + name, expected, at)
+    refused()

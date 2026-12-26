@@ -73,6 +73,7 @@ All of these are in [`images`](../reference/images.md).
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
 | Cut, Copy, Paste | `image.crop(box)`, `image.paste(other, place)`; with layers `editor.cut()`, `editor.copied()` and `editor.paste(cutout)` of an [`Editor`](../reference/image-editing.md#cut-copy-and-paste) |
 | Open and save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
+| Open and save a Photoshop file | [`open_layers("a.psd")`, `save_layers("b.psd", layers, size)`](../reference/image-layers.md#photoshop-files) ≠ |
 | Metadata: View Metadata | [`exif_in("a.jpg")`, `exif.tags()`; `image.save("b.jpg", exif=exif.without_place().data)`](../reference/image-exif.md) keeps the notes without the place ≠ |
 | Color Management: Convert to Color Profile, Assign | [`profile_in("a.jpg")`, `profile.converted(image, other)`, `image.save("b.jpg", icc_profile=profile.data)`](../reference/image-profiles.md) ≠; an `Editor` [keeps the profile](../reference/image-editing.md#colours) |
 | Move tool, on a layer | `editor.move_layer((right, down))` of an [`Editor`](../reference/image-editing.md#moving-a-layer) |

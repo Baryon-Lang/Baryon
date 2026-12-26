@@ -1,0 +1,114 @@
+locked: RGBA 1 True
+  all_locked: 125x80 at 350,67 NORMAL 1.00
+  position_locked: 87x87 at 63,374 NORMAL 1.00
+  composite_locked: 327x203 at 423,382 NORMAL 1.00
+  transparency_locked: 116x121 at 539,152 NORMAL 1.00
+  position_locked & composite_locked: 103x106 at 226,67 NORMAL 1.00
+  position_locked & transparency_locked: 80x116 at 676,262 NORMAL 1.00
+  not locked: 90x71 at 282,264 NORMAL 1.00
+  group all_locked: group at 0,0 PASS_THROUGH 1.00
+    group layer not locked: 154x227 at 55,68 NORMAL 1.00
+    subgroup all_locked: group at 0,0 PASS_THROUGH 1.00
+      subgroup layer position_locked: 75x76 at 420,197 NORMAL 1.00
+  position_locked & transparency_locked copy: 80x116 at 676,262 NORMAL 1.00
+  all_locked copy: 125x80 at 350,67 NORMAL 1.00
+  position_locked copy: 87x87 at 63,374 NORMAL 1.00
+  transparency_locked copy: 116x121 at 539,152 NORMAL 1.00
+  group not locked: group at 0,0 PASS_THROUGH 1.00
+    transparency_locked in group: 133x54 at 553,50 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the locks of layer "transparency_locked in group"
+  left out: the locks of layer "transparency_locked copy"
+  left out: the locks of layer "position_locked copy"
+  left out: the locks of layer "all_locked copy"
+  left out: the locks of layer "position_locked & transparency_locked copy"
+  left out: the locks of layer "subgroup layer position_locked"
+  left out: the locks of layer "subgroup all_locked"
+  left out: the locks of layer "group all_locked"
+  left out: the locks of layer "position_locked & transparency_locked"
+  left out: the locks of layer "position_locked & composite_locked"
+  left out: the locks of layer "transparency_locked"
+  left out: the locks of layer "composite_locked"
+  left out: the locks of layer "position_locked"
+  left out: the locks of layer "all_locked"
+blendmodes: RGBA 1 True
+  normal: 1x1 at 0,0 NORMAL 1.00
+  dissolve: 1x1 at 0,0 NORMAL 1.00
+  darken: 1x1 at 0,0 DARKEN 1.00
+  multiply: 1x1 at 0,0 MULTIPLY 1.00
+  color_burn: 1x1 at 0,0 BURN 1.00
+  linear_burn: 1x1 at 0,0 LINEAR_BURN 1.00
+  darker_color: 1x1 at 0,0 LUMA_DARKEN 1.00
+  lighten: 1x1 at 0,0 LIGHTEN 1.00
+  screen: 1x1 at 0,0 SCREEN 1.00
+  color_dodge: 1x1 at 0,0 DODGE 1.00
+  linear_dodge: 1x1 at 0,0 ADDITION 1.00
+  lighter_color: 1x1 at 0,0 LUMA_LIGHTEN 1.00
+  overlay: 1x1 at 0,0 OVERLAY 1.00
+  soft_light: 1x1 at 0,0 SOFT_LIGHT 1.00
+  hard_light: 1x1 at 0,0 HARD_LIGHT 1.00
+  vivid_light: 1x1 at 0,0 VIVID_LIGHT 1.00
+  linear_light: 1x1 at 0,0 LINEAR_LIGHT 1.00
+  pin_light: 1x1 at 0,0 PIN_LIGHT 1.00
+  hard_mix: 1x1 at 0,0 HARD_MIX 1.00
+  difference: 1x1 at 0,0 DIFFERENCE 1.00
+  exclusion: 1x1 at 0,0 EXCLUSION 1.00
+  subtract: 1x1 at 0,0 SUBTRACT 1.00
+  divide: 1x1 at 0,0 DIVIDE 1.00
+  hue: 1x1 at 0,0 LCH_HUE 1.00
+  saturation: 1x1 at 0,0 LCH_CHROMA 1.00
+  color: 1x1 at 0,0 LCH_COLOR 1.00
+  luminosity: 1x1 at 0,0 LCH_LIGHTNESS 1.00
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the blend mode Dissolve, read as Normal, of layer "dissolve"
+layers.psd: RGBA True
+  Clipped: 30x20 at 10,25 LCH_COLOR 0.50
+  Mask turned off: 30x20 at 45,50 LCH_HUE 1.00
+  Hidden: 30x20 at 0,0 NORMAL 1.00 hidden
+  Empty: group at 0,0 NORMAL 1.00
+  Outer: group at 0,0 NORMAL 1.00
+    Masked: 30x20 at 30,30 NORMAL 0.70 masked
+    Passes: group at 0,0 PASS_THROUGH 0.60
+      Deep: 30x20 at 38,10 SCREEN 1.00
+  Group: group at 0,0 MULTIPLY 0.80 masked
+    Überlay ✓: 30x20 at 20,40 OVERLAY 1.00
+    Left of the edge: 30x20 at -5,3 NORMAL 1.00
+  Ground: 70x66 at 0,0 NORMAL 1.00
+  left out: the colour profile: colours are read as sRGB
+  left out: the mask, which is turned off, of layer "Mask turned off"
+gray-u8-non-linear.psd: LA True
+  Above: 9x7 at 0,0 MULTIPLY 1.00 masked
+  Below: 9x7 at 0,0 NORMAL 1.00
+  left out: the colour profile: colours are read as sRGB
+rgb-u16-non-linear.psd: RGBA;16 True
+  Above: 9x7 at 0,0 MULTIPLY 1.00 masked
+  Below: 9x7 at 0,0 NORMAL 1.00
+  left out: the colour profile: colours are read as sRGB
+rgb-float-linear.psd: RGBA;16 True
+  Above: 9x7 at 0,0 MULTIPLY 1.00 masked
+  Below: 9x7 at 0,0 NORMAL 1.00
+  left out: the colour profile: colours are read as sRGB
+extras.psb: RGBA True
+  Text: 4x8 at 0,0 NORMAL 1.00
+  Below: 9x7 at 0,0 NORMAL 1.00
+  channel Saved
+  path Line 1
+  left out: the guides
+  left out: the colour profile: colours are read as sRGB
+  left out: the colour tag of layer "Below"
+0 65: XCF file: it does not start as one
+5 3: XCF file: it does not start as one
+13 0: Photoshop file: it has 0 channels
+17 0: Photoshop file: the picture is 40 by 0 pixels
+23 7: Photoshop file: there are no samples of 7 bits
+25 4: Photoshop file: CMYK colours are not read: change the mode to RGB in Photoshop
+25 7: Photoshop file: multichannel colours are not read: change the mode to RGB in Photoshop
+25 9: Photoshop file: Lab colours are not read: change the mode to RGB in Photoshop
+25 6: Photoshop file: multichannel colours are not read: change the mode to RGB in Photoshop
+Photoshop file: it is 40 by 30, more than the limit of 1199 pixels
+18 True True
+edited.psd True True
+edited.psb True True
+edited.xcf True True

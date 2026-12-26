@@ -1,17 +1,17 @@
-# Image layers and GIMP files
+# Image layers, GIMP and Photoshop files
 
 `images.layers` keeps the pictures of a composition apart, as GIMP's layers do, so that any of them
 can still be moved, faded or hidden before they are put together. It also opens and saves XCF
-files, GIMP's own format. To lay one picture on another once and be done, use
-[`with_layer`](image-filters.md#laying-one-picture-on-another).
+files, GIMP's own format, and [PSD and PSB files](#photoshop-files), Photoshop's. To lay one picture
+on another once and be done, use [`with_layer`](image-filters.md#laying-one-picture-on-another).
 
 | Call | Gives |
 | --- | --- |
 | [`Layer(image, mode=Blend.NORMAL, opacity=1.0, *, at=(0, 0), mask=None, name="", visible=True, composite=None)`](#a-layer) | One layer |
 | [`Layer.group(layers, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True, composite=None, pass_through=False)`](#a-group) | Several layers treated as one |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
-| [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, paths, size and mode of an XCF file, and what was not read |
-| [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None)`](#saving-an-xcf-file) | An XCF file |
+| [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, paths, size and mode of an XCF, PSD or PSB file, and what was not read |
+| [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None)`](#saving-an-xcf-file) | An XCF file, or for a name in `.psd` or `.psb` one of Photoshop |
 
 A stack of layers is an ordinary list, the lowest layer first. `append`, `pop`, slices and
 loops work on it as on any list.
@@ -82,12 +82,12 @@ Every argument of `Layer` is also a field that can be read and changed.
 `Composite.UNION` keeps both, `BACKDROP` only where something lies below, `LAYER` only
 where the layer is, and `INTERSECTION` only where both are.
 
-Five more fields are set for you: `layers` and `is_group` by `Layer.group`, `is_older` by
-`open_layers`, for a layer whose mode mixes as in GIMP 2.8 and before, `text` by
-[`Editor.add_text`](image-editing.md#texts), for a layer that is a text, and `depth` in the [list of
-an `Editor`](image-editing.md#groups), in how many groups the layer lies. `merge_layers` and
-`save_layers` take such a list too, or a part of it: `save_layers("a.xcf", editor.layers,
-editor.size)`.
+Six more fields are set for you: `layers` and `is_group` by `Layer.group`, `is_older` by
+`open_layers`, for a layer whose mode mixes as in GIMP 2.8 and before, `in_numbers` for one that
+mixes [as in Photoshop](#photoshop-files), `text` by [`Editor.add_text`](image-editing.md#texts),
+for a layer that is a text, and `depth` in the [list of an `Editor`](image-editing.md#groups), in
+how many groups the layer lies. `merge_layers` and `save_layers` take such a list too, or a part of
+it: `save_layers("a.xcf", editor.layers, editor.size)`.
 
 ## A group
 
@@ -105,9 +105,9 @@ is the published rule for groups of the PDF standard (ISO 32000-1).
 
 `merge_layers(layers, size)` returns a picture of `size`, a width and a height, that is clear where
 no layer lies. Its mode is `"RGBA"`, or `"RGBA;16"` or `"RGBA;F"` when one of the layers is that
-deep. Colours are mixed as light. The lowest layer that shows covers, whatever its mode, because
-there is nothing under it to mix with. For a picture without an alpha channel, lay it on a full
-`Layer` and `convert("RGB")`.
+deep. Colours are mixed as light, but in the layers of a [Photoshop file](#photoshop-files). The
+lowest layer that shows covers, whatever its mode, because there is nothing under it to mix with.
+For a picture without an alpha channel, lay it on a full `Layer` and `convert("RGB")`.
 
 The results were compared with GIMP 3.2's for every blend mode and way to composite.
 
@@ -201,14 +201,77 @@ Horizon 40.0 (0.0, 20.0, 40.0, 20.0)
 The places are kept as 32-bit floats, about seven digits. Whether GIMP shows a path, its colour tag,
 its locks and the pen pressure at its nodes are not kept: a saved path shows.
 
+## Photoshop files
+
+`open_layers` reads `.psd` and `.psb` files too, whatever their name, and `save_layers` writes one
+when the name ends so. A `.psb` file, "Large Document Format", may have sides of 300,000 pixels in
+place of 30,000, and more than 2 GB.
+
+```python
+from images import Image
+from images.layers import Blend, Layer, merge_layers, open_layers, save_layers
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    size = (4, 1)
+    layers = [
+        Layer(Image.new("RGB", size, "#204060"), name="Sky"),
+        Layer(Image.new("RGB", size, "#c86400"), Blend.SCREEN, 0.5, name="Glow"),
+    ]
+    print(merge_layers(layers, size).to_array(u8)[0, 0, :])
+    save_layers("sky.psd", layers, size)
+
+    opened = open_layers("sky.psd")
+    for layer in opened.layers:
+        print(layer.name, layer.mode.name, f"{layer.opacity:.3f}", layer.in_numbers)
+    print(merge_layers(opened.layers, opened.size).to_array(u8)[0, 0, :])
+```
+
+It prints:
+
+```text
+[153 110  96 255]
+Sky NORMAL 1.000 True
+Glow SCREEN 0.502 True
+[120 102  96 255]
+```
+
+The two pictures differ because Photoshop mixes the numbers of a file as they are, and GIMP and
+`Layer` mix light. A layer that `open_layers` read from a Photoshop file has `in_numbers` set, and
+`merge_layers` then shows what Photoshop shows: within 1 step of 255 for the files of Photoshop that
+this was compared with. Set `in_numbers` to `True` on each of your own layers, the groups too, to
+see before saving what Photoshop will make of them. In a file of 32-bit floats Photoshop mixes
+light, and so does this.
+
+| In the file | In `Layer` |
+| --- | --- |
+| Layers, groups, opacity, hidden layers, names | The same. A file holds opacity in steps of 1/255; the fill opacity is a part of it |
+| 27 blend modes and Pass Through | The mode with the same formula. Hue, Saturation, Color and Luminosity are `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR` and `LCH_LIGHTNESS`, Lighter Color and Darker Color `LUMA_LIGHTEN` and `LUMA_DARKEN`, Linear Dodge `ADDITION`. Dissolve is read as `NORMAL` |
+| A layer mask | `mask`, with everything outside the layer cut off |
+| A clipping mask, layers clipped to the one below | A group of that layer and the clipped ones, which have `composite=Composite.BACKDROP`. Such a group is written as a clipping mask again |
+| Alpha channels and paths | `channels` and `paths` |
+| 8, 16 and 32 bits; RGB, grey, a palette, bitmap, duotone | Images of 8 or 16 bits or floats, in colour or grey |
+
+Kept as pixels, and named in `left_out`: texts, shapes, fills, smart objects. Left out, and named
+there too: layer effects such as shadows, adjustment layers, knockout, a range of colours to blend
+in, guides, locks and colour tags. Those of them that change how the picture looks say so in
+`left_out`. The edges of a text can be up to 18 of 255 away from Photoshop, which blends them by a
+rule of its own. CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in
+Photoshop first.
+
+Every file also gets the flat picture that programs without layers show. `ValueError` says which
+layer Photoshop has no room for: one of the modes `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`,
+`HSL_COLOR`, `GRAIN_EXTRACT` and `GRAIN_MERGE`, or the ways to composite `LAYER` and `INTERSECTION`.
+
 ## Errors
 
 | What went wrong | Error |
 | --- | --- |
 | An opacity outside 0 to 1, a mask of another size than its layer, a channel of another size than the picture, a place of a path past 1e9 pixels, a size that is not positive | `ValueError` |
-| A side longer than 524288 pixels, in `save_layers` | `ValueError` |
+| A side longer than 524288 pixels in an XCF file, 30000 in a `.psd` and 300000 in a `.psb` file, in `save_layers` | `ValueError` |
+| A layer that a [Photoshop file](#photoshop-files) has no room for | `ValueError`, which names it |
 | A file that cannot be read or written | `OSError` |
-| A file that is not XCF, is damaged, or holds something that cannot be left out | `OSError`, which says what |
+| A file that is not XCF, PSD or PSB, is damaged, or holds something that cannot be left out | `OSError`, which says what |
 
 ## Cost
 
@@ -220,3 +283,8 @@ group inside another.
 Layers without a group or an older mode, all with 8 bits for a colour, are not copied: two of that
 size in 0.1 seconds, in 0.2 when the upper one is half clear, and in 0.2 in the mode `SCREEN`. The
 pixels are the same.
+
+The same three layers as a Photoshop file, whose numbers are mixed, are put together in 1.0 seconds,
+saved in 2.6 and opened in 0.4. An `Editor` takes 4 seconds to open that file, and 2 after a change
+that the whole picture shows, such as another opacity. A piece of a stroke with a brush of 60 pixels
+takes 0.005 seconds.

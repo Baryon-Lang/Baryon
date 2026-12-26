@@ -134,6 +134,10 @@ each may carry new features as well as fixes.
   quantities, `[60.0 * u.s, 1.0 * u.min]`, as AstroPy does; `q.decompose(bases=[u.cm, u.g, u.s])`
   writes a quantity in the base units named, and `u.Unit("")` is the unit of a plain number
   ([Units of measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
+- **Photoshop files**: `open_layers`, `save_layers`, `Editor.open` and `editor.save` read and write
+  `.psd` and `.psb` files with their layers, groups, masks, clipping masks, channels and paths, and
+  `merge_layers` mixes them as Photoshop does
+  ([reference](docs/reference/image-layers.md#photoshop-files), roadmap 4.8.23.1).
 
 ### Fixed
 

@@ -145,7 +145,7 @@ def _layer(file: Xcf, given: XcfLayer, inside: Owned[list[Layer]]) -> Raises[Lay
             made.mask = _selection(_shares(file, given.mask))
     made.name = given.name.copy()
     made.is_older = is_older
-    made.in_numbers = not made.pass_through and _is_in_numbers(file, given)
+    made.in_numbers = _is_in_numbers(file, given)
     made.opacity = given.opacity
     made.visible = setting(file.data, given.properties, VISIBLE, 1) != 0
     # A negative number is what GIMP would choose itself, written down all the same.

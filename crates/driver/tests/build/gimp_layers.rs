@@ -41,6 +41,10 @@ fn stacks_of_layers_match_gimp() -> io::Result<()> {
             ),
             ("images_modes.byn", modes),
             (
+                "images_numbers.byn",
+                include_str!("../../library/images_numbers.byn"),
+            ),
+            (
                 "images_shapes.byn",
                 include_str!("../../library/images_shapes.byn"),
             ),

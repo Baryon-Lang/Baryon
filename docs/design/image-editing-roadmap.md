@@ -67,7 +67,7 @@ recreate:
 | 4.8.20 | OpenEXR | Import and Export |
 | 4.8.21 | WebP and JPEG 2000 | Import and Export |
 | 4.8.22 | JPEG XL and AVIF | Import and Export |
-| 4.8.23 | PSD and PSB, OpenRaster, SVG rendering, PDF and PostScript export | Import and Export |
+| 4.8.23 | PSD and PSB (done by 4.8.23.1), OpenRaster, SVG rendering, PDF and PostScript export | Import and Export |
 | 4.8.24 | DNG and demosaicing; Exif, XMP and IPTC metadata | Import; Image > Metadata |
 | 4.8.25 | Command registry, plug-in protocol, batch processing | Procedure browser, plug-ins, batch mode |
 | 4.8.26 | The reference-image suite against GIMP | (validation) |

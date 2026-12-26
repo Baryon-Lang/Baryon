@@ -14,8 +14,8 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
 ```
 
 `with_layer` lays one picture on another and is done. To keep them apart, so that one can still be
-changed, put them in a list of `Layer` values, which `merge_layers` puts together and GIMP's own
-files hold (roadmap 4.8.12, 4.8.18):
+changed, put them in a list of `Layer` values, which `merge_layers` puts together and the files of
+GIMP and of Photoshop hold (roadmap 4.8.12, 4.8.18, 4.8.23.1):
 
 ```python
 from images import Image
@@ -108,7 +108,8 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
     height. What a layer has outside of it is cut off, and where no layer lies it is clear. Its mode
     is `"RGBA"`, or `"RGBA;16"` or `"RGBA;F"` when a layer that is so deep is among them.
 
-    Colours are mixed as light, as in `with_layer`. The lowest layer that shows covers, whatever its
+    Colours are mixed as light, as in `with_layer`, and those of a layer that is `in_numbers`, as
+    the ones of a Photoshop file are, as sRGB numbers. The lowest layer that shows covers, whatever its
     mode, as nothing lies under it to mix with. Layers of 8 bits in mode `"RGB"` or `"RGBA"` take a
     fraction of the time of `with_layer`, and those in groups are copied for it. Any others take its
     time, and 16 bytes a pixel, and as much again for each group inside another. The `layers` of an
@@ -175,7 +176,8 @@ def open_layers(
     path: str, max_pixels: int = MOST_PIXELS
 ) -> Raises[LayeredImage, OSError]:
     """The layers of an XCF file, the format of GIMP, as GIMP 2.8 to 3.2 saves them, packed or
-    not. `merge_layers(picture.layers, picture.size)` is what GIMP shows. A picture of more than
+    not, or of a PSD or PSB file, the formats of Photoshop, whatever the name of the file.
+    `merge_layers(picture.layers, picture.size)` is what those programs show. A picture of more than
     `max_pixels`, 178,956,970 unless you say otherwise, is refused before memory is taken for it.
 
     ```python
@@ -189,9 +191,10 @@ def open_layers(
 
     # Errors
 
-    `OSError` when the file cannot be read, is not an XCF file, is damaged or has more than
-    `max_pixels`. Also when the picture would look wrong without something that is not read, such as
-    a layer effect or the blend mode Dissolve; the message then names the layer.
+    `OSError` when the file cannot be read, is of neither format, is damaged or has more than
+    `max_pixels`, and for a Photoshop file in CMYK, Lab or multichannel colours. Also when an XCF
+    file would look wrong without something that is not read, such as a layer effect or the blend
+    mode Dissolve; the message then names the layer. For a Photoshop file `left_out` says so.
     """
     data = Array.fromfile(path, u8)
     if is_psd(data):
@@ -222,11 +225,16 @@ def save_layers(
     at `path` is replaced. The `layers` of an `Editor` do as well, and are copied when some lie in
     groups.
 
+    For a name that ends in `.psd` or `.psb` it is a file of Photoshop, which mixes the layers as
+    sRGB numbers, as `merge_layers` does with those that are `in_numbers`.
+
     # Errors
 
     `ValueError` as for `merge_layers`, for a channel that is not as large as the picture, for
-    a path with a place past 1e9 pixels, and for a side longer than 524288 pixels. `OSError` when
-    the file cannot be written.
+    a path with a place past 1e9 pixels, and for a side longer than 524288 pixels, 30000 in a PSD
+    file and 300000 in a PSB file. Also for a layer that Photoshop has no room for: in the mode
+    `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`, `HSL_COLOR`, `GRAIN_EXTRACT` or `GRAIN_MERGE`, or
+    composited by `LAYER` or `INTERSECTION`. `OSError` when the file cannot be written.
     """
     if is_listed(layers):
         _write(path, copied_in_groups(layers), size, channels, paths, icc_profile)

@@ -3569,3 +3569,39 @@ POSSIBILITY OF SUCH DAMAGE.
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/vp8_tables.byn`](crates/driver/library/vp8_tables.byn) | The tables of sections 11.5, 13.4, 13.5 and 14.1 |
+
+## psd.rb
+
+The tests carry two files that Photoshop saved, from the examples of the Ruby gem
+[`psd`](https://rubygems.org/gems/psd) 3.9.0, unchanged. None of its code is used. It is under the
+MIT License:
+
+```text
+Copyright (c) 2013 LayerVault
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/tests/fixtures/photoshop/locked.psd`](crates/driver/tests/fixtures/photoshop/locked.psd) | Drawn lines on layers and in groups, some of them locked |
+| [`crates/driver/tests/fixtures/photoshop/blendmodes.psd`](crates/driver/tests/fixtures/photoshop/blendmodes.psd) | A clear layer for each blend mode |
