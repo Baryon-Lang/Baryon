@@ -31,6 +31,9 @@ def main() -> None:
     small = light / light.max()
     show("stressed", by_range(small, 30.0, 5, 10, 3, False, no_tables(), same, same))
     show("greyed", by_range(small, 30.0, 5, 10, 3, True, no_tables(), same, same))
+    # With a reach of 4 most pixels lie so far inside that no place is past an edge.
+    show("stressed near", by_range(small, 4.0, 5, 10, 3, False, no_tables(), same, same))
+    show("greyed near", by_range(small, 4.0, 5, 10, 3, True, no_tables(), same, same))
     show("diffused", diffused(small, (2, 4, 16)))
     show("ordered", ordered(small, (2, 4, 16), bayer_matrix()))
 

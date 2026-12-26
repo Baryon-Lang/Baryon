@@ -92,6 +92,16 @@ def word_tables_back() -> Tables:
     return Tables(Array.zeros(0, f64), Array.zeros(0, f64), Array.zeros(0, int), _curve())
 
 
+def byte_numbers() -> Tables:
+    """The tables that make `load_byte` give the sRGB number of a sample, 0 to 1, in place of its
+    light. Quicker than `number_in_byte` where a sample is read many times."""
+    numbers = Array.zeros(256, f64)
+    for i in range(256):
+        numbers[i] = i / 255
+    none = Array.zeros(0, f64)
+    return Tables(numbers, none.copy(), Array.zeros(0, int), none)
+
+
 def no_tables() -> Tables:
     """For numbers that need none."""
     none = Array.zeros(0, f64)

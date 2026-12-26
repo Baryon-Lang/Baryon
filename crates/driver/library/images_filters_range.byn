@@ -17,12 +17,12 @@ from images_solid import solid_mode
 from images_stress import by_range
 from images_tables import (
     byte_for_number,
+    byte_numbers,
     byte_tables,
     float_for_number,
     load_byte,
     load_word,
     no_tables,
-    number_in_byte,
     number_in_float,
     number_in_word,
     same,
@@ -112,7 +112,7 @@ def stress(
     if depth == 8:
         return Image._of(
             by_range(
-                image.to_array(u8), reach, samples, rounds, seed, False, none, number_in_byte,
+                image.to_array(u8), reach, samples, rounds, seed, False, byte_numbers(), load_byte,
                 byte_for_number,
             )
         )
