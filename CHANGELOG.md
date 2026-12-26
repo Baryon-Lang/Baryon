@@ -90,6 +90,9 @@ each may carry new features as well as fixes.
   microseconds less for each call of `box_blur`, `zoom_blur`, `tileable_blur`, `focus_blur` and
   `variable_blur`, where a picture of 4 by 4 pixels took 33 to 62, and about 3 less for most others
   (roadmap 4.8.125).
+- **`focus_blur`** takes 2.1 s on one core for 24 million 8-bit pixels where 1.0.0 took 2.8, and
+  **`variable_blur`** 2.3 s where it took 3.4. Small pictures and narrow blurs gain too, and the
+  results are the same (roadmap 4.8.126).
 
 ### What may need a change in your program
 
