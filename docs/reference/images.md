@@ -819,6 +819,9 @@ or capitals, says what kind:
   ending of the table without its dot, in small letters or capitals.
 - `lossless=True` is for WebP, and needed there for now: files with loss are the rest of roadmap
   4.8.112. A photograph of 24 million pixels takes 5 seconds on 4 cores.
+- A program builds faster where the names it saves under stand in its text, `"sky.png"` or
+  `f"sky{k}.png"`, or the `format` does: only the writers of those formats are compiled. A name from
+  outside, one of a list or a `Path` can ask for any of them, so it keeps them all.
 - `compress_level` is for PNG and TIFF: from 0, stored without compression, to 9, the smallest and
   slowest. The picture is the same at each.
 - `quality` is for JPEG: from 1, small and rough, to 100, large and nearly exact. 75 is Pillow's

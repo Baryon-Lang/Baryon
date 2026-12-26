@@ -8,7 +8,11 @@
 //! passed. Only a switch whose tag is read just before it, from a union whose type is known, loses
 //! arms, and an arm that is cut panics if it is reached, so a mistake here stops a program and
 //! never makes it read the wrong memory.
+//!
+//! The writers of pictures that a program cannot ask for go the same way (the
+//! [`saved_files`] module).
 
+use super::saved_files::{self, Endings};
 use mir::{
     Argument, BlockId, Body, Builtin, Callee, Check, Constant, ConstantValue, Operand, Place,
     Projection, Rvalue, StatementKind, Terminator, TerminatorKind,
@@ -21,22 +25,37 @@ use types::{Declared, Nominal, Primitive, Type, TypeDb, TypeKind};
 const LEFT_OUT: &str = "this `match` met a struct the compiler left out; please report this as a \
                         bug in Baryon";
 
-/// The structs that the code compiled so far makes.
+/// What the panic of a writer of pictures that was cut says.
+const UNASKED: &str = "this picture's format was left out by the compiler; please report this as a \
+                       bug in Baryon";
+
+/// The structs that the code compiled so far makes, and the pictures it saves.
 pub(super) struct Made<'a, 'db> {
     /// What reads the types of the places met.
     types: Places<'a, 'db>,
     /// The structs made, each at its type arguments.
     structs: HashSet<Type<'db>>,
+    /// The endings of the pictures.
+    endings: Endings,
 }
 
-/// What one reading of a body found: which of its blocks can run, and the members whose arms
-/// cannot.
+/// What one reading of a body found: which of its blocks can run, and what those that cannot are
+/// for.
 #[derive(Default)]
 pub(super) struct Reach<'db> {
     /// Whether each block can run, by its position; the outlined bodies' blocks are not counted.
     pub(super) blocks: Vec<bool>,
     /// The structs that a switch has an arm for and nothing makes, in the order met.
     pub(super) unmade: Vec<Type<'db>>,
+    /// The marks of writers of pictures for endings that nothing asks for, in the order met.
+    pub(super) unasked: Vec<String>,
+}
+
+impl Reach<'_> {
+    /// Whether every block can run, whatever else is compiled.
+    pub(super) fn is_whole(&self) -> bool {
+        self.unmade.is_empty() && self.unasked.is_empty()
+    }
 }
 
 impl<'a, 'db> Made<'a, 'db> {
@@ -48,17 +67,23 @@ impl<'a, 'db> Made<'a, 'db> {
         Self {
             types: Places { db, declared },
             structs: HashSet::new(),
+            endings: Endings::default(),
         }
     }
 
-    /// How many structs are made, which only grows.
+    /// How many structs are made and endings asked for, which only grows.
     pub(super) fn count(&self) -> usize {
-        self.structs.len()
+        self.structs.len() + self.endings.count()
     }
 
     /// The blocks of `body` that can run, given what is made so far.
     pub(super) fn reach(&self, body: &Body<'db>) -> Reach<'db> {
-        reach(&self.types, body, &|member| !self.structs.contains(&member))
+        reach(
+            &self.types,
+            body,
+            &|member| !self.structs.contains(&member),
+            &|mark| !self.endings.ask(mark),
+        )
     }
 
     /// Adds what the blocks of `body` that `reach` says can run make, and what its outlined bodies
@@ -67,7 +92,7 @@ impl<'a, 'db> Made<'a, 'db> {
         for outlined in &body.outlined {
             let all = Reach {
                 blocks: vec![true; outlined.blocks.len()],
-                unmade: Vec::new(),
+                ..Reach::default()
             };
             self.add(outlined, &all);
         }
@@ -100,6 +125,7 @@ impl<'a, 'db> Made<'a, 'db> {
             } = &block.terminator.kind
             {
                 self.set(body, destination);
+                (self.endings).add(self.types.db, body, &block.terminator.kind);
                 if !matches!(
                     callee,
                     Callee::Function { .. } | Callee::Builtin(Builtin::Copy)
@@ -167,16 +193,30 @@ impl<'a, 'db> Made<'a, 'db> {
     }
 }
 
-/// `body` without the arms for the structs `unmade`, which nothing makes: each goes to a block
-/// that panics with [`LEFT_OUT`], and a block that only such arms reach is empty.
+/// `body` without the arms for the structs `unmade`, which nothing makes, and without what follows
+/// the marks `unasked`: each goes to a block that panics with [`LEFT_OUT`] or [`UNASKED`], and a
+/// block that only these reach is empty.
 pub(super) fn cut<'db>(
     db: &'db dyn TypeDb,
     declared: &dyn Fn(&Nominal<'db>) -> Declared<'db>,
     body: &Body<'db>,
     unmade: &[Type<'db>],
+    unasked: &[String],
 ) -> Body<'db> {
     let types = Places { db, declared };
-    let reach = reach(&types, body, &|member| unmade.contains(&member));
+    let is_unasked = |mark: &str| unasked.iter().any(|other| other == mark);
+    let reach = reach(
+        &types,
+        body,
+        &|member| unmade.contains(&member),
+        &is_unasked,
+    );
+    let marks: Vec<bool> = (body.blocks.iter())
+        .map(|block| {
+            saved_files::mark(db, body, &block.terminator.kind)
+                .is_some_and(|mark| is_unasked(&mark))
+        })
+        .collect();
     let mut body = body.clone();
     let count = body.blocks.len();
     for index in 0..count {
@@ -186,7 +226,7 @@ pub(super) fn cut<'db>(
             block.terminator.kind = TerminatorKind::Unreachable;
         }
     }
-    for index in 0..count {
+    for (index, &is_marked) in marks.iter().enumerate() {
         let targets = successors(&body.blocks[index].terminator.kind);
         if !reach.blocks[index] || targets.iter().all(|target| reach.blocks[target.index()]) {
             continue;
@@ -202,7 +242,7 @@ pub(super) fn cut<'db>(
         };
         let message = Operand::Constant(Constant {
             ty: Type::new(db, TypeKind::Str),
-            value: ConstantValue::Str(LEFT_OUT.to_owned()),
+            value: ConstantValue::Str(if is_marked { UNASKED } else { LEFT_OUT }.to_owned()),
         });
         let panics = body.push_block(Terminator {
             kind: TerminatorKind::Assert {
@@ -214,7 +254,9 @@ pub(super) fn cut<'db>(
             },
             span,
         });
-        if let TerminatorKind::Switch {
+        if is_marked {
+            body.blocks[index].terminator.kind = TerminatorKind::Goto(panics);
+        } else if let TerminatorKind::Switch {
             cases, otherwise, ..
         } = &mut body.blocks[index].terminator.kind
         {
@@ -232,15 +274,17 @@ pub(super) fn cut<'db>(
     body
 }
 
-/// The blocks of `body` that can run when no struct for which `absent` is true is ever made.
+/// The blocks of `body` that can run when no struct for which `absent` is true is ever made, and no
+/// picture saved for which the mark is `unasked`.
 fn reach<'db>(
     types: &Places<'_, 'db>,
     body: &Body<'db>,
     absent: &dyn Fn(Type<'db>) -> bool,
+    unasked: &dyn Fn(&str) -> bool,
 ) -> Reach<'db> {
     let mut found = Reach {
         blocks: vec![false; body.blocks.len()],
-        unmade: Vec::new(),
+        ..Reach::default()
     };
     // A loop on a GPU is compiled from the body as it is, functions it calls included.
     if body.blocks.iter().any(|block| {
@@ -289,6 +333,10 @@ fn reach<'db>(
             if left.contains(&true) {
                 pending.push(otherwise.index());
             }
+        } else if let Some(mark) = saved_files::mark(types.db, body, terminator)
+            && unasked(&mark)
+        {
+            found.unasked.push(mark);
         } else {
             pending.extend(successors(terminator).into_iter().map(BlockId::index));
         }

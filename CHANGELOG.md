@@ -146,6 +146,9 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Programs that save pictures build faster**: the compiler leaves out the writers of the formats
+  that a program never saves. One that opens a file and saves a PNG builds with `--release` in
+  4.9 s where it took 5.9 ([Saving](docs/reference/images.md#saving), roadmap 2.61).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
