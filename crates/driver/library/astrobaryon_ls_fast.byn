@@ -181,8 +181,8 @@ def lombscargle_fastchi2(
         wy[j] = yc[j] * w[j]
     chi2_ref = dot(yw, yw)
     yws = wy.sum()
-    # Row 0 holds the weighted values, summed at `nterms` harmonics, and row 1 the weights, summed at
-    # twice as many.
+    # Row 0 holds the weighted values, summed at `nterms` harmonics, and row 1 the weights, summed
+    # at twice as many.
     summed = Array.zeros((2, n))
     for j in range(n):
         summed[0, j] = wy[j]

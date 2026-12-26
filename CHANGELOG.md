@@ -13,6 +13,9 @@ each may carry new features as well as fixes.
   `include_prefix_units=True` those with a prefix too
   ([The units of one kind](docs/reference/quantity-functions.md#the-units-of-one-kind),
   roadmap 3.35.16).
+- `Tabular1D` joins other models with `&`, `|` and arithmetic, `Tabular1D(...) & Shift(1.0)`, as in
+  AstroPy ([Tables as models](docs/reference/astrobaryon-modeling.md#tables-as-models),
+  roadmap 4.2.7.15).
 - **Pull a layer about**: `Editor.move_layer((right, down))` of
   [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
   undo, and the example photo editor has a tool for it (roadmap 4.8.78).
