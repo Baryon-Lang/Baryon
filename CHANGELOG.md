@@ -128,6 +128,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Photutils' `SegmentationImage` is made in half the time or less**, and with it each of its edits
+  measures its sources sooner: 2048 by 2048 pixels with 1200 sources take 5 ms on four cores where
+  they took 12, and 18 on one where they took 32 (Photutils 19)
+  ([Cost](docs/reference/photutils-segmentation.md#cost), roadmap 4.7.89).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
