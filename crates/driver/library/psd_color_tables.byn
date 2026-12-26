@@ -1,0 +1,193 @@
+"""Internal file of the image library (roadmap 4.8.23.12): the tables of the adjustment Color Lookup
+in a `.psd` or `.psb` file. A program cannot import this file.
+
+Adobe's published specification does not have this block. Files that Photoshop saved have a version
+and a list of named values in it. One, "profile", is an ICC profile of the kind "device link", which
+goes from RGB straight to RGB, and whose table says everything. The International Color Consortium
+publishes how such a profile is laid out ("Image technology colour management", ICC.1:2022, sections
+7 and 10.12). The file that the table was read from is kept beside it, for Photoshop to show, and is
+not needed.
+"""
+
+from images_adjustments import Adjustment
+from images_profile_tags import tag, word, word16
+from psd_descriptors import (
+    child, descriptor, put_choice, put_key, put_switch, put_tree, text_of,
+)
+from psd_out import Out, begin, end, fill, put, put_letters
+
+_HEAD: Final = 128  # the bytes of an ICC profile before its tags
+_LINK: Final = 0x6C696E6B  # "link", the class of a profile that goes from device to device
+_RGB: Final = 0x52474220  # "RGB "
+_FORWARD: Final = 0x41324230  # "A2B0", the tag with what the profile does
+_STEPS: Final = 0x6D414220  # "mAB ", curves, a table, curves, a matrix and curves
+_CURVE: Final = 0x63757276  # "curv"
+
+
+def color_table_in(
+    data: Array[u8, 1], start: int
+) -> Raises[Adjustment | None, OSError | ValueError]:
+    """The adjustment in the block at `start`, or `None` when it has no table, or curves too."""
+    nodes = descriptor(data, start + 6)
+    held = child(nodes, 0, "profile")
+    if held < 0 or text_of(nodes, 0, "lookupType") != "3DLUT":
+        return None
+    if nodes[held].size < _HEAD + 4:
+        return None  # too short, or in a damaged file no raw data at all
+    at = int(nodes[held].value)
+    profile = data[at:at + nodes[held].size].copy()
+    if word(profile, 12) != _LINK or word(profile, 16) != _RGB or word(profile, 20) != _RGB:
+        return None
+    place, size = tag(profile, _FORWARD)
+    if size < 32 or word(profile, place) != _STEPS:
+        return None
+    return _table_in(profile[place:place + size].copy())
+
+
+def _table_in(steps: Array[u8, 1]) -> Raises[Adjustment | None, ValueError]:
+    """The table of a tag, when its other steps change nothing."""
+    if steps[8] != 3 or steps[9] != 3:
+        return None
+    for i in [12, 20, 28]:
+        if not _are_even(steps, word(steps, i)):
+            return None
+    at = word(steps, 16)
+    if at > 0 and not _is_even_matrix(steps, at):
+        return None
+    at = word(steps, 24)
+    if at == 0 or at + 20 > len(steps):
+        return None
+    red, green, blue = int(steps[at]), int(steps[at + 1]), int(steps[at + 2])
+    size = int(steps[at + 16])  # the bytes of a number
+    first = at + 20
+    if (size != 1 and size != 2) or 3 * red * green * blue * size > len(steps) - first:
+        return None
+    table: Array[f64, 4] = Array.zeros((red, green, blue, 3), f64)
+    white = 255.0 if size == 1 else 65535.0
+    for i in range(red):
+        for j in range(green):
+            for k in range(blue):
+                for channel in range(3):
+                    found = 0
+                    for _ in range(size):
+                        found = found << 8 | int(steps[first])
+                        first += 1
+                    table[i, j, k, channel] = f64(found) / white
+    return Adjustment.color_lookup(table)
+
+
+def _are_even(steps: Array[u8, 1], start: int) -> bool:
+    """Whether the three curves at `start` leave everything as it is: they have no points, or points
+    on the straight line from 0 to 1."""
+    if start == 0:
+        return True  # there are none
+    at = start
+    for _ in range(3):
+        if at + 12 > len(steps) or word(steps, at) != _CURVE:
+            return False
+        count = word(steps, at + 8)
+        if count == 1 or at + 12 + 2 * count > len(steps):
+            return False  # a power, or damaged
+        for k in range(count):
+            straight = 65535.0 * f64(k) / f64(count - 1)
+            if abs(f64(word16(steps, at + 12 + 2 * k)) - straight) > 1.0:
+                return False
+        at += 12 + 2 * count + 2 * (count % 2)
+    return True
+
+
+def _is_even_matrix(steps: Array[u8, 1], at: int) -> bool:
+    """Whether the matrix at `at`, nine numbers and three that are added, changes nothing."""
+    if at + 48 > len(steps):
+        return False
+    return all(word(steps, at + 4 * k) == (65536 if k in [0, 4, 8] else 0) for k in range(12))
+
+
+def put_color_table(out: InOut[Out], adjustment: Adjustment) -> None:
+    """Writes the block of an `adjustment` with a table, whose numbers are cut to 0 to 1 and kept
+    with 16 bits."""
+    put(out, 1, 2)
+    put(out, 16, 4)
+    put_tree(out, "null", 3)
+    put_choice(out, "lookupType", "colorLookupType", "3DLUT")
+    put_switch(out, "Dthr", False)
+    put_key(out, "profile")
+    put_letters(out, "tdta")
+    at = begin(out, 4)
+    _put_profile(out, adjustment)
+    end(out, at, 4)
+
+
+def _put_profile(out: InOut[Out], adjustment: Adjustment) -> None:
+    """Writes the profile: its head, where its four tags lie, and these."""
+    start = begin(out, 4)
+    put(out, 0, 4)
+    put(out, 0x04400000, 4)  # version 4.4
+    put_letters(out, "linkRGB RGB ")
+    for part in [2026, 1, 1, 0, 0, 0]:  # a date
+        put(out, part, 2)
+    put_letters(out, "acsp")
+    put(out, 0, 28)
+    for part in [0xF6D6, 0x10000, 0xD32D]:  # the white of all profiles
+        put(out, part, 4)
+    put(out, 0, 48)
+    numbers = 6 * adjustment._table.shape[0]
+    numbers += numbers % 4  # tags start at every fourth byte
+    put(out, 4, 4)
+    at = _HEAD + 4 + 12 * 4
+    for name, size in zip(["desc", "cprt", "pseq", "A2B0"], [16, 16, 116, 208 + numbers]):
+        put_letters(out, name)
+        put(out, at, 4)
+        put(out, size, 4)
+        at += size
+    _put_no_text(out)
+    _put_no_text(out)
+    put_letters(out, "pseq")
+    put(out, 0, 4)
+    put(out, 2, 4)  # both ends of the link, which say nothing about themselves
+    for _ in range(2):
+        put(out, 0, 20)
+        _put_no_text(out)
+        _put_no_text(out)
+    _put_steps(out, adjustment)
+    put(out, 0, start + at - out.length)
+    fill(out, start, 4, at)
+
+
+def _put_no_text(out: InOut[Out]) -> None:
+    """Writes a text in no language, which each profile must have some of."""
+    put_letters(out, "mluc")
+    put(out, 0, 8)
+    put(out, 12, 4)
+
+
+def _put_steps(out: InOut[Out], adjustment: Adjustment) -> None:
+    """Writes the table between curves and a matrix that change nothing."""
+    numbers = 6 * adjustment._table.shape[0]
+    put_letters(out, "mAB ")
+    put(out, 0, 4)
+    put(out, 0x03030000, 4)
+    for place in [32, 68, 116, 152, 172 + numbers + numbers % 4]:
+        put(out, place, 4)
+    _put_curves(out)
+    for k in range(12):
+        put(out, 65536 if k in [0, 4, 8] else 0, 4)
+    _put_curves(out)
+    for side in adjustment.settings:
+        put(out, int(side), 1)
+    put(out, 0, 13)
+    put(out, 2, 1)  # the bytes of a number
+    put(out, 0, 3)
+    for row in range(adjustment._table.shape[0]):
+        for channel in range(3):
+            number = max(0.0, min(adjustment._table[row, channel], 1.0))
+            put(out, int(round(number * 65535.0)), 2)
+    put(out, 0, numbers % 4)
+    _put_curves(out)
+
+
+def _put_curves(out: InOut[Out]) -> None:
+    """Writes three curves without points."""
+    for _ in range(3):
+        put_letters(out, "curv")
+        put(out, 0, 8)

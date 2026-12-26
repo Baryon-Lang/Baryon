@@ -11,6 +11,8 @@ huesaturation_saturation_rgb 2: True True
 huesaturation_lightness_rgb 1: True True
 huesaturation_colorize_rgb 0: True True
 blackandwhite_rgb 0: True True
+blackandwhite_out_of_range_rgb 0: True True
+blackandwhite_tint_rgb 0: True True
 saved again: True
 INVERT [116, 138, 151, 255] [131, 149, 195, 255] True True True
 THRESHOLD [145, 210, 248, 255] [177, 214, 248, 255] True True True
@@ -23,7 +25,22 @@ HUE_SATURATION [62, 136, 242, 255] [63, 149, 242, 255] True True True
 COLORIZE [93, 181, 231, 255] [97, 181, 232, 255] True True True
 CHANNEL_MIXER [145, 180, 146, 255] [177, 180, 195, 255] True True True
 BLACK_AND_WHITE [103, 168, 206, 255] [111, 169, 213, 255] True True True
+BLACK_AND_WHITE [134, 158, 176, 255] [159, 161, 199, 255] True True True
 SELECTIVE_COLOR [45, 186, 243, 255] [56, 186, 243, 255] True True True
+COLOR_LOOKUP [120, 171, 220, 255] [136, 172, 222, 255] True True True
+#000000 [0, 0, 255, 255]
+#ffffff [255, 255, 0, 255]
+#ff8000 [102, 64, 255, 255]
+#404040 [54, 48, 239, 255]
+#336699 [101, 89, 217, 255]
+#cc3366 [50, 76, 166, 255]
+#66cc33 [166, 76, 229, 255]
+changes nothing True
+sides ['COLOR_LOOKUP [2.0, 3.0, 5.0]']
+['POSTERIZE [7.0, 16.0]'] [42.5, 85.0]
+['THRESHOLD [0.2863, 16.0]'] [0.0, 0.0]
+['POSTERIZE [7.0, 8.0]'] [43.0, 43.0]
+['THRESHOLD [0.2863, 8.0]'] [0.0, 255.0]
 group [32, 64, 96, 255]
 the slow way [32, 64, 96, 255]
 group [223, 191, 159, 255]
@@ -61,5 +78,11 @@ contrast is -1 to 1, not 2.0
 saturation is -1 to 1, not -2.0
 a setting must be finite
 a setting is -2.0 to 2.0, not 9.0
-a setting is -3.0 to 3.0, not 4.0
+a setting is -5.0 to 5.0, not 6.0
+a tint is 0 to 1, not 2.0
+bits are 8 or 16, not 32
+bits are 8 or 16, not 1
+a table of colours has 2 to 255 along each side, not 2 by 1 by 2
+a colour has 3 channels, not 4
+a setting must be finite
 inks has nine parts, not 0

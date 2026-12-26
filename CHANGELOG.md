@@ -176,6 +176,10 @@ each may carry new features as well as fixes.
   Artboards have their edges and their background. Effects follow the outline of a shape where its
   gradient is clear, and a shadow falls into the picture from a fill that goes on beyond it
   ([reference](docs/reference/image-layers.md#the-gamma-of-a-layer), roadmap 4.8.23.11).
+- **Tables of colours**: `Adjustment.color_lookup(table)` of `images.layers` changes the colours of
+  the layers below as a LUT says. Photoshop's Color Lookup opens as one, Black & White takes a
+  `tint`, and Threshold and Posterize have the steps of 16 bits with `bits=16`
+  ([reference](docs/reference/image-layers.md#a-table-of-colours), roadmap 4.8.23.12).
 
 ### Fixed
 

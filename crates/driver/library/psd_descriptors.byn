@@ -20,8 +20,9 @@ class Node(Struct):
 
     key: str  # without the spaces that fill it up to four letters
     holder: int  # which node holds it, -1 for the first of all
-    value: f64  # a number, or 1 and 0 for true and false
+    value: f64  # a number, 1 and 0 for true and false, or where the bytes of raw data start
     text: str  # a text, the name of a choice, or for a tree what it is
+    size: int  # how many bytes of raw data there are, all in the file, or -1 for another kind
 
 
 class Walk(Struct):
@@ -71,7 +72,7 @@ def _read(
     if depth > _DEEPEST or len(walk.nodes) >= _MOST:
         raise bad_psd("a descriptor has too much in it")
     me = len(walk.nodes)
-    walk.nodes.append(Node(key.strip(), holder, 0.0, ""))
+    walk.nodes.append(Node(key.strip(), holder, 0.0, "", -1))
     if kind == "Objc" or kind == "GlbO":
         walk.at = wide_text(data, walk.at)[1]
         name = _key(data, walk)
@@ -110,6 +111,8 @@ def _read(
         length = _number(data, walk, 4)
         if length > len(data) - walk.at:
             raise bad_psd("the file ends too soon")
+        walk.nodes[me].value = f64(walk.at)
+        walk.nodes[me].size = length
         walk.at += length
     else:
         raise bad_psd(f"a descriptor has a value of the kind \"{kind}\"")
