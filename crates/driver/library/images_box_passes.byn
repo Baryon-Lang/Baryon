@@ -7,13 +7,19 @@ numbers with 24 bits after the point; `THIRD-PARTY-NOTICES.md` has its license. 
 Gaussian is that of Gwosdek, Grewenig, Bruhn and Weickert, "Theoretical foundations of Gaussian
 convolution by extended box filtering" (SSVM, 2011).
 
+A picture is blurred along its rows, a few of them side by side, and turned over the diagonal, twice.
+So both directions use the same code, and a processor adds up several samples in one step.
+
 `images.filters.gaussian_blur` is nearer to a Gaussian and works on light, not on the sRGB numbers.
 """
 
 from math import floor, sqrt
 
+_COLUMNS: Final = 64  # that are read at once
 _HALF: Final = 8388608  # half of 2²⁴, which rounds to the nearest
-_TOGETHER: Final = 64  # the samples of a row that are blurred down the picture together
+_WHOLE: Final = 4503599627370496.0  # 2⁵²
+_UPWARDS: Final = 0.0000000298023223876953125  # 2⁻²⁵
+_WIDEST: Final = 4194304.0  # pixels; the sums of a wider box do not fit into 32 bits
 
 
 class _Reach(Struct, Copy):
@@ -23,6 +29,13 @@ class _Reach(Struct, Copy):
     whole: int
     inner: int
     outer: int
+
+
+class _Weights[W: Number](Struct, Copy):
+    """`inner` and `outer` of a `_Reach` as numbers of the kind that holds the sums."""
+
+    inner: W
+    outer: W
 
 
 def _reach_of(radius: f32) -> _Reach:
@@ -38,14 +51,16 @@ def box_blurred(
     """8-bit `samples` with each replaced by the mean of its channel in a box that reaches `across`
     pixels to both sides and `down` pixels up and down, each at least 0, `passes` times over. The
     edge pixels repeat outwards."""
-    return _box_blurred(samples, across, down, passes, _from_byte, _to_byte)
+    if f64(max(across, down)) > _WIDEST:
+        return box_blurred(samples.astype(u16), across, down, passes).astype(u8)
+    return _box_blurred(samples, across, down, passes, 16, _from_byte, _byte_mean, _to_byte)
 
 
 def box_blurred(
     samples: Array[u16, 3], across: f32, down: f32, passes: int
 ) -> Array[u16, 3]:
     """The same for 16-bit `samples`."""
-    return _box_blurred(samples, across, down, passes, _from_word, _to_word)
+    return _box_blurred(samples, across, down, passes, 8, _from_word, _word_mean, _to_word)
 
 
 def box_radius(deviation: f32) -> f32:
@@ -60,98 +75,132 @@ def box_radius(deviation: f32) -> f32:
     return whole + part
 
 
-def _box_blurred[T: Number](
-    samples: Array[T, 3], across: f32, down: f32, passes: int, load: Callable[[T], int],
-    store: Callable[[int], T],
+def _box_blurred[T: Number, W: Number](
+    samples: Array[T, 3], across: f32, down: f32, passes: int, together: int,
+    load: Callable[[T], W], mean: Callable[[W, W, _Weights[W]], W], store: Callable[[W], T],
 ) -> Array[T, 3]:
-    """`box_blurred` for any whole number type: the rows first, then the columns."""
+    """`box_blurred` for any whole number type: the rows first, then the columns. `W` holds the
+    sums, and `together` rows are blurred at once, whose sums fast memory has to hold."""
+    if samples.size == 0:
+        return samples.copy()
+    turned = _blurred_and_turned(samples, across, passes, together, load, mean, store)
+    return _blurred_and_turned(turned, down, passes, together, load, mean, store)
+
+
+def _blurred_and_turned[T: Number, W: Number](
+    samples: Array[T, 3], radius: f32, passes: int, together: int, load: Callable[[T], W],
+    mean: Callable[[W, W, _Weights[W]], W], store: Callable[[W], T],
+) -> Array[T, 3]:
+    """`samples` with each row blurred `passes` times by a box of `radius`, if that is above 0, and
+    then turned over the diagonal: rows become columns. So the same once more blurs the columns and
+    turns the picture back."""
     rows, columns, channels = samples.shape
-    out = samples.copy()
-    if rows == 0 or columns == 0:
-        return out
-    width = columns * channels
-    if across > 0:
-        reach = _reach_of(across)
-        for row in prange(rows):
-            line: Array[int, 1] = Array.zeros(width, int)
-            for column in range(columns):
+    turned: Array[T, 3] = Array.zeros((columns, rows, channels), T)
+    if radius <= 0:
+        for column in prange(columns):
+            for channel in range(channels):
+                for row in range(rows):
+                    turned[column, row, channel] = samples[row, column, channel]
+        return turned
+    reach = _reach_of(radius)
+    weights = _Weights(W(reach.inner), W(reach.outer))
+    # Some rows at once, so that a processor adds up several samples in one step.
+    most = min(rows, together) * channels
+    bands: Array[T, 3] = Array.zeros(((rows + together - 1) // together, columns, most), T)
+    for band in prange(len(bands)):
+        first = band * together
+        held = min(rows - first, together)
+        each = held * channels
+        line: Array[W, 1] = Array.zeros(columns * each, W)
+        # A channel at a time, as a loop of 3 channels inside would take most of the time, and few
+        # enough columns for their part of `line` to stay in the fastest memory.
+        for begin in range(0, columns, _COLUMNS):
+            end = min(columns, begin + _COLUMNS)
+            for start in range(each):
+                row, channel = first + start // channels, start % channels
+                with unsafe:  # `line` has `each` numbers for each column
+                    for column in range(begin, end):
+                        sample = samples.unchecked[row, column, channel]
+                        line.unchecked[column * each + start] = load(sample)
+        for _ in range(passes):
+            line = _blurred_line(line, each, reach.whole, weights, mean)
+        for column in range(columns):
+            for i in range(each):
+                bands[band, column, i] = store(line[column * each + i])
+    for column in prange(columns):
+        for band in range(len(bands)):
+            first = band * together
+            with unsafe:  # a band has `together` rows, but the last one, and `channels` for each
                 for channel in range(channels):
-                    line[column * channels + channel] = load(samples[row, column, channel])
-            for _ in range(passes):
-                line = _blurred_line(line, channels, reach)
-            for column in range(columns):
-                for channel in range(channels):
-                    out[row, column, channel] = store(line[column * channels + channel])
-    if down > 0:
-        reach = _reach_of(down)
-        groups = (columns + _TOGETHER - 1) // _TOGETHER
-        # Each group of columns on a core of its own.
-        parts: Array[T, 3] = Array.zeros((groups, rows, _TOGETHER * channels), T)
-        for group in prange(groups):
-            first = group * _TOGETHER
-            held = min(columns - first, _TOGETHER)
-            each = held * channels
-            line: Array[int, 1] = Array.zeros(rows * each, int)
-            for row in range(rows):
-                for column in range(held):
-                    for channel in range(channels):
-                        line[row * each + column * channels + channel] = load(
-                            out[row, first + column, channel]
-                        )
-            for _ in range(passes):
-                line = _blurred_line(line, each, reach)
-            for row in range(rows):
-                for i in range(each):
-                    parts[group, row, i] = store(line[row * each + i])
-        for row in prange(rows):
-            for column in range(columns):
-                group, start = column // _TOGETHER, column % _TOGETHER * channels
-                for channel in range(channels):
-                    out[row, column, channel] = parts[group, row, start + channel]
-    return out
+                    for row in range(min(rows - first, together)):
+                        turned.unchecked[column, first + row, channel] = bands.unchecked[
+                            band, column, row * channels + channel
+                        ]
+    return turned
 
 
-def _blurred_line(line: Array[int, 1], each: int, reach: _Reach) -> Array[int, 1]:
-    """`line`, places of `each` samples that are blurred side by side, after one box blur of
-    `reach`."""
+def _blurred_line[W: Number](
+    line: Array[W, 1], each: int, whole: int, weights: _Weights[W],
+    mean: Callable[[W, W, _Weights[W]], W],
+) -> Array[W, 1]:
+    """`line`, places of `each` samples that are blurred side by side, after one blur by a box that
+    reaches `whole` places and a part of one more."""
     count = len(line) // each
     last = (count - 1) * each
-    out: Array[int, 1] = Array.zeros(len(line), int)
+    out: Array[W, 1] = Array.zeros(len(line), W)
     # What the box holds one place before the first.
-    held: Array[int, 1] = Array.zeros(each, int)
-    near = min(reach.whole, count)
+    held: Array[W, 1] = Array.zeros(each, W)
+    near = min(whole, count)
     for i in range(each):
-        held[i] = line[i] * (reach.whole + 1) + line[last + i] * (reach.whole - near)
+        held[i] = line[i] * W(whole + 1) + line[last + i] * W(whole - near)
     for place in range(near):
         for i in range(each):
             held[i] += line[place * each + i]
-    for place in range(count):
-        behind = max(place - reach.whole - 1, 0) * each
-        ahead = min((place + reach.whole) * each, last)
-        beyond = min((place + reach.whole + 1) * each, last)
-        for i in range(each):
-            total = held[i] + line[ahead + i] - line[behind + i]
-            held[i] = total
-            edges = line[behind + i] + line[beyond + i]
-            out[place * each + i] = (total * reach.inner + edges * reach.outer + _HALF) >> 24
+    # Every place below is one of `line`, of `each` samples from a multiple of `each` on.
+    with unsafe:
+        for place in range(count):
+            behind = max(place - whole - 1, 0) * each
+            ahead = min((place + whole) * each, last)
+            beyond = min((place + whole + 1) * each, last)
+            start = place * each
+            for i in range(each):
+                old = line.unchecked[behind + i]
+                total = held.unchecked[i] + line.unchecked[ahead + i] - old
+                held.unchecked[i] = total
+                out.unchecked[start + i] = mean(total, old + line.unchecked[beyond + i], weights)
     return out
 
 
-def _from_byte(sample: u8) -> int:
-    """An 8-bit sample as an `int`."""
-    return int(sample)
+def _byte_mean(total: u32, edges: u32, weights: _Weights[u32]) -> u32:
+    """The mean of a box that holds `total` and `edges` in the parts at its ends. For samples of
+    8 bits no sum is above 255.5 times 2²⁴, so 32 bits hold them all. That was checked for every
+    `f32` that is a radius up to `_WIDEST`."""
+    return (total * weights.inner + edges * weights.outer + u32(_HALF)) >> u32(24)
 
 
-def _from_word(sample: u16) -> int:
-    """The same for a 16-bit sample."""
-    return int(sample)
+def _word_mean(total: f64, edges: f64, weights: _Weights[f64]) -> f64:
+    """The same for samples of 16 bits, whose sums need 40 bits. A 64-bit float holds those exactly,
+    and is multiplied faster than a whole number. At 2⁵² and above it has no room for a fraction,
+    so adding that rounds to the nearest whole number; the 2⁻²⁵ makes a half go up."""
+    mean = (total * weights.inner + edges * weights.outer) / 16777216.0 + _UPWARDS
+    return mean + _WHOLE - _WHOLE
 
 
-def _to_byte(number: int) -> u8:
+def _from_byte(sample: u8) -> u32:
+    """An 8-bit sample as a `u32`."""
+    return u32(sample)
+
+
+def _from_word(sample: u16) -> f64:
+    """A 16-bit sample as an `f64`."""
+    return f64(sample)
+
+
+def _to_byte(number: u32) -> u8:
     """A mean of 8-bit samples as one."""
-    return u8(number)
+    return u8(number & u32(255))
 
 
-def _to_word(number: int) -> u16:
+def _to_word(number: f64) -> u16:
     """A mean of 16-bit samples as one."""
-    return u16(number)
+    return u16(int(number) & 65535)

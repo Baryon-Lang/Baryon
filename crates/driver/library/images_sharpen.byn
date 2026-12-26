@@ -1,6 +1,5 @@
 """Internal file of the image library (roadmap 4.8.98): the filters of `images_edges` that set a
-picture against its blur, for pictures of 8 bits. A program cannot import this
-file.
+picture against its blur, for pictures of 8 bits. A program cannot import this file.
 
 The results are those of `images_edges`, to the last sample, in a fraction of the time and memory:
 the light of 256 samples comes from a table, the blur is never written down as an array of its own,
