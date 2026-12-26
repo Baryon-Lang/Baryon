@@ -142,11 +142,43 @@ def observers() -> None:
     show_aux(Auxprm())
 
 
+def cards(lines: list[str]) -> bytes:
+    """The bytes of a header, which AstroPy's `WCS` reads as it does a file's."""
+    return "".join(line.ljust(80) for line in lines + ["END"]).encode()
+
+
+def odd_cards() -> None:
+    show_aux(WCS(cards([
+        "CTYPE1  = 'HPLN-TAN'",
+        "CTYPE2  = 'HPLT-TAN'",
+        "CRLN_OBS=                 23.5",
+        "HGLT_OBS=                  5.0",
+        "CRLT_OBS=                  7.0",
+        "DSUN_OBS= 'far away'",
+        "A_RADIUS=                    T",
+        "B_RADIUS=              3396190",
+        "BLON_OBS=",
+    ])).wcs.aux)
+    show_aux(WCS(cards([
+        "CTYPE1  = 'HPLN-TAN'",
+        "CTYPE2  = 'HPLT-TAN'",
+        "CRLT_OBS=                  7.0",
+        "HGLT_OBS=                  5.0",
+    ])).wcs.aux)
+    show_aux(WCS(cards([
+        "CTYPE1  = 'HPLN-TAN'",
+        "CTYPE2  = 'HPLT-TAN'",
+        "HGLT_OBS=                  5.0",
+        "CRLT_OBS= 'unknown'",
+    ])).wcs.aux)
+
+
 def main() -> None:
     projections()
     refused()
     systems()
     observers()
+    odd_cards()
 
 
 main()

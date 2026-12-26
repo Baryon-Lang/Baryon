@@ -61,8 +61,6 @@ def edit_find(records: list[str], keyword: str) -> int:
         if index > 0 and records[index].startswith("CONTINUE"):
             continue
         card += 1
-        if _is_other(records[index], wanted):
-            continue
         # Every keyword but a HIERARCH card's is the start of these 8 characters, so most cards
         # are passed over without being read.
         start = card_padded(records[index])[:8].strip().upper()
@@ -72,23 +70,6 @@ def edit_find(records: list[str], keyword: str) -> int:
         if card_lookup(parts.keyword) == wanted:
             return card
     return -1
-
-
-def _is_other(record: str, wanted: str) -> bool:
-    """Whether the keyword of the card `record` is certainly not `wanted`, seen from its first
-    characters without making any text, which passes over nearly every card of a search. False says
-    nothing: so it is for a card that starts with a space or `HIERARCH`, or holds a character that
-    is not printable ASCII."""
-    for k in range(min(len(record), len(wanted), 8)):
-        letter = ord(record[k])
-        if letter >= 97 and letter <= 122:
-            letter -= 32
-        if letter < 32 or letter > 126 or (k == 0 and letter == 32):
-            return False
-        if letter != ord(wanted[k]):
-            hierarch = ord(record[0]) % 32 == 8 and len(record) >= 8
-            return not (hierarch and record[:8].upper() == "HIERARCH")
-    return False
 
 
 def edit_last(records: list[str], keyword: str) -> int:

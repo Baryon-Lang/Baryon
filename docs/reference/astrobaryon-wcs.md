@@ -851,8 +851,8 @@ gnomonic False [  0.     0.25 180.     0.25]
 
 - **`w.wcs.aux`** is an `Auxprm`: `rsun_ref`, `dsun_obs`, `crln_obs`, `hgln_obs` and `hglt_obs` for
   the Sun, and `a_radius`, `b_radius`, `c_radius`, `blon_obs`, `blat_obs` and `bdis_obs` for another
-  body, metres and degrees. Each is `None` without its card, can be set, and is written by
-  `to_header()`.
+  body, metres and degrees. Each is `None` without its card or when the card holds no number,
+  can be set, and is written by `to_header()`.
 - **`w.wcs.cel`** is a `Celprm`: `ref`, the reference point with the `LONPOLE` and `LATPOLE` in use;
   `euler`, the angles of the turn from the map's sphere to the sky's; and `prj`. It is worked out
   each time and is a copy, so changing it does not change `w`. A system without axes on the sky

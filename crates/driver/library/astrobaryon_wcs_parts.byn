@@ -57,14 +57,17 @@ class Auxprm(Struct, Copy):
         self.bdis_obs = None
 
 
-def header_aux(header: fits.Header) -> Raises[Auxprm, KeyError]:
-    """The keywords of `Auxprm` that `header` gives. Raises `KeyError` for one that is no number."""
+def header_aux(header: fits.Header) -> Auxprm:
+    """The keywords of `Auxprm` that `header` gives. A card that holds no number is passed over, as
+    in AstroPy."""
     made = Auxprm()
+    if not _names_observer(header):
+        return made
     made.rsun_ref = _number(header, "RSUN_REF")
     made.dsun_obs = _number(header, "DSUN_OBS")
     made.crln_obs = _number(header, "CRLN_OBS")
     made.hgln_obs = _number(header, "HGLN_OBS")
-    made.hglt_obs = _number(header, "HGLT_OBS" if "HGLT_OBS" in header else "CRLT_OBS")
+    made.hglt_obs = _latitude(header)
     made.a_radius = _number(header, "A_RADIUS")
     made.b_radius = _number(header, "B_RADIUS")
     made.c_radius = _number(header, "C_RADIUS")
@@ -74,10 +77,38 @@ def header_aux(header: fits.Header) -> Raises[Auxprm, KeyError]:
     return made
 
 
-def _number(header: fits.Header, key: str) -> Raises[f64 | None, KeyError]:
-    """The number of the card `key`, or `None` without the card."""
-    value = header.get(key, nan)
-    return None if isnan(value) else value
+def _names_observer(header: fits.Header) -> bool:
+    """Whether a card of `header` may be one of `Auxprm`'s, all of eight letters that end in `_REF`,
+    `_OBS` or `RADIUS`. One pass over the cards, so that the header of a star field, which has none,
+    is not searched for each."""
+    for card in header._cards:
+        if len(card) >= 8 and card[4:8] in ["_OBS", "_REF", "DIUS"]:
+            return True
+    return False
+
+
+def _number(header: fits.Header, key: str) -> f64 | None:
+    """The number of the card `key`, or `None` without the card or when it holds something else."""
+    try:
+        value = header.get(key, nan)
+        return None if isnan(value) else value
+    except KeyError:
+        return None
+
+
+def _latitude(header: fits.Header) -> f64 | None:
+    """The observer's heliographic latitude, `HGLT_OBS` or `CRLT_OBS`: of two numbers the one whose
+    card comes later, as in AstroPy."""
+    stonyhurst = _number(header, "HGLT_OBS")
+    carrington = _number(header, "CRLT_OBS")
+    if stonyhurst is None:
+        return carrington
+    if carrington is None:
+        return stonyhurst
+    try:
+        return carrington if header.index("CRLT_OBS") > header.index("HGLT_OBS") else stonyhurst
+    except ValueError:
+        return stonyhurst
 
 
 def aux_cards(aux: Auxprm) -> list[tuple[str, f64, str]]:

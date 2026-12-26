@@ -221,3 +221,12 @@ BDIS_OBS 55000000000.000000000
 none none none none
 none none none none
 none none none
+none none 23.500000000 none
+7.000000000 none 3396190.000000000 none
+none none none
+none none none none
+5.000000000 none none none
+none none none
+none none none none
+5.000000000 none none none
+none none none

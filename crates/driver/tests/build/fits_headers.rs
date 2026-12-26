@@ -421,8 +421,8 @@ fn a_header_with_bytes_past_ascii_is_read() -> io::Result<()> {
     Ok(())
 }
 
-/// A search passes over most cards by their first letters alone, and still finds a keyword in
-/// lower case, after a space, cut short, after `HIERARCH` in any case, and after a `CONTINUE`.
+/// A search finds a keyword in lower case, after a space, cut short, after `HIERARCH`
+/// in any case, and after a `CONTINUE`.
 #[test]
 fn a_search_finds_every_way_a_keyword_is_written() -> io::Result<()> {
     let program = r#"import fits

@@ -134,8 +134,38 @@ def observers() -> Raises[None, KeyError | ValueError]:
     show_aux(Auxprm())
 
 
+def odd_cards() -> Raises[None, KeyError | ValueError]:
+    header = fits.Header([
+        "CTYPE1  = 'HPLN-TAN'",
+        "CTYPE2  = 'HPLT-TAN'",
+        "CRLN_OBS=                 23.5",
+        "HGLT_OBS=                  5.0",
+        "CRLT_OBS=                  7.0",
+        "DSUN_OBS= 'far away'",
+        "A_RADIUS=                    T",
+        "B_RADIUS=              3396190",
+        "BLON_OBS=",
+    ])
+    show_aux(WCS(header).wcs.aux)
+    header = fits.Header([
+        "CTYPE1  = 'HPLN-TAN'",
+        "CTYPE2  = 'HPLT-TAN'",
+        "CRLT_OBS=                  7.0",
+        "HGLT_OBS=                  5.0",
+    ])
+    show_aux(WCS(header).wcs.aux)
+    header = fits.Header([
+        "CTYPE1  = 'HPLN-TAN'",
+        "CTYPE2  = 'HPLT-TAN'",
+        "HGLT_OBS=                  5.0",
+        "CRLT_OBS= 'unknown'",
+    ])
+    show_aux(WCS(header).wcs.aux)
+
+
 def main() -> Raises[None, KeyError | ValueError]:
     projections()
     refused()
     systems()
     observers()
+    odd_cards()
