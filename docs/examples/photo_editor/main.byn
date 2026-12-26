@@ -3,9 +3,9 @@
 Run this folder with a picture's path, or without one to paint on an empty night sky. The wheel
 scrolls, Control and the wheel zoom, and dragging with the middle button moves the picture. Control
 and Z take the last change back, Control and Y make it again, Control and X, C and V cut, copy and
-paste what is selected of the chosen layer, Control and O open a picture, and Control and S save
-one. A name that ends in `.xcf` keeps the layers, for this program and for GIMP; any other holds
-what the window shows.
+paste what is selected of the chosen layer, here or in another program, Control and O open a
+picture, and Control and S save one. A name that ends in `.xcf` keeps the layers, for this program
+and for GIMP; any other holds what the window shows.
 
 Retouch clones, heals, smudges, lightens, darkens, blurs or sharpens under the brush. Clone and Heal
 copy from where a click with Control was.
@@ -25,7 +25,7 @@ A filter with settings shows them in place of the tools, and what they do on the
 or Drop, which Enter and Escape press too. So does Scale and turn, in the Layer menu, with handles
 to pull in the picture. These are in `filters.byn` and `handles.byn`, and `stand_in.byn` keeps a
 large picture quick meanwhile. The tools Select and Retouch are in `selecting.byn` and
-`retouch.byn`.
+`retouch.byn`, and the clipboard is in `exchange.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -34,11 +34,12 @@ together only the pixels under it.
 
 import sys
 import gui
+from exchange import Exchange
 from filters import Filter, Trial, settings_of
 from handles import Handles
 from images import Image, Transpose
 from images.brushes import Brush
-from images.editing import Cutout, Editor
+from images.editing import Editor
 from images.fonts import Font
 from images.layers import Blend
 from images.selections import Selection
@@ -194,7 +195,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     stand_in: StandIn | None = None  # shows while a large picture waits for the filter
     is_behind = False  # whether the picture does not show the filter's settings yet
     is_held = False  # whether the left button is down
-    cutout: Cutout | None = None  # what was cut or copied last, from this picture or another
+    exchange = Exchange.first()  # what was cut or copied last, here or in another program
     edits = ["Undo", "Redo", "Cut", "Copy", "Paste", "Fill", "Clear",
              "Crop to selection", "Turn left", "Turn right", "Mirror",
              "Upside down", "Half size", "Double size"]
@@ -271,6 +272,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if tool == Tool.SELECT and last is not None and lifted:
             selecting.end(editor)
             everything = True
+        if ui.is_typing() and shortcut in ["a", "c", "v", "x"]:
+            shortcut = ""  # it is for the text
         if lifted or shortcut in ["a", "c", "i", "o", "s", "v", "x", "y", "z"]:
             selecting.trail = []
             last = None  # a dialog, too, would take the release for itself
@@ -348,14 +351,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             else:
                 if is_cut:
                     changed = editor.fill("#00000000")
-                cutout = taken
-                said = "Cut." if is_cut else "Copied."
+                said = exchange.copy(ui, taken)
         elif edit == 4 or shortcut == "v":
-            if cutout is None:
-                said = "Nothing is cut or copied yet."
-            else:
-                editor.paste(cutout, f"Pasted {len(editor.layers)}")
-                everything = True
+            said = exchange.paste(ui, editor)
+            everything = True
         elif edit == 5 or edit == 6:
             changed = editor.fill(color if edit == 5 else "#00000000")
         elif edit >= 7:
