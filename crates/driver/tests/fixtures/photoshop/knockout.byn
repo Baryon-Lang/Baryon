@@ -1,0 +1,168 @@
+"""Layers that knock out (roadmap 4.8.23.10): what each way shows, beside a stack of plain layers
+that shows the same, as light and as numbers; in groups, with a mask and effects; through files, and
+in an editor."""
+
+from images import Image
+from images.editing import Editor
+from images.layers import (
+    Blend, Effect, Knockout, Layer, merge_layers, open_layers, save_layers,
+)
+from images.selections import Selection
+from tell import farthest
+
+WIDE: Final = 6
+HIGH: Final = 2
+
+
+def plain(color: str, name: str) -> Raises[Layer, ValueError]:
+    """A layer of one colour."""
+    return Layer(Image.new("RGBA", (WIDE, HIGH), color), name=name)
+
+
+def as_numbers(layers: InOut[list[Layer]]) -> None:
+    """Makes all of them mix as in Photoshop."""
+    for i in range(len(layers)):
+        layers[i].in_numbers = True
+        if layers[i].is_group:
+            as_numbers(layers[i].layers)
+
+
+def pixels(layers: list[Layer]) -> Raises[Array[f32, 3], ValueError]:
+    """What they show, 0 to 1."""
+    return merge_layers(layers, (WIDE, HIGH)).convert("RGBA;F").to_array(f32)
+
+
+def stack(way: Knockout, is_in_group: bool, passes: bool) -> Raises[list[Layer], ValueError]:
+    """A ground, a layer on it, and a half filled one that knocks out, which lies with one more in a
+    group when it `is_in_group`."""
+    top = plain("#4080c0", "Top")
+    top.mode = Blend.MULTIPLY
+    top.fill = 0.5
+    top.knockout = way
+    layers = [plain("#e0c080", "Ground"), plain("#20a040", "Between")]
+    if is_in_group:
+        inside = [plain("#c02060", "Inside"), top]
+        layers.append(Layer.group(inside, pass_through=passes, name="Group"))
+    else:
+        layers.append(top)
+    return layers
+
+
+def beside(count: int) -> Raises[list[Layer], ValueError]:
+    """The same without a knockout, on the lowest `count` layers."""
+    top = plain("#4080c0", "Top")
+    top.mode = Blend.MULTIPLY
+    top.fill = 0.5
+    layers: list[Layer] = []
+    if count > 0:
+        layers.append(plain("#e0c080", "Ground"))
+    if count > 1:
+        layers.append(plain("#20a040", "Between"))
+    layers.append(top)
+    return layers
+
+
+def ways() -> Raises[None, ValueError]:
+    """Each way, alone, in a group and in one that passes through."""
+    for way in [Knockout.GROUP, Knockout.LOWEST, Knockout.CLEAR]:
+        for place in range(3):
+            shown = 0  # how many of the layers below show
+            if way == Knockout.LOWEST and place != 1:
+                shown = 1
+            elif way == Knockout.GROUP and place == 2:
+                shown = 2
+            line = f"{way} {['alone', 'in a group', 'passing through'][place]}:"
+            for is_numbers in [False, True]:
+                ours, theirs = stack(way, place > 0, place == 2), beside(shown)
+                if place == 1:  # what is half clear in the group lies on the layers below it
+                    theirs = [
+                        plain("#e0c080", "Ground"), plain("#20a040", "Between"),
+                        Layer.group(theirs),
+                    ]
+                if is_numbers:
+                    as_numbers(ours)
+                    as_numbers(theirs)
+                line += f" {farthest(pixels(ours), pixels(theirs)) < 1e-6}"
+            print(line)
+
+
+def in_part() -> Raises[None, ValueError]:
+    """A mask and an opacity say how much gives way: a third of the way from the picture without the
+    layer to that with it. Effects lie around the layer on the picture that is left."""
+    layers = stack(Knockout.LOWEST, False, False)
+    as_numbers(layers)
+    whole = pixels(layers)
+    layers[2].visible = False
+    without = pixels(layers)
+    layers[2].visible = True
+    layers[2].opacity = 0.5
+    shares: Array[f32, 2] = Array.fill((HIGH, WIDE), f32(2.0 / 3.0))
+    shares[:, 3:] = f32(0.0)
+    layers[2].mask = Selection.from_array(shares)
+    part = pixels(layers)
+    expected = without + (whole - without) * f32(1.0 / 3.0)
+    print("in part:", farthest(part[:, :3, :].copy(), expected[:, :3, :].copy()) < 0.006)
+    print("beside it:", farthest(part[:, 3:, :].copy(), without[:, 3:, :].copy()) == 0.0)
+    layers[2].opacity = 1.0
+    layers[2].fill = 0.0
+    layers[2].effects = [Effect.stroke("white", 1.0)]
+    print("with a line:", merge_layers(layers, (WIDE, HIGH)).to_array(u8)[0, :, 0])
+
+
+def through_files() -> Raises[None, OSError | ValueError]:
+    """Files keep all of it, whether the lowest layer has an alpha or not, and refuse the rest."""
+    for way in [Knockout.GROUP, Knockout.LOWEST, Knockout.CLEAR]:
+        for mode in ["RGB", "RGBA"]:
+            layers = stack(way, True, True)
+            layers[0].image = layers[0].image.convert(mode)
+            as_numbers(layers)
+            save_layers("knockout.psd", layers, (WIDE, HIGH))
+            again = open_layers("knockout.psd")
+            ground = again.layers[0].image.mode.copy()
+            is_same = farthest(pixels(layers), pixels(again.layers)) < 0.005
+            print(f"{way} {mode}: {again.layers[2].layers[1].knockout} {ground} {is_same}")
+    for problem in range(3):
+        layers = stack(Knockout.LOWEST, False, False)
+        name = "knockout.psd"
+        if problem == 0:
+            layers[1].knockout = Knockout.CLEAR
+        elif problem == 1:
+            layers[0].opacity = 0.5
+        else:
+            name = "knockout.xcf"
+        try:
+            save_layers(name, layers, (WIDE, HIGH))
+            print("was saved")
+        except ValueError as error:
+            print(error.message)
+
+
+def edited() -> Raises[None, OSError | ValueError]:
+    """An editor shows it, takes it back, and saves it."""
+    layers = stack(Knockout.NONE, True, True)
+    as_numbers(layers)
+    save_layers("plain.psd", layers, (WIDE, HIGH))
+    editor = Editor.open("plain.psd")
+    before = editor.picture().to_array(u8)
+    for i in range(len(editor.layers)):
+        if editor.layers[i].name == "Top":
+            editor.choose(i)
+    look = editor.look()
+    look.knockout = Knockout.LOWEST
+    editor.change_look(look)
+    changed = editor.picture().to_array(u8)
+    expected = beside(1)
+    as_numbers(expected)
+    print("in an editor:", before[0, 0, :], changed[0, 0, :])
+    print("expected:", merge_layers(expected, (WIDE, HIGH)).to_array(u8)[0, 0, :])
+    editor.save("edited.psd")
+    print("saved:", Editor.open("edited.psd").picture().to_array(u8)[0, 0, :])
+    editor.undo()
+    print("undone:", editor.picture().to_array(u8)[0, 0, :])
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ways()
+    in_part()
+    through_files()
+    edited()

@@ -168,6 +168,10 @@ each may carry new features as well as fixes.
 - The soft edges of masks and outlines in a `.psd` file show as in Photoshop, and so do shapes and
   fills whose pixels the file leaves out, as in 32 bits
   ([reference](docs/reference/image-layers.md#photoshop-files), roadmap 4.8.23.7).
+- **Knockout**: `layer.knockout = Knockout.LOWEST` lets a layer show the lowest one through those
+  between, as a hole in them, and `GROUP` what lies below its group. `.psd` files keep it, and
+  `look.knockout` changes it in an `Editor`
+  ([reference](docs/reference/image-layers.md#knockout), roadmap 4.8.23.10).
 
 ### Fixed
 

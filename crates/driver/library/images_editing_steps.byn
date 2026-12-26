@@ -18,6 +18,7 @@ from images_editing_masks import (
 )
 from images_flat import are_flat, flatten, on_black
 from images_flat_light import deep_picture
+from images_knockout import Knockout
 from images_groups import move, nested, size_of
 from images_layered import deepest, shares_of
 from images_tables import byte_tables
@@ -55,6 +56,7 @@ class Look(Struct, Copy):
     in_numbers: bool = False  # whether it mixes sRGB numbers, as in Photoshop, and not light
     fill: f64 = 1.0  # 0 to 1, as `opacity`, but some modes of Photoshop's take it another way
     alpha_fills: bool = False  # whether these modes take what is half clear in it that way too
+    knockout: Knockout = Knockout.NONE  # what it mixes with, instead of all that lies below
 
 
 class Patch(Struct):
@@ -236,7 +238,7 @@ def look_of(layer: Layer) -> Look:
     """How `layer` shows."""
     return Look(
         layer.opacity, layer.mode, layer.visible, layer.is_older, layer.pass_through,
-        layer.in_numbers, layer.fill, layer.alpha_fills,
+        layer.in_numbers, layer.fill, layer.alpha_fills, layer.knockout,
     )
 
 
@@ -249,6 +251,7 @@ def show_as(layer: InOut[Layer], look: Look) -> None:
     layer.in_numbers = look.in_numbers
     layer.fill = look.fill
     layer.alpha_fills = look.alpha_fills
+    layer.knockout = look.knockout
     layer.pass_through = look.pass_through and layer.is_group
 
 
@@ -369,7 +372,7 @@ def _older_picture(
     layers: list[Layer], first: int, last: int, box: tuple[int, int, int, int]
 ) -> Raises[Image, ValueError]:
     """The part `box` of what the layers from `first` to `last` make, when some of them mix as in
-    GIMP 2.8, or only some of them as in Photoshop, or have effects, which only `merge_layers`
+    GIMP 2.8, or only some of them as in Photoshop, or have effects or a knockout, which only `merge_layers`
     knows. With effects `box` must be the whole picture, since they reach out of it."""
     parts: list[Layer] = []
     for k in range(first, last + 1):

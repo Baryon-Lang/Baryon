@@ -344,6 +344,39 @@ gradient-fill-float: RGBA;F 0 True True
   left out: the colour profile: colours are read as sRGB
   left out: the locks of layer "Background"
   left out: the fill, which is kept as pixels, of layer "Gradient Fill 1"
+knockout-deep-nested-pt: RGBA 0 True True
+  Outer: group at 0,0 PASS_THROUGH 1.00
+    Inner: group at 0,0 NORMAL 1.00 fill 0.50
+      BLUE: 32x32 at 0,0 NORMAL 1.00
+    GREEN: 32x32 at 0,0 NORMAL 1.00
+  BG: 32x32 at 0,0 NORMAL 1.00
+  Background: 32x32 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the locks of layer "Background"
+knockout-shallow-nested-pt: RGBA 0 True True
+  Outer: group at 0,0 PASS_THROUGH 1.00
+    Inner: group at 0,0 NORMAL 1.00 fill 0.50
+      BLUE: 32x32 at 0,0 NORMAL 1.00
+    GREEN: 32x32 at 0,0 NORMAL 1.00
+  BG: 32x32 at 0,0 NORMAL 1.00
+  Background: 32x32 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the locks of layer "Background"
+knockout-deep-nobg: RGBA 1 True True
+  KnockoutGroup: group at 0,0 NORMAL 1.00 fill 0.50
+    BLUE: 32x32 at 0,0 NORMAL 1.00
+  BG: 32x32 at 0,0 NORMAL 1.00
+  BASE: 32x32 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+linearburn-deep-flag1-fill128-knockout: RGBA 0 True True
+  Synthetic RGB dodge: 32x32 at 0,0 LINEAR_BURN 1.00 fill 0.50
+  Synthetic mid: 32x32 at 0,0 NORMAL 1.00
+  Background: 32x32 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the locks of layer "Background"
 exclude-group: True 0 True
   Ellipse 1: 64x64 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif

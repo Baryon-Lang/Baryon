@@ -58,7 +58,8 @@ def from_photoshop() -> Raises[None, OSError | ValueError]:
         "clipping-interior-independent", "clipping-independent", "pattern-downscale",
         "patt-scrn-dodge-fill128-lop255", "mask-feather-user-21-vector-10",
         "mask-feather-fill-selection-21", "vivid-flag0-fill128-vmask-feather", "vector-mask2",
-        "gradient-fill-float",
+        "gradient-fill-float", "knockout-deep-nested-pt", "knockout-shallow-nested-pt",
+        "knockout-deep-nobg", "linearburn-deep-flag1-fill128-knockout",
     ]:
         picture = open_layers(name + ".psd")
         flat_alone(Array.fromfile(name + ".psd", u8)).tofile("flat.psd")

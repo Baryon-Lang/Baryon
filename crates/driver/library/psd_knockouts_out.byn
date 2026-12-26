@@ -1,0 +1,81 @@
+"""Internal file of the image library (roadmap 4.8.23.10): what a `.psd` or `.psb` file needs for
+layers that knock out. A program cannot import this file.
+
+A file says only "Shallow" or "Deep". How far down that goes depends on the lowest layer: to that
+one when it has no alpha, which makes it Photoshop's Background, and else to nothing.
+"""
+
+from images import Image
+from images_knockout import Knockout
+from images_layered import Layer
+from images_solid import solid_mode
+from psd_out import Out, put, put_letters
+
+
+def grounded(
+    layers: list[Layer], width: int, height: int
+) -> Raises[list[Layer] | None, ValueError]:
+    """Copies of `layers`, the lowest of which has an alpha or none as their knockouts need it, or
+    `None` when that is so already.
+
+    # Errors
+
+    `ValueError` when some knock out to the lowest layer and some to nothing, or when the lowest is
+    no solid picture as large as the whole and one knocks out to it."""
+    needs_ground = _has(layers, Knockout.LOWEST, True)
+    needs_clear = _has(layers, Knockout.CLEAR, True)
+    if not needs_ground and not needs_clear:
+        return None
+    if needs_ground and needs_clear:
+        raise ValueError(
+            f"a Photoshop file has room for {Knockout.LOWEST} or {Knockout.CLEAR}, not for both"
+        )
+    has_alpha = True
+    if layers[0].has_pixels():
+        mode = solid_mode(layers[0].image)
+        has_alpha = mode.startswith("RGBA") or mode.startswith("LA")
+    if has_alpha == needs_clear:
+        return None
+    if needs_ground and not _is_ground(layers[0], width, height):
+        raise ValueError(
+            f"a layer knocks out to the lowest, \"{layers[0].name}\", which Photoshop takes only "
+            "when that is a solid picture as large as the whole, without a mask"
+        )
+    made = [layer.copy() for layer in layers]
+    mode = solid_mode(made[0].image)
+    cut = mode.find(";")
+    depth = mode[cut:] if cut >= 0 else ""  # as in "RGBA;16"
+    letters = "RGB" if mode.startswith("RGB") else "L"
+    made[0].image = made[0].image.convert(letters + ("A" if needs_clear else "") + depth)
+    return made
+
+
+def _has(layers: list[Layer], way: Knockout, is_alone: bool) -> bool:
+    """Whether one of the `layers`, or of those in groups that pass through, knocks out that `way`.
+    Without a group around it, as those that are `is_alone`, one that knocks out its group is
+    `CLEAR`. In other groups all ways are the same."""
+    for layer in layers:
+        found = layer.knockout
+        if is_alone and found == Knockout.GROUP:
+            found = Knockout.CLEAR
+        if found == way or (layer.pass_through and _has(layer.layers, way, False)):
+            return True
+    return False
+
+
+def _is_ground(layer: Layer, width: int, height: int) -> Raises[bool, ValueError]:
+    """Whether `layer` can be Photoshop's Background."""
+    if not layer.has_pixels() or layer.mask is not None or layer.at != (0, 0):
+        return False
+    if layer.image.size != (width, height) or layer.opacity * layer.fill != 1.0:
+        return False
+    alpha = layer.image.convert("RGBA;F").to_array(f32)
+    return bool((alpha[:, :, 3] == f32(1.0)).all())
+
+
+def put_knockout(out: InOut[Out], look: Layer) -> None:
+    """Writes how a layer that shows as `look` knocks out."""
+    if look.knockout != Knockout.NONE:
+        put_letters(out, "8BIMknko")
+        put(out, 4, 4)
+        put(out, (1 if look.knockout == Knockout.GROUP else 2) << 24, 4)
