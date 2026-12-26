@@ -168,27 +168,32 @@ class Editor(Struct):
         return editor
 
     def save(
-        self, path: str, quality: int = 75, notes: bool = True, place: bool = False
+        self, path: str, quality: int = 75, notes: bool = True, place: bool = False,
+        lossless: bool = False,
     ) -> Raises[None, OSError | ValueError]:
         """Saves the layers when the name ends in `.xcf`, and otherwise the picture they make, in
         the format that the ending names, as `Image.save` does.
 
-        PNG, TIFF, BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only what is
-        clear all through. The others have no room for that and get `flat`, on black.
+        PNG, WebP, TIFF, BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only
+        what is clear all through. The others have no room for that and get `flat`, on black.
 
-        The `profile` goes into `.xcf`, PNG, TIFF and JPEG files. For any other the colours are
-        turned into sRGB. The notes in `exif` go into PNG and JPEG files, changed to say that the
-        picture is upright and how large it is, and without the camera's small copy of it.
+        The `profile` goes into `.xcf`, PNG, WebP, TIFF and JPEG files. For any other the colours
+        are turned into sRGB. The notes in `exif` go into PNG, WebP and JPEG files, changed to say
+        that the picture is upright and how large it is, and without the camera's small copy of it.
         Where the photograph was taken goes along only with `place`, and nothing without `notes`,
         nor in a JPEG file when they are longer than it has room for, about 65,000 bytes.
-        `quality` is that of a JPEG file, 1 to 100.
+        `quality` is that of a JPEG or WebP file, 1 to 100, and a WebP file that is `lossless` keeps
+        every pixel as it is.
 
         # Errors
 
         `OSError` when the file cannot be written, and `ValueError` for an ending of no format
         or a quality outside 1 to 100.
         """
-        write(path, self.layers, self.flat, self._painter._stack._colors, quality, notes, place)
+        write(
+            path, self.layers, self.flat, self._painter._stack._colors, quality, notes, place,
+            lossless,
+        )
 
     def fill(
         self: InOut[Self], color: str, area: Selection | None = None

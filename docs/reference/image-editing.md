@@ -643,18 +643,18 @@ sRGB when it is opened, as the layers have colours.
 
 `Editor.open` reads the layers of a file whose name ends in `.xcf`, GIMP's own, and any other
 picture as `Image.open` does, with a clear layer above it. `save` writes the layers to a name that
-ends in `.xcf`, and the picture they make to any other, in the format its ending names. PNG, TIFF,
-BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only what is clear all through.
-The others, such as JPEG, have no room for that and get `flat`, on black. A picture with nothing
-clear in it is saved without an alpha. The `profile` goes into PNG, TIFF, JPEG and `.xcf` files, and
-for any other the colours are turned into sRGB. The steps are not saved.
+ends in `.xcf`, and the picture they make to any other, in the format its ending names. PNG, WebP,
+TIFF, BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only what is clear all
+through. The others, such as JPEG, have no room for that and get `flat`, on black. A picture with
+nothing clear in it is saved without an alpha. The `profile` goes into PNG, WebP, TIFF, JPEG and
+`.xcf` files, and for any other the colours are turned into sRGB. The steps are not saved.
 
-The [notes of the camera](image-exif.md) in a PNG or JPEG file become `exif`, and `save` writes them
-into PNG and JPEG files, put right for the picture as it is now and without the camera's small copy
-of it. Where the photograph was taken goes along only with `place=True`, and nothing with
-`notes=False`, nor in a JPEG file when the notes are longer than it has room for, about 65,000
-bytes. `quality=90` is that of a JPEG file, 1 to 100, and 75 without it. An `.xcf` file does not get
-the notes.
+The [notes of the camera](image-exif.md) in a PNG, WebP or JPEG file become `exif`, and `save`
+writes them into PNG, WebP and JPEG files, put right for the picture as it is now and without the
+camera's small copy of it. Where the photograph was taken goes along only with `place=True`, and
+nothing with `notes=False`, nor in a JPEG file when the notes are longer than it has room for, about
+65,000 bytes. `quality=90` is that of a JPEG or WebP file, 1 to 100, and 75 without it;
+`lossless=True` keeps every pixel in a WebP file as it is. An `.xcf` file does not get the notes.
 
 The editor keeps plain layers, with a mask or without, and 8 bits for a colour. From a file or a
 list of layers that holds more it makes that: a group becomes one layer, and saved channels, paths

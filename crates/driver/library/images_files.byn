@@ -260,10 +260,8 @@ def file_of(
     if extension == ".webp":
         if depth != 8:
             raise _wrong_mode(depth, channels, "WebP", mode_name(8, channels))
-        if not lossless:
-            raise ValueError("a WebP file with loss is not written yet: use `lossless=True`")
         written_as(".webp")
-        return write_webp(bytes)
+        return write_webp(bytes, quality, lossless)
     if depth == 32 and not is_tiff_name:
         raise _wrong_mode(depth, channels, "PNG", mode_name(16, channels))
     if height == 0 or width == 0:
