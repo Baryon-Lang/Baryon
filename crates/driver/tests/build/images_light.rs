@@ -22,7 +22,10 @@ fn short_ways_through_light_keep_the_samples() -> io::Result<()> {
         ],
         &[],
     )?;
-    assert_eq!(found, "greys apart: 0\ntiles at most a step apart: True\n\
-         boxes at most a step apart: True\n");
+    assert_eq!(
+        found,
+        "greys apart: 0\ntiles at most a step apart: True\n\
+         boxes at most a step apart: True\n"
+    );
     Ok(())
 }
