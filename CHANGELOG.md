@@ -175,6 +175,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`SourceCatalog` measures the dear things only when they are read**: the Kron apertures, the flags,
+  and the windowed and quadratic centroids, as in Photutils, with the same digits. The fluxes of 5,560
+  sources on 4096 × 4096 pixels take 0.19 s on one core where they took 8.0, and 0.10 on four
+  where they took 2.1 ([Cost](docs/reference/photutils-catalog.md#cost), roadmap 4.7.94).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
