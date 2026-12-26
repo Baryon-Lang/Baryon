@@ -50,6 +50,10 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
         "writing.byn",
         include_str!("../../../../docs/examples/photo_editor/writing.byn"),
     ),
+    (
+        "arranging.byn",
+        include_str!("../../../../docs/examples/photo_editor/arranging.byn"),
+    ),
 ];
 
 /// A stroke that something interrupts: the keyboard, a new size, another window or a dialog. The
@@ -143,8 +147,8 @@ fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
     Ok(())
 }
 
-/// The example editor makes a stroke again that was taken back, takes a layer out and puts it in
-/// again, swaps two layers, and finds both of them in the file it saved.
+/// The example editor makes a stroke again that was taken back, takes a layer and then a group out
+/// and puts them in again, swaps two layers, and finds both of them in the file it saved.
 #[test]
 fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-layers", EDITOR)?;
@@ -170,6 +174,14 @@ fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
         ("key ctrl+y", stroke),
         // Delete, and then the stroke's layer below the sky's.
         ("mousemove 204 22 click 1 mousemove 204 97 click 1", sky),
+        ("key ctrl+z", stroke),
+        // A group around the stroke goes with what it holds, and both come back.
+        (
+            "mousemove 204 22 click 1 mousemove 204 337 click 1 \
+             mousemove 204 22 click 1 mousemove 204 97 click 1",
+            sky,
+        ),
+        ("key ctrl+z", stroke),
         ("key ctrl+z", stroke),
         // Merge down leaves one layer, which Delete then leaves too.
         ("mousemove 204 22 click 1 mousemove 204 289 click 1", stroke),

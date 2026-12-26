@@ -82,9 +82,12 @@ Every argument of `Layer` is also a field that can be read and changed.
 `Composite.UNION` keeps both, `BACKDROP` only where something lies below, `LAYER` only
 where the layer is, and `INTERSECTION` only where both are.
 
-Four more fields are set for you: `layers` and `is_group` by `Layer.group`, `is_older` by
-`open_layers`, for a layer whose mode mixes as in GIMP 2.8 and before, and `text` by
-[`Editor.add_text`](image-editing.md#texts), for a layer that is a text.
+Five more fields are set for you: `layers` and `is_group` by `Layer.group`, `is_older` by
+`open_layers`, for a layer whose mode mixes as in GIMP 2.8 and before, `text` by
+[`Editor.add_text`](image-editing.md#texts), for a layer that is a text, and `depth` in the [list of
+an `Editor`](image-editing.md#groups), in how many groups the layer lies. `merge_layers` and
+`save_layers` take such a list too, or a part of it: `save_layers("a.xcf", editor.layers,
+editor.size)`.
 
 ## A group
 
@@ -210,9 +213,10 @@ its locks and the pen pressure at its nodes are not kept: a saved path shows.
 ## Cost
 
 On 4 cores, three layers of 24 million 8-bit pixels, one of them in a group, are put together in
-3.6 seconds, saved in 1.9 and opened in 1.4. Putting together needs 16 bytes a pixel, and as much
-again for each group inside another.
+0.4 seconds, saved in 1.9 and opened in 1.4. The layers are copied for it. When one of them has
+more bits or an older mode it takes 0.7 seconds, and 16 bytes a pixel and as much again for each
+group inside another.
 
-Layers without a group or an older mode, all with 8 bits for a colour, are quicker and are
-not copied: two of that size in 0.1 seconds, in 0.2 when the upper one is half clear, and in 0.2 in
-the mode `SCREEN`. The pixels are the same.
+Layers without a group or an older mode, all with 8 bits for a colour, are not copied: two of that
+size in 0.1 seconds, in 0.2 when the upper one is half clear, and in 0.2 in the mode `SCREEN`. The
+pixels are the same.

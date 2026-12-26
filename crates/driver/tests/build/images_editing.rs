@@ -54,7 +54,7 @@ Picture Top *Paint 1 255,0,255 ADDITION False
 no step in a file: False
 Picture *Paint 1 True
 Picture *Paint 1 128,128,128
-*Pair 255,255,255 255,0,0 255,255,255 True
+ Red *Pair 255,255,255 255,0,0 255,255,255 False
 *Paint 1 (8, 6)
 turned: (4, 6) 0,255,0 255,0,0 0,0,255
 selected still: False
@@ -156,7 +156,7 @@ half of the lowest: 188 188 188 188 True
 none of it on the left: 0 0 188 188 True
 opened: False True 0 255 0 0 True
 from its file: False True 0 255 0 0 True
-a group: True True 255 255 0 0 True
+a group: False True 255 255 0 0 True
 ";
 
 /// A layer is scaled, turned, slanted and mirrored, whole or as far as it is selected, with its
@@ -270,7 +270,7 @@ fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        16,
+        17,
     )
 }
 
@@ -408,4 +408,79 @@ webp RGBA [255, 0, 0, 255] [255, 0, 0, 128] [255, 0, 0, 0]
 opened: True [255, 0, 0, 128]
 whole: RGB [0, 0, 255, 255]
 hidden: RGBA [0, 0, 0, 0]
+";
+
+/// Groups make what `merge_layers` makes of them, layers go in and out of them, their look, mask
+/// and place hold for all in them, a file keeps them, and every step on them can be taken back.
+#[test]
+fn an_editor_keeps_groups() -> io::Result<()> {
+    let found = printed(
+        "images-editing-groups",
+        include_str!("../fixtures/images/editing_groups.byn"),
+        &[],
+    )?;
+    assert_eq!(found, GROUPS);
+    Ok(())
+}
+
+/// What `editing_groups.byn` prints: the layers from the lowest, each after a dot for every group
+/// it lies in, and the red, green, blue and alpha of pixels.
+const GROUPS: &str = "\
+143 with groups, off by 0 and at most 0
+the list outside: off by 0 and in a file 0
+a part of it: [0, 0, 255, 255] [255, 0, 0, 255]
+Picture Paint 1 *Clouds
+Picture Paint 1 .Clouds *Sky True
+raised into it: Picture .*Paint 1 .Clouds Sky
+raised: Picture .Clouds .*Paint 1 Sky
+raised: Picture .Clouds Sky *Paint 1
+lowered: Picture .Clouds .*Paint 1 Sky
+lowered: Picture .*Paint 1 .Clouds Sky
+lowered: Picture *Paint 1 .Clouds Sky
+lowered: *Paint 1 Picture .Clouds Sky
+the lowest layer has none below it
+the highest layer has none above it
+added: Paint 1 Picture .Clouds .*Birds Sky
+the group lowered: Paint 1 .Clouds .Birds *Sky Picture
+copied: Paint 1 .Clouds .Birds Sky .Clouds .Birds *Sky 2 Picture
+a group in a group: Paint 1 .Clouds .Birds ..Clouds ..Birds .*Sky 2 Sky Picture
+its group gone: Paint 1 .Clouds .Birds .Clouds .*Birds Sky Picture
+removed: *Paint 1 Picture
+all back: Picture *Paint 1
+again: *Paint 1 Picture
+.Paint 1 .Blue *Both [255, 0, 0, 255] [0, 0, 255, 255] [0, 0, 0, 0]
+half: [255, 0, 0, 128] [0, 0, 255, 128]
+masked: [255, 0, 0, 128] [0, 0, 0, 0] True
+painted mask: [0, 0, 255, 128]
+no pixels: (0, 0, 0, 0)
+a group has no pixels of its own: choose one of its layers
+a group has no pixels of its own: choose one of its layers
+a group has no pixels of its own: choose one of its layers
+a group has no pixels of its own: choose one of its layers
+copied: [255, 0, 0, 128] [0, 0, 255, 128]
+moved: [255, 0, 0, 128] [0, 0, 255, 128] [0, 0, 0, 0]
+and back: [255, 0, 0, 128] [0, 0, 255, 128]
+undone: [255, 0, 0, 128] [0, 0, 255, 128] .Paint 1 .Blue *Both
+transformed: [255, 0, 0, 128] [0, 0, 255, 128]
+undone: [255, 0, 0, 128] [0, 0, 255, 128]
+cropped: [255, 0, 0, 128] [0, 0, 255, 128] (6, 6)
+in the file: 1 Both 2
+opened: .Paint 1 .Blue *Both False 0.5
+True
+0
+merged: *Both [255, 0, 0, 128] [0, 0, 255, 128]
+the lowest layer has none below it
+the chosen layer is no group
+the chosen layer is no group
+Picture *Paint 1 [192, 197, 205, 255]
+Picture Paint 1 .Clouds *Sky [192, 197, 205, 255]
+*Picture [192, 197, 205, 255]
+an empty group: Picture Paint 1 Sky *Clouds
+Picture Paint 1 Sky *Clouds
+Picture *Paint 1 Clouds [192, 197, 205, 255]
+.Picture Outer ..Paint 1 .All *Outer
+.Picture *Outer
+a picture has at least one layer
+wrong: 0 306
+a group after a layer in it: []
 ";

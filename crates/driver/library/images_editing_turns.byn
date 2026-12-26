@@ -4,9 +4,12 @@ file.
 """
 
 from images import Image
+from images.layers import Layer
 from images.selections import Selection
 from images.transforms import Transform, resample
-from images_editing_masks import applied
+from images_editing_masks import applied, moved_mask
+from images_layered import shares_of
+from images_texts import moved_text
 from images_warp import Clamp
 from math import ceil, floor, isfinite
 
@@ -31,6 +34,34 @@ def transformed(
             return Image.alpha_composite(applied(image, f32(1.0) - shares), taken)
         case None:
             return _sent(image, transform)
+
+
+def moved_layer(layer: Layer, by: tuple[int, int]) -> Raises[Layer, ValueError]:
+    """`layer` with all that is on it, and its mask, so far to the right and down. A group in the
+    list of an `Editor` has only a mask."""
+    made = layer.copy()
+    if layer.mask is not None:
+        made.mask = Selection.from_array(moved_mask(shares_of(layer), by[0], by[1]))
+    if not layer.is_group:
+        made.image = Image.new("RGBA", layer.image.size, "#00000000")
+        made.image.paste(layer.image, by)
+        made.text = moved_text(layer.text, by)
+    return made
+
+
+def transformed_layer(
+    layer: Layer, transform: Transform, selected: Selection | None
+) -> Raises[Layer, ValueError]:
+    """`layer` after `transform`, its mask too, or only what is `selected` of its pixels."""
+    made = layer.copy()
+    if selected is None and layer.mask is not None:
+        made.mask = Selection.from_array(transformed_mask(shares_of(layer), transform))
+    if not layer.is_group and not is_nothing(transform):
+        image = transformed(layer.image, transform, selected)
+        if image is not None:
+            made.image = image
+            made.text = None
+    return made
 
 
 def is_nothing(transform: Transform) -> bool:

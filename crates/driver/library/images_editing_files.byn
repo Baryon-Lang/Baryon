@@ -4,9 +4,10 @@ import it.
 
 from images import Image
 from images.exif import Exif
-from images.layers import Layer, merge_layers, save_layers
+from images.layers import Layer, save_layers
 from images.profiles import Profile
 from images_editing_colors import Colors
+from images_editing_steps import picture_of
 from images_exif_files import LONGEST
 
 
@@ -35,11 +36,7 @@ def write(
     if name.endswith(".xcf"):
         save_layers(path, layers, size, icc_profile=data)
         return
-    picture = Image.fromarray(flat)
-    if _keeps_clear(name):
-        merged = merge_layers(layers, size)
-        if merged.getchannel("A").to_array(u8).min() < 255:
-            picture = merged  # and else a smaller file, without an alpha of no use
+    picture = whole_picture(layers, flat) if _keeps_clear(name) else Image.fromarray(flat)
     endings = [".png", ".webp", ".tif", ".tiff", ".jpg", ".jpeg"]
     if any(name.endswith(ending) for ending in endings):
         exif: Array[u8, 1] | None = None
@@ -56,6 +53,13 @@ def write(
         picture.save(path, quality=quality, icc_profile=data, exif=exif, lossless=lossless)
     else:
         colors.to_screen(picture).save(path)
+
+
+def whole_picture(layers: list[Layer], flat: Array[u8, 3]) -> Raises[Image, ValueError]:
+    """What `layers` make, in mode "RGBA", or `flat`, the same on black, when nothing is clear: a
+    file is smaller without an alpha of no use."""
+    made = picture_of(layers, 0, len(layers) - 1)
+    return made if made.getchannel("A").to_array(u8).min() < 255 else Image.fromarray(flat)
 
 
 def _keeps_clear(name: str) -> bool:

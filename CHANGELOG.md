@@ -81,6 +81,11 @@ each may carry new features as well as fixes.
 - `Editor.merge_down()` and `Editor.flatten()` of `images.editing` make one layer of two, or of all
   ([reference](docs/reference/image-editing.md#layers), roadmap 4.8.106). The Layer menu of the
   example photo editor has both.
+- **Groups of layers**: an `Editor` of `images.editing` keeps the groups of an `.xcf` file, and
+  `add_group`, `remove_group` and `merge_group` make, take away and merge them. A group has a look
+  and a mask of its own, and moves, turns and is copied as one
+  ([reference](docs/reference/image-editing.md#groups), roadmap 4.8.116). The example photo editor
+  has this in its Layer menu. `Editor.picture()` gives what all layers make, with what is clear.
 - `Editor.limit_steps(memory)` and `steps_memory` of `images.editing` say how much memory the steps
   for `undo` may take, 2 GB if not set, and how much they do
   ([reference](docs/reference/image-editing.md#steps), roadmap 4.8.89).
@@ -164,6 +169,8 @@ each may carry new features as well as fixes.
   pixels (roadmap 4.8.95). In a photograph of 24 million pixels, on 4 cores, a filter becomes a step
   in 0.1 seconds instead of 0.7, undo takes 0.1 instead of 0.7, and a new opacity or a layer pulled
   about 0.2 instead of 0.7.
+- `merge_layers` with a group takes the quick way too when its layers have 8 bits: three layers of
+  24 million pixels, two of them in a group, take 0.4 seconds instead of 0.7 (roadmap 4.8.116).
 - **A filter's slider on a large photograph**: the example photo editor works on what the window
   shows while the mouse holds the slider. On 24 million pixels a change of the colours shows after
   2 to 30 thousandths of a second instead of 200 to 500 (roadmap 4.8.97).
@@ -189,6 +196,12 @@ each may carry new features as well as fixes.
   `to_screen` (roadmap 4.8.90).
 - `Editor.save` writes the camera's notes of the file that was opened into JPEG and PNG files, but
   not the place, where 1.0.0 wrote none. `notes=False` leaves them out (roadmap 4.8.91).
+- `Editor.open` and `Editor.from_layers` of `images.editing` keep a group, where 1.0.0 made one
+  layer of it. Its layers and the group itself are then lines of `layers`, and changing the pixels
+  of a group raises `ValueError`. `merge_layers([group], size)` still gives its picture (roadmap
+  4.8.116).
+- `raise_layer` and `lower_layer` of an `Editor` put a layer into a group that it comes to
+  (roadmap 4.8.116).
 - `Image.open` turns a PNG file upright when a camera's note in it says how it lies, as it does a
   JPEG file. `upright=False` gives it as stored (roadmap 4.8.91).
 

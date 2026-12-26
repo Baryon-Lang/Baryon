@@ -37,8 +37,8 @@ class Move(Struct, Copy):
         """
         size = image.size
         old = moved_box(self.content, (self.right, self.down), size)
-        self.right = _held(self.right + _held(by[0]))
-        self.down = _held(self.down + _held(by[1]))
+        self.right = held_back(self.right + held_back(by[0]))
+        self.down = held_back(self.down + held_back(by[1]))
         new = moved_box(self.content, (self.right, self.down), size)
         was_there = old[0] < old[2]
         is_there = new[0] < new[2]
@@ -62,7 +62,7 @@ class Move(Struct, Copy):
         return old if was_there else new
 
 
-def _held(way: int) -> int:
+def held_back(way: int) -> int:
     """`way`, or the farthest that a layer may be moved in that direction."""
     return max(min(way, _FARTHEST), -_FARTHEST)
 

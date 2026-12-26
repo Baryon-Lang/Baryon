@@ -1,0 +1,457 @@
+"""Groups in an `Editor` (roadmap 4.8.116): what they make is what `merge_layers` makes of the same
+groups, they stay in an `.xcf` file, and every step on them can be taken back."""
+
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor, Look
+from images.layers import Blend, Composite, Layer, merge_layers, open_layers, save_layers
+from images.selections import Selection
+from images.transforms import Transform
+from random import Random
+
+_WIDE: Final = 23  # columns of each picture here
+_HIGH: Final = 17  # and its rows
+
+
+def list_of(editor: Editor) -> str:
+    """The names, the lowest first, each after a dot for every group it lies in. A star marks the
+    chosen one."""
+    words: list[str] = []
+    for k, layer in enumerate(editor.layers):
+        mark = "*" if k == editor.chosen else ""
+        words.append("." * layer.depth + mark + layer.name)
+    return " ".join(words)
+
+
+def some_mask(draw: InOut[Random]) -> Raises[Selection | None, ValueError]:
+    """A mask of random shares, or none."""
+    if draw.random() < 0.6:
+        return None
+    shares: Array[f32, 2] = Array.zeros((_HIGH, _WIDE), f32)
+    for row in range(_HIGH):
+        for column in range(_WIDE):
+            shares[row, column] = f32(draw.choice([0.0, 1.0, draw.random()]))
+    return Selection.from_array(shares)
+
+
+def some_picture(draw: InOut[Random]) -> Raises[Image, ValueError]:
+    """Random colours, clear, solid and between."""
+    samples: Array[u8, 3] = Array.zeros((_HIGH, _WIDE, 4), u8)
+    for row in range(_HIGH):
+        for column in range(_WIDE):
+            for channel in range(4):
+                samples[row, column, channel] = u8(draw.randrange(256))
+            if draw.random() < 0.6:
+                samples[row, column, 3] = u8(255 * draw.randrange(2))
+    return Image.fromarray(samples)
+
+
+def some_layers(draw: InOut[Random], deep: int) -> Raises[list[Layer], ValueError]:
+    """Random layers, with groups inside each other to three deep."""
+    modes = [Blend.NORMAL, Blend.NORMAL, Blend.MULTIPLY, Blend.SCREEN, Blend.HSV_HUE, Blend.OVERLAY]
+    ways = [Composite.UNION, Composite.LAYER, Composite.BACKDROP, Composite.INTERSECTION]
+    made: list[Layer] = []
+    for k in range(draw.randrange(4) + (1 if deep == 0 else 0)):
+        opacity = 1.0 if draw.random() < 0.5 else draw.random()
+        way: Composite | None = draw.choice(ways) if draw.random() < 0.3 else None
+        mode = draw.choice(modes)
+        visible = draw.random() < 0.85
+        name = f"{deep}{k}"
+        if deep < 3 and draw.random() < 0.45:
+            inside = some_layers(draw, deep + 1)
+            passes = draw.random() < 0.5
+            mask = some_mask(draw)
+            made.append(
+                Layer.group(
+                    inside, mode, opacity, mask=mask, name=name, visible=visible, composite=way,
+                    pass_through=passes,
+                )
+            )
+        else:
+            mask = some_mask(draw)
+            made.append(
+                Layer(
+                    some_picture(draw), mode, opacity, mask=mask, name=name, visible=visible,
+                    composite=way,
+                )
+            )
+    return made
+
+
+def farthest(one: Image, other: Image) -> Raises[int, ValueError]:
+    """The largest difference of two pictures of one size, of colours by how solid they are."""
+    first, second = one.convert("RGBA").to_array(u8), other.convert("RGBA").to_array(u8)
+    most = 0
+    for row in range(first.shape[0]):
+        for column in range(first.shape[1]):
+            a, b = int(first[row, column, 3]), int(second[row, column, 3])
+            most = max(most, abs(a - b))
+            for channel in range(3):
+                x, y = int(first[row, column, channel]), int(second[row, column, channel])
+                most = max(most, abs(x - y) * max(a, b) // 255)
+    return most
+
+
+def same_as_merged() -> Raises[None, ValueError]:
+    """Random layers in groups make here what `merge_layers` makes of them, and that is what it
+    makes in the slower way that it takes for 16 bits, where a hidden layer has them."""
+    draw = Random(4)
+    most, slower = 0, 0
+    count = 0
+    for _ in range(200):
+        layers = some_layers(draw, 0)
+        copies = [layer.copy() for layer in layers]
+        editor = Editor.from_layers(copies, (_WIDE, _HIGH))
+        count += 1 if any(layer.is_group for layer in editor.layers) else 0
+        merged = merge_layers(layers, (_WIDE, _HIGH))
+        most = max(most, farthest(editor.picture(), merged))
+        layers.append(Layer(Image.new("RGB;16", (1, 1)), visible=False))
+        slower = max(slower, farthest(merged, merge_layers(layers, (_WIDE, _HIGH))))
+    print(count, "with groups, off by", most, "and at most", slower)
+
+
+def in_order() -> Raises[None, OSError | ValueError]:
+    """The list as layers go into a group and out of it."""
+    editor = Editor.from_image(Image.new("RGB", (8, 6), "#406080"))
+    editor.add_layer("Clouds", Image.new("RGBA", (4, 6), "#ffffff80"))
+    print(list_of(editor))
+    editor.add_group("Sky")
+    print(list_of(editor), editor.look().pass_through)
+    editor.choose(1)
+    editor.raise_layer()
+    print("raised into it:", list_of(editor))
+    for _ in range(2):
+        editor.raise_layer()
+        print("raised:", list_of(editor))
+    for _ in range(4):
+        editor.lower_layer()
+        print("lowered:", list_of(editor))
+    try:
+        editor.lower_layer()
+    except ValueError as error:
+        print(error.message)
+    editor.choose(3)
+    try:
+        editor.raise_layer()
+    except ValueError as error:
+        print(error.message)
+    editor.add_layer("Birds")
+    print("added:", list_of(editor))
+    editor.choose(4)
+    editor.lower_layer()
+    print("the group lowered:", list_of(editor))
+    editor.copy_layer("Sky 2")
+    print("copied:", list_of(editor))
+    editor.lower_layer()
+    print("a group in a group:", list_of(editor))
+    editor.remove_group()
+    print("its group gone:", list_of(editor))
+    editor.choose(len(editor.layers) - 2)
+    editor.remove_layer()
+    print("removed:", list_of(editor))
+    while editor.can_undo:
+        editor.undo()
+    print("all back:", list_of(editor))
+    while editor.can_redo:
+        editor.redo()
+    print("again:", list_of(editor))
+
+
+def pixel(editor: Editor, x: int, y: int) -> Raises[list[int], ValueError]:
+    """Red, green, blue and alpha of a pixel."""
+    samples = editor.picture().convert("RGBA").to_array(u8)
+    return [int(samples[y, x, k]) for k in range(4)]
+
+
+def looks() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """The look and the mask of a group hold for all it holds, and so do the tools that move."""
+    editor = Editor.from_layers([], (8, 6))
+    editor.fill("#ff0000", Selection.rectangle(editor.size, (0, 0, 4, 6)))
+    editor.add_layer("Blue", Image.new("RGB", (2, 2), "#0000ff"), (1, 1))
+    editor.add_group("Both")
+    editor.choose(0)
+    editor.raise_layer()
+    editor.choose(2)
+    print(list_of(editor), pixel(editor, 0, 0), pixel(editor, 1, 1), pixel(editor, 6, 0))
+    look = editor.look()
+    look.opacity = 0.5
+    look.pass_through = False
+    editor.change_look(look)
+    print("half:", pixel(editor, 0, 0), pixel(editor, 1, 1))
+    editor.select(Selection.rectangle(editor.size, (0, 0, 1, 6)))
+    editor.add_mask()
+    print("masked:", pixel(editor, 0, 0), pixel(editor, 1, 1), editor.is_on_mask)
+    editor.begin()
+    editor.select(None)
+    editor.begin()
+    editor.paint((1.5, 0.0), (1.5, 6.0), Brush(1.5, hardness=1.0), "#ffffff")
+    print("painted mask:", pixel(editor, 1, 1))
+    editor.edit_mask(False)
+    editor.begin()
+    print("no pixels:", editor.paint((0.0, 0.0), (8.0, 6.0), Brush(9.0), "#00ff00"))
+    for deed in range(4):
+        try:
+            if deed == 0:
+                editor.fill("#00ff00")
+            elif deed == 1:
+                print(editor.pixels().size)
+            elif deed == 2:
+                editor.remove_mask(apply=True)
+            else:
+                editor.replace(Image.new("RGB", (8, 6)))
+        except ValueError as error:
+            print(error.message)
+    cutout = editor.copied()
+    print("copied:", cutout.image.getpixel((0, 0)), cutout.image.getpixel((1, 1)))
+    editor.move_layer((3, 0))
+    editor.move_layer((1, 1))
+    print("moved:", pixel(editor, 4, 1), pixel(editor, 5, 2), pixel(editor, 0, 0))
+    editor.move_layer((-4, -1))
+    print("and back:", pixel(editor, 0, 0), pixel(editor, 1, 1))
+    editor.undo()
+    print("undone:", pixel(editor, 0, 0), pixel(editor, 1, 1), list_of(editor))
+    editor.transform_layer(Transform.shift(4.0, 0.0), same_step=True)
+    editor.transform_layer(Transform.shift(2.0, 0.0), same_step=True)
+    print("transformed:", pixel(editor, 2, 0), pixel(editor, 3, 1))
+    editor.undo()
+    print("undone:", pixel(editor, 0, 0), pixel(editor, 1, 1))
+    editor.crop((0, 0, 6, 6))
+    print("cropped:", pixel(editor, 0, 0), pixel(editor, 1, 1), editor.size)
+    editor.save("group.xcf")
+    editor.save("group.png")
+    opened = open_layers("group.xcf")
+    print("in the file:", len(opened.layers), opened.layers[0].name, len(opened.layers[0].layers))
+    again = Editor.open("group.xcf")
+    print("opened:", list_of(again), again.is_simplified, again.look().opacity)
+    print(bool((again.flat == editor.flat).all()))
+    print(farthest(Image.open("group.png"), editor.picture()))
+    editor.merge_group()
+    print("merged:", list_of(editor), pixel(editor, 0, 0), pixel(editor, 1, 1))
+
+
+def merges() -> Raises[None, OSError | ValueError]:
+    """Merging down takes whole groups, and stays inside one."""
+    editor = Editor.from_image(Image.new("RGB", (8, 6), "#406080"))
+    editor.add_layer("Clouds", Image.new("RGBA", (4, 6), "#ffffff80"))
+    editor.add_group("Sky")
+    editor.choose(2)
+    try:
+        editor.merge_down()
+    except ValueError as error:
+        print(error.message)
+    try:
+        editor.merge_group()
+    except ValueError as error:
+        print(error.message)
+    try:
+        editor.remove_group()
+    except ValueError as error:
+        print(error.message)
+    editor.choose(3)
+    editor.merge_down()
+    print(list_of(editor), pixel(editor, 0, 0))
+    editor.undo()
+    print(list_of(editor), pixel(editor, 0, 0))
+    editor.flatten()
+    print(list_of(editor), pixel(editor, 0, 0))
+    editor.undo()
+    editor.choose(2)
+    editor.raise_layer()
+    print("an empty group:", list_of(editor))
+    editor.save("empty.xcf")
+    print(list_of(Editor.open("empty.xcf")))
+    editor.choose(2)
+    editor.remove_layer()
+    print(list_of(editor), pixel(editor, 0, 0))
+    editor.add_group("All")
+    for k in [2, 0]:
+        editor.choose(k)
+        editor.add_group("Outer")
+    try:
+        editor.choose(len(editor.layers) - 1)
+        while True:
+            editor.remove_layer()
+            print(list_of(editor))
+    except ValueError as error:
+        print(error.message)
+
+
+def state(editor: Editor) -> str:
+    """The list with the look of each layer, to compare."""
+    words = [list_of(editor).replace("*", "")]
+    for layer in editor.layers:
+        words.append(f"{layer.opacity} {layer.pass_through} {layer.mask is None}")
+    return " ".join(words)
+
+
+def is_whole(editor: Editor) -> Raises[bool, ValueError]:
+    """Whether `flat` is what the layers make, and every layer lies in a group of the list."""
+    shown = Image.new("RGB", editor.size)
+    whole = merge_layers([Layer(shown), Layer(editor.picture())], editor.size).convert("RGB")
+    depth = 0
+    for k in range(len(editor.layers) - 1, -1, -1):
+        if editor.layers[k].depth > depth:
+            return False
+        depth = editor.layers[k].depth + (1 if editor.layers[k].is_group else 0)
+    return farthest(Image.fromarray(editor.flat), whole) <= 1
+
+
+def many() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Random changes, all taken back and made again."""
+    draw = Random(9)
+    wrong = 0
+    refused = 0
+    for _ in range(60):
+        editor = Editor.from_layers(some_layers(draw, 0), (_WIDE, _HIGH))
+        first, before = editor.flat.copy(), state(editor)
+        for _ in range(25):
+            deed = draw.randrange(17)
+            columns, rows = editor.size
+            by = (draw.randrange(31) - 15, draw.randrange(31) - 15)
+            try:
+                if deed == 0:
+                    editor.add_group("Group")
+                elif deed == 1:
+                    editor.remove_group()
+                elif deed == 2 or deed == 3:
+                    editor.raise_layer()
+                elif deed == 4 or deed == 5:
+                    editor.lower_layer()
+                elif deed == 6:
+                    editor.copy_layer("Copy")
+                elif deed == 7:
+                    editor.remove_layer()
+                elif deed == 8:
+                    editor.merge_down()
+                elif deed == 9:
+                    editor.merge_group()
+                elif deed == 10:
+                    look = editor.look()
+                    look.opacity = draw.random()
+                    look.pass_through = draw.random() < 0.5
+                    editor.change_look(look)
+                elif deed == 11:
+                    editor.move_layer(by)
+                    editor.move_layer((by[1], by[0]))
+                elif deed == 12:
+                    editor.transform_layer(Transform.shift(f64(by[0]) / 2.0, 1.5), same_step=True)
+                elif deed == 13:
+                    editor.add_mask()
+                elif deed == 14:
+                    editor.begin()
+                    editor.paint((0.0, 0.0), (f64(columns), f64(rows)), Brush(5.0), "#ff8000")
+                elif deed == 15:
+                    editor.crop((1, 0, columns + 1, rows))
+                else:
+                    editor.add_layer("New", some_picture(draw))
+            except ValueError as error:
+                refused += 1
+            if draw.random() < 0.6:
+                editor.choose(draw.randrange(len(editor.layers)))
+        last, after = editor.flat.copy(), state(editor)
+        wrong += 0 if is_whole(editor) else 1
+        while editor.can_undo:
+            editor.undo()
+        wrong += 0 if bool((editor.flat == first).all()) and state(editor) == before else 1
+        while editor.can_redo:
+            editor.redo()
+        wrong += 0 if bool((editor.flat == last).all()) and state(editor) == after else 1
+    print("wrong:", wrong, refused)
+
+
+def after_a_change() -> Raises[None, RuntimeError | ValueError]:
+    """A group changes right after a layer in it did, or its mask, and both are taken back and made
+    again. The step before must be made small while the layers lie where it left them."""
+    size = (400, 300)
+    wrong: list[str] = []
+    for before in range(4):
+        for change in range(3):
+            editor = Editor.from_image(Image.new("RGB", size, "#806040"))
+            if before > 1:
+                editor.fill("#c0d0e0", Selection.ellipse(size, (90, 60, 250, 200)))
+            editor.add_group("All")
+            editor.choose(1)
+            if before == 1:
+                editor.add_mask()
+            states = [editor.flat.copy()]
+            if before < 2:
+                editor.begin()
+                editor.paint((20.0, 20.0), (380.0, 280.0), Brush(60.0), "#305070")
+            elif before == 2:
+                editor.replace(Image.new("RGB", size, "#305070"))
+            else:
+                editor.move_layer((40, 30))
+            states.append(editor.flat.copy())
+            editor.choose(2)
+            if change == 0:
+                editor.move_layer((-130, 64))
+            elif change == 1:
+                editor.transform_layer(Transform.shift(128.0, 0.0))
+            else:
+                editor.copy_layer("More")
+                states.append(editor.flat.copy())
+                editor.move_layer((9, 128))
+            states.append(editor.flat.copy())
+            for k in range(len(states) - 2, -1, -1):
+                editor.undo()
+                if not (editor.flat == states[k]).all():
+                    wrong.append(f"{before} {change} back to {k}")
+            for k in range(1, len(states)):
+                editor.redo()
+                if not (editor.flat == states[k]).all():
+                    wrong.append(f"{before} {change} again to {k}")
+    print("a group after a layer in it:", wrong)
+
+
+def outside() -> Raises[None, OSError | ValueError]:
+    """The list of an editor makes the same picture in `merge_layers` and in a file of
+    `save_layers`, with a layer in an older mode too, and a wrong list is refused."""
+    draw = Random(7)
+    size = (_WIDE, _HIGH)
+    off, off_in_file = 0, 0
+    for _ in range(40):
+        editor = Editor.from_layers([Layer(some_picture(draw)) for _ in range(4)], size)
+        editor.choose(1)
+        editor.add_group("Inner")
+        editor.change_look(Look(0.6, Blend.MULTIPLY, True, draw.random() < 0.5))
+        editor.raise_layer()
+        editor.add_group("Outer")
+        editor.choose(4)
+        editor.change_look(Look(0.7, Blend.SCREEN, True, draw.random() < 0.5))
+        shown = editor.picture().convert("RGBA").to_array(u8)
+        merged = merge_layers(editor.layers, size).convert("RGBA").to_array(u8)
+        save_layers("list.xcf", editor.layers, size)
+        opened = open_layers("list.xcf")
+        found = merge_layers(opened.layers, size).convert("RGBA").to_array(u8)
+        off = max(off, most_off(shown, merged))
+        off_in_file = max(off_in_file, most_off(shown, found))
+    print("the list outside: off by", off, "and in a file", off_in_file)
+    editor = Editor.from_image(Image.new("RGB", size, "red"))
+    editor.add_group("Clouds")
+    # A part of the list, in which the layer's group is missing.
+    part = [editor.layers[1].copy(), Layer(Image.new("RGB", (4, 4), "blue"))]
+    part[0].image = Image.new("RGBA", size, "red")
+    made = merge_layers(part, size)
+    print("a part of it:", made.getpixel((0, 0)), made.getpixel((9, 9)))
+
+
+def most_off(one: Array[u8, 3], other: Array[u8, 3]) -> int:
+    """By how much two pictures differ at most, clear pixels left out."""
+    most = 0
+    for row in range(one.shape[0]):
+        for column in range(one.shape[1]):
+            for channel in range(4):
+                if channel == 3 or one[row, column, 3] > 0:
+                    here = int(one[row, column, channel]) - int(other[row, column, channel])
+                    most = max(most, abs(here))
+    return most
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    same_as_merged()
+    outside()
+    in_order()
+    looks()
+    merges()
+    many()
+    after_a_change()
