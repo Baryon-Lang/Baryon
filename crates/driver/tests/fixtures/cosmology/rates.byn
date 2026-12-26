@@ -1,0 +1,51 @@
+"""The expansion rate, the Hubble parameter and the densities of 8,200 redshifts, enough for every
+core, hold the bits each redshift gets by itself, for every kind of dark energy, with and without
+curvature and massive neutrinos (roadmap 4.2.8.7)."""
+
+from math import inf, nan
+
+from astrobaryon import units as u
+from astrobaryon.cosmology import FLRW, FlatLambdaCDM, FlatwCDM, LambdaCDM, Planck18, Flatw0waCDM
+from astrobaryon.cosmology import w0waCDM, w0wzCDM, wCDM, wpwaCDM
+
+
+def same(name: str, many: Array[f64, 1], one: list[f64]):
+    """Says so when `many` is not `one`, element for element, NaN beside NaN."""
+    assert len(many) == len(one), name
+    for i in range(len(one)):
+        if not (many[i] == one[i] or (many[i] != many[i] and one[i] != one[i])):
+            print(name, i, many[i], one[i])
+
+
+def compare(cosmo: FLRW, z: Array[f64, 1]):
+    """Compares each method for all of `z`, then for its first 21 redshifts."""
+    for count in [len(z), 21, 1]:
+        some = z[:count].copy()
+        same("efunc", cosmo.efunc(some), [cosmo.efunc(each) for each in some])
+        same("inv_efunc", cosmo.inv_efunc(some), [cosmo.inv_efunc(each) for each in some])
+        same("H", cosmo.H(some).value, [cosmo.H(each).value for each in some])
+        same(
+            "critical_density", cosmo.critical_density(some).value,
+            [cosmo.critical_density(each).value for each in some],
+        )
+        same("Om", cosmo.Om(some), [cosmo.Om(each) for each in some])
+        same("Ob", cosmo.Ob(some), [cosmo.Ob(each) for each in some])
+        same("Odm", cosmo.Odm(some), [cosmo.Odm(each) for each in some])
+
+
+def main() -> Raises[None, ValueError]:
+    z = Array.linspace(0.0, 20.0, 8200)
+    for i, odd in enumerate([1100.0, -0.5, -1.0, -2.0, inf, -inf, nan, -0.0, 1e-300, 1e200]):
+        z[2 * i + 1] = odd
+    masses = Array([0.0, 0.01, 0.05]) * u.eV
+    compare(Planck18(), z)
+    compare(FlatLambdaCDM(H0=70.0, Om0=0.3, Tcmb0=2.7 * u.K, m_nu=masses), z)
+    compare(LambdaCDM(H0=70.0, Om0=0.3, Ode0=0.6), z)
+    compare(LambdaCDM(H0=70.0, Om0=0.3, Ode0=0.8, Tcmb0=2.7 * u.K, m_nu=masses), z)
+    compare(FlatwCDM(H0=70.0, Om0=0.3, w0=-0.9, Tcmb0=2.7 * u.K), z)
+    compare(wCDM(H0=70.0, Om0=0.3, Ode0=0.6, w0=-1.1), z)
+    compare(w0waCDM(H0=70.0, Om0=0.3, Ode0=0.6, w0=-0.9, wa=0.2), z)
+    compare(Flatw0waCDM(H0=70.0, Om0=0.3, w0=-0.9, wa=-0.2, Tcmb0=2.7 * u.K, m_nu=masses), z)
+    compare(wpwaCDM(H0=70.0, Om0=0.3, Ode0=0.7, wp=-0.9, wa=0.2, zp=0.4), z)
+    compare(w0wzCDM(H0=70.0, Om0=0.3, Ode0=0.7, w0=-0.9, wz=0.1), z)
+    print(Planck18().H(Array.zeros(0)).shape)
