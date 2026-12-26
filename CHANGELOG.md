@@ -13,9 +13,6 @@ each may carry new features as well as fixes.
   `include_prefix_units=True` those with a prefix too
   ([The units of one kind](docs/reference/quantity-functions.md#the-units-of-one-kind),
   roadmap 3.35.16).
-- `Tabular1D` joins other models with `&`, `|` and arithmetic, `Tabular1D(...) & Shift(1.0)`, as in
-  AstroPy ([Tables as models](docs/reference/astrobaryon-modeling.md#tables-as-models),
-  roadmap 4.2.7.15).
 - **Pull a layer about**: `Editor.move_layer((right, down))` of
   [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
   undo, and the example photo editor has a tool for it (roadmap 4.8.78).
@@ -181,6 +178,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`LombScargle` on several cores**: the `"fast"` and `"fastchi2"` methods, which stayed on one core,
+  share their sums among all of them. 100,000 observations at 100,000 frequencies take 0.13 s on four
+  cores where they took 0.22, with the same bits
+  ([Cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.9.19).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
