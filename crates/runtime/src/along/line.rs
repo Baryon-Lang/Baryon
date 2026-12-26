@@ -58,11 +58,17 @@ impl<T: Real> Line<T> {
     /// The sum of the squared distances from the mean, in the pairwise tree.
     pub(super) fn squares(&self) -> T {
         let mean = self.sum() / T::of(self.axis.length);
+        let whole = self.whole();
         let read = |start: usize, to: &mut [T]| {
+            if let Some(values) = whole {
+                for (to, value) in to.iter_mut().zip(&values[start..]) {
+                    *to = (*value - mean) * (*value - mean);
+                }
+                return;
+            }
             self.read(start, to);
             for value in to {
-                let distance = *value - mean;
-                *value = distance * distance;
+                *value = (*value - mean) * (*value - mean);
             }
         };
         sum::sum_read(self.axis.length, T::ZERO, T::NEGATIVE_ZERO, &read)
@@ -101,8 +107,8 @@ impl<T: Real> Line<T> {
     }
 }
 
-/// `best`, or the first of `stretch` that no other is `better` than when that is better, or the last
-/// NaN.
+/// `best`, or the first of `stretch` that no other is `better` than when that is better, or the
+/// last NaN.
 fn best_of<T: Real>(best: T, stretch: &[T], better: &impl Fn(&T, &T) -> bool) -> T {
     let choose = |best: T, value: &T| if better(value, &best) { *value } else { best };
     let (groups, rest) = stretch.as_chunks::<LANES>();

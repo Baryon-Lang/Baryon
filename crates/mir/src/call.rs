@@ -113,10 +113,11 @@ pub enum Builtin {
         blas: bool,
     },
     /// One number for each line of floats along an axis of a large array, on every core (roadmap
-    /// 3.10.31): two arguments, the array, an `Array` of rank 2 or more of `f32` or `f64`, passed
-    /// `Borrow`, and the result passed `InOut`, a new `Array` of the same element type with the
-    /// array's lengths less the axis, every element of which the call overwrites. The destination
-    /// has type `None`. Lowering has checked that a [`Min`](LineReduction::Min) or a
+    /// 3.10.31): three arguments, the array, an `Array` of rank 2 or more of `f32` or `f64`, passed
+    /// `Borrow`; a divisor of the element type for the sums, passed `Owned`; and the result passed
+    /// `InOut`, a new `Array` of the same element type with the array's lengths less the axis,
+    /// every element of which the call overwrites. The destination has type `None`. Lowering has
+    /// checked that a [`Min`](LineReduction::Min) or a
     /// [`Max`](LineReduction::Max) has an element along the axis. The call cannot fail.
     ReduceLines {
         /// What becomes of each line.

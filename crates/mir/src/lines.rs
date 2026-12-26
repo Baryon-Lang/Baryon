@@ -10,17 +10,20 @@
 /// from the first, starting at `0.0`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, salsa::SalsaValue)]
 pub enum LineReduction {
-    /// The sum of the elements, as `a.sum(axis=k)`.
+    /// The sum of the elements divided by the call's divisor: 1 for `a.sum(axis=k)`, the length of a
+    /// line for `a.mean(axis=k)`.
     Sum,
     /// The smallest element, as `a.min(axis=k)`: the first of several equal ones, or the last NaN
     /// if there is any.
     Min,
     /// The largest element, as `a.max(axis=k)`, chosen as [`Min`](Self::Min) chooses.
     Max,
-    /// The sum of the squared distances of the elements from their mean, which `a.var(axis=k)`
-    /// divides: the mean is the line's sum divided by its length, and the squares are added in the
-    /// order of the sum.
+    /// The sum of the squared distances of the elements from their mean divided by the call's
+    /// divisor, as `a.var(axis=k)`: the mean is the line's sum divided by its length, and the squares
+    /// are added in the order of the sum.
     Squares,
+    /// The square root of [`Squares`](Self::Squares), as `a.std(axis=k)`.
+    Root,
 }
 
 impl LineReduction {
@@ -36,6 +39,7 @@ impl LineReduction {
             Self::Min => "min along an axis",
             Self::Max => "max along an axis",
             Self::Squares => "squares along an axis",
+            Self::Root => "root of the squares along an axis",
         }
     }
 }
