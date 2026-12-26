@@ -319,7 +319,7 @@ undo 2 True
 
 /// A step keeps only the tiles that it changed, and a tile of one colour as one pixel. Random
 /// changes of layers and masks are taken back and made again all the same, and the oldest steps go
-/// when all take too much memory.
+/// when all take too much memory. A clear layer takes next to none.
 #[test]
 fn the_steps_of_an_editor_stay_small() -> io::Result<()> {
     let found = printed(
@@ -344,6 +344,7 @@ made again: 8 36.0
 the newest: False 7
 steps take 0 bytes or more, not -1
 wrong: 0
+clear layers take memory: False
 ";
 
 /// Merging layers leaves the picture as it was but for rounding, and a step brings them back.
@@ -427,6 +428,7 @@ fn an_editor_keeps_groups() -> io::Result<()> {
 /// it lies in, and the red, green, blue and alpha of pixels.
 const GROUPS: &str = "\
 143 with groups, off by 0 and at most 0
+layers added: True 0
 the list outside: off by 0 and in a file 0
 a part of it: [0, 0, 255, 255] [255, 0, 0, 255]
 Picture Paint 1 *Clouds

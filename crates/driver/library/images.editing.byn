@@ -285,12 +285,16 @@ class Editor(Struct):
         clear one, or one with `image` on it, whose upper left corner lies `at` a column and a row.
         What of `image` lies outside the picture is cut off."""
         layer = clear_layer(self.size, self.mode, name)
+        box = (0, 0, 0, 0)
         match image:
             case Image() as given:
                 layer.image.paste(given, at)
+                right = min(at[0] + given.width, self.size[0])
+                bottom = min(at[1] + given.height, self.size[1])
+                box = (max(at[0], 0), max(at[1], 0), right, bottom)
             case None:
                 pass
-        self._put_in(layer)
+        self._put_in(layer, box)
 
     def remove_mask(self: InOut[Self], apply: bool = False) -> Raises[None, ValueError]:
         """Takes the mask of the chosen layer away, so that all of the layer shows again. To
