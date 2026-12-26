@@ -42,12 +42,14 @@ impl<'db> Builder<'db> {
                     value: ConstantValue::Bool(match question {
                         "equals" => same_unit(left, right),
                         "differs" => !same_unit(left, right),
-                        _ => left.conversion_factor(right).is_ok(),
+                        _ => left.conversion(right).is_ok(),
                     }),
                 };
                 self.assign(place, Rvalue::Use(Operand::Constant(answer)), node);
             }
             ("physical_type", [unit]) => {
+                // A magnitude is of the kind of its flux, as `AstroPy` has it.
+                let unit = unit.reference().unwrap_or(unit);
                 let units = self.borrowed_text(&irreducible(unit), node);
                 self.shown_by_library(place, "physical_kind", vec![units], node);
             }
@@ -205,6 +207,12 @@ impl<'db> Builder<'db> {
 /// Whether one of `left` is one of `right`, within the rounding `AstroPy` allows when it compares
 /// units (`is_effectively_unity`): four units in the last place.
 fn same_unit(left: &Unit, right: &Unit) -> bool {
+    let one = Unit::number();
+    let reference = |unit: &Unit| unit.reference().unwrap_or(&one).clone();
+    if left.reference() != right.reference() {
+        return same_unit(&reference(left), &reference(right))
+            && same_unit(&left.without_reference(), &right.without_reference());
+    }
     let rounding = 4.0 * f64::EPSILON;
     left.conversion_factor(right)
         .is_ok_and(|factor| (1.0 - rounding / 2.0..=1.0 + rounding).contains(&factor))

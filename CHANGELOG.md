@@ -101,13 +101,20 @@ each may carry new features as well as fixes.
   `u.get_physical_type(q)`, as in AstroPy
   ([Units and quantities as text](docs/reference/quantity-functions.md#units-and-quantities-as-text),
   roadmap 3.35.15).
+- **Magnitudes that know their flux:** `20.0 * u.ABmag`, `u.STmag`, `u.M_bol`, `u.m_bol`,
+  `u.mag(u.ct / u.s)`, `u.dex(...)`, `u.dB(...)` and `u.Magnitude(flux)`, with AstroPy's spelling
+  and numbers. `.to(u.Jy)` gives the flux, a difference of two AB magnitudes is a color, and mixing
+  AB and ST magnitudes is a compile error. ECSV and VOTable files keep the unit, `mag(AB)`, and
+  tables of the CDS have surface gravities in `[cm/s2]`
+  ([Magnitudes of a flux](docs/reference/astrobaryon-units.md#magnitudes-of-a-flux),
+  [decision 0119](docs/decisions/0119-magnitudes-of-a-physical-unit.md), roadmap 4.2.3.5).
 
 ### How much of AstroPy is there
 
-- 424 of AstroPy's 919 public names are built, 35 more than in 1.0.0, and 43 are to come. That is
-  91% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
+- 432 of AstroPy's 919 public names are built, 43 more than in 1.0.0, and 35 are to come. That is
+  93% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
   that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
-  69%; counted as before, 75% are there. The names left out are mostly error classes, base classes
+  69%; counted as before, 77% are there. The names left out are mostly error classes, base classes
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 

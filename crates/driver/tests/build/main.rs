@@ -344,6 +344,7 @@ mod lz4;
 mod lzma;
 mod lzma_compress;
 mod lzma_open_write;
+mod magnitudes;
 mod managers;
 mod mask_truth;
 mod match_captures;
