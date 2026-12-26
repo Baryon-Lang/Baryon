@@ -92,6 +92,21 @@ fn a_constant_image_equalizes_to_nan() -> io::Result<()> {
     )
 }
 
+/// An equalization of 65,536 points or more looks up the span of 0 to 1 that a value lies in, and
+/// its points need not start at 0 when it undoes an inverse made from data: a value below the first
+/// point still gets the first point's value (roadmap 4.2.9.11).
+#[test]
+fn a_value_below_many_points_gets_the_first_one_s() -> io::Result<()> {
+    prints(
+        "astrobaryon-histeq-below",
+        "from astrobaryon.visualization import InvertedHistEqStretch\n\n\n\
+         def main() -> None:\n    \
+             undone = InvertedHistEqStretch(Array.linspace(0.2, 0.7, 70000)).inverse\n    \
+             print(undone(Array([-0.5, 0.0, 0.1, 0.2, 0.45, 0.7, 0.9, 1.0])))\n",
+        "[0.  0.  0.  0.  0.5 1.  1.  1. ]\n",
+    )
+}
+
 /// The inverse of a `SinhStretch` or an `AsinhStretch` whose `a` is so small that the inverse's
 /// would be 0 stops the program with `AstroPy`'s message; before, its values were all NaN
 /// (roadmap 1.9.1296, Neon's issue #1834).
