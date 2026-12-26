@@ -1,0 +1,214 @@
+"""What a window needs for a list of layers and a list of steps (roadmap 4.8.93): small pictures, a
+layer put anywhere, names, and going to any step."""
+
+from images import Image, Transpose
+from images.brushes import Brush
+from images.editing import Editor
+from images.layers import Layer
+from images.selections import Selection
+from math import inf, nan
+from random import Random
+
+
+def corner(small: Array[u8, 3], row: int, column: int) -> str:
+    """One pixel of a small picture, as text."""
+    return " ".join([str(int(small[row, column, channel])) for channel in range(3)])
+
+
+def tree(editor: Editor) -> str:
+    """The layers from the lowest up, each with a dot for every group it lies in."""
+    return " ".join(["." * layer.depth + layer.name for layer in editor.layers])
+
+
+def thumbnails() -> Raises[None, ValueError]:
+    """Sizes and colours of small pictures, with a mask, a group and more bits."""
+    editor = Editor.from_image(Image.new("RGB", (300, 100), "#ff8000"))
+    for most in [(30, 30), (30, 5), (1, 1), (1000, 1000)]:
+        rows, columns, _ = editor.thumbnail(0, most).shape
+        print(f"in {most}: {columns} by {rows}")
+    editor.select(Selection.rectangle(editor.size, (0, 0, 150, 100)))
+    editor.fill("#204080c0")
+    editor.choose(0)
+    editor.add_mask()
+    for mode in ["RGBA", "RGBA;16", "RGBA;F"]:
+        editor.convert(mode)
+        small = editor.thumbnail(1, (30, 10))
+        print(mode, corner(small, 0, 0), "|", corner(small, 0, 20), "|", corner(small, 0, 26))
+        small = editor.thumbnail(0, (30, 10), mask=True)
+        print("  its mask:", corner(small, 5, 14), "|", corner(small, 5, 15))
+    # The mask does not count in the layer's own picture, but it does in that of its group.
+    editor.add_group("Both")
+    look = editor.look()
+    look.visible = False
+    editor.change_look(look)
+    print("under it:", corner(editor.thumbnail(0, (30, 10)), 5, 20))
+    small = editor.thumbnail(1, (30, 10))
+    print("the group:", corner(small, 5, 2), "|", corner(small, 0, 20))
+    editor.choose(0)
+    small = editor.thumbnail(0, (30, 10), mask=True)
+    print("white without a mask:", corner(editor.thumbnail(2, (3, 1), mask=True), 0, 0))
+    for layer, size in [(3, (9, 9)), (-1, (9, 9)), (0, (0, 9))]:
+        try:
+            editor.thumbnail(layer, size)
+        except ValueError as error:
+            print(error)
+    both = [Layer(Image.new("RGBA", (9, 9))), Layer.group([], name="E")]
+    empty = Editor.from_layers(both, (9, 9))
+    print("an empty group:", corner(empty.thumbnail(1, (9, 9)), 0, 0))
+    unlike = 0
+    for odd in [nan, inf, -inf, 1.5, -0.5]:
+        for channel in range(5):
+            # Such a number in a colour or in alpha, and in a pixel that is clear.
+            samples = Array.fill((8, 8, 4), f32(0.5))
+            samples[:, :, 3] = f32(float(channel < 4))
+            samples[:, :, channel % 4] = f32(odd)
+            floats = Editor.from_layers([Layer(Image.fromarray(samples))], (8, 8))
+            small = floats.thumbnail(0, (2, 2))
+            is_clear = channel == 4 or (channel == 3 and not odd > 0.0)
+            for each in range(3):
+                shown = small[1, 1, each]
+                expected = 204 if is_clear else int(floats.flat[4, 4, each])
+                unlike += int(int(shown) != expected)
+    print("unlike the picture with odd numbers:", unlike)
+
+
+def places() -> Raises[None, ValueError]:
+    """Each place that a layer and a group can be put to, from every other, and back."""
+    size = (8, 8)
+    inside = [Layer(Image.new("RGBA", size), name=name) for name in ["b", "c"]]
+    layers = [Layer(Image.new("RGBA", size), name="a")]
+    layers.append(Layer.group(inside, name="G"))
+    layers.append(Layer(Image.new("RGBA", size), name="d"))
+    editor = Editor.from_layers(layers, size)
+    print(tree(editor))
+    wrong = 0
+    for layer in range(5):
+        for at in range(6):
+            seen: list[str] = []
+            for depth in range(-1, 4):
+                editor.choose(layer)
+                before = tree(editor)
+                name = editor.layers[layer].name.copy()
+                made = editor.steps_made
+                editor.put_layer(at, depth)
+                after = tree(editor)
+                wrong += int(editor.layers[editor.chosen].name != name)
+                if editor.steps_made > made:
+                    editor.undo()
+                elif after != before:
+                    wrong += 1
+                wrong += int(tree(editor) != before)
+                if after not in seen:
+                    seen.append(after)
+            print(f"{editor.layers[layer].name} to {at}:", " | ".join(seen))
+    print("wrong:", wrong)
+    for at in [-1, 6]:
+        try:
+            editor.put_layer(at, 0)
+        except ValueError as error:
+            print(error)
+
+
+def names() -> Raises[None, ValueError]:
+    """New names are steps, one for a word that is typed."""
+    editor = Editor.from_image(Image.new("RGB", (8, 8)))
+    editor.rename_layer("S")
+    editor.rename_layer("Sk")
+    editor.rename_layer("Sky")
+    editor.settle()
+    editor.rename_layer("Sky 2")
+    editor.rename_layer("Sky 2")
+    print(editor.steps(), tree(editor))
+    editor.undo()
+    editor.undo()
+    print(tree(editor))
+    editor.redo()
+    print(tree(editor), editor.steps_made, "of", len(editor.steps()))
+    # A look and a name are two steps, whichever comes first.
+    look = editor.look()
+    look.opacity = 0.5
+    editor.settle()
+    editor.change_look(look)
+    editor.rename_layer("Air")
+    look.opacity = 0.25
+    editor.change_look(look)
+    print(editor.steps())
+
+
+def steps() -> Raises[None, ValueError]:
+    """Every kind of step by name, and the picture after going from any of them to any other."""
+    editor = Editor.from_image(Image.new("RGB", (60, 40), "#203040"))
+    states = [editor.flat.copy()]
+    trees = [tree(editor)]
+    for change in range(16):
+        if change == 0:
+            editor.begin()
+            editor.paint((5.0, 5.0), (50.0, 30.0), Brush(9.0), "#ffd060")
+        elif change == 1:
+            editor.replace(Image.new("RGB", (60, 40), "#408020"))
+            editor.name_step("Green")
+        elif change == 2:
+            look = editor.look()
+            look.opacity = 0.5
+            editor.change_look(look)
+        elif change == 3:
+            editor.copy_layer("More")
+        elif change == 4:
+            editor.fill("#ff000080", Selection.ellipse((60, 40), (5, 5, 30, 30)))
+        elif change == 5:
+            editor.move_layer((7, -3))
+        elif change == 6:
+            editor.add_group("All")
+        elif change == 7:
+            editor.put_layer(0, 0)
+        elif change == 8:
+            editor.transpose(Transpose.ROTATE_90)
+        elif change == 9:
+            editor.crop((3, 4, 38, 50))
+        elif change == 10:
+            editor.convert("RGBA;16")
+        elif change == 11:
+            editor.add_mask()
+        elif change == 12:
+            editor.rename_layer("Bottom")
+        elif change == 13:
+            editor.remove_group()
+        elif change == 14:
+            editor.choose(2)
+            editor.merge_down()
+        else:
+            editor.resize((20, 30))
+        states.append(editor.flat.copy())
+        trees.append(tree(editor))
+    print(editor.steps())
+    print("steps:", editor.steps_made, len(states) - 1)
+    random = Random(3)
+    wrong = 0
+    for _ in range(200):
+        to = random.randrange(len(states))
+        before = editor.flat.copy()
+        box = editor.go_to_step(to)
+        is_right = editor.flat.shape == states[to].shape and (editor.flat == states[to]).all()
+        wrong += int(not is_right or tree(editor) != trees[to] or editor.steps_made != to)
+        if before.shape == editor.flat.shape:
+            # Nothing outside the part it gives is another.
+            before[box[1] : box[3], box[0] : box[2], :] = 0
+            after = editor.flat.copy()
+            after[box[1] : box[3], box[0] : box[2], :] = 0
+            wrong += int(not (before == after).all())
+    print("wrong:", wrong)
+    editor.go_to_step(3)
+    editor.fill("black")
+    print(editor.steps())
+    for count in [-1, 5]:
+        try:
+            editor.go_to_step(count)
+        except ValueError as error:
+            print(error)
+
+
+def main() -> Raises[None, ValueError]:
+    thumbnails()
+    places()
+    names()
+    steps()

@@ -91,6 +91,11 @@ each may carry new features as well as fixes.
   sky made dark and light again keeps its shades, where 8 bits leave bands
   ([reference](docs/reference/image-editing.md#more-than-8-bits-for-a-colour), roadmap 4.8.92). The
   example photo editor has this as the last row of its Edit menu.
+- **Lists of the layers and the steps** for a window of your own: `Editor.thumbnail(layer, size)`
+  makes a small picture of a layer or its mask, `put_layer(at, depth)` puts a layer anywhere in the
+  list and in or out of a group, `rename_layer(name)` names it, and `steps()` and
+  `go_to_step(count)` are what GIMP's Undo History does
+  ([reference](docs/reference/image-editing.md#a-list-of-layers-in-a-window), roadmap 4.8.93).
 - `Editor.limit_steps(memory)` and `steps_memory` of `images.editing` say how much memory the steps
   for `undo` may take, 2 GB if not set, and how much they do
   ([reference](docs/reference/image-editing.md#steps), roadmap 4.8.89).
