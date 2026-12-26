@@ -503,3 +503,51 @@ def main() -> Raises[None, ValueError]:
 "#;
     prints("astrobaryon-quotient-spread", program, "0 0 0\n0 0\n")
 }
+
+/// `CCDData.read` reads the same mask from bytes, from bytes a card gives other values, from other
+/// whole numbers and from floats, and refuses one of another shape (roadmap 4.2.15.12).
+#[test]
+fn a_mask_is_read_from_every_kind_of_image() -> io::Result<()> {
+    let program = r#"import fits
+from fits import VerifyError
+from astrobaryon.nddata import CCDData
+
+
+def shown() -> Raises[None, ValueError | OSError | KeyError]:
+    try:
+        ccd = CCDData.read("masked.fits")
+        match ccd.mask:
+            case None:
+                print("none")
+            case found:
+                print(found[0, 0], found[0, 1], found[1, 2], found.sum(), ccd.unit, ccd.data.sum())
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, ValueError | OSError | KeyError | VerifyError]:
+    header = fits.Header()
+    header["BUNIT"] = "adu"
+    first = fits.PrimaryHDU(Array.ones((2, 3)), header)
+    flags: Array[f64, 2] = Array([[0.0, 1.0, 0.0], [0.0, 0.0, 200.0]])
+    fits.HDUList([first.copy(), fits.ImageHDU(flags.astype(u8), name="MASK")]).writeto("masked.fits", overwrite=True)
+    shown()
+    fits.HDUList([first.copy(), fits.ImageHDU(flags.astype(i16), name="MASK")]).writeto("masked.fits", overwrite=True)
+    shown()
+    fits.HDUList([first.copy(), fits.ImageHDU(flags, name="MASK")]).writeto("masked.fits", overwrite=True)
+    shown()
+    # Signed bytes are stored as unsigned ones 128 higher, with a `BZERO` card.
+    fits.HDUList([first.copy(), fits.ImageHDU((flags * 0.5).astype(i8), name="MASK")]).writeto("masked.fits", overwrite=True)
+    shown()
+    fits.HDUList([first.copy(), fits.ImageHDU(flags[:, :2].astype(u8), name="MASK")]).writeto("masked.fits", overwrite=True)
+    shown()
+"#;
+    let bytes = "False True True 2 adu 6.0\n".repeat(3);
+    let signed = "False False True 1 adu 6.0\n";
+    let refused = "dimensions of mask (2, 2) and data (2, 3) do not match\n";
+    prints(
+        "astrobaryon-ccd-masks",
+        program,
+        &format!("{bytes}{signed}{refused}"),
+    )
+}

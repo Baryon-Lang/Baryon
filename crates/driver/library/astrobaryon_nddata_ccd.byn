@@ -33,6 +33,7 @@ from astrobaryon_nddata_ccd_read import file_unit
 from astrobaryon_nddata_ccd_read import first_image
 from astrobaryon_nddata_ccd_read import kind_of
 from astrobaryon_nddata_ccd_read import name_of
+from astrobaryon_nddata_ccd_read import read_mask
 from astrobaryon_nddata_ccd_read import wcs_of
 from astrobaryon_nddata_ccd_read import without_wcs
 from astrobaryon_nddata_ccd_slice import sliced_mask, sliced_uncertainty, sliced_wcs, wcs_copy
@@ -307,12 +308,18 @@ class CCDData(Struct):
                 array: Array[f64, 2] = fits.getdata(filename, extension)
                 uncertainty = Uncertainty(array, None, kind)
             if mask is None and flagged != "" and name == flagged:
-                # Read as floats, which every image type reads as (roadmap 1.9.1297).
-                flags: Array[f64, 2] = fits.getdata(filename, extension)
-                mask = flags != 0.0
+                mask = read_mask(filename, extension, cards)
         used = file_unit(header, unit)
         wcs = wcs_of(header)
-        return CCDData(data, uncertainty, mask, wcs, without_wcs(header, wcs), unit=used)
+        mask = checked_mask(mask, data)
+        uncertainty = checked_uncertainty(uncertainty, data, used)
+        # Filled in field by field, as `CCDData(data, ...)` would copy the image and mask read.
+        out = CCDData(Array.zeros((1, 1)), None, None, wcs, without_wcs(header, wcs), unit="")
+        out.unit = used
+        out.uncertainty = uncertainty
+        out.mask = mask
+        out.data = data
+        return out
 
     def read(
         filename: str, hdu: str, unit: str | None = None,
