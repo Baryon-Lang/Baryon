@@ -157,12 +157,12 @@ with the same bits on any number of cores. In a `--release` build, on one core a
 
 | Periodogram | One core | Four cores |
 | --- | --- | --- |
-| `"slow"` | 0.21 s | 0.076 s |
-| `"cython"` | 0.15 s | 0.052 s |
-| `"scipy"` | 0.13 s | 0.041 s |
-| `"chi2"`, two harmonics | 0.57 s | 0.20 s |
+| `"slow"` | 0.20 s | 0.054 s |
+| `"cython"` | 0.15 s | 0.038 s |
+| `"scipy"` | 0.12 s | 0.031 s |
+| `"chi2"`, two harmonics | 0.55 s | 0.14 s |
 | `"flexible"`, three bands | 0.32 s | 0.10 s |
-| Bootstrap | 4.5 s | 1.7 s |
+| Bootstrap | 4.5 s | 1.5 s |
 
 `"fast"` runs the 14 or so Fourier transforms of each non-uniform one together, two numbers at a
 time, from one table of sines and cosines. On one star's light curve from TESS (16,556 points, 3,150

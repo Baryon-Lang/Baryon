@@ -110,8 +110,8 @@ each may carry new features as well as fixes.
 
 - **Lomb-Scargle periodograms use every core**, with the same bits: the methods `"slow"`,
   `"cython"`, `"scipy"` and `"chi2"` of `LombScargle`, `"flexible"` of `LombScargleMultiband` and the
-  bootstrap's false-alarm probabilities take about a third of the time on four cores; 3,000
-  observations at 5,000 frequencies by `"slow"` take 0.08 s where they took 0.24
+  bootstrap's false-alarm probabilities take a third to a quarter of the time on four cores; 3,000
+  observations at 5,000 frequencies by `"slow"` take 0.05 s where they took 0.20
   ([Cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.9.12).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
