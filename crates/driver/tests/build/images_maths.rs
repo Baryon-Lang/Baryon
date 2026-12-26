@@ -79,6 +79,10 @@ fn cleaning_filters_follow_their_papers() -> io::Result<()> {
                 include_str!("../../library/images_clean.byn"),
             ),
             (
+                "images_nearer.byn",
+                include_str!("../../library/images_nearer.byn"),
+            ),
+            (
                 "images_middles.byn",
                 include_str!("../../library/images_middles.byn"),
             ),

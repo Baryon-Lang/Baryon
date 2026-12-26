@@ -623,6 +623,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_modes",
     "images_motion",
     "images_named",
+    "images_nearer",
     "images_noise",
     "images_numbers",
     "images_palette",

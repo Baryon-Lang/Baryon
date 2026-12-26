@@ -8,9 +8,8 @@ to what an eye sees in sRGB numbers.
 
 Sources: Starck and Murtagh, "Astronomical Image and Data Analysis" (2006), for the wavelets and
 the noise in each plane; Donoho, "De-noising by soft-thresholding" (IEEE Transactions on
-Information Theory 41, 1995); Harwood, Subbarao, Hakalahti and Davis, "A new class of
-edge-preserving smoothing filters" (Pattern Recognition Letters 6, 1987); de Haan and Bellers,
-"Deinterlacing: an overview" (Proceedings of the IEEE 86, 1998), for line averaging. These are the
+Information Theory 41, 1995); de Haan and Bellers, "Deinterlacing: an overview" (Proceedings of the
+IEEE 86, 1998), for line averaging. These are the
 papers' methods and not GIMP's, so its filters of like names give other results.
 `crates/driver/tests/fixtures/gimp/sources.md` says for each function where it comes from.
 """
@@ -64,38 +63,6 @@ def quietened_light(picture: Array[f32, 3], levels: int, strength: f64) -> Array
     return _quietened(
         picture, levels, strength, _widened, _narrowed, _light_spline, _light_softened
     )
-
-
-def neighbors_mean(picture: Array[f64, 3], radius: int) -> Array[f64, 3]:
-    """Symmetric Nearest Neighbour: smooths and keeps edges. Of each two pixels that lie opposite
-    each other, up to `radius` rows and columns away, the one whose colour is nearer to the pixel
-    in the middle counts, and the result is the mean of those and of the middle. Of two that are
-    equally near, both count half.
-
-    Red, green, blue and alpha, with the colours not multiplied by the alpha: they count by it.
-    Past the edges the nearest pixel repeats. The time grows with the square of `radius`."""
-    source = weighed(picture)
-    result = picture.copy()
-    rows, columns, side = picture.shape[0], picture.shape[1], 2 * radius + 1
-    count = float((side * side + 1) // 2)
-    for row in prange(rows):
-        for column in range(columns):
-            total = [source[row, column, channel] for channel in range(4)]
-            for place in range(side * side // 2):
-                down, across = place // side - radius, place % side - radius
-                i, j = _held(row + down, rows), _held(column + across, columns)
-                k, l = _held(row - down, rows), _held(column - across, columns)
-                first, second = 0.0, 0.0
-                for channel in range(4):
-                    first += (source[i, j, channel] - source[row, column, channel]) ** 2
-                    second += (source[k, l, channel] - source[row, column, channel]) ** 2
-                share = 0.5 if first == second else 1.0 if first < second else 0.0
-                for channel in range(4):
-                    total[channel] += share * source[i, j, channel]
-                    total[channel] += (1.0 - share) * source[k, l, channel]
-            for channel in range(4):
-                result[row, column, channel] = total[channel] / count
-    return unweighed(result)
 
 
 def deinterlaced(picture: Array[f64, 3], keep_even: bool) -> Array[f64, 3]:
@@ -244,11 +211,6 @@ def _widened(number: f32) -> f64:
 def _narrowed(number: f64) -> f32:
     """The nearest number of 32 bits."""
     return f32(number)
-
-
-def _held(place: int, size: int) -> int:
-    """The nearest of `size` pixels to `place`."""
-    return max(0, min(size - 1, place))
 
 
 def _mirrored(place: int, size: int) -> int:
