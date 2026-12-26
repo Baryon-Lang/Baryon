@@ -21,6 +21,7 @@ from fits_card_format import card_printable
 from math import isfinite, isnan
 
 from astrobaryon_wcs_axes import axes_of
+from astrobaryon_wcs_parts import aux_cards
 from astrobaryon_wcs_prm import Wcsprm, celestial_axes, linear_matrix, normalized
 from astrobaryon_wcs_prm import reference_frame, setup, takes_frame
 from astrobaryon_wcs_sip import Sip
@@ -152,6 +153,8 @@ def wcs_header(given: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Heade
             header["EQUINOX"] = (equinox, "[yr] Equinox of the coordinates")
     if prm.specsys != "":
         header["SPECSYS"] = (prm.specsys.copy(), "Observer's frame of the spectral axis")
+    for key, value, note in aux_cards(prm.aux):
+        header[key] = (value, note.copy())
     for axis, number, value in prm._tpv:
         if value != 0.0:
             header[f"PV{axis}_{number}"] = (value, f"Term {number} of the TPV distortion")
@@ -166,6 +169,7 @@ def _check_written(prm: Wcsprm, sip: Sip | None) -> Raises[None, ValueError]:
     them in a card."""
     numbers = [prm.latpole, prm.restfrq, prm.restwav] + [value for _, _, value in prm.pv]
     numbers = numbers + [value for _, _, value in prm._tpv]
+    numbers = numbers + [value for _, value, _ in aux_cards(prm.aux)]
     given = [prm.lonpole, prm.equinox, prm.mjdobs]  # NaN when a header does not give them
     numbers = numbers + [value for value in given if not isnan(value)]
     matrix = linear_matrix(prm)

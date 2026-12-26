@@ -369,8 +369,16 @@ impl Device {
             return Err(failed(answer));
         }
         // SAFETY: the device was just opened through `calls`.
-        let functions = unsafe { device_calls(calls, handle) }?;
-        let work = Work::new(&functions, handle, candidate.family).map_err(failed)?;
+        let functions = unsafe { device_calls(calls, handle) };
+        let ready = functions.and_then(|functions| {
+            let work = Work::new(&functions, handle, candidate.family).map_err(failed)?;
+            Ok((functions, work))
+        });
+        if ready.is_err() {
+            // SAFETY: the device was just opened, and `Work::new` left nothing on it.
+            unsafe { (calls.destroy_device)(handle, null()) };
+        }
+        let (functions, work) = ready?;
         // SAFETY: the structure holds only numbers.
         let mut memory: vk::MemoryKinds = unsafe { zeros() };
         // SAFETY: the driver listed the device.
@@ -480,3 +488,6 @@ fn fault(name: &str, answer: Answer, do_this: &str) -> Fault {
         ),
     }
 }
+
+#[cfg(test)]
+mod tests;

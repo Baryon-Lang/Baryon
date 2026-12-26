@@ -46,6 +46,9 @@ pub(crate) const FRAME: &str = if cfg!(target_os = "macos") {
 /// module flags.
 pub(crate) const FIRST_SUBPROGRAM: usize = 3;
 
+/// The largest column a location can hold: LLVM keeps it in 16 bits and refuses a larger one.
+const LAST_COLUMN: u32 = 65_535;
+
 /// The debug information of one module: where the sources live, and each function's
 /// subprogram so far.
 pub(crate) struct Debug {
@@ -155,12 +158,18 @@ impl Debug {
         format!("!{number}")
     }
 
-    /// The location of `span` in the subprogram `scope`, to follow an instruction.
+    /// The location of `span` in the subprogram `scope`, to follow an instruction. A place past
+    /// [`LAST_COLUMN`] has column 0, which stands for an unknown one: a line of many thousand
+    /// numbers, as a program writes them, is that long.
     pub(crate) fn location(sources: &dyn Sources, scope: &str, span: Span) -> String {
         let position = sources.file(span.file()).position(span.start());
+        let column = match position.column {
+            column @ ..=LAST_COLUMN => column,
+            _ => 0,
+        };
         format!(
-            "!DILocation(line: {}, column: {}, scope: {scope})",
-            position.line, position.column
+            "!DILocation(line: {}, column: {column}, scope: {scope})",
+            position.line
         )
     }
 
