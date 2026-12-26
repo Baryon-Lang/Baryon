@@ -221,6 +221,21 @@ each may carry new features as well as fixes.
   picture over a layer, and `Effect.stroke(pattern=...)` along its edge. `.psd` files keep them, and
   they lie where Photoshop puts them, to the pixel
   ([reference](docs/reference/image-layers.md#layer-effects), roadmap 4.8.23.6).
+- The soft edges of masks and outlines in a `.psd` file show as in Photoshop, and so do shapes and
+  fills whose pixels the file leaves out, as in 32 bits
+  ([reference](docs/reference/image-layers.md#photoshop-files), roadmap 4.8.23.7).
+- **Knockout**: `layer.knockout = Knockout.LOWEST` lets a layer show the lowest one through those
+  between, as a hole in them, and `GROUP` what lies below its group. `.psd` files keep it, and
+  `look.knockout` changes it in an `Editor`
+  ([reference](docs/reference/image-layers.md#knockout), roadmap 4.8.23.10).
+- Texts of a `.psd` file have the edges that Photoshop gives them, through the new `layer.gamma`.
+  Artboards have their edges and their background. Effects follow the outline of a shape where its
+  gradient is clear, and a shadow falls into the picture from a fill that goes on beyond it
+  ([reference](docs/reference/image-layers.md#the-gamma-of-a-layer), roadmap 4.8.23.11).
+- **Tables of colours**: `Adjustment.color_lookup(table)` of `images.layers` changes the colours of
+  the layers below as a LUT says. Photoshop's Color Lookup opens as one, Black & White takes a
+  `tint`, and Threshold and Posterize have the steps of 16 bits with `bits=16`
+  ([reference](docs/reference/image-layers.md#a-table-of-colours), roadmap 4.8.23.12).
 
 ### Fixed
 
@@ -265,6 +280,9 @@ each may carry new features as well as fixes.
   pixels (roadmap 4.8.95). In a photograph of 24 million pixels, on 4 cores, a filter becomes a step
   in 0.1 seconds instead of 0.7, undo takes 0.1 instead of 0.7, and a new opacity or a layer pulled
   about 0.2 instead of 0.7.
+- Levels, curves, exposure, brightness and contrast, posterize and invert as adjustment layers over
+  layers of 8 bits: one on 3 million pixels takes 15 ms on 4 cores where it took 104, and several
+  that follow each other take no longer (roadmap 4.8.23.9).
 - Half clear layers of 8 bits: `merge_layers` of three layers of 330 by 330 takes on one core about
   0.6 of the time that it took in 1.0.0 in Normal and Soft Light, with the same pixels (roadmap
   4.8.23.8).

@@ -1,0 +1,122 @@
+"""Internal file of the image library (roadmap 4.8.23.10): layers that knock out what lies below
+them, as in Photoshop, for `images_layered`. A program cannot import this file; `images.layers`
+re-exports `Knockout`.
+
+A layer mixes with a ground in place of the picture below it. Its shape, its alpha with its mask and
+its opacity but without its fill, says how much of the picture gives way to that. ISO 32000-1,
+11.4.6, has this for its knockout groups, whose ground is the picture before the group. `give_back`
+does the like for a group that passes through.
+"""
+
+from images_colors import encoded, linear
+
+
+class Knockout(Enum):
+    """What a layer mixes with, instead of all that lies below it."""
+
+    NONE = 0  # with all of it, as usual
+    GROUP = 1  # with what lay there before its group, or with nothing in one that is made alone
+    LOWEST = 2  # with the lowest layer of the picture
+    CLEAR = 3  # with nothing
+
+
+class Grounds(Struct):
+    """What layers of a group that knock out are laid on. No rows stand for a clear picture."""
+
+    group: Array[f32, 3]  # the picture before the group
+    lowest: Array[f32, 3]  # its lowest layer
+
+
+def no_grounds() -> Grounds:
+    """Two clear ones."""
+    return Grounds(Array.zeros((0, 0, 4), f32), Array.zeros((0, 0, 4), f32))
+
+
+def lay_ground(picture: InOut[Array[f32, 3]], ground: Array[f32, 3]) -> None:
+    """Makes `picture` the same as `ground`."""
+    if ground.shape[0] == 0:
+        picture.fill(f32(0.0))
+    else:
+        picture[:, :, :] = ground
+
+
+def give_way(
+    picture: InOut[Array[f32, 3]], before: Array[f32, 3], ground: Array[f32, 3],
+    shape: Array[f32, 2], is_turned: bool,
+) -> None:
+    """Puts the picture `before` a layer back where its `shape` leaves it. `picture` is what the
+    layer made on `ground`, so where it covers in part it has that part of the ground, which is
+    taken out again. All count by their alpha. When it `is_turned`, they are light and are mixed as
+    sRGB numbers."""
+    rows, columns, _ = picture.shape
+    has_ground = ground.shape[0] > 0
+    for row in prange(rows):
+        for column in range(columns):
+            rest = 1.0 - f64(shape[row, column])
+            old = rest * f64(before[row, column, 3])
+            out = rest * f64(ground[row, column, 3]) if has_ground else 0.0
+            new = f64(picture[row, column, 3])
+            alpha = max(0.0, min(1.0, new + old - out))
+            for channel in range(3):
+                if alpha > 0.0:
+                    made = new * _taken(f64(picture[row, column, channel]), is_turned)
+                    made += old * _taken(f64(before[row, column, channel]), is_turned)
+                    if has_ground:
+                        made -= out * _taken(f64(ground[row, column, channel]), is_turned)
+                    mixed = made / alpha
+                    picture[row, column, channel] = f32(linear(mixed) if is_turned else mixed)
+            picture[row, column, 3] = f32(alpha)
+
+
+def shape_in(
+    size: tuple[int, int, int], light: Array[f32, 3], at: tuple[int, int], shares: Array[f32, 2],
+    opacity: f64, is_faded: bool,
+) -> Array[f32, 2]:
+    """How much a layer covers of each pixel of a picture of so many rows and columns, without its
+    fill. It shows `light`, whose left column and upper row are `at`, has a mask with these
+    `shares`, or no rows of them, and is clear as its alpha says when it `is_faded`."""
+    shape: Array[f32, 2] = Array.zeros((size[0], size[1]), f32)
+    high, wide, channels = light.shape
+    for row in prange(size[0]):
+        for column in range(size[1]):
+            y, x = row - at[1], column - at[0]
+            if 0 <= y < high and 0 <= x < wide:
+                share = opacity
+                if channels == 4 and is_faded:
+                    share *= f64(light[y, x, 3])
+                if shares.shape[0] > 0:
+                    share *= f64(shares[y, x])
+                shape[row, column] = f32(share)
+    return shape
+
+
+def give_back(
+    picture: InOut[Array[f32, 3]], before: Array[f32, 3], shares: Array[f32, 2], opacity: f64,
+    is_turned: bool,
+) -> None:
+    """Keeps only `opacity`, and the part in `shares`, of the way from `before` to `picture`. Each
+    pixel counts by its alpha. When it `is_turned`, both are light and are mixed as sRGB numbers."""
+    rows, columns, _ = picture.shape
+    is_masked = shares.shape[0] > 0
+    for row in prange(rows):
+        for column in range(columns):
+            share = opacity * f64(shares[row, column]) if is_masked else opacity
+            old = (1.0 - share) * f64(before[row, column, 3])
+            new = share * f64(picture[row, column, 3])
+            alpha = old + new
+            for channel in range(3):
+                if alpha > 0.0:
+                    under = f64(before[row, column, channel])
+                    over = f64(picture[row, column, channel])
+                    if is_turned:
+                        mixed = (old * encoded(under) + new * encoded(over)) / alpha
+                        picture[row, column, channel] = f32(linear(mixed))
+                    else:
+                        mixed = old * under + new * over
+                        picture[row, column, channel] = f32(mixed / alpha)
+            picture[row, column, 3] = f32(alpha)
+
+
+def _taken(value: f64, is_turned: bool) -> f64:
+    """`value` as it is mixed."""
+    return encoded(value) if is_turned else value

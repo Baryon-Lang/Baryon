@@ -1,8 +1,9 @@
-"""Cuts Photoshop files short, and changes their bytes in turn. What is read must still be a stack
-that makes a picture, and what is not must be refused with an `OSError`."""
+"""Cuts Photoshop files short, and changes their bytes and the kinds of their named values in turn.
+What is read must still be a stack that makes a picture, and what is not must be refused with an
+`OSError`."""
 
 from images import Image
-from images.layers import Effect, Layer, merge_layers, open_layers, save_layers
+from images.layers import Adjustment, Effect, Layer, merge_layers, open_layers, save_layers
 
 STEPS: Final = 200  # about how many places of a file are tried
 
@@ -18,6 +19,21 @@ def refused(data: Array[u8, 1]) -> Raises[int, OSError | ValueError]:
     except OSError as error:
         return 1
     return 0
+
+
+def with_other_kinds(whole: Array[u8, 1]) -> Raises[int, OSError | ValueError]:
+    """How many files are refused when each named value of `whole` in turn claims another kind."""
+    kinds = ["Objc", "VlLs", "doub", "UntF", "long", "bool", "enum", "TEXT", "tdta"]
+    names = [kind.encode() for kind in kinds]
+    count = 0
+    for at in range(len(whole) - 4):
+        if not any(whole[at] == name[0] and (whole[at:at + 4] == name).all() for name in names):
+            continue
+        for name in names:
+            other = whole.copy()
+            other[at:at + 4] = name
+            count += refused(other)
+    return count
 
 
 def switch_at_the_end() -> Raises[Array[u8, 1], OSError | ValueError]:
@@ -54,11 +70,20 @@ def place_of(data: Array[u8, 1], name: str) -> int:
 
 
 def main() -> Raises[None, OSError | ValueError]:
+    # The bytes of a table this large lie where a damaged "profile" points, and are no small number.
+    table = Array.fill((5, 5, 5, 3), 0.5)
+    glowing = Layer(Image.new("RGB", (4, 4)))
+    glowing.effects = [Effect.color_overlay("red"), Effect.outer_glow("yellow", size=2.0)]
+    layers = [
+        glowing, Layer.adjust(Adjustment.color_lookup(table)),
+        Layer.adjust(Adjustment.black_and_white(tint=(1.0, 0.5, 0.0))),
+    ]
+    save_layers("table.psd", layers, (4, 4))
     for name in [
         "written-stack.psd", "written-stack.psb", "gimp-gray-u8-non-linear.psd",
         "gimp-rgb-float-linear.psd", "mask-density-layervectormask.psd", "clipping-mask4.psd",
         "adjustments.psd", "clipping-interior-independent.psd", "outer-glow-softer-range.psd",
-        "patt-scrn-dodge-fill128-lop255.psd",
+        "patt-scrn-dodge-fill128-lop255.psd", "table.psd",
     ]:
         whole = Array.fromfile(name, u8)
         step = max(1, len(whole) // STEPS)
@@ -72,6 +97,8 @@ def main() -> Raises[None, OSError | ValueError]:
                 other[at] = u8(value)
                 changed += refused(other)
         print(f"{name}: {cut} of {tried} cut and {changed > 0} changed files refused")
+    kinds = with_other_kinds(Array.fromfile("table.psd", u8))
+    print(f"table.psd: {kinds > 0} with other kinds of values refused")
     data = switch_at_the_end()
     data.tofile("ends.psd")
     try:

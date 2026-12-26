@@ -1,6 +1,6 @@
 """Adjustment layers (roadmap 4.8.23.3): compares what they make with the colours that Photoshop put
 into `adjustments.psd`, writes and reads one of each kind, and uses them in groups, with modes and
-in an editor."""
+in an editor. Tables of colours, and pictures of 16 bits, are at the end."""
 
 from images import Image
 from images.editing import Editor
@@ -60,8 +60,63 @@ def every_kind() -> Raises[list[Adjustment], ValueError]:
         ),
         Adjustment.colorize(200.0, 0.5, 0.1),
         Adjustment.channel_mixer((0.0, 0.0, 1.0, 0.1), blue=(1.0, -0.5, 0.0, 0.0)),
-        Adjustment.black_and_white(1.0, 0.5), Adjustment.selective_color(inks),
+        Adjustment.black_and_white(1.0, 0.5),
+        Adjustment.black_and_white(1.0, 0.5, tint=(0.8, 0.4, 0.2)),
+        Adjustment.selective_color(inks), Adjustment.color_lookup(bent_colors()),
     ]
+
+
+def bent_colors() -> Array[f64, 4]:
+    """A table with other numbers of steps along red, green and blue, that turns the colours."""
+    table: Array[f64, 4] = Array.zeros((2, 3, 5, 3), f64)
+    for i in range(2):
+        for j in range(3):
+            for k in range(5):
+                red, green, blue = f64(i), 0.5 * f64(j), 0.25 * f64(k)
+                table[i, j, k, 0] = 0.8 * green + 0.2 * blue * blue
+                table[i, j, k, 1] = 0.5 * blue + 0.5 * red * green
+                table[i, j, k, 2] = 1.0 - red * blue
+    return table
+
+
+def in_tables() -> Raises[None, OSError | ValueError]:
+    """The colours of a table and between them, and one that changes nothing."""
+    size = (1, 1)
+    change = Adjustment.color_lookup(bent_colors())
+    for color in ["#000000", "#ffffff", "#ff8000", "#404040", "#336699", "#cc3366", "#66cc33"]:
+        layers = [Layer(Image.new("RGB", size, color)), Layer.adjust(change.copy())]
+        print(color, merge_layers(layers, size).getpixel((0, 0)))
+    even: Array[f64, 4] = Array.zeros((2, 2, 2, 3), f64)
+    for i in range(2):
+        for j in range(2):
+            for k in range(2):
+                even[i, j, k, 0], even[i, j, k, 1], even[i, j, k, 2] = f64(i), f64(j), f64(k)
+    photo = picture_of_colors()
+    layers = [Layer(photo), Layer.adjust(Adjustment.color_lookup(even))]
+    print("changes nothing", is_near(merge_layers(layers, photo.size), photo, 0))
+    save_layers("wide.psd", [Layer(photo), Layer.adjust(change.copy())], photo.size)
+    print("sides", settings_of(open_layers("wide.psd").layers))
+
+
+def in_words() -> Raises[None, OSError | ValueError]:
+    """The steps of 16 bits, as in Photoshop's files `posterize_16bits_rgb.psd`, where 72 gives 42.5
+    of 255 and the next number that it has gives 85, and `threshold_16bits_rgb.psd`, where nothing
+    below the level is white. In 8 bits 73 gives 43, and what is rounded to the level is white."""
+    samples: Array[u16, 3] = Array.zeros((1, 2, 3), u16)
+    samples[0, 0, :] = u16(72 * 257)
+    samples[0, 1, :] = u16(72 * 257 + 230)
+    words = Image.fromarray(samples)
+    for picture, bits in [(words.copy(), 16), (words.convert("RGB"), 8)]:
+        for change in [
+            Adjustment.posterize(7, bits=bits), Adjustment.threshold(73.0 / 255.0, bits=bits),
+        ]:
+            layers = [Layer(picture.copy()), Layer.adjust(change.copy())]
+            for i in range(2):
+                layers[i].in_numbers = True
+            save_layers("words.psd", layers, (2, 1))
+            opened = open_layers("words.psd")
+            made = shown(opened)
+            print(settings_of(opened.layers), [round(255.0 * f64(v), 1) for v in made[0, :, 0]])
 
 
 def picture_of_colors() -> Raises[Image, ValueError]:
@@ -232,7 +287,13 @@ def refused() -> None:
     say(lambda: Adjustment.hue_saturation(saturation=-2.0))
     say(lambda: Adjustment.colorize(nan()))
     say(lambda: Adjustment.channel_mixer((0.0, 0.0, 0.0, 9.0)))
-    say(lambda: Adjustment.black_and_white(red=4.0))
+    say(lambda: Adjustment.black_and_white(red=6.0))
+    say(lambda: Adjustment.black_and_white(tint=(0.0, 2.0, 0.0)))
+    say(lambda: Adjustment.threshold(bits=32))
+    say(lambda: Adjustment.posterize(bits=1))
+    say(lambda: Adjustment.color_lookup(Array.zeros((2, 1, 2, 3), f64)))
+    say(lambda: Adjustment.color_lookup(Array.zeros((2, 2, 2, 4), f64)))
+    say(lambda: Adjustment.color_lookup(Array.fill((2, 2, 2, 3), nan())))
     say(lambda: Adjustment.selective_color([]))
 
 
@@ -253,6 +314,8 @@ def say(make: Callable[[], Raises[Adjustment, ValueError]]) -> None:
 def main() -> Raises[None, OSError | ValueError]:
     as_photoshop()
     one_of_each()
+    in_tables()
+    in_words()
     in_groups()
     grey_file()
     edited()

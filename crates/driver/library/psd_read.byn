@@ -31,6 +31,8 @@ OPEN_GROUP: Final = 1  # what `PsdLayer.divider` says: the line of a group
 SHUT_GROUP: Final = 2  # one that is folded in Photoshop's window
 GROUP_END: Final = 3  # the hidden line below the lowest layer of a group
 
+SOFTEST: Final = 1000.0  # the softest edge of a mask in Photoshop, in pixels
+
 
 class Part(Struct):
     """A numbered resource, or a block of settings of a layer with a name of four letters."""
@@ -54,8 +56,8 @@ class PsdMask(Struct):
     outline_density: int  # the same for the outline
     is_off: bool
     is_drawn: bool  # whether Photoshop drew it from an outline, alone or with a painted one
-    feather: bool  # whether the edge of the painted one is softened when it is shown
-    outline_feather: bool  # the same for the outline
+    feather: f64  # how soft the edge of the painted one is shown, in pixels, 0 for as it is
+    outline_feather: f64  # the same for the outline
 
 
 class PsdLayer(Struct):
@@ -347,7 +349,7 @@ def _box(data: Array[u8, 1], at: int) -> Raises[tuple[int, int, int, int], OSErr
 
 def _no_mask() -> PsdMask:
     """The mask of a layer that has none."""
-    return PsdMask(0, 0, 0, 0, 255, 255, 255, False, False, False, False)
+    return PsdMask(0, 0, 0, 0, 255, 255, 255, False, False, 0.0, 0.0)
 
 
 def _read_masks(
@@ -358,7 +360,7 @@ def _read_masks(
     flags = number(data, start + 17, 1)
     layer.mask = PsdMask(
         left, top, right, bottom, number(data, start + 16, 1), 255, 255,
-        flags & 2 != 0, flags & 8 != 0, False, False,
+        flags & 2 != 0, flags & 8 != 0, 0.0, 0.0,
     )
     at = start + 18
     layer.has_painted = length >= 36 and -3 in layer.ids
@@ -366,25 +368,32 @@ def _read_masks(
         top, left, bottom, right = _box(data, at + 2)
         layer.painted = PsdMask(
             left, top, right, bottom, number(data, at + 1, 1), 255, 255,
-            number(data, at, 1) & 2 != 0, False, False, False,
+            number(data, at, 1) & 2 != 0, False, 0.0, 0.0,
         )
         at += 18
     if flags & 16 == 0 or at >= start + length:
         return
-    # A density is a byte. A softness is a 64-bit float above 0, whose sign and exponent come first.
+    # A density is a byte, and a softness a 64-bit float.
     which = number(data, at, 1)
     at += 1
     if which & 1 != 0:
         layer.mask.density = number(data, at, 1)
         at += 1
     if which & 2 != 0:
-        layer.mask.feather = number(data, at, 2) != 0
+        layer.mask.feather = _softness(data, at)
         at += 8
     if which & 4 != 0:
         layer.mask.outline_density = number(data, at, 1)
         at += 1
     if which & 8 != 0:
-        layer.mask.outline_feather = number(data, at, 2) != 0
+        layer.mask.outline_feather = _softness(data, at)
+
+
+def _softness(data: Array[u8, 1], at: int) -> Raises[f64, OSError]:
+    """The softness of an edge at `at`, in pixels, no more than Photoshop makes."""
+    number(data, at + 4, 4)  # raises where the file ends before it
+    softness = Array.frombuffer(data, f64, count=1, offset=at, byteorder=">")[0]
+    return min(softness, SOFTEST) if softness > 0.0 else 0.0
 
 
 def _blocks(
