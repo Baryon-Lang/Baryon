@@ -334,6 +334,9 @@ each may carry new features as well as fixes.
   to use instead (roadmap 4.2.11.2).
 
 ### Fixed
+- `LinearLSQFitter(calc_uncertainties=True)` stopped the program for a model whose parameters are
+  all fixed; the model now comes back unchanged with an empty covariance, as in AstroPy (#3511,
+  roadmap 4.2.14.22).
 
 - A library function with several versions can again be passed where a `Callable` takes fewer
   parameters, when the rest have defaults, as any other function can: `fft`, `ifft`, `trapezoid`,
@@ -373,6 +376,11 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`LinearLSQFitter` with 1,000 points or more takes two fifths of the time on one core and a sixth
+  on four**: a `Polynomial1D(5)` fitted to 200,000 points takes 6.9 ms on one core and 2.7 on four
+  where it took 20 and 19 (AstroPy 17), and a `Polynomial2D(3)` to an image of 512 by 512 30 and 10
+  from 75 and 71 (AstroPy 69). The last digits change; the errors are as small as they were
+  ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.22).
 - **Photutils' `SegmentationImage` is made in half the time or less**, and with it each of its edits
   measures its sources sooner: 2048 by 2048 pixels with 1200 sources take 5 ms on four cores where
   they took 12, and 18 on one where they took 32 (Photutils 19)
@@ -513,11 +521,9 @@ each may carry new features as well as fixes.
   order already takes an eighth of the time. Every order stays the same
   ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.68).
 - **Fits of many points use every core**: `TRFLSQFitter` fits a Gaussian to an image of a million
-  pixels in 0.37 s on four cores and 0.69 on one, where it took 1.04 on either, and
-  `LinearLSQFitter` a Chebyshev series through a million points in 0.035 s and 0.09, where it took
-  0.15. A fit to a thousand points takes a fifth less time on one core. The last digits of fits of
-  8,192 points or more change once, those of `least_squares` and `curve_fit` too, with errors as
-  small as before
+  pixels in 0.37 s on four cores and 0.69 on one, where it took 1.04 on either. A fit to a thousand
+  points takes a fifth less time on one core. The last digits of fits of 8,192 points or more change
+  once, those of `least_squares` and `curve_fit` too, with errors as small as before
   ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.19).
 - `Chebyshev2D` and `Legendre2D` at many points take an eighth of the time on one core: a million
   pixels in 19 ms where they took 149 (roadmap 4.2.14.20).
