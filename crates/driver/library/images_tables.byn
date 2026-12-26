@@ -4,21 +4,31 @@
 The curve of sRGB is a power, which takes many times as long as a multiplication. A picture of
 8 bits has only 256 samples to change, so a table answers at once. The way back from light has no
 such short list; for 8 bits it is a table of steps, narrow enough that the nearest sample is that of
-the step or the next one.
+the step or the next one. For 16 bits the curve is cut into pieces, each so near to a parabola that
+this gives the nearest sample but for the few lights about half way between two, where the power is
+worked out.
 
 A function for any number type takes a `load`, which gives the light of a sample, and a `store`,
 which gives the sample nearest to a light, with the tables that both look into.
 """
 
+from math import sqrt
+
 from images_colors import encoded, linear
+
+_PIECES: Final = 1024  # of the curve for 16 bits
+_WHOLE: Final = 4503599627370496.0  # 2 to the 52: from there on floats are whole numbers
+_SMALL: Final = 65536  # samples from which on a picture takes the light of all there are
+_NEAR: Final = 0.001  # samples; more than five times what a parabola is off by at most
 
 
 class Tables(Struct):
-    """Light for each sample of 8 or 16 bits, and the way back for 8 bits."""
+    """Light for each sample of 8 or 16 bits, and the way back."""
 
     light: Array[f64, 1]  # for each sample
     ends: Array[f64, 1]  # the light from which on the next sample is nearer
     starts: Array[i64, 1]  # the sample for each 4096th of light
+    curve: Array[f64, 1]  # three numbers for each piece of the curve for 16 bits
 
 
 def byte_tables() -> Tables:
@@ -33,17 +43,38 @@ def byte_tables() -> Tables:
         starts[i] = starts[i - 1]
         while starts[i] < 255 and ends[starts[i]] <= i / 4096.0:
             starts[i] += 1
-    return Tables(_lights(255), ends, starts)
+    return Tables(_lights(255), ends, starts, Array.zeros(0, f64))
 
 
 def word_tables() -> Tables:
-    """The tables for 16-bit samples, from sample to light only."""
-    return Tables(_lights(65535), Array.zeros(0, f64), Array.zeros(0, int))
+    """The tables for 16-bit samples."""
+    return Tables(_lights(65535), Array.zeros(0, f64), Array.zeros(0, int), _curve())
+
+
+def word_tables_for(samples: Array[u16, 3]) -> Tables:
+    """The tables for the 16-bit `samples` of one picture. The light for all 65,536 takes over a
+    millisecond to work out, so for a small picture only its own samples are."""
+    if samples.size >= _SMALL:
+        return word_tables()
+    light = Array.zeros(65536, f64)
+    for row in range(samples.shape[0]):
+        for column in range(samples.shape[1]):
+            for channel in range(samples.shape[2]):
+                sample = int(samples[row, column, channel])
+                if light[sample] == 0.0:
+                    light[sample] = linear(sample / 65535.0)
+    return Tables(light, Array.zeros(0, f64), Array.zeros(0, int), _curve())
+
+
+def word_tables_back() -> Tables:
+    """The tables for 16-bit samples, from light to sample only."""
+    return Tables(Array.zeros(0, f64), Array.zeros(0, f64), Array.zeros(0, int), _curve())
 
 
 def no_tables() -> Tables:
     """For numbers that need none."""
-    return Tables(Array.zeros(0, f64), Array.zeros(0, f64), Array.zeros(0, int))
+    none = Array.zeros(0, f64)
+    return Tables(none.copy(), none.copy(), Array.zeros(0, int), none.copy())
 
 
 def load_byte(sample: u8, tables: Tables) -> f64:
@@ -74,7 +105,24 @@ def store_byte(light: f64, tables: Tables) -> u8:
 
 def store_word(light: f64, tables: Tables) -> u16:
     """The 16-bit sample nearest to `light`."""
-    return to_word(encoded(light) * 65535.0)
+    kept = max(0.0, min(light, 1.0))
+    if kept <= 0.0031308:
+        # The curve starts as a line.
+        return u16(int(kept * 12.92 * 65535.0 + 0.5) & 65535)
+    place = _PIECES * sqrt(kept)
+    # Adding this and taking it away again leaves the nearest whole number.
+    piece = place + _WHOLE - _WHOLE
+    first, apart = 3 * int(piece), place - piece
+    # `kept` is 0 to 1, for a NaN too, and `curve` has a piece for either end, so the three checks
+    # are left out.
+    with unsafe:
+        number = tables.curve.unchecked[first] + apart * (
+            tables.curve.unchecked[first + 1] + apart * tables.curve.unchecked[first + 2]
+        )
+    sample = number + _WHOLE - _WHOLE
+    if abs(number - sample) < 0.5 - _NEAR:
+        return u16(int(sample) & 65535)
+    return to_word(encoded(kept) * 65535.0)
 
 
 def store_float(light: f64, tables: Tables) -> f32:
@@ -161,6 +209,21 @@ def to_float(number: f64) -> f32:
 def unchanged(number: f64) -> f64:
     """`number` as it is."""
     return number
+
+
+def _curve() -> Array[f64, 1]:
+    """The parabolas for `store_word`: at each 1,024th of the square root of light the sample as a
+    float, how fast it changes from one to the next, and half the change of that. The curve over the
+    roots bends so little that the third change, all that is left out, is less than 0.0002 samples
+    from where the line at its start ends."""
+    curve = Array.zeros(3 * _PIECES + 3, f64)
+    for piece in range(1, _PIECES + 1):
+        # The curve is this less 0.055: the light to the power of 1 / 2.4.
+        value = 65535.0 * 1.055 * (piece / _PIECES) ** (2.0 / 2.4)
+        curve[3 * piece] = value - 65535.0 * 0.055
+        curve[3 * piece + 1] = value * (5.0 / 6.0) / piece
+        curve[3 * piece + 2] = value * (-5.0 / 72.0) / piece**2
+    return curve
 
 
 def _lights(white: int) -> Array[f64, 1]:

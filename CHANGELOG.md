@@ -76,6 +76,10 @@ each may carry new features as well as fixes.
 - **`sobel`** takes 0.41 s on one core for 24 million 8-bit pixels where it took 0.94, 16 bits a
   fifth less time than before, and neither needs the picture as 64-bit floats any more, 1.3 GB
   less. The results are the same (roadmap 4.8.121).
+- **Pictures of 16 bits** go through every filter that works on light faster, with the same samples:
+  the way back from light to a sample takes about a third of the time. `gaussian_blur` and
+  `saturation` take half the time they took or less. Pictures of up to 65,535 samples, such as 140
+  by 140 pixels in RGB, no longer wait a millisecond for a table of all samples (roadmap 4.8.122).
 
 ### What may need a change in your program
 

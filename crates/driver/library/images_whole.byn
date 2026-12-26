@@ -27,7 +27,8 @@ from images_tables import (
     store_word,
     unchanged,
     word_for_number,
-    word_tables,
+    word_tables_for,
+    word_tables_back,
 )
 
 
@@ -43,7 +44,7 @@ def opened(image: Image, in_light: bool, channels: int) -> Array[f64, 3]:
     if depth == 16:
         words = image.to_array(u16)
         if in_light:
-            return _opened(words, channels, word_tables(), load_word, number_in_word)
+            return _opened(words, channels, word_tables_for(words), load_word, number_in_word)
         return _opened(words, channels, none, number_in_word, number_in_word)
     floats = image.to_array(f32)
     if in_light:
@@ -68,7 +69,7 @@ def closed(
     if depth == 16:
         words = image.to_array(u16)
         if in_light:
-            _close(words, changed, none, store_word, word_for_number, encoded, linear)
+            _close(words, changed, word_tables_back(), store_word, word_for_number, encoded, linear)
         else:
             _close(words, changed, none, word_for_number, word_for_number, unchanged, unchanged)
         return Image._of(words)

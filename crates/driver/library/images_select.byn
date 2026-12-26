@@ -153,7 +153,8 @@ def alike_bytes(
     look = _look_of(color, threshold)
     is_large = channels >= 3 and rows * columns >= _LARGE
     if is_large and _is_mixed(samples) and has_few_colors(samples):
-        tables = Tables(lights.copy(), Array.zeros(0, f64), Array.zeros(0, int))
+        none = Array.zeros(0, f64)
+        tables = Tables(lights.copy(), none.copy(), Array.zeros(0, int), none)
         table = answers(samples, look, tables, load_byte, _marked, _byte_of_mark)
         for row in prange(rows):
             for column in range(columns):
