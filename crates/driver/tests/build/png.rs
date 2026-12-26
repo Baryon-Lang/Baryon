@@ -14,7 +14,7 @@ const DECODE: &str = include_str!("../fixtures/png/decode.byn");
 
 /// The library's files that decode a PNG file, by name, with the internal files of `zlib`
 /// they use.
-const DECODER: [(&str, &str); 6] = [
+const DECODER: [(&str, &str); 7] = [
     (
         "images_limit.byn",
         include_str!("../../library/images_limit.byn"),
@@ -32,6 +32,10 @@ const DECODER: [(&str, &str); 6] = [
     (
         "zlib_streams.byn",
         include_str!("../../library/zlib_streams.byn"),
+    ),
+    (
+        "zlib_tables.byn",
+        include_str!("../../library/zlib_tables.byn"),
     ),
 ];
 

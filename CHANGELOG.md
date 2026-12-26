@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`zlib`, `gzip` and every file that holds deflate streams**, such as PNG, `.npz`, HDF5 and FITS
+  files, are unpacked faster. The rows of a PNG file of photographs, 24 million pixels, take
+  0.27 s where they took 0.56, and 43.8 MB of numbers and text 0.16 s where they took 0.24
+  ([Cost](docs/reference/compression.md#zlibdecompress), roadmap 3.27.17).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
