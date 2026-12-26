@@ -14,6 +14,10 @@
 //!   the compiler adds several with one instruction, and their totals stay in the first cache while
 //!   the array goes by.
 //!
+//! The squared distances from the mean are added as a new array of them would be, whose innermost
+//! axis is its last: a transposed array can take its means in one order and its squares in the
+//! other.
+//!
 //! A line's result depends on no other line, so the cores share the lines and the bits are the same
 //! on any number of them.
 
@@ -25,6 +29,8 @@ use std::ops::{Div, Mul, Sub};
 
 mod line;
 mod rows;
+#[cfg(test)]
+mod tests;
 
 /// The lines that one core reduces together along an axis that is not the innermost.
 const WIDTH: usize = 1024;
@@ -99,6 +105,17 @@ pub(crate) struct Lines<T> {
     /// The other axes, those of length 1 left out, and neighbours whose elements follow one another
     /// as one.
     kept: Vec<Axis>,
+    /// Whether no axis longer than 1 follows the axis reduced.
+    last: bool,
+}
+
+/// The order that numbers along a line are added in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Order {
+    /// In the pairwise tree of the [`sum`](crate::sum) module.
+    Tree,
+    /// From the first to the last, starting at `0.0`.
+    OneByOne,
 }
 
 /// One axis of an array.
@@ -115,19 +132,18 @@ pub(crate) struct Axis {
 unsafe impl<T: Sync> Sync for Lines<T> {}
 
 impl<T: Real> Lines<T> {
-    /// The lines along `axis` of the array at `data`, whose other axes are `kept`, in order.
+    /// The lines along `axis` of the array at `data`, whose other axes are `before` and `after`, in
+    /// order.
     ///
     /// # Safety
     ///
     /// Every element the lengths and strides reach from `data` is initialized, and nothing writes
     /// it while the lines live.
     #[allow(unsafe_code, reason = "reads an array compiled code points to")]
-    pub(crate) unsafe fn new(
-        data: *const T,
-        axis: Axis,
-        others: impl Iterator<Item = Axis>,
-    ) -> Self {
+    pub(crate) unsafe fn new(data: *const T, axis: Axis, before: &[Axis], after: &[Axis]) -> Self {
+        let last = after.iter().all(|other| other.length == 1);
         let mut kept: Vec<Axis> = Vec::new();
+        let others = before.iter().chain(after).copied();
         for next in others.filter(|other| other.length != 1) {
             match kept.last_mut() {
                 Some(last) if last.stride == signed(next.length) * next.stride => {
@@ -139,7 +155,12 @@ impl<T: Real> Lines<T> {
                 _ => kept.push(next),
             }
         }
-        Self { data, axis, kept }
+        Self {
+            data,
+            axis,
+            kept,
+            last,
+        }
     }
 
     /// Writes the `reduction` of each line into `result`, which holds an element for each, in
@@ -166,12 +187,19 @@ impl<T: Real> Lines<T> {
         }
         let weight = if reduction == Reduction::Sum { 1 } else { 2 };
         let work = self.axis.length.saturating_mul(weight);
-        if self.pairwise() {
+        let order = self.order();
+        let squares = if self.last {
+            Order::Tree
+        } else {
+            Order::OneByOne
+        };
+        let spread = matches!(reduction, Reduction::Squares | Reduction::Root);
+        if order == Order::Tree || (spread && squares == Order::Tree) {
             let reduce = |line: Line<T>| match reduction {
-                Reduction::Sum => line.sum(),
+                Reduction::Sum => line.sum(order),
                 Reduction::Min => line.extreme(T::lt, T::ge),
                 Reduction::Max => line.extreme(T::gt, T::le),
-                Reduction::Squares | Reduction::Root => line.squares(),
+                Reduction::Squares | Reduction::Root => line.squares(order, squares),
             };
             self.each_line(result, work, reduce, finish);
         } else {
@@ -187,12 +215,15 @@ impl<T: Real> Lines<T> {
         }
     }
 
-    /// Whether the axis is the innermost, so that a line is summed in the pairwise tree.
-    fn pairwise(&self) -> bool {
+    /// The order that the elements of a line are added in: the tree when the axis is the innermost.
+    fn order(&self) -> Order {
         let apart = self.axis.stride.unsigned_abs();
-        self.kept
-            .iter()
-            .all(|other| other.stride.unsigned_abs() > apart)
+        let mut others = self.kept.iter();
+        if others.all(|other| other.stride.unsigned_abs() > apart) {
+            Order::Tree
+        } else {
+            Order::OneByOne
+        }
     }
 
     /// How many lines lie in a row along the last of the other axes, and how many elements apart
@@ -308,207 +339,4 @@ fn share<T: Send>(
 /// `count` as an offset. An array of that many elements fits in memory, so it always does.
 fn signed(count: usize) -> isize {
     isize::try_from(count).unwrap_or(0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Axis, FEW, Lines, Real, Reduction, SHARED, WIDTH};
-
-    /// Every reduction.
-    const ALL: [Reduction; 5] = [
-        Reduction::Sum,
-        Reduction::Min,
-        Reduction::Max,
-        Reduction::Squares,
-        Reduction::Root,
-    ];
-
-    /// What the sums are divided by.
-    fn divisor<T: Real>() -> T {
-        T::of(3)
-    }
-
-    /// The axis of `length` places `stride` elements apart.
-    fn axis(length: usize, stride: isize) -> Axis {
-        Axis { length, stride }
-    }
-
-    /// `reduction` of each line along `along` of the array whose element 0 is `values[first]`, by
-    /// [`Lines`].
-    #[allow(unsafe_code, reason = "reads an array as compiled code asks for it")]
-    fn reduced<T: Real>(
-        (values, first): (&[T], usize),
-        along: Axis,
-        others: &[Axis],
-        reduction: Reduction,
-    ) -> Vec<T> {
-        let mut result = vec![T::NEGATIVE_ZERO; others.iter().map(|other| other.length).product()];
-        // SAFETY: every case below stays within `values`.
-        let lines = unsafe { Lines::new(&raw const values[first], along, others.iter().copied()) };
-        lines.reduce(reduction, divisor(), &mut result);
-        result
-    }
-
-    /// The same, one element at a time as the module's documentation says.
-    fn described(
-        (values, first): (&[f64], usize),
-        along: Axis,
-        others: &[Axis],
-        reduction: Reduction,
-    ) -> Vec<f64> {
-        let pairwise = others
-            .iter()
-            .all(|other| other.length == 1 || other.stride.abs() > along.stride.abs());
-        let add = |line: &[f64]| {
-            if pairwise {
-                return crate::sum::sum(line, 0.0, -0.0);
-            }
-            line.iter().fold(0.0, |total, value| total + value)
-        };
-        let count = others.iter().map(|other| other.length).product();
-        let mut result = Vec::new();
-        for number in 0..count {
-            let mut above = number;
-            let mut start = isize::try_from(first).unwrap_or(0);
-            for other in others.iter().rev() {
-                start += isize::try_from(above % other.length).unwrap_or(0) * other.stride;
-                above /= other.length;
-            }
-            let line: Vec<f64> = (0..)
-                .take(along.length)
-                .map(|place| values[usize::try_from(start + place * along.stride).unwrap_or(0)])
-                .collect();
-            result.push(match reduction {
-                Reduction::Sum => add(&line) / divisor::<f64>(),
-                Reduction::Squares | Reduction::Root => {
-                    let mean = add(&line) / f64::of(line.len());
-                    let squares: Vec<f64> = line
-                        .iter()
-                        .map(|value| (value - mean) * (value - mean))
-                        .collect();
-                    let sum = add(&squares) / divisor::<f64>();
-                    if reduction == Reduction::Root {
-                        sum.sqrt()
-                    } else {
-                        sum
-                    }
-                }
-                Reduction::Min | Reduction::Max => line.iter().fold(line[0], |best, &value| {
-                    let better = if reduction == Reduction::Min {
-                        value < best
-                    } else {
-                        value > best
-                    };
-                    if better || value.is_nan() {
-                        value
-                    } else {
-                        best
-                    }
-                }),
-            });
-        }
-        result
-    }
-
-    /// `count` numbers without a pattern, among them zeros of both signs.
-    fn numbers(count: usize) -> Vec<f64> {
-        let mut value = 0.1_f64;
-        (0..count)
-            .map(|place| {
-                value = 3.9 * value * (1.0 - value);
-                match place % 97 {
-                    5 => 0.0,
-                    6 => -0.0,
-                    _ => value - 0.4,
-                }
-            })
-            .collect()
-    }
-
-    /// The bits of `values`, which tell zeros and NaNs apart.
-    fn bits(values: &[f64]) -> Vec<u64> {
-        values.iter().map(|value| value.to_bits()).collect()
-    }
-
-    /// Whole arrays along each axis, and views of them that are transposed, reversed and thinned,
-    /// small and large enough for the cores to share, give the bits of going element by element.
-    #[test]
-    fn every_layout_has_the_bits_described() {
-        let plain = numbers(3 * SHARED);
-        let wide = WIDTH + 7;
-        let step = isize::try_from(wide).unwrap_or(0);
-        let rows = SHARED / wide + 3;
-        let cases = [
-            // 5 matrices of 6 by 7, along each axis.
-            (0, axis(5, 42), vec![axis(6, 7), axis(7, 1)]),
-            (0, axis(6, 7), vec![axis(5, 42), axis(7, 1)]),
-            (0, axis(7, 1), vec![axis(5, 42), axis(6, 7)]),
-            // Backwards, every second element, and transposed.
-            (209, axis(5, -42), vec![axis(6, 7), axis(3, -2)]),
-            (209, axis(3, -2), vec![axis(5, -42), axis(6, -7)]),
-            (0, axis(6, 7), vec![axis(7, 1), axis(5, 42)]),
-            // Axes of length 1, which are no loops.
-            (0, axis(300, 1), vec![axis(1, 1)]),
-            (0, axis(1, 300), vec![axis(300, 1)]),
-            // A row longer than a core takes at once, small and shared.
-            (0, axis(3, step), vec![axis(wide, 1)]),
-            (0, axis(rows, step), vec![axis(wide, 1)]),
-            (0, axis(rows, step), vec![axis(2, 1), axis(wide / 3, 3)]),
-            (1, axis(wide - 1, 1), vec![axis(rows, step)]),
-            (0, axis(wide / 2, 2), vec![axis(rows, step)]),
-            // Few long lines, and many short ones.
-            (0, axis(SHARED, 1), vec![axis(FEW - 5, 1 << 19)]),
-            (0, axis(40, 1), vec![axis(SHARED / 40 + 9, 40)]),
-        ];
-        let signed = |sign: f64| {
-            // The zeros keep their signs, so that they are the extremes.
-            let far = |&value: &f64| {
-                if value == 0.0 {
-                    value
-                } else {
-                    sign * value.abs()
-                }
-            };
-            plain.iter().map(far).collect::<Vec<f64>>()
-        };
-        let mut missing = plain.clone();
-        for place in [3, 200, 5000, SHARED / 2] {
-            missing[place] = f64::NAN;
-        }
-        for values in [&plain, &signed(1.0), &signed(-1.0), &missing] {
-            for (first, along, others) in &cases {
-                for reduction in ALL {
-                    let array = (&values[..], *first);
-                    let found = reduced(array, *along, others, reduction);
-                    let expected = described(array, *along, others, reduction);
-                    assert_eq!(
-                        bits(&found),
-                        bits(&expected),
-                        "{reduction:?} along {along:?} of {others:?}"
-                    );
-                }
-            }
-        }
-    }
-
-    /// An array with an axis of no elements has sums of zero along it, and none along the others.
-    #[test]
-    fn empty_axes_give_zeros_or_nothing() {
-        let values = [1.0, 2.0];
-        for reduction in [Reduction::Sum, Reduction::Squares] {
-            let sums = reduced((&values, 0), axis(0, 3), &[axis(3, 1)], reduction);
-            assert_eq!(bits(&sums), bits(&[0.0; 3]));
-            assert!(reduced((&values, 0), axis(3, 1), &[axis(0, 3)], reduction).is_empty());
-        }
-    }
-
-    /// `f32` elements are added as `f32`, as `NumPy` adds them.
-    #[test]
-    fn narrow_floats_stay_narrow() {
-        let values = [1.0_f32, 1e8, -1e8, 1.0, 2.0, 3.0];
-        let sums = reduced((&values, 0), axis(3, 1), &[axis(2, 3)], Reduction::Sum);
-        assert_eq!(sums, [0.0, 2.0]);
-        let sums = reduced((&values, 0), axis(2, 3), &[axis(3, 1)], Reduction::Sum);
-        assert_eq!(sums, [2.0 / 3.0, (1e8 + 2.0) / 3.0, (-1e8 + 3.0) / 3.0]);
-    }
 }
