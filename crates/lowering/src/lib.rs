@@ -310,6 +310,7 @@ mod arrays;
 mod assertions;
 mod axes;
 mod axis_extremes;
+mod axis_large;
 mod axis_lines;
 mod axis_squares;
 mod boolean_chains;
