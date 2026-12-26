@@ -65,11 +65,15 @@ class Selecting(Struct):
         ui.beside()
         changes = [Change(k).name.capitalize() for k in range(7)]
         change = ui.menu("Change", changes)
-        ways = ["Alone", "And more", "But less", "Only in both"]
-        self.way = Way(max(ui.drop_down("Selects", ways, self.way.value), 0))
+        self.choose_way(ui)
         if change >= 0:
             self.change(editor, Change(change))
         return change >= 0
+
+    def choose_way(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[None, ValueError]:
+        """Shows how a new selection joins the one there was."""
+        ways = ["Alone", "And more", "But less", "Only in both"]
+        self.way = Way(max(ui.drop_down("Selects", ways, self.way.value), 0))
 
     def change(
         self, editor: InOut[Editor], change: Change
@@ -134,10 +138,19 @@ class Selecting(Struct):
             if self.joins == Way.ALONE:
                 editor.select(None)
             return
-        found = self._found(editor, trail)
-        match before:
+        self._join(editor, self._found(editor, trail), self.joins)
+
+    def join(self, editor: InOut[Editor], found: Selection) -> Raises[None, ValueError]:
+        """Selects `found` in the way that the list says."""
+        self._join(editor, found, self.way)
+
+    def _join(
+        self, editor: InOut[Editor], found: Selection, way: Way
+    ) -> Raises[None, ValueError]:
+        """Joins `found` to what is selected already, in the `way` given."""
+        match editor.selection():
             case Selection() as now:
-                match self.joins:
+                match way:
                     case Way.ALONE:
                         editor.select(found)
                     case Way.MORE:
@@ -148,7 +161,7 @@ class Selecting(Struct):
                         editor.select(now & found)
             case None:
                 # Nothing selected means everything, and less than that is the rest.
-                editor.select(~found if self.joins == Way.LESS else found)
+                editor.select(~found if way == Way.LESS else found)
 
     def _found(
         self, editor: Editor, trail: list[tuple[f64, f64]]
