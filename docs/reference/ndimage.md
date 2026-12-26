@@ -206,16 +206,19 @@ takes one or two more comparisons per pixel each time `size` doubles, and one do
 for each value up to 32 and then no more than along a row. A small image, a single line and an image
 with a NaN keep a ring of candidates, whose cost does not grow with `size` either. `correlate`,
 `convolve`, their `1d` forms and the Gaussian and edge filters built on them, the rank filters, the
-maximum and minimum filters of a box, `zoom`, `shift`, `rotate`, `affine_transform`, the first round
-of a dilation or erosion of a mask, and `distance_transform_edt` share the rows of all but a small
-image among every core. A rank filter of 16 points or fewer sorts each pixel's window, those of 32
-pixels side by side in the same steps. One of more points sorts the values once, in blocks, and then
-only takes in and lets go what enters and leaves the window as it moves (Suomela,
+maximum and minimum filters of a box, `zoom`, `shift`, `rotate`, `affine_transform`, the dilation or
+erosion of a mask, and `distance_transform_edt` share the rows of all but a small image among every
+core. A rank filter of 16 points or fewer sorts each pixel's window, those of 32 pixels side by side
+in the same steps. One of more points sorts the values once, in blocks, and then only takes in and
+lets go what enters and leaves the window as it moves (Suomela,
 [arXiv:1406.1717](https://arxiv.org/abs/1406.1717)). A 3 by 3 median of a 2048 by 2048 image takes
 0.06 s on one core and a 15 by 15 one 0.38, where SciPy takes 0.49 and 9.6; four cores take 0.03 and
-0.15. One of a line keeps a window below 64 values sorted as it moves. Repeating a dilation or
-erosion whose structure holds its centre looks only at the pixels that changed in the round before,
-and `distance_transform_edt` takes a few steps per pixel however far the distances are. A
+0.15. One of a line keeps a window below 64 values sorted as it moves. A dilation or erosion of a
+mask takes one comparison per pixel for each run of True points in the rows of the structure,
+however long the run: a disk of radius 15 is 31 comparisons, not 709, and grows a 2048 by 2048 mask
+in 28 ms on one core. Repeating one whose structure holds its centre looks only at the pixels that
+changed in the round before, once they are few, and `distance_transform_edt` takes a few steps per
+pixel however far the distances are. A
 `generic_filter` calls its function once per pixel with a fresh line of the neighbours.
 Interpolation of order `n` reads `(n + 1)²` coefficients per output pixel, after a `spline_filter`
 of two passes over the image per axis. Each function returns a new image; the filters hold one
