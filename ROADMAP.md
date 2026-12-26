@@ -3022,6 +3022,7 @@ build the models that give several values and the magnitudes of
 | Can be built now | `wcs` | 2: `validate_physical_types`, `obsgeo_to_frame` | checking names against the IVOA's list, the observer's place |
 | Built since | `wcs` | 3: `Auxprm`, `Celprm`, `Prjprm` | the parts of wcslib's structure, row 3.32.4 |
 | Can be built now | `wcs` | 2: `Tabprm`, `Wtbarr` | the tables of a `-TAB` axis, which comes first |
+| Built since | `nddata` | 1: `FlagCollection` | named flags, row 4.2.15.10 |
 | Built since | `nddata` | 2: `FlagCollection`, `Covariance` | named flags and the covariance of an image's pixels, rows 4.2.15.10 and 4.2.15.11 |
 | Can be built now | `coordinates` | 2: `CustomBarycentricEcliptic`, `uniform_spherical_random_volume` | an ecliptic of a chosen tilt, random points in a ball |
 | Waits for a decision | `coordinates` | 2: `SpectralCoord`, `SpectralQuantity` | a wavelength, frequency or energy with its Doppler shifts: whether a method may take a unit, as `.to(u.km / u.s)` does |
