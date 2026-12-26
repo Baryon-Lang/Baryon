@@ -346,7 +346,7 @@ first part says what each status means and how the list is checked.
 | `FITSFixedWarning` | Not provided | A warning class: nothing here gives it |
 | `FITSWCSAPIMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `HighLevelWCSMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
-| `HighLevelWCSWrapper` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
+| `HighLevelWCSWrapper` | Mapped | [`HighLevelWCSWrapper`](astrobaryon-wcs.md#positions-on-the-sky) |
 | `InconsistentAxisTypesError` | Not provided | An error class: a function that raises `ValueError` today cannot raise another without breaking programs that catch it, which 1.0.0 promises not to do; catch `ValueError`, whose message says what is wrong |
 | `InvalidCoordinateError` | Not provided | An error class: a function that raises `ValueError` today cannot raise another without breaking programs that catch it, which 1.0.0 promises not to do; catch `ValueError`, whose message says what is wrong |
 | `InvalidPrjParametersError` | Not provided | An error class: a function that raises `ValueError` today cannot raise another without breaking programs that catch it, which 1.0.0 promises not to do; catch `ValueError`, whose message says what is wrong |
@@ -440,7 +440,7 @@ first part says what each status means and how the list is checked.
 | `deserialize_class` | Not provided | It makes an object of a class named by a text; in Baryon a class is named in the program |
 | `find_all_wcs` | Mapped | [`find_all_wcs`](astrobaryon-wcs.md#the-other-systems-of-a-header) |
 | `fit_wcs_from_points` | Mapped | [`fit_wcs_from_points`](astrobaryon-wcs.md#fitting-a-system-to-stars) |
-| `high_level_objects_to_values` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
+| `high_level_objects_to_values` | Mapped | [`high_level_objects_to_values`](astrobaryon-wcs.md#positions-on-the-sky) |
 | `is_proj_plane_distorted` | Mapped | [`is_proj_plane_distorted`](astrobaryon-wcs.md#positions-on-the-sky) |
 | `local_partial_pixel_derivatives` | Mapped | [`local_partial_pixel_derivatives`](astrobaryon-wcs.md#positions-on-the-sky) |
 | `non_celestial_pixel_scales` | Mapped | [`non_celestial_pixel_scales`](astrobaryon-wcs.md#positions-on-the-sky) |
@@ -453,6 +453,6 @@ first part says what each status means and how the list is checked.
 | `skycoord_to_pixel` | Mapped | [`skycoord_to_pixel`](astrobaryon-wcs.md) |
 | `validate` | Mapped | [`validate`](astrobaryon-wcs.md#checking-a-files-coordinates) |
 | `validate_physical_types` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
-| `values_to_high_level_objects` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
+| `values_to_high_level_objects` | Mapped | [`values_to_high_level_objects`](astrobaryon-wcs.md#positions-on-the-sky) |
 | `wcs_info_str` | Mapped | [`wcs_info_str`](astrobaryon-wcs.md#the-other-systems-of-a-header) |
 | `wcs_to_celestial_frame` | Coming | Roadmap 3.32: the class of the frame would depend on the header; `w.pixel_to_world` gives positions in it |

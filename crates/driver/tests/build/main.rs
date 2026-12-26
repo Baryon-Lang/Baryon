@@ -666,6 +666,7 @@ mod wcs_alternates;
 mod wcs_fit;
 mod wcs_indices;
 mod wcs_parts;
+mod wcs_shared;
 mod wcs_slices;
 mod wcs_tables;
 mod wcs_validate;

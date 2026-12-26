@@ -87,6 +87,9 @@ each may carry new features as well as fixes.
   `Celprm` and `Prjprm`
   ([The observer and the projection](docs/reference/astrobaryon-wcs.md#the-observer-and-the-projection),
   roadmap 3.32.4). `to_header()` now keeps cards such as `DSUN_OBS`, which it dropped.
+- `HighLevelWCSWrapper`, `values_to_high_level_objects` and `high_level_objects_to_values`, for
+  programs written against AstroPy's shared interface of world coordinates
+  ([Positions on the sky](docs/reference/astrobaryon-wcs.md#positions-on-the-sky), roadmap 3.32.6).
 - `validate("image.fits")` says what is wrong with the coordinates of a FITS file, in AstroPy's
   words: old dates, units in capitals, axes that don't belong together
   ([Checking a file's coordinates](docs/reference/astrobaryon-wcs.md#checking-a-files-coordinates),
@@ -117,10 +120,10 @@ each may carry new features as well as fixes.
 
 ### How much of AstroPy is there
 
-- 433 of AstroPy's 919 public names are built, 44 more than in 1.0.0, and 34 are to come. That is
+- 436 of AstroPy's 919 public names are built, 47 more than in 1.0.0, and 31 are to come. That is
   93% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
   that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
-  69%; counted as before, 77% are there. The names left out are mostly error classes, base classes
+  69%; counted as before, 78% are there. The names left out are mostly error classes, base classes
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 
