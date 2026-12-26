@@ -758,6 +758,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "ndimage_rank",
     "ndimage_rotation",
     "ndimage_running",
+    "ndimage_sliding",
     "ndimage_splines",
     "ndimage_statistics",
     "ndimage_tophat",

@@ -270,8 +270,8 @@ of 2048 by 2048 pixels:
 | Average of 50 files, clipped about the median by `mad_std` | 2.8 s | 10.3 s | 16.3 s |
 | Median of 50 files | 1.3 s | 4.7 s | 49 s |
 | `cosmicray_lacosmic` | 0.7 s | 1.8 s | 2.8 s; 7.6 s on one core |
-| `cosmicray_median`, a box of 11 | 2.2 s | 8.5 s | 8.7 s; 7.3 s on one core |
-| `ccdmask` | 8.7 s | 32 s | 29 s |
+| `cosmicray_median`, a box of 11 | 0.19 s | 0.42 s | 8.7 s; 7.3 s on one core |
+| `ccdmask` | 0.35 s | 1.1 s | 29 s |
 
 `cosmicray_lacosmic` works in 32-bit numbers, as astroscrappy does, and holds seven copies of the
 frame in them.

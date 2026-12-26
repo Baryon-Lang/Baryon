@@ -1,0 +1,251 @@
+"""The value of a rank in a window that slides over an image (roadmap 3.22.14), for the rank, median
+and percentile filters of `ndimage_order.byn`. Internal to the standard library.
+
+J. Suomela, "Median Filtering is Equivalent to Sorting" (arXiv:1406.1717, 2014): the image is cut in
+blocks, and the numbers a block's windows see are sorted once. From then on each number is its place
+in that order, and a window is a row of bits, one a place, set for the numbers it holds. A window
+that moves by one pixel clears the bits of the numbers that leave it and sets those of the numbers that
+enter, and the value sought is the set bit of its rank, a few words from the last one's.
+"""
+
+from ndimage_lines import OUTSIDE, SHARED_STEPS, mapped
+
+_BLOCK: Final = 64  # the fewest pixels a side of the blocks an image is cut in, as measured
+_TOGETHER: Final = 64  # blocks at most whose results are held before they are put in the image
+_STEPS: Final = 32  # what a pixel costs, in the additions `SHARED_STEPS` counts
+
+
+class _Moves(Struct):
+    """What a window gains and loses when it moves by one pixel, as places in a block counted from
+    the window's first corner before the move."""
+
+    points: Array[int, 1]  # the window's own points
+    right: tuple[Array[int, 1], Array[int, 1]]  # the points that leave and those that enter
+    left: tuple[Array[int, 1], Array[int, 1]]
+    down: tuple[Array[int, 1], Array[int, 1]]
+
+
+class _Window(Struct):
+    """The numbers of a block that the window holds, by their places in the block's order."""
+
+    words: Array[u64, 1]  # a bit for each place, 64 a word
+    counts: Array[i32, 1]  # the bits set in each word
+    at: int  # the word the last value was found in
+    below: int  # the bits set in the words before it
+
+    def move(
+        self: InOut[Self], places: Array[i32, 1], corner: int,
+        change: tuple[Array[int, 1], Array[int, 1]],
+    ) -> None:
+        """Takes the numbers at `change[0]` from `corner` on out and puts those at `change[1]` in,
+        each by its place in `places`."""
+        for k in range(len(change[0])):
+            place = int(places[corner + change[0][k]])
+            word = place >> 6
+            self.words[word] ^= u64(1) << u64(place & 63)
+            self.counts[word] -= i32(1)
+            self.below -= 1 if word < self.at else 0
+            place = int(places[corner + change[1][k]])
+            word = place >> 6
+            self.words[word] ^= u64(1) << u64(place & 63)
+            self.counts[word] += i32(1)
+            self.below += 1 if word < self.at else 0
+
+    def ranked(self: InOut[Self], rank: int) -> int:
+        """The place of the number of `rank` among the window's."""
+        while self.below > rank:
+            self.at -= 1
+            self.below -= int(self.counts[self.at])
+        while self.below + int(self.counts[self.at]) <= rank:
+            self.below += int(self.counts[self.at])
+            self.at += 1
+        word = self.words[self.at]
+        for _ in range(rank - self.below):
+            word &= word - u64(1)  # without its lowest set bit
+        return self.at * 64 + _bits_below(word)
+
+
+def _bits_below(word: u64) -> int:
+    """How many bits of `word`, which is not 0, are below its lowest set one: the set bits of
+    `word ^ (word - 1)`, but for that one, added up in pairs, fours and so on."""
+    ones = (word ^ (word - u64(1))) >> u64(1)
+    pairs = ones - ((ones >> u64(1)) & u64(0x5555555555555555))
+    fours = (pairs & u64(0x3333333333333333)) + ((pairs >> u64(2)) & u64(0x3333333333333333))
+    eights = (fours + (fours >> u64(4))) & u64(0x0F0F0F0F0F0F0F0F)
+    halves = eights + (eights >> u64(8))
+    quarters = halves + (halves >> u64(16))
+    return int((quarters + (quarters >> u64(32))) & u64(127))
+
+
+def _moves(footprint: Array[bool, 2], wide: int) -> _Moves:
+    """The moves of a window of the True points of `footprint` over a block `wide` pixels wide."""
+    points: list[int] = []
+    for a in range(footprint.shape[0]):
+        for b in range(footprint.shape[1]):
+            if footprint[a, b]:
+                points.append(a * wide + b)
+    return _Moves(
+        Array(points), _change(footprint, wide, 0, 1), _change(footprint, wide, 0, -1),
+        _change(footprint, wide, 1, 0),
+    )
+
+
+def _change(
+    footprint: Array[bool, 2], wide: int, down: int, right: int
+) -> tuple[Array[int, 1], Array[int, 1]]:
+    """The points that leave the window and those that enter it, as many, when it moves by `down`
+    rows and `right` columns."""
+    height, width = footprint.shape
+    leaving: list[int] = []
+    entering: list[int] = []
+    for a in range(height):
+        for b in range(width):
+            if not footprint[a, b]:
+                continue
+            # The point the window now has where this one was, and the one this becomes.
+            if not _holds(footprint, a - down, b - right):
+                leaving.append(a * wide + b)
+            if not _holds(footprint, a + down, b + right):
+                entering.append((a + down) * wide + b + right)
+    return (Array(leaving), Array(entering))
+
+
+def _holds(footprint: Array[bool, 2], a: int, b: int) -> bool:
+    """Whether `footprint` has a True point at row `a` and column `b`, False outside it."""
+    if a < 0 or a >= footprint.shape[0] or b < 0 or b >= footprint.shape[1]:
+        return False
+    return footprint[a, b]
+
+
+def _ranked_block(
+    seen: Array[f64, 1], wide: int, rows: int, columns: int, moves: _Moves, rank: int
+) -> Array[f64, 1]:
+    """The value of `rank` in the windows of a block of `rows` by `columns` pixels, row by row,
+    from the numbers `seen` by them, `wide` a row. The window goes right along one row and back
+    along the next. A NaN sorts after every number."""
+    order = seen.argsort()
+    inorder = seen[order]
+    places: Array[i32, 1] = Array.zeros(len(seen), i32)
+    for k in range(len(seen)):
+        places[order[k]] = i32(k)
+    size = len(seen) // 64 + 1
+    window = _Window(Array.zeros(size, u64), Array.zeros(size, i32), 0, 0)
+    for k in range(len(moves.points)):
+        place = int(places[moves.points[k]])
+        window.words[place >> 6] ^= u64(1) << u64(place & 63)
+        window.counts[place >> 6] += i32(1)
+    found: Array[f64, 1] = Array.zeros(rows * columns)
+    for i in range(rows):
+        if i % 2 == 0:
+            for j in range(columns):
+                if j > 0:
+                    window.move(places, i * wide + j - 1, moves.right)
+                found[i * columns + j] = inorder[window.ranked(rank)]
+        else:
+            for j in range(columns - 1, -1, -1):
+                if j < columns - 1:
+                    window.move(places, i * wide + j + 1, moves.left)
+                found[i * columns + j] = inorder[window.ranked(rank)]
+        if i + 1 < rows:
+            window.move(places, i * wide + (columns - 1 if i % 2 == 0 else 0), moves.down)
+    return found
+
+
+class _Cut(Struct):
+    """An image cut in blocks, and what the windows of each block read."""
+
+    shape: tuple[int, int]  # the image's rows and columns
+    block: tuple[int, int]  # those of a block, fewer at the image's ends
+    across: int  # the blocks side by side
+    rows: Array[int, 1]  # the row each row of the windows reads, from the first window's first on
+    columns: Array[int, 1]  # and the column each column reads, `OUTSIDE` for none
+    margin: tuple[int, int]  # the rows and columns a window has beyond one
+    whole: _Moves  # in a block of full width
+    narrow: _Moves  # in the last one of a row
+    rank: int  # of the value sought
+    cval: f64  # what is read outside the image
+
+    def place(self, number: int) -> tuple[int, int, int, int]:
+        """The first row and column of block `number`, and its rows and columns."""
+        top = number // self.across * self.block[0]
+        left = number % self.across * self.block[1]
+        rows = min(self.block[0], self.shape[0] - top)
+        return (top, left, rows, min(self.block[1], self.shape[1] - left))
+
+    def ranked(self, input: Array[f64, 2], number: int) -> Array[f64, 1]:
+        """The values sought in block `number` of `input`, row by row."""
+        top, left, rows, columns = self.place(number)
+        seen = _seen(
+            input, self.rows[top : top + rows + self.margin[0]],
+            self.columns[left : left + columns + self.margin[1]], self.cval,
+        )
+        wide = columns + self.margin[1]
+        if columns == self.block[1]:
+            return _ranked_block(seen, wide, rows, columns, self.whole, self.rank)
+        return _ranked_block(seen, wide, rows, columns, self.narrow, self.rank)
+
+
+def _seen(
+    input: Array[f64, 2], rows: Array[int, 1], columns: Array[int, 1], cval: f64
+) -> Array[f64, 1]:
+    """The pixels of `input` in `rows` and `columns`, `cval` where either is `OUTSIDE`, row by
+    row."""
+    out: Array[f64, 1] = Array.zeros(len(rows) * len(columns))
+    at = 0
+    for a in range(len(rows)):
+        row = rows[a]
+        for b in range(len(columns)):
+            column = columns[b]
+            outside = row == OUTSIDE or column == OUTSIDE
+            out[at] = cval if outside else input[row, column]
+            at += 1
+    return out
+
+
+def ranked_image(
+    input: Array[f64, 2], footprint: Array[bool, 2], rank: int, mode: int, cval: f64, origin: int,
+) -> Array[f64, 2]:
+    """The value of `rank` among the True points of `footprint` around each pixel of `input`,
+    extended by the boundary mode `mode`. A NaN counts as higher than every number.
+
+    Cost: a sort of the pixels each block's windows see, about 1.5 times the image for a narrow
+    window and 4 times for one wider than 64, and for each pixel two steps for each point that
+    enters the window. The blocks of all but a small image are shared among every core."""
+    rows, columns = input.shape
+    height, width = footprint.shape
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    if rows == 0 or columns == 0:
+        return result
+    above = height // 2 + origin
+    before = width // 2 + origin
+    side = max(_BLOCK, height, width)
+    high, long = min(side, rows), min(side, columns)
+    across = (columns + long - 1) // long
+    cut = _Cut(
+        input.shape, (high, long), across,
+        Array([mapped(k - above, rows, mode) for k in range(rows + height - 1)]),
+        Array([mapped(k - before, columns, mode) for k in range(columns + width - 1)]),
+        (height - 1, width - 1), _moves(footprint, long + width - 1),
+        _moves(footprint, columns - (across - 1) * long + width - 1), rank, cval,
+    )
+    blocks = (rows + high - 1) // high * across
+    if blocks == 1 or rows * columns * _STEPS < SHARED_STEPS:
+        for number in range(blocks):
+            _put(result, cut, number, cut.ranked(input, number))
+        return result
+    for first in range(0, blocks, _TOGETHER):
+        count = min(_TOGETHER, blocks - first)
+        held: Array[f64, 2] = Array.zeros((count, high * long))
+        for k in prange(count):
+            found = cut.ranked(input, first + k)
+            held[k, :len(found)] = found
+        for k in range(count):
+            _put(result, cut, first + k, held[k, :])
+    return result
+
+
+def _put(result: InOut[Array[f64, 2]], cut: _Cut, number: int, found: Array[f64, 1]) -> None:
+    """Puts the values `found` in block `number` in their place in the image `result`."""
+    top, left, rows, columns = cut.place(number)
+    for i in range(rows):
+        result[top + i, left : left + columns] = found[i * columns : (i + 1) * columns]

@@ -209,10 +209,11 @@ either. `correlate`, `convolve`, their `1d` forms and the Gaussian and edge filt
 the rank filters, the maximum and minimum filters of a box, `zoom`, `shift`, `rotate`,
 `affine_transform`, the first round of a dilation or erosion of a mask, and
 `distance_transform_edt` share the rows of all but a small image among every core. A rank filter
-of an image looks at the whole window for each pixel, a few times over. One of a line keeps a window
-below 64 values sorted as it moves; from there on it sorts each `size` values once and links them in
-order (Suomela, [arXiv:1406.1717](https://arxiv.org/abs/1406.1717)), so its cost hardly grows with
-`size`. Repeating a dilation or erosion
+sorts the values once, in blocks, and then only takes in and lets go what enters and leaves the
+window as it moves (Suomela, [arXiv:1406.1717](https://arxiv.org/abs/1406.1717)): a 3 by 3 median of
+a 2048 by 2048 image takes 0.22 s on one core and a 15 by 15 one 0.39, where SciPy takes 0.49 and
+9.6; four cores take 0.08 and 0.13. One of a line keeps a window below 64 values sorted as it
+moves. Repeating a dilation or erosion
 whose structure holds its centre looks only at the pixels that changed in the round before, and
 `distance_transform_edt` takes a few steps per pixel however far the distances are. A
 `generic_filter` calls its function once per pixel with a fresh line of the neighbours.

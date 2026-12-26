@@ -2,8 +2,7 @@
 `median_filter` and `percentile_filter`, which replace each value by the one of a given rank
 among its neighbours, the lowest having rank 0.
 
-An image collects the neighbours of each pixel and partitions them around the rank, as SciPy's
-`NI_RankFilter` does. A line keeps a narrow window sorted and moves it one value at a time, and
+An image goes to `ndimage_sliding.byn`, whose window moves from pixel to pixel. A line keeps a narrow window sorted and moves it one value at a time, and
 leaves a wide one to `ndimage_running.byn`. The lowest and the highest rank go to the minimum and
 maximum filters, as in SciPy.
 
@@ -17,10 +16,10 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isnan
 
-from ndimage_lines import OUTSIDE, SHARED_STEPS, extended, mapped, mapping, mode_code
-from ndimage_lines import origin_inside
+from ndimage_lines import extended, mode_code, origin_inside
 from ndimage_rank import maximum_filter, maximum_filter1d, minimum_filter, minimum_filter1d
 from ndimage_running import above, ranked_run
+from ndimage_sliding import ranked_image
 
 _RUN: Final = 16384  # the fewest values of a line worth handing to a core of its own
 _WIDE: Final = 64  # the window from which linked lists beat moving the values, as measured
@@ -56,36 +55,6 @@ def _checked_window(size: int, origin: int, ndim: int) -> Raises[None, RuntimeEr
         raise RuntimeError(f"footprint.ndim ({ndim}) must match len(axes) ({ndim})")
     if not origin_inside(origin, size):
         raise ValueError("invalid origin")
-
-
-def _ranked(values: InOut[Array[f64, 1]], rank: int) -> f64:
-    """The value of `rank` among `values`, by Hoare's selection: the values are partitioned about
-    the one in the middle, and then the part that holds the rank. Reorders `values`. Cost: about
-    three comparisons per value."""
-    low = 0
-    high = len(values) - 1
-    while low < high:
-        pivot = values[(low + high) // 2]
-        i = low
-        j = high
-        while i <= j:
-            while above(pivot, values[i]):
-                i += 1
-            while above(values[j], pivot):
-                j -= 1
-            if i <= j:
-                swap = values[i]
-                values[i] = values[j]
-                values[j] = swap
-                i += 1
-                j -= 1
-        if rank <= j:
-            high = j
-        elif rank >= i:
-            low = i
-        else:
-            break
-    return values[rank]
 
 
 def _place(window: Array[f64, 1], value: f64) -> int:
@@ -146,56 +115,6 @@ def _ranked_run(buffer: Array[f64, 1], size: int, rank: int) -> Array[f64, 1]:
     return result
 
 
-def _ranked_row(
-    input: Array[f64, 2], footprint: Array[bool, 2], points: int, rank: int,
-    rows: Array[int, 1], reads: Array[int, 1], cval: f64,
-) -> Array[f64, 1]:
-    """One row of `_ranked_image`, whose window reads `rows` of `input`; its place `b` at column
-    `j` reads column `reads[j + b]`, or `cval` where either is `OUTSIDE`."""
-    columns = input.shape[1]
-    result: Array[f64, 1] = Array.zeros(columns)
-    values: Array[f64, 1] = Array.zeros(points)
-    for j in range(columns):
-        filled = 0
-        for a in range(footprint.shape[0]):
-            row = rows[a]
-            for b in range(footprint.shape[1]):
-                if footprint[a, b]:
-                    column = reads[j + b]
-                    if row == OUTSIDE or column == OUTSIDE:
-                        values[filled] = cval
-                    else:
-                        values[filled] = input[row, column]
-                    filled += 1
-        result[j] = _ranked(values, rank)
-    return result
-
-
-def _ranked_image(
-    input: Array[f64, 2], footprint: Array[bool, 2], points: int, rank: int, mode: int,
-    cval: f64, origin: int,
-) -> Array[f64, 2]:
-    """The value of `rank` among the `points` True points of `footprint` around each pixel. The
-    rows of all but a small image are shared among every core."""
-    rows = input.shape[0]
-    columns = input.shape[1]
-    height = footprint.shape[0]
-    width = footprint.shape[1]
-    result: Array[f64, 2] = Array.zeros((rows, columns))
-    if rows == 0 or columns == 0:
-        return result
-    row_map = mapping(rows, height, origin, mode)
-    before = width // 2 + origin
-    reads = Array([mapped(k - before, columns, mode) for k in range(columns + width - 1)])
-    if rows * columns * points < SHARED_STEPS:
-        for i in range(rows):
-            result[i, :] = _ranked_row(input, footprint, points, rank, row_map[i, :], reads, cval)
-        return result
-    for i in prange(rows):
-        result[i, :] = _ranked_row(input, footprint, points, rank, row_map[i, :], reads, cval)
-    return result
-
-
 def _filtered(
     input: Array[f64, 2], footprint: Array[bool, 2], rank: int, mode: str, cval: f64,
     origin: int,
@@ -208,7 +127,7 @@ def _filtered(
         return minimum_filter(input, footprint=footprint, mode=mode, cval=cval, origin=origin)
     if at == points - 1:
         return maximum_filter(input, footprint=footprint, mode=mode, cval=cval, origin=origin)
-    return _ranked_image(input, footprint, points, at, mode_code(mode), cval, origin)
+    return ranked_image(input, footprint, at, mode_code(mode), cval, origin)
 
 
 def _points(footprint: Array[bool, 2]) -> int:
@@ -262,7 +181,8 @@ def rank_filter(
     origin: int = 0,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The value of `rank` in the `size` by `size` box around each pixel, as for a line. Cost:
-    about three comparisons per pixel and point of the box."""
+    a sort of 1.5 times the image's numbers, and four short steps per pixel for each row of the
+    box."""
     return _filtered(input, _box(size, origin), rank, mode, cval, origin)
 
 
