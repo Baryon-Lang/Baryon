@@ -1,0 +1,237 @@
+"""The Adjust menu of the photo editor: layers that change the colours of all that lies below them,
+and leave those pixels as they are.
+
+`Adjusting` shows the same settings as the filter of that name, and lays them on such a layer in
+place of the pixels, so a person can open them again at any time.
+"""
+
+import gui
+import math
+from filters import Filter, Trial, settings_of
+from images import Image
+from images.editing import Editor
+from images.layers import Adjustment, AdjustmentKind
+from stand_in import StandIn
+
+
+def adjustments() -> list[Filter]:
+    """What the Adjust menu offers, in its order."""
+    return [
+        Filter.LEVELS, Filter.CURVES, Filter.BRIGHTNESS_AND_CONTRAST, Filter.HUE_AND_SATURATION,
+        Filter.EXPOSURE, Filter.BLACK_AND_WHITE, Filter.ONE_COLOUR, Filter.TWO_SHADES,
+        Filter.FEW_SHADES, Filter.NEGATIVE,
+    ]
+
+
+def gamma_of(middle: f64) -> f64:
+    """The gamma for the setting Middle, -100 to 100, of Levels and Exposure."""
+    return 5.0 ** (0.01 * middle)
+
+
+class Adjusting(Struct):
+    """The settings of an adjustment layer while a person changes them."""
+
+    trial: Trial  # the filter with the same settings, and its panel
+
+    def begin(filter: Filter, editor: InOut[Editor]) -> Raises[Adjusting, ValueError]:
+        """Puts a new layer that does what `filter` says above the chosen one of `editor`, as a
+        step."""
+        made = Adjusting(Trial.begin(filter, _seen(editor)))
+        editor.add_adjustment(made.made(), made.title())
+        editor.name_step(made.title())
+        return made
+
+    def again(editor: InOut[Editor]) -> Raises[Adjusting, ValueError]:
+        """The settings of the chosen layer, which is an adjustment, to change them further as a
+        step.
+
+        # Errors
+
+        `ValueError` when it does something that the panel has no settings for, as one from
+        Photoshop may."""
+        unknown = "the settings of this adjustment cannot be changed here"
+        match editor.layers[editor.chosen].adjustment:
+            case Adjustment() as found:
+                was = found.copy()
+            case None:
+                raise ValueError(unknown)
+        filter = _filter_of(was.kind)
+        if filter is None:
+            raise ValueError(unknown)
+        # Without it for a moment, to count the pixels as they are before it.
+        editor.change_adjustment(_nothing())
+        trial = Trial.begin(filter, _seen(editor))
+        if not _read(was, trial):
+            editor.undo()
+            raise ValueError(unknown)
+        made = Adjusting(trial)
+        editor.change_adjustment(made.made(), same_step=True)
+        editor.name_step(made.title())
+        return made
+
+    def title(self) -> str:
+        """What the panel is called."""
+        return self.trial.title()
+
+    def keep(self: InOut[Self]) -> bool:
+        """Makes ready to keep the settings, even when the picture does not show them. Gives whether
+        the picture changes by that."""
+        return self.trial.keep()
+
+    def change(
+        self, editor: InOut[Editor]
+    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+        """Gives the chosen layer of `editor` the settings as they are, and gives the part that
+        changed."""
+        editor.change_adjustment(self.made(), same_step=True)
+        editor.name_step(self.title())
+        columns, rows = editor.size
+        return (0, 0, columns, rows)
+
+    def small(
+        self, editor: InOut[Editor], view: gui.View
+    ) -> Raises[StandIn, RuntimeError | ValueError]:
+        """A stand-in for what `view` shows of the picture."""
+        return StandIn.of(editor, view, Image.new("L", (1, 1)))
+
+    def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
+        """Shows in the small picture what the settings do as they are now."""
+        stand_in.editor.change_adjustment(self.made(), same_step=True)
+
+    def lines(self) -> Raises[list[tuple[f64, f64, f64, f64]], ValueError]:
+        """What to draw over the picture: nothing."""
+        return []
+
+    def panel(
+        self: InOut[Self], ui: InOut[gui.Ui], view: gui.View
+    ) -> Raises[bool, RuntimeError | ValueError]:
+        """Shows the settings for this turn, and gives whether one of them changed."""
+        return self.trial.panel(ui, view)
+
+    def made(self) -> Raises[Adjustment, ValueError]:
+        """The adjustment with the settings as they are."""
+        if not self.trial.is_shown:
+            return _nothing()
+        v = self.trial.values.copy()
+        match self.trial.filter:
+            case Filter.LEVELS:
+                all = _range(v, 0)
+                return Adjustment.levels(
+                    all[0], all[1], all[2], red=_range(v, 1), green=_range(v, 2), blue=_range(v, 3)
+                )
+            case Filter.CURVES:
+                p = self.trial.points.copy()
+                return Adjustment.curves(p[0], red=p[1], green=p[2], blue=p[3])
+            case Filter.BRIGHTNESS_AND_CONTRAST:
+                return Adjustment.brightness_contrast(0.01 * v[0], 0.01 * v[1])
+            case Filter.HUE_AND_SATURATION:
+                return Adjustment.hue_saturation(v[0], 0.01 * v[1], 0.01 * v[2])
+            case Filter.EXPOSURE:
+                return Adjustment.exposure(v[0], 0.01 * v[1], gamma_of(v[2]))
+            case Filter.BLACK_AND_WHITE:
+                s = [0.01 * share for share in v]
+                return Adjustment.black_and_white(s[0], s[1], s[2], s[3], s[4], s[5])
+            case Filter.ONE_COLOUR:
+                return Adjustment.colorize(v[0], 0.01 * v[1], 0.01 * v[2])
+            case Filter.TWO_SHADES:
+                return Adjustment.threshold(0.01 * v[0])
+            case Filter.FEW_SHADES:
+                return Adjustment.posterize(round(v[0]))
+            case _:
+                return Adjustment.invert()
+
+
+def _seen(editor: Editor) -> Raises[Image, ValueError]:
+    """The whole picture as it is now, with alpha."""
+    return Image.fromarray(editor.flat).convert("RGBA")
+
+
+def _nothing() -> Raises[Adjustment, ValueError]:
+    """An adjustment that changes no colour."""
+    return Adjustment.curves([])
+
+
+def _range(v: list[f64], part: int) -> tuple[f64, f64, f64, f64, f64]:
+    """What `Adjustment.levels` takes for a `part` of the panel's settings `v`. White at or below
+    black makes a hard step, with no shade between."""
+    low, high = 0.01 * v[3 * part], 0.01 * v[3 * part + 2]
+    if low >= high:
+        low = min(low, 0.999)
+        high = low + 0.001
+    return (low, high, gamma_of(v[3 * part + 1]), 0.0, 1.0)
+
+
+def _middle(gamma: f64) -> f64:
+    """The setting Middle for a `gamma`."""
+    return 100.0 * math.log(gamma) / math.log(5.0)
+
+
+def _filter_of(kind: AdjustmentKind) -> Filter | None:
+    """The filter whose panel has the settings of `kind`, or `None` for one without."""
+    match kind:
+        case AdjustmentKind.LEVELS:
+            return Filter.LEVELS
+        case AdjustmentKind.CURVES:
+            return Filter.CURVES
+        case AdjustmentKind.BRIGHTNESS_CONTRAST:
+            return Filter.BRIGHTNESS_AND_CONTRAST
+        case AdjustmentKind.HUE_SATURATION:
+            return Filter.HUE_AND_SATURATION
+        case AdjustmentKind.EXPOSURE:
+            return Filter.EXPOSURE
+        case AdjustmentKind.BLACK_AND_WHITE:
+            return Filter.BLACK_AND_WHITE
+        case AdjustmentKind.COLORIZE:
+            return Filter.ONE_COLOUR
+        case AdjustmentKind.THRESHOLD:
+            return Filter.TWO_SHADES
+        case AdjustmentKind.POSTERIZE:
+            return Filter.FEW_SHADES
+        case _:
+            return None
+
+
+def _read(was: Adjustment, trial: InOut[Trial]) -> bool:
+    """Puts the settings of `was` into `trial`, and gives whether the panel can show them all."""
+    s = was.settings.copy()
+    match was.kind:
+        case AdjustmentKind.LEVELS:
+            for part in range(4):
+                if s[5 * part + 3] != 0.0 or s[5 * part + 4] != 1.0:
+                    return False  # it also makes black lighter or white darker
+                trial.values[3 * part] = 100.0 * s[5 * part]
+                trial.values[3 * part + 1] = _middle(s[5 * part + 2])
+                trial.values[3 * part + 2] = 100.0 * s[5 * part + 1]
+        case AdjustmentKind.CURVES:
+            at = 0
+            for part in range(4):
+                count = int(s[at])
+                if count > 0:
+                    trial.points[part] = [
+                        (s[at + 1 + 2 * k], s[at + 2 + 2 * k]) for k in range(count)
+                    ]
+                at += 1 + 2 * count
+        case AdjustmentKind.HUE_SATURATION:
+            if len(s) > 3:
+                return False  # some hues change more than others
+            trial.values = [s[0], 100.0 * s[1], 100.0 * s[2]]
+        case AdjustmentKind.EXPOSURE:
+            trial.values = [s[0], 100.0 * s[1], _middle(s[2])]
+        case AdjustmentKind.COLORIZE:
+            trial.values = [s[0] % 360.0, 100.0 * s[1], 100.0 * s[2]]
+        case AdjustmentKind.POSTERIZE:
+            trial.values = [s[0]]
+        case AdjustmentKind.BRIGHTNESS_CONTRAST:
+            if s[2] != 127.0 / 255.0:
+                return False  # contrast pulls away from another grey
+            trial.values = [100.0 * s[0], 100.0 * s[1]]
+        case _:
+            for k in range(len(trial.values)):
+                trial.values[k] = 100.0 * s[k]
+    settings = settings_of(trial.filter)
+    for k, value in enumerate(trial.values):
+        at = k % len(settings)
+        # A slider would pull a value beyond its ends to them.
+        if value < settings[at].low or value > settings[at].high:
+            return False
+    return True

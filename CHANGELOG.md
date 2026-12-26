@@ -164,6 +164,10 @@ each may carry new features as well as fixes.
   example photo editor has a list of tips that opens such files.
 - **The outline of the brush** follows the mouse in the example photo editor, and the keys `[` and
   `]` change its size, up to a radius of 500 pixels (roadmap 4.8.138).
+- **Adjustment layers and layer effects in the example photo editor**: its Adjust menu lays ten
+  changes of colour on layers of their own, whose settings open again, and Effects gives a layer a
+  shadow, a glow, an outline or one colour ([reference](docs/reference/gui.md#large-pictures),
+  roadmap 4.8.140).
 - **Photoshop files**: `open_layers`, `save_layers`, `Editor.open` and `editor.save` read and write
   `.psd` and `.psb` files with their layers, groups, masks, clipping masks, channels and paths, and
   `merge_layers` mixes them as Photoshop does

@@ -439,7 +439,7 @@ A group has no pixels. On one, a stroke does nothing, and `fill`, `replace` and 
 chosen layer and chooses it. All that lies below shows in changed colours, and no pixel is lost:
 paint on a lower layer, and the new paint is changed too. When something is selected the adjustment
 gets a mask, and works only there. `change_adjustment(adjustment, same_step=True)` is for a slider:
-calls that follow each other are one step.
+calls that follow each other are one step, and one with the `add_adjustment` before them.
 
 ```python
 from images import Image
