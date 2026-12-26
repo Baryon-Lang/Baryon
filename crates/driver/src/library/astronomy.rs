@@ -291,6 +291,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "ccdproc_cosmic",
     "ccdproc_lacosmic",
     "ccdproc_pixels",
+    "ccdproc_ranks",
     "ccdproc_section",
     "ccdproc_steps",
     "photutils_anyaperture",

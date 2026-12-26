@@ -11,7 +11,8 @@ from math import inf
 
 from astrobaryon.nddata import CCDData, StdDevUncertainty
 from ccdproc_combiner import checked_frame, filled_frame, recipe_of, set_extrema, set_sigma
-from ccdproc_pixels import Method, Recipe, Rejection, combine_strips, nothing_rejected
+from ccdproc_pixels import Method, Recipe, Rejection, combine_frames, combine_strips
+from ccdproc_pixels import nothing_rejected
 from fits_tiles_header import damaged, hdu_at, image_hdu, text, value, whole
 from images_stack_files import FrameFile, frame_file, read_rows
 
@@ -191,46 +192,23 @@ def _rows_at_once(
 def _combined_frames(
     frames: list[CCDData], rejection: Rejection, recipe: Recipe, mem_limit: f64
 ) -> Raises[CCDData, ValueError]:
-    """`frames` combined."""
-    count = len(frames)
-    if count == 0:
+    """`frames` combined. They are in memory already, so `mem_limit` is only checked."""
+    if len(frames) == 0:
         raise ValueError("there are no frames to combine")
     for frame in frames:
         checked_frame(frame, frames[0])
     height, width = frames[0].data.shape
-    rows = _rows_at_once(mem_limit, width, count, height)
+    _rows_at_once(mem_limit, width, len(frames), height)
     data: Array[f64, 2] = Array.zeros((height, width))
     mask: Array[bool, 2] = Array.fill((height, width), False)
     error: Array[f64, 2] = Array.zeros((height, width))
-    strips: list[Array[f64, 2]] = [Array.zeros((rows, width)) for _ in range(count)]
-    masks: list[Array[bool, 2]] = []
-    for frame in frames:
-        masks.append(Array.fill((0 if frame.mask is None else rows, width), False))
-    for top in range(0, height, max(rows, 1)):
-        there = min(rows, height - top)
-        for k in prange(count):
-            for row in range(there):
-                for column in range(width):
-                    strips[k][row, column] = frames[k].data[top + row, column]
-            _copy_mask(frames[k].mask, top, there, masks[k])
-        combine_strips(strips, masks, top, there, rejection, recipe, data, mask, error)
+    combine_frames(frames, rejection, recipe, data, mask, error)
     # What the first frame has besides its pixels, as ccdproc keeps it.
     out = frames[0][0:0, 0:0]
     out.uncertainty = StdDevUncertainty(error, out.unit)
     out.data = data
     out.mask = mask
     return out
-
-
-def _copy_mask(
-    mask: Array[bool, 2] | None, top: int, count: int, out: InOut[Array[bool, 2]]
-) -> None:
-    """Puts the `count` rows of `mask` from row `top` on in the first rows of `out`."""
-    if mask is None:
-        return
-    for row in range(count):
-        for column in range(mask.shape[1]):
-            out[row, column] = mask[top + row, column]
 
 
 def _combined_files(

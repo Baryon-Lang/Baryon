@@ -114,7 +114,7 @@ in counts pass `gain_corrected=False`, and the gain is applied last.
 ## Combining frames
 
 `combine` takes the names of files or a list of frames. Files are read some rows at a time, so a
-hundred large frames need little memory: at most `mem_limit` bytes, and never more than 256 MiB.
+hundred large files need little memory: at most `mem_limit` bytes, and never more than 256 MiB.
 `Combiner` holds the frames, and can throw values out in several ways, one after another:
 
 ```python
@@ -266,12 +266,17 @@ of 2048 by 2048 pixels:
 
 | | Here | On one core | ccdproc |
 | --- | --- | --- | --- |
-| Average of 50 files | 0.45 s | 1.6 s | 4.6 s |
-| Average of 50 files, clipped about the median by `mad_std` | 2.8 s | 10.3 s | 16.3 s |
-| Median of 50 files | 1.3 s | 4.7 s | 49 s |
+| Average of 50 files | 0.5 s | 1.5 s | 4.6 s |
+| Average of 50 files, clipped about the median by `mad_std` | 0.8 s | 2.6 s | 16.3 s |
+| Median of 50 files | 0.7 s | 2.5 s | 49 s |
 | `cosmicray_lacosmic` | 0.7 s | 1.8 s | 2.8 s; 7.6 s on one core |
 | `cosmicray_median`, a box of 11 | 0.19 s | 0.42 s | 8.7 s; 7.3 s on one core |
 | `ccdmask` | 0.35 s | 1.1 s | 29 s |
+
+A median and a clip about it by `"mad_std"` sort the values of 32 pixels side by side, for up to 512
+frames. A clip about the median by `"std"`, or about the mean by `"mad_std"`, takes the pixels one
+after the other and about twice as long. Frames held in memory are read where they lie, so
+`mem_limit` is for files.
 
 `cosmicray_lacosmic` works in 32-bit numbers, as astroscrappy does, and holds seven copies of the
 frame in them.
