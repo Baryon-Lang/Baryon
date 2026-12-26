@@ -697,6 +697,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "itertools",
     "itertools_choices",
     "jpeg_codes",
+    "jpeg_colors",
+    "jpeg_cosines",
     "jpeg_pixels",
     "jpeg_read",
     "jpeg_tables",
