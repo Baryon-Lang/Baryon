@@ -111,6 +111,10 @@ dither 0.0 1.0 0.003
 nan 0.0 4095.0
 nan 0.0 4095.0
 a long radius 0.0
+16 bits 20.0 0 [216 158   9]
+16 bits 20.0 0 [175 175 175]
+16 bits 0.0 0 [222 124  24]
+16 bits 0.0 0 [168 168 168]
 one pixel [128 128 128] [112 112 112]
 0 brightness is from -8 to 8, not 9.0
 1 contrast is above 0 and at most 1, not 0.0
