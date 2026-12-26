@@ -376,6 +376,12 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`a.max(axis=k)`, `a.min(axis=k)`, `a.std(axis=k)` and `a.var(axis=k)` along the axes before the
+  last**, on one core: the largest of 15 images of 1024 by 1024 pixels takes 20 ms where it took 38,
+  and 2 ms where it took 22 for 8-bit pixels, whose last axis gains as much. `std` and `var` store
+  no copy of the array any more and are up to four times as fast. The digits are the same
+  ([Reductions along an axis](docs/reference/array-methods.md#reductions-along-an-axis), roadmap
+  3.10.29).
 - **Statistics that leave out NaNs, along an axis**: `nansum`, `nanmean`, `nanstd`, `nanmin` and
   `nanmax` of `stats` use every core and store no copy of the array. The mean of 15 images of 1024
   by 1024 pixels takes 7 ms on four cores where it took 47, and 23 on one where it took 51 and NumPy
