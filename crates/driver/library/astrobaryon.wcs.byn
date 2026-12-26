@@ -12,6 +12,9 @@ from FITS WCS papers I and II, not from wcslib.
 """
 
 from astrobaryon_wcs_alternate import find_all_wcs as find_all_wcs
+from astrobaryon_wcs_api import HighLevelWCSWrapper as HighLevelWCSWrapper
+from astrobaryon_wcs_api import high_level_objects_to_values as high_level_objects_to_values
+from astrobaryon_wcs_api import values_to_high_level_objects as values_to_high_level_objects
 from astrobaryon_wcs_parts import Auxprm as Auxprm
 from astrobaryon_wcs_parts import Celprm as Celprm
 from astrobaryon_wcs_parts import Prjprm as Prjprm

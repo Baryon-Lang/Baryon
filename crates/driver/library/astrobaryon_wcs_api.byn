@@ -1,0 +1,89 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.6): the parts of AstroPy's shared WCS
+interface, `astropy.wcs.wcsapi`, that take any system and give or take `SkyCoord`s: a wrapper, and
+the two functions between a system's plain numbers and positions. Internal to `astrobaryon.wcs`,
+which re-exports them.
+"""
+
+from coordinates_sky import SkyCoord
+
+from astrobaryon_wcs_prm import setup
+from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
+from astrobaryon_wcs_sky import sky_position, sky_positions
+from astrobaryon_wcs_wcs import WCS, wcs_info_str
+
+
+class HighLevelWCSWrapper(Struct):
+    """A system as a high-level one, AstroPy's `HighLevelWCSWrapper(w)`, for a program that takes
+    any system. A `WCS` has the high-level methods already, so the wrapper does what the system
+    does: `wrapped.pixel_to_world(x, y)` is `wrapped.low_level_wcs.pixel_to_world(x, y)`.
+
+    ```
+    from astrobaryon.wcs import WCS, HighLevelWCSWrapper
+
+    wrapped = HighLevelWCSWrapper(WCS(naxis=2))
+    print(wrapped.pixel_n_dim, wrapped.low_level_wcs.naxis)  # 2 2
+    ```
+    """
+
+    low_level_wcs: Embed[WCS]  # the system wrapped
+
+    def __str__(self) -> str:
+        """The axes, as `wcs_info_str(w)` lists them."""
+        return wcs_info_str(self.low_level_wcs)
+
+
+def values_to_high_level_objects(
+    first: f64, second: f64, *, low_level_wcs: WCS,
+) -> Raises[list[SkyCoord], ValueError]:
+    """The position at the world coordinates `first` and `second` of a system on the sky, degrees in
+    the order of its axes, as `low_level_wcs.pixel_to_world_values` gives them: one `SkyCoord` in
+    the system's frame, in a list, as in AstroPy. Raises `ValueError` as `pixel_to_world` does.
+
+    ```
+    from astrobaryon.wcs import WCS, values_to_high_level_objects
+
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    print(values_to_high_level_objects(10.5, 41.0, low_level_wcs=w)[0].ra.deg)  # 10.5
+    ```
+    """
+    lon, lat = axis_order(setup(low_level_wcs.wcs), first, second)
+    return [sky_position(celestial_frame(low_level_wcs.wcs), lon, lat)]
+
+
+def values_to_high_level_objects(
+    first: Array[f64, 1], second: Array[f64, 1], *, low_level_wcs: WCS,
+) -> Raises[list[SkyCoord[Array[f64, 1]]], ValueError]:
+    """The positions at many world coordinates, all in one `SkyCoord`."""
+    frame = celestial_frame(low_level_wcs.wcs)
+    if setup(low_level_wcs.wcs).lng == 1:
+        return [sky_positions(frame, second, first)]
+    return [sky_positions(frame, first, second)]
+
+
+def high_level_objects_to_values(
+    world: SkyCoord, *, low_level_wcs: WCS,
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The world coordinates of `world` in a system on the sky, degrees in the order of its axes,
+    after a change to the system's frame: what `low_level_wcs.world_to_pixel_values` takes. Raises
+    `ValueError` as `world_to_pixel` does.
+
+    ```
+    from astrobaryon.coordinates import SkyCoord
+    from astrobaryon.wcs import WCS, high_level_objects_to_values
+
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["DEC--TAN", "RA---TAN"]
+    place = SkyCoord("10.5d 41d")
+    print(high_level_objects_to_values(place, low_level_wcs=w))  # (41.0, 10.5)
+    ```
+    """
+    lon, lat = framed_degrees(celestial_frame(low_level_wcs.wcs), world)
+    return axis_order(setup(low_level_wcs.wcs), lon, lat)
+
+
+def high_level_objects_to_values(
+    world: SkyCoord[Array[f64, 1]], *, low_level_wcs: WCS,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The world coordinates of the positions one `SkyCoord` holds."""
+    return framed_many(celestial_frame(low_level_wcs.wcs), setup(low_level_wcs.wcs), world)

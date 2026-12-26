@@ -228,6 +228,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_viz_stretch",
     "astrobaryon_viz_zscale",
     "astrobaryon_wcs_alternate",
+    "astrobaryon_wcs_api",
     "astrobaryon_wcs_axes",
     "astrobaryon_wcs_convert",
     "astrobaryon_wcs_dates",
