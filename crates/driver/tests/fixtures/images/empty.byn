@@ -1,0 +1,94 @@
+"""Every filter of `images.filters` that takes no second picture, on pictures without a pixel: they
+come back as they are.
+"""
+
+from images import Image
+from images.filters import (
+    Border, Edge, box_blur, brightness_contrast, circular_blur, color_enhance,
+    color_temperature, color_to_alpha, color_to_grey, convolve, curves, deinterlace, desaturate,
+    difference_of_gaussians, dilate, distance_map, dither, edge, equalize, erode, exposure,
+    focus_blur, gaussian_blur, high_pass, hue_saturation, hurl, image_gradient, invert, laplace,
+    lens_blur, levels, local_threshold, mean_curvature_blur, median_blur, mono_mixer,
+    motion_blur, noise_reduction, normal_map, pick, pixelize, posterize, retinex, rgb_noise,
+    saturation, selective_blur, sepia, slur, sobel, spread, stress, stretch_contrast,
+    symmetric_nearest_neighbor, threshold, tileable_blur, tone_map, unsharp_mask, value_invert,
+    wavelet_decompose, white_balance, zoom_blur
+)
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints how many pictures did."""
+    count = 0
+    for size in [(0, 5), (5, 0), (0, 0), (0, 200), (200, 0)]:
+        for mode in ["RGB", "LA", "I;16", "RGBA;16", "RGB;F", "L;F"]:
+            image = Image.new("RGB", size).convert(mode)
+            for found in made(image):
+                count += int(found.size == size)
+    print(count, "pictures without a pixel")
+
+
+def made(image: Image) -> Raises[list[Image], ValueError]:
+    """What each filter makes of `image`."""
+    weights = Array([[0.0, 1.0, 0.0], [1.0, 2.0, 1.0], [0.0, 1.0, 0.0]])
+    return [
+        edge(image),
+        edge(image, Edge.PREWITT, 2.0, Border.LOOP),
+        high_pass(image),
+        difference_of_gaussians(image),
+        laplace(image),
+        image_gradient(image)[0].copy(),
+        motion_blur(image),
+        lens_blur(image),
+        convolve(image, weights),
+        convolve(image, weights, border=Border.LOOP),
+        median_blur(image),
+        zoom_blur(image),
+        circular_blur(image),
+        gaussian_blur(image),
+        box_blur(image),
+        sobel(image),
+        selective_blur(image),
+        symmetric_nearest_neighbor(image),
+        mean_curvature_blur(image),
+        tileable_blur(image),
+        unsharp_mask(image),
+        noise_reduction(image),
+        normal_map(image),
+        dilate(image),
+        erode(image),
+        distance_map(image),
+        posterize(image),
+        dither(image),
+        levels(image, 0.1, 0.9),
+        curves(image, [(0.0, 0.1), (1.0, 0.9)]),
+        brightness_contrast(image, 0.2, 0.3),
+        exposure(image, 1.0),
+        invert(image),
+        value_invert(image),
+        threshold(image),
+        desaturate(image),
+        sepia(image),
+        saturation(image, 1.5),
+        local_threshold(image),
+        retinex(image),
+        tone_map(image),
+        stress(image),
+        color_to_grey(image),
+        deinterlace(image),
+        pixelize(image, (3, 3)),
+        equalize(image),
+        stretch_contrast(image),
+        white_balance(image),
+        color_enhance(image),
+        wavelet_decompose(image)[0].copy(),
+        color_temperature(image, 6500.0, 5000.0),
+        mono_mixer(image),
+        spread(image),
+        hurl(image),
+        pick(image),
+        slur(image),
+        rgb_noise(image),
+        focus_blur(image),
+        hue_saturation(image, 30.0),
+        color_to_alpha(image, "red"),
+    ]
