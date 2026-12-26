@@ -159,6 +159,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 place = lining.snapped(editor, view, place, scale)
                 unit = scale / max(view.zoom, 1e-6)
                 is_taken = tracing.follow(event, editor, view, place, unit, is_key)
+            else:
+                tracing.let_go()
             if trial is not None:
                 if event.kind == gui.EventKind.KEY_PRESS:
                     shortcut = event.key.copy()
@@ -255,6 +257,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             filling.end()
             if not lifted:
                 lining.holds = False  # an undo may take away the guide itself
+                tracing.let_go()  # or the point
             last = None  # a dialog, too, would take the release for itself
 
         if trial is not None:

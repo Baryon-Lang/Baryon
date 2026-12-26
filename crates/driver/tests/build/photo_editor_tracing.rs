@@ -7,8 +7,9 @@ use super::window::{Screen, build_files};
 use std::io;
 use std::process::Command;
 
-/// Three points, two of them pulled into curves, close into a leaf. The brush goes along it, a
-/// point moves it, undo knows the points and the stroke apart, and Enter selects what it goes round.
+/// Three points, two of them pulled into curves, close into a leaf, though the hand shakes in the
+/// last click. The brush goes along it, a point moves it and is let go with a change of the tool,
+/// undo knows the points and the stroke apart, and Enter selects what it goes round.
 #[test]
 fn the_example_photo_editor_draws_paths() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-path", EDITOR)?;
@@ -31,7 +32,9 @@ fn the_example_photo_editor_draws_paths() -> io::Result<()> {
     screen.act("key b")?;
     screen.act("mousemove 400 400 mousedown 1 mousemove 400 330 mouseup 1")?;
     screen.act("mousemove 520 250 mousedown 1 mousemove 580 250 mouseup 1")?;
-    screen.act("mousemove 630 420 click 1 mousemove 400 400 click 1")?;
+    screen.act(
+        "mousemove 630 420 click 1 mousemove 400 400 mousedown 1 mousemove 401 402 mouseup 1",
+    )?;
     screen.act("key bracketright key bracketright key bracketright key bracketright")?;
     let steps = [
         (along, [yellow, yellow, middle]),
@@ -46,6 +49,14 @@ fn the_example_photo_editor_draws_paths() -> io::Result<()> {
         (along, [yellow, yellow, middle]),
         ("key ctrl+z", night),
         ("key Return", night),
+        (fill, [above, below, yellow]),
+        ("key ctrl+z", night),
+        // The button goes up while another tool has the mouse, which then pulls no more.
+        (
+            "mousemove 520 250 mousedown 1 key p mouseup 1 key b mousemove 520 100 sleep 0.2 \
+             key Return",
+            night,
+        ),
         (fill, [above, below, yellow]),
         ("key ctrl+z", night),
         // Without its first point the leaf is only a sliver at the right.
