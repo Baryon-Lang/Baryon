@@ -108,6 +108,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Bootstraps and jackknives work their statistics out on every core**, with the same digits:
+  `jackknife_stats` of `astrobaryon.stats` takes 19 ms for 10,000 values on four cores where it took
+  300, and `bootstrap` of `stats` 0.11 s for a median of as many where it took 0.28
+  ([Speed](docs/reference/statistical-resampling.md#speed), roadmap 4.2.9.13).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
