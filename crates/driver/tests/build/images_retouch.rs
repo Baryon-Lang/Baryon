@@ -267,10 +267,15 @@ True
 True
 True ['Stroke']
 [1. 1. 1. 1. 1. 0. 0.] [1. 0. 0.]
+two tools in one stroke
+True
+True
 refused
 a place must be finite
 the amount of a push is 0 to 1, not 1.5
 a picture grows by more than -1 and at most 100, not -1.0
 a turn is at most 36,000 degrees, not inf
+a brush so small cannot go so far at once
+a brush so small cannot go so far at once
 a brush so small cannot go so far at once
 ";

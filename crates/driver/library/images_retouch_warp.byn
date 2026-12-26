@@ -88,9 +88,10 @@ def marks_of(
         if not (abs(amount) <= 36000.0):
             raise ValueError(f"a turn is at most 36,000 degrees, not {amount}")
         whole = amount * pi / 180.0
-    count = min(ceil(max(length / (_STEP * fade), abs(whole) / (_MOST * (1.0 - hard)), 1.0)), 1e9)
-    if count > float(_MOST_MARKS):
+    needed = max(length / (_STEP * fade), abs(whole) / (_MOST * (1.0 - hard)), 1.0)
+    if not needed <= float(_MOST_MARKS):
         raise ValueError("a brush so small cannot go so far at once")
+    count = float(ceil(needed))
     marks: list[Mark] = []
     for k in range(int(count)):
         # A push begins where the brush was, the others happen where it has come to.

@@ -21,6 +21,14 @@ class Warper(Struct):
     _painter: Embed[Painter]
     _field: Array[f32, 3]  # the way right and down to there, no rows until a stroke warps
 
+    def begin(self: InOut[Self]) -> None:
+        """Begins a stroke on the chosen layer, a new step, which `paint` goes on with, or one of
+        the tools that retouch: `clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen` and `warp`. A
+        stroke is for one of them. A group and an adjustment have no pixels to paint on, so that
+        after this the tools do nothing there."""
+        self._painter.begin()
+        self._field = Array.zeros((0, 0, 2), f32)
+
     def warp(
         self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush,
         way: Warp = Warp.PUSH, amount: f64 = 1.0,
@@ -39,7 +47,7 @@ class Warper(Struct):
             return (0, 0, 0, 0)
         columns, rows = self.size
         left, top, last, bottom = self._reach
-        if left >= last:
+        if self._field.shape[0] == 0:
             self._field = Array.zeros((rows, columns, 2), f32)  # the first piece of its stroke
         self._reach = (
             min(left, box[0]), min(top, box[1]), max(last, box[2]), max(bottom, box[3]),
