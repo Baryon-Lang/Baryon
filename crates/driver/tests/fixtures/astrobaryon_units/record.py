@@ -26,7 +26,7 @@ docstring. The dimensionless ones are held (roadmap 4.2.3.3): `dimensionless_uns
 unit divided by itself, which cancels to the plain number, and `percent` as a number times it.
 The logarithmic units are held as AstroPy's plain units (roadmap 4.2.3.2, card 179): `dex`,
 `dB = 0.1 dex`, and `mag = -0.4 dex` with its prefixed forms; AstroPy's magnitudes of a
-physical unit, `ABmag` and `STmag`, wait for a record of their own.
+physical unit, `ABmag` and `STmag`, follow the table as `mag(AB)` and `mag(ST)` (decision 0119).
 """
 
 import keyword
@@ -151,6 +151,20 @@ def main():
     write_imperial(base_names)
 
 
+def logarithm_lines():
+    """AstroPy's classes of logarithmic units, whose call `MagUnit(AB)` is `mag(AB)`, and the
+    magnitudes it names with their reference, `ABmag: Final = mag(AB)`."""
+    classes = [
+        f"{name}: Final = {getattr(u, name)().function_unit}"
+        for name in ("MagUnit", "DexUnit", "DecibelUnit", "LogUnit")
+    ]
+    return classes + [
+        f"{name}: Final = {unit}"
+        for name, unit in vars(u).items()
+        if isinstance(unit, FunctionUnitBase)
+    ]
+
+
 def write_library(bases, defined, alias_lines, left_out):
     """Writes `astrobaryon.units.byn`."""
     shown = textwrap.fill(
@@ -161,8 +175,8 @@ def write_library(bases, defined, alias_lines, left_out):
     if not left_out:
         shown = (
             "The magnitudes, `mag = -0.4 dex` and its prefixed forms, are AstroPy's plain units\n"
-            "(roadmap 4.2.3.2, card 179); AstroPy's `ABmag` and `STmag` wait for a record of\n"
-            "their own."
+            "(roadmap 4.2.3.2, card 179). Called with a unit, `mag(AB)`, they are counted from it\n"
+            "(decision 0119), as `ABmag` and `STmag` at the end are."
         )
     header = f'''"""The `astrobaryon.units` module: AstroPy's units, with AstroPy's names
 (roadmap 4.2.3.1).
@@ -224,6 +238,9 @@ from astrobaryon_units_equivalency_scales import zero_point_flux as zero_point_f
     text += "\n".join(defined)
     text += "\n\n# AstroPy's other names for the units above.\n"
     text += "\n".join(alias_lines) + "\n"
+    text += "\n# AstroPy's classes of logarithms, `MagUnit(AB)`, and its magnitudes with the flux they\n"
+    text += "# are counted from (roadmap 4.2.3.5).\n"
+    text += "\n".join(logarithm_lines()) + "\n"
     LIBRARY.write_text(text)
 
 

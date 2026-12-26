@@ -1,0 +1,90 @@
+"""Magnitudes in the columns of tables, and as the unit of an image, named by text that only the
+running program reads. `qtable.ecsv` is AstroPy 8.0.3's, and `gravity.mrt` has a unit in brackets,
+as the CDS writes a logarithm."""
+
+from pathlib import Path
+
+from astrobaryon import units as u
+from astrobaryon.nddata import NDData
+from astrobaryon.table import Table
+
+
+class Star(Struct):
+    name: str
+    m: Quantity[u.ABmag]
+    g: Quantity[u.dex(u.cm / u.s ** 2)]
+
+
+class Seen(Struct):
+    m: Quantity[u.STmag]
+
+
+class Bare(Struct):
+    m: Quantity[u.mag]
+
+
+class Power(Struct):
+    m: Quantity[u.dB(u.AB)]
+
+
+class Gravity(Struct):
+    name: str
+    logg: Quantity[u.dex(u.cm / u.s ** 2)]
+
+
+OWN: Final = u.def_unit("own", 3.0 * u.Jy)
+
+
+class Odd(Struct):
+    m: Quantity[u.mag(OWN)]
+
+
+def tried(stars: DataFrame[Star], path: str, format: str) -> Raises[None, OSError]:
+    try:
+        Table.write(stars, path, format=format, overwrite=True)
+        print(path, "written")
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    stars: DataFrame[Star] = Table.read("qtable.ecsv")
+    print(stars)
+    print(stars["m"].to(u.uJy).max())
+    for path, format in [("own.ecsv", "ascii.ecsv"), ("own.vot", "votable")]:
+        tried(stars, path, format)
+        again: DataFrame[Star] = Table.read(path)
+        print(again["m"], again["g"])
+    print(Path("own.vot").read_text().count("unit=\"mag(AB)\""))
+    print(Table.info("own.ecsv"))
+    tried(stars, "own.fits", "fits")
+    tried(stars, "own.csv", "csv")
+    tried(stars, "own.mrt", "ascii.mrt")
+
+    power: DataFrame[Power] = Table.read("qtable.ecsv")  # a magnitude is -4 decibels
+    print(power["m"])
+    try:
+        seen: DataFrame[Seen] = Table.read("qtable.ecsv")
+        print(seen)
+    except ValueError as error:
+        print(error)
+    try:
+        bare: DataFrame[Bare] = Table.read("qtable.ecsv")
+        print(bare)
+    except ValueError as error:
+        print(error)
+    try:
+        Table.write(DataFrame([Odd(1.0 * u.mag(OWN))]), "odd.ecsv", overwrite=True)
+    except ValueError as error:
+        print(error)
+
+    dwarfs: DataFrame[Gravity] = Table.read("gravity.mrt", format="ascii.mrt")
+    print(dwarfs)
+    Table.write(dwarfs, "again.mrt", format="ascii.mrt", overwrite=True)
+    print(Path("again.mrt").read_text().split("\n")[9])
+
+    for text in ["mag (AB)", "mag(1)", "dex(s cm-2)", "mag(1e-3 Jy)", "mag(mag)", "mag()"]:
+        try:
+            print(NDData(Array([[1.0, 2.0]]), unit=text).unit)
+        except ValueError as error:
+            print(str(error)[:70])

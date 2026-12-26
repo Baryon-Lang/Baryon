@@ -7,7 +7,8 @@ of rules here: a field's type reads the column's, its unit converts from the col
 the header says of a column, a unit, a time's scale, a position's frame, is lost without an error.
 """
 
-from astrobaryon_units_text import unit_factor
+from astrobaryon_units_logarithm import logarithm_parts, logarithm_step
+from astrobaryon_units_text import unit_factor, unit_text
 from astrobaryon_table_stored import read_position, stored_columns, time_cells, time_kind
 from yaml_nodes import MAPPING, SEQUENCE, YamlNode
 
@@ -71,7 +72,8 @@ def _mark_parts(header: InOut[TableColumns], objects: YamlNode) -> None:
         if kind == "SkyCoord":
             header.placed.append(objects.items[at].copied())
             header.placed.append(stored.copied())
-        if len(columns) <= 1 and kind in ["Quantity", "Angle", "Longitude", "Latitude", "Distance"]:
+        numbers = ["Quantity", "Angle", "Longitude", "Latitude", "Distance", "Magnitude", "Dex"]
+        if len(columns) <= 1 and (kind in numbers or kind == "Decibel"):
             _mark_plain(header, name, stored)
             continue
         for index in range(len(header.names)):
@@ -124,6 +126,22 @@ def _reads(datatype: str, found: str) -> bool:
     return whole or (datatype.startswith("float") and found.startswith("float"))
 
 
+def column_factor(
+    found: str, unit: str, scale: float, bases: str
+) -> Raises[float | None, ValueError]:
+    """`unit_factor` from the unit a file writes as `found` to the unit `unit`, which is `scale`
+    times the irreducible units `bases`, where either may be a magnitude, `mag(AB)`. Two of those
+    convert here when they count from the same unit: a `mag` is -0.4 `dex`. Raises `ValueError`
+    when `found` is not a unit."""
+    first, below = logarithm_parts(unit_text(found) if found.find("(") >= 0 else found)
+    second, wanted = logarithm_parts(unit)
+    if first == "" and second == "":
+        return unit_factor(found, scale, bases)
+    if first == "" or second == "" or below != wanted:
+        return None
+    return logarithm_step(first) / logarithm_step(second)
+
+
 def _factor(
     where: str, header: TableColumns, at: int, unit: str, scale: float, bases: str
 ) -> Raises[float, ValueError]:
@@ -134,13 +152,16 @@ def _factor(
         raise ValueError(message + "; declare the field as a plain number to read it")
     found = header.units[at].copy()
     try:
-        factor = unit_factor(found, scale, bases)
+        factor = column_factor(found, unit, scale, bases)
     except ValueError as error:
         if found == unit:
             return 1.0  # a unit the program defined itself, by the name it gave it
         raise ValueError(f"{where} has a unit that cannot be read: {error.message}")
     if factor is None:
-        raise ValueError(f"{where} is in '{found}', which does not convert to '{unit}'")
+        message = f"{where} is in '{found}', which does not convert to '{unit}'"
+        if logarithm_parts(found)[0] != "" and logarithm_parts(unit)[0] != "":
+            message += " while the file is read; read it in its own unit and convert it with `to`"
+        raise ValueError(message)
     # A rounding step between two ways to work out one scale must not change the values.
     return 1.0 if abs(factor - 1.0) < 1e-14 else factor
 

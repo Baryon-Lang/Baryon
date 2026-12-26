@@ -109,13 +109,18 @@ class CompoundModel2D[U: Fittable2DModel](Struct, Fittable2DModel):
     def submodel(self, index: int) -> Submodel:
         """A copy of leaf `index`, from 0, holding the compound's values of its parameters, as
         `AstroPy`'s `model[index]` gives the leaf itself; its constraints are those it was
-        built with. A struct cannot be indexed yet, hence the method.
+        built with. `model[index]` is the same.
 
         # Panics
 
         Panics when there is no leaf `index`, or it is an input `fix_inputs` holds or a model
         of the program's own."""
         return self.tree.submodel(index)
+
+    def __getitem__(self, index: int) -> Submodel:
+        """`submodel(index)`, as `AstroPy` writes it; -1 is the last leaf. Panics as it does."""
+        assert index >= -self.n_submodels, "the compound has no such submodel"
+        return self.submodel(index + self.n_submodels if index < 0 else index)
 
     def own_submodel(self, index: int) -> U:
         """`submodel` for a leaf of the program's own type.

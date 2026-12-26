@@ -1,0 +1,16 @@
+False False 320
+False False 320
+False False 320
+True True 320
+False
+True
+made.fits: Attempt to write more data to the stream than the header specified.
+True False
+True
+Supplied data does not match the type specified in the header.
+refused.fits: Attempt to write more data to the stream than the header specified.
+False
+"Keyword 'NAXIS2' not found."
+refused.fits.gz: a gzipped file cannot be written piece by piece
+[Errno 2] No such file or directory: 'no/such/place.fits'
+[76. 77. 78. 79.]

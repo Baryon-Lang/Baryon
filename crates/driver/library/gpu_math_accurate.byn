@@ -6,7 +6,15 @@ bits, for the arguments the fast step of `gpu_math.byn` leaves undecided. They a
 from gpu_math_exp_tables import wide_power_high, wide_power_low, wide_term_high, wide_term_low
 from gpu_math_pair import nearest
 from gpu_math_reduction import in_turns
-from gpu_math_sine_tables import turns, wide_sine_exponent, wide_sine_high, wide_sine_low
+from gpu_math_sine_tables import (
+    series_exponent,
+    series_high,
+    series_low,
+    turns,
+    wide_sine_exponent,
+    wide_sine_high,
+    wide_sine_low,
+)
 from gpu_math_wide import (
     Whole,
     Wide,
@@ -90,8 +98,17 @@ def accurate_sin(x: f64) -> f64:
     step = Wide(False, -133, joined(0xC90FDAA2, 0x2168C234), joined(0xC4C6628B, 0x80DC1CD1))
     rest = times(fraction, step)
     square = times(rest, rest)
-    sine = times(rest, sine_series(square))
-    cosine = cosine_series(square)
+    # Both series, one after the other. A driver copies a function to each place that calls it, so
+    # one loop with one call each keeps the kernel quick to build (issue #3400).
+    sine = Wide(False, 0, 0, 0)
+    cosine = Wide(False, 0, 0, 0)
+    for i in range(14):
+        if i == 7:
+            sine = cosine
+            cosine = Wide(False, 0, 0, 0)
+        term = Wide(i % 7 & 1 == 1, series_exponent(i), series_high(i), series_low(i))
+        cosine = plus(times(cosine, square), term)
+    sine = times(rest, sine)
     return to_float(plus(times(cosine, step_sine(steps)), times(sine, step_sine(steps + 64))))
 
 
@@ -101,45 +118,3 @@ def step_sine(steps: int) -> Wide:
     i = within if steps & 64 == 0 else 64 - within
     negative = steps & 128 != 0
     return Wide(negative, wide_sine_exponent(i), wide_sine_high(i), wide_sine_low(i))
-
-
-def sine_series(x: Wide) -> Wide:
-    """The Taylor series `1 - x/3! + x**2/5! - ...`, the sine of an angle over the angle for `x` its
-    square.
-    """
-    total = Wide(False, 0, 0, 0)
-    term = Wide(False, -160, joined(0xB092309D, 0x43684BE5), joined(0x1C198E91, 0xD7B4269E))
-    total = plus(times(total, x), term)
-    term = Wide(True, -153, joined(0xD7322B3F, 0xAA271C7F), joined(0x3A3F25C1, 0xBEE38F10))
-    total = plus(times(total, x), term)
-    term = Wide(False, -146, joined(0xB8EF1D2A, 0xB6399C7D), joined(0x560E4472, 0x800B8EF2))
-    total = plus(times(total, x), term)
-    term = Wide(True, -140, joined(0xD00D00D0, 0x0D00D00D), joined(0x00D00D00, 0xD00D00D0))
-    total = plus(times(total, x), term)
-    term = Wide(False, -134, joined(0x88888888, 0x88888888), joined(0x88888888, 0x88888889))
-    total = plus(times(total, x), term)
-    term = Wide(True, -130, joined(0xAAAAAAAA, 0xAAAAAAAA), joined(0xAAAAAAAA, 0xAAAAAAAB))
-    total = plus(times(total, x), term)
-    term = Wide(False, -127, joined(0x80000000, 0x00000000), joined(0x00000000, 0x00000000))
-    total = plus(times(total, x), term)
-    return total
-
-
-def cosine_series(x: Wide) -> Wide:
-    """The Taylor series `1 - x/2! + x**2/4! - ...`, the cosine of an angle for `x` its square."""
-    total = Wide(False, 0, 0, 0)
-    term = Wide(False, -156, joined(0x8F76C77F, 0xC6C4BDAA), joined(0x26D4C3D6, 0x7F425F60))
-    total = plus(times(total, x), term)
-    term = Wide(True, -149, joined(0x93F27DBB, 0xC4FAE397), joined(0x780B69F5, 0x333C725B))
-    total = plus(times(total, x), term)
-    term = Wide(False, -143, joined(0xD00D00D0, 0x0D00D00D), joined(0x00D00D00, 0xD00D00D0))
-    total = plus(times(total, x), term)
-    term = Wide(True, -137, joined(0xB60B60B6, 0x0B60B60B), joined(0x60B60B60, 0xB60B60B6))
-    total = plus(times(total, x), term)
-    term = Wide(False, -132, joined(0xAAAAAAAA, 0xAAAAAAAA), joined(0xAAAAAAAA, 0xAAAAAAAB))
-    total = plus(times(total, x), term)
-    term = Wide(True, -128, joined(0x80000000, 0x00000000), joined(0x00000000, 0x00000000))
-    total = plus(times(total, x), term)
-    term = Wide(False, -127, joined(0x80000000, 0x00000000), joined(0x00000000, 0x00000000))
-    total = plus(times(total, x), term)
-    return total

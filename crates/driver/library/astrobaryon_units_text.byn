@@ -12,19 +12,23 @@ power; and a number in front, `2`, `.5`, `1.5e-3`, `10**-17`, `10^3`, `10-17` or
 The same unit twice adds its powers, `m m` is `m2`, and a unit divided by itself cancels; a
 product that is exactly 1 leaves what it multiplies as it is, so `beam.s.Hz` is `beam`
 (`astrobaryon_units_parts.byn`).
+`mag(AB)`, `dex(cm / s2)` and `dB(mW)` count from the unit in the parentheses, any of the above
+(decision 0119). `unit_logarithm` and `unit_text` read them; the functions that work out a number or
+multiply units refuse them, as AstroPy refuses the arithmetic.
 The text written has the number first, AstroPy's six-digit `g` form, then the units in AstroPy's
 order: the higher power first, then by name.
 
-Not read, though AstroPy reads them: functions such as `sqrt(m)`, AstroPy's logarithmic units of
-other units, `mag(AB)`, structured units, `m, s`, superscripts and symbols such as `m²` and `°`,
-a decimal power that is no simple fraction, and a power past 2147483647; each raises `ValueError`.
-AstroPy suggests a near name when a name is unknown ("Did you mean adu?"); these never do.
+Not read, though AstroPy reads them: functions such as `sqrt(m)`, structured units, `m, s`,
+superscripts and symbols such as `m²` and `°`, a decimal power that is no simple fraction, and a
+power past 2147483647; each raises `ValueError`. AstroPy suggests a near name when a name is unknown
+("Did you mean adu?"); these never do.
 
 Cost: the name table is about 36,000 characters, searched once for each name in the text.
 """
 
 from math import isinf
 
+from astrobaryon_units_logarithm import logarithm_parts
 from astrobaryon_units_names import unit_names
 from astrobaryon_units_parts import LARGEST, UnitParts, gathered, irreducible, is_one, no_scale
 from astrobaryon_units_parts import product, quotient, too_large, unit_ending
@@ -420,50 +424,37 @@ def unit_parts(text: str) -> Raises[UnitParts, ValueError]:
     return gathered(_parsed(text.strip()), text)
 
 
+def unit_logarithm(text: str) -> Raises[tuple[str, UnitParts], ValueError]:
+    """The function of the unit written `text`, `mag`, `dex`, `dB` or none, and the parts of the
+    unit inside it, or of the whole unit when there is none. `mag(1)` is a plain `mag`. Raises
+    `ValueError` with AstroPy's message when `text` is not a unit."""
+    name, inner = logarithm_parts(text)
+    if name == "":
+        return ("", unit_parts(text))
+    if inner.strip() == "":
+        raise _syntax(text)
+    try:
+        parts = unit_parts(inner)
+    except ValueError as error:
+        raise ValueError(error.message.replace(f"'{inner}'", f"'{text}'"))
+    written = parts_text(parts)
+    if written in ["mag", "dex", "dB"]:
+        message = f"'{text}' did not parse as unit: {written} is not a physical unit."
+        raise ValueError(message + unit_ending())
+    if written == "":
+        return ("", unit_parts(name))
+    return (name, parts)
+
+
 def unit_text(text: str) -> Raises[str, ValueError]:
     """What AstroPy writes for the unit `Unit(text)`: `km s-1` gives `km / s`, `m m` gives `m2`,
-    and empty text, the plain number, gives empty text.
+    `mag (AB)` gives `mag(AB)`, and empty text, the plain number, gives empty text.
 
     Raises `ValueError` with AstroPy's message when `text` is not a unit."""
-    return parts_text(unit_parts(text))
-
-
-def _source_name(name: str) -> str:
-    """How a program writes the unit AstroPy writes as `name`. `%` and `as` cannot be names in a
-    program, and `astrobaryon.units` has no prefixed solar units, `MsolLum`, whose own unit is of
-    the same kind and stands in for one."""
-    if name == "%":
-        return "u.percent"
-    if name == "as":
-        return "u.attosecond"
-    for sun in ["solLum", "solMass", "solRad"]:
-        if name.endswith(sun):
-            return "u." + sun
-    return "u." + name
-
-
-def unit_source(text: str) -> Raises[str, ValueError]:
-    """How a program writes a unit of the kind of `Unit(text)` with `astrobaryon.units` as `u`:
-    `km s-1` gives `u.km / u.s`. A number in front is left out, since a unit in a program has none:
-    `1e33 erg / s` gives `u.erg / u.s`, which `Table.read` converts to. Raises `ValueError` with
-    AstroPy's message when `text` is not a unit."""
-    parts = unit_parts(text)
-    over = ""
-    under = ""
-    for index in range(len(parts.names)):
-        name = _source_name(parts.names[index])
-        top = abs(parts.tops[index])
-        if parts.bottoms[index] > 1:
-            name = f"{name} ** ({top} / {parts.bottoms[index]})"
-        elif top > 1:
-            name = f"{name} ** {top}"
-        if parts.tops[index] < 0:
-            under = under + " / " + name
-        else:
-            over = over + (" * " if over != "" else "") + name
-    if over == "":
-        over = "u.dimensionless_unscaled"
-    return over + under
+    name, parts = unit_logarithm(text)
+    if name != "":
+        return f"{name}({parts_text(parts)})"
+    return parts_text(parts)
 
 
 def unit_product(first: str, second: str, power: int) -> Raises[str, ValueError]:

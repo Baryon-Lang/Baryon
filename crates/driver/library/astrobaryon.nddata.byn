@@ -20,6 +20,7 @@ from astrobaryon_nddata_blocks import reshape_as_blocks as reshape_as_blocks
 from astrobaryon_nddata_ccd import CCDData as CCDData
 from astrobaryon_nddata_ccd_files import fits_ccddata_reader as fits_ccddata_reader
 from astrobaryon_nddata_ccd_files import fits_ccddata_writer as fits_ccddata_writer
+from astrobaryon_nddata_covariance import Covariance as Covariance
 from astrobaryon_nddata_cutout import Cutout2D as Cutout2D
 from astrobaryon_nddata_data import InverseVariance as InverseVariance
 from astrobaryon_nddata_data import NDData as NDData
@@ -27,6 +28,7 @@ from astrobaryon_nddata_data import StdDevUncertainty as StdDevUncertainty
 from astrobaryon_nddata_data import Uncertainty as Uncertainty
 from astrobaryon_nddata_data import UnknownUncertainty as UnknownUncertainty
 from astrobaryon_nddata_data import VarianceUncertainty as VarianceUncertainty
+from astrobaryon_nddata_flags import FlagCollection as FlagCollection
 from astrobaryon_nddata_ref import NDDataRef as NDDataRef
 from astrobaryon_nddata_utils import NoOverlapError as NoOverlapError
 from astrobaryon_nddata_utils import PartialOverlapError as PartialOverlapError

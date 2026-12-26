@@ -1,6 +1,6 @@
 # The names of AstroPy's units
 
-Every name of [`astrobaryon.units`](astrobaryon-units.md), 4322 in all, is on this page: as
+Every name of [`astrobaryon.units`](astrobaryon-units.md), 4330 in all, is on this page: as
 itself, or as a prefix written before a name that takes one. `u.pc` is in a row below, and so is
 `u.Mpc`, since `pc` takes symbols and `M` is one.
 
@@ -19,7 +19,8 @@ use every digit.
 
 This page is written by
 [`page.py`](../../crates/driver/tests/fixtures/astrobaryon_units/page.py) from the module and
-AstroPy 8.0.3, for the 113 units that are not another one with a prefix.
+AstroPy 8.0.3, for the 113 units that are not another one with a prefix, and the magnitudes
+that have a name with their reference.
 
 ## Prefixes
 
@@ -265,3 +266,16 @@ AstroPy 8.0.3, for the 113 units that are not another one with a prefix.
 | `H` (symbols), `Henry` (words), `henry` (words) | `m2 kg / (A2 s2)` |
 | `lm` (symbols), `lumen` (words) | `rad2 cd` |
 | `lx` (symbols), `lux` (words) | `rad2 cd / m2` |
+
+## Magnitudes with their reference
+
+| Name | Unit | Its reference |
+| --- | --- | --- |
+| `STmag` | `mag(ST)` | `0.0363078 kg / (m s3)` |
+| `ABmag` | `mag(AB)` | `3.63078e-23 kg / s2` |
+| `M_bol` | `mag(Bol)` | `3.0128e+28 m2 kg / s3` |
+| `m_bol` | `mag(bol)` | `2.51802e-08 kg / s3` |
+| `MagUnit` | `mag`, as `u.MagUnit(u.Jy)` | none until it is given one |
+| `DexUnit` | `dex`, as `u.DexUnit(u.Jy)` | none until it is given one |
+| `DecibelUnit` | `dB`, as `u.DecibelUnit(u.Jy)` | none until it is given one |
+| `LogUnit` | `dex`, as `u.LogUnit(u.Jy)` | none until it is given one |

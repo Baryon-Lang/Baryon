@@ -122,6 +122,9 @@ UndatedFrame = (
     | LSRK | LSRD | LSR | GalacticLSR | HeliocentricEclipticIAU76
 )
 
+# The frames a FITS header names, which `astrobaryon.wcs.utils.wcs_to_celestial_frame` finds.
+HeaderFrame = ICRS | FK5 | FK4 | FK4NoETerms | Galactic
+
 
 @default_types(f64)
 class SkyCoord[V](Struct, Copy):
@@ -1089,21 +1092,6 @@ class SkyCoord[V](Struct, Copy):
         unknown frame."""
         return self._as(frame_code(frame))
 
-    def transform_to(self: SkyCoord[f64], frame: ICRS) -> SkyCoord[f64]:
-        """The coordinate in ICRS."""
-        return self._as(ICRS_FRAME)
-
-    def transform_to(self: SkyCoord[f64], frame: FK5) -> SkyCoord[f64]:
-        """The coordinate in FK5 at `frame`'s equinox, or its own when `frame` gives none:
-        `transform_to(FK5(equinox="J2025.5"))`."""
-        if frame._has_equinox:
-            return self._to(FK5_FRAME, frame._equinox1, frame._equinox2)
-        return self._as(FK5_FRAME)
-
-    def transform_to(self: SkyCoord[f64], frame: Galactic) -> SkyCoord[f64]:
-        """The coordinate in Galactic coordinates."""
-        return self._as(GALACTIC_FRAME)
-
     def transform_to(self: SkyCoord[f64], frame: BarycentricMeanEcliptic) -> SkyCoord[f64]:
         """The coordinate in the barycentric mean ecliptic of `frame`'s equinox, or its own
         when `frame` gives none."""
@@ -1121,16 +1109,27 @@ class SkyCoord[V](Struct, Copy):
         made = (frame._equinox1, frame._equinox2)
         return self._into(TRUE_ECLIPTIC_FRAME, frame._has_equinox, made, None)
 
-    def transform_to(self: SkyCoord[f64], frame: FK4) -> SkyCoord[f64]:
-        """The coordinate in FK4 at `frame`'s equinox, or its own, or B1950, observed at
-        `frame`'s `obstime`, or its own, or the equinox: `transform_to(FK4(equinox="B1975"))`."""
-        made = (frame._equinox1, frame._equinox2)
-        return self._into(FK4_FRAME, frame._has_equinox, made, frame._obstime)
-
-    def transform_to(self: SkyCoord[f64], frame: FK4NoETerms) -> SkyCoord[f64]:
-        """The coordinate in FK4NoETerms, its equinox and `obstime` found as `FK4`'s are."""
-        made = (frame._equinox1, frame._equinox2)
-        return self._into(FK4_NO_E_FRAME, frame._has_equinox, made, frame._obstime)
+    def transform_to(self: SkyCoord[f64], frame: HeaderFrame) -> SkyCoord[f64]:
+        """The coordinate in the equatorial or Galactic `frame`, one of five classes or whichever
+        `astrobaryon.wcs.utils.wcs_to_celestial_frame` found:
+        `transform_to(FK5(equinox="J2025.5"))`. FK5 and FK4 are at `frame`'s equinox, or its own
+        when `frame` gives none, or J2000 and B1950; FK4 is observed at `frame`'s `obstime`, or
+        its own, or the equinox."""
+        match frame:
+            case ICRS():
+                return self._as(ICRS_FRAME)
+            case FK5() as fk5:
+                if fk5._has_equinox:
+                    return self._to(FK5_FRAME, fk5._equinox1, fk5._equinox2)
+                return self._as(FK5_FRAME)
+            case FK4() as fk4:
+                made = (fk4._equinox1, fk4._equinox2)
+                return self._into(FK4_FRAME, fk4._has_equinox, made, fk4._obstime)
+            case FK4NoETerms() as plain:
+                made = (plain._equinox1, plain._equinox2)
+                return self._into(FK4_NO_E_FRAME, plain._has_equinox, made, plain._obstime)
+            case Galactic():
+                return self._as(GALACTIC_FRAME)
 
     def transform_to(self: SkyCoord[f64], frame: HCRS) -> SkyCoord[f64]:
         """The coordinate in HCRS at `frame`'s `obstime`, else its own, else J2000 TT. Only a
@@ -3028,20 +3027,6 @@ class SkyCoord[V](Struct, Copy):
         unknown frame."""
         return self._as(frame_code(frame))
 
-    def transform_to(self: SkyCoord[Array[f64, 1]], frame: ICRS) -> SkyCoord[Array[f64, 1]]:
-        """The positions in ICRS."""
-        return self._as(ICRS_FRAME)
-
-    def transform_to(self: SkyCoord[Array[f64, 1]], frame: FK5) -> SkyCoord[Array[f64, 1]]:
-        """The positions in FK5 at `frame`'s equinox, or their own when it gives none."""
-        if frame._has_equinox:
-            return self._to(FK5_FRAME, frame._equinox1, frame._equinox2)
-        return self._as(FK5_FRAME)
-
-    def transform_to(self: SkyCoord[Array[f64, 1]], frame: Galactic) -> SkyCoord[Array[f64, 1]]:
-        """The positions in Galactic coordinates."""
-        return self._as(GALACTIC_FRAME)
-
     def transform_to(
         self: SkyCoord[Array[f64, 1]], frame: BarycentricMeanEcliptic
     ) -> SkyCoord[Array[f64, 1]]:
@@ -3065,17 +3050,29 @@ class SkyCoord[V](Struct, Copy):
         made = (frame._equinox1, frame._equinox2)
         return self._into(TRUE_ECLIPTIC_FRAME, frame._has_equinox, made, None)
 
-    def transform_to(self: SkyCoord[Array[f64, 1]], frame: FK4) -> SkyCoord[Array[f64, 1]]:
-        """The positions in FK4, its equinox and `obstime` found as one position's are."""
-        made = (frame._equinox1, frame._equinox2)
-        return self._into(FK4_FRAME, frame._has_equinox, made, frame._obstime)
-
     def transform_to(
-        self: SkyCoord[Array[f64, 1]], frame: FK4NoETerms
+        self: SkyCoord[Array[f64, 1]], frame: HeaderFrame,
     ) -> SkyCoord[Array[f64, 1]]:
-        """The positions in FK4NoETerms, its equinox and `obstime` found as `FK4`'s are."""
-        made = (frame._equinox1, frame._equinox2)
-        return self._into(FK4_NO_E_FRAME, frame._has_equinox, made, frame._obstime)
+        """The positions in the equatorial or Galactic `frame`, one of five classes or whichever
+        `astrobaryon.wcs.utils.wcs_to_celestial_frame` found:
+        `transform_to(FK5(equinox="J2025.5"))`. FK5 and FK4 are at `frame`'s equinox, or their own
+        when `frame` gives none, or J2000 and B1950; FK4 is observed at `frame`'s `obstime`, or
+        their own, or the equinox."""
+        match frame:
+            case ICRS():
+                return self._as(ICRS_FRAME)
+            case FK5() as fk5:
+                if fk5._has_equinox:
+                    return self._to(FK5_FRAME, fk5._equinox1, fk5._equinox2)
+                return self._as(FK5_FRAME)
+            case FK4() as fk4:
+                made = (fk4._equinox1, fk4._equinox2)
+                return self._into(FK4_FRAME, fk4._has_equinox, made, fk4._obstime)
+            case FK4NoETerms() as plain:
+                made = (plain._equinox1, plain._equinox2)
+                return self._into(FK4_NO_E_FRAME, plain._has_equinox, made, plain._obstime)
+            case Galactic():
+                return self._as(GALACTIC_FRAME)
 
     def transform_to(self: SkyCoord[Array[f64, 1]], frame: HCRS) -> SkyCoord[Array[f64, 1]]:
         """The positions in HCRS at `frame`'s `obstime`, else their own, else J2000 TT. Only a
