@@ -139,7 +139,13 @@ GIMP.
 `save_layers(path, layers, size)` writes a file for GIMP 2.10 and later, with everything a `Layer`
 holds. The file has colours when a layer has and is grey otherwise, in the depth of the deepest
 layer. GIMP shows saved files as `merge_layers` puts them together, apart from the case of a
-[group](#a-group) named above. A file already at `path` is replaced.
+[group](#a-group) named above and of some layers of a [Photoshop file](#photoshop-files). A file
+already at `path` is replaced.
+
+GIMP mixes `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR`, `LCH_LIGHTNESS`, `LUMA_LIGHTEN` and `LUMA_DARKEN`
+in one way alone, and never as sRGB numbers. A layer in one of these modes that is `in_numbers`, as
+those of a Photoshop file are, loses that in an XCF file, and the picture can change by more than
+half of the scale. Save such layers as a `.psd` file, or merge them first.
 
 `channels` keeps selections in the file under a name, where GIMP lists them under Channels and can
 select by them again:
@@ -260,6 +266,10 @@ tags. The fill opacity is read as plain opacity, and named in the modes that tre
 way. Whatever changes how the picture looks says so in `left_out`. The edges of a text can be up to
 40 of 255 away from Photoshop, which blends them by a rule of its own. CMYK, Lab and multichannel
 pictures raise an `OSError`; change them to RGB in Photoshop first.
+
+A layer in Hue, Saturation, Color, Luminosity, Lighter Color or Darker Color looks different once it
+is saved in an [XCF file](#saving-an-xcf-file). A file whose layers are all left out opens as an
+empty list, and a `.psd` file saved from that shows white.
 
 Every file also gets the flat picture that programs without layers show. `ValueError` says which
 layer Photoshop has no room for: one of the modes `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`,
