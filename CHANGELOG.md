@@ -133,6 +133,8 @@ each may carry new features as well as fixes.
 
 ### What may need a change in your program
 
+- `centroid_sources` calls a `centroid_func` of your own for several sources at a time, so what the
+  function prints comes in any order (roadmap 4.7.88).
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
