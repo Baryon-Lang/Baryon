@@ -44,6 +44,7 @@ class Change(Enum):
     GUIDES = 11  # put guides elsewhere
     EFFECTS = 12  # gave a layer other effects
     PATHS = 13  # changed the paths, which lie on no layer
+    CHANNEL = 14  # kept a selection by a name, or dropped it
 
 
 @layout("C")
@@ -84,20 +85,21 @@ class Step(Struct):
     look: Look  # for `LOOK`, how the layer showed before
     patches: list[Patch] = []  # for `PAINT`, what was covered; the last is put back first
     parts: list[MaskPart] = []  # for `PAINT`, the same of the layer's mask
-    mask: Selection | None = None  # for `MASK`, the mask before
+    mask: Selection | None = None  # for `MASK`, the mask before, and for `CHANNEL` that one
     text: Text | None = None  # for `PAINT` and `MASK`, what the layer said before
     held: list[Layer] = []  # for `REMOVE`, the layer itself, for `SIZE` and `DEPTH` all, and for
     #                        `MERGE` those that lay there before
     count: int = 1  # for `MERGE`, how many layers took their place, and for `RAISE`, how many moved
-    to: int = 0  # for `RAISE`, where the lowest of them lies now
+    to: int = 0  # for `RAISE`, where the lowest of them lies now, and for `CHANNEL` its row
     deeper: int = 0  # for `RAISE`, in how many groups more they lie now
     by: tuple[int, int] = (0, 0)  # for `MERGE` while a group is pulled, how far it went
-    name: str = ""  # for `NAME`, what the layer was called before
+    name: str = ""  # for `NAME`, what the layer was called before, and for `CHANNEL` its name
     effects: list[Effect] = []  # for `EFFECTS`, those before
     starts: list[Start] = []  # for `PAINT` and `MASK`, where the patterns of the layer started
     title: str = ""  # what a person reads of it in a list of the steps
     guides: Guides | None = None  # for `GUIDES` and `SIZE`, where the guides were before
     paths: dict[str, Path] = {}  # for `PATHS` and `SIZE`, the paths before
+    channels: dict[str, Selection] = {}  # for `SIZE`, the kept selections before
     inside: int = 0  # for `ADD` and `REMOVE` of a group, how many layers under it are concerned
 
 
@@ -125,7 +127,7 @@ def turn_back(
         columns, rows = size_of(layers)
         return (back, (0, 0, columns, rows) if change == Change.MASK else box)
     look = step.look
-    if change == Change.GUIDES or change == Change.PATHS:
+    if change in [Change.GUIDES, Change.PATHS, Change.CHANNEL]:
         return (Step(change, layer, look), (0, 0, 0, 0))
     if change == Change.NAME:
         name = layers[layer].name.copy()

@@ -1,0 +1,60 @@
+"""Internal file of the image library (roadmap 4.8.157): the selections that an `Editor` of
+`images.editing` keeps by their names, which files with layers call channels. A program cannot
+import this file.
+"""
+
+from images import Image
+from images.selections import Selection
+from images_editing_masks import changed_selection
+
+
+def changed_channels(
+    channels: dict[str, Selection], change: Callable[[Image], Raises[Image, ValueError]]
+) -> Raises[dict[str, Selection], ValueError]:
+    """`channels` after what `change` does to a picture, such as cutting or turning it, in the same
+    order. What was outside of the picture is not selected."""
+    made: dict[str, Selection] = {}
+    for name, channel in channels.items():
+        made[name] = changed_selection(channel, change)
+    return made
+
+
+def copied_channels(channels: dict[str, Selection]) -> dict[str, Selection]:
+    """The same channels in a value of their own."""
+    made: dict[str, Selection] = {}
+    for name, channel in channels.items():
+        made[name] = channel.copy()
+    return made
+
+
+def exchanged(
+    channels: InOut[dict[str, Selection]], name: str, new: Selection | None, place: int
+) -> tuple[Selection | None, int]:
+    """Puts `new` into `channels` as `name`, or takes that one out without a new one. One that was
+    not there comes to `place`, counted from the first, 0. Gives what was there before, and where,
+    so that a call with these two takes this one back."""
+    before: Selection | None = None
+    at = place
+    for row, (other, channel) in enumerate(channels.items()):
+        if other == name:
+            before = channel.copy()
+            at = row
+    match new:
+        case Selection() as chosen:
+            if before is not None or place >= len(channels):
+                channels[name] = chosen.copy()
+                return before, at
+            # A `dict` takes a new one only at its end, so those after it go out and in again.
+            later: dict[str, Selection] = {}
+            for row, (other, channel) in enumerate(channels.items()):
+                if row >= place:
+                    later[other] = channel.copy()
+            for other in later:
+                channels.pop(other)
+            channels[name] = chosen.copy()
+            for other, channel in later.items():
+                channels[other] = channel.copy()
+        case None:
+            if before is not None:
+                channels.pop(name)
+    return before, at

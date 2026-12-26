@@ -276,6 +276,7 @@ mod images_brushes;
 mod images_damaged;
 mod images_editing;
 mod images_editing_brushes;
+mod images_editing_channels;
 mod images_editing_depth;
 mod images_editing_lists;
 mod images_editing_paths;
