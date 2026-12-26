@@ -45,8 +45,7 @@ picture has an alpha, a pixel counts by it, so that a clear one adds no colour o
 ## That keep edges
 
 - `median_blur` replaces each sample by the middle one, in order, of its circle. Its time grows with
-  the radius for 8-bit and 16-bit pictures, and with its square for float ones, which take many
-  times as long. The radius goes up to 1000.
+  the radius, which goes up to 1000.
 - `selective_blur` mixes a pixel only with those whose numbers differ from its own by `threshold` at
   most. A `threshold` of 1 mixes all.
 - `mean_curvature_blur` moves each line of equal brightness inwards where it bends, in small steps.
@@ -182,4 +181,5 @@ its work among all cores, and on 4 it takes 0.4 seconds.
 `median_filter` takes 26 with the same circle and Pillow's `MedianFilter(7)`, a square, 22. A 16-bit
 picture takes about four times as long. That goes for radii up to 8, or 6 in 16 bits, and pictures
 without clear pixels. For the others the values around each pixel are counted: at radius 3 on one
-core that takes 3 seconds or more.
+core that takes 3 seconds or more. A picture of floats takes 0.9 seconds on 4 cores at radius 3 and
+2.4 at 8.
