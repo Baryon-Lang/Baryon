@@ -21,6 +21,9 @@ _FAR: Final = 255
 # the image's pixels over this; with fewer it goes from the new pixels alone.
 _FEW: Final = 2
 
+# After so many runs it is looked whether every pixel of a row is True already.
+_RUNS: Final = 16
+
 
 def _center_index(origin: int, size: int) -> Raises[int, IndexError]:
     """The index of the element's centre along an axis of `size` points, `size // 2 + origin`,
@@ -72,6 +75,14 @@ def _distances(line: Array[bool, 1], width: int, before: int, border: bool) -> A
     return result
 
 
+def _all_zero(line: Array[u8, 1]) -> bool:
+    """Whether every byte of `line` is 0."""
+    any_bit = u8(0)
+    for byte in line:
+        any_bit = any_bit | byte
+    return any_bit == u8(0)
+
+
 def _covered(
     distances: Array[u8, 2], runs: Array[int, 2], rows: Array[int, 1], border: bool,
     kept: Array[bool, 1],
@@ -91,6 +102,8 @@ def _covered(
         if row != OUTSIDE:
             for j in range(columns):
                 missing[j] = min(missing[j], max(distances[row, first + j], reach) - reach)
+            if k % _RUNS == _RUNS - 1 and _all_zero(missing):
+                break  # no other run can add a pixel
         elif border:
             missing[:] = u8(0)
     return missing == u8(0)
