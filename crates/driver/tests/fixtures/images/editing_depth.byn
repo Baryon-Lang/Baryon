@@ -204,9 +204,34 @@ def same_as_the_slow_way() -> Raises[None, ValueError]:
     print("other than the slow way:", wrong)
 
 
+def turned() -> Raises[None, ValueError]:
+    """A layer that is turned gets no colour beyond white from the curve that reads it, unless it
+    had one, and shows the same as with 8 bits."""
+    draw = Random(4)
+    for brightest in [1.0, 6.0]:
+        pixels: Array[f32, 3] = Array.zeros((45, 60, 4), dtype=f32)
+        for row in range(45):
+            for column in range(60):
+                stripe = 0.2 + (brightest - 0.2) * float((column // 3 + row // 5) % 2)
+                pixels[row, column, :3] = f32(stripe)
+                # The upper part is opaque, the rest often hardly there.
+                pixels[row, column, 3] = f32(1.0 if row < 20 else draw.random() ** 3)
+        flats: list[Array[i64, 3]] = []
+        for mode in ["RGBA;F", "RGBA"]:
+            editor = Editor.from_image(Image.fromarray(pixels).convert(mode))
+            editor.choose(0)
+            editor.transform_layer(Transform.rotation(27.0, (30.0, 22.0)))
+            if mode == "RGBA;F":
+                made = editor.layers[0].image.to_array(f32)
+                print("turned:", made[:, :, :3].min(), made[:, :, :3].max())
+            flats.append(editor.flat.astype(int))
+        print("  as with 8 bits:", bool(brightest > 1.0 or abs(flats[0] - flats[1]).max() < 20))
+
+
 def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     changes()
     conversions()
     shades()
     memory()
     same_as_the_slow_way()
+    turned()

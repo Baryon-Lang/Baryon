@@ -53,4 +53,8 @@ RGB 0 4
 RGB;16 0 8
 RGB;F 0 16
 other than the slow way: 0
+turned: 0.0 1.0
+  as with 8 bits: True
+turned: 0.0 6.0
+  as with 8 bits: True
 ";

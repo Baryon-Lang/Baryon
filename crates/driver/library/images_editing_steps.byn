@@ -33,9 +33,9 @@ class Change(Enum):
     SIZE = 5  # cut, scaled, turned or mirrored every layer
     MASK = 6  # gave a layer a mask or took it away, and perhaps changed its pixels with it
     PAINT_MASK = 7  # as `PAINT`, but of the mask alone, which `finish` finds out
+    MERGE = 8  # put some layers, or none, in place of others that lay on each other
     DEPTH = 9  # gave every layer another mode
     NAME = 10  # gave a layer another name
-    MERGE = 8  # put some layers, or none, in place of others that lay on each other
 
 
 class Look(Struct, Copy):

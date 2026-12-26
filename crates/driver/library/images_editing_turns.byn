@@ -93,8 +93,56 @@ def _sent(image: Image, transform: Transform) -> Raises[Image | None, ValueError
         way = way.then(Transform.shift(-f64(goal[0]), -f64(goal[1])))
         size = (goal[2] - goal[0], goal[3] - goal[1])
         part = image.crop((left, top, right, bottom))
-        made.paste(cleaned(resample(part, way, size, clamp=Clamp.BOTH)), (goal[0], goal[1]))
+        sent = cleaned(resample(part, way, size, clamp=Clamp.BOTH))
+        if sent._depth == 32:
+            _keep_colors(sent._floats, part._floats, way.inverse())
+        made.paste(sent, (goal[0], goal[1]))
     return made
+
+
+def _keep_colors(made: InOut[Array[f32, 3]], before: Array[f32, 3], back: Transform) -> None:
+    """Cuts the colours of `made`, what `resample` made of the floats `before`, off below 0 and
+    above 1, as whole samples are, but where the pixels it was made from go further, at the least
+    and the greatest of those. `back` takes a place of `made` to its place in `before`.
+
+    Where something is clear, `resample` divides one curve by another, which gives a red of 12 in a
+    pixel that is hardly there. Light may be brighter than white all the same."""
+    rows, columns, _ = made.shape
+    high, wide, _ = before.shape
+    for row in prange(rows):
+        for column in range(columns):
+            is_inside = True
+            for channel in range(3):
+                sample = made[row, column, channel]
+                is_inside = is_inside and sample >= f32(0.0) and sample <= f32(1.0)
+            if is_inside:
+                continue
+            x, y = back.apply(f64(column), f64(row))
+            if not (isfinite(x) and isfinite(y)):
+                continue
+            # The curve reaches two pixels to each side, or further where the picture shrinks.
+            right = back.apply(f64(column + 1), f64(row))
+            below = back.apply(f64(column), f64(row + 1))
+            across = 2.0 * max(abs(right[0] - x), abs(below[0] - x), 1.0)
+            down = 2.0 * max(abs(right[1] - y), abs(below[1] - y), 1.0)
+            left, last = _reached(x, across, wide)
+            top, lowest = _reached(y, down, high)
+            for channel in range(3):
+                least = f32(0.0)
+                most = f32(1.0)
+                for i in range(top, lowest):
+                    for j in range(left, last):
+                        if before[i, j, 3] > 0.0 and isfinite(before[i, j, channel]):
+                            least = min(least, before[i, j, channel])
+                            most = max(most, before[i, j, channel])
+                made[row, column, channel] = min(max(made[row, column, channel], least), most)
+
+
+def _reached(center: f64, reach: f64, count: int) -> tuple[int, int]:
+    """The first of `count` pixels that lie nearer to `center` than `reach`, and the one after the
+    last."""
+    first = floor(min(max(center - reach, -1.0), f64(count))) + 1
+    return (first, max(ceil(min(center + reach, f64(count))), first))
 
 
 def _goal(
