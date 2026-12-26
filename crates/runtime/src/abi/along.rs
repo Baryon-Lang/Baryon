@@ -34,7 +34,8 @@ exported! {
     ///
     /// The bits are `NumPy`'s, on any number of cores: a line along the axis whose elements lie
     /// closest together is added in the pairwise tree of [`baryon_rt_sum_f64`], and any other one
-    /// element at a time. A NaN in a line makes its smallest and largest a NaN.
+    /// element at a time. The squares are added as a new array of them would be, in the tree along
+    /// the last axis. A NaN in a line makes its smallest and largest a NaN.
     ///
     /// Cost: one pass over the array, or two for the squares, on every core from 524,288 elements,
     /// or half as many for the smallest, the largest and the squares.
@@ -106,19 +107,21 @@ unsafe fn reduce<T: Real>(
     let lengths = unsafe { std::slice::from_raw_parts(lengths, rank) };
     // SAFETY: the caller guarantees `rank` strides.
     let strides = unsafe { std::slice::from_raw_parts(strides, rank) };
-    let dimensions = || {
-        lengths.iter().zip(strides).map(|(&length, &stride)| Axis {
+    let dimensions: Vec<Axis> = lengths
+        .iter()
+        .zip(strides)
+        .map(|(&length, &stride)| Axis {
             length: usize::try_from(length).unwrap_or(0),
             stride: isize::try_from(stride).unwrap_or(0),
         })
-    };
-    let others = || dimensions().enumerate().filter(|&(place, _)| place != axis);
-    let count = others().map(|(_, other)| other.length).product();
-    let Some(along) = dimensions().nth(axis) else {
+        .collect();
+    let Some((before, [along, after @ ..])) = dimensions.split_at_checked(axis) else {
         return;
     };
+    let others = before.iter().chain(after);
+    let count = others.map(|other| other.length).product();
     // SAFETY: the caller guarantees every element of the array.
-    let lines = unsafe { Lines::new(data, along, others().map(|(_, other)| other)) };
+    let lines = unsafe { Lines::new(data, *along, before, after) };
     // SAFETY: the caller guarantees `count` writable elements that nothing else uses.
     lines.reduce(reduction, divisor, unsafe {
         std::slice::from_raw_parts_mut(result, count)

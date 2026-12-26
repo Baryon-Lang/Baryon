@@ -1,7 +1,6 @@
-//! One line of elements along the innermost axis, reduced by itself: its sums go through the
-//! pairwise tree of the [`sum`] module.
+//! One line of elements along the innermost axis, reduced by itself.
 
-use super::{Axis, Real, is_nan, signed};
+use super::{Axis, Order, Real, is_nan, signed};
 use crate::sum;
 
 /// The elements that the smallest or largest is searched among at a time.
@@ -46,29 +45,41 @@ impl<T: Real> Line<T> {
         Some(unsafe { std::slice::from_raw_parts(self.data, self.axis.length) })
     }
 
-    /// The sum, in the pairwise tree.
-    pub(super) fn sum(&self) -> T {
-        if let Some(values) = self.whole() {
-            return sum::sum(values, T::ZERO, T::NEGATIVE_ZERO);
+    /// The sum, in `order`.
+    pub(super) fn sum(&self, order: Order) -> T {
+        match self.whole() {
+            Some(values) if order == Order::Tree => sum::sum(values, T::ZERO, T::NEGATIVE_ZERO),
+            _ => self.sum_of(order, |value| value),
         }
-        let read = |start: usize, to: &mut [T]| self.read(start, to);
-        sum::sum_read(self.axis.length, T::ZERO, T::NEGATIVE_ZERO, &read)
     }
 
-    /// The sum of the squared distances from the mean, in the pairwise tree.
-    pub(super) fn squares(&self) -> T {
-        let mean = self.sum() / T::of(self.axis.length);
+    /// The sum of the squared distances from the mean, which is the sum in the order `means` divided
+    /// by the length, with the squares added in the order `squares`.
+    pub(super) fn squares(&self, means: Order, squares: Order) -> T {
+        let mean = self.sum(means) / T::of(self.axis.length);
+        self.sum_of(squares, |value| (value - mean) * (value - mean))
+    }
+
+    /// The sum, in `order`, of what `term` makes of each element.
+    fn sum_of(&self, order: Order, term: impl Fn(T) -> T + Sync) -> T {
+        if order == Order::OneByOne {
+            return (0..self.axis.length).fold(T::ZERO, |total, place| {
+                let mut value = [T::ZERO];
+                self.read(place, &mut value);
+                total + term(value[0])
+            });
+        }
         let whole = self.whole();
         let read = |start: usize, to: &mut [T]| {
             if let Some(values) = whole {
                 for (to, value) in to.iter_mut().zip(&values[start..]) {
-                    *to = (*value - mean) * (*value - mean);
+                    *to = term(*value);
                 }
                 return;
             }
             self.read(start, to);
             for value in to {
-                *value = (*value - mean) * (*value - mean);
+                *value = term(*value);
             }
         };
         sum::sum_read(self.axis.length, T::ZERO, T::NEGATIVE_ZERO, &read)
