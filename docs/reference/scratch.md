@@ -57,8 +57,9 @@ column of a table, a picture. A text always stays in memory. So do arrays smalle
 many of those can still fill the memory together.
 
 All arrays on disk together take at most half of what was free there before the first. The room is
-reserved before the array is used, so a full disk shows where the array is made. If it fits neither
-in memory nor on disk, the program stops there:
+reserved before the array is used, so a full disk shows where the array is made, and so does a limit
+of your account on the size of a file (`ulimit -f`). If it fits neither in memory nor on disk, the
+program stops there:
 
 ```text
 panic: out of memory: an array of 250.0 GiB does not fit, and `/var/tmp`, the folder for large

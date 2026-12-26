@@ -2,8 +2,8 @@
 //! [decision 0126](../../../../docs/decisions/0126-large-arrays-on-disk.md)).
 //!
 //! It is off until the program calls `scratch.allow()` or the person running it sets
-//! `BARYON_SCRATCH`. A program that does neither pays one comparison and one read of a flag for an
-//! array of 64 MiB or more.
+//! `BARYON_SCRATCH`. A program that does neither pays some 20 ns for an array of 64 MiB or more,
+//! for comparisons and reads of a flag, and nothing for a smaller one.
 //!
 //! Once it is on, each such array is looked at: when it is larger than what is left of the memory
 //! ([`room`]), it lies in a file without a name ([`folder`]), which the system maps into the

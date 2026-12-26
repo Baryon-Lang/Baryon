@@ -52,6 +52,8 @@ unsafe extern "C" {
     ) -> *mut c_void;
     /// `munmap(2)`.
     fn munmap(address: *mut c_void, length: usize) -> c_int;
+    /// `getrlimit(2)`: writes the limit that holds now, and the most the program may raise it to.
+    fn getrlimit(which: c_int, limits: *mut [u64; 2]) -> c_int;
     /// `mkostemp(3)`: makes and opens a file whose name nobody had, for its owner alone.
     fn mkostemp(template: *mut c_char, flags: c_int) -> c_int;
 }
@@ -194,8 +196,14 @@ impl Folder {
     ///
     /// # Errors
     ///
-    /// Fails when it cannot be made or the blocks cannot be reserved.
+    /// Fails when it cannot be made, the blocks cannot be reserved, or the program may not make a
+    /// file that large.
     fn reserved(&self, bytes: usize) -> io::Result<File> {
+        if bytes as u64 > longest_file() {
+            return Err(io::Error::other(
+                "your account may not make a file that large (`ulimit -f`)",
+            ));
+        }
         let file = self.file()?;
         let length = i64::try_from(bytes).map_err(|_| io::Error::from_raw_os_error(FULL))?;
         loop {
@@ -258,6 +266,17 @@ impl Folder {
         // SAFETY: the call wrote it, and any bytes are such numbers.
         Ok(unsafe { facts.assume_init() })
     }
+}
+
+/// The largest file that the program may make, in bytes, as `ulimit -f` sets it. Asking for a
+/// larger one would end the program with a signal, and without a word.
+fn longest_file() -> u64 {
+    /// `RLIMIT_FSIZE`.
+    const FILE_SIZE: c_int = 1;
+    let mut limits = [u64::MAX; 2];
+    // SAFETY: `limits` has the two numbers that the call writes.
+    let answer = unsafe { getrlimit(FILE_SIZE, &raw mut limits) };
+    if answer == 0 { limits[0] } else { u64::MAX }
 }
 
 /// `path` as the C library takes it.

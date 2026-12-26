@@ -60,15 +60,14 @@
 
 #[cfg(target_os = "linux")]
 mod disk;
+#[cfg(not(target_os = "linux"))]
+mod elsewhere;
 #[cfg(target_os = "linux")]
 mod kept;
 #[cfg(target_os = "linux")]
 mod limits;
 #[cfg(target_os = "linux")]
 mod zeros;
-
-use std::alloc::Layout;
-use std::ptr::NonNull;
 
 #[cfg(target_os = "linux")]
 pub(crate) use disk::{
@@ -113,8 +112,9 @@ pub(crate) const KEPT: usize = 5 << 19;
 /// The blocks of Linux.
 #[cfg(target_os = "linux")]
 mod linux {
-    use super::{Layout, NonNull, kept};
-    use std::alloc::{GlobalAlloc, System};
+    use super::kept;
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::ptr::NonNull;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// The smallest array placed here: 4 MiB, from which `NumPy` asks for large pages too. A
@@ -303,101 +303,12 @@ mod linux {
     }
 }
 
-/// The blocks of other systems, which are all the system allocator's own.
-#[cfg(not(target_os = "linux"))]
-mod elsewhere {
-    use super::{Layout, NonNull};
-    use crate::panic::Failure;
-
-    /// `None`: macOS moves memory to its own disk space when it runs short.
-    pub(crate) fn on_disk(_: Layout) -> Option<Result<NonNull<u8>, Failure<'static>>> {
-        None
-    }
-
-    /// Nothing, as `on_disk` gives nothing.
-    pub(crate) fn in_memory(_: *mut u8, _: Layout) {}
-
-    /// Nothing: a program may allow what the system does anyway.
-    #[allow(
-        clippy::unnecessary_wraps,
-        reason = "has the signature of the Linux function"
-    )]
-    pub(crate) fn allow_disk(_: &str) -> std::io::Result<()> {
-        Ok(())
-    }
-
-    /// Nothing: the variable is not read.
-    #[allow(
-        clippy::unnecessary_wraps,
-        reason = "has the signature of the Linux function"
-    )]
-    pub(crate) fn start_disk() -> Result<(), String> {
-        Ok(())
-    }
-
-    /// `false`: no array lies on disk.
-    ///
-    /// # Safety
-    ///
-    /// None is needed; the signature is that of Linux.
-    #[allow(unsafe_code, reason = "has the signature of the Linux function")]
-    pub(crate) unsafe fn free_on_disk(_: NonNull<u8>) -> bool {
-        false
-    }
-
-    /// `None`: every array takes a block of just its size.
-    pub(crate) fn whole(_: Layout) -> Option<Layout> {
-        None
-    }
-
-    /// Nothing: the limits are glibc's.
-    pub(crate) fn raise() {}
-
-    /// The layout itself: every block has pages of its own.
-    pub(crate) fn apart(layout: Layout) -> Layout {
-        layout
-    }
-
-    /// Nothing, as for `raise`.
-    pub(crate) fn freed(_: usize) {}
-
-    /// Never called, since `whole` gives no block.
-    pub(crate) fn allocate(_: Layout, _: Layout, _: bool) -> *mut u8 {
-        std::ptr::null_mut()
-    }
-
-    /// `false`: no block is kept.
-    pub(crate) fn release() -> bool {
-        false
-    }
-
-    /// The block, whose pages the system chose.
-    pub(crate) fn plain(block: *mut u8, _: Layout) -> *mut u8 {
-        block
-    }
-
-    /// Nothing: the system chose the pages.
-    ///
-    /// # Safety
-    ///
-    /// None is needed; the signature is that of Linux.
-    #[allow(unsafe_code, reason = "has the signature of the Linux function")]
-    pub(crate) unsafe fn touch(_: NonNull<u8>, _: usize) {}
-
-    /// Never called, since `whole` gives no block.
-    ///
-    /// # Safety
-    ///
-    /// None is needed; the signature is that of Linux.
-    #[allow(unsafe_code, reason = "has the signature of the Linux function")]
-    pub(crate) unsafe fn deallocate(_: NonNull<u8>, _: Layout, _: Layout) {}
-}
-
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
+    use super::kept;
     use super::linux::{LARGE, LINE, STARTS, STEP, scattered, stepped, whole};
-    use super::{Layout, kept};
     use crate::memory::{allocate, allocate_zeroed, array_layout, deallocate, resize};
+    use std::alloc::Layout;
 
     #[test]
     fn only_a_large_array_gets_a_larger_block() {

@@ -30,13 +30,14 @@ fn the_reference_program_prints_what_the_page_says() {
 }
 
 /// Builds the program `text` and runs it once for each of `cases`: its argument and the value of
-/// `BARYON_SCRATCH`, which `None` leaves unset.
+/// `BARYON_SCRATCH`, which `None` leaves unset, and the largest file it may make as `ulimit -f` of
+/// the shell takes it.
 ///
 /// # Errors
 ///
 /// Fails when a file cannot be written or a program cannot be started.
 #[cfg(target_os = "linux")]
-fn runs(name: &str, text: &str, cases: &[(&str, Option<&str>)]) -> io::Result<Vec<Output>> {
+fn runs(name: &str, text: &str, cases: &[(&str, Option<&str>, &str)]) -> io::Result<Vec<Output>> {
     build_runtime();
     let directory = package(name, &[("main.byn", text)])?;
     let executable = directory.join("program");
@@ -48,9 +49,13 @@ fn runs(name: &str, text: &str, cases: &[(&str, Option<&str>)]) -> io::Result<Ve
     assert!(built.status.success(), "{}", stderr(&built));
     cases
         .iter()
-        .map(|(argument, folder)| {
-            let mut command = Command::new(&executable);
-            command.arg(argument).env_remove("BARYON_SCRATCH");
+        .map(|(argument, folder, longest)| {
+            let mut command = Command::new("sh");
+            command
+                .args(["-c", r#"ulimit -f "$2" && exec "$0" "$1""#])
+                .arg(&executable)
+                .args([argument, longest])
+                .env_remove("BARYON_SCRATCH");
             if let Some(folder) = folder {
                 command.env("BARYON_SCRATCH", folder);
             }
@@ -61,7 +66,8 @@ fn runs(name: &str, text: &str, cases: &[(&str, Option<&str>)]) -> io::Result<Ve
 
 /// An array lies on disk when the program asks or the variable names a folder, and not when neither
 /// does or the variable forbids it. A folder that the variable names and that cannot be used stops
-/// the program before it starts.
+/// the program before it starts, and an array larger than the files that the account may make ends
+/// it with a message.
 #[cfg(target_os = "linux")]
 #[test]
 fn an_array_that_does_not_fit_lies_on_disk_when_asked() -> io::Result<()> {
@@ -69,11 +75,12 @@ fn an_array_that_does_not_fit_lies_on_disk_when_asked() -> io::Result<()> {
         "scratch-full",
         include_str!("../fixtures/scratch/full.byn"),
         &[
-            ("ask", None),
-            ("no", Some("/var/tmp")),
-            ("no", None),
-            ("ask", Some("")),
-            ("no", Some("/no/such/folder")),
+            ("ask", None, "unlimited"),
+            ("no", Some("/var/tmp"), "unlimited"),
+            ("no", None, "unlimited"),
+            ("ask", Some(""), "unlimited"),
+            ("no", Some("/no/such/folder"), "unlimited"),
+            ("ask", None, "1000"),
         ],
     )?;
     let printed: Vec<_> = outputs
@@ -94,6 +101,14 @@ fn an_array_that_does_not_fit_lies_on_disk_when_asked() -> io::Result<()> {
          directory\n"
     );
     assert_eq!(outputs[4].status.code(), Some(1));
+    // Asking the system for a larger file than the account may make would end the program silently.
+    assert_eq!(printed[5], "");
+    let error = stderr(&outputs[5]);
+    assert!(
+        error.contains("cannot hold it: your account may not make a file that large (`ulimit -f`)"),
+        "{error}"
+    );
+    assert_eq!(outputs[5].status.code(), Some(101));
     Ok(())
 }
 
@@ -105,7 +120,7 @@ fn what_cannot_lie_on_disk_is_refused() -> io::Result<()> {
     let outputs = runs(
         "scratch-refused",
         include_str!("../fixtures/scratch/refused.byn"),
-        &[("", None)],
+        &[("", None, "unlimited")],
     )?;
     assert_eq!(
         String::from_utf8_lossy(&outputs[0].stdout),
