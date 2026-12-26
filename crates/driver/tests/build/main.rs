@@ -630,6 +630,7 @@ mod swaps;
 mod system_names;
 mod tabbed_names;
 mod table_csv;
+mod table_csv_rows;
 mod table_dimensionless;
 mod table_fits;
 mod table_fits_positions;

@@ -376,6 +376,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- `Table.write` of ECSV and VOTable files and `to_csv` make the text of the cells on every core:
+  500,000 rows of four columns go to an ECSV file in 0.16 s on four cores, from 0.35, and a million
+  rows of three to a CSV file in 0.24 s, from 0.50 (pandas 2.0), with the same bytes
+  ([Tables with units](docs/reference/astrobaryon-table.md#cost), roadmap 4.2.6.28).
 - PSF photometry of a large group of stars, fitted together, takes half the time or less: 100 stars
   0.6 s on four cores, from 1.3, and 400 stars 15 s. `linalg.qr` of 1000 rows takes 74 ms on four
   cores, from 98
