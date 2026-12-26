@@ -1860,6 +1860,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_centroid_sources.byn`](crates/driver/library/photutils_centroid_sources.byn) | `centroid_sources`, from `centroids/core.py` |
 | [`crates/driver/library/photutils_centroids.byn`](crates/driver/library/photutils_centroids.byn) | `centroid_com`, `centroid_quadratic`, `CentroidQuadratic` and `_process_data_mask`, from `centroids/core.py` and `centroids/_utils.py`, and `as_pair`'s checks, from `utils/_parameters.py` |
 | [`crates/driver/library/photutils_colormap.byn`](crates/driver/library/photutils_colormap.byn) | `make_random_cmap`, from `utils/colormaps.py` |
+| [`crates/driver/library/photutils_cornerfracs.byn`](crates/driver/library/photutils_cornerfracs.byn) | The exact fractions of a whole box of pixels inside a rectangle or a polygon, from the per-pixel overlaps of `geometry/` |
 | [`crates/driver/library/photutils_cutout.byn`](crates/driver/library/photutils_cutout.byn) | `CutoutImage`, from `utils/cutouts.py` |
 | [`crates/driver/library/photutils_daofind.byn`](crates/driver/library/photutils_daofind.byn) | `DAOStarFinder` and its catalog's filters, from `detection/daofinder.py` and `core.py` |
 | [`crates/driver/library/photutils_daostats.byn`](crates/driver/library/photutils_daostats.byn) | The DAOFIND measures of `_DAOStarFinderCatalog`, from `detection/daofinder.py` |
