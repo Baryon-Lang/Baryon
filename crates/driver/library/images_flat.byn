@@ -27,6 +27,8 @@ from images_tables import Tables, byte_tables, load_byte, store_byte, to_byte
 # From how many pixels that can use them on the 65,536 answers for a layer are worked out first.
 # They take the time of about 22,000 pixels, which have three channels each.
 _MANY: Final = 32_768
+# From how many pixels on an adjustment is worked out for all 256 bytes first.
+_SMALL: Final = 256
 # One pixel of so many rows and columns is looked at to count those.
 _STEP: Final = 8
 
@@ -63,15 +65,17 @@ def flatten(
     tables = byte_tables()
     channels = picture.shape[2]
     tasks = tasks_of(layers, first, last)
+    pixels = (right - left) * (bottom - top)
     is_light = layers[last].in_numbers
     for k in range(first, last + 1):
         is_plain = layers[k].has_pixels() and ";" not in layers[k].image.mode
-        is_light = is_light or not (is_plain or is_by_byte(layers[k]))
+        is_quick = is_plain or (pixels >= _SMALL and is_by_byte(layers[k]))
+        is_light = is_light or not is_quick
     if is_light:
         _flatten_light(picture, layers, box, tasks, tables)
         return
     answers: list[Array[f64, 2]] = [Array.zeros((0, 0), f64) for _ in layers]
-    if (right - left) * (bottom - top) >= _MANY:
+    if pixels >= _MANY:
         uses = _uses_of_answers(layers, tasks, box)
         for k in range(len(layers)):
             if uses[k] * _STEP * _STEP >= _MANY:
