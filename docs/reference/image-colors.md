@@ -325,7 +325,7 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | `levels`, `curves`, `brightness_contrast`, `exposure`, `posterize`, `invert`, `threshold` | 0.2 to 0.3 |
 | `desaturate`, `sepia`, `saturation`, the mixers, `color_temperature`, `colorize` | 0.3 to 0.4 |
 | `hue_saturation`, `rotate_colors`, `color_balance`, `gradient_map`, `palette_map`, `hue_chroma` | 0.1 |
-| `color_to_alpha` | 1.8 |
+| `color_to_alpha` | 0.2 |
 | `decompose` and `compose` with `Model.HSV`, with `Model.LAB` | 0.1 and 0.2, 0.5 and 0.4 |
 | `white_balance`, `stretch_contrast`, `equalize` | 0.1 |
 | `match_colors` | 0.2 |
@@ -334,8 +334,8 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 
 `local_threshold` works in 64-bit floats and takes 1.9 GB of memory for such a picture.
 `stretch_contrast_hsv` and `color_enhance` take 80 MB, or 0.6 GB where they cannot look the colours
-up. The rest take one more copy of the picture, but for `color_to_alpha`, which holds it in 32-bit
-floats, and `match_colors` for a picture of floats, which it holds twice in 64-bit floats.
+up. The rest take one more copy of the picture, with room for an alpha in `color_to_alpha`, but for
+`match_colors` of a picture of floats, which it holds twice in 64-bit floats.
 
 The six filters of the third line, `stretch_contrast_hsv`, `color_enhance` and `match_colors` give a
 colour the same answer wherever it stands. In an 8-bit colour picture of 3 million pixels or more (1

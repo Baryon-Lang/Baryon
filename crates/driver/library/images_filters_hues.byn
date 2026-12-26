@@ -8,6 +8,7 @@ compared there with what GIMP gives.
 
 from images import Image
 from images_checks import check_finite, check_share, check_signed, check_three
+from images_cleared import Taken, colors_cleared
 from images_colors import rgb_to_hsl
 from images_each import light_changed, numbers_changed
 from images_hues import (
@@ -18,7 +19,6 @@ from images_hues import (
     hue_weight,
     temperature_gains,
 )
-from images_hues import color_to_alpha as _cleared
 from images_modes import channels_in, depth_in, mode_name
 from images_named import color_of
 from images_parts import Model
@@ -204,22 +204,14 @@ def color_to_alpha(
     check_share("opaque", opaque)
     if clear > opaque:
         raise ValueError("clear must be <= opaque")
-    taken = _listed([color.copy()])
-    paper = (taken[0, 0], taken[0, 1], taken[0, 2])
-    pixels = image.convert("RGBA;F").to_array(f32)
-    for row in prange(image.height):
-        for column in range(image.width):
-            old = (
-                f64(pixels[row, column, 0]), f64(pixels[row, column, 1]),
-                f64(pixels[row, column, 2]),
-            )
-            red, green, blue, alpha = _cleared(old, paper, clear, opaque)
-            pixels[row, column, 0] = f32(red)
-            pixels[row, column, 1] = f32(green)
-            pixels[row, column, 2] = f32(blue)
-            pixels[row, column, 3] *= f32(alpha)
-    channels = 2 if channels_in(solid_mode(image)) < 3 else 4
-    return Image.fromarray(pixels).convert(mode_name(depth_in(solid_mode(image)), channels))
+    paper = _listed([color.copy()])
+    taken = Taken((paper[0, 0], paper[0, 1], paper[0, 2]), clear, opaque)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(colors_cleared(image.to_array(u8), taken))
+    if depth == 16:
+        return Image._of(colors_cleared(image.to_array(u16), taken))
+    return Image._of(colors_cleared(image.to_array(f32), taken))
 
 
 def gradient_map(image: Image, colors: list[str]) -> Raises[Image, ValueError]:
