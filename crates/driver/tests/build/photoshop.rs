@@ -90,6 +90,17 @@ fn written_photoshop_files_are_those_psd_tools_opened() -> io::Result<()> {
     Ok(())
 }
 
+/// Every kind of layer effect gives the same picture as light and as numbers, alone and beside a
+/// hidden layer, and through a file; groups, masks, clipped layers and an editor keep them; and
+/// settings out of range are refused.
+#[test]
+fn layer_effects_show_in_every_way_layers_are_mixed() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/effects.byn");
+    let expected = include_str!("../fixtures/photoshop/effects.txt");
+    run("photoshop-effects", main, false, expected)?;
+    Ok(())
+}
+
 /// A file cut short or changed anywhere is refused, or read as a stack that makes a picture.
 #[test]
 fn damaged_photoshop_files_are_refused() -> io::Result<()> {

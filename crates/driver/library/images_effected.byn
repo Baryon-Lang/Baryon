@@ -1,0 +1,175 @@
+"""Internal file of the image library (roadmap 4.8.23.5): a layer with its effects laid on the
+picture below it, for `images_layered`. A program cannot import this file.
+
+Each pixel is worked out three times and then put together:
+
+- Where the layer is solid, its colour mixes with the picture below, and the effects inside, such as
+  a colour overlay, mix with the outcome one by one.
+- Where the layer is clear, the effects outside, such as a shadow, mix with the picture below.
+- The alpha of the layer says how much there is of each of the two, and its opacity how much of
+  that shows.
+
+So the edge of a layer never shows a seam between the layer and its shadow. Photoshop does it this
+way: `tests/fixtures/photoshop/README.md` of the driver has the measurements. Where the picture
+below is clear, the layer and its effects mix with each other alone.
+"""
+
+from images_blend import Blend, Composite, blended
+from images_colors import encoded, linear
+from images_effect_sheets import Sheet, Sheets
+from images_effects import Rgb
+from images_numbers import blended_numbers, has_own_fill, weakly_blended
+
+Rgba = tuple[f64, f64, f64, f64]
+
+
+class Manner(Struct, Copy):
+    """How a layer with effects mixes with what lies below."""
+
+    opacity: f64
+    fill: f64  # how much of the layer itself shows, without its effects
+    mode: Blend
+    alpha_fills: bool  # whether its alpha does as well, and it covers all of its mask
+    keeps_alpha: bool  # whether it shows only where something lies below, as `Composite.BACKDROP`
+    in_numbers: bool  # whether it mixes sRGB numbers, and not light
+    is_plain: bool  # whether the picture and the layer hold sRGB numbers, and not light
+
+
+def lay_effected(
+    picture: InOut[Array[f32, 3]], layer: Array[f32, 3], shares: Array[f32, 2],
+    at: tuple[int, int], sheets: Sheets, manner: Manner,
+) -> None:
+    """Lays `layer`, whose upper left corner is `at` a column and a row, with its `sheets` on
+    `picture`. Both have an alpha, but `layer` may leave it out. `shares` are those of its mask, or
+    no rows."""
+    rows, columns, _ = picture.shape
+    left, top, right, bottom = sheets.region
+    high, wide, channels = layer.shape
+    is_masked = shares.shape[0] > 0
+    for row in prange(max(top, 0), min(bottom, rows)):
+        for column in range(max(left, 0), min(right, columns)):
+            y, x = row - at[1], column - at[0]
+            above = (0.0, 0.0, 0.0, 0.0)
+            share = 0.0
+            if 0 <= y < high and 0 <= x < wide:
+                share = f64(shares[y, x]) if is_masked else 1.0
+                above = (
+                    f64(layer[y, x, 0]), f64(layer[y, x, 1]), f64(layer[y, x, 2]),
+                    f64(layer[y, x, 3]) if channels == 4 else 1.0,
+                )
+            below = (
+                f64(picture[row, column, 0]), f64(picture[row, column, 1]),
+                f64(picture[row, column, 2]), f64(picture[row, column, 3]),
+            )
+            is_turned = manner.in_numbers and not manner.is_plain
+            if is_turned:
+                above = _encoded(above)
+                below = _encoded(below)
+            made = _pixel(below, above, share, sheets.sheets, row - top, column - left, manner)
+            if is_turned:
+                made = (linear(made[0]), linear(made[1]), linear(made[2]), made[3])
+            picture[row, column, 0] = f32(made[0])
+            picture[row, column, 1] = f32(made[1])
+            picture[row, column, 2] = f32(made[2])
+            picture[row, column, 3] = f32(made[3])
+
+
+def _encoded(light: Rgba) -> Rgba:
+    """A colour in light as sRGB numbers."""
+    return (encoded(light[0]), encoded(light[1]), encoded(light[2]), light[3])
+
+
+def _pixel(
+    below: Rgba, above: Rgba, share: f64, sheets: list[Sheet], row: int, column: int,
+    manner: Manner,
+) -> Rgba:
+    """One pixel of `lay_effected`. `share` is that of the mask, and `row` and `column` lie in the
+    region of the `sheets`."""
+    under = (below[0], below[1], below[2])
+    fill = manner.fill * above[3] if manner.alpha_fills else manner.fill
+    covers = share if manner.alpha_fills else share * above[3]
+    # What is under the layer, beside it, and the same two without a picture below, where the
+    # colours are multiplied by their alpha.
+    inside, outside = under, under
+    alone, beside = (0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0)
+    for i in range(len(sheets)):
+        if sheets[i].is_outside:
+            color, cover = _of_sheet(sheets[i], row, column)
+            outside = _mixed(outside, color, cover, sheets[i].mode, manner.in_numbers)
+            beside = _covered(beside, color, cover, sheets[i].mode, manner.in_numbers)
+            if not sheets[i].is_cut:
+                inside = _mixed(inside, color, cover, sheets[i].mode, manner.in_numbers)
+                alone = _covered(alone, color, cover, sheets[i].mode, manner.in_numbers)
+    if covers > 0.0:
+        own = (above[0], above[1], above[2])
+        alone = _covered(alone, own, fill, manner.mode, manner.in_numbers)
+        inside = _mixed(inside, own, fill, manner.mode, manner.in_numbers)
+        for i in range(len(sheets)):
+            if not sheets[i].is_outside:
+                color, cover = _of_sheet(sheets[i], row, column)
+                inside = _mixed(inside, color, cover, sheets[i].mode, manner.in_numbers)
+                alone = _covered(alone, color, cover, sheets[i].mode, manner.in_numbers)
+    old, new = manner.opacity * (1.0 - covers), manner.opacity * covers
+    rest = 1.0 - manner.opacity
+    solid = (
+        rest * under[0] + old * outside[0] + new * inside[0],
+        rest * under[1] + old * outside[1] + new * inside[1],
+        rest * under[2] + old * outside[2] + new * inside[2],
+    )
+    if manner.keeps_alpha or below[3] == 1.0:
+        return (solid[0], solid[1], solid[2], below[3])
+    clear = 1.0 - below[3]
+    alpha = below[3] + clear * (old * beside[3] + new * alone[3])
+    if alpha == 0.0:
+        return (below[0], below[1], below[2], 0.0)
+    return (
+        (below[3] * solid[0] + clear * (old * beside[0] + new * alone[0])) / alpha,
+        (below[3] * solid[1] + clear * (old * beside[1] + new * alone[1])) / alpha,
+        (below[3] * solid[2] + clear * (old * beside[2] + new * alone[2])) / alpha,
+        alpha,
+    )
+
+
+def _of_sheet(sheet: Sheet, row: int, column: int) -> tuple[Rgb, f64]:
+    """The colour of `sheet` in a pixel, and how much of it there is."""
+    cover = sheet.opacity
+    if sheet.cover.shape[0] > 0:
+        cover *= f64(sheet.cover[row, column])
+    if sheet.colors.shape[0] == 0:
+        return (sheet.color, cover)
+    color = (
+        f64(sheet.colors[row, column, 0]), f64(sheet.colors[row, column, 1]),
+        f64(sheet.colors[row, column, 2]),
+    )
+    return (color, cover * f64(sheet.colors[row, column, 3]))
+
+
+def _mixed(below: Rgb, above: Rgb, share: f64, mode: Blend, in_numbers: bool) -> Rgb:
+    """So much of what `mode` makes of two solid colours over the lower one. In the modes of
+    `has_own_fill` the share weakens the upper colour first, and the outcome counts whole."""
+    if share <= 0.0:
+        return below
+    if in_numbers and has_own_fill(mode):
+        return weakly_blended(mode, below, above, share)
+    made = blended_numbers(mode, below, above) if in_numbers else blended(mode, below, above)
+    return (
+        below[0] + share * (made[0] - below[0]), below[1] + share * (made[1] - below[1]),
+        below[2] + share * (made[2] - below[2]),
+    )
+
+
+def _covered(below: Rgba, above: Rgb, share: f64, mode: Blend, in_numbers: bool) -> Rgba:
+    """So much of a colour over another, which has an alpha and is multiplied by it. They mix as far
+    as the lower one is there, and the upper one shows as it is on the rest."""
+    alpha = below[3]
+    if share <= 0.0:
+        return below
+    if alpha <= 0.0:
+        return (share * above[0], share * above[1], share * above[2], share)
+    under = (below[0] / alpha, below[1] / alpha, below[2] / alpha)
+    made = _mixed(under, above, share, mode, in_numbers)
+    rest = (1.0 - alpha) * share
+    return (
+        alpha * made[0] + rest * above[0], alpha * made[1] + rest * above[1],
+        alpha * made[2] + rest * above[2], alpha + rest,
+    )

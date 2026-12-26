@@ -10,6 +10,7 @@ on another once and be done, use [`with_layer`](image-filters.md#laying-one-pict
 | [`Layer(image, mode=Blend.NORMAL, opacity=1.0, *, at=(0, 0), mask=None, name="", visible=True, composite=None)`](#a-layer) | One layer |
 | [`Layer.group(layers, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True, composite=None, pass_through=False)`](#a-group) | Several layers treated as one |
 | [`Layer.adjust(adjustment, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True)`](#adjustment-layers) | A layer that changes the colours of those below it |
+| [`Effect.drop_shadow(color="black", *, ...)`, `outer_glow`, `stroke`, `color_overlay`, `gradient_overlay`](#layer-effects) | Something drawn along the shape of a layer, for `layer.effects` |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
 | [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, paths, size and mode of an XCF, PSD or PSB file, and what was not read |
 | [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None)`](#saving-an-xcf-file) | An XCF file, or for a name in `.psd` or `.psb` one of Photoshop |
@@ -85,8 +86,8 @@ where the layer is, and `INTERSECTION` only where both are.
 
 Two fields are for layers that mix [as in Photoshop](#photoshop-files) and are set after the layer
 is made. `fill`, 1.0 at first, is how much of the layer's own pixels shows. It is one more opacity,
-but in the modes `BURN`, `LINEAR_BURN`, `DODGE`, `ADDITION`, `VIVID_LIGHT`, `LINEAR_LIGHT` and
-`DIFFERENCE` of a layer that is `in_numbers` it weakens the colour of the layer, and not how much it
+but in the modes `BURN`, `LINEAR_BURN`, `DODGE`, `ADDITION`, `VIVID_LIGHT`, `LINEAR_LIGHT`,
+`DIFFERENCE` and `HARD_MIX` of a layer that is `in_numbers` it weakens the colour of the layer, and not how much it
 covers. `alpha_fills` says that what is half clear in the layer weakens its colour too in these
 modes, which Photoshop calls "Transparency Shapes Layer" when it is off.
 
@@ -166,6 +167,73 @@ colours.
 
 A [Photoshop file](#photoshop-files) keeps adjustment layers. An XCF file has no room for them, and
 `save_layers` raises `ValueError`, which names the layer; merge it down first.
+
+## Layer effects
+
+An effect is drawn from the shape of a layer: a shadow behind it, a line around it, a colour over
+it. It is worked out each time the layers are put together, so it follows when the layer moves or
+is painted on. `effects` is a list, empty at first, on a layer or a group. The shape of a group is
+that of all it holds, as far as it lies in the picture; one that passes through is put together
+first when it has an effect.
+
+```python
+from images import Image
+from images.layers import Effect, Layer, Ramp, StrokeSide, merge_layers, save_layers
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    size = (12, 12)
+    badge = Layer(Image.new("RGB", (4, 4), "#4080c0"), at=(4, 4), name="Badge")
+    sunset = Ramp.through([(0.0, "darkred"), (1.0, "gold")], angle=0.0)
+    badge.effects = [
+        Effect.drop_shadow(opacity=0.5, distance=3.0, size=0.0),
+        Effect.stroke("white", 1.0, StrokeSide.OUTSIDE),
+        Effect.gradient_overlay(sunset),
+    ]
+    layers = [Layer(Image.new("RGB", size, "#c0c0a0"), name="Paper"), badge]
+    made = merge_layers(layers, size)
+    print("in the badge", made.getpixel((4, 5)), made.getpixel((7, 5)))
+    print("its stroke", made.getpixel((3, 5)), "its shadow", made.getpixel((9, 9)))
+    badge = layers[1].copy()
+    badge.at = (0, 0)  # the effects come along
+    layers[1] = badge
+    print("moved", merge_layers(layers, size).getpixel((4, 1)))
+    save_layers("badge.psd", layers, size)
+```
+
+```text
+in the badge [139, 0, 0, 255] [231, 171, 0, 255]
+its stroke [255, 255, 255, 255] its shadow [140, 140, 116, 255]
+moved [255, 255, 255, 255]
+```
+
+| Function of `Effect` | What it draws |
+| --- | --- |
+| `drop_shadow(color="black", *, opacity=0.75, angle=120.0, distance=5.0, spread=0.0, size=5.0, mode=Blend.MULTIPLY)` | The shape once more behind the layer, `distance` pixels away from the light, which comes from `angle`, and blurred over `size` pixels, of which the share `spread` stays solid |
+| `outer_glow(color="lightyellow", *, opacity=0.75, spread=0.0, size=5.0, is_even=False, mode=Blend.SCREEN)` | A light around the layer. `is_even` fades it by the distance from the shape, in place of a blur |
+| `stroke(color="black", size=3.0, side=StrokeSide.OUTSIDE, *, opacity=1.0, mode=Blend.NORMAL, ramp=None)` | A line `size` pixels wide along the edge: `OUTSIDE`, `INSIDE` or half of it on each side with `CENTER`. A `ramp` gives it many colours |
+| `color_overlay(color, *, opacity=1.0, mode=Blend.NORMAL)` | One colour over the layer |
+| `gradient_overlay(ramp, *, opacity=1.0, mode=Blend.NORMAL)` | The colours of a `Ramp` over the layer |
+
+What an effect is given can be read and changed in its fields of the same names, and four more:
+`color`, as three numbers from 0 to 1, `reach`, for how much of a blurred glow is solid,
+`is_cut`, `True` when a shadow is left out under the layer, which shows when `fill` is low, and
+`visible`. The order in the list does not count: shadows lie lowest, then glows, then strokes, and
+over the layer gradients, then colours, then strokes inside. Of two of a kind the first covers.
+
+The opacity of the layer counts for its effects too, its `fill` only for the layer: with
+`layer.fill = 0.0` the effects are all that shows.
+
+`Ramp.through(stops, shape=RampShape.LINEAR, *, angle=90.0, scale=1.0, offset=(0.0, 0.0),
+smoothness=1.0, mix=RampMix.CLASSIC, is_reversed=False)` makes the colours that run into each other,
+from edge to edge of the layer. Each stop is a place from 0 to 1 and a colour, which may be partly
+clear. At an `angle` of 0 it runs to the right, at 90 up. The shapes are `LINEAR`, `RADIAL`,
+`ANGLE`, once around the middle, `REFLECTED`, the same on both sides of it, and `DIAMOND`. `mix` is
+Photoshop's "Method": `CLASSIC`, `PERCEPTUAL` or `LIGHT`, which Photoshop calls "Linear".
+
+An adjustment layer, a layer whose `composite` is `LAYER` or `INTERSECTION` and one with an older
+mode of GIMP cannot have effects, which `merge_layers` says with a `ValueError`. A `.psd` file keeps
+effects, an `.xcf` file has no room for them.
 
 ## Putting layers together
 
@@ -323,20 +391,23 @@ your own layers, the groups too, to see before saving what Photoshop will make o
 | A clipping mask, layers clipped to the one below | A group of that layer and the clipped ones, which have `composite=Composite.BACKDROP`. Such a group is written as a clipping mask again |
 | The same on a group that passes through, or with "Blend Clipped Layers as Group" off | A group with `pass_through`, which lets the clipped layers mix with what lies below too. Its mask, or that of a group named `clipped` in it, says where they show |
 | The [adjustment layers](#adjustment-layers) of the twelve kinds above | `adjustment` |
+| Drop shadows, outer glows, strokes, colour and gradient overlays | [`effects`](#layer-effects) |
 | Alpha channels and paths | `channels` and `paths` |
 | 8, 16 and 32 bits; RGB, grey, a palette, bitmap, duotone | Images of 8 or 16 bits or floats, in colour or grey |
 
 Kept as pixels, and named in `left_out`: texts, shapes, fills, smart objects. Left out, and named
-there too: layer effects such as shadows, knockout, a range of colours to blend in, the other
-adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, Color Lookup,
+there too: the other layer effects, which are Inner Shadow, Inner Glow, Bevel & Emboss, Satin,
+Pattern Overlay and strokes and gradients of patterns or noise, and the noise and the contour of
+those that are kept; knockout, a range of colours to blend in, the other adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, Color Lookup,
 Brightness/Contrast without "Use Legacy", curves drawn by hand, a tint in Black & White and any in a
 file of 32 bits, the soft edge of a mask, the edges and the background of an artboard, guides, locks
-and colour tags. The fill opacity is named in Linear Light, Difference and Hard Mix, where it could
-not be compared with Photoshop, and for a group that passes through. Whatever changes how the
+and colour tags. The fill opacity is named for a group that passes through, and effects where they
+would follow what lies beside the picture. Whatever changes how the
 picture looks says so in `left_out`. The edges of a text can be up to 40 of 255 away from Photoshop,
 which blends them by a rule of its own. An adjustment is within 5 of 255 but in a few pixels: those
 that Threshold or Posterize puts on the other side of a step, those at a steep place of a curve, and
-nearly grey ones whose saturation is raised far. CMYK, Lab and multichannel pictures raise an
+nearly grey ones whose saturation is raised far. A gradient of the method "Smooth" is read as
+`PERCEPTUAL`, which is near it, and is named. CMYK, Lab and multichannel pictures raise an
 `OSError`; change them to RGB in Photoshop first.
 
 A layer in Hue, Saturation, Color, Luminosity, Lighter Color or Darker Color looks different once it
@@ -345,7 +416,7 @@ empty list, and a `.psd` file saved from that shows white.
 
 Every file also gets the flat picture that programs without layers show. `ValueError` says which
 layer Photoshop has no room for: one of the modes `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`,
-`HSL_COLOR`, `GRAIN_EXTRACT` and `GRAIN_MERGE`, or the ways to composite `LAYER`, `INTERSECTION` and,
+`HSL_COLOR`, `GRAIN_EXTRACT` and `GRAIN_MERGE`, of an effect too, two outer glows on one layer, or the ways to composite `LAYER`, `INTERSECTION` and,
 outside a clipping mask, `BACKDROP`.
 
 ## Errors
@@ -354,7 +425,7 @@ outside a clipping mask, `BACKDROP`.
 | --- | --- |
 | An opacity or a fill outside 0 to 1, a mask of another size than its layer, a channel of another size than the picture, a place of a path past 1e9 pixels, a size that is not positive | `ValueError` |
 | A side longer than 524288 pixels in an XCF file, 30000 in a `.psd` and 300000 in a `.psb` file, in `save_layers` | `ValueError` |
-| A setting of an `Adjustment` out of its range, or an adjustment layer in an XCF file | `ValueError` |
+| A setting of an `Adjustment`, an `Effect` or a `Ramp` out of its range, or an adjustment layer or effects in an XCF file | `ValueError` |
 | A layer that a [Photoshop file](#photoshop-files) has no room for | `ValueError`, which names it |
 | A file that cannot be read or written | `OSError` |
 | A file that is not XCF, PSD or PSB, is damaged, or holds something that cannot be left out | `OSError`, which says what |
@@ -376,3 +447,7 @@ change that the whole picture shows, such as another opacity.
 
 An adjustment over a layer of 12 million pixels takes 0.01 to 0.1 seconds more where numbers are
 mixed, and 0.3 to 0.5 where light is.
+
+A layer with effects is mixed one pixel at a time. For one of 12 million pixels a shadow, a stroke,
+a colour or a gradient takes 0.2 to 0.5 seconds, and four of them together 0.6. The size of a shadow
+does not count.

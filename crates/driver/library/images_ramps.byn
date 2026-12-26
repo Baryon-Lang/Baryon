@@ -1,0 +1,150 @@
+"""Internal file of the image library (roadmap 4.8.23.5): the colours of a `Ramp` of
+`images_effects` over the box of a layer. A program cannot import this file.
+
+Where a ramp starts and ends, to the pixel, how a smooth one slows down near its stops and what
+"perceptual" and "linear" mix was read off pictures that Photoshop saved:
+`tests/fixtures/photoshop/README.md` of the driver has the measurements. Oklab is that of Björn
+Ottosson, "A perceptual color space for image processing", 2020.
+"""
+
+from math import atan2, cbrt, cos, floor, hypot, pi, radians, sin, trunc
+
+from images_colors import encoded, linear
+from images_effects import Ramp, RampMix, RampShape, Rgb
+
+Box = tuple[int, int, int, int]  # left, top, right and bottom, the last two left out
+
+
+def ramp_colors(ramp: Ramp, box: Box, region: Box, as_light: bool) -> Array[f32, 3]:
+    """Red, green, blue and alpha in each pixel of `region` of a `ramp` that runs over `box`, as
+    sRGB numbers, or `as_light`."""
+    left, top, right, bottom = region
+    start, end = _ends(ramp, box)
+    across, down = end[0] - start[0], end[1] - start[1]
+    if across == 0.0 and down == 0.0:
+        across = 1.0  # a layer of a pixel or two
+    length = across * across + down * down
+    places = [stop[0] for stop in ramp.colors]
+    marks = [stop[0] for stop in ramp.alphas]
+    mixed = [_to_mix(stop[1], ramp.mix) for stop in ramp.colors]
+    made: Array[f32, 3] = Array.zeros((max(bottom - top, 0), max(right - left, 0), 4), f32)
+    for row in prange(bottom - top):
+        for column in range(right - left):
+            x = f64(left + column) - start[0]
+            y = f64(top + row) - start[1]
+            ahead = (x * across + y * down) / length
+            aside = (y * across - x * down) / length
+            share = max(0.0, min(1.0, _along(ramp.shape, ahead, aside)))
+            share = 1.0 - share if ramp.is_reversed else share
+            i, part = _between(places, share, ramp.smoothness)
+            j = min(i + 1, len(places) - 1)
+            color = _from_mix((
+                mixed[i][0] + part * (mixed[j][0] - mixed[i][0]),
+                mixed[i][1] + part * (mixed[j][1] - mixed[i][1]),
+                mixed[i][2] + part * (mixed[j][2] - mixed[i][2]),
+            ), ramp.mix)
+            if as_light:
+                color = (linear(color[0]), linear(color[1]), linear(color[2]))
+            i, part = _between(marks, share, ramp.smoothness)
+            j = min(i + 1, len(marks) - 1)
+            alpha = ramp.alphas[i][1] + part * (ramp.alphas[j][1] - ramp.alphas[i][1])
+            made[row, column, 0] = f32(color[0])
+            made[row, column, 1] = f32(color[1])
+            made[row, column, 2] = f32(color[2])
+            made[row, column, 3] = f32(alpha)
+    return made
+
+
+def _ends(ramp: Ramp, box: Box) -> tuple[tuple[f64, f64], tuple[f64, f64]]:
+    """The two pixels where `ramp` starts and ends over `box`. All but a linear one start in the
+    middle. Photoshop takes whole pixels, and the length of a scaled one is cut to these first."""
+    wide, high = f64(box[2] - box[0]), f64(box[3] - box[1])
+    # The ends of a level or upright line lie on it to the last digit.
+    along, up = _tidy(cos(radians(ramp.angle))), _tidy(sin(radians(ramp.angle)))
+    half = 0.5 * ramp.scale
+    if along == 0.0:
+        half *= high
+    elif up == 0.0:
+        half *= wide
+    else:
+        half *= min(wide / abs(along), high / abs(up))
+    x = f64(box[0]) + wide * (0.5 + ramp.offset[0])
+    y = f64(box[1]) + high * (0.5 + ramp.offset[1])
+    middle = (f64(floor(x)), f64(floor(y)))
+    is_linear = ramp.shape == RampShape.LINEAR
+    if ramp.scale == 1.0:
+        before = (f64(floor(x - half * along)), f64(floor(y + half * up)))
+        after = (f64(floor(x + half * along)), f64(floor(y - half * up)))
+        return (before if is_linear else middle, after)
+    by = (f64(trunc(half * along)), f64(trunc(-half * up)))
+    start = (middle[0] - by[0], middle[1] - by[1]) if is_linear else middle
+    return (start, (middle[0] + by[0], middle[1] + by[1]))
+
+
+def _tidy(share: f64) -> f64:
+    """`share`, but 0 for what is only the rounding of a cosine."""
+    return 0.0 if abs(share) < 1e-12 else share
+
+
+def _along(shape: RampShape, ahead: f64, aside: f64) -> f64:
+    """How far through the ramp a place is, from where it lies as seen from the start with the end 1
+    ahead."""
+    if shape == RampShape.LINEAR:
+        return ahead
+    if shape == RampShape.REFLECTED:
+        return abs(ahead)
+    if shape == RampShape.RADIAL:
+        return hypot(ahead, aside)
+    if shape == RampShape.DIAMOND:
+        return abs(ahead) + abs(aside)
+    turn = atan2(aside, ahead) / (2.0 * pi)
+    return turn + 1.0 if turn < 0.0 else turn
+
+
+def _between(places: list[f64], share: f64, smoothness: f64) -> tuple[int, f64]:
+    """The last of the `places` that is not past `share`, or the first of all, and how much of the
+    next one is in what lies there. A smooth ramp is half way from a straight one to the curve
+    3 t² - 2 t³."""
+    i = 0
+    while i + 1 < len(places) and places[i + 1] <= share:
+        i += 1
+    if i + 1 == len(places) or share <= places[i]:
+        return (i, 0.0)
+    part = (share - places[i]) / (places[i + 1] - places[i])
+    curved = part * part * (3.0 - 2.0 * part)
+    return (i, part + 0.5 * smoothness * (curved - part))
+
+
+def _to_mix(color: Rgb, mix: RampMix) -> Rgb:
+    """The three numbers of a colour that `mix` mixes."""
+    if mix == RampMix.CLASSIC:
+        return color
+    red, green, blue = linear(color[0]), linear(color[1]), linear(color[2])
+    if mix == RampMix.LIGHT:
+        return (red, green, blue)
+    long = cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue)
+    middle = cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue)
+    short = cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue)
+    return (
+        0.2104542553 * long + 0.7936177850 * middle - 0.0040720468 * short,
+        1.9779984951 * long - 2.4285922050 * middle + 0.4505937099 * short,
+        0.0259040371 * long + 0.7827717662 * middle - 0.8086757660 * short,
+    )
+
+
+def _from_mix(mixed: Rgb, mix: RampMix) -> Rgb:
+    """The colour that `_to_mix` gave as `mixed`, cut to what sRGB can show."""
+    if mix == RampMix.CLASSIC:
+        return mixed
+    red, green, blue = mixed
+    if mix == RampMix.PERCEPTUAL:
+        long = (mixed[0] + 0.3963377774 * mixed[1] + 0.2158037573 * mixed[2]) ** 3
+        middle = (mixed[0] - 0.1055613458 * mixed[1] - 0.0638541728 * mixed[2]) ** 3
+        short = (mixed[0] - 0.0894841775 * mixed[1] - 1.2914855480 * mixed[2]) ** 3
+        red = 4.0767416621 * long - 3.3077115913 * middle + 0.2309699292 * short
+        green = -1.2684380046 * long + 2.6097574011 * middle - 0.3413193965 * short
+        blue = -0.0041960863 * long - 0.7034186147 * middle + 1.7076147010 * short
+    return (
+        encoded(max(0.0, min(1.0, red))), encoded(max(0.0, min(1.0, green))),
+        encoded(max(0.0, min(1.0, blue))),
+    )

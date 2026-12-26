@@ -2,7 +2,8 @@
 
 Files of Photoshop, of GIMP 3.2.2 and of Baryon, and the pictures they make, which
 [`../../build/photoshop.rs`](../../build/photoshop.rs) compares with `open_layers`, `merge_layers`,
-`save_layers` and `Editor` of the image library (roadmap 4.8.23.1, 4.8.23.3 and 4.8.23.4). The format is read from Adobe's
+`save_layers` and `Editor` of the image library (roadmap 4.8.23.1 and 4.8.23.3 to 4.8.23.5). The
+format is read from Adobe's
 [Photoshop File Formats Specification](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/).
 GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) says, and so is
 [psd-tools](https://github.com/psd-tools/psd-tools) 1.29.
@@ -13,6 +14,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `vivid-light.psd`, `hard-mix.psd`, `clipping-*.psd`, `mask-density-layervectormask.psd`, `layer_mask_data.psd` | Files that Photoshop saved: two modes that go their own way where a layer is black or white, layers clipped to a group that passes through and to one that lets them mix with what is below, and a painted mask and an outline on one layer. From the tests of psd-tools, under the [MIT License](../../../../../THIRD-PARTY-NOTICES.md#psd-tools) |
 | `adjustment_clipping.psd`, `passthrough_clipping_mask_adjustment.psd`, `selectivecolor_rgb.psd`, `channelmixer_rgb.psd` | Files with adjustment layers that Photoshop saved: clipped ones, groups of them, one with layers clipped to it, and two kinds with their strongest settings. From the same tests |
 | `vivid-flag0-fill128-16bit.psd`, `colorburn-flag1-fill204-16bit.psd`, `linearburn-flag1-fill128-baseclip-ca128-u.psd`, `lineardodge-flag0-fill128-baseclip-ca128-g.psd`, `colordodge-flag1-fill204-clip-a192.psd` | Files with a fill opacity that Photoshop saved: alone, with a layer clipped to them, and clipped themselves. `flag0` is for "Transparency Shapes Layer" off. From the same tests |
+| `drop-shadow-*.psd`, `outer-glow-*.psd`, `center-stroke-sizes.psd`, `gradient-overlay-methods.psd`, `clipping-interior-independent.psd`, `clipping-independent.psd` | Files with layer effects that Photoshop saved: a shadow under a line and under a half clear stroke, both kinds of glow, strokes of five widths, gradients that mix in three ways, and a colour over a layer that another is clipped to, below that and above it. From the same tests |
 | `adjustments.psd` | Thirteen adjustment layers with the settings that Photoshop wrote, 48 colours for each, and the colours that Photoshop made of them as the flat picture. Put together by `record_adjustments.py` from files of the same tests |
 | `gimp-*.psd`, `gimp-extras.psb` | Files that GIMP saved, from files of [`../gimp_xcf`](../gimp_xcf/README.md) |
 | `gimp.npy` | What GIMP shows for them, one after another, as red, green, blue and alpha in linear light |
@@ -23,6 +25,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `damaged.byn`, `damaged.txt` | The program that cuts files short and changes their bytes, and what it prints |
 | `adjust.byn`, `adjusted.txt` | The program that compares `adjustments.psd`, writes and edits adjustment layers, and what it prints |
 | `fill.byn`, `filled.txt` | The program that mixes and edits layers with a fill opacity in each mode, and what it prints |
+| `effects.byn`, `effects.txt` | The program that draws each effect in every way that layers are mixed, writes and edits them, and what it prints |
 | `tell.byn` | Prints a stack and compares pictures, for the programs |
 | `record.py`, `inside_gimp.py` | The scripts that write the files of GIMP and psd-tools, the second run by GIMP |
 | `record_adjustments.py`, `before.byn` | The script that writes `adjustments.psd`, and the program that it asks for the colours below each adjustment |
@@ -31,7 +34,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 
 A file holds a flat picture beside its layers, so each file of Photoshop says what its layers must
 make. The 16 files of the gem, the 8 of Pillow's tests that can be read and the 679 of the tests of
-psd-tools were compared; eighteen are kept here.
+psd-tools were compared; twenty-six are kept here.
 
 | What | Found |
 | --- | --- |
@@ -45,21 +48,45 @@ psd-tools were compared; eighteen are kept here.
 | "Blend Clipped Layers as Group" off | The clipped layers mix with the picture and the lower layer on it, as if that had no clear part. Its alpha, mask and opacity then say how much of all this shows |
 | "Transparency Shapes Layer" off too | The same, but only the mask and the opacity say how much shows |
 | Layers clipped to a group that passes through | The group mixes with the picture as it does alone, and they with the outcome, as far as the group covers |
-| The fill opacity in Color Burn, Linear Burn, Color Dodge, Linear Dodge and Vivid Light | The colour of the layer goes towards the one that changes nothing in the mode, white, black or the grey in the middle, by what the fill lacks, and covers as before. In 16 bits this is within 0.02 of 255 |
+| The fill opacity in Color Burn, Linear Burn, Color Dodge, Linear Dodge, Vivid Light, Linear Light and Difference | The colour of the layer goes towards the one that changes nothing in the mode, white, black or the grey in the middle, by what the fill lacks, and covers as before. In 16 bits the first five are within 0.02 of 255 |
+| The fill opacity in Hard Mix | A channel becomes (below − fill · (1 − above)) / (1 − fill), cut to black and white |
 | The same with "Transparency Shapes Layer" off | What the alpha lacks moves the colour too, and the layer covers all |
 | The same where the picture below is clear | The layer shows its own colour, as far as its alpha times the fill |
 | The same with layers clipped to it | They are mixed with the layer first, at full fill, and the fill counts for the outcome |
 | The mask of a layer with an outline too | The channel -2 is the painted mask with the outline cut out, and -3 the painted one. The densities of both, and their soft edges, are not in the samples |
 
 Of the 679 files 39 are CMYK, Lab or multichannel, which are not read, and 21 have no flat picture in
-colours to compare. 345 make the flat picture within 2 of 255, and 244 differ and say why in
-`left_out`: most have effects. The last 30
-have adjustment layers (17, below), are 2.1 of 255 away (3), have texts, whose edges are up to 40
-away (3), or hold a flat picture that is not one of their layers (7).
+colours to compare. 456 make the flat picture within 2 of 255, and 127 differ and say why in
+`left_out`: most have patterns, a knockout or soft edges of masks. The last 36 have
+adjustment layers (17, below), have effects (6, below), are 2.1 of 255 away (3), have texts, whose
+edges are up to 40 away (3), or hold a flat picture that is not one of their layers (7).
 
-Adobe names three more modes that take the fill opacity in a way of their own: Linear Light,
-Difference and Hard Mix. No file with one of them was there to compare. The first two follow the
-rule of the others, Hard Mix takes it as plain opacity, and `left_out` names all three.
+No layer with a fill opacity in Linear Light, Difference or Hard Mix was there to compare. How the
+three treat it was read off `drop-shadow-blend-modes.psd` of the same tests, whose shadows have each
+mode and fade: a cover below 1 does there what the fill opacity does to a layer. They are within 2 of
+255, and Hard Mix within 4.
+
+## Layer effects
+
+Adobe's help says what a setting is for. How the effects are drawn was read off the files.
+
+| What | Found | How far from Photoshop, of 255, at most |
+| --- | --- | --- |
+| How all of it mixes | Where the layer is solid, its colour and then what lies on it mix with the picture below; where it is clear, the shadows, glows and strokes outside do. The alpha says how much there is of each of the two, and the opacity of the layer how much of that shows. The fill opacity weakens the layer alone | 1 |
+| How far a pixel is from the shape | In steps of 1 to the side, √2 aslant and √5 like a knight in chess. A pixel that is half clear counts as half a step away | |
+| Stroke | Covers what is nearer than its size, and fades over the last pixel. In the centre, half the size on each side | 2 |
+| Drop shadow | The shape is made larger by the spread times the size. Each pixel is then the mean of a square as wide as the rest of the size, taken twice. It is moved by whole pixels, and left out under the layer and a stroke around it | 2 |
+| Outer glow, "Softer" | The same without moving it, divided by the range | 2 |
+| Outer glow, "Precise" | Solid up to the spread times the size, and then fades evenly with the distance | 4 |
+| Gradients | Run over the box of what is solid. A stroke's runs over the box of the stroke | 2; 8 for a diamond over an odd number of pixels |
+| The smoothness of a gradient | Between two stops, t becomes t + s · ((3t² − 2t³) − t) / 2 | 1 |
+| How the colours of a gradient mix | "Classic" mixes sRGB numbers, "Perceptual" Oklab and "Linear" light. "Smooth" is another one, which was not found out | 1 |
+| Layers clipped to one with effects | Lie under all its effects. With "Blend Interior Effects as Group" on and "Blend Clipped Layers as Group" off they cover its overlays | 1 |
+
+Farther away are four pixels under the corners of a half clear stroke (41), single pixels of a
+gradient where a step falls on its edge (172), and shapes a few pixels wide (11). The effects of a
+group follow what of it lies in the picture, where Photoshop knows the rest too, and those of an
+outline with a painted mask follow both here and the outline alone there; `left_out` names these.
 
 ## Adjustment layers
 

@@ -3609,8 +3609,8 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## psd-tools
 
 The tests carry files that Photoshop saved, from the tests of
-[psd-tools](https://github.com/psd-tools/psd-tools): sixteen unchanged, and one put together from
-parts of others. None of its code is used. It is under the MIT License:
+[psd-tools](https://github.com/psd-tools/psd-tools): twenty-four unchanged, and one put
+together from parts of others. None of its code is used. It is under the MIT License:
 
 ```text
 Copyright (c) 2019 Kota Yamaguchi
@@ -3652,4 +3652,12 @@ THE SOFTWARE.
 | [`crates/driver/tests/fixtures/photoshop/linearburn-flag1-fill128-baseclip-ca128-u.psd`](crates/driver/tests/fixtures/photoshop/linearburn-flag1-fill128-baseclip-ca128-u.psd) | A layer clipped to one in Linear Burn with a fill opacity, which does not blend as a group with it |
 | [`crates/driver/tests/fixtures/photoshop/lineardodge-flag0-fill128-baseclip-ca128-g.psd`](crates/driver/tests/fixtures/photoshop/lineardodge-flag0-fill128-baseclip-ca128-g.psd) | A layer clipped to one in Linear Dodge with a fill opacity |
 | [`crates/driver/tests/fixtures/photoshop/colordodge-flag1-fill204-clip-a192.psd`](crates/driver/tests/fixtures/photoshop/colordodge-flag1-fill204-clip-a192.psd) | A clipped layer in Color Dodge with a fill opacity |
+| [`crates/driver/tests/fixtures/photoshop/drop-shadow-stroke-center.psd`](crates/driver/tests/fixtures/photoshop/drop-shadow-stroke-center.psd) | A shape with a line around it and a shadow |
+| [`crates/driver/tests/fixtures/photoshop/drop-shadow-stroke-effect-knockout.psd`](crates/driver/tests/fixtures/photoshop/drop-shadow-stroke-effect-knockout.psd) | A square with a half clear stroke over its shadow |
+| [`crates/driver/tests/fixtures/photoshop/outer-glow-softer-range.psd`](crates/driver/tests/fixtures/photoshop/outer-glow-softer-range.psd) | A square with a blurred glow of another range |
+| [`crates/driver/tests/fixtures/photoshop/outer-glow-precise-feathered.psd`](crates/driver/tests/fixtures/photoshop/outer-glow-precise-feathered.psd) | A soft square with a glow that fades by its distance |
+| [`crates/driver/tests/fixtures/photoshop/center-stroke-sizes.psd`](crates/driver/tests/fixtures/photoshop/center-stroke-sizes.psd) | Squares with strokes of five widths |
+| [`crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd`](crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd) | Squares with gradients that mix in three ways |
+| [`crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd) | A layer clipped to one with a colour over it, which it covers |
+| [`crates/driver/tests/fixtures/photoshop/clipping-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-independent.psd) | The same with the colour over both |
 | [`crates/driver/tests/fixtures/photoshop/adjustments.psd`](crates/driver/tests/fixtures/photoshop/adjustments.psd) | Settings of 13 adjustments from twelve files, with 48 colours each before and after |

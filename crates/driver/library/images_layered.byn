@@ -18,6 +18,9 @@ picture is kept as numbers too, which saves turning each pixel into light and ba
 
 A layer with an `adjustment` changes the colours below it instead of covering them, which
 `images_adjusted` works out. Where nothing lies below there is nothing to change.
+
+A layer or a group with `effects`, such as a shadow, is laid by `images_effected`. One that passes
+through is put together first when it has some, as they need its shape.
 """
 
 from images import Image
@@ -33,6 +36,9 @@ from images_blend import (
     usual_composite,
 )
 from images_colors import encoded, linear
+from images_effect_sheets import has_effects, sheets_of
+from images_effected import Manner, lay_effected
+from images_effects import Effect, check_effect
 from images_light import image_of, light_of, numbers_of
 from images_numbers import has_own_fill, laid_over_numbers
 from images_shapes import check_place
@@ -65,6 +71,7 @@ class Layer(Struct):
     # picture
     name: str  # for people; it changes nothing
     layers: list[Layer]  # those of a group, the lowest first
+    effects: list[Effect]  # what follows its shape, such as a shadow, in any order
     adjustment: Adjustment | None  # what it changes below it, for a layer that shows nothing itself
     text: Text | None  # what `image` says, for a layer that `Editor` can still write anew
     depth: int  # how many groups it lies in, in the list of an `Editor`, and 0 anywhere else
@@ -95,6 +102,7 @@ class Layer(Struct):
         self.visible = visible
         self.composite = composite
         self.layers = []
+        self.effects = []
         self.is_group = False
         self.pass_through = False
         self.is_older = False
@@ -188,8 +196,8 @@ def layered(layers: list[Layer], width: int, height: int, mode: str) -> Raises[I
     # Errors
 
     `ValueError` when an opacity or a fill is outside 0 to 1, a mask is not as large as its layer,
-    an older mode does not exist, the size is not positive, a layer lies further than 2147483647
-    pixels away or there is no such mode of images."""
+    an older mode does not exist, an effect cannot be drawn, the size is not positive, a layer lies
+    further than 2147483647 pixels away or there is no such mode of images."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
@@ -249,7 +257,23 @@ def check(layers: list[Layer], width: int, height: int) -> Raises[None, ValueErr
         high = layer.image.height if layer.has_pixels() else height
         if rows > 0 and (rows != high or columns != wide):
             raise ValueError(f"a mask is {columns} by {rows} and its layer {wide} by {high}")
+        _check_effects(layer)
         check(layer.layers, width, height)
+
+
+def _check_effects(layer: Layer) -> Raises[None, ValueError]:
+    """Raises what is wrong with the effects of `layer`."""
+    if len(layer.effects) == 0:
+        return
+    if layer.adjustment is not None:
+        raise ValueError("an adjustment has no shape for effects")
+    if layer.is_older:
+        raise ValueError("a layer with an older mode has no effects")
+    kept = composite_of(layer)
+    if layer.composite is not None and kept != Composite.UNION and kept != Composite.BACKDROP:
+        raise ValueError(f"a layer with effects cannot be composited by {kept}")
+    for effect in layer.effects:
+        check_effect(effect)
 
 
 def _lay_all(
@@ -262,7 +286,7 @@ def _lay_all(
     for layer in layers:
         if not layer.visible or (lowest and layer.adjustment is not None):
             continue
-        if layer.pass_through:
+        if layer.pass_through and not has_effects(layer.effects):
             opacity = layer.opacity * layer.fill
             if opacity == 1.0 and layer.mask is None:
                 _lay_all(picture, layer.layers, lowest, is_plain)
@@ -312,6 +336,9 @@ def _lay(
 ) -> None:
     """Puts `light`, what `layer` shows, on `picture`, both sRGB numbers when they are `is_plain`.
     One that `is_lowest` covers."""
+    if has_effects(layer.effects):
+        _lay_effects(picture, light, layer, is_lowest, is_plain)
+        return
     mode = Blend.NORMAL if is_lowest else layer.mode
     is_older = layer.is_older and not is_lowest
     composite = composite_of(layer)
@@ -362,6 +389,34 @@ def _lay(
             picture[row, column, 1] = f32(made[1])
             picture[row, column, 2] = f32(made[2])
             picture[row, column, 3] = f32(made[3])
+
+
+def _lay_effects(
+    picture: InOut[Array[f32, 3]], light: Array[f32, 3], layer: Layer, is_lowest: bool,
+    is_plain: bool,
+) -> None:
+    """`_lay` for a layer with effects."""
+    left, top = (0, 0) if layer.is_group else layer.at
+    rows, columns, _ = picture.shape
+    high, wide, channels = light.shape
+    shares = shares_of(layer)
+    is_masked = shares.shape[0] > 0
+    in_numbers = is_plain or layer.in_numbers
+    has_fill = fills_color(layer) and not is_lowest
+    shape: Array[f32, 2] = Array.fill((high, wide), f32(1.0))
+    for row in prange(high):
+        for column in range(wide):
+            if is_masked:
+                shape[row, column] = shares[row, column]
+            if channels == 4 and not (has_fill and layer.alpha_fills):
+                shape[row, column] *= light[row, column, 3]
+    sheets = sheets_of(layer.effects, shape, (left, top), (columns, rows), not in_numbers)
+    mode = Blend.NORMAL if is_lowest or layer.pass_through else layer.mode
+    manner = Manner(
+        layer.opacity, layer.fill, mode, has_fill and layer.alpha_fills,
+        composite_of(layer) == Composite.BACKDROP and not is_lowest, in_numbers, is_plain,
+    )
+    lay_effected(picture, light, shares, (left, top), sheets, manner)
 
 
 def _as_numbers(

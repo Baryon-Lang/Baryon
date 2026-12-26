@@ -1,0 +1,320 @@
+"""Internal file of the image library (roadmap 4.8.23.5): the effects of a layer in a Photoshop
+file, such as a drop shadow. A program cannot import this file.
+
+Adobe, "Photoshop File Formats Specification", says that a layer has them in the block `lfx2`, as a
+descriptor. A newer Photoshop, which can give a layer two shadows, puts lists in it, or keeps the
+lists in a block `lmfx` beside it. An effect that a person never touched has "present" off. What
+the descriptor holds under which key was read off files.
+"""
+
+from images_blend import Blend
+from images_colors import hsv_to_rgb
+from images_effects import Effect, Ramp, RampMix, RampShape, Rgb, StrokeSide, check_effect
+from psd_descriptors import Node, child, descriptor, text_of, value_of
+from psd_parts import signed
+from psd_read import Psd, PsdLayer, find
+
+_ANGLE: Final = 1037  # the resource with where the light comes from for all layers
+WHOLE: Final = 4096.0  # what stands for 1 in the places and the smoothness of a gradient
+
+
+def effects_in(file: Psd, given: PsdLayer) -> tuple[list[Effect], list[str]]:
+    """The effects of the layer `given`, and in words what of them does not show as in
+    Photoshop."""
+    found: list[Effect] = []
+    lost: list[str] = []
+    for name in ["lmfx", "lfx2", "lfxs"]:
+        i = find(given.parts, name)
+        if i >= 0:
+            try:
+                nodes = descriptor(file.data, given.parts[i].start + 8)
+                light = _light_of(file)
+                if value_of(nodes, 0, "masterFXSwitch", 1.0) != 0.0:
+                    _take_all(nodes, light, found, lost)
+            except OSError as error:
+                lost.append(f"the effects, which change how it looks ({error}),")
+            break
+    return (found, lost)
+
+
+def overlays_first(file: Psd, given: PsdLayer) -> bool:
+    """Whether what is clipped to `given` covers its colour and gradient overlays, and does not lie
+    under them. It does when "Blend Interior Effects as Group" is on and "Blend Clipped Layers as
+    Group" off."""
+    i = find(given.parts, "infx")
+    return i >= 0 and file.data[given.parts[i].start] != 0 and given.is_apart
+
+
+def _light_of(file: Psd) -> Raises[f64, OSError]:
+    """The angle that the layers share."""
+    for item in file.resources:
+        if item.kind == _ANGLE and item.length >= 4:
+            return f64(signed(file.data, item.start, 4))
+    return 120.0
+
+
+def _take_all(
+    nodes: list[Node], light: f64, found: InOut[list[Effect]], lost: InOut[list[str]]
+) -> None:
+    """Adds the effects in the descriptor `nodes`."""
+    for i in range(1, len(nodes)):
+        # In the tree itself, or in one of its lists.
+        holder = nodes[i].holder
+        if holder != 0 and (nodes[holder].holder != 0 or nodes[holder].text != ""):
+            continue
+        is_shown = value_of(nodes, i, "enab") != 0.0
+        if child(nodes, i, "enab") < 0 or value_of(nodes, i, "present", 1.0) == 0.0:
+            continue
+        kind = nodes[i].text.copy()
+        what = _name_of(kind)
+        if what != "":
+            if is_shown:
+                lost.append(f"the {what}, which changes how it looks,")
+            continue
+        try:
+            effect = _taken(nodes, i, kind, light, lost)
+            if effect is not None:
+                check_effect(effect)
+                found.append(effect)
+            elif is_shown:
+                lost.append(f"the {_words_of(kind)}, which changes how it looks,")
+        except ValueError:
+            lost.append(f"the {_words_of(kind)}, which is damaged and changes how it looks,")
+
+
+def _name_of(kind: str) -> str:
+    """What an effect is called that layers do not have here, or nothing for one that they have."""
+    for key, name in [
+        ("IrSh", "inner shadow"), ("IrGl", "inner glow"), ("ebbl", "bevel or emboss"),
+        ("ChFX", "satin"), ("patternFill", "pattern overlay"),
+    ]:
+        if key == kind:
+            return name.copy()
+    return ""
+
+
+def _words_of(kind: str) -> str:
+    """What one is called that they have."""
+    for key, name in [
+        ("DrSh", "drop shadow"), ("OrGl", "outer glow"), ("FrFX", "stroke"),
+        ("SoFi", "color overlay"), ("GrFl", "gradient overlay"),
+    ]:
+        if key == kind:
+            return name.copy()
+    return "effect"
+
+
+def _taken(
+    nodes: list[Node], at: int, kind: str, light: f64, lost: InOut[list[str]]
+) -> Raises[Effect | None, ValueError]:
+    """The effect of `kind` at the node `at`, or nothing for one that cannot be read as it is."""
+    found = _mode_of(text_of(nodes, at, "Md"))
+    if found is None:
+        return None
+    mode = found
+    opacity = value_of(nodes, at, "Opct", 100.0) / 100.0
+    size = value_of(nodes, at, "blur")
+    spread = value_of(nodes, at, "Ckmt") / 100.0
+    is_shown = value_of(nodes, at, "enab") != 0.0
+    paint = _color_of(nodes, child(nodes, at, "Clr"))
+    if kind == "DrSh":
+        made = Effect.drop_shadow(
+            opacity=opacity, spread=spread, size=size, mode=mode,
+            distance=value_of(nodes, at, "Dstn"),
+            angle=light if value_of(nodes, at, "uglg") != 0.0 else value_of(nodes, at, "lagl"),
+        )
+        made.is_cut = value_of(nodes, at, "layerConceals", 1.0) != 0.0
+    elif kind == "OrGl":
+        made = Effect.outer_glow(
+            opacity=opacity, spread=spread, size=size, mode=mode,
+            is_even=text_of(nodes, at, "GlwT") == "PrBL",
+        )
+        made.reach = value_of(nodes, at, "Inpr", 50.0) / 100.0
+        if made.is_even and made.reach != 0.5 and is_shown:
+            lost.append("the range of the outer glow, which changes how it looks,")
+    elif kind == "FrFX":
+        style, paints = text_of(nodes, at, "Styl"), text_of(nodes, at, "PntT")
+        side = StrokeSide.INSIDE if style == "InsF" else StrokeSide.OUTSIDE
+        side = StrokeSide.CENTER if style == "CtrF" else side
+        made = Effect.stroke("black", value_of(nodes, at, "Sz"), side, opacity=opacity, mode=mode)
+        if paints == "GrFl":
+            made.ramp = _ramp_of(nodes, at, lost, is_shown)
+            if made.ramp is None:
+                return None
+            paint = made.color
+        elif paints != "SClr":
+            return None
+    elif kind == "SoFi":
+        made = Effect.color_overlay("black", opacity=opacity, mode=mode)
+    elif kind == "GrFl":
+        match _ramp_of(nodes, at, lost, is_shown):
+            case Ramp() as ramp:
+                made = Effect.gradient_overlay(ramp.copy(), opacity=opacity, mode=mode)
+                paint = made.color
+            case None:
+                return None
+    else:
+        return None
+    match paint:
+        case None:
+            return None
+        case color:
+            made.color = color
+    made.visible = is_shown
+    if is_shown:
+        _name_rest(nodes, at, kind, lost)
+    return made
+
+
+def _name_rest(nodes: list[Node], at: int, kind: str, lost: InOut[list[str]]) -> None:
+    """Names the settings of the effect at `at` that nothing here has."""
+    what = _words_of(kind)
+    if value_of(nodes, at, "Nose") != 0.0:
+        lost.append(f"the noise of the {what}, which changes how it looks,")
+    curve = child(nodes, child(nodes, at, "TrnS"), "Crv") if child(nodes, at, "TrnS") >= 0 else -1
+    if curve < 0:
+        return
+    points = 0
+    is_straight = True
+    for i in range(curve + 1, len(nodes)):
+        if nodes[i].holder == curve:
+            points += 1
+            across, up = value_of(nodes, i, "Hrzn"), value_of(nodes, i, "Vrtc")
+            is_straight = is_straight and across == up
+    if points > 0 and not is_straight:
+        lost.append(f"the contour of the {what}, which changes how it looks,")
+
+
+def _color_of(nodes: list[Node], at: int) -> Rgb | None:
+    """The colour at the node `at`, or nothing for one of inks or of Lab, or for -1."""
+    if at < 0:
+        return None
+    kind = nodes[at].text.strip()
+    if kind == "RGBC":
+        full = 255.0
+        return (
+            _cut(value_of(nodes, at, "Rd") / full), _cut(value_of(nodes, at, "Grn") / full),
+            _cut(value_of(nodes, at, "Bl") / full),
+        )
+    if kind == "HSBC":
+        return hsv_to_rgb(
+            value_of(nodes, at, "H"), _cut(value_of(nodes, at, "Strt") / 100.0),
+            _cut(value_of(nodes, at, "Brgh") / 100.0),
+        )
+    return None
+
+
+def _cut(share: f64) -> f64:
+    """`share` cut to 0 to 1."""
+    return max(0.0, min(1.0, share))
+
+
+def _ramp_of(
+    nodes: list[Node], at: int, lost: InOut[list[str]], is_shown: bool
+) -> Ramp | None:
+    """The gradient of the effect at `at`, or nothing for one made of noise. A stop between two
+    others stands for a middle that a person moved."""
+    grid = child(nodes, at, "Grad")
+    if grid < 0 or text_of(nodes, grid, "GrdF") != "CstS":
+        return None
+    colors: list[tuple[f64, Rgb]] = []
+    alphas: list[tuple[f64, f64]] = []
+    stops, clears = child(nodes, grid, "Clrs"), child(nodes, grid, "Trns")
+    if stops < 0 or clears < 0:
+        return None
+    is_moved = False
+    for i in range(stops + 1, len(nodes)):
+        if nodes[i].holder == stops:
+            color = _color_of(nodes, child(nodes, i, "Clr"))
+            if color is None:
+                return None
+            place, own = _cut(value_of(nodes, i, "Lctn") / WHOLE), color
+            middle = value_of(nodes, i, "Mdpn", 50.0) / 100.0
+            if len(colors) > 0 and middle != 0.5 and place > colors[-1][0]:
+                before, last = colors[-1]
+                half = (
+                    0.5 * (last[0] + own[0]), 0.5 * (last[1] + own[1]), 0.5 * (last[2] + own[2])
+                )
+                colors.append((before + _cut(middle) * (place - before), half))
+                is_moved = True
+            colors.append((place, own))
+    for i in range(clears + 1, len(nodes)):
+        if nodes[i].holder == clears:
+            place = _cut(value_of(nodes, i, "Lctn") / WHOLE)
+            alpha = _cut(value_of(nodes, i, "Opct", 100.0) / 100.0)
+            middle = value_of(nodes, i, "Mdpn", 50.0) / 100.0
+            if len(alphas) > 0 and middle != 0.5 and place > alphas[-1][0]:
+                before, last_alpha = alphas[-1]
+                half_alpha = 0.5 * (last_alpha + alpha)
+                alphas.append((before + _cut(middle) * (place - before), half_alpha))
+                is_moved = True
+            alphas.append((place, alpha))
+    shape, is_known = _shape_of(text_of(nodes, at, "Type"))
+    if not is_known:
+        return None
+    method = text_of(nodes, at, "gs99")
+    if method == "":
+        method = text_of(nodes, at, "gradientsInterpolationMethod")
+    mix = RampMix.PERCEPTUAL if method == "Perc" or method == "Smoo" else RampMix.CLASSIC
+    mix = RampMix.LIGHT if method == "Lnr" else mix
+    if is_shown:
+        if is_moved:
+            lost.append("the middle between two colours of a gradient, which is read as a stop,")
+        if method == "Smoo":
+            lost.append("the smooth way of a gradient, read as perceptual, which changes it,")
+        if value_of(nodes, at, "Algn", 1.0) == 0.0:
+            lost.append("a gradient that is not aligned with the layer, which changes it,")
+    shift = child(nodes, at, "Ofst")
+    offset = (0.0, 0.0)
+    if shift >= 0:
+        offset = (
+            value_of(nodes, shift, "Hrzn") / 100.0, value_of(nodes, shift, "Vrtc") / 100.0
+        )
+    return Ramp(
+        colors, alphas, value_of(nodes, at, "Angl"), value_of(nodes, at, "Scl", 100.0) / 100.0,
+        offset, _cut(value_of(nodes, grid, "Intr", WHOLE) / WHOLE), shape, mix,
+        value_of(nodes, at, "Rvrs") != 0.0,
+    )
+
+
+def descriptor_shapes() -> list[tuple[str, RampShape]]:
+    """The names of the shapes of a gradient."""
+    return [
+        ("Lnr", RampShape.LINEAR), ("Rdl", RampShape.RADIAL), ("Angl", RampShape.ANGLE),
+        ("Rflc", RampShape.REFLECTED), ("Dmnd", RampShape.DIAMOND),
+    ]
+
+
+def _shape_of(name: str) -> tuple[RampShape, bool]:
+    """The shape called `name`, and whether there is one."""
+    for key, shape in descriptor_shapes():
+        if key == name:
+            return (shape, True)
+    return (RampShape.LINEAR, False)
+
+
+def descriptor_modes() -> list[tuple[str, str, Blend]]:
+    """The two names that a mode has in a descriptor, an older and a newer one."""
+    return [
+        ("Nrml", "normal", Blend.NORMAL), ("Drkn", "darken", Blend.DARKEN),
+        ("Mltp", "multiply", Blend.MULTIPLY), ("CBrn", "colorBurn", Blend.BURN),
+        ("lbrn", "linearBurn", Blend.LINEAR_BURN), ("dkCl", "darkerColor", Blend.LUMA_DARKEN),
+        ("Lghn", "lighten", Blend.LIGHTEN), ("Scrn", "screen", Blend.SCREEN),
+        ("CDdg", "colorDodge", Blend.DODGE), ("lddg", "linearDodge", Blend.ADDITION),
+        ("lgCl", "lighterColor", Blend.LUMA_LIGHTEN), ("Ovrl", "overlay", Blend.OVERLAY),
+        ("SftL", "softLight", Blend.SOFT_LIGHT), ("HrdL", "hardLight", Blend.HARD_LIGHT),
+        ("vLit", "vividLight", Blend.VIVID_LIGHT), ("lLit", "linearLight", Blend.LINEAR_LIGHT),
+        ("pLit", "pinLight", Blend.PIN_LIGHT), ("hMix", "hardMix", Blend.HARD_MIX),
+        ("Dfrn", "difference", Blend.DIFFERENCE), ("Xclu", "exclusion", Blend.EXCLUSION),
+        ("fsub", "blendSubtraction", Blend.SUBTRACT), ("fdiv", "blendDivide", Blend.DIVIDE),
+        ("H", "hue", Blend.LCH_HUE), ("Strt", "saturation", Blend.LCH_CHROMA),
+        ("Clr", "color", Blend.LCH_COLOR), ("Lmns", "luminosity", Blend.LCH_LIGHTNESS),
+    ]
+
+
+def _mode_of(name: str) -> Blend | None:
+    """The mode called `name`, or nothing for one that is not here, such as Dissolve."""
+    for older, newer, mode in descriptor_modes():
+        if name == older or name == newer:
+            return mode
+    return None

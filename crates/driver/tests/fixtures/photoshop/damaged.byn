@@ -23,7 +23,7 @@ def main() -> Raises[None, OSError | ValueError]:
     for name in [
         "written-stack.psd", "written-stack.psb", "gimp-gray-u8-non-linear.psd",
         "gimp-rgb-float-linear.psd", "mask-density-layervectormask.psd", "clipping-mask4.psd",
-        "adjustments.psd",
+        "adjustments.psd", "clipping-interior-independent.psd", "outer-glow-softer-range.psd",
     ]:
         whole = Array.fromfile(name, u8)
         step = max(1, len(whole) // STEPS)

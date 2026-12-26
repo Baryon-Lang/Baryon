@@ -18,6 +18,7 @@ from images_editing_steps import (
     with_image,
 )
 from images_editing_tiles import finish, keep_changed, memory_of
+from images_effect_sheets import has_effects
 from images_groups import size_of
 from images_texts import around, copied_text, moved_text
 
@@ -477,7 +478,13 @@ class Stack(Struct):
     def _refresh(
         self: InOut[Self], box: tuple[int, int, int, int]
     ) -> Raises[tuple[int, int, int, int], ValueError]:
-        """Puts the layers together again in the part `box` of the picture, and gives `box`."""
+        """Puts the layers together again in the part `box` of the picture, and gives `box`, or the
+        whole picture and its box when a layer has effects, which reach out of what changed."""
+        if any(has_effects(layer.effects) for layer in self.layers):
+            columns, rows = self.size
+            put_together(self.flat, self.layers, (0, 0, columns, rows))
+            self._area.show(self.flat, self.shown, self._colors, (0, 0, columns, rows))
+            return (0, 0, columns, rows)
         put_together(self.flat, self.layers, box)
         self._area.show(self.flat, self.shown, self._colors, box)
         return box

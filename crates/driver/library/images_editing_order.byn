@@ -5,12 +5,13 @@ cannot import this file; it reaches all of this through its `Editor`.
 How groups lie in the list is in `images_groups`. What concerns a group concerns all it holds.
 """
 
-from images.layers import Adjustment, Layer
+from images.layers import Adjustment, Effect, Layer
 from images.transforms import Transform
 from images_editing_moves import held_back
 from images_editing_stack import Going, Stack
 from images_editing_steps import Change, Step, look_of, merged, no_pixels
 from images_editing_turns import moved_layer, transformed_layer, with_adjustment
+from images_effects import check_effect
 from images_groups import move, pictures_in, start_of
 
 
@@ -130,6 +131,32 @@ class Order(Struct):
         goes_on = same_step and self._going == Going.ADJUST
         self._change_group(goes_on, lambda layer: with_adjustment(layer, adjustment), "Adjustment")
         self._going = Going.ADJUST
+
+    def change_effects(self: InOut[Self], effects: list[Effect]) -> Raises[None, ValueError]:
+        """Gives the chosen layer or group these `effects`, and no others. Calls that follow each
+        other are one step, as while a slider is pulled, until `settle` or another step.
+
+        The whole picture is put together again after every change while a layer has effects, not
+        only the part that changed, since a shadow reaches out of it.
+
+        # Errors
+
+        `ValueError` when an effect has a setting out of range, or the layer is an adjustment or has
+        an older mode."""
+        for effect in effects:
+            check_effect(effect)
+        chosen = self.chosen
+        if len(effects) > 0:
+            if self.layers[chosen].adjustment is not None:
+                raise ValueError("an adjustment has no shape for effects")
+            if self.layers[chosen].is_older:
+                raise ValueError("a layer with an older mode has no effects")
+        if self._is_settled or self._done[-1].change != Change.EFFECTS:
+            before = self.layers[chosen].effects.copy()
+            self._record(Step(Change.EFFECTS, chosen, self.look(), effects=before), "Effects")
+            self._is_settled = False
+        self.layers[chosen].effects = effects.copy()
+        self._refresh_all()
 
     def add_group(self: InOut[Self], name: str) -> Raises[None, ValueError]:
         """Puts a group around the chosen layer, as one step, and chooses the group. It shows as if

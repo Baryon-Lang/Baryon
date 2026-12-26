@@ -1,0 +1,54 @@
+DROP_SHADOW [[117, 117, 98, 255], [192, 192, 160, 255], [58, 96, 131, 255], [53, 72, 86, 255]] [True, True, True, True]
+DROP_SHADOW [[66, 66, 100, 255], [185, 185, 157, 255], [115, 154, 179, 255], [91, 110, 140, 255]] [True, True, True, True]
+OUTER_GLOW [[193, 193, 162, 255], [216, 216, 191, 255], [64, 128, 192, 255], [143, 176, 197, 255]] [True, True, True, True]
+OUTER_GLOW [[219, 192, 160, 255], [239, 192, 160, 255], [64, 128, 192, 255], [151, 160, 176, 255]] [True, True, True, True]
+COLOR_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [64, 112, 96, 255], [128, 152, 128, 255]] [True, True, True, True]
+STROKE [[192, 192, 160, 255], [255, 255, 255, 255], [64, 128, 192, 255], [159, 191, 223, 255]] [True, True, True, True]
+STROKE [[192, 192, 160, 255], [192, 192, 160, 255], [64, 128, 192, 255], [176, 192, 192, 255]] [True, True, True, True]
+STROKE [[192, 192, 160, 255], [63, 63, 95, 255], [64, 128, 192, 255], [127, 95, 79, 255]] [True, True, True, True]
+STROKE [[234, 234, 56, 255], [253, 253, 25, 255], [64, 128, 192, 255], [159, 149, 96, 255]] [True, True, True, True]
+GRADIENT_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [255, 179, 0, 255], [224, 165, 80, 255]] [True, True, True, True]
+GRADIENT_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [169, 198, 227, 255], [200, 208, 176, 255]] [True, True, True, True]
+GRADIENT_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [173, 211, 218, 255], [162, 194, 194, 255]] [True, True, True, True]
+GRADIENT_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [64, 128, 239, 255], [200, 208, 176, 255]] [True, True, True, True]
+GRADIENT_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [169, 198, 227, 255], [128, 160, 200, 255]] [True, True, True, True]
+DROP_SHADOW [[0, 0, 0, 99], [0, 0, 0, 0], [43, 85, 128, 229], [23, 47, 70, 210]] [True, True, True, True]
+DROP_SHADOW [[32, 32, 128, 191], [32, 32, 128, 11], [64, 128, 192, 153], [46, 75, 157, 172]] [True, True, True, True]
+OUTER_GLOW [[255, 255, 224, 6], [255, 255, 224, 96], [64, 128, 192, 255], [127, 170, 203, 192]] [True, True, True, True]
+OUTER_GLOW [[255, 0, 0, 108], [255, 0, 0, 191], [64, 128, 192, 255], [145, 73, 110, 223]] [True, True, True, True]
+COLOR_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [64, 112, 96, 255], [64, 112, 96, 128]] [True, True, True, True]
+STROKE [[0, 0, 0, 0], [255, 255, 255, 255], [64, 128, 192, 255], [159, 191, 223, 255]] [True, True, True, True]
+STROKE [[0, 0, 0, 0], [0, 0, 0, 0], [64, 128, 192, 255], [159, 191, 223, 128]] [True, True, True, True]
+STROKE [[0, 0, 0, 0], [255, 255, 255, 255], [64, 128, 192, 255], [223, 191, 159, 255]] [True, True, True, True]
+STROKE [[255, 255, 4, 170], [255, 255, 20, 245], [64, 128, 192, 255], [159, 149, 96, 255]] [True, True, True, True]
+GRADIENT_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [255, 179, 0, 255], [255, 138, 0, 128]] [True, True, True, True]
+GRADIENT_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [169, 198, 227, 255], [207, 223, 192, 128]] [True, True, True, True]
+GRADIENT_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [173, 211, 218, 255], [133, 195, 227, 128]] [True, True, True, True]
+GRADIENT_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [64, 128, 239, 255], [207, 223, 192, 128]] [True, True, True, True]
+GRADIENT_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [169, 198, 227, 255], [64, 128, 239, 128]] [True, True, True, True]
+group ['ffffff', 'ff0000', 'ff0000', 'ff0000', '0000ff', '0000ff', '0000ff', '0000ff', '0000ff', '000000', 'c0c0a0'] True
+group ['ffffff', 'ff0000', 'ff0000', 'ff0000', '0000ff', '0000ff', '0000ff', '0000ff', '0000ff', '000000', 'c0c0a0'] True
+beside ['9c9c82', '303028', '303028', '303028', '303028', '545446', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0'] True
+beside ['c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0'] True
+mask ['c0c0a0', '000000', 'ffffff', '4080c0', '4080c0', 'ffffff', '000000', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0'] True
+clipped ['c0c0a0', 'c0c0a0', 'c0c0a0', 'ffa500', '00ff00', '00ff00', '00ff00', '00ff00', '000000', 'c0c0a0', 'c0c0a0'] True
+clipped ['c0c0a0', 'c0c0a0', 'c0c0a0', 'ffa500', 'ffa500', 'ffa500', 'ffa500', 'ffa500', 'c0c0a0', 'c0c0a0', 'c0c0a0'] True
+stroke [192, 192, 255, 64, 64, 64, 64, 64, 255, 255, 192, 192] 1
+undone True
+painted [64, 64, 64, 64, 64, 64, 64, 64, 255, 255, 192, 192]
+copy [192, 192, 255, 64, 64, 255, 64, 64, 64, 64, 64, 255]
+saved True
+merged True 0
+an XCF file has no room for the effects of "Square": save a .psd file, or merge the layers first
+an adjustment has no shape for effects
+the opacity of an effect is 0 to 1, not 1.5
+distance must be >= 0
+a setting must be finite
+the size of an effect is up to 1000 pixels, not 1001.0
+unknown color specifier: 'no colour'
+a ramp needs a stop
+the stops of a ramp must be in order
+the scale of a ramp is 0.01 to 10, not 0.0
+the reach of a glow is above 0 and at most 1, not 0.0
+a layer in a Photoshop file has room for one outer glow
+an effect in a Photoshop file has no Blend.GRAIN_MERGE

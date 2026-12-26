@@ -70,6 +70,7 @@ def _small_part(layer: Layer, size: tuple[int, int]) -> Raises[Layer, ValueError
     made = Layer(_small_image(layer, size), mask=mask, composite=layer.composite)
     made.is_group = layer.is_group
     made.adjustment = copied_adjustment(layer)
+    made.effects = layer.effects.copy()
     made.depth = layer.depth
     show_as(made, look_of(layer))
     return made

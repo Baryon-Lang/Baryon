@@ -10,6 +10,7 @@ turned. `turn_back` gives another step, the one that makes it again.
 from images import Image
 from images.layers import Blend, Layer, merge_layers
 from images.selections import Selection
+from images_effects import Effect
 from images_editing_depth import clear_image, fill_box, mode_of
 from images_editing_masks import (
     MaskPart, changed_mask, copied_adjustment, copied_mask, mask_in, part_of, put_shares,
@@ -36,6 +37,7 @@ class Change(Enum):
     MERGE = 8  # put some layers, or none, in place of others that lay on each other
     DEPTH = 9  # gave every layer another mode
     NAME = 10  # gave a layer another name
+    EFFECTS = 11  # gave a layer other effects
 
 
 @layout("C")
@@ -85,6 +87,7 @@ class Step(Struct):
     deeper: int = 0  # for `RAISE`, in how many groups more they lie now
     by: tuple[int, int] = (0, 0)  # for `MERGE` while a group is pulled, how far it went
     name: str = ""  # for `NAME`, what the layer was called before
+    effects: list[Effect] = []  # for `EFFECTS`, those before
     title: str = ""  # what a person reads of it in a list of the steps
     inside: int = 0  # for `ADD` and `REMOVE` of a group, how many layers under it are concerned
 
@@ -115,6 +118,11 @@ def turn_back(
         name = layers[layer].name.copy()
         layers[layer].name = step.name.copy()
         return (Step(change, layer, look, name=name), (0, 0, 0, 0))
+    if change == Change.EFFECTS:
+        back = Step(change, layer, look, effects=layers[layer].effects.copy())
+        layers[layer].effects = step.effects.copy()
+        columns, rows = size_of(layers)
+        return (back, (0, 0, columns, rows))
     if change == Change.ADD:
         change = Change.REMOVE
         step.held.append(layers.pop(layer))
@@ -254,6 +262,7 @@ def with_image(layer: Layer, image: Owned[Image]) -> Raises[Layer, ValueError]:
         composite=layer.composite,
     )
     show_as(made, look_of(layer))
+    made.effects = layer.effects.copy()
     made.depth = layer.depth
     made.image = image
     return made
@@ -270,12 +279,14 @@ def plain_layer(
     name = layer.name.copy()
     text = copied_text(layer.text)
     composite = layer.composite
+    effects = layer.effects.copy()
     depth = layer.depth
     mask = mask_in(layer, size)
     made = clear_layer(size, mode, name)
     made.image.paste(layer.image, layer.at)
     made.mask = mask
     made.composite = composite
+    made.effects = effects
     made.text = text
     made.depth = depth
     show_as(made, look)
@@ -304,6 +315,7 @@ def changed_layer(
         composite=layer.composite,
     )
     show_as(made, look_of(layer))
+    made.effects = layer.effects.copy()
     made.depth = layer.depth
     if layer.is_group:
         made.is_group = True
@@ -353,7 +365,8 @@ def _older_picture(
     layers: list[Layer], first: int, last: int, box: tuple[int, int, int, int]
 ) -> Raises[Image, ValueError]:
     """The part `box` of what the layers from `first` to `last` make, when some of them mix as in
-    GIMP 2.8, or only some of them as in Photoshop, which only `merge_layers` knows."""
+    GIMP 2.8, or only some of them as in Photoshop, or have effects, which only `merge_layers`
+    knows. With effects `box` must be the whole picture, since they reach out of it."""
     parts: list[Layer] = []
     for k in range(first, last + 1):
         is_group = layers[k].is_group
@@ -364,6 +377,7 @@ def _older_picture(
         part = Layer(image, mask=mask, composite=layers[k].composite)
         part.is_group = is_group
         part.adjustment = copied_adjustment(layers[k])
+        part.effects = layers[k].effects.copy()
         part.depth = layers[k].depth - layers[last].depth
         show_as(part, look_of(layers[k]))
         parts.append(part)

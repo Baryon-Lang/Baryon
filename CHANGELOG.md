@@ -156,6 +156,11 @@ each may carry new features as well as fixes.
 - **Fill opacity**: `layer.fill`, and `look.fill` in an `Editor`, is the fill opacity of a Photoshop
   file, which weakens the colour of a layer in modes such as Color Burn and Vivid Light
   ([reference](docs/reference/image-layers.md#a-layer), roadmap 4.8.23.4).
+- **Layer effects**: `layer.effects = [Effect.drop_shadow(), Effect.stroke("white", 2.0)]` draws a
+  shadow and a line that follow the shape of a layer or a group, and there are outer glows, colour
+  overlays and gradient overlays. `.psd` files keep them, `Editor.change_effects` edits them, and
+  they look as in Photoshop ([reference](docs/reference/image-layers.md#layer-effects), roadmap
+  4.8.23.5).
 
 ### Fixed
 
