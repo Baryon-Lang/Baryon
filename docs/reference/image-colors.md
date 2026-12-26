@@ -351,8 +351,10 @@ These differ too:
 - A curve keeps its points where they are put. GIMP moves each by up to 0.002.
 - `match_colors` follows a published paper and not GIMP, so its results differ from those of Sample
   Colorize. It is checked against NumPy.
-- `shadows_highlights` is the method of Moroney (2000), and `remove_red_eye` a rule of our own.
-  Their settings mean something else than those of GIMP's Shadows-Highlights and Red Eye Removal.
+- `shadows_highlights` is the method that N. Moroney of Hewlett-Packard published as "Local Color
+  Correction Using Non-Linear Masking" (IS&T/SID Eighth Color Imaging Conference, 2000), and
+  `remove_red_eye` a rule of our own. Their settings mean something else than those of GIMP's Shadows-Highlights and
+  Red Eye Removal.
 - `local_threshold` does not smooth the line between black and white.
 - `gradient_map` and `palette_map` take a list of colours and no gradient or palette by name.
 - Color Exchange and Alien Map are left out. GIMP's manual does not say what they work out.

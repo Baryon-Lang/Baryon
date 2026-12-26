@@ -41,6 +41,9 @@ def shadows_highlights(
     flatten. A small `radius` flattens it too, and leaves halos along edges. Clear pixels do not
     count. Works on sRGB numbers.
 
+    The method is that of N. Moroney, "Local Color Correction Using Non-Linear Masking" (IS&T/SID
+    Eighth Color Imaging Conference, 2000).
+
     The cost is that of a blur of one channel, whatever the radius. It needs 8 bytes a pixel beside
     the pictures, 192 MB for 24 million.
 
