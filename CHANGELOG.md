@@ -269,6 +269,9 @@ each may carry new features as well as fixes.
 - **Undo in less memory**: a step of an `Editor` keeps only the parts of a layer that it changed. On
   24 million pixels a fill of an empty layer takes 4 bytes in place of 96 MB, and a filter on a
   small selection what is selected (roadmap 4.8.89).
+- **Programs that save pictures build faster**: the compiler leaves out the writers of the formats
+  that a program never saves. One that opens a file and saves a PNG builds with `--release` in
+  4.9 s where it took 5.9 ([Saving](docs/reference/images.md#saving), roadmap 2.61).
 
 ### What may need a change in your program
 
