@@ -108,6 +108,10 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `oilify` | Published: Papari, Petkov and Campisi, "Artistic edge and corner enhancing smoothing" (IEEE Transactions on Image Processing 16, 2007), for places around a pixel that count by a power of how even they are. That the places are eight blurred ones beside the pixel, as the four windows of Kuwahara and others (1976), is our choice, and makes the cost independent of the radius |
 | `cubism` | Our own rule, after the strokes of Haeberli, "Paint by numbers" (Computer Graphics 24, 1990): squares in the colour of the picture under their middle |
 | `glass_tile` | Geometry: each brick is a lens that halves what lies behind it |
+| `apply_canvas` | Published: Peirce, "The geometry of cloth structure" (Journal of the Textile Institute 28, 1937), for round threads that go over and under each other; that they do so in a sine, and get thinner by chance, is our own. The light is that of `bump_map` |
+| `clothify` | Our own rule: chance dots, drawn out by the fast Gaussian of Young and van Vliet, one set across and one down. The light is that of `bump_map` |
+| `weave` | Geometry and our own rule: ribbons that bend in a sine, with threads by chance |
+| `van_gogh` | Published: Cabral and Leedom, "Imaging vector fields using line integral convolution" (SIGGRAPH 1993); Brox, Weickert, Burgeth and Mrázek, "Nonlinear structure tensors" (Image and Vision Computing 24, 2006), here with a Gaussian mean, as in Kyprianidis and Döllner, "Image abstraction by structure adaptive filtering" (2008), for the direction |
 
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 

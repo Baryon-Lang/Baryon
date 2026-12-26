@@ -1,0 +1,297 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.15): pictures on canvas, on cloth and woven of
+ribbons, the second part of GIMP's Artistic menu. A program imports them from `images.filters`.
+
+What each is for is in GIMP's manual. How threads lie follows Peirce, "The geometry of cloth
+structure" (1937); `crates/driver/tests/fixtures/gimp/sources.md` says what is our own.
+"""
+
+from images import Image
+from images_checks import check_finite, check_radius, check_seed, check_share
+from images_gauss import blurred_light
+from images_light import image_of, light_of
+from images_relief import check_sun, shades_of
+from images_solid import solid_mode
+from math import cos, floor, pi, radians, sin, sqrt
+from random import Philox
+
+# How much thinner than the thickest a thread of canvas gets, and how far apart, in crossings, the
+# places are where that changes.
+_THINNER: Final = 0.3
+_KNOTS: Final = 3
+
+# How many of its standard deviations the relief of a cloth reaches up and down.
+_REACH: Final = 2.5
+
+# How many times the length of a blur the fibres of a cloth begin before the picture.
+_OUTSIDE: Final = 3.0
+
+# How dark the deepest place of a ribbon can get, and the darkest of its threads.
+_DEEPEST: Final = 0.7
+_DARKEST: Final = 0.5
+
+
+class _Weave(Struct):
+    """How ribbons lie on a picture."""
+
+    width: f64  # of a ribbon, in pixels
+    step: f64  # from one ribbon to the next
+    shadow: f64
+    depth: f64
+    length: f64  # of a thread
+    density: f64
+    intensity: f64
+
+
+def apply_canvas(
+    image: Image,
+    azimuth: f64 = 135.0,
+    elevation: f64 = 45.0,
+    depth: f64 = 2.0,
+    size: f64 = 4.0,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture as if painted on canvas: a weave of round threads, each `size` pixels wide, that
+    go over and under each other, and get thicker and thinner by chance. The relief is `depth`
+    pixels high, and light falls on it as in `bump_map`, from `azimuth` degrees against the clock,
+    135 being the upper left, and `elevation` degrees above the picture.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        apply_canvas(Image.open("harbour.png"), depth=3.0).save("on_canvas.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `azimuth` or `depth` is not finite, `elevation` is not above 0 and at most 90,
+    `size` is not from 2 to 1000000 or `seed` is below 0.
+    """
+    check_sun(azimuth, elevation)
+    check_finite(depth)
+    check_radius(size, "size")
+    if size < 2.0:
+        raise ValueError(f"size must be >= 2, not {size}")
+    check_seed(seed)
+    light = light_of(image)
+    rows, columns = light.shape[0], light.shape[1]
+    # How thick the threads are that go down, and those that go across.
+    down = _thickness(int(f64(columns) / size) + 1, int(f64(rows) / size) + 1, seed, 0)
+    across = _thickness(int(f64(rows) / size) + 1, int(f64(columns) / size) + 1, seed, 1)
+    heights = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        y = (f64(row) + 0.5) / size
+        for column in range(columns):
+            x = (f64(column) + 0.5) / size
+            # Which of the two threads lies on top changes from each crossing to the next.
+            first = _thread(down, x, y, 1.0)
+            heights[row, column] = f32(max(first, _thread(across, y, x, -1.0)))
+    return _lit(light, heights, azimuth, elevation, depth, solid_mode(image))
+
+
+def _thickness(threads: int, crossings: int, seed: int, way: int) -> Array[f32, 2]:
+    """How thick each of some `threads` is, up to 1, at every `_KNOTS`th of its `crossings`."""
+    knots = crossings // _KNOTS + 2
+    thick = Array.zeros((threads, knots), f32)
+    for thread in prange(threads):
+        draws = Philox(seed, 2 * thread + way)
+        for knot in range(knots):
+            thick[thread, knot] = f32(1.0 - _THINNER * draws.uniform())
+    return thick
+
+
+def _thread(thick: Array[f32, 2], beside: f64, along: f64, side: f64) -> f64:
+    """How high the threads of one way are at a place, 0 to 1: `beside` counts threads and `along`
+    the crossings of one. `side` is 1 for those that are on top at the first crossing, and -1."""
+    thread = int(beside)
+    knot = along / f64(_KNOTS)
+    share = knot - floor(knot)
+    from_here = (1.0 - share) * f64(thick[thread, int(knot)])
+    width = from_here + share * f64(thick[thread, int(knot) + 1])
+    # From the middle of the thread, 0, to where it would touch the next, 1.
+    off = abs(2.0 * (beside - f64(thread)) - 1.0) / width
+    if off >= 1.0:
+        return 0.0
+    turn = side if thread % 2 == 0 else -side
+    middle = 0.25 * turn * sin(pi * along)
+    return max(0.25 + middle + 0.5 * width * sqrt(1.0 - off * off), 0.0)
+
+
+def _lit(
+    light: InOut[Array[f32, 3]], heights: Array[f32, 2], azimuth: f64, elevation: f64,
+    depth: f64, mode: str,
+) -> Raises[Image, ValueError]:
+    """The picture of `mode` that has `light` on a relief of `heights`, whose level places stay as
+    light as they are."""
+    shades = shades_of(heights, azimuth, elevation, depth, False)
+    columns = light.shape[1]
+    flat = f32(sin(radians(elevation)))
+    for row in prange(light.shape[0]):
+        for column in range(columns):
+            shade = shades[row, column] / flat
+            for channel in range(3):
+                light[row, column, channel] = shade * light[row, column, channel]
+    return image_of(light, mode)
+
+
+def clothify(
+    image: Image,
+    blur: tuple[f64, f64] = (9.0, 9.0),
+    azimuth: f64 = 135.0,
+    elevation: f64 = 45.0,
+    depth: f64 = 3.0,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture as if printed on coarse cloth: a relief of fibres, some across and some down,
+    drawn out from chance dots by a blur of `blur` pixels each way. The relief is `depth` pixels
+    high, and light falls on it as in `bump_map`, from `azimuth` degrees against the clock, 135
+    being the upper left, and `elevation` degrees above the picture. The same `seed` gives the same
+    fibres.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        clothify(Image.open("flag.png"), (20.0, 6.0)).save("linen.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a side of `blur` is not from 0 to 1000, `azimuth` or `depth` is not finite,
+    `elevation` is not above 0 and at most 90 or `seed` is below 0.
+    """
+    if not (0.0 <= blur[0] <= 1000.0 and 0.0 <= blur[1] <= 1000.0):
+        raise ValueError(f"blur is 0 to 1000, not {blur}")
+    check_sun(azimuth, elevation)
+    check_finite(depth)
+    check_seed(seed)
+    light = light_of(image)
+    rows, columns = light.shape[0], light.shape[1]
+    # The fibres begin outside the picture, as a blur lets the dots at an edge go on for ever.
+    left, above = int(_OUTSIDE * blur[0]), int(_OUTSIDE * blur[1])
+    across = blurred_light(_dots(rows, columns + 2 * left, seed, 0), blur[0], 0.0, 0.0)
+    down = blurred_light(_dots(rows + 2 * above, columns, seed, 1), 0.0, blur[1], 0.0)
+    first, second = _spread(across), _spread(down)
+    heights = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            high = (f64(across[row, column + left, 0]) - 0.5) / first
+            high += (f64(down[row + above, column, 0]) - 0.5) / second
+            heights[row, column] = f32(min(max(0.5 + high / (2.0 * _REACH * sqrt(2.0)), 0.0), 1.0))
+    return _lit(light, heights, azimuth, elevation, depth, solid_mode(image))
+
+
+def _dots(rows: int, columns: int, seed: int, way: int) -> Array[f32, 3]:
+    """A chance number from 0 to 1 for each pixel."""
+    dots = Array.zeros((rows, columns, 1), f32)
+    for row in prange(rows):
+        draws = Philox(seed, 2 * row + way)
+        for column in range(columns):
+            dots[row, column, 0] = f32(draws.uniform())
+    return dots
+
+
+def _spread(numbers: Array[f32, 3]) -> f64:
+    """How far `numbers` lie from 0.5, their mean, as a root of the mean of the squares."""
+    total = 0.0
+    for row in prange(numbers.shape[0]):
+        for column in range(numbers.shape[1]):
+            off = f64(numbers[row, column, 0]) - 0.5
+            total += off * off
+    return max(sqrt(total / f64(max(numbers.shape[0] * numbers.shape[1], 1))), 1e-9)
+
+
+def weave(
+    image: Image,
+    width: f64 = 30.0,
+    spacing: f64 = 10.0,
+    shadow: f64 = 0.75,
+    depth: f64 = 0.75,
+    length: f64 = 200.0,
+    density: f64 = 0.5,
+    intensity: f64 = 1.0,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture as if printed on woven ribbons, `width` pixels wide and `spacing` apart, with
+    black holes between them. A ribbon gets darker, by `depth`, the farther it bends down to go
+    under another, which casts a `shadow` on it. Dark threads run along the ribbons, `length`
+    pixels long: a share of `density` of each ribbon has them, and `intensity` says how dark they
+    can be. These four are from 0 to 1, but for the length. The same `seed` gives the same threads.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        weave(Image.open("field.png"), 20.0, 4.0).save("basket.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `width` or `length` is not from 1 to 1000000, `spacing` is not from 0 to
+    1000000, `shadow`, `depth`, `density` or `intensity` is not from 0 to 1, or `seed` is below 0.
+    """
+    check_radius(width, "width")
+    check_radius(length, "length")
+    if width < 1.0 or length < 1.0:
+        raise ValueError(f"width and length must be >= 1, not {min(width, length)}")
+    check_radius(spacing, "spacing")
+    check_share("shadow", shadow)
+    check_share("depth", depth)
+    check_share("density", density)
+    check_share("intensity", intensity)
+    check_seed(seed)
+    light = light_of(image)
+    rows, columns = light.shape[0], light.shape[1]
+    ribbons = _Weave(width, width + spacing, shadow, depth, length, density, intensity)
+    down = _threads(columns, rows, ribbons, seed, 0)
+    across = _threads(rows, columns, ribbons, seed, 1)
+    for row in prange(rows):
+        for column in range(columns):
+            x, y = (f64(column) + 0.5) / ribbons.step, (f64(row) + 0.5) / ribbons.step
+            # How dark the thread in each is, how much of the pixel each covers, how light it is.
+            thread, other = _dark(down, column, row, length), _dark(across, row, column, length)
+            first, one = _ribbon(ribbons, x, y, 0)
+            second, two = _ribbon(ribbons, y, x, 1)
+            one, two = one * (1.0 - thread), two * (1.0 - other)
+            # The one that goes down is on top where the numbers of both are even, or both odd.
+            shade = first * one + (1.0 - first) * second * two
+            if (int(x) + int(y)) % 2 == 1:
+                shade = second * two + (1.0 - second) * first * one
+            for channel in range(3):
+                color = f64(light[row, column, channel])
+                light[row, column, channel] = f32(shade * color)
+    return image_of(light, solid_mode(image))
+
+
+def _ribbon(ribbons: _Weave, beside: f64, along: f64, first: int) -> tuple[f64, f64]:
+    """How much of a pixel a ribbon covers and how light that is there. `beside` counts ribbons and
+    `along` the crossings of one, and that numbered `first` is on top at the first crossing."""
+    index = int(beside)
+    off = abs(beside - f64(index) - 0.5) * ribbons.step
+    covered = min(max(0.5 * ribbons.width - off + 0.5, 0.0), 1.0)
+    crossing = int(along)
+    place = along - f64(crossing) - 0.5
+    is_top = (index + crossing) % 2 == first
+    high = 0.5 * cos(pi * place) if is_top else -0.5 * cos(pi * place)
+    light = 1.0 - _DEEPEST * ribbons.depth * (0.5 - high)
+    if not is_top:
+        # The shadow of the one above is darkest at its edge, and as wide as half a gap and a bit.
+        away = max(abs(place) * ribbons.step - 0.5 * ribbons.width, 0.0)
+        wide = 0.5 * (ribbons.step - ribbons.width) + 0.1 * ribbons.width
+        left = max(1.0 - away / wide, 0.0)
+        light *= 1.0 - ribbons.shadow * left * left
+    return (covered, light)
+
+
+def _threads(lines: int, pixels: int, ribbons: _Weave, seed: int, way: int) -> Array[f32, 2]:
+    """How dark each thread of each of the `lines` of pixels along a ribbon is. The first number of
+    a line is how far, as a share of a thread, the first one has begun before the picture."""
+    count = int(f64(pixels) / ribbons.length) + 2
+    dark = Array.zeros((lines, count + 1), f32)
+    for line in prange(lines):
+        draws = Philox(seed, 2 * line + way)
+        dark[line, 0] = f32(draws.uniform())
+        for k in range(count):
+            has_one = draws.uniform() < ribbons.density
+            darkness = _DARKEST * ribbons.intensity * draws.uniform()
+            dark[line, k + 1] = f32(darkness) if has_one else f32(0.0)
+    return dark
+
+
+def _dark(threads: Array[f32, 2], line: int, pixel: int, length: f64) -> f64:
+    """How dark the thread is that a pixel of a line shows."""
+    return f64(threads[line, 1 + int(f64(pixel) / length + f64(threads[line, 0]))])

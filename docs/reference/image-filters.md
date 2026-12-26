@@ -18,7 +18,7 @@ come is in [roadmap](../../ROADMAP.md) 4.8.
 | [Light in a photograph](image-lights.md) | 5 functions, `bloom`, `vignette`, `supernova`, `sparkle` and `lens_flare`, on a page of their own |
 | [Lamps, and pictures on solid bodies](image-lamps.md) | 5 functions, `lighting`, `on_plane`, `on_sphere`, `on_box` and `on_cylinder`, and the structs `Lamp` and `Material`, on a page of their own |
 | [Shadows, glows and edges of a shape](image-shadows.md) | 6 functions, `drop_shadow`, `long_shadow`, `perspective_shadow`, `inner_glow`, `bevel` and `lift`, on a page of their own |
-| [Drawings and paintings](image-paintings.md) | 5 functions, `cartoon`, `photocopy`, `oilify`, `cubism` and `glass_tile`, on a page of their own |
+| [Drawings and paintings](image-paintings.md) | 9 functions, from `cartoon` and `oilify` to `van_gogh` and `weave`, on a page of their own |
 | [Tone mapping and dithering](image-range.md) | 5 functions, `tone_map`, `stress`, `retinex`, `color_to_grey` and `dither`, on a page of their own |
 | [`crop_to_content(image, inside=False, tolerance=0.0)`](#empty-edges) | The picture without its empty edges |
 | [`with_layer(image, layer, mode=Blend.NORMAL, opacity=1.0, selection=None)`](#laying-one-picture-on-another) | The picture with another on top |

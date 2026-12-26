@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Canvas, cloth, ribbons and flowing strokes**: `apply_canvas`, `clothify`, `weave` and `van_gogh`
+  of `images.filters`, from [GIMP's Artistic menu](docs/reference/image-paintings.md) (roadmap
+  4.8.10.15).
 - **Drawings and paintings from a photograph**: `cartoon`, `photocopy`, `oilify`, `cubism` and
   `glass_tile` of `images.filters`, from [GIMP's Artistic menu](docs/reference/image-paintings.md)
   (roadmap 4.8.10.14).
