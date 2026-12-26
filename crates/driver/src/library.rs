@@ -186,6 +186,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "coordinates_sky_space",
     "coordinates_sky_steps",
     "coordinates_sky_text",
+    "coordinates_turned_arrays",
     "coordinates_space_match",
     "coordinates_sphere",
     "coordinates_stokes",

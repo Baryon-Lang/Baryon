@@ -155,6 +155,11 @@ comparing every pair.
 | `one.position_angle(stars)` | 5.3 | 3.9 | 9.2 |
 | `stars.directional_offset_by(angle, distance)` | 5.6 | 4.4 | 6.7 |
 | `stars.separation_3d(others)` | 8.1 | 6.8 | 11 |
+| `stars.galactic` | 6.4 | 3.9 | 28 |
+| `stars.transform_to(FK5(equinox="J2025.5"))` | 4.2 | 3.0 | 15 |
+| `stars.transform_to("barycentrictrueecliptic")` | 4.3 | 3.1 | 15 |
+| `stars.transform_to(GCRS(obstime=when))` | 5.9 | 3.6 | 16 |
+| `placed.transform_to("galactocentric")`, with distances | 4.5 | 3.8 | 8.5 |
 
 How much memory and time many positions take is under
 [Cost](sky-coordinates.md#cost) on the page for one position, and what many positions cannot do
