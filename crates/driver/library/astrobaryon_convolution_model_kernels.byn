@@ -6,7 +6,8 @@ samples one over any range of pixels.
 `AstroPy` calls the model on every sample point at once; a Baryon model gives the same values
 through `fit_evaluate` with its parameters' values, so `Gaussian1D`, a polynomial or a
 program's own model all sample alike, and each kernel is the model's values to the last bit
-where the model's are `AstroPy`'s.
+where the model's are `AstroPy`'s. An image of many samples is worked out on every core, the
+model called on the points of one row of pixels at a time.
 
 Internal to the standard library: `astrobaryon.convolution` re-exports the public names.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
@@ -17,7 +18,7 @@ from math import ceil, fmod, isfinite
 
 from astrobaryon_convolution_kernels import Kernel1D, Kernel2D
 from astrobaryon_convolution_models import (
-    first_sample, line_means, mode_error, oversampled_range, pixel_means, positive_factor,
+    SHARED, first_sample, line_means, mode_error, oversampled_range, pixel_means, positive_factor,
 )
 from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel
 from astrobaryon_models_integrate import curve, line_integral, strip
@@ -169,44 +170,51 @@ def _pixels(ends: tuple[f64, f64], factor: int) -> Raises[int, ValueError]:
     return size
 
 
-def _grid(xs: Array[f64, 1], ys: Array[f64, 1]) -> tuple[Array[f64, 1], Array[f64, 1]]:
-    """NumPy's `meshgrid(xs, ys)`, each grid flattened row by row: `x` along a row."""
-    count = xs.shape[0] * ys.shape[0]
-    x: Array[f64, 1] = Array.zeros(count)
-    y: Array[f64, 1] = Array.zeros(count)
-    for i in range(ys.shape[0]):
-        for j in range(xs.shape[0]):
-            x[i * xs.shape[0] + j] = xs[j]
-            y[i * xs.shape[0] + j] = ys[i]
-    return (x, y)
+def _part[M: Fittable2DModel](
+    model: M, values: Array[f64, 1], xs: Array[f64, 1], ys: Array[f64, 1], factor: int
+) -> Array[f64, 2]:
+    """`model` with the parameters `values` in the pixels that hold `factor` of the points `xs`
+    along a row and of `ys` down a column: the means of its values there, the values themselves
+    for one a pixel. The model is given every point at once, NumPy's `meshgrid(xs, ys)` row by
+    row."""
+    rows, columns = len(ys), len(xs)
+    x: Array[f64, 1] = Array.zeros(rows * columns)
+    y: Array[f64, 1] = Array.zeros(rows * columns)
+    for m in range(rows):
+        for k in range(columns):
+            x[m * columns + k] = xs[k]
+            y[m * columns + k] = ys[m]
+    points = model.fit_evaluate(x, y, values).reshape((rows, columns))
+    if factor == 1:
+        return points
+    return pixel_means(points, rows // factor, columns // factor, factor)
 
 
-def _shaped(flat: Array[f64, 1], rows: int, columns: int) -> Array[f64, 2]:
-    """The `rows` by `columns` grid whose rows follow one another in `flat`."""
-    grid: Array[f64, 2] = Array.zeros((rows, columns))
-    for i in range(rows):
-        for j in range(columns):
-            grid[i, j] = flat[i * columns + j]
-    return grid
+def _sampled[M: Fittable2DModel](
+    model: M, xs: Array[f64, 1], ys: Array[f64, 1], factor: int
+) -> Array[f64, 2]:
+    """`_part`'s pixels for all of `xs` and `ys`, a row of pixels at a time on every core."""
+    values = _values_2d(model)
+    if len(xs) * len(ys) < SHARED:
+        return _part(model, values, xs, ys, factor)
+    pixels: Array[f64, 2] = Array.zeros((len(ys) // factor, len(xs) // factor))
+    for i in prange(len(ys) // factor):
+        pixels[i, :] = _part(model, values, xs, ys[i * factor : (i + 1) * factor], factor)[0, :]
+    return pixels
 
 
 def _image[M: Fittable2DModel](
     model: M, y_ends: tuple[f64, f64], x_ends: tuple[f64, f64], mode: str, factor: int,
 ) -> Raises[Array[f64, 2], ValueError]:
     """`model` sampled on the rows of the range `y_ends` and the columns of `x_ends` with `mode`,
-    as `discretize_model` samples it: one call on every point of the grid, then the pixels'
-    means."""
-    values = _values_2d(model)
+    as `discretize_model` samples it: one call on every point of a row of pixels, then the
+    pixels' means."""
     if mode == "center":
-        xs = _steps(x_ends[0], x_ends[1])
-        ys = _steps(y_ends[0], y_ends[1])
-        x, y = _grid(xs, ys)
-        return _shaped(model.fit_evaluate(x, y, values), len(ys), len(xs))
+        return _sampled(model, _steps(x_ends[0], x_ends[1]), _steps(y_ends[0], y_ends[1]), 1)
     if mode == "linear_interp":
         xs = _steps(x_ends[0] - 0.5, x_ends[1] + 0.5)
         ys = _steps(y_ends[0] - 0.5, y_ends[1] + 0.5)
-        x, y = _grid(xs, ys)
-        corners = _shaped(model.fit_evaluate(x, y, values), len(ys), len(xs))
+        corners = _sampled(model, xs, ys, 1)
         weights: Array[f64, 2] = Array.zeros((max(len(ys) - 1, 0), max(len(xs) - 1, 0)))
         for i in range(weights.shape[0]):
             for j in range(weights.shape[1]):
@@ -216,14 +224,15 @@ def _image[M: Fittable2DModel](
         return weights
     if mode == "oversample":
         positive_factor(factor)
-        columns = _pixels(x_ends, factor)
-        rows = _pixels(y_ends, factor)
-        x, y = _grid(oversampled_range(x_ends, factor), oversampled_range(y_ends, factor))
-        points = _shaped(model.fit_evaluate(x, y, values), rows * factor, columns * factor)
-        return pixel_means(points, rows, columns, factor)
+        # The second, which AstroPy too checks after the first, only refuses a range.
+        _pixels(x_ends, factor)
+        _pixels(y_ends, factor)
+        xs = oversampled_range(x_ends, factor)
+        return _sampled(model, xs, oversampled_range(y_ends, factor), factor)
     if mode == "integrate":
         xs = _steps(x_ends[0], x_ends[1])
         ys = _steps(y_ends[0], y_ends[1])
+        values = _values_2d(model)
         pixels: Array[f64, 2] = Array.zeros((len(ys), len(xs)))
         for i in prange(len(ys)):
             line = strip(model, values, ys[i] - 0.5, ys[i] + 0.5)
