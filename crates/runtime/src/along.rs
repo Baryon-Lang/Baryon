@@ -1,6 +1,7 @@
 //! Reductions along one axis of a large array of floats, `a.sum(axis=k)` and the like, on every
 //! core (roadmap 3.10.31): the sum, the smallest or largest element, or the sum of the squared
-//! distances from the mean of each line of elements along the axis.
+//! distances from the mean of each line of elements along the axis. The sums can be divided and the
+//! squares' root taken in the same pass, for `a.mean(axis=k)` and `a.std(axis=k)`.
 //!
 //! The bits are those of the loops that compiled code writes for a small array, which are
 //! `NumPy`'s (roadmap 3.9):
@@ -32,21 +33,25 @@ const WIDTH: usize = 1024;
 /// the lines.
 const FEW: usize = 8;
 
-/// The elements of the array from which the cores share the lines.
-const SHARED: usize = 1 << 17;
+/// The additions from which the cores share the lines, where the smallest, the largest and the
+/// squares count two for an element. Fewer fit the memory a core has to itself, where one makes
+/// them in about the time that waking the others takes.
+const SHARED: usize = 1 << 19;
 
 /// What becomes of each line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Reduction {
-    /// Its sum.
+    /// Its sum, divided by the divisor of [`Lines::reduce`].
     Sum,
     /// Its smallest element, or its last NaN when it has one.
     Min,
     /// Its largest element, or its last NaN when it has one.
     Max,
     /// The sum of the squared distances of its elements from their mean, which is their sum divided
-    /// by their number.
+    /// by their number, divided by the divisor.
     Squares,
+    /// The square root of [`Squares`](Self::Squares).
+    Root,
 }
 
 /// A float that the lines hold.
@@ -59,6 +64,8 @@ pub(crate) trait Real:
     const NEGATIVE_ZERO: Self;
     /// The float nearest to `count`.
     fn of(count: usize) -> Self;
+    /// The square root.
+    fn root(self) -> Self;
 }
 
 /// Implements [`Real`] for a float type.
@@ -71,6 +78,10 @@ macro_rules! real {
             #[allow(clippy::cast_precision_loss, reason = "rounds as `float(n)` does")]
             fn of(count: usize) -> Self {
                 count as Self
+            }
+
+            fn root(self) -> Self {
+                self.sqrt()
             }
         }
     };
@@ -132,25 +143,45 @@ impl<T: Real> Lines<T> {
     }
 
     /// Writes the `reduction` of each line into `result`, which holds an element for each, in
-    /// row-major order of the other axes. An axis without elements gives sums of `0.0`; the caller
-    /// has made sure that the smallest or largest is not asked of one.
-    pub(crate) fn reduce(&self, reduction: Reduction, result: &mut [T]) {
+    /// row-major order of the other axes. A sum is divided by `divisor`: 1 keeps it, the length of
+    /// a line makes it the mean. An axis without elements gives sums of `0.0`; the caller has made
+    /// sure that the smallest or largest is not asked of one.
+    pub(crate) fn reduce(&self, reduction: Reduction, divisor: T, result: &mut [T]) {
+        let finish = |part: &mut [T]| {
+            for value in part {
+                *value = match reduction {
+                    Reduction::Sum | Reduction::Squares => *value / divisor,
+                    Reduction::Root => (*value / divisor).root(),
+                    Reduction::Min | Reduction::Max => return,
+                };
+            }
+        };
         if self.axis.length == 0 {
-            return result.fill(T::ZERO);
+            result.fill(T::ZERO);
+            return finish(result);
         }
-        match (self.pairwise(), reduction) {
-            (true, Reduction::Sum) => self.each_line(result, |line| line.sum()),
-            (true, Reduction::Squares) => self.each_line(result, |line| line.squares()),
-            (true, Reduction::Min) => self.each_line(result, |line| line.extreme(T::lt, T::ge)),
-            (true, Reduction::Max) => self.each_line(result, |line| line.extreme(T::gt, T::le)),
-            (false, Reduction::Sum) => self.each_row(result, |rows, totals| rows.sum(totals)),
-            (false, Reduction::Squares) => self.each_row(result, |rows, sums| rows.squares(sums)),
-            (false, Reduction::Min) => {
-                self.each_row(result, |rows, best| rows.extreme(best, T::lt));
-            }
-            (false, Reduction::Max) => {
-                self.each_row(result, |rows, best| rows.extreme(best, T::gt));
-            }
+        let weight = if reduction == Reduction::Sum { 1 } else { 2 };
+        let work = self.axis.length.saturating_mul(weight);
+        if self.pairwise() {
+            self.each_line(result, work, |line, to| {
+                *to = match reduction {
+                    Reduction::Sum => line.sum(),
+                    Reduction::Min => line.extreme(T::lt, T::ge),
+                    Reduction::Max => line.extreme(T::gt, T::le),
+                    Reduction::Squares | Reduction::Root => line.squares(),
+                };
+                finish(std::slice::from_mut(to));
+            });
+        } else {
+            self.each_row(result, work, |rows, to| {
+                match reduction {
+                    Reduction::Sum => rows.sum(to),
+                    Reduction::Min => rows.extreme(to, T::lt),
+                    Reduction::Max => rows.extreme(to, T::gt),
+                    Reduction::Squares | Reduction::Root => rows.squares(to),
+                }
+                finish(to);
+            });
         }
     }
 
@@ -180,33 +211,35 @@ impl<T: Real> Lines<T> {
         data
     }
 
-    /// Sets each element of `result` to what `reduced` gives for its line.
-    fn each_line(&self, result: &mut [T], reduced: impl Fn(Line<T>) -> T + Sync) {
+    /// Lets `reduce` set each element of `result` from its line, which takes `work` additions.
+    fn each_line(&self, result: &mut [T], work: usize, reduce: impl Fn(Line<T>, &mut T) + Sync) {
         let (across, step) = self.row();
-        let reduce = |number: usize, to: &mut [T]| {
+        let several = |number: usize, to: &mut [T]| {
             let first = self.start(number);
             for (place, to) in (0..).zip(to) {
-                *to = reduced(Line {
+                let line = Line {
                     data: first.wrapping_offset(place * step),
                     axis: self.axis,
-                });
+                };
+                reduce(line, to);
             }
         };
         if result.len() < FEW {
             // The cores share the tree of a long line instead.
             for (number, to) in result.iter_mut().enumerate() {
-                reduce(number, std::slice::from_mut(to));
+                several(number, std::slice::from_mut(to));
             }
             return;
         }
         let width = (WIDTH / self.axis.length).max(1);
-        share(result, across, width, self.axis.length, &reduce);
+        share(result, across, width, work, &several);
     }
 
-    /// Lets `reduce` fill `result` a part at a time, from the lines that belong to the part.
-    fn each_row(&self, result: &mut [T], reduce: impl Fn(Rows<T>, &mut [T]) + Sync) {
+    /// Lets `reduce` fill `result` a part at a time, from the lines that belong to the part, each
+    /// of which takes `work` additions.
+    fn each_row(&self, result: &mut [T], work: usize, reduce: impl Fn(Rows<T>, &mut [T]) + Sync) {
         let (across, step) = self.row();
-        share(result, across, WIDTH, self.axis.length, &|line, to| {
+        share(result, across, WIDTH, work, &|line, to| {
             let rows = Rows {
                 data: self.start(line),
                 axis: self.axis,
@@ -224,18 +257,18 @@ fn is_nan<T: PartialEq>(value: &T) -> bool {
     value != value
 }
 
-/// Lets `body` fill `result` a part at a time, the parts on every core when the lines hold
-/// [`SHARED`] elements or more. A part is at most `width` elements of one of the runs of `across`
+/// Lets `body` fill `result` a part at a time, the parts on every core when they take [`SHARED`]
+/// additions or more. A part is at most `width` elements of one of the runs of `across`
 /// elements that `result` is made of, and `body` gets the number of its first element. Each element
-/// stands for a line of `length` elements.
+/// takes `work` additions.
 fn share<T: Send>(
     result: &mut [T],
     across: usize,
     width: usize,
-    length: usize,
+    work: usize,
     body: &(impl Fn(usize, &mut [T]) + Sync),
 ) {
-    if result.len().saturating_mul(length) < SHARED {
+    if result.len().saturating_mul(work) < SHARED {
         for (row, part) in result.chunks_mut(across.max(1)).enumerate() {
             for (number, part) in part.chunks_mut(width).enumerate() {
                 body(row * across + number * width, part);
@@ -273,12 +306,18 @@ mod tests {
     use super::{Axis, FEW, Lines, Real, Reduction, SHARED, WIDTH};
 
     /// Every reduction.
-    const ALL: [Reduction; 4] = [
+    const ALL: [Reduction; 5] = [
         Reduction::Sum,
         Reduction::Min,
         Reduction::Max,
         Reduction::Squares,
+        Reduction::Root,
     ];
+
+    /// What the sums are divided by.
+    fn divisor<T: Real>() -> T {
+        T::of(3)
+    }
 
     /// The axis of `length` places `stride` elements apart.
     fn axis(length: usize, stride: isize) -> Axis {
@@ -297,7 +336,7 @@ mod tests {
         let mut result = vec![T::NEGATIVE_ZERO; others.iter().map(|other| other.length).product()];
         // SAFETY: every case below stays within `values`.
         let lines = unsafe { Lines::new(&raw const values[first], along, others.iter().copied()) };
-        lines.reduce(reduction, &mut result);
+        lines.reduce(reduction, divisor(), &mut result);
         result
     }
 
@@ -331,14 +370,19 @@ mod tests {
                 .map(|place| values[usize::try_from(start + place * along.stride).unwrap_or(0)])
                 .collect();
             result.push(match reduction {
-                Reduction::Sum => add(&line),
-                Reduction::Squares => {
+                Reduction::Sum => add(&line) / divisor::<f64>(),
+                Reduction::Squares | Reduction::Root => {
                     let mean = add(&line) / f64::of(line.len());
                     let squares: Vec<f64> = line
                         .iter()
                         .map(|value| (value - mean) * (value - mean))
                         .collect();
-                    add(&squares)
+                    let sum = add(&squares) / divisor::<f64>();
+                    if reduction == Reduction::Root {
+                        sum.sqrt()
+                    } else {
+                        sum
+                    }
                 }
                 Reduction::Min | Reduction::Max => line.iter().fold(line[0], |best, &value| {
                     let better = if reduction == Reduction::Min {
@@ -404,7 +448,7 @@ mod tests {
             (1, axis(wide - 1, 1), vec![axis(rows, step)]),
             (0, axis(wide / 2, 2), vec![axis(rows, step)]),
             // Few long lines, and many short ones.
-            (0, axis(SHARED, 1), vec![axis(FEW - 5, 1 << 17)]),
+            (0, axis(SHARED, 1), vec![axis(FEW - 5, 1 << 19)]),
             (0, axis(40, 1), vec![axis(SHARED / 40 + 9, 40)]),
         ];
         let signed = |sign: f64| {
@@ -419,7 +463,7 @@ mod tests {
             plain.iter().map(far).collect::<Vec<f64>>()
         };
         let mut missing = plain.clone();
-        for place in [3, 200, 5000, SHARED - 1] {
+        for place in [3, 200, 5000, SHARED / 2] {
             missing[place] = f64::NAN;
         }
         for values in [&plain, &signed(1.0), &signed(-1.0), &missing] {
@@ -454,8 +498,8 @@ mod tests {
     fn narrow_floats_stay_narrow() {
         let values = [1.0_f32, 1e8, -1e8, 1.0, 2.0, 3.0];
         let sums = reduced((&values, 0), axis(3, 1), &[axis(2, 3)], Reduction::Sum);
-        assert_eq!(sums, [0.0, 6.0]);
+        assert_eq!(sums, [0.0, 2.0]);
         let sums = reduced((&values, 0), axis(2, 3), &[axis(3, 1)], Reduction::Sum);
-        assert_eq!(sums, [2.0, 1e8, -1e8]);
+        assert_eq!(sums, [2.0 / 3.0, (1e8 + 2.0) / 3.0, (-1e8 + 3.0) / 3.0]);
     }
 }

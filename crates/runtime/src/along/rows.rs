@@ -44,16 +44,22 @@ impl<T: Real> Rows<T> {
     fn fold(&self, so_far: &mut [T], beside: &[T], next: impl Fn(T, T, T) -> T) {
         let lines = so_far.len();
         let mut row = 0;
-        if self.step == 1 {
-            while row + 4 <= self.axis.length {
+        while row + 4 <= self.axis.length {
+            if self.step == 1 {
                 let [first, second, third, fourth] =
                     [row, row + 1, row + 2, row + 3].map(|row| self.whole(row, lines));
                 let rows = first.iter().zip(second).zip(third).zip(fourth);
                 for ((to, &with), (((&a, &b), &c), &d)) in so_far.iter_mut().zip(beside).zip(rows) {
                     *to = next(next(next(next(*to, with, a), with, b), with, c), with, d);
                 }
-                row += 4;
+            } else {
+                for (line, (to, &with)) in so_far.iter_mut().zip(beside).enumerate() {
+                    for row in row..row + 4 {
+                        *to = next(*to, with, self.element(row, line));
+                    }
+                }
             }
+            row += 4;
         }
         for row in row..self.axis.length {
             if self.step == 1 {
