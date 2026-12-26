@@ -246,8 +246,9 @@ Each of these is a `ValueError`, and nothing is written:
 `Table.read` holds the file's bytes in memory, twice for a compressed file or one with rows in base64.
 
 Built with `--release` on a four-core Linux x86-64 container, a table of 300,000 rows and five columns
-reads in 0.52 seconds from text and 0.70 from `BINARY2`, and writes in 0.83 to 0.85. AstroPy 8.0.3 takes
-2.22, 2.63 and 5.2 seconds on the same machine. The same table is smaller and faster to read as
+reads in 0.52 seconds from text and 0.70 from `BINARY2`, and a like one of six
+columns is written in 0.34, or 0.6 on one core. AstroPy 8.0.3 takes 2.22, 2.63 and 5.2 seconds on
+the same machine. The same table is smaller and faster to read as
 [FITS](astrobaryon-table-fits.md).
 
 ## For AstroPy users

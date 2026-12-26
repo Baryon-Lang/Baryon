@@ -552,12 +552,12 @@ row has too few or too many fields. It does not check that the cells are values 
 
 `Table.read` reads the file whole, finds the cells in one pass over its bytes, then builds each
 column. It holds the file's bytes and two positions for each cell wanted while it works.
-`Table.write` builds each column's text, then the file's, before it writes. `Table.info` reads the file
+`Table.write` makes the text of every cell, on every core, before it writes the first. `Table.info` reads the file
 whole and passes over its bytes once.
 
 Built with `--release` on a four-core Linux x86-64 container, a table of 500,000 rows of an `i64`
-and three `f64` columns with units, 31 MB of text, reads in 0.21 to 0.33 seconds and writes in 0.42
-to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 seconds.
+and three `f64` columns with units, 31 MB of text, reads in 0.21 to 0.33 seconds and writes in 0.16,
+or 0.34 on one core. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 seconds.
 
 ## Coming
 

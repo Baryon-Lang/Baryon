@@ -10,7 +10,7 @@ two things, so that every text reads back as it was. A text that starts with `#`
 AstroPy leaves it bare, and skips its row when it reads the file, if it is the row's first. The
 spaces and tabs at the ends of a text are kept, in quotes, where AstroPy drops them.
 
-Cost: one text for each cell, all held until the file is written.
+Cost: one text for each cell, made on every core and all held until the file is written.
 """
 
 from os import ErrorKind
@@ -28,6 +28,7 @@ from astrobaryon_table_votable_objects import votable_objects
 from astrobaryon_table_votable_write import votable_write
 from astrobaryon_units_text import unit_factor
 from frame_csv import csv_there
+from frame_csv_write import MANY_CELLS
 from yaml_nodes import MAPPING, SEQUENCE, YamlNode, collection, scalar, shared
 from yaml_writer import yaml_lines
 
@@ -48,7 +49,12 @@ def _cell(text: str) -> str:
 
 def ecsv_text_cells(column: Array[str, 1]) -> list[str]:
     """The cells of a column of `str`."""
-    return [_cell(text) for text in column]
+    if len(column) < MANY_CELLS:
+        return [_cell(text) for text in column]
+    cells = ["" for text in column]
+    for row in prange(len(column)):
+        cells[row] = _cell(column[row])
+    return cells
 
 
 def ecsv_gaps(cells: list[str], bits: Array[u8, 1]) -> list[str]:

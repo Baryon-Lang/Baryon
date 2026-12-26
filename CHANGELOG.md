@@ -146,6 +146,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- `Table.write` of ECSV and VOTable files and `to_csv` make the text of the cells on every core:
+  500,000 rows of four columns go to an ECSV file in 0.16 s on four cores, from 0.35, and a million
+  rows of three to a CSV file in 0.24 s, from 0.50 (pandas 2.0), with the same bytes
+  ([Tables with units](docs/reference/astrobaryon-table.md#cost), roadmap 4.2.6.28).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
