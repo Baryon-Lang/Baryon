@@ -75,25 +75,25 @@ def _number(cell: str, datatype: str) -> str:
         return "+InF"
     if cell == "-inf":
         return "-InF"
-    text = cell.copy()
     if datatype == "float32" and "e" in cell:
         try:
             text = f"{f32(float(cell))}"
+            return text[:-2].copy() if text.endswith(".0") else text
         except ValueError:
-            text = cell.copy()  # a cell of a column of floats is a number
-    return text[:-2].copy() if text.endswith(".0") else text
+            return cell.copy()  # a cell of a column of floats is a number
+    return cell[:-2].copy() if cell.endswith(".0") else cell.copy()
 
 
 def _made(cell: str, datatype: str, stored: str) -> tuple[str, int, int]:
     """The field `cell` of an ECSV file, of the type `stored` there, as a VOTable has it for its
     type `datatype`; and for a text, its length and what `_unfit` says of it."""
+    if (datatype == "double" or datatype == "float") and not cell.startswith("\""):
+        return (_number(cell, stored), 1, -1)
     text = _text_of(cell)
     if datatype == "unicodeChar" or datatype == "char":
         return (_escaped(text, False), len(text), _unfit(text))
     if datatype == "bit" and text != "":
         text = "1" if text == "True" else "0"
-    elif datatype == "double" or datatype == "float":
-        text = _number(text, stored)
     return (text, 1, -1)
 
 
