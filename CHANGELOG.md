@@ -118,6 +118,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Bootstraps and jackknives work their statistics out on every core**, with the same digits:
+  `jackknife_stats` of `astrobaryon.stats` takes 19 ms for 10,000 values on four cores where it took
+  300, and `bootstrap` of `stats` 0.11 s for a median of as many where it took 0.28
+  ([Speed](docs/reference/statistical-resampling.md#speed), roadmap 4.2.9.13).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
@@ -140,6 +144,9 @@ each may carry new features as well as fixes.
 
 ### What may need a change in your program
 
+- A statistic given to `bootstrap` or `jackknife_stats`, and the `bootfunc` of `astrobaryon.stats`'s
+  `bootstrap`, run for several samples at a time once there are 8,192 values in all, so what the
+  function prints comes in any order (roadmap 4.2.9.13).
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
