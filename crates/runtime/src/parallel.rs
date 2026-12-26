@@ -13,7 +13,8 @@
 //! balances uneven chunks without moving any boundary. Correctness never depends on the
 //! workers: if the system refuses to start them, or there is one core, the calling thread runs
 //! every chunk itself, in the same chunks. It also starts a loop alone that took a few microseconds
-//! the last time it ran, since waking the workers takes longer than that (`parallel/short.rs`).
+//! the last time it ran, since waking the workers takes longer than that (`parallel/short.rs`), and
+//! a worker looks for the next loop for a moment before it sleeps (`parallel/awake.rs`).
 //!
 //! The pool hands work between threads through the standard library's `Mutex` and `Condvar`. A
 //! runtime built with the `race-check` feature uses the POSIX thread versions in
@@ -21,6 +22,7 @@
 //! hand-off (roadmap 1.18.5).
 
 use crate::warnings::LoopWarnings;
+use awake::{LOOKING, Newest};
 #[cfg(feature = "race-check")]
 use pthread::{Condvar, Mutex, MutexGuard};
 use short::{KnownLoops, Pace, Start};
@@ -32,6 +34,7 @@ use std::sync::{Arc, OnceLock, PoisonError};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+mod awake;
 #[cfg(feature = "race-check")]
 pub(crate) mod pthread;
 mod short;
@@ -246,6 +249,8 @@ struct Shared {
     board: Mutex<Board>,
     /// Signalled when a new job is published.
     published: Condvar,
+    /// The board's generation, for workers that look for a job before they sleep.
+    newest: Newest,
 }
 
 /// The worker threads and the lock that lets one loop run at a time.
@@ -302,6 +307,7 @@ impl Pool {
                 generation: 0,
             }),
             published: Condvar::new(),
+            newest: Newest::new(),
         });
         let mut started = 0;
         for number in 1..cores {
@@ -341,6 +347,7 @@ impl Pool {
                 let mut board = lock(&self.shared.board);
                 board.job = Some((Arc::clone(job), start));
                 board.generation += 1;
+                self.shared.newest.publish(board.generation);
                 // Signalled while the lock is held, so a race checker sees the job published
                 // under the lock the workers wait with.
                 self.shared.published.notify_all();
@@ -357,11 +364,14 @@ impl Pool {
     }
 }
 
-/// A worker's whole life: wait for a job it has not seen, work on it, repeat.
+/// A worker's whole life: wait for a job it has not seen, first awake and then asleep, work on it,
+/// repeat.
 fn work_forever(shared: &Shared) {
     crate::deep_calls::watch_worker();
     let mut seen = 0;
     loop {
+        // Whether a job was found or not, the lock below says which.
+        shared.newest.look(seen, LOOKING);
         let job = {
             let mut board = lock(&shared.board);
             while board.generation == seen {

@@ -39,6 +39,10 @@ with `range`, and with `prange` 0.1 milliseconds the first time and 5 microsecon
 choice never changes a result, since the chunks are the same. Where every nanosecond of a short
 loop counts, write `range`.
 
+Loops that follow one another cost less: the other cores look for the next loop for 30 microseconds
+before they sleep, and one that comes in that time starts without waking them. On four cores a
+loop of 60 microseconds' work then takes 30 microseconds, and 65 when the cores have to be woken.
+
 `prange` drives only a `for` statement, never a comprehension. To build a list or array in
 parallel, make it first and fill it by index:
 
