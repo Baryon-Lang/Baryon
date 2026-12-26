@@ -208,6 +208,9 @@ each may carry new features as well as fixes.
 - Models of `astrobaryon.modeling` at many points, as an image or a long spectrum, use every core: a
   1000 by 1000 `Moffat2D` image takes 3.7 ms on four cores where 1.0.0 took 13. A black body from
   wavelengths takes a quarter less time on one core too.
+- **Large programs build faster**: what frees a large value, such as a struct with ten arrays, is
+  written once for each function, not at every point where the function can end. The example photo
+  editor builds in 17.9 s, from 22.7, as a release build (roadmap 2.62).
 
 ### What may need a change in your program
 
