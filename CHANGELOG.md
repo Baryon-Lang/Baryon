@@ -702,6 +702,11 @@ each may carry new features as well as fixes.
 - **`convolve`** with 5 by 5 weights takes 0.31 s on four cores for 24 million RGB pixels where it
   took 1.04, and with 3 by 3 weights 0.2 s for 0.56. It needs 0.3 GB for 1.6. The results are the
   same (roadmap 4.8.166).
+- **`images.transforms.resample`** of photographs. 24 million RGB pixels are turned with
+  `Kernel.CUBIC` in 0.41 s on four cores where it took 0.66, and shifted or scaled in 0.33 s for
+  0.76; on one core in 1.4 s for 2.0 and in 0.8 for 1.8. It needs 0.5 GB for 1.5. Frames gain when
+  they are shifted or scaled. The results are the same
+  ([Cost](docs/reference/image-transforms.md#cost), roadmap 4.8.172).
 - **Saving PNG and TIFF files**, with the same bytes as before: the filters of the rows are chosen in
   less time. On one core a photograph of 24 million pixels is saved as TIFF in 3.4 s where it took
   4.7 ([Cost](docs/reference/images.md#cost), roadmap 4.8.107).
