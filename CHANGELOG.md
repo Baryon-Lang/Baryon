@@ -376,6 +376,11 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`cosmo.z_at_value` takes an array** of ages, distances, distance moduli or plain numbers, as
+  AstroPy's does, and finds the redshifts on every core: a thousand ages in 0.21 s on four cores,
+  where one call for each took 1.04 and AstroPy takes 3.8
+  ([The redshift for a value](docs/reference/astrobaryon-cosmology.md#the-redshift-for-a-value),
+  roadmap 4.2.8.8).
 - **`LinearLSQFitter` with 1,000 points or more takes two fifths of the time on one core and a sixth
   on four**: a `Polynomial1D(5)` fitted to 200,000 points takes 6.9 ms on one core and 2.7 on four
   where it took 20 and 19 (AstroPy 17), and a `Polynomial2D(3)` to an image of 512 by 512 30 and 10
