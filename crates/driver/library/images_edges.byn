@@ -22,7 +22,7 @@ from images_colors import encoded, linear
 from images_gauss import blurred_light
 from images_tones import luminance
 
-_TO_NUMBER: Final = 0.4545  # GIMP rounds 1 / 2.2 to this in the contrast of High Pass
+TO_NUMBER: Final = 0.4545  # GIMP rounds 1 / 2.2 to this in the contrast of High Pass
 
 
 class Edge(Enum):
@@ -101,7 +101,7 @@ def high_passed(
 
 def stressed(number: f64, contrast: f64) -> f64:
     """The light of the sRGB `number`, `contrast` times as far from the middle, as in High Pass."""
-    return _raised((_raised(linear(number), _TO_NUMBER) - 0.5) * contrast + 0.5, 2.2)
+    return _raised((_raised(linear(number), TO_NUMBER) - 0.5) * contrast + 0.5, 2.2)
 
 
 def edges(picture: Array[f64, 3], edge: Edge, amount: f64, border: Border) -> Array[f64, 3]:

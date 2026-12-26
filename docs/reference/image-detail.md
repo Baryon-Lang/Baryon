@@ -205,4 +205,4 @@ For pictures of 8 bits that is 0.3 GB beside the picture for `edge`, up to 1 GB 
 and `high_pass`, and 1.5 GB for `difference_of_gaussians`. `edge` counts in whole numbers, for an
 `amount` up to 1000. With 16 bits `edge` takes 0.3 seconds, `high_pass` 0.7 and
 `difference_of_gaussians` 0.6. With floats `edge`, `laplace` and `image_gradient` take 0.5 to 0.7
-seconds and `difference_of_gaussians` 1.1, while `high_pass` takes the longer way, 4 seconds.
+seconds, `difference_of_gaussians` 1.1 and `high_pass` 2.4.
