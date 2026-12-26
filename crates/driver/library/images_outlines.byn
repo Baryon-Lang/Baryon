@@ -1,9 +1,10 @@
-"""Internal file of the image library (roadmap 4.8.118): Edge for pictures of 8 bits. A program
-cannot import this file.
+"""Internal file of the image library (roadmap 4.8.118): Edge for pictures of 8 bits, and Sobel for
+those of 8 and 16. A program cannot import this file.
 
-The results are those of `edges` in `images_edges`, to the last sample. That works out a length and
-two powers for each sample. Here all of it is whole numbers up to the last step, which one table
-answers, so that a processor works on several samples at once.
+The results are those of `edges` and `sobel` in `images_edges`, to the last sample. Edge works out a
+length and two powers for each sample there. Here all of it is whole numbers up to the last step,
+which one table answers, so that a processor works on several samples at once. Sobel takes the same
+steps here as there, but a row at a time and without the picture as 64-bit floats.
 """
 
 from math import ceil, sqrt
@@ -12,7 +13,7 @@ from images_blur import Border
 from images_colors import linear
 from images_edges import Edge, edge_of, inside
 from images_sharpen import numbers_of_bytes
-from images_tables import byte_tables, store_byte
+from images_tables import Tables, byte_tables, store_byte
 
 MOST_EDGE: Final = 1000.0  # the amount from which rounding steps could count everywhere
 
@@ -166,3 +167,64 @@ def _laplace(
     change = a + b + c + d + f + g + h + i - i32(8) * e
     kept = max(change, i32(0))
     return kept * kept
+
+
+def sobel_of_samples[T: Number](
+    samples: Array[T, 3], ways: tuple[bool, bool, bool], tables: Tables,
+    number: Callable[[T], int], store: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
+    """`sobel` of `images_edges` for `samples` with 1 to 4 channels, of which an even last one is an
+    alpha and stays. `ways` are its `across`, `down` and `signed`. `tables` has the light of every
+    sample there is, `number` gives a sample as a whole number, and `store` that for a light."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    result = samples.copy()
+    for row in prange(rows):
+        # A quarter of the light in the row above, the row itself and the one below, with a black
+        # pixel more at either end. Past the picture all is black.
+        near = Array.zeros((3, (columns + 2) * colors), f64)
+        for i in range(3):
+            if 0 <= row + i - 1 < rows:
+                _light(samples[row + i - 1, :, :], colors, tables.light, near, i, number)
+        slopes = Array.zeros(columns * colors, f64)
+        _slope(near, colors, ways, slopes)
+        for channel in range(colors):
+            for column in range(columns):
+                result[row, column, channel] = store(slopes[column * colors + channel], tables)
+    return result
+
+
+def _light[T: Number](
+    samples: Array[T, 2], colors: int, lights: Array[f64, 1], near: InOut[Array[f64, 2]], i: int,
+    number: Callable[[T], int],
+) -> None:
+    """Writes a quarter of that of `lights` for each colour of `samples`, pixels by channels, into
+    row `i` of `near`, from its second pixel on."""
+    # `sobel_of_samples` gives a light for every sample there is, and `near` is two pixels wider.
+    with unsafe:
+        for channel in range(colors):
+            for column in range(samples.shape[0]):
+                light = lights.unchecked[number(samples.unchecked[column, channel])]
+                near.unchecked[i, (column + 1) * colors + channel] = 0.25 * light
+
+
+def _slope(
+    near: Array[f64, 2], step: int, ways: tuple[bool, bool, bool], slopes: InOut[Array[f64, 1]]
+) -> None:
+    """What `sobel_of_samples` finds for a row: `near` and `step` are as in `_measure`."""
+    across, down, signed = ways
+    # `sobel_of_samples` gives `near` two pixels more than `slopes`.
+    with unsafe:
+        for place in range(len(slopes)):
+            own, last = place + step, place + 2 * step
+            left = near.unchecked[0, place] + 2.0 * near.unchecked[1, place]
+            right = near.unchecked[0, last] + 2.0 * near.unchecked[1, last]
+            x = (right + near.unchecked[2, last]) - (left + near.unchecked[2, place])
+            y = near.unchecked[2, place] - near.unchecked[0, place]
+            y += near.unchecked[2, last] - near.unchecked[0, last]
+            y += 2.0 * (near.unchecked[2, own] - near.unchecked[0, own])
+            if across and down:
+                slopes.unchecked[place] = sqrt((x * x + y * y) / 2.0)
+            else:
+                slope = x if across else y
+                slopes.unchecked[place] = 0.5 + 0.5 * slope if signed else abs(slope)

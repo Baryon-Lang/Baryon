@@ -372,6 +372,10 @@ a dark frame 5.0
 8 bits apart from 16: 0
 8 bits apart from 16: 0
 8 bits apart from 16: 0
+sobel of RGBA apart from floats: 0
+sobel of L apart from floats: 0
+sobel of RGBA;16 apart from floats: 0
+sobel of I;16 apart from floats: 0
 gradient L;F 0.1414 towards -2.3562
 detail below 0: True
 RGB 4 RGB;F True

@@ -73,6 +73,9 @@ each may carry new features as well as fixes.
 - **`Selection.feather`** takes 0.14 s on one core for 24 million pixels and a radius of 10 where it
   took 0.98, as it works only near the edges of the selection, and **`dilate`** and **`erode`** take
   0.20 s for 8 bits where they took 0.75, with the same results (roadmap 4.8.120).
+- **`sobel`** takes 0.41 s on one core for 24 million 8-bit pixels where it took 0.94, 16 bits a
+  fifth less time than before, and neither needs the picture as 64-bit floats any more, 1.3 GB
+  less. The results are the same (roadmap 4.8.121).
 
 ### What may need a change in your program
 
