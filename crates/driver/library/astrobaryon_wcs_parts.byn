@@ -1,0 +1,461 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.4): the parts of a system's keywords that
+AstroPy names on their own. `Auxprm` holds where the Sun or a planet was seen from, `Prjprm` one map
+projection and `Celprm` the turn of the sphere that puts it on the sky. Internal to
+`astrobaryon.wcs`, which re-exports them; `Wcsprm` gives them as `w.wcs.aux` and `w.wcs.cel`.
+"""
+
+import fits
+from math import isnan, nan, pi
+
+from astrobaryon_wcs_project import projection_code
+from astrobaryon_wcs_shapes import Shape, shape_code, shape_of, to_native, to_plane
+from astrobaryon_wcs_sphere import pole
+from astrobaryon_wcs_steps import Setup
+from astrobaryon_wcs_trig import R2D
+
+COUNT: Final = 30  # how many parameters `PVi_m` a projection has at most, as wcslib's `PVN`
+
+
+class Auxprm(Struct, Copy):
+    """The keywords of an image of the Sun or of a planet that say how large it is and where it was
+    seen from, as AstroPy's `Auxprm`: read and set them as `w.wcs.aux.rsun_ref`. Each is `None` when
+    not given. Lengths are in metres and angles in degrees.
+
+    ```
+    from astrobaryon.wcs import WCS
+
+    w = WCS(naxis=2)
+    w.wcs.aux.rsun_ref = 6.957e8
+    print(w.wcs.aux.rsun_ref, w.wcs.aux.dsun_obs)  # 695700000.0 None
+    ```
+    """
+
+    rsun_ref: f64 | None  # `RSUN_REF`, the radius of the Sun that the coordinates take
+    dsun_obs: f64 | None  # `DSUN_OBS`, the distance from the Sun's centre to the observer
+    crln_obs: f64 | None  # `CRLN_OBS`, the observer's Carrington longitude
+    hgln_obs: f64 | None  # `HGLN_OBS`, the observer's Stonyhurst longitude
+    hglt_obs: f64 | None  # `HGLT_OBS`, the observer's heliographic latitude, or `CRLT_OBS`
+    a_radius: f64 | None  # `A_RADIUS`, the longest half-axis of a body that is not round
+    b_radius: f64 | None  # `B_RADIUS`, its middle half-axis
+    c_radius: f64 | None  # `C_RADIUS`, its shortest half-axis
+    blon_obs: f64 | None  # `BLON_OBS`, the observer's longitude about the body's centre
+    blat_obs: f64 | None  # `BLAT_OBS`, the observer's latitude about it
+    bdis_obs: f64 | None  # `BDIS_OBS`, the observer's distance from it
+
+    def __init__(self):
+        """No keyword given."""
+        self.rsun_ref = None
+        self.dsun_obs = None
+        self.crln_obs = None
+        self.hgln_obs = None
+        self.hglt_obs = None
+        self.a_radius = None
+        self.b_radius = None
+        self.c_radius = None
+        self.blon_obs = None
+        self.blat_obs = None
+        self.bdis_obs = None
+
+
+def header_aux(header: fits.Header) -> Auxprm:
+    """The keywords of `Auxprm` that `header` gives. A card that holds no number is passed over, as
+    in AstroPy."""
+    made = Auxprm()
+    if not _names_observer(header):
+        return made
+    made.rsun_ref = _number(header, "RSUN_REF")
+    made.dsun_obs = _number(header, "DSUN_OBS")
+    made.crln_obs = _number(header, "CRLN_OBS")
+    made.hgln_obs = _number(header, "HGLN_OBS")
+    made.hglt_obs = _latitude(header)
+    made.a_radius = _number(header, "A_RADIUS")
+    made.b_radius = _number(header, "B_RADIUS")
+    made.c_radius = _number(header, "C_RADIUS")
+    made.blon_obs = _number(header, "BLON_OBS")
+    made.blat_obs = _number(header, "BLAT_OBS")
+    made.bdis_obs = _number(header, "BDIS_OBS")
+    return made
+
+
+def _names_observer(header: fits.Header) -> bool:
+    """Whether a card of `header` may be one of `Auxprm`'s, all of eight letters that end in `_REF`,
+    `_OBS` or `RADIUS`. One pass over the cards, so that the header of a star field, which has none,
+    is not searched for each."""
+    for card in header._cards:
+        if len(card) >= 8 and card[4:8] in ["_OBS", "_REF", "DIUS"]:
+            return True
+    return False
+
+
+def _number(header: fits.Header, key: str) -> f64 | None:
+    """The number of the card `key`, or `None` without the card or when it holds something else."""
+    try:
+        value = header.get(key, nan)
+        return None if isnan(value) else value
+    except KeyError:
+        return None
+
+
+def _latitude(header: fits.Header) -> f64 | None:
+    """The observer's heliographic latitude, `HGLT_OBS` or `CRLT_OBS`: of two numbers the one whose
+    card comes later, as in AstroPy."""
+    stonyhurst = _number(header, "HGLT_OBS")
+    carrington = _number(header, "CRLT_OBS")
+    if stonyhurst is None:
+        return carrington
+    if carrington is None:
+        return stonyhurst
+    try:
+        return carrington if header.index("CRLT_OBS") > header.index("HGLT_OBS") else stonyhurst
+    except ValueError:
+        return stonyhurst
+
+
+def aux_cards(aux: Auxprm) -> list[tuple[str, f64, str]]:
+    """The keyword, value and comment of each card that `aux` needs, in wcslib's order."""
+    cards: list[tuple[str, f64, str]] = []
+    _add(cards, "RSUN_REF", aux.rsun_ref, "[m] Radius of the Sun")
+    _add(cards, "DSUN_OBS", aux.dsun_obs, "[m] Distance of the observer from the Sun")
+    _add(cards, "CRLN_OBS", aux.crln_obs, "[deg] Carrington longitude of the observer")
+    if aux.crln_obs is not None:
+        _add(cards, "CRLT_OBS", aux.hglt_obs, "[deg] Heliographic latitude of the observer")
+    _add(cards, "HGLN_OBS", aux.hgln_obs, "[deg] Stonyhurst longitude of the observer")
+    if aux.hgln_obs is not None or aux.crln_obs is None:
+        _add(cards, "HGLT_OBS", aux.hglt_obs, "[deg] Heliographic latitude of the observer")
+    _add(cards, "A_RADIUS", aux.a_radius, "[m] Longest half-axis of the body")
+    _add(cards, "B_RADIUS", aux.b_radius, "[m] Middle half-axis of the body")
+    _add(cards, "C_RADIUS", aux.c_radius, "[m] Shortest half-axis of the body")
+    _add(cards, "BLON_OBS", aux.blon_obs, "[deg] Longitude of the observer about the body")
+    _add(cards, "BLAT_OBS", aux.blat_obs, "[deg] Latitude of the observer about the body")
+    _add(cards, "BDIS_OBS", aux.bdis_obs, "[m] Distance of the observer from the body")
+    return cards
+
+
+def _add(cards: InOut[list[tuple[str, f64, str]]], key: str, value: f64 | None, note: str):
+    """Adds the card `key` to `cards` when its `value` is given."""
+    if value is not None:
+        cards.append((key.copy(), value, note.copy()))
+
+
+class Prjprm(Struct):
+    """One map projection, as AstroPy's `Prjprm`: between the plane of a map and the sphere under
+    it, whose pole or equator is the map's own. A system gives its projection as `w.wcs.cel.prj`,
+    and one can be made by its code alone. The parameters may be changed, and count from the next
+    call. Angles are in degrees.
+
+    ```
+    from astrobaryon.wcs import Prjprm
+
+    prj = Prjprm()
+    prj.code = "ZEA"
+    print(prj.name, prj.equiareal)  # zenithal/azimuthal equal area True
+    phi, theta = prj.prjx2s(Array([1.0]), Array([3.0]))
+    ```
+    """
+
+    code: str  # the three letters of the projection in `CTYPEi`, such as `"TAN"`
+    r0: f64  # the radius of the sphere, which scales the plane; 0 for degrees, 180 / pi
+    pv: Array[f64, 1]  # the parameters `PVi_0` to `PVi_29` of the latitude axis; NaN not given
+    phi0: f64 | None  # the native longitude of the plane's origin; `None` for the projection's own
+    theta0: f64 | None  # its native latitude; `None` for the projection's own
+
+    def __init__(self):
+        """No projection yet: set its `code`."""
+        self.code = "   "
+        self.r0 = 0.0
+        self.pv = Array.zeros(COUNT)
+        for k in range(1, 4):
+            self.pv[k] = nan
+        self.phi0 = None
+        self.theta0 = None
+
+    @property
+    def name(self) -> str:
+        """The projection's long name; `"undefined"` for a code that names none."""
+        return _facts(self.code)[0].copy()
+
+    @property
+    def category(self) -> int:
+        """The family of the projection: 1 zenithal, 2 cylindrical, 3 pseudocylindrical, 4
+        conventional, 5 conic, 6 polyconic, 7 a cube, 8 HEALPix; 0 for none."""
+        return _facts(self.code)[1]
+
+    @property
+    def pvrange(self) -> int:
+        """100 times the number of the first parameter the projection takes, and how many it takes:
+        102 for `PVi_1` and `PVi_2`."""
+        return _facts(self.code)[2]
+
+    @property
+    def simplezen(self) -> bool:
+        """Whether the map is the same in every direction from its pole."""
+        shift = self.pv[1] != 0.0 and not isnan(self.pv[1])
+        shift = shift or (self.pv[2] != 0.0 and not isnan(self.pv[2]))
+        slanted = self.code == "SIN" or self.code == "AZP" or self.code == "SZP"
+        return self.category == 1 and not (slanted and shift)
+
+    @property
+    def equiareal(self) -> bool:
+        """Whether equal areas of the sphere are equal areas of the map."""
+        return "e" in _facts(self.code)[3]
+
+    @property
+    def conformal(self) -> bool:
+        """Whether the map keeps angles."""
+        return "c" in _facts(self.code)[3]
+
+    @property
+    def global_projection(self) -> bool:
+        """Whether the map shows the whole sphere, once and in a finite size. For ZPN its polynomial
+        decides: whether it rises all the way to the opposite pole."""
+        if self.code != "ZPN":
+            return "g" in _facts(self.code)[3]
+        try:
+            terms = self._shape().terms
+            return len(terms.values) > 2 and terms.reach == pi
+        except ValueError:
+            return False
+
+    @property
+    def divergent(self) -> bool:
+        """Whether the map grows without end toward some latitude."""
+        return "d" in _facts(self.code)[3]
+
+    @property
+    def x0(self) -> f64:
+        """How far the plane is moved in `x` for its origin to be at `phi0` and `theta0`; 0 for the
+        projection's own, or for parameters it cannot take."""
+        return self._origin()[0]
+
+    @property
+    def y0(self) -> f64:
+        """The same in `y`."""
+        return self._origin()[1]
+
+    def get_pvi(self, index: int) -> Raises[f64, ValueError]:
+        """The parameter `PVi_index`, NaN when not given. Raises `ValueError` unless `index` is 0
+        to 29."""
+        if index < 0 or index >= COUNT:
+            raise ValueError("PV index must be an integer number between 0 and 29.")
+        return self.pv[index]
+
+    def set_pvi(self: InOut[Self], index: int, value: f64 | None) -> Raises[None, ValueError]:
+        """Sets the parameter `PVi_index`; `None` for the projection's own. Raises as `get_pvi`."""
+        if index < 0 or index >= COUNT:
+            raise ValueError("PV index must be an integer number between 0 and 29.")
+        self.pv[index] = nan if value is None else value
+
+    def set(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Fills in what is not given: `r0`, `phi0` and `theta0`, and the parameters that have a
+        default. Raises `ValueError` for a code that names no projection built, and for parameters
+        it cannot take. There is no need to call it before `prjx2s` or `prjs2x`."""
+        shape = self._shape()
+        if self.r0 == 0.0:
+            self.r0 = R2D
+        for number, value in _defaults(self.code):
+            if isnan(self.pv[number]):
+                self.pv[number] = value
+        if self.phi0 is None or self.theta0 is None:
+            self.phi0 = 0.0
+            self.theta0 = shape.theta0
+
+    def prjx2s(
+        self, x: Array[f64, 1], y: Array[f64, 1],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The native longitudes and latitudes of the points `(x, y)` of the plane; NaN for a point
+        off the map. Raises `ValueError` as `set` does, and for arrays of two lengths."""
+        if len(x) != len(y):
+            raise ValueError("Input array dimensions do not match.")
+        shape = self._shape()
+        x0, y0 = self._origin()
+        scale = 1.0 if self.r0 == 0.0 else R2D / self.r0
+        phi: Array[f64, 1] = Array.zeros(len(x)) + nan
+        theta = phi.copy()
+        for k in range(len(x)):
+            lng, lat, valid = to_native(shape, (x[k] + x0) * scale, (y[k] + y0) * scale)
+            if valid:
+                phi[k] = lng
+                theta[k] = lat
+        return (phi, theta)
+
+    def prjs2x(
+        self, phi: Array[f64, 1], theta: Array[f64, 1],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The points of the plane of the native longitudes `phi` and latitudes `theta`; NaN for a
+        position the map does not show. Raises as `prjx2s` does."""
+        if len(phi) != len(theta):
+            raise ValueError("Input array dimensions do not match.")
+        shape = self._shape()
+        x0, y0 = self._origin()
+        scale = 1.0 if self.r0 == 0.0 else self.r0 / R2D
+        x: Array[f64, 1] = Array.zeros(len(phi)) + nan
+        y = x.copy()
+        for k in range(len(phi)):
+            across, up, valid = to_plane(shape, phi[k], theta[k])
+            if valid:
+                x[k] = across * scale - x0
+                y[k] = up * scale - y0
+        return (x, y)
+
+    def _shape(self) -> Raises[Shape, ValueError]:
+        """The projection made ready for its formulas."""
+        code = projection_code(self.code)
+        if code == 0:
+            code = shape_code(self.code)
+        if code == 0:
+            if self.category != 0:
+                raise ValueError(f"the {self.code} projection is not built yet")
+            raise ValueError("Invalid projection parameters")
+        given: list[tuple[int, f64]] = []
+        for k in range(COUNT):
+            if not isnan(self.pv[k]) and (self.code == "ZPN" or (k > 0 and k < 4)):
+                given.append((k, self.pv[k]))
+        return shape_of(code, given)
+
+    def _origin(self) -> tuple[f64, f64]:
+        """`x0` and `y0`."""
+        phi0, theta0 = self.phi0, self.theta0
+        if phi0 is None or theta0 is None:
+            return (0.0, 0.0)
+        try:
+            shape = self._shape()
+            if phi0 == 0.0 and theta0 == shape.theta0:
+                return (0.0, 0.0)
+            x, y, valid = to_plane(shape, phi0, theta0)
+            scale = 1.0 if self.r0 == 0.0 else self.r0 / R2D
+            return (x * scale, y * scale) if valid else (0.0, 0.0)
+        except ValueError:
+            return (0.0, 0.0)
+
+
+def _defaults(code: str) -> list[tuple[int, f64]]:
+    """The parameters of the projection `code` that have a default, and the default."""
+    if code == "SIN":
+        return [(1, 0.0), (2, 0.0)]
+    if code == "CYP":
+        return [(1, 1.0), (2, 1.0)]
+    if code == "CEA":
+        return [(1, 1.0)]
+    if code == "HPX":
+        return [(1, 4.0), (2, 3.0)]
+    if code == "COP" or code == "COE" or code == "COD" or code == "COO":
+        return [(2, 0.0)]
+    if code == "ZPN":
+        return [(1, 0.0), (2, 0.0), (3, 0.0)]
+    return []
+
+
+def _facts(code: str) -> tuple[str, int, int, str]:
+    """Paper II's facts about the projection `code`: its name, family and `pvrange`, and a letter
+    for each of its properties: `e` equal areas, `c` conformal, `g` global, `d` divergent."""
+    known = [
+        ("AZP", "zenithal/azimuthal perspective", 1, 102, "d"),
+        ("SZP", "slant zenithal perspective", 1, 103, "d"),
+        ("TAN", "gnomonic", 1, 0, "d"),
+        ("STG", "stereographic", 1, 0, "cd"),
+        ("SIN", "orthographic/synthesis", 1, 102, ""),
+        ("ARC", "zenithal/azimuthal equidistant", 1, 0, "g"),
+        ("ZPN", "zenithal/azimuthal polynomial", 1, 30, ""),
+        ("ZEA", "zenithal/azimuthal equal area", 1, 0, "eg"),
+        ("AIR", "Airy's zenithal", 1, 101, "d"),
+        ("CYP", "cylindrical perspective", 2, 102, "g"),
+        ("CEA", "cylindrical equal area", 2, 101, "eg"),
+        ("CAR", "plate caree", 2, 0, "g"),
+        ("MER", "Mercator's", 2, 0, "cd"),
+        ("COP", "conic perspective", 5, 102, "d"),
+        ("COE", "conic equal area", 5, 102, "eg"),
+        ("COD", "conic equidistant", 5, 102, "g"),
+        ("COO", "conic orthomorphic", 5, 102, "cd"),
+        ("SFL", "Sanson-Flamsteed", 3, 0, "eg"),
+        ("PAR", "parabolic", 3, 0, "eg"),
+        ("MOL", "Mollweide's", 3, 0, "eg"),
+        ("AIT", "Hammer-Aitoff", 4, 0, "eg"),
+        ("BON", "Bonne's", 6, 101, "eg"),
+        ("PCO", "polyconic", 6, 0, "g"),
+        ("TSC", "tangential spherical cube", 7, 0, "g"),
+        ("CSC", "COBE quadrilateralized spherical cube", 7, 0, "g"),
+        ("QSC", "quadrilateralized spherical cube", 7, 0, "eg"),
+        ("HPX", "HEALPix", 8, 102, "eg"),
+        ("XPH", "butterfly", 8, 0, "eg"),
+    ]
+    for letters, name, category, pvrange, properties in known:
+        if letters == code:
+            return (name.copy(), category, pvrange, properties.copy())
+    return ("undefined", 0, 0, "")
+
+
+class Celprm(Struct):
+    """Where a map projection lies on the sky, as AstroPy's `Celprm`. A system gives its own as
+    `w.wcs.cel`, a copy that is worked out from the keywords. Angles are in degrees.
+
+    ```
+    from astrobaryon.wcs import WCS
+
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crval = Array([10.0, 20.0])
+    cel = w.wcs.cel
+    print(cel.prj.name, cel.ref)  # gnomonic [ 10.  20. 180.  20.]
+    ```
+    """
+
+    ref: Array[f64, 1]  # `CRVAL` of longitude and latitude, `LONPOLE` and `LATPOLE`
+    phi0: f64 | None  # the native longitude of the reference point; `None` for the projection's own
+    theta0: f64 | None  # its native latitude; `None` for the projection's own
+    prj: Prjprm  # the projection
+    euler: Array[f64, 1]  # the three angles of the turn, then the cosine and sine of the second
+    latpreq: int  # 1 when `LATPOLE` chose between two poles, 2 when it is the pole, otherwise 0
+
+    def __init__(self):
+        """No system yet: set `ref` and the code of `prj`, then call `set`."""
+        self.ref = Array([0.0, 0.0, nan, 90.0])
+        self.phi0 = None
+        self.theta0 = None
+        self.prj = Prjprm()
+        self.euler = Array.zeros(5)
+        self.latpreq = -1
+
+    @property
+    def isolat(self) -> bool:
+        """Whether the poles of the map and of the sky are one, so that a parallel of the one is a
+        parallel of the other."""
+        return self.latpreq >= 0 and self.euler[4] == 0.0
+
+    def set(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Works out `euler` and `latpreq`, and fills in what `ref` and `prj` do not give. Raises
+        `ValueError` as `Prjprm.set` does, for a reference point other than the projection's own,
+        and where no pole fits."""
+        self.prj.set()
+        theta0 = self.prj._shape().theta0
+        phi_given, theta_given = self.phi0, self.theta0
+        if phi_given is not None and theta_given is not None:
+            if phi_given != 0.0 or theta_given != theta0:
+                raise ValueError("a projection's own reference point is not built yet")
+        self.phi0 = 0.0
+        self.theta0 = theta0
+        turned = pole((self.ref[0], self.ref[1]), theta0, self.ref[2], self.ref[3])
+        north = pole((self.ref[0], self.ref[1]), theta0, turned.phi, 90.0)
+        south = pole((self.ref[0], self.ref[1]), theta0, turned.phi, -90.0)
+        self.latpreq = 0 if north.delta == south.delta else 1
+        self.ref[2] = turned.phi
+        self.ref[3] = turned.delta
+        across = turned.cos_delta if abs(turned.delta) != 90.0 else 0.0
+        tilt = 90.0 - turned.delta
+        self.euler = Array([turned.alpha, tilt, turned.phi, turned.sin_delta, across])
+
+
+def cel_of(ready: Setup, name: str, parameters: list[tuple[int, f64]], latpole: f64) -> Celprm:
+    """The `Celprm` of the system `ready`, whose projection has the code `name` and the parameters
+    `parameters`; the empty one where it cannot be set up, as AstroPy gives it."""
+    made = Celprm()
+    made.prj.code = name.copy()
+    for number, value in parameters:
+        if number >= 0 and number < COUNT:
+            made.prj.pv[number] = value
+    lng, lat = ready.crval[ready.lng], ready.crval[ready.lat]
+    made.ref = Array([lng, lat, ready.rotation.phi, latpole])
+    try:
+        made.set()
+        return made
+    except ValueError:
+        return Celprm()

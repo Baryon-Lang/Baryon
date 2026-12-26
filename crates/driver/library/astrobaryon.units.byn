@@ -15,8 +15,8 @@ one file, exempt from the 500-line rule (the chief designer, 2026-12-13): the la
 `from m import *` to re-export a table split across files.
 
 The magnitudes, `mag = -0.4 dex` and its prefixed forms, are AstroPy's plain units
-(roadmap 4.2.3.2, card 179); AstroPy's `ABmag` and `STmag` wait for a record of
-their own.
+(roadmap 4.2.3.2, card 179). Called with a unit, `mag(AB)`, they are counted from it
+(decision 0119), as `ABmag` and `STmag` at the end are.
 
 AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
 notice is in `THIRD-PARTY-NOTICES.md`.
@@ -4383,3 +4383,14 @@ rontosievert: Final = rSv
 quectosievert: Final = qSv
 decibel: Final = dB
 μmag: Final = umag
+
+# AstroPy's classes of logarithms, `MagUnit(AB)`, and its magnitudes with the flux they
+# are counted from (roadmap 4.2.3.5).
+MagUnit: Final = mag
+DexUnit: Final = dex
+DecibelUnit: Final = dB
+LogUnit: Final = dex
+STmag: Final = mag(ST)
+ABmag: Final = mag(AB)
+M_bol: Final = mag(Bol)
+m_bol: Final = mag(bol)

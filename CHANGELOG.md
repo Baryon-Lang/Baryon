@@ -9,6 +9,13 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- `unit.find_equivalent_units()` lists AstroPy's units of the same kind, as its table, with
+  `include_prefix_units=True` those with a prefix too
+  ([The units of one kind](docs/reference/quantity-functions.md#the-units-of-one-kind),
+  roadmap 3.35.16).
+- `Tabular1D` joins other models with `&`, `|` and arithmetic, `Tabular1D(...) & Shift(1.0)`, as in
+  AstroPy ([Tables as models](docs/reference/astrobaryon-modeling.md#tables-as-models),
+  roadmap 4.2.7.15).
 - **Pull a layer about**: `Editor.move_layer((right, down))` of
   [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
   undo, and the example photo editor has a tool for it (roadmap 4.8.78).
@@ -82,6 +89,22 @@ each may carry new features as well as fixes.
   `SphericalRotationSequence`, `SIP` and `InverseSIP`, and `is_separable` and
   `separability_matrix`, which tell which input each value of a model depends on
   ([On the sky](docs/reference/astrobaryon-transforms.md#on-the-sky), roadmap 4.2.7.13).
+- `w.wcs.aux` reads, sets and writes the observer's place and the size of the Sun or a planet, and
+  `w.wcs.cel` gives a system's projection, which `Prjprm` also gives by itself: AstroPy's `Auxprm`,
+  `Celprm` and `Prjprm`
+  ([The observer and the projection](docs/reference/astrobaryon-wcs.md#the-observer-and-the-projection),
+  roadmap 3.32.4). `to_header()` now keeps cards such as `DSUN_OBS`, which it dropped.
+- `HighLevelWCSWrapper`, `values_to_high_level_objects` and `high_level_objects_to_values`, for
+  programs written against AstroPy's shared interface of world coordinates
+  ([Positions on the sky](docs/reference/astrobaryon-wcs.md#positions-on-the-sky), roadmap 3.32.6).
+- `wcs_to_celestial_frame(w)` gives the frame an image is in, ICRS, FK5, FK4 or Galactic, and
+  `transform_to` takes it, so a catalog goes into an image's frame without asking which it is
+  ([The frame of an image](docs/reference/astrobaryon-wcs.md#the-frame-of-an-image), roadmap
+  3.32.7).
+- `validate("image.fits")` says what is wrong with the coordinates of a FITS file, in AstroPy's
+  words: old dates, units in capitals, axes that don't belong together
+  ([Checking a file's coordinates](docs/reference/astrobaryon-wcs.md#checking-a-files-coordinates),
+  roadmap 3.32.5).
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
@@ -96,13 +119,27 @@ each may carry new features as well as fixes.
   `u.get_physical_type(q)`, as in AstroPy
   ([Units and quantities as text](docs/reference/quantity-functions.md#units-and-quantities-as-text),
   roadmap 3.35.15).
+- **Magnitudes that know their flux:** `20.0 * u.ABmag`, `u.STmag`, `u.M_bol`, `u.m_bol`,
+  `u.mag(u.ct / u.s)`, `u.dex(...)`, `u.dB(...)` and `u.Magnitude(flux)`, with AstroPy's spelling
+  and numbers. `.to(u.Jy)` gives the flux, a difference of two AB magnitudes is a color, and mixing
+  AB and ST magnitudes is a compile error. ECSV and VOTable files keep the unit, `mag(AB)`, and
+  tables of the CDS have surface gravities in `[cm/s2]`
+  ([Magnitudes of a flux](docs/reference/astrobaryon-units.md#magnitudes-of-a-flux),
+  [decision 0119](docs/decisions/0119-magnitudes-of-a-physical-unit.md), roadmap 4.2.3.5).
+- `g[1]` and `g[-1]` give a model of a compound one, as in AstroPy
+  ([Compound models](docs/reference/astrobaryon-modeling.md#compound-models), roadmap 4.2.7.14).
+- `FlagCollection` keeps arrays of flags by name for one image and checks their shapes
+  ([Flags by name](docs/reference/astrobaryon-nddata.md#flags-by-name), roadmap 4.2.15.10).
+- `Covariance` holds how the errors of a smoothed or rebinned spectrum or image hang together, made
+  from a matrix, from draws, or from the weights of the smoothing
+  ([Covariance](docs/reference/astrobaryon-nddata.md#covariance), roadmap 4.2.15.11).
 
 ### How much of AstroPy is there
 
-- 421 of AstroPy's 919 public names are built, 32 more than in 1.0.0, and 46 are to come. That is
-  90% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
+- 439 of AstroPy's 919 public names are built, 50 more than in 1.0.0, and 28 are to come. That is
+  94% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
   that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
-  69%; counted as before, 75% are there. The names left out are mostly error classes, base classes
+  69%; counted as before, 78% are there. The names left out are mostly error classes, base classes
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 
@@ -123,12 +160,30 @@ each may carry new features as well as fixes.
   ([#3407](https://github.com/Baryon-Lang/Baryon/issues/3407)).
 - A FITS file of random groups that was opened and written again lost most of its groups, without an
   error ([#3465](https://github.com/Baryon-Lang/Baryon/issues/3465)).
+- Printing an array of `f32` whose smallest value is `0.0001` writes `[0.0001]`, as NumPy does, where
+  it wrote `[1.e-04]` ([#3388](https://github.com/Baryon-Lang/Baryon/issues/3388)).
+- `baryon check` reports the errors of a class's `__len__` and `__getitem__` in `list(reversed(x))`,
+  `list(zip(x, y))`, `max(reversed(x))` and the like, where only `baryon build` stopped before
+  ([#3389](https://github.com/Baryon-Lang/Baryon/issues/3389)).
+- A source line longer than 65,535 characters builds, such as a table of 14,000 numbers written on
+  one ([#3381](https://github.com/Baryon-Lang/Baryon/issues/3381)).
+- A loop on a GPU may use the device array and the numbers of a struct that holds a text or a list
+  too, where the build stopped ([GPU loops](docs/reference/gpu.md#loops-on-the-gpu),
+  [#3398](https://github.com/Baryon-Lang/Baryon/issues/3398)).
+- A loop on a GPU that calls `math.sin` starts in 2 seconds with Mesa's driver for the processor,
+  where it took 19, with the same results
+  ([#3400](https://github.com/Baryon-Lang/Baryon/issues/3400)).
+- When a GPU has no memory left to open or to build a loop, what was made up to then is given back
+  ([#3399](https://github.com/Baryon-Lang/Baryon/issues/3399)).
+- `baryon watch` waits until a saved file has stopped changing, where it could build one that an
+  editor had emptied and not yet written, and report that `main` was missing
+  ([#3526](https://github.com/Baryon-Lang/Baryon/issues/3526), roadmap 2.2.3).
+- A FITS file in which a header with `NAXIS = 0` has a `PCOUNT` above 0 can be read: no data follow
+  such a header, and `fits.info` and `fits.getdata` looked for the next one too far on
+  ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
 
-- **Large programs build faster**: what frees a large value, such as a struct with ten arrays, is
-  written once for each function, not at every point where the function can end. The example photo
-  editor builds in 17.9 s, from 22.7, as a release build (roadmap 2.62).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
@@ -153,6 +208,9 @@ each may carry new features as well as fixes.
 - Models of `astrobaryon.modeling` at many points, as an image or a long spectrum, use every core: a
   1000 by 1000 `Moffat2D` image takes 3.7 ms on four cores where 1.0.0 took 13. A black body from
   wavelengths takes a quarter less time on one core too.
+- **Large programs build faster**: what frees a large value, such as a struct with ten arrays, is
+  written once for each function, not at every point where the function can end. The example photo
+  editor builds in 17.9 s, from 22.7, as a release build (roadmap 2.62).
 
 ### What may need a change in your program
 
