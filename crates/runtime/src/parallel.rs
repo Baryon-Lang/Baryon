@@ -22,7 +22,7 @@
 //! hand-off (roadmap 1.18.5).
 
 use crate::warnings::LoopWarnings;
-use awake::{LOOKING, Newest};
+use awake::{Habit, Newest};
 #[cfg(feature = "race-check")]
 use pthread::{Condvar, Mutex, MutexGuard};
 use short::{KnownLoops, Pace, Start};
@@ -365,22 +365,29 @@ impl Pool {
     }
 }
 
-/// A worker's whole life: wait for a job it has not seen, first awake and then asleep, work on it,
-/// repeat.
+/// A worker's whole life: wait for a job it has not seen, first awake where that has paid and then
+/// asleep, work on it, repeat.
 fn work_forever(shared: &Shared) {
     crate::deep_calls::watch_worker();
     let mut seen = 0;
+    let mut habit = Habit::Sleep;
     loop {
         // Whether a job was found or not, the lock below says which.
-        shared.newest.look(seen, LOOKING);
+        shared.newest.look(seen, habit.limit());
+        let mut slept = None;
         let job = {
             let mut board = lock(&shared.board);
-            while board.generation == seen {
-                board = shared
-                    .published
-                    .wait(board)
-                    .unwrap_or_else(PoisonError::into_inner);
+            if board.generation == seen {
+                let began = Instant::now();
+                while board.generation == seen {
+                    board = shared
+                        .published
+                        .wait(board)
+                        .unwrap_or_else(PoisonError::into_inner);
+                }
+                slept = Some(began.elapsed());
             }
+            habit = Habit::after(slept);
             seen = board.generation;
             board.job.clone()
         };

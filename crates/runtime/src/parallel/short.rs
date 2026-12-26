@@ -124,9 +124,9 @@ impl KnownLoops {
         }
     }
 
-    /// Remembers a run of `task` that began as `start` says: `ran` of its `chunks` chunks took one thread `time`, from which
-    /// the time of them all follows, and `longest` is the longest that chunks taken at once
-    /// took any thread.
+    /// Remembers a run of `task` that began as `start` says: `ran` of its `chunks` chunks took one
+    /// thread `time`, from which the time of them all follows, and `longest` is the longest that
+    /// chunks taken at once took any thread.
     pub(super) fn note(
         &mut self,
         task: &Task,

@@ -42,6 +42,8 @@ loop counts, write `range`.
 Loops that follow one another cost less: the other cores look for the next loop for 30 microseconds
 before they sleep, and one that comes in that time starts without waking them. On four cores a
 loop of 60 microseconds' work then takes 30 microseconds, and 65 when the cores have to be woken.
+A core that has looked in vain sleeps at once the next times, until loops come soon after one
+another again, and one that looks lets any other program that is ready go first.
 
 `prange` drives only a `for` statement, never a comprehension. To build a list or array in
 parallel, make it first and fill it by index:
