@@ -373,6 +373,9 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`photutils.centroids.centroid_sources` uses every core**, with the same centroids: a thousand
+  stars fitted by `centroid_2dg` take 0.12 s on four cores where they took 0.37
+  ([Cost](docs/reference/photutils-centroids.md#cost), roadmap 4.7.88).
 - **Lomb-Scargle periodograms use every core**, with the same bits: the methods `"slow"`,
   `"cython"`, `"scipy"` and `"chi2"` of `LombScargle`, `"flexible"` of `LombScargleMultiband` and the
   bootstrap's false-alarm probabilities take a third to a quarter of the time on four cores; 3,000
@@ -481,6 +484,8 @@ each may carry new features as well as fixes.
   took 0.69, and making a `WCS` from a header takes a fifth of the time.
 
 ### What may need a change in your program
+- `centroid_sources` calls a `centroid_func` of your own for several sources at a time, so what the
+  function prints comes in any order (roadmap 4.7.88).
 
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
