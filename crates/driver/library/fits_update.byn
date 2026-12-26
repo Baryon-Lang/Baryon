@@ -38,7 +38,7 @@ def hdu_appended(
         hdu.writeto(name, overwrite=True, checksum=checksum)
         return
     _opened(name)
-    added = (hdu._turned(False) if hdu._place.primary else hdu)._bytes(name, checksum, False)
+    added = (hdu._turned(False) if hdu._place.primary else hdu)._bytes("", checksum, False)
     plan = Plan()
     plan.copied(name, 0, os.path.getsize(name))
     plan.data(added)
@@ -75,7 +75,7 @@ def _replaced(
     The first cannot be replaced, as `hdu` is an extension: AstroPy's `VerifyError`."""
     start = _end(hdul, place - 1)
     end = _end(hdul, place)
-    made = hdu._bytes(name, False, False)
+    made = hdu._bytes("", False, False)
     hdul._hdus[place] = hdu
     hdul._checked()
     length = os.path.getsize(name)
@@ -86,7 +86,7 @@ def _replaced(
     if says:
         plan.copied(name, 0, start)
     else:
-        plan.data(hdul._hdus[0]._bytes(name, False, True))
+        plan.data(hdul._hdus[0]._bytes("", False, True))
         plan.copied(name, first, start - first)
     plan.data(made)
     plan.copied(name, min(end, length), length - min(end, length))

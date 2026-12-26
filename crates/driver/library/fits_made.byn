@@ -21,7 +21,7 @@ from frame_fits_write import fits_card
 
 
 def made_image(
-    raw: Array[u8, 1], shape: list[int], kind: str, primary: bool, header: list[str],
+    raw: Owned[Array[u8, 1]], shape: list[int], kind: str, primary: bool, header: list[str],
     given: bool, name: str, ver: list[int],
 ) -> HDU:
     """The HDU `fits.PrimaryHDU(data, header)`, or `fits.ImageHDU(data, header, name, ver=ver)`,

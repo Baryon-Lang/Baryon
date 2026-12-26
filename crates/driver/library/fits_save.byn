@@ -14,7 +14,7 @@ import warnings
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from fits_card_class import VerifyError
-from fits_checksum import fits_sum
+from fits_checksum import data_sum
 from fits_header_edit import edit_find
 from fits_make import extend_set, scaling_set, summed_header
 from fits_open import HDU, HDUList
@@ -81,7 +81,7 @@ def _told(
     byte = 32 if text(value(records, "XTENSION")) == "TABLE" else 0
     datasum = 0
     if edit_find(records, "CHECKSUM") >= 0 or edit_find(records, "DATASUM") >= 0:
-        datasum = _summed(hdu, byte)
+        datasum = summed(hdu, byte)
     try:
         plan.header(summed_header(records, datasum, False))
     except KeyError as error:
@@ -97,14 +97,11 @@ def _told(
     plan.fill((2880 - size % 2880) % 2880, byte)
 
 
-def _summed(hdu: HDU, byte: int) -> Raises[int, OSError | VerifyError]:
+def summed(hdu: HDU, byte: int) -> Raises[int, OSError | VerifyError]:
     """The `DATASUM` of the data of `hdu`, filled to a whole block with `byte`."""
-    size = hdu._place.size
     if hdu._place.path == "":
-        padded: Array[u8, 1] = Array.fill((size + 2879) // 2880 * 2880, u8(byte))
-        padded[:size] = hdu._place.held
-        return fits_sum(padded, 0, len(padded), 0)
+        return data_sum(hdu._place.held, byte)
     try:
-        return file_sum(hdu._place.path, hdu._place.start, size, byte)
+        return file_sum(hdu._place.path, hdu._place.start, hdu._place.size, byte)
     except ValueError as error:
         raise VerifyError(error.message.copy())
