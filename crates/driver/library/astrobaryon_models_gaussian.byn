@@ -25,6 +25,7 @@ from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 BOX_FACTOR: Final = 5.5  # how many standard deviations `Gaussian2D.bounding_box` reaches
+_MANY_POINTS: Final = 16384  # slopes at fewer points are not worth sharing out between the cores
 
 
 class Gaussian1D(Struct, Fittable1DModel):
@@ -276,24 +277,26 @@ class Gaussian2D(Struct, Scaled2DModel):
         parameter, one row per parameter in the order of `param_names`, as `AstroPy`'s
         `fit_deriv`."""
         rates = _rates(x_stddev, y_stddev, theta)
-        out: Array[f64, 2] = Array.zeros((6, x.shape[0]))
-        for k in range(x.shape[0]):
-            xd = x[k] - x_mean
-            yd = y[k] - y_mean
-            xd2 = xd * xd
-            yd2 = yd * yd
-            a = rates.shape.a
-            b = rates.shape.b
-            c = rates.shape.c
-            g = amplitude * exp(-((a * xd2) + (b * xd * yd) + (c * yd2)))
+        count = x.shape[0]
+        out: Array[f64, 2] = Array.zeros((6, count))
+        if count < _MANY_POINTS:
+            for k in range(count):
+                g, xd, yd = _placed(x[k], y[k], amplitude, x_mean, y_mean, rates.shape)
+                out[0, k] = g / amplitude
+                out[1, k] = g * ((2.0 * rates.shape.a * xd) + (rates.shape.b * yd))
+                out[2, k] = g * ((rates.shape.b * xd) + (2.0 * rates.shape.c * yd))
+                out[3, k] = _slope(g, xd, yd, rates.da_dx, rates.db_dx, rates.dc_dx)
+                out[4, k] = _slope(g, xd, yd, rates.da_dy, rates.db_dy, rates.dc_dy)
+                out[5, k] = _slope(g, xd, yd, rates.da_dtheta, rates.db_dtheta, rates.dc_dtheta)
+            return out
+        for k in prange(count):
+            g, xd, yd = _placed(x[k], y[k], amplitude, x_mean, y_mean, rates.shape)
             out[0, k] = g / amplitude
-            out[1, k] = g * ((2.0 * a * xd) + (b * yd))
-            out[2, k] = g * ((b * xd) + (2.0 * c * yd))
-            out[3, k] = g * (-(rates.da_dx * xd2 + rates.db_dx * xd * yd + rates.dc_dx * yd2))
-            out[4, k] = g * (-(rates.da_dy * xd2 + rates.db_dy * xd * yd + rates.dc_dy * yd2))
-            out[5, k] = g * (
-                -(rates.da_dtheta * xd2 + rates.db_dtheta * xd * yd + rates.dc_dtheta * yd2)
-            )
+            out[1, k] = g * ((2.0 * rates.shape.a * xd) + (rates.shape.b * yd))
+            out[2, k] = g * ((rates.shape.b * xd) + (2.0 * rates.shape.c * yd))
+            out[3, k] = _slope(g, xd, yd, rates.da_dx, rates.db_dx, rates.dc_dx)
+            out[4, k] = _slope(g, xd, yd, rates.da_dy, rates.db_dy, rates.dc_dy)
+            out[5, k] = _slope(g, xd, yd, rates.da_dtheta, rates.db_dtheta, rates.dc_dtheta)
         return out
 
     def __add__(self, other: Operand2D) -> CompoundModel2D:
@@ -424,6 +427,23 @@ def _shape(x_stddev: f64, y_stddev: f64, theta: f64) -> _Shape:
         b=0.5 * ((sin2t / xstd2) - (sin2t / ystd2)),
         c=0.5 * ((sint2 / xstd2) + (cost2 / ystd2)),
     )
+
+
+def _placed(
+    x: f64, y: f64, amplitude: f64, x_mean: f64, y_mean: f64, shape: _Shape
+) -> tuple[f64, f64, f64]:
+    """The Gaussian of `shape` at `(x, y)`, in the order of operations of `AstroPy`'s `fit_deriv`,
+    and how far the point is from the center along `x` and `y`."""
+    xd = x - x_mean
+    yd = y - y_mean
+    power = (shape.a * (xd * xd)) + (shape.b * xd * yd) + (shape.c * (yd * yd))
+    return (amplitude * exp(-power), xd, yd)
+
+
+def _slope(g: f64, xd: f64, yd: f64, da: f64, db: f64, dc: f64) -> f64:
+    """The rate of change of the Gaussian `g` at `(xd, yd)` from its center, where the coefficients
+    of its exponent change at the rates `da`, `db` and `dc`."""
+    return g * (-(da * (xd * xd) + db * xd * yd + dc * (yd * yd)))
 
 
 def _gaussian2d(

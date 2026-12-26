@@ -183,6 +183,14 @@ each may carry new features as well as fixes.
   1000 by 1000 `Moffat2D` image takes 3.7 ms on four cores where 1.0.0 took 13. A black body from
   wavelengths takes a quarter less time on one core too.
 
+- **Fits of many points use every core**: `TRFLSQFitter` fits a Gaussian to an image of a million
+  pixels in 0.37 s on four cores and 0.69 on one, where it took 1.04 on either, and
+  `LinearLSQFitter` a Chebyshev series through a million points in 0.035 s and 0.09, where it took
+  0.15. A fit to a thousand points takes a fifth less time on one core. The last digits of fits of
+  8,192 points or more change once, those of `least_squares` and `curve_fit` too, with errors as
+  small as before
+  ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.19).
+
 ### What may need a change in your program
 
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal

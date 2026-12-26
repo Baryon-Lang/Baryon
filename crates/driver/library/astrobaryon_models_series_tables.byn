@@ -1,0 +1,91 @@
+"""The terms of AstroBaryon's polynomials at each point of an array, which are their derivatives
+with respect to the coefficients (roadmap 4.2.14.19): a row for each term and a column for each
+point, the way `LinearLSQFitter` takes them, each term by `AstroPy` 8.0's recurrence in its order of
+operations.
+
+The tables of many points are filled on every core, and the bits do not depend on their number.
+
+Internal to the standard library: a program cannot import this file.
+"""
+
+MANY_POINTS: Final = 16384  # fewer points are not worth handing out to the cores
+
+
+def power_step(degree: f64, x: f64, last: f64, before: f64) -> f64:
+    """`x**degree` from `last`, the power before it."""
+    return last * x
+
+
+def chebyshev_step(degree: f64, x: f64, last: f64, before: f64) -> f64:
+    """`Ti = 2 x T(i-1) - T(i-2)`, `last` and `before` the two polynomials before it."""
+    return last * (2.0 * x) - before
+
+
+def legendre_step(degree: f64, x: f64, last: f64, before: f64) -> f64:
+    """`i Pi = (2i - 1) x P(i-1) - (i - 1) P(i-2)`, with `i` the `degree`."""
+    return (last * x * (2.0 * degree - 1.0) - before * (degree - 1.0)) / degree
+
+
+def terms_along(
+    x: Array[f64, 1], degree: int, step: Callable[[f64, f64, f64, f64], f64], spoils: bool = False
+) -> Array[f64, 2]:
+    """The polynomials of degree 0 to `degree` at each point of `x`: 1, `x`, and then each by `step`
+    from the two before it. With `spoils` the first is `x * 0 + 1`, as in `AstroPy`'s series of two
+    variables, which is NaN at an infinite or NaN `x`."""
+    count = x.shape[0]
+    out: Array[f64, 2] = Array.zeros((degree + 1, count))
+    if count < MANY_POINTS:
+        for k in range(count):
+            before = 0.0
+            last = x[k] * 0.0 + 1.0 if spoils else 1.0
+            out[0, k] = last
+            for i in range(1, degree + 1):
+                term = x[k] if i == 1 else step(f64(i), x[k], last, before)
+                out[i, k] = term
+                before = last
+                last = term
+        return out
+    for k in prange(count):
+        before = 0.0
+        last = x[k] * 0.0 + 1.0 if spoils else 1.0
+        out[0, k] = last
+        for i in range(1, degree + 1):
+            term = x[k] if i == 1 else step(f64(i), x[k], last, before)
+            out[i, k] = term
+            before = last
+            last = term
+    return out
+
+
+def products_of(along: Array[f64, 2], across: Array[f64, 2]) -> Array[f64, 2]:
+    """Each term of `along` times each of `across` at each point, `along`'s changing fastest, as
+    `AstroPy` orders a series of two variables."""
+    width, count = along.shape
+    height = across.shape[0]
+    out: Array[f64, 2] = Array.zeros((width * height, count))
+    if count < MANY_POINTS:
+        for j in range(height):
+            for i in range(width):
+                for k in range(count):
+                    out[j * width + i, k] = along[i, k] * across[j, k]
+        return out
+    for n in prange(width * height):
+        for k in range(count):
+            out[n, k] = along[n % width, k] * across[n // width, k]
+    return out
+
+
+def turned(rows: Array[f64, 2]) -> Array[f64, 2]:
+    """`rows` transposed: a table of terms turned to one row per point, as `AstroPy`'s `fit_deriv`
+    gives it."""
+    height, width = rows.shape
+    out: Array[f64, 2] = Array.zeros((width, height))
+    if width < MANY_POINTS:
+        for i in range(width):
+            for j in range(height):
+                out[i, j] = rows[j, i]
+        return out
+    for i in prange(width):
+        for j in range(height):
+            out[i, j] = rows[j, i]
+    return out

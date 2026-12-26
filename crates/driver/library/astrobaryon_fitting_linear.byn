@@ -15,6 +15,7 @@ Internal to the standard library: `astrobaryon.modeling.fitting` re-exports the 
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import math
 import warnings
 
 from linalg import LinAlgError, inv, svd
@@ -24,6 +25,7 @@ from astrobaryon_fitting import Limits, limits_of
 from astrobaryon_fitting_solve import solved
 from astrobaryon_models_fittable import Linear1DModel, Linear2DModel
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_series_tables import MANY_POINTS
 
 # The spacing of `f64`s at 1.
 _EPSILON: Final = 2.220446049250313e-16
@@ -57,6 +59,38 @@ def _covariance(
     return inv(products) * (residuals[0] / f64(rows - unknowns))
 
 
+def _equations(
+    columns: Array[f64, 2], measured: Array[f64, 1], weights: Array[f64, 1] | None, limits: Limits,
+) -> tuple[Array[f64, 2], Array[f64, 1]]:
+    """The equations of `linear_fit`, a row for each point: the free parameters' `columns`, and
+    `measured` less the fixed parameters' terms, each times the point's weight."""
+    count = measured.shape[0]
+    free = limits.free.copy()
+    rhs = measured.copy()
+    lhs: Array[f64, 2] = Array.zeros((count, len(free)))
+    if count < MANY_POINTS:
+        for k in range(count):
+            for f in range(len(free)):
+                lhs[k, f] = columns[free[f], k]
+    else:
+        for k in prange(count):
+            for f in range(len(free)):
+                lhs[k, f] = columns[free[f], k]
+    if limits.has_fixed:
+        held = [p for p in range(limits.start.shape[0]) if p not in free]
+        for k in range(count):
+            fixed_terms = 0.0
+            for p in held:
+                fixed_terms += columns[p, k] * limits.start[p]
+            rhs[k] = rhs[k] - fixed_terms
+    if weights is not None:
+        for k in range(count):
+            for f in range(len(free)):
+                lhs[k, f] *= weights[k]
+            rhs[k] = rhs[k] * weights[k]
+    return (lhs, rhs)
+
+
 def linear_fit(
     columns: Array[f64, 2], measured: Array[f64, 1], weights: Array[f64, 1] | None,
     limits: Limits, rcond: f64 | None, uncertainties: bool,
@@ -67,33 +101,23 @@ def linear_fit(
     `AstroPy`'s message for NaN columns from weights."""
     count = measured.shape[0]
     free = limits.free.copy()
-    lhs: Array[f64, 2] = Array.zeros((count, len(free)))
-    rhs = measured.copy()
-    for k in range(count):
-        for f in range(len(free)):
-            lhs[k, f] = columns[free[f], k]
-        if limits.has_fixed:
-            fixed_terms = 0.0
-            for p in range(limits.start.shape[0]):
-                if p not in free:
-                    fixed_terms += columns[p, k] * limits.start[p]
-            rhs[k] = rhs[k] - fixed_terms
-    if weights is not None:
-        for k in range(count):
-            for f in range(len(free)):
-                lhs[k, f] *= weights[k]
-            rhs[k] = rhs[k] * weights[k]
+    unknowns = len(free)
+    lhs, rhs = _equations(columns, measured, weights, limits)
     plain = lhs.copy() if uncertainties else Array.zeros((0, 0))
-    scales: Array[f64, 1] = Array.zeros(len(free))
-    for f in range(len(free)):
-        for k in range(count):
-            scales[f] += lhs[k, f] * lhs[k, f]
-    nan_seen = False
+    scales: Array[f64, 1] = Array.zeros(unknowns)
     for k in range(count):
-        for f in range(len(free)):
-            lhs[k, f] /= scales[f]
-            nan_seen = nan_seen or lhs[k, f] != lhs[k, f]
-    if weights is not None and nan_seen:
+        for f in range(unknowns):
+            scales[f] += lhs[k, f] * lhs[k, f]
+    if count < MANY_POINTS:
+        for k in range(count):
+            for f in range(unknowns):
+                lhs[k, f] /= scales[f]
+    else:
+        for k in prange(count):
+            for f in range(unknowns):
+                lhs[k, f] /= scales[f]
+    nan_seen = weights is not None and math.isnan(lhs).any()
+    if nan_seen:
         raise ValueError(
             "Found NaNs in the coefficient matrix, which should not happen and would crash "
             + "the lapack routine. Maybe check that weights are not null."
