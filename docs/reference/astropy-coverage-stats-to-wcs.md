@@ -451,7 +451,7 @@ first part says what each status means and how the list is checked.
 | `proj_plane_pixel_scales` | Mapped | [`proj_plane_pixel_scales`](astrobaryon-wcs.md) |
 | `sanitize_slices` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
 | `skycoord_to_pixel` | Mapped | [`skycoord_to_pixel`](astrobaryon-wcs.md) |
-| `validate` | Coming | Roadmap 3.32 |
+| `validate` | Mapped | [`validate`](astrobaryon-wcs.md#checking-a-files-coordinates) |
 | `validate_physical_types` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
 | `values_to_high_level_objects` | Coming | Roadmap 3.32: the shared WCS API's wrappers and slicing |
 | `wcs_info_str` | Mapped | [`wcs_info_str`](astrobaryon-wcs.md#the-other-systems-of-a-header) |

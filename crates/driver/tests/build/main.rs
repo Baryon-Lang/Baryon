@@ -668,6 +668,7 @@ mod wcs_indices;
 mod wcs_parts;
 mod wcs_slices;
 mod wcs_tables;
+mod wcs_validate;
 mod wider_borrows;
 mod wider_counters;
 mod window;
