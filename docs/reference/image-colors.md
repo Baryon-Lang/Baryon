@@ -409,7 +409,7 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | `remove_red_eye`, `shadows_highlights` | 0.1, 0.7 |
 | `color_to_alpha` | 1.8 |
 | `threshold_alpha`, `semi_flatten` | 0.2 and 1.2 |
-| `decompose` and `compose` with `Model.LAB` | 2.7 and 2.3 |
+| `decompose` and `compose` with `Model.HSV`, with `Model.LAB` | 0.1 and 0.2, 0.5 and 0.4 |
 | `white_balance`, `stretch_contrast`, `equalize` | 0.1 |
 | `match_colors` | 2 |
 | `stretch_contrast_hsv`, `color_enhance` | 2.3 to 2.7 |
@@ -417,8 +417,8 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 
 `match_colors`, `stretch_contrast_hsv`, `color_enhance` and `local_threshold` work in 64-bit floats
 and take up to 3.8 GB of memory for such a picture, `local_threshold` 1.9 GB. The rest
-take one more copy of the picture, but for `decompose`, `compose`, `color_to_alpha` and
-`semi_flatten`, which hold it in 32-bit floats.
+take one more copy of the picture, but for `color_to_alpha` and `semi_flatten`, which hold it in
+32-bit floats.
 
 The six filters of the third line give a colour the same answer wherever it stands. In an 8-bit
 colour picture of 3 million pixels or more (1 million for `hue_chroma`) they work out each colour
