@@ -455,3 +455,51 @@ fn the_nddata_page_s_nddataref_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("astrobaryon-nddataref-page", program, shown)
 }
+
+/// A quotient's uncertainty has the bits of dividing by `by ** 4.0`, one image over another, a row
+/// and a single number, for numbers the fast fourth power settles, for those it leaves to `**`,
+/// zero, NaN, infinity and sizes past its range, and for whole numbers (roadmap 4.2.15.12).
+#[test]
+fn a_quotient_s_uncertainty_has_the_bits_of_its_formula() -> io::Result<()> {
+    let program = r#"from astrobaryon.nddata import CCDData, VarianceUncertainty
+from math import inf, isnan, nan
+
+
+def differing(by: Array[f64, 2]) -> Raises[int, ValueError]:
+    image: Array[f64, 2] = Array.ones((60, 50)) * 3.5
+    spread = image * 0.1
+    quotient = CCDData(image, unit="adu", uncertainty=VarianceUncertainty(spread)).divide(by)
+    count = 0
+    match quotient.uncertainty:
+        case None:
+            return -1
+        case found:
+            for i in range(60):
+                for j in range(50):
+                    pixel = by[i % by.shape[0], j % by.shape[1]]
+                    wanted = abs(pixel * pixel * spread[i, j]) / pixel ** 4.0
+                    got = found.array[i, j]
+                    if got != wanted and not (isnan(got) and isnan(wanted)):
+                        count += 1
+    return count
+
+
+def main() -> Raises[None, ValueError]:
+    by: Array[f64, 2] = Array.zeros((60, 50))
+    for i in range(60):
+        for j in range(50):
+            by[i, j] = 0.7 + ((i * 7919 + j * 104729) % 10007) / 10007.0
+    whole: Array[f64, 2] = Array.zeros((60, 50))
+    for i in range(60):
+        for j in range(50):
+            whole[i, j] = f64(9742 + 50 * i + j)
+    odd = by.copy()
+    edges = [0.0, -0.0, nan, inf, -inf, 1e80, -1e-70, 5e-324, 1e60, 1e-60, -2.5]
+    for k in range(len(edges)):
+        odd[3 * k, 4 * k] = edges[k]
+    print(differing(by), differing(whole), differing(odd))
+    print(differing(by[:1, :].copy()), differing(by[:1, :1].copy()))
+
+"#;
+    prints("astrobaryon-quotient-spread", program, "0 0 0\n0 0\n")
+}

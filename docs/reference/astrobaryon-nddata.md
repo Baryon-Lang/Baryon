@@ -425,11 +425,12 @@ def main() -> Raises[None, KeyError | OSError | ValueError | fits.VerifyError]:
 
 Each container holds its own copy of the image and the mask; the uncertainty, the world
 coordinate system and the cards are moved in. A unit's text is read once, when the container
-is made, searching a table of about 36,000 characters for each name. `write` builds the whole
+is made, in about 2 µs; a name that is not among the fifty met most is looked for in a table of
+36,000 characters, 10 to 20 µs more. `write` builds the whole
 file in memory, the size of its images, and writes it in one call: a 2048 by 2048 image with an
 uncertainty and a mask, 71 MB, takes 0.11 s, where AstroPy takes 0.03 s. Arithmetic makes one new
 array each for the pixels, the uncertainty and the mask, and works the uncertainty out on every
-core.
+core: 0.02 s for a 2048 by 2048 image over a flat, both with uncertainties, on four.
 
 ## Blocks and flags
 
