@@ -209,10 +209,12 @@ class Lining(Struct):
 
 def show(
     ui: InOut[gui.Ui], picture: Array[u8, 3], view: InOut[gui.View],
-    changed: tuple[int, int, int, int], everything: bool, start: f64, lining: InOut[Lining]
+    changed: tuple[int, int, int, int], everything: bool, start: f64, lining: InOut[Lining],
+    corner: tuple[f64, f64] = (0.0, 0.0), pixel: f64 = 1.0
 ) -> None:
     """Shows `picture` from `start` pixels on, up to the column at the right, drawing only what
-    `changed` again, or `everything`."""
+    `changed` again, or `everything`. A stand-in for a part of the picture begins at `corner`, and
+    each of its pixels is as wide as `pixel` of the picture's."""
     ui.column(left=start)
     left, top, right, bottom = changed
     part: gui.Box | None = None
@@ -221,6 +223,8 @@ def show(
     end = float(ui.view.width) - (WIDTH + 16.0) * ui.view.scale
     width = max(end - start, 1.0)
     if lining.shows:
-        lining.rulers = ui.ruled_canvas("The picture", picture, view, changed=part, width=width)
+        lining.rulers = ui.ruled_canvas(
+            "The picture", picture, view, part, width, corner=corner, pixel=pixel
+        )
     else:
         ui.canvas("The picture", picture, view, changed=part, width=width)

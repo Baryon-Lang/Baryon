@@ -176,6 +176,11 @@ each may carry new features as well as fixes.
   angle and keeps the largest part that is full to its corners
   ([reference](docs/reference/image-editing.md#straightening)). In the example photo editor a line
   drawn along the horizon says how far (roadmap 4.8.145).
+- **Nine more filters in the example photo editor**: white balance, warmth, the browns of an old
+  photograph, less noise, smooth surfaces, motion and lens blur, grain and fine detail. The three
+  that take seconds for a large photograph show on a small one until Keep. `ui.ruled_canvas` takes
+  `corner` and `pixel`, for a part of a picture drawn small
+  ([reference](docs/reference/gui.md#rulers-and-lines-to-go-by), roadmap 4.8.148).
 - **Photoshop files**: `open_layers`, `save_layers`, `Editor.open` and `editor.save` read and write
   `.psd` and `.psb` files with their layers, groups, masks, clipping masks, channels and paths, and
   `merge_layers` mixes them as Photoshop does

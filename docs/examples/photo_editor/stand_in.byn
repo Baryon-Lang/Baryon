@@ -10,7 +10,7 @@ import gui
 import math
 from images import Image
 from images.editing import Editor
-from images.layers import Adjustment, Layer
+from images.layers import Adjustment, Layer, Pattern
 from images.selections import Selection
 
 # How many pixels a picture has at most that needs no stand-in.
@@ -33,6 +33,7 @@ class StandIn(Struct):
     view: gui.View  # shows it where, and as large as, the picture was
     before: Image  # the chosen layer, or its mask, before the filter
     step: int
+    corner: tuple[f64, f64]  # the column and the row of the picture where it begins
     seen: tuple[f64, f64, f64, gui.Box]  # the zoom, corner and place it was made for
     is_still: bool  # whether what is selected is outside or too small to see, so nothing changes
 
@@ -82,6 +83,11 @@ class StandIn(Struct):
                 made.effects.append(effect.copy())
                 made.effects[-1].size /= float(step)
                 made.effects[-1].distance /= float(step)
+                match effect.pattern:
+                    case Pattern() as pattern:
+                        made.effects[-1].pattern = _smaller(pattern, (left, top), float(step))
+                    case None:
+                        pass
             made.visible = layer.visible
             made.depth = layer.depth
             match layer.mask:
@@ -105,13 +111,24 @@ class StandIn(Struct):
         shown.zoom = view.zoom * float(step)
         shown.x = (view.x - float(left)) / float(step)
         shown.y = (view.y - float(top)) / float(step)
-        return StandIn(stand, shown, small, step, _seen(view), is_still)
+        return StandIn(
+            stand, shown, small, step, (float(left), float(top)), _seen(view), is_still
+        )
 
     def fits(self, view: gui.View) -> bool:
         """Whether `view` still shows the part of the picture that this was made for."""
         zoom, x, y, place = self.seen
         same = zoom == view.zoom and x == view.x and y == view.y
         return same and place.width == view.place.width and place.height == view.place.height
+
+
+def move_view(ui: InOut[gui.Ui], editor: Editor, view: InOut[gui.View]) -> None:
+    """Lets the wheel and the middle button move `view` of the picture of `editor`, though a
+    stand-in shows. That one gets nothing of it, and a new one is made for what `view` shows then.
+    """
+    place = view.place
+    view.show(editor.shown, place, ui.events, gui.Box(0.0, 0.0, 0.0, 0.0))
+    ui.events = []
 
 
 def adjustment_of(layer: Layer) -> Raises[Adjustment, ValueError]:
@@ -121,6 +138,16 @@ def adjustment_of(layer: Layer) -> Raises[Adjustment, ValueError]:
             return found.copy()
         case None:
             return Adjustment.curves([])
+
+
+def _smaller(pattern: Pattern, corner: tuple[int, int], step: f64) -> Pattern:
+    """`pattern` in a picture that begins at `corner` and has a pixel for `step` of the old ones."""
+    made = pattern.copy()
+    made.scale = min(max(pattern.scale / step, 0.01), 100.0)
+    made.offset = (
+        (pattern.offset[0] - float(corner[0])) / step, (pattern.offset[1] - float(corner[1])) / step
+    )
+    return made
 
 
 def _seen(view: gui.View) -> tuple[f64, f64, f64, gui.Box]:
