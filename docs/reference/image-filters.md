@@ -82,8 +82,8 @@ numbers themselves.
 ## Empty edges
 
 `crop_to_content` cuts off the rows and columns at the edges that hold nothing but the background,
-such as the paper round a scanned drawing. With `inside` it takes out every such row and column, also
-between things, which moves these together:
+such as the paper round a scanned drawing. With `inside` it takes out every such row and column,
+also between things, which moves these together:
 
 ```python
 from images import Image
