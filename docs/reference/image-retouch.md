@@ -207,10 +207,10 @@ A stroke is a selection, so any [filter](image-filters.md) can follow a brush:
 ## Cost
 
 The time grows with the box around the selection or the stroke; the rest is only copied. On 4 cores
-and 24 million pixels, for a stroke 500 pixels long: 0.02 seconds for `dodge`, 0.03 for `clone`, and
-0.04 for `smudge` and `heal`, of which the copy takes 0.02. With the whole picture selected `clone`
-takes 1 second and `dodge` 0.26, or 0.5 on floats. `heal` takes 0.3 seconds for a disc 1,000 pixels
-wide.
+and 24 million pixels, for a stroke 500 pixels long: 0.02 seconds for `clone` and `dodge` and 0.04
+for `smudge` and `heal`, of which the copy takes 0.02. With the whole picture selected `clone` takes
+0.1 seconds and `dodge` 0.26, or 0.3 and 0.5 on floats. `heal` takes 0.3 seconds for a disc 1,000
+pixels wide.
 
 ## Coming
 

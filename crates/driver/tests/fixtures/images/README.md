@@ -108,6 +108,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `fills.byn` | The program that checks gradients, patterns and fills against numbers worked out by hand |
 | `resources.byn` | The program that reads palettes, gradients, patterns and brushes written byte by byte, whole and damaged |
 | `boxes.byn` | The program that checks that painting and retouching change only what a mark can reach, over an edge and beside the picture too, with the sums of the same calls on the whole picture |
+| `clone_layer.byn` | The program that compares `clone` with a layer that holds the copy, between pictures of eight modes, by whole pixels and between them |
 | `retouch.byn` | The program that checks where `clone` copies from and to, also in perspective |
 | `heal.byn` | The program that checks `heal` against exact solutions of its equation |
 | `resize_parts.byn` | The program that resizes pictures of noise whole and in narrow or low parts and compares the two |

@@ -13,7 +13,7 @@ def main() -> Raises[None, OSError | ValueError]:
     clone(photo, spot, source=(180.0, 90.0), target=(120.0, 80.0)).save("clean.png")
 ```
 
-The maths, and where it comes from, is in the files `images_retouch_move`,
+The maths, and where it comes from, is in the files `images_retouch_move`, `images_retouch_copy`,
 `images_retouch_heal` and `images_retouch_light`.
 """
 
@@ -24,12 +24,13 @@ from images.layers import with_layer
 from images.selections import Selection
 from images_box import box_of, part_of, put_back
 from images_modes import depth_in
+from images_retouch_copy import copied, laid
 from images_retouch_heal import healed
 from images_retouch_light import Tones as Tones
 from images_retouch_light import (
     byte_of, float_of, light_of_byte, light_of_word, lit, word_of,
 )
-from images_retouch_move import Move, along_plane, moved, seen, straight
+from images_retouch_move import Move, along_plane, straight
 from images_solid import solid_mode
 from images_tables import load_float
 
@@ -68,11 +69,20 @@ def clone(
     box = box_of(selection._mask)
     if box[2] == 0:
         return image.copy()
-    copy = _copy(image, picture, move, box)
-    chosen = Selection(part_of(selection._mask, box))
-    return put_back(
-        image, with_layer(image.crop(box), Image.fromarray(copy), selection=chosen), box
-    )
+    if image.mode != solid_mode(image):
+        # The palette holds the nearest colours.
+        copy = Image._of(_copy(image, picture, move, box))
+        chosen = Selection(part_of(selection._mask, box))
+        return put_back(image, with_layer(image.crop(box), copy, selection=chosen), box)
+    out = image.copy()
+    if picture is not None:
+        if picture.mode != solid_mode(picture):
+            laid(out, picture.convert(solid_mode(picture)), selection._mask, move, box)
+        else:
+            laid(out, picture, selection._mask, move, box)
+    else:
+        laid(out, image, selection._mask, move, box)
+    return out
 
 
 def heal(
@@ -181,12 +191,11 @@ def _copy(
     image: Image, picture: Image | None, move: Move, box: tuple[int, int, int, int]
 ) -> Raises[Array[f32, 3], ValueError]:
     """What `move` brings into `box` from `picture`, or from `image` without one."""
-    shape, corner = (box[3] - box[1], box[2] - box[0]), (box[0], box[1])
     if picture is not None:
-        part = seen(box, picture.size, move)
-        return moved(_samples(picture.crop(part)), shape, move, corner, (part[0], part[1]))
-    part = seen(box, image.size, move)
-    return moved(_samples(image.crop(part)), shape, move, corner, (part[0], part[1]))
+        return _copy(picture, None, move, box)
+    if image.mode != solid_mode(image):
+        return copied(image.convert(solid_mode(image)), move, box)
+    return copied(image, move, box)
 
 
 def _samples(image: Image) -> Raises[Array[f32, 3], ValueError]:

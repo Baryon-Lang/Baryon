@@ -18,6 +18,29 @@ fn parts_are_copied_where_they_belong() -> io::Result<()> {
     Ok(())
 }
 
+/// A clone gives what a layer that holds the copy gives, between pictures of every depth.
+#[test]
+fn a_clone_is_a_layer_of_the_copy() -> io::Result<()> {
+    let found = printed_beside(
+        "images-clone-layer",
+        include_str!("../fixtures/images/clone_layer.byn"),
+        &[],
+        &[],
+    )?;
+    let expected = "\
+RGB True
+RGBA True
+L True
+LA True
+RGB;16 True
+LA;16 True
+RGBA;F True
+L;F True
+";
+    assert_eq!(found, expected);
+    Ok(())
+}
+
 /// A healed copy meets its surroundings: what is added to it is the mean of its neighbours at every
 /// pixel, and a copy that is only darker leaves no trace.
 #[test]
