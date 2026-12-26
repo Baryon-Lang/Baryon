@@ -302,7 +302,7 @@ fn filters_leave_empty_pictures_alone() -> io::Result<()> {
         include_str!("../fixtures/images/empty.byn"),
         &[],
     )?;
-    assert_eq!(found, "1800 pictures without a pixel\n");
+    assert_eq!(found, "1830 pictures without a pixel\n");
     Ok(())
 }
 

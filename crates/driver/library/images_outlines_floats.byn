@@ -60,9 +60,7 @@ def edges_of_floats(
                     result[row, column, channel] = f32(found)
                     continue
                 if not _is_same(asked, channel, block):
-                    for i in range(9):
-                        asked[channel, i] = block[i // 3, i % 3]
-                        block[i // 3, i % 3] = _exact(block[i // 3, i % 3])
+                    _ask(block, channel, asked)
                     answers[channel] = f32(_exact(edge_of(block, edge, amount)))
                 result[row, column, channel] = answers[channel]
     return result
@@ -73,33 +71,36 @@ def laplace_of_floats(samples: Array[f32, 3]) -> Array[f32, 3]:
     rows, columns, channels = samples.shape
     colors = channels - 1 if channels % 2 == 0 else channels
     wide = columns * colors
-    # As in `laplace_of_samples` of `images_outlines`.
-    sides = Array.zeros((rows, wide + 2 * colors), u8)
-    for row in prange(rows):
-        around, turns = _around(samples, row, Border.CLAMP), Array.zeros(wide, f64)
-        turn_row(around.near, colors, turns)
-        block = Array.zeros((3, 3), f64)
+    # In a high narrow picture the arrays below take longer than a row, so some rows share them.
+    together = max(1, rows // 64)
+    count, ends = (rows + together - 1) // together, wide + 2 * colors
+    # Row after row the `sides` of `laplace_of_samples` in `images_outlines`.
+    bands = Array.zeros((count, together, ends), u8)
+    for band in prange(count):
+        turns, block = Array.zeros(wide, f64), Array.zeros((3, 3), f64)
         # As in `edges_of_floats`.
         asked, answers = Array.fill((colors, 9), nan), Array.zeros(colors, f64)
-        for place in range(wide):
-            if abs(turns[place]) <= 10.0 * _OFF * _size(around, place):
-                channel = place % colors
-                _fill(block, around, place)
-                if not _is_same(asked, channel, block):
-                    for i in range(9):
-                        asked[channel, i] = block[i // 3, i % 3]
-                        block[i // 3, i % 3] = _exact(block[i // 3, i % 3])
-                    answers[channel] = _turn(block)
-                turns[place] = answers[channel]
-        for place in range(wide + 2 * colors if columns > 0 else 0):
-            inner = place - colors if place >= colors else place
-            turn = turns[inner if inner < wide else inner - colors]
-            sides[row, place] = (u8(1) if turn < 0.0 else u8(0)) + (u8(2) if turn > 0.0 else u8(0))
+        for i in range(min(together, rows - band * together)):
+            around = _around(samples, band * together + i, Border.CLAMP)
+            turn_row(around.near, colors, turns)
+            for place in range(wide):
+                if abs(turns[place]) <= 10.0 * _OFF * _size(around, place):
+                    channel = place % colors
+                    _fill(block, around, place)
+                    if not _is_same(asked, channel, block):
+                        _ask(block, channel, asked)
+                        answers[channel] = _turn(block)
+                    turns[place] = answers[channel]
+            for place in range(ends if columns > 0 else 0):
+                inner = place - colors if place >= colors else place
+                turn = turns[inner if inner < wide else inner - colors]
+                side = (u8(1) if turn < 0.0 else u8(0)) + (u8(2) if turn > 0.0 else u8(0))
+                bands[band, i, place] = side
     result = samples.copy()
     for row in prange(rows):
         around, lines = _around(samples, row, Border.CLAMP), Array.zeros(wide, f64)
         beside = (max(0, row - 1), row, min(rows - 1, row + 1))
-        line_row(around.near, sides, beside, colors, lines)
+        line_row(around.near, bands.reshape(count * together, ends), beside, colors, lines)
         for column in range(columns):
             for channel in range(colors):
                 place = column * colors + channel
@@ -215,6 +216,20 @@ def _is_same(asked: Array[f64, 2], channel: int, block: Array[f64, 2]) -> bool:
         if asked[channel, i] != block[i // 3, i % 3]:
             return False
     return True
+
+
+def _ask(block: InOut[Array[f64, 2]], channel: int, asked: InOut[Array[f64, 2]]) -> None:
+    """Writes the nine samples of `block` down in `asked` and puts their exact numbers in their
+    place. A row of pixels that are all the same asks once, so alike samples side by side share
+    their powers: a narrow picture would else spend most of its time here."""
+    before, number = nan, nan
+    for i in range(3):
+        for j in range(3):
+            sample = block[i, j]
+            asked[channel, 3 * i + j] = sample
+            if sample != before:
+                before, number = sample, _exact(sample)
+            block[i, j] = number
 
 
 def _turn(block: Array[f64, 2]) -> f64:
