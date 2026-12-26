@@ -1,0 +1,62 @@
+"""The Gini coefficients, perimeters and places of extremes, which are measured when first read: those
+of chosen sources, measured on the images each choice keeps, against the whole catalog's."""
+
+from math import nan
+from random import default_rng
+
+from photutils.segmentation import SourceCatalog, detect_sources
+
+
+def measured(catalog: SourceCatalog) -> Array[f64, 2]:
+    """What is measured when read, a row for each property."""
+    rows = Array.zeros((7, len(catalog)))
+    rows[0, :] = catalog.gini
+    rows[1, :] = catalog.perimeter
+    rows[2, :] = catalog.max_value_xindex
+    rows[3, :] = catalog.max_value_yindex
+    rows[4, :] = catalog.min_value_xindex
+    rows[5, :] = catalog.min_value_yindex
+    rows[6, :] = catalog.cutout_max_value_index[:, 1]
+    return rows
+
+
+def wrong(chosen: SourceCatalog, whole: Array[f64, 2], places: list[int]) -> int:
+    """How many numbers of `chosen`, the sources at `places`, are not `whole`'s: read twice, since
+    the second time gives what was kept."""
+    count = 0
+    for _ in range(2):
+        found = measured(chosen)
+        for k in range(len(places)):
+            for row in range(7):
+                a, b = found[row, k], whole[row, places[k]]
+                count += int(a != b and not (a != a and b != b))
+    return count
+
+
+def main() -> Raises[None, ValueError]:
+    image = default_rng(5).normal(0.0, 1.0, (200, 260))
+    for k in range(30):
+        y, x = 8 + k * 7919 % 180, 8 + k * 104729 % 240
+        for i in range(-4, 5):
+            for j in range(-4, 5):
+                image[y + i, x + j] += 40.0 / (1.0 + f64(i * i) + 0.4 * f64(j * j))
+    segm = detect_sources(image, 4.0, 5)
+    assert segm is not None
+    image[100:103, :] = nan
+    mask = image > 38.0
+    mask[:, 100:140] = True
+    plain = SourceCatalog(image, segm)
+    masked = SourceCatalog(image, segm, mask=mask)
+    second = SourceCatalog(image * 2.0, segm, detection_catalog=masked)
+    print(len(plain), (second.perimeter == plain.perimeter).all())
+    print((measured(second)[1, :] == measured(masked)[1, :]).sum(), "perimeters of the detection")
+    for catalog in [plain, masked, second]:
+        whole = measured(catalog)
+        errors = wrong(catalog.copy(), whole, list(range(len(catalog))))
+        errors += wrong(catalog[2:9:2], whole, [2, 4, 6, 8])
+        errors += wrong(catalog[-1], whole, [len(catalog) - 1])
+        errors += wrong(catalog.select_labels([catalog.label[7], catalog.label[3]]), whole, [7, 3])
+        for k in range(len(catalog)):
+            errors += wrong(catalog[k], whole, [k])
+            errors += wrong(catalog[k][0], whole, [k])
+        print(errors, "wrong")

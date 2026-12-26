@@ -104,13 +104,18 @@ def _measured(measured: Measured, at: Array[int, 1]) -> Measured:
         has_error=measured.has_error, has_background=measured.has_background,
         moments=measured.moments[at], central=measured.central[at],
         shapes=shapes_at(measured.shapes, at), centroid_cov=measured.centroid_cov[at],
-        extremes=measured.extremes[at], extreme_index=measured.extreme_index[at],
+        extremes=measured.extremes[at],
         flux=measured.flux[at], flux_err=measured.flux_err[at],
         background_sum=measured.background_sum[at], background_mean=measured.background_mean[at],
         background_centroid=measured.background_centroid[at], counts=measured.counts[at],
-        perimeter=measured.perimeter[at], gini=measured.gini[at],
+        perimeter=_perimeter(measured.perimeter, at),
         local=LocalBackgrounds(measured.local.values[at], measured.local.pixels[at]),
     )
+
+
+def _perimeter(perimeter: Array[f64, 1] | None, at: Array[int, 1]) -> Array[f64, 1] | None:
+    """The perimeters a detection catalog gave of the sources at `at`, or `None` without one."""
+    return None if perimeter is None else perimeter[at]
 
 
 def _kron(kron: Kron, at: Array[int, 1]) -> Kron:

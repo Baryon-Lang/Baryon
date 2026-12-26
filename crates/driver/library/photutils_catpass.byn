@@ -146,7 +146,7 @@ def segment_gini(segments: Segments) -> Array[f64, 1]:
         run: Array[f64, 1] = Array.zeros(stop - start)
         for k in range(stop - start):
             run[k] = fabs(segments.packed[start + k])
-        run = run[run.argsort()]
+        run.sort()
         kernel: Array[f64, 1] = Array.zeros(stop - start)
         for k in range(stop - start):
             kernel[k] = (2.0 * float(k + 1) - float(n) - 1.0) * run[k]

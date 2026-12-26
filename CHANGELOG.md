@@ -175,6 +175,11 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`data_properties` measures what is read**: the Gini coefficient, the perimeter and the places of
+  the extremes of a `SourceCatalog` are measured when a property first needs them, as in Photutils. On
+  one core the centroid of a cutout of 1001 × 1001 pixels takes 32 ms where it took 101, and of 25 × 25
+  18 µs where it took 31, with the same digits
+  ([Cost](docs/reference/photutils-catalog.md#cost), roadmap 4.7.96).
 - **`SourceCatalog` measures the dear things only when they are read**: the Kron apertures, the flags,
   and the windowed and quadratic centroids, as in Photutils, with the same digits. The fluxes of 5,560
   sources on 4096 × 4096 pixels take 0.19 s on one core where they took 8.0, and 0.10 on four

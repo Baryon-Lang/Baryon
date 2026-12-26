@@ -594,17 +594,20 @@ It prints:
 
 ### Cost
 
-Making a catalog measures the fluxes, centroids, shapes and extremes, the sources shared between the
-cores. The Kron apertures, the flags, and the windowed and quadratic centroids are the dear ones, and
-each is measured when a property first needs it, as in Photutils, then
-[kept](properties.md#properties-that-keep-their-first-value). Reading a property afterwards costs a
-copy of it. With `wcs` all are measured at once, since the sky positions come from them. On one core
-the fluxes of 5,560 sources in 4096 × 4096 pixels take 0.19 s, where measuring all takes 8.
+Making a catalog measures the fluxes, centroids, shapes and extreme values, the sources shared
+between the cores. The Kron apertures, the flags, the windowed and quadratic centroids, the Gini
+coefficients, the perimeters and the places of the extremes take longer, and each is measured when
+a property first needs it, as in Photutils, then
+[kept](properties.md#properties-that-keep-their-first-value). Reading a property afterwards costs
+a copy of it. With `wcs` the centroids and what they need are measured at once, for the sky
+positions. On one core the fluxes of 5,560 sources in 4096 × 4096 pixels take 0.19 s, where
+measuring all takes 8. `data_properties` gives the centroid of a cutout of 25 × 25 pixels in 18
+µs, and of 1001 × 1001 in 32 ms.
 
-`select_labels` copies the catalog's images and the chosen sources' measurements, and measures
-nothing again.
+`select_labels` copies the catalog's images and the chosen sources' measurements. Only the Gini
+coefficients, perimeters and places of extremes are measured anew from the images, when read.
 
-A catalog passes over each source's bounding box about ten times; the Kron sums and the local
+A catalog passes over each source's bounding box about five times; the Kron sums and the local
 background cover boxes a few times larger. The windowed centroid needs each half-light radius
 first, so it also runs `flux_radius(0.5)`, about ten partial circle sums per source, and
 up to 16 passes over a Gaussian window per source.
