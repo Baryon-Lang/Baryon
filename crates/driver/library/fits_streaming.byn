@@ -59,9 +59,9 @@ class StreamingHDU(Struct):
         there it goes after the last HDU, `SIMPLE` turned into `XTENSION`. `header` itself stays as
         it is.
 
-        Raises `OSError` when the file cannot be written, for a gzipped one, and for a header without
-        `NAXIS`, an axis's length or a `BITPIX` that FITS has; `ValueError` for a card that cannot be
-        written. All but the first leave the file as it was."""
+        Raises `OSError` when the file cannot be written, for a gzipped one, and for a header
+        without `NAXIS`, an axis's length or a `BITPIX` that FITS has; `ValueError` for a card that
+        cannot be written. All but the first leave the file as it was."""
         cards = header.copy()
         self._path = name.copy()
         self._kind = _pixels(cards, name)

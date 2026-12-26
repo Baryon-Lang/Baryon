@@ -188,6 +188,6 @@ fn appended_bytes_follow_the_ones_there() {
     let path = path(&directory, "strips.bin");
     append(&path, |writer| writer.write_all(b"one ")).expect("the file is made");
     append(&path, |writer| writer.write_all(b"two")).expect("the file is made longer");
-    assert_eq!(std::fs::read(&path).expect("the file is there"), b"one two");
-    std::fs::remove_dir_all(directory).expect("the directory is removed");
+    assert_eq!(fs::read(&path).expect("the file is there"), b"one two");
+    fs::remove_dir_all(directory).expect("the directory is removed");
 }
