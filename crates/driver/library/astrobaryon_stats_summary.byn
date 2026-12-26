@@ -118,7 +118,7 @@ def all_masked(
 def _left_image(
     data: Array[f64, 2], mask: Array[bool, 1], mask_value: f64 | None,
 ) -> Array[f64, 2]:
-    """`_left` of an image, whose `mask` lies row after row."""
+    """`_left` of a large image, whose `mask` lies row after row, on every core."""
     rows, columns = data.shape
     left: Array[f64, 2] = Array.zeros((rows, columns))
     invalid: Array[bool, 1] = Array.zeros(rows, dtype=bool)
@@ -198,10 +198,13 @@ def sigma_clipped_stats(
     clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc, grow)
     if mask is None and mask_value is None and clipper.grow == 0.0:
         return _image_stats(data, True, clipper, std_ddof)
-    left = _left_image(data, image_mask(data, mask), mask_value)
+    excluded = image_mask(data, mask)
     if clipper.grow > 0.0:
-        return _grown_stats(flat(left), data.shape[1], clipper, std_ddof)
-    return _image_stats(left, False, clipper, std_ddof)
+        left = _left(flat(data), excluded, mask_value)
+        return _grown_stats(left, data.shape[1], clipper, std_ddof)
+    if data.size < SHARED:
+        return _stats(unmasked(flat(data), excluded, mask_value), clipper, std_ddof)
+    return _image_stats(_left_image(data, excluded, mask_value), False, clipper, std_ddof)
 
 
 def sigma_clipped_stats(

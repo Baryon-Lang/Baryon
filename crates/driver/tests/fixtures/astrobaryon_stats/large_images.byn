@@ -1,7 +1,7 @@
 """Compares sigma clipping of large images, which every core works on in rows of a table, with
 AstroPy's loop written out: the finite values in one array, and NumPy's sums and medians of those
 left (roadmap 4.2.9.15). The images hold missing and infinite values, values that repeat, one value
-only, and few columns or few rows."""
+only, numbers near the largest, and few columns or few rows."""
 
 from math import inf, nan
 from random import default_rng
@@ -53,7 +53,7 @@ def main() -> Raises[None, ValueError]:
     shapes = [(600, 700), (300000, 1), (2, 150000), (7, 40000), (90000, 3)]
     wrong = 0
     checked = 0
-    for turn in range(10):
+    for turn in range(11):
         rows, columns = shapes[turn % 5]
         data = rng.normal(50.0, 4.0, (rows, columns))
         for k in range(data.size // 40):
@@ -62,6 +62,10 @@ def main() -> Raises[None, ValueError]:
             data = (data * 0.5).round()
         if turn == 5:
             data = data * 0.0 + 3.25
+        if turn == 10:  # the sum of two of the values overflows
+            for i in range(rows):
+                for j in range(columns):
+                    data[i, j] = 1.7e308 if data[i, j] > 49.0 else -1.7e308
         if turn % 2 == 0:
             for k in range(500):
                 data[(k * 31) % rows, (k * 17) % columns] = [nan, inf, -inf][k % 3]
@@ -92,7 +96,7 @@ def main() -> Raises[None, ValueError]:
             for i in range(rows):
                 for j in range(columns):
                     value = data[i, j]
-                    stays = value >= left.lower and value <= left.upper and abs(value) < inf
+                    stays = abs(value) < inf and not (value < left.lower or value > left.upper)
                     outside += 0 if same(shown[i, j], value if stays else nan) else 1
             wrong += 1 if outside > 0 else 0
             hidden = data.copy()

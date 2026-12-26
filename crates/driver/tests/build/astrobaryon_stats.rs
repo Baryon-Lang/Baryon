@@ -235,7 +235,7 @@ fn large_images_are_clipped_as_by_astropys_loop() -> io::Result<()> {
     prints_and_warns(
         "astrobaryon-stats-large",
         include_str!("../fixtures/astrobaryon_stats/large_images.byn"),
-        "360 results compared, 0 differ\n",
+        "396 results compared, 0 differ\n",
         "AstropyUserWarning: Input data contains invalid values (NaNs or infs), which were \
          automatically clipped.\n",
     )

@@ -41,14 +41,31 @@ def _statistics(
     rows, columns = data.shape
     if mask.shape[0] != rows or mask.shape[1] != columns:
         raise ValueError("mask must have the same shape as the input image")
-    left: Array[f64, 2] = Array.zeros((rows, columns))
+    left = data.copy()
+    if data.size < SHARED:
+        invalid = _masked(left, mask)
+        return _measured(left, invalid, sigma_clip)
     nonfinite: Array[bool, 1] = Array.zeros(rows, dtype=bool)
     for i in prange(rows):
         for j in range(columns):
-            left[i, j] = nan if mask[i, j] else data[i, j]
-            if not mask[i, j] and not isfinite(data[i, j]):
+            if mask[i, j]:
+                left[i, j] = nan
+            elif not isfinite(data[i, j]):
                 nonfinite[i] = True
     return _measured(left, nonfinite.any(), sigma_clip)
+
+
+def _masked(left: InOut[Array[f64, 2]], mask: Array[bool, 2]) -> bool:
+    """Puts NaN in the pixels of a small image that `mask` marks, and returns whether another is not
+    finite."""
+    nonfinite = False
+    for i in range(left.shape[0]):
+        for j in range(left.shape[1]):
+            if mask[i, j]:
+                left[i, j] = nan
+            elif not isfinite(left[i, j]):
+                nonfinite = True
+    return nonfinite
 
 
 def _measured(

@@ -380,7 +380,7 @@ def main() -> Raises[None, OSError | ValueError]:
 ### Cost
 
 `detect_threshold` reads the image's finite pixels about four times per clipping pass, on every core
-from 262,144 pixels on: 2048 by 2048 take 76 ms on four cores. `detect_sources` reads the image once to mark the pixels, on every core, and once to gather
+from 262,144 pixels on: 2048 by 2048 take 60 ms on four cores. `detect_sources` reads the image once to mark the pixels, on every core, and once to gather
 them into sources, measuring each as it grows. Each `SegmentationImage` edit rewrites the image in
 place, on every core, and measures it once more: labels no larger than the image's pixel count are
 counted in a table indexed by label, larger ones by sorting the labelled pixels. `make_source_mask`

@@ -15,9 +15,8 @@ from math import ceil, exp, floor, inf, log, nan, sqrt
 from stats_select import selected, smallest_after
 
 _WIDE: Final = 16384  # the values that one core works on at a time
-_STRETCH: Final = 8192  # the most values added up in one stretch
+_STRETCH: Final = 4096  # the most values added up in one stretch
 _LARGEST: Final = 1.7976931348623157e308  # the largest finite number
-_CHUNK: Final = 16  # the values looked at together for one that lies near the median
 
 
 class Rows(Struct):
@@ -77,9 +76,13 @@ def finite_rows(data: Array[f64, 2]) -> Rows:
 
 
 def keep_between(rows: InOut[Rows], lower: f64, upper: f64) -> None:
-    """Leaves in `rows` the values from `lower` to `upper`."""
+    """Leaves in `rows` the values from `lower` to `upper`, none when a bound is NaN."""
     for r in prange(len(rows.counts)):
-        rows.counts[r] = _packed(rows.values[r, :], rows.counts[r], lower, upper)
+        count = rows.counts[r]
+        smaller, larger = _either_side(rows.values[r, :count], lower, upper)
+        # Most rows lose nothing after the first pass, and counting is quicker than packing.
+        if smaller + larger > 0 or not lower <= upper:
+            rows.counts[r] = _packed(rows.values[r, :], count, lower, upper)
 
 
 def _stretches(size: int) -> Array[int, 1]:
@@ -112,6 +115,14 @@ def _added(sums: Array[f64, 1], at: InOut[int], count: int) -> f64:
     return first + _added(sums, at, count - half)
 
 
+def _squared(line: Array[f64, 1], centre: f64) -> Array[f64, 1]:
+    """The squares of the distances of the values of `line` from `centre`."""
+    apart = line - centre
+    for i in range(len(apart)):
+        apart[i] *= apart[i]
+    return apart
+
+
 def _total(
     rows: Rows, before: Array[int, 1], starts: Array[int, 1], squares: bool, centre: f64,
 ) -> f64:
@@ -132,8 +143,7 @@ def _total(
         first = starts[p] - before[low]
         if first + size <= rows.counts[low]:
             if squares:
-                apart = rows.values[low, first : first + size] - centre
-                sums[p] = (apart * apart).sum()
+                sums[p] = _squared(rows.values[low, first : first + size], centre).sum()
             else:
                 sums[p] = rows.values[low, first : first + size].sum()
             continue
@@ -145,10 +155,7 @@ def _total(
             place += many
             first = 0
             low += 1
-        if squares:
-            stretch = stretch - centre
-            stretch = stretch * stretch
-        sums[p] = stretch.sum()
+        sums[p] = _squared(stretch, centre).sum() if squares else stretch.sum()
     at = 0
     return _added(sums, at, starts[pieces])
 
@@ -198,43 +205,36 @@ def _sample(rows: Rows, size: int, distances: bool, centre: f64) -> Array[f64, 1
     return sample
 
 
-def _below(line: Array[f64, 1], low: f64) -> int:
-    """How many values of `line` are smaller than `low`."""
+def _either_side(line: Array[f64, 1], low: f64, high: f64) -> tuple[int, int]:
+    """How many values of `line` are smaller than `low`, and how many are larger than `high`."""
+    smaller = 0
+    larger = 0
+    for value in line:
+        smaller += int(value < low)
+        larger += int(value > high)
+    return smaller, larger
+
+
+def _sifted(line: Array[f64, 1], low: f64, high: f64, count: int) -> Array[f64, 1]:
+    """The `count` values of `line` from `low` to `high`, and one more."""
+    taken: Array[f64, 1] = Array.zeros(count + 1)
     found = 0
     for value in line:
-        found += int(value < low)
-    return found
-
-
-def _sifted(line: Array[f64, 1], low: f64, high: f64, taken: InOut[Array[f64, 1]]) -> int:
-    """Puts the values of `line` from `low` to `high` in `taken`, as far as there is room for all
-    but one, and returns how many there are. Few are, so `_CHUNK` values are looked at together."""
-    last = len(taken) - 1
-    found = 0
-    whole = len(line) // _CHUNK * _CHUNK
-    for c in range(0, whole, _CHUNK):
-        there = 0
-        for k in range(_CHUNK):
-            there += int(line[c + k] >= low) & int(line[c + k] <= high)
-        if there > 0:
-            for k in range(_CHUNK):
-                taken[min(found, last)] = line[c + k]
-                found += int(line[c + k] >= low) & int(line[c + k] <= high)
-    for c in range(whole, len(line)):
-        taken[min(found, last)] = line[c]
-        found += int(line[c] >= low) & int(line[c] <= high)
-    return found
+        # Every value is stored, and the next one over it unless it lies between.
+        taken[found] = value
+        found += int(value >= low) & int(value <= high)
+    return taken
 
 
 def median_of_rows(rows: Rows, distances: bool = False, centre: f64 = 0.0) -> f64:
     """NumPy's `median` of the values, or with `distances` of how far they are from `centre`: NaN
     for none. A sample gives two numbers with the median between them, all but surely. One reading
-    counts the values below and takes out those between, among which the median is selected."""
+    counts the values on either side of them, and a second takes out those between, among which the
+    median is selected."""
     size = rows.size()
     if size == 0:
         return nan
     blocks = len(rows.counts)
-    all_of_a_row = rows.values.shape[1] + 1
     sample = _sample(rows, size, distances, centre)
     size_of_it = len(sample)
     many = f64(size_of_it)
@@ -243,30 +243,35 @@ def median_of_rows(rows: Rows, distances: bool = False, centre: f64 = 0.0) -> f6
     after = ceil(many / 2.0 + margin) + 1
     low = selected(sample, first) if first >= 0 else -inf
     high = selected(sample, after) if after < size_of_it else inf
-    # Three times the room that the values between take when they are spread evenly.
-    room = min(all_of_a_row, int(12.0 * margin / many * f64(all_of_a_row)) + 2)
     while True:
-        taken: Array[f64, 2] = Array.zeros((blocks, room))
         below: Array[int, 1] = Array.zeros(blocks, int)
         between: Array[int, 1] = Array.zeros(blocks, int)
         for r in prange(blocks):
-            line = rows.values[r, : rows.counts[r]].copy()
+            count = rows.counts[r]
             if distances:
-                line = abs(line - centre)
-            below[r] = _below(line, low)
-            between[r] = _sifted(line, low, high, taken[r, :])
+                line = abs(rows.values[r, :count] - centre)
+                smaller, larger = _either_side(line, low, high)
+            else:
+                smaller, larger = _either_side(rows.values[r, :count], low, high)
+            below[r] = smaller
+            between[r] = count - smaller - larger
         k = (size - 1) // 2 - below.sum()  # the lower middle's place among those between
         kept = between.sum()
         if k < 0 or k + 1 - size % 2 >= kept:  # the sample misled: take them all
             low = -inf
             high = inf
-            room = all_of_a_row
             continue
-        if low == high:
-            return 0.0 + low
-        if between.max() >= room:
-            room = between.max() + 1
-            continue
+        if low == high:  # NumPy halves a sum, which can overflow
+            return 0.0 + low if size % 2 == 1 else (0.0 + (low + high)) / 2.0
+        taken: Array[f64, 2] = Array.zeros((blocks, between.max() + 1))
+        for r in prange(blocks):
+            count = rows.counts[r]
+            many_here = between[r]
+            if distances:
+                line = abs(rows.values[r, :count] - centre)
+                taken[r, :many_here + 1] = _sifted(line, low, high, many_here)
+            else:
+                taken[r, :many_here + 1] = _sifted(rows.values[r, :count], low, high, many_here)
         middle: Array[f64, 1] = Array.zeros(kept)
         place = 0
         for r in range(blocks):
