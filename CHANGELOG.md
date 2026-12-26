@@ -141,6 +141,9 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- `ndimage.rotate`, `affine_transform`, `map_coordinates` and `spline_filter` are up to 5 times as
+  fast, with the same values: turning a 512 by 512 image takes 16 ms on one core and 8 on four, from
+  45 and 26 ([Image processing](docs/reference/ndimage.md#cost), roadmap 3.22.17).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more

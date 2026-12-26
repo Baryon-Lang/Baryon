@@ -1,0 +1,30 @@
+"""Images turned and read at many points, in every mode and order: 1,200 points, more than one core
+takes at a time, some past the edges, of an image whose sides no strip of 8 columns fills. Prints
+the sum of each, added from the first value to the last, as SciPy's were."""
+
+from ndimage import map_coordinates, rotate
+
+
+def total(values: Array[f64, 1]) -> f64:
+    """The values added from the first to the last."""
+    result = 0.0
+    for value in values:
+        result += value
+    return result
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    """Prints two sums for each mode and order."""
+    image = Array.zeros((13, 21))
+    for i in range(13):
+        for j in range(21):
+            image[i, j] = f64(i * 37 % 29) * 0.125 + f64(j) * 0.5 * f64(j % 3)
+    points = Array.zeros((2, 1200))
+    for k in range(1200):
+        points[0, k] = f64(k) * 0.017 - 3.0
+        points[1, k] = f64(k * 7 % 1200) * 0.022 - 2.5
+    for mode in ["constant", "nearest", "reflect", "mirror", "wrap", "grid-wrap", "grid-constant"]:
+        for order in range(1, 6):
+            values = map_coordinates(image, points, order=order, mode=mode, cval=1.5)
+            turned = rotate(image, 30.0, order=order, mode=mode)
+            print(mode, order, total(values), total(turned.flatten()))

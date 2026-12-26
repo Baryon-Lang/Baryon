@@ -13,7 +13,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import floor, isinf, isnan
 
-from ndimage_interpolation import Reach, prepared, reach, value_at
+from ndimage_interpolation import Reach, prepared, reaches, value_at, values_along
 from ndimage_lines import SHARED_STEPS
 from ndimage_splines import interpolation_mode
 
@@ -28,7 +28,7 @@ def _reaches(
     """Where each of `size` output positions on an axis reads an input axis of `length`
     points, as `NI_ZoomShift` places it: the position, plus `shift` when `shifted`, times
     `zoom` when `scaled` (about pixel centres in `grid_mode`), plus the padding."""
-    reaches: list[Reach] = []
+    places: Array[f64, 1] = Array.zeros(size)
     for k in range(size):
         cc = f64(k)
         if shifted:
@@ -40,9 +40,8 @@ def _reaches(
                 cc -= 0.5
             else:
                 cc *= zoom
-        cc += f64(padding)
-        reaches.append(reach(cc, length, order, mode))
-    return reaches
+        places[k] = cc + f64(padding)
+    return reaches(places, length, order, mode)
 
 
 def _output_side(size: f64) -> Raises[int, ValueError]:
@@ -333,21 +332,14 @@ def affine_transform(
     if columns_in != 2:
         raise RuntimeError("affine matrix has wrong number of columns")
     shape = _shape(input, output_shape)
-    height = image.coefficients.shape[0]
-    width = image.coefficients.shape[1]
     padding = f64(image.padding)
     result: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
     for i in prange(shape[0]):
+        points: Array[f64, 2] = Array.zeros((2, shape[1]))
         for j in range(shape[1]):
-            y = shifts[0]
-            y += f64(i) * matrix[0, 0]
-            y += f64(j) * matrix[0, 1]
-            x = shifts[1]
-            x += f64(i) * matrix[1, 0]
-            x += f64(j) * matrix[1, 1]
-            row = reach(y + padding, height, order, code)
-            column = reach(x + padding, width, order, code)
-            result[i, j] = value_at(image.coefficients, row, column, order, cval)
+            points[0, j] = shifts[0] + f64(i) * matrix[0, 0] + f64(j) * matrix[0, 1]
+            points[1, j] = shifts[1] + f64(i) * matrix[1, 0] + f64(j) * matrix[1, 1]
+        result[i, :] = values_along(image.coefficients, points, padding, order, code, cval)
     return result
 
 
