@@ -1,15 +1,18 @@
-"""Internal file of `images.editing` (roadmap 4.8.90): what the samples of a picture mean as
-colours, and what a screen shows of them. A program cannot import it.
+"""Internal file of `images.editing` (roadmap 4.8.90): what the file of a picture says beside its
+samples, which is what they mean as colours and the notes of a camera, and what a screen shows of
+them. A program cannot import it.
 """
 
 from images import Image
+from images.exif import Exif
 from images.profiles import Converter, Profile
 
 
 class Colors(Struct):
-    """The colour profile of a picture, or none."""
+    """The colour profile of a picture and the notes of its camera, or none."""
 
     profile: Profile | None  # what the samples mean as colours, or `None` for sRGB
+    exif: Exif | None  # when and with what a camera took it
     _screen: Converter | None  # from that to sRGB, when it is another
 
     def of(profile: Profile | None) -> Colors:
@@ -19,9 +22,9 @@ class Colors(Struct):
                 screen: Converter | None = None
                 if not given.is_srgb:
                     screen = given.converter(Profile.srgb())
-                return Colors(given.copy(), screen)
+                return Colors(given.copy(), None, screen)
             case None:
-                return Colors(None, None)
+                return Colors(None, None, None)
 
     def to_screen(self, image: Image) -> Raises[Image, ValueError]:
         """`image`, one with the samples of this picture such as `pixels()` or a cutout's, in sRGB:

@@ -10,12 +10,13 @@ from os import ErrorKind
 
 from gif_read import gif_parts, is_gif, read_gif, read_gif_frames
 from images_classic import classic_file, classic_format, classic_in, classic_name
+from images_exif_files import exif_of
 from images_index import bits_for, check_indexes, looked_up
 from images_modes import mode_name
 from images_profile_files import check_room, with_profile
 from images_samples import Samples, of_bytes, of_floats, of_indexes, of_words, pixels_of
 from images_turn import Transpose, turned
-from jpeg_read import exif_in, is_jpeg, read_jpeg
+from jpeg_read import is_jpeg, read_jpeg
 from jpeg_write import write_jpeg
 from png_read import GREY, GREY_ALPHA, INDEXED, RGB, RGBA, PngImage, bad_png, is_png, read_png
 from png_samples import expanded8, expanded16, palette_of, samples8
@@ -57,11 +58,12 @@ def samples_in(
     if is_png(data):
         _check_page(page, 1)
         image = read_png(data, max_pixels)
+        turn = _exif_turn(data) if upright else 1
         if image.depth == 16:
-            return of_words(expanded16(image))
+            return _turned(of_words(expanded16(image)), turn)
         if image.layout == INDEXED:
-            return _png_indexes(image)
-        return of_bytes(expanded8(image))
+            return _turned(_png_indexes(image), turn)
+        return _turned(of_bytes(expanded8(image)), turn)
     if is_jpeg(data):
         _check_page(page, 1)
         return _turned(of_bytes(read_jpeg(data, max_pixels)), _exif_turn(data) if upright else 1)
@@ -139,9 +141,10 @@ def _tiff_samples(page: TiffPage) -> Samples:
 
 
 def _exif_turn(data: Array[u8, 1]) -> int:
-    """The orientation that a JPEG file's Exif note gives, or 1, upright, without a readable one: a
-    damaged note does not spoil the picture. The note is laid out as a small TIFF file."""
-    note = exif_in(data)
+    """The orientation that the Exif note of a JPEG or PNG file gives, or 1, upright,
+    without a readable one: a damaged note does not spoil the picture. The note is laid out as a
+    small TIFF file."""
+    note = exif_of(data)
     if not is_tiff(note):
         return 1
     try:

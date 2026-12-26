@@ -1,0 +1,58 @@
+"""Internal file of the image library (roadmap 4.8.91): where the files of pictures carry the notes
+of a camera. A program cannot import it.
+
+Sources: CIPA DC-008-2023 (Exif 3.0), 4.7.2, for JPEG, and the PNG specification (W3C, third
+edition), 11.3.4.5, for the `eXIf` chunk.
+"""
+
+from images_profile_files import put32, put_in
+from jpeg_read import exif_in, is_jpeg
+from png_read import is_png, word32
+from zlib import crc32
+
+LONGEST: Final = 65527  # the most bytes of notes that a JPEG file has room for
+
+
+def exif_of(data: Array[u8, 1]) -> Array[u8, 1]:
+    """The bytes of the notes in `data`, a whole PNG or JPEG file; empty without any, and for
+    another format."""
+    if is_jpeg(data):
+        return exif_in(data)
+    at = 8
+    while is_png(data) and at + 12 <= len(data):
+        size = word32(data, at)
+        if size > len(data) - at - 12:
+            break
+        if word32(data, at + 4) == 0x65584966:  # "eXIf"
+            is_sound = crc32(data[at + 4 : at + 8 + size]) == word32(data, at + 8 + size)
+            return data[at + 8 : at + 8 + size].copy() if is_sound else Array.zeros(0, u8)
+        at += 12 + size
+    return Array.zeros(0, u8)
+
+
+def with_exif(
+    file: Array[u8, 1], extension: str, exif: Array[u8, 1]
+) -> Raises[Array[u8, 1], ValueError]:
+    """`file`, a whole PNG or JPEG file that this library wrote, as `extension` says, with the notes
+    `exif` in it.
+
+    # Errors
+
+    `ValueError` for another `extension`, and for notes that are too long for a JPEG file.
+    """
+    if extension == ".png":
+        chunk: Array[u8, 1] = Array.zeros(len(exif) + 12, u8)
+        put32(chunk, 0, len(exif))
+        put32(chunk, 4, 0x65584966)
+        chunk[8 : 8 + len(exif)] = exif
+        put32(chunk, 8 + len(exif), crc32(chunk[4 : 8 + len(exif)]))
+        return put_in(file, chunk, 33)  # after the signature and the `IHDR` chunk
+    if not extension.startswith(".j"):
+        raise ValueError(f"a {extension} file has no room for a camera's notes: use PNG or JPEG")
+    if len(exif) > LONGEST:
+        raise ValueError("a JPEG file has no room for notes as long as these")
+    segment: Array[u8, 1] = Array.zeros(len(exif) + 10, u8)
+    put32(segment, 0, 0xFFE1 << 16 | len(exif) + 8)
+    put32(segment, 4, 0x45786966)  # "Exif", and two bytes of 0
+    segment[10:] = exif
+    return put_in(file, segment, 20)  # after the marker of the start and the `JFIF` segment

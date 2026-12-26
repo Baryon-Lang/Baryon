@@ -122,13 +122,13 @@ def with_profile(
         packed = compress(profile, 9)
         chunk: Array[u8, 1] = Array.zeros(len(packed) + 25, u8)
         name = [0x69, 0x43, 0x43, 0x50, 0x49, 0x43, 0x43, 0x20, 0x70, 0x72, 0x6F, 0x66, 0x69, 0x6C]
-        _put32(chunk, 0, len(packed) + 13)
+        put32(chunk, 0, len(packed) + 13)
         for k in range(14):
             chunk[4 + k] = u8(name[k])  # "iCCP" and "ICC profil"
         chunk[18] = u8(0x65)  # "e", and two bytes of 0
         chunk[21 : 21 + len(packed)] = packed
-        _put32(chunk, 21 + len(packed), crc32(chunk[4 : 21 + len(packed)]))
-        return _put_in(file, chunk, 33)  # after the signature and the `IHDR` chunk
+        put32(chunk, 21 + len(packed), crc32(chunk[4 : 21 + len(packed)]))
+        return put_in(file, chunk, 33)  # after the signature and the `IHDR` chunk
     count = (len(profile) + _PIECE - 1) // _PIECE
     if count > 255:
         raise ValueError("a JPEG file has no room for a colour profile as long as this one")
@@ -148,16 +148,16 @@ def with_profile(
         segments[at + 17] = u8(count)
         segments[at + 18 : at + 18 + length] = profile[start : start + length]
         at += 18 + length
-    return _put_in(file, segments, 20)  # after the marker of the start and the `JFIF` segment
+    return put_in(file, segments, 20)  # after the marker of the start and the `JFIF` segment
 
 
-def _put32(data: InOut[Array[u8, 1]], at: int, value: int) -> None:
+def put32(data: InOut[Array[u8, 1]], at: int, value: int) -> None:
     """Writes `value` in 4 bytes, the highest first."""
     for k in range(4):
         data[at + k] = u8((value >> (24 - 8 * k)) & 255)
 
 
-def _put_in(file: Array[u8, 1], more: Array[u8, 1], at: int) -> Array[u8, 1]:
+def put_in(file: Array[u8, 1], more: Array[u8, 1], at: int) -> Array[u8, 1]:
     """`file` with `more` put in at byte `at`."""
     made: Array[u8, 1] = Array.zeros(len(file) + len(more), u8)
     made[:at] = file[:at]

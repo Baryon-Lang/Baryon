@@ -1,0 +1,285 @@
+"""Internal file of `images.exif` (roadmap 4.8.91): the lists of notes in Exif's bytes, read and
+changed in place. A program cannot import it.
+
+Sources: CIPA DC-008-2023 (Exif 3.0), 4.6, for the notes and their names; TIFF 6.0, section 2, for
+the layout. The bytes come from strangers: whatever they say is checked before it is followed.
+"""
+
+from math import gcd
+
+ORIENTATION: Final = 0x0112
+MORE: Final = 0x8769  # where the list of how the photograph was taken lies
+PLACE: Final = 0x8825  # and that of where
+MAKER: Final = 0x927C  # what a maker writes in a form of its own
+PACKET: Final = 0x02BC  # notes in another form, XMP
+PREVIEWS: Final = 0x014A  # where lists of other sizes of the picture lie
+WIDTH: Final = 0xA002
+HEIGHT: Final = 0xA003
+
+
+class Entry(Struct):
+    """One note."""
+
+    at: int  # where its 12 bytes start
+    tag: int
+    kind: int  # of its values: 2 letters, 3 and 4 whole numbers, 5 and 10 fractions, and others
+    count: int
+    place: int  # where its values start, inside the data
+
+
+def word(data: Array[u8, 1], at: int, size: int) -> int:
+    """The whole number of `size` bytes at byte `at`, in the order the file has them."""
+    made = 0
+    for k in range(size):
+        made = made << 8 | int(data[at + (k if data[0] == 0x4D else size - 1 - k)])
+    return made
+
+
+def put(data: InOut[Array[u8, 1]], at: int, size: int, value: int) -> None:
+    """Writes one."""
+    for k in range(size):
+        data[at + (k if data[0] == 0x4D else size - 1 - k)] = u8(value >> 8 * (size - 1 - k) & 255)
+
+
+def first_list(data: Array[u8, 1]) -> int:
+    """Where the first list of notes starts, or 0 when `data` is not laid out as Exif is."""
+    if len(data) < 14 or data[0] != data[1] or not (data[0] == 0x4D or data[0] == 0x49):
+        return 0
+    return _checked(data, word(data, 4, 4)) if word(data, 2, 2) == 42 else 0
+
+
+def _checked(data: Array[u8, 1], at: int) -> int:
+    """`at` when a list with all its notes can lie there, or 0."""
+    if at < 8 or at + 6 > len(data) or at + 6 + 12 * word(data, at, 2) > len(data):
+        return 0
+    return at
+
+
+def entries(data: Array[u8, 1], start: int) -> list[Entry]:
+    """The notes of the list at `start`, one that was checked, but for those whose values lie
+    outside of `data` or are of an unknown kind. Nothing for a `start` of 0."""
+    found: list[Entry] = []
+    if start == 0:
+        return found
+    for k in range(word(data, start, 2)):
+        at = start + 2 + 12 * k
+        kind, count = word(data, at + 2, 2), word(data, at + 4, 4)
+        size = count * _size_of(kind)
+        place = at + 8 if size <= 4 else word(data, at + 8, 4)
+        if size > 0 and place + size <= len(data):
+            found.append(Entry(at, word(data, at, 2), kind, count, place))
+    return found
+
+
+def _size_of(kind: int) -> int:
+    """How many bytes a value of `kind` takes, or 0 for an unknown one."""
+    return [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4][kind] if kind <= 13 else 0
+
+
+def _is_long(kind: int) -> bool:
+    """Whether a value of `kind` is a whole number of 4 bytes, which can say where a list lies: 13
+    is a kind that TIFF has for nothing else."""
+    return kind == 4 or kind == 13
+
+
+def linked(data: Array[u8, 1], tag: int) -> int:
+    """Where the list starts that the note `tag` of the first one names, or 0 without one."""
+    for entry in entries(data, first_list(data)):
+        if entry.tag == tag and _is_long(entry.kind) and entry.count == 1:
+            return _checked(data, word(data, entry.place, 4))
+    return 0
+
+
+def text_of(data: Array[u8, 1], entry: Entry) -> str:
+    """The values of `entry` as text, at most 16 of them, or nothing for one that is empty, damaged
+    or not meant to be read. Letters beyond ASCII are left out."""
+    if entry.kind == 2 or entry.tag == 0x9000:
+        ascii = "".join([chr(k) for k in range(32, 127)])
+        letters: list[str] = []
+        for k in range(min(entry.count, 1000)):
+            letter = int(data[entry.place + k])
+            if letter == 0:
+                break
+            if 32 <= letter < 127:
+                letters.append(ascii[letter - 32 : letter - 31])
+        return "".join(letters).strip()
+    size = _size_of(entry.kind)
+    parts: list[str] = []
+    for k in range(min(entry.count, 16)):
+        at = entry.place + k * size
+        if entry.kind == 3 or entry.kind == 4 or entry.kind == 1:
+            parts.append(f"{word(data, at, size)}")
+        elif entry.kind == 5 or entry.kind == 10:
+            above, below = word(data, at, 4), word(data, at + 4, 4)
+            if entry.kind == 10:
+                above = above - (1 << 32) if above >= 1 << 31 else above
+                below = below - (1 << 32) if below >= 1 << 31 else below
+            if below == 0:
+                return ""
+            parts.append(_fraction(above, below))
+        else:
+            return ""
+    return ", ".join(parts)
+
+
+def _fraction(above: int, below: int) -> str:
+    """`above / below` as people write it: `1/250` for less than one, and else `2.8` or `50`."""
+    if below < 0:
+        above, below = -above, -below
+    if above % below == 0:
+        return f"{above // below}"
+    if abs(above) > below:
+        return f"{f64(above) / f64(below):g}"
+    shared = gcd(above, below)
+    return f"{above // shared}/{below // shared}"
+
+
+def put_number(data: InOut[Array[u8, 1]], start: int, tag: int, value: int) -> None:
+    """Writes `value` for the note `tag` of the list at `start`, when it is there."""
+    for entry in entries(data, start):
+        if entry.tag == tag and entry.count == 1 and (entry.kind == 3 or entry.kind == 4):
+            put(data, entry.place, 2 if entry.kind == 3 else 4, value)
+
+
+def _values(data: Array[u8, 1], start: int) -> list[tuple[int, int]]:
+    """Where every value of the list at `start`, one that was checked, starts and ends, and the list
+    itself."""
+    found = [(start, _end_of(data, start) - 4)]
+    for entry in entries(data, start):
+        found.append((entry.place, entry.place + entry.count * _size_of(entry.kind)))
+    return found
+
+
+def _end_of(data: Array[u8, 1], start: int) -> int:
+    """Where the list at `start` ends, after the four bytes that say where the next one lies."""
+    return start + 6 + 12 * word(data, start, 2)
+
+
+def _lists(data: Array[u8, 1]) -> list[int]:
+    """Where the first list starts and the one about the photograph, those that there are."""
+    first, more = first_list(data), linked(data, MORE)
+    if first == 0:
+        return []
+    return [first] if more == 0 or more == first else [first, more]
+
+
+def _wipe(
+    data: InOut[Array[u8, 1]], regions: list[tuple[int, int]], lists: list[tuple[int, int]]
+) -> None:
+    """Writes 0 over the `regions` of `data`, each a start and an end, but not over the `lists`. A
+    stranger's file can name one region thousands of times, so each byte is looked at once."""
+    changes = Array.zeros(len(data) + 1, i32)
+    for start, end in regions:
+        changes[start] += i32(1)
+        changes[end] -= i32(1)
+    depth = i32(0)
+    for at in range(len(data)):
+        depth += changes[at]
+        if depth > 0:
+            is_kept = False
+            for start, end in lists:
+                is_kept = is_kept or start <= at < end
+            if not is_kept:
+                data[at] = u8(0)
+
+
+def has(data: Array[u8, 1], tag: int) -> bool:
+    """Whether one of the two lists has a note `tag`, be it damaged."""
+    for start in _lists(data):
+        for at in range(start + 2, _end_of(data, start) - 4, 12):
+            if word(data, at, 2) == tag:
+                return True
+    return False
+
+
+def drop(data: InOut[Array[u8, 1]], tag: int) -> None:
+    """Takes every note `tag` out of the two lists, however odd its kind and its count are; the
+    others move up. Then it writes 0 over the values, and over the lists that the first few of
+    `PLACE` name."""
+    regions: list[tuple[int, int]] = []
+    targets: list[int] = []
+    starts = _lists(data)
+    lists = [(start, _end_of(data, start)) for start in starts]
+    for start in starts:
+        if _checked(data, start) == 0:
+            continue  # the lists lie over each other, and the first one has changed this one
+        end = _end_of(data, start)
+        to = start + 2
+        for at in range(start + 2, end - 4, 12):
+            if word(data, at, 2) != tag:
+                if to < at:
+                    for k in range(12):
+                        data[to + k] = data[at + k]
+                to += 12
+                continue
+            size = word(data, at + 4, 4) * _size_of(word(data, at + 2, 2))
+            place = word(data, at + 8, 4)
+            if size > 4 and place + size <= len(data):
+                regions.append((place, place + size))
+            if tag == PLACE and len(targets) < 16:  # an odd note can mean either of two
+                targets.append(_checked(data, place))
+                if size > 4 and place + 4 <= len(data):
+                    targets.append(_checked(data, word(data, place, 4)))
+        put(data, start, 2, (to - start - 2) // 12)
+        for k in range(4):
+            data[to + k] = data[end - 4 + k]
+        for k in range(to + 4, end):
+            data[k] = u8(0)
+    for target in targets:
+        if target > 0 and target not in starts and _checked(data, target) > 0:
+            regions.extend(_values(data, target))
+    if len(regions) > 0:
+        _wipe(data, regions, lists)
+
+
+def without_thumbnail(data: Owned[Array[u8, 1]]) -> Array[u8, 1]:
+    """`data` without the small copy of the picture, which the second list tells about."""
+    start = first_list(data)
+    if start == 0:
+        return data
+    link = start + 2 + 12 * word(data, start, 2)
+    second = _checked(data, word(data, link, 4))
+    put(data, link, 4, 0)
+    place, size = 0, 0
+    for entry in entries(data, second):
+        if entry.count == 1 and (entry.kind == 3 or _is_long(entry.kind)):
+            value = word(data, entry.place, 2 if entry.kind == 3 else 4)
+            if entry.tag == 0x0201 or entry.tag == 0x0111:
+                place = value
+            elif entry.tag == 0x0202 or entry.tag == 0x0117:
+                size = value
+    if second != start and second > 0:
+        lists = [(each, _end_of(data, each)) for each in _lists(data)]
+        _wipe(data, _values(data, second), lists)
+    if size == 0 or place < 8 or place + size > len(data):
+        return data
+    if place + size >= len(data) - 1 and place > link + 4:
+        return data[:place].copy()
+    data[place : place + size] = 0
+    return data
+
+
+def names(is_place: bool) -> list[tuple[int, str]]:
+    """The notes that have a name here, by their number: those of the list of the place, or of the
+    others."""
+    if is_place:
+        return [
+            (1, "GPSLatitudeRef"), (2, "GPSLatitude"), (3, "GPSLongitudeRef"), (4, "GPSLongitude"),
+            (5, "GPSAltitudeRef"), (6, "GPSAltitude"), (7, "GPSTimeStamp"), (29, "GPSDateStamp"),
+        ]
+    return [
+        (0x010E, "ImageDescription"), (0x010F, "Make"), (0x0110, "Model"),
+        (ORIENTATION, "Orientation"), (0x011A, "XResolution"), (0x011B, "YResolution"),
+        (0x0128, "ResolutionUnit"), (0x0131, "Software"), (0x0132, "DateTime"),
+        (0x013B, "Artist"), (0x8298, "Copyright"), (0x829A, "ExposureTime"), (0x829D, "FNumber"),
+        (0x8822, "ExposureProgram"), (0x8827, "ISOSpeedRatings"), (0x9000, "ExifVersion"),
+        (0x9003, "DateTimeOriginal"), (0x9004, "DateTimeDigitized"), (0x9010, "OffsetTime"),
+        (0x9011, "OffsetTimeOriginal"), (0x9201, "ShutterSpeedValue"), (0x9202, "ApertureValue"),
+        (0x9203, "BrightnessValue"), (0x9204, "ExposureBiasValue"), (0x9205, "MaxApertureValue"),
+        (0x9206, "SubjectDistance"), (0x9207, "MeteringMode"), (0x9209, "Flash"),
+        (0x920A, "FocalLength"), (0x9291, "SubsecTimeOriginal"), (0xA001, "ColorSpace"),
+        (WIDTH, "ExifImageWidth"), (HEIGHT, "ExifImageHeight"), (0xA402, "ExposureMode"),
+        (0xA403, "WhiteBalance"), (0xA404, "DigitalZoomRatio"), (0xA405, "FocalLengthIn35mmFilm"),
+        (0xA430, "CameraOwnerName"), (0xA431, "BodySerialNumber"), (0xA433, "LensMake"),
+        (0xA434, "LensModel"),
+    ]
