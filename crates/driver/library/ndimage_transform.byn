@@ -335,12 +335,11 @@ def affine_transform(
     padding = f64(image.padding)
     result: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
     for i in prange(shape[0]):
-        y: Array[f64, 1] = Array.zeros(shape[1])
-        x: Array[f64, 1] = Array.zeros(shape[1])
+        points: Array[f64, 2] = Array.zeros((2, shape[1]))
         for j in range(shape[1]):
-            y[j] = shifts[0] + f64(i) * matrix[0, 0] + f64(j) * matrix[0, 1] + padding
-            x[j] = shifts[1] + f64(i) * matrix[1, 0] + f64(j) * matrix[1, 1] + padding
-        result[i, :] = values_along(image.coefficients, y, x, order, code, cval)
+            points[0, j] = shifts[0] + f64(i) * matrix[0, 0] + f64(j) * matrix[0, 1]
+            points[1, j] = shifts[1] + f64(i) * matrix[1, 0] + f64(j) * matrix[1, 1]
+        result[i, :] = values_along(image.coefficients, points, padding, order, code, cval)
     return result
 
 

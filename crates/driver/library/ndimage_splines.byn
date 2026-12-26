@@ -119,6 +119,87 @@ def _poles(order: int) -> Array[f64, 1]:
     return poles
 
 
+def _gain(poles: Array[f64, 1]) -> f64:
+    """What the filter with `poles` multiplies every value by."""
+    gain = 1.0
+    for p in range(len(poles)):
+        gain *= (1.0 - poles[p]) * (1.0 - 1.0 / poles[p])
+    return gain
+
+
+def _extension(mode: int) -> int:
+    """How `mode` extends the image for the first value of each pass: by repetition (1), by
+    reflection (2), or by mirror (0) for every mode without coefficients of its own."""
+    if mode == GRID_WRAP:
+        return 1
+    return 2 if mode == NEAREST or mode == REFLECT else 0
+
+
+def _causal_start(c: InOut[Array[f64, 1]], z: f64, kind: int):
+    """Sets the first coefficient before the forward pass, for an image extended by mirror
+    (`kind` 0), by repetition (1) or by reflection (2)."""
+    n = len(c)
+    if kind == 0:
+        z_n_1 = z ** f64(n - 1)
+        c[0] = c[0] + z_n_1 * c[n - 1]
+        z_i = z
+        for i in range(1, n - 1):
+            c[0] += z_i * (c[i] + z_n_1 * c[n - 1 - i])
+            z_i *= z
+        c[0] /= 1.0 - z_n_1 * z_n_1
+    elif kind == 1:
+        z_i = z
+        for i in range(1, n):
+            c[0] += z_i * c[n - i]
+            z_i *= z
+        c[0] /= 1.0 - z_i
+    else:
+        z_n = z ** f64(n)
+        total = c[0] + z_n * c[n - 1]
+        z_i = z
+        for i in range(1, n):
+            total += z_i * (c[i] + z_n * c[n - 1 - i])
+            z_i *= z
+        c[0] += total * z / (1.0 - z_n * z_n)
+
+
+def _anticausal_start(c: InOut[Array[f64, 1]], z: f64, kind: int):
+    """Sets the last coefficient before the backward pass, for the same three extensions."""
+    n = len(c)
+    if kind == 0:
+        c[n - 1] = (z * c[n - 2] + c[n - 1]) * z / (z * z - 1.0)
+    elif kind == 1:
+        z_i = z
+        for i in range(n - 1):
+            c[n - 1] += z_i * c[i]
+            z_i *= z
+        c[n - 1] *= z / (z_i - 1.0)
+    else:
+        c[n - 1] *= z / (z - 1.0)
+
+
+def _filtered_line(line: Array[f64, 1], order: int, mode: int) -> Array[f64, 1]:
+    """The spline coefficients of `line`, as `apply_filter` computes them: the values times
+    the filter's gain, then a forward and a backward pass for each pole. A line of one value
+    is its own coefficient."""
+    c = line.copy()
+    n = len(c)
+    if n <= 1:
+        return c
+    kind = _extension(mode)
+    poles = _poles(order)
+    c *= _gain(poles)
+    for p in range(len(poles)):
+        z = poles[p]
+        _causal_start(c, z, kind)
+        for i in range(1, n):
+            c[i] += z * c[i - 1]
+        _anticausal_start(c, z, kind)
+        for i in range(n - 2, -1, -1):
+            c[i] = z * (c[i + 1] - c[i])
+    return c
+
+
 def _filtered_strip(
     image: Array[f64, 2], first: int, order: int, mode: int,
 ) -> Array[f64, 1]:
@@ -133,22 +214,18 @@ def _filtered_strip(
     for i in range(n):
         for k in range(width):
             c[i * _STRIP + k] = image[i, first + k]
-    if n <= 1:
-        return c  # a line of one value is its own coefficient
     poles = _poles(order)
-    gain = 1.0
-    for p in range(len(poles)):
-        gain *= (1.0 - poles[p]) * (1.0 - 1.0 / poles[p])
-    c *= gain
+    c *= _gain(poles)
+    kind = _extension(mode)
     last = size - _STRIP
     for z in poles:
-        begin = _causal_start(c, z, mode)
+        begin = _strip_start(c, z, kind)
         for k in range(_STRIP):
             c[k] = begin[k]
         for i in range(_STRIP, size, _STRIP):
             for k in range(_STRIP):
                 c[i + k] += z * c[i - _STRIP + k]
-        end = _anticausal_start(c, z, mode)
+        end = _strip_end(c, z, kind)
         for k in range(_STRIP):
             c[last + k] = end[k]
         for i in range(last - _STRIP, -1, -_STRIP):
@@ -157,7 +234,7 @@ def _filtered_strip(
     return c
 
 
-def _causal_start(c: Array[f64, 1], z: f64, mode: int) -> Array[f64, 1]:
+def _strip_start(c: Array[f64, 1], z: f64, kind: int) -> Array[f64, 1]:
     """The first coefficient of each column of the strip `c` before the forward pass, for an image
     extended by repetition, by reflection, or by mirror for every mode without coefficients of
     its own."""
@@ -165,13 +242,13 @@ def _causal_start(c: Array[f64, 1], z: f64, mode: int) -> Array[f64, 1]:
     n = size // _STRIP
     first = c[:_STRIP].copy()
     z_i = z
-    if mode == GRID_WRAP:
+    if kind == 1:
         for i in range(_STRIP, size, _STRIP):
             for k in range(_STRIP):
                 first[k] += z_i * c[size - i + k]
             z_i *= z
         first /= 1.0 - z_i
-    elif mode == NEAREST or mode == REFLECT:
+    elif kind == 2:
         z_n = z ** f64(n)
         total = first + z_n * c[size - _STRIP:]
         for i in range(_STRIP, size, _STRIP):
@@ -190,19 +267,19 @@ def _causal_start(c: Array[f64, 1], z: f64, mode: int) -> Array[f64, 1]:
     return first
 
 
-def _anticausal_start(c: Array[f64, 1], z: f64, mode: int) -> Array[f64, 1]:
+def _strip_end(c: Array[f64, 1], z: f64, kind: int) -> Array[f64, 1]:
     """The last coefficient of each column of the strip `c` before the backward pass, for the same
     three extensions."""
     size = len(c)
     last = c[size - _STRIP:].copy()
-    if mode == GRID_WRAP:
+    if kind == 1:
         z_i = z
         for i in range(0, size - _STRIP, _STRIP):
             for k in range(_STRIP):
                 last[k] += z_i * c[i + k]
             z_i *= z
         last *= z / (z_i - 1.0)
-    elif mode == NEAREST or mode == REFLECT:
+    elif kind == 2:
         last *= z / (z - 1.0)
     else:
         for k in range(_STRIP):
@@ -212,15 +289,19 @@ def _anticausal_start(c: Array[f64, 1], z: f64, mode: int) -> Array[f64, 1]:
 
 def _filtered_turned(image: Array[f64, 2], order: int, mode: int) -> Array[f64, 2]:
     """The spline coefficients of `image` along axis 0, its rows and columns exchanged, so a second
-    call filters the other axis and turns the image back. The strips of columns, then the rows of
-    the result, are shared among the cores."""
+    call filters the other axis and turns the image back. A few columns are filtered one by one;
+    of more, the strips of columns, then the rows of the result, are shared among the cores."""
     height = image.shape[0]
     width = image.shape[1]
+    turned: Array[f64, 2] = Array.zeros((width, height))
+    if width < _STRIP or height <= 1:
+        for j in range(width):
+            turned[j, :] = _filtered_line(image[:, j], order, mode)
+        return turned
     count = (width + _STRIP - 1) // _STRIP
     strips: list[Array[f64, 1]] = [Array.zeros(0) for _ in range(count)]
     for s in prange(count):
         strips[s] = _filtered_strip(image, s * _STRIP, order, mode)
-    turned: Array[f64, 2] = Array.zeros((width, height))
     for j in prange(width):
         for i in range(height):
             turned[j, i] = strips[j // _STRIP][i * _STRIP + j % _STRIP]

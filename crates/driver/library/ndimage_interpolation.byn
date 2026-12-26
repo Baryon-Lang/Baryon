@@ -41,41 +41,29 @@ def _spline_mode(mode: int) -> int:
     return mode
 
 
-class _Places(Struct):
-    """Where the coordinates of many points on one axis read the image."""
-
-    starts: Array[int, 1]  # the first point each spline reaches, `_OUTSIDE` where it reads `cval`
-    past: Array[f64, 1]  # how far each coordinate is past its spline's knot
-
-
-def _placed(x: Array[f64, 1], length: int, order: int, mode: int) -> _Places:
-    """Where each coordinate of `x` on an axis of `length` points reads the image: mapped inside
-    unless the mode is "nearest" or "grid-constant", then the points from `floor(x) - order // 2`
-    for an odd order, `floor(x + 0.5) - order // 2` for an even one. A coordinate on an empty axis
-    reads `cval`, where SciPy reads memory outside the array or raises (roadmap 1.9.1048)."""
-    starts: Array[int, 1] = Array.fill(len(x), _OUTSIDE)
-    past: Array[f64, 1] = Array.zeros(len(x))
-    if length == 0:
-        return _Places(starts, past)
+def _place(x: f64, length: int, order: int, mode: int) -> tuple[int, f64]:
+    """Where coordinate `x` on an axis of `length` points reads the image: the first point its
+    spline reaches, `_OUTSIDE` for one that reads `cval`, and how far it is past the spline's knot.
+    It is mapped inside unless the mode is "nearest" or "grid-constant", then reads the points from
+    `floor(x) - order // 2` for an odd order, `floor(x + 0.5) - order // 2` for an even one. A
+    coordinate on an empty axis reads `cval`, where SciPy reads memory outside the array or raises
+    (roadmap 1.9.1048)."""
+    cc = x
+    if not (cc >= 0.0 and cc <= f64(length - 1)):
+        if length == 0:
+            return (_OUTSIDE, 0.0)
+        if mode == GRID_CONSTANT or mode == NEAREST:
+            if isnan(cc):
+                return _nan_place(order, mode)
+            cc = _pulled_in(cc, -order - 3, length + order + 2)
+        else:
+            cc = mapped_coordinate(cc, length, mode)
+            if not cc > -1.0:
+                return (_OUTSIDE, 0.0)
     half = 0.0 if order % 2 == 1 else 0.5
-    kept = mode == GRID_CONSTANT or mode == NEAREST
-    for k in range(len(x)):
-        cc = x[k]
-        if not (cc >= 0.0 and cc <= f64(length - 1)):
-            if isnan(cc) and kept:
-                starts[k], past[k] = _nan_place(order, mode)
-                continue
-            if kept:
-                cc = _pulled_in(cc, -order - 3, length + order + 2)
-            else:
-                cc = mapped_coordinate(cc, length, mode)
-                if not cc > -1.0:
-                    continue
-        knot = int(cc + half)
-        knot -= int(f64(knot) > cc + half)
-        starts[k] = knot - order // 2
-        past[k] = cc - f64(knot)
-    return _Places(starts, past)
+    knot = int(cc + half)
+    knot -= int(f64(knot) > cc + half)
+    return (knot - order // 2, cc - f64(knot))
 
 
 def _nan_place(order: int, mode: int) -> tuple[int, f64]:
@@ -100,11 +88,14 @@ def _index(index: int, length: int, mode: int) -> int:
 
 def reaches(x: Array[f64, 1], length: int, order: int, mode: int) -> list[Reach]:
     """Where each coordinate of `x` on an axis of `length` points reads the image."""
-    places = _placed(x, length, order, mode)
-    weights = weights_beside(places.past, order)
+    starts: Array[int, 1] = Array.zeros(len(x), dtype=int)
+    past: Array[f64, 1] = Array.zeros(len(x))
+    for k in range(len(x)):
+        starts[k], past[k] = _place(x[k], length, order, mode)
+    weights = weights_beside(past, order)
     result: list[Reach] = []
     for k in range(len(x)):
-        start = places.starts[k]
+        start = starts[k]
         indices: Array[int, 1] = Array.zeros(order + 1, dtype=int)
         if start != _OUTSIDE:
             for a in range(order + 1):
@@ -154,22 +145,27 @@ def value_at(
 
 
 def values_along(
-    coefficients: Array[f64, 2], y: Array[f64, 1], x: Array[f64, 1], order: int, mode: int,
+    coefficients: Array[f64, 2], points: Array[f64, 2], shift: f64, order: int, mode: int,
     cval: f64,
 ) -> Array[f64, 1]:
-    """The spline's value at each point `(y[k], x[k])`, as `value_at` adds it. The weights are
-    worked out for all the points at once, and none asks for memory. Most splines read neighbouring
-    pixels; one that reaches past an edge looks up each."""
+    """The spline's value at each point, row `points[0, k] + shift` and column
+    `points[1, k] + shift`, as `value_at` adds it. The weights are worked out for all the points at
+    once, and none asks for memory. Most splines read neighbouring pixels; one that reaches past an
+    edge looks up each."""
     height = coefficients.shape[0]
     width = coefficients.shape[1]
-    rows = _placed(y, height, order, mode)
-    columns = _placed(x, width, order, mode)
-    row_weights = weights_beside(rows.past, order)
-    column_weights = weights_beside(columns.past, order)
-    result: Array[f64, 1] = Array.fill(len(y), cval)
-    for k in range(len(y)):
-        top = rows.starts[k]
-        left = columns.starts[k]
+    count = points.shape[1]
+    # The rows of the points, then their columns.
+    starts: Array[int, 1] = Array.zeros(2 * count, dtype=int)
+    past: Array[f64, 1] = Array.zeros(2 * count)
+    for k in range(count):
+        starts[k], past[k] = _place(points[0, k] + shift, height, order, mode)
+        starts[count + k], past[count + k] = _place(points[1, k] + shift, width, order, mode)
+    weights = weights_beside(past, order)
+    result: Array[f64, 1] = Array.fill(count, cval)
+    for k in range(count):
+        top = starts[k]
+        left = starts[count + k]
         if top == _OUTSIDE or left == _OUTSIDE:
             continue
         total = 0.0
@@ -177,7 +173,7 @@ def values_along(
             for a in range(order + 1):
                 for b in range(order + 1):
                     coefficient = coefficients[top + a, left + b]
-                    total += coefficient * row_weights[a, k] * column_weights[b, k]
+                    total += coefficient * weights[a, k] * weights[b, count + k]
         else:
             for a in range(order + 1):
                 row = _index(top + a, height, mode)
@@ -186,7 +182,7 @@ def values_along(
                     coefficient = cval
                     if row >= 0 and column >= 0:
                         coefficient = coefficients[row, column]
-                    total += coefficient * row_weights[a, k] * column_weights[b, k]
+                    total += coefficient * weights[a, k] * weights[b, count + k]
         result[k] = total
     return result
 
@@ -253,10 +249,12 @@ def map_coordinates(
     image = prepared(input, order, code, cval, prefilter)
     shift = f64(image.padding)
     count = coordinates.shape[1]
+    if count <= _PIECE:
+        return values_along(image.coefficients, coordinates, shift, order, code, cval)
     pieces: list[Array[f64, 1]] = [Array.zeros(0) for _ in range((count + _PIECE - 1) // _PIECE)]
     for p in prange(len(pieces)):
-        points = coordinates[:, p * _PIECE:min((p + 1) * _PIECE, count)] + shift
-        pieces[p] = values_along(image.coefficients, points[0, :], points[1, :], order, code, cval)
+        points = coordinates[:, p * _PIECE:min((p + 1) * _PIECE, count)].copy()
+        pieces[p] = values_along(image.coefficients, points, shift, order, code, cval)
     result: Array[f64, 1] = Array.zeros(count)
     for p in range(len(pieces)):
         result[p * _PIECE:min((p + 1) * _PIECE, count)] = pieces[p]
@@ -279,8 +277,7 @@ def map_coordinates(
     shift = f64(image.padding)
     result: Array[f64, 2] = Array.zeros((coordinates.shape[1], coordinates.shape[2]))
     for i in prange(coordinates.shape[1]):
-        points = coordinates[:, i, :] + shift
         result[i, :] = values_along(
-            image.coefficients, points[0, :], points[1, :], order, code, cval,
+            image.coefficients, coordinates[:, i, :], shift, order, code, cval,
         )
     return result
