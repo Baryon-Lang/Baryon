@@ -355,8 +355,8 @@ Not built yet: Distort, and choosing by one channel or by hue.
 On 4 cores, for a photograph of 24 million 8-bit pixels: `by_color` 1.8 seconds, `region` 2.5,
 `grow(10)` 0.2, `remove_holes` 0.7 and `apply` 0.5. `feather(5)` takes 0.1 seconds for a box or an
 ellipse and 0.2 for a selection of specks all over the picture, since it passes over what is wholly
-selected or wholly not. The time of `feather`, `grow`, `shrink` and `border` grows with the radius. A
-selection takes 4 bytes a pixel.
+selected or wholly not. The time of `feather`, `grow`, `shrink` and `border` grows with the radius.
+A selection takes 4 bytes a pixel.
 
 `scissors` takes 0.6 seconds between two points 800 pixels apart. That grows with the square of the
 distance, so an outline round a whole large photograph is faster with more points.
