@@ -7,9 +7,9 @@ more, squares grow to octagons (Aurenhammer, *Power Diagrams*, 1987).
 """
 
 from images import Image
-from images_between import Four, by_alpha
 from images_checks import check_finite, check_radius, check_seed, check_share
 from images_light import image_of, light_of
+from images_light_between import Four, by_alpha
 from images_solid import solid_mode
 from math import cos, inf, radians, sin, sqrt
 from random import Philox

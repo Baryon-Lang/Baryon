@@ -7,10 +7,10 @@ with each function, so the pictures differ from GIMP's.
 """
 
 from images import Image
-from images_between import by_alpha
 from images_checks import check_count, check_seed, check_share
 from images_colors import encoded
 from images_light import image_of, light_of, numbers_of
+from images_light_between import by_alpha
 from images_solid import solid_mode
 from images_tones import luminance
 from random import Philox
