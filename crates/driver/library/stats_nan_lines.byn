@@ -172,7 +172,7 @@ def _beside(lines: Array[f64, 2], statistic: int, ddof: int) -> Array[f64, 1]:
         width = min(_WIDE, columns - first)
         piece = _onto(lines[:, None, first:first + width], 0, statistic, ddof)
         results[at, :, :width] = piece
-    return results.flatten()[:columns].copy()
+    return results.reshape(results.size)[:columns].copy()
 
 
 def _pieces(
@@ -214,11 +214,15 @@ def reduced(a: Array[f64, 3], place: int, statistic: int, ddof: int = 0) -> Arra
     shape = (1, rows, columns) if place == 0 else (planes, 1, columns)
     if a.size < _SMALL:
         return _onto(a, place, statistic, ddof).reshape(shape)
+    lines = rows if place == 0 else planes
+    once = statistic != MEAN and statistic != SPREAD
+    if lines == 1 and (columns <= _WIDE or (once and a.size <= 4 * columns)):
+        # One piece, or one pass over so few rows that putting pieces together would take as long.
+        return _onto(a, place, statistic, ddof).reshape(shape)
     if place == 0 and rows == 1:
         return _beside(a[:, 0, :], statistic, ddof).reshape(shape)
     if place == 1 and planes == 1:
         return _beside(a[0, :, :], statistic, ddof).reshape(shape)
-    lines = rows if place == 0 else planes
     piece = min(lines, _NARROW // max(1, columns if place == 0 else rows * columns))
     if piece <= 1:
         return _pieces(a, place, statistic, ddof, 1).reshape(shape)

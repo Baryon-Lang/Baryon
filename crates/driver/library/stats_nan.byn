@@ -90,7 +90,7 @@ def nansum(a: Array[f64, 2], axis: int) -> Array[f64, 1]:
     """`nansum` of each line of the matrix `a` along `axis`: of each column for axis 0, of each row
     for axis 1."""
     place = _place_of(axis, 2)
-    return reduced(a[None, :, :], place, SUM).flatten()
+    return reduced(a[None, :, :], place, SUM).reshape(a.shape[2 - place])
 
 
 def nansum(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
@@ -120,7 +120,7 @@ def nanmean(a: Array[f64, 2], axis: int) -> Array[f64, 1]:
     """`nanmean` of each line of the matrix `a` along `axis`: of each column for axis 0, of each
     row for axis 1."""
     place = _place_of(axis, 2)
-    return reduced(a[None, :, :], place, MEAN).flatten()
+    return reduced(a[None, :, :], place, MEAN).reshape(a.shape[2 - place])
 
 
 def nanmean(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
@@ -151,7 +151,7 @@ def nanstd(a: Array[f64, 2], axis: int, ddof: int = 0) -> Array[f64, 1]:
     """`nanstd` of each line of the matrix `a` along `axis`: of each column for axis 0, of each row
     for axis 1."""
     place = _place_of(axis, 2)
-    return reduced(a[None, :, :], place, SPREAD, ddof).flatten()
+    return reduced(a[None, :, :], place, SPREAD, ddof).reshape(a.shape[2 - place])
 
 
 def nanstd(a: Array[f64, 3], axis: int, ddof: int = 0) -> Array[f64, 2]:
@@ -182,7 +182,7 @@ def nanmin(a: Array[f64, 2], axis: int) -> Array[f64, 1]:
     """`nanmin` of each line of the matrix `a` along `axis`: of each column for axis 0, of each row
     for axis 1."""
     place = _place_of(axis, 2)
-    return reduced(a[None, :, :], place, LEAST).flatten()
+    return reduced(a[None, :, :], place, LEAST).reshape(a.shape[2 - place])
 
 
 def nanmin(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
@@ -213,7 +213,7 @@ def nanmax(a: Array[f64, 2], axis: int) -> Array[f64, 1]:
     """`nanmax` of each line of the matrix `a` along `axis`: of each column for axis 0, of each row
     for axis 1."""
     place = _place_of(axis, 2)
-    return reduced(a[None, :, :], place, LARGEST).flatten()
+    return reduced(a[None, :, :], place, LARGEST).reshape(a.shape[2 - place])
 
 
 def nanmax(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
