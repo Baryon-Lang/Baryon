@@ -1,7 +1,8 @@
 """Internal file of the image library (roadmap 4.8.6.1): filters that bring a wide range of
 brightness into the one a screen has. A program cannot import this file.
 
-Both take 64-bit floats, red, green and blue first, and leave an alpha as it is.
+`adapted` takes 64-bit floats, red, green and blue first, and `without_shade` the samples of a
+picture. Both leave an alpha as it is.
 
 Sources: Reinhard and Devlin, "Dynamic range reduction inspired by photoreceptor physiology" (IEEE
 Transactions on Visualization and Computer Graphics 11, 2005), for `adapted`; Petro, Sbert and
@@ -9,12 +10,15 @@ Morel, "Multiscale Retinex" (Image Processing On Line 4, 2014), their version MS
 Rahman and Woodell (1997), for `without_shade`.
 """
 
-from math import exp, inf, log
+from math import exp, inf, log, nan
 
 from images_gauss import blurred_fine_light
+from images_tables import Tables
 
 # How many steps the sizes of `without_shade` are counted in to find its ends.
 _STEPS: Final = 65536
+# How many pixels are counted at a time, at least: far more than there are steps to add up.
+_PART: Final = 1000000
 
 
 def adapted(
@@ -76,16 +80,25 @@ def adapted(
     return result
 
 
-def without_shade(numbers: Array[f64, 3], scales: list[f64], cut: f64) -> Array[f64, 3]:
-    """`numbers`, sRGB ones from 0 to 1, with the brightness of each pixel next to its surroundings
-    in place of its own, and its colour kept. `scales` are how wide the surroundings are, and `cut`
-    is the share of the pixels at each end that become as dark or as bright as can be."""
-    rows, columns, _ = numbers.shape
+def without_shade[T: Number](
+    samples: Array[T, 3], scales: list[f64], cut: f64, tables: Tables,
+    load: Callable[[T, Tables], f64], store: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
+    """The picture with the brightness of each pixel next to its surroundings in place of its own,
+    and its colour kept. `scales` are how wide the surroundings are, and `cut` is the share of the
+    pixels at each end that become as dark or as bright as can be. `load` and `store` change a
+    sample into an sRGB number from 0 to 1 and back. An alpha, the last of 2 or 4 channels,
+    stays."""
+    rows, columns, channels = samples.shape
+    # How far green and blue lie from red.
+    step = 1 if channels >= 3 else 0
     # From 1 to 256, as the paper's bytes, but not 0, which has no logarithm.
     means = Array.zeros((rows, columns, 1), f64)
     for row in prange(rows):
         for column in range(columns):
-            red, green, blue = _at(numbers, row, column)
+            red = max(load(samples[row, column, 0], tables), 0.0)
+            green = max(load(samples[row, column, step], tables), 0.0)
+            blue = max(load(samples[row, column, 2 * step], tables), 0.0)
             means[row, column, 0] = 1.0 + 255.0 * (red + green + blue) / 3.0
     ratios = Array.zeros((rows, columns), f64)
     for scale in scales:
@@ -95,10 +108,12 @@ def without_shade(numbers: Array[f64, 3], scales: list[f64], cut: f64) -> Array[
                 ratio = log(means[row, column, 0] / around[row, column, 0])
                 ratios[row, column] += ratio / float(len(scales))
     low, high = _ends(ratios, cut)
-    result = numbers.copy()
+    result = samples.copy()
     for row in prange(rows):
         for column in range(columns):
-            red, green, blue = _at(numbers, row, column)
+            red = max(load(samples[row, column, 0], tables), 0.0)
+            green = max(load(samples[row, column, step], tables), 0.0)
+            blue = max(load(samples[row, column, 2 * step], tables), 0.0)
             most, mean = max(red, max(green, blue)), (red + green + blue) / 3.0
             if most <= 0.0:
                 continue
@@ -107,9 +122,10 @@ def without_shade(numbers: Array[f64, 3], scales: list[f64], cut: f64) -> Array[
                 wanted = min(max((ratios[row, column] - low) / (high - low), 0.0), 1.0)
             # No colour passes 1, so that the hue stays.
             times = min(wanted / mean, 1.0 / most)
-            result[row, column, 0] = times * red
-            result[row, column, 1] = times * green
-            result[row, column, 2] = times * blue
+            result[row, column, 0] = store(times * red, tables)
+            if channels >= 3:
+                result[row, column, 1] = store(times * green, tables)
+                result[row, column, 2] = store(times * blue, tables)
     return result
 
 
@@ -129,23 +145,40 @@ def _luminance(pixel: tuple[f64, f64, f64]) -> f64:
 
 def _ends(values: Array[f64, 2], cut: f64) -> tuple[f64, f64]:
     """What `cut` of `values` lie below and above, to a 65536th of their range."""
-    low, high = values.min(), values.max()
+    rows, columns = values.shape
+    lows, highs = Array.zeros(rows, f64), Array.zeros(rows, f64)
+    for row in prange(rows):
+        least, most, is_whole = inf, -inf, True
+        for column in range(columns):
+            value = values[row, column]
+            least, most = min(least, value), max(most, value)
+            is_whole = is_whole and value == value
+        # One NaN leaves no ends.
+        lows[row], highs[row] = least, most if is_whole else nan
+    low, high = lows.min(), highs.max()
     if not (high > low):
         return (low, high)
-    counts = Array.zeros((_STEPS,), i64)
-    rows, columns = values.shape
     step = (high - low) / float(_STEPS)
-    for row in range(rows):
-        for column in range(columns):
-            counts[min(int((values[row, column] - low) / step), _STEPS - 1)] += 1
+    # Each part of the rows is counted by itself, so that every core has some, and all are added to
+    # the first.
+    parts = max(1, min(rows, rows * columns // _PART))
+    counts = Array.zeros((parts, _STEPS), i64)
+    for part in prange(parts):
+        for row in range(part * rows // parts, (part + 1) * rows // parts):
+            for column in range(columns):
+                place = min(int((values[row, column] - low) / step), _STEPS - 1)
+                counts[part, place] += 1
+    for part in range(1, parts):
+        for place in range(_STEPS):
+            counts[0, place] += counts[part, place]
     allowed = int(cut * float(rows * columns))
-    first, passed = 0, counts[0]
+    first, passed = 0, counts[0, 0]
     while passed <= allowed:
         first += 1
-        passed += counts[first]
+        passed += counts[0, first]
     last = _STEPS - 1
-    passed = counts[last]
+    passed = counts[0, last]
     while passed <= allowed:
         last -= 1
-        passed += counts[last]
+        passed += counts[0, last]
     return (low + step * float(first), low + step * float(last + 1))

@@ -221,7 +221,22 @@ def retinex(
         raise ValueError(f"cut is at least 0 and below 0.5, not {cut}")
     if is_empty(image):
         return image.convert(solid_mode(image))
-    return closed(image, without_shade(opened(image, False, 3), scales, cut), False)
+    depth, none = depth_in(solid_mode(image)), no_tables()
+    if depth == 8:
+        return Image._of(
+            without_shade(
+                image.to_array(u8), scales, cut, byte_numbers(), load_byte, byte_for_number
+            )
+        )
+    if depth == 16:
+        return Image._of(
+            without_shade(
+                image.to_array(u16), scales, cut, none, number_in_word, word_for_number
+            )
+        )
+    return Image._of(
+        without_shade(image.to_array(f32), scales, cut, none, number_in_float, float_for_number)
+    )
 
 
 def dither(
