@@ -128,6 +128,11 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`cosmo.z_at_value` takes an array** of ages, distances, distance moduli or plain numbers, as
+  AstroPy's does, and finds the redshifts on every core: a thousand ages in 0.21 s on four cores,
+  where one call for each took 1.04 and AstroPy takes 3.8
+  ([The redshift for a value](docs/reference/astrobaryon-cosmology.md#the-redshift-for-a-value),
+  roadmap 4.2.8.8).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more

@@ -1,0 +1,43 @@
+"""Checks `z_at_value` of many values: the redshifts of each kind of value against AstroPy 8.0.3's,
+which `record_redshifts.py` printed, and against one value at a time; no values; and
+the errors."""
+
+import warnings
+
+from astrobaryon import units as u
+from astrobaryon.cosmology import CosmologyError, FLRW, Planck18
+
+
+def near(found: Array[f64, 1], astropy: list[f64]) -> bool:
+    """Whether every redshift found is AstroPy's, to the rounding of the maths library."""
+    return len(found) == len(astropy) and max(abs(found / Array(astropy) - 1.0)) < 1e-13
+
+
+def ages_agree(cosmo: FLRW) -> Raises[bool, ValueError | CosmologyError]:
+    """Whether 40 ages at once and one by one give the same bits."""
+    ages = Array.linspace(0.7, 13.0, 40)
+    many = cosmo.z_at_value("age", ages * u.Gyr)
+    return (many == Array([cosmo.z_at_value("age", age * u.Gyr) for age in ages])).all()
+
+
+def main() -> Raises[None, ValueError | CosmologyError]:
+    p = Planck18()
+    print(near(p.z_at_value("age", Array([1.0, 2.0, 8.5]) * u.Gyr), [
+        5.665682446408234, 3.191303928287439, 0.5125063741931061,
+    ]))
+    far = Array([1000.0, 1500.0]) * u.Mpc
+    near_side = p.z_at_value("angular_diameter_distance", far, zmax=1.5)
+    print(near(near_side, [0.3244206714394048, 0.6804445220331714]))
+    moduli = Array([40.0, 44.0]) * u.mag
+    print(near(p.z_at_value("distmod", moduli), [0.19781979170260144, 0.9420019488203375]))
+    rates = Array([1.2, 4.0])
+    print(near(p.z_at_value("efunc", rates), [0.34144240774803025, 2.66363829856098]))
+    print(ages_agree(p), len(p.z_at_value("age", Array.zeros(0) * u.Gyr)))
+    warnings.simplefilter("ignore")  # its text holds digits that differ between maths libraries
+    for name, least in [("luminosity_distance", 1e-8), ("age", 1e-8), ("age", 1.0e400)]:
+        try:
+            print(p.z_at_value(name, Array([2.0, 50.0, 60.0]) * u.Gyr, zmin=least))
+        except ValueError as error:
+            print(error.message)
+        except CosmologyError as error:
+            print(error.message.split(" is ")[1])

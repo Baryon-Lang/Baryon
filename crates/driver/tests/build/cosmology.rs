@@ -509,6 +509,27 @@ True
     )
 }
 
+/// `z_at_value` of many values finds `AstroPy`'s redshifts, those of one value at a time, and raises
+/// `AstroPy`'s error for a value out of reach (roadmap 4.2.8.8).
+#[test]
+fn redshifts_are_found_for_many_values() -> io::Result<()> {
+    prints(
+        "cosmology-many-redshifts",
+        include_str!("../fixtures/cosmology/redshifts.byn"),
+        "\
+True
+True
+True
+True
+True 0
+z_at_value cannot invert 'luminosity_distance' with a value of this unit
+very close to the lower z limit 1e-08.
+Try re-running with a different zmin.
+zmin and zmax must be finite, got inf and 1000.0
+",
+    )
+}
+
 /// `default_cosmology` gives `Planck18` and each built-in set by its name, and refuses another name
 /// in `AstroPy`'s words.
 #[test]
