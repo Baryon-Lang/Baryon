@@ -84,7 +84,39 @@ HDU 15 (PAIR):
 HDU 16 (ALONE):
   WCS key ' ':
     - 'celfix' made the change 'Unmatched celestial axes'.
-17 1 2 1
+
+HDU 17 (GOES ON):
+  WCS key ' ':
+    - 'datfix' made the change 'Invalid parameter values: MJD-OBS and
+      DATE-OBS are inconsistent.
+      Changed DATE-OBS from '15/02/98' to '1998-02-15'.
+      Set MJD-END to 55607.000000 from DATE-END.
+      Changed DATE-END from '2011/02/15' to '2011-02-15''.
+
+HDU 18 (EACH):
+  WCS key ' ':
+    - 'datfix' made the change 'Invalid parameter values: MJDREF and
+      DATEREF are inconsistent.
+      Invalid DATE-BEG format '15/02/98'.
+      Invalid parameter values: MJD-AVG and DATE-AVG are
+      inconsistent'.
+
+HDU 19 (KINDS):
+  WCS key ' ':
+    - MJD-OBS = 'x' / the day
+      a floating-point value was expected.
+    - DATE-BEG= 5
+      a string value was expected.
+    - MJD-END = T
+      a floating-point value was expected.
+
+HDU 20 (OTHER):
+  WCS key ' ':
+    No issues.
+  WCS key 'A':
+    - 'celfix' made the change 'Inconsistent projection types
+      (expected DEC--TAN, got DEC--SIN in CTYPE2A)'.
+21 1 2 1
 HDU 2 (UNITS):
   WCS key ' ':
     - 'unitfix' made the change 'Changed units:
