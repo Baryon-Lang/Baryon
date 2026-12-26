@@ -468,8 +468,8 @@ wraps around; a `--release` build wraps as NumPy does. Complex numbers multiply 
 that result NaN, and an axis of length 0 panics, even when the other axes are long, as NumPy
 raises. An empty result, from a length of 0 in another axis, is fine.
 Along the last axis each row of floats or 64-bit integers is scanned several elements at a time,
-as `a.max()` scans the whole array: `a.max(axis=1)` of 2048 × 2048 `f64`s takes 1.4 ms on a 2.3 GHz
-Xeon, and `a.max(axis=0)` 1.7 ms.
+as `a.max()` scans the whole array, and along the others a row is compared with the results so far
+several elements at a time. 64-bit integers are compared one at a time along those axes.
 
 ```python
 def column_means(samples: Array[f64, 2]) -> Array[f64, 1]:
@@ -483,6 +483,26 @@ def peak_per_channel(signal: Array[f64, 2]) -> Array[f64, 1]:
 ```
 
 Each reduction reads the array once and allocates only its result.
+
+`sum`, `mean`, `var`, `std`, `min` and `max` along one axis of a large `Array` of `f32` or `f64` run
+on every core, with the same bits on any number of them, since no line depends on another: sums and
+means from 524,288 elements, the others from half as many. Up to 1,024 neighbouring lines are
+reduced together, four rows of them at a time, so their results stay in the core's own cache while
+the array goes by. Inside a [`prange`](parallel-loops.md) loop the core that runs the iteration does
+the work alone. A smaller array, one with fewer than 16 elements along its last axis, integers, and
+a tuple of axes are reduced on one core. In milliseconds, for `f64` on a 2.3 GHz Xeon, 15 images of
+1024 × 1024 and a table of 3000 × 3000:
+
+| | One core | Four cores | NumPy 2.5.5 |
+| --- | ---: | ---: | ---: |
+| `images.mean(axis=0)` | 9.5 | 3.6 | 10.8 |
+| `images.std(axis=0)` | 12.8 | 5.6 | 63.9 |
+| `images.max(axis=0)` | 11.2 | 3.8 | 8.9 |
+| `images.mean(axis=2)` | 9.8 | 3.8 | 7.9 |
+| `images.std(axis=2)` | 17.2 | 6.7 | 53.7 |
+| `images.sum(axis=1)` | 6.6 | 2.3 | 6.2 |
+| `table.sum(axis=0)` | 3.2 | 1.3 | |
+| `table.T.std(axis=0)` | 8.3 | 4.0 | |
 
 `any` and `all` of an array of `bool`s take an axis the same way: whether a line holds a `True`, and
 whether it holds nothing else. A line without elements gives `False` for `any` and `True` for `all`,
@@ -627,9 +647,11 @@ def standardize_columns(table: Array[f64, 2]) -> Array[f64, 2]:
     return (table - table.mean(axis=0)) / table.std(axis=0, ddof=1)
 ```
 
-Along an axis, `a.var()` stores the squared differences in an array the size of `a` before
-summing them, since one-pass sums along an axis are not built (roadmap idea I.46): one extra
-array, written and read once.
+Large arrays run [on every core](#reductions-along-an-axis) and store nothing but the result. For
+smaller ones, along any axis but the last, `a.var()` adds each squared difference into its result as
+it is worked out, so the only new memory is the means and the result. Along the last axis, or one
+that only axes of length 1 follow, it stores the squares in an array the size of `a` before summing
+them pairwise: one extra array, written and read once.
 
 ### The matrix product
 
