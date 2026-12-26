@@ -155,7 +155,10 @@ def without_shade[T: Number](
     means = Array.zeros((rows, columns, 1), f64)
     for row in prange(rows):
         for column in range(columns):
-            red, green, blue = _pixel(samples, row, column, step, tables, load)
+            # Not `_pixel`: three numbers from a call cost a quarter of the time for 16 bits.
+            red = max(load(samples[row, column, 0], tables), 0.0)
+            green = max(load(samples[row, column, step], tables), 0.0)
+            blue = max(load(samples[row, column, 2 * step], tables), 0.0)
             means[row, column, 0] = 1.0 + 255.0 * (red + green + blue) / 3.0
     ratios = Array.zeros((rows, columns), f64)
     for scale in scales:
@@ -168,7 +171,9 @@ def without_shade[T: Number](
     result = samples.copy()
     for row in prange(rows):
         for column in range(columns):
-            red, green, blue = _pixel(samples, row, column, step, tables, load)
+            red = max(load(samples[row, column, 0], tables), 0.0)
+            green = max(load(samples[row, column, step], tables), 0.0)
+            blue = max(load(samples[row, column, 2 * step], tables), 0.0)
             most, mean = max(red, max(green, blue)), (red + green + blue) / 3.0
             if most <= 0.0:
                 continue
