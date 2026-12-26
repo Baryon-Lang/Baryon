@@ -10,7 +10,7 @@ import gui
 import math
 from images import Image
 from images.editing import Editor
-from images.layers import Layer
+from images.layers import Adjustment, Layer
 from images.selections import Selection
 
 # How many pixels a picture has at most that needs no stand-in.
@@ -54,13 +54,18 @@ class StandIn(Struct):
             left, top, right, bottom = 0, 0, columns, rows
             step = max(step, math.ceil(math.sqrt(float(columns * rows) / float(_ENOUGH))))
         box = (left, top, right, bottom)
-        small = before.crop(box).reduce(step)
+        # A group and an adjustment have no pixels, and their effects and settings change instead.
+        has_pixels = editor.is_on_mask or editor.layers[editor.chosen].has_pixels()
+        size = ((right - left + step - 1) // step, (bottom - top + step - 1) // step)
+        small = before.crop(box).reduce(step) if has_pixels else Image.new("RGBA", (1, 1))
         layers: list[Layer] = []
         for k, layer in enumerate(editor.layers):
             if layer.is_group:
                 made = Layer.group([])
                 made.pass_through = layer.pass_through
                 made.composite = layer.composite
+            elif not layer.has_pixels():
+                made = Layer.adjust(adjustment_of(layer))
             elif k == editor.chosen and not editor.is_on_mask:
                 made = Layer(small, composite=layer.composite)
             elif layer.visible or k == editor.chosen:
@@ -71,6 +76,12 @@ class StandIn(Struct):
             made.mode = layer.mode
             made.is_older = layer.is_older
             made.in_numbers = layer.in_numbers
+            made.fill = layer.fill
+            made.alpha_fills = layer.alpha_fills
+            for effect in layer.effects:
+                made.effects.append(effect.copy())
+                made.effects[-1].size /= float(step)
+                made.effects[-1].distance /= float(step)
             made.visible = layer.visible
             made.depth = layer.depth
             match layer.mask:
@@ -80,7 +91,7 @@ class StandIn(Struct):
                 case None:
                     pass
             layers.append(made)
-        stand = Editor.from_layers(layers, small.size, editor.profile)
+        stand = Editor.from_layers(layers, size, editor.profile)
         stand.choose(editor.chosen)
         stand.edit_mask(editor.is_on_mask)
         is_still = False
@@ -101,6 +112,15 @@ class StandIn(Struct):
         zoom, x, y, place = self.seen
         same = zoom == view.zoom and x == view.x and y == view.y
         return same and place.width == view.place.width and place.height == view.place.height
+
+
+def adjustment_of(layer: Layer) -> Raises[Adjustment, ValueError]:
+    """What `layer` changes below it, or something that changes nothing."""
+    match layer.adjustment:
+        case Adjustment() as found:
+            return found.copy()
+        case None:
+            return Adjustment.curves([])
 
 
 def _seen(view: gui.View) -> tuple[f64, f64, f64, gui.Box]:

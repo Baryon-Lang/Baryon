@@ -3,9 +3,20 @@ and the others rest here with all their layers and steps.
 """
 
 import gui
+from images import Image
 from images.editing import Editor
 
 UNSAVED: Final = "Not saved. Close it again to drop it."
+
+
+def night() -> Raises[Image, ValueError]:
+    """An empty night sky, in place of a photograph."""
+    sky: Array[u8, 3] = Array.zeros((800, 1200, 3), dtype=u8)
+    for row in range(800):
+        sky[row, :, 0] = u8(8 + row // 40)
+        sky[row, :, 1] = u8(12 + row // 25)
+        sky[row, :, 2] = u8(40 + row // 12)
+    return Image.fromarray(sky)
 
 
 class Pictures(Struct):

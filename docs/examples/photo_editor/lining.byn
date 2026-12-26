@@ -6,6 +6,7 @@ and so does a layer that is moved, by its edges and its middle.
 import math
 import gui
 from images.editing import Editor
+from listing import WIDTH
 from tools import Tool
 
 _NEAR: Final = 8.0  # how far a guide pulls, in units of the desktop
@@ -204,3 +205,22 @@ class Lining(Struct):
             found.append((0.0, line, wide, line, _BLUE) if self.is_row
                          else (line, 0.0, line, high, _BLUE))
         return found
+
+
+def show(
+    ui: InOut[gui.Ui], picture: Array[u8, 3], view: InOut[gui.View],
+    changed: tuple[int, int, int, int], everything: bool, start: f64, lining: InOut[Lining]
+) -> None:
+    """Shows `picture` from `start` pixels on, up to the column at the right, drawing only what
+    `changed` again, or `everything`."""
+    ui.column(left=start)
+    left, top, right, bottom = changed
+    part: gui.Box | None = None
+    if not everything:
+        part = gui.Box(float(left), float(top), float(right - left), float(bottom - top))
+    end = float(ui.view.width) - (WIDTH + 16.0) * ui.view.scale
+    width = max(end - start, 1.0)
+    if lining.shows:
+        lining.rulers = ui.ruled_canvas("The picture", picture, view, changed=part, width=width)
+    else:
+        ui.canvas("The picture", picture, view, changed=part, width=width)
