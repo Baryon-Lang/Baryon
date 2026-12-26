@@ -141,59 +141,95 @@ def put_number(data: InOut[Array[u8, 1]], start: int, tag: int, value: int) -> N
             put(data, entry.place, 2 if entry.kind == 3 else 4, value)
 
 
-def wipe(data: InOut[Array[u8, 1]], start: int) -> None:
-    """Writes 0 over every value of the list at `start`, and over the list."""
+def _values(data: Array[u8, 1], start: int) -> list[tuple[int, int]]:
+    """Where every value of the list at `start`, one that was checked, starts and ends, and the list
+    itself."""
+    found = [(start, _end_of(data, start) - 4)]
     for entry in entries(data, start):
-        end = entry.place + entry.count * _size_of(entry.kind)
-        data[entry.place : end] = 0
-    if start > 0 and start + 6 + 12 * word(data, start, 2) <= len(data):
-        data[start : start + 2 + 12 * word(data, start, 2)] = 0
-
-
-def _slots(data: Array[u8, 1], tag: int) -> list[int]:
-    """Where each note `tag` of the first list and of the one about the photograph starts, however
-    odd its kind and its count are."""
-    found: list[int] = []
-    for start in [first_list(data), linked(data, MORE)]:
-        if start > 0:
-            for at in range(start + 2, start + 2 + 12 * word(data, start, 2), 12):
-                if word(data, at, 2) == tag and at not in found:
-                    found.append(at)
+        found.append((entry.place, entry.place + entry.count * _size_of(entry.kind)))
     return found
+
+
+def _end_of(data: Array[u8, 1], start: int) -> int:
+    """Where the list at `start` ends, after the four bytes that say where the next one lies."""
+    return start + 6 + 12 * word(data, start, 2)
+
+
+def _lists(data: Array[u8, 1]) -> list[int]:
+    """Where the first list starts and the one about the photograph, those that there are."""
+    first, more = first_list(data), linked(data, MORE)
+    if first == 0:
+        return []
+    return [first] if more == 0 or more == first else [first, more]
+
+
+def _wipe(
+    data: InOut[Array[u8, 1]], regions: list[tuple[int, int]], lists: list[tuple[int, int]]
+) -> None:
+    """Writes 0 over the `regions` of `data`, each a start and an end, but not over the `lists`. A
+    stranger's file can name one region thousands of times, so each byte is looked at once."""
+    changes = Array.zeros(len(data) + 1, i32)
+    for start, end in regions:
+        changes[start] += i32(1)
+        changes[end] -= i32(1)
+    depth = i32(0)
+    for at in range(len(data)):
+        depth += changes[at]
+        if depth > 0:
+            is_kept = False
+            for start, end in lists:
+                is_kept = is_kept or start <= at < end
+            if not is_kept:
+                data[at] = u8(0)
 
 
 def has(data: Array[u8, 1], tag: int) -> bool:
     """Whether one of the two lists has a note `tag`, be it damaged."""
-    return len(_slots(data, tag)) > 0
+    for start in _lists(data):
+        for at in range(start + 2, _end_of(data, start) - 4, 12):
+            if word(data, at, 2) == tag:
+                return True
+    return False
 
 
 def drop(data: InOut[Array[u8, 1]], tag: int) -> None:
-    """Takes every note `tag` out of the two lists, and writes 0 over its values, and over the list
-    that one of `PLACE` names. The notes after it move up."""
-    for _ in range(len(_slots(data, tag))):
-        slots = _slots(data, tag)
-        if len(slots) == 0:
-            return  # the values of the last one lay over the list
-        at = slots[0]
-        size = word(data, at + 4, 4) * _size_of(word(data, at + 2, 2))
-        place = word(data, at + 8, 4)
-        if tag == PLACE:
-            named = word(data, place, 4) if size > 4 and place + 4 <= len(data) else 0
-            for each in [place, named]:  # an odd note can mean either
-                target = _checked(data, each)
-                if target != first_list(data) and target != linked(data, MORE):
-                    wipe(data, target)
-        first, more = first_list(data), linked(data, MORE)
-        start = more if more > 0 and more < at < more + 2 + 12 * word(data, more, 2) else first
-        count = word(data, start, 2)
-        end = start + 6 + 12 * count  # after the place of the next list
-        if size > 4 and 8 <= place and place + size <= len(data):
-            if place >= end or place + size <= start:
-                data[place : place + size] = 0
-        rest = data[at + 12 : end].copy()
-        data[at : end - 12] = rest
-        data[end - 12 : end] = 0
-        put(data, start, 2, count - 1)
+    """Takes every note `tag` out of the two lists, however odd its kind and its count are; the
+    others move up. Then it writes 0 over the values, and over the lists that the first few of
+    `PLACE` name."""
+    regions: list[tuple[int, int]] = []
+    targets: list[int] = []
+    starts = _lists(data)
+    lists = [(start, _end_of(data, start)) for start in starts]
+    for start in starts:
+        if _checked(data, start) == 0:
+            continue  # the lists lie over each other, and the first one has changed this one
+        end = _end_of(data, start)
+        to = start + 2
+        for at in range(start + 2, end - 4, 12):
+            if word(data, at, 2) != tag:
+                if to < at:
+                    for k in range(12):
+                        data[to + k] = data[at + k]
+                to += 12
+                continue
+            size = word(data, at + 4, 4) * _size_of(word(data, at + 2, 2))
+            place = word(data, at + 8, 4)
+            if size > 4 and place + size <= len(data):
+                regions.append((place, place + size))
+            if tag == PLACE and len(targets) < 16:  # an odd note can mean either of two
+                targets.append(_checked(data, place))
+                if size > 4 and place + 4 <= len(data):
+                    targets.append(_checked(data, word(data, place, 4)))
+        put(data, start, 2, (to - start - 2) // 12)
+        for k in range(4):
+            data[to + k] = data[end - 4 + k]
+        for k in range(to + 4, end):
+            data[k] = u8(0)
+    for target in targets:
+        if target > 0 and target not in starts and _checked(data, target) > 0:
+            regions.extend(_values(data, target))
+    if len(regions) > 0:
+        _wipe(data, regions, lists)
 
 
 def without_thumbnail(data: Owned[Array[u8, 1]]) -> Array[u8, 1]:
@@ -212,8 +248,9 @@ def without_thumbnail(data: Owned[Array[u8, 1]]) -> Array[u8, 1]:
                 place = value
             elif entry.tag == 0x0202 or entry.tag == 0x0117:
                 size = value
-    if second != start:
-        wipe(data, second)
+    if second != start and second > 0:
+        lists = [(each, _end_of(data, each)) for each in _lists(data)]
+        _wipe(data, _values(data, second), lists)
     if size == 0 or place < 8 or place + size > len(data):
         return data
     if place + size >= len(data) - 1 and place > link + 4:
