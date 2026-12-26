@@ -156,6 +156,11 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Confidence intervals of many counts**: `poisson_conf_interval` works each different count out
+  once, so the `"frequentist-confidence"` intervals of 200,000 counts below 1,000 take 2 ms where
+  they took 179, and AstroPy takes 211; those of `binom_conf_interval` run on every core for
+  `"jeffreys"` and `"flat"` and take a quarter of the time for `"wilson"`. The digits stay the same
+  ([Cost](docs/reference/astrobaryon-stats-tests.md#what-it-holds), roadmap 4.2.9.18).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
