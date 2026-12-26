@@ -115,6 +115,55 @@ def main() -> Raises[None, ValueError]:
     )
 }
 
+/// Resampling on every core, from 8,192 values on, gives each sample's statistic in its place: those
+/// of `astrobaryon.stats` have the bits of the samples it gives without a function, and a
+/// jackknife's sum is that of its own samples, which `stats.bootstrap` leaves out too.
+#[test]
+fn many_resamples_keep_their_statistics() -> io::Result<()> {
+    let program = "\
+from math import sin
+
+from astrobaryon.stats import bootstrap, jackknife_resampling, jackknife_stats
+from stats import bootstrap as interval
+
+
+def steep(x: Array[f64, 1]) -> f64:
+    total = 0.0
+    for value in x:
+        total = 0.75 * total + value * value
+    return total
+
+
+def gap(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
+    return steep(x) - steep(y)
+
+
+def main() -> Raises[None, ValueError]:
+    data = Array([sin(f64(k * k)) for k in range(300)])
+    samples = bootstrap(data, 1000, seed=5)
+    found = bootstrap(data, 1000, bootfunc=steep, seed=5)
+    wrong = 0
+    for i in range(1000):
+        wrong += 0 if found[i] == steep(samples[i, :].copy()) else 1
+    left = jackknife_resampling(data)
+    middle = Array([steep(left[i, :].copy()) for i in range(300)]).mean()
+    bias = jackknife_stats(data, steep)[1]
+    print(wrong, bias == 299.0 * (middle - steep(data)))
+    zeros = Array.zeros(300)
+    one = interval((data.copy(),), steep, n_resamples=1000, rng=7)
+    paired = interval((data.copy(), zeros.copy()), gap, n_resamples=1000, paired=True, rng=7)
+    print((one.bootstrap_distribution == paired.bootstrap_distribution).all())
+    print(one.confidence_interval.low == paired.confidence_interval.low)
+    apart = interval((data.copy(), zeros.copy()), gap, n_resamples=1000, rng=7)
+    print((apart.bootstrap_distribution == one.bootstrap_distribution).all())
+";
+    prints(
+        "astrobaryon-many-resamples",
+        program,
+        "0 True\nTrue\nTrue\nTrue\n",
+    )
+}
+
 /// The reference page's example runs and prints the output the page shows.
 #[test]
 fn the_statistics_page_s_example_runs() -> io::Result<()> {

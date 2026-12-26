@@ -28,6 +28,57 @@ def taken(sample: Array[f64, 1], order: Array[int, 1]) -> Array[f64, 1]:
     return found
 
 
+def without(sample: Array[f64, 1], place: int) -> Array[f64, 1]:
+    """`sample` without the value at `place`."""
+    found = Array.zeros(len(sample) - 1)
+    for i in range(len(found)):
+        found[i] = sample[i] if i < place else sample[i + 1]
+    return found
+
+
+def together(size: int) -> int:
+    """How many samples of `size` values to draw before their statistics are worked out side by
+    side: their places take 1 MB, which the processor's cache holds, or eight samples."""
+    return min(256, max(8, 131072 // size))
+
+
+def shared(size: int, count: int) -> bool:
+    """Whether the statistics of `count` samples of `size` values are divided among the cores: for
+    fewer than 8,192 values, waking the threads takes longer than they save."""
+    return size * count >= 8192
+
+
+def drawn_statistics(
+    sample: Array[f64, 1], places: Array[int, 2], rows: int,
+    statistic: Callable[[Array[f64, 1]], f64],
+) -> Array[f64, 1]:
+    """The `statistic` of the sample each of the first `rows` rows of `places` draws from `sample`,
+    on every core."""
+    found = Array.zeros(rows)
+    if not shared(places.shape[1], rows):
+        for k in range(rows):
+            found[k] = statistic(taken(sample, places[k, :]))
+        return found
+    for k in prange(rows):
+        found[k] = statistic(taken(sample, places[k, :]))
+    return found
+
+
+def left_out(
+    sample: Array[f64, 1], statistic: Callable[[Array[f64, 1]], f64]
+) -> Array[f64, 1]:
+    """The `statistic` of `sample` without each of its values in turn, on every core."""
+    n = len(sample)
+    found = Array.zeros(n)
+    if not shared(n, n):
+        for i in range(n):
+            found[i] = statistic(without(sample, i))
+        return found
+    for i in prange(n):
+        found[i] = statistic(without(sample, i))
+    return found
+
+
 def known(alternative: str) -> Raises[None, ValueError]:
     """Raises `ValueError` for another alternative than the three."""
     if alternative not in ["two-sided", "less", "greater"]:

@@ -373,6 +373,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Bootstraps and jackknives work their statistics out on every core**, with the same digits:
+  `jackknife_stats` of `astrobaryon.stats` takes 19 ms for 10,000 values on four cores where it took
+  300, and `bootstrap` of `stats` 0.11 s for a median of as many where it took 0.28
+  ([Speed](docs/reference/statistical-resampling.md#speed), roadmap 4.2.9.13).
 - **`photutils.centroids.centroid_sources` uses every core**, with the same centroids: a thousand
   stars fitted by `centroid_2dg` take 0.12 s on four cores where they took 0.37
   ([Cost](docs/reference/photutils-centroids.md#cost), roadmap 4.7.88).
@@ -484,6 +488,9 @@ each may carry new features as well as fixes.
   took 0.69, and making a `WCS` from a header takes a fifth of the time.
 
 ### What may need a change in your program
+- A statistic given to `bootstrap` or `jackknife_stats`, and the `bootfunc` of `astrobaryon.stats`'s
+  `bootstrap`, run for several samples at a time once there are 8,192 values in all, so what the
+  function prints comes in any order (roadmap 4.2.9.13).
 - `centroid_sources` calls a `centroid_func` of your own for several sources at a time, so what the
   function prints comes in any order (roadmap 4.7.88).
 

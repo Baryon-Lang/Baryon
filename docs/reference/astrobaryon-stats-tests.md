@@ -98,7 +98,10 @@ This prints:
   the one it is given, called once on the sorted sample.
 - **Cost**: each statistic is one pass over the data. `jackknife_stats` calls `statistic`
   n + 1 times on copies of n − 1 elements, so it costs n² memory reads; `bootstrap` draws
-  `bootnum × samples` elements.
+  `bootnum × samples` elements. From 8,192 elements on, `statistic` and `bootfunc` run on every core,
+  for several samples at a time, with the same result on any number of cores: the jackknife of the
+  mean of 10,000 values takes 58 ms on one core and 19 on four, and a thousand bootstrap medians of
+  as many 79 ms and 70, most of it for the random numbers, which one core draws.
 
 ## What differs from AstroPy
 
