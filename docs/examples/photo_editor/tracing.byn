@@ -19,6 +19,10 @@ from selecting import Selecting
 _NEAR: Final = 8.0
 _HALF: Final = 3.5
 
+# How far the mouse goes with the button down before it pulls, in the same units. A hand shakes in a
+# click.
+_STILL: Final = 4.0
+
 # How far a straight line may lie from the curve that it stands for, in pixels of the picture for a
 # brush. On the screen it is that many pixels of the window.
 _AWAY: Final = 0.25
@@ -44,12 +48,19 @@ class Tracing(Struct):
     node: int
     hold: Hold
     closes: bool  # whether the curve closes when the button goes up here, on its first point
+    start: tuple[f64, f64]  # where in the picture the button went down
+    is_pulled: bool  # whether the mouse has left that place since
     selects: bool  # whether Enter asked to select inside
     is_refused: bool  # whether the last turn asked to paint where nothing can be painted
 
     def first() -> Tracing:
         """Nothing held."""
-        return Tracing(0, 0, 0, Hold.NOTHING, False, False, False)
+        return Tracing(0, 0, 0, Hold.NOTHING, False, (0.0, 0.0), False, False, False)
+
+    def let_go(self: InOut[Self]) -> None:
+        """Holds nothing any more, as when the button went up where the tool did not see it."""
+        self.hold = Hold.NOTHING
+        self.closes = False
 
     def path(self, editor: Editor) -> Path:
         """The path as it is, an empty one before the first point."""
@@ -73,17 +84,18 @@ class Tracing(Struct):
             self._take(editor, place, unit, event.control or event.command)
             return True
         elif event.kind == gui.EventKind.MOVE and self.hold != Hold.NOTHING:
-            self._pull(editor, place, event.shift)
+            self.is_pulled = self.is_pulled or _between(self.start, place) > _STILL * unit
+            if self.is_pulled:
+                self._pull(editor, place, event.shift)
             return True
         elif event.kind == gui.EventKind.RELEASE and event.button == 1:
             path = self.path(editor)
             if self.closes and self.curve < len(path.curves):
                 path.curves[self.curve].closed = True
                 self._put(editor, path)
-            self.closes = False
-            self.hold = Hold.NOTHING
+            self.let_go()
         elif event.kind == gui.EventKind.BLUR:
-            self.hold = Hold.NOTHING
+            self.let_go()
         return False
 
     def panel(
@@ -153,15 +165,17 @@ class Tracing(Struct):
         """Takes hold of what is at `place`, or sets a point there. With `bends` a point gives new
         handles in place of moving."""
         path = self.path(editor)
-        self.closes = False
+        self.let_go()
+        self.start = place
+        self.is_pulled = False
         nearest = _NEAR * unit
-        self.hold = Hold.NOTHING
         # The handles that show come first, since they may lie near a point.
         if self._has(path) and not bends:
             node = path.curves[self.curve].nodes[self.node]
             for handle, hold in [(node.before, Hold.BEFORE), (node.after, Hold.AFTER)]:
                 away = _between(handle, place)
-                if handle != node.point and away <= nearest:
+                # One that lies on its point would hide it from the mouse.
+                if _between(handle, node.point) > _NEAR * unit and away <= nearest:
                     nearest = away
                     self.hold = hold
         if self.hold != Hold.NOTHING:
@@ -253,7 +267,7 @@ class Tracing(Struct):
     def _remove_node(self: InOut[Self], editor: InOut[Editor]) -> Raises[None, ValueError]:
         """Takes out the point that was held last, and goes to the one before it."""
         path = self.path(editor)
-        self.hold = Hold.NOTHING
+        self.let_go()
         if not self._has(path):
             return
         path.curves[self.curve].nodes.pop(self.node)
