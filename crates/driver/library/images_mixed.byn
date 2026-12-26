@@ -14,13 +14,13 @@ from images_solid import solid_mode
 from images_tables import (
     Tables,
     byte_tables,
+    float_tables_back,
     from_byte,
     from_float,
     from_word,
     load_byte,
     load_float,
     load_word,
-    no_tables,
     same_float,
     store_byte,
     store_float,
@@ -65,8 +65,8 @@ def mixed(
         # The channels can come out different, and are weighed into grey at the end.
         colored = image.convert("RGB;F" if channels == 1 else "RGBA;F").to_array(f32)
         _mix(
-            colored, light, shares, how, 1.0, no_tables(), from_float, load_float, store_float,
-            to_float, same_float, from_float,
+            colored, light, shares, how, 1.0, float_tables_back(colored.size), from_float,
+            load_float, store_float, to_float, same_float, from_float,
         )
         return Image._of(colored).convert(solid_mode(image))
     if depth == 8:
@@ -85,8 +85,8 @@ def mixed(
         return Image._of(words)
     floats = image.to_array(f32)
     _mix(
-        floats, light, shares, how, 1.0, no_tables(), from_float, load_float, store_float,
-        to_float, same_float, from_float,
+        floats, light, shares, how, 1.0, float_tables_back(floats.size), from_float, load_float,
+        store_float, to_float, same_float, from_float,
     )
     return Image._of(floats)
 

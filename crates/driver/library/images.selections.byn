@@ -27,6 +27,7 @@ from images_blend import Blend, Composite
 from images_box import box_of
 from images_colors import linear
 from images_depth import to_floats
+from images_exchanged import exchanged_greys
 from images_masks import Join, feathered, grown, inverted, joined, sharpened_mask, shrunk
 from images_masks import border as _border
 from images_masks import without_holes
@@ -446,6 +447,10 @@ class Selection(Struct):
         rows, columns = self._mask.shape[0], self._mask.shape[1]
         if not (_fits(image, rows, columns) and _fits(changed, rows, columns)):
             raise ValueError("images and selection do not match")
+        if _is_plain_grey(image) and _is_plain_grey(changed):
+            return Image._of(
+                exchanged_greys(image.to_array(u8), changed.to_array(u8), self._mask)
+            )
         # Only the first of the settings counts here.
         how = How(True, Blend.NORMAL, Composite.UNION, 1.0)
         return mixed(image, changed, self._mask, how)
@@ -466,6 +471,12 @@ def _samples(image: Image) -> Raises[Array[f32, 3], ValueError]:
 def _fits(image: Image, rows: int, columns: int) -> bool:
     """Whether `image` has that many rows and columns."""
     return image.height == rows and image.width == columns
+
+
+def _is_plain_grey(image: Image) -> bool:
+    """Whether `image` is a grey picture of 8 bits, with or without an alpha."""
+    mode = solid_mode(image)
+    return mode == "L" or mode == "LA"
 
 
 def _covers(selection: Selection, rows: int, columns: int) -> bool:
