@@ -39,6 +39,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`add_mask()`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
 | [`transform_layer(transform, same_step=False)`](#scaling-and-turning-a-layer) | Scale, turn, slant or mirror the chosen layer, or what is selected of it |
+| [`put_guides(guides)`](#guides), [`put_paths(paths)`](#paths) | Lines to put things in line by, and curves to select or paint along |
 | [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all, and for a [group](#groups) whether it passes through |
 
 These fields are there to read. Change them only through the methods, or the change is no step.
@@ -51,6 +52,7 @@ These fields are there to read. Change them only through the methods, or the cha
 | `is_on_mask` | Whether the methods that change pixels change that layer's [mask](#masks) |
 | `flat` | The picture that the layers make, on black where they are clear: `u8`, rows by columns by red, green and blue |
 | `shown` | The same [in the colours of a screen](#colours), with a dashed line around what is selected, for a window |
+| `guides`, `paths` | Its [guides](#guides), and its [paths](#paths) by their names |
 | `profile` | What the samples [mean as colours](#colours), or `None` for sRGB |
 | `exif` | The [notes of its camera](image-exif.md), or `None` |
 | `is_simplified` | Whether what was opened held [more than the editor keeps](#files) |
@@ -861,6 +863,39 @@ It prints:
 `put_guides` is a step like any other. Calls that follow each other are one, for a guide that the
 mouse pulls, until `settle()`. A guide outside of the picture is a `ValueError`.
 
+### Paths
+
+`editor.paths` holds curves by their names, each a [`Path`](image-paths.md) that lies on no layer:
+to select inside it again, or to paint along it. Files in `.xcf` and `.psd` keep them, GIMP's and
+Photoshop's own too, and `crop`, `resize`, `transpose` and `rotate` take them along:
+
+```python
+from images import Image, Transpose
+from images.editing import Editor
+from images.paths import Path
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (100, 80), "white"))
+    editor.put_paths({"Roof": Path.polygon([(10.0, 40.0), (50.0, 10.0), (90.0, 40.0)])})
+    editor.transpose(Transpose.ROTATE_90)
+    editor.select(editor.paths["Roof"].to_selection(editor.size))
+    editor.fill("red")
+    print(editor.paths["Roof"].to_svg(), editor.flat[50, 30, :])
+    editor.save("roof.xcf")
+    print(list(Editor.open("roof.xcf").paths.keys()))
+```
+
+It prints:
+
+```text
+M 40,90 L 10,50 L 40,10 Z [255   0   0]
+['Roof']
+```
+
+`put_paths` is a step, and calls that follow each other are one, as for guides. A path may reach
+past the edges of the picture. A place that is not finite or past 1e9 pixels is a `ValueError`.
+
 ## More than 8 bits for a colour
 
 An 8-bit picture has 256 shades of a colour. Make it dark and then light again and it has fewer, so
@@ -1049,8 +1084,8 @@ With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) a file with
 file keeps the samples as they are, and a PNG, PAM or SGI file 16 bits. In any other format they
 become 8.
 
-The editor keeps layers and [groups](#groups), with a mask or without. Saved channels and
-paths are left out. `is_simplified` is `True` for a file that has some, and for a colour profile
+The editor keeps layers and [groups](#groups), with a mask or without, and [paths](#paths). Saved
+channels are left out. `is_simplified` is `True` for a file that has some, and for a colour profile
 that is damaged or not read, so a program can say so before it saves over such a file.
 
 ## Errors
