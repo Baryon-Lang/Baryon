@@ -31,7 +31,7 @@ from photutils_shown import long_text
 
 class ApertureStats(Struct):
     """Statistics of the pixels of each aperture of one image, as Photutils' `ApertureStats`,
-    measured when made.
+    measured when a property first needs them, and then kept.
 
     The sum, `sum_err` and `sum_aper_area` weight each pixel by the fraction of it inside the
     aperture, by `sum_method`. Every other statistic uses the pixels whose centres lie inside
@@ -72,16 +72,16 @@ class ApertureStats(Struct):
         whose shape is not `data`'s, an unknown `sum_method`, `subpixels` below 1 with
         `"subpixel"`, a negative `ddof`, a `local_bkg` of another length or not finite, an
         unknown `mask_method`, or `labels` missing, of another length or not in the image.
-        Cost: each aperture's bounding box twice and one sort of its values, shared among
-        the cores, and a copy of the part of the images the apertures cover."""
+        Cost: a copy of the pixels the apertures cover, or of the rectangle around them if
+        that is smaller; a statistic is measured when it is first read."""
         found = placed(aperture, None)
-        measured, pictures = measure(
+        bounds, pictures = measure(
             data, found.positions, found.shape, error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg, segmentation_image, labels, mask_method,
         )
         self.unit = ""
         self.results = results(
-            measured, pictures, found.positions, sum_method, subpixels, ddof, wcs,
+            bounds, pictures, found.positions, sum_method, subpixels, ddof, wcs,
         )
 
     def __init__[A: SkyAperture](
@@ -98,13 +98,13 @@ class ApertureStats(Struct):
         `to_pixel`, otherwise as for their pixel shapes. `wcs` is needed, where Photutils
         raises `ValueError` without one."""
         found = aperture._placed(wcs)
-        measured, pictures = measure(
+        bounds, pictures = measure(
             data, found.positions, found.shape, error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg, segmentation_image, labels, mask_method,
         )
         self.unit = ""
         self.results = results(
-            measured, pictures, found.positions, sum_method, subpixels, ddof, wcs,
+            bounds, pictures, found.positions, sum_method, subpixels, ddof, wcs,
         )
 
     def __init__[A: PixelAperture](
@@ -118,13 +118,13 @@ class ApertureStats(Struct):
         are a `StdDevUncertainty`, mask and world coordinate system. Costs a copy of them."""
         parts = image_parts(data, False)
         found = placed(aperture, None)
-        measured, pictures = measure(
+        bounds, pictures = measure(
             parts.data, found.positions, found.shape, parts.error, parts.mask, sigma_clip,
             sum_method, subpixels, ddof, local_bkg, segmentation_image, labels, mask_method,
         )
         self.unit = parts.unit.copy()
         self.results = results(
-            measured, pictures, found.positions, sum_method, subpixels, ddof, parts.wcs,
+            bounds, pictures, found.positions, sum_method, subpixels, ddof, parts.wcs,
         )
 
     def __init__[A: SkyAperture](
@@ -138,13 +138,13 @@ class ApertureStats(Struct):
         parts = image_parts(data, False)
         wcs = parts.sky()
         found = aperture._placed(wcs)
-        measured, pictures = measure(
+        bounds, pictures = measure(
             parts.data, found.positions, found.shape, parts.error, parts.mask, sigma_clip,
             sum_method, subpixels, ddof, local_bkg, segmentation_image, labels, mask_method,
         )
         self.unit = parts.unit.copy()
         self.results = results(
-            measured, pictures, found.positions, sum_method, subpixels, ddof, wcs,
+            bounds, pictures, found.positions, sum_method, subpixels, ddof, wcs,
         )
 
     def __init__(self, results: Owned[ApertureResults], unit: str):
@@ -180,7 +180,7 @@ class ApertureStats(Struct):
         return self._at(chosen_places(len(self), index))
 
     def _at(self, at: Array[int, 1]) -> ApertureStats:
-        """The apertures at the places `at`, none measured again."""
+        """The apertures at the places `at`, measured from their own pixels when they are read."""
         return ApertureStats(results_at(self.results, at), self.unit)
 
     def copy(self) -> ApertureStats:
@@ -210,8 +210,8 @@ class ApertureStats(Struct):
 
     def select_ids(self, id_nums: list[int]) -> Raises[ApertureStats, ValueError]:
         """The statistics of the apertures whose `id` is in `id_nums`, in that order; each
-        keeps its `id`, and nothing is measured again. Raises Photutils' `ValueError` for an
-        id this one lacks. Cost: a copy of the images it keeps and of the measurements."""
+        keeps its `id`. Raises Photutils' `ValueError` for an id this one lacks. Cost: a copy
+        of the pixels of the apertures chosen."""
         return self._at(id_places(self.results.ids, id_nums))
 
     def select_ids(self, id_nums: Array[int, 1]) -> Raises[ApertureStats, ValueError]:

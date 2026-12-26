@@ -3,8 +3,8 @@ bounding box cut from the image and its error, weighted by the aperture, as Phot
 `data_cutout`, `data_sum_cutout` and `error_sum_cutout`, and the masks Photutils' masked arrays
 carry. Internal to `photutils.aperture`.
 
-`ApertureStats` keeps the part of the images its apertures cover, `Pictures`, and makes a
-cutout only when asked for one, from the same pixels as the statistics.
+`ApertureStats` keeps the parts of the images its apertures cover, `Pictures`. The statistics and
+the cutouts are made from them, so both see the same pixels, and only when asked for.
 
 Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -14,26 +14,108 @@ from math import nan, sqrt
 
 from astrobaryon_stats_clip import SigmaClip
 from photutils_appixels import Pixels, clipped, gather
-from photutils_photometry import Method, Shape
+from photutils_photometry import Method, Part, Shape
 
 DATA: Final = 0  # a cutout of the data, each pixel times its fraction inside the aperture
 ERROR: Final = 1  # a cutout of the error, each pixel times its fraction inside the aperture
 
 
 class Pictures(Struct):
-    """The part of the images some apertures cover, and what chose the pixels of each."""
+    """The parts of the images that some apertures cover, and what chose the pixels of each."""
 
     data: Array[f64, 2]  # the image
     error: Array[f64, 2] | None  # its 1-sigma error, when given
     mask: Array[bool, 2] | None  # the pixels marked as left out, when given
     segmentation: Array[int, 2] | None  # the source labels, when given
-    origin: tuple[int, int]  # the column and row of the whole image the first pixel is
+    layout: Layout  # where the arrays above hold the box of each aperture
+    size: tuple[int, int]  # the rows and columns of the whole image
     shape: Shape  # the apertures' shape
     clip: SigmaClip | None  # the sigma clipper, when given
     how: Method  # how `sum_method` weights a pixel
     masking: int  # the `photutils_apsegment` code of `mask_method`
     labels: Array[int, 1]  # the source label of each aperture
     backgrounds: Array[f64, 1]  # the local background of each aperture
+
+    def part(self, k: int) -> Part:
+        """Where the box of aperture `k` lies."""
+        return Part(
+            self.layout.origins[k, 0], self.layout.origins[k, 1], self.layout.boxes[k, 0],
+            self.layout.boxes[k, 1], self.layout.boxes[k, 2], self.layout.boxes[k, 3],
+            self.size[0], self.size[1],
+        )
+
+
+class Layout(Struct):
+    """How the pixels of some apertures' boxes are held: box under box, or, where the boxes
+    overlap so much that it takes less memory, as the smallest rectangle around them all."""
+
+    boxes: Array[int, 2]  # each box on the image, `(left, right, top, bottom)`, ends one past
+    origins: Array[int, 2]  # the column and row of the image that the array's first pixel is
+    around: tuple[int, int, int, int]  # the rectangle around the boxes, as `boxes` holds one
+    stacked: bool  # whether the boxes lie one under the other
+    rows: int  # the rows of the stacked boxes
+    columns: int  # the widest box's columns
+
+
+def _layout(boxes: Owned[Array[int, 2]], keep_stacked: bool) -> Layout:
+    """The layout of `boxes` that takes less memory, or the stacked one with `keep_stacked`."""
+    count = boxes.shape[0]
+    rows = 0
+    columns = 0
+    left = 0
+    right = 0
+    top = 0
+    bottom = 0
+    for k in range(count):
+        if boxes[k, 0] < boxes[k, 1] and boxes[k, 2] < boxes[k, 3]:
+            left = boxes[k, 0] if rows == 0 else min(left, boxes[k, 0])
+            top = boxes[k, 2] if rows == 0 else min(top, boxes[k, 2])
+            right = max(right, boxes[k, 1])
+            bottom = max(bottom, boxes[k, 3])
+            rows += boxes[k, 3] - boxes[k, 2]
+            columns = max(columns, boxes[k, 1] - boxes[k, 0])
+    stacked = keep_stacked or rows * columns < (right - left) * (bottom - top)
+    origins: Array[int, 2] = Array.zeros((count, 2), int)
+    above = 0
+    for k in range(count):
+        origins[k, 0] = boxes[k, 0] if stacked else left
+        origins[k, 1] = boxes[k, 2] - above if stacked else top
+        above += boxes[k, 3] - boxes[k, 2]
+    return Layout(boxes, origins, (left, right, top, bottom), stacked, rows, columns)
+
+
+def _laid[T: Copy](
+    image: Array[T, 2], origins: Array[int, 2], layout: Layout,
+) -> Array[T, 2]:
+    """The pixels of `image` in the boxes of `layout`. Row k of `origins` holds the column and row
+    of the whole image that the first pixel of `image` is, for box k."""
+    if not layout.stacked:
+        left, right, top, bottom = layout.around
+        if right == left:
+            return Array.zeros((0, 0), T)
+        ox = origins[0, 0]
+        oy = origins[0, 1]
+        return image[top - oy:bottom - oy, left - ox:right - ox].copy()
+    held: Array[T, 2] = Array.zeros((layout.rows, layout.columns), T)
+    for k in range(origins.shape[0]):
+        left = layout.boxes[k, 0]
+        right = layout.boxes[k, 1]
+        top = layout.boxes[k, 2]
+        bottom = layout.boxes[k, 3]
+        ox = origins[k, 0]
+        oy = origins[k, 1]
+        first = top - layout.origins[k, 1]
+        held[first:first + bottom - top, 0:right - left] = image[
+            top - oy:bottom - oy, left - ox:right - ox
+        ]
+    return held
+
+
+def _laid_given[T: Copy](
+    image: Array[T, 2] | None, origins: Array[int, 2], layout: Layout,
+) -> Array[T, 2] | None:
+    """`_laid` of `image`, or `None` without one."""
+    return None if image is None else _laid(image, origins, layout)
 
 
 def covered(
@@ -42,60 +124,46 @@ def covered(
     clip: SigmaClip | None, how: Method, masking: int, labels: Array[int, 1],
     backgrounds: Array[f64, 1],
 ) -> Raises[Pictures, ValueError]:
-    """The part of the images that the boxes `bounds`, rows `(xmin, xmax, ymin, ymax)` with
-    the last pixels in, cover together. Raises as `_same_clip`. Cost: a copy of the
-    smallest rectangle that holds every box, of each image given."""
+    """The parts of the images in the boxes `bounds`, rows `(xmin, xmax, ymin, ymax)` with the
+    last pixels in. Raises as `_same_clip`. Cost: a copy of the boxes, or of the smallest
+    rectangle around them all where that is smaller, of each image given."""
     rows = data.shape[0]
     columns = data.shape[1]
-    x0 = columns
-    x1 = 0
-    y0 = rows
-    y1 = 0
-    for k in range(bounds.shape[0]):
+    count = bounds.shape[0]
+    boxes: Array[int, 2] = Array.zeros((count, 4), int)
+    for k in range(count):
         across = bounds[k, 0] < columns and bounds[k, 1] >= 0
         if across and bounds[k, 2] < rows and bounds[k, 3] >= 0:
-            x0 = min(x0, max(bounds[k, 0], 0))
-            x1 = max(x1, min(bounds[k, 1] + 1, columns))
-            y0 = min(y0, max(bounds[k, 2], 0))
-            y1 = max(y1, min(bounds[k, 3] + 1, rows))
-    x0 = min(x0, x1)
-    y0 = min(y0, y1)
+            boxes[k, 0] = max(bounds[k, 0], 0)
+            boxes[k, 1] = min(bounds[k, 1] + 1, columns)
+            boxes[k, 2] = max(bounds[k, 2], 0)
+            boxes[k, 3] = min(bounds[k, 3] + 1, rows)
+    layout = _layout(boxes, False)
+    origins: Array[int, 2] = Array.zeros((count, 2), int)
     return Pictures(
-        data=data[y0:y1, x0:x1].copy(),
-        error=None if error is None else error[y0:y1, x0:x1].copy(),
-        mask=None if mask is None else mask[y0:y1, x0:x1].copy(),
-        segmentation=None if segmentation is None else segmentation[y0:y1, x0:x1].copy(),
-        origin=(x0, y0), shape=_same_shape(shape), clip=_same_clip(clip),
+        data=_laid(data, origins, layout),
+        error=_laid_given(error, origins, layout), mask=_laid_given(mask, origins, layout),
+        segmentation=_laid_given(segmentation, origins, layout),
+        layout=layout, size=(rows, columns), shape=_same_shape(shape), clip=_same_clip(clip),
         how=Method(how.use_exact, how.subpixels), masking=masking, labels=labels.copy(),
         backgrounds=backgrounds.copy(),
     )
 
 
 def pictures_at(pictures: Pictures, at: Array[int, 1]) -> Pictures:
-    """`pictures` for the apertures at the places `at` alone. Cost: a copy of the images."""
+    """`pictures` for the apertures at the places `at` alone. Cost: a copy of their boxes."""
+    layout = _layout(pictures.layout.boxes[at], pictures.layout.stacked)
+    origins = pictures.layout.origins[at]
     return Pictures(
-        data=pictures.data.copy(), error=_same_image(pictures.error),
-        mask=_same_mask(pictures.mask), segmentation=_same_labels(pictures.segmentation),
-        origin=pictures.origin, shape=_same_shape(pictures.shape),
+        data=_laid(pictures.data, origins, layout),
+        error=_laid_given(pictures.error, origins, layout),
+        mask=_laid_given(pictures.mask, origins, layout),
+        segmentation=_laid_given(pictures.segmentation, origins, layout),
+        layout=layout, size=pictures.size, shape=_same_shape(pictures.shape),
         clip=_clip_copy(pictures.clip),
         how=Method(pictures.how.use_exact, pictures.how.subpixels), masking=pictures.masking,
         labels=pictures.labels[at], backgrounds=pictures.backgrounds[at],
     )
-
-
-def _same_image(image: Array[f64, 2] | None) -> Array[f64, 2] | None:
-    """A copy of `image`, or `None` without one."""
-    return None if image is None else image.copy()
-
-
-def _same_mask(mask: Array[bool, 2] | None) -> Array[bool, 2] | None:
-    """A copy of `mask`, or `None` without one."""
-    return None if mask is None else mask.copy()
-
-
-def _same_labels(segmentation: Array[int, 2] | None) -> Array[int, 2] | None:
-    """A copy of `segmentation`, or `None` without one."""
-    return None if segmentation is None else segmentation.copy()
 
 
 def _same_shape(shape: Shape) -> Shape:
@@ -167,14 +235,19 @@ def cutout_masks(
 def _pixels(pictures: Pictures, positions: Array[f64, 2], centre: bool, k: int) -> Pixels:
     """The pixels of aperture `k` that count: by their centres with `centre`, else by
     `sum_method`."""
-    use_exact = pictures.how.use_exact and not centre
-    subpixels = 1 if centre else pictures.how.subpixels
-    gathered = gather(
-        pictures.data, pictures.error, pictures.mask, positions[k, 0], positions[k, 1],
-        pictures.shape, pictures.backgrounds[k], use_exact, subpixels, pictures.segmentation,
-        pictures.masking, pictures.labels[k], pictures.origin,
-    )
+    gathered = gathered_at(pictures, positions, centre, k)
     if pictures.clip is None:
         return gathered
     pixels, _ = clipped(gathered, pictures.clip)
     return pixels
+
+
+def gathered_at(pictures: Pictures, positions: Array[f64, 2], centre: bool, k: int) -> Pixels:
+    """`_pixels` before a clipper drops any."""
+    use_exact = pictures.how.use_exact and not centre
+    subpixels = 1 if centre else pictures.how.subpixels
+    return gather(
+        pictures.data, pictures.error, pictures.mask, positions[k, 0], positions[k, 1],
+        pictures.shape, pictures.backgrounds[k], use_exact, subpixels, pictures.segmentation,
+        pictures.masking, pictures.labels[k], pictures.part(k),
+    )

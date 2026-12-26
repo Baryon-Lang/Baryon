@@ -17,7 +17,7 @@ from photutils_photometry import CIRCLE, CIRCULAR_ANNULUS, ELLIPSE, MASKED_PIXEL
 from photutils_photometry import NO_PIXELS, PILL, PILL_ANNULUS, POLYGON, RECTANGLE
 from photutils_photometry import RECTANGULAR_ANNULUS
 from photutils_photometry import NON_FINITE_DATA, NON_FINITE_ERROR, Grid, Shape
-from photutils_photometry import count_flags, pixel_frac, source_grid
+from photutils_photometry import Part, count_flags, pixel_frac, source_grid, whole
 from photutils_pill import pill_columns, pill_pixel_frac
 from photutils_polygon import polygon_pixel_frac
 from photutils_rectangle import rect_pixel_frac
@@ -84,7 +84,7 @@ def segmented_sums(
             background = backgrounds[k]
         one = summed(
             data, error, mask, positions[k, 0], positions[k, 1], shape, use_exact, subpixels,
-            mask_nonfinite, segmentation, method, label, background,
+            mask_nonfinite, segmentation, method, label, background, whole(data),
         )
         flags[k] = one.flags
         off = one.flags & NO_OVERLAP != 0
@@ -107,18 +107,21 @@ def summed(
     data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None, x: f64,
     y: f64, shape: Shape, use_exact: bool, subpixels: int, mask_nonfinite: bool,
     segmentation: Array[int, 2] | None, method: int, label: int,
-    background: f64,
+    background: f64, part: Part,
 ) -> Summed:
-    """`segmented_sums` for one aperture at (`x`, `y`), over a local `background`."""
-    rows = data.shape[0]
-    columns = data.shape[1]
+    """`segmented_sums` for one aperture at (`x`, `y`), over a local `background`. `part` says where
+    the arrays hold its box."""
+    rows = part.rows
+    columns = part.columns
+    ox = part.ox
+    oy = part.oy
     segmenting = segmentation is not None and active(method, label)
     grid = source_grid(x, y, shape)
     if grid.ixmin >= columns or grid.ixmax <= 0 or grid.iymin >= rows or grid.iymax <= 0:
         return Summed(total=0.0, variance=0.0, area=0.0, flags=NO_OVERLAP | NO_PIXELS)
     bounds = (
-        max(grid.ixmin, 0), min(grid.ixmax, columns), max(grid.iymin, 0),
-        min(grid.iymax, rows),
+        max(grid.ixmin, part.left), min(grid.ixmax, part.right), max(grid.iymin, part.top),
+        min(grid.iymax, part.bottom),
     )
     box = Box(x0=bounds[0], x1=bounds[1], y0=bounds[2], y1=bounds[3])
     width = bounds[1] - bounds[0]
@@ -127,6 +130,7 @@ def summed(
     if strip == 0 and not segmenting:
         return _direct(
             data, error, mask, shape, grid, box, use_exact, subpixels, mask_nonfinite, background,
+            part,
         )
     total = 0.0
     variance = 0.0
@@ -136,8 +140,9 @@ def summed(
     neighbours = 0
     uncorrected = 0
     bits = 0
-    cx = round_half_away(x)
-    cy = round_half_away(y)
+    cx = round_half_away(x) - ox
+    cy = round_half_away(y) - oy
+    held = (bounds[0] - ox, bounds[1] - ox, bounds[2] - oy, bounds[3] - oy)
     inside: Array[f64, 1] = Array.zeros(strip * width)
     hole: Array[f64, 1] = Array.zeros(strip * width if has_hole(shape) else 0)
     start = 0
@@ -146,11 +151,11 @@ def summed(
             row = (iy - bounds[2]) % strip
             start = row * width
             if row == 0:
-                part = Box(x0=box.x0, x1=box.x1, y0=iy, y1=min(iy + strip, box.y1))
-                strip_fractions(inside, hole, shape, grid, part, use_exact, subpixels)
+                several = Box(x0=box.x0, x1=box.x1, y0=iy, y1=min(iy + strip, box.y1))
+                strip_fractions(inside, hole, shape, grid, several, use_exact, subpixels)
         if plain:
             total, area, here, counted = _plain_row(
-                data[iy, bounds[0]:bounds[1]], inside[start:start + width], mask_nonfinite,
+                data[iy - oy, held[0]:held[1]], inside[start:start + width], mask_nonfinite,
                 background, total, area,
             )
             weighted += here
@@ -165,17 +170,17 @@ def summed(
             if frac <= 0.0:
                 continue
             weighted += 1
-            if _masked(mask, iy, ix):
+            sx = ix - ox
+            sy = iy - oy
+            if _masked(mask, sy, sx):
                 bits |= MASKED_PIXELS
                 continue
-            if mask_nonfinite and not isfinite(data[iy, ix]):
+            if mask_nonfinite and not isfinite(data[sy, sx]):
                 bits |= NON_FINITE_DATA
                 continue
-            sx = ix
-            sy = iy
             if segmenting and segmentation is not None:
                 outcome, sx, sy = classify(
-                    segmentation, mask, method, label, ix, iy, bounds, cx, cy,
+                    segmentation, mask, method, label, sx, sy, held, cx, cy,
                 )
                 if outcome == EXCLUDED:
                     continue
@@ -185,7 +190,7 @@ def summed(
                         uncorrected += 1
                     if outcome != CORRECTED:
                         continue
-            if mask_nonfinite and (sx != ix or sy != iy) and not isfinite(data[sy, sx]):
+            if mask_nonfinite and (sx != ix - ox or sy != iy - oy) and not isfinite(data[sy, sx]):
                 uncorrected += 1
                 continue
             valid += 1
@@ -204,7 +209,7 @@ def summed(
 def _direct(
     data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None, shape: Shape,
     grid: Grid, box: Box, use_exact: bool, subpixels: int, mask_nonfinite: bool,
-    background: f64,
+    background: f64, part: Part,
 ) -> Summed:
     """`summed` without labels, finding the fraction of one pixel of `box` after another."""
     total = 0.0
@@ -230,10 +235,10 @@ def _direct(
             if frac <= 0.0:
                 continue
             weighted += 1
-            if mask is not None and mask[iy, ix]:
+            if mask is not None and mask[iy - part.oy, ix - part.ox]:
                 bits |= MASKED_PIXELS
                 continue
-            value = data[iy, ix]
+            value = data[iy - part.oy, ix - part.ox]
             if mask_nonfinite and not isfinite(value):
                 bits |= NON_FINITE_DATA
                 continue
@@ -241,14 +246,14 @@ def _direct(
             total += (value - background) * frac
             area += frac
             if error is not None:
-                deviation = error[iy, ix]
+                deviation = error[iy - part.oy, ix - part.ox]
                 variance += deviation * deviation * frac * frac
     if not isfinite(total):
         bits |= NON_FINITE_DATA
     if not isfinite(variance):
         bits |= NON_FINITE_ERROR
     bits |= count_flags(
-        shape, grid, data.shape[0], data.shape[1], use_exact, subpixels, (weighted, valid, 0, 0),
+        shape, grid, part.rows, part.columns, use_exact, subpixels, (weighted, valid, 0, 0),
     )
     return Summed(total=total, variance=variance, area=area, flags=bits)
 
