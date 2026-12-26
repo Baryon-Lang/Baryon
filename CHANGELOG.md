@@ -175,6 +175,12 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`ApertureStats` measures a statistic only when it is read**, as Photutils does, and copies the
+  pixels its apertures cover, not the whole part of the image around them. With the same digits, on one
+  core and 4096 × 4096 pixels: the sums of 5,000 circles take 15 ms where they took 83, the medians of
+  5,000 rings 99 where they took 231, ten apertures 0.02 where they took 35, and
+  `stats[k].median` of 100 apertures 1.7 where it took 3,500
+  ([Making the statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.95).
 - **`SourceCatalog` measures the dear things only when they are read**: the Kron apertures, the flags,
   and the windowed and quadratic centroids, as in Photutils, with the same digits. The fluxes of 5,560
   sources on 4096 × 4096 pixels take 0.19 s on one core where they took 8.0, and 0.10 on four

@@ -36,7 +36,7 @@ from photutils_estimators import (
     SExtractorBackground, box_spec,
 )
 from photutils_mesh import background_of, sort_values
-from photutils_photometry import Shape, circle_shape
+from photutils_photometry import Shape, circle_shape, whole
 from photutils_rms import (
     BiweightScaleBackgroundRMS, MADStdBackgroundRMS, RMSEstimator, StdBackgroundRMS,
 )
@@ -157,7 +157,9 @@ def _ring_estimate(
 ) -> f64:
     """The background, or with `noise` its noise, of the good pixels of `ring` about `(x, y)`,
     clipped and measured as `spec` and `estimates` say: NaN when it has none."""
-    pixels = gather(data, None, mask, x, y, ring, 0.0, False, 1, None, 0, 0)
+    pixels = gather(
+        data, None, mask, x, y, ring, 0.0, False, 1, None, 0, 0, whole(data),
+    )
     how = spec
     if spec.clip and spec.grow > 0.0:
         pixels = grown_pixels(pixels, clipping_of(spec))

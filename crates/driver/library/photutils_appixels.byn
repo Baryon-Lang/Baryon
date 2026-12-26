@@ -16,7 +16,7 @@ from astrobaryon_stats_grow import grown
 from photutils_apsegment import EXCLUDED, NEIGHBOUR, SOURCE, UNCORRECTED, active, classify
 from photutils_apsegment import round_half_away
 from photutils_boxfracs import Box, box_fractions
-from photutils_photometry import MASKED_PIXELS, NON_FINITE_DATA, Shape, source_grid
+from photutils_photometry import MASKED_PIXELS, NON_FINITE_DATA, Part, Shape, source_grid
 
 MAD_STD_SCALE: Final = 1.482602218505602  # `mad_std` is the unscaled MAD times this
 
@@ -193,22 +193,21 @@ def _merge(runs: Array[f64, 1], out: InOut[Array[f64, 1]], low: int, middle: int
 def gather(
     data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None, cx: f64,
     cy: f64, shape: Shape, background: f64, use_exact: bool, subpixels: int,
-    segmentation: Array[int, 2] | None, method: int, label: int,
-    origin: tuple[int, int] = (0, 0),
+    segmentation: Array[int, 2] | None, method: int, label: int, part: Part,
 ) -> Pixels:
     """The pixels of the aperture `shape` about (`cx`, `cy`) on the image, row by row, with a
     positive fraction by `use_exact` and `subpixels`, that `mask` does not mark and whose data
     is finite, as Photutils' `batch_aperture_gather` and `batch_aperture_sums` walk them. With
     `segmentation` and the `photutils_apsegment` code `method`, a pixel of another source than
     `label` is left out, or keeps its place and reads its mirror pixel's data and error.
-    `origin` is the column and row of the image that the images' first pixel is, when they are
-    a part of it that holds the whole of the box on the image."""
-    ox, oy = origin
+    `part` says where the arrays hold the box, and is `whole` for the image itself."""
+    ox = part.ox
+    oy = part.oy
     grid = source_grid(cx, cy, shape)
-    x0 = max(grid.ixmin, ox)
-    x1 = max(min(grid.ixmax, ox + data.shape[1]), x0)
-    y0 = max(grid.iymin, oy)
-    y1 = max(min(grid.iymax, oy + data.shape[0]), y0)
+    x0 = max(grid.ixmin, part.left)
+    x1 = max(min(grid.ixmax, part.right), x0)
+    y0 = max(grid.iymin, part.top)
+    y1 = max(min(grid.iymax, part.bottom), y0)
     rows = y1 - y0
     columns = x1 - x0
     size = rows * columns
@@ -305,11 +304,11 @@ def _plain_row(
     return (seen, at - count)
 
 
-def overlaps(data: Array[f64, 2], cx: f64, cy: f64, shape: Shape) -> bool:
+def overlaps(part: Part, cx: f64, cy: f64, shape: Shape) -> bool:
     """Whether the bounding box of `shape` about (`cx`, `cy`) touches the image."""
     grid = source_grid(cx, cy, shape)
     return not (
-        grid.ixmin >= data.shape[1] or grid.ixmax <= 0 or grid.iymin >= data.shape[0]
+        grid.ixmin >= part.columns or grid.ixmax <= 0 or grid.iymin >= part.rows
         or grid.iymax <= 0
     )
 

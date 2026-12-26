@@ -73,11 +73,18 @@ pixel. A statistic with no pixel left is NaN.
 `segmentation_image` whose shape is not `data`'s, an unknown `sum_method`, `subpixels` below 1
 with `"subpixel"`, a negative `ddof`, a `local_bkg` of another length or with a value that is not
 finite, an unknown `mask_method`, and `labels` that are missing, of another length or not in the
-image. Cost: each aperture's bounding box is walked twice and its values are sorted once, with
-the apertures shared among the cores and the same bits on any number of them; and the part of
-the images the apertures cover is copied, for the cutouts. 100,000 circles of radius 5 on a 2048
-by 2048 image take 0.6 seconds on 4 cores with their table, where Photutils 3.1.1 takes 1.5 to
-2.1 seconds, and 1.1 to 1.2 with `n_threads=4`.
+image.
+
+Cost: making an `ApertureStats` copies the pixels its apertures cover, or the rectangle around
+them where that is smaller. As in Photutils, a statistic is measured when a property first needs
+it and then [kept](properties.md#properties-that-keep-their-first-value), in three groups: the
+sums; the mean, extremes, variance, moments and shapes; and the median, MAD, biweight and Gini
+statistics, which take a sort. Each group walks each aperture's box once, the apertures shared
+among the cores with the same bits on any number of them. On one core the sums of 5,000 circles of
+radius 6 take 15 ms and the medians of 5,000 rings from 8 to 14 pixels 99 ms, where Photutils
+3.2.0 takes 15 and 136. 100,000 circles of radius 5 on a 2048 by 2048 image take 0.6 seconds on 4
+cores with their table, where Photutils 3.1.1 takes 1.5 to 2.1 seconds, and 1.1 to 1.2 with
+`n_threads=4`.
 
 ## Crowded fields
 
@@ -139,7 +146,8 @@ pixels to 8.0; the star's own is 7.1:
 - `stats[0]`, `stats[-1]`, `stats[1:3]`, `stats[[2, 0]]` and `stats[stats.sum > 1000.0]` choose by
   place, and `len(stats)` counts the apertures. Each copies the part of the image it keeps, so a loop
   over many apertures is quicker over the arrays, `stats.sum[k]`.
-  Each aperture keeps its `id`, and nothing is measured again. An id it lacks raises
+  Each aperture keeps its `id`, and its statistics are measured from its own pixels when they are
+  read, which costs microseconds however large the image is. An id it lacks raises
   `ValueError`.
 - `stats.to_table()` is a `DataFrame[ApertureStatsRow]` of Photutils' default columns, one row
   per aperture. `ApertureStatsRow` is in `photutils.aperture`, for a function that takes the
