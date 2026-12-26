@@ -1,14 +1,13 @@
 """A small stand-in for a large picture, which follows a filter's slider at once.
 
 Whole, a photograph of 24 million pixels takes a part of a second for each try of a filter, and some
-filters take seconds. The window shows a million pixels of it or so. While a person pulls a slider,
-the filter works on what the window shows, as small as it is shown; `main.byn` puts the whole
-picture in its place when the mouse lets go.
+filters take seconds. The window shows a million pixels of it or so. While a person pulls a slider
+or a handle, the change works on what the window shows, as small as it is shown; `main.byn` puts the
+whole picture in its place when the mouse lets go.
 """
 
 import gui
 import math
-from filters import Trial
 from images import Image
 from images.editing import Editor
 from images.layers import Layer
@@ -35,11 +34,13 @@ class StandIn(Struct):
     before: Image  # the chosen layer, or its mask, before the filter
     step: int
     seen: tuple[f64, f64, f64, gui.Box]  # the zoom, corner and place it was made for
-    is_still: bool  # whether all that is selected lies outside, so that nothing here changes
+    is_still: bool  # whether what is selected is outside or too small to see, so nothing changes
 
-    def of(editor: Editor, view: gui.View, before: Image) -> Raises[StandIn, ValueError]:
+    def of(
+        editor: Editor, view: gui.View, before: Image, is_whole: bool = False
+    ) -> Raises[StandIn, ValueError]:
         """What `view` shows of the picture of `editor`, whose chosen layer, or its mask, was
-        `before`."""
+        `before`. When it `is_whole`, what `view` does not show is there too, coarser if need be."""
         columns, rows = editor.size
         step = max(math.floor(1.0 / view.zoom), 1)
         margin = _MARGIN / view.zoom
@@ -49,6 +50,9 @@ class StandIn(Struct):
         top = max(math.floor(view.y - margin), 0) // step * step
         right = min(math.ceil(view.x + view.place.width / view.zoom + margin), columns)
         bottom = min(math.ceil(view.y + view.place.height / view.zoom + margin), rows)
+        if is_whole:
+            left, top, right, bottom = 0, 0, columns, rows
+            step = max(step, math.ceil(math.sqrt(float(columns * rows) / float(_ENOUGH))))
         box = (left, top, right, bottom)
         small = before.crop(box).reduce(step)
         layers: list[Layer] = []
@@ -91,12 +95,6 @@ class StandIn(Struct):
         zoom, x, y, place = self.seen
         same = zoom == view.zoom and x == view.x and y == view.y
         return same and place.width == view.place.width and place.height == view.place.height
-
-    def follow(self: InOut[Self], trial: Trial) -> Raises[None, RuntimeError | ValueError]:
-        """Shows what `trial` does with its settings as they are now."""
-        if self.is_still:
-            return
-        self.editor.replace(trial.made_of(self.before, float(self.step)), same_step=True)
 
 
 def _seen(view: gui.View) -> tuple[f64, f64, f64, gui.Box]:

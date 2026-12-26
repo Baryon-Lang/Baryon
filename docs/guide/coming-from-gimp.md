@@ -200,7 +200,7 @@ the same settings give another picture of the same kind.
 | Paths, Edit > Stroke Path | [`Path`](../reference/image-paths.md) and its `stroke` |
 | Gradient | [`Gradient(stops, start, end)`](../reference/image-fills.md) ≠ |
 | Text | [`Font.default(24.0).path("Hello")`](../reference/image-text.md) ≠ |
-| Rotate, Scale, Shear, Perspective | [`resample(image, Transform.rotation(5.0))`](../reference/image-transforms.md) ≠ |
+| Rotate, Scale, Shear, Perspective | [`resample(image, Transform.rotation(5.0))`](../reference/image-transforms.md) ≠, or on a layer of an `Editor` [`editor.transform_layer(...)`](../reference/image-editing.md#scaling-and-turning-a-layer) ≠ |
 
 The Cage, Warp, Ink and MyPaint tools have no counterpart here.
 

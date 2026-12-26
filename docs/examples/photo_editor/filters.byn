@@ -8,10 +8,12 @@ layer anew from the old one, so no change is laid on another.
 import gui
 import math
 from images import Image
+from images.editing import Editor
 from images.filters import (
     Edge, brightness_contrast, color_balance, curves, desaturate, edge, gaussian_blur,
     hue_saturation, invert, levels, median_blur, pixelize, unsharp_mask,
 )
+from stand_in import StandIn
 
 
 class Filter(Enum):
@@ -117,6 +119,40 @@ class Trial(Struct):
         counts = layer.histogram(mask=layer.getchannel("A"))
         return Trial(layer.copy(), counts, values, points, 0, -1, filter, True)
 
+    def title(self) -> str:
+        """What the panel is called."""
+        return self.filter.name.replace("_", " ").capitalize()
+
+    def keep(self: InOut[Self]) -> bool:
+        """Makes ready to keep what the filter does, even when the picture does not show it. Gives
+        whether the picture changes by that."""
+        was_shown = self.is_shown
+        self.is_shown = True
+        return not was_shown
+
+    def change(
+        self, editor: InOut[Editor]
+    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+        """Puts what the filter makes on the chosen layer of `editor`, and gives the part that
+        changed."""
+        return editor.replace(self.made(), same_step=True)
+
+    def small(
+        self, editor: InOut[Editor], view: gui.View
+    ) -> Raises[StandIn, RuntimeError | ValueError]:
+        """A stand-in for what `view` shows of the picture."""
+        return StandIn.of(editor, view, self.before)
+
+    def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
+        """Shows in the small picture what the filter does with its settings as they are now."""
+        if not stand_in.is_still:
+            small = self.made_of(stand_in.before, float(stand_in.step))
+            stand_in.editor.replace(small, same_step=True)
+
+    def lines(self) -> Raises[list[tuple[f64, f64, f64, f64]], ValueError]:
+        """What to draw over the picture: nothing."""
+        return []
+
     def made(self) -> Raises[Image, RuntimeError | ValueError]:
         """The layer after the filter with the settings as they are."""
         return self.made_of(self.before, 1.0)
@@ -168,8 +204,11 @@ class Trial(Struct):
                 return pixelize(image, (side, side))
         return image
 
-    def panel(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[bool, RuntimeError | ValueError]:
-        """Shows the settings for this turn, and gives whether one of them changed."""
+    def panel(
+        self: InOut[Self], ui: InOut[gui.Ui], view: gui.View
+    ) -> Raises[bool, RuntimeError | ValueError]:
+        """Shows the settings for this turn, and gives whether one of them changed. The mouse does
+        nothing in the picture, which `view` shows."""
         changed = False
         parts = parts_of(self.filter)
         if len(parts) > 0:
