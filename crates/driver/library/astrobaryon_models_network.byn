@@ -17,6 +17,7 @@ from astrobaryon_models_compound_leaves_2d import Model2D, copied_leaf_2d
 from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel
 from astrobaryon_models_parameter import Parameter
 from astrobaryon_models_several import Several
+from astrobaryon_models_tabular import Tabular1D
 from astrobaryon_models_text import leaf_text, model_text, parameter_columns
 from astrobaryon_models_tree import (
     FIX, LEAF, LEAVE, ONE_INPUT, PIPE, POWER, TWO_INPUTS, HeldInput, Tree, operated,
@@ -27,14 +28,15 @@ from astrobaryon_models_undone import undone
 LINE: Final = 10  # a model of one input
 IMAGE: Final = 11  # a model of two inputs and one output
 SEVERAL: Final = 12  # a model that rearranges or turns coordinates
-HELD: Final = 13  # an input that `fix_inputs` holds
-BESIDE: Final = 14  # the two sides of `&`, each on its own inputs
+TABLE: Final = 13  # a table read between its points
+HELD: Final = 14  # an input that `fix_inputs` holds
+BESIDE: Final = 15  # the two sides of `&`, each on its own inputs
 
 
 class Node(Struct, Copy):
     """A model of a network, or two earlier nodes joined."""
 
-    kind: int  # `LINE`, `IMAGE`, `SEVERAL`, `HELD`, `BESIDE`, `PIPE`, `FIX` or an operator
+    kind: int  # `LINE`, `IMAGE`, `SEVERAL`, `TABLE`, `HELD`, `BESIDE`, `PIPE`, `FIX` or an operator
     left: int  # the node on the left, or where a model is in the list of its kind
     right: int  # the node on the right, or a model's number, counted from 0 as written
     inputs: int  # how many inputs it takes
@@ -47,6 +49,7 @@ class Network(Struct):
     lines: list[Model1D]  # the models of one input
     images: list[Model2D]  # the models of two inputs and one output
     severals: list[Several]  # the models that rearrange or turn coordinates
+    tables: list[Tabular1D]  # the tables
     held: list[HeldInput]  # the inputs `fix_inputs` holds
     nodes: list[Node]  # the models and how they are joined, the whole last
 
@@ -59,7 +62,8 @@ class Network(Struct):
         for image in self.images:
             images.append(copied_leaf_2d(image, _numbers(image.fit_parameters())))
         severals = [several.copied() for several in self.severals]
-        return Network(lines, images, severals, self.held.copy(), self.nodes.copy())
+        tables = [table.copied() for table in self.tables]
+        return Network(lines, images, severals, tables, self.held.copy(), self.nodes.copy())
 
     def whole(self) -> Node:
         """The node of the whole network."""
@@ -127,6 +131,8 @@ class Network(Struct):
             return [self.images[node.left].fit_evaluate(inputs[start], inputs[start + 1], own)]
         if node.kind == SEVERAL:
             return self.severals[node.left].values(inputs, start)
+        if node.kind == TABLE:
+            return [self.tables[node.left].read(inputs[start])]
         if node.kind == FIX:
             held = self.held[self.nodes[node.right].left]
             fixed = Array.fill(len(inputs[start]), held.value)
@@ -160,7 +166,9 @@ class Network(Struct):
         if node.kind == LINE:
             back = undone(self.lines[node.left])
             if back is not None:
-                return Network([back], [], [], [], [Node(LINE, 0, 0, 1, 1)])
+                return Network([back], [], [], [], [], [Node(LINE, 0, 0, 1, 1)])
+        if node.kind == TABLE:
+            return table_network(self.tables[node.left].inverse)
         if node.kind == PIPE:
             return joined_network(self._inverse(node.right), self._inverse(node.left), PIPE)
         if node.kind == BESIDE:
@@ -212,6 +220,8 @@ class Network(Struct):
         if node.kind == HELD:
             held = self.held[node.left]
             return f"{{'{"x" if held.axis == 0 else "y"}': {held.value}}}"
+        if node.kind == TABLE:
+            return self.tables[node.left].line_text()
         parameters = self._parameters(node)
         if node.kind == LINE:
             return leaf_text(self.lines[node.left].__str__(), parameters)
@@ -237,7 +247,7 @@ class Network(Struct):
     def _labels(self, at: int, inputs: bool) -> list[str]:
         """The names of the inputs, or else the outputs, of node `at`, as `AstroPy` gives them."""
         node = self.nodes[at]
-        if node.kind == LINE:
+        if node.kind == LINE or node.kind == TABLE:
             return ["x"] if inputs else ["y"]
         if node.kind == IMAGE:
             return ["x", "y"] if inputs else ["z"]
@@ -262,13 +272,18 @@ class Network(Struct):
 def several_network(several: Owned[Several]) -> Network:
     """The network of one model that rearranges or turns coordinates."""
     node = Node(SEVERAL, 0, 0, len(several.inputs), len(several.outputs))
-    return Network([], [], [several], [], [node])
+    return Network([], [], [several], [], [], [node])
+
+
+def table_network(table: Tabular1D) -> Network:
+    """The network of one `table`."""
+    return Network([], [], [], [table.copied()], [], [Node(TABLE, 0, 0, 1, 1)])
 
 
 def tree_network[A: Fittable1DModel, B: Fittable2DModel](tree: Tree[A, B]) -> Network:
     """The network of a compound of one output, or of one model, from its `tree`. Stops the program
     where the tree holds a model of the program's own, which a network has no list for."""
-    out = Network([], [], [], [], [])
+    out = Network([], [], [], [], [], [])
     open_nodes: list[int] = []  # the nodes not joined yet
     entered: list[int] = []  # the part each open `FIX` holds, or -1 for a `PIPE`
     values = tree.values()
@@ -330,6 +345,8 @@ def joined_network(left: Network, right: Network, kind: int) -> Network:
             at = len(out.images)
         elif node.kind == SEVERAL:
             at = len(out.severals)
+        elif node.kind == TABLE:
+            at = len(out.tables)
         elif node.kind == HELD:
             at = len(out.held)
         else:
@@ -344,6 +361,8 @@ def joined_network(left: Network, right: Network, kind: int) -> Network:
         out.images.append(copied_leaf_2d(image, _numbers(image.fit_parameters())))
     for several in right.severals:
         out.severals.append(several.copied())
+    for table in right.tables:
+        out.tables.append(table.copied())
     out.held.extend(right.held)
     inputs = a.inputs + b.inputs if kind == BESIDE else a.inputs
     outputs = a.outputs + b.outputs if kind == BESIDE else b.outputs
