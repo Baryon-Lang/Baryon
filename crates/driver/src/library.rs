@@ -495,6 +495,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_analysis_wavelets",
     "images_arcs",
     "images_areas",
+    "images_between",
     "images_blend",
     "images_bitwise",
     "images_blur",

@@ -13,7 +13,7 @@ more of those at once than of the 64-bit floats that the other samples need.
 
 from math import ceil, cos, floor, pi, sin
 
-from images_depth import from_byte, from_float, from_word, nearest_byte, nearest_word, to_float
+from images_depth import from_float, from_word, nearest_word, to_float
 
 
 class Resampling(Enum):
@@ -57,7 +57,7 @@ def resized(
 ) -> Array[u8, 3]:
     """The `part` of 8-bit `samples` at `height` by `width`, each at least 1, by `filter`."""
     return _resized(
-        samples, height, width, filter, part, 255.0, from_byte, nearest_byte, _byte_in, _byte_out,
+        samples, height, width, filter, part, 255.0, times_byte, parted_byte, _byte_in, _byte_out,
         _steps,
     )
 
@@ -67,7 +67,7 @@ def resized(
 ) -> Array[u16, 3]:
     """The same for 16-bit `samples`."""
     return _resized(
-        samples, height, width, filter, part, 65535.0, from_word, nearest_word, from_word,
+        samples, height, width, filter, part, 65535.0, times_word, parted_word, from_word,
         nearest_word, _same,
     )
 
@@ -77,7 +77,7 @@ def resized(
 ) -> Array[f32, 3]:
     """The same for float `samples`, which are neither rounded nor clipped."""
     return _resized(
-        samples, height, width, filter, part, 1.0, from_float, to_float, from_float, to_float,
+        samples, height, width, filter, part, 1.0, times_float, parted_float, from_float, to_float,
         _same,
     )
 
@@ -105,11 +105,11 @@ def _same(weight: f64) -> f64:
 
 def _resized[T: Number, W: Number](
     samples: Array[T, 3], height: int, width: int, filter: Resampling, part: Part, white: f64,
-    load: Callable[[T], f64], store: Callable[[f64], T],
+    times: Callable[[T, T], T], parted: Callable[[T, T], T],
     read: Callable[[T], W], write: Callable[[W], T], weigh: Callable[[f64], W],
 ) -> Array[T, 3]:
-    """`resized` for any number type, whose full scale is `white`. `load` and `store` are for
-    multiplying by alpha. The sums are of type `W`: `read` makes a sample one, `weigh` a weight,
+    """`resized` for any number type, whose full scale is `white`. `times` and `parted`
+    multiply by alpha and divide by it. The sums are of type `W`: `read` makes a sample one, `weigh` a weight,
     and `write` a sample of the sum.
 
     With an alpha channel, 2 or 4 channels, colours are multiplied by it first and divided by it
@@ -121,9 +121,9 @@ def _resized[T: Number, W: Number](
         return _picked(samples, height, width, part)
     if samples.shape[2] % 2 == 1:
         return _weighed(samples, height, width, filter, part, white == 255.0, read, write, weigh)
-    premultiplied = multiplied(samples, white, load, store)
+    premultiplied = multiplied(samples, times)
     out = _weighed(premultiplied, height, width, filter, part, white == 255.0, read, write, weigh)
-    return divided(out, white, load, store)
+    return divided(out, parted)
 
 
 def _keeps(length: int, wanted: int, start: f32, end: f32) -> bool:
@@ -132,41 +132,86 @@ def _keeps(length: int, wanted: int, start: f32, end: f32) -> bool:
     return length == wanted and start == 0 and end == f32(length)
 
 
-def multiplied[T: Number](
-    samples: Array[T, 3], white: f64, load: Callable[[T], f64], store: Callable[[f64], T],
-) -> Array[T, 3]:
-    """`samples` with each colour multiplied by its pixel's alpha, `white` being 1."""
+def multiplied[T: Number](samples: Array[T, 3], times: Callable[[T, T], T]) -> Array[T, 3]:
+    """`samples` with each colour multiplied by its pixel's alpha, as `times` does it: `times_byte`,
+    `times_word` or `times_float`."""
     rows, columns, channels = samples.shape
     out: Array[T, 3] = Array.zeros((rows, columns, channels), T)
     for row in prange(rows):
-        for column in range(columns):
-            alpha = samples[row, column, channels - 1]
-            for channel in range(channels - 1):
-                color = load(samples[row, column, channel])
-                out[row, column, channel] = store(color * load(alpha) / white)
-            out[row, column, channels - 1] = alpha
+        if channels == 4:
+            # Written out, so that the processor takes several pixels at once.
+            for column in range(columns):
+                alpha = samples[row, column, 3]
+                out[row, column, 0] = times(samples[row, column, 0], alpha)
+                out[row, column, 1] = times(samples[row, column, 1], alpha)
+                out[row, column, 2] = times(samples[row, column, 2], alpha)
+                out[row, column, 3] = alpha
+        else:
+            for column in range(columns):
+                alpha = samples[row, column, 1]
+                out[row, column, 0] = times(samples[row, column, 0], alpha)
+                out[row, column, 1] = alpha
     return out
 
 
-def divided[T: Number](
-    samples: Array[T, 3], white: f64, load: Callable[[T], f64], store: Callable[[f64], T],
-) -> Array[T, 3]:
-    """`multiplied` undone. Whole samples are rounded down, as Pillow does, and the colour of a
-    pixel with alpha 0 is left as it is."""
+def divided[T: Number](samples: Array[T, 3], parted: Callable[[T, T], T]) -> Array[T, 3]:
+    """`multiplied` undone, by `parted_byte`, `parted_word` or `parted_float`. The colour of a pixel
+    with alpha 0 is left as it is."""
     rows, columns, channels = samples.shape
     out: Array[T, 3] = Array.zeros((rows, columns, channels), T)
     for row in prange(rows):
-        for column in range(columns):
-            alpha = load(samples[row, column, channels - 1])
-            for channel in range(channels - 1):
-                color = load(samples[row, column, channel])
-                if alpha != 0.0:
-                    color = color * white / alpha
-                    if white > 1.0:
-                        color = f64(floor(color))
-                out[row, column, channel] = store(color)
-            out[row, column, channels - 1] = samples[row, column, channels - 1]
+        if channels == 4:
+            for column in range(columns):
+                alpha = samples[row, column, 3]
+                out[row, column, 0] = parted(samples[row, column, 0], alpha)
+                out[row, column, 1] = parted(samples[row, column, 1], alpha)
+                out[row, column, 2] = parted(samples[row, column, 2], alpha)
+                out[row, column, 3] = alpha
+        else:
+            for column in range(columns):
+                alpha = samples[row, column, 1]
+                out[row, column, 0] = parted(samples[row, column, 0], alpha)
+                out[row, column, 1] = alpha
     return out
+
+
+def times_byte(color: u8, alpha: u8) -> u8:
+    """The 8-bit `color` times `alpha`, where 255 is 1, to the nearest. No product is half way
+    between two samples. The shifts divide by 255, exactly for all products there are."""
+    product = i32(color) * i32(alpha) + i32(128)
+    return u8((product + (product >> i32(8))) >> i32(8) & i32(255))
+
+
+def times_word(color: u16, alpha: u16) -> u16:
+    """The same for 16 bits, where 65535 is 1."""
+    product = int(color) * int(alpha) + 32768
+    return u16((product + (product >> 16)) >> 16 & 65535)
+
+
+def times_float(color: f32, alpha: f32) -> f32:
+    """The same for floats."""
+    return f32(f64(color) * f64(alpha))
+
+
+def parted_byte(color: u8, alpha: u8) -> u8:
+    """`times_byte` undone, rounded down as Pillow does, or `color` for an `alpha` of 0."""
+    # A quotient that is not whole is at least 1 / 255 from the next whole number, far more than an
+    # `f32` is off by.
+    under = max(f32(alpha), f32(1.0))
+    whole = i32(min(f32(color) * f32(255.0) / under, f32(255.0)))
+    return u8((whole if alpha != 0 else i32(color)) & i32(255))
+
+
+def parted_word(color: u16, alpha: u16) -> u16:
+    """`times_word` undone, rounded down, or `color` for an `alpha` of 0."""
+    if alpha == 0:
+        return color
+    return u16(int(min(f64(color) * 65535.0 / f64(alpha), 65535.0)) & 65535)
+
+
+def parted_float(color: f32, alpha: f32) -> f32:
+    """`times_float` undone, or `color` for an `alpha` of 0."""
+    return f32(f64(color) / f64(alpha)) if alpha != 0 else color
 
 
 def _picked[T: Number](

@@ -58,6 +58,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `balance.byn` | The same for the colour adjustments that look at the whole picture |
 | `middles.byn` | The program that checks the median by which `noise_reduction` measures noise |
 | `seamless.byn` | The program that checks the short way from light to a grey sample against the powers, and Tileable Blur from the samples against the one of a float picture |
+| `turned_ways.byn` | The program that checks `Image.transform` of a wide picture against that of its narrow parts, and every 8-bit colour multiplied by every alpha and divided by it |
 | `tiled.byn` | The program that checks that White Balance and Stretch Contrast, which look up the samples of a large picture, make of each of its tiles what they make of the tile alone, and that Selective Blur makes of a wide picture what it makes of its parts |
 | `range_maths.byn` | The program that prints what `images_range.byn`, `images_stress.byn` and `images_dither.byn` make of a picture of random light, for comparison with NumPy |
 | `range.byn` | The program that checks tone mapping, `stress`, `color_to_grey`, `retinex` and `dither` of `images.filters`: all depths, alpha, grey, what each is for, and every error |
