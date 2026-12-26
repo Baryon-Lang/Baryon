@@ -282,6 +282,22 @@ clipping-independent: RGBA 1 True True
     COLOR_OVERLAY NORMAL 1.00 size 0.0
     Clipped checkerboard: 48x48 at 8,8 NORMAL 1.00
     Base - red Color Overlay: 48x48 at 8,8 NORMAL 1.00
+pattern-downscale: RGBA 1 True True
+  stroke-33: 56x56 at 68,68 NORMAL 1.00
+    STROKE NORMAL 1.00 size 20.0
+  overlay-33: 56x56 at 4,68 NORMAL 1.00
+    PATTERN_OVERLAY NORMAL 1.00 size 0.0
+  fill-20-phase: 64x64 at 64,0 NORMAL 1.00 masked
+  fill-33: 64x64 at 0,0 NORMAL 1.00 masked
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the fill, which is kept as pixels, of layer "fill-33"
+  left out: the fill, which is kept as pixels, of layer "fill-20-phase"
+patt-scrn-dodge-fill128-lop255: RGBA 0 True True
+  base: 40x40 at 12,12 DODGE 1.00 fill 0.50
+    PATTERN_OVERLAY SCREEN 1.00 size 0.0
+  bg: 64x64 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
 layers.psd: RGBA True
   Clipped: 30x20 at 10,25 LCH_COLOR 0.50
   Mask turned off: 30x20 at 45,50 LCH_HUE 1.00

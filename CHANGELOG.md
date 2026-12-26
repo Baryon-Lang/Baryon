@@ -115,6 +115,10 @@ each may carry new features as well as fixes.
   overlays and gradient overlays. `.psd` files keep them, `Editor.change_effects` edits them, and
   they look as in Photoshop ([reference](docs/reference/image-layers.md#layer-effects), roadmap
   4.8.23.5).
+- **Patterns**: `Effect.pattern_overlay(Pattern(Image.open("paper.png"), scale=0.5))` repeats a small
+  picture over a layer, and `Effect.stroke(pattern=...)` along its edge. `.psd` files keep them, and
+  they lie where Photoshop puts them, to the pixel
+  ([reference](docs/reference/image-layers.md#layer-effects), roadmap 4.8.23.6).
 - Models that give several values, as AstroPy writes them:
   `sky = Shift(-512.0) & Shift(-512.0) | Rotation2D(30.0)`, then `x, y = sky(column, row)` and
   `sky.inverse`, with `AffineTransformation2D`, `Mapping` and `Identity`. Taking the wrong number of

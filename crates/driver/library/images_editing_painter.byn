@@ -23,6 +23,7 @@ from images_editing_order import Order
 from images_editing_stack import Going, Stack
 from images_editing_steps import Change, Patch, Step, look_of, with_image
 from images_editing_strokes import Stroke
+from images_editing_whole import Whole
 from math import ceil, hypot, isfinite
 
 # How many pixels wide and high a tile is.
@@ -49,7 +50,7 @@ class Painter(Struct):
         """`layers`, at least one, as `Stack.of` takes them, and no stroke yet."""
         nothing: Array[f32, 2] = Array.zeros((0, 0), dtype=f32)
         return Painter(
-            Order(Stack.of(layers, size, profile)), Image.new("RGBA", (1, 1)),
+            Order(Whole(Stack.of(layers, size, profile))), Image.new("RGBA", (1, 1)),
             Array.zeros((0, 0), dtype=bool), nothing, Stroke.of((0, 0), 0), (0, 0, 0, 0), False,
             None,
         )

@@ -10,8 +10,9 @@ turned. `turn_back` gives another step, the one that makes it again.
 from images import Image
 from images.layers import Blend, Layer, merge_layers
 from images.selections import Selection
+from images_editing_starts import Start, start_at, starts_of
 from images_effect_sheets import reach_of
-from images_effects import Effect
+from images_effects import Effect, moved
 from images_editing_depth import clear_image, fill_box, mode_of
 from images_editing_masks import (
     MaskPart, changed_mask, copied_adjustment, copied_mask, mask_in, part_of, put_shares,
@@ -91,6 +92,7 @@ class Step(Struct):
     by: tuple[int, int] = (0, 0)  # for `MERGE` while a group is pulled, how far it went
     name: str = ""  # for `NAME`, what the layer was called before
     effects: list[Effect] = []  # for `EFFECTS`, those before
+    starts: list[Start] = []  # for `PAINT` and `MASK`, where the patterns of the layer started
     title: str = ""  # what a person reads of it in a list of the steps
     guides: Guides | None = None  # for `GUIDES` and `SIZE`, where the guides were before
     inside: int = 0  # for `ADD` and `REMOVE` of a group, how many layers under it are concerned
@@ -114,6 +116,8 @@ def turn_back(
                     layers[layer].mask = None
         back.text = copied_text(layers[layer].text)
         _say(layers[layer], step.text)
+        back.starts = starts_of(layers[layer].effects)
+        start_at(layers[layer].effects, step.starts)
         box = _turn_back_pixels(layers[layer], step, back)
         columns, rows = size_of(layers)
         return (back, (0, 0, columns, rows) if change == Change.MASK else box)
@@ -285,7 +289,7 @@ def plain_layer(
     name = layer.name.copy()
     text = copied_text(layer.text)
     composite = layer.composite
-    effects = layer.effects.copy()
+    effects = moved(layer.effects, layer.at)  # its corner will be that of the picture
     depth = layer.depth
     mask = mask_in(layer, size)
     made = clear_layer(size, mode, name)
@@ -349,14 +353,15 @@ def picture_of(layers: list[Layer], first: int, last: int) -> Raises[Image, Valu
 
 def reach_in(layers: list[Layer]) -> int | None:
     """How many pixels away the effects of `layers` can change others when one changes, 0 without
-    effects. `None` is anywhere, as with a gradient, which runs over all of its layer. A group's
-    effects follow what the effects in it make, so their ways add up."""
+    effects. `None` is anywhere, as with a gradient, which runs over all of its layer, or a
+    pattern, which starts at the layer's corner. A group's effects follow what the effects in it
+    make, so their ways add up."""
     deepest_group = max([layer.depth for layer in layers])
     ways: Array[int, 1] = Array.zeros(deepest_group + 1, int)
     for layer in layers:
         for effect in layer.effects:
             if effect.visible:
-                if effect.ramp is not None:
+                if effect.ramp is not None or effect.pattern is not None:
                     return None
                 ways[layer.depth] = max(ways[layer.depth], reach_of(effect))
     return int(ways.sum())

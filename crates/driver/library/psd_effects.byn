@@ -9,9 +9,13 @@ the descriptor holds under which key was read off files.
 
 from images_blend import Blend
 from images_colors import hsv_to_rgb
-from images_effects import Effect, Ramp, RampMix, RampShape, Rgb, StrokeSide, check_effect
+from images_effects import (
+    Effect, EffectKind, Ramp, RampMix, RampShape, Rgb, StrokeSide, check_effect,
+)
+from images_tiles import Pattern
 from psd_descriptors import Node, child, descriptor, text_of, value_of
 from psd_parts import number, signed
+from psd_patterns import pattern_of
 from psd_read import Psd, PsdLayer, find
 
 _ANGLE: Final = 1037  # the resource with where the light comes from for all layers
@@ -28,9 +32,8 @@ def effects_in(file: Psd, given: PsdLayer) -> tuple[list[Effect], list[str]]:
         if i >= 0:
             try:
                 nodes = descriptor(file.data, given.parts[i].start + 8)
-                light = _light_of(file)
                 if value_of(nodes, 0, "masterFXSwitch", 1.0) != 0.0:
-                    _take_all(nodes, light, found, lost)
+                    _take_all(file, given, nodes, found, lost)
             except OSError as error:
                 lost.append(f"the effects, which change how it looks ({error}),")
             break
@@ -54,9 +57,11 @@ def _light_of(file: Psd) -> Raises[f64, OSError]:
 
 
 def _take_all(
-    nodes: list[Node], light: f64, found: InOut[list[Effect]], lost: InOut[list[str]]
-) -> None:
-    """Adds the effects in the descriptor `nodes`."""
+    file: Psd, given: PsdLayer, nodes: list[Node], found: InOut[list[Effect]],
+    lost: InOut[list[str]],
+) -> Raises[None, OSError]:
+    """Adds the effects of `given` in the descriptor `nodes`."""
+    light = _light_of(file)
     for i in range(1, len(nodes)):
         # In the tree itself, or in one of its lists.
         holder = nodes[i].holder
@@ -74,6 +79,15 @@ def _take_all(
         try:
             effect = _taken(nodes, i, kind, light, lost)
             if effect is not None:
+                if _is_patterned(nodes, i, kind):
+                    effect.pattern = pattern_of(file, given, nodes, i)
+                    if effect.pattern is None:
+                        if is_shown:
+                            what = f"the pattern of the {_words_of(kind)}, which is not in the file"
+                            lost.append(f"{what} and changes how it looks,")
+                        continue
+                    if is_shown and _is_turned(effect):
+                        lost.append("the turned pattern, which changes how it looks a little,")
                 check_effect(effect)
                 found.append(effect)
             elif is_shown:
@@ -86,11 +100,20 @@ def _name_of(kind: str) -> str:
     """What an effect is called that layers do not have here, or nothing for one that they have."""
     for key, name in [
         ("IrSh", "inner shadow"), ("IrGl", "inner glow"), ("ebbl", "bevel or emboss"),
-        ("ChFX", "satin"), ("patternFill", "pattern overlay"),
+        ("ChFX", "satin"),
     ]:
         if key == kind:
             return name.copy()
     return ""
+
+
+def _is_turned(effect: Effect) -> bool:
+    """Whether its pattern is turned so that pixels mix, which Photoshop does another way."""
+    match effect.pattern:
+        case Pattern() as pattern:
+            return pattern.angle % (360.0 if pattern.scale != 1.0 else 90.0) != 0.0
+        case None:
+            return False
 
 
 def _words_of(kind: str) -> str:
@@ -98,10 +121,16 @@ def _words_of(kind: str) -> str:
     for key, name in [
         ("DrSh", "drop shadow"), ("OrGl", "outer glow"), ("FrFX", "stroke"),
         ("SoFi", "color overlay"), ("GrFl", "gradient overlay"),
+        ("patternFill", "pattern overlay"),
     ]:
         if key == kind:
             return name.copy()
     return "effect"
+
+
+def _is_patterned(nodes: list[Node], at: int, kind: str) -> bool:
+    """Whether the effect of `kind` at the node `at` shows a pattern."""
+    return kind == "patternFill" or (kind == "FrFX" and text_of(nodes, at, "PntT") == "Ptrn")
 
 
 def _taken(
@@ -142,8 +171,14 @@ def _taken(
             if made.ramp is None:
                 return None
             paint = made.color
+        elif paints == "Ptrn":
+            paint = made.color
         elif paints != "SClr":
             return None
+    elif kind == "patternFill":
+        made = Effect.color_overlay("black", opacity=opacity, mode=mode)
+        made.kind = EffectKind.PATTERN_OVERLAY  # `_take_all` gives it the pattern
+        paint = made.color
     elif kind == "SoFi":
         made = Effect.color_overlay("black", opacity=opacity, mode=mode)
     elif kind == "GrFl":
