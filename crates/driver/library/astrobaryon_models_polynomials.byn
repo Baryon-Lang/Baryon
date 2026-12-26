@@ -21,9 +21,11 @@ from astrobaryon_models_coefficients import (
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Linear1DModel, copied, holding
+from astrobaryon_models_operands import Single
 from astrobaryon_models_parameter import Bounds, Parameter
 from astrobaryon_models_series_terms import chebyshev_sum, coefficient_names, horner
 from astrobaryon_models_text import text_series
+from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_windows import (
     low_high, mapped_all, turned, window_of,
@@ -159,6 +161,10 @@ class Polynomial1D(Struct, Linear1DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The coefficients, with their values and constraints, for a fitter."""
@@ -334,6 +340,10 @@ class Chebyshev1D(Struct, Linear1DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The coefficients, with their values and constraints, for a fitter."""

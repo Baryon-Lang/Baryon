@@ -72,18 +72,39 @@ each may carry new features as well as fixes.
   quantities, `[60.0 * u.s, 1.0 * u.min]`, as AstroPy does; `q.decompose(bases=[u.cm, u.g, u.s])`
   writes a quantity in the base units named, and `u.Unit("")` is the unit of a plain number
   ([Units of measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
+- Models that give several values, as AstroPy writes them:
+  `sky = Shift(-512.0) & Shift(-512.0) | Rotation2D(30.0)`, then `x, y = sky(column, row)` and
+  `sky.inverse`, with `AffineTransformation2D`, `Mapping` and `Identity`. Taking the wrong number of
+  values does not compile
+  ([Models that give several values](docs/reference/astrobaryon-transforms.md), roadmap 4.2.7.7).
+- The rotations on the sky and the SIP distortion as models: `RotateNative2Celestial`,
+  `RotateCelestial2Native`, `EulerAngleRotation`, `RotationSequence3D`,
+  `SphericalRotationSequence`, `SIP` and `InverseSIP`, and `is_separable` and
+  `separability_matrix`, which tell which input each value of a model depends on
+  ([On the sky](docs/reference/astrobaryon-transforms.md#on-the-sky), roadmap 4.2.7.13).
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
+- `fits.GroupsHDU`, `GroupData` and `Group` read and write random groups, the `.uvfits` files of
+  radio interferometers, as AstroPy does
+  ([Random groups](docs/reference/fits-groups.md), roadmap 4.2.5.14).
+- `fits.StreamingHDU` writes an image larger than memory to a FITS file piece by piece, AstroPy's
+  file byte for byte
+  ([Writing an image piece by piece](docs/reference/data-files.md#writing-an-image-piece-by-piece),
+  roadmap 4.2.5.15).
+- `q.to_string(precision=3)`, `unit.to_string("vounit")`, the way VOTables write units, and
+  `u.get_physical_type(q)`, as in AstroPy
+  ([Units and quantities as text](docs/reference/quantity-functions.md#units-and-quantities-as-text),
+  roadmap 3.35.15).
 
 ### How much of AstroPy is there
 
-- 403 of AstroPy's 919 public names are built, 14 more than in 1.0.0, and 64 are to come. That is 86%
-  of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names that
-  were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's 69%;
-  counted as before, 72% are there. The names left out are mostly error classes, base classes and
-  inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what to
-  use instead (roadmap 4.2.11.2).
+- 421 of AstroPy's 919 public names are built, 32 more than in 1.0.0, and 46 are to come. That is
+  90% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
+  that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
+  69%; counted as before, 75% are there. The names left out are mostly error classes, base classes
+  and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
+  to use instead (roadmap 4.2.11.2).
 
 ### Fixed
 
@@ -100,9 +121,18 @@ each may carry new features as well as fixes.
   Black shows through now ([#3429](https://github.com/Baryon-Lang/Baryon/issues/3429)).
 - A class function whose first parameter is another generic class, `Polar.of(point)`, can be called
   ([#3407](https://github.com/Baryon-Lang/Baryon/issues/3407)).
+- A FITS file of random groups that was opened and written again lost most of its groups, without an
+  error ([#3465](https://github.com/Baryon-Lang/Baryon/issues/3465)).
+- A source line longer than 65,535 characters builds, such as a table of 14,000 numbers written on
+  one ([#3381](https://github.com/Baryon-Lang/Baryon/issues/3381)).
 
 ### Speed
 
+- **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
+  million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
+  300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
+  than 100,000 floats is faster too. With a second key and about 5 or 20 rows in each group it still
+  takes up to 1.2 times as long as in 0.5.0 on one core (roadmap 3.13.79).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
@@ -122,14 +152,11 @@ each may carry new features as well as fixes.
 - Models of `astrobaryon.modeling` at many points, as an image or a long spectrum, use every core: a
   1000 by 1000 `Moffat2D` image takes 3.7 ms on four cores where 1.0.0 took 13. A black body from
   wavelengths takes a quarter less time on one core too.
-- **Sorting**: 16 million whole numbers sort in 0.44 s on one core where they took 1.11, as many
-  floats in 0.47 where they took 0.62, and `argsort` takes 0.71 where it took 1.01. A list of 1,000
-  floats takes 8 microseconds, from 20. An array in order already takes an eighth of the
-  time. Every order stays the same
-  ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.68).
-
-### What may need a change in your program
-
+- **Sorting**: 16 million whole numbers sort in 0.54 s on one core where they took 1.14, and in 0.28
+  on four where they took 0.55. A list of 1,000 floats takes 8 microseconds, from 20. An array in
+  order already takes an eighth of the time. Every order stays the same
+  ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.68). ### What may need a change in
+  your program
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
