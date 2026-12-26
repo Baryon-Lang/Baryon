@@ -144,9 +144,10 @@ A `prange` loop runs on the GPU when its body uses a device array. It keeps [eve
    suggests `gpu.to_device`. All of them must be on one device; two devices in one loop raise
    `DeviceError` with kind `NOT_SUPPORTED`.
 2. **The body computes.** It holds numbers, [with units](#numbers-with-units) or without, `bool`,
-   `Fixed` arrays, enums, and tuples and structs of those, and it reads device arrays that are
+   `Fixed` arrays, enums, and tuples and structs of those, and it uses device arrays that are
    fields of a struct. Text, lists, dicts, making an array, `print`, files and `try` are compile
-   errors.
+   errors. A struct or a tuple may hold text or lists beside what the loop uses, as long as the
+   loop leaves those alone.
 3. **It may call functions** that keep the same rules, but not ones that call themselves or that
    can raise, nor a function held in a variable.
 4. **Numbers from before the loop are copied in** when it starts.
@@ -294,7 +295,9 @@ which costs more than the card's own: where a loop divides many times by one num
 `math.exp` and `math.sin` of an `f64` give the host's result on every card too, from code of
 Baryon's own ([decision 0103](../decisions/0103-maths-functions-for-gpu-loops.md)). The other
 functions of `math` that a card may round its own way, such as `math.log`, and `**` of floats are
-not built yet: the build stops at the call.
+not built yet: the build stops at the call. A driver compiles that code when the loop first runs. For
+`math.sin` this takes Mesa's driver for the processor about two seconds, and half a second when the
+same loop ran before, since the driver keeps part of what it compiled.
 
 ```python
 import gpu
