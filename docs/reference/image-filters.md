@@ -11,6 +11,7 @@ come is in [roadmap](../../ROADMAP.md) 4.8.
 | [Colour adjustments](image-colors.md) | 33 functions, from `levels` and `curves` to `decompose`, which have a page of their own |
 | [Blurs and area filters](image-blurs.md) | 14 functions, from `gaussian_blur` to `focus_blur` and `pixelize`, on a page of their own |
 | [Detail, edges and noise](image-detail.md) | 20 functions, from `unsharp_mask` and `noise_reduction` to `edge` and `distance_map`, on a page of their own |
+| [Bending](image-distorts.md) | 9 functions, from `ripple` and `lens_distortion` to `kaleidoscope`, on a page of their own |
 | [Tone mapping and dithering](image-range.md) | 5 functions, `tone_map`, `stress`, `retinex`, `color_to_grey` and `dither`, on a page of their own |
 | [`crop_to_content(image, inside=False, tolerance=0.0)`](#empty-edges) | The picture without its empty edges |
 | [`with_layer(image, layer, mode=Blend.NORMAL, opacity=1.0, selection=None)`](#laying-one-picture-on-another) | The picture with another on top |
@@ -178,4 +179,4 @@ It prints:
 On 4 cores, a photograph of 24 million 8-bit pixels takes 0.15 seconds for `with_layer`
 with 0.6 GB of memory, and 0.1 with a small selection. A 16-bit picture takes somewhat longer.
 The pages on [colours](image-colors.md#cost), [blurs](image-blurs.md#cost) and
-[detail](image-detail.md#cost) have the others.
+[detail](image-detail.md#cost) and [bending](image-distorts.md#cost) have the others.

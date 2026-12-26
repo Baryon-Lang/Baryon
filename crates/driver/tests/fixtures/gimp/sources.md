@@ -46,6 +46,21 @@ are, and so is **Red Eye Removal**.
 | `threshold_alpha` | Published: the manual |
 | `semi_flatten` | Published: the manual, and the mix of `with_layer` in light |
 
+## Bending (`images_distort`, `images_between`, `images_filters_distorts`)
+
+What each filter is for and its settings are in GIMP's manual. The formulas are not from it.
+
+| Function | Source |
+| --- | --- |
+| `moved` | Published: Heckbert (1989), "Fundamentals of texture mapping and image warping", inverse mapping. Our own: the mean of up to 8 by 8 places where a picture shrinks |
+| `ripple`, `waves` | Our own: a wave of the height and the length given, across its way or along it |
+| `whirl_pinch` | Our own: the share (1 - d²)² of the turn, and the distance to the power of 4 to the power of -pinch |
+| `spherize` | Geometry: a cap of a ball seen from above, and its inverse |
+| `apply_lens` | Published: Snell's law, in half an ellipsoid of glass |
+| `lens_distortion` | Published: Brown (1966), "Decentering distortion of lenses", its two radial terms |
+| `polar_coordinates`, `kaleidoscope` | Geometry |
+| `shift` | Our own: a random whole number for each row |
+
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 
 | Function | Source |

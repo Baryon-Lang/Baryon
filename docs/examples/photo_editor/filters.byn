@@ -11,15 +11,15 @@ from images import Image
 from images.editing import Editor
 from images.filters import (
     Edge, brightness_contrast, color_balance, color_temperature, curves, desaturate, edge,
-    gaussian_blur, high_pass, hue_saturation, invert, lens_blur, levels, median_blur, motion_blur,
-    noise_reduction, pixelize, rgb_noise, selective_blur, sepia, threshold_alpha,
-    unsharp_mask, white_balance,
+    gaussian_blur, high_pass, hue_saturation, invert, lens_blur, lens_distortion, levels,
+    median_blur, motion_blur, noise_reduction, pixelize, rgb_noise, ripple, selective_blur, sepia,
+    spherize, threshold_alpha, unsharp_mask, whirl_pinch, white_balance,
 )
 from stand_in import StandIn
 
 
 class Filter(Enum):
-    """What the Filter menu does to the chosen layer, in its order, and after `CLEAR_OR_SOLID` what
+    """What the Filter menu does to the chosen layer, in its order, and after `BALL` what
     only the Adjust menu has."""
 
     LEVELS = 0
@@ -44,14 +44,18 @@ class Filter(Enum):
     GRAIN = 19
     FINE_DETAIL = 20
     CLEAR_OR_SOLID = 21
-    EXPOSURE = 22
-    BLACK_AND_WHITE = 23
-    ONE_COLOUR = 24
-    TWO_SHADES = 25
-    FEW_SHADES = 26
+    RIPPLES = 22
+    WHIRL_AND_PINCH = 23
+    LENS = 24
+    BALL = 25
+    EXPOSURE = 26
+    BLACK_AND_WHITE = 27
+    ONE_COLOUR = 28
+    TWO_SHADES = 29
+    FEW_SHADES = 30
 
 
-IN_MENU: Final = 22  # how many of them the Filter menu has
+IN_MENU: Final = 26  # how many of them the Filter menu has
 
 
 class Setting(Struct):
@@ -113,6 +117,14 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [Setting("Radius", 0.5, 20.0, 4.0), Setting("Contrast", 0.0, 5.0, 1.0)]
         case Filter.CLEAR_OR_SOLID:
             return [Setting("Solid from", 0.0, 100.0, 50.0)]
+        case Filter.RIPPLES:
+            return [Setting("Height", 0.0, 100.0, 10.0), Setting("Length", 2.0, 500.0, 80.0)]
+        case Filter.WHIRL_AND_PINCH:
+            return [Setting("Whirl", -720.0, 720.0, 90.0), Setting("Pinch", -100.0, 100.0, 0.0)]
+        case Filter.LENS:
+            return [Setting("Bulge", -100.0, 100.0, 0.0), Setting("Zoom", 50.0, 200.0, 100.0)]
+        case Filter.BALL:
+            return [Setting("Bump", -100.0, 100.0, 100.0)]
         case Filter.EXPOSURE:
             return [
                 Setting("Stops", -5.0, 5.0, 0.0), Setting("Dark parts", -50.0, 50.0, 0.0),
@@ -191,7 +203,14 @@ class Trial(Struct):
 
     def waits(self) -> bool:
         """Whether a large picture is to wait for Keep, because the filter takes seconds for it."""
-        return self.filter in [Filter.SMOOTH_SURFACES, Filter.MOTION_BLUR, Filter.LENS_BLUR]
+        slow = [Filter.SMOOTH_SURFACES, Filter.MOTION_BLUR, Filter.LENS_BLUR]
+        return self.filter in slow or self.bends()
+
+    def bends(self) -> bool:
+        """Whether the filter moves pixels about, so that any part of the picture may be needed."""
+        return self.filter in [
+            Filter.RIPPLES, Filter.WHIRL_AND_PINCH, Filter.LENS, Filter.BALL,
+        ]
 
     def change(
         self, editor: InOut[Editor]
@@ -206,7 +225,7 @@ class Trial(Struct):
         self, editor: InOut[Editor], view: gui.View
     ) -> Raises[StandIn, RuntimeError | ValueError]:
         """A stand-in for what `view` shows of the picture."""
-        return StandIn.of(editor, view, self.before)
+        return StandIn.of(editor, view, self.before, is_whole=self.bends())
 
     def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
         """Shows in the small picture what the filter does with its settings as they are now."""
@@ -289,6 +308,14 @@ class Trial(Struct):
                 return high_pass(image, v[0] / step, v[1])
             case Filter.CLEAR_OR_SOLID:
                 return threshold_alpha(image, 0.01 * v[0])
+            case Filter.RIPPLES:
+                return ripple(image, v[0] / step, v[1] / step)
+            case Filter.WHIRL_AND_PINCH:
+                return whirl_pinch(image, v[0], 0.01 * v[1])
+            case Filter.LENS:
+                return lens_distortion(image, 0.01 * v[0], zoom=0.01 * v[1])
+            case Filter.BALL:
+                return spherize(image, 0.01 * v[0])
             case _:
                 pass  # only on a layer of its own: `adjusting.byn`
         return image

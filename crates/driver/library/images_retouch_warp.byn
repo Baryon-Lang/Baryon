@@ -12,10 +12,11 @@ between two pixels. The rest is our own: a way, a scale or an angle that fades f
 the rim.
 """
 
-from math import ceil, cos, exp, floor, hypot, inf, isfinite, log, pi, sin
+from math import ceil, cos, exp, floor, hypot, isfinite, log, pi, sin
 
 from images import Image
 from images.selections import Selection
+from images_between import by_alpha, read_between
 from images_light import image_of, light_of
 
 # The widest hard part of a mark, as a share of its radius. The rest has to fade, or the picture
@@ -31,8 +32,6 @@ _MOST: Final = 0.1
 
 # The most marks of one piece, so that a damaged number cannot take forever.
 _MOST_MARKS: Final = 100_000
-
-_Four = Fixed[f64, (4,)]  # red, green, blue and alpha, or the shares of four pixels
 
 
 class Warp(Enum):
@@ -171,9 +170,9 @@ def seen_through(
     it, which begins at `corner`. Pixels that stay in place stay as they are, to the last bit."""
     left, top, right, bottom = box
     light = light_of(part)
-    _by_alpha(light, False)
+    by_alpha(light, False)
     made = through(light, corner, field, box)
-    _by_alpha(made, True)
+    by_alpha(made, True)
     before = part.crop((left - corner[0], top - corner[1], right - corner[0], bottom - corner[1]))
     is_moved: Array[f32, 2] = Array.zeros((bottom - top, right - left), f32)
     for row in range(bottom - top):
@@ -199,26 +198,10 @@ def through(
         for column in range(columns):
             x = f64(left + column - corner[0]) + f64(field[top + row, left + column, 0])
             y = f64(top + row - corner[1]) + f64(field[top + row, left + column, 1])
-            color = _read(light, x, y)
+            color = read_between(light, x, y)
             for channel in range(channels):
                 made[row, column, channel] = f32(color[channel])
     return made
-
-
-def _by_alpha(light: InOut[Array[f32, 3]], is_back: bool) -> None:
-    """Multiplies the colours of `light` by its alpha, so that clear places have none, or divides
-    them by it on the way back."""
-    if light.shape[2] != 4:
-        return
-    columns = light.shape[1]
-    for row in prange(light.shape[0]):
-        for column in range(columns):
-            alpha = light[row, column, 3]
-            if alpha == f32(1.0) or is_back and alpha <= f32(0.0):
-                continue
-            for channel in range(3):
-                color = light[row, column, channel]
-                light[row, column, channel] = color / alpha if is_back else color * alpha
 
 
 def _way_back(mark: Mark, x: f64, y: f64) -> tuple[f64, f64]:
@@ -254,35 +237,3 @@ def _between(field: Array[f32, 3], x: f64, y: f64) -> tuple[f64, f64]:
         lower = (1.0 - across) * f64(field[low, left, k]) + across * f64(field[low, right, k])
         found[k] = (1.0 - down) * upper + down * lower
     return (found[0], found[1])
-
-
-def _read(light: Array[f32, 3], x: f64, y: f64) -> _Four:
-    """What `light` has at the column `x` and the row `y`, counted from the middle of its first
-    pixel: the curve through the sixteen pixels around, kept within the four nearest, so that no
-    edge gets a rim."""
-    rows, columns = light.shape[0], light.shape[1]
-    x, y = min(max(x, 0.0), f64(columns - 1)), min(max(y, 0.0), f64(rows - 1))
-    left, top = int(x), int(y)
-    across, down = _shares(x - f64(left)), _shares(y - f64(top))
-    color: _Four = _Four(0.0, 0.0, 0.0, 0.0)
-    for channel in range(light.shape[2]):
-        total, low, high = 0.0, inf, -inf
-        for i in range(4):
-            row = min(max(top + i - 1, 0), rows - 1)
-            for j in range(4):
-                column = min(max(left + j - 1, 0), columns - 1)
-                value = f64(light[row, column, channel])
-                total += down[i] * across[j] * value
-                if 1 <= i <= 2 and 1 <= j <= 2:
-                    low, high = min(low, value), max(high, value)
-        color[channel] = min(max(total, low), high)
-    return color
-
-
-def _shares(t: f64) -> _Four:
-    """How much the pixels before, at, after and two after a place count that lies `t`, 0 to 1,
-    behind the second of them."""
-    return _Four(
-        0.5 * t * (t * (2.0 - t) - 1.0), 0.5 * (t * t * (3.0 * t - 5.0) + 2.0),
-        0.5 * t * (t * (4.0 - 3.0 * t) + 1.0), 0.5 * t * t * (t - 1.0),
-    )

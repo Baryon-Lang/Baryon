@@ -1,0 +1,480 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.6): the filters of GIMP's Distorts menu that move
+the pixels of a picture and change none. A program imports the functions from `images.filters`.
+
+What each is for and which settings it has is in GIMP's manual. The formulas are geometry or our own
+rule, and stand with each function, so the numbers differ from GIMP's.
+"""
+
+from images import Image
+from images_blur import Border
+from images_checks import check_center, check_count, check_finite, check_seed, check_share
+from images_checks import check_signed
+from images_distort import moved
+from images_solid import solid_mode
+from math import asin, atan2, cos, floor, hypot, inf, pi, radians, sin, sqrt
+from random import Philox
+
+
+
+class Wave(Enum):
+    """The shape of the waves of `ripple`."""
+
+    SINE = 0
+    TRIANGLE = 1
+    SAWTOOTH = 2
+
+
+class Along(Enum):
+    """Which way `spherize` bends a picture: both, as on a ball, or only its width or its height, as
+    on a column."""
+
+    BOTH = 0
+    WIDTH = 1
+    HEIGHT = 2
+
+
+def ripple(
+    image: Image,
+    amplitude: f64 = 25.0,
+    period: f64 = 200.0,
+    phase: f64 = 0.0,
+    angle: f64 = 0.0,
+    wave: Wave = Wave.SINE,
+    border: Border = Border.CLAMP,
+) -> Raises[Image, ValueError]:
+    """The picture as if seen through wavy glass. The waves run `angle` degrees from the horizontal,
+    clockwise as seen on the screen, with `period` pixels from one to the next, and pull the picture
+    up to `amplitude` pixels to either side, square to the way they run. `phase` moves them along, 1
+    by a whole wave.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        ripple(Image.open("lake.png"), 6.0, 40.0).save("rippled.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a setting is not finite, or `period` is not above 0.
+    """
+    for setting in [amplitude, period, phase, angle]:
+        check_finite(setting)
+    if period <= 0.0:
+        raise ValueError(f"period must be > 0, not {period}")
+    along = (cos(radians(angle)), sin(radians(angle)))
+    settings = (along[0], along[1], amplitude, period, phase, wave)
+    return moved(image, border, settings, _rippled)
+
+
+def _rippled(x: f64, y: f64, settings: tuple[f64, f64, f64, f64, f64, Wave]) -> tuple[f64, f64]:
+    """Where `ripple` takes a pixel from."""
+    right, down, amplitude, period, phase, wave = settings
+    away = amplitude * _swing((x * right + y * down) / period + phase, wave)
+    return (x - away * down, y + away * right)
+
+
+def _swing(turns: f64, wave: Wave) -> f64:
+    """The height of a `wave` after so many whole ones, -1 to 1. Each begins at 0 and goes up."""
+    if wave == Wave.SINE:
+        return sin(2.0 * pi * turns)
+    if wave == Wave.SAWTOOTH:
+        return 2.0 * ((turns + 0.5) % 1.0) - 1.0
+    return 4.0 * abs((turns + 0.75) % 1.0 - 0.5) - 1.0
+
+
+def waves(
+    image: Image,
+    amplitude: f64 = 25.0,
+    period: f64 = 100.0,
+    phase: f64 = 0.0,
+    center: tuple[f64, f64] = (0.5, 0.5),
+    aspect: f64 = 1.0,
+    border: Border = Border.CLAMP,
+) -> Raises[Image, ValueError]:
+    """The picture on water into which a stone fell at `center`, a share of the width and of the
+    height. The rings are `period` pixels apart and pull the picture up to `amplitude` pixels
+    outward and inward. `phase` moves them, 1 by a whole ring. With an `aspect` above 1 they are
+    ovals that lie, below 1 ones that stand.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        waves(Image.open("pond.png"), 5.0, 30.0).save("stone.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a setting is not finite, `period` or `aspect` is not above 0, or `center` is
+    more than 1e9 away.
+    """
+    for setting in [amplitude, period, phase, aspect]:
+        check_finite(setting)
+    check_center(center)
+    if period <= 0.0:
+        raise ValueError(f"period must be > 0, not {period}")
+    if aspect <= 0.0:
+        raise ValueError(f"aspect must be > 0, not {aspect}")
+    x, y = center[0] * f64(image.width), center[1] * f64(image.height)
+    return moved(image, border, (x, y, amplitude, period, phase, sqrt(aspect)), _ringed)
+
+
+def _ringed(x: f64, y: f64, settings: tuple[f64, f64, f64, f64, f64, f64]) -> tuple[f64, f64]:
+    """Where `waves` takes a pixel from."""
+    middle_x, middle_y, amplitude, period, phase, wide = settings
+    across, down = x - middle_x, y - middle_y
+    far = hypot(across, down)
+    if far == 0.0:
+        return (x, y)
+    away = amplitude * sin(2.0 * pi * (hypot(across / wide, down * wide) / period + phase)) / far
+    return (x + away * across, y + away * down)
+
+
+def whirl_pinch(
+    image: Image,
+    whirl: f64 = 90.0,
+    pinch: f64 = 0.0,
+    radius: f64 = 1.0,
+    center: tuple[f64, f64] = (0.5, 0.5),
+    border: Border = Border.CLAMP,
+) -> Raises[Image, ValueError]:
+    """The picture stirred round `center`, a share of the width and of the height: turned by `whirl`
+    degrees there, against the clock, and less and less further out. A `pinch` above 0 draws it in
+    towards the center, one below 0 blows it up; it goes from -1 to 1. Nothing changes further away
+    than `radius` times half the shorter side.
+
+    At the distance d, 1 at the rim, the picture turns by the share (1 - d²)² of the whole and shows
+    what was at the distance d to the power of 4 to the power of -pinch. So a pinch of -0.5 undoes
+    one of 0.5.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        whirl_pinch(Image.open("cream.png"), 180.0, 0.3).save("stirred.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `whirl` is not finite, `pinch` is outside -1 to 1, `radius` is not above 0 and
+    finite, or `center` is more than 1e9 away.
+    """
+    check_finite(whirl)
+    check_signed("pinch", pinch)
+    check_finite(radius)
+    if radius <= 0.0:
+        raise ValueError(f"radius must be > 0, not {radius}")
+    check_center(center)
+    x, y = center[0] * f64(image.width), center[1] * f64(image.height)
+    far = 0.5 * radius * f64(min(image.width, image.height))
+    return moved(image, border, (x, y, far, radians(whirl), 4.0 ** -pinch), _whirled)
+
+
+def _whirled(x: f64, y: f64, settings: tuple[f64, f64, f64, f64, f64]) -> tuple[f64, f64]:
+    """Where `whirl_pinch` takes a pixel from."""
+    middle_x, middle_y, radius, whirl, power = settings
+    across, down = x - middle_x, y - middle_y
+    far = hypot(across, down) / radius
+    if not far < 1.0 or far == 0.0:
+        return (x, y)
+    scale = 1.0 if power == 1.0 else far ** (power - 1.0)
+    angle = whirl * (1.0 - far * far) ** 2
+    # Rows go down, so that against the clock on the screen is with it in the numbers.
+    right, up = scale * cos(angle), scale * sin(angle)
+    return (middle_x + right * across - up * down, middle_y + up * across + right * down)
+
+
+def lens_distortion(
+    image: Image,
+    main: f64 = 0.0,
+    edge: f64 = 0.0,
+    zoom: f64 = 1.0,
+    center: tuple[f64, f64] = (0.5, 0.5),
+    border: Border = Border.NONE,
+) -> Raises[Image, ValueError]:
+    """The picture as a lens bends it, or without that. Lines at the edge that bulge outward, as a
+    wide lens makes them, become straight with a `main` below 0, and lines that bend inward, as a
+    long lens makes them, with one above 0. `edge` does the same nearly only at the corners. Both
+    go from -1 to 1. `zoom` enlarges the picture, and `center` is the axis of the lens, a share of
+    the width and of the height.
+
+    A pixel at the distance r from the center, 1 being half the diagonal, shows what was at r (1 +
+    `main` r² + `edge` r⁴) (Brown, *Decentering Distortion of Lenses*, 1966).
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        lens_distortion(Image.open("house.png"), main=-0.08, zoom=1.1).save("straight.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `main` or `edge` is outside -1 to 1, `zoom` is not above 0 and finite, or
+    `center` is more than 1e9 away.
+    """
+    check_signed("main", main)
+    check_signed("edge", edge)
+    check_finite(zoom)
+    if zoom <= 0.0:
+        raise ValueError(f"zoom must be > 0, not {zoom}")
+    check_center(center)
+    wide, high = f64(image.width), f64(image.height)
+    half = 0.5 * hypot(wide, high)
+    settings = (center[0] * wide, center[1] * high, half, zoom, main, edge)
+    return moved(image, border, settings, _bent)
+
+
+def _bent(x: f64, y: f64, settings: tuple[f64, f64, f64, f64, f64, f64]) -> tuple[f64, f64]:
+    """Where `lens_distortion` takes a pixel from."""
+    middle_x, middle_y, half, zoom, main, edge = settings
+    across, down = (x - middle_x) / zoom, (y - middle_y) / zoom
+    r2 = (across / half) ** 2 + (down / half) ** 2
+    scale = 1.0 + r2 * (main + r2 * edge)
+    return (middle_x + scale * across, middle_y + scale * down)
+
+
+def polar_coordinates(
+    image: Image,
+    to_circle: bool = True,
+    angle: f64 = 0.0,
+    depth: f64 = 1.0,
+    backwards: bool = False,
+    from_top: bool = False,
+    border: Border = Border.NONE,
+) -> Raises[Image, ValueError]:
+    """The picture bent round into a ring: its bottom edge in the middle and its top edge outside,
+    or with `from_top` the other way. Its left edge points up, turned `angle` degrees clockwise, and
+    what was further right follows clockwise, or with `backwards` the other way. The ring reaches
+    the nearer sides of the picture. With a `depth` below 1 it is less and less round, and at 0
+    fills the whole picture.
+
+    Without `to_circle` this goes back: a ring is cut open and laid out straight, such as a clock's
+    face into a ruler.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        polar_coordinates(Image.open("skyline.png")).save("round.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `angle` is not finite, or `depth` is outside 0 to 1.
+    """
+    check_finite(angle)
+    check_share("depth", depth)
+    turn = -1.0 if backwards else 1.0
+    settings = (f64(image.width), f64(image.height), radians(angle), depth, turn, from_top)
+    if to_circle:
+        return moved(image, border, settings, _rolled)
+    return moved(image, border, settings, _unrolled)
+
+
+def _rolled(x: f64, y: f64, settings: tuple[f64, f64, f64, f64, f64, bool]) -> tuple[f64, f64]:
+    """Where `polar_coordinates` takes a pixel of the ring from."""
+    wide, high, start, depth, turn, from_top = settings
+    across, down = x - 0.5 * wide, y - 0.5 * high
+    far = hypot(across, down)
+    if far > 0.0:
+        far /= _rim(across / far, down / far, wide, high, depth)
+    turns = turn * (atan2(across, -down) - start) / (2.0 * pi)
+    return (wide * (turns % 1.0), high * (far if from_top else 1.0 - far))
+
+
+def _unrolled(x: f64, y: f64, settings: tuple[f64, f64, f64, f64, f64, bool]) -> tuple[f64, f64]:
+    """Where it takes a pixel of the straight picture from."""
+    wide, high, start, depth, turn, from_top = settings
+    angle = start + turn * 2.0 * pi * x / wide
+    right, down = sin(angle), -cos(angle)
+    far = _rim(right, down, wide, high, depth) * (y / high if from_top else 1.0 - y / high)
+    return (0.5 * wide + far * right, 0.5 * high + far * down)
+
+
+def _rim(right: f64, down: f64, wide: f64, high: f64, depth: f64) -> f64:
+    """How far the ring reaches from the middle of the picture towards `right` and `down`, a way of
+    length 1."""
+    side = min(
+        0.5 * wide / abs(right) if right != 0.0 else inf,
+        0.5 * high / abs(down) if down != 0.0 else inf,
+    )
+    return (1.0 - depth) * side + depth * 0.5 * min(wide, high)
+
+
+def spherize(
+    image: Image,
+    amount: f64 = 1.0,
+    curvature: f64 = 1.0,
+    along: Along = Along.BOTH,
+    border: Border = Border.CLAMP,
+) -> Raises[Image, ValueError]:
+    """The picture with a bump, as if its middle were wrapped round a ball: the largest circle that
+    fits in it is a cap of the ball seen from above. `curvature` says how much of the ball that is,
+    1 for the half that one sees and near 0 for a piece that is almost flat. An `amount` below 1
+    goes only a part of the way, and one below 0 makes a hollow, down to -1. `along` bends only the
+    width or the height, as on a column, and then all of the picture.
+
+    At the distance d, 1 at the rim, the ball shows what was at asin(d sin a) / a, a being the
+    `curvature` times 90 degrees, and the hollow has what the ball would undo.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        spherize(Image.open("map.png")).save("globe.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `amount` is outside -1 to 1, or `curvature` outside 0 to 1.
+    """
+    check_signed("amount", amount)
+    check_share("curvature", curvature)
+    wide, high = 0.5 * f64(image.width), 0.5 * f64(image.height)
+    return moved(image, border, (wide, high, amount, 0.5 * pi * curvature, along), _bulged)
+
+
+def _bulged(x: f64, y: f64, settings: tuple[f64, f64, f64, f64, Along]) -> tuple[f64, f64]:
+    """Where `spherize` takes a pixel from."""
+    half_wide, half_high, amount, cap, along = settings
+    across, down = x - half_wide, y - half_high
+    if along == Along.WIDTH:
+        return (half_wide + across * _domed(abs(across) / half_wide, amount, cap), y)
+    if along == Along.HEIGHT:
+        return (x, half_high + down * _domed(abs(down) / half_high, amount, cap))
+    scale = _domed(hypot(across, down) / min(half_wide, half_high), amount, cap)
+    return (half_wide + scale * across, half_high + scale * down)
+
+
+def _domed(far: f64, amount: f64, cap: f64) -> f64:
+    """How many times as far from the middle as `far`, 1 at the rim, `spherize` reads. `cap` is the
+    angle from the top of the ball to the rim."""
+    if far >= 1.0 or far == 0.0 or cap < 1e-6:
+        return 1.0
+    read = asin(far * sin(cap)) / cap if amount > 0.0 else sin(far * cap) / sin(cap)
+    return 1.0 + abs(amount) * (read / far - 1.0)
+
+
+def kaleidoscope(
+    image: Image,
+    mirrors: int = 6,
+    angle: f64 = 0.0,
+    turn: f64 = 0.0,
+    zoom: f64 = 1.0,
+    center: tuple[f64, f64] = (0.5, 0.5),
+    border: Border = Border.LOOP,
+) -> Raises[Image, ValueError]:
+    """The picture between `mirrors` mirrors that meet at `center`, a share of the width and of the
+    height: one wedge of it, over and over, every other time the wrong way round. `angle` turns the
+    wedge that is taken, `turn` the whole star, both in degrees, clockwise. `zoom` enlarges what is
+    seen.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        kaleidoscope(Image.open("beads.png"), 8, angle=20.0).save("star.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `mirrors` is not from 1 to 1000, another setting is not finite, `zoom` is not
+    above 0, or `center` is more than 1e9 away.
+    """
+    check_count("mirrors", mirrors, 1, 1000)
+    for setting in [angle, turn, zoom]:
+        check_finite(setting)
+    if zoom <= 0.0:
+        raise ValueError(f"zoom must be > 0, not {zoom}")
+    check_center(center)
+    x, y = center[0] * f64(image.width), center[1] * f64(image.height)
+    settings = (x, y, pi / f64(mirrors), radians(angle), radians(turn), zoom)
+    return moved(image, border, settings, _mirrored)
+
+
+def _mirrored(x: f64, y: f64, settings: tuple[f64, f64, f64, f64, f64, f64]) -> tuple[f64, f64]:
+    """Where `kaleidoscope` takes a pixel from."""
+    middle_x, middle_y, wedge, angle, turn, zoom = settings
+    across, down = x - middle_x, y - middle_y
+    # 0 on one mirror, a half on the next and 1 on the one after, which is like the first.
+    part = ((atan2(down, across) - turn) / (2.0 * wedge)) % 1.0
+    folded = 2.0 * wedge * min(part, 1.0 - part) + angle
+    far = hypot(across, down) / zoom
+    return (middle_x + far * cos(folded), middle_y + far * sin(folded))
+
+
+def apply_lens(
+    image: Image, refraction: f64 = 1.7, keep_around: bool = True
+) -> Raises[Image, ValueError]:
+    """The picture under half a ball of glass that lies on it, as wide and as high as the picture.
+    `refraction` is how much the glass bends light, 1 for none and 1.5 for window glass. Around the
+    lens the picture stays, or without `keep_around` is clear, or black where it has no alpha.
+
+    Each pixel follows a ray that comes straight down, is bent at the glass by Snell's law, and goes
+    on to the picture.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        apply_lens(Image.open("page.png"), 1.5).save("magnified.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `refraction` is not from 1 to 100.
+    """
+    if not (refraction >= 1.0 and refraction <= 100.0):
+        raise ValueError(f"refraction is 1 to 100, not {refraction}")
+    settings = (0.5 * f64(image.width), 0.5 * f64(image.height), 1.0 / refraction, keep_around)
+    return moved(image, Border.NONE, settings, _refracted)
+
+
+def _refracted(x: f64, y: f64, settings: tuple[f64, f64, f64, bool]) -> tuple[f64, f64]:
+    """Where `apply_lens` takes a pixel from."""
+    wide, high, ratio, keep_around = settings
+    across, down = (x - wide) / wide, (y - high) / high
+    rest = 1.0 - across * across - down * down
+    if rest <= 0.0:
+        return (x, y) if keep_around else (inf, inf)
+    deep = min(wide, high)
+    tall = deep * sqrt(rest)
+    # The way straight out of the glass there, and the ray in the glass, by the vector form of
+    # Snell's law for a ray (0, 0, -1).
+    out = (across / wide, down / high, tall / (deep * deep))
+    length = sqrt(out[0] ** 2 + out[1] ** 2 + out[2] ** 2)
+    upright = out[2] / length
+    inside = sqrt(1.0 - ratio * ratio * (1.0 - upright * upright))
+    push = (ratio * upright - inside) / length
+    fall = ratio - push * out[2]
+    return (x + tall * push * out[0] / fall, y + tall * push * out[1] / fall)
+
+
+def shift(
+    image: Image, amount: int = 5, down: bool = False, seed: int = 0, border: Border = Border.CLAMP
+) -> Raises[Image, ValueError]:
+    """The picture with each row moved to the side by a random number of whole pixels, up to `amount`
+    to either side, or with `down` each column up or down. The same `seed` gives the same picture.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        shift(Image.open("face.png"), 8).save("torn.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `amount` is not from 0 to 1000000, or `seed` is below 0.
+    """
+    check_count("amount", amount, 0, 1000000)
+    check_seed(seed)
+    pixels = image.convert(solid_mode(image)).to_array(f32)
+    made = Array.zeros(pixels.shape, f32)
+    rows, columns, channels = pixels.shape
+    ways = Array.zeros((columns if down else rows,), i64)
+    for i in range(len(ways)):
+        ways[i] = int(floor(f64(2 * amount + 1) * Philox(seed, i).uniform())) - amount
+    full = f32(1.0 if border == Border.WHITE else 0.0)
+    is_solid = border == Border.WHITE or border == Border.BLACK
+    for row in prange(rows):
+        for column in range(columns):
+            way = int(ways[column if down else row])
+            i, j = row - (way if down else 0), column - (0 if down else way)
+            if border == Border.CLAMP:
+                i, j = min(max(i, 0), rows - 1), min(max(j, 0), columns - 1)
+            elif border == Border.LOOP:
+                i, j = i % rows, j % columns
+            is_in = i >= 0 and i < rows and j >= 0 and j < columns
+            for channel in range(channels):
+                if is_in:
+                    made[row, column, channel] = pixels[i, j, channel]
+                elif channels % 2 == 0 and channel == channels - 1:
+                    made[row, column, channel] = f32(1.0 if is_solid else 0.0)
+                else:
+                    made[row, column, channel] = full
+    return Image.fromarray(made).convert(solid_mode(image))
