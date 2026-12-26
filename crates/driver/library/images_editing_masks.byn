@@ -114,17 +114,6 @@ def moved_mask(before: Array[f32, 2], right: int, down: int) -> Array[f32, 2]:
     return made
 
 
-def applied(image: Image, shares: Array[f32, 2]) -> Raises[Image, ValueError]:
-    """An "RGBA" `image` whose alpha takes the place of the mask `shares`."""
-    pixels = image.to_array(u8)
-    rows, columns, _ = pixels.shape
-    for row in prange(rows):
-        for column in range(columns):
-            shown = f64(pixels[row, column, 3]) * f64(shares[row, column])
-            pixels[row, column, 3] = u8(shown + 0.5)
-    return Image.fromarray(pixels)
-
-
 def mask_in(layer: Layer, size: tuple[int, int]) -> Raises[Selection | None, ValueError]:
     """The mask of `layer`, or of a group, as one of a picture of `size`, a width and a height, that
     the layer lies in. Outside the layer it hides."""

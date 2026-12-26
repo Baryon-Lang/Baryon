@@ -47,7 +47,10 @@ class Export(Struct):
         changes the picture a little, its middle shows as the file will have it, each pixel as one
         of the window."""
         # As `Editor.save` does it: WebP keeps what is clear, and JPEG cannot.
-        picture = editor.picture() if format == "WEBP" else Image.fromarray(editor.flat)
+        picture = Image.fromarray(editor.flat)
+        if format == "WEBP":
+            picture = editor.picture()
+            picture = picture.convert("RGBA" if "A" in picture.mode else "RGB")
         columns, rows = editor.size
         shown = editor.shown.copy()
         size = 0  # of the file, in bytes, or 0 while it is not known

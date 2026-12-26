@@ -43,7 +43,8 @@ from images.selections import Selection
 from images.transforms import Transform
 from images_editing_cutouts import Cutout as Cutout
 from images_editing_files import whole_picture, write
-from images_editing_masks import applied, moved_mask, part_of, shares_from
+from images_editing_depth import applied, clear_image, mode_for, mode_for_all
+from images_editing_masks import moved_mask, part_of, shares_from
 from images_editing_moves import Move
 from images_editing_steps import (
     Change, Patch, Step, clear_layer, look_of, picture_of, plain_layer,
@@ -70,7 +71,7 @@ class Editor(Struct):
 
     _painter: Embed[Painter]  # the layers, the picture, the steps, and strokes of a brush
     _move: Move  # how far the layer lies from its place in `_base`, while it moves
-    is_simplified: bool  # whether the file held more than plain layers with 8 bits for a colour
+    is_simplified: bool  # whether the file held more than the editor keeps
 
     def __init__(
         self, layers: Owned[list[Layer]], size: tuple[int, int], is_simplified: bool,
@@ -88,9 +89,10 @@ class Editor(Struct):
         if profile is not None and profile.is_grey:
             is_right = picture.mode.startswith("L")
             return Editor.from_image(profile.to_srgb(picture) if is_right else picture.copy())
-        layers = [
-            Layer(picture.convert("RGBA"), name="Picture"), clear_layer(picture.size, "Paint 1"),
-        ]
+        mode = mode_for(picture)
+        layers = [clear_layer(picture.size, mode, "Picture")]
+        layers[0].image = picture.convert(mode)
+        layers.append(clear_layer(picture.size, mode, "Paint 1"))
         editor = Editor(layers, picture.size, False, profile)
         editor._refresh_all()
         return editor
@@ -100,11 +102,12 @@ class Editor(Struct):
     ) -> Raises[Editor, ValueError]:
         """An editor of `layers`, the lowest first, in a picture of `size`, a width and a height.
 
-        Each becomes as large as the picture, its mask too, with 8 bits for a colour. The layers of
-        a group come into the list `layers` under the line of their group, and `Layer.depth` says
-        how many groups each lies in. It also takes the layers as such a list holds them. Without a
-        layer it makes a clear one. The highest is chosen. The samples have the colours
-        that `profile` says, one of red, green and blue, or sRGB.
+        Each becomes as large as the picture, its mask too, and all get the `mode` of the one with
+        the most bits for a colour. The layers of a group come into the list `layers` under the
+        line of their group, and `Layer.depth` says how many groups each lies in. It also takes the
+        layers as such a list holds them. Without a layer it makes a clear one. The highest is
+        chosen. The samples have the colours that `profile` says, one of red, green and blue, or
+        sRGB.
 
         # Errors
 
@@ -118,26 +121,28 @@ class Editor(Struct):
                 raise ValueError("a layer lies in more groups than there are above it in the list")
         else:
             layers = listed(layers)
+        mode = mode_for_all(layers)
         plain: list[Layer] = []
         while len(layers) > 0:
-            plain.append(plain_layer(layers.pop(0), size))
+            plain.append(plain_layer(layers.pop(0), size, mode))
         if len(plain) == 0 or pictures_in(plain, 0, len(plain) - 1) == 0:
-            plain.append(clear_layer(size, "Paint 1"))
+            plain.append(clear_layer(size, mode, "Paint 1"))
         editor = Editor(plain, size, False, profile)
         editor._refresh_all()
         return editor
 
     def open(path: str) -> Raises[Editor, OSError | ValueError]:
         """An editor of the file at `path`: the layers of one whose name ends in `.xcf`, GIMP's own,
-        or any picture that `Image.open` reads, with a clear layer above it.
+        or any picture that `Image.open` reads, with a clear layer above it. More than 8 bits for a
+        colour stay, as `mode` says.
 
         The colour profile of the file becomes `profile`: `flat` and the layers keep their samples,
         and `shown` has the colours they mean. The notes of a camera in a PNG or JPEG file become
         `exif`.
 
-        `is_simplified` says whether the file holds more than the editor keeps: more than 8 bits for
-        a colour, saved channels, paths or guides of an `.xcf` file, or a colour
-        profile that is not read. Saving over such a file would lose them.
+        `is_simplified` says whether the file holds more than the editor keeps: saved channels,
+        paths or guides of an `.xcf` file, or a colour profile that is not read. Saving over such a
+        file would lose them.
 
         # Errors
 
@@ -166,15 +171,14 @@ class Editor(Struct):
         for what in opened.left_out:
             if not (is_known and what.startswith("the colour profile")):
                 extras += 1
-        is_deeper = ";" in opened.mode  # such as "RGB;16", for more than 8 bits
         editor = Editor.from_layers(opened.layers, opened.size, profile)
-        editor.is_simplified = extras > 0 or is_deeper
+        editor.is_simplified = extras > 0
         return editor
 
     def picture(self) -> Raises[Image, ValueError]:
-        """What all layers make together, in mode `"RGBA"`, clear where they are, or in mode `"RGB"`
-        when nothing is clear. It is what `save` writes into a PNG file. `flat` is the same on
-        black, and costs nothing."""
+        """What all layers make together, in their `mode`, clear where they are, or in one without
+        alpha, such as `"RGB"`, when nothing is clear. It is what `save` writes into a PNG file.
+        `flat` is the same on black with 8 bits for a colour, and costs nothing."""
         return whole_picture(self.layers, self.flat)
 
     def save(
@@ -219,12 +223,12 @@ class Editor(Struct):
 
         `ValueError` for a colour that cannot be read, an `area` of another size, or a group.
         """
-        ink = Image.new("RGBA", self.size, color)
+        ink = Image.new(self.mode, self.size, color)
         match area:
             case Selection() as part:
                 if self.is_on_mask:
                     return self._fill_mask(shares_from(ink), part)
-                return self.replace(part.apply(self.pixels().convert("RGBA"), ink))
+                return self.replace(part.apply(self.pixels(), ink))
             case None:
                 return self.replace(ink)
 
@@ -251,7 +255,7 @@ class Editor(Struct):
         chosen = self.chosen
         if self.is_on_mask:
             return self._replace_mask(image.crop(box), box, same_step)
-        made = image.crop(box) if image.mode == "RGBA" else image.convert("RGBA").crop(box)
+        made = image.crop(box) if image.mode == self.mode else image.convert(self.mode).crop(box)
         is_first = not (
             same_step and self._going == Going.REPLACE and self._done[-1].layer == chosen
         )
@@ -275,10 +279,10 @@ class Editor(Struct):
         """Puts a layer above the chosen one, or into it when that is a group, and chooses it: a
         clear one, or one with `image` on it, whose upper left corner lies `at` a column and a row.
         What of `image` lies outside the picture is cut off."""
-        layer = clear_layer(self.size, name)
+        layer = clear_layer(self.size, self.mode, name)
         match image:
             case Image() as given:
-                layer.image.paste(given.convert("RGBA"), at)
+                layer.image.paste(given, at)
             case None:
                 pass
         self._put_in(layer)
@@ -389,7 +393,7 @@ class Editor(Struct):
                 kept = self.layers[chosen].image.crop(box)
                 self._done[-1].patches = [Patch(box[0], box[1], kept)]
             else:
-                kept = Image.new("RGBA", (box[2] - box[0], box[3] - box[1]))
+                kept = clear_image((box[2] - box[0], box[3] - box[1]), self.mode)
                 for patch in self._done[-1].patches:
                     kept.paste(patch.before, (patch.left - box[0], patch.top - box[1]))
                 self._done[-1].patches = [Patch(box[0], box[1], kept)]

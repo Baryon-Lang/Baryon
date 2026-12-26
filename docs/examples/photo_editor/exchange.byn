@@ -31,7 +31,7 @@ class Exchange(Struct):
         to say about it."""
         file = BytesIO()
         # Quick to write, and hardly larger: a second for 24 million pixels.
-        editor.to_screen(cutout.image).save(file, "PNG", compress_level=1)
+        editor.to_screen(cutout.image.convert("RGBA")).save(file, "PNG", compress_level=1)
         self.own = cutout
         self.sent = file.getvalue()
         try:

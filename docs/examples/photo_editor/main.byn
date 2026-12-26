@@ -26,6 +26,9 @@ Group, in the Layer menu, puts a group around the chosen layer, and Raise and Lo
 into it and out again. The look and the mask of a group hold for all in it, and Move the layer moves
 all of it. The brush and the filters need one of its layers.
 
+16 bits a colour, in the Edit menu, keeps skies and other gradients smooth through many changes. A
+picture with so many bits opens and saves with them, in PNG, TIFF and `.xcf` files.
+
 Fill lays the colour on all that looks like the place of a click and hangs together with it.
 Gradient lays colours from where the button goes down to where it comes up: from the chosen one to a
 second, which a click with the right button in the colours sets, or to nothing.
@@ -163,7 +166,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     edits = ["Undo", "Redo", "Cut", "Copy", "Paste", "Fill", "Clear",
              "Crop to selection", "Turn left", "Turn right", "Mirror",
-             "Upside down", "Half size", "Double size"]
+             "Upside down", "Half size", "Double size", ""]
     changes = ["New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
                "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
                "Merge group"]
@@ -295,6 +298,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 
         asked = ui.menu("File", ["Open", "Save as"])
         ui.beside()
+        edits[14] = "16 bits a colour" if editor.mode == "RGBA" else "8 bits a colour"
         edit = ui.menu("Edit", edits)
         ui.beside()
         change = ui.menu("Layer", changes)
