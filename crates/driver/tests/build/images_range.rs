@@ -107,6 +107,7 @@ dither 0.0 1.0 0.003
 nan 0.0 4095.0
 nan 0.0 4095.0
 a long radius 0.0
+one pixel [128 128 128] [112 112 112]
 0 brightness is from -8 to 8, not 9.0
 1 contrast is above 0 and at most 1, not 0.0
 2 chromatic is 0 to 1, not 1.5

@@ -14,7 +14,23 @@ from images_dither import bayer_matrix, blue_noise, diffused, ordered, random_li
 from images_modes import depth_in
 from images_range import adapted, without_shade
 from images_solid import solid_mode
-from images_stress import greyed, stressed
+from images_stress import by_range
+from images_tables import (
+    byte_for_number,
+    byte_tables,
+    float_for_number,
+    load_byte,
+    load_word,
+    no_tables,
+    number_in_byte,
+    number_in_float,
+    number_in_word,
+    same,
+    store_byte,
+    store_word,
+    word_for_number,
+    word_tables_for,
+)
 from images_whole import closed, is_empty, opened
 
 
@@ -92,8 +108,27 @@ def stress(
     """
     _check_spray(radius, samples, rounds)
     check_seed(seed)
-    numbers = opened(image, False, 3)
-    return closed(image, stressed(numbers, _reach(image, radius), samples, rounds, seed), False)
+    reach, depth, none = _reach(image, radius), depth_in(solid_mode(image)), no_tables()
+    if depth == 8:
+        return Image._of(
+            by_range(
+                image.to_array(u8), reach, samples, rounds, seed, False, none, number_in_byte,
+                byte_for_number,
+            )
+        )
+    if depth == 16:
+        return Image._of(
+            by_range(
+                image.to_array(u16), reach, samples, rounds, seed, False, none, number_in_word,
+                word_for_number,
+            )
+        )
+    return Image._of(
+        by_range(
+            image.to_array(f32), reach, samples, rounds, seed, False, none, number_in_float,
+            float_for_number,
+        )
+    )
 
 
 def color_to_grey(
@@ -116,8 +151,26 @@ def color_to_grey(
     """
     _check_spray(radius, samples, rounds)
     check_seed(seed)
+    reach, depth = _reach(image, radius), depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(
+            by_range(
+                image.to_array(u8), reach, samples, rounds, seed, True, byte_tables(), load_byte,
+                store_byte,
+            )
+        )
+    if depth == 16:
+        words = image.to_array(u16)
+        return Image._of(
+            by_range(
+                words, reach, samples, rounds, seed, True, word_tables_for(words), load_word,
+                store_word,
+            )
+        )
+    # A float is changed into light once and not each time it is drawn, which takes a power.
     light = opened(image, True, 3)
-    return closed(image, greyed(light, _reach(image, radius), samples, rounds, seed), True)
+    greys = by_range(light, reach, samples, rounds, seed, True, no_tables(), same, same)
+    return closed(image, greys, True)
 
 
 def retinex(

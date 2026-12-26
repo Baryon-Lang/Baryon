@@ -110,6 +110,9 @@ each may carry new features as well as fixes.
 - **`normal_map`** takes 0.6 s on one core for 24 million 8-bit pixels where it took 2.8, and 16
   bits 0.8 s for 3.9. Beside the picture and its result it needs 0.2 GB for 1.7. The results are the
   same (roadmap 4.8.132).
+- **`stress`** and **`color_to_grey`** take 5 s on four cores for 24 million 8-bit RGB pixels where
+  they took 15, and grey pictures 3.5 s. For 8 and 16 bits they need no memory beside the picture
+  and its result. The results are the same (roadmap 4.8.135).
 
 ### What may need a change in your program
 
