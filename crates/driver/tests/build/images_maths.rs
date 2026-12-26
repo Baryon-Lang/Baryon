@@ -332,6 +332,10 @@ fn sharpening_with_tables_changes_no_sample() -> io::Result<()> {
                 include_str!("../../library/images_gauss.byn"),
             ),
             (
+                "images_outlines.byn",
+                include_str!("../../library/images_outlines.byn"),
+            ),
+            (
                 "images_sharpen.byn",
                 include_str!("../../library/images_sharpen.byn"),
             ),
