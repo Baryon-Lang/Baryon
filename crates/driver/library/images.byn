@@ -50,13 +50,13 @@ from images_endings import written_as
 from images_exif_files import with_exif
 from images_files import all_samples_in, file_of, format_in, samples_in
 from images_fonts_setting import DefaultFont, Setting, TextFont
+from images_gif_parts import changed_frame, screen_of, whole_frame
 from images_index import check_indexes, chosen, looked_up
 from images_matrices import convolved, kernel_named
 from images_limit import MOST_PIXELS
 from images_modes import channels_in, check_channels, depth_in, mode_name, no_such_mode
 from images_modes import one_channel, picked, regrouped, with_alpha
 from images_named import color_of
-from images_palette import paletted
 from images_paste import cut, put, put_channel, put_through, repeated
 from images_places import Transform as Transform
 from images_places import Mapping, mapped, mapping_of
@@ -2111,7 +2111,8 @@ class Image(Struct):
 
         A GIF picture has at most 256 colours. A frame with no more keeps its own; for another,
         the 256 that leave the least error are chosen. A pixel less than half opaque becomes
-        transparent.
+        transparent. Unless there are any, the file holds of each picture only what is not as in
+        the one before.
 
         # Errors
 
@@ -2126,11 +2127,25 @@ class Image(Struct):
         if duration < 0 or duration > 655359:
             raise ValueError(f"duration is 0 to 655359, not {duration}")
         size = frames[0].size
-        held: list[GifFrame] = []
+        solid = size[0] > 0 and size[1] > 0
         for frame in frames:
             if frame.width != size[0] or frame.height != size[1]:
                 raise ValueError("images do not match")
-            held.append(frame._gif_frame(duration // 10))
+            solid = solid and frame._is_solid()
+        held: list[GifFrame] = []
+        # What a reader shows so far, and the picture that it stands for.
+        shown, before = Array.zeros((0, 0, 3), u8), Array.zeros((0, 0, 3), u8)
+        for frame in frames:
+            if not solid:
+                held.append(frame._gif_frame(duration // 10))
+                continue
+            now = regrouped(frame._seen(), 3)
+            if len(held) == 0:
+                held.append(frame._gif_frame(duration // 10))
+                shown = screen_of(held[0])
+            else:
+                held.append(changed_frame(shown, before, now, duration // 10))
+            before = now
         gif_file(held, size, loop).tofile(fp)
 
     def save_all(
@@ -2203,10 +2218,18 @@ class Image(Struct):
         """The picture in at most 256 colours, shown for `delay` hundredths of a second."""
         if self._has_palette() and self._palette.shape[1] == 3:
             flat = self._bytes.copy().reshape(self.height * self.width).copy()
-            return GifFrame(flat, self._palette.copy(), -1, delay)
+            return GifFrame(flat, self._palette.copy(), -1, delay, (0, 0), self.size, True)
         samples = self.to_array(u8)
-        made = paletted(regrouped(samples, 4 if samples.shape[2] % 2 == 0 else 3), 256)
-        return GifFrame(made.indexes.copy(), made.palette.copy(), made.clear, delay)
+        return whole_frame(regrouped(samples, 4 if samples.shape[2] % 2 == 0 else 3), delay)
+
+    def _is_solid(self) -> bool:
+        """Whether a GIF file would show every pixel, as each is at least half opaque."""
+        channels = self._palette.shape[1] if self._has_palette() else channels_in(self.mode)
+        return channels % 2 == 1 or int(self._seen()[:, :, channels - 1].min()) >= 128
+
+    def _seen(self) -> Array[u8, 3]:
+        """The samples in 8 bits, those of the colours for an image in mode `"P"`."""
+        return looked_up(self._bytes, self._palette) if self._has_palette() else self.to_array(u8)
 
     def _has_palette(self) -> bool:
         """Whether the image is in mode `"P"`."""

@@ -885,6 +885,11 @@ colormap, keeps them exactly. For a photograph the 256 colours that leave the le
 chosen, for each frame by itself, and smooth areas may show bands. A pixel less than half opaque
 becomes transparent. The frames must all have one size, at most 65535 pixels a side.
 
+Of each frame but the first the file holds only the box around what changes, and most of what stays
+the same inside it is left out. A ball that moves over a photograph of 600 by 400 pixels in 20
+frames takes 0.2 MB, where whole frames would take 3.3. Where everything moves nothing is saved.
+Frames with transparent pixels are stored whole.
+
 ```python
 from images import Image
 
@@ -909,8 +914,8 @@ It prints:
 
 `image.save("still.gif")` writes one picture.
 
-`Image.open("moving.gif", page=3)` gives the picture that is seen fourth. Files made by others often
-store only what changes from one picture to the next. `page` gives the whole of what is seen, as a
+`Image.open("moving.gif", page=3)` gives the picture that is seen fourth. Most files, those of
+`save_all` too, store only what changes from one picture to the next. `page` gives the whole of what is seen, as a
 web browser shows it: the earlier pictures under it, and nothing where there is none. Such a picture
 comes in mode `"RGBA"`, and one that fills the frame by itself in mode `"P"`. How long it is shown
 is not kept.

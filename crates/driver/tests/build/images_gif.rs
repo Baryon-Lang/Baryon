@@ -15,8 +15,11 @@ struct Animation {
     height: usize,
     /// How many times it runs again, 0 for without end, or `None` when it runs once.
     again: Option<usize>,
-    /// Each frame's delay in hundredths of a second, and its samples, red, green, blue and alpha.
+    /// Each frame's delay in hundredths of a second, and what is seen in its turn, red, green, blue
+    /// and alpha.
     frames: Vec<(usize, Vec<u8>)>,
+    /// The width and height of the part of each frame that the file holds.
+    parts: Vec<(usize, usize)>,
 }
 
 /// The two bytes at `at`, lowest first.
@@ -68,7 +71,7 @@ fn decompressed(data: &[u8], smallest: usize) -> Vec<u8> {
     }
 }
 
-/// Reads the GIF file at `path`, whose every frame covers the whole picture.
+/// Reads the GIF file at `path` and paints each frame on those before, as a browser does.
 ///
 /// # Errors
 ///
@@ -82,7 +85,9 @@ fn read(path: &Path) -> io::Result<Animation> {
         height: low_first(&bytes, 8),
         again: None,
         frames: Vec::new(),
+        parts: Vec::new(),
     };
+    let mut screen = vec![0; 4 * animation.width * animation.height];
     let mut at = 13;
     if bytes[at..].starts_with(b"\x21\xff\x0bNETSCAPE2.0\x03\x01") {
         animation.again = Some(low_first(&bytes, at + 16));
@@ -92,12 +97,14 @@ fn read(path: &Path) -> io::Result<Animation> {
     while bytes[at] != 0x3b {
         assert_eq!(&bytes[at..at + 3], b"\x21\xf9\x04");
         let clear = (bytes[at + 3] & 1 == 1).then_some(bytes[at + 6]);
-        assert_eq!(bytes[at + 3] >> 2, if clear.is_some() { 2 } else { 1 });
+        let after = bytes[at + 3] >> 2;
+        assert!(after == 1 || after == 2, "it stays or is wiped");
         let delay = low_first(&bytes, at + 4);
         at += 8;
-        assert_eq!(&bytes[at..at + 5], b"\x2c\0\0\0\0");
-        assert_eq!(low_first(&bytes, at + 5), animation.width);
-        assert_eq!(low_first(&bytes, at + 7), animation.height);
+        assert_eq!(bytes[at], 0x2c);
+        let (left, top) = (low_first(&bytes, at + 1), low_first(&bytes, at + 3));
+        let (width, height) = (low_first(&bytes, at + 5), low_first(&bytes, at + 7));
+        assert!(left + width <= animation.width && top + height <= animation.height);
         assert_eq!(bytes[at + 9] & 0xf8, 0x80);
         let colors = 2 << (bytes[at + 9] & 7);
         let palette = &bytes[at + 10..at + 10 + 3 * colors];
@@ -112,17 +119,54 @@ fn read(path: &Path) -> io::Result<Animation> {
         }
         at += 1;
         let indexes = decompressed(&data, smallest);
-        assert_eq!(indexes.len(), animation.width * animation.height);
-        let mut samples = Vec::with_capacity(4 * indexes.len());
-        for index in indexes {
-            let place = 3 * usize::from(index);
-            samples.extend_from_slice(&palette[place..place + 3]);
-            samples.push(if Some(index) == clear { 0 } else { 255 });
+        assert_eq!(indexes.len(), width * height);
+        for (count, index) in indexes.into_iter().enumerate() {
+            if Some(index) != clear {
+                let (row, column) = (top + count / width, left + count % width);
+                let pixel = 4 * (row * animation.width + column);
+                let place = 3 * usize::from(index);
+                screen[pixel..pixel + 3].copy_from_slice(&palette[place..place + 3]);
+                screen[pixel + 3] = 255;
+            }
         }
-        animation.frames.push((delay, samples));
+        animation.frames.push((delay, screen.clone()));
+        animation.parts.push((width, height));
+        if after == 2 {
+            assert_eq!((width, height), (animation.width, animation.height));
+            screen.fill(0);
+        }
     }
     assert_eq!(at + 1, bytes.len());
     Ok(animation)
+}
+
+/// Checks the animations "moves" and "photo" of the program that ran in `directory`: what a reader
+/// sees, and that the file holds only the box around what changes.
+///
+/// # Errors
+///
+/// Fails when a file cannot be read.
+fn a_file_holds_what_changes(directory: &Path) -> io::Result<()> {
+    // A square of 6 by 6 goes from (3, 4) to (13, 4) and to (13, 20), and then rests.
+    let boxes = [(60, 40), (16, 6), (6, 22), (1, 1)];
+    // A photograph, a square on it, the same place painted smoothly again, and a drawing.
+    let parts = [(120, 80), (10, 10), (10, 10), (120, 80)];
+    for (name, held, most) in [
+        ("moves", boxes, [0, 0, 0, 0]),
+        ("photo", parts, [20_000, 20_000, 20_000, 0]),
+    ] {
+        let animation = read(&directory.join(format!("{name}.gif")))?;
+        assert_eq!(animation.parts, held, "{name}");
+        let samples = fs::read(directory.join(format!("{name}.raw")))?;
+        let size = samples.len() / held.len();
+        for (k, wanted) in samples.chunks(size).enumerate() {
+            assert!(
+                error(&animation.frames[k].1, wanted) <= most[k],
+                "{name} {k}"
+            );
+        }
+    }
+    Ok(())
 }
 
 /// The mean of the squared differences of the colours of the opaque pixels, times 1000. The
@@ -157,8 +201,8 @@ fn animations_read_back_as_they_were_drawn() -> io::Result<()> {
     assert_eq!(stderr(&ran), "");
     let expected = "\
 134
-counts 13 P it has 13 pages, counted from 0, and page 13 was asked for
-long 2 P it has 2 pages, counted from 0, and page 2 was asked for
+counts 13 RGBA it has 13 pages, counted from 0, and page 13 was asked for
+long 2 RGBA it has 2 pages, counted from 0, and page 2 was asked for
 an animation is written to a .gif file
 an animation has at least one frame
 images do not match
@@ -187,6 +231,7 @@ a GIF file is at most 65535 pixels wide and high
             assert!(error(found, wanted) <= most, "{name}");
         }
     }
+    a_file_holds_what_changes(&directory)?;
     let still = read(&directory.join("still.GIF"))?;
     assert_eq!((still.width, still.height, still.again), (4, 5, None));
     assert_eq!(&still.frames[0].1[76..], &[134, 134, 134, 255]);

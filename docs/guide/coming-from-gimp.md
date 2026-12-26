@@ -207,7 +207,7 @@ Exchange.
 | Web > Image Map, Semi-Flatten | [`image_map`](../reference/image-combine.md#an-image-map) of `images.web`, `semi_flatten` |
 | Animation > Blend, Burn-In | [`blend_frames`, `burn_in`](../reference/image-animation.md) ≠ of `images.animation` |
 | Animation > Rippling, Waves, Spinning Globe | `ripple_frames` ≠, `wave_frames` ≠, `globe_frames` ≠ |
-| Animation > Unoptimize | `Image.open_all("a.gif")` gives whole pictures |
+| Animation > Optimize, Unoptimize | `Image.save_all` stores only what changes, and `Image.open_all("a.gif")` gives whole pictures |
 | Map > Map Object | `on_plane`, `on_sphere`, `on_box`, `on_cylinder` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
