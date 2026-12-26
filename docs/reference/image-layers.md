@@ -88,7 +88,8 @@ is made. `fill`, 1.0 at first, is how much of the layer's own pixels shows. It i
 but in the modes `BURN`, `LINEAR_BURN`, `DODGE`, `ADDITION`, `VIVID_LIGHT`, `LINEAR_LIGHT` and
 `DIFFERENCE` of a layer that is `in_numbers` it weakens the colour of the layer, and not how much it
 covers. `alpha_fills` says that what is half clear in the layer weakens its colour too in these
-modes, which Photoshop calls "Transparency Shapes Layer" when it is off.
+modes, which Photoshop calls "Transparency Shapes Layer" when it is off. A group that passes through
+has no mode, so its `fill` is plain opacity.
 
 Seven more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
 [`Layer.adjust`](#adjustment-layers), `is_older` by
@@ -211,7 +212,9 @@ already at `path` is replaced.
 GIMP mixes `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR`, `LCH_LIGHTNESS`, `LUMA_LIGHTEN` and `LUMA_DARKEN`
 in one way alone, and never as sRGB numbers. A layer in one of these modes that is `in_numbers`, as
 those of a Photoshop file are, loses that in an XCF file, and the picture can change by more than
-half of the scale. Save such layers as a `.psd` file, or merge them first.
+half of the scale. Save such layers as a `.psd` file, or merge them first. The same goes for a
+[`fill`](#a-layer) below 1 in the seven modes where it weakens the colour of a layer: an XCF file has
+no place for it and keeps it as plain opacity.
 
 `channels` keeps selections in the file under a name, where GIMP lists them under Channels and can
 select by them again:
