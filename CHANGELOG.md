@@ -181,6 +181,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **ECSV files read on every core**: `Table.read` finds the rows of a long ECSV or CSV file on all
+  cores. A table of a million rows and four columns takes 0.10 s on four cores where it took 0.39, and
+  0.32 on one where it took 0.45; AstroPy takes 2.07
+  ([Cost](docs/reference/astrobaryon-table.md#cost), roadmap 4.2.6.29).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more

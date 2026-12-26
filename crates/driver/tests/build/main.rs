@@ -604,6 +604,7 @@ mod system_names;
 mod tabbed_names;
 mod table_csv;
 mod table_dimensionless;
+mod table_ecsv_parts;
 mod table_fits;
 mod table_fits_positions;
 mod table_fits_times;
