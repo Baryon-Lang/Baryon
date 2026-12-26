@@ -41,6 +41,7 @@ class Change(Enum):
     GROW = 4
     SHRINK = 5
     BORDER = 6
+    FINE_EDGES = 7  # find hair and soft edges near the edge of a rough selection
 
 
 class Selecting(Struct):
@@ -64,7 +65,7 @@ class Selecting(Struct):
         shapes = [Shape(k).name.replace("_", " ").capitalize() for k in range(4)]
         self.shape = Shape(max(ui.drop_down("Shape", shapes, self.shape.value), 0))
         ui.beside()
-        changes = [Change(k).name.capitalize() for k in range(7)]
+        changes = [Change(k).name.replace("_", " ").capitalize() for k in range(8)]
         change = ui.menu("Change", changes)
         self.choose_way(ui)
         ui.beside()
@@ -106,6 +107,8 @@ class Selecting(Struct):
                         editor.select(now.shrink(self.width, continues=True))
                     case Change.BORDER:
                         editor.select(now.border(0.5 * self.width, continues=True))
+                    case Change.FINE_EDGES:
+                        editor.select(_finer(editor, now, self.width))
                     case _:
                         editor.select(None)
             case None:
@@ -225,6 +228,17 @@ def _keep(editor: InOut[Editor]) -> Raises[None, ValueError]:
             editor.put_channel(f"Selection {count}", now)
         case None:
             pass
+
+
+def _finer(editor: Editor, rough: Selection, width: f64) -> Raises[Selection, ValueError]:
+    """What `rough` goes round, with its edge worked out from the colours up to `width` pixels away
+    from the rough one. `rough` again where that leaves nothing that is surely in it or out of it.
+    """
+    inside = rough.shrink(width, continues=True)
+    outside = ~rough.grow(width)
+    if inside.to_array().max() < 1.0 or outside.to_array().max() < 1.0:
+        return rough.copy()
+    return Selection.foreground(Image.fromarray(editor.flat), inside, outside)
 
 
 def _box(first: tuple[f64, f64], last: tuple[f64, f64]) -> tuple[f64, f64, f64, f64]:

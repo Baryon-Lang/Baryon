@@ -254,6 +254,8 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen | Retouch |
 | Rectangle, Ellipse, Free and Fuzzy Select | Select, with a choice of the shape |
 | Select > Save to Channel, Channel to Selection | Select: Kept |
+| Scissors Select | Path: a point here and there on the edge, then Along edges |
+| Foreground Select | Select: a rough selection, then Change: Fine edges |
 | Paths, Edit > Stroke Path, Select > From Path, To Path | Path: Select inside, Paint along, From selection |
 | Move, Scale, Rotate, Shear, Perspective | Move the layer; Layer: Scale and turn, where Shift lets a corner go anywhere |
 
