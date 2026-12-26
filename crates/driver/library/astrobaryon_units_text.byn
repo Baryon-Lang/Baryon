@@ -20,7 +20,8 @@ other units, `mag(AB)`, structured units, `m, s`, superscripts and symbols such 
 a decimal power that is no simple fraction, and a power past 2147483647; each raises `ValueError`.
 AstroPy suggests a near name when a name is unknown ("Did you mean adu?"); these never do.
 
-Cost: the name table is about 36,000 characters, searched once for each name in the text.
+Cost: under a microsecond for a text of the units met most. Any other name is looked for in the
+name table, about 36,000 characters, once each time it is written.
 """
 
 from math import isinf
@@ -33,6 +34,10 @@ from astrobaryon_units_parts import product, quotient, too_large, unit_ending
 _OPEN: Final = -1  # `(`
 _CLOSE: Final = -2  # `)`
 _OVER: Final = -3  # `/`
+# Names that most texts are made of, each the first of its group, which is why it is written as it
+# is read. Finding one here takes the whole table's place.
+_COMMON: Final = """ adu electron ct ph pix m s km cm mm um nm Angstrom Jy mJy erg W J K g kg h d yr \
+min deg arcmin arcsec mas rad AU pc kpc Mpc lyr Hz GHz mag eV keV solMass solLum solRad """
 
 
 def _syntax(text: str) -> ValueError:
@@ -271,8 +276,11 @@ def _found(name: str) -> str:
     first name of its group, which starts within 100 characters before it, since a group is
     never split across lines. The text before it is cut out once, as indexing text far into the
     table would count its characters from the start each time."""
+    spaced = " " + name + " "
+    if _COMMON.find(spaced) >= 0:
+        return name.copy()
     table = unit_names()
-    at = table.find(" " + name + " ")
+    at = table.find(spaced)
     if at < 0:
         at = table.find(" " + name + "|")
     if at < 0:
