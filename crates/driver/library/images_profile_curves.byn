@@ -4,6 +4,7 @@ how much light a sample stands for. A program cannot import it.
 Source: ICC.1:2022 (International Color Consortium), 10.6 for `curv` and 10.18 for `para`.
 """
 
+from arrays_grids import interp_sorted
 from math import isfinite
 
 
@@ -24,7 +25,7 @@ class Curve(Struct):
     def light(self, samples: Array[f64, 1]) -> Array[f64, 1]:
         """The light of each of `samples`."""
         if len(self.table) > 0:
-            return Array.interp(samples, _steps(len(self.table)), self.table)
+            return _between(samples, _steps(len(self.table)), self.table)
         made = Array.zeros(len(samples), f64)
         for k in range(len(samples)):
             x = samples[k]
@@ -38,7 +39,7 @@ class Curve(Struct):
         """The sample, 0 to 1, that stands for each of `light`; the nearest there is for more or
         less light than any."""
         if len(self.table) > 0:
-            return Array.interp(light, self.table, _steps(len(self.table)))
+            return _between(light, self.table, _steps(len(self.table)))
         at_start = max(self.scale * self.start + self.shift, 0.0) ** self.power + self.lift
         made = Array.zeros(len(light), f64)
         for k in range(len(light)):
@@ -106,6 +107,12 @@ def formula_curve(kind: int, numbers: list[f64]) -> Raises[Curve, ValueError]:
     if not g > 0.0 or made.slope < 0.0:
         raise ValueError("a curve of the colour profile does not rise")
     return made
+
+
+def _between(x: Array[f64, 1], xs: Array[f64, 1], ys: Array[f64, 1]) -> Array[f64, 1]:
+    """What `Array.interp` gives, whose `period` would bring the sorting of numbers into every
+    program that opens a picture."""
+    return interp_sorted(x, xs, ys, ys[0], ys[len(ys) - 1])
 
 
 def _steps(count: int) -> Array[f64, 1]:
