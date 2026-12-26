@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Light in a photograph**: `bloom`, `vignette`, `supernova`, `sparkle` and `lens_flare` of
+  `images.filters`, from [GIMP's Light and Shadow menu](docs/reference/image-lights.md) (roadmap
+  4.8.10.11).
 - **Pictures laid in pieces**: `tile`, `small_tiles`, `tile_seamless`, `paper_tile` and
   `recursive_transform` of `images.filters`, from [GIMP's Map menu](docs/reference/image-tiles.md)
   (roadmap 4.8.10.10).

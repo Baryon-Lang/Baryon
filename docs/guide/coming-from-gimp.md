@@ -190,12 +190,15 @@ Exchange.
 | Map > Fractal Trace, Illusion | `fractal_trace` ≠, `illusion` ≠ |
 | Map > Tile, Small Tiles, Tile Seamless | [`tile`, `small_tiles`, `tile_seamless` ≠](../reference/image-tiles.md) |
 | Map > Paper Tile, Recursive Transform | `paper_tile` ≠, `recursive_transform` ≠ |
+| Light and Shadow > Bloom, Supernova, Lens Flare | [`bloom`](../reference/image-lights.md) ≠, `supernova` ≠, `lens_flare` ≠ |
+| Light and Shadow > Sparkle, Vignette | `sparkle` ≠, `vignette` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
-Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise and CIE LCh Noise. Map
-Object and the menus Light and Shadow, Artistic, Decor, Combine, Web and Animation are planned.
+Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise, CIE LCh Noise and Gradient Flare.
+Map Object, the rest of the menu Light and Shadow and the menus Artistic, Decor, Combine, Web and
+Animation are planned.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
 [`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours, so

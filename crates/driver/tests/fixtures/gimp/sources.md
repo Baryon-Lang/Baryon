@@ -92,6 +92,11 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `tile_seamless` | Our own: the picture and the same moved by half its size, weighed by sin² and cos² of the way across |
 | `paper_tile` | Our own: pieces moved by random numbers |
 | `recursive_transform` | Geometry: one change of place made again and again. Porter and Duff, "Compositing digital images" (1984) for laying one copy on another |
+| `bloom` | Our own rule: scattered light in a lens is added to the picture, and a blur stands for the scattering. The smooth step where the glow sets in is the usual cubic |
+| `vignette` | Geometry: distances from the middle in five shapes. How the fade goes is our own |
+| `supernova` | Our own rule: light that falls as one over the distance, as the manual says, and rays whose strengths are drawn with `Philox` |
+| `sparkle` | Our own rule: straight rays that fade as the square of what is left of their length |
+| `lens_flare` | Geometry: reflections in a lens lie on the line through the lamp and the middle of the picture. Their sizes, places and colours are our own |
 
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 
