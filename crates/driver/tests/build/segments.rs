@@ -75,3 +75,57 @@ fn the_reference_s_drawing_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-drawing-page", program, shown)
 }
+
+/// The labels, areas and bounds of images with sources that touch, reach over many rows, lie one in
+/// another and leave rows and labels out, and of labels larger than the number of pixels, against a
+/// count of each pixel (roadmap 4.7.89).
+#[test]
+fn labels_are_measured_as_by_counting_each_pixel() -> io::Result<()> {
+    let program = r#"from photutils.segmentation import SegmentationImage
+from random import default_rng
+
+
+def differing(data: Array[int, 2]) -> Raises[int, ValueError]:
+    counts: dict[int, int] = {}
+    boxes: dict[int, tuple[int, int, int, int]] = {}
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            k = data[i, j]
+            if k == 0:
+                continue
+            top, stop, left, right = boxes.get(k, (i, i + 1, j, j + 1))
+            boxes[k] = (min(top, i), i + 1, min(left, j), max(right, j + 1))
+            counts[k] = counts.get(k, 0) + 1
+    found = SegmentationImage(data)
+    wrong = 0 if found.n_labels == len(counts) else 1
+    slices = found.slices
+    for place, label in enumerate(found.labels):
+        window = slices[place]
+        box = (window.row_start, window.row_stop, window.column_start, window.column_stop)
+        same = box == boxes.get(label, (0, 0, 0, 0)) and found.areas[place] == counts.get(label, 0)
+        wrong += 0 if same else 1
+    return wrong
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(4789)
+    checked = 0
+    wrong = 0
+    for rows, columns in [(1, 1), (1, 300), (300, 1), (40, 33), (150, 160), (400, 420)]:
+        for sources in [0, 1, 4, 40, 700]:
+            for step in [1, 7, 1000000]:
+                data: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+                for k in range(sources):
+                    top = rng.integers(0, rows)
+                    left = rng.integers(0, columns)
+                    tall = rng.integers(1, 2 + rows // 3)
+                    wide = rng.integers(1, 40)
+                    data[top : min(rows, top + tall), left : min(columns, left + wide)] = (
+                        k * step + 1
+                    )
+                wrong += differing(data)
+                checked += 1
+    print(checked, wrong)
+"#;
+    prints("label-measures", program, "90 0\n")
+}
