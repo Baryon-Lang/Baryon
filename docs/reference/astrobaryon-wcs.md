@@ -504,6 +504,41 @@ projection plane, because the matrix skews them or there is a distortion.
 along each axis, a 2 by 2 array, and `non_celestial_pixel_scales(w)` the scale of each axis of a
 system that is not celestial.
 
+A program written against AstroPy's shared interface, which takes any system and not only a `WCS`,
+finds the same names here. The positions of a system's plain numbers, and back:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS, HighLevelWCSWrapper
+from astrobaryon.wcs import high_level_objects_to_values, values_to_high_level_objects
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["GLON-CAR", "GLAT-CAR"]
+    w.wcs.cdelt = Array([-0.01, 0.01])
+    andromeda = SkyCoord(ra=10.6847 * u.deg, dec=41.269 * u.deg)
+    lon, lat = high_level_objects_to_values(andromeda, low_level_wcs=w)
+    print(f"{lon:.4f} {lat:.4f}")
+    back = values_to_high_level_objects(lon, lat, low_level_wcs=w)
+    print(f"{back[0].icrs.ra.deg:.4f}")
+    wrapped = HighLevelWCSWrapper(w)
+    print(wrapped.world_axis_physical_types)
+```
+
+```text
+121.1743 -21.5731
+10.6847
+['pos.galactic.lon', 'pos.galactic.lat']
+```
+
+`high_level_objects_to_values` changes the position to the system's frame first and gives degrees
+in the order of the axes; `values_to_high_level_objects` gives a list of one `SkyCoord`. Both take
+one position or an array of them, for a system of two axes on the sky. A `WCS` is a high-level
+system already, so `HighLevelWCSWrapper(w)` does what `w` does, and holds it as
+`wrapped.low_level_wcs`; `print(wrapped)` lists the axes, as `wcs_info_str(w)` does.
+
 ## One image over another
 
 `pixel_to_pixel(first, second, x, y)` gives the pixels of the image `second` describes that show the
@@ -907,6 +942,8 @@ gnomonic False [  0.     0.25 180.     0.25]
 | A CAR, CEA, MER or AIT map centred within 0.01 degrees of the south pole | The right longitudes | wcslib loses digits there: 7e-8 degrees at 1e-4 from the pole, 90 degrees at 1e-7 |
 | `w.to_header(relax)` | The same | Values written whole, not to 14 digits; Baryon's own comments |
 | `WCS(header, key="A")`, `add_stokes_axis_to_wcs(w, 2)` | The same | A new axis has the size 0, not `None`, in `print(w)`; a `WCS` with a distortion takes none |
+| `HighLevelWCSWrapper`, `high_level_objects_to_values`, `values_to_high_level_objects`, from `astropy.wcs.wcsapi` | The same, from `astrobaryon.wcs` | Two axes on the sky; the values come as a tuple, not a list |
+| `validate(source)` | The same | [Some faults](#checking-a-files-coordinates) are told in other words or not |
 | `find_all_wcs(header)` | The same | Each keeps the header's SIP distortion, as `WCS(header, key=...)` does in both; AstroPy leaves it out here. No `relax`, `keysel` and `fix` |
 | `from astropy.wcs.wcsapi.utils import wcs_info_str` | `from astrobaryon.wcs import wcs_info_str` | |
 | `w.world_axis_physical_types` and its kin | The same | A longitude without its latitude has a correlation matrix, where AstroPy raises an error |
@@ -1007,6 +1044,67 @@ spectrum, 38 ways: the kinds of axes, the units and the places are the same.
 `tests/fixtures/wcs/indices.py` had AstroPy name the axes of 43 systems, drop and swap those of
 images and a cube, and turn places a little under half a pixel from the middles of pixels into array
 indices; every line is the same, the coordinates to ten decimals.
+
+## Checking a file's coordinates
+
+`validate` says what reading the coordinates of a FITS file had to repair or fill in, and why a
+system can't be used if it can't. It takes a file's name or an open file's HDUs:
+
+```python
+import fits
+from astrobaryon.wcs import validate
+
+
+def main() -> Raises[None, KeyError]:
+    header = fits.Header()
+    header["CTYPE1"] = "RA---TAN"
+    header["CTYPE2"] = "DEC--TAN"
+    header["CUNIT1"] = "DEGREES"
+    header["CUNIT2"] = "deg"
+    header["DATE-OBS"] = "15/02/98"
+    hdu = fits.ImageHDU(Array.zeros((4, 4)), header, name="SCI")
+    report = validate(fits.HDUList([fits.PrimaryHDU(), hdu]))
+    print(report)
+    for system in report[1]:
+        print(len(system), "issues")
+```
+
+```text
+HDU 1 (SCI):
+  WCS key ' ':
+    - 'datfix' made the change 'Set MJD-OBS to 50859.000000 from DATE-
+      OBS.
+      Changed DATE-OBS from '15/02/98' to '1998-02-15''.
+    - 'unitfix' made the change 'Changed units:
+        'DEGREES' -> 'deg'.
+2 issues
+```
+
+`report[1]` is the second HDU's report, with one report for each coordinate system it has, and each
+of those holds its issues as texts. `datfix` looks at the dates of the observation, of its start,
+middle and end, and at the date times count from; `unitfix` at units that are not written as the
+standard says; `celfix` at the axes on the sky.
+
+The dates, units and mismatched axes are told in AstroPy's words, the odd last quotation mark of
+`unitfix` included. These differ:
+
+- A unit or a number that can't be read, a matrix that can't be turned round and a projection that
+  isn't built yet are told in the words of the error `WCS` raises, and AstroPy cuts the last letter
+  off some of its own, "Ill-conditioned coordinate transformation parameter".
+- A velocity axis in the older form `VELO-LSR`, `OBSGEO-X` without `OBSGEO-L`, and `PC1-1` for
+  `PC1_1` are not reported.
+- `MJDREFI` without `MJDREFF` gives the date it names, where AstroPy says 1858-11-17.
+- A day of 0, such as `MJD-AVG = 0.0`, counts as none. AstroPy leaves out what it found in the other
+  dates of such a header.
+- A date without a time is midnight. AstroPy adds the time of the header's date before it.
+- A month that does not exist, `1998-13-45`, is an invalid date, where AstroPy counts on into the
+  next year.
+- A time without its seconds, `2011-02-15T10:20`, is an invalid date, where AstroPy says that its
+  time is invalid.
+- A unit that needs a repair, `CUNIT1 = 'ARCSECS'`, is not told on an axis that has no `CTYPE`.
+
+`tests/fixtures/wcs/validate.py` had AstroPy report on 20 headers with one fault or several; every
+line is the same.
 
 ## Coming
 

@@ -109,6 +109,7 @@ mod check;
 mod device;
 mod display;
 mod files;
+mod lines;
 mod math;
 mod operand;
 mod paths;
@@ -126,6 +127,7 @@ pub use check::Check;
 pub use device::DeviceMethod;
 pub use display::DisplayedBody;
 pub use files::FileMethod;
+pub use lines::LineReduction;
 pub use math::MathFunction;
 pub use operand::{
     BinaryOperator, Constant, ConstantValue, ElementCall, Elementwise, Operand, Piece, Rvalue,

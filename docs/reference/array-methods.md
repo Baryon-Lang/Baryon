@@ -356,6 +356,21 @@ The `0.0` added last is the identity of `+`, so an empty array sums to `0.0`. An
 in `f32` throughout, as NumPy does. Integer sums add one element at a time: integer addition is
 exact, so the order cannot change the result.
 
+The two halves of the tree do not depend on each other, so from 524,288 elements (4 MB of `f64`) up
+the cores share its largest branches. The bits are the same on any number of cores, and inside a
+[`prange`](parallel-loops.md) loop, where the core that runs the iteration adds alone. A view whose
+elements do not lie side by side, such as a column or `image[::2, ::2]`, is copied 128 elements at a
+time, never whole. `a.mean()` and `a.dot(b)` add in the same way. In milliseconds, on a 2.3 GHz
+Xeon:
+
+| `f64` elements | One core | Four cores | NumPy 2.5.5 |
+| --- | ---: | ---: | ---: |
+| `a.sum()`, 1,000,000 | 0.28 | 0.13 | 0.27 |
+| `a.sum()`, 16,000,000 | 6.8 | 2.3 | 6.7 |
+| `a.dot(a)`, 16,000,000; `(a * a).sum()` in NumPy | 8.2 | 2.6 | 34 |
+| `m.T.sum()`, 3000 × 3000, which NumPy adds in memory order | 13 | 2.6 | 3.5 |
+| `m[::2, 1:].sum()`, 3000 × 3000 | 5.5 | 0.9 | 2.1 |
+
 ### Sums of integers
 
 A camera writes 16-bit counts, and the sum of an image of them does not fit 16 bits. So `sum`,

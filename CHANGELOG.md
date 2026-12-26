@@ -87,6 +87,13 @@ each may carry new features as well as fixes.
   `Celprm` and `Prjprm`
   ([The observer and the projection](docs/reference/astrobaryon-wcs.md#the-observer-and-the-projection),
   roadmap 3.32.4). `to_header()` now keeps cards such as `DSUN_OBS`, which it dropped.
+- `HighLevelWCSWrapper`, `values_to_high_level_objects` and `high_level_objects_to_values`, for
+  programs written against AstroPy's shared interface of world coordinates
+  ([Positions on the sky](docs/reference/astrobaryon-wcs.md#positions-on-the-sky), roadmap 3.32.6).
+- `validate("image.fits")` says what is wrong with the coordinates of a FITS file, in AstroPy's
+  words: old dates, units in capitals, axes that don't belong together
+  ([Checking a file's coordinates](docs/reference/astrobaryon-wcs.md#checking-a-files-coordinates),
+  roadmap 3.32.5).
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
@@ -113,10 +120,10 @@ each may carry new features as well as fixes.
 
 ### How much of AstroPy is there
 
-- 432 of AstroPy's 919 public names are built, 43 more than in 1.0.0, and 35 are to come. That is
+- 436 of AstroPy's 919 public names are built, 47 more than in 1.0.0, and 31 are to come. That is
   93% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
   that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
-  69%; counted as before, 77% are there. The names left out are mostly error classes, base classes
+  69%; counted as before, 78% are there. The names left out are mostly error classes, base classes
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 
@@ -164,6 +171,11 @@ each may carry new features as well as fixes.
   no copy of the array any more and are up to four times as fast. The digits are the same
   ([Reductions along an axis](docs/reference/array-methods.md#reductions-along-an-axis), roadmap
   3.10.29).
+- **`a.sum()`, `a.mean()` and `a.dot(b)` of large arrays run on every core**, with the same bits:
+  16 million `f64` take 2.3 ms on four cores where they took 7.5. Those of a view, such as a column,
+  a transpose or `image[::2, ::2]`, no longer copy it whole first: 2 to 7 times as fast on one core,
+  and a transpose of 3000 × 3000 on four cores in 2.6 ms where it took 54
+  ([the order `sum` adds in](docs/reference/array-methods.md#the-order-sum-adds-in)).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more

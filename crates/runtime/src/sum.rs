@@ -15,9 +15,14 @@
 //! `a.dot(b)` of floats adds its products in the same tree, so it has the same bits as
 //! `(a * b).sum()`.
 //!
+//! The two halves of a split do not depend on each other, so the cores share the
+//! [`BRANCHES`] largest branches of the tree of [`SHARED`] values or more, and their sums are added
+//! as the tree adds them: the bits are the same on any number of cores.
+//!
 //! The tree's result is then added to `0.0`, `NumPy`'s identity for `+`, so an empty array, or one
 //! holding only `-0.0`, sums to `0.0`, as `numpy.sum` gives.
 
+use crate::parallel::{Apart, run};
 use std::ops::{Add, Mul, Range};
 
 /// The number of running totals in a block, and the step the split point is a multiple of.
@@ -26,16 +31,50 @@ const LANES: usize = 8;
 /// The largest run of values added as one block of running totals rather than split in two.
 const BLOCK: usize = 128;
 
+/// The branches of the tree that the cores share, all those a fixed number of splits below its top.
+/// Sixteen keep four cores busy to the end when one of them is slower.
+const BRANCHES: usize = 16;
+
+/// The values from which the cores share the tree. Fewer fit the memory a core has to itself, where
+/// one adds them in about the time that waking the others takes.
+const SHARED: usize = 1 << 19;
+
+/// What the tree adds: a number of a type that the cores can hand to one another.
+pub(crate) trait Number: Copy + Add<Output = Self> + Send + Sync {}
+
+impl<T: Copy + Add<Output = T> + Send + Sync> Number for T {}
+
 /// The sum of `values` in `NumPy`'s pairwise order; `0.0` when there are none.
 ///
 /// `zero` is `0.0` and `negative_zero` is `-0.0` of the float type.
-pub(crate) fn sum<T: Copy + Add<Output = T>>(values: &[T], zero: T, negative_zero: T) -> T {
+pub(crate) fn sum<T: Number>(values: &[T], zero: T, negative_zero: T) -> T {
     if values.len() < LANES {
         return few(values.iter().copied(), zero);
     }
-    zero + pairwise(0..values.len(), &|leaf| {
-        let (groups, rest) = values[leaf].as_chunks();
-        block(groups.iter().copied(), rest.iter().copied(), negative_zero)
+    zero + whole(values.len(), zero, &|leaf| {
+        run_sum(&values[leaf], negative_zero)
+    })
+}
+
+/// [`sum`] of `count` values that `read` copies: `read(start, to)` fills `to` with those from
+/// number `start` on. For a view, whose values do not lie side by side: a leaf of the tree is
+/// copied at a time.
+pub(crate) fn sum_read<T: Number>(
+    count: usize,
+    zero: T,
+    negative_zero: T,
+    read: &(impl Fn(usize, &mut [T]) + Sync),
+) -> T {
+    if count < LANES {
+        let mut values = [zero; LANES];
+        read(0, &mut values[..count]);
+        return few(values[..count].iter().copied(), zero);
+    }
+    zero + whole(count, zero, &|leaf| {
+        let mut values = [zero; BLOCK];
+        let values = &mut values[..leaf.len()];
+        read(leaf.start, values);
+        run_sum(values, negative_zero)
     })
 }
 
@@ -46,7 +85,7 @@ pub(crate) fn sum<T: Copy + Add<Output = T>>(values: &[T], zero: T, negative_zer
 ///
 /// `zero` is `0.0` and `negative_zero` is `-0.0` of the float type. When the lengths differ,
 /// only the shorter length is used; compiled code checks they match before it calls.
-pub(crate) fn dot<T: Copy + Add<Output = T> + Mul<Output = T>>(
+pub(crate) fn dot<T: Number + Mul<Output = T>>(
     left: &[T],
     right: &[T],
     zero: T,
@@ -57,17 +96,31 @@ pub(crate) fn dot<T: Copy + Add<Output = T> + Mul<Output = T>>(
         let products = left.iter().zip(right).map(|(&left, &right)| left * right);
         return few(products, zero);
     }
-    zero + pairwise(0..count, &|leaf| {
-        let (left, left_rest) = left[leaf.clone()].as_chunks::<LANES>();
-        let (right, right_rest) = right[leaf].as_chunks::<LANES>();
-        let groups = left.iter().zip(right);
-        let rest = left_rest.iter().zip(right_rest);
-        block(
-            groups.map(|(left, right)| std::array::from_fn(|lane| left[lane] * right[lane])),
-            rest.map(|(&left, &right)| left * right),
-            negative_zero,
-        )
+    zero + whole(count, zero, &|leaf| {
+        run_dot(&left[leaf.clone()], &right[leaf], negative_zero)
     })
+}
+
+/// [`dot`] of `count` values on each side that `left` and `right` copy, as `read` of [`sum_read`]
+/// does.
+pub(crate) fn dot_read<T: Number + Mul<Output = T>>(
+    count: usize,
+    zero: T,
+    negative_zero: T,
+    left: &(impl Fn(usize, &mut [T]) + Sync),
+    right: &(impl Fn(usize, &mut [T]) + Sync),
+) -> T {
+    let leaf = |leaf: Range<usize>| {
+        let mut values = [[zero; BLOCK]; 2];
+        let [first, second] = values.each_mut().map(|values| &mut values[..leaf.len()]);
+        left(leaf.start, first);
+        right(leaf.start, second);
+        if count < LANES {
+            return dot(first, second, zero, negative_zero);
+        }
+        run_dot(first, second, negative_zero)
+    };
+    zero + whole(count, zero, &leaf)
 }
 
 /// The sum of fewer than [`LANES`] `values`, one at a time, with nothing of the tree around it: a
@@ -80,16 +133,86 @@ fn few<T: Add<Output = T>>(values: impl Iterator<Item = T>, zero: T) -> T {
     values.fold(zero, |total, value| total + value)
 }
 
+/// [`pairwise`] of the `count` values from 0, on every core when there are [`SHARED`] or more.
+fn whole<T: Number>(count: usize, zero: T, leaf: &(impl Fn(Range<usize>) -> T + Sync)) -> T {
+    if count < SHARED {
+        return pairwise(0..count, leaf);
+    }
+    let mut sums = [zero; BRANCHES];
+    let to = Apart::new(sums.as_mut_ptr());
+    run(i64::try_from(BRANCHES).unwrap_or(0), &|chunk| {
+        for index in chunk.start..chunk.end {
+            let index = usize::try_from(index).unwrap_or(0);
+            let total = pairwise(branch(count, index), leaf);
+            // SAFETY: `index` is below `BRANCHES`, and no other chunk has it.
+            #[allow(unsafe_code, reason = "each core writes the sums of its own branches")]
+            unsafe {
+                *to.address().wrapping_add(index) = total;
+            }
+        }
+    });
+    let mut left = BRANCHES;
+    while left > 1 {
+        left /= 2;
+        for index in 0..left {
+            sums[index] = sums[2 * index] + sums[2 * index + 1];
+        }
+    }
+    sums[0]
+}
+
+/// The values of branch `index` of the [`BRANCHES`] that the tree of `count` values, enough to be
+/// split that often, has a fixed number of splits below its top.
+fn branch(count: usize, index: usize) -> Range<usize> {
+    let mut run = 0..count;
+    let mut side = BRANCHES / 2;
+    while side > 0 {
+        let split = split(&run);
+        run = if index & side == 0 {
+            run.start..split
+        } else {
+            split..run.end
+        };
+        side /= 2;
+    }
+    run
+}
+
+/// Where the tree splits the `run` of more than [`BLOCK`] values in two.
+fn split(run: &Range<usize>) -> usize {
+    let half = run.len() / 2;
+    run.start + half - half % LANES
+}
+
 /// The sum of a run of values in `NumPy`'s pairwise order, from `leaf`, which gives the sum of each
 /// leaf of the tree, a run of at most [`BLOCK`] values, by its indices.
 fn pairwise<T: Add<Output = T>>(run: Range<usize>, leaf: &impl Fn(Range<usize>) -> T) -> T {
-    let count = run.len();
-    if count <= BLOCK {
+    if run.len() <= BLOCK {
         return leaf(run);
     }
-    let half = count / 2;
-    let split = run.start + half - half % LANES;
+    let split = split(&run);
     pairwise(run.start..split, leaf) + pairwise(split..run.end, leaf)
+}
+
+/// The sum of the `values` of one leaf.
+#[inline]
+fn run_sum<T: Number>(values: &[T], negative_zero: T) -> T {
+    let (groups, rest) = values.as_chunks();
+    block(groups.iter().copied(), rest.iter().copied(), negative_zero)
+}
+
+/// The sum of the products of `left` and `right`, the values of one leaf.
+#[inline]
+fn run_dot<T: Number + Mul<Output = T>>(left: &[T], right: &[T], negative_zero: T) -> T {
+    let (left, left_rest) = left.as_chunks::<LANES>();
+    let (right, right_rest) = right.as_chunks::<LANES>();
+    let groups = left.iter().zip(right);
+    let rest = left_rest.iter().zip(right_rest);
+    block(
+        groups.map(|(left, right)| std::array::from_fn(|lane| left[lane] * right[lane])),
+        rest.map(|(&left, &right)| left * right),
+        negative_zero,
+    )
 }
 
 /// The sum of one leaf: `groups` of [`LANES`] values, each value added into the running total of its
@@ -171,7 +294,7 @@ pub(crate) fn combine<T: Copy + Add<Output = T>>(count: usize, sums: &[T], zero:
 
 #[cfg(test)]
 mod tests {
-    use super::{combine, dot, leaf_end, leaves, sum};
+    use super::{BRANCHES, SHARED, branch, combine, dot, leaf_end, leaves, pairwise, sum};
 
     /// The sum of `f64` values, as `a.sum()` computes it.
     fn sum_f64(values: &[f64]) -> f64 {
@@ -285,6 +408,35 @@ mod tests {
             let expected = (0.0 + described(&values[..count])).to_bits();
             assert_eq!(sum_f64(&values[..count]).to_bits(), expected, "{count}");
             let product = dot(&values[..count], &ones[..count], 0.0, -0.0);
+            assert_eq!(product.to_bits(), expected, "dot of {count}");
+        }
+    }
+
+    /// The branches cover the values once and in order, and sharing them among the cores keeps
+    /// the bits of the tree added on one, for sums and dot products just past the size they are
+    /// shared from.
+    #[test]
+    fn sharing_the_tree_keeps_its_bits() {
+        for count in [SHARED, SHARED + 1, SHARED + 1007, 3 * SHARED + 129] {
+            let mut next = 0;
+            for index in 0..BRANCHES {
+                let run = branch(count, index);
+                assert_eq!(run.start, next);
+                next = run.end;
+            }
+            assert_eq!(next, count);
+            let mut value = 0.1_f64;
+            let values: Vec<f64> = (0..count)
+                .map(|_| {
+                    value = 3.9 * value * (1.0 - value);
+                    value - 0.4
+                })
+                .collect();
+            let leaf = |run: std::ops::Range<usize>| sum_f64(&values[run]);
+            let expected = (0.0 + pairwise(0..count, &leaf)).to_bits();
+            assert_eq!(sum_f64(&values).to_bits(), expected, "{count}");
+            let ones = vec![1.0; count];
+            let product = dot(&values, &ones, 0.0, -0.0);
             assert_eq!(product.to_bits(), expected, "dot of {count}");
         }
     }

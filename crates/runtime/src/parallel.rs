@@ -32,6 +32,9 @@ use std::sync::{Arc, OnceLock, PoisonError};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+pub(crate) use apart::Apart;
+
+mod apart;
 #[cfg(feature = "race-check")]
 pub(crate) mod pthread;
 mod short;
