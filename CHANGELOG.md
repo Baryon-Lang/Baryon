@@ -143,6 +143,9 @@ each may carry new features as well as fixes.
   ([#3400](https://github.com/Baryon-Lang/Baryon/issues/3400)).
 - When a GPU has no memory left to open or to build a loop, what was made up to then is given back
   ([#3399](https://github.com/Baryon-Lang/Baryon/issues/3399)).
+- `baryon watch` waits until a saved file has stopped changing, where it could build one that an
+  editor had emptied and not yet written, and report that `main` was missing
+  ([#3526](https://github.com/Baryon-Lang/Baryon/issues/3526), roadmap 2.2.3).
 
 ### Speed
 
