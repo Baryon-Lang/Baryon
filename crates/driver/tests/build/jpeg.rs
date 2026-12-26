@@ -142,3 +142,16 @@ fn written_pictures_are_as_good_as_pillows() -> io::Result<()> {
     let lists = [("written.txt", include_str!("../fixtures/jpeg/written.txt"))];
     check("jpeg-encode", &files, &lists, WRITTEN)
 }
+
+/// A large picture reads as its quarters do, which are too small for the table that large ones get.
+#[test]
+fn a_large_picture_reads_as_its_quarters() -> io::Result<()> {
+    let files = [("main.byn", include_str!("../fixtures/jpeg/large.byn"))];
+    let expected = "\
+quality 20: 0 of 43264
+quality 75: 0 of 43264
+quality 95: 0 of 43264
+quality 100: 0 of 43264
+";
+    check("jpeg-large", &files, &[], expected)
+}
