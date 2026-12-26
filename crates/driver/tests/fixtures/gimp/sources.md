@@ -126,6 +126,8 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `depth_merge` | GIMP's manual, "Depth Merge", for what the settings do. How their numbers count and the straight ramp of `overlap` are our own |
 | `filmstrip` | Published: ISO 1007, as for `slide` |
 | `image_map` | Published: the HTML standard, "Image maps" |
+| `blend_frames`, `burn_in` | GIMP's manual for the names of the settings. The steps in light, the straight fall of the glow and its blurred light are our own |
+| `globe_frames`, `ripple_frames`, `wave_frames` | `on_sphere`, `displace` with the noise of `images.render`, and `waves`, moved a step from each picture to the next |
 
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 

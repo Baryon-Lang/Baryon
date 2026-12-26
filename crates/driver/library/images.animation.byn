@@ -1,0 +1,301 @@
+"""Animations made from one picture or a few (roadmap 4.8.10.20), as GIMP's Filters > Animation menu
+does. Each function gives the pictures in the order in which they are seen, for `Image.save_all`:
+
+```python
+from images import Image
+from images.animation import globe_frames
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    frames = globe_frames(Image.open("earth.jpg"), 24)
+    Image.save_all("globe.gif", frames, duration=60, loop=0)
+```
+
+GIMP's manual names the effects and their settings. How each is worked out is our own, from the
+filters of `images.filters`; `crates/driver/tests/fixtures/gimp/sources.md` says more. All pictures
+of an animation are in memory at once: 24 of 1000 by 1000 pixels in "RGB" are 72 MB.
+"""
+
+from images import Image
+from images.filters import displace, on_sphere, waves
+from images.layers import with_layer
+from images.render import noise
+from images_blur import Border
+from images_checks import check_count, check_finite, check_radius, check_same_size, check_seed
+from images_covers import Light, softened
+from images_filters_glows import light_of_color
+from images_gauss import blurred_light
+from images_light import image_of, light_of
+from images_light_between import by_alpha
+from images_maps import Metric
+from images_solid import solid_mode
+from math import ceil
+
+# The most pictures that one call makes, to refuse a slip of the hand before memory is full.
+_MOST: Final = 10000
+
+
+def blend_frames(
+    images: list[Image], between: int = 3, blur: f64 = 0.0, looped: bool = True
+) -> Raises[list[Image], ValueError]:
+    """The `images` with `between` steps from each to the next, in which one goes over into the
+    other. When `looped` the last goes over into the first again, so that the animation can run
+    without end. With `blur` each step is blurred, by so many pixels in the middle between two
+    pictures and less towards them.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        seasons = [Image.open(name) for name in ["spring.png", "summer.png", "autumn.png"]]
+        Image.save_all("year.gif", blend_frames(seasons, 8), loop=0)
+    ```
+
+    Light is mixed, not sRGB numbers. What is clear has no part in the colour.
+
+    # Errors
+
+    `ValueError` when there are no pictures or they have not one size and mode, `between` is not
+    from 0 to 10000 or `blur` is not from 0 to 1000000.
+    """
+    if len(images) == 0:
+        raise ValueError("a blend needs a picture")
+    check_count("between", between, 0, _MOST)
+    check_radius(blur, "blur")
+    for image in images:
+        check_same_size(images[0].size, image.size)
+        if image.mode != images[0].mode:
+            raise ValueError("images do not match")
+    frames: list[Image] = []
+    for k in range(len(images)):
+        frames.append(images[k].copy())
+        if len(images) == 1 or (k == len(images) - 1 and not looped):
+            continue
+        first, second = light_of(images[k]), light_of(images[(k + 1) % len(images)])
+        by_alpha(first, False)
+        by_alpha(second, False)
+        for step in range(between):
+            share = f64(step + 1) / f64(between + 1)
+            mixed = _mixed(first, second, share)
+            by_alpha(mixed, True)
+            radius = blur * (1.0 - abs(2.0 * share - 1.0))
+            if radius > 0.0:
+                mixed = blurred_light(mixed, radius, radius, 0.0)
+            frames.append(image_of(mixed, solid_mode(images[k])))
+    return frames
+
+
+def _mixed(first: Array[f32, 3], second: Array[f32, 3], share: f64) -> Array[f32, 3]:
+    """The light of `first` and `second`, with `share` of the second."""
+    rows, columns, channels = first.shape
+    mixed = Array.zeros((rows, columns, channels), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                own = (1.0 - share) * f64(first[row, column, channel])
+                mixed[row, column, channel] = f32(own + share * f64(second[row, column, channel]))
+    return mixed
+
+
+def burn_in(
+    background: Image,
+    writing: Image,
+    color: str = "#ffd860",
+    speed: f64 = 50.0,
+    fade: f64 = 100.0,
+    corona: f64 = 8.0,
+) -> Raises[list[Image], ValueError]:
+    """`writing`, a picture with clear parts, burnt into the `background` by a flame that goes from
+    left to right, `speed` pixels from one picture to the next. Where the flame has just been the
+    writing glows in `color`, and cools down over `fade` pixels behind it. `corona` is how many
+    pixels the glow lights up around. The first picture is the background alone and the last has the
+    whole writing, cold.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        night = Image.new("RGB", (400, 120), "#101018")
+        frames = burn_in(night, Image.open("title_on_clear.png"))
+        Image.save_all("title.gif", frames, duration=80)
+    ```
+
+    # Errors
+
+    `ValueError` when the two have not one size, `color` cannot be read, `speed` is not above 0,
+    `fade` or `corona` is not from 0 to 1000000, or there would be more than 10000 pictures.
+    """
+    check_same_size(background.size, writing.size)
+    glow = light_of_color(color)
+    check_finite(speed)
+    if speed <= 0.0:
+        raise ValueError(f"speed must be > 0, not {speed}")
+    check_radius(fade, "fade")
+    check_radius(corona, "corona")
+    steps = ceil((f64(background.width) + fade) / speed)
+    if steps > f64(_MOST):
+        raise ValueError(f"there are at most {_MOST} pictures, not {steps}")
+    base = light_of(background)
+    letters = light_of(writing)
+    frames: list[Image] = [background.copy()]
+    for step in range(1, int(steps)):
+        lit = _burning(base, letters, glow, f64(step) * speed, fade, corona)
+        frames.append(image_of(lit, solid_mode(background)))
+    frames.append(with_layer(background, writing))
+    return frames
+
+
+def _burning(
+    base: Array[f32, 3], letters: Array[f32, 3], glow: Light, front: f64, fade: f64, corona: f64
+) -> Array[f32, 3]:
+    """The light of `letters` on `base` when the flame has come to the column `front`."""
+    rows, columns, channels = base.shape
+    has_alpha = letters.shape[2] == 4
+    parts = [glow[0], glow[1], glow[2]]
+    lit = base.copy()
+    heat = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            behind = front - f64(column) - 0.5
+            cover = min(max(behind + 0.5, 0.0), 1.0)
+            cover *= f64(letters[row, column, 3]) if has_alpha else 1.0
+            if cover <= 0.0:
+                continue
+            hot = min(max(1.0 - behind / fade, 0.0), 1.0) if fade > 0.0 else 0.0
+            heat[row, column] = f32(cover * hot)
+            own = (1.0 - cover) * (f64(base[row, column, 3]) if channels == 4 else 1.0)
+            for channel in range(3):
+                shown = (1.0 - hot) * f64(letters[row, column, channel]) + hot * parts[channel]
+                under = own * f64(base[row, column, channel])
+                lit[row, column, channel] = f32((cover * shown + under) / (cover + own))
+            if channels == 4:
+                lit[row, column, 3] = f32(cover + own)
+    if corona <= 0.0:
+        return lit
+    # The light around the flame is added, and shows on what is clear, too.
+    halo = softened(heat, 0.0, Metric.EUCLIDEAN, corona)
+    for row in prange(rows):
+        for column in range(columns):
+            shine = f64(halo[row, column])
+            if shine <= 0.0:
+                continue
+            solid = f64(lit[row, column, 3]) if channels == 4 else 1.0
+            whole = solid + shine * (1.0 - solid)
+            for channel in range(3):
+                light = solid * f64(lit[row, column, channel]) + shine * parts[channel]
+                lit[row, column, channel] = f32(light / whole)
+            if channels == 4:
+                lit[row, column, 3] = f32(whole)
+    return lit
+
+
+def globe_frames(
+    image: Image,
+    count: int = 12,
+    to_right: bool = True,
+    tilt: f64 = 0.0,
+    background: str | None = None,
+) -> Raises[list[Image], ValueError]:
+    """The picture on a globe that turns round once in `count` pictures, with its front going to the
+    right, or to the left. The picture goes once round it, so a map of the world, twice as wide as
+    high, keeps its shapes. `tilt` leans the axis by so many degrees with the clock. The pictures
+    are square, as wide as the shorter side of `image`, in the colour `background` or clear.
+
+    The first and the last picture are one step apart, so the animation can run without end.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        frames = globe_frames(Image.open("earth.jpg"), 24, tilt=23.4, background="black")
+        Image.save_all("globe.gif", frames, duration=60, loop=0)
+    ```
+
+    # Errors
+
+    `ValueError` when `count` is not from 1 to 10000, `tilt` is not finite or `background` cannot be
+    read.
+    """
+    check_count("count", count, 1, _MOST)
+    check_finite(tilt)
+    side = min(image.width, image.height)
+    left, top = (image.width - side) // 2, (image.height - side) // 2
+    way = 360.0 if to_right else -360.0
+    frames: list[Image] = []
+    for k in range(count):
+        globe = on_sphere(image, (0.0, way * f64(k) / f64(count), tilt), 0.48)
+        shown = globe.crop((left, top, left + side, top + side))
+        if background is not None:
+            page = Image.new(solid_mode(image), (side, side), background)
+            frames.append(with_layer(page, shown))
+        else:
+            frames.append(shown)
+    return frames
+
+
+def ripple_frames(
+    image: Image,
+    strength: f64 = 3.0,
+    count: int = 8,
+    scale: f64 = 24.0,
+    border: Border = Border.CLAMP,
+    seed: int = 0,
+) -> Raises[list[Image], ValueError]:
+    """The picture as if it hung in water that moves a little: each part of about `scale` pixels
+    sways on its own, by up to `strength` pixels across and down. After `count` pictures all is
+    where it was, so the animation can run without end. `border` says what lies outside the
+    picture. The same `seed` gives the same water.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        frames = ripple_frames(Image.open("flag.png"), 4.0, 12, 60.0)
+        Image.save_all("flag.gif", frames, duration=80, loop=0)
+    ```
+
+    # Errors
+
+    `ValueError` when `strength` is not finite, `count` is not from 1 to 10000, `scale` is not from
+    2 to 1000000 or `seed` is below 0.
+    """
+    check_finite(strength)
+    check_count("count", count, 1, _MOST)
+    check_radius(scale, "scale")
+    if scale < 2.0:
+        raise ValueError(f"scale must be >= 2, not {scale}")
+    check_seed(seed)
+    frames: list[Image] = []
+    for k in range(count):
+        if image.width == 0 or image.height == 0:
+            frames.append(image.copy())
+            continue
+        turn = f64(k) / f64(count)
+        across = noise(image.size, scale, turn=turn, seed=2 * seed)
+        down = noise(image.size, scale, turn=turn, seed=2 * seed + 1)
+        frames.append(displace(image, across, down, (strength, strength), border=border))
+    return frames
+
+
+def wave_frames(
+    image: Image,
+    amplitude: f64 = 5.0,
+    period: f64 = 40.0,
+    count: int = 8,
+    inward: bool = False,
+    center: tuple[f64, f64] = (0.5, 0.5),
+    border: Border = Border.CLAMP,
+) -> Raises[list[Image], ValueError]:
+    """The picture on water in which rings run outward from `center`, or `inward`. The rings are
+    `period` pixels apart and pull the picture up to `amplitude` pixels. In `count` pictures each
+    ring comes to where the next one was, so the animation can run without end.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        frames = wave_frames(Image.open("pond.png"), 4.0, 30.0)
+        Image.save_all("pond.gif", frames, duration=60, loop=0)
+    ```
+
+    # Errors
+
+    `ValueError` when `count` is not from 1 to 10000, and as `waves`.
+    """
+    check_count("count", count, 1, _MOST)
+    way = 1.0 if inward else -1.0
+    frames: list[Image] = []
+    for k in range(count):
+        phase = way * f64(k) / f64(count)
+        frames.append(waves(image, amplitude, period, phase, center, border=border))
+    return frames

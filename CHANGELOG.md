@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Animations from pictures**: the module `images.animation` with `blend_frames`, `burn_in`,
+  `globe_frames`, `ripple_frames` and `wave_frames`, from
+  [GIMP's Animation menu](docs/reference/image-animation.md) (roadmap 4.8.10.20).
 - **Pictures by depth, film strips and image maps**: `depth_merge` and `filmstrip` of
   `images.filters`, and the module `images.web` with `image_map`, from
   [GIMP's menus Combine and Web](docs/reference/image-combine.md) (roadmap 4.8.10.19).
