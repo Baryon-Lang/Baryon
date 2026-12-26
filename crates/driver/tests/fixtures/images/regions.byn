@@ -82,7 +82,7 @@ def strokes() -> Raises[None, ValueError]:
         print("angle", angle, across > 2 * down, down > 2 * across)
     # Smaller brushes bring the painting nearer to the picture.
     off: list[int] = []
-    for sizes in [1, 4]:
+    for sizes in [1, 5]:
         made = brush_strokes(halves(), 16.0, 3.0, sizes, relief=0.0, variation=0.0).to_array(u8)
         first = halves().to_array(u8)
         wrong = 0

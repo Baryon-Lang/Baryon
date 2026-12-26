@@ -32,7 +32,7 @@ shades True False
 relief True True
 angle 0.0 False True
 angle 90.0 True False
-sizes False
+sizes True
 L True
 LA True
 RGB True

@@ -1,8 +1,8 @@
 # Drawings and paintings from a photograph
 
 `images.filters` turns a picture from [`images`](images.md) into one that looks drawn, copied,
-painted in oil or with strokes, made of patches, laid of paper, seen through glass bricks, or printed on
-canvas, cloth or ribbons. These are tools of GIMP's Artistic menu.
+painted in oil or with strokes, made of patches, laid of paper, seen through glass bricks, or printed
+on canvas, cloth or ribbons. These are tools of GIMP's Artistic menu.
 [Image filters and layers](image-filters.md) explains what holds for all filters. It is a
 **preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
 
@@ -185,7 +185,8 @@ source of each.
 ## Cost
 
 Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels. The `length` of
-`van_gogh` and the `iterations` of `superpixels` change them. `oilify` and `van_gogh` need up to 1.9 GB of memory, the others at most 0.9:
+`van_gogh` and the `iterations` of `superpixels` change them. `brush_strokes` needs 2.1 GB of
+memory, `oilify` and `van_gogh` 1.9, `waterpixels` 1.5 and the others at most 0.9:
 
 | Function | Seconds |
 | --- | --- |

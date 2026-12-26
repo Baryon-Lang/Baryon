@@ -22,6 +22,10 @@ from random import Philox
 # How far apart the strokes begin, as a share of their width.
 _APART: Final = 0.7
 
+# How far around its middle a stroke looks for its colour, as a share of its width. More would mix
+# the colours of both sides of an edge.
+_UNDER: Final = 0.125
+
 # How many bristles a brush has, how many numbers by chance they share, and by how much of the
 # width of the brush the longest goes past the shortest at the end of a stroke.
 _BRISTLES: Final = 10
@@ -143,10 +147,10 @@ def _laid(
         x = (f64(k % across) + draws.uniform()) * apart
         y = (f64(k // across) + draws.uniform()) * apart
         row, column = min(int(y), rows - 1), min(int(x), columns - 1)
-        wanted = _around(light, x, y, 0.25 * wide)
+        wanted = _around(light, x, y, _UNDER * wide)
         if wanted[3] <= 0.0:
             continue
-        there = _around(painted, x, y, 0.25 * wide)
+        there = _around(painted, x, y, _UNDER * wide)
         off = 0.0
         shade = f32(1.0 + variation * (2.0 * draws.uniform() - 1.0))
         for channel in range(3):
