@@ -21,28 +21,56 @@ from special_ndtri import erfinv
 from astrobaryon_stats_bayesian_counts import kraft_burrows_nousek
 
 
-def _binomial(k: int, n: int, confidence_level: f64, interval: str) -> tuple[f64, f64]:
-    """AstroPy's interval for `k` successes in `n` trials, its arguments already checked."""
-    alpha = 1.0 - confidence_level
-    if interval == "wilson" or interval == "wald":
-        kappa = sqrt(2.0) * min(erfinv(confidence_level), 1.0e10)
-        trials = f64(n)
-        p = f64(k) / trials
-        if interval == "wald":
-            halflength = kappa * sqrt(p * (1.0 - p) / trials)
-            return (p - halflength, p + halflength)
-        square = pow(kappa, 2.0)  # `kappa * kappa` to the last bit
-        midpoint = (f64(k) + square / 2.0) / (trials + square)
-        spread = sqrt(p * (1.0 - p) + square / (4.0 * trials))
-        halflength = (kappa * sqrt(trials)) / (trials + square) * spread
-        lower = min(max(midpoint - halflength, 0.0), 1.0)
-        return (lower, min(max(midpoint + halflength, 0.0), 1.0))
-    shift = 0.5 if interval == "jeffreys" else 1.0
+MANY: Final = 128  # from this many intervals on, more cores take less time than waking them
+
+
+def _around(k: int, n: int, kappa: f64, wald: bool) -> tuple[f64, f64]:
+    """The Wald interval, or without `wald` Wilson's, for `k` successes in `n` trials, `kappa`
+    standard deviations wide to each side."""
+    trials = f64(n)
+    p = f64(k) / trials
+    if wald:
+        halflength = kappa * sqrt(p * (1.0 - p) / trials)
+        return (p - halflength, p + halflength)
+    square = pow(kappa, 2.0)  # `kappa * kappa` to the last bit
+    midpoint = (f64(k) + square / 2.0) / (trials + square)
+    spread = sqrt(p * (1.0 - p) + square / (4.0 * trials))
+    halflength = (kappa * sqrt(trials)) / (trials + square) * spread
+    lower = min(max(midpoint - halflength, 0.0), 1.0)
+    return (lower, min(max(midpoint + halflength, 0.0), 1.0))
+
+
+def _bayesian(k: int, n: int, alpha: f64, shift: f64) -> tuple[f64, f64]:
+    """The interval that leaves `alpha` of the beta distribution outside for `k` successes in `n`
+    trials, `shift` being 0.5 for the prior of Jeffreys and 1 for a flat one."""
     a = f64(k) + shift
     b = f64(n - k) + shift
     lower = 0.0 if k == 0 else betaincinv(a, b, 0.5 * alpha)
     upper = 1.0 if k == n else betaincinv(a, b, 1.0 - 0.5 * alpha)
     return (lower, upper)
+
+
+def _binomials(
+    k: Array[int, 1], n: Array[int, 1], confidence_level: f64, interval: str
+) -> Array[f64, 2]:
+    """AstroPy's interval for each `k` successes in `n` trials, the arguments already checked."""
+    count = len(k)
+    bounds = Array.zeros((2, count))
+    if interval == "wilson" or interval == "wald":
+        kappa = sqrt(2.0) * min(erfinv(confidence_level), 1.0e10)
+        wald = interval == "wald"
+        for i in range(count):
+            bounds[0, i], bounds[1, i] = _around(k[i], n[i], kappa, wald)
+        return bounds
+    alpha = 1.0 - confidence_level
+    shift = 0.5 if interval == "jeffreys" else 1.0
+    if count < MANY:
+        for i in range(count):
+            bounds[0, i], bounds[1, i] = _bayesian(k[i], n[i], alpha, shift)
+        return bounds
+    for i in prange(count):
+        bounds[0, i], bounds[1, i] = _bayesian(k[i], n[i], alpha, shift)
+    return bounds
 
 
 def _level_checked(confidence_level: f64) -> Raises[None, ValueError]:
@@ -86,8 +114,7 @@ def binom_conf_interval(
     _level_checked(confidence_level)
     _trials_checked(k, n)
     _interval_checked(interval)
-    lower, upper = _binomial(k, n, confidence_level, interval)
-    return Array([lower, upper])
+    return _binomials(Array([k]), Array([n]), confidence_level, interval)[:, 0].copy()
 
 
 def binom_conf_interval(
@@ -95,7 +122,8 @@ def binom_conf_interval(
 ) -> Raises[Array[f64, 2], ValueError]:
     """The confidence interval of each element of `k` successes in the matching element of `n`
     trials, lower bounds in row 0 and upper bounds in row 1. Raises AstroPy's `ValueError` as
-    for one count, and for arrays of different lengths."""
+    for one count, and for arrays of different lengths. `"jeffreys"` and `"flat"`, which cost
+    about a microsecond a count, are worked out on every core from 128 counts on."""
     if len(k) != len(n):
         raise ValueError("k and n must have the same length")
     _level_checked(confidence_level)
@@ -105,12 +133,7 @@ def binom_conf_interval(
     for i in range(len(k)):
         _trials_checked(k[i], n[i])
     _interval_checked(interval)
-    bounds = Array.zeros((2, len(k)))
-    for i in range(len(k)):
-        lower, upper = _binomial(k[i], n[i], confidence_level, interval)
-        bounds[0, i] = lower
-        bounds[1, i] = upper
-    return bounds
+    return _binomials(k, n, confidence_level, interval)
 
 
 def _poisson_checked(
@@ -138,27 +161,91 @@ def _poisson_checked(
         raise ValueError(f"confidence_level not supported for interval {interval}")
 
 
-def _poisson(
-    n: int, interval: str, sigma: f64, background: f64, level: f64
-) -> Raises[tuple[f64, f64], ValueError]:
-    """AstroPy's interval for `n` events, its arguments already checked; `level` is the
-    confidence level of the Kraft, Burrows and Nousek interval."""
+def _exact(n: int, alpha: f64) -> tuple[f64, f64]:
+    """The central interval that leaves `alpha` of the Poisson distribution outside to each side of
+    `n` events."""
     count = f64(n)
-    if interval == "root-n" or interval == "root-n-0":
-        root = sqrt(count)
-        upper = 1.0 if interval == "root-n-0" and n == 0 else count + root
-        return (count - root, upper)
+    lower = 0.0 if n == 0 else 0.5 * (2.0 * gammaincinv(count, alpha))
+    return (lower, 0.5 * chdtri(2.0 * count + 2.0, alpha))
+
+
+def _near(n: Array[int, 1], interval: str) -> Array[f64, 2]:
+    """The intervals that are a square root to each side of each `n` events, or nearly so."""
+    more = 0.0  # what the root is taken of more than `n`
+    below = 0.0  # what the bounds have more than `n` before the root
+    above = 0.0
     if interval == "pearson":
-        root = sqrt(count + 0.25)
-        return (count + 0.5 - root, count + 0.5 + root)
-    if interval == "sherpagehrels":
-        root = sqrt(count + 0.75)
-        return (count - 1.0 - root, count + 1.0 + root)
-    if interval == "frequentist-confidence":
+        more = 0.25
+        below = 0.5
+        above = 0.5
+    elif interval == "sherpagehrels":
+        more = 0.75
+        below = -1.0
+        above = 1.0
+    bounds = Array.zeros((2, len(n)))
+    for i in range(len(n)):
+        count = f64(n[i])
+        root = sqrt(count + more)
+        bounds[0, i] = count + below - root
+        bounds[1, i] = count + above + root
+    if interval == "root-n-0":
+        for i in range(len(n)):
+            if n[i] == 0:
+                bounds[1, i] = 1.0
+    return bounds
+
+
+def _different(n: Array[int, 1]) -> tuple[Array[int, 1], Array[int, 1]]:
+    """The different numbers of `n`, in the order they first come, and the place of each element
+    of `n` among them. When `n` is spread too wide for a table, every element is given as a number
+    of its own."""
+    count = len(n)
+    smallest = n.min() if count > 0 else 0
+    # Halves, since the numbers of an array may be more than an `int` apart.
+    if count == 0 or n.max() // 2 - smallest // 2 >= count:
+        return (n.copy(), Array.arange(count))
+    places = Array.fill((n.max() - smallest + 1,), -1)
+    kinds = Array.zeros(count, int)
+    each = Array.zeros(count, int)
+    found = 0
+    for i in range(count):
+        number = n[i] - smallest
+        if places[number] < 0:
+            places[number] = found
+            kinds[found] = n[i]
+            found += 1
+        each[i] = places[number]
+    return (kinds[:found].copy(), each)
+
+
+def _poissons(
+    n: Array[int, 1], interval: str, sigma: f64, background: f64, level: f64
+) -> Raises[Array[f64, 2], ValueError]:
+    """AstroPy's interval for each number of events in `n`, the arguments already checked; `level`
+    is the confidence level of the Kraft, Burrows and Nousek interval."""
+    exact = interval == "frequentist-confidence"
+    if not exact and interval != "kraft-burrows-nousek":
+        return _near(n, interval)
+    # These cost a microsecond and more, and counts repeat, so each number is worked out once.
+    kinds, each = _different(n)
+    lower = Array.zeros(len(kinds))
+    upper = Array.zeros(len(kinds))
+    if not exact:
+        for j in range(len(kinds)):
+            lower[j], upper[j] = kraft_burrows_nousek(kinds[j], background, level)
+    else:
         alpha = ndtr(-sigma)
-        lower = 0.0 if n == 0 else 0.5 * (2.0 * gammaincinv(count, alpha))
-        return (lower, 0.5 * chdtri(2.0 * count + 2.0, alpha))
-    return kraft_burrows_nousek(n, background, level)
+        if len(kinds) < MANY:
+            for j in range(len(kinds)):
+                lower[j], upper[j] = _exact(kinds[j], alpha)
+        else:
+            for j in prange(len(kinds)):
+                lower[j], upper[j] = _exact(kinds[j], alpha)
+    bounds = Array.zeros((2, len(n)))
+    for i in range(len(n)):
+        bounds[0, i] = lower[each[i]]
+        bounds[1, i] = upper[each[i]]
+    return bounds
 
 
 def poisson_conf_interval(
@@ -185,8 +272,7 @@ def poisson_conf_interval(
     """
     _poisson_checked(sigma, background, confidence_level, interval)
     level = 0.0 if confidence_level is None else confidence_level
-    lower, upper = _poisson(n, interval, sigma, background, level)
-    return Array([lower, upper])
+    return _poissons(Array([n]), interval, sigma, background, level)[:, 0].copy()
 
 
 def poisson_conf_interval(
@@ -197,12 +283,9 @@ def poisson_conf_interval(
     confidence_level: f64 | None = None,
 ) -> Raises[Array[f64, 2], ValueError]:
     """The confidence interval of each element of `n`, lower bounds in row 0 and upper bounds
-    in row 1."""
+    in row 1. The two intervals that take long, `"frequentist-confidence"` and
+    `"kraft-burrows-nousek"`, are worked out once for each different count, the first of them on
+    every core."""
     _poisson_checked(sigma, background, confidence_level, interval)
     level = 0.0 if confidence_level is None else confidence_level
-    bounds = Array.zeros((2, len(n)))
-    for i in range(len(n)):
-        lower, upper = _poisson(n[i], interval, sigma, background, level)
-        bounds[0, i] = lower
-        bounds[1, i] = upper
-    return bounds
+    return _poissons(n, interval, sigma, background, level)

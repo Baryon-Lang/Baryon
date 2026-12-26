@@ -125,3 +125,68 @@ fn the_statistics_page_s_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("astrobaryon-statistics-page", program, shown)
 }
+
+/// The intervals of many counts, which are shared among the cores and worked out once for each
+/// different count (roadmap 4.2.9.18), are those of the counts one by one, to the bit: of few
+/// counts and many, alike and spread wider than a table holds, negative ones and none too.
+///
+/// # Errors
+///
+/// Fails when the program cannot be built or run.
+#[test]
+fn intervals_of_many_counts_are_those_of_each() -> io::Result<()> {
+    prints(
+        "astrobaryon-statistics-intervals",
+        "\
+from astrobaryon.stats import binom_conf_interval, poisson_conf_interval
+
+
+def wrong(many: Array[f64, 2], i: int, one: Array[f64, 1]) -> int:
+    alike = 0
+    for j in range(2):
+        a = many[j, i]
+        b = one[j]
+        alike += int(a == b or (a != a and b != b))
+    return 2 - alike
+
+
+def main() -> Raises[None, ValueError]:
+    found = 0
+    checked = 0
+    for size in [0, 1, 7, 127, 128, 700]:
+        for spread in [3, 600, 4000000000000]:
+            n = Array.zeros(size, int)
+            k = Array.zeros(size, int)
+            for i in range(size):
+                n[i] = i * 48271 % 2147483647 * 104729 % spread
+                k[i] = n[i] // (1 + i % 5)
+            if size == 7:
+                n[2] = -1
+            for kind in [
+                \"root-n\", \"root-n-0\", \"pearson\", \"sherpagehrels\", \"frequentist-confidence\",
+                \"kraft-burrows-nousek\",
+            ]:
+                level: f64 | None = None
+                if kind == \"kraft-burrows-nousek\":
+                    level = 0.9
+                    if spread > 3 or size == 7:
+                        continue
+                bounds = poisson_conf_interval(n, kind, confidence_level=level)
+                for i in range(size):
+                    one = poisson_conf_interval(n[i], kind, confidence_level=level)
+                    found += wrong(bounds, i, one)
+                checked += size
+            if spread > 1000 or size == 7:
+                continue
+            n = n + 1
+            for kind in [\"wilson\", \"wald\", \"jeffreys\", \"flat\"]:
+                bounds = binom_conf_interval(k, n, 0.9, kind)
+                for i in range(size):
+                    found += wrong(bounds, i, binom_conf_interval(k[i], n[i], 0.9, kind))
+                checked += size
+    far = poisson_conf_interval(Array([-9223372036854775807, 3, 9223372036854775807]), \"pearson\")
+    print(checked, found, far.shape)
+",
+        "23049 0 (2, 3)\n",
+    )
+}
