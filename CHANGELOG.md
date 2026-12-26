@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Pictures seen through another**: `bump_map`, `displace`, `little_planet`, `panorama_view`,
+  `fractal_trace` and `illusion` of `images.filters`, from
+  [GIMP's Map menu](docs/reference/image-mapping.md) (roadmap 4.8.10.9).
 - **Wind, cloth and paper**: `wind`, `value_propagate`, `blinds`, `curve_bend` and `page_curl` of
   `images.filters` complete [GIMP's Distorts](docs/reference/image-distorts.md). The example photo
   editor has Wind and Page curl in its Filter menu (roadmap 4.8.10.8).

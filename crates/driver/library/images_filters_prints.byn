@@ -11,9 +11,10 @@ from images_between import Four
 from images_checks import check_count, check_finite, check_share
 from images_light import image_of, light_of, numbers_of
 from images_modes import channels_in, depth_in, mode_name
+from images_relief import check_sun, heights_of, shades_of
 from images_solid import solid_mode
 from images_tones import luminance
-from math import acos, atan, cos, hypot, isfinite, pi, radians, sin, sqrt
+from math import acos, atan, cos, isfinite, pi, radians, sin, sqrt
 
 # How many places to a side of each pixel `newsprint` looks at.
 _FINEST: Final = 4
@@ -82,41 +83,24 @@ def emboss(
     `ValueError` when `azimuth` or `depth` is not finite, or `elevation` is not above 0 and at most
     90.
     """
-    check_finite(azimuth)
+    check_sun(azimuth, elevation)
     check_finite(depth)
-    if not (elevation > 0.0 and elevation <= 90.0):
-        raise ValueError(f"elevation is above 0 to 90, not {elevation}")
-    numbers = numbers_of(image)
-    rows, columns, channels = numbers.shape
-    heights = Array.zeros((rows, columns), f32)
-    for row in prange(rows):
-        for column in range(columns):
-            alpha = f64(numbers[row, column, 3]) if channels == 4 else 1.0
-            heights[row, column] = f32(alpha * _brightness(numbers, row, column))
-    made = light_of(image) if keep_colors else numbers
-    flat = sin(radians(elevation))
-    right = cos(radians(azimuth)) * cos(radians(elevation))
-    up = sin(radians(azimuth)) * cos(radians(elevation))
-    for row in prange(rows):
-        above, below = max(row - 1, 0), min(row + 1, rows - 1)
-        for column in range(columns):
-            left, beside = max(column - 1, 0), min(column + 1, columns - 1)
-            corner, other = f64(heights[above, left]), f64(heights[below, beside])
-            low, high = f64(heights[below, left]), f64(heights[above, beside])
-            across = high + other - corner - low
-            across += 2.0 * (f64(heights[row, beside]) - f64(heights[row, left]))
-            down = low + other - corner - high
-            down += 2.0 * (f64(heights[below, column]) - f64(heights[above, column]))
-            across, down = 0.125 * depth * across, 0.125 * depth * down
-            shade = max(flat - across * right + down * up, 0.0) / hypot(1.0, hypot(across, down))
-            for channel in range(3):
-                if keep_colors:
-                    lit = f64(made[row, column, channel]) * shade / flat
-                    made[row, column, channel] = f32(lit)
-                else:
-                    made[row, column, channel] = f32(shade)
+    made = numbers_of(image)
+    shades = shades_of(heights_of(made), azimuth, elevation, depth, False)
+    rows, columns = shades.shape
     if keep_colors:
+        made = light_of(image)
+        flat = sin(radians(elevation))
+        for row in prange(rows):
+            for column in range(columns):
+                for channel in range(3):
+                    lit = f64(made[row, column, channel]) * f64(shades[row, column]) / flat
+                    made[row, column, channel] = f32(lit)
         return image_of(made, solid_mode(image))
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(3):
+                made[row, column, channel] = shades[row, column]
     return Image.fromarray(made).convert(solid_mode(image))
 
 

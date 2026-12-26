@@ -74,6 +74,16 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `mosaic` | Published: Voronoi tiles, with weights as in Aurenhammer, *Power Diagrams* (1987). Edges at 45 degrees lit by Lambert's law are our choice |
 | `video_degradation` | Our own: which of the three colours a pixel keeps |
 
+## Pictures seen through another (`images_filters_map`, `images_relief`)
+
+| Function | Source |
+| --- | --- |
+| `bump_map` | Published: Lambert, *Photometria* (1760), as for `emboss`. The three ways to bend a height are geometry: a line, a quarter of a circle and half a cosine wave |
+| `displace` | Published: the rule in GIMP's manual, whose four worked examples it gives. The polar form is our own |
+| `little_planet`, `panorama_view` | Published: Snyder, *Map Projections: A Working Manual* (1987), chapters 21 and 22, for the unit sphere |
+| `fractal_trace` | Published: Mandelbrot's z² + c. Which part of the picture a number shows is geometry |
+| `illusion` | Our own: half the picture, half a ring of copies |
+
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 
 | Function | Source |
