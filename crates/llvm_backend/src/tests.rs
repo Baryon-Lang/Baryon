@@ -15,6 +15,7 @@ mod eight_lanes;
 mod errors;
 mod files;
 mod late_checks;
+mod lines;
 mod lists;
 mod math;
 mod pairwise;
