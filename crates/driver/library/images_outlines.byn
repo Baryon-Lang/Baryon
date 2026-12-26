@@ -1,10 +1,10 @@
-"""Internal file of the image library (roadmap 4.8.118): Edge for pictures of 8 bits, and Sobel,
-Laplace and Image Gradient for those of 8 and 16. A program cannot import this file.
+"""Internal file of the image library (roadmap 4.8.118): Edge, Sobel, Laplace and Image Gradient
+for pictures of 8 and 16 bits. A program cannot import this file.
 
 The results are those of `edges` and `sobel` in `images_edges`, to the last sample. Edge works out a
 length and two powers for each sample there. Here all of it is whole numbers up to the last step,
-which one table answers, so that a processor works on several samples at once. Sobel takes the same
-steps here as there, but a row at a time and without the picture as 64-bit floats.
+which for 8 bits one table answers, so that a processor works on several samples at once. Sobel
+takes the same steps here as there, but a row at a time and without the picture as 64-bit floats.
 """
 
 from math import atan2, ceil, hypot, sqrt
@@ -13,12 +13,15 @@ from images_blur import Border
 from images_colors import encoded, linear
 from images_edges import Edge, edge_of, inside
 from images_sharpen import numbers_of_bytes
-from images_tables import Tables, byte_tables, store_byte
+from images_tables import Tables, byte_tables, store_byte, store_word, word_tables_back
 
 MOST_EDGE: Final = 1000.0  # the amount from which rounding steps could count everywhere
 
 _MOST_LENGTH: Final = 2040.0  # what the masks can make of samples of 0 to 255
 _NEAR: Final = 0.0001  # samples; far more than all rounding steps for any amount
+# The same for 16 bits. Where the sRGB curve goes from its line into the power, the way to light and
+# back is off by up to 0.002 samples.
+_NEAR_WORDS: Final = 0.003
 
 
 def edges_of_bytes(
@@ -34,50 +37,86 @@ def edges_of_bytes(
     colors, wide = channels - 1 if channels % 2 == 0 else channels, columns * channels
     tables = byte_tables()
     numbers, found = numbers_of_bytes(tables), _of_squares(amount, samples.size)
-    last, past = len(found) - 1, i32(255 if border == Border.WHITE else 0)
+    last = len(found) - 1
     result = samples.copy()
     # A row as one line of numbers is read several at a time.
     flat = samples.copy().reshape((rows, wide))
     for row in prange(rows):
-        # The row above, the row itself and the one below, with a pixel more at either end.
-        near = Array.fill((3, wide + 2 * channels), past)
-        for i in range(3):
-            y = inside(row + i - 1, rows, border)
-            if y >= 0:
-                for place in range(wide):
-                    near[i, channels + place] = i32(flat[y, place])
-                for end in range(2):
-                    x = inside(-1 if end == 0 else columns, columns, border)
-                    for channel in range(channels if x >= 0 else 0):
-                        place = end * (columns + 1) * channels + channel
-                        near[i, place] = i32(flat[y, x * channels + channel])
+        near = _whole_around(flat, row, channels, border, 255, _of_byte)
         squares = Array.zeros(wide, i32)
-        match edge:
-            case Edge.SOBEL:
-                _measure(near, channels, squares, _sobel)
-            case Edge.PREWITT:
-                _measure(near, channels, squares, _prewitt)
-            case Edge.GRADIENT:
-                _measure(near, channels, squares, _gradient)
-            case Edge.ROBERTS:
-                _measure(near, channels, squares, _roberts)
-            case Edge.DIFFERENTIAL:
-                _measure(near, channels, squares, _differential)
-            case Edge.LAPLACE:
-                _measure(near, channels, squares, _laplace)
+        _measure(near, channels, edge, squares, _same)
         for column in range(columns):
             for channel in range(colors):
                 place = column * channels + channel
                 square = int(squares[place])
                 sample = found[min(last, square)] if last >= 0 else _of_square(square, amount)
                 if sample < 0:
-                    block = Array.zeros((3, 3), f64)
-                    for i in range(3):
-                        for j in range(3):
-                            block[i, j] = numbers[int(near[i, place + j * channels])]
+                    block = _block(near, place, channels, numbers)
                     sample = i16(store_byte(linear(edge_of(block, edge, amount)), tables))
                 result[row, column, channel] = u8(sample)
     return result
+
+
+def edges_of_words(
+    samples: Array[u16, 3], edge: Edge, amount: f64, border: Border
+) -> Array[u16, 3]:
+    """The same for 16-bit `samples`. The squares are too many for a table, and too large for 32
+    bits, so they are 64-bit floats, in which they are whole as well."""
+    rows, columns, channels = samples.shape
+    colors, wide = channels - 1 if channels % 2 == 0 else channels, columns * channels
+    tables = word_tables_back()
+    result = samples.copy()
+    flat = samples.copy().reshape((rows, wide))
+    for row in prange(rows):
+        near = _whole_around(flat, row, channels, border, 65535, _of_word)
+        lengths = Array.zeros(wide, f64)
+        _measure(near, channels, edge, lengths, _as_float)
+        for place in range(wide):
+            lengths[place] = min(amount * sqrt(lengths[place]), 65535.0)
+        for column in range(columns):
+            for channel in range(colors):
+                place = column * channels + channel
+                sample = int(lengths[place] + 0.5)
+                if abs(lengths[place] - sample) > 0.5 - _NEAR_WORDS:
+                    block = _block(near, place, channels, tables.light)
+                    sample = int(store_word(linear(edge_of(block, edge, amount)), tables))
+                result[row, column, channel] = u16(sample & 65535)
+    return result
+
+
+def _whole_around[T: Number](
+    flat: Array[T, 2], row: int, step: int, border: Border, white: int, number: Callable[[T], i32]
+) -> Array[i32, 2]:
+    """The samples in the row above, the row itself and the one below, with a pixel more at either
+    end. `flat` has the pixels of a row side by side, and `step` is from one to the next. Past the
+    picture is what `border` says, of which `white` is the last sample. `number` gives a sample as
+    an `i32`."""
+    rows, wide = flat.shape
+    columns = wide // step
+    near = Array.fill((3, wide + 2 * step), i32(white if border == Border.WHITE else 0))
+    for i in range(3):
+        y = inside(row + i - 1, rows, border)
+        if y >= 0:
+            for place in range(wide):
+                near[i, step + place] = number(flat[y, place])
+            for end in range(2):
+                x = inside(-1 if end == 0 else columns, columns, border)
+                for channel in range(step if x >= 0 else 0):
+                    place = end * (columns + 1) * step + channel
+                    near[i, place] = number(flat[y, x * step + channel])
+    return near
+
+
+def _block(near: Array[i32, 2], place: int, step: int, numbers: Array[f64, 1]) -> Array[f64, 2]:
+    """The nine sRGB numbers around `place` of a row, as `edge_of` takes them. `near` and `step` are
+    those of `_whole_around`. `numbers` has that of each sample, or is empty for 16 bits, for which
+    it is worked out."""
+    block = Array.zeros((3, 3), f64)
+    for i in range(3):
+        for j in range(3):
+            sample = int(near[i, place + j * step])
+            block[i, j] = numbers[sample] if numbers.size > 0 else encoded(linear(sample / 65535.0))
+    return block
 
 
 def _of_squares(amount: f64, count: int) -> Array[i16, 1]:
@@ -101,72 +140,113 @@ def _of_square(square: int, amount: f64) -> i16:
     return i16(sample if _NEAR < beside < 1.0 - _NEAR else -1)
 
 
-def _measure(
-    near: Array[i32, 2], step: int, squares: InOut[Array[i32, 1]],
-    mask: Callable[[i32, i32, i32, i32, i32, i32, i32, i32, i32], i32],
+def _measure[S: Number](
+    near: Array[i32, 2], step: int, edge: Edge, squares: InOut[Array[S, 1]],
+    wide: Callable[[i32], S],
 ) -> None:
-    """What `mask` makes of the nine samples around each of a row, row by row. `near` holds three
-    rows, and `step` is from one pixel to the next."""
-    # `edges_of_bytes` gives `near` two pixels more than `squares`.
+    """The squares of the lengths that `edge` finds around each of a row. `near` and `step` are as
+    in `_whole_around`, and `wide` makes a number one of the type that holds the squares."""
+    match edge:
+        case Edge.SOBEL:
+            _measure_by(near, step, squares, wide, _sobel)
+        case Edge.PREWITT:
+            _measure_by(near, step, squares, wide, _prewitt)
+        case Edge.GRADIENT:
+            _measure_by(near, step, squares, wide, _gradient)
+        case Edge.ROBERTS:
+            _measure_by(near, step, squares, wide, _roberts)
+        case Edge.DIFFERENTIAL:
+            _measure_by(near, step, squares, wide, _differential)
+        case Edge.LAPLACE:
+            _measure_by(near, step, squares, wide, _laplace)
+
+
+def _measure_by[S: Number](
+    near: Array[i32, 2], step: int, squares: InOut[Array[S, 1]], wide: Callable[[i32], S],
+    mask: Callable[[i32, i32, i32, i32, i32, i32, i32, i32, i32], tuple[i32, i32]],
+) -> None:
+    """The same for the `mask` of an edge, which gets the nine samples row by row and gives the two
+    sides of the length."""
+    # The callers give `near` two pixels more than `squares`.
     with unsafe:
-        for x in range(len(squares)):
-            squares.unchecked[x] = mask(
-                near.unchecked[0, x], near.unchecked[0, x + step], near.unchecked[0, x + 2 * step],
-                near.unchecked[1, x], near.unchecked[1, x + step], near.unchecked[1, x + 2 * step],
-                near.unchecked[2, x], near.unchecked[2, x + step], near.unchecked[2, x + 2 * step],
+        for place in range(len(squares)):
+            across, down = mask(
+                near.unchecked[0, place], near.unchecked[0, place + step],
+                near.unchecked[0, place + 2 * step], near.unchecked[1, place],
+                near.unchecked[1, place + step], near.unchecked[1, place + 2 * step],
+                near.unchecked[2, place], near.unchecked[2, place + step],
+                near.unchecked[2, place + 2 * step],
             )
+            x, y = wide(across), wide(down)
+            squares.unchecked[place] = x * x + y * y
+
+
+def _of_byte(sample: u8) -> i32:
+    """`sample` as an `i32`."""
+    return i32(sample)
+
+
+def _of_word(sample: u16) -> i32:
+    """`sample` as an `i32`."""
+    return i32(sample)
+
+
+def _same(number: i32) -> i32:
+    """`number` as it is."""
+    return number
+
+
+def _as_float(number: i32) -> f64:
+    """`number` as an `f64`."""
+    return f64(number)
 
 
 def _sobel(
     a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32
-) -> i32:
-    """The square of the length that `Edge.SOBEL` finds in three rows of three."""
-    x, y = c + f + f + i - (a + d + d + g), g + h + h + i - (a + b + b + c)
-    return x * x + y * y
+) -> tuple[i32, i32]:
+    """What `Edge.SOBEL` finds across and down three rows of three."""
+    return (c + f + f + i - (a + d + d + g), g + h + h + i - (a + b + b + c))
 
 
 def _prewitt(
     a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32
-) -> i32:
+) -> tuple[i32, i32]:
     """The same for `Edge.PREWITT`: of the eight around, the three in a row that are least count
-    against the rest."""
+    against the rest. It has one number only."""
     least = min(
         min(b + c + min(a, f), f + i + min(c, h)), min(g + h + min(d, i), a + d + min(b, g))
     )
     change = a + b + c + d + f + g + h + i - i32(2) * (e + least)
-    kept = max(change, i32(0))
-    return kept * kept
+    return (max(change, i32(0)), i32(0))
 
 
 def _gradient(
     a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32
-) -> i32:
+) -> tuple[i32, i32]:
     """The same for `Edge.GRADIENT`."""
-    return (f - e) * (f - e) + (h - e) * (h - e)
+    return (f - e, h - e)
 
 
 def _roberts(
     a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32
-) -> i32:
+) -> tuple[i32, i32]:
     """The same for `Edge.ROBERTS`."""
-    return (e - i) * (e - i) + (f - h) * (f - h)
+    return (e - i, f - h)
 
 
 def _differential(
     a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32
-) -> i32:
+) -> tuple[i32, i32]:
     """The same for `Edge.DIFFERENTIAL`."""
-    x, y = f + i - e - h, h + i - e - f
-    return x * x + y * y
+    return (f + i - e - h, h + i - e - f)
 
 
 def _laplace(
     a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32
-) -> i32:
+) -> tuple[i32, i32]:
     """The same for `Edge.LAPLACE`, whose results below 0 are black."""
     change = a + b + c + d + f + g + h + i - i32(8) * e
-    kept = max(change, i32(0))
-    return kept * kept
+    return (max(change, i32(0)), i32(0))
 
 
 def sobel_of_samples[T: Number](
