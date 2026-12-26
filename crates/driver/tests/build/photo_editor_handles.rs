@@ -41,18 +41,16 @@ fn the_example_photo_editor_scales_and_turns_a_layer() -> io::Result<()> {
     let drawn = [yellow, night[1], night[2]];
     assert_eq!(wait_for(&screen, places, drawn)?, drawn);
     screen.act("mousemove 600 440 click 1")?;
-    // The panel is narrower than the tools, so the picture lies 20 pixels further left beside it,
-    // and what is round it shows where the tools were.
-    let beside = [(315, 200)];
-    let around = [80, 84, 89];
-    let pulls = "mousemove 480 360 mousedown 1 mousemove 530 390 mousemove 580 420 mouseup 1";
-    let turns = "keydown shift mousemove 600 360 mousedown 1 mousemove 560 270 \
-                 mousemove 480 240 mouseup 1 keyup shift";
+    // The picture stays where it is beside the panel, which has nothing where the chosen tool was.
+    let tool = [(240, 269)];
+    let pulls = "mousemove 500 360 mousedown 1 mousemove 550 390 mousemove 600 420 mouseup 1";
+    let turns = "keydown shift mousemove 620 360 mousedown 1 mousemove 580 270 \
+                 mousemove 500 240 mouseup 1 keyup shift";
     let turned = [night[0], night[1], yellow];
     for (key, kept) in [("key Escape", drawn), ("key Return", turned)] {
         // Layer, Scale and turn.
         screen.act("mousemove 204 22 click 1 mousemove 204 265 click 1")?;
-        assert_eq!(wait_for(&screen, beside, [around])?, [around]);
+        assert_eq!(wait_for(&screen, tool, [BACKGROUND])?, [BACKGROUND]);
         let edge: [_; 7] = std::array::from_fn(|row| (430, 297 + row));
         assert!(
             screen.colors(edge)?.iter().any(|color| color[2] > 150),
@@ -64,7 +62,7 @@ fn the_example_photo_editor_scales_and_turns_a_layer() -> io::Result<()> {
             assert_eq!(found, expected, "after {action}");
         }
         screen.act(key)?;
-        assert_eq!(wait_for(&screen, beside, [BACKGROUND])?, [BACKGROUND]);
+        assert_eq!(wait_for(&screen, tool, [blue])?, [blue]);
         assert_eq!(wait_for(&screen, places, kept)?, kept, "after {key}");
     }
     screen.act("key ctrl+z")?;
