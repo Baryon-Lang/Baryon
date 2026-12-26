@@ -141,6 +141,9 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- `deblend_sources` floods only the pixels of the faint parts it drops, not the whole source for
+  each: a crowded field of 540 by 540 pixels takes 0.15 s, from 17.6, with the same labels
+  ([Segmentation](docs/reference/photutils-segmentation.md#cost), roadmap 4.7.90).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
