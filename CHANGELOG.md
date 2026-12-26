@@ -62,9 +62,8 @@ each may carry new features as well as fixes.
 - **`symmetric_nearest_neighbor`** takes 1.8 s on one core for 24 million pixels where it took 4.8,
   and 0.6 on four where it took 2.0, with the same samples and a fraction of the memory for
   pictures of 8 and 16 bits (roadmap 4.8.115).
-- **`zoom_blur` and `circular_blur`** take 1.0 and 1.3 s on four cores for 24 million pixels where
-  they took 2.0 and 2.2, and 3.6 and 4.9 on one where they took 5.2 and 6.2, with the same samples
-  (roadmap 4.8.117).
+- **`zoom_blur`** takes about a quarter less time and **`circular_blur`** a sixth less, with the same
+  samples: 1.3 and 1.4 s on four cores for 24 million pixels where they took 1.8 (roadmap 4.8.117).
 
 ### What may need a change in your program
 

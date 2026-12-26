@@ -150,10 +150,10 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 | `focus_blur`, `variable_blur` | 1.2, 1.3 |
 | `selective_blur` | 0.9 |
 | `motion_blur`, `lens_blur` | 0.3, 0.4 |
-| `zoom_blur`, `circular_blur` | 1.0, 1.3 |
+| `zoom_blur`, `circular_blur` | 1.3, 1.4 |
 | `mean_curvature_blur` | 5.5 |
 
-`gaussian_blur` needs 0.6 GB of memory at any radius. `zoom_blur` and `circular_blur` need about 2
+`gaussian_blur` needs 0.6 GB of memory at any radius. `zoom_blur` and `circular_blur` need about 2.2
 GB. `mean_curvature_blur` holds the picture as 64-bit floats and needs about 3 GB. `box_blur`,
 `zoom_blur` and `circular_blur` take the same time however far they reach.
 

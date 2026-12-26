@@ -23,10 +23,10 @@ _SHORT: Final = 8.0  # pixels; a shorter way is sampled, as a table is no faster
 _FINENESS: Final = 2.0  # samples for each pixel of a way that is sampled
 _RAYS: Final = 8.0  # the numbers a table of rays may have for each pixel, 16 bytes each
 _RINGS: Final = 4.0  # the same for rings, 32 or 40 bytes each
-_TILE: Final = 32  # rows and columns of pixels that are worked on together, see below
+_SMALL: Final = 1000000.0  # and a table of this many is fine for any picture
+_TILE: Final = 32  # rows and columns of pixels that are worked on together
 _GROUP: Final = 16  # rays or rings that are read together
 _STRETCH: Final = 64  # and samples of each before the next one
-_SMALL: Final = 1000000.0  # and a table of this many is fine for any picture
 
 
 def zoomed(
