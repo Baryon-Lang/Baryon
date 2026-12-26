@@ -1,0 +1,53 @@
+"""A unit that a file holds as text, written as a program writes it, `u.km / u.s` for `km s-1`
+(roadmap 4.2.6): what `Table.info` shows for each column. A program cannot import this file."""
+
+from astrobaryon_units_parts import UnitParts, is_one
+from astrobaryon_units_text import unit_logarithm
+
+
+def _source_name(name: str) -> str:
+    """How a program writes the unit AstroPy writes as `name`. `%` and `as` cannot be names in a
+    program, and `astrobaryon.units` has no prefixed solar units, `MsolLum`, whose own unit is of
+    the same kind and stands in for one."""
+    if name == "%":
+        return "u.percent"
+    if name == "as":
+        return "u.attosecond"
+    for sun in ["solLum", "solMass", "solRad"]:
+        if name.endswith(sun):
+            return "u." + sun
+    return "u." + name
+
+
+def unit_source(text: str) -> Raises[str, ValueError]:
+    """How a program writes a unit of the kind of `Unit(text)` with `astrobaryon.units` as `u`:
+    `km s-1` gives `u.km / u.s`. A number in front is left out, since a unit in a program has none:
+    `1e33 erg / s` gives `u.erg / u.s`, which `Table.read` converts to. `mag(AB)` gives
+    `u.mag(u.AB)`, and `mag(0.001 Jy)` keeps its number, `u.mag(0.001 * u.Jy)`, since `Table.read`
+    never moves a zero point. Raises `ValueError` with AstroPy's message when `text` is not a
+    unit."""
+    name, parts = unit_logarithm(text)
+    if name == "":
+        return _source(parts)
+    scale = "" if is_one(parts.scale) else f"{parts.scale} * "
+    return f"u.{name}({scale}{_source(parts)})"
+
+
+def _source(parts: UnitParts) -> str:
+    """How a program writes the units of `parts`, without their number."""
+    over = ""
+    under = ""
+    for index in range(len(parts.names)):
+        name = _source_name(parts.names[index])
+        top = abs(parts.tops[index])
+        if parts.bottoms[index] > 1:
+            name = f"{name} ** ({top} / {parts.bottoms[index]})"
+        elif top > 1:
+            name = f"{name} ** {top}"
+        if parts.tops[index] < 0:
+            under = under + " / " + name
+        else:
+            over = over + (" * " if over != "" else "") + name
+    if over == "":
+        over = "u.dimensionless_unscaled"
+    return over + under

@@ -8,7 +8,9 @@ other functional models: line profiles, power laws, waves, exponentials, star cl
 boxes, disks, rings, planes, the Airy disk, the Sersic profiles of galaxies, the polynomial series
 in one and two dimensions, the black body, tables of values, [splines](#splines), the [halo of dark
 matter](#halos-of-dark-matter) around a galaxy, and compounds: models joined by arithmetic, fed into
-one another or with an input held ([what it holds](#what-it-holds)). Values and derivatives have
+one another or with an input held ([what it holds](#what-it-holds)). Models side by side, rotations and
+other models that give more than one value have a page of their own, [Models that give several
+values](astrobaryon-transforms.md). Values and derivatives have
 AstroPy 8.0.3's bits, but for the five models [accuracy](#accuracy) lists. The fitters that move the
 parameters to fit data, such as `LevMarLSQFitter` and `TRFLSQFitter`, are in
 [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md).
@@ -439,17 +441,16 @@ It prints what AstroPy 8.0.3 prints for the same fit:
   `Operand1D` is the first and `CompoundModel1D`, the type each operator takes on its right, and
   `Operand2D` the same of two inputs. Each leaf is copied in, so the models a compound was built
   from stay as they were.
-- `param_names` gives each leaf's names followed by `_` and the leaf's number from 0, as
-  AstroPy names them, and `parameters` their values. `parameter("mean_1")` gives a copy of one
-  parameter, to read its value, `fixed` and bounds, and `set_parameter("mean_1", p)` puts
-  another's value and constraints in its place; both raise `KeyError` for a name the compound
-  does not have. `value("mean_1")` and `set_value("mean_1", 2.0)` read and set a value alone
-  and panic for an unknown name, for a [tie function](astrobaryon-fitting.md#tied-parameters),
-  which cannot raise. `submodel(1)` gives a copy of a leaf, holding the compound's values, as a
-  `Submodel`, the union of every model, to take apart with `match`, and `n_submodels` counts
-  the leaves. End such a `match` with `case _:`, as any `match` on this page's unions: a later
-  1.x release may add models to them, and a `match` that lists every member would stop
-  compiling.
+- `param_names` gives each leaf's names followed by `_` and the leaf's number from 0, as AstroPy
+  names them, and `parameters` their values. `parameter("mean_1")` gives a copy of one parameter, to
+  read its value, `fixed` and bounds, and `set_parameter("mean_1", p)` puts another's value and
+  constraints in its place; both raise `KeyError` for a name the compound does not have.
+  `value("mean_1")` and `set_value("mean_1", 2.0)` read and set a value alone and panic for an
+  unknown name, for a [tie function](astrobaryon-fitting.md#tied-parameters), which cannot raise.
+  `model[1]`, or `model.submodel(1)`, gives a copy of a leaf, holding the compound's values, as a
+  `Submodel`, the union of every model, to take apart with `match`, and `n_submodels` counts the
+  leaves. End such a `match` with `case _:`, as any `match` on this page's unions: a later 1.x
+  release may add models to them, and a `match` that lists every member would stop compiling.
 - Values join the leaves' values point by point, as NumPy does, so they are AstroPy's to the
   last bit. `fit_derivatives` follows AstroPy's sum, difference, product and quotient rules
   from the leaves' derivatives, and is None, so that a fitter estimates by differences, when a
@@ -701,10 +702,10 @@ into `pow`, which Baryon rounds [correctly](array-functions.md#correct-rounding)
 | `g.amplitude.tied = function` | `g.amplitude.tied = True`, and the function passed to the fitter as `tied=` | The function goes to the fitter, not the parameter ([tied parameters](astrobaryon-fitting.md#tied-parameters)) |
 | `Gaussian2D(cov_matrix=...)` | Not provided | Give `x_stddev`, `y_stddev` and `theta` |
 | Parameters with units | Coming | On any model: idea I.91, after the run-time unit of roadmap 4.2.3 |
-| `g = Gaussian1D() + Const1D()`, `g.amplitude_0`, `g[1]` | `g = Gaussian1D() + Const1D()`, `g.parameter("amplitude_0")`, `g.submodel(1)` | A parameter is read by name and set with `set_parameter`; a leaf is a copy, its parameters not shared with the compound; a union on the left of an operator takes the operator's method, `left.__add__(right)`, for now ([compound models](#compound-models)) |
+| `g = Gaussian1D() + Const1D()`, `g.amplitude_0`, `g[1]` | `g = Gaussian1D() + Const1D()`, `g.parameter("amplitude_0")`, `g[1]` | A parameter is read by name and set with `set_parameter`; a leaf is a copy, to take apart with `match`, its parameters not shared with the compound; a union on the left of an operator takes the operator's method, `left.__add__(right)`, for now ([compound models](#compound-models)) |
 | `fix_inputs(g, {"y": 1.0})`, `fix_inputs(g, {1: 1.0})` | `fix_inputs(g, {"y": 1.0})` | The input by name only, and exactly one, a number; every two-input model takes it, where AstroPy's two-input polynomials refuse it; and the compounds made with it can be fitted, where AstroPy 8.0.3 raises `AttributeError` |
-| `model[i]` of an input `fix_inputs` holds | `submodel(i)` stops the program | It is not a model |
+| `model[i]` of an input `fix_inputs` holds | `model[i]` stops the program | It is not a model |
 | `LinearLSQFitter()(Shift(), x, y)` | Does not compile | `Shift` has a term its parameter does not multiply, which `LinearLSQFitter` does not take yet; `Scale` and `Multiply` are fitted |
 | `MyModel() + Gaussian1D()` | `CompoundModel1D(MyModel(...)) + Gaussian1D()` | A model of your own, or a `BlackBody`, is put into a compound first. A compound holds one type of them; `fix_inputs` takes none, and `\|` feeds an image model into one-input models of the library alone. A `BlackBody` gives its plain number, without its unit, inside a compound ([models of your own](#models-of-your-own-in-a-compound)) |
-| `a & b`, `Mapping`, `Identity` | Not provided yet | Models of several outputs wait for JWST and Roman image coordinates, which need them (roadmap 4.2.7.7; the chief designer, 2026-12-23). Call the two models one after the other: `x2 = a(x)`, `y2 = b(y)` |
-| The other models of `astropy.modeling` | Coming | Such as the rotations and projections, roadmap 4.2.7; [every name](astropy-coverage.md#astropymodeling) |
+| `a & b`, `Mapping`, `Rotation2D`, `RotateNative2Celestial`, `SIP` and the others of several values | The same | [Models that give several values](astrobaryon-transforms.md), which has their differences |
+| The other models of `astropy.modeling` | Coming | Such as the projections of the sky, roadmap 4.2.7; [every name](astropy-coverage.md#astropymodeling) |

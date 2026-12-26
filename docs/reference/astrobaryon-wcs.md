@@ -1133,6 +1133,9 @@ The dates, units and mismatched axes are told in AstroPy's words, the odd last q
 - A date without a time is midnight. AstroPy adds the time of the header's date before it.
 - A month that does not exist, `1998-13-45`, is an invalid date, where AstroPy counts on into the
   next year.
+- A time without its seconds, `2011-02-15T10:20`, is an invalid date, where AstroPy says that its
+  time is invalid.
+- A unit that needs a repair, `CUNIT1 = 'ARCSECS'`, is not told on an axis that has no `CTYPE`.
 
 `tests/fixtures/wcs/validate.py` had AstroPy report on 20 headers with one fault or several; every
 line is the same.

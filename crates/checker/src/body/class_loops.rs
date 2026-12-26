@@ -50,6 +50,13 @@ impl<'db> Body<'db> {
         }
         let element = self.operator_value(&item.1);
         let Some(statement) = self.iterating else {
+            // `list(reversed(x))` has no loop of its own to keep the errors at, and raises them
+            // where it stands.
+            for (name, (_, signature)) in [("__len__", &length), ("__getitem__", &item)] {
+                if let TypeKind::Fallible { errors, .. } = signature.returns.kind(self.db) {
+                    self.propagate(iterator, &format!("`{name}` can fail with"), errors);
+                }
+            }
             return Some(element);
         };
         // A call that makes a list of `iterator` stands for the loop by its arguments.

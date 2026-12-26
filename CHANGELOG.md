@@ -72,6 +72,16 @@ each may carry new features as well as fixes.
   quantities, `[60.0 * u.s, 1.0 * u.min]`, as AstroPy does; `q.decompose(bases=[u.cm, u.g, u.s])`
   writes a quantity in the base units named, and `u.Unit("")` is the unit of a plain number
   ([Units of measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
+- Models that give several values, as AstroPy writes them:
+  `sky = Shift(-512.0) & Shift(-512.0) | Rotation2D(30.0)`, then `x, y = sky(column, row)` and
+  `sky.inverse`, with `AffineTransformation2D`, `Mapping` and `Identity`. Taking the wrong number of
+  values does not compile
+  ([Models that give several values](docs/reference/astrobaryon-transforms.md), roadmap 4.2.7.7).
+- The rotations on the sky and the SIP distortion as models: `RotateNative2Celestial`,
+  `RotateCelestial2Native`, `EulerAngleRotation`, `RotationSequence3D`,
+  `SphericalRotationSequence`, `SIP` and `InverseSIP`, and `is_separable` and
+  `separability_matrix`, which tell which input each value of a model depends on
+  ([On the sky](docs/reference/astrobaryon-transforms.md#on-the-sky), roadmap 4.2.7.13).
 - `w.wcs.aux` reads, sets and writes the observer's place and the size of the Sun or a planet, and
   `w.wcs.cel` gives a system's projection, which `Prjprm` also gives by itself: AstroPy's `Auxprm`,
   `Celprm` and `Prjprm`
@@ -91,13 +101,33 @@ each may carry new features as well as fixes.
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
+- `fits.GroupsHDU`, `GroupData` and `Group` read and write random groups, the `.uvfits` files of
+  radio interferometers, as AstroPy does
+  ([Random groups](docs/reference/fits-groups.md), roadmap 4.2.5.14).
+- `fits.StreamingHDU` writes an image larger than memory to a FITS file piece by piece, AstroPy's
+  file byte for byte
+  ([Writing an image piece by piece](docs/reference/data-files.md#writing-an-image-piece-by-piece),
+  roadmap 4.2.5.15).
+- `q.to_string(precision=3)`, `unit.to_string("vounit")`, the way VOTables write units, and
+  `u.get_physical_type(q)`, as in AstroPy
+  ([Units and quantities as text](docs/reference/quantity-functions.md#units-and-quantities-as-text),
+  roadmap 3.35.15).
+- **Magnitudes that know their flux:** `20.0 * u.ABmag`, `u.STmag`, `u.M_bol`, `u.m_bol`,
+  `u.mag(u.ct / u.s)`, `u.dex(...)`, `u.dB(...)` and `u.Magnitude(flux)`, with AstroPy's spelling
+  and numbers. `.to(u.Jy)` gives the flux, a difference of two AB magnitudes is a color, and mixing
+  AB and ST magnitudes is a compile error. ECSV and VOTable files keep the unit, `mag(AB)`, and
+  tables of the CDS have surface gravities in `[cm/s2]`
+  ([Magnitudes of a flux](docs/reference/astrobaryon-units.md#magnitudes-of-a-flux),
+  [decision 0119](docs/decisions/0119-magnitudes-of-a-physical-unit.md), roadmap 4.2.3.5).
+- `g[1]` and `g[-1]` give a model of a compound one, as in AstroPy
+  ([Compound models](docs/reference/astrobaryon-modeling.md#compound-models), roadmap 4.2.7.14).
 
 ### How much of AstroPy is there
 
-- 411 of AstroPy's 919 public names are built, 22 more than in 1.0.0, and 56 are to come. That is
-  88% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
+- 437 of AstroPy's 919 public names are built, 48 more than in 1.0.0, and 30 are to come. That is
+  94% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
   that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
-  69%; counted as before, 73% are there. The names left out are mostly error classes, base classes
+  69%; counted as before, 78% are there. The names left out are mostly error classes, base classes
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 
@@ -116,9 +146,34 @@ each may carry new features as well as fixes.
   Black shows through now ([#3429](https://github.com/Baryon-Lang/Baryon/issues/3429)).
 - A class function whose first parameter is another generic class, `Polar.of(point)`, can be called
   ([#3407](https://github.com/Baryon-Lang/Baryon/issues/3407)).
+- A FITS file of random groups that was opened and written again lost most of its groups, without an
+  error ([#3465](https://github.com/Baryon-Lang/Baryon/issues/3465)).
+- Printing an array of `f32` whose smallest value is `0.0001` writes `[0.0001]`, as NumPy does, where
+  it wrote `[1.e-04]` ([#3388](https://github.com/Baryon-Lang/Baryon/issues/3388)).
+- `baryon check` reports the errors of a class's `__len__` and `__getitem__` in `list(reversed(x))`,
+  `list(zip(x, y))`, `max(reversed(x))` and the like, where only `baryon build` stopped before
+  ([#3389](https://github.com/Baryon-Lang/Baryon/issues/3389)).
+- A source line longer than 65,535 characters builds, such as a table of 14,000 numbers written on
+  one ([#3381](https://github.com/Baryon-Lang/Baryon/issues/3381)).
+- A loop on a GPU may use the device array and the numbers of a struct that holds a text or a list
+  too, where the build stopped ([GPU loops](docs/reference/gpu.md#loops-on-the-gpu),
+  [#3398](https://github.com/Baryon-Lang/Baryon/issues/3398)).
+- A loop on a GPU that calls `math.sin` starts in 2 seconds with Mesa's driver for the processor,
+  where it took 19, with the same results
+  ([#3400](https://github.com/Baryon-Lang/Baryon/issues/3400)).
+- When a GPU has no memory left to open or to build a loop, what was made up to then is given back
+  ([#3399](https://github.com/Baryon-Lang/Baryon/issues/3399)).
+- `baryon watch` waits until a saved file has stopped changing, where it could build one that an
+  editor had emptied and not yet written, and report that `main` was missing
+  ([#3526](https://github.com/Baryon-Lang/Baryon/issues/3526), roadmap 2.2.3).
 
 ### Speed
 
+- **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
+  million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
+  300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
+  than 100,000 floats is faster too. With a second key and about 5 or 20 rows in each group it still
+  takes up to 1.2 times as long as in 0.5.0 on one core (roadmap 3.13.79).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
