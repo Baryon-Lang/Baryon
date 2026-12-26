@@ -103,7 +103,10 @@ fn the_example_photo_editor_holds_several_pictures() -> io::Result<()> {
             "mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1".to_owned(),
             yellow,
         ),
-        ("key ctrl+s key Return".to_owned(), yellow),
+        (
+            "key ctrl+s key Return sleep 0.5 key Return sleep 0.5".to_owned(),
+            yellow,
+        ),
         (
             "key x mousemove 500 280 mousedown 1 mousemove 500 320 mouseup 1".to_owned(),
             white,
