@@ -207,7 +207,7 @@ def _left_out_of_layer(data: Array[u8, 1], layer: PsdLayer) -> Raises[list[str],
             found.append("the outline where the mask is black, which changes how it looks,")
     elif has_outline:
         found.append("the outline, which changes how it looks,")
-    if layer.has_mask and layer.mask.is_off:
+    if layer.has_mask and (layer.mask.is_off or (layer.has_painted and layer.painted.is_off)):
         found.append("the mask, which is turned off,")
     if layer.has_mask and layer.mask.feather:
         found.append("the soft edge of the mask, which changes how it looks,")
