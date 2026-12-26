@@ -439,6 +439,8 @@ each may carry new features as well as fixes.
   hold deflate streams. On one core a 1024 by 1024 color picture is saved as PNG in 208 ms, from
   421, and a 2048 by 2048 FITS image of `i16`s coded `GZIP_2` in 0.63 s, from 1.30, where AstroPy
   takes 0.81 ([Compression](docs/reference/compression.md#zlibcompress), roadmap 3.27.15).
+- **Photographs are saved as PNG** in 1.1 s on four cores and 2.7 on one for 24 million pixels, where
+  it took 4.3 and 13, with the same bytes ([Cost](docs/reference/images.md#cost), roadmap 3.27.16).
 - **AstroBaryon's biweight statistics run on every core**, with the same digits:
   `biweight_midvariance` and `biweight_scale` of 4 million values take 10.5 ms on four cores, from
   95, and 43 on one, from 108; `biweight_location` takes 7 ms, from 21

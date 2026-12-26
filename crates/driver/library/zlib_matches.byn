@@ -2,6 +2,11 @@
 zlib, the data moves through a window of 65,536 bytes; every three bytes hash to a number, the
 positions that share one are chained, the newest first, and the search walks the chain for the
 longest match. A program cannot import this file.
+
+In a filtered photograph most of a chain leads to positions that share three bytes and no more. The
+encoder leaves matches of less than six bytes out there, so once the chains prove long, `widen` adds
+a second set by the hash of six bytes. It leaves such positions out, and ranks tell how many steps
+zlib would have taken to a position, so that the same matches are found sooner.
 """
 
 
@@ -18,6 +23,19 @@ class Window(Struct):
     steps: Fixed[u16, (32768,)]
     base: int  # where in the data the window begins
     stop: int  # where in the data it ends
+    # The next three are empty before `widen`. For each of the last 32,768 positions, how many of
+    # its chain came before: only differences between two of one chain count.
+    ranks: Array[i32, 1]
+    wide_heads: Array[u16, 1]  # as `heads`, by the hash of six bytes
+    wide_steps: Array[u16, 1]  # as `steps`
+
+
+def window_from(base: int) -> Window:
+    """A window without bytes that begins at `base` of the data."""
+    return Window(
+        Fixed[u8, (65544,)].zeros(), Fixed[u16, (32768,)].zeros(), Fixed[u16, (32768,)].zeros(),
+        base, base, Array.zeros(0, i32), Array.zeros(0, u16), Array.zeros(0, u16),
+    )
 
 
 def load(window: InOut[Window], data: Array[u8, 1], position: int) -> None:
@@ -31,6 +49,8 @@ def load(window: InOut[Window], data: Array[u8, 1], position: int) -> None:
             for hash in range(32768):
                 # A position that falls out counts as none.
                 window.heads[hash] = max(window.heads[hash], u16(32768)) - u16(32768)
+            for hash in range(len(window.wide_heads)):
+                window.wide_heads[hash] = max(window.wide_heads[hash], u16(32768)) - u16(32768)
             window.base += 32768
         filled = window.stop - window.base
         size = min(65536 - filled, n - window.stop)
@@ -60,6 +80,40 @@ def enter_one(window: InOut[Window], position: int) -> int:
     window.heads[hash] = u16(position + 1)
     window.steps[position & 32767] = u16(step)
     return step
+
+
+def enter_wide(window: InOut[Window], first: int, stop: int) -> None:
+    """Gives the positions from `first` to before `stop`, which are in their chains of three bytes,
+    their ranks, and adds them to their chains of six, which `widen` made."""
+    filled = window.stop - window.base
+    with unsafe:  # each place is less than 32,768, the length of the arrays
+        for position in range(first, stop):
+            at = position & 32767
+            step = int(window.steps[at])
+            # A step out of reach ends the chain.
+            older = window.ranks.unchecked[(position - step) & 32767]
+            inside = step <= min(position, 32767)
+            window.ranks.unchecked[at] = older + i32(1) if inside else i32(0)
+            if position + 6 > filled:
+                continue  # the end of the data, where no match has six bytes
+            six = _eight(window, position)
+            # Products of 32 and 29 bits, whose middle bits depend on every byte.
+            low, high = int(six & u64(0xFFFFFFFF)), int((six >> u64(16)) & u64(0xFFFFFFFF))
+            hash = ((low * 506832829 + high * 374761393) >> 24) & 32767
+            window.wide_steps.unchecked[at] = u16(
+                position + 1 - int(window.wide_heads.unchecked[hash])
+            )
+            window.wide_heads.unchecked[hash] = u16(position + 1)
+
+
+def widen(window: InOut[Window], position: int) -> None:
+    """Adds the chains of six bytes, for the positions up to `position`, the last one that is in
+    the chains of three. Costs about as much as entering 32,768 positions."""
+    window.ranks = Array.zeros(32768, i32)
+    window.wide_heads = Array.zeros(32768, u16)
+    window.wide_steps = Array.zeros(32768, u16)
+    # A rank counts from the oldest position here or before it.
+    enter_wide(window, max(position - 32767, 0), position + 1)
 
 
 def _eight(window: Window, at: int) -> u64:
@@ -130,4 +184,54 @@ def longest(
                 wanted = _eight(window, position + offset) << kept
         start -= int(window.steps[start & 32767])
         left -= 1
+    return (best, distance)
+
+
+def chain_length(window: Window, position: int, step: int, tries: int, reach: int) -> int:
+    """How many positions `longest` would try at most, given the same."""
+    start = position - step
+    count = 0
+    while start > position - reach and start >= 0 and count < tries:
+        count += 1
+        start -= int(window.steps[start & 32767])
+    return count
+
+
+def longest_wide(
+    window: Window, position: int, previous: int, tries: int, nice: int, reach: int
+) -> tuple[int, int]:
+    """What `longest` gives, of the matches of six bytes or more, after `widen`."""
+    best = previous
+    distance = 0
+    most = min(window.stop - window.base - position, 258)
+    if best >= most or most < 6:
+        return (best, distance)
+    enough = min(nice, most)
+    lowest = max(position - reach + 1, 0)
+    six = _eight(window, position) << u64(16)
+    # The last eight bytes of a match one longer than the best.
+    offset = max(best - 7, 0)
+    kept = u64(8 * max(7 - best, 0))
+    wanted = _eight(window, position + offset) << kept
+    with unsafe:  # each place is less than 32,768, the length of the arrays
+        last = int(window.ranks.unchecked[position & 32767]) - tries
+        start = position - int(window.wide_steps.unchecked[position & 32767])
+        while start >= lowest:
+            if _eight(window, start) << u64(16) == six:
+                # Only positions with the same bytes are in one chain of three, whose ranks compare.
+                if int(window.ranks.unchecked[start & 32767]) < last:
+                    break
+                if _eight(window, start + offset) << kept != wanted:
+                    start -= int(window.wide_steps.unchecked[start & 32767])
+                    continue
+                length = _alike(window, start, position, most)
+                if length > best:
+                    best = length
+                    distance = position - start
+                    if length >= enough:
+                        break
+                    offset = max(best - 7, 0)
+                    kept = u64(8 * max(7 - best, 0))
+                    wanted = _eight(window, position + offset) << kept
+            start -= int(window.wide_steps.unchecked[start & 32767])
     return (best, distance)
