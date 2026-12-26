@@ -34,7 +34,7 @@ def main() -> None:
     # With a reach of 4 most pixels lie so far inside that no place is past an edge.
     show("stressed near", by_range(small, 4.0, 5, 10, 3, False, no_tables(), same, same))
     show("greyed near", by_range(small, 4.0, 5, 10, 3, True, no_tables(), same, same))
-    show("diffused", diffused(small, (2, 4, 16)))
+    show("diffused", diffused(small, (2, 4, 16), no_tables(), same, same))
     show("ordered", ordered(small, (2, 4, 16), bayer_matrix()))
 
     # Blue noise holds each limit once. Any two of its first 300 dots are far apart: 300 points

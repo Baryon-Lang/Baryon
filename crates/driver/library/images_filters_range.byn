@@ -10,7 +10,9 @@ from math import hypot
 
 from images import Image
 from images_checks import check_count, check_radius, check_seed, check_share, check_signed
-from images_dither import bayer_matrix, blue_noise, diffused, ordered, random_limits
+from images_dither import (
+    bayer_matrix, blue_noise, diffused, ordered, ordered_samples, random_limits
+)
 from images_modes import depth_in
 from images_range import adapted, without_shade
 from images_solid import solid_mode
@@ -21,20 +23,27 @@ from images_tables import (
     byte_tables,
     float_for_number,
     load_byte,
+    load_float,
     load_word,
     no_tables,
     number_in_float,
     number_in_word,
     same,
     store_byte,
+    store_float,
     store_word,
     word_for_number,
+    word_tables,
     word_tables_for,
 )
 from images_whole import closed, is_empty, opened
 
 # How far `stress` and `color_to_grey` look, in pixels, for `_is_near` at most.
 _NEAR: Final = 128.0
+# Pixels from which on it is quicker to work out the steps around all samples of 8 bits first, and
+# of 16 bits.
+_FEW: Final = 1024
+_MANY: Final = 100000
 
 
 class Dots(Enum):
@@ -241,15 +250,57 @@ def dither(
         check_count("levels", count, 2, 256)
     check_seed(seed)
     used = levels if solid_mode(image).startswith("RGB") else (levels[0], levels[0], levels[0])
-    light = opened(image, True, 3)
     if dots == Dots.FLOYD_STEINBERG:
-        return closed(image, diffused(light, used), True)
+        return _diffused(image, used)
     if dots == Dots.BAYER:
-        return closed(image, ordered(light, used, bayer_matrix()), True)
+        return _ordered(image, used, bayer_matrix())
     if dots == Dots.BLUE_NOISE:
-        return closed(image, ordered(light, used, blue_noise(seed)), True)
-    limits = random_limits(image.height, image.width, seed)
-    return closed(image, ordered(light, used, limits), True)
+        return _ordered(image, used, blue_noise(seed))
+    return _ordered(image, used, random_limits(image.height, image.width, seed))
+
+
+def _diffused(image: Image, levels: tuple[int, int, int]) -> Image:
+    """`diffused` for an image."""
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(
+            diffused(image.to_array(u8), levels, byte_tables(), load_byte, store_byte)
+        )
+    if depth == 16:
+        words = image.to_array(u16)
+        return Image._of(diffused(words, levels, word_tables_for(words), load_word, store_word))
+    return Image._of(diffused(image.to_array(f32), levels, no_tables(), load_float, store_float))
+
+
+def _ordered(
+    image: Image, levels: tuple[int, int, int], limits: Array[f64, 2]
+) -> Raises[Image, ValueError]:
+    """`ordered` for an image."""
+    depth = depth_in(solid_mode(image))
+    pixels = image.width * image.height
+    if depth == 8 and pixels >= _FEW:
+        return Image._of(
+            ordered_samples(
+                image.to_array(u8), levels, limits, byte_tables(), _byte_place, store_byte
+            )
+        )
+    if depth == 16 and pixels >= _MANY:
+        return Image._of(
+            ordered_samples(
+                image.to_array(u16), levels, limits, word_tables(), _word_place, store_word
+            )
+        )
+    return closed(image, ordered(opened(image, True, 3), levels, limits), True)
+
+
+def _byte_place(sample: u8) -> int:
+    """The place of an 8-bit sample in a table."""
+    return int(sample)
+
+
+def _word_place(sample: u16) -> int:
+    """The place of a 16-bit sample in a table."""
+    return int(sample)
 
 
 def _check_spray(radius: f64, samples: int, rounds: int) -> Raises[None, ValueError]:

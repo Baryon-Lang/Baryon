@@ -110,6 +110,7 @@ dither 0.0 1.0 0.000
 dither 0.0 1.0 0.003
 nan 0.0 4095.0
 nan 0.0 4095.0
+a part True 65535 0
 a long radius 0.0
 16 bits 20.0 0 [216 158   9]
 16 bits 20.0 0 [175 175 175]
