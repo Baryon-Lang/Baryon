@@ -1,6 +1,7 @@
 """Internal file of the image library (roadmap 4.8.71): the layers of an `Editor` of
 `images.editing`, the picture they make, what is selected, and the steps so far. A program cannot
-import this file; it reaches all of this through its `Editor`, which adds what changes pixels.
+import this file; it reaches all of this through its `Editor`. `images_editing_order` adds what
+changes the list of the layers, and the `Editor` what changes pixels.
 """
 
 from images import Image, Transpose
@@ -11,9 +12,10 @@ from images_editing_area import Area
 from images_editing_colors import Colors
 from images_editing_masks import copied_mask
 from images_editing_steps import (
-    Change, Look, Step, changed_layer, exchange, look_of, merged, put_together, show_as, turn_back,
+    Change, Look, Step, changed_layer, exchange, look_of, put_together, show_as, turn_back,
 )
 from images_editing_tiles import finish, keep_changed, memory_of
+from images_groups import size_of
 from images_texts import copied_text, moved_text
 
 # How many bytes the steps of an editor may take, if a program does not say.
@@ -34,7 +36,8 @@ class Going(Enum):
 class Stack(Struct):
     """Layers of one size, one of them chosen, that can go back to what they were."""
 
-    layers: list[Layer]  # the lowest first, each in mode "RGBA" and as large as the picture
+    layers: list[Layer]  # the lowest first, each in mode "RGBA" and as large as the picture, and
+    #                      each group right above what it holds, as `images_groups` says
     flat: Array[u8, 3]  # the layers put together: rows, columns, and red, green and blue
     shown: Array[u8, 3]  # the same in the colours of a screen, with a dashed line around what is
     #                      selected, for a window
@@ -136,86 +139,6 @@ class Stack(Struct):
         """Makes the next `change_look` or `move_layer` a step of its own. A window calls it at each
         press."""
         self._is_settled = True
-
-    def copy_layer(self: InOut[Self], name: str) -> Raises[None, ValueError]:
-        """Puts a copy of the chosen layer above it, and chooses the copy."""
-        look = self.look()
-        copied = Layer(
-            self.layers[self.chosen].image, mask=copied_mask(self.layers[self.chosen]), name=name,
-            composite=self.layers[self.chosen].composite,
-        )
-        copied.text = copied_text(self.layers[self.chosen].text)
-        show_as(copied, look)
-        self._put_in(copied)
-
-    def remove_layer(self: InOut[Self]) -> Raises[None, ValueError]:
-        """Takes the chosen layer out, and chooses the one below it.
-
-        # Errors
-
-        `ValueError` when it is the only one.
-        """
-        if len(self.layers) == 1:
-            raise ValueError("a picture has at least one layer")
-        self._finish()
-        step = Step(Change.REMOVE, self.chosen, self.look())
-        step.held.append(self.layers.pop(self.chosen))
-        self._record(step)
-        self.is_on_mask = False
-        self.chosen = max(self.chosen - 1, 0)
-        self._refresh_all()
-
-    def merge_down(self: InOut[Self]) -> Raises[None, ValueError]:
-        """Lays the chosen layer on the one below it for good, as one step: one layer takes the
-        place of the two, chosen then, with the name and the blend mode of the lower one. Their
-        masks and opacities go into its pixels, and a text is one no more.
-
-        The picture stays the same when the lower layer covers what is under it as `Blend.NORMAL`
-        does, but for rounding: by a few of 255 where both let something through. With another mode
-        it may change.
-
-        # Errors
-
-        `ValueError` when the chosen layer is the lowest, or one of the two is hidden.
-        """
-        upper = self.chosen
-        if upper == 0:
-            raise ValueError("the lowest layer has none below it")
-        if not (self.layers[upper - 1].visible and self.layers[upper].visible):
-            raise ValueError("a hidden layer is not merged")
-        self._merge(upper - 1, upper)
-
-    def flatten(self: InOut[Self]) -> Raises[None, ValueError]:
-        """Makes one layer of all, as `merge_down` does of two, as one step. Hidden layers go. What
-        is clear stays clear."""
-        last = len(self.layers) - 1
-        self._merge(0, last)
-
-    def raise_layer(self: InOut[Self]) -> Raises[None, ValueError]:
-        """Swaps the chosen layer with the one above it. It stays the chosen one.
-
-        # Errors
-
-        `ValueError` when it is the highest.
-        """
-        lower = self.chosen
-        if lower + 1 == len(self.layers):
-            raise ValueError("the highest layer has none above it")
-        self._swap(lower)
-        self.chosen = lower + 1
-
-    def lower_layer(self: InOut[Self]) -> Raises[None, ValueError]:
-        """Swaps the chosen layer with the one below it. It stays the chosen one.
-
-        # Errors
-
-        `ValueError` when it is the lowest.
-        """
-        lower = self.chosen - 1
-        if lower < 0:
-            raise ValueError("the lowest layer has none below it")
-        self._swap(lower)
-        self.chosen = lower
 
     def crop(self: InOut[Self], box: tuple[int, int, int, int]) -> Raises[None, ValueError]:
         """Cuts the picture to `box`, its left, top, right and bottom, as one step. A side beyond
@@ -360,25 +283,17 @@ class Stack(Struct):
             self._going = Going.NOTHING
 
     def _put_in(self: InOut[Self], layer: Owned[Layer]) -> Raises[None, ValueError]:
-        """Puts `layer` above the chosen one as a step, and chooses it."""
-        self.chosen += 1
+        """Puts `layer` above the chosen one, or into it at the top when that is a group, as a step,
+        and chooses it."""
+        layer.depth = self.layers[self.chosen].depth
+        if self.layers[self.chosen].is_group:
+            layer.depth += 1  # and under the line of the group
+        else:
+            self.chosen += 1
         self.is_on_mask = False
         self._record(Step(Change.ADD, self.chosen, look_of(layer)))
         self.layers.insert(self.chosen, layer)
         # Even a clear layer shows when it is the lowest: the next one then has a layer to mix with.
-        self._refresh_all()
-
-    def _merge(self: InOut[Self], first: int, last: int) -> Raises[None, ValueError]:
-        """Puts one layer in place of those from `first` to `last`, as a step, and chooses it."""
-        made = merged(self.layers, first, last)
-        self._finish()
-        step = Step(Change.MERGE, first, look_of(made))
-        for _ in range(last - first + 1):
-            step.held.append(self.layers.pop(first))
-        self.layers.insert(first, made)
-        self._record(step)
-        self.chosen = first
-        self.is_on_mask = False
         self._refresh_all()
 
     def _change_mask(self: InOut[Self], mask: Owned[Selection | None]) -> Raises[None, ValueError]:
@@ -409,17 +324,10 @@ class Stack(Struct):
     def _fit(self: InOut[Self]) -> None:
         """Takes the size of the layers. Nothing is selected then, since what was selected had the
         old shape."""
-        columns, rows = self.layers[0].image.size
+        columns, rows = size_of(self.layers)
         self.flat = Array.zeros((rows, columns, 3), dtype=u8)
         self.shown = Array.zeros((rows, columns, 3), dtype=u8)
         self._area = Area.everywhere()
-
-    def _swap(self: InOut[Self], lower: int) -> Raises[None, ValueError]:
-        """Swaps the layer `lower` with the one above it as a step."""
-        self._record(Step(Change.RAISE, lower, look_of(self.layers[lower])))
-        above = self.layers.pop(lower + 1)
-        self.layers.insert(lower, above)
-        self._refresh_all()
 
     def _turn_back(
         self: InOut[Self], step: Owned[Step]
@@ -433,9 +341,9 @@ class Stack(Struct):
         is_of_mask = step.change == Change.MASK or step.change == Change.PAINT_MASK
         self.chosen = step.layer
         back, box = turn_back(self.layers, step)
-        if back.change == Change.MERGE:
+        if back.change == Change.MERGE or back.change == Change.RAISE:
             self.chosen += back.count - 1  # the highest of those that came back
-        self.chosen = min(self.chosen, len(self.layers) - 1)
+        self.chosen = max(min(self.chosen, len(self.layers) - 1), 0)
         self.is_on_mask = is_of_mask and self.layers[self.chosen].mask is not None
         if is_resized:
             self._fit()

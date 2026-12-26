@@ -1,0 +1,65 @@
+"""What the Layer and Edit menus of the photo editor do to the list of layers and to the whole
+picture.
+"""
+
+from images import Transpose
+from images.editing import Editor
+from images.selections import Selection
+
+
+def is_group(editor: Editor) -> bool:
+    """Whether the chosen layer is a group, which has no pixels to change, only perhaps a mask."""
+    return editor.layers[editor.chosen].is_group and not editor.is_on_mask
+
+
+def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
+    """Does what the row `deed` of the Layer menu says, or raises why that is not possible."""
+    if deed == 0:
+        editor.add_layer(f"Paint {len(editor.layers)}")
+    elif deed == 1:
+        name = f"{editor.layers[editor.chosen].name} copy"
+        editor.copy_layer(name)
+    elif deed == 2:
+        editor.remove_layer()
+    elif deed == 3:
+        editor.raise_layer()
+    elif deed == 4:
+        editor.lower_layer()
+    elif deed == 5:
+        editor.add_mask()
+    elif deed == 6 or deed == 7:
+        editor.remove_mask(apply=deed == 6)
+    elif deed == 8 and editor.mask() is not None:
+        editor.select(editor.mask())
+    elif deed == 10:
+        editor.merge_down()
+    elif deed == 11:
+        editor.flatten()
+    elif deed == 12:
+        editor.add_group(f"Group {len(editor.layers)}")
+    elif deed == 13:
+        editor.remove_group()
+    elif deed == 14:
+        editor.merge_group()
+
+
+def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
+    """Cuts, turns or scales the whole picture, as the last seven rows of the Edit menu say."""
+    if deed == 0:
+        match editor.selection():
+            case Selection() as chosen:
+                editor.crop(chosen.bounds())
+            case None:
+                pass
+    elif deed <= 4:
+        turns = [
+            Transpose.ROTATE_90, Transpose.ROTATE_270, Transpose.FLIP_LEFT_RIGHT,
+            Transpose.FLIP_TOP_BOTTOM,
+        ]
+        editor.transpose(turns[deed - 1])
+    else:
+        width, height = editor.size
+        if deed == 5:
+            editor.resize((max(width // 2, 1), max(height // 2, 1)))
+        elif 4 * width * height <= 100_000_000:
+            editor.resize((2 * width, 2 * height))

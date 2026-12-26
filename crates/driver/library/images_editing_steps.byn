@@ -14,23 +14,24 @@ from images_editing_masks import (
     MaskPart, changed_mask, copied_mask, mask_in, part_of, put_shares,
 )
 from images_flat import flatten, is_flat, on_black
+from images_groups import move, nested, size_of
 from images_layered import shares_of
 from images_tables import byte_tables
-from images_texts import Text, copied_text, text_name
+from images_texts import Text, around, copied_text, text_name
 
 
 class Change(Enum):
     """What a step did to the picture."""
 
     PAINT = 0  # changed pixels of a layer
-    ADD = 1  # put a layer in
-    REMOVE = 2  # took a layer out
-    RAISE = 3  # swapped a layer with the one above it
+    ADD = 1  # put a layer in, or a group around some that were there
+    REMOVE = 2  # took a layer out, or a group but not what it held
+    RAISE = 3  # put a layer, or a group with all it holds, elsewhere in the list
     LOOK = 4  # changed how a layer shows, not its pixels
     SIZE = 5  # cut, scaled, turned or mirrored every layer
     MASK = 6  # gave a layer a mask or took it away, and perhaps changed its pixels with it
     PAINT_MASK = 7  # as `PAINT`, but of the mask alone, which `finish` finds out
-    MERGE = 8  # put one layer in place of several that lie on each other
+    MERGE = 8  # put some layers, or none, in place of others that lay on each other
 
 
 class Look(Struct, Copy):
@@ -41,6 +42,7 @@ class Look(Struct, Copy):
     mode: Blend  # how its colours mix with what is below
     visible: bool  # whether it shows at all
     is_older: bool  # whether `mode` mixes as in GIMP 2.8, which only an opened file wants
+    pass_through: bool = False  # for a group, whether its layers mix with what lies below it
 
 
 class Patch(Struct):
@@ -61,7 +63,7 @@ class Step(Struct):
     """One change of the picture, with what it takes to turn it back."""
 
     change: Change  # what happened
-    layer: int  # to which layer; for `RAISE` the lower one of the two
+    layer: int  # to which layer; where several are concerned, the lowest of them
     look: Look  # for `LOOK`, how the layer showed before
     patches: list[Patch] = []  # for `PAINT`, what was covered; the last is put back first
     parts: list[MaskPart] = []  # for `PAINT`, the same of the layer's mask
@@ -69,7 +71,11 @@ class Step(Struct):
     text: Text | None = None  # for `PAINT` and `MASK`, what the layer said before
     held: list[Layer] = []  # for `REMOVE`, the layer itself, for `SIZE` all of them, and for
     #                        `MERGE` those that lay there before
-    count: int = 1  # for `MERGE`, how many layers took their place
+    count: int = 1  # for `MERGE`, how many layers took their place, and for `RAISE`, how many moved
+    to: int = 0  # for `RAISE`, where the lowest of them lies now
+    deeper: int = 0  # for `RAISE`, in how many groups more they lie now
+    by: tuple[int, int] = (0, 0)  # for `MERGE` while a group is pulled, how far it went
+    inside: int = 0  # for `ADD` and `REMOVE` of a group, how many layers under it are concerned
 
 
 def turn_back(
@@ -91,18 +97,26 @@ def turn_back(
         back.text = copied_text(layers[layer].text)
         _say(layers[layer], step.text)
         box = _turn_back_pixels(layers[layer], step, back)
-        columns, rows = layers[layer].image.size
+        columns, rows = size_of(layers)
         return (back, (0, 0, columns, rows) if change == Change.MASK else box)
     look = step.look
     if change == Change.ADD:
         change = Change.REMOVE
         step.held.append(layers.pop(layer))
+        for k in range(layer - step.inside, layer):
+            layers[k].depth -= 1
     elif change == Change.REMOVE:
         change = Change.ADD
         layers.insert(layer, step.held.pop())
+        for k in range(layer - step.inside, layer):
+            layers[k].depth += 1
     elif change == Change.RAISE:
-        above = layers.pop(layer + 1)
-        layers.insert(layer, above)
+        move(layers, step.to, step.count, layer, -step.deeper)
+        columns, rows = size_of(layers)
+        back = Step(
+            change, step.to, look, count=step.count, to=layer, deeper=-step.deeper
+        )
+        return (back, (0, 0, columns, rows))
     elif change == Change.SIZE:
         exchange(layers, step.held)
     elif change == Change.MERGE:
@@ -112,13 +126,13 @@ def turn_back(
             taken.append(layers.pop(layer))
         for k in range(count):
             layers.insert(layer + k, step.held.pop(0))
-        size = layers[0].image.size
+        size = size_of(layers)
         return (Step(change, layer, look, held=taken, count=count), (0, 0, size[0], size[1]))
     else:
         look = look_of(layers[layer])
         show_as(layers[layer], step.look)
-    columns, rows = layers[0].image.size
-    return (Step(change, layer, look, held=step.held), (0, 0, columns, rows))
+    columns, rows = size_of(layers)
+    return (Step(change, layer, look, held=step.held, inside=step.inside), (0, 0, columns, rows))
 
 
 def _turn_back_pixels(
@@ -127,14 +141,13 @@ def _turn_back_pixels(
     """What `turn_back` does for a step that changed pixels of a `layer` or its mask: puts the parts
     back, the newest first, and keeps what they cover in `back`. Gives the part of the picture that
     changed."""
-    left, top, right, bottom = layer.image.width, layer.image.height, 0, 0
+    box = (0, 0, 0, 0)
     while len(step.patches) > 0:
         patch = step.patches.pop()
         edges = patch.box()
         back.patches.append(Patch(patch.left, patch.top, layer.image.crop(edges)))
         put_patch(layer.image, patch, (0, 0))
-        left, top = min(left, edges[0]), min(top, edges[1])
-        right, bottom = max(right, edges[2]), max(bottom, edges[3])
+        box = around(box, edges)
     if len(step.parts) > 0:
         # Out of the layer once for all parts, because it can only be read there.
         shares = shares_of(layer)
@@ -144,10 +157,9 @@ def _turn_back_pixels(
             inside = shares[sides[1]:sides[3], sides[0]:sides[2]].copy()
             back.parts.append(MaskPart(sides[0], sides[1], inside))
             put_shares(shares, part, (0, 0))
-            left, top = min(left, sides[0]), min(top, sides[1])
-            right, bottom = max(right, sides[2]), max(bottom, sides[3])
+            box = around(box, sides)
         layer.mask = Selection(shares)
-    return (left, top, right, bottom) if left < right else (0, 0, 0, 0)
+    return box
 
 
 def _say(layer: InOut[Layer], text: Text | None) -> None:
@@ -189,7 +201,7 @@ def exchange(layers: InOut[list[Layer]], others: InOut[list[Layer]]) -> None:
 
 def look_of(layer: Layer) -> Look:
     """How `layer` shows."""
-    return Look(layer.opacity, layer.mode, layer.visible, layer.is_older)
+    return Look(layer.opacity, layer.mode, layer.visible, layer.is_older, layer.pass_through)
 
 
 def show_as(layer: InOut[Layer], look: Look) -> None:
@@ -198,6 +210,7 @@ def show_as(layer: InOut[Layer], look: Look) -> None:
     layer.mode = look.mode
     layer.visible = look.visible
     layer.is_older = look.is_older
+    layer.pass_through = look.pass_through and layer.is_group
 
 
 def clear_layer(size: tuple[int, int], name: str) -> Raises[Layer, ValueError]:
@@ -213,18 +226,22 @@ def with_image(layer: Layer, image: Owned[Image]) -> Raises[Layer, ValueError]:
         composite=layer.composite,
     )
     show_as(made, look_of(layer))
+    made.depth = layer.depth
     made.image = image
     return made
 
 
 def plain_layer(layer: Owned[Layer], size: tuple[int, int]) -> Raises[Layer, ValueError]:
     """`layer` as one picture of `size`, a width and a height, at 8 bits for a colour, with a mask
-    as large when it had one. A group becomes the picture that its layers make. It shows as `layer`
-    did."""
+    as large when it had one. It shows as `layer` did. A group in the list of an `Editor` is plain
+    already."""
+    if layer.is_group:
+        return layer
     look = look_of(layer)
     name = layer.name.copy()
     text = copied_text(layer.text)
     composite = layer.composite
+    depth = layer.depth
     mask = mask_in(layer, size)
     # Alone and seen in full, so that its pixels come out as they are.
     layer.opacity = 1.0
@@ -234,27 +251,20 @@ def plain_layer(layer: Owned[Layer], size: tuple[int, int]) -> Raises[Layer, Val
     image = merge_layers(alone, size).convert("RGBA")
     made = Layer(image, mask=mask, name=name, composite=composite)
     made.text = text
+    made.depth = depth
     show_as(made, look)
     return made
 
 
-def merged(layers: list[Layer], first: int, last: int) -> Raises[Layer, ValueError]:
-    """The layers from `first` to `last`, each as large as the picture, as one that is called as the
-    lowest of them, mixes with what lies below as that did, and shows in full. Hidden ones are left
-    out."""
-    size = layers[first].image.size
-    parts: list[Layer] = []
-    for k in range(first, last + 1):
-        if layers[k].visible:
-            part = Layer(
-                layers[k].image, mask=copied_mask(layers[k]), composite=layers[k].composite
-            )
-            show_as(part, look_of(layers[k]))
-            parts.append(part)
-    made = Layer(Image.new("RGBA", (1, 1)), layers[first].mode, name=layers[first].name)
-    made.is_older = layers[first].is_older
-    made.composite = layers[first].composite
-    made.image = merge_layers(parts, size)
+def merged(layers: list[Layer], first: int, last: int, named: int) -> Raises[Layer, ValueError]:
+    """The layers from `first` to `last` as one that is called as the one `named`, lies in as many
+    groups, mixes with what lies below as that did, and shows in full. Hidden ones are left out."""
+    mode = Blend.NORMAL if layers[named].pass_through else layers[named].mode
+    made = Layer(Image.new("RGBA", (1, 1)), mode, name=layers[named].name)
+    made.is_older = layers[named].is_older
+    made.composite = layers[named].composite
+    made.depth = layers[named].depth
+    made.image = picture_of(layers, first, last)
     return made
 
 
@@ -267,8 +277,25 @@ def changed_layer(
         composite=layer.composite,
     )
     show_as(made, look_of(layer))
-    made.image = change(layer.image)
+    made.depth = layer.depth
+    if layer.is_group:
+        made.is_group = True
+        made.pass_through = layer.pass_through
+    else:
+        made.image = change(layer.image)
     return made
+
+
+def picture_of(layers: list[Layer], first: int, last: int) -> Raises[Image, ValueError]:
+    """What the layers from `first` to `last` make, in mode "RGBA". The last one lies in as few
+    groups as any of them."""
+    columns, rows = size_of(layers)
+    whole = (0, 0, columns, rows)
+    if not all(is_flat(layers[k]) for k in range(first, last + 1)):
+        return _older_picture(layers, first, last, whole)
+    made: Array[u8, 3] = Array.zeros((rows, columns, 4), u8)
+    flatten(made, layers, whole, first, last)
+    return Image._of(made)
 
 
 def put_together(
@@ -276,19 +303,12 @@ def put_together(
 ) -> Raises[None, ValueError]:
     """Writes what `layers`, each as large as the picture, make into the part `box` of `flat`, on
     black where they are clear."""
+    last = len(layers) - 1
     if all(is_flat(layer) for layer in layers):
-        flatten(flat, layers, box)
+        flatten(flat, layers, box, 0, last)
         return
-    # Layers of GIMP 2.8 mix in a way that only `merge_layers` knows.
     left, top, right, bottom = box
-    parts: list[Layer] = []
-    for layer in layers:
-        if layer.visible:
-            mask = Selection(part_of(layer, box).before)
-            part = Layer(layer.image.crop(box), mask=mask, composite=layer.composite)
-            show_as(part, look_of(layer))
-            parts.append(part)
-    merged = merge_layers(parts, (right - left, bottom - top)).to_array(u8)
+    merged = _older_picture(layers, 0, last, box).to_array(u8)
     tables = byte_tables()
     for row in prange(top, bottom):
         for column in range(left, right):
@@ -296,3 +316,23 @@ def put_together(
             for channel in range(3):
                 sample = merged[row - top, column - left, channel]
                 flat[row, column, channel] = on_black(sample, alpha, tables)
+
+
+def _older_picture(
+    layers: list[Layer], first: int, last: int, box: tuple[int, int, int, int]
+) -> Raises[Image, ValueError]:
+    """The part `box` of what the layers from `first` to `last` make, when some of them mix as in
+    GIMP 2.8, which only `merge_layers` knows."""
+    parts: list[Layer] = []
+    for k in range(first, last + 1):
+        is_group = layers[k].is_group
+        if not (is_group or layers[k].visible):
+            continue
+        image = layers[k].image.copy() if is_group else layers[k].image.crop(box)
+        mask = Selection(part_of(layers[k], box).before)
+        part = Layer(image, mask=mask, composite=layers[k].composite)
+        part.is_group = is_group
+        part.depth = layers[k].depth - layers[last].depth
+        show_as(part, look_of(layers[k]))
+        parts.append(part)
+    return merge_layers(nested(parts), (box[2] - box[0], box[3] - box[1]))

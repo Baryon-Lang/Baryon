@@ -41,6 +41,7 @@ from images_blend import Composite as Composite
 from images_blend import usual_composite
 from images_box import box_of, part_of, put_back
 from images_flat import flatten, is_flat
+from images_groups import listed
 from images_layered import Layer as Layer
 from images_layered import check, layered
 from images_limit import MOST_PIXELS
@@ -104,8 +105,9 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
     is `"RGBA"`, or `"RGBA;16"` or `"RGBA;F"` when a layer that is so deep is among them.
 
     Colours are mixed as light, as in `with_layer`. The lowest layer that shows covers, whatever its
-    mode, as nothing lies under it to mix with. The time is that of `with_layer` for each layer,
-    and the memory 16 bytes a pixel, and as much again for each group inside another.
+    mode, as nothing lies under it to mix with. Layers of 8 bits in mode `"RGB"` or `"RGBA"` take a
+    fraction of the time of `with_layer`, and those in groups are copied for it. Any others take its
+    time, and 16 bytes a pixel, and as much again for each group inside another.
 
     # Errors
 
@@ -113,14 +115,28 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
     than 2147483647 pixels away, or a mask is not as large as its layer, or for a group as the
     picture.
     """
-    if all(is_flat(layer) for layer in layers) and size[0] > 0 and size[1] > 0:
+    if len(layers) > 0 and _are_flat(layers) and min(size[0], size[1]) > 0:
         check(layers, size[0], size[1])
+        if any(len(layer.layers) > 0 for layer in layers):
+            copies = [layer.copy() for layer in layers]
+            return merge_layers(listed(copies), size)
         made: Array[u8, 3] = Array.zeros((size[1], size[0], 4), u8)
-        flatten(made, layers, (0, 0, size[0], size[1]))
+        flatten(made, layers, (0, 0, size[0], size[1]), 0, len(layers) - 1)
         return Image._of(made)
     deepest = _deepest(layers)
     mode = "RGBA" if deepest == 8 else "RGBA;16" if deepest == 16 else "RGBA;F"
     return layered(layers, size[0], size[1], mode)
+
+
+def _are_flat(layers: list[Layer]) -> bool:
+    """Whether `flatten` can lay the layers, those in groups too."""
+    for layer in layers:
+        if len(layer.layers) > 0:
+            if layer.is_older or not _are_flat(layer.layers):
+                return False
+        elif not is_flat(layer):
+            return False
+    return True
 
 
 def _deepest(layers: list[Layer]) -> int:

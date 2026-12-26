@@ -22,6 +22,10 @@ Add mask, in the Layer menu, hides what is not selected of a layer without losin
 its mask is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer
 and black hides it.
 
+Group, in the Layer menu, puts a group around the chosen layer, and Raise and Lower then put others
+into it and out again. The look and the mask of a group hold for all in it, and Move the layer moves
+all of it. The brush and the filters need one of its layers.
+
 Fill lays the colour on all that looks like the place of a click and hangs together with it.
 Gradient lays colours from where the button goes down to where it comes up: from the chosen one to a
 second, which a click with the right button in the colours sets, or to nothing.
@@ -30,8 +34,8 @@ A filter with settings shows them in place of the tools, and what they do on the
 or Drop, which Enter and Escape press too. So does Scale and turn, in the Layer menu, with handles
 to pull in the picture. These are in `filters.byn` and `handles.byn`, and `stand_in.byn` keeps a
 large picture quick meanwhile. The tools Select and Retouch are in `selecting.byn` and
-`retouch.byn`, Fill and Gradient in `filling.byn`, Write in `writing.byn`, and the clipboard is in
-`exchange.byn`.
+`retouch.byn`, Fill and Gradient in `filling.byn`, Write in `writing.byn`, the clipboard is in
+`exchange.byn`, and what happens to the layers themselves in `arranging.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -40,16 +44,16 @@ together only the pixels under it.
 
 import sys
 import gui
+from arranging import arrange, is_group, reshape
 from exchange import Exchange
 from export import Export
 from filling import Filling
 from filters import Filter, Trial, settings_of
 from handles import Handles
-from images import Image, Transpose
+from images import Image
 from images.brushes import Brush
 from images.editing import Editor
 from images.layers import Blend
-from images.selections import Selection
 from images.transforms import Transform
 from retouch import Retouch
 from selecting import Change, Selecting
@@ -74,54 +78,6 @@ class Tool(Enum):
 def named(name: str) -> str:
     """The `name` of a member of an enum as people write it: `HARD_LIGHT` as "Hard light"."""
     return name.replace("_", " ").capitalize()
-
-
-def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
-    """Does what the row `deed` of the Layer menu says, where that is possible."""
-    if deed == 0:
-        editor.add_layer(f"Paint {len(editor.layers)}")
-    elif deed == 1:
-        name = f"{editor.layers[editor.chosen].name} copy"
-        editor.copy_layer(name)
-    elif deed == 2 and len(editor.layers) > 1:
-        editor.remove_layer()
-    elif deed == 3 and editor.chosen + 1 < len(editor.layers):
-        editor.raise_layer()
-    elif deed == 4 and editor.chosen > 0:
-        editor.lower_layer()
-    elif deed == 5:
-        editor.add_mask()
-    elif deed == 6 or deed == 7:
-        editor.remove_mask(apply=deed == 6)
-    elif deed == 8 and editor.mask() is not None:
-        editor.select(editor.mask())
-    elif deed == 10 and editor.chosen > 0:
-        if editor.layers[editor.chosen - 1].visible and editor.layers[editor.chosen].visible:
-            editor.merge_down()
-    elif deed == 11:
-        editor.flatten()
-
-
-def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
-    """Cuts, turns or scales the whole picture, as the last seven rows of the Edit menu say."""
-    if deed == 0:
-        match editor.selection():
-            case Selection() as chosen:
-                editor.crop(chosen.bounds())
-            case None:
-                pass
-    elif deed <= 4:
-        turns = [
-            Transpose.ROTATE_90, Transpose.ROTATE_270, Transpose.FLIP_LEFT_RIGHT,
-            Transpose.FLIP_TOP_BOTTOM,
-        ]
-        editor.transpose(turns[deed - 1])
-    else:
-        width, height = editor.size
-        if deed == 5:
-            editor.resize((max(width // 2, 1), max(height // 2, 1)))
-        elif 4 * width * height <= 100_000_000:
-            editor.resize((2 * width, 2 * height))
 
 
 def night() -> Raises[Image, ValueError]:
@@ -209,7 +165,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
              "Crop to selection", "Turn left", "Turn right", "Mirror",
              "Upside down", "Half size", "Double size"]
     changes = ["New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
-               "Select by mask", "Scale and turn", "Merge down", "Flatten"]
+               "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
+               "Merge group"]
+    brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
+    no_pixels = "Choose a layer of the group."
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture
     while ui.frame():
         scale = ui.view.scale
@@ -238,7 +197,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 tip = last
                 began = (view.column(event.x), view.row(event.y))
                 pulled = (0, 0)
-                if tool == Tool.PAINT or tool == Tool.ERASE:
+                if tool in brushes and is_group(editor):
+                    said = no_pixels.copy()
+                    last = None
+                elif tool == Tool.PAINT or tool == Tool.ERASE:
                     editor.begin()
                 elif tool == Tool.RETOUCH:
                     said = retouch.begin(editor, began, event.control or event.command)
@@ -359,12 +321,15 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     everything = True
                 except (OSError, ValueError) as error:
                     said = "It was not saved."
-        if edit == 0 or shortcut == "z":
+        is_cut = edit == 2 or shortcut == "x"
+        needs_pixels = is_cut or edit == 5 or edit == 6 or change == 9 or filter >= 0
+        if needs_pixels and is_group(editor):
+            said = no_pixels.copy()
+        elif edit == 0 or shortcut == "z":
             changed = editor.undo()
         elif edit == 1 or shortcut == "y":
             changed = editor.redo()
-        elif edit == 2 or shortcut == "x" or edit == 3 or shortcut == "c":
-            is_cut = edit == 2 or shortcut == "x"
+        elif is_cut or edit == 3 or shortcut == "c":
             taken = editor.copied()
             if taken.image.getbbox() is None:
                 said = "There is nothing on the layer here."
@@ -394,7 +359,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 changed = editor.transform_layer(Transform.shift(0.0, 0.0), same_step=True)
                 ui.again()
         elif change >= 0:
-            arrange(editor, change)
+            try:
+                arrange(editor, change)
+            except ValueError as error:
+                said = f"{error.message.capitalize()}."
             everything = True
         elif filter >= 0:
             tried = Trial.begin(Filter(filter), editor.pixels())
@@ -453,8 +421,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             ui.again()  # with the controls of that tool
 
         count = len(editor.layers)
-        # The list shows the highest layer first, as it lies on the others.
-        names = [editor.layers[count - 1 - k].name.copy() for k in range(count)]
+        # The list shows the highest layer first, as it lies on the others, and what a group holds
+        # under it, further in.
+        names = ["      " * layer.depth + layer.name for layer in editor.layers]
+        names.reverse()
         row = ui.list_box("Layers", names, count - 1 - editor.chosen, 250.0 * scale, 98.0 * scale)
         editor.choose(count - 1 - max(row, 0))
         look = editor.look()
@@ -464,13 +434,18 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             editor.edit_mask(ui.check_box("Change its mask", editor.is_on_mask))
         percent = 100.0 * look.opacity
         faded = ui.slider("Opacity", percent, 0.0, 100.0)
-        mode = ui.drop_down("Blending", blends, look.mode.value)
-        if visible != look.visible or faded != percent or mode != look.mode.value:
+        # A group has one way more: its layers mix with what is below it one by one.
+        ways = blends + (["Pass through"] if editor.layers[editor.chosen].is_group else [])
+        way = len(blends) if look.pass_through else look.mode.value
+        mode = ui.drop_down("Blending", ways, way)
+        if visible != look.visible or faded != percent or mode != way:
             if faded != percent:
                 look.opacity = 0.01 * faded
-            if mode != look.mode.value:
-                look.mode = Blend(mode)
+            if mode != way:
+                look.pass_through = mode == len(blends)
                 look.is_older = False
+                if mode < len(blends):
+                    look.mode = Blend(mode)
             look.visible = visible
             editor.change_look(look)
             everything = True
