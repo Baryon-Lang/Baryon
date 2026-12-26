@@ -115,6 +115,11 @@ each may carry new features as well as fixes.
   ([#3407](https://github.com/Baryon-Lang/Baryon/issues/3407)).
 - A FITS file of random groups that was opened and written again lost most of its groups, without an
   error ([#3465](https://github.com/Baryon-Lang/Baryon/issues/3465)).
+- Printing an array of `f32` whose smallest value is `0.0001` writes `[0.0001]`, as NumPy does, where
+  it wrote `[1.e-04]` ([#3388](https://github.com/Baryon-Lang/Baryon/issues/3388)).
+- `baryon check` reports the errors of a class's `__len__` and `__getitem__` in `list(reversed(x))`,
+  `list(zip(x, y))`, `max(reversed(x))` and the like, where only `baryon build` stopped before
+  ([#3389](https://github.com/Baryon-Lang/Baryon/issues/3389)).
 
 ### Speed
 
