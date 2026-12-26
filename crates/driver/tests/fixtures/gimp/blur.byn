@@ -12,6 +12,7 @@ from images_blur import (
     motion_blurred,
     pixelized,
 )
+from images_tables import no_tables, same
 
 
 def blur_names() -> list[str]:
@@ -54,9 +55,15 @@ def blur(case: int, soft: Array[f64, 3]) -> Raises[Array[f64, 3], RuntimeError |
         return convolved(soft, kernel, divisor, offset, Border.CLAMP, True)
     white = (1.0, 1.0, 1.0, 1.0)
     if case == 14:
-        return pixelized(soft, (5, 4), (2, 1), (1.0, 1.0), Block.SQUARE, white)
+        return pixelized(
+            soft, (5, 4), (2, 1), (1.0, 1.0), Block.SQUARE, white, no_tables(), same, same, same,
+            same,
+        )
     blocks = [Block.SQUARE, Block.DIAMOND, Block.ROUND]
-    return pixelized(soft, (9, 8), (0, 0), (0.4, 0.6), blocks[case - 15], white)
+    return pixelized(
+        soft, (9, 8), (0, 0), (0.4, 0.6), blocks[case - 15], white, no_tables(), same, same, same,
+        same,
+    )
 
 
 def recursive(

@@ -16,6 +16,7 @@ from.
 
 from math import ceil, cos, floor, radians, sin
 
+from images_colors import encoded, linear
 from images_gauss import blurred_fine_light
 from images_tables import Tables
 
@@ -182,35 +183,75 @@ def balance(weights: Array[f64, 2]) -> tuple[f64, f64]:
     return (-total, 1.0) if total < 0.0 else (1.0, 0.5)
 
 
-def pixelized(
-    picture: Array[f64, 3],
+def pixelized[T: Number](
+    samples: Array[T, 3],
     size: tuple[int, int],
     offset: tuple[int, int],
     ratio: tuple[f64, f64],
     block: Block,
     background: tuple[f64, f64, f64, f64],
-) -> Array[f64, 3]:
+    tables: Tables,
+    load: Callable[[T, Tables], f64],
+    share: Callable[[T, Tables], f64],
+    store: Callable[[f64, Tables], T],
+    keep: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
     """Pixelize: tiles of `size` pixels, width first, each filled with its mean colour. The first
     tile starts at `offset`. A `block` in each tile takes up `ratio` of its width and height, 0 to
-    1, with `background` around it. A tile cut by the edge has the mean of what is inside."""
-    rows, columns = picture.shape[0], picture.shape[1]
-    source = weighed(picture)
-    result = Array.zeros((rows, columns, 4), f64)
+    1, with `background` around it. A tile cut by the edge has the mean of what is inside.
+
+    `samples` have 1 to 4 channels, of which an even last one is an alpha. `load` gives the light of
+    a sample and `share` an alpha, and `store` and `keep` are the ways back, all from `tables`. A
+    `background` with a colour is weighed into grey for a grey picture."""
+    rows, columns, channels = samples.shape
+    first, before = (-offset[1]) // size[1], (-offset[0]) // size[0]
+    down = max(0, (rows - 1 - offset[1]) // size[1] + 1 - first)
+    along = max(0, (columns - 1 - offset[0]) // size[0] + 1 - before)
+    means = Array.zeros((down, along, channels), T)
+    for i in prange(down):
+        for j in range(along):
+            corner = (offset[1] + (first + i) * size[1], offset[0] + (before + j) * size[0])
+            red, green, blue, alpha = _mean(samples, corner, size, tables, load, share)
+            means[i, j, 0] = store(red, tables)
+            if channels >= 3:
+                means[i, j, 1] = store(green, tables)
+                means[i, j, 2] = store(blue, tables)
+            if channels % 2 == 0:
+                means[i, j, channels - 1] = keep(alpha, tables)
+    around = _background(background, channels, tables, store, keep)
     wide, high = int(ceil(size[0] * ratio[0])), int(ceil(size[1] * ratio[1]))
+    is_full = block == Block.SQUARE and wide == size[0] and high == size[1]
     left, top = (size[0] - wide) // 2, (size[1] - high) // 2
-    for i in range((-offset[1]) // size[1], (rows - 1 - offset[1]) // size[1] + 1):
-        for j in range((-offset[0]) // size[0], (columns - 1 - offset[0]) // size[0] + 1):
-            first_row, first_column = offset[1] + i * size[1], offset[0] + j * size[0]
-            mean = _mean(source, first_row, first_column, size)
-            for row in range(max(0, first_row), min(rows, first_row + size[1])):
-                for column in range(max(0, first_column), min(columns, first_column + size[0])):
-                    y, x = row - first_row - top, column - first_column - left
-                    inside = _is_in_block(block, x, y, wide, high)
-                    color = mean if inside else background
-                    result[row, column, 0] = color[0]
-                    result[row, column, 1] = color[1]
-                    result[row, column, 2] = color[2]
-                    result[row, column, 3] = color[3]
+    result = Array.zeros((rows, columns, channels), T)
+    for row in prange(rows):
+        i = (row - offset[1]) // size[1] - first
+        y = row - offset[1] - (first + i) * size[1] - top
+        for j in range(along):
+            begin = offset[0] + (before + j) * size[0]
+            for channel in range(channels):
+                mean, other = means[i, j, channel], around[channel]
+                for column in range(max(0, begin), min(columns, begin + size[0])):
+                    inside = is_full or _is_in_block(block, column - begin - left, y, wide, high)
+                    result[row, column, channel] = mean if inside else other
+    return result
+
+
+def _background[T: Number](
+    color: tuple[f64, f64, f64, f64], channels: int, tables: Tables,
+    store: Callable[[f64, Tables], T], keep: Callable[[f64, Tables], T],
+) -> Array[T, 1]:
+    """The samples for the light and alpha of `color` in a picture with that many `channels`."""
+    red, green, blue, alpha = color
+    if channels < 3 and (red != green or green != blue):
+        number = 0.299 * encoded(red) + 0.587 * encoded(green)
+        red = linear(number + 0.114 * encoded(blue))
+    result = Array.zeros(channels, T)
+    result[0] = store(red, tables)
+    if channels >= 3:
+        result[1] = store(green, tables)
+        result[2] = store(blue, tables)
+    if channels % 2 == 0:
+        result[channels - 1] = keep(alpha, tables)
     return result
 
 
@@ -258,18 +299,23 @@ def around(
     )
 
 
-def _mean(
-    source: Array[f64, 3], row: int, column: int, size: tuple[int, int]
+def _mean[T: Number](
+    samples: Array[T, 3], corner: tuple[int, int], size: tuple[int, int], tables: Tables,
+    load: Callable[[T, Tables], f64], share: Callable[[T, Tables], f64],
 ) -> tuple[f64, f64, f64, f64]:
     """The mean colour, not multiplied by its alpha, of the part inside the picture of the tile of
-    `size` at `row` and `column` of `source`, which is multiplied by it."""
+    `size` whose first row and column are `corner`. A pixel counts by its alpha."""
+    rows, columns, channels = samples.shape
     red, green, blue, alpha, count = 0.0, 0.0, 0.0, 0.0, 0
-    for i in range(max(0, row), min(source.shape[0], row + size[1])):
-        for j in range(max(0, column), min(source.shape[1], column + size[0])):
-            red += source[i, j, 0]
-            green += source[i, j, 1]
-            blue += source[i, j, 2]
-            alpha += source[i, j, 3]
+    # How far green and blue lie from red.
+    step = 1 if channels >= 3 else 0
+    for i in range(max(0, corner[0]), min(rows, corner[0] + size[1])):
+        for j in range(max(0, corner[1]), min(columns, corner[1] + size[0])):
+            weight = share(samples[i, j, channels - 1], tables) if channels % 2 == 0 else 1.0
+            red += load(samples[i, j, 0], tables) * weight
+            green += load(samples[i, j, step], tables) * weight
+            blue += load(samples[i, j, 2 * step], tables) * weight
+            alpha += weight
             count += 1
     if alpha == 0.0:
         return (0.0, 0.0, 0.0, 0.0)

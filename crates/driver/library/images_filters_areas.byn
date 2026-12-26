@@ -11,9 +11,27 @@ from images_blur import Block, Border, balance, convolved, pixelized
 from images_checks import check_count, check_finite, check_radius, check_share
 from images_colors import linear
 from images_light import image_of, light_of
+from images_modes import depth_in
 from images_named import color_of
 from images_smooth import curvature_blurred
 from images_solid import solid_mode
+from images_tables import (
+    byte_for_number,
+    byte_tables,
+    float_for_number,
+    load_byte,
+    load_float,
+    load_word,
+    no_tables,
+    number_in_byte,
+    number_in_float,
+    number_in_word,
+    store_byte,
+    store_float,
+    store_word,
+    word_for_number,
+    word_tables_for,
+)
 from images_whole import closed, opened
 
 
@@ -113,8 +131,25 @@ def pixelize(
         linear(f64(color[0]) / 255.0), linear(f64(color[1]) / 255.0),
         linear(f64(color[2]) / 255.0), f64(color[3]) / 255.0,
     )
-    tiles = pixelized(opened(image, True, 4), size, offset, ratio, block, around)
-    return closed(image, tiles, True)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        bytes = pixelized(
+            image.to_array(u8), size, offset, ratio, block, around, byte_tables(), load_byte,
+            number_in_byte, store_byte, byte_for_number,
+        )
+        return Image._of(bytes)
+    if depth == 16:
+        words = image.to_array(u16)
+        words = pixelized(
+            words, size, offset, ratio, block, around, word_tables_for(words), load_word,
+            number_in_word, store_word, word_for_number,
+        )
+        return Image._of(words)
+    floats = pixelized(
+        image.to_array(f32), size, offset, ratio, block, around, no_tables(), load_float,
+        number_in_float, store_float, float_for_number,
+    )
+    return Image._of(floats)
 
 
 def convolve(
