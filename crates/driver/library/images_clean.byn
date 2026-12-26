@@ -9,8 +9,8 @@ to what an eye sees in sRGB numbers.
 Sources: Starck and Murtagh, "Astronomical Image and Data Analysis" (2006), for the wavelets and
 the noise in each plane; Donoho, "De-noising by soft-thresholding" (IEEE Transactions on
 Information Theory 41, 1995); de Haan and Bellers, "Deinterlacing: an overview" (Proceedings of the
-IEEE 86, 1998), for line averaging. These are the
-papers' methods and not GIMP's, so its filters of like names give other results.
+IEEE 86, 1998), for line averaging. These are the papers' methods and not GIMP's, so its filters of
+like names give other results.
 `crates/driver/tests/fixtures/gimp/sources.md` says for each function where it comes from.
 """
 
