@@ -6,23 +6,23 @@ Deinterlace leaves one half of the rows alone.
 
 from images_clean import deinterlaced, quietened, quietened_light, wavelet_planes
 from images_nearer import mean_of_nearer
-from images_tables import no_tables, same
+from images_tables import no_tables, same, unchanged
 from math import nan
 
 
 def main() -> Raises[None, OSError | ValueError]:
     picture: Array[f64, 3] = Array.load("clean_in.npy")
     planes: Array[f64, 4] = Array.load("clean_planes.npy")
-    split = wavelet_planes(picture, planes.shape[0] - 1)
-    say("wavelet planes", abs(split - planes).max())
-    say("planes added", abs(split.sum(axis=0) - picture).max())
+    split = parted(picture, planes.shape[0] - 1)
+    say("wavelet planes", abs(split - planes[:, :, :, :3]).max())
+    say("planes added", abs(split.sum(axis=0) - picture[:, :, :3]).max())
     quiet: Array[f64, 3] = Array.load("clean_quiet.npy")
     say("quietened", abs(quietened(picture, planes.shape[0] - 1, 1.5) - quiet).max())
     light = quietened_light(picture.astype(f32), planes.shape[0] - 1, 1.5).astype(f64)
     say("quietened in 32 bits", 1e-8 * abs(light - quiet).max())  # right to a millionth
     say("no strength", abs(quietened(picture, 3, 0.0) - picture).max())
     say("no planes", abs(quietened(picture, 0, 3.0) - picture).max())
-    say("seven planes", abs(wavelet_planes(picture, 7).sum(axis=0) - picture).max())
+    say("seven planes", abs(parted(picture, 7).sum(axis=0) - picture[:, :, :3]).max())
     neighbors: Array[f64, 3] = Array.load("clean_neighbors.npy")
     say("neighbours", abs(neighbors_mean(picture, 2) - neighbors).max())
     say("no neighbours", abs(neighbors_mean(picture, 0) - picture).max())
@@ -30,6 +30,16 @@ def main() -> Raises[None, OSError | ValueError]:
     rows()
     step()
     unfit()
+
+
+def parted(picture: Array[f64, 3], levels: int) -> Array[f64, 4]:
+    """The wavelet planes of red, green and blue, for numbers that stay as they are, in one array.
+    The fourth channel is an alpha, which has none."""
+    planes = wavelet_planes(picture, levels, no_tables(), same, unchanged)
+    result = Array.zeros((levels + 1, picture.shape[0], picture.shape[1], 3), f64)
+    for level in range(levels + 1):
+        result[level, :, :, :] = planes[level]
+    return result
 
 
 def neighbors_mean(picture: Array[f64, 3], radius: int) -> Array[f64, 3]:
