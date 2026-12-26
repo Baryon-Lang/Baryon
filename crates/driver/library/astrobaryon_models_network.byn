@@ -175,6 +175,9 @@ class Network(Struct):
         models = self.models()
         if len(models) == 1 and models[0].kind == SEVERAL:
             several = self.severals[models[0].left].copied()
+            long = several.long_text()
+            if long is not None:
+                return long
             columns = [parameter.column(parameter.name) for parameter in several.parameters]
             inputs = _names_text(several.inputs)
             return model_text(several.name(), inputs, _names_text(several.outputs), [], columns)

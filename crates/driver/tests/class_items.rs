@@ -70,3 +70,14 @@ fn misused_traits_are_explained() {
         include_str!("fixtures/class_items/bad_traits.expected")
     );
 }
+
+/// A `__getitem__` that can raise, walked by a `reversed`, an `enumerate` or a `zip` that a list, a
+/// set, `max` or `sorted` is made from, has to be handled where that stands, as in a loop
+/// (issue #3389).
+#[test]
+fn errors_of_a_walk_outside_a_loop_are_reported() {
+    assert_eq!(
+        check_one(include_str!("fixtures/class_items/bad_raises.byn")),
+        include_str!("fixtures/class_items/bad_raises.expected")
+    );
+}

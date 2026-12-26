@@ -10,9 +10,9 @@
 //! `UnitConversionError`; its error edge goes where any failing call's does.
 
 use crate::builder::Builder;
-use mir::{Argument, Callee, Constant, ConstantValue, Operand, Place};
+use mir::{Argument, Callee, Constant, ConstantValue, Elementwise, Operand, Place, Rvalue};
 use syntax::NodeId;
-use types::{BaseUnit, Type, TypeKind, Unit};
+use types::{BaseUnit, Conversion, Type, TypeKind, Unit};
 
 /// The library file whose `converted` and `converted_many` the call is lowered to.
 const LIBRARY_FILE: &str = "astrobaryon_units_equivalencies";
@@ -47,13 +47,34 @@ impl<'db> Builder<'db> {
         let Some(item) = self.library_item(LIBRARY_FILE, function) else {
             return self.unsupported(node, "a conversion without the library's equivalencies");
         };
-        let mut given_arguments = vec![if many {
-            Argument::Borrow(self.borrow(value))
-        } else {
-            let float = self.float_type();
-            Argument::Owned(self.operand_as(value, float))
+        // A magnitude goes through its flux: the pairs join the units the two are counted from.
+        let (flux, target) = (counted_from(&from, &to), counted_from(&to, &from));
+        let before = from.conversion(&flux).ok().filter(|_| flux != from);
+        let after = target.conversion(&to).ok().filter(|_| target != to);
+        let first = match before {
+            Some(conversion) => {
+                let source = if many {
+                    Operand::Copy(self.borrow(value))
+                } else {
+                    self.operand_as(value, number)
+                };
+                let converted = self.temporary(number, node);
+                self.in_unit_of(&Place::from(converted), source, conversion, number, node);
+                self.drop_later(converted);
+                Some(Place::from(converted))
+            }
+            None => None,
+        };
+        let mut given_arguments = vec![match (first, many) {
+            (Some(first), true) => Argument::Borrow(first),
+            (Some(first), false) => Argument::Owned(Operand::Copy(first)),
+            (None, true) => Argument::Borrow(self.borrow(value)),
+            (None, false) => {
+                let float = self.float_type();
+                Argument::Owned(self.operand_as(value, float))
+            }
         }];
-        for unit in [&from, &to] {
+        for unit in [&flux, &target] {
             given_arguments.extend(self.unit_arguments(unit, node));
         }
         given_arguments.push(Argument::Borrow(self.borrow(given)));
@@ -61,7 +82,33 @@ impl<'db> Builder<'db> {
             item,
             type_arguments: Vec::new(),
         };
-        self.raising_callee(callee, given_arguments, place, node);
+        let Some(conversion) = after else {
+            return self.raising_callee(callee, given_arguments, place, node);
+        };
+        let converted = Place::from(self.temporary(number, node));
+        self.raising_callee(callee, given_arguments, converted.clone(), node);
+        let source = Operand::Copy(converted.clone());
+        self.in_unit_of(&place, source, conversion, number, node);
+        if let Some(local) = many.then_some(converted.local) {
+            self.drop_later(local);
+        }
+    }
+
+    /// `value`, a number or an array of type `ty`, through `conversion` into `place`.
+    fn in_unit_of(
+        &mut self,
+        place: &Place,
+        value: Operand<'db>,
+        conversion: Conversion,
+        ty: Type<'db>,
+        node: NodeId,
+    ) {
+        if !self.is_array(ty) {
+            return self.change_unit(place, value, conversion, ty, node);
+        }
+        let element = self.element(ty);
+        let tree = Self::tree_in_unit(Elementwise::Leaf(value), conversion, element);
+        self.assign(place.clone(), Rvalue::Elementwise(Box::new(tree)), node);
     }
 
     /// The three arguments that give the library `unit`: its scale in irreducible units, owned,
@@ -88,9 +135,20 @@ impl<'db> Builder<'db> {
             ty: str,
             value: ConstantValue::Str(text.to_owned()),
         });
-        self.assign(Place::from(local), mir::Rvalue::Use(constant), node);
+        self.assign(Place::from(local), Rvalue::Use(constant), node);
         self.drop_later(local);
         Argument::Borrow(Place::from(local))
+    }
+}
+
+/// The unit of the flux that a value in `unit` stands for where it is converted to or from `other`:
+/// the reference of a magnitude, a plain number for a color beside one, and `unit` itself for any
+/// other, a plain magnitude beside a unit with no reference too.
+fn counted_from(unit: &Unit, other: &Unit) -> Unit {
+    match unit.reference() {
+        Some(reference) => reference.clone(),
+        None if other.reference().is_some() && unit.is_logarithmic() => Unit::number(),
+        None => unit.clone(),
     }
 }
 

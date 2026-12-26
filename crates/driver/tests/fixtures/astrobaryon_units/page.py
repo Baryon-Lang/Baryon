@@ -16,6 +16,7 @@ import re
 
 import astropy.units as u
 from astropy.units.core import PrefixUnit, binary_prefixes, si_prefixes
+from astropy.units.function.core import FunctionUnitBase
 
 HERE = pathlib.Path(__file__).resolve().parent
 LIBRARY = HERE.parents[2] / "library" / "astrobaryon.units.byn"
@@ -118,11 +119,22 @@ def prefix_rows():
 def main():
     """Writes the page."""
     names = re.findall(r"^([^\W\d]\w*): Final = ", LIBRARY.read_text(), re.M)
+    logarithms = [name for name in names if isinstance(getattr(u, name), FunctionUnitBase)]
+    classes = [name for name in names if isinstance(getattr(u, name), type)]
+    names = [name for name in names if name not in logarithms + classes]
     tables, units = rows_of(names)
-    text = HEAD.format(names=len(names), units=units, prefixes=prefix_rows())
+    text = HEAD.format(names=len(names) + len(logarithms) + len(classes), units=units, prefixes=prefix_rows())
     for title, rows in tables.items():
         text += f"\n## {title}\n\n| Names | In irreducible units |\n| --- | --- |\n"
         text += "\n".join(rows) + "\n"
+    text += "\n## Magnitudes with their reference\n\n"
+    text += "| Name | Unit | Its reference |\n| --- | --- | --- |\n"
+    for name in logarithms:
+        unit = getattr(u, name)
+        text += f"| `{name}` | `{unit}` | {value(unit.physical_unit)} |\n"
+    for name in classes:
+        plain = getattr(u, name)().function_unit
+        text += f"| `{name}` | `{plain}`, as `u.{name}(u.Jy)` | none until it is given one |\n"
     PAGE.write_text(text)
 
 
@@ -147,7 +159,8 @@ use every digit.
 
 This page is written by
 [`page.py`](../../crates/driver/tests/fixtures/astrobaryon_units/page.py) from the module and
-AstroPy 8.0.3, for the {units} units that are not another one with a prefix.
+AstroPy 8.0.3, for the {units} units that are not another one with a prefix, and the magnitudes
+that have a name with their reference.
 
 ## Prefixes
 

@@ -1,0 +1,169 @@
+"""`AstroPy` 8.0's rotations on the sky and its `SIP` distortion as models (roadmap 4.2.7.13):
+functions that give a `Transform2` or, for points of space, a `Transform3`.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_network import several_network
+from astrobaryon_models_several import (
+    SEQUENCE, SIP_BACK, SIP_BEND, SKY_SEQUENCE, TO_CELESTIAL, TO_NATIVE, euler_rotation, sip,
+    sky_rotation, turn_sequence,
+)
+from astrobaryon_models_sip import sip_terms
+from astrobaryon_models_transforms import Transform2
+from astrobaryon_models_transforms_3 import Transform3
+
+
+def RotateNative2Celestial(lon: f64, lat: f64, lon_pole: f64) -> Transform2:
+    """The turn from the sphere around a telescope's plate, whose pole or equator is the middle of
+    the field, to the sky, as `AstroPy`'s `RotateNative2Celestial`: the last step from a pixel to a
+    right ascension and a declination. `lon` and `lat` are the field's middle on the sky and
+    `lon_pole` the plate's longitude of the sky's pole, usually 180; every angle is in degrees, and
+    the longitudes given are from 0 to 360.
+
+    ```
+    from astrobaryon.modeling.models import RotateNative2Celestial
+
+    def main():
+        ra, dec = RotateNative2Celestial(83.6, 22.0, 180.0)(0.0, 90.0)
+        print(round(ra, 6), round(dec, 6))
+    ```"""
+    return Transform2(network=several_network(sky_rotation(TO_CELESTIAL, lon, lat, lon_pole)))
+
+
+def RotateCelestial2Native(lon: f64, lat: f64, lon_pole: f64) -> Transform2:
+    """The turn from the sky to the sphere around a telescope's plate, the `inverse` of
+    `RotateNative2Celestial` with the same angles, as `AstroPy`'s `RotateCelestial2Native`.
+
+    ```
+    from astrobaryon.modeling.models import RotateCelestial2Native
+
+    def main():
+        phi, theta = RotateCelestial2Native(83.6, 22.0, 180.0)(83.6, 21.0)
+        print(round(phi, 6), round(theta, 6))
+    ```"""
+    return Transform2(network=several_network(sky_rotation(TO_NATIVE, lon, lat, lon_pole)))
+
+
+def EulerAngleRotation(phi: f64, theta: f64, psi: f64, axes_order: str) -> Transform2:
+    """The turn of a longitude and a latitude, in degrees, by the three Euler angles `phi`, `theta`
+    and `psi`, in degrees, about the three axes that `axes_order` names, such as `"zxz"`, as
+    `AstroPy`'s `EulerAngleRotation`. Stops the program with `AstroPy`'s message for other axes.
+
+    ```
+    from astrobaryon.modeling.models import EulerAngleRotation
+
+    def main():
+        lon, lat = EulerAngleRotation(10.0, 20.0, 45.0, "xyz")(1.0, 2.0)
+        print(round(lon, 6), round(lat, 6))
+    ```"""
+    return Transform2(network=several_network(euler_rotation(phi, theta, psi, axes_order)))
+
+
+def RotationSequence3D(angles: list[f64], axes_order: str) -> Transform3:
+    """The turn of a point of space, `x`, `y` and `z`, by each of `angles`, in degrees, about the
+    axis that the same letter of `axes_order` names, as `AstroPy`'s `RotationSequence3D`. Stops the
+    program with `AstroPy`'s message for another letter than x, y and z, and for another number of
+    letters than of angles.
+
+    ```
+    from astrobaryon.modeling.models import RotationSequence3D
+
+    def main():
+        x, y, z = RotationSequence3D([90.0, 90.0], "zx")(1.0, 0.0, 0.0)
+        print(round(x, 6), round(y, 6), round(z, 6))
+    ```"""
+    return Transform3(network=several_network(turn_sequence(SEQUENCE, angles, axes_order)))
+
+
+def SphericalRotationSequence(angles: list[f64], axes_order: str) -> Transform2:
+    """`RotationSequence3D` for a longitude and a latitude in degrees, as `AstroPy`'s
+    `SphericalRotationSequence`: the way from a detector to the sky as a chain of turns.
+
+    ```
+    from astrobaryon.modeling.models import SphericalRotationSequence
+
+    def main():
+        lon, lat = SphericalRotationSequence([10.0, 20.0], "zy")(1.0, 2.0)
+        print(round(lon, 6), round(lat, 6))
+    ```"""
+    return Transform2(network=several_network(turn_sequence(SKY_SEQUENCE, angles, axes_order)))
+
+
+def SIP(
+    crpix: list[f64], a_order: int, b_order: int, a_coeff: dict[str, f64] | None = None,
+    b_coeff: dict[str, f64] | None = None, ap_order: int | None = None,
+    bp_order: int | None = None, ap_coeff: dict[str, f64] | None = None,
+    bp_coeff: dict[str, f64] | None = None,
+) -> Transform2:
+    """The bend of an image by the SIP convention of FITS headers, as `AstroPy`'s `SIP`: how far a
+    pixel must move, along each axis, as two polynomials of its distance from the pixel `crpix`,
+    two numbers. `a_coeff={"A_2_0": 1e-5}` names the coefficient of `u**2` of the first, and
+    `b_coeff` takes `B_p_q`. The result is the shift, not the moved pixel, as in `AstroPy`.
+    `inverse` needs both `ap_order` and `bp_order`, the orders of the polynomials that undo the
+    bend, whose coefficients `ap_coeff` and `bp_coeff` name `AP_p_q` and `BP_p_q`.
+
+    Stops the program with `AstroPy`'s message for a coefficient that the order does not have.
+
+    ```
+    from astrobaryon.modeling.models import SIP
+
+    def main():
+        bend = SIP([31.0, 42.0], 2, 2, {"A_2_0": 1e-3}, {"B_1_1": 2e-3})
+        dx, dy = bend(41.0, 47.0)
+        print(round(dx, 6), round(dy, 6))
+    ```"""
+    assert len(crpix) == 2, "crpix is two numbers, a column and a row"
+    bends = [
+        sip_terms(a_order, "A", 2, a_coeff, "_SIP1D", "A_"),
+        sip_terms(b_order, "B", 2, b_coeff, "_SIP1D", "B_"),
+    ]
+    order = [a_order, b_order]
+    if ap_order is not None and bp_order is not None:
+        order.extend([ap_order, bp_order])
+        bends.append(sip_terms(ap_order, "AP", 0, ap_coeff, "Polynomial2D", "c"))
+        bends.append(sip_terms(bp_order, "BP", 0, bp_coeff, "Polynomial2D", "c"))
+    return Transform2(network=several_network(sip(SIP_BEND, order, (crpix[0], crpix[1]), bends)))
+
+
+def InverseSIP(
+    ap_order: int, bp_order: int, ap_coeff: dict[str, f64] | None = None,
+    bp_coeff: dict[str, f64] | None = None,
+) -> Transform2:
+    """The two polynomials that undo a `SIP`, as `AstroPy`'s `InverseSIP`: what its `inverse`
+    gives. Stops the program with `AstroPy`'s message for a coefficient that the order does not
+    have.
+
+    ```
+    from astrobaryon.modeling.models import InverseSIP
+
+    def main():
+        x, y = InverseSIP(1, 1, {"AP_1_0": 2.0}, {"BP_0_1": 3.0})(1.0, 2.0)
+        print(x, y)
+    ```"""
+    bends = [
+        sip_terms(ap_order, "AP", 0, ap_coeff, "Polynomial2D", "c"),
+        sip_terms(bp_order, "BP", 0, bp_coeff, "Polynomial2D", "c"),
+    ]
+    back = sip(SIP_BACK, [ap_order, bp_order], (0.0, 0.0), bends)
+    return Transform2(network=several_network(back))
+
+
+def projcodes() -> list[str]:
+    """The three-letter codes of the projections of the sky that `AstroPy`'s models know, `"TAN"`
+    and 26 more, as its list `projcodes`: a function here, since a module's constant cannot be a
+    list.
+
+    ```
+    from astrobaryon.modeling.models import projcodes
+
+    def main():
+        print(len(projcodes()), "TAN" in projcodes())
+    ```"""
+    codes = (
+        "AZP SZP TAN STG SIN ARC ZEA AIR CYP CEA CAR MER SFL PAR MOL AIT COP COE COD COO BON PCO "
+        "TSC CSC QSC HPX XPH"
+    )
+    return codes.split(" ")
