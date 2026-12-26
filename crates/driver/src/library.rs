@@ -570,6 +570,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_filters_prints",
     "images_filters_range",
     "images_filters_sheets",
+    "images_filters_tiles",
     "images_filters_tones",
     "images_filters_wind",
     "images_flames_draw",

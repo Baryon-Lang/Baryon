@@ -282,6 +282,7 @@ mod images_editing_lists;
 mod images_editing_paths;
 mod images_exif;
 mod images_filters;
+mod images_filters_places;
 mod images_fonts;
 mod images_gif;
 mod images_guides;

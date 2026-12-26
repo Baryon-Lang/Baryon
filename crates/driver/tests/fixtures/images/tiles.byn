@@ -1,0 +1,198 @@
+"""The filters of `images.filters` that lay a picture beside itself, in pieces or in itself (roadmap
+4.8.10.10), held against numbers worked out by hand."""
+
+from images import Image, Transpose
+from images.filters import paper_tile, recursive_transform, small_tiles, tile, tile_seamless
+from math import inf, nan
+
+
+def linear(number: f64) -> f64:
+    """The light of an sRGB `number`."""
+    return number / 12.92 if number <= 0.04045 else ((number + 0.055) / 1.055) ** 2.4
+
+
+def encoded(light: f64) -> f64:
+    """The sRGB number of a `light` from 0 to 1."""
+    return 12.92 * light if light <= 0.0031308 else 1.055 * light ** (1.0 / 2.4) - 0.055
+
+
+def ground() -> Raises[Image, ValueError]:
+    """A picture whose red light says in which column a pixel was and whose green in which row."""
+    samples: Array[f32, 3] = Array.zeros((160, 240, 3), f32)
+    for row in range(160):
+        for column in range(240):
+            samples[row, column, 0] = f32(encoded((f64(column) + 0.5) / 240.0))
+            samples[row, column, 1] = f32(encoded((f64(row) + 0.5) / 240.0))
+    return Image.fromarray(samples)
+
+
+def seen(image: Image, column: int, row: int) -> Raises[str, ValueError]:
+    """The place of `ground` that a pixel shows."""
+    pixels = image.convert("RGB;F").to_array(f32)
+    x = 240.0 * linear(f64(pixels[row, column, 0]))
+    y = 240.0 * linear(f64(pixels[row, column, 1]))
+    return f"{x:.1f},{y:.1f}"
+
+
+def same(first: Image, second: Image) -> Raises[bool, ValueError]:
+    """Whether two pictures have the same mode, size and pixels, to a hundred-thousandth."""
+    if first.mode != second.mode or first.size != second.size:
+        return False
+    one, two = first.convert("RGBA;F").to_array(f32), second.convert("RGBA;F").to_array(f32)
+    return bool((abs(one - two) < 1e-5).all())
+
+
+def copies() -> Raises[None, ValueError]:
+    """Copies beside each other, large and small."""
+    picture = ground()
+    wall = tile(picture, (500, 200))
+    print("tile", wall.size, same(wall.crop((240, 0, 480, 160)), picture), end=" ")
+    print(same(wall.crop((480, 160, 500, 200)), picture.crop((0, 0, 20, 40))), end=" ")
+    print(same(tile(picture, (100, 90)), picture.crop((0, 0, 100, 90))))
+    small = small_tiles(picture, 2)
+    print("small", seen(small, 30, 40), seen(small, 150, 40), seen(small, 30, 120), end=" ")
+    turned = small_tiles(picture, 2, (True, False))
+    print("mirrored", seen(turned, 30, 40), seen(turned, 150, 40), end=" ")
+    paired = small_tiles(picture, 2, (True, True), True)
+    print("in turn", seen(paired, 30, 40), seen(paired, 150, 40), seen(paired, 150, 120))
+    once = small_tiles(picture, 1, (True, True))
+    inner = (1, 1, 239, 159)
+    turned_round = picture.transpose(Transpose.ROTATE_180)
+    print("one", same(once.crop(inner), turned_round.crop(inner)))
+
+
+def seamless() -> Raises[None, ValueError]:
+    """The middle stays, the edges are the middle's, and the two edges meet."""
+    picture = ground()
+    made = tile_seamless(picture)
+    print("seamless", seen(made, 120, 80), seen(made, 0, 0), seen(made, 239, 159), end=" ")
+    # A quarter of the way across, half of each.
+    print(seen(made, 60, 80))
+    flat = Image.new("RGBA", (9, 7), (200, 100, 50, 128))
+    print("flat", same(tile_seamless(flat), flat), end=" ")
+    half = Image.new("RGBA", (8, 1), (0, 0, 0, 0))
+    half.rectangle((4, 0, 7, 0), (200, 100, 50, 255))
+    print([tile_seamless(half).getpixel((x, 0)) for x in [0, 3, 7]])
+
+
+def paper() -> Raises[None, ValueError]:
+    """Pieces lie near their places, whole, and the same seed lays them the same."""
+    picture = ground()
+    print("paper", same(paper_tile(picture, 6, 4, 0.0), picture), end=" ")
+    first = paper_tile(picture, move=0.5, seed=3)
+    print(same(first, paper_tile(picture, move=0.5, seed=3)), end=" ")
+    print(same(first, paper_tile(picture, move=0.5, seed=4)))
+    # What a pixel shows was at most half a piece away: 20 columns and 20 rows.
+    for wrap in [False, True]:
+        laid = paper_tile(picture, 6, 4, 0.5, wrap, None, 7).convert("RGB;F").to_array(f32)
+        far, moved = 0.0, 0
+        for row in range(160):
+            for column in range(240):
+                x = 240.0 * linear(f64(laid[row, column, 0])) - f64(column) - 0.5
+                y = 240.0 * linear(f64(laid[row, column, 1])) - f64(row) - 0.5
+                if wrap:
+                    x, y = min(abs(x), 240.0 - abs(x)), min(abs(y), 160.0 - abs(y))
+                far = max(far, abs(x), abs(y))
+                moved += 1 if abs(x) + abs(y) > 0.5 else 0
+        print("moved", moved > 20000, f"{far:.0f}", end=" ")
+    print()
+    clear = paper_tile(picture.convert("RGBA"), 6, 4, 0.5, back="#00000000", seed=7)
+    print("gaps", clear.mode, clear.convert("RGBA").getchannel("A").getextrema())
+    print("fine", paper_tile(Image.new("L", (3, 2), "white"), 50, 50, 1.0, back="black").size)
+
+
+def nested() -> Raises[None, ValueError]:
+    """Copies in copies, turned, moved, fainter and below."""
+    picture = ground()
+    deep = recursive_transform(picture, 0.5)
+    # The first copy goes from (60, 40) on, the second from (90, 60) on.
+    print("nested", seen(deep, 10, 10), seen(deep, 65, 60), seen(deep, 95, 70), end=" ")
+    once = recursive_transform(picture, 0.5, times=1)
+    print(seen(once, 95, 70), same(recursive_transform(picture, times=0), picture))
+    aside = recursive_transform(picture, 0.5, 90.0, (0.25, 0.0), 1)
+    # The copy stands on its side round (180, 80): right of there is what was up.
+    print("turned", seen(aside, 200, 80), seen(aside, 180, 100), seen(aside, 60, 80))
+    dark = Image.new("RGB;F", (9, 9), "black")
+    print("dark", same(recursive_transform(dark, 1.0, times=3, fade=0.5), dark))
+    spot = Image.new("RGBA", (40, 40), (0, 0, 0, 0))
+    spot.rectangle((0, 10, 9, 29), (255, 0, 0, 255))
+    row_of = recursive_transform(spot, 1.0, move=(0.25, 0.0), times=2, fade=0.5, below=True)
+    print("row", [row_of.getpixel((x, 20)) for x in [5, 15, 25, 35]])
+
+
+def refused() -> Raises[None, ValueError]:
+    """Every setting that a filter cannot take."""
+    small = Image.new("RGB", (8, 6), "white")
+    empty = Image.new("RGB", (0, 6), "white")
+    for case in range(17):
+        try:
+            if case == 0:
+                tile(small, (-1, 5))
+            elif case == 1:
+                tile(empty, (5, 5))
+            elif case == 2:
+                small_tiles(small, 0)
+            elif case == 3:
+                paper_tile(small, 0)
+            elif case == 4:
+                paper_tile(small, down=1000001)
+            elif case == 5:
+                paper_tile(small, move=1.5)
+            elif case == 6:
+                paper_tile(small, back="no colour")
+            elif case == 7:
+                paper_tile(small, seed=-1)
+            elif case == 8:
+                recursive_transform(small, 0.0)
+            elif case == 9:
+                recursive_transform(small, inf)
+            elif case == 10:
+                recursive_transform(small, angle=nan)
+            elif case == 11:
+                recursive_transform(small, move=(0.0, inf))
+            elif case == 12:
+                recursive_transform(small, times=1001)
+            elif case == 13:
+                recursive_transform(small, fade=-0.1)
+            elif case == 14:
+                recursive_transform(small, center=(2e9, 0.0))
+            elif case == 15:
+                paper_tile(small, move=nan)
+            else:
+                recursive_transform(small, nan)
+            print(case, "was taken")
+        except ValueError as error:
+            print(error.message)
+
+
+def everywhere() -> Raises[None, ValueError]:
+    """Every mode, empty pictures and huge settings."""
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGB;16", "RGBA;F"]:
+        picture = Image.new(mode, (30, 20), "white")
+        for image in [
+            tile(picture, (40, 10)), small_tiles(picture, 3), tile_seamless(picture),
+            paper_tile(picture), recursive_transform(picture, 0.7),
+        ]:
+            if image.mode != mode:
+                print(mode, "became", image.mode)
+    for size in [(0, 0), (0, 5), (5, 0)]:
+        empty = Image.new("RGB", size, "white")
+        for image in [
+            small_tiles(empty), tile_seamless(empty), paper_tile(empty, wrap=True),
+            recursive_transform(empty), tile(empty, (0, 7)),
+        ]:
+            if image.width != 0 and image.height != 0:
+                print("an empty picture grew")
+    dot = Image.new("RGB", (1, 1), "white")
+    print(tile_seamless(dot).getpixel((0, 0)), paper_tile(dot, wrap=True).size, end=" ")
+    print(small_tiles(dot, 1000000).size, recursive_transform(dot, 1e300, 1e300).size, end=" ")
+    print(recursive_transform(dot, 1e-300).size, recursive_transform(dot, move=(1e300, 0.0)).size)
+
+
+def main() -> Raises[None, ValueError]:
+    copies()
+    seamless()
+    paper()
+    nested()
+    everywhere()
+    refused()

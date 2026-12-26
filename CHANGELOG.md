@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Pictures laid in pieces**: `tile`, `small_tiles`, `tile_seamless`, `paper_tile` and
+  `recursive_transform` of `images.filters`, from [GIMP's Map menu](docs/reference/image-tiles.md)
+  (roadmap 4.8.10.10).
 - **Pictures seen through another**: `bump_map`, `displace`, `little_planet`, `panorama_view`,
   `fractal_trace` and `illusion` of `images.filters`, from
   [GIMP's Map menu](docs/reference/image-mapping.md) (roadmap 4.8.10.9).

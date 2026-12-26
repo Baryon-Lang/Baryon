@@ -32,17 +32,19 @@ def moved[S](
         border = Border.BLACK  # there is no clear
     light = light_of(image)
     by_alpha(light, False)
-    made = _seen(light, border, settings, way)
+    made = seen_in(light, image.size, border, settings, way)
     by_alpha(made, True)
     return image_of(made, mode)
 
 
-def _seen[S](
-    light: Array[f32, 3], border: Border, settings: S,
+def seen_in[S](
+    light: Array[f32, 3], size: tuple[int, int], border: Border, settings: S,
     way: Callable[[f64, f64, S], tuple[f64, f64]],
 ) -> Array[f32, 3]:
-    """The loop of `moved` over `light`, which has its alpha multiplied in."""
-    rows, columns, channels = light.shape
+    """The loop of `moved` over `light`, which has its alpha multiplied in, for a new picture of
+    `size`, its columns and rows."""
+    columns, rows = size
+    channels = light.shape[2]
     made = Array.zeros((rows, columns, channels), f32)
     for row in prange(rows):
         y = f64(row) + 0.5
