@@ -1,0 +1,249 @@
+"""The dilation of masks behind the `ndimage` module's binary morphology and Photutils' source masks
+(roadmap 3.22.15): a pixel turns True when a structuring element placed on it covers a True pixel.
+
+SciPy looks at the points of the element one after another. Here a row of the element is a few runs
+of True points, and a run covers a True pixel when the next True one to the right of its start is
+no farther than its end. So the distance to the next True pixel is worked out once for each pixel,
+and each run then takes one comparison of bytes, which the processor does for many pixels at a time.
+
+Internal to the standard library: `ndimage_morphology` and `photutils_segmedit` use it. SciPy is
+copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause
+license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from ndimage_lines import CONSTANT, OUTSIDE, SHARED_STEPS, mapping
+
+# The distance that stands for this one or any larger, the most a byte holds. A longer run is cut
+# into pieces that end before it.
+_FAR: Final = 255
+
+# A round looks at every pixel again when its new pixels times the element's points are more than
+# the image's pixels over this; with fewer it goes from the new pixels alone.
+_FEW: Final = 2
+
+
+def _center_index(origin: int, size: int) -> Raises[int, IndexError]:
+    """The index of the element's centre along an axis of `size` points, `size // 2 + origin`,
+    a negative one counting from the end as NumPy indexes. Raises `IndexError` with NumPy's
+    message when there is no such point. An origin next to the largest `int`, for which SciPy
+    raises `OverflowError`, is named as it is (roadmap 1.9.1387)."""
+    at = origin
+    if origin < 4611686018427387904:
+        at += size // 2
+    if at >= size or at < -size:
+        raise IndexError(f"index {at} is out of bounds for axis 0 with size {size}")
+    if at < 0:
+        return at + size
+    return at
+
+
+def _runs(element: Array[bool, 2]) -> Array[int, 2]:
+    """The runs of True points in the rows of `element`, one a row: its row, its first column, and
+    how far its last is from the first, below `_FAR`."""
+    found: list[int] = []
+    for a in range(element.shape[0]):
+        start = -1
+        for b in range(element.shape[1]):
+            if not element[a, b]:
+                start = -1
+            elif start < 0 or b - start == _FAR:
+                start = b
+                found.extend([a, b, 0])
+            else:
+                found[-1] = b - start
+    runs: Array[int, 2] = Array.zeros((len(found) // 3, 3), dtype=int)
+    for k in range(len(found)):
+        runs[k // 3, k % 3] = found[k]
+    return runs
+
+
+def _distances(line: Array[bool, 1], width: int, before: int, border: bool) -> Array[u8, 1]:
+    """How far the next True pixel is, at most `_FAR`, from each place that an element of `width`
+    columns reads in `line`, the first of them `before` places left of it. A place outside the line
+    is `border`."""
+    columns = len(line)
+    result: Array[u8, 1] = Array.zeros(columns + width - 1, dtype=u8)
+    away = _FAR
+    for place in range(len(result) - 1, -1, -1):
+        column = place - before
+        there = line[column] if column >= 0 and column < columns else border
+        away = 0 if there else min(away + 1, _FAR)
+        result[place] = u8(away)
+    return result
+
+
+def _covered(
+    distances: Array[u8, 2], runs: Array[int, 2], rows: Array[int, 1], border: bool,
+    kept: Array[bool, 1],
+) -> Array[bool, 1]:
+    """Whether the element of `runs` covers a True pixel from each of the pixels of a row,
+    its own rows lying on the image's `rows`, or the pixel is True in `kept`."""
+    columns = len(kept)
+    # How much too far the nearest True pixel is for the run that comes closest to one. Counted in
+    # bytes, not in truth values, of which the processor takes only half as many at a time.
+    missing: Array[u8, 1] = Array.zeros(columns, dtype=u8)
+    for j in range(columns):
+        missing[j] = u8(0) if kept[j] else u8(1)
+    for k in range(runs.shape[0]):
+        row = rows[runs[k, 0]]
+        first = runs[k, 1]
+        reach = u8(runs[k, 2])
+        if row != OUTSIDE:
+            for j in range(columns):
+                missing[j] = min(missing[j], max(distances[row, first + j], reach) - reach)
+        elif border:
+            missing[:] = u8(0)
+    return missing == u8(0)
+
+
+def _merged(
+    grown: Array[bool, 1], line: Array[bool, 1], allowed: Array[bool, 1],
+) -> Array[bool, 1]:
+    """`grown` where `allowed` is True, and `line` elsewhere."""
+    result = grown.copy()
+    for j in range(len(line)):
+        result[j] = (grown[j] & allowed[j]) | (line[j] & (not allowed[j]))
+    return result
+
+
+def _changed(grown: Array[bool, 1], line: Array[bool, 1]) -> int:
+    """How many pixels of `grown` differ from `line`."""
+    count = 0
+    for j in range(len(line)):
+        count += 1 if grown[j] != line[j] else 0
+    return count
+
+
+def _dilated_once(
+    input: Array[bool, 2], runs: Array[int, 2], shape: tuple[int, int], origins: tuple[int, int],
+    mask: Array[bool, 2] | None, border: bool, center: bool,
+) -> tuple[Array[bool, 2], int]:
+    """One dilation of `input` by the reversed element of `shape` and `runs`, as `NI_BinaryErosion`
+    inverts erosion: a pixel where `mask` is False keeps its value, and any other is True when a
+    point of the element lands on a True pixel, or outside the image with `border` True, or when it
+    is True itself and `center` says that so is the element's centre. Also how many pixels
+    changed."""
+    rows, columns = input.shape
+    height, width = shape
+    row_map = mapping(rows, height, origins[0], CONSTANT)
+    before = width // 2 + origins[1]
+    distances: Array[u8, 2] = Array.zeros((rows, columns + width - 1), dtype=u8)
+    result: Array[bool, 2] = Array.zeros((rows, columns), dtype=bool)
+    kept = input.copy() if center else result.copy()
+    counts: Array[int, 1] = Array.zeros(rows, dtype=int)
+    if rows * columns * (len(runs) + 8) < SHARED_STEPS:
+        for i in range(rows):
+            distances[i, :] = _distances(input[i, :], width, before, border)
+        for i in range(rows):
+            grown = _covered(distances, runs, row_map[i, :], border, kept[i, :])
+            if mask is not None:
+                grown = _merged(grown, input[i, :], mask[i, :])
+            counts[i] = _changed(grown, input[i, :])
+            result[i, :] = grown
+    else:
+        for i in prange(rows):
+            distances[i, :] = _distances(input[i, :], width, before, border)
+        for i in prange(rows):
+            grown = _covered(distances, runs, row_map[i, :], border, kept[i, :])
+            if mask is not None:
+                grown = _merged(grown, input[i, :], mask[i, :])
+            counts[i] = _changed(grown, input[i, :])
+            result[i, :] = grown
+    return result, counts.sum()
+
+
+def _spread(
+    before: Array[bool, 2], after: Array[bool, 2], element: Array[bool, 2],
+    origins: tuple[int, int], mask: Array[bool, 2] | None, iterations: int,
+) -> Array[bool, 2]:
+    """`after`, one dilation of `before` by an `element` whose centre is True, dilated
+    `iterations` times more, or until nothing changes when it is below 0. Only the pixels that
+    see one that has just turned True can turn, so each True pixel is looked at once, as in
+    SciPy's `NI_BinaryErosion2`."""
+    rows = after.shape[0]
+    columns = after.shape[1]
+    result = after.copy()
+    # Where a pixel may still turn True.
+    free = ~after
+    if mask is not None:
+        free = free & mask
+    # Every pixel turns True once at most: each round's are one run of `queue`.
+    queue: Array[int, 1] = Array.zeros(rows * columns, dtype=int)
+    stop = 0
+    for i in range(rows):
+        for j in range(columns):
+            if after[i, j] and not before[i, j]:
+                queue[stop] = i * columns + j
+                stop += 1
+    center = (element.shape[0] // 2 + origins[0], element.shape[1] // 2 + origins[1])
+    start = 0
+    done = 0
+    while start < stop and done != iterations:
+        last = stop
+        for k in range(start, last):
+            row = queue[k] // columns + center[0]
+            column = queue[k] % columns + center[1]
+            for a in range(element.shape[0]):
+                for b in range(element.shape[1]):
+                    i = row - a
+                    j = column - b
+                    if not element[a, b] or i < 0 or i >= rows or j < 0 or j >= columns:
+                        continue
+                    if free[i, j]:
+                        free[i, j] = False
+                        result[i, j] = True
+                        queue[stop] = i * columns + j
+                        stop += 1
+        start = last
+        done += 1
+    return result
+
+
+def dilated(
+    input: Array[bool, 2], element: Array[bool, 2], origins: tuple[int, int],
+    iterations: int, mask: Array[bool, 2] | None, border: bool,
+) -> Raises[Array[bool, 2], RuntimeError | IndexError]:
+    """`input` dilated by the reversed `element` `iterations` times, or until nothing changes
+    when `iterations` is below 1. Raises SciPy's `RuntimeError` for a mask of another shape and
+    NumPy's `IndexError` for a centre outside the element."""
+    rows, columns = input.shape
+    if mask is not None:
+        if mask.shape[0] != rows or mask.shape[1] != columns:
+            raise RuntimeError("mask and input must have equal sizes")
+    row = _center_index(origins[0], element.shape[0])
+    center = element[row, _center_index(origins[1], element.shape[1])]
+    runs = _runs(element)
+    result, changed = _dilated_once(input, runs, element.shape, origins, mask, border, center)
+    left = max(iterations, 0) - 1  # the rounds to come; it stays below 0 without a limit
+    if left == 0 or changed == 0:
+        return result
+    points = 0
+    for k in range(runs.shape[0]):
+        points += runs[k, 2] + 1
+    before = input.copy()
+    while changed > 0 and left != 0:
+        if center and changed * points * _FEW < rows * columns:
+            return _spread(before, result, element, origins, mask, left)
+        before = result
+        result, changed = _dilated_once(before, runs, element.shape, origins, mask, border, center)
+        left -= 1
+    return result
+
+
+def grown(
+    input: Array[bool, 2], element: Array[bool, 2], origins: tuple[int, int],
+) -> Array[bool, 2]:
+    """`input` dilated once by the reversed `element`, wherever its centre lies, with nothing
+    outside the image."""
+    result, _ = _dilated_once(input, _runs(element), element.shape, origins, None, False, False)
+    return result
+
+
+def reversed_element(element: Array[bool, 2]) -> Array[bool, 2]:
+    """`element` reversed along both axes."""
+    height, width = element.shape
+    result = element.copy()
+    for a in range(height):
+        for b in range(width):
+            result[a, b] = element[height - 1 - a, width - 1 - b]
+    return result

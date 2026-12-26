@@ -384,7 +384,8 @@ median. `detect_sources` reads the image once to mark the pixels, on every core,
 them into sources, measuring each as it grows. Each `SegmentationImage` edit rewrites the image in
 place, on every core, and measures it once more: labels no larger than the image's pixel count are
 counted in a table indexed by label, larger ones by sorting the labelled pixels. `make_source_mask`
-with a box or a footprint costs the footprint's size per pixel.
+with a box or a footprint takes one comparison per pixel for each run of points in the footprint's
+rows, 11 for `circular_footprint(5)`, on every core.
 
 `deblend_sources` works on each source's bounding box alone, several sources at once on as many
 cores. Cutting a source of `n` pixels

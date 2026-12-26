@@ -746,6 +746,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "mesh",
     "ndimage",
     "ndimage_derivatives",
+    "ndimage_dilate",
     "ndimage_distance",
     "ndimage_extremes",
     "ndimage_filters",
