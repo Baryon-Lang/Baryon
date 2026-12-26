@@ -79,6 +79,8 @@ pub(crate) struct Function<'f, 'a, 'db> {
     /// a view's header, written in the entry block so an instruction inside a loop does not
     /// grow the stack each time.
     pub(crate) slots: String,
+    /// The slot that a value of each type is copied to before a call drops it (roadmap 2.62).
+    pub(crate) drop_copies: Vec<(Type<'db>, String)>,
     /// Which locals are registers instead of stack slots, and their values (roadmap 2.7).
     ssa: ssa::Ssa,
     /// Which locals are lists [read in place](constant_lists) from constant data, by local.
@@ -128,6 +130,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             helpers: Vec::new(),
             outlined: Vec::new(),
             slots: String::new(),
+            drop_copies: Vec::new(),
             ssa: ssa::Ssa::default(),
             in_place: Vec::new(),
             block: BlockId::new(0),

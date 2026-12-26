@@ -359,6 +359,46 @@ fn dropping_a_list_drops_its_elements() {
     );
 }
 
+/// `def many(): a = ([1], ..., [8]); b = ([1], ..., [8])` then both dropped: a tuple of eight
+/// lists is dropped by one function, written once and called for each, which frees every list in
+/// order. A tuple of seven is dropped in place.
+#[test]
+fn a_value_that_owns_much_is_dropped_by_a_call() {
+    let database = Database::default();
+    let types = Types::new(&database);
+    let row = Type::new(&database, TypeKind::List(types.i64));
+    for (count, calls) in [(7, 0), (8, 2)] {
+        let whole = Type::new(&database, TypeKind::Tuple(vec![row; count]));
+        let mut many = body(types.none, &[], Vec::new());
+        for _ in 0..2 {
+            let mut parts = Vec::new();
+            for length in 1..=count {
+                let part = many.push_local(row, mir::LocalKind::Temporary, span());
+                let one = Operand::Constant(mir::Constant::integer(types.i64, 1));
+                let elements = Rvalue::Aggregate(row, vec![one; length]);
+                many.blocks[0].statements.push(assign(part, elements));
+                parts.push(Operand::Move(part.into()));
+            }
+            let value = many.push_local(whole, mir::LocalKind::Temporary, span());
+            many.blocks[0].statements.extend([
+                assign(value, Rvalue::Aggregate(whole, parts)),
+                mir::Statement {
+                    kind: StatementKind::Drop(value.into()),
+                    span: span(),
+                },
+            ]);
+        }
+        let text = super::module(&database, &[("many", many)]);
+        assert_eq!(text.matches("call void @many.drop.0(").count(), calls);
+        let main = "void many(void); int main(void) { many(); return 0; }";
+        let executable = build(&format!("owns-{count}"), &text, main);
+        let freed: String = (1..=count)
+            .map(|length| format!("freed {} bytes aligned to 8\n", 8 * length))
+            .collect();
+        assert_eq!(run(&executable, &[]).as_deref(), Ok(&*freed.repeat(2)));
+    }
+}
+
 /// A body returning an `i64` that builds the list `elements` of `i64`s, pops it into the
 /// return value, then drops the list.
 fn popped<'db>(types: &Types<'db>, list: Type<'db>, elements: &[i128]) -> Body<'db> {

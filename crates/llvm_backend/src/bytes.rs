@@ -22,7 +22,7 @@ use crate::panic::Failure;
 use mir::{Argument, BlockId, Constant, ConstantValue, Operand, Place};
 
 /// The declaration of the copy both operations make.
-const MEMCPY: &str = "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)";
+pub(crate) const MEMCPY: &str = "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)";
 
 impl<'db> Function<'_, '_, 'db> {
     /// Writes `Builtin::FromBuffer`: a new array in `destination` whose elements are the bytes
