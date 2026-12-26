@@ -1,10 +1,18 @@
 """Colours that `images_distinct` works out once each, against the same change made to every pixel:
-each sample has to be the same.
+each sample has to be the same. So does each of the two filters that first look for the ends of the
+saturations, values or chromas.
 """
 
+from images_colors import encoded, linear
 from images_distinct import answers, has_few_colors, looked_up_colors
+from images_hues import light_to_lch
+from images_spread import (
+    ALIKE, chroma_alone, ends_of, enhanced, from_spread_hsv, from_spread_lch, hsv_stretched,
+    saturation_and_value, spread_out, to_hsv
+)
 from images_tables import (
-    Tables, byte_for_number, byte_tables, load_byte, no_tables, number_in_byte, store_byte
+    Tables, byte_for_number, byte_tables, load_byte, no_tables, number_in_byte, store_byte,
+    unchanged
 )
 
 
@@ -49,15 +57,43 @@ def apart(
     return count
 
 
+def spread_apart(samples: Array[u8, 3]) -> tuple[int, int]:
+    """The same for `stretch_contrast_hsv` and `color_enhance`."""
+    none, tables = no_tables(), byte_tables()
+    fast, slow = samples.copy(), samples.copy()
+    ends = ends_of(samples, none, number_in_byte, saturation_and_value)
+    looked_up_colors(
+        fast, answers(samples, ends, none, number_in_byte, hsv_stretched, byte_for_number)
+    )
+    spread_out(
+        slow, none, number_in_byte, to_hsv, from_spread_hsv, 0.0, byte_for_number, unchanged,
+        unchanged
+    )
+    stretched = int((fast != slow).astype(int).sum())
+    fast, slow = samples.copy(), samples.copy()
+    ends = ends_of(samples, tables, load_byte, chroma_alone)
+    looked_up_colors(fast, answers(samples, ends, tables, load_byte, enhanced, store_byte))
+    spread_out(
+        slow, tables, load_byte, light_to_lch, from_spread_lch, ALIKE, store_byte, encoded, linear
+    )
+    return stretched, int((fast != slow).astype(int).sum())
+
+
 def main() -> None:
     """Prints how many samples differ, and which pictures have few colours."""
-    in_numbers, in_light = 0, 0
+    in_numbers, in_light, stretched, stronger = 0, 0, 0, 0
     for rows, columns in [(1, 1), (3, 50), (90, 70)]:
         for channels in [3, 4]:
             samples = drawn(rows, columns, channels, 2000)
             in_numbers += apart(samples, no_tables(), number_in_byte, byte_for_number)
             in_light += apart(samples, byte_tables(), load_byte, store_byte)
+            # Without black, white and the strongest colours, so that there is something to spread.
+            dull = (samples // 2 + u8(50)).copy()
+            some, others = spread_apart(dull)
+            stretched += some
+            stronger += others
     print("numbers", in_numbers)
     print("light", in_light)
+    print("stretched and stronger", stretched, stronger)
     print("few colours:", has_few_colors(drawn(64, 500, 3, 200)))
     print("noise:", has_few_colors(drawn(64, 500, 3, 16777216)))

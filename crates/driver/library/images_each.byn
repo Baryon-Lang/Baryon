@@ -35,6 +35,13 @@ from images_tables import (
 )
 
 
+def pays(samples: Array[u8, 3], least: int) -> bool:
+    """Whether to ask once for each colour of a picture, from `least` pixels on, if above 0."""
+    if least == 0 or samples.shape[2] < 3 or samples.shape[0] * samples.shape[1] < least:
+        return False
+    return has_few_colors(samples)
+
+
 def samples_changed[S](
     image: Image, settings: S, change: Callable[[f64, S], f64]
 ) -> Raises[Image, ValueError]:
@@ -80,7 +87,7 @@ def numbers_changed[S](
     tables, depth = no_tables(), depth_in(solid_mode(image))
     if depth == 8:
         bytes = image.to_array(u8)
-        if _pays(bytes, least):
+        if pays(bytes, least):
             looked_up_colors(
                 bytes, answers(bytes, settings, tables, number_in_byte, change, byte_for_number)
             )
@@ -134,7 +141,7 @@ def light_changed[S](
     depth = depth_in(solid_mode(image))
     if depth == 8:
         bytes, tables = image.to_array(u8), byte_tables()
-        if _pays(bytes, least):
+        if pays(bytes, least):
             looked_up_colors(
                 bytes, answers(bytes, settings, tables, load_byte, change, store_byte)
             )
@@ -149,13 +156,6 @@ def light_changed[S](
     floats, tables = image.to_array(f32), no_tables()
     _change(floats, settings, change, tables, load_float, store_float, encoded, linear)
     return Image._of(floats)
-
-
-def _pays(samples: Array[u8, 3], least: int) -> bool:
-    """Whether to ask once for each colour of a picture, from `least` pixels on, if above 0."""
-    if least == 0 or samples.shape[2] < 3 or samples.shape[0] * samples.shape[1] < least:
-        return False
-    return has_few_colors(samples)
 
 
 def _change[T: Number, S](
