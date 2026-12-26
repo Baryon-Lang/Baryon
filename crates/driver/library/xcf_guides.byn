@@ -1,0 +1,53 @@
+"""Internal file of the image library (roadmap 4.8.94): the guides of an XCF file, GIMP's own
+format, as its description says (https://developer.gimp.org/core/standards/xcf/): five bytes for
+each, its place in four and then 1 for one from left to right or 2 for one from top to bottom. A
+program cannot import this file.
+"""
+
+from images_guides import Guides
+from xcf_read import Xcf, bad_xcf, last, signed
+
+GUIDES: Final = 18  # the property that holds them
+_LONG: Final = 5  # how many bytes each takes
+
+
+def guides_of(file: Xcf) -> Raises[Guides, OSError]:
+    """The guides in the picture of `file`. Those beside it, which old files and new ones may have,
+    are left out.
+
+    # Errors
+
+    `OSError` when one is cut off, or neither from left to right nor from top to bottom."""
+    found = Guides([], [])
+    i = last(file.properties, GUIDES)
+    if i < 0:
+        return found
+    start, length = file.properties[i].start, file.properties[i].length
+    if length % _LONG != 0:
+        raise bad_xcf("a guide is cut off")
+    for k in range(length // _LONG):
+        place = signed(file.data, start + _LONG * k)
+        way = int(file.data[start + _LONG * k + 4])
+        if way != 1 and way != 2:
+            raise bad_xcf(f"a guide has the direction {way}")
+        most = file.height if way == 1 else file.width
+        if place < 0 or place > most:
+            continue
+        if way == 1:
+            found.rows.append(place)
+        else:
+            found.columns.append(place)
+    return found
+
+
+def guides_property(guides: Guides) -> Array[u8, 1]:
+    """The bytes of the property that holds `guides`, none when there are none."""
+    count = len(guides.rows) + len(guides.columns)
+    out: Array[u8, 1] = Array.zeros(_LONG * count, u8)
+    for k in range(count):
+        is_row = k < len(guides.rows)
+        place = guides.rows[k] if is_row else guides.columns[k - len(guides.rows)]
+        for byte in range(4):
+            out[_LONG * k + byte] = u8(place >> 8 * (3 - byte) & 255)
+        out[_LONG * k + 4] = u8(1 if is_row else 2)
+    return out

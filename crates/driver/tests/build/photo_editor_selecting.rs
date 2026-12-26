@@ -3,6 +3,7 @@
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
+use super::photo_editor_guides::hide_rulers;
 use super::window::{Screen, build_files};
 use std::io;
 use std::process::Command;
@@ -64,5 +65,41 @@ fn the_example_photo_editor_joins_selections() -> io::Result<()> {
     }
     running.kill()?;
     running.wait()?;
+    Ok(())
+}
+
+/// The example editor selects by colour with one click, cuts the picture to what is selected, and
+/// takes that back.
+#[test]
+fn the_example_photo_editor_crops_to_a_colour() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-crop", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    hide_rulers(&screen)?;
+    let places = [(500, 300), (500, 400)];
+    let yellow = [255, 208, 96];
+    let around = screen.colors([(500, 30)])?[0];
+    screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
+    let painted = wait_for(&screen, places, [yellow, [19, 30, 78]])?;
+    // Select the stroke, and cut to it: what is left lies in the middle of the grey.
+    // The tool Select, its shape One colour, and Edit, Crop to selection.
+    screen.act("mousemove 100 269 click 1 mousemove 100 58 click 1 mousemove 100 157 click 1")?;
+    screen.act("mousemove 500 300 click 1")?;
+    screen.act("mousemove 118 22 click 1 mousemove 118 217 click 1")?;
+    let cut = wait_for(&screen, [(500, 300), (620, 360)], [around, yellow])?;
+    screen.act("key ctrl+z")?;
+    let back = wait_for(&screen, places, painted)?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!(painted[0], yellow);
+    assert_eq!(cut, [around, yellow]);
+    assert_eq!(back, painted);
     Ok(())
 }

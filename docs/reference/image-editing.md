@@ -669,6 +669,38 @@ A side of `crop`'s box beyond the picture adds clear space, here 20 columns on t
 end the selection, and so does taking them back. Such a step keeps every layer as it was: 96 MB for
 each layer of 24 million pixels.
 
+### Guides
+
+`editor.guides` are the lines that a person puts things in line by, the
+[`Guides`](image-layers.md#guides) of `images.layers`. An `.xcf` file keeps them, and `crop`,
+`resize` and `transpose` take them along:
+
+```python
+from images import Image, Transpose
+from images.editing import Editor
+from images.layers import Guides
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (100, 80), "white"))
+    editor.put_guides(Guides([50], [20]))
+    editor.transpose(Transpose.ROTATE_90)
+    print(editor.guides.columns, editor.guides.rows)
+    editor.undo()
+    editor.undo()
+    print(editor.guides.columns, editor.guides.rows)
+```
+
+It prints:
+
+```text
+[20] [50]
+[] []
+```
+
+`put_guides` is a step like any other. Calls that follow each other are one, for a guide that the
+mouse pulls, until `settle()`. A guide outside of the picture is a `ValueError`.
+
 ## More than 8 bits for a colour
 
 An 8-bit picture has 256 shades of a colour. Make it dark and then light again and it has fewer, so
@@ -851,8 +883,8 @@ nothing with `notes=False`, nor in a JPEG file when the notes are longer than it
 With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) an `.xcf` or TIFF file keeps
 the samples as they are, and a PNG, PAM or SGI file 16 bits. In any other format they become 8.
 
-The editor keeps layers and [groups](#groups), with a mask or without. Saved channels, paths and
-guides are left out. `is_simplified` is `True` for a file that has some, and for a colour profile
+The editor keeps layers and [groups](#groups), with a mask or without. Saved channels and
+paths are left out. `is_simplified` is `True` for a file that has some, and for a colour profile
 that is damaged or not read, so a program can say so before it saves over such a file.
 
 ## Errors

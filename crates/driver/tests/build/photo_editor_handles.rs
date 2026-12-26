@@ -4,6 +4,7 @@
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
+use super::photo_editor_guides::hide_rulers;
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
 use std::io;
@@ -23,6 +24,7 @@ fn the_example_photo_editor_scales_and_turns_a_layer() -> io::Result<()> {
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    hide_rulers(&screen)?;
     // In the box, in it once it is twice as large, and in it once that is turned. The sky has one
     // colour in each row, so it is the same wherever the picture lies.
     let places = [(410, 330), (570, 400), (480, 270)];

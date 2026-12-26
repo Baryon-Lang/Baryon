@@ -27,6 +27,7 @@ class View(Struct):
     y: f64  # the picture's row at its top edge
     place: Box  # where in the window the picture was last shown
     lines: list[tuple[f64, f64, f64, f64]]  # drawn over the picture: see `gui.view()`
+    marks: list[tuple[f64, f64, f64, f64, int]]  # the same under `lines`, each in its own colour
     _drawn: Array[u8, 3]  # what the place shows
     _last: list[f64]  # the picture's size and the part shown when `_drawn` was drawn
     _dragged: bool  # whether the middle button holds the picture
@@ -143,12 +144,22 @@ class View(Struct):
         rim first, so that none darkens a line that it crosses."""
         kept = canvas.clip
         canvas.clip = place
+        for x0, y0, x1, y1, color in self.marks:
+            canvas.line(self._sharp(place, x0, y0), self._sharp(place, x1, y1), scale, color)
         for width, color in [(3.0, _INK), (1.0, _FIELD)]:
             for x0, y0, x1, y1 in self.lines:
                 start = (place.x + (x0 - self.x) * self.zoom, place.y + (y0 - self.y) * self.zoom)
                 end = (place.x + (x1 - self.x) * self.zoom, place.y + (y1 - self.y) * self.zoom)
                 canvas.line(start, end, width * scale, color)
         canvas.clip = kept
+
+    def _sharp(self, place: Box, x: f64, y: f64) -> tuple[f64, f64]:
+        """Where the column `x` and the row `y` are in the window, in the middle of a pixel, so that
+        a level or an upright line fills whole pixels."""
+        return (
+            math.floor(place.x + (x - self.x) * self.zoom) + 0.5,
+            math.floor(place.y + (y - self.y) * self.zoom) + 0.5,
+        )
 
 
 def view() -> View:
@@ -157,13 +168,15 @@ def view() -> View:
     Its `lines` are drawn over the picture, and the picture stays as it is: a frame round what is
     chosen, handles to pull, or a ruler. Each is the column and the row where it starts and those
     where it ends, and one pixel of the window wide at any zoom, light with a dark rim, so that it
-    shows on every picture."""
+    shows on every picture. `marks` are such lines without the rim, each with its colour after its
+    places, `0x2666CC` for a blue: a grid, or lines to put things in line by."""
     return View(
         zoom=0.0,
         x=0.0,
         y=0.0,
         place=Box(0.0, 0.0, 0.0, 0.0),
         lines=[],
+        marks=[],
         _drawn=Array.zeros((0, 0, 3), dtype=u8),
         _last=[0.0, 0.0, 0.0, 0.0, 0.0],
         _dragged=False,
