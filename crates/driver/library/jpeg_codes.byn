@@ -26,7 +26,7 @@ class Codes(Struct):
     """A Huffman code of a JPEG file, ready to decode."""
 
     quick: Array[u16, 1]  # by the next 10 bits: the code's length times 256 plus its symbol, or 0
-    direct: Array[i32, 1]  # by the same bits, where they hold a coefficient too: see `_direct`; or one 0
+    direct: Array[i32, 1]  # by the same bits, codes with their coefficients: `_direct`, or one 0
     symbols: Array[u8, 1]  # every symbol, from the shortest code to the longest
     ends: Array[int, 1]  # for each length, one more than its last code, or 0
     shifts: Array[int, 1]  # for each length, what to add to a code to find its place in `symbols`
