@@ -11,7 +11,8 @@ window shows.
 Paint and Erase take a round, a square or a diamond tip, or a brush from a file of GIMP's.
 
 Retouch clones, heals, smudges, lightens, darkens, blurs or sharpens under the brush, or pushes,
-grows, shrinks and swirls the picture there. Clone and Heal copy from where a click with Control was.
+grows, shrinks and swirls the picture there. Clone and Heal copy from where a click with Control
+was.
 
 A pull out of a ruler puts a guide on the picture, and View has a grid. Select, Gradient, Paint,
 Erase and Move snap to both. Move also takes a guide along, and beside the picture it is gone.

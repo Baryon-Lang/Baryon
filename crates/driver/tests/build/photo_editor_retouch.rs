@@ -60,8 +60,8 @@ fn the_example_photo_editor_retouches() -> io::Result<()> {
     Ok(())
 }
 
-/// The key W takes up Push, which takes a line along with the mouse. Grow makes it thicker the longer
-/// the button is down. Each is one step.
+/// The key W takes up Push, which takes a line along with the mouse. Grow makes it thicker the
+/// longer the button is down. Each is one step.
 #[test]
 fn the_example_photo_editor_warps() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-warp", EDITOR)?;

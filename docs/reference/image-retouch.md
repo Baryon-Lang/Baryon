@@ -227,8 +227,8 @@ larger  [255 124   0   0   0 231 255 255 255 255 255 255]
 ```
 
 The middle of the brush, as far as its hardness goes but at most 0.8 of it, does all of it. From
-there to the rim it fades by (1 - t²)², t going from 0 to 1, so nothing tears. A long way is cut into
-steps, each at most a quarter as long as the fade is wide.
+there to the rim it fades by (1 - t²)², t going from 0 to 1, so nothing tears. A long way is cut
+into steps, each at most a quarter as long as the fade is wide.
 
 The picture is read once, however many places there are, so a long stroke is as sharp as a short
 one: for each pixel of the new picture the steps say where in the old one its colour was (Heckbert,

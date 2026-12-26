@@ -45,8 +45,8 @@ fn colour_is_dragged_and_light_goes_by_stops() -> io::Result<()> {
     Ok(())
 }
 
-/// Each pixel of a warped picture comes from where the rule says, no part folds over another, what is
-/// beyond the brush stays, and an editor makes of the pieces of a stroke what the whole would.
+/// Each pixel of a warped picture comes from where the rule says, no part folds over another, what
+/// is beyond the brush stays, and an editor makes of the pieces of a stroke what the whole would.
 #[test]
 fn a_picture_is_pushed_grown_and_turned() -> io::Result<()> {
     let found = printed_beside(
