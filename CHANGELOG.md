@@ -90,6 +90,10 @@ each may carry new features as well as fixes.
 - `HighLevelWCSWrapper`, `values_to_high_level_objects` and `high_level_objects_to_values`, for
   programs written against AstroPy's shared interface of world coordinates
   ([Positions on the sky](docs/reference/astrobaryon-wcs.md#positions-on-the-sky), roadmap 3.32.6).
+- `wcs_to_celestial_frame(w)` gives the frame an image is in, ICRS, FK5, FK4 or Galactic, and
+  `transform_to` takes it, so a catalog goes into an image's frame without asking which it is
+  ([The frame of an image](docs/reference/astrobaryon-wcs.md#the-frame-of-an-image), roadmap
+  3.32.7).
 - `validate("image.fits")` says what is wrong with the coordinates of a FITS file, in AstroPy's
   words: old dates, units in capitals, axes that don't belong together
   ([Checking a file's coordinates](docs/reference/astrobaryon-wcs.md#checking-a-files-coordinates),
@@ -120,8 +124,8 @@ each may carry new features as well as fixes.
 
 ### How much of AstroPy is there
 
-- 436 of AstroPy's 919 public names are built, 47 more than in 1.0.0, and 31 are to come. That is
-  93% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
+- 437 of AstroPy's 919 public names are built, 48 more than in 1.0.0, and 30 are to come. That is
+  94% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
   that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
   69%; counted as before, 78% are there. The names left out are mostly error classes, base classes
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what

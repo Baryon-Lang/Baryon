@@ -539,6 +539,40 @@ one position or an array of them, for a system of two axes on the sky. A `WCS` i
 system already, so `HighLevelWCSWrapper(w)` does what `w` does, and holds it as
 `wrapped.low_level_wcs`; `print(wrapped)` lists the axes, as `wcs_info_str(w)` does.
 
+### The frame of an image
+
+`wcs_to_celestial_frame(w)` gives the frame an image's axes are in, so that a catalog's positions
+can go into it before they are compared with the image. It is an `ICRS`, `FK5`, `FK4`,
+`FK4NoETerms` or `Galactic`, and which one is known only when the program has read the header.
+`transform_to` takes it as it is, for one position or many:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from astrobaryon.wcs.utils import wcs_to_celestial_frame
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["GLON-CAR", "GLAT-CAR"]
+    frame = wcs_to_celestial_frame(w)
+    crab = SkyCoord(ra=83.633 * u.deg, dec=22.0145 * u.deg)
+    print(frame)
+    print(crab.transform_to(frame))
+```
+
+```text
+<Galactic Frame>
+<SkyCoord (Galactic): (l, b) in deg
+    (184.55741631, -5.78442196)>
+```
+
+A `match` tells the five apart where a program needs one of them, for `celestial_frame_to_wcs`, say:
+`case Galactic() as galactic:`. The five are all this function gives, now and in later releases, so
+such a `match` needs no `case _`. A system without two axes on the sky raises `ValueError`, and so
+do axes on the Earth, where AstroPy gives `ITRS`, or on a planet.
+
 ## One image over another
 
 `pixel_to_pixel(first, second, x, y)` gives the pixels of the image `second` describes that show the
@@ -924,7 +958,7 @@ gnomonic False [  0.     0.25 180.     0.25]
 | `local_partial_pixel_derivatives(w, x, y, normalize_by_world=True)` | The same | |
 | `pixel_to_pixel(first, second, x, y)` | The same | Celestial systems only; AstroPy's also takes linear ones |
 | `celestial_frame_to_wcs(frame, projection)` | The same | Not from ITRS and planetary frames, which take keywords not built |
-| `wcs_to_celestial_frame(w)` | `w.pixel_to_world(x, y)` | A function gives one class, and this one's would depend on the header; the positions are in the frame |
+| `wcs_to_celestial_frame(w)` | The same | One of five classes, told apart with `match`; an equinox prints as `J2000.000` where AstroPy writes `2000.0`; ITRS and planetary frames raise `ValueError` |
 | `fit_wcs_from_points((x, y), stars, ...)` | The same | Within 4e-11 degrees. AstroPy's documentation counts the pixels from 1, but its fit counts them from 0, and so does this one |
 | `w.sip`, `Sip(a, b, ap, bp, crpix)`, `pix2foc`, `sip_pix2foc`, `sip_foc2pix` | The same | Bit for bit; `InvalidTransformError` is `ValueError` |
 | `all_world2pix(world, origin)` on an N by 2 array | `all_world2pix(first, second, origin)` | Two arrays, as everywhere here |
