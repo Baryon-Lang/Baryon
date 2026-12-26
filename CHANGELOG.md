@@ -70,7 +70,9 @@ each may carry new features as well as fixes.
   goes along. `Editor.save` has `quality`, `notes` and `place` for that (roadmap 4.8.91).
 - **WebP files open**: `Image.open` and `Image.open_all` of `images` read every kind, with and
   without loss, with alpha and as an animation, with their profile and camera notes
-  ([reference](docs/reference/images.md#opening-a-file), roadmap 4.8.110). Writing them comes later.
+  ([reference](docs/reference/images.md#opening-a-file), roadmap 4.8.110). `image.save("a.webp",
+  lossless=True)` writes one that keeps every sample in a file smaller than PNG, with a profile and
+  camera notes if there are any (roadmap 4.8.112).
 - `Editor.save` of `images.editing` keeps what is clear in PNG, TIFF and other files with room for
   it, where it laid the picture on black ([reference](docs/reference/image-editing.md#files),
   roadmap 4.8.100).

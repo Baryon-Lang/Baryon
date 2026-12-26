@@ -10,6 +10,7 @@ from zlib_codes import align as _align
 from zlib_codes import distance_code as _distance_code
 from zlib_codes import fixed_lengths as _fixed_lengths
 from zlib_codes import huffman_codes as _codes
+from zlib_codes import length_runs as _length_runs
 from zlib_codes import length_symbol as _length_symbol
 from zlib_codes import limited_lengths as _limited_lengths
 from zlib_codes import put as _put
@@ -30,45 +31,6 @@ def _data_bits(
         if code >= 4:
             bits += block.distance_counts[code] * ((code - 2) // 2)
     return bits
-
-
-def _code_length_runs(lengths: Array[i32, 1], start: int, count: int, runs: InOut[list[int]]):
-    """Appends the code-length code's symbols for `lengths[start:start + count]`, run-length
-    coded as zlib's `scan_tree` codes them: 16 repeats the previous length 3 to 6 times, 17 and
-    18 give 3 to 10 and 11 to 138 zeros. Each symbol is appended with its extra-bits value."""
-    i = 0
-    while i < count:
-        length = int(lengths[start + i])
-        run = 1
-        while i + run < count and int(lengths[start + i + run]) == length:
-            run += 1
-        if length == 0 and run >= 3:
-            taken = min(run, 138)
-            if taken >= 11:
-                runs.append(18)
-                runs.append(taken - 11)
-            else:
-                runs.append(17)
-                runs.append(taken - 3)
-            i += taken
-        elif length != 0 and run >= 4:
-            runs.append(length)
-            runs.append(0)
-            left = run - 1
-            while left >= 3:
-                taken = min(left, 6)
-                runs.append(16)
-                runs.append(taken - 3)
-                left -= taken
-            for _ in range(left):
-                runs.append(length)
-                runs.append(0)
-            i += run
-        else:
-            for _ in range(run):
-                runs.append(length)
-                runs.append(0)
-            i += run
 
 
 def _write_symbols(
@@ -131,8 +93,8 @@ def _flush(writer: InOut[_Writer], data: Array[u8, 1], block: InOut[_Block], sto
     while distance_count > 1 and distance_lengths[distance_count - 1] == 0:
         distance_count -= 1
     runs: list[int] = []
-    _code_length_runs(literal_lengths, 0, literal_count, runs)
-    _code_length_runs(distance_lengths, 0, distance_count, runs)
+    _length_runs(literal_lengths, 0, literal_count, runs)
+    _length_runs(distance_lengths, 0, distance_count, runs)
     run_counts = Array.zeros(19, int)
     for i in range(0, len(runs), 2):
         run_counts[runs[i]] += 1

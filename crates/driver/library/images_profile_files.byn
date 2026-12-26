@@ -10,6 +10,7 @@ from jpeg_read import is_jpeg, pieces_in
 from png_read import is_png, word32
 from tiff_read import is_tiff, profile_in_tiff, tiff_pages
 from webp_read import PROFILE, is_webp, webp_chunk
+from webp_write import with_chunk
 from xcf_read import is_xcf, profile_in_xcf
 from zlib import compress, crc32
 from zlib_streams import first_bytes
@@ -104,18 +105,18 @@ def _in_jpeg(data: Array[u8, 1]) -> Raises[Array[u8, 1], ValueError]:
 def check_room(extension: str) -> Raises[None, ValueError]:
     """Raises `ValueError` unless a file whose name ends in `extension`, in small letters, can carry
     a colour profile."""
-    if extension not in [".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".tif", ".tiff"]:
+    if extension not in [".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".tif", ".tiff", ".webp"]:
         raise ValueError(
-            f"a {extension} file has no room for a colour profile: use PNG, JPEG or TIFF, or "
-            "`to_srgb` first"
+            f"a {extension} file has no room for a colour profile: use PNG, JPEG, TIFF or WebP, "
+            "or `to_srgb` first"
         )
 
 
 def with_profile(
     file: Array[u8, 1], extension: str, profile: Array[u8, 1]
 ) -> Raises[Array[u8, 1], OSError | ValueError]:
-    """`file`, a whole PNG or JPEG file that this library wrote, as `extension` says, with `profile`
-    in it.
+    """`file`, a whole PNG, JPEG or WebP file that this library wrote, as `extension` says, with
+    `profile` in it.
 
     # Errors
 
@@ -132,6 +133,8 @@ def with_profile(
         chunk[21 : 21 + len(packed)] = packed
         put32(chunk, 21 + len(packed), crc32(chunk[4 : 21 + len(packed)]))
         return put_in(file, chunk, 33)  # after the signature and the `IHDR` chunk
+    if extension == ".webp":
+        return with_chunk(file, PROFILE, profile)
     count = (len(profile) + _PIECE - 1) // _PIECE
     if count > 255:
         raise ValueError("a JPEG file has no room for a colour profile as long as this one")

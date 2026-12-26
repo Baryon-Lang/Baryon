@@ -152,6 +152,45 @@ def limited_lengths(counts: Array[int, 1], size: int, limit: int) -> Array[i32, 
     return lengths
 
 
+def length_runs(lengths: Array[i32, 1], start: int, count: int, runs: InOut[list[int]]):
+    """Appends the code-length code's symbols for `lengths[start:start + count]`, run-length
+    coded as zlib's `scan_tree` codes them: 16 repeats the previous length 3 to 6 times, 17 and
+    18 give 3 to 10 and 11 to 138 zeros. Each symbol is appended with its extra-bits value."""
+    i = 0
+    while i < count:
+        length = int(lengths[start + i])
+        run = 1
+        while i + run < count and int(lengths[start + i + run]) == length:
+            run += 1
+        if length == 0 and run >= 3:
+            taken = min(run, 138)
+            if taken >= 11:
+                runs.append(18)
+                runs.append(taken - 11)
+            else:
+                runs.append(17)
+                runs.append(taken - 3)
+            i += taken
+        elif length != 0 and run >= 4:
+            runs.append(length)
+            runs.append(0)
+            left = run - 1
+            while left >= 3:
+                taken = min(left, 6)
+                runs.append(16)
+                runs.append(taken - 3)
+                left -= taken
+            for _ in range(left):
+                runs.append(length)
+                runs.append(0)
+            i += run
+        else:
+            for _ in range(run):
+                runs.append(length)
+                runs.append(0)
+            i += run
+
+
 def huffman_codes(lengths: Array[i32, 1]) -> Array[i32, 1]:
     """The canonical codes (RFC 1951, section 3.2.2) of a set of code lengths, each with its bits
     reversed, since codes are written from their first bit and the stream from the lowest."""

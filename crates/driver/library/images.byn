@@ -2024,34 +2024,39 @@ class Image(Struct):
     def save(
         self, fp: str, format: str | None = None, compress_level: int = 6, quality: int = 75,
         icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False,
     ) -> Raises[None, OSError | ValueError]:
         """Writes the image to a file at `fp`, replacing one already there. `format`, `"PNG"` or
         `"JPEG"` as `image.format` has them, says what kind. Without it the end of the name does, in
         capitals or not: `.png`, `.jpg` or `.jpeg`, `.tif` or `.tiff`, `.gif` for one picture as
-        `save_all` writes them, or that of an older format.
+        `save_all` writes them, `.webp`, or that of an older format.
 
         PNG and TIFF keep every sample. `compress_level` is `zlib`'s for them, from 0, which only
         stores, to 9, the smallest; the picture is the same at each. JPEG makes a photograph much
         smaller and changes it a little; `quality` runs from 1, small and rough, to 100. A picture
         in mode `"P"` keeps its palette in PNG, TIFF and GIF, and is saved as colours elsewhere.
+        A WebP file with `lossless` keeps every sample too, and is smaller than PNG.
 
         `icc_profile` holds the bytes of the colour profile that the samples have, `Profile.data` of
-        `images.profiles`, for a PNG, JPEG or TIFF file to carry. The samples stay as they are.
-        `exif` holds the notes of a camera, `Exif.data` of `images.exif`, for PNG and JPEG.
+        `images.profiles`, for a PNG, JPEG, TIFF or WebP file to carry. The samples stay as they
+        are. `exif` holds the notes of a camera, `Exif.data` of `images.exif`, for PNG, JPEG and
+        WebP.
 
         # Errors
 
         `ValueError` for a colour profile or notes in another format, another extension, a level
         outside 0 to 9, a quality outside 1 to 100, or an image with no pixels. `OSError` for a mode
-        the format cannot hold, floats in PNG and alpha, 16 bits or floats in JPEG, or when the file
-        cannot be written.
+        the format cannot hold, floats in PNG, 16 bits or floats in WebP, and those or alpha in
+        JPEG, or when the file cannot be written.
         """
         extension = Path(fp).suffix.lower() if format is None else "." + format.lower()
-        self._file(extension, compress_level, quality, icc_profile, exif).tofile(fp)
+        file = self._file(extension, compress_level, quality, icc_profile, exif, lossless)
+        file.tofile(fp)
 
     def save(
         self, fp: Path, format: str | None = None, compress_level: int = 6, quality: int = 75,
         icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False,
     ) -> Raises[None, OSError | ValueError]:
         """The same for a file named by a `Path`.
 
@@ -2059,11 +2064,12 @@ class Image(Struct):
 
         `ValueError` and `OSError` as for the name as text.
         """
-        self.save(str(fp), format, compress_level, quality, icc_profile, exif)
+        self.save(str(fp), format, compress_level, quality, icc_profile, exif, lossless)
 
     def save(
         self, fp: InOut[BytesIO], format: str, compress_level: int = 6, quality: int = 75,
         icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False,
     ) -> Raises[None, OSError | ValueError]:
         """The same into a file in memory, from its position on. It has no name, so `format` says
         what kind of file it is, such as `"PNG"` or `"JPEG"`.
@@ -2072,24 +2078,25 @@ class Image(Struct):
 
         `ValueError` and `OSError` as for a file on disk.
         """
-        fp.write(self._file("." + format.lower(), compress_level, quality, icc_profile, exif))
+        extension = "." + format.lower()
+        fp.write(self._file(extension, compress_level, quality, icc_profile, exif, lossless))
 
     def _file(
         self, extension: str, compress_level: int, quality: int, profile: Array[u8, 1] | None,
-        exif: Array[u8, 1] | None,
+        exif: Array[u8, 1] | None, lossless: bool,
     ) -> Raises[Array[u8, 1], OSError | ValueError]:
         """The bytes of the file that `save` writes under a name with `extension`."""
         match exif:
             case None:
                 pass
             case notes:
-                plain = self._file(extension, compress_level, quality, profile, None)
+                plain = self._file(extension, compress_level, quality, profile, None, lossless)
                 return with_exif(plain, extension, notes)
         if extension == ".gif" and profile is None:
             return gif_file([self._gif_frame(0)], self.size, None)
         return file_of(
             extension, self._bytes, self._words, self._floats, self._palette, self._depth,
-            compress_level, quality, profile,
+            compress_level, quality, profile, lossless,
         )
 
     def save_all(
