@@ -392,7 +392,8 @@ def _add_box(
     lines: InOut[list[tuple[f64, f64, f64, f64]]], middle: tuple[f64, f64], half: f64
 ) -> None:
     """Adds the four sides of a box round `middle` to `lines`."""
-    left, top, right, bottom = middle[0] - half, middle[1] - half, middle[0] + half, middle[1] + half
+    left, top = middle[0] - half, middle[1] - half
+    right, bottom = middle[0] + half, middle[1] + half
     lines.append((left, top, right, top))
     lines.append((right, top, right, bottom))
     lines.append((right, bottom, left, bottom))

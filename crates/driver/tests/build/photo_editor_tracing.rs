@@ -7,8 +7,8 @@ use super::window::{Screen, build_files};
 use std::io;
 use std::process::Command;
 
-/// Three points, two of them pulled into curves, close into a leaf. The brush goes along it, a point
-/// moves it, undo knows the points and the stroke apart, and Enter selects what it goes round.
+/// Three points, two of them pulled into curves, close into a leaf. The brush goes along it, a
+/// point moves it, undo knows the points and the stroke apart, and Enter selects what it goes round.
 #[test]
 fn the_example_photo_editor_draws_paths() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-path", EDITOR)?;
