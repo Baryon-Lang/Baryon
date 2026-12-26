@@ -79,6 +79,10 @@ fn cleaning_filters_follow_their_papers() -> io::Result<()> {
                 include_str!("../../library/images_clean.byn"),
             ),
             (
+                "images_middles.byn",
+                include_str!("../../library/images_middles.byn"),
+            ),
+            (
                 "stats_select.byn",
                 include_str!("../../library/stats_select.byn"),
             ),
@@ -109,6 +113,44 @@ fn cleaning_filters_follow_their_papers() -> io::Result<()> {
     assert_eq!(found, CLEAN);
     Ok(())
 }
+
+/// The median change of a picture is exact, however it is found.
+#[test]
+fn noise_is_measured_by_the_exact_median() -> io::Result<()> {
+    let found = printed_beside(
+        "images-middles",
+        include_str!("../fixtures/images/middles.byn"),
+        &[
+            (
+                "images_middles.byn",
+                include_str!("../../library/images_middles.byn"),
+            ),
+            (
+                "stats_select.byn",
+                include_str!("../../library/stats_select.byn"),
+            ),
+        ],
+        &[],
+    )?;
+    assert_eq!(found, MIDDLES);
+    Ok(())
+}
+
+/// What `middles.byn` prints.
+const MIDDLES: &str = "\
+small True
+small True
+noise True
+noise True
+few sizes True
+few sizes True
+mostly none True
+mostly none True
+misleading True
+misleading True
+not finite True
+not finite nan
+";
 
 /// What `clean.byn` prints.
 const CLEAN: &str = "\
