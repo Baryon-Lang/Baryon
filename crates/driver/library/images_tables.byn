@@ -21,6 +21,9 @@ _WHOLE: Final = 4503599627370496.0  # 2 to the 52: from there on floats are whol
 _SMALL: Final = 65536  # samples from which on a picture takes the light of all there are
 _NEAR: Final = 0.001  # samples; more than five times what a parabola is off by at most
 NUMBER_ERROR: Final = 0.000000004  # what `quick_number` is off by at most, and twice as much
+FINE_ERROR: Final = 0.000000000002  # what `fine_number` is off by at most, and twenty times as much
+_FINE_LIGHT: Final = 0.0000000000001  # the same for the light in `load_single`
+MANY_FLOATS: Final = 12288  # float samples from which on four cores gain more than the tables take
 _ABOUT: Final = 0.000004  # of a light; ten times what rounding to 32 bits three times changes
 
 
@@ -92,6 +95,22 @@ def word_tables_back() -> Tables:
     return Tables(Array.zeros(0, f64), Array.zeros(0, f64), Array.zeros(0, int), _curve())
 
 
+def float_tables_there() -> Tables:
+    """The tables for `load_single`. For fewer than `MANY_FLOATS` samples they take longer than the
+    powers, which `load_float` takes."""
+    light = Array.zeros(_PIECES + 1, f64)
+    for piece in range(1, _PIECES + 1):
+        light[piece] = (piece / _PIECES) ** 2.4
+    none = Array.zeros(0, f64)
+    return Tables(light, none.copy(), Array.zeros(0, int), none)
+
+
+def float_tables_back(size: int) -> Tables:
+    """The tables for `store_float` for a picture of `size` samples, which `load_float` does not
+    look into. For fewer than `MANY_FLOATS` it is `no_tables`."""
+    return no_tables() if size < MANY_FLOATS else word_tables_back()
+
+
 def byte_numbers() -> Tables:
     """The tables that make `load_byte` give the sRGB number of a sample, 0 to 1, in place of its
     light. Quicker than `number_in_byte` where a sample is read many times."""
@@ -130,6 +149,28 @@ def load_word(sample: u16, tables: Tables) -> f64:
 def load_float(sample: f32, tables: Tables) -> f64:
     """The light of a float sample."""
     return linear(f64(sample))
+
+
+def load_single(sample: f32, tables: Tables) -> f64:
+    """The light of a float sample rounded to an `f32`, by `float_tables_there` in a third of the
+    time of the power. Close to the middle between two floats, where the last digits decide, and
+    outside 0 to 1 it takes the power. The `tables` have to be those."""
+    number = f64(sample)
+    # NaN fails the comparisons.
+    if not (number > 0.04045 and number <= 1.0):
+        return f64(f32(linear(number)))
+    place = (number + 0.055) * (_PIECES / 1.055)
+    piece = place + _WHOLE - _WHOLE
+    # `piece` is 93 to 1024, so the check is left out.
+    with unsafe:
+        start = tables.light.unchecked[int(piece)]
+    # The first terms of (1 + apart) ** 2.4. The next is less than a 10 ** 13th.
+    apart = (place - piece) / piece
+    light = start + start * apart * (
+        2.4 + apart * (1.68 + apart * (0.224 + apart * -0.0336))
+    )
+    low = f32(light - _FINE_LIGHT)
+    return f64(low) if low == f32(light + _FINE_LIGHT) else f64(f32(linear(number)))
 
 
 def store_byte(light: f64, tables: Tables) -> u8:
@@ -228,8 +269,33 @@ def quick_number(light: f64, tables: Tables) -> f64:
 
 
 def store_float(light: f64, tables: Tables) -> f32:
-    """The float sample for `light`."""
-    return f32(encoded(light))
+    """The float sample for `light`, by `float_tables_back` in a third of the time of the power.
+    Close to the middle between two floats, where the last digits decide, and outside 0 to 1 it
+    takes the power, and so it does without tables."""
+    # NaN fails the comparisons.
+    if tables.curve.size == 0 or not (light > 0.0031308 and light <= 1.0):
+        return f32(encoded(light))
+    number = fine_number(light, tables)
+    low = f32(number - FINE_ERROR)
+    # With one power after both questions the compiler takes it before them, for every light.
+    return low if low == f32(number + FINE_ERROR) else f32(encoded(light))
+
+
+def fine_number(light: f64, tables: Tables) -> f64:
+    """The sRGB number for `light`, right to `FINE_ERROR`. Without tables and outside 0 to 1 it
+    takes a power."""
+    if tables.curve.size == 0 or not (light > 0.0031308 and light <= 1.0):
+        return encoded(light)
+    place = _PIECES * sqrt(light)
+    piece = place + _WHOLE - _WHOLE
+    # As in `store_word`. This is the curve at the piece without the 0.055 it is less.
+    with unsafe:
+        start = tables.curve.unchecked[3 * int(piece)] / 65535.0 + 0.055
+    # The first terms of (1 + apart) ** (5 / 6). `piece` is at least 57, so that the next is less
+    # than a 10 ** 12th.
+    apart = (place - piece) / piece
+    more = -5.0 / 72.0 + apart * (35.0 / 1296.0 + apart * (-455.0 / 31104.0))
+    return start + start * apart * (5.0 / 6.0 + apart * more) - 0.055
 
 
 def number_in_byte(sample: u8, tables: Tables) -> f64:

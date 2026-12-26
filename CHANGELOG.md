@@ -79,6 +79,11 @@ each may carry new features as well as fixes.
   took 1.9, and the last takes 1.1 s with floats where it took 2.5 (roadmap 4.8.177). `edge`,
   `laplace` and `image_gradient` of floats take 0.5 to 0.7 s where they took 4.5, 2.2 and 2.6
   (roadmap 4.8.178), and `high_pass` 2.4 s where it took 4.0 (roadmap 4.8.180).
+- **Filters of float pictures that work on light** take the way there and back in a third of the
+  time, with the same samples. On four cores and 24 million pixels `merge_layers` takes 0.7 s where
+  it took 1.3, `sobel` 0.75 where it took 0.95, `unsharp_mask` 0.6 where it took 1.0, `box_blur`
+  0.46 where it took 0.9 and `exposure` 0.53 where it took 1.2, and about twenty more gain a tenth
+  to a third (roadmap 4.8.181).
 - **Pillow's `GaussianBlur`** takes 0.46 s on one core for 24 million pixels of 8 bits where it took
   1.06, `BoxBlur` 0.30 where it took 0.55, and `UnsharpMask` 0.61 where it took 1.24, with the same
   samples. Small pictures take about a third of the time (roadmap 4.8.119).

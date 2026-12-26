@@ -15,6 +15,7 @@ from images_tables import (
     byte_for_number,
     byte_tables,
     float_for_number,
+    float_tables_back,
     load_byte,
     load_float,
     load_word,
@@ -58,7 +59,12 @@ def closed(
     """The inverse of `opened`: `image` with the colours in `changed`, which has its size. The mode
     stays, so a grey picture gets them weighed into grey as `Image.convert` does. The alpha is that
     of `changed`, or stays as well where that has only three channels."""
-    depth, none = depth_in(solid_mode(image)), no_tables()
+    depth = depth_in(solid_mode(image))
+    if depth == 32 and in_light:
+        lit, back = image.to_array(f32), float_tables_back(changed.size)
+        _close(lit, changed, back, store_float, float_for_number, encoded, linear)
+        return Image._of(lit)
+    none = no_tables()
     if depth == 8:
         bytes = image.to_array(u8)
         if in_light:
@@ -74,10 +80,7 @@ def closed(
             _close(words, changed, none, word_for_number, word_for_number, unchanged, unchanged)
         return Image._of(words)
     floats = image.to_array(f32)
-    if in_light:
-        _close(floats, changed, none, store_float, float_for_number, encoded, linear)
-    else:
-        _close(floats, changed, none, float_for_number, float_for_number, unchanged, unchanged)
+    _close(floats, changed, none, float_for_number, float_for_number, unchanged, unchanged)
     return Image._of(floats)
 
 
@@ -87,14 +90,18 @@ def _opened[T: Number](
 ) -> Array[f64, 3]:
     """`opened` for any number type. `load` changes a sample of a colour, and `share` an alpha."""
     rows, columns, held = samples.shape
-    # How far green and blue lie from red.
-    step = 1 if held >= 3 else 0
     result = Array.zeros((rows, columns, channels), f64)
     for row in prange(rows):
         for column in range(columns):
-            result[row, column, 0] = load(samples[row, column, 0], tables)
-            result[row, column, 1] = load(samples[row, column, step], tables)
-            result[row, column, 2] = load(samples[row, column, 2 * step], tables)
+            red = load(samples[row, column, 0], tables)
+            result[row, column, 0] = red
+            # A grey is worked out once.
+            if held < 3:
+                result[row, column, 1] = red
+                result[row, column, 2] = red
+            else:
+                result[row, column, 1] = load(samples[row, column, 1], tables)
+                result[row, column, 2] = load(samples[row, column, 2], tables)
             if channels == 4:
                 alpha = 1.0
                 if held % 2 == 0:

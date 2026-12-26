@@ -123,6 +123,8 @@ def brightness_contrast(
     """
     check_signed("brightness", brightness)
     check_signed("contrast", contrast)
+    if depth_in(solid_mode(image)) == 32:
+        return light_changed(image, (brightness, contrast), _brighten_light)
     return samples_changed(image, (brightness, contrast), _brighten)
 
 
@@ -144,6 +146,8 @@ def exposure(image: Image, stops: f64 = 0.0, black: f64 = 0.0) -> Raises[Image, 
     check_finite(black)
     if black >= 2.0 ** -stops:
         raise ValueError("black must be below 2 ** -stops")
+    if depth_in(solid_mode(image)) == 32:
+        return light_changed(image, (black, stops), _expose_light)
     return samples_changed(image, (black, stops), _expose)
 
 
@@ -363,9 +367,26 @@ def _brighten(value: f64, settings: tuple[f64, f64]) -> f64:
     return encoded(_brightened(linear(value), settings[0], settings[1]))
 
 
+def _brighten_light(light: _Numbers, settings: tuple[f64, f64]) -> _Numbers:
+    """`brightness_contrast` on the light of one pixel."""
+    return (
+        _brightened(light[0], settings[0], settings[1]),
+        _brightened(light[1], settings[0], settings[1]),
+        _brightened(light[2], settings[0], settings[1]),
+    )
+
+
 def _expose(value: f64, settings: tuple[f64, f64]) -> f64:
     """`exposure` on one sample."""
     return encoded(_exposed(linear(value), settings[0], settings[1]))
+
+
+def _expose_light(light: _Numbers, settings: tuple[f64, f64]) -> _Numbers:
+    """`exposure` on the light of one pixel."""
+    return (
+        _exposed(light[0], settings[0], settings[1]), _exposed(light[1], settings[0], settings[1]),
+        _exposed(light[2], settings[0], settings[1]),
+    )
 
 
 def _posterize(value: f64, count: int) -> f64:
