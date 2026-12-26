@@ -1,0 +1,167 @@
+"""Internal file of the image library (roadmap 4.8.112): finds where pixels of a lossless WebP
+picture come again, and stores them as copies of the earlier ones (LZ77; Ziv and Lempel, IEEE
+Transactions on Information Theory 23, 1977). A program cannot import this file.
+
+A picture becomes a list of steps, each one number: 0 for a pixel written out, a copy as
+`length << 20 | distance`, and later a colour that the cache remembers as 1 more than its place.
+"""
+
+from webp_symbols import prefix
+
+FARTHEST: Final = 1048455  # the farthest copy, whose code the format has room for
+_KEYS: Final = 18  # bits of the key that finds pixels which may be the same
+_LONGEST: Final = 4095  # the longest copy
+_STRIP: Final = 65536  # pixels that are looked at together, each strip on a core of its own
+_TRIES: Final = 24  # how many earlier places are looked at for each pixel
+
+
+class Prices(Struct):
+    """How many bits each symbol takes, about."""
+
+    colors: Array[f32, 2]  # by green, red, blue and alpha, and their 256 levels
+    lengths: Array[f32, 1]  # by length, with the bits that follow the symbol
+    codes: Array[f32, 1]  # by the symbol of a distance, with the bits that follow it
+
+
+def near_codes(near: Array[int, 1], width: int) -> Array[i32, 1]:
+    """The number that stands for each distance up to 8 rows in a picture of `width`: a short one
+    for the 120 places in `near`."""
+    codes = Array.zeros(8 * width + 9, i32)
+    for distance in range(len(codes)):
+        codes[distance] = i32(distance + 120)
+    for place in range(119, -1, -1):
+        codes[near[place]] = i32(place + 1)
+    return codes
+
+
+def distance_number(codes: Array[i32, 1], distance: int) -> int:
+    """The number that stands for `distance`."""
+    return int(codes[distance]) if distance < len(codes) else distance + 120
+
+
+def _earlier(pixels: Array[u32, 1]) -> Array[i32, 1]:
+    """For each pixel, the last one before it that may start the same, or -1."""
+    heads = Array.zeros(1 << _KEYS, i32)
+    heads[:] = i32(-1)
+    found = Array.zeros(len(pixels), i32)
+    found[:] = i32(-1)
+    for at in range(len(pixels) - 1):
+        mixed = int(pixels[at]) * 0x1E35A7BD + int(pixels[at + 1]) * 0x5BD1E995
+        key = ((mixed ^ (mixed >> 29)) & 0xFFFFFFFF) >> (32 - _KEYS)
+        found[at] = heads[key]
+        heads[key] = i32(at)
+    return found
+
+
+def _same(pixels: Array[u32, 1], first: int, second: int, limit: int) -> int:
+    """How many pixels from `first` and from `second` on are the same, at most `limit`."""
+    count = 0
+    while count < limit and pixels[first + count] == pixels[second + count]:
+        count += 1
+    return count
+
+
+def copies(pixels: Array[u32, 1], width: int) -> Array[u32, 3]:
+    """For each pixel, by strip and place, two copies that could start there: the longest from the
+    pixel to the left or those above, which are cheap to name, and the longest from anywhere."""
+    earlier = _earlier(pixels)
+    strips = (len(pixels) + _STRIP - 1) // _STRIP
+    found: Array[u32, 3] = Array.zeros((strips, _STRIP, 2), u32)
+    for strip in prange(strips):
+        near_length, near_distance, far_length, far_distance = 0, 0, 0, 0
+        for place in range(min(_STRIP, len(pixels) - strip * _STRIP)):
+            at = strip * _STRIP + place
+            limit = min(_LONGEST, _STRIP - place, len(pixels) - at)
+            near_length = max(near_length - 1, 0)
+            if near_length < 32:
+                for turn in range(4):
+                    distance = 1 if turn == 0 else width + turn - 2
+                    if distance <= at and distance > 0:
+                        length = _same(pixels, at - distance, at, limit)
+                        if length > near_length:
+                            near_length, near_distance = length, distance
+            far_length = max(far_length - 1, 0)
+            if far_length < 32 and near_length < 256:
+                other = int(earlier[at])
+                for _ in range(_TRIES):
+                    if other < 0 or at - other > FARTHEST:
+                        break
+                    if far_length < limit and pixels[other + far_length] == pixels[at + far_length]:
+                        length = _same(pixels, other, at, limit)
+                        if length > far_length:
+                            far_length, far_distance = length, at - other
+                    other = int(earlier[other])
+            if near_length > 0:
+                found[strip, place, 0] = u32((near_length << 20) | near_distance)
+            if far_length > near_length:
+                found[strip, place, 1] = u32((far_length << 20) | far_distance)
+    return found
+
+
+def steps(
+    pixels: Array[u32, 1], found: Array[u32, 3], near: Array[i32, 1], prices: Prices
+) -> Array[u32, 1]:
+    """The steps that take the fewest bits at these `prices`, among the copies `found`."""
+    strips = found.shape[0]
+    chosen: Array[u32, 2] = Array.zeros((strips, _STRIP), u32)
+    counts = Array.zeros(strips, int)
+    for strip in prange(strips):
+        start = strip * _STRIP
+        size = min(_STRIP, len(pixels) - start)
+        costs: Array[f32, 1] = Array.zeros(size + 1, f32)
+        for place in range(size - 1, -1, -1):
+            pixel = int(pixels[start + place])
+            least = costs[place + 1] + prices.colors[0, (pixel >> 8) & 255]
+            least += prices.colors[1, (pixel >> 16) & 255] + prices.colors[2, pixel & 255]
+            least += prices.colors[3, pixel >> 24]
+            best = 0
+            for kind in range(2):
+                copy = int(found[strip, place, kind])
+                if copy == 0:
+                    continue
+                distance, longest = copy & 0xFFFFF, copy >> 20
+                name = prices.codes[prefix(distance_number(near, distance))[0]]
+                for turn in range(min(longest, 10)):
+                    length = longest if turn == 0 else turn
+                    cost = name + prices.lengths[length] + costs[place + length]
+                    if cost < least:
+                        least, best = cost, (length << 20) | distance
+            costs[place] = least
+            chosen[strip, place] = u32(best)
+        count, place = 0, 0
+        while place < size:  # the steps move to the front of their own row
+            step = chosen[strip, place]
+            chosen[strip, count] = step
+            count += 1
+            place += max(int(step) >> 20, 1)
+        counts[strip] = count
+    made: Array[u32, 1] = Array.zeros(int(counts.sum()), u32)
+    at = 0
+    for strip in range(strips):
+        count = int(counts[strip])
+        made[at : at + count] = chosen[strip, :count]
+        at += count
+    return made
+
+
+def with_cache(pixels: Array[u32, 1], plain: Array[u32, 1], bits: int) -> Array[u32, 1]:
+    """The steps `plain`, with the pixels that a cache of `1 << bits` colours remembers named by
+    their place in it (RFC 9649, 5.2.3)."""
+    made = plain.copy()
+    if bits == 0:
+        return made
+    cache: Array[u32, 1] = Array.zeros(1 << bits, u32)
+    at = 0
+    for step in range(len(made)):
+        length = int(made[step]) >> 20
+        if length == 0:
+            key = ((0x1E35A7BD * int(pixels[at])) & 0xFFFFFFFF) >> (32 - bits)
+            if cache[key] == pixels[at]:
+                made[step] = u32(key + 1)
+            cache[key] = pixels[at]
+            at += 1
+            continue
+        for place in range(at, at + length):
+            cache[((0x1E35A7BD * int(pixels[place])) & 0xFFFFFFFF) >> (32 - bits)] = pixels[place]
+        at += length
+    return made

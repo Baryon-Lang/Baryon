@@ -84,7 +84,7 @@ The clipboard belongs to a window:
 [`window.copy_png` and `pasted_png`](../reference/window.md#the-clipboard), which the example photo
 editor uses to exchange pictures with GIMP and other programs.
 
-Not here: PSD and camera raw files, saving WebP, and printing.
+Not here: PSD and camera raw files, WebP files with loss, and printing.
 
 ## Select
 

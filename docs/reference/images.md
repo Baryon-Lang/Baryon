@@ -799,6 +799,7 @@ or capitals, says what kind:
 | `.png` | 8 and 16 bits, with or without alpha, and palettes | The same to the last bit |
 | `.tif`, `.tiff` | Every mode, floats and palettes too | The same to the last bit |
 | `.jpg`, `.jpeg` | `"L"` and `"RGB"` | Nearly the same, in a much smaller file |
+| `.webp`, with `lossless=True` | 8 bits, up to 16,383 pixels a side | The same colours, as `"RGB"` or `"RGBA"`, in a file smaller than PNG |
 | `.bmp`, `.dib` | 8 bits | The same, but `"LA"` as `"RGBA"` |
 | `.pgm`, `.ppm`, `.pnm` | 8 and 16 bits without alpha | The same |
 | `.pam` | 8 and 16 bits, with or without alpha | The same |
@@ -816,6 +817,8 @@ or capitals, says what kind:
 
 - `format` says the kind whatever the name is: `"PNG"`, `"JPEG"`, `"TIFF"`, `"GIF"`, `"BMP"` or an
   ending of the table without its dot, in small letters or capitals.
+- `lossless=True` is for WebP, and needed there for now: files with loss are the rest of roadmap
+  4.8.112. A photograph of 24 million pixels takes 5 seconds on 4 cores.
 - `compress_level` is for PNG and TIFF: from 0, stored without compression, to 9, the smallest and
   slowest. The picture is the same at each.
 - `quality` is for JPEG: from 1, small and rough, to 100, large and nearly exact. 75 is Pillow's
@@ -855,7 +858,7 @@ sky.jpg L True
 | --- | --- |
 | Another extension, or none | `ValueError`: `unknown file extension: .abc` |
 | A mode the format cannot hold, as in the table above | `OSError`: ``cannot write mode RGBA as JPEG: change it first, `image.convert("RGB")` `` |
-| Samples the format has no room for: greys in XBM, half-clear pixels in XPM, an icon over 256 pixels | `ValueError` that says so |
+| Samples the format has no room for: greys in XBM, half-clear pixels in XPM, an icon over 256 pixels, a WebP file over 16,383 | `ValueError` that says so |
 | A picture with no pixels | `ValueError`: `cannot write empty image` |
 | A `compress_level` outside 0 to 9, or a `quality` outside 1 to 100 | `ValueError` |
 | A folder that does not exist, a full disk | `OSError` |

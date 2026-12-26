@@ -1,0 +1,280 @@
+"""Internal file of the image library (roadmap 4.8.112): packs pixels as a lossless WebP picture, as
+RFC 9649 describes it (section 3). A program cannot import this file.
+
+A pixel is one number: alpha in its highest 8 bits, then red, green and blue. `webp_guesses` leaves
+small differences of them, `webp_copies` finds what comes again, and `webp_groups` says which parts
+share their codes.
+"""
+
+from webp_copies import Prices, copies, distance_number, near_codes, steps, with_cache
+from webp_groups import GREENS, counted, grouped, prices_of, starts_of, total_bits
+from webp_guesses import predicted, uncolored, without_green
+from webp_lossless import near_places
+from webp_symbols import Packer, finished, prefix, put, put_code
+
+_BLACK: Final = 0xFF000000
+_TRIED: Final = 1048576  # up to so many pixels are packed in each way, to keep the smallest
+_BLOCKS: Final = 2600  # the most blocks of pixels that choose their codes
+
+_PLAIN: Final = 0  # the ways: only green taken off red and blue
+_GUESSED: Final = 1  # what the neighbours let expect taken off too
+_LISTED: Final = 2  # the colours in a list, and their numbers in the picture
+
+
+def lossless_chunk(pixels: Array[u32, 2], has_alpha: bool) -> Array[u8, 1]:
+    """What a `VP8L` chunk of these pixels holds."""
+    height, width = pixels.shape
+    packer = Packer(Array.zeros(1024, u8), 0, 0, 0)
+    put(packer, 0x2F, 8)
+    put(packer, width - 1, 14)
+    put(packer, height - 1, 14)
+    put(packer, 1 if has_alpha else 0, 4)  # and the version, 0
+    pack(packer, pixels)
+    return finished(packer)
+
+
+def pack(packer: InOut[Packer], pixels: Array[u32, 2]):
+    """Writes `pixels`, without a head that says how many they are."""
+    height, width = pixels.shape
+    # A large picture is packed in the way that is best for a band across its middle.
+    rows = max(min(height, _TRIED // width), 1)
+    top = (height - rows) // 2
+    band = pixels[top : top + rows].copy()
+    colors = _colors(pixels)
+    best = Packer(Array.zeros(0, u8), 1 << 60, 0, 0)
+    best_way, best_bits = _PLAIN, 0
+    for way in range(3 if len(colors) > 0 else 2):
+        data = packer.data[: packer.length].copy()
+        tried = Packer(data, packer.length, packer.buffer, packer.count)
+        cache_bits = _put_in(tried, band, colors, way, -1)
+        if tried.length < best.length:
+            best = tried
+            best_way, best_bits = way, cache_bits
+    if rows < height:
+        _put_in(packer, pixels, colors, best_way, best_bits)
+    else:
+        packer.data = best.data.copy()
+        packer.length, packer.buffer, packer.count = best.length, best.buffer, best.count
+
+
+def _put_in(
+    packer: InOut[Packer], pixels: Array[u32, 2], colors: Array[u32, 1], way: int, cache_bits: int
+) -> int:
+    """Writes `pixels` in one of the ways, with a cache of `1 << cache_bits` colours, and gives this
+    number: with -1, the best one is looked for."""
+    height, width = pixels.shape
+    if way == _LISTED:
+        return _put_listed(packer, pixels, colors, cache_bits)
+    left = without_green(pixels)
+    put(packer, 1, 1)
+    put(packer, 2, 2)
+    if way == _GUESSED:
+        bits = 4 if height * width <= 1 << 22 else 5
+        left, modes = predicted(left, bits)
+        put(packer, 1, 1)
+        put(packer, 0, 2)
+        put(packer, bits - 2, 3)
+        _put_picture(packer, modes, False, 0)
+        left, shares = uncolored(left, bits)
+        put(packer, 1, 1)
+        put(packer, 1, 2)
+        put(packer, bits - 2, 3)
+        _put_picture(packer, shares, False, 0)
+    put(packer, 0, 1)
+    return _put_picture(packer, left, True, cache_bits)
+
+
+def _colors(pixels: Array[u32, 2]) -> Array[u32, 1]:
+    """The colours of `pixels` from the lowest number to the highest, or none if they are more than
+    256."""
+    height, width = pixels.shape
+    known: Array[i64, 1] = Array.zeros(1024, i64)
+    count = 0
+    last = -1
+    for row in range(height):
+        for column in range(width):
+            pixel = int(pixels[row, column])
+            if pixel == last:
+                continue
+            last = pixel
+            key = ((pixel * 0x1E35A7BD) & 0xFFFFFFFF) >> 22
+            while known[key] != 0 and known[key] != pixel + 1:
+                key = (key + 1) & 1023
+            if known[key] == 0:
+                known[key] = pixel + 1
+                count += 1
+                if count > 256:
+                    return Array.zeros(0, u32)
+    known.sort()
+    made: Array[u32, 1] = Array.zeros(count, u32)
+    for place in range(count):
+        made[place] = u32(known[1024 - count + place] - 1)
+    return made
+
+
+def _put_listed(
+    packer: InOut[Packer], pixels: Array[u32, 2], colors: Array[u32, 1], cache_bits: int
+) -> int:
+    """Writes the list of `colors`, each as its difference from the one before, and the picture of
+    their numbers, of which a pixel holds several if they are few (RFC 9649, 4.4)."""
+    height, width = pixels.shape
+    count = len(colors)
+    put(packer, 1, 1)
+    put(packer, 3, 2)
+    put(packer, count - 1, 8)
+    differences: Array[u32, 2] = Array.zeros((1, count), u32)
+    before = 0
+    for place in range(count):
+        made = 0
+        for shift in range(0, 32, 8):
+            level = (int(colors[place]) >> shift) - (before >> shift)
+            made = made | ((level & 255) << shift)
+        before = int(colors[place])
+        differences[0, place] = u32(made)
+    _put_picture(packer, differences, False, 0)
+    bits = 3 if count <= 2 else 2 if count <= 4 else 1 if count <= 16 else 0
+    numbers: Array[u32, 2] = Array.zeros((height, _blocks(width, bits)), u32)
+    numbers[:] = u32(_BLACK)
+    for row in prange(height):
+        last, number = -1, 0
+        for column in range(width):
+            pixel = int(pixels[row, column])
+            if pixel != last:
+                last = pixel
+                low, high = 0, count - 1
+                while low < high:
+                    middle = (low + high) // 2
+                    if int(colors[middle]) < pixel:
+                        low = middle + 1
+                    else:
+                        high = middle
+                number = low
+            shift = 8 + (column & ((1 << bits) - 1)) * (8 >> bits)
+            numbers[row, column >> bits] |= u32(number << shift)
+    put(packer, 0, 1)
+    return _put_picture(packer, numbers, True, cache_bits)
+
+
+def _put_picture(
+    packer: InOut[Packer], picture: Array[u32, 2], is_main: bool, cache_bits: int
+) -> int:
+    """Writes the numbers of `picture` (RFC 9649, 3.6 and 3.7), and gives the bits of its cache of
+    colours, the best with -1. Only the main one can have a map of codes."""
+    height, width = picture.shape
+    pixels = picture.copy().reshape(height * width)
+    codes = near_codes(near_places(width), width)
+    found = copies(pixels, width)
+    plain: Array[u32, 1] = Array.zeros(len(pixels), u32)
+    for _ in range(2):  # what the symbols cost depends on what is chosen, and the other way round
+        plain = steps(pixels, found, codes, _prices(pixels, plain, codes, width))
+    bits = max(cache_bits, 0)
+    if cache_bits < 0:
+        least = 1e30
+        for tried in range(0, 11, 2):
+            named = with_cache(pixels, plain, tried)
+            cost = total_bits(counted(pixels, named, codes, width, 0, tried))
+            if cost < least:
+                least, bits = cost, tried
+    chosen = with_cache(pixels, plain, bits)
+    put(packer, 1 if bits > 0 else 0, 1)
+    if bits > 0:
+        put(packer, bits, 4)
+    block = 0
+    if is_main:
+        block = 4
+        while _blocks(width, block) * _blocks(height, block) > _BLOCKS and block < 9:
+            block += 1
+    groups, held = grouped(counted(pixels, chosen, codes, width, block, bits))
+    count = held.numbers.shape[0]
+    if is_main:
+        put(packer, 1 if count > 1 else 0, 1)
+        if count > 1:
+            put(packer, block - 2, 3)
+            map: Array[u32, 2] = Array.zeros((_blocks(height, block), _blocks(width, block)), u32)
+            for row in range(map.shape[0]):
+                for column in range(map.shape[1]):
+                    map[row, column] = u32(int(groups[row * map.shape[1] + column]) << 8)
+            _put_picture(packer, map, False, 0)
+    words: Array[i32, 2] = Array.zeros(held.numbers.shape, i32)
+    for group in range(count):
+        for kind in range(5):
+            start, end = int(held.starts[kind]), int(held.starts[kind + 1])
+            counts = Array.zeros(end - start, int)
+            for symbol in range(start, end):
+                counts[symbol - start] = int(held.numbers[group, symbol])
+            code = put_code(packer, counts)
+            for symbol in range(start, end):
+                size = int(code.lengths[symbol - start])
+                words[group, symbol] = i32((size << 16) | int(code.codes[symbol - start]))
+    _put_steps(packer, pixels, chosen, codes, words, groups, width, block if count > 1 else 0, bits)
+    return bits
+
+
+def _blocks(size: int, bits: int) -> int:
+    """How many blocks of `1 << bits` pixels cover `size`."""
+    return (size + (1 << bits) - 1) >> bits
+
+
+def _prices(
+    pixels: Array[u32, 1], chosen: Array[u32, 1], codes: Array[i32, 1], width: int
+) -> Prices:
+    """How many bits each symbol would take if the picture were stored as the steps `chosen`."""
+    counts = counted(pixels, chosen, codes, width, 0, 0)
+    colors: Array[f32, 2] = Array.zeros((4, 256), f32)
+    table: Array[f32, 2] = Array.zeros((1, counts.numbers.shape[1]), f32)
+    prices_of(counts, 0, table)
+    for kind in range(4):
+        for level in range(256):
+            colors[kind, level] = table[0, int(counts.starts[kind]) + level]
+    lengths: Array[f32, 1] = Array.zeros(4097, f32)
+    for length in range(1, 4097):
+        symbol, more = prefix(length)
+        lengths[length] = min(table[0, 256 + symbol], f32(12.0)) + f32(more)
+    distances: Array[f32, 1] = Array.zeros(40, f32)
+    for symbol in range(40):
+        more = max((symbol - 2) >> 1, 0)
+        distances[symbol] = min(table[0, int(counts.starts[4]) + symbol], f32(8.0)) + f32(more)
+    return Prices(colors, lengths, distances)
+
+
+def _put_word(packer: InOut[Packer], word: int):
+    """Writes a symbol: how many bits it takes above its lowest 16, and which."""
+    put(packer, word & 0xFFFF, word >> 16)
+
+
+def _put_steps(
+    packer: InOut[Packer], pixels: Array[u32, 1], chosen: Array[u32, 1], codes: Array[i32, 1],
+    words: Array[i32, 2], groups: Array[int, 1], width: int, block: int, cache_bits: int,
+):
+    """Writes the symbols of every step, each with the codes of its block's group."""
+    starts = starts_of(cache_bits)
+    red, blue, alpha, last = int(starts[1]), int(starts[2]), int(starts[3]), int(starts[4])
+    across = _blocks(width, block)
+    row, column = 0, 0
+    at = 0
+    for place in range(len(chosen)):
+        step = int(chosen[place])
+        group = int(groups[(row >> block) * across + (column >> block)]) if block > 0 else 0
+        length = step >> 20
+        if step == 0:
+            pixel = int(pixels[at])
+            _put_word(packer, int(words[group, (pixel >> 8) & 255]))
+            _put_word(packer, int(words[group, red + ((pixel >> 16) & 255)]))
+            _put_word(packer, int(words[group, blue + (pixel & 255)]))
+            _put_word(packer, int(words[group, alpha + (pixel >> 24)]))
+        elif length == 0:
+            _put_word(packer, int(words[group, GREENS + step - 1]))
+        else:
+            symbol, more = prefix(length)
+            _put_word(packer, int(words[group, 256 + symbol]))
+            put(packer, (length - 1) & ((1 << more) - 1), more)
+            number = distance_number(codes, step & 0xFFFFF)
+            symbol, more = prefix(number)
+            _put_word(packer, int(words[group, last + symbol]))
+            put(packer, (number - 1) & ((1 << more) - 1), more)
+        length = max(length, 1)
+        at += length
+        column += length
+        while column >= width:
+            column -= width
+            row += 1

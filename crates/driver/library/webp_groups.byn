@@ -1,0 +1,228 @@
+"""Internal file of the image library (roadmap 4.8.112): lets parts of a lossless WebP picture that
+look alike share their prefix codes (RFC 9649, 6.2.2). A program cannot import this file.
+
+The blocks of the picture are gathered around a few typical ones, by k-means (Lloyd, IEEE
+Transactions on Information Theory 28, 1982) with the bits that a block would take as the distance.
+"""
+
+from math import log2
+
+from webp_symbols import prefix
+
+GREENS: Final = 280  # symbols of green, and of the lengths of copies, which stand after them
+_KINDS: Final = 5  # prefix codes of a group: green, red, blue, alpha, distances
+_MOST_GROUPS: Final = 48
+
+
+class Counts(Struct):
+    """How often each symbol comes in each block of pixels, or in each group of blocks."""
+
+    numbers: Array[i32, 2]  # by block and symbol, those of the five codes one after another
+    starts: Array[int, 1]  # where the symbols of each code start, and where the last end
+
+
+def starts_of(cache_bits: int) -> Array[int, 1]:
+    """`Counts.starts` with a cache of `1 << cache_bits` colours, or without one at 0."""
+    greens = GREENS + (1 << cache_bits if cache_bits > 0 else 0)
+    return Array([0, greens, greens + 256, greens + 512, greens + 768, greens + 808])
+
+
+def counted(
+    pixels: Array[u32, 1], steps: Array[u32, 1], codes: Array[i32, 1], width: int, bits: int,
+    cache_bits: int,
+) -> Counts:
+    """How often each symbol comes in each block of `1 << bits` pixels a side, or in the whole with
+    `bits` 0. `codes` name the distances (`webp_copies.near_codes`)."""
+    height = len(pixels) // width
+    across = (width + (1 << bits) - 1) >> bits if bits > 0 else 1
+    down = (height + (1 << bits) - 1) >> bits if bits > 0 else 1
+    starts = starts_of(cache_bits)
+    numbers: Array[i32, 2] = Array.zeros((across * down, int(starts[5])), i32)
+    red, blue, alpha, last = int(starts[1]), int(starts[2]), int(starts[3]), int(starts[4])
+    row, column = 0, 0
+    at = 0
+    for place in range(len(steps)):
+        step = int(steps[place])
+        block = (row >> bits) * across + (column >> bits) if bits > 0 else 0
+        length = step >> 20
+        if step == 0:
+            pixel = int(pixels[at])
+            numbers[block, (pixel >> 8) & 255] += i32(1)
+            numbers[block, red + ((pixel >> 16) & 255)] += i32(1)
+            numbers[block, blue + (pixel & 255)] += i32(1)
+            numbers[block, alpha + (pixel >> 24)] += i32(1)
+        elif length == 0:
+            numbers[block, GREENS + step - 1] += i32(1)
+        else:
+            distance = step & 0xFFFFF
+            number = int(codes[distance]) if distance < len(codes) else distance + 120
+            numbers[block, 256 + prefix(length)[0]] += i32(1)
+            numbers[block, last + prefix(number)[0]] += i32(1)
+        length = max(length, 1)
+        at += length
+        column += length
+        while column >= width:
+            column -= width
+            row += 1
+    return Counts(numbers, starts)
+
+
+def prices_of(counts: Counts, group: int, prices: InOut[Array[f32, 2]]) -> float:
+    """Puts how many bits each symbol of `group` takes into its row of `prices`, about, and gives
+    how many all take, with their code."""
+    whole = 0.0
+    for kind in range(_KINDS):
+        start, end = int(counts.starts[kind]), int(counts.starts[kind + 1])
+        total, used = 0, 0
+        for symbol in range(start, end):
+            total += int(counts.numbers[group, symbol])
+            used += 1 if counts.numbers[group, symbol] > 0 else 0
+        most = log2(float(max(total, 1)))
+        for symbol in range(start, end):
+            count = float(counts.numbers[group, symbol])
+            bits = most - log2(count) if count > 0.0 else most + 2.0
+            prices[group, symbol] = f32(bits)
+            whole += count * bits
+        whole += 4.0 if used < 2 else 20.0 if used == 2 else 40.0 + 3.5 * float(used)
+    return whole
+
+
+def total_bits(counts: Counts) -> float:
+    """About how many bits the symbols of all blocks take, each block with its own codes."""
+    prices: Array[f32, 2] = Array.zeros(counts.numbers.shape, f32)
+    whole = 0.0
+    for block in range(counts.numbers.shape[0]):
+        whole += prices_of(counts, block, prices)
+    return whole
+
+
+def _summed(counts: Counts, groups: Array[int, 1], count: int) -> Counts:
+    """The symbols of the blocks of each of `count` groups together."""
+    symbols = counts.numbers.shape[1]
+    made: Array[i32, 2] = Array.zeros((count, symbols), i32)
+    for block in range(len(groups)):
+        for symbol in range(symbols):
+            made[groups[block], symbol] += counts.numbers[block, symbol]
+    return Counts(made, counts.starts.copy())
+
+
+def grouped(counts: Counts) -> tuple[Array[int, 1], Counts]:
+    """The group of each block, numbered from 0 without a gap, and what the groups hold: as many
+    groups as make the picture small, or one."""
+    blocks, symbols = counts.numbers.shape
+    groups = Array.zeros(blocks, int)
+    one = _summed(counts, groups, 1)
+    if blocks < 4:
+        return (groups, one)
+    prices: Array[f32, 2] = Array.zeros((1, symbols), f32)
+    alone = prices_of(one, 0, prices)
+    weights = Array.zeros(blocks)
+    for block in prange(blocks):
+        weights[block] = _bits_of(counts, block, prices, 0)
+    order = weights.argsort()
+    count = min(_MOST_GROUPS, blocks // 2)
+    for place in range(blocks):  # to start with, blocks that take about as many bits
+        groups[order[place]] = place * count // blocks
+    for _ in range(6):
+        held = _summed(counts, groups, count)
+        table: Array[f32, 2] = Array.zeros((count, symbols), f32)
+        for group in range(count):
+            prices_of(held, group, table)
+        for block in prange(blocks):
+            best, least = 0, 1e30
+            for group in range(count):
+                bits = _bits_of(counts, block, table, group)
+                if bits < least:
+                    best, least = group, bits
+            groups[block] = best
+        count = _renumbered(groups, count)
+    return _merged(counts, groups, count, alone)
+
+
+def _bits_of(counts: Counts, block: int, prices: Array[f32, 2], group: int) -> float:
+    """How many bits the symbols of `block` take at the prices of `group`."""
+    total = f32(0.0)
+    for symbol in range(counts.numbers.shape[1]):
+        total += f32(counts.numbers[block, symbol]) * prices[group, symbol]
+    return float(total)
+
+
+def _renumbered(groups: InOut[Array[int, 1]], count: int) -> int:
+    """Leaves out the numbers that no block has, and gives how many groups are left."""
+    names = Array.zeros(count, int)
+    for block in range(len(groups)):
+        names[groups[block]] = 1
+    left = 0
+    for group in range(count):
+        if names[group] == 1:
+            names[group] = left
+            left += 1
+    for block in range(len(groups)):
+        groups[block] = names[groups[block]]
+    return left
+
+
+def _merged(
+    counts: Counts, groups: Owned[Array[int, 1]], count: int, alone: float
+) -> tuple[Array[int, 1], Counts]:
+    """Joins two groups as long as that saves bits, as each has the cost of its own codes. All
+    in one group take `alone` bits."""
+    held = _summed(counts, groups, count)
+    symbols = held.numbers.shape[1]
+    row: Array[f32, 2] = Array.zeros((count, symbols), f32)
+    costs = Array.zeros(count)
+    for group in range(count):
+        costs[group] = prices_of(held, group, row)
+    gains = Array.zeros((count, count))  # what is saved when the second joins the first
+    for first in prange(count):
+        for second in range(first + 1, count):
+            gains[first, second] = costs[first] + costs[second] - _joined(held, first, second)
+    while True:
+        best, pair = 0.0, (0, 0)
+        for first in range(count):
+            for second in range(first + 1, count):
+                if gains[first, second] > best:
+                    best, pair = float(gains[first, second]), (first, second)
+        if best <= 0.0:
+            break
+        first, second = pair
+        costs[first] = _joined(held, first, second)
+        for symbol in range(symbols):
+            held.numbers[first, symbol] += held.numbers[second, symbol]
+            held.numbers[second, symbol] = i32(0)
+        costs[second] = -1.0  # it is gone
+        for block in range(len(groups)):
+            if groups[block] == second:
+                groups[block] = first
+        for other in range(count):
+            gains[min(other, second), max(other, second)] = 0.0
+            if other != first and costs[other] >= 0.0:
+                gain = costs[first] + costs[other] - _joined(held, first, other)
+                gains[min(first, other), max(first, other)] = gain
+    whole = 2.0 * float(len(groups))  # about what the map of the groups takes
+    for group in range(count):
+        whole += max(float(costs[group]), 0.0)
+    if whole >= alone:
+        groups[:] = 0
+        held = _summed(counts, groups, 1)
+        return (groups, held)
+    left = _renumbered(groups, count)
+    held = _summed(counts, groups, left)
+    return (groups, held)
+
+
+def _joined(held: Counts, first: int, second: int) -> float:
+    """How many bits the symbols of two groups take with codes in common."""
+    whole = 0.0
+    for kind in range(_KINDS):
+        total, used, inside = 0, 0, 0.0
+        for symbol in range(int(held.starts[kind]), int(held.starts[kind + 1])):
+            count = int(held.numbers[first, symbol]) + int(held.numbers[second, symbol])
+            if count > 0:
+                total += count
+                used += 1
+                inside += float(count) * log2(float(count))
+        if total > 0:
+            whole += float(total) * log2(float(total)) - inside
+        whole += 4.0 if used < 2 else 20.0 if used == 2 else 40.0 + 3.5 * float(used)
+    return whole

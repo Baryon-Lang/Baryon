@@ -127,7 +127,7 @@ def _read_pixels(
     block, across = map
     is_mapped = block > 0
     cache: Array[u32, 1] = Array.zeros(1 << cache_bits, u32)
-    near = _near_places(width)
+    near = near_places(width)
     column, row, group = 0, 0, 0
     if is_mapped:
         group = 5 * int(blocks[0])
@@ -179,7 +179,7 @@ def _more(bits: InOut[Bits], code: int) -> int:
     return ((2 + (code & 1)) << size) + take(bits, size) + 1
 
 
-def _near_places(width: int) -> Array[int, 1]:
+def near_places(width: int) -> Array[int, 1]:
     """How far back each of the 120 nearest pixels lies in a picture of `width`. The list is that of
     RFC 9649 (3.6.2.2.1), as 16 times the rows above plus 8 less the columns to the left."""
     places = [

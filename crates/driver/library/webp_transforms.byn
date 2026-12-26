@@ -71,7 +71,7 @@ def _half(mean: int, corner: int) -> int:
     return made
 
 
-def _guess(mode: int, left: int, top: int, right: int, corner: int) -> int:
+def guess(mode: int, left: int, top: int, right: int, corner: int) -> int:
     """The pixel that `mode` expects after its neighbours: `right` is above it and to the right, and
     `corner` above it and to the left (RFC 9649, table 2)."""
     if mode == 1:
@@ -121,12 +121,12 @@ def _predict(pixels: InOut[Array[u32, 2]], change: Transform):
             top = int(pixels[row - 1, column])
             is_last = column + 1 == width  # which has the first pixel of this row there
             right = int(pixels[row, 0] if is_last else pixels[row - 1, column + 1])
-            left = _sum(int(pixels[row, column]), _guess(mode, left, top, right, corner))
+            left = _sum(int(pixels[row, column]), guess(mode, left, top, right, corner))
             pixels[row, column] = u32(left)
             corner = top
 
 
-def _signed(number: int) -> int:
+def signed(number: int) -> int:
     """The lowest 8 bits of `number` as one from -128 to 127."""
     return ((number & 255) ^ 128) - 128
 
@@ -139,10 +139,10 @@ def _color(pixels: InOut[Array[u32, 2]], change: Transform):
         for column in range(width):
             shares = int(change.numbers[(row >> bits) * across + (column >> bits)])
             pixel = int(pixels[row, column])
-            green = _signed(pixel >> 8)
-            red = ((pixel >> 16) + ((_signed(shares) * green) >> 5)) & 255
-            blue = pixel + ((_signed(shares >> 8) * green) >> 5)
-            blue = (blue + ((_signed(shares >> 16) * _signed(red)) >> 5)) & 255
+            green = signed(pixel >> 8)
+            red = ((pixel >> 16) + ((signed(shares) * green) >> 5)) & 255
+            blue = pixel + ((signed(shares >> 8) * green) >> 5)
+            blue = (blue + ((signed(shares >> 16) * signed(red)) >> 5)) & 255
             pixels[row, column] = u32((pixel & _ODD) | (red << 16) | blue)
 
 
