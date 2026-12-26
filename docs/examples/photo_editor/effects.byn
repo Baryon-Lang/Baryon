@@ -64,6 +64,10 @@ class Effects(Struct):
         self.is_shown = True
         return not was_shown
 
+    def waits(self) -> bool:
+        """Whether a large picture is to wait for Keep. This is quick enough to show before."""
+        return False
+
     def change(
         self, editor: InOut[Editor]
     ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:

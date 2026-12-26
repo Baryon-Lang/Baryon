@@ -246,7 +246,9 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Mode, opacity | Blending and Opacity above the list of layers |
 | Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter; most also in Adjust, as a layer that changes no pixel |
 | Colors > Exposure, Mono Mixer, Colorize, Threshold, Posterize | Adjust |
-| Filters > Gaussian Blur, Sharpen, Median, Edge, Pixelize | Filter: Blur, Sharpen, Remove specks, Edges, Tiles |
+| Filters > Blur > Gaussian, Median, Pixelize, Selective Gaussian, Linear Motion, Lens | Filter: Blur, Remove specks, Tiles, Smooth surfaces, Motion blur, Lens blur |
+| Filters > Enhance > Sharpen, Noise Reduction, High Pass; Edge-Detect; RGB Noise | Filter: Sharpen, Reduce noise, Fine detail; Edges; Grain |
+| Colors > White Balance, Color Temperature, Sepia | Filter: White balance, Warmth, Old photograph |
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour |
 | Paintbrush, Pencil, Eraser, Bucket Fill, Gradient, Text, Color Picker | Paint, Erase, Fill, Gradient, Write, Pick a colour |
 | Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen | Retouch |

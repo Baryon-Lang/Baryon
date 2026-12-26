@@ -90,7 +90,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     layer = Image.new("RGBA", (20, 20), "orange")
     layer.line([(0, 0), (19, 12)], "navy", width=3)
     tried = 0
-    for number in range(12):
+    for number in range(21):
         filter = Filter(number)
         settings = settings_of(filter)
         parts = max(len(parts_of(filter)), 1)
@@ -109,7 +109,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "1051\n");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1076\n");
     Ok(())
 }
 
@@ -122,7 +122,7 @@ import gui
 from filters import Filter, Trial
 from images import Image
 from images.editing import Editor
-from images.layers import Blend
+from images.layers import Blend, Effect, Pattern
 from images.selections import Selection
 from stand_in import StandIn, is_large
 
@@ -185,6 +185,26 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
             near = farthest(editor, 1.0, 703.5, 407.25, trial)
             print(filter.name, selected, fitted <= 2, near <= 1)
         editor.select(None)
+    # A pattern above keeps its place, wherever the stand-in begins. Its colours run evenly.
+    tile: Array[u8, 3] = Array.zeros((64, 64, 3), dtype=u8)
+    for row in range(64):
+        for column in range(64):
+            tile[row, column, 0] = u8(3 * abs(32 - row))
+            tile[row, column, 1] = u8(3 * abs(32 - column))
+            tile[row, column, 2] = 90
+    for follows in [True, False]:
+        pattern = Pattern(Image.fromarray(tile), offset=(9.0, 21.0), follows_layer=follows)
+        editor.choose(1)
+        editor.change_effects([Effect.pattern_overlay(pattern)])
+        editor.choose(0)
+        trial = Trial.begin(Filter.WARMTH, editor.layers[0].image)
+        trial.values[0] = 60.0
+        fitted = farthest(editor, 0.25, 0.0, 0.0, trial)
+        half = farthest(editor, 0.5, 210.0, 330.0, trial)
+        near = farthest(editor, 1.0, 703.5, 407.25, trial)
+        print("pattern", follows, fitted <= 4, half <= 4, near <= 1)
+    editor.choose(1)
+    editor.change_effects([])
     # A filter on the mask of the upper layer.
     editor.choose(1)
     editor.edit_mask()
@@ -206,9 +226,69 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
             expected.push(format!("{filter} {selected} True True"));
         }
     }
+    for follows in ["True", "False"] {
+        expected.push(format!("pattern {follows} True True True"));
+    }
     expected.push("mask True True".to_owned());
     let printed = String::from_utf8_lossy(&output.stdout);
     assert_eq!(printed.lines().collect::<Vec<_>>(), expected);
+    Ok(())
+}
+
+/// A blur that takes seconds for a large picture shows on a small one alone, and comes to the whole
+/// with Keep.
+#[test]
+fn the_example_photo_editor_waits_with_a_slow_filter() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-slow", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    screen.act("mousemove 118 22 click 1 mousemove 118 337 click 1")?;
+    wait_for(&screen, [(500, 300)], [BACKGROUND])?;
+    screen
+        .act("mousemove 140 58 click 1 key ctrl+a key 2 key 4 key 0 key 0 key Return sleep 0.5")?;
+    screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
+    let yellow = [255, 208, 96];
+    assert_eq!(wait_for(&screen, [(590, 300)], [yellow])?, [yellow]);
+    // Beyond the end of the stroke, where only a blur along it brings some yellow.
+    let place = [(608, 300)];
+    let night = screen.colors(place)?;
+    // The numbers above the picture, which go on counting its own columns.
+    let ruler: [(usize, usize); 60] = std::array::from_fn(|k| (400 + 3 * k, 14));
+    let numbers = screen.colors(ruler)?;
+    // Filter, Motion blur, whose length is pulled to the end.
+    screen.act("mousemove 293 22 click 1 mousemove 293 457 click 1 sleep 0.5")?;
+    screen.act("mousemove 150 58 mousedown 1 mousemove 260 58 mouseup 1")?;
+    let mut small = night;
+    for _ in 0..200 {
+        small = screen.colors(place)?;
+        if small[0][0] > night[0][0] + 20 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(small[0][0] > night[0][0] + 20, "{small:?} {night:?}");
+    assert_eq!(screen.colors(ruler)?, numbers);
+    screen.act("key Return")?;
+    // The menus are back once the whole picture has changed.
+    wait_for(&screen, [(293, 14)], [[225, 226, 232]])?;
+    let whole = screen.colors(place)?;
+    for channel in 0..3 {
+        assert!(
+            whole[0][channel].abs_diff(small[0][channel]) <= 12,
+            "{whole:?} {small:?}"
+        );
+    }
+    screen.act("key ctrl+z")?;
+    assert_eq!(wait_for(&screen, place, night)?, night);
+    running.kill()?;
+    running.wait()?;
     Ok(())
 }
 
