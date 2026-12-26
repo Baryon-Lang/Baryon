@@ -560,7 +560,7 @@ The arrays are true or false, or of the type the collection is declared with:
 | `StdDevUncertainty` and the others as classes | Functions that make one `Uncertainty` | No `isinstance`; `uncertainty_type` tells them apart |
 | An uncertainty in a unit convertible to the image's, `km` on `m` | `ValueError` | Its unit must be the one the image gives it (card 204) |
 | An uncertainty of another shape | `ValueError`, `dimensions of uncertainty ... do not match` | AstroPy lets it through |
-| `Unit(text)` suggesting a near name | Never suggests | The rest of the message is AstroPy's; functions such as `sqrt(m)` are not read |
+| `Unit(text)` suggesting a near name | Never suggests | The rest of the message is AstroPy's; `mag(AB)` is read, `sqrt(m)` is not |
 | `m**2147483648`, `m(0.123456)` | `ValueError` | A power's parts are at most 2,147,483,647, and a decimal power is a fraction with a denominator up to 100 |
 | `ccd.header["FILTER"] = "r"` | `ccd.meta["FILTER"] = "r"` | `ccd.header` is to read; the compiler names the line |
 | `CCDData.read(name, hdu=("SCI", 2))` | Not built | Give the HDU's number, or its name for the first of a name |

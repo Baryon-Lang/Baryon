@@ -350,9 +350,10 @@ def _many_picked(picked: Array[i64, 1], most: int) -> bool:
 
 
 def many_pairs(first: Array[i64, 1], second: Array[i64, 1]) -> bool:
-    """Whether a sample says that more than about a twelfth of the rows have a different pair of
-    `first` and `second`, so that a sort of the rows by both is faster than numbers for each of
-    them, a hash table for the pairs and a sort of those."""
+    """Whether a sample says that the rows hold so many different pairs of `first` and `second` that
+    a sort of the rows by both is faster than numbers for each of them, a hash table for the pairs
+    and a sort of those: more than about one for eight rows in tables of up to 800,000 rows, more
+    than 100,000 in larger ones, and more than one for twelve rows from 1.2 million rows."""
     rows = len(first)
     if rows < 1000:
         return False
@@ -362,12 +363,12 @@ def many_pairs(first: Array[i64, 1], second: Array[i64, 1]) -> bool:
         # The first key is mixed by itself, or columns that rise in step would give one hash.
         both = _mixed(_mixed(u64(0), _bits(first[row])), _bits(second[row]))
         picked[at] = i64(both >> u64(1))
-    return _many_picked(picked, rows // 6)
+    return _many_picked(picked, max(rows // 6, min(rows // 4, 200000)))
 
 
 def short_runs(keys: Array[i64, 1]) -> bool:
-    """Whether a sample says that most of the `keys` stand in about eight rows or fewer."""
-    return _too_many(keys, len(keys) // 4)
+    """Whether a sample says that most of the `keys` stand in about 32 rows or fewer."""
+    return _too_many(keys, len(keys) // 16)
 
 
 def most_firsts(rows: int) -> int:

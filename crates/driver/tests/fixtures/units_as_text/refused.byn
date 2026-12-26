@@ -10,7 +10,7 @@ def main():
     print(u.Unit(name))
     print(u.Unit("km /"))
     print(u.Unit("m, s"))
-    print(u.Unit("mag(AB)"))
+    print(u.Unit("mag(AB) / s"), u.Unit("log(m)"))
     print(u.Unit("km("))
     print(u.Unit("km", format="cds"))
     print(u.Quantity("km"))

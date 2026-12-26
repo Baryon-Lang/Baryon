@@ -53,14 +53,14 @@ def _letter(name: str) -> str:
 
 def alternate_keys(header: fits.Header) -> list[str]:
     """The letter of each system `header` describes, in order, `" "` for the one without. A header
-    whose `NAXIS` stands alone describes that one."""
+    whose `NAXIS` stands alone describes that one, but for a `NAXIS` of 0, an HDU without data."""
     found: list[str] = []
     counted = False
     for card in header._cards:
         name = _keyword(card)
         if name == "":
             continue
-        counted = counted or name == "NAXIS"
+        counted = counted or (name == "NAXIS" and card[9:].split("/")[0].strip() != "0")
         letter = _letter(name)
         if letter == "" and (_marked(name) or _older(name)):
             letter = " "
