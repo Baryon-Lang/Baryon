@@ -367,6 +367,7 @@ mod modules;
 mod nan_missing;
 mod narrowed_rebinding;
 mod narrowing;
+mod nddata_covariance;
 mod ndimage;
 mod ndimage_patches;
 mod nested_arrays;
