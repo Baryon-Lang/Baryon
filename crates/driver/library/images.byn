@@ -62,7 +62,20 @@ from images_places import Transform as Transform
 from images_places import Mapping, mapped, mapping_of
 from images_pillow import byte_as_number, laid_over, mixed, reduced, tallied, word_as_number
 from images_resample import Resampling as Resampling
-from images_resample import divided, fitted, multiplied, part_of, resized, whole_of
+from images_resample import (
+    divided,
+    fitted,
+    multiplied,
+    part_of,
+    parted_byte,
+    parted_float,
+    parted_word,
+    resized,
+    times_byte,
+    times_float,
+    times_word,
+    whole_of,
+)
 from images_shapes import LONGEST, Span, check_box, check_ellipse, check_outline, check_place
 from images_shapes import ellipse_spans, line_spans, paint, rectangle_spans
 from images_turn import Transpose as Transpose
@@ -927,20 +940,20 @@ class Image(Struct):
         if self._depth == 8:
             if not clear:
                 return _of_bytes(reduced(self._bytes, across, down))
-            weighed = multiplied(self._bytes, 255.0, from_byte, nearest_byte)
+            weighed = multiplied(self._bytes, times_byte)
             small = reduced(weighed, across, down)
-            return _of_bytes(divided(small, 255.0, from_byte, nearest_byte))
+            return _of_bytes(divided(small, parted_byte))
         if self._depth == 16:
             if not clear:
                 return _of_words(reduced(self._words, across, down, from_word, nearest_word))
-            dense = multiplied(self._words, 65535.0, from_word, nearest_word)
+            dense = multiplied(self._words, times_word)
             less = reduced(dense, across, down, from_word, nearest_word)
-            return _of_words(divided(less, 65535.0, from_word, nearest_word))
+            return _of_words(divided(less, parted_word))
         if not clear:
             return _of_floats(reduced(self._floats, across, down, from_float, to_float))
-        solid = multiplied(self._floats, 1.0, from_float, to_float)
+        solid = multiplied(self._floats, times_float)
         few = reduced(solid, across, down, from_float, to_float)
-        return _of_floats(divided(few, 1.0, from_float, to_float))
+        return _of_floats(divided(few, parted_float))
 
     def thumbnail(
         self: InOut[Self], size: tuple[int, int], resample: Resampling = Resampling.BICUBIC

@@ -45,6 +45,19 @@ fn everyday_methods_take_every_depth_and_refuse_mistakes() -> io::Result<()> {
     Ok(())
 }
 
+/// `Image.transform` makes a wide picture and its narrow parts in two ways, which agree, and weighs
+/// every 8-bit colour by every alpha as Pillow's formulas say.
+#[test]
+fn both_ways_of_turning_agree() -> io::Result<()> {
+    let found = printed(
+        "images-turned-ways",
+        include_str!("../fixtures/images/turned_ways.byn"),
+        &[],
+    )?;
+    assert_eq!(found, "wide and narrow: 0\ncolours with alpha: 0\n");
+    Ok(())
+}
+
 /// 16 bits and floats give what 8 bits give, to the rounding, every error is raised, and a filter
 /// of the program's own works.
 #[test]
