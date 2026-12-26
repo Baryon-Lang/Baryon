@@ -15,7 +15,6 @@ from astrobaryon.units import deg as _deg
 from coordinates_frames import ICRS
 from coordinates_sky import SkyCoord
 
-from astrobaryon_table_positions import gathered
 from astrobaryon_wcs_wcs import WCS
 from photutils_catview import matrix_entry
 from photutils_catwin import Centred
@@ -26,16 +25,16 @@ from photutils_skystats import orientations, sky_covariance
 class CatalogSky(Struct):
     """Each source's sky properties, one entry per source."""
 
-    centroid: list[SkyCoord]  # the centroid's position, in the system's frame
-    centroid_win: list[SkyCoord]  # the windowed centroid's position
-    centroid_quad: list[SkyCoord]  # the quadratic centroid's position
+    centroid: SkyCoord[Array[f64, 1]]  # the centroid's position, in the system's frame
+    centroid_win: SkyCoord[Array[f64, 1]]  # the windowed centroid's position
+    centroid_quad: SkyCoord[Array[f64, 1]]  # the quadratic centroid's position
     centroid_cov: Array[f64, 3]  # the centroid's error covariance `(east, north)`, arcseconds²
     centroid_win_cov: Array[f64, 3]  # the windowed centroid's error covariance
     centroid_quad_cov: Array[f64, 3]  # the quadratic centroid's error covariance
-    bbox_ll: list[SkyCoord]  # the bounding box's lower-left outer corner
-    bbox_ul: list[SkyCoord]  # its upper-left outer corner
-    bbox_lr: list[SkyCoord]  # its lower-right outer corner
-    bbox_ur: list[SkyCoord]  # its upper-right outer corner
+    bbox_ll: SkyCoord[Array[f64, 1]]  # the bounding box's lower-left outer corner
+    bbox_ul: SkyCoord[Array[f64, 1]]  # its upper-left outer corner
+    bbox_lr: SkyCoord[Array[f64, 1]]  # its lower-right outer corner
+    bbox_ur: SkyCoord[Array[f64, 1]]  # its upper-right outer corner
     orientation: Array[f64, 1]  # the major axis's position angle, degrees, -90 to 90
 
 
@@ -83,25 +82,25 @@ def sky_part(sky: CatalogSky | None, which: int) -> SkyCoord[Array[f64, 1]] | No
     if sky is None:
         return None
     if which == 0:
-        return gathered(sky.centroid)
+        return sky.centroid.copy()
     if which == 1:
-        return gathered(sky.centroid_win)
+        return sky.centroid_win.copy()
     if which == 2:
-        return gathered(sky.centroid_quad)
+        return sky.centroid_quad.copy()
     if which == 3:
-        return gathered(sky.bbox_ll)
+        return sky.bbox_ll.copy()
     if which == 4:
-        return gathered(sky.bbox_ul)
+        return sky.bbox_ul.copy()
     if which == 5:
-        return gathered(sky.bbox_lr)
-    return gathered(sky.bbox_ur)
+        return sky.bbox_lr.copy()
+    return sky.bbox_ur.copy()
 
 
 def sky_icrs(sky: CatalogSky | None) -> SkyCoord[Array[f64, 1]] | None:
     """The centroids of `sky` in ICRS, or `None`."""
     if sky is None:
         return None
-    return gathered(sky.centroid).transform_to(ICRS())
+    return sky.centroid.transform_to(ICRS())
 
 
 def sky_error_matrices(sky: CatalogSky | None, which: int) -> Array[f64, 3] | None:

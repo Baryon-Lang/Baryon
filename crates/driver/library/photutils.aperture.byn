@@ -118,16 +118,16 @@ def _on_the_sky(
 ) -> Raises[DataFrame[SkyApertureRow], ValueError]:
     """`_photometry` of apertures placed with a `wcs`, and their centres on the sky."""
     table = _photometry(data, placed_at, error, mask, method, subpixels)
-    rows: list[SkyApertureRow] = []
     centres = placed_at.sky
-    if centres is not None:
-        for k in range(len(table)):
-            rows.append(SkyApertureRow(
-                id=table.id[k], x_center=table.x_center[k], y_center=table.y_center[k],
-                sky_center=centres[k].copy(), aperture_sum=table.aperture_sum[k],
-                aperture_sum_err=table.aperture_sum_err[k],
-            ))
-    return DataFrame(rows)
+    if centres is None:
+        none: list[SkyApertureRow] = []
+        return DataFrame(none)
+    return DataFrame({
+        "id": table.id.copy(), "x_center": table.x_center.copy(),
+        "y_center": table.y_center.copy(), "sky_center": centres.copy(),
+        "aperture_sum": table.aperture_sum.copy(),
+        "aperture_sum_err": table.aperture_sum_err.copy(),
+    })
 
 
 def _photometry(
