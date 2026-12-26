@@ -178,6 +178,9 @@ each may carry new features as well as fixes.
 - `baryon watch` waits until a saved file has stopped changing, where it could build one that an
   editor had emptied and not yet written, and report that `main` was missing
   ([#3526](https://github.com/Baryon-Lang/Baryon/issues/3526), roadmap 2.2.3).
+- A FITS file in which a header with `NAXIS = 0` has a `PCOUNT` above 0 can be read: no data follow
+  such a header, and `fits.info` and `fits.getdata` looked for the next one too far on
+  ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
 
