@@ -209,7 +209,7 @@ the same settings give another picture of the same kind.
 | Paint Dynamics, brushes from files | `Dynamic`, [`load_brush("a.gbr")`](../reference/image-resources.md), also in [`Editor.paint`](../reference/image-editing.md#a-pen-and-brushes-from-files) |
 | Clone, Heal, Dodge / Burn | [`clone`, `heal`, `dodge`](../reference/image-retouch.md) ≠, or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
 | Symmetry Painting | [`mirrored_copies`, `turned_copies`, `tiled_copies`](../reference/image-symmetry.md) |
-| Paths, Edit > Stroke Path | [`Path`](../reference/image-paths.md) and its `stroke` |
+| Paths, Edit > Stroke Path | [`Path`](../reference/image-paths.md) and its `stroke`; an `Editor` [keeps them](../reference/image-editing.md#paths) |
 | Bucket Fill | `editor.fill(color, area)` of [an `Editor`](../reference/image-editing.md#a-part-of-the-picture), or `fill` of [`images.fills`](../reference/image-fills.md) ≠ |
 | Gradient | [`Gradient(stops, start, end)`](../reference/image-fills.md) ≠ |
 | Text | [`editor.add_text(Text("Hello"))`](../reference/image-editing.md#texts) of an `Editor`, `image.text(...)` or [`Font.default(24.0).path("Hello")`](../reference/image-text.md) ≠ |
