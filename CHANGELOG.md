@@ -600,6 +600,10 @@ each may carry new features as well as fixes.
   before. On one core a picture of 24 million pixels takes 0.7 s in `motion_blur` with a length of
   20 where it took 18, and 1.4 s in `lens_blur` with a radius of 8 where it took 19, with a small
   part of the memory ([Cost](docs/reference/image-blurs.md#cost), roadmap 4.8.104).
+- **`white_balance` and `stretch_contrast`** of pictures of 8 bits, and of 16 where they are large,
+  with the same samples as before. On one core a picture of 24 million pixels takes 0.13 s where
+  they took 1.3 and 1.4, with no more memory than one more copy of it
+  ([Cost](docs/reference/image-colors.md#cost), roadmap 4.8.108).
 - **Saving PNG and TIFF files**, with the same bytes as before: the filters of the rows are chosen in
   less time. On one core a photograph of 24 million pixels is saved as TIFF in 3.4 s where it took
   4.7 ([Cost](docs/reference/images.md#cost), roadmap 4.8.107).
