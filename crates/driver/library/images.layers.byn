@@ -40,14 +40,18 @@ from images_blend import Blend as Blend
 from images_blend import Composite as Composite
 from images_blend import usual_composite
 from images_box import box_of, part_of, put_back
+from images_endings import written_as
 from images_flat import flatten, is_flat
 from images_groups import copied_in_groups, is_listed, is_whole, listed
 from images_layered import Layer as Layer
 from images_layered import check, layered
 from images_limit import MOST_PIXELS
 from images_mixed import How, mixed
+from images_psd import PhotoshopPicture, photoshop_picture
 from images_texts import Text as Text
 from images_xcf import gimp_picture
+from psd_read import is_psd
+from psd_write import photoshop_file
 from xcf_write import written
 
 
@@ -136,7 +140,7 @@ def _are_flat(layers: list[Layer]) -> bool:
     """Whether `flatten` can lay the layers, those in groups too."""
     for layer in layers:
         if len(layer.layers) > 0:
-            if layer.is_older or not _are_flat(layer.layers):
+            if layer.is_older or layer.in_numbers or not _are_flat(layer.layers):
                 return False
         elif not is_flat(layer):
             return False
@@ -189,7 +193,17 @@ def open_layers(
     `max_pixels`. Also when the picture would look wrong without something that is not read, such as
     a layer effect or the blend mode Dissolve; the message then names the layer.
     """
-    found = gimp_picture(Array.fromfile(path, u8), max_pixels)
+    data = Array.fromfile(path, u8)
+    if is_psd(data):
+        return _from_photoshop(photoshop_picture(data, max_pixels))
+    found = gimp_picture(data, max_pixels)
+    size = (found.width, found.height)
+    mode, left_out = found.mode.copy(), found.left_out.copy()
+    return LayeredImage(found.layers, found.channels, found.paths, size, mode, left_out)
+
+
+def _from_photoshop(found: Owned[PhotoshopPicture]) -> LayeredImage:
+    """What `open_layers` gives for a file of Photoshop."""
     size = (found.width, found.height)
     mode, left_out = found.mode.copy(), found.left_out.copy()
     return LayeredImage(found.layers, found.channels, found.paths, size, mode, left_out)
@@ -215,9 +229,22 @@ def save_layers(
     the file cannot be written.
     """
     if is_listed(layers):
-        save_layers(
-            path, copied_in_groups(layers), size, channels=channels, paths=paths,
-            icc_profile=icc_profile,
-        )
+        _write(path, copied_in_groups(layers), size, channels, paths, icc_profile)
+    else:
+        _write(path, layers, size, channels, paths, icc_profile)
+
+
+def _write(
+    path: str, layers: list[Layer], size: tuple[int, int], channels: dict[str, Selection] | None,
+    paths: dict[str, Path] | None, icc_profile: Array[u8, 1] | None,
+) -> Raises[None, OSError | ValueError]:
+    """What `save_layers` does, for layers that groups hold."""
+    name = path.lower()
+    if name.endswith(".psd") or name.endswith(".psb"):
+        written_as(".psd .psb")
+        is_large = name.endswith(".psb")
+        photoshop_file(
+            layers, size[0], size[1], is_large, channels, paths, icc_profile
+        ).tofile(path)
         return
     written(layers, size[0], size[1], channels, paths, icc_profile).tofile(path)

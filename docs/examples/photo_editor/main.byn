@@ -5,7 +5,7 @@ scrolls, Control and the wheel zoom, and dragging with the middle button moves t
 and Z take the last change back, Control and Y make it again, Control and X, C and V cut, copy and
 paste what is selected of the chosen layer, here or in another program, Control and O open a
 picture, and Control and S save one. A name that ends in `.xcf` keeps the layers, for this program
-and for GIMP; any other holds what the window shows.
+and for GIMP, and one in `.psd` for Photoshop; any other holds what the window shows.
 
 Retouch clones, heals, smudges, lightens, darkens, blurs or sharpens under the brush. Clone and Heal
 copy from where a click with Control was.
@@ -301,7 +301,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         ui.beside()
         filter = ui.menu("Filter", filters)
         if asked == 0 or shortcut == "o":
-            endings = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".xcf"]
+            endings = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".xcf", ".psd"]
             path = gui.open_file(ui, "Open a picture", endings=endings)
             if path is not None:
                 try:
@@ -319,8 +319,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 try:
                     said = export.save(ui, editor, path)
                     everything = True
-                except (OSError, ValueError) as error:
+                except OSError as error:
                     said = "It was not saved."
+                except ValueError as error:
+                    said = f"Not saved: {error.message}."
         is_cut = edit == 2 or shortcut == "x"
         needs_pixels = is_cut or edit == 5 or edit == 6 or change == 9 or filter >= 0
         if needs_pixels and is_group(editor):

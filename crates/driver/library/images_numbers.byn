@@ -1,0 +1,123 @@
+"""Internal file of the image library (roadmap 4.8.23.1): how the colour of a layer mixes with the
+picture below it in Photoshop, one pixel at a time. A program cannot import this file.
+
+`images_blend` mixes light. Photoshop mixes the numbers that a file holds, as they are, and so does
+every function here: its colours are sRGB numbers, 0 to 1, not multiplied by their alpha. A layer
+that is `in_numbers` is mixed this way.
+
+Sources: ISO 32000-1:2008, "Document management: Portable document format", 11.3.5, whose blend
+modes Adobe wrote down, for all it names, the four that take the hue, saturation, colour or
+luminosity among them; W3C, "Compositing and Blending Level 1", has the same formulas. Adobe's help
+page on blending modes says in words what the others do, and `images_blend` has their formulas. A
+layer adds to the picture where that is clear, in every mode (ISO 32000-1, 11.3.6). That Photoshop
+mixes numbers, and no light, was read off pictures it saved: `tests/fixtures/photoshop/README.md`
+of the driver has the measurements, and says which modes no file has checked.
+"""
+
+from images_blend import Blend, Composite, channel_of, hsv_mixed, is_hsv, is_simple, perceptual
+from images_blend import shares_of_two
+
+
+def laid_over_numbers(
+    below: tuple[f64, f64, f64, f64],
+    above: tuple[f64, f64, f64, f64],
+    mode: Blend,
+    opacity: f64,
+    composite: Composite,
+) -> tuple[f64, f64, f64, f64]:
+    """`laid_over` of `images_blend` for red, green, blue and alpha that are sRGB numbers."""
+    alpha, layer, picture = shares_of_two(below[3], above[3] * opacity, composite)
+    if alpha == 0.0:
+        return (below[0], below[1], below[2], 0.0)
+    both = 1.0 - layer - picture
+    red, green, blue = blended_numbers(
+        mode, (below[0], below[1], below[2]), (above[0], above[1], above[2])
+    )
+    return (
+        layer * above[0] + picture * below[0] + both * red,
+        layer * above[1] + picture * below[1] + both * green,
+        layer * above[2] + picture * below[2] + both * blue,
+        alpha,
+    )
+
+
+def blended_numbers(
+    mode: Blend, below: tuple[f64, f64, f64], above: tuple[f64, f64, f64]
+) -> tuple[f64, f64, f64]:
+    """The colour `mode` makes of two opaque ones. What could leave 0 to 1 is cut to it, as samples
+    of 8 and 16 bits are."""
+    if mode == Blend.NORMAL:
+        return above
+    if mode == Blend.LUMA_LIGHTEN:
+        return above if _weight(above) > _weight(below) else below
+    if mode == Blend.LUMA_DARKEN:
+        return above if _weight(above) < _weight(below) else below
+    if mode == Blend.LCH_HUE:
+        return _with_weight(_with_spread(above, _spread(below)), _weight(below))
+    if mode == Blend.LCH_CHROMA:
+        return _with_weight(_with_spread(below, _spread(above)), _weight(below))
+    if mode == Blend.LCH_COLOR:
+        return _with_weight(above, _weight(below))
+    if mode == Blend.LCH_LIGHTNESS or mode == Blend.LUMINANCE:
+        return _with_weight(below, _weight(above))
+    if is_hsv(mode):
+        return hsv_mixed(mode, below, above)
+    return (
+        _number_of(mode, below[0], above[0]),
+        _number_of(mode, below[1], above[1]),
+        _number_of(mode, below[2], above[2]),
+    )
+
+
+def _number_of(mode: Blend, b: f64, t: f64) -> f64:
+    """One channel of a mode that treats each alone: `b` below and `t` on top."""
+    if mode == Blend.SOFT_LIGHT:
+        return _soft(b, t)
+    made = channel_of(mode, b, t) if is_simple(mode) else perceptual(mode, b, t)
+    return max(0.0, min(1.0, made))
+
+
+def _soft(b: f64, t: f64) -> f64:
+    """Soft Light, which has another curve here than in GIMP."""
+    if t <= 0.5:
+        return b - (1.0 - 2.0 * t) * b * (1.0 - b)
+    bright = ((16.0 * b - 12.0) * b + 4.0) * b if b <= 0.25 else b ** 0.5
+    return b + (2.0 * t - 1.0) * (bright - b)
+
+
+def _weight(color: tuple[f64, f64, f64]) -> f64:
+    """How bright `color` is, which the standard calls its luminosity."""
+    return 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]
+
+
+def _spread(color: tuple[f64, f64, f64]) -> f64:
+    """How far the channels of `color` lie apart, which the standard calls its saturation."""
+    return max(color[0], color[1], color[2]) - min(color[0], color[1], color[2])
+
+
+def _with_weight(color: tuple[f64, f64, f64], wanted: f64) -> tuple[f64, f64, f64]:
+    """`color` moved to the brightness `wanted`, and pulled towards that grey as far as it takes to
+    stay within 0 to 1."""
+    by = wanted - _weight(color)
+    least = min(color[0], color[1], color[2]) + by
+    most = max(color[0], color[1], color[2]) + by
+    share = 1.0
+    if least < 0.0 and wanted > least:
+        share = min(share, wanted / (wanted - least))
+    if most > 1.0 and most > wanted:
+        share = min(share, (1.0 - wanted) / (most - wanted))
+    return (
+        wanted + (color[0] + by - wanted) * share,
+        wanted + (color[1] + by - wanted) * share,
+        wanted + (color[2] + by - wanted) * share,
+    )
+
+
+def _with_spread(color: tuple[f64, f64, f64], wanted: f64) -> tuple[f64, f64, f64]:
+    """`color` with its lowest channel at 0, its highest at `wanted` and the third between them as
+    it was; a grey becomes black."""
+    least, spread = min(color[0], color[1], color[2]), _spread(color)
+    if spread == 0.0:
+        return (0.0, 0.0, 0.0)
+    share = wanted / spread
+    return ((color[0] - least) * share, (color[1] - least) * share, (color[2] - least) * share)

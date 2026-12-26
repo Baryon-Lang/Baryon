@@ -2,12 +2,14 @@
 profile. A program cannot import it.
 
 Sources: ICC.1:2022, annex B, for JPEG, TIFF and PNG; the PNG specification (W3C, third edition),
-11.3.2.3, for the `iCCP` chunk; RFC 9649, 2.7.1.4, for WebP; and the published layout of XCF files
-for the attached data `icc-profile`.
+11.3.2.3, for the `iCCP` chunk; RFC 9649, 2.7.1.4, for WebP; the published layout of XCF files for
+the attached data `icc-profile`; and Adobe Photoshop File Formats Specification, image resource
+1039.
 """
 
 from jpeg_read import is_jpeg, pieces_in
 from png_read import is_png, word32
+from psd_read import is_psd, profile_in_psd
 from tiff_read import is_tiff, profile_in_tiff, tiff_pages
 from webp_read import PROFILE, is_webp, webp_chunk
 from webp_write import with_chunk
@@ -36,6 +38,8 @@ def profile_of(data: Array[u8, 1]) -> Raises[Array[u8, 1], ValueError]:
             return profile_in_tiff(data, tiff_pages(data)[0])
         if is_xcf(data):
             return profile_in_xcf(data)
+        if is_psd(data):
+            return profile_in_psd(data)
         if is_webp(data):
             return webp_chunk(data, PROFILE)
     except OSError as error:

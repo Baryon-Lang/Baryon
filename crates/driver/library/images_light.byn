@@ -52,6 +52,31 @@ def image_of(light: Array[f32, 3], mode: str) -> Raises[Image, ValueError]:
     return fine.convert(mode)
 
 
+def numbers_of(image: Image) -> Array[f32, 3]:
+    """`light_of`, but with the colours as they are, sRGB numbers from 0 to 1."""
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return _lit(image.to_array(u8), 255.0, no_tables(), from_byte, _plain_byte)
+    if depth == 16:
+        return _lit(image.to_array(u16), 65535.0, no_tables(), from_word, _plain_word)
+    return _lit(image.to_array(f32), 1.0, no_tables(), from_float, _plain_float)
+
+
+def _plain_byte(sample: u8, tables: Tables) -> f64:
+    """An 8-bit sample as a share of the full scale."""
+    return f64(sample) / 255.0
+
+
+def _plain_word(sample: u16, tables: Tables) -> f64:
+    """A 16-bit sample as a share of the full scale."""
+    return f64(sample) / 65535.0
+
+
+def _plain_float(sample: f32, tables: Tables) -> f64:
+    """A float sample, which is one already."""
+    return f64(sample)
+
+
 def _lit[T: Number](
     samples: Array[T, 3], white: f64, tables: Tables, number: Callable[[T], f64],
     load: Callable[[T, Tables], f64],

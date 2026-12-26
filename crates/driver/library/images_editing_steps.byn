@@ -43,6 +43,7 @@ class Look(Struct, Copy):
     visible: bool  # whether it shows at all
     is_older: bool  # whether `mode` mixes as in GIMP 2.8, which only an opened file wants
     pass_through: bool = False  # for a group, whether its layers mix with what lies below it
+    in_numbers: bool = False  # whether it mixes sRGB numbers, as in Photoshop, and not light
 
 
 class Patch(Struct):
@@ -201,7 +202,10 @@ def exchange(layers: InOut[list[Layer]], others: InOut[list[Layer]]) -> None:
 
 def look_of(layer: Layer) -> Look:
     """How `layer` shows."""
-    return Look(layer.opacity, layer.mode, layer.visible, layer.is_older, layer.pass_through)
+    return Look(
+        layer.opacity, layer.mode, layer.visible, layer.is_older, layer.pass_through,
+        layer.in_numbers,
+    )
 
 
 def show_as(layer: InOut[Layer], look: Look) -> None:
@@ -210,6 +214,7 @@ def show_as(layer: InOut[Layer], look: Look) -> None:
     layer.mode = look.mode
     layer.visible = look.visible
     layer.is_older = look.is_older
+    layer.in_numbers = look.in_numbers
     layer.pass_through = look.pass_through and layer.is_group
 
 
@@ -263,6 +268,7 @@ def merged(layers: list[Layer], first: int, last: int, named: int) -> Raises[Lay
     mode = Blend.NORMAL if layers[named].pass_through else layers[named].mode
     made = Layer(Image.new("RGBA", (1, 1)), mode, name=layers[named].name)
     made.is_older = layers[named].is_older
+    made.in_numbers = layers[named].in_numbers
     made.composite = layers[named].composite
     made.depth = layers[named].depth
     made.image = picture_of(layers, first, last)
@@ -323,7 +329,7 @@ def _older_picture(
     layers: list[Layer], first: int, last: int, box: tuple[int, int, int, int]
 ) -> Raises[Image, ValueError]:
     """The part `box` of what the layers from `first` to `last` make, when some of them mix as in
-    GIMP 2.8, which only `merge_layers` knows."""
+    GIMP 2.8 or in Photoshop, which only `merge_layers` knows."""
     parts: list[Layer] = []
     for k in range(first, last + 1):
         is_group = layers[k].is_group

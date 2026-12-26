@@ -22,8 +22,8 @@ _MANY: Final = 100_000
 
 def is_flat(layer: Layer) -> bool:
     """Whether `flatten` can lay `layer`: a picture in mode "RGB" or "RGBA", or a group in the list
-    of an `Editor`, without an older mode."""
-    if layer.is_older:
+    of an `Editor`, that mixes light, with a mode of today."""
+    if layer.is_older or layer.in_numbers:
         return False
     if layer.is_group:
         return len(layer.layers) == 0

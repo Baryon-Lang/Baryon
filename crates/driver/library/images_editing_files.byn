@@ -33,7 +33,7 @@ def write(
         case None:
             pass
     size = (flat.shape[1], flat.shape[0])
-    if name.endswith(".xcf"):
+    if has_layers(path):
         save_layers(path, layers, size, icc_profile=data)
         return
     picture = whole_picture(layers, flat) if _keeps_clear(name) else Image.fromarray(flat)
@@ -53,6 +53,12 @@ def write(
         picture.save(path, quality=quality, icc_profile=data, exif=exif, lossless=lossless)
     else:
         colors.to_screen(picture).save(path)
+
+
+def has_layers(path: str) -> bool:
+    """Whether a file of this name has layers: one of GIMP or of Photoshop."""
+    name = path.lower()
+    return name.endswith(".xcf") or name.endswith(".psd") or name.endswith(".psb")
 
 
 def whole_picture(layers: list[Layer], flat: Array[u8, 3]) -> Raises[Image, ValueError]:

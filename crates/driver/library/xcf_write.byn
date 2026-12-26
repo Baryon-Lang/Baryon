@@ -9,15 +9,17 @@ writes them. `images_xcf` reads the same stack back, and `images_layered` says w
 from images import Image
 from images.paths import Path
 from images.selections import Selection
-from images_blend import Blend, Composite, usual_composite
+from images_blend import Blend, Composite, is_by_channel, is_hsv, usual_composite
 from images_layered import Layer, check, composite_of, shares_of
 from images_modes import mode_name
 from images_solid import solid_mode
-from images_xcf import FIRST_MODE, PASSES, modes, older_modes
+from images_xcf import FIRST_MODE, PASSES, PERCEPTUAL, modes, older_modes
 from xcf_paths import VECTORS, vectors_property
 from xcf_read import (
     APPLY_MASK,
+    BLEND_SPACE,
     COMPOSITE_MODE,
+    COMPOSITE_SPACE,
     COMPRESSION,
     FLOAT_OPACITY,
     GROUP,
@@ -249,7 +251,8 @@ def _put_settings(
     out: InOut[Out], layer: Layer, path: list[int], extent: Extent, has_mask: bool
 ) -> None:
     """Writes the properties of a layer. The spaces it is mixed in are left to GIMP, which then
-    takes those that `images_blend` mixes in."""
+    takes those that `images_blend` mixes in, unless the layer is `in_numbers` and of a mode that
+    GIMP can mix that way."""
     if layer.is_group:
         _put_property(out, GROUP, 0)
     if len(path) > 1:
@@ -268,6 +271,10 @@ def _put_settings(
     ]:
         _put_property(out, kind, 4)
         _put(out, value, 4)
+    if layer.in_numbers and (is_by_channel(layer.mode) or is_hsv(layer.mode)):
+        for kind in [COMPOSITE_SPACE, BLEND_SPACE]:
+            _put_property(out, kind, 4)
+            _put(out, PERCEPTUAL, 4)
     _put_property(out, OFFSETS, 8)
     _put(out, extent.left, 4)
     _put(out, extent.top, 4)

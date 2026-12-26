@@ -7,6 +7,10 @@
 //! the program's text, the code after a mark for none of them is left out, as an arm of a `match`
 //! is for a struct that nothing makes (the [`members`](super::members) module), and panics if it
 //! is reached. One name that the program makes as it runs keeps every writer.
+//!
+//! `save_layers` of `images.layers` picks between the formats that keep layers in the same way, and
+//! its marks are asked for by its names alone. So a program that saves layers under a name made as
+//! it runs still compiles no writer of `Image.save` for it.
 
 use mir::{
     Argument, Body, Callee, ConstantValue, Local, Operand, Piece, Place, Rvalue, StatementKind,
@@ -14,6 +18,9 @@ use mir::{
 };
 use std::collections::BTreeSet;
 use types::{Item, TypeDb};
+
+/// The endings of the formats that only `save_layers` writes and that have a mark.
+const LAYERED: [&str; 2] = [".psb", ".psd"];
 
 /// The library's module whose `written_as` marks a writer.
 const MARKS: &str = "images_endings";
@@ -23,23 +30,32 @@ const MARKS: &str = "images_endings";
 pub(super) struct Endings {
     /// Those written in the program, in small letters and with their dot.
     known: BTreeSet<String>,
-    /// Whether some name is known only as the program runs.
+    /// Whether some name of a picture is known only as the program runs.
     any: bool,
+    /// Whether some name of a file with layers is.
+    any_layered: bool,
 }
 
 impl Endings {
     /// Whether a picture may be saved under one of the endings that a mark names.
     pub(super) fn ask(&self, marked: &str) -> bool {
-        self.any || marked.split(' ').any(|ending| self.known.contains(ending))
+        marked.split(' ').any(|ending| {
+            let is_open = if LAYERED.contains(&ending) {
+                self.any_layered
+            } else {
+                self.any
+            };
+            is_open || self.known.contains(ending)
+        })
     }
 
     /// How many endings are known, which only grows, and more once any may come.
     pub(super) fn count(&self) -> usize {
-        self.known.len() + usize::from(self.any)
+        self.known.len() + usize::from(self.any) + usize::from(self.any_layered)
     }
 
-    /// Adds what the call `terminator` of `body` saves, when it is one of `Image.save`: its picture
-    /// comes first, then the name and the format.
+    /// Adds what the call `terminator` of `body` saves, when it is one of `Image.save`, whose
+    /// picture comes first, then the name and the format, or of `save_layers`, whose name does.
     pub(super) fn add(
         &mut self,
         db: &dyn TypeDb,
@@ -54,6 +70,17 @@ impl Endings {
         else {
             return;
         };
+        if let [name, _, ..] = arguments.as_slice()
+            && is_of_library(db, *item, "images.layers", "save_layers")
+        {
+            match value(body, name).and_then(|name| ending(&name)) {
+                Some(ending) => {
+                    self.known.insert(ending);
+                }
+                None => self.any_layered = true,
+            }
+            return;
+        }
         let [_, name, format, _, ..] = arguments.as_slice() else {
             return;
         };

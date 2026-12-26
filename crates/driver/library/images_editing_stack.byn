@@ -284,8 +284,9 @@ class Stack(Struct):
 
     def _put_in(self: InOut[Self], layer: Owned[Layer]) -> Raises[None, ValueError]:
         """Puts `layer` above the chosen one, or into it at the top when that is a group, as a step,
-        and chooses it."""
+        and chooses it. Its colours mix in the way that those of the chosen one do."""
         layer.depth = self.layers[self.chosen].depth
+        layer.in_numbers = self.layers[self.chosen].in_numbers
         if self.layers[self.chosen].is_group:
             layer.depth += 1  # and under the line of the group
         else:

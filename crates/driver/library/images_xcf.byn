@@ -145,6 +145,7 @@ def _layer(file: Xcf, given: XcfLayer, inside: Owned[list[Layer]]) -> Raises[Lay
             made.mask = _selection(_shares(file, given.mask))
     made.name = given.name.copy()
     made.is_older = is_older
+    made.in_numbers = not made.pass_through and _is_in_numbers(file, given)
     made.opacity = given.opacity
     made.visible = setting(file.data, given.properties, VISIBLE, 1) != 0
     # A negative number is what GIMP would choose itself, written down all the same.
@@ -168,11 +169,32 @@ def _mode(file: Xcf, given: XcfLayer) -> Raises[Blend, OSError]:
     space = abs(setting(file.data, given.properties, BLEND_SPACE, 0))
     space = PERCEPTUAL if space == 4 else space
     # Where the colours only cover each other or are compared, `usual` is 0: any space does.
+    if _is_in_numbers(file, given):
+        if space == PERCEPTUAL or (space == 0 and usual == PERCEPTUAL) or usual == 0:
+            return mode
     if space != 0 and usual != 0 and space != usual:
         raise bad_xcf(f"layer \"{given.name}\" is blended in another space than usual")
     if abs(setting(file.data, given.properties, COMPOSITE_SPACE, 0)) > LINEAR:
         raise bad_xcf(f"layer \"{given.name}\" is not composited in linear light")
     return mode
+
+
+def _is_in_numbers(file: Xcf, given: XcfLayer) -> Raises[bool, OSError]:
+    """Whether `given`, with a mode of today, is composited as sRGB numbers and not as light."""
+    space = abs(setting(file.data, given.properties, COMPOSITE_SPACE, 0))
+    return given.mode >= FIRST_MODE and (space == PERCEPTUAL or space == 4)
+
+
+def is_cut(mode: Blend) -> bool:
+    """Whether a layer of `mode` that mixes sRGB numbers looks a little different here than in GIMP
+    where it is partly clear: GIMP goes on past black and white, and has its own Soft Light."""
+    for one in [
+        Blend.SOFT_LIGHT, Blend.ADDITION, Blend.SUBTRACT, Blend.DIVIDE, Blend.DODGE, Blend.BURN,
+        Blend.LINEAR_BURN, Blend.LINEAR_LIGHT, Blend.GRAIN_EXTRACT, Blend.GRAIN_MERGE,
+    ]:
+        if one == mode:
+            return True
+    return False
 
 
 def _missing(mode: int) -> str:
@@ -438,6 +460,10 @@ def _left_out_of(data: Array[u8, 1], layer: XcfLayer) -> Raises[list[str], OSErr
             found.append("the shape, which is kept as pixels,")
         if item.kind > 47:
             found.append(f"property {item.kind}")
+    if layer.mode >= FIRST_MODE and layer.mode < FIRST_MODE + len(modes()):
+        if abs(setting(data, layer.properties, COMPOSITE_SPACE, 0)) == PERCEPTUAL:
+            if is_cut(modes()[layer.mode - FIRST_MODE][0]):
+                found.append("the exact mixing, which is Photoshop's here,")
     if setting(data, layer.properties, APPLY_MASK, 1) == 0 and layer.has_mask:
         found.append("the mask, which is turned off,")
     return found

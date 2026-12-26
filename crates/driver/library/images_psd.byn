@@ -1,0 +1,336 @@
+"""Internal file of the image library (roadmap 4.8.23.1): makes a stack of layers of a `.psd` or
+`.psb` file, as Photoshop saves it. A program cannot import this file.
+
+`psd_read` reads the file, and `images_layered` holds the stack and mixes it. What a file has and a
+stack has not is never dropped in silence: `PhotoshopPicture.left_out` names it, with the layer. A
+file with adjustment layers or layer effects opens all the same, because most files from Photoshop
+have some, and the words say that they change how the picture looks.
+
+A layer that Photoshop clips to the one below it shows only where that one does. The two become a
+group, with the look of the lower one, in which the upper one is kept to what lies below it. That
+is what ISO 32000-1, 11.4.6, calls a group, and Photoshop's own pictures of such layers agree.
+"""
+
+from images import Image
+from images.paths import Path
+from images.selections import Selection
+from images_blend import Blend, Composite
+from images_colors import encoded
+from images_layered import Layer
+from images_limit import MOST_PIXELS
+from images_modes import mode_name
+from psd_extras import channel_names, colored, is_fill, left_out_of, paths_in
+from psd_parts import Plane, bad_psd, number
+from psd_read import (
+    COLORS,
+    DUOTONE,
+    GREY,
+    GROUP_END,
+    INDEXED,
+    Psd,
+    PsdLayer,
+    find,
+    flat_planes,
+    is_psd,
+    read_psd,
+)
+from xcf_paths import own_name
+
+DEEPEST: Final = 100  # how many groups may lie in each other; Photoshop makes ten
+
+
+class PhotoshopPicture(Struct):
+    """A picture that Photoshop saved, as a stack of layers."""
+
+    layers: list[Layer]  # the lowest first
+    channels: dict[str, Selection]  # the saved channels by name
+    paths: dict[str, Path]  # the paths by name
+    left_out: list[str]  # what the file also holds and the layers do not
+    width: int
+    height: int
+    mode: str  # that of an image which holds the picture without loss
+
+
+def photoshop_picture(
+    data: Owned[Array[u8, 1]], most_pixels: int = MOST_PIXELS
+) -> Raises[PhotoshopPicture, OSError]:
+    """The picture in `data`, all bytes of a `.psd` or `.psb` file, as `layered` takes it.
+
+    # Errors
+
+    `OSError` when it is no such file, is damaged, has more than `most_pixels`, or has colours of
+    another kind than grey, a palette, or red, green and blue."""
+    if not is_psd(data):
+        raise bad_psd("it does not start as one")
+    file = read_psd(data, most_pixels)
+    is_grey = file.mode == GREY or file.mode == DUOTONE
+    if file.mode > COLORS and not is_grey:
+        kind = "CMYK" if file.mode == 4 else "Lab" if file.mode == 9 else "multichannel"
+        raise bad_psd(f"{kind} colours are not read: change the mode to RGB in Photoshop")
+    left_out: list[str] = []
+    layers = _stack(file, left_out)
+    colors = 3 if file.mode == COLORS else 1
+    if file.channels < colors:
+        raise bad_psd("the flat picture has too few channels")
+    if len(file.layers) == 0:
+        flat = _flat_image(file, flat_planes(file, 0, colors))
+        layers.append(Layer(flat, name="Background"))
+        layers[0].in_numbers = file.depth != 32
+    left_out.extend(left_out_of(file))
+    channels: dict[str, Selection] = {}
+    taken: dict[str, int] = {}
+    first = colors + (1 if file.is_clear else 0)
+    if file.channels > first:
+        names = channel_names(file, file.channels - first)
+        planes = flat_planes(file, first, file.channels - first)
+        for i in range(len(planes)):
+            box = (0, 0, file.width, file.height)
+            shares = _shares(planes[i], box, 0, 255, file.depth, box)
+            channels[own_name(taken, names[i])] = _selection(shares)
+    mode = mode_name(max(file.depth, 8), 2 if colors == 1 and file.mode != INDEXED else 4)
+    return PhotoshopPicture(
+        layers, channels, paths_in(file), left_out, file.width, file.height, mode
+    )
+
+
+def _stack(file: Psd, left_out: InOut[list[str]]) -> Raises[list[Layer], OSError]:
+    """The layers of `file`, nested. The words for what they lose go into `left_out`."""
+    # Each list holds the layers so far of one group inside the one before it, and `is_clipping`
+    # whether the last of them is a group that `_clip` made.
+    waiting: list[list[Layer]] = [[]]
+    is_clipping: list[bool] = [False]
+    for given in file.layers:
+        if given.divider == GROUP_END:
+            if len(waiting) > DEEPEST:
+                raise bad_psd("too many groups lie in each other")
+            waiting.append([])
+            is_clipping.append(False)
+            continue
+        if given.divider == 0:
+            effect = adjustment_of(given)
+            if effect != "":
+                left_out.append(f"{effect} \"{given.name}\", which changes how the picture looks")
+                continue
+            made = Layer(_image(file, given), at=(given.left, given.top))
+        else:
+            if len(waiting) == 1:
+                raise bad_psd(f"the group \"{given.name}\" has no end")
+            is_clipping.pop()
+            made = Layer.group(waiting.pop(), pass_through=given.mode == "pass")
+        _set_look(file, given, made)
+        if given.is_clipped and len(waiting[-1]) > 0:
+            made.composite = Composite.BACKDROP
+            made.pass_through = False
+            if not is_clipping[-1]:
+                base = waiting[-1].pop()
+                waiting[-1].append(_clip(base))
+                is_clipping[-1] = True
+            waiting[-1][-1].layers.append(made)
+        else:
+            waiting[-1].append(made)
+            is_clipping[-1] = False
+    if len(waiting) != 1:
+        raise bad_psd("a group has no line of its own")
+    return waiting.pop()
+
+
+def _clip(base: Owned[Layer]) -> Layer:
+    """A group of `base` alone, for the layers that are clipped to it. It has the look of `base`,
+    which shows in full inside it."""
+    made = Layer.group([], base.mode, base.opacity, name=base.name, visible=base.visible)
+    made.in_numbers = base.in_numbers
+    base.mode = Blend.NORMAL
+    base.opacity = 1.0
+    base.visible = True
+    base.pass_through = False
+    made.layers.append(base)
+    return made
+
+
+def _set_look(file: Psd, given: PsdLayer, made: InOut[Layer]) -> Raises[None, OSError]:
+    """Gives `made` the name, look and mask of `given`."""
+    made.name = given.name.copy()
+    made.in_numbers = file.depth != 32  # Photoshop keeps floats as light
+    made.visible = not given.is_hidden
+    made.opacity = f64(given.opacity * given.fill) / 65025.0
+    if not made.pass_through:
+        made.mode = _mode(given)
+    if given.has_mask and not given.mask.is_off:
+        box = (given.left, given.top, given.right, given.bottom)
+        if made.is_group:
+            box = (0, 0, file.width, file.height)
+        elif given.right == given.left or given.bottom == given.top:
+            return
+        elif given.mask.is_drawn and is_fill(given):
+            return  # the alpha of the layer has the outline too
+        inside = (given.mask.left, given.mask.top, given.mask.right, given.mask.bottom)
+        for i in range(len(given.ids)):
+            if given.ids[i] == -2:
+                shares = _shares(
+                    given.planes[i], inside, given.mask.outside, given.mask.density,
+                    file.depth, box,
+                )
+                made.mask = _selection(shares)
+                return
+
+
+def _mode(given: PsdLayer) -> Raises[Blend, OSError]:
+    """The blend mode of `given`. Dissolve counts as Normal, which it is where a layer is solid."""
+    if given.mode == "diss" or given.mode == "pass":
+        return Blend.NORMAL
+    for key, mode in modes():
+        if key == given.mode:
+            return mode
+    raise bad_psd(f"layer \"{given.name}\" has no blend mode \"{given.mode}\"")
+
+
+def modes() -> list[tuple[str, Blend]]:
+    """The modes that Photoshop has too, each with its four letters."""
+    return [
+        ("norm", Blend.NORMAL), ("dark", Blend.DARKEN), ("mul ", Blend.MULTIPLY),
+        ("idiv", Blend.BURN), ("lbrn", Blend.LINEAR_BURN), ("dkCl", Blend.LUMA_DARKEN),
+        ("lite", Blend.LIGHTEN), ("scrn", Blend.SCREEN), ("div ", Blend.DODGE),
+        ("lddg", Blend.ADDITION), ("lgCl", Blend.LUMA_LIGHTEN), ("over", Blend.OVERLAY),
+        ("sLit", Blend.SOFT_LIGHT), ("hLit", Blend.HARD_LIGHT), ("vLit", Blend.VIVID_LIGHT),
+        ("lLit", Blend.LINEAR_LIGHT), ("pLit", Blend.PIN_LIGHT), ("hMix", Blend.HARD_MIX),
+        ("diff", Blend.DIFFERENCE), ("smud", Blend.EXCLUSION), ("fsub", Blend.SUBTRACT),
+        ("fdiv", Blend.DIVIDE), ("hue ", Blend.LCH_HUE), ("sat ", Blend.LCH_CHROMA),
+        ("colr", Blend.LCH_COLOR), ("lum ", Blend.LCH_LIGHTNESS),
+    ]
+
+
+def adjustment_of(given: PsdLayer) -> str:
+    """What `given` is when it holds no picture but changes those below it, or nothing."""
+    for key in [
+        "brit", "levl", "curv", "expA", "vibA", "hue ", "hue2", "blnc", "blwh", "phfl", "mixr",
+        "clrL", "nvrt", "post", "thrs", "grdm", "selc",
+    ]:
+        if find(given.parts, key) >= 0:
+            return "the adjustment layer"
+    is_empty = given.right == given.left or given.bottom == given.top
+    for key in ["SoCo", "GdFl", "PtFl"]:
+        if is_empty and find(given.parts, key) >= 0:
+            return "the fill layer"
+    return ""
+
+
+def _image(file: Psd, given: PsdLayer) -> Raises[Image, OSError]:
+    """The picture that a layer shows, a clear pixel for one that is empty."""
+    colors = 3 if file.mode == COLORS else 1
+    if given.right == given.left or given.bottom == given.top:
+        return _joined([], colors + 1, 1, 1, 8)
+    planes: list[Plane] = []
+    for id in range(colors + 1):
+        for i in range(len(given.ids)):
+            if given.ids[i] == (id if id < colors else -1) and len(planes) <= id:
+                planes.append(Plane(given.planes[i].rows.copy()))
+        if len(planes) <= id and id < colors:
+            raise bad_psd(f"layer \"{given.name}\" has too few channels")
+    for plane in planes:
+        if plane.rows.shape[0] == 0:
+            raise bad_psd(f"layer \"{given.name}\" has a channel without pixels")
+    high, wide = given.bottom - given.top, given.right - given.left
+    return _joined(planes, len(planes), high, wide, file.depth)
+
+
+def _flat_image(file: Psd, planes: list[Plane]) -> Raises[Image, OSError]:
+    """The flat picture of a file without layers."""
+    if file.depth != 1 and file.mode != INDEXED:
+        return _joined(planes, len(planes), file.height, file.width, file.depth)
+    return colored(file, planes[0])
+
+
+def _joined(
+    planes: list[Plane], channels: int, high: int, wide: int, depth: int
+) -> Raises[Image, OSError]:
+    """The image whose channels are `planes`, each `high` by `wide` samples, or a clear one. Floats
+    are light in the file, and sRGB numbers in the image."""
+    try:
+        if depth == 8 or len(planes) == 0:
+            samples: Array[u8, 3] = Array.zeros((high, wide, channels), u8)
+            for channel in range(len(planes)):
+                _put_bytes(samples, planes[channel].rows, channel)
+            return Image.fromarray(samples)
+        if depth == 16:
+            words: Array[u16, 3] = Array.zeros((high, wide, channels), u16)
+            for channel in range(channels):
+                _put_words(words, planes[channel].rows, channel)
+            return Image.fromarray(words)
+        if depth != 32:
+            raise bad_psd(f"it has layers of {depth} bits")
+        fine: Array[f32, 3] = Array.zeros((high, wide, channels), f32)
+        for channel in range(channels):
+            is_color = channels != 2 and channel < 3 or channel == 0
+            _put_floats(fine, planes[channel].rows, channel, is_color)
+        return Image.fromarray(fine)
+    except ValueError as error:
+        raise bad_psd(error.message)
+
+
+def _put_bytes(samples: InOut[Array[u8, 3]], rows: Array[u8, 2], channel: int) -> None:
+    """Writes a plane of 8 bits into a channel."""
+    high, wide, _ = samples.shape
+    for row in prange(high):
+        for column in range(wide):
+            samples[row, column, channel] = rows[row, column]
+
+
+def _put_words(samples: InOut[Array[u16, 3]], rows: Array[u8, 2], channel: int) -> None:
+    """The same for 16 bits."""
+    high, wide, _ = samples.shape
+    for row in prange(high):
+        for column in range(wide):
+            both = 256 * int(rows[row, 2 * column]) + int(rows[row, 2 * column + 1])
+            samples[row, column, channel] = u16(both)
+
+
+def _put_floats(
+    samples: InOut[Array[f32, 3]], rows: Array[u8, 2], channel: int, is_color: bool
+) -> None:
+    """The same for floats, light turned into an sRGB number when it `is_color`."""
+    high, wide, _ = samples.shape
+    numbers = Array.frombuffer(rows.tobytes(), f32, byteorder=">")
+    for row in prange(high):
+        for column in range(wide):
+            value = f64(numbers[row * wide + column])
+            samples[row, column, channel] = f32(encoded(value) if is_color else value)
+
+
+def _shares(
+    plane: Plane, inside: tuple[int, int, int, int], outside: int, density: int, depth: int,
+    box: tuple[int, int, int, int],
+) -> Array[f32, 2]:
+    """How much a mask shows of each pixel in `box`, 0 to 1. `plane` has its samples for the part
+    `inside`, and elsewhere it is `outside`, of 255. A `density` below 255 lets more through. Both
+    boxes are a left, top, right and bottom in the picture."""
+    left, top, right, bottom = box
+    shares: Array[f32, 2] = Array.zeros((bottom - top, right - left), f32)
+    size = max(depth // 8, 1)
+    numbers: Array[f32, 1] = Array.zeros(0, f32)
+    if depth == 32:
+        numbers = Array.frombuffer(plane.rows.tobytes(), f32, byteorder=">")
+    has_samples = plane.rows.shape[0] > 0
+    wide = inside[2] - inside[0]
+    for row in prange(bottom - top):
+        for column in range(right - left):
+            y, x = row + top - inside[1], column + left - inside[0]
+            share = f64(outside) / 255.0
+            if has_samples and y >= 0 and y < inside[3] - inside[1] and x >= 0 and x < wide:
+                if size == 1:
+                    share = f64(plane.rows[y, x]) / 255.0
+                elif size == 2:
+                    both = 256 * int(plane.rows[y, 2 * x]) + int(plane.rows[y, 2 * x + 1])
+                    share = f64(both) / 65535.0
+                else:
+                    value = f64(numbers[y * wide + x])
+                    share = min(value, 1.0) if value > 0.0 else 0.0
+            shares[row, column] = f32(1.0 - (1.0 - share) * f64(density) / 255.0)
+    return shares
+
+
+def _selection(shares: Array[f32, 2]) -> Raises[Selection, OSError]:
+    """The numbers of a mask as a selection."""
+    try:
+        return Selection.from_array(shares)
+    except ValueError as error:
+        raise bad_psd(error.message)

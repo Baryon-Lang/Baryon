@@ -42,7 +42,7 @@ from images.profiles import Profile, profile_in
 from images.selections import Selection
 from images.transforms import Transform
 from images_editing_cutouts import Cutout as Cutout
-from images_editing_files import whole_picture, write
+from images_editing_files import has_layers, whole_picture, write
 from images_editing_masks import applied, moved_mask, part_of, shares_from
 from images_editing_moves import Move
 from images_editing_steps import (
@@ -129,14 +129,15 @@ class Editor(Struct):
 
     def open(path: str) -> Raises[Editor, OSError | ValueError]:
         """An editor of the file at `path`: the layers of one whose name ends in `.xcf`, GIMP's own,
-        or any picture that `Image.open` reads, with a clear layer above it.
+        or in `.psd` or `.psb`, Photoshop's, or any picture that `Image.open` reads, with a clear
+        layer above it.
 
         The colour profile of the file becomes `profile`: `flat` and the layers keep their samples,
         and `shown` has the colours they mean. The notes of a camera in a PNG or JPEG file become
         `exif`.
 
         `is_simplified` says whether the file holds more than the editor keeps: more than 8 bits for
-        a colour, saved channels, paths or guides of an `.xcf` file, or a colour
+        a colour, saved channels, paths or guides of a file with layers, or a colour
         profile that is not read. Saving over such a file would lose them.
 
         # Errors
@@ -150,7 +151,7 @@ class Editor(Struct):
             profile = profile_in(path)
         except ValueError as error:
             is_known = False
-        if not path.lower().endswith(".xcf"):
+        if not has_layers(path):
             editor = Editor.from_image(Image.open(path), profile)
             editor.is_simplified = not is_known
             try:
@@ -181,14 +182,14 @@ class Editor(Struct):
         self, path: str, quality: int = 75, notes: bool = True, place: bool = False,
         lossless: bool = False,
     ) -> Raises[None, OSError | ValueError]:
-        """Saves the layers when the name ends in `.xcf`, and otherwise the picture they make, in
-        the format that the ending names, as `Image.save` does.
+        """Saves the layers for a name that `Editor.open` takes them from, and otherwise the
+        picture they make, in the format that the ending names, as `Image.save` does.
 
         PNG, WebP, TIFF, BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only
         what is clear all through. The others have no room for that and get `flat`, on black.
 
-        The `profile` goes into `.xcf`, PNG, WebP, TIFF and JPEG files. For any other the colours
-        are turned into sRGB. The notes in `exif` go into PNG, WebP and JPEG files, changed to say
+        The `profile` goes into a file with layers and PNG, WebP, TIFF and JPEG files. For any other
+        the colours are turned into sRGB. The notes in `exif` go into PNG, WebP and JPEG files, changed to say
         that the picture is upright and how large it is, and without the camera's small copy of it.
         Where the photograph was taken goes along only with `place`, and nothing without `notes`,
         nor in a JPEG file when they are longer than it has room for, about 65,000 bytes.
@@ -197,8 +198,9 @@ class Editor(Struct):
 
         # Errors
 
-        `OSError` when the file cannot be written, and `ValueError` for an ending of no format
-        or a quality outside 1 to 100.
+        `OSError` when the file cannot be written, and `ValueError` for an ending of no format, a
+        quality outside 1 to 100, or a layer that Photoshop's files cannot hold, as `save_layers`
+        says.
         """
         write(
             path, self.layers, self.flat, self._painter._order._stack._colors, quality, notes,

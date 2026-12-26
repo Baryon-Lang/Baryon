@@ -24,7 +24,7 @@ fn writers(body: &str) -> Result<Vec<&'static str>, String> {
 fn compiled(body: &str) -> Result<String, String> {
     let program = format!(
         "import sys\nfrom io import BytesIO\nfrom pathlib import Path\n\nfrom images import \
-         Image\n\n\ndef main() -> Raises[None, OSError | ValueError]:\n    image = \
+         Image\nfrom images.layers import Layer, save_layers\n\n\ndef main() -> Raises[None, OSError | ValueError]:\n    image = \
          Image.new(\"RGB\", (2, 2))\n    name = sys.argv[1].copy()\n    {}\n",
         body.replace('\n', "\n    ")
     );
@@ -85,6 +85,30 @@ fn a_name_made_as_the_program_runs_keeps_every_writer() {
         "image.save(f\"{name}.\")",
     ] {
         assert_eq!(writers(body).as_deref(), Ok(&ALL[..]), "{body}");
+    }
+}
+
+/// `save_layers` compiles the writer of Photoshop files for a name that ends so, or that is made as
+/// the program runs, and never one of `Image.save`.
+#[test]
+fn a_file_with_layers_keeps_the_writer_of_its_format() {
+    for (path, has_writer) in [
+        ("\"a.xcf\"", false),
+        ("\"a.psd\"", true),
+        ("\"a.PSB\"", true),
+        ("name", true),
+        ("f\"{name}.xcf\"", false),
+    ] {
+        let body = format!(
+            "image.save(\"a.png\")\nlayers = [Layer(image)]\nsave_layers({path}, layers, (2, 2))"
+        );
+        let module = compiled(&body).unwrap_or_default();
+        let has = |writer: &str| {
+            (module.lines()).any(|line| line.starts_with("define ") && line.contains(writer))
+        };
+        assert!(has("xcf_write.written"), "{path}");
+        assert_eq!(has("psd_write.photoshop_file"), has_writer, "{path}");
+        assert!(!has(ALL[0]), "{path}");
     }
 }
 

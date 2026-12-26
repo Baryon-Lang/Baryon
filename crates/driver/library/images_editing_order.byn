@@ -111,6 +111,7 @@ class Order(Struct):
         group = Layer.group([], name=name)
         group.depth = self.layers[self.chosen].depth
         group.pass_through = True
+        group.in_numbers = self.layers[self.chosen].in_numbers
         inside = self.chosen - first + 1
         self._record(Step(Change.ADD, self.chosen + 1, look_of(group), inside=inside))
         for k in range(first, first + inside):
