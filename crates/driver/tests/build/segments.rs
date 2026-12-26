@@ -81,7 +81,7 @@ fn the_reference_s_drawing_example_runs() -> io::Result<()> {
 /// count of each pixel (roadmap 4.7.89).
 #[test]
 fn labels_are_measured_as_by_counting_each_pixel() -> io::Result<()> {
-    let program = r#"from photutils.segmentation import SegmentationImage
+    let program = r"from photutils.segmentation import SegmentationImage
 from random import default_rng
 
 
@@ -126,6 +126,6 @@ def main() -> Raises[None, ValueError]:
                 wrong += differing(data)
                 checked += 1
     print(checked, wrong)
-"#;
+";
     prints("label-measures", program, "90 0\n")
 }
