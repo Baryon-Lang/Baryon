@@ -134,6 +134,9 @@ each may carry new features as well as fixes.
 
 ### What may need a change in your program
 
+- A statistic given to `bootstrap` or `jackknife_stats`, and the `bootfunc` of `astrobaryon.stats`'s
+  `bootstrap`, run for several samples at a time once there are 8,192 values in all, so what the
+  function prints comes in any order (roadmap 4.2.9.13).
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
