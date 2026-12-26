@@ -123,12 +123,12 @@ def _lit(
     light as they are."""
     shades = shades_of(heights, azimuth, elevation, depth, False)
     columns = light.shape[1]
-    flat = f32(sin(radians(elevation)))
+    flat = sin(radians(elevation))
     for row in prange(light.shape[0]):
         for column in range(columns):
-            shade = shades[row, column] / flat
+            shade = f64(shades[row, column]) / flat
             for channel in range(3):
-                light[row, column, channel] = shade * light[row, column, channel]
+                light[row, column, channel] = f32(shade * f64(light[row, column, channel]))
     return image_of(light, mode)
 
 

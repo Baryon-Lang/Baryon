@@ -3,7 +3,7 @@ worked out by hand (roadmap 4.8.10.15)."""
 
 from images import Image
 from images.filters import apply_canvas, clothify, van_gogh, weave
-from math import cos, inf, nan, pi
+from math import cos, inf, isnan, nan, pi
 
 GREY: Final = "#808080"
 
@@ -130,6 +130,18 @@ def modes() -> Raises[None, ValueError]:
     print(apply_canvas(empty).size, clothify(empty).size, weave(empty).size, van_gogh(empty).size)
 
 
+def extremes() -> Raises[None, ValueError]:
+    """Numbers too large to have a slope end no stroke badly, and light from as good as nowhere
+    gives numbers."""
+    for number in [f32(inf), f32(1e30)]:
+        samples = Array.zeros((9, 9, 3), f32)
+        samples[4, 4, 0] = number
+        print(van_gogh(Image.fromarray(samples), None, 3.0, 0.0).size, end=" ")
+    white = Image.new("RGB;F", (9, 9), "white")
+    lit = apply_canvas(white, depth=0.0, elevation=1e-50).to_array(f32)
+    print(not isnan(f64(lit.sum())))
+
+
 def refused(which: int) -> Raises[Image, ValueError]:
     """One call that cannot be."""
     image = Image.new("RGB", (8, 8))
@@ -172,6 +184,7 @@ def main() -> Raises[None, ValueError]:
     ribbons()
     strokes()
     modes()
+    extremes()
     for which in range(15):
         try:
             refused(which)
