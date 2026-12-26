@@ -19,6 +19,7 @@ from math import ceil, cos, floor, radians, sin
 from images_colors import encoded, linear
 from images_gauss import blurred_fine_light
 from images_tables import Tables
+from images_taps import Around
 
 
 class Border(Enum):
@@ -101,11 +102,11 @@ def motion_weights(length: f64, angle: f64) -> Array[f64, 2]:
 
 
 def motion_pixel(
-    samples: Array[u8, 3], tables: Tables, line: tuple[f64, f64], row: int, column: int
+    around: Around, line: tuple[f64, f64], row: int, column: int
 ) -> tuple[f64, f64, f64, f64]:
-    """The pixel at `row` and `column` of `motion_blurred`, to the last digit, for 8-bit `samples`
+    """The pixel at `row` and `column` of `motion_blurred`, to the last digit, for a picture
     with no clear pixels. `line` is the length and the angle."""
-    rows, columns, channels = samples.shape
+    rows, columns, channels = around.rows, around.columns, around.channels
     step_green, step_blue = (1, 2) if channels >= 3 else (0, 0)
     length, angle = line
     count = int(ceil(length)) + 1
@@ -121,9 +122,10 @@ def motion_pixel(
             i, j = top + corner // 2, left + corner % 2
             if 0 <= i < rows and 0 <= j < columns:
                 share = (1.0 - abs(y - i)) * (1.0 - abs(x - j)) / count
-                red += share * tables.light[int(samples[i, j, 0])]
-                green += share * tables.light[int(samples[i, j, step_green])]
-                blue += share * tables.light[int(samples[i, j, step_blue])]
+                own, across = i - around.first, j * channels
+                red += share * around.light[own, across]
+                green += share * around.light[own, across + step_green]
+                blue += share * around.light[own, across + step_blue]
                 alpha += share
     if alpha > 0.0:
         return red / alpha, green / alpha, blue / alpha, alpha
