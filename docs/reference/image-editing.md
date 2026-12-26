@@ -25,8 +25,10 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`convert(mode)`](#more-than-8-bits-for-a-colour) | More bits for a colour in every layer, or fewer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
+| [`steps()`, `steps_made`, `go_to_step(count)`, `name_step(name)`](#a-list-of-the-steps) | What each step did, in words, and to any of them at once |
 | [`limit_steps(memory)`, `steps_memory`](#steps) | How many bytes the steps may take, and how many they do |
 | [`choose(layer)`, `add_layer(name, image, at)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`, `merge_down()`, `flatten()`](#layers) | Which layer the rest changes, and the list of layers |
+| [`thumbnail(layer, size, mask=False)`, `rename_layer(name)`, `put_layer(at, depth)`](#a-list-of-layers-in-a-window) | A small picture of a layer or its mask, another name, and another place in the list |
 | [`add_group(name)`, `remove_group()`, `merge_group()`](#groups) | Layers that show, move and turn as one |
 | [`picture()`](#files) | What all layers make, with what is clear |
 | [`add_text(text)`, `text()`, `change_text(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
@@ -285,6 +287,57 @@ layer that comes out has the name and the blend mode of the lower one. When that
 picture stays as it was, but for rounding: by a few of 255 where both layers let something through.
 `flatten()` makes one layer of all, and hidden ones go. Each is one step, so `undo` brings the
 layers back.
+
+### A list of layers in a window
+
+A window shows the layers with a small picture of each, and lets a person pull one to another place.
+`thumbnail` makes such a picture, `rename_layer` gives the chosen layer another name, and
+`put_layer(at, depth)` puts it in between the layers `at - 1` and `at`:
+
+```python
+from images import Image
+from images.editing import Editor
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (6000, 4000), "#804020"))
+    editor.add_layer("Notes")
+    editor.add_group("Words")
+    editor.choose(0)
+    editor.rename_layer("Moon")
+    small = editor.thumbnail(0, (48, 48))
+    print(small.shape, small[0, 0, :])
+    for layer in editor.layers:
+        print(layer.depth * "  " + layer.name)
+    editor.put_layer(3, 1)
+    print("then")
+    for layer in editor.layers:
+        print(layer.depth * "  " + layer.name)
+```
+
+```text
+(32, 48, 3) [128  64  32]
+Moon
+Paint 1
+  Notes
+Words
+then
+Paint 1
+  Notes
+  Moon
+Words
+```
+
+- **`thumbnail(layer, size)`** fits into `size` and keeps the shape of the picture. It is in the
+  colours of a screen, with grey squares where the layer is clear, and shows the layer without its
+  mask and its opacity. That of a [group](#groups) shows what its layers make. With `mask=True` it
+  is the mask, white where the layer shows. It looks at 16 pixels for each of its own, so it takes a
+  fraction of a millisecond for a picture of any size.
+- **`put_layer(at, depth)`** counts the places from 0, under the lowest layer, to `len(layers)`, on
+  top, in the list as it is before. `depth` says in how many groups the layer is to lie; where that
+  is not possible the nearest number that is counts. A group goes with all it holds. When nothing
+  changes it is no step.
+- **`rename_layer(name)`** makes one step of calls that follow each other, as while a person types.
 
 ### Groups
 
@@ -673,6 +726,42 @@ Once the next step begins it keeps only the tiles that it changed, and of tiles 
 colour. On a picture of 24 million pixels a filter of all of it takes 96 MB, a brush line from
 corner to corner about 3 MB, and a fill of an empty layer nothing to speak of. `crop`, `resize`,
 `transpose` and `remove_layer` hold whole layers.
+
+### A list of the steps
+
+`steps()` says what each step did, for a list as GIMP's Undo History. `go_to_step(count)` goes to
+the picture after so many of them, back or forth, in the time of a single `undo`:
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor
+from images.filters import gaussian_blur
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    editor.begin()
+    editor.paint((100.0, 240.0), (540.0, 240.0), Brush(40.0), "#ffd060")
+    editor.replace(gaussian_blur(editor.pixels(), 8.0))
+    editor.name_step("Gaussian blur")
+    editor.add_layer("Notes")
+    print(editor.steps(), editor.steps_made)
+    print(editor.go_to_step(1))
+    print(editor.steps(), editor.steps_made)
+```
+
+```text
+['Stroke', 'Gaussian blur', 'Add layer'] 3
+(0, 0, 640, 480)
+['Stroke', 'Gaussian blur', 'Add layer'] 1
+```
+
+The first `steps_made` of the list are made, and the rest were taken back; `go_to_step(0)` is the
+picture as it was at first. `name_step` gives the newest step a name of your own, since the editor
+cannot know what became the picture that `replace` got.
+
+### The memory that steps take
 
 All steps together take at most 2,000,000,000 bytes; beyond that the oldest are forgotten and can no
 longer be taken back. `steps_memory` says how much they take, and `limit_steps(memory)` sets another
