@@ -3524,3 +3524,582 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | [`crates/driver/library/xml_names.byn`](crates/driver/library/xml_names.byn) | The words of expat's errors about a prefix |
 | [`crates/driver/library/xml_scan.byn`](crates/driver/library/xml_scan.byn) | The steps of the tokenizer |
 | [`crates/driver/library/xml_values.byn`](crates/driver/library/xml_values.byn) | The steps that read the XML declaration |
+
+## The tables of RFC 6386 (VP8)
+
+The internal file below holds the fixed numbers of the VP8 format, which a lossy WebP picture is
+stored in: the probabilities of the ways to predict a block and of its coefficients, and the sizes
+of the steps. They are the tables of [RFC 6386](https://www.rfc-editor.org/rfc/rfc6386), "VP8 Data
+Format and Decoding Guide" (J. Bankoski and others, 2011), and any program that reads such a picture
+needs the same. The RFC's section 20.26 gives this license for the code in it:
+
+```text
+ * Copyright (c) 2010, 2011, Google Inc.  All rights reserved.
+ *
+ * Use of this source code is governed by a BSD-style license
+ * that can be found in the LICENSE file in the root of the source
+ * tree.  An additional intellectual property rights grant can be
+ * found in the file PATENTS.  All contributing project authors may
+ * be found in the AUTHORS file in the root of the source tree.
+ */
+
+/*!\file
+ * \brief Describes the vpx image descriptor and associated
+ * operations
+ *
+ */
+
+
+
+koski, et al.              Informational                   [Page 291]
+
+ 6386           VP8 Data Format and Decoding Guide      November 2011
+
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#ifndef VPX_IMAGE_H
+#define VPX_IMAGE_H
+
+    /*!\brief Current ABI version number
+     *
+     * \internal
+     * If this file is altered in any way that changes the ABI, this
+     * value must be bumped.  Examples include, but are not limited
+     * to, changing types, removing or reassigning enums,
+     * adding/removing/rearranging fields to structures
+     */
+#define VPX_IMAGE_ABI_VERSION (1) /**<\hideinitializer*/
+
+
+#define VPX_IMG_FMT_PLANAR     0x100  /**< Image is a planar
+                                           format */
+#define VPX_IMG_FMT_UV_FLIP    0x200  /**< V plane precedes U plane
+                                           in memory */
+#define VPX_IMG_FMT_HAS_ALPHA  0x400  /**< Image has an alpha channel
+                                           component */
+
+
+    /*!\brief List of supported image formats */
+    typedef enum vpx_img_fmt {
+        VPX_IMG_FMT_NONE,
+        VPX_IMG_FMT_RGB24,      /**< 24 bit per pixel packed RGB */
+        VPX_IMG_FMT_RGB32,      /**< 32 bit per pixel packed 0RGB */
+        VPX_IMG_FMT_RGB565,     /**< 16 bit per pixel, 565 */
+        VPX_IMGFMT_RGB555,      /**< 16 bit per pixel, 555 */
+        VPX_IMG_FMT_UYVY,       /**< UYVY packed YUV */
+        VPX_IMG_FMT_YUY2,       /**< YUYV packed YUV */
+        VPX_IMG_FMT_YVYU,       /**< YVYU packed YUV */
+        VPX_IMG_FMT_BGR24,      /**< 24 bit per pixel packed BGR */
+        VPX_IMG_FMT_RGB32_LE,   /**< 32 bit packed BGR0 */
+        VPX_IMG_FMT_ARGB,       /**< 32 bit packed ARGB, alpha=255 */
+        VPX_IMG_FMT_ARGB_LE,    /**< 32 bit packed BGRA, alpha=255 */
+        VPX_IMG_FMT_RGB565_LE,  /**< 16 bit per pixel,
+                                     gggbbbbb rrrrrggg */
+        VPX_IMG_FMT_RGB555_LE,  /**< 16 bit per pixel,
+                                     gggbbbbb 0rrrrrgg */
+        VPX_IMG_FMT_YV12    = VPX_IMG_FMT_PLANAR |
+          VPX_IMG_FMT_UV_FLIP | 1, /**< planar YVU */
+        VPX_IMG_FMT_I420    = VPX_IMG_FMT_PLANAR | 2,
+
+
+
+
+koski, et al.              Informational                   [Page 292]
+
+ 6386           VP8 Data Format and Decoding Guide      November 2011
+
+
+        VPX_IMG_FMT_VPXYV12 = VPX_IMG_FMT_PLANAR |
+          VPX_IMG_FMT_UV_FLIP | 3, /** < planar 4:2:0 format with
+                                         vpx color space */
+        VPX_IMG_FMT_VPXI420 = VPX_IMG_FMT_PLANAR | 4   /** < planar
+          4:2:0 format with vpx color space */
+    }
+    vpx_img_fmt_t; /**< alias for enum vpx_img_fmt */
+
+#if !defined(VPX_CODEC_DISABLE_COMPAT) || !VPX_CODEC_DISABLE_COMPAT
+/** \deprecated Use #VPX_IMG_FMT_PLANAR */
+#define IMG_FMT_PLANAR         VPX_IMG_FMT_PLANAR
+/** \deprecated Use #VPX_IMG_FMT_UV_FLIP */
+#define IMG_FMT_UV_FLIP        VPX_IMG_FMT_UV_FLIP
+/** \deprecated Use #VPX_IMG_FMT_HAS_ALPHA */
+#define IMG_FMT_HAS_ALPHA      VPX_IMG_FMT_HAS_ALPHA
+
+    /*!\brief Deprecated list of supported image formats
+     * \deprecated New code should use #vpx_img_fmt
+     */
+#define img_fmt   vpx_img_fmt
+    /*!\brief alias for enum img_fmt.
+     * \deprecated New code should use #vpx_img_fmt_t
+     */
+#define img_fmt_t vpx_img_fmt_t
+
+/** \deprecated Use #VPX_IMG_FMT_NONE */
+#define IMG_FMT_NONE       VPX_IMG_FMT_NONE
+/** \deprecated Use #VPX_IMG_FMT_RGB24 */
+#define IMG_FMT_RGB24      VPX_IMG_FMT_RGB24
+/** \deprecated Use #VPX_IMG_FMT_RGB32 */
+#define IMG_FMT_RGB32      VPX_IMG_FMT_RGB32
+/** \deprecated Use #VPX_IMG_FMT_RGB565 */
+#define IMG_FMT_RGB565     VPX_IMG_FMT_RGB565
+/** \deprecated Use #VPX_IMG_FMT_RGB555 */
+#define IMG_FMT_RGB555     VPX_IMG_FMT_RGB555
+/** \deprecated Use #VPX_IMG_FMT_UYVY */
+#define IMG_FMT_UYVY       VPX_IMG_FMT_UYVY
+/** \deprecated Use #VPX_IMG_FMT_YUY2 */
+#define IMG_FMT_YUY2       VPX_IMG_FMT_YUY2
+/** \deprecated Use #VPX_IMG_FMT_YVYU */
+#define IMG_FMT_YVYU       VPX_IMG_FMT_YVYU
+/** \deprecated Use #VPX_IMG_FMT_BGR24 */
+#define IMG_FMT_BGR24      VPX_IMG_FMT_BGR24
+/**< \deprecated Use #VPX_IMG_FMT_RGB32_LE */
+#define IMG_FMT_RGB32_LE   VPX_IMG_FMT_RGB32_LE
+/** \deprecated Use #VPX_IMG_FMT_ARGB */
+#define IMG_FMT_ARGB       VPX_IMG_FMT_ARGB
+
+
+
+
+koski, et al.              Informational                   [Page 293]
+
+ 6386           VP8 Data Format and Decoding Guide      November 2011
+
+
+/** \deprecated Use #VPX_IMG_FMT_ARGB_LE */
+#define IMG_FMT_ARGB_LE    VPX_IMG_FMT_ARGB_LE
+/** \deprecated Use #VPX_IMG_FMT_RGB565_LE */
+#define IMG_FMT_RGB565_LE  VPX_IMG_FMT_RGB565_LE
+/** \deprecated Use #VPX_IMG_FMT_RGB555_LE */
+#define IMG_FMT_RGB555_LE  VPX_IMG_FMT_RGB555_LE
+/** \deprecated Use #VPX_IMG_FMT_YV12 */
+#define IMG_FMT_YV12       VPX_IMG_FMT_YV12
+/** \deprecated Use #VPX_IMG_FMT_I420 */
+#define IMG_FMT_I420       VPX_IMG_FMT_I420
+/** \deprecated Use #VPX_IMG_FMT_VPXYV12 */
+#define IMG_FMT_VPXYV12    VPX_IMG_FMT_VPXYV12
+/** \deprecated Use #VPX_IMG_FMT_VPXI420 */
+#define IMG_FMT_VPXI420    VPX_IMG_FMT_VPXI420
+#endif /* VPX_CODEC_DISABLE_COMPAT */
+
+    /**\brief Image Descriptor */
+    typedef struct vpx_image
+    {
+        vpx_img_fmt_t fmt; /**< Image Format */
+
+        /* Image storage dimensions */
+        unsigned int  w;   /**< Stored image width */
+        unsigned int  h;   /**< Stored image height */
+
+        /* Image display dimensions */
+        unsigned int  d_w;   /**< Displayed image width */
+        unsigned int  d_h;   /**< Displayed image height */
+
+        /* Chroma subsampling info */
+        unsigned int  x_chroma_shift;   /**< subsampling order, X */
+        unsigned int  y_chroma_shift;   /**< subsampling order, Y */
+
+        /* Image data pointers. */
+#define VPX_PLANE_PACKED 0  /**< To be used for all packed formats */
+#define VPX_PLANE_Y      0  /**< Y (Luminance) plane */
+#define VPX_PLANE_U      1  /**< U (Chroma) plane */
+#define VPX_PLANE_V      2  /**< V (Chroma) plane */
+#define VPX_PLANE_ALPHA  3  /**< A (Transparency) plane */
+#if !defined(VPX_CODEC_DISABLE_COMPAT) || !VPX_CODEC_DISABLE_COMPAT
+#define PLANE_PACKED     VPX_PLANE_PACKED
+#define PLANE_Y          VPX_PLANE_Y
+#define PLANE_U          VPX_PLANE_U
+#define PLANE_V          VPX_PLANE_V
+#define PLANE_ALPHA      VPX_PLANE_ALPHA
+#endif
+
+
+
+
+
+koski, et al.              Informational                   [Page 294]
+
+ 6386           VP8 Data Format and Decoding Guide      November 2011
+
+
+        unsigned char *planes[4];  /**< pointer to the top-left pixel
+        q                               for each plane */
+        int    stride[4];  /**< stride between rows for each plane */
+
+        int    bps; /**< bits per sample (for packed formats) */
+
+        /* The following member may be set by the application to
+         * associate data with this image.
+         */
+        void   *user_priv; /**< may be set by the application to
+                                 associate data with this image. */
+
+        /* The following members should be treated as private. */
+        unsigned char *img_data;       /**< private */
+        int      img_data_owner; /**< private */
+        int      self_allocd;    /**< private */
+    } vpx_image_t; /**< alias for struct vpx_image */
+
+    /**\brief Representation of a rectangle on a surface */
+    typedef struct vpx_image_rect
+    {
+        unsigned int x; /**< leftmost column */
+        unsigned int y; /**< topmost row */
+        unsigned int w; /**< width */
+        unsigned int h; /**< height */
+    } vpx_image_rect_t; /**< alias for struct vpx_image_rect */
+
+    /*!\brief Open a descriptor, allocating storage for the
+     * underlying image
+     *
+     * Returns a descriptor for storing an image of the given format.
+     * The storage for the descriptor is allocated on the heap.
+     *
+     * \param[in]    img       Pointer to storage for descriptor.
+     *                         If this parameter is NULL, the storage
+     *                         for the descriptor will be allocated
+     *                         on the heap.
+     * \param[in]    fmt       Format for the image
+     * \param[in]    d_w       Width of the image
+     * \param[in]    d_h       Height of the image
+     * \param[in]    align     Alignment, in bytes, of each row in
+     *                         the image.
+     *
+     * \return Returns a pointer to the initialized image descriptor.
+     *         If the img parameter is non-null, the value of the img
+     *         parameter will be returned.
+     */
+
+
+
+
+koski, et al.              Informational                   [Page 295]
+
+ 6386           VP8 Data Format and Decoding Guide      November 2011
+
+
+    vpx_image_t *vpx_img_alloc(vpx_image_t  *img,
+                               vpx_img_fmt_t fmt,
+                               unsigned int d_w,
+                               unsigned int d_h,
+                               unsigned int align);
+
+    /*!\brief Open a descriptor, using existing storage for the
+     * underlying image
+     *
+     * Returns a descriptor for storing an image of the given format.
+     * The storage for descriptor has been allocated elsewhere, and a
+     * descriptor is desired to "wrap" that storage.
+     *
+     * \param[in]    img       Pointer to storage for descriptor.
+     *                         If this parameter is NULL, the storage
+     *                         for the descriptor will be
+     *                         allocated on the heap.
+     * \param[in]    fmt       Format for the image
+     * \param[in]    d_w       Width of the image
+     * \param[in]    d_h       Height of the image
+     * \param[in]    align     Alignment, in bytes, of each row in
+     *                         the image.
+     * \param[in]    img_data  Storage to use for the image
+     *
+     * \return Returns a pointer to the initialized image descriptor.
+     *         If the img parameter is non-null, the value of the img
+     *         parameter will be returned.
+     */
+    vpx_image_t *vpx_img_wrap(vpx_image_t  *img,
+                              vpx_img_fmt_t fmt,
+                              unsigned int d_w,
+                              unsigned int d_h,
+                              unsigned int align,
+                              unsigned char      *img_data);
+
+
+    /*!\brief Set the rectangle identifying the displayed portion of
+     * the image
+     *
+     * Updates the displayed rectangle (aka viewport) on the image
+     * surface to match the specified coordinates and size.
+     *
+     * \param[in]    img       Image descriptor
+     * \param[in]    x         leftmost column
+     * \param[in]    y         topmost row
+     * \param[in]    w         width
+     * \param[in]    h         height
+     *
+
+
+
+koski, et al.              Informational                   [Page 296]
+
+ 6386           VP8 Data Format and Decoding Guide      November 2011
+
+
+     * \return 0 if the requested rectangle is valid, non-zero
+     * otherwise.
+     */
+    int vpx_img_set_rect(vpx_image_t  *img,
+                         unsigned int  x,
+                         unsigned int  y,
+                         unsigned int  w,
+                         unsigned int  h);
+
+
+    /*!\brief Flip the image vertically (top for bottom)
+     *
+     * Adjusts the image descriptor's pointers and strides to make
+     * the image be referenced upside-down.
+     *
+     * \param[in]    img       Image descriptor
+     */
+    void vpx_img_flip(vpx_image_t *img);
+
+    /*!\brief Close an image descriptor
+     *
+     * Frees all allocated storage associated with an image
+     * descriptor.
+     *
+     * \param[in]    img       Image descriptor
+     */
+    void vpx_img_free(vpx_image_t *img);
+
+#endif
+#ifdef __cplusplus
+}
+#endif
+
+---- End code block ----------------------------------------
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+koski, et al.              Informational                   [Page 297]
+
+ 6386           VP8 Data Format and Decoding Guide      November 2011
+
+
+24.  vpx_integer.h
+
+---- Begin code block --------------------------------------
+
+/*
+ *  Copyright (c) 2010, 2011, Google Inc.  All rights reserved.
+ *
+ *  Use of this source code is governed by a BSD-style license
+ *  that can be found in the LICENSE file in the root of the source
+ *  tree.  An additional intellectual property rights grant can be
+ *  found in the file PATENTS.  All contributing project authors may
+ *  be found in the AUTHORS file in the root of the source tree.
+ */
+
+#ifndef VPX_INTEGER_H
+#define VPX_INTEGER_H
+
+/* get ptrdiff_t, size_t, wchar_t, NULL */
+#include <stddef.h>
+
+#if defined(_MSC_VER) || defined(VPX_EMULATE_INTTYPES)
+typedef signed char  int8_t;
+typedef signed short int16_t;
+typedef signed int   int32_t;
+typedef unsigned char  uint8_t;
+typedef unsigned short uint16_t;
+typedef unsigned int   uint32_t;
+
+#if defined(_MSC_VER)
+typedef signed __int64   int64_t;
+typedef unsigned __int64 uint64_t;
+#define PRId64 "I64d"
+#endif
+
+#ifdef HAVE_ARMV6
+typedef unsigned int int_fast16_t;
+#else
+typedef signed short int_fast16_t;
+#endif
+typedef signed char int_fast8_t;
+typedef unsigned char uint_fast8_t;
+
+#ifndef _UINTPTR_T_DEFINED
+typedef unsigned int   uintptr_t;
+#endif
+
+
+
+
+
+
+koski, et al.              Informational                   [Page 298]
+
+ 6386           VP8 Data Format and Decoding Guide      November 2011
+
+
+#else
+
+/* Most platforms have the C99 standard integer types. */
+
+#if defined(__cplusplus) && !defined(__STDC_FORMAT_MACROS)
+#define __STDC_FORMAT_MACROS
+#endif
+#include <stdint.h>
+#include <inttypes.h>
+
+#endif
+
+#endif
+
+---- End code block ----------------------------------------
+
+25.  AUTHORS File
+
+Aaron Watry <awatry@gmail.com>
+
+Adrian Grange <agrange@google.com>
+
+Alex Converse <alex.converse@gmail.com>
+
+Andoni Morales Alastruey <ylatuya@gmail.com>
+
+Andres Mejia <mcitadel@gmail.com>
+
+Attila Nagy <attilanagy@google.com>
+
+Fabio Pedretti <fabio.ped@libero.it>
+
+Frank Galligan <fgalligan@google.com>
+
+Fredrik Soederquist <fs@opera.com>
+
+Fritz Koenig <frkoenig@google.com>
+
+Gaute Strokkenes <gaute.strokkenes@broadcom.com>
+
+Giuseppe Scrivano <gscrivano@gnu.org>
+
+Guillermo Ballester Valor <gbvalor@gmail.com>
+
+Henrik Lundin <hlundin@google.com>
+
+James Berry <jamesberry@google.com>
+
+
+
+
+koski, et al.              Informational                   [Page 299]
+
+ 6386           VP8 Data Format and Decoding Guide      November 2011
+
+
+James Zern <jzern@google.com>
+
+Jan Kratochvil <jan.kratochvil@redhat.com>
+
+Jeff Muizelaar <jmuizelaar@mozilla.com>
+
+Jim Bankoski <jimbankoski@google.com>
+
+Johann Koenig <johannkoenig@google.com>
+
+John Koleszar <jkoleszar@google.com>
+
+Justin Clift <justin@salasaga.org>
+
+Justin Lebar <justin.lebar@gmail.com>
+
+Luca Barbato <lu_zero@gentoo.org>
+
+Makoto Kato <makoto.kt@gmail.com>
+
+Martin Ettl <ettl.martin78@googlemail.com>
+
+Michael Kohler <michaelkohler@live.com>
+
+Mikhal Shemer <mikhal@google.com>
+
+Pascal Massimino <pascal.massimino@gmail.com>
+
+Patrik Westin <patrik.westin@gmail.com>
+
+Paul Wilkins <paulwilkins@google.com>
+
+Pavol Rusnak <stick@gk2.sk>
+
+Philip Jaegenstedt <philipj@opera.com>
+
+Scott LaVarnway <slavarnway@google.com>
+
+Tero Rintaluoma <teror@google.com>
+
+Timothy B. Terriberry <tterribe@xiph.org>
+
+Tom Finegan <tomfinegan@google.com>
+
+Yaowu Xu <yaowu@google.com>
+
+Yunqing Wang <yunqingwang@google.com>
+
+
+
+
+koski, et al.              Informational                   [Page 300]
+
+ 6386           VP8 Data Format and Decoding Guide      November 2011
+
+
+Google Inc.
+
+The Mozilla Foundation
+
+The Xiph.Org Foundation
+
+26.  LICENSE
+
+Copyright (c) 2010, 2011, Google Inc.  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+o  Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+o  Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in
+   the documentation and/or other materials provided with the
+   distribution.
+
+o  Neither the name of Google nor the names of its contributors may
+   be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS
+OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED
+AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY
+WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/vp8_tables.byn`](crates/driver/library/vp8_tables.byn) | The tables of sections 11.5, 13.4, 13.5 and 14.1 |

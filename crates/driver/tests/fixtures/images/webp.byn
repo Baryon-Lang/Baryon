@@ -1,0 +1,95 @@
+"""WebP files (roadmap 4.8.110): every file of `webp.npy` opens as Pillow opens it, whole or picture
+by picture, a file's profile and notes are found, and damaged ones never stop a program."""
+
+from images import Image
+from images.editing import Editor
+from images.exif import exif_in
+from images.profiles import profile_in
+
+
+def difference(found: Array[u8, 3], expected: Array[u8, 3]) -> int:
+    """The most by which a sample differs; 0 where both are clear all through."""
+    worst = 0
+    for row in range(found.shape[0]):
+        for column in range(found.shape[1]):
+            if found.shape[2] == 4 and found[row, column, 3] == 0:
+                if expected[row, column, 3] == 0:
+                    continue
+            for k in range(found.shape[2]):
+                gap = abs(int(found[row, column, k]) - int(expected[row, column, k]))
+                worst = max(worst, gap)
+    return worst
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    files: Array[u8, 1] = Array.load("webp.npy")
+    colors: Array[u8, 1] = Array.load("webp_colors.npy")
+    starts: list[tuple[int, int]] = []
+    at = 0
+    while at < len(files):
+        size = 8 + int(files[at + 4]) + 256 * int(files[at + 5]) + 65536 * int(files[at + 6])
+        starts.append((at, at + size))
+        at += size
+    at = 0
+    worst_exact = 0
+    worst_lossy = 0
+    for number, (start, end) in enumerate(starts):
+        files[start:end].tofile("one.webp")
+        frames = Image.open_all("one.webp")
+        for page, frame in enumerate(frames):
+            found: Array[u8, 3] = frame.to_array(u8)
+            height, width, channels = found.shape
+            expected = colors[at : at + found.size].copy().reshape((height, width, channels))
+            at += found.size
+            gap = difference(found, expected)
+            if number < 11 or number == 19:  # what Pillow stored without loss
+                worst_exact = max(worst_exact, gap)
+            else:
+                worst_lossy = max(worst_lossy, gap)
+            alone = Image.open("one.webp", page=page)
+            assert (alone.to_array(u8) == found).all(), "a page differs from the list"
+            assert alone.format == "WEBP" and alone.size == (width, height)
+            if number in [0, 5, 6, 12, 19, 20]:
+                print(number, page, len(frames), alone.mode, alone.size)
+    print("all compared:", at == len(colors), worst_exact, worst_lossy)
+
+    turned = Image.open("notes.webp")
+    stored = Image.open("notes.webp", upright=False)
+    print(turned.size, stored.size, turned.to_array(u8)[0, 15], stored.to_array(u8)[0, 0])
+    notes = exif_in("notes.webp")
+    told = str(notes.tags()) if notes is not None else "none"
+    profile = profile_in("notes.webp")
+    print(told, profile is not None)
+    editor = Editor.open("notes.webp")
+    print(editor.size, editor.exif is not None)
+
+    for name, arguments in [("page", (9, 100_000)), ("pixels", (0, 100))]:
+        try:
+            Image.open("notes.webp", page=arguments[0], max_pixels=arguments[1])
+        except OSError as error:
+            print(name + ":", error.strerror)
+    damaged(files, starts)
+
+
+def damaged(files: Array[u8, 1], starts: list[tuple[int, int]]) -> Raises[None, OSError]:
+    """Opens every file cut short and with bytes changed. Each opens or is an `OSError`."""
+    seed = 1
+    opened, refused = 0, 0
+    for start, end in starts:
+        for turn in range(12):
+            data = files[start:end].copy()
+            for _ in range(1 + turn % 4):
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                spot = 12 + seed // 65536 % (len(data) - 12)
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                data[spot] = u8(seed // 65536 % 256)
+            if turn >= 8:
+                data = data[: max(20, len(data) * (turn - 7) // 5)].copy()
+            data.tofile("broken.webp")
+            try:
+                Image.open_all("broken.webp", max_pixels=1_000_000)
+                opened += 1
+            except OSError as error:
+                assert error.strerror.startswith("WebP file: "), error.strerror
+                refused += 1
+    print("damaged:", opened + refused, opened > 50, refused > 50)

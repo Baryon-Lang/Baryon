@@ -24,6 +24,7 @@ from png_write import packed8, packed16, write_png
 from tiff_read import TiffPage, is_tiff, orientation_in, read_tiff, tiff_pages
 from tiff_samples import is_indexed, tiff_bytes, tiff_floats, tiff_indexes, tiff_palette, tiff_words
 from tiff_write import page_of_bytes, page_of_floats, page_of_indexes, page_of_words, write_tiff
+from webp_read import is_webp, read_webp, read_webp_frames, webp_parts
 
 
 def _wrong_mode(depth: int, channels: int, format: str, held: str) -> OSError:
@@ -42,7 +43,7 @@ def samples_in(
     data: Array[u8, 1], upright: bool, max_pixels: int, page: int
 ) -> Raises[Samples, OSError]:
     """The picture in `data`, the bytes of a whole file of any format known here. With `upright` it
-    is turned as the file's orientation note says. `page` counts from 0; only TIFF files and GIF
+    is turned as the file's orientation note says. `page` counts from 0; only TIFF files and
     animations have more than one.
 
     # Errors
@@ -72,6 +73,11 @@ def samples_in(
         _check_page(page, len(file.parts))
         shown = read_gif(data, file, page, max_pixels)
         return of_indexes(shown.pixels, shown.palette)
+    if is_webp(data):
+        frames = webp_parts(data)
+        _check_page(page, len(frames.parts))
+        colors = read_webp(data, frames, page, max_pixels)
+        return _turned(of_bytes(colors), _exif_turn(data) if upright else 1)
     classic = classic_in(data, max_pixels)
     if classic is None:
         raise _bad_file("cannot identify image file")
@@ -93,6 +99,11 @@ def all_samples_in(
         for shown in read_gif_frames(data, gif_parts(data), max_pixels):
             found.append(of_indexes(shown.pixels.copy(), shown.palette.copy()))
         return found
+    if is_webp(data):
+        turn = _exif_turn(data) if upright else 1
+        for frame in read_webp_frames(data, webp_parts(data), max_pixels):
+            found.append(_turned(of_bytes(frame.copy()), turn))
+        return found
     left = max_pixels
     for page in range(len(tiff_pages(data)) if is_tiff(data) else 1):
         held = samples_in(data, upright, left, page)
@@ -109,6 +120,8 @@ def format_in(data: Array[u8, 1]) -> str:
         return "PNG"
     if is_gif(data):
         return "GIF"
+    if is_webp(data):
+        return "WEBP"
     return "JPEG" if is_jpeg(data) else classic_name(data)
 
 
@@ -141,7 +154,7 @@ def _tiff_samples(page: TiffPage) -> Samples:
 
 
 def _exif_turn(data: Array[u8, 1]) -> int:
-    """The orientation that the Exif note of a JPEG or PNG file gives, or 1, upright,
+    """The orientation that the Exif note of a JPEG, PNG or WebP file gives, or 1, upright,
     without a readable one: a damaged note does not spoil the picture. The note is laid out as a
     small TIFF file."""
     note = exif_of(data)
