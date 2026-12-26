@@ -149,6 +149,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`HCOMPRESS_1` images are read and written in less than half the time**, with the same bytes: a
+  2048 by 2048 image of `i16`s is written in 65 ms on one core, from 170, and read in 69, from 159,
+  where AstroPy takes 118 and 120
+  ([Compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.18).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more

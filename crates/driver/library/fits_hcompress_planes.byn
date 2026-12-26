@@ -1,0 +1,351 @@
+"""The bit planes of the `HCOMPRESS_1` code of tile-compressed FITS images (roadmap 4.2.5.4 and
+4.2.5.18): `<std>/fits_hcompress.byn` says what they hold. A program cannot import this file.
+
+**Sixteen planes at once.** A tree asks of each block of 2 by 2 numbers which of its four bits in
+one plane are 1: four bits, a number from 0 to 15. A `u64` has room for these fours of sixteen
+planes, so the numbers of a block are spread into one word, the lowest plane in the lowest four
+bits, and a pass over the numbers is made once and not for each plane. The words of a coarser level
+follow from those of the finer one, for sixteen planes at once too. A plane is then written, or
+read, from these words alone.
+"""
+
+from fits_tiles_header import damaged
+
+HELD: Final = 16  # the bit planes a word holds
+_EVERY_FOURTH: Final = 1229782938247303441  # 0x1111111111111111, the lowest bit of each four
+
+
+class Part(Struct, Copy):
+    """A quarter of the tile's numbers."""
+
+    top: int  # its first row in the tile
+    left: int  # its first column in the tile
+    rows: int
+    columns: int
+
+
+def parts_of(rows: int, columns: int) -> list[Part]:
+    """The quarters of a tile of `rows` by `columns`, in the order they are stored."""
+    down = (rows + 1) // 2
+    across = (columns + 1) // 2
+    return [
+        Part(0, 0, down, across),
+        Part(0, across, down, columns - across),
+        Part(down, 0, rows - down, across),
+        Part(down, across, rows - down, columns - across),
+    ]
+
+
+def grids_of(part: Part) -> list[tuple[int, int]]:
+    """The rows and columns of each level of the tree of a bit plane of `part`: blocks of 2 by 2
+    bits first, one block last."""
+    grids = [((part.rows + 1) // 2, (part.columns + 1) // 2)]
+    while grids[-1][0] > 1 or grids[-1][1] > 1:
+        last = grids[-1]
+        grids.append(((last[0] + 1) // 2, (last[1] + 1) // 2))
+    return grids
+
+
+def _codes() -> Array[u8, 1]:
+    """The code of each number from 0 to 15, with a 1 put before its first bit, which says how
+    long it is: 1, then `000`, is the number 1's."""
+    codes = Array([126, 8, 9, 24, 10, 25, 58, 59, 11, 60, 26, 61, 27, 62, 127, 28])
+    return codes.astype(u8)
+
+
+def _code_lengths() -> Array[int, 1]:
+    """How many bits the code of each number from 0 to 15 takes."""
+    codes = _codes()
+    lengths = Array.fill((16,), 6)
+    for number in range(16):
+        if codes[number] < 64:
+            lengths[number] = 3 if codes[number] < 16 else 4 if codes[number] < 32 else 5
+    return lengths
+
+
+def _code_table() -> Array[u8, 1]:
+    """What the next 6 bits of a tree mean, for each of their 64 values: eight times the number
+    they start with, and the length of its code, so that both fit a byte."""
+    table = Array.fill((64,), u8(0))
+    codes = _codes()
+    lengths = _code_lengths()
+    for number in range(16):
+        length = lengths[number]
+        first = (int(codes[number]) - (1 << length)) << (6 - length)
+        for index in range(first, first + (1 << (6 - length))):
+            table[index] = u8(8 * number + length)
+    return table
+
+
+def _spread(number: u64) -> u64:
+    """The lowest 16 bits of `number`, each moved to the lowest bit of a four."""
+    x = number & u64(65535)
+    x = (x | (x << u64(24))) & u64(1095216660735)  # 0x000000FF000000FF
+    x = (x | (x << u64(12))) & u64(4222189076152335)  # 0x000F000F000F000F
+    x = (x | (x << u64(6))) & u64(217020518514230019)  # 0x0303030303030303
+    return (x | (x << u64(3))) & u64(_EVERY_FOURTH)
+
+
+def _gathered(word: u64) -> u64:
+    """The lowest bits of the fours of `word` side by side: the inverse of `_spread`."""
+    x = word & u64(_EVERY_FOURTH)
+    x = (x | (x >> u64(3))) & u64(217020518514230019)
+    x = (x | (x >> u64(6))) & u64(4222189076152335)
+    x = (x | (x >> u64(12))) & u64(1095216660735)
+    return (x | (x >> u64(24))) & u64(65535)
+
+
+def _some(word: u64) -> u64:
+    """Which fours of `word` are not 0, in the lowest bit of each."""
+    pairs = word | (word >> u64(1))
+    return (pairs | (pairs >> u64(2))) & u64(_EVERY_FOURTH)
+
+
+class Bits(Struct):
+    """Bits being written, the first highest: they gather in `held` and leave four bytes at a
+    time."""
+
+    out: Array[u8, 1]
+    size: int  # the bytes written to `out`
+    held: u64  # the bits not yet written are its lowest
+    count: int  # how many they are, less than 32 between calls
+
+
+def put(bits: InOut[Bits], value: int, count: int):
+    """Writes the lowest `count` bits of `value`, up to 32 of them and 0 above them."""
+    held = (bits.held << u64(count)) | u64(value)
+    here = bits.count + count
+    if here >= 32:
+        here -= 32
+        whole = held >> u64(here)
+        at = bits.size
+        bits.out[at] = u8((whole >> u64(24)) & u64(255))
+        bits.out[at + 1] = u8((whole >> u64(16)) & u64(255))
+        bits.out[at + 2] = u8((whole >> u64(8)) & u64(255))
+        bits.out[at + 3] = u8(whole & u64(255))
+        bits.size = at + 4
+    bits.held = held
+    bits.count = here
+
+
+def fill_byte(bits: InOut[Bits]):
+    """Writes zeros up to a full byte, and every byte still held."""
+    put(bits, 0, -bits.count & 7)
+    while bits.count > 0:
+        bits.count -= 8
+        bits.out[bits.size] = u8((bits.held >> u64(bits.count)) & u64(255))
+        bits.size += 1
+
+
+def _finest(
+    numbers: Array[i64, 1], columns: int, part: Part, grid: tuple[int, int], low: int,
+) -> Array[u64, 1]:
+    """The words of the blocks of 2 by 2 numbers of `part` for the sixteen planes from `low` on.
+    The planes are those of the numbers without their signs, and `columns` are the tile's."""
+    down, across = grid
+    words = Array.zeros(down * across, u64)
+    pairs = part.columns // 2
+    for row in range(part.rows):
+        start = (part.top + row) * columns + part.left
+        line = row // 2 * across
+        high = u64(3 if row % 2 == 0 else 1)
+        for column in range(pairs):
+            left = u64(abs(numbers[start + 2 * column]) >> low)
+            right = u64(abs(numbers[start + 2 * column + 1]) >> low)
+            four = (_spread(left) << u64(1)) | _spread(right)
+            words[line + column] |= four << (high - u64(1))
+        if 2 * pairs < part.columns:
+            left = u64(abs(numbers[start + 2 * pairs]) >> low)
+            words[line + pairs] |= _spread(left) << high
+    return words
+
+
+def _coarser(finer: Array[u64, 1], grid: tuple[int, int], above: tuple[int, int]) -> Array[u64, 1]:
+    """The words of the level `above` that of `finer`, which has the size `grid`: a bit for each
+    four of a block's four blocks that is not 0."""
+    down, across = grid
+    wide = above[1]
+    words = Array.zeros(above[0] * wide, u64)
+    for row in range(down):
+        line = row // 2 * wide
+        high = u64(3 if row % 2 == 0 else 1)
+        for column in range(across // 2):
+            left = _some(finer[row * across + 2 * column])
+            right = _some(finer[row * across + 2 * column + 1])
+            words[line + column] |= ((left << u64(1)) | right) << (high - u64(1))
+        if across % 2 == 1:
+            words[line + across // 2] |= _some(finer[(row + 1) * across - 1]) << high
+    return words
+
+
+def _tree_bits(words: Array[u64, 1], shift: u64, lengths: Array[int, 1]) -> int:
+    """The bits that the blocks of one level take in a tree, for the plane whose fours begin at
+    `shift`."""
+    bits = 0
+    for word in words:
+        bits += lengths[int((word >> shift) & u64(15))]
+    return bits
+
+
+def _plain(bits: InOut[Bits], words: Array[u64, 1], shift: u64):
+    """Writes the fours at `shift` of the `words` as they are, the first block first."""
+    count = len(words)
+    whole = count // 8 * 8
+    for at in range(0, whole, 8):
+        together = 0
+        for index in range(at, at + 8):
+            together = (together << 4) | int((words[index] >> shift) & u64(15))
+        put(bits, together, 32)
+    for index in range(whole, count):
+        put(bits, int((words[index] >> shift) & u64(15)), 4)
+
+
+def write_planes(
+    bits: InOut[Bits], numbers: Array[i64, 1], columns: int, part: Part, planes: int,
+):
+    """Writes the lowest `planes` bit planes of `part` of the `numbers` of a tile of `columns`,
+    from the highest down: each as its tree, or as its bits when the tree is not shorter than these,
+    rounded up to full bytes."""
+    grids = grids_of(part)
+    last = len(grids) - 1
+    codes = _codes()
+    lengths = _code_lengths()
+    values = Array.zeros(16, int)  # each code without the 1 before it
+    sizes = lengths.copy()  # its length, and 0 for a block of zeros, which the level above names
+    for number in range(1, 16):
+        values[number] = int(codes[number]) - (1 << lengths[number])
+    sizes[0] = 0
+    for group in range((planes - 1) // HELD, -1, -1):
+        levels = [_finest(numbers, columns, part, grids[0], group * HELD)]
+        for level in range(1, last + 1):
+            levels.append(_coarser(levels[level - 1], grids[level - 1], grids[level]))
+        limit = (4 * len(levels[0]) + 7) // 8 * 8
+        for plane in range(min(planes - group * HELD, HELD) - 1, -1, -1):
+            shift = u64(4 * plane)
+            top = int((levels[last][0] >> shift) & u64(15))
+            size = lengths[0] if top == 0 else 0
+            for level in range(last, -1, -1):
+                if size < limit:
+                    size += _tree_bits(levels[level], shift, sizes)
+            if size >= limit:
+                put(bits, 0, 4)
+                _plain(bits, levels[0], shift)
+                continue
+            put(bits, 15, 4)
+            if top == 0:
+                put(bits, int(codes[0]) - (1 << lengths[0]), lengths[0])
+                continue
+            for level in range(last, -1, -1):
+                count = len(levels[level])
+                for index in range(count - 1, -1, -1):
+                    four = int((levels[level][index] >> shift) & u64(15))
+                    if four != 0:
+                        put(bits, values[four], sizes[four])
+
+
+def _four_bytes(data: Array[u8, 1], at: int) -> u64:
+    """The four bytes of `data` from `at` on as one number, the first highest."""
+    return (
+        (u64(data[at]) << u64(24)) | (u64(data[at + 1]) << u64(16))
+        | (u64(data[at + 2]) << u64(8)) | u64(data[at + 3])
+    )
+
+
+def four_bits(data: Array[u8, 1], at: int) -> int:
+    """The four bits of `data` from bit `at` on, the first highest."""
+    byte = at >> 3
+    return (int(data[byte]) << 8 | int(data[byte + 1])) >> (12 - (at & 7)) & 15
+
+
+def _level_read(
+    data: Array[u8, 1], start: int, table: Array[u8, 1], above: Array[u8, 1], wide: int,
+    grid: tuple[int, int], fours: InOut[Array[u8, 1]],
+) -> int:
+    """Reads the fours of the blocks of one level of a tree, of the size `grid`, from bit `start` of
+    `data` on: a code for each block whose bit is 1 in `above`, the fours of the next coarser
+    level, `wide` in a row, and 0 for the others. Returns the bit after the last code."""
+    down, across = grid
+    byte = start >> 3
+    held = _four_bytes(data, byte)  # the bits to come are its lowest
+    count = 32 - (start & 7)  # and this many
+    byte += 4
+    for row in range(down - 1, -1, -1):
+        line = (row >> 1) * wide
+        high = 3 - 2 * (row & 1)
+        for column in range(across - 1, -1, -1):
+            if count < 6:
+                held = (held << u64(32)) | _four_bytes(data, byte)
+                byte += 4
+                count += 32
+            # A block without a code takes no bits. That is worked out, not asked, as whether a
+            # block has one follows no pattern that the processor could guess.
+            named = int(above[line + (column >> 1)]) >> (high - (column & 1)) & 1
+            found = int(table[int((held >> u64(count - 6)) & u64(63))]) * named
+            fours[row * across + column] = u8(found >> 3)
+            count -= found & 7
+    return 8 * byte - count
+
+
+def read_planes(
+    data: Array[u8, 1], start: int, stop: int, numbers: InOut[Array[i64, 1]], columns: int,
+    part: Part, planes: int, path: str,
+) -> Raises[int, OSError]:
+    """Reads the lowest `planes` bit planes of `part` of the `numbers` of a tile of `columns`, which
+    are 0, from bit `start` of `data` on, and returns the bit after them. Raises `OSError` for a
+    plane of no known kind, and once a plane ends after bit `stop`. `data` must go on for as many
+    zeros as the longest tree can take."""
+    grids = grids_of(part)
+    last = len(grids) - 1
+    table = _code_table()
+    levels = [Array.zeros(grid[0] * grid[1], u8) for grid in grids]
+    levels.append(Array.fill((1,), u8(8)))  # names the one block of the last level
+    count = len(levels[0])
+    at = start
+    for group in range((planes - 1) // HELD, -1, -1):
+        words = Array.zeros(count, u64)
+        for plane in range(min(planes - group * HELD, HELD) - 1, -1, -1):
+            kind = four_bits(data, at)
+            at += 4
+            if kind == 15:
+                for level in range(last, -1, -1):
+                    above = levels[level + 1].copy()
+                    wide = grids[level + 1][1] if level < last else 1
+                    at = _level_read(data, at, table, above, wide, grids[level], levels[level])
+            elif kind == 0:
+                for index in range(count):
+                    levels[0][index] = u8(four_bits(data, at + 4 * index))
+                at += 4 * count
+            else:
+                raise damaged(path, "an HCOMPRESS_1 tile holds a bit plane of no known kind")
+            if at > stop:
+                raise damaged(path, "an HCOMPRESS_1 tile ends before its numbers do")
+            _join(words, levels[0], u64(4 * plane))
+        _take_apart(numbers, columns, part, grids[0], words, group * HELD)
+    return at
+
+
+def _join(words: InOut[Array[u64, 1]], fours: Array[u8, 1], shift: u64):
+    """Puts the `fours` of a plane at `shift` of the `words`, which are 0 there."""
+    for index in range(len(words)):
+        words[index] |= u64(fours[index]) << shift
+
+
+def _take_apart(
+    numbers: InOut[Array[i64, 1]], columns: int, part: Part, grid: tuple[int, int],
+    words: Array[u64, 1], low: int,
+):
+    """Adds the sixteen planes from `low` on that `words` hold to the numbers of `part`: the
+    inverse of `_finest`."""
+    across = grid[1]
+    pairs = part.columns // 2
+    for row in range(part.rows):
+        start = (part.top + row) * columns + part.left
+        line = row // 2 * across
+        high = u64(3 if row % 2 == 0 else 1)
+        for column in range(pairs):
+            word = words[line + column]
+            numbers[start + 2 * column] |= i64(_gathered(word >> high)) << low
+            numbers[start + 2 * column + 1] |= i64(_gathered(word >> (high - u64(1)))) << low
+        if 2 * pairs < part.columns:
+            word = words[line + pairs]
+            numbers[start + 2 * pairs] |= i64(_gathered(word >> high)) << low

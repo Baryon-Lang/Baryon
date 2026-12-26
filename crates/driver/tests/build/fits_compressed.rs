@@ -128,6 +128,45 @@ fn compressed_images_are_written_as_astropy_writes_them() -> io::Result<()> {
     Ok(())
 }
 
+/// `HCOMPRESS_1` tiles of 30 shapes, of numbers of up to 34 bits and of zeros, are written as
+/// `AstroPy` 8.0.3 writes them, whose 120 files have the checksum below, and read back the same
+/// (roadmap 4.2.5.18).
+#[test]
+fn hcompress_tiles_of_any_shape_are_astropys() -> io::Result<()> {
+    let program = r#"
+import fits
+import zlib
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    # The numbers of a tile take up to 34 bits, more than the 16 planes that are written together.
+    kept = 0
+    for rows in [4, 5, 7, 16, 17]:
+        for columns in [4, 5, 6, 9, 31, 64]:
+            for reach in [0, 3, 700, 2147483647]:
+                image = Array.zeros((rows, columns), i32)
+                for row in range(rows):
+                    for column in range(columns):
+                        mixed = row * 7919 + column * 104729 + row * column * 31
+                        value = mixed * 48271 % 2147483647 % (reach + 1)
+                        image[row, column] = i32(value if (row + column) % 3 > 0 else -value)
+                image[rows - 1, columns - 1] = i32(5)
+                hdu = fits.CompImageHDU(
+                    image, compression_type="HCOMPRESS_1", tile_shape=(rows, columns)
+                )
+                hdu.writeto("tile.fits", overwrite=True)
+                back: Array[i32, 2] = fits.getdata("tile.fits", 1)
+                if (back != image).any():
+                    print("changed", rows, columns, reach)
+                kept = zlib.crc32(Array.fromfile("tile.fits", u8), kept)
+    print(kept)
+"#;
+    let (ran, _directory) = run("fits-hcompress-shapes", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "1877526075\n");
+    Ok(())
+}
+
 /// `CompImageHDU.writeto` raises `ValueError` for what `AstroPy` refuses, what it writes wrongly
 /// and what is not written yet, and `OSError` for a file that is there, with the messages
 /// below; and the same seed gives the same file twice, and another seed another file. Each row of
