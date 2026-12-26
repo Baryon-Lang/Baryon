@@ -18,7 +18,9 @@
 use super::super::Body;
 use super::super::units::Side;
 use syntax::NodeId;
-use types::{BaseUnit, Dimension, Exponent, Key, Primitive, Type, TypeKind, Unit, UnitStep};
+use types::{
+    BaseUnit, Conversion, Dimension, Exponent, Key, Primitive, Type, TypeKind, Unit, UnitStep,
+};
 
 /// What a function of `math` does with its arguments' units.
 #[derive(Clone, Copy)]
@@ -193,12 +195,12 @@ impl<'db> Body<'db> {
 
     /// Records that the value of `node` is that of `inner` times `factor`, for lowering.
     pub(super) fn unit_read(&mut self, node: NodeId, inner: NodeId, factor: f64) {
-        let changes = factor.to_bits() != 1.0_f64.to_bits();
+        let conversion = Conversion::scale(factor);
         self.typed.units.insert(
             Key(node),
             UnitStep {
                 inner: Some(Key(inner)),
-                factor: changes.then(|| factor.to_bits()),
+                conversion: (!conversion.is_identity()).then_some(conversion),
             },
         );
     }

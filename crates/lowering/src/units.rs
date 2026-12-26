@@ -254,7 +254,7 @@ impl<'db> Builder<'db> {
         }
         let ty = self.ty(node);
         if self.is_array(ty) {
-            if let (Some(list), None) = (self.read_list(step), step.factor) {
+            if let (Some(list), None) = (self.read_list(step), step.conversion) {
                 let evaluated = self.unit_argument_calls(node, list);
                 self.quantity_from_list(&place, list, node);
                 return self.forget_evaluated(&evaluated);
@@ -267,13 +267,13 @@ impl<'db> Builder<'db> {
         }
         let source = step.inner.map_or(node, |key| key.0);
         let evaluated = self.unit_argument_calls(node, source);
-        let Some(factor) = step.factor else {
+        let Some(conversion) = step.conversion else {
             self.unit_source(source, node, |builder| builder.write(place, to, source));
             return self.forget_evaluated(&evaluated);
         };
         let value = self.unit_source(source, node, |builder| builder.operand_as(source, to));
         self.forget_evaluated(&evaluated);
-        let factor = Operand::Constant(float_constant(to, f64::from_bits(factor)));
+        let factor = Operand::Constant(float_constant(to, conversion.factor()));
         let product = Rvalue::Binary(BinaryOperator::Multiply, value, factor);
         self.assign(place, product, node);
     }
@@ -306,10 +306,10 @@ impl<'db> Builder<'db> {
         };
         self.forget_evaluated(&evaluated);
         let tree = tree?;
-        let Some(factor) = step.factor else {
+        let Some(conversion) = step.conversion else {
             return Some(tree);
         };
-        let factor = Operand::Constant(float_constant(element, f64::from_bits(factor)));
+        let factor = Operand::Constant(float_constant(element, conversion.factor()));
         Some(Elementwise::Binary(
             BinaryOperator::Multiply,
             Box::new(tree),
