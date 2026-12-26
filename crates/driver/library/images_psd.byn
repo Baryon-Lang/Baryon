@@ -24,6 +24,7 @@ from images_layered import Layer, layered
 from images_limit import MOST_PIXELS
 from images_modes import mode_name
 from psd_adjustments import adjustment_in
+from psd_drawn import MASK, OUTLINE, PAINTED, draw
 from psd_effects import effects_in, overlays_first
 from psd_extras import (
     channel_names,
@@ -84,6 +85,7 @@ def photoshop_picture(
         kind = "CMYK" if file.mode == 4 else "Lab" if file.mode == 9 else "multichannel"
         raise bad_psd(f"{kind} colours are not read: change the mode to RGB in Photoshop")
     left_out: list[str] = []
+    draw(file)
     layers = _stack(file, left_out)
     colors = 3 if file.mode == COLORS else 1
     if file.channels < colors:
@@ -362,37 +364,28 @@ def _mask_of(
     if not given.has_mask or (given.mask.is_off and not given.has_painted):
         return nothing
     is_painted = given.has_painted and not given.painted.is_off
+    line, paint = given.mask.outline_density, given.mask.density
     if given.mask.is_drawn and not is_group and is_fill(given):
         # The alpha of the layer has the outline too.
         if not is_painted:
             return nothing
-        return _plane_shares(file, given, -3, given.painted, given.mask.density, box)
-    if not given.mask.is_drawn or not is_painted:
-        density = given.mask.outline_density if given.mask.is_drawn else given.mask.density
-        return _plane_shares(file, given, -2, given.mask, density, box)
-    both = _plane_shares(file, given, -2, given.mask, 255, box)
-    if given.mask.density == 255 and given.mask.outline_density == 255:
-        return both
-    alone = _plane_shares(file, given, -3, given.painted, 255, box)
-    if both.shape[0] == 0 or alone.shape[0] == 0:
-        return both
-    paint, line = f64(given.mask.density) / 255.0, f64(given.mask.outline_density) / 255.0
-    high, wide = both.shape
-    for row in prange(high):
-        for column in range(wide):
-            share = f64(alone[row, column])
-            outline = min(f64(both[row, column]) / share, 1.0) if share > 0.0 else 0.0
-            shown = (1.0 - (1.0 - share) * paint) * (1.0 - (1.0 - outline) * line)
-            both[row, column] = f32(shown)
-    return both
+        return _plane_shares(file, given, PAINTED, given.painted, paint, box)
+    if OUTLINE in given.ids:
+        whole = given.mask.copy()
+        whole.left, whole.top, whole.right, whole.bottom = 0, 0, file.width, file.height
+        shares = _plane_shares(file, given, OUTLINE, whole, line, box)
+        if is_painted:
+            shares *= _plane_shares(file, given, PAINTED, given.painted, paint, box)
+        return shares
+    return _plane_shares(file, given, MASK, given.mask, line if given.mask.is_drawn else paint, box)
 
 
 def _plane_shares(
     file: Psd, given: PsdLayer, id: int, mask: PsdMask, density: int,
     box: tuple[int, int, int, int],
 ) -> Array[f32, 2]:
-    """What `shares_in` gives for the plane `id` of `given`, whose place is that of `mask`, or no rows
-    when there is no such plane."""
+    """What `shares_in` gives for the plane `id` of `given`, whose place is that of `mask`, or no
+    rows when there is no such plane."""
     inside = (mask.left, mask.top, mask.right, mask.bottom)
     for i in range(len(given.ids)):
         if given.ids[i] == id:
