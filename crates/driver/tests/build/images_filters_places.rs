@@ -1,6 +1,6 @@
 //! The filters of `images.filters` that move the pixels of a picture, print it or lay it in pieces,
-//! as GIMP's menus Distorts and Map do (roadmap 4.8.10.6 to 4.8.10.10): each shows at each place what
-//! its rule says.
+//! as GIMP's menus Distorts and Map do (roadmap 4.8.10.6 to 4.8.10.10): each shows at each place
+//! what its rule says.
 
 use super::images::{page_holds, printed};
 use std::io;
@@ -326,7 +326,8 @@ fn pictures_in_pieces_keep_to_their_rules() -> io::Result<()> {
 /// What `tiles.byn` prints.
 const TILES: &str = "\
 tile (500, 200) True True True
-small 61.0,81.0 61.0,81.0 61.0,81.0 mirrored 179.0,81.0 179.0,81.0 in turn 61.0,81.0 179.0,81.0 179.0,79.0
+small 61.0,81.0 61.0,81.0 61.0,81.0
+mirrored 179.0,81.0 179.0,81.0 in turn 61.0,81.0 179.0,81.0 179.0,79.0
 one True
 seamless 120.5,80.5 120.5,80.5 119.5,79.5 119.7,80.5
 flat True [[200, 100, 50, 245], [200, 100, 50, 10], [200, 100, 50, 10]]

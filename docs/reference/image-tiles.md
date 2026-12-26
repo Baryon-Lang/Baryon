@@ -48,8 +48,8 @@ seamless (320, 200) at the seam 199 198
 frames begin at [0, 60, 90, 105]
 ```
 
-The two pixels at the seam of the changed plaster are next to each other in its middle. In
-the mirror each frame is half as large as the one around it.
+The two pixels at the seam of the changed plaster are next to each other in its middle. In the
+mirror each frame is half as large as the one around it.
 
 ## Copies beside each other
 

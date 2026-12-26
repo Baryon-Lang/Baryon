@@ -50,7 +50,7 @@ def copies() -> Raises[None, ValueError]:
     print(same(wall.crop((480, 160, 500, 200)), picture.crop((0, 0, 20, 40))), end=" ")
     print(same(tile(picture, (100, 90)), picture.crop((0, 0, 100, 90))))
     small = small_tiles(picture, 2)
-    print("small", seen(small, 30, 40), seen(small, 150, 40), seen(small, 30, 120), end=" ")
+    print("small", seen(small, 30, 40), seen(small, 150, 40), seen(small, 30, 120))
     turned = small_tiles(picture, 2, (True, False))
     print("mirrored", seen(turned, 30, 40), seen(turned, 150, 40), end=" ")
     paired = small_tiles(picture, 2, (True, True), True)
