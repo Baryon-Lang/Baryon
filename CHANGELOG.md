@@ -110,6 +110,9 @@ each may carry new features as well as fixes.
   Black shows through now ([#3429](https://github.com/Baryon-Lang/Baryon/issues/3429)).
 - A class function whose first parameter is another generic class, `Polar.of(point)`, can be called
   ([#3407](https://github.com/Baryon-Lang/Baryon/issues/3407)).
+- A FITS file in which a header with `NAXIS = 0` has a `PCOUNT` above 0 can be read: no data follow
+  such a header, and `fits.info` and `fits.getdata` looked for the next one too far on
+  ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
 

@@ -148,8 +148,8 @@ def _header(path: str, start: int, size: int) -> Raises[tuple[list[str], int], O
 def _data_bytes(cards: list[str], primary: bool, path: str) -> Raises[int, OSError]:
     """The bytes of data after the header `cards`, before the padding to 2,880: `BITPIX`
     over 8, times `GCOUNT`, times `PCOUNT` and the product of the axes, as the FITS standard
-    counts them. A primary HDU of random groups (`NAXIS1 = 0`, `GROUPS = T`) leaves its first
-    axis out of the product."""
+    counts them, and 0 without axes. A primary HDU of random groups (`NAXIS1 = 0`,
+    `GROUPS = T`) leaves its first axis out of the product."""
     axes = card_whole(cards, "NAXIS", 0, path)
     if axes < 0 or axes > 999:
         raise _damaged(path, "the card NAXIS must be between 0 and 999")
@@ -166,7 +166,7 @@ def _data_bytes(cards: list[str], primary: bool, path: str) -> Raises[int, OSErr
     if pcount < 0 or pcount > LARGEST_COUNT - count:
         raise _damaged(path, "the data's size does not fit in 2**63 - 1 bytes")
     elements = pcount + count
-    if count == 0 and elements == 0:
+    if axes == 0 or elements == 0:  # no data without axes (roadmap 1.9.2262)
         return 0
     bits = card_whole(cards, "BITPIX", 8, path)
     # The one number whose sign cannot be turned (roadmap 1.9.1339, Neon's issue #1907).

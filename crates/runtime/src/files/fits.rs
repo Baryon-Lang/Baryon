@@ -9,8 +9,8 @@
 //! multiple of 2880 bytes. An image's data follows: `NAXIS1 * NAXIS2 * ...` big-endian numbers
 //! of the type `BITPIX` names (8 `u8`, 16 `i16`, 32 `i32`, 64 `i64`, -32 `f32`, -64 `f64`),
 //! `NAXIS1` varying fastest, padded with zeros to a multiple of 2880 bytes. An extension's data
-//! is `|BITPIX| / 8 * GCOUNT * (PCOUNT + NAXIS1 * NAXIS2 * ...)` bytes, which is how a reader
-//! skips an HDU it does not want.
+//! is `|BITPIX| / 8 * GCOUNT * (PCOUNT + NAXIS1 * NAXIS2 * ...)` bytes, and none when
+//! `NAXIS` is 0, which is how a reader skips an HDU it does not want.
 //!
 //! Cost: a read is the headers of the HDUs before the one wanted, then one pass over its
 //! pixels, converted from big-endian as they are copied into the array.
@@ -338,8 +338,13 @@ fn describe(cards: Vec<String>, offset: u64) -> Result<Hdu, String> {
             .try_fold(1_u64, |product, &length| product.checked_mul(length as u64))
             .ok_or_else(too_big)?
     };
-    let size = pcount
-        .unsigned_abs()
+    // No data follow a header without axes, whatever `PCOUNT` says (roadmap 1.9.2262).
+    let parameters = if axes.is_empty() {
+        0
+    } else {
+        pcount.unsigned_abs()
+    };
+    let size = parameters
         .checked_add(elements)
         .and_then(|count| count.checked_mul(gcount.unsigned_abs()))
         .and_then(|count| count.checked_mul(bitpix.unsigned_abs() / 8))
