@@ -32,6 +32,8 @@ def main() -> Raises[None, OSError | ValueError]:
 
 A layer can also hold an `Adjustment`, such as curves or another hue. It changes what lies below it
 without touching those pixels: `Layer.adjust(Adjustment.levels(0.1, 0.9))`.
+And it can have an `Effect` or more, such as a shadow or a stroke, which follows its shape when that
+changes: `layers[1].effects = [Effect.drop_shadow()]`.
 
 The maths of the modes, and where each comes from, is in the file `images_blend`.
 """
@@ -46,6 +48,13 @@ from images_blend import Blend as Blend
 from images_blend import Composite as Composite
 from images_blend import usual_composite
 from images_box import box_of, part_of, put_back
+from images_effect_sheets import has_effects
+from images_effects import Effect as Effect
+from images_effects import EffectKind as EffectKind
+from images_effects import Ramp as Ramp
+from images_effects import RampMix as RampMix
+from images_effects import RampShape as RampShape
+from images_effects import StrokeSide as StrokeSide
 from images_endings import written_as
 from images_flat import flatten, is_flat
 from images_flat_light import deep_picture
@@ -120,15 +129,15 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
     the ones of a Photoshop file are, as sRGB numbers. The lowest layer that shows covers, whatever
     its mode, as nothing lies under it to mix with. Layers of 8 bits in mode `"RGB"` or `"RGBA"`
     take a fraction of the time of `with_layer`, and those in groups are copied for it. Grey ones,
-    those with an older mode, and a stack where only some are `in_numbers` take 16 bytes a pixel,
-    and as much again for each group inside another. The `layers` of an `Editor`, whose groups lie
-    in the list, do as well.
+    those with an older mode or with effects, and a stack where only some are `in_numbers` take 16
+    bytes a pixel, and as much again for each group inside another. The `layers` of an `Editor`,
+    whose groups lie in the list, do as well.
 
     # Errors
 
     `ValueError` when the size is not positive, an opacity is outside 0 to 1, a layer lies further
-    than 2147483647 pixels away, or a mask is not as large as its layer, or as the picture for a
-    group or an adjustment.
+    than 2147483647 pixels away, an effect has a setting out of range, or a mask is not as large as
+    its layer, or as the picture for a group or an adjustment.
     """
     depth = deepest(layers)
     is_right = len(layers) > 0 and min(size[0], size[1]) > 0 and is_whole(layers)
@@ -155,7 +164,8 @@ def _are_flat(layers: list[Layer], in_numbers: bool) -> bool:
         if layer.in_numbers != in_numbers:
             return False
         if len(layer.layers) > 0:
-            if layer.is_older or not _are_flat(layer.layers, in_numbers):
+            is_plain = not layer.is_older and not has_effects(layer.effects)
+            if not is_plain or not _are_flat(layer.layers, in_numbers):
                 return False
         elif not is_flat(layer):
             return False

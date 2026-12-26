@@ -1,0 +1,267 @@
+"""Internal file of the image library (roadmap 4.8.23.5): the settings of a layer effect, such as a
+drop shadow or a stroke, which follows the shape of a layer when that changes. A program cannot
+import this file; `images.layers` re-exports `Effect` and the types it needs.
+
+An `Effect` is only settings, so that a file can keep it and a program can show and change it.
+`images_effect_sheets` works out where each one shows, and `images_effected` mixes them with the
+layer and with what lies below.
+"""
+
+from images_blend import Blend
+from images_checks import check_finite, check_radius, check_share
+from images_named import color_of
+
+Rgb = tuple[f64, f64, f64]  # red, green and blue as sRGB numbers from 0 to 1
+
+MOST_PIXELS_OF_SIZE: Final = 1000.0  # how large an effect is at most: Photoshop stops at 250
+MOST_DISTANCE: Final = 30000.0  # how far a shadow lies at most, as in Photoshop
+
+
+class EffectKind(Enum):
+    """What an `Effect` does. The functions of `Effect` have the same names."""
+
+    DROP_SHADOW = 0
+    OUTER_GLOW = 1
+    STROKE = 2
+    COLOR_OVERLAY = 3
+    GRADIENT_OVERLAY = 4
+
+
+class StrokeSide(Enum):
+    """Where a stroke runs along the edge of a layer."""
+
+    OUTSIDE = 0
+    INSIDE = 1
+    CENTER = 2  # half of it on each side
+
+
+class RampShape(Enum):
+    """How the colours of a `Ramp` run."""
+
+    LINEAR = 0  # straight across the layer
+    RADIAL = 1  # in circles around its middle
+    ANGLE = 2  # once around its middle, with the clock
+    REFLECTED = 3  # from the middle to both sides
+    DIAMOND = 4  # in squares around its middle that stand on a corner
+
+
+class RampMix(Enum):
+    """Between which numbers the colours of a `Ramp` are mixed."""
+
+    CLASSIC = 0  # sRGB numbers, as Photoshop always did
+    PERCEPTUAL = 1  # those of Oklab, which runs evenly for the eye
+    LIGHT = 2  # linear light
+
+
+class Ramp(Struct):
+    """Colours that run into each other over a layer. Unlike a `Gradient` of `images.fills` it has
+    no start and no end of its own: it runs from edge to edge of the layer, whatever its size.
+    `Ramp.through` makes one."""
+
+    colors: list[tuple[f64, Rgb]]  # places from 0, the start, to 1, in order, and their colours
+    alphas: list[tuple[f64, f64]]  # the same for how solid it is there, 0 to 1
+    angle: f64  # in degrees against the clock, 0 from the left to the right
+    scale: f64  # 1 when it runs from edge to edge, 0.5 for half as long
+    offset: tuple[f64, f64]  # how far its middle is moved, in shares of the width and the height
+    smoothness: f64  # 0 for straight ways between two stops, to 1, slower near each of them
+    shape: RampShape
+    mix: RampMix
+    is_reversed: bool
+
+    def through(
+        stops: list[tuple[f64, str]], shape: RampShape = RampShape.LINEAR, *, angle: f64 = 90.0,
+        scale: f64 = 1.0, offset: tuple[f64, f64] = (0.0, 0.0), smoothness: f64 = 1.0,
+        mix: RampMix = RampMix.CLASSIC, is_reversed: bool = False,
+    ) -> Raises[Ramp, ValueError]:
+        """A ramp through `stops`, places from 0 to 1 in order with the colour there, whose alpha
+        counts too. The other arguments are the fields of the same names.
+
+        # Errors
+
+        `ValueError` when there is no stop, one is out of range or comes before the one ahead of it,
+        a colour cannot be read or a setting is out of range."""
+        colors: list[tuple[f64, Rgb]] = []
+        alphas: list[tuple[f64, f64]] = []
+        for place, name in stops:
+            given = color_of(name)
+            full = f64(255.0)
+            colors.append((place, (f64(given[0]) / full, f64(given[1]) / full,
+                                   f64(given[2]) / full)))
+            alphas.append((place, f64(given[3]) / full))
+        made = Ramp(colors, alphas, angle, scale, offset, smoothness, shape, mix, is_reversed)
+        check_ramp(made)
+        return made
+
+
+class Effect(Struct):
+    """Something that is drawn along the shape of a layer or over it, for `Layer.effects`. One of
+    the functions below makes it, and its fields can be set after that. Lengths are in pixels and
+    shares from 0 to 1.
+
+    The order in a list does not count: shadows lie lowest, then glows and strokes outside, then
+    the layer with gradients, colours and strokes inside on it. Of two of a kind the first covers.
+
+    ```python
+    from images import Image
+    from images.layers import Effect, Layer, merge_layers
+
+
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("moon.png")
+        title = Layer(Image.open("title.png"), at=(40, 60))
+        title.effects = [Effect.drop_shadow(size=8.0), Effect.stroke("gold", 2.0)]
+        merge_layers([Layer(photo), title], photo.size).save("card.png")
+    ```
+    """
+
+    color: Rgb  # not used where there is a `ramp`
+    opacity: f64
+    size: f64  # how wide a stroke is, or how far a shadow or a glow fades
+    spread: f64  # how much of `size` a shadow or a glow stays solid
+    distance: f64  # how far a shadow is moved
+    angle: f64  # where the light comes from, in degrees against the clock, 0 from the right
+    reach: f64  # for a blurred glow, from which share on it is solid: 0.5 is half
+    ramp: Ramp | None  # for a gradient, and for a stroke that is not of one colour
+    kind: EffectKind
+    mode: Blend  # how it mixes with what is below it
+    side: StrokeSide
+    is_even: bool  # whether a glow fades evenly along the shape, and not as if blurred
+    is_cut: bool  # whether a shadow is left out under the layer, which shows when `fill` is low
+    visible: bool  # False for one that is kept but not shown
+
+    def drop_shadow(
+        color: str = "black", *, opacity: f64 = 0.75, angle: f64 = 120.0, distance: f64 = 5.0,
+        spread: f64 = 0.0, size: f64 = 5.0, mode: Blend = Blend.MULTIPLY,
+    ) -> Raises[Effect, ValueError]:
+        """A shadow behind the layer, moved by `distance` away from the light, which comes from
+        `angle`: 90 from above, 120 from the upper left.
+
+        # Errors
+
+        `ValueError` when a setting is out of range or `color` cannot be read."""
+        made = _plain(EffectKind.DROP_SHADOW, color, mode, opacity)
+        made.size, made.spread, made.distance, made.angle = size, spread, distance, angle
+        check_effect(made)
+        return made
+
+    def outer_glow(
+        color: str = "lightyellow", *, opacity: f64 = 0.75, spread: f64 = 0.0, size: f64 = 5.0,
+        is_even: bool = False, mode: Blend = Blend.SCREEN,
+    ) -> Raises[Effect, ValueError]:
+        """A glow around the layer.
+
+        # Errors
+
+        `ValueError` when a setting is out of range or `color` cannot be read."""
+        made = _plain(EffectKind.OUTER_GLOW, color, mode, opacity)
+        made.size, made.spread, made.is_even = size, spread, is_even
+        check_effect(made)
+        return made
+
+    def stroke(
+        color: str = "black", size: f64 = 3.0, side: StrokeSide = StrokeSide.OUTSIDE, *,
+        opacity: f64 = 1.0, mode: Blend = Blend.NORMAL, ramp: Owned[Ramp | None] = None,
+    ) -> Raises[Effect, ValueError]:
+        """A line along the edge of the layer, of one `color`, or with the colours of a `ramp`.
+
+        # Errors
+
+        `ValueError` when a setting is out of range or `color` cannot be read."""
+        made = _plain(EffectKind.STROKE, color, mode, opacity)
+        made.size, made.side = size, side
+        made.ramp = ramp
+        check_effect(made)
+        return made
+
+    def color_overlay(
+        color: str, *, opacity: f64 = 1.0, mode: Blend = Blend.NORMAL
+    ) -> Raises[Effect, ValueError]:
+        """One `color` over the whole layer.
+
+        # Errors
+
+        `ValueError` when `opacity` is out of range or `color` cannot be read."""
+        made = _plain(EffectKind.COLOR_OVERLAY, color, mode, opacity)
+        check_effect(made)
+        return made
+
+    def gradient_overlay(
+        ramp: Owned[Ramp], *, opacity: f64 = 1.0, mode: Blend = Blend.NORMAL
+    ) -> Raises[Effect, ValueError]:
+        """The colours of a `ramp` over the whole layer.
+
+        # Errors
+
+        `ValueError` when a setting is out of range."""
+        made = _plain(EffectKind.GRADIENT_OVERLAY, "black", mode, opacity)
+        made.ramp = ramp
+        check_effect(made)
+        return made
+
+
+def _plain(
+    kind: EffectKind, color: str, mode: Blend, opacity: f64
+) -> Raises[Effect, ValueError]:
+    """An effect of `kind` with no size."""
+    given = color_of(color)
+    full = f64(255.0)
+    rgb = (f64(given[0]) / full, f64(given[1]) / full, f64(given[2]) / full)
+    share = opacity * f64(given[3]) / full
+    return Effect(
+        rgb, share, 0.0, 0.0, 0.0, 120.0, 0.5, None, kind, mode, StrokeSide.OUTSIDE, False, True,
+        True,
+    )
+
+
+def check_effect(effect: Effect) -> Raises[None, ValueError]:
+    """Raises what the functions of `Effect` list."""
+    check_share("the opacity of an effect", effect.opacity)
+    check_share("spread", effect.spread)
+    check_finite(effect.angle)
+    check_radius(effect.size, "the size of an effect")
+    check_radius(effect.distance, "distance")
+    if effect.size > MOST_PIXELS_OF_SIZE:
+        raise ValueError(f"the size of an effect is up to 1000 pixels, not {effect.size}")
+    if effect.distance > MOST_DISTANCE:
+        raise ValueError(f"distance is up to 30000 pixels, not {effect.distance}")
+    if not (effect.reach > 0.0 and effect.reach <= 1.0):
+        raise ValueError(f"the reach of a glow is above 0 and at most 1, not {effect.reach}")
+    for number in [effect.color[0], effect.color[1], effect.color[2]]:
+        check_share("a colour of an effect", number)
+    match effect.ramp:
+        case Ramp() as ramp:
+            check_ramp(ramp)
+        case None:
+            if effect.kind == EffectKind.GRADIENT_OVERLAY:
+                raise ValueError("a gradient overlay needs a ramp")
+
+
+def check_ramp(ramp: Ramp) -> Raises[None, ValueError]:
+    """Raises what `Ramp.through` lists."""
+    if len(ramp.colors) == 0 or len(ramp.alphas) == 0:
+        raise ValueError("a ramp needs a stop")
+    last = 0.0
+    for place, color in ramp.colors:
+        _check_place(place, last)
+        last = place
+        for number in [color[0], color[1], color[2]]:
+            check_share("a colour of a ramp", number)
+    last = 0.0
+    for place, alpha in ramp.alphas:
+        _check_place(place, last)
+        last = place
+        check_share("an alpha of a ramp", alpha)
+    check_share("smoothness", ramp.smoothness)
+    check_finite(ramp.angle)
+    if not (ramp.scale >= 0.01 and ramp.scale <= 10.0):
+        raise ValueError(f"the scale of a ramp is 0.01 to 10, not {ramp.scale}")
+    for share in [ramp.offset[0], ramp.offset[1]]:
+        if not (abs(share) <= 100.0):
+            raise ValueError(f"the offset of a ramp is -100 to 100, not {share}")
+
+
+def _check_place(place: f64, last: f64) -> Raises[None, ValueError]:
+    """Refuses the `place` of a stop outside 0 to 1, or before that of the one ahead of it."""
+    check_share("the place of a stop", place)
+    if place < last:
+        raise ValueError("the stops of a ramp must be in order")

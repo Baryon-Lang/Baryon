@@ -32,6 +32,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`add_group(name)`, `remove_group()`, `merge_group()`](#groups) | Layers that show, move and turn as one |
 | [`picture()`](#files) | What all layers make, with what is clear |
 | [`add_adjustment(adjustment, name)`, `change_adjustment(adjustment, *, same_step=False)`](#adjustment-layers) | A layer that changes the colours of those below it, and other settings for it |
+| [`change_effects(effects)`](#layer-effects) | The shadow, stroke, glow or colours that follow the shape of a layer or a group |
 | [`add_text(text)`, `text()`, `change_text(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
 | [`add_mask()`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
@@ -424,6 +425,44 @@ Its look and its mask change, and it moves in the list, as those of any layer. I
 fill, copy or replace them, to apply its mask, or to merge a layer down onto it raises
 `ValueError`, and a brush does nothing on it. `merge_down()` on the adjustment itself makes the
 change for good in the layer below. A `.psd` file keeps it, an `.xcf` file has no room for it.
+
+### Layer effects
+
+`change_effects(effects)` gives the chosen layer or group these [effects](image-layers.md#layer-effects)
+in place of those it has, and `[]` takes them away. They follow the layer: paint on it, move it or
+write another word, and its shadow is drawn anew. Like `change_look`, calls that follow each other
+are one step until `settle`, so a slider can call it at every move.
+
+```python
+from images import Image
+from images.editing import Editor
+from images.layers import Effect
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    size = (64, 48)
+    editor = Editor.from_image(Image.new("RGB", size, "white"))
+    editor.add_layer("Badge")
+    editor.fill("#4080c0", Selection.rectangle(size, (20, 10, 40, 30)))
+    for width in [1.0, 2.0, 3.0]:
+        editor.change_effects([Effect.stroke("gold", width)])
+    editor.settle()
+    print(editor.flat[20, 18, :], len(editor.layers[editor.chosen].effects))
+    editor.undo()
+    print(editor.flat[20, 18, :], len(editor.layers[editor.chosen].effects))
+```
+
+```text
+[255 215   0] 1
+[255 255 255] 0
+```
+
+`merge_down()` draws them into the layer below for good. `ValueError` for an effect with a setting
+out of range, for an adjustment, which has no shape, and for a layer with an older mode of GIMP or
+one composited by `LAYER` or `INTERSECTION`. While a layer has an effect, every change
+puts the whole picture together, which takes about 0.5 seconds for 12 million pixels, and not only
+the part that changed.
 
 ### A picture as a layer
 

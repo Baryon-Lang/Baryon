@@ -52,7 +52,10 @@ def from_photoshop() -> Raises[None, OSError | ValueError]:
         "passthrough_clipping_mask_adjustment", "selectivecolor_rgb", "channelmixer_rgb",
         "vivid-flag0-fill128-16bit", "colorburn-flag1-fill204-16bit",
         "linearburn-flag1-fill128-baseclip-ca128-u", "lineardodge-flag0-fill128-baseclip-ca128-g",
-        "colordodge-flag1-fill204-clip-a192",
+        "colordodge-flag1-fill204-clip-a192", "drop-shadow-stroke-center",
+        "drop-shadow-stroke-effect-knockout", "outer-glow-softer-range",
+        "outer-glow-precise-feathered", "center-stroke-sizes", "gradient-overlay-methods",
+        "clipping-interior-independent", "clipping-independent",
     ]:
         picture = open_layers(name + ".psd")
         flat_alone(Array.fromfile(name + ".psd", u8)).tofile("flat.psd")
@@ -66,7 +69,9 @@ def from_photoshop() -> Raises[None, OSError | ValueError]:
         far = farthest(ours, theirs) * 255.0
         save_layers("again.psd", picture.layers, picture.size)
         lost = farthest(ours, shown(open_layers("again.psd"))) * 255.0
-        most = 2.5 if name.startswith("passthrough") else 1.5  # two exposures, each rounded
+        # Two exposures, each rounded, and a glow around a soft edge.
+        is_wide = name.startswith("passthrough") or name == "outer-glow-precise-feathered"
+        most = 2.5 if is_wide else 1.5
         print(f"{name}: {picture.mode} {len(flat.channels)} {far < most} {lost < 1.5}")
         tell(picture, "  ")
 

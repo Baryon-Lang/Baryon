@@ -19,11 +19,21 @@ from images import Image
 from images.paths import Path
 from images.selections import Selection
 from images_blend import Blend, Composite
+from images_effects import Effect
 from images_layered import Layer, layered
 from images_limit import MOST_PIXELS
 from images_modes import mode_name
 from psd_adjustments import adjustment_in
-from psd_extras import channel_names, colored, is_fill, left_out_of, paths_in
+from psd_effects import effects_in, overlays_first
+from psd_extras import (
+    channel_names,
+    colored,
+    has_outer,
+    is_fill,
+    is_overlay,
+    left_out_of,
+    paths_in,
+)
 from psd_parts import Plane, bad_psd
 from psd_planes import full_plane, is_soft, joined, selection_of, shares_in
 from psd_read import (
@@ -133,6 +143,9 @@ def _stack(file: Psd, left_out: InOut[list[str]]) -> Raises[list[Layer], OSError
             bases.pop()
             made = Layer.group(waiting.pop(), pass_through=given.mode == "pass")
         _set_look(file, given, made)
+        if made.is_group and has_outer(made.effects) and _is_cut(made.layers, file):
+            what = "the effects of what lies beside the picture, which change how it looks,"
+            left_out.append(f"{what} of layer \"{made.name}\"")
         if given.is_clipped and len(waiting[-1]) > 0:
             made.pass_through = False
             if not is_clipping[-1]:
@@ -157,13 +170,28 @@ def _stack(file: Psd, left_out: InOut[list[str]]) -> Raises[list[Layer], OSError
     return waiting.pop()
 
 
+def _is_cut(layers: list[Layer], file: Psd) -> bool:
+    """Whether one of the `layers` of a group goes on beside the picture. The effects of a group
+    follow what of it lies in the picture."""
+    for i in range(len(layers)):
+        if layers[i].is_group and _is_cut(layers[i].layers, file):
+            return True
+        if layers[i].has_pixels() and layers[i].visible:
+            left, top = layers[i].at
+            wide, high = layers[i].image.size
+            if left < 0 or top < 0 or left + wide > file.width or top + high > file.height:
+                return True
+    return False
+
+
 def _clip(
     file: Psd, given: PsdLayer, base: Owned[Layer], left_out: InOut[list[str]]
 ) -> Raises[Layer, OSError]:
     """A group of `base` alone, for the layers that are clipped to it. It has the look of `base`,
     which shows in full inside it. `given` is `base` in the file."""
-    if base.pass_through:
+    if base.pass_through and len(base.effects) == 0:
         return _open(file, base, left_out)
+    base.pass_through = False  # with effects it is put together before it mixes
     if base.adjustment is not None:
         # What is clipped to it shows where the adjustment does, and mixes with what lies below.
         around = Layer.group([], opacity=base.opacity, name=base.name, visible=base.visible,
@@ -181,9 +209,18 @@ def _clip(
         base.visible = True
         around.layers.append(base)
         return around
+    # Its effects belong to the outcome, but for the overlays that what is clipped may cover.
+    inside: list[Effect] = []
+    outer: list[Effect] = []
+    is_first = overlays_first(file, given)
+    for effect in base.effects:
+        if is_first and is_overlay(effect):
+            inside.append(effect.copy())
+        else:
+            outer.append(effect.copy())
     # A layer in Normal that shows in full hides what the others would mix with otherwise.
     if given.is_apart and (base.mode != Blend.NORMAL or given.fill < 255 or given.is_whole):
-        if not base.is_group:
+        if not base.is_group and len(outer) == 0:
             return _clip_apart(file, given, base)
         left_out.append(
             f"the mixing of what is clipped, which changes how it looks, of layer \"{given.name}\""
@@ -192,6 +229,8 @@ def _clip(
     made.in_numbers = base.in_numbers
     made.fill = base.fill
     made.alpha_fills = base.alpha_fills
+    made.effects = outer
+    base.effects = inside
     base.mode = Blend.NORMAL
     base.opacity = 1.0
     base.fill = 1.0
@@ -235,8 +274,9 @@ def _open(
 
 
 def _hide_adjustments(group: InOut[Layer], left_out: InOut[list[str]]) -> None:
-    """Hides the adjustments in a `group` that passes through and has layers clipped to it. Photoshop
-    lets the other layers of such a group mix with what lies below, but not these change it."""
+    """Hides the adjustments in a `group` that passes through and has layers clipped to it.
+    Photoshop lets the other layers of such a group mix with what lies below, but not these change
+    it."""
     for i in range(len(group.layers)):
         if group.layers[i].adjustment is not None and group.layers[i].visible:
             group.layers[i].visible = False
@@ -298,6 +338,8 @@ def _set_look(file: Psd, given: PsdLayer, made: InOut[Layer]) -> Raises[None, OS
     made.opacity = f64(given.opacity) / 255.0
     made.fill = f64(given.fill) / 255.0
     made.alpha_fills = given.is_whole
+    if made.adjustment is None:
+        made.effects = effects_in(file, given)[0].copy()
     if not made.pass_through:
         made.mode = _mode(given)
     box = (given.left, given.top, given.right, given.bottom)

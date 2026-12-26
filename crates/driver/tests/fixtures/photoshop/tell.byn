@@ -37,6 +37,9 @@ def _tell_one(layer: Layer, indent: str):
     if layer.alpha_fills:
         fill += " with its alpha"
     print(f"{indent}{layer.name}: {size} at {place}{fill}{mask}{shown}")
+    for effect in layer.effects:
+        line = f"{effect.kind.name} {effect.mode.name} {effect.opacity:.2f} size {effect.size}"
+        print(f"{indent}  {line}{'' if effect.visible else ' hidden'}")
     _tell(layer.layers, indent + "  ")
 
 

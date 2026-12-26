@@ -50,12 +50,38 @@ def laid_over_numbers(
 
 def has_own_fill(mode: Blend) -> bool:
     """Whether the fill opacity in `mode` weakens the colour, and not how much of it shows."""
-    return _neutral(mode) >= 0.0
+    return mode == Blend.HARD_MIX or _neutral(mode) >= 0.0
+
+
+def weakly_blended(
+    mode: Blend, below: tuple[f64, f64, f64], above: tuple[f64, f64, f64], share: f64
+) -> tuple[f64, f64, f64]:
+    """What a `mode` that `has_own_fill` makes of two opaque colours when only `share`, 0 to 1, of
+    the upper one is there. It is moved towards the colour that changes nothing in this mode. Hard
+    Mix has no such colour: there the contrast grows with the share instead, up to black or
+    white."""
+    if mode != Blend.HARD_MIX:
+        rest = _neutral(mode)
+        weak = (
+            rest + share * (above[0] - rest), rest + share * (above[1] - rest),
+            rest + share * (above[2] - rest),
+        )
+        return blended_numbers(mode, below, weak)
+    if share >= 1.0 - TIE:
+        return blended_numbers(mode, below, above)
+    return (
+        _part_mixed(below[0], above[0], share), _part_mixed(below[1], above[1], share),
+        _part_mixed(below[2], above[2], share),
+    )
+
+
+def _part_mixed(b: f64, t: f64, share: f64) -> f64:
+    """One channel of Hard Mix with a `share` below 1: `b` below and `t` on top."""
+    return max(0.0, min(1.0, (b - share * (1.0 - t)) / (1.0 - share)))
 
 
 def _neutral(mode: Blend) -> f64:
-    """The number that changes nothing in a `mode` that `has_own_fill`, and -1 in any other. Hard Mix
-    has such a fill in Photoshop too, but how it works was not found out."""
+    """The number that changes nothing in a `mode` that `has_own_fill`, and -1 in any other."""
     if mode == Blend.DODGE or mode == Blend.ADDITION or mode == Blend.DIFFERENCE:
         return 0.0
     if mode == Blend.BURN or mode == Blend.LINEAR_BURN:
@@ -67,10 +93,10 @@ def _filled(
     below: tuple[f64, f64, f64, f64], above: tuple[f64, f64, f64, f64], mode: Blend, opacity: f64,
     composite: Composite, fill: f64, alpha_fills: bool,
 ) -> tuple[f64, f64, f64, f64]:
-    """`laid_over_numbers` with a fill opacity. Over the picture the colour of the layer is moved
-    towards the one that changes nothing in this `mode`, as far as `fill` is below 1, and covers as
-    much as without it. When `alpha_fills`, the alpha of the layer moves it too, and it covers all.
-    Where nothing lies below, the layer shows as far as its alpha, its `fill` and its opacity say."""
+    """`laid_over_numbers` with a fill opacity. Over the picture the colour of the layer is
+    `weakly_blended`, as far as `fill` is below 1, and covers as much as without it. When
+    `alpha_fills`, the alpha of the layer weakens it too, and it covers all. Where nothing lies
+    below, the layer shows as far as its alpha, its `fill` and its opacity say."""
     alpha, layer, picture = shares_of_two(below[3], above[3] * fill * opacity, composite)
     if alpha == 0.0:
         return (below[0], below[1], below[2], 0.0)
@@ -78,13 +104,8 @@ def _filled(
         picture = 0.0  # what lies below is in the mixed colour already
     share = fill * above[3] if alpha_fills else fill
     covers = opacity if alpha_fills else opacity * above[3]
-    neutral = _neutral(mode)
-    red, green, blue = blended_numbers(
-        mode, (below[0], below[1], below[2]),
-        (
-            neutral + share * (above[0] - neutral), neutral + share * (above[1] - neutral),
-            neutral + share * (above[2] - neutral),
-        ),
+    red, green, blue = weakly_blended(
+        mode, (below[0], below[1], below[2]), (above[0], above[1], above[2]), share
     )
     both = 1.0 - layer - picture
     return (

@@ -21,79 +21,50 @@ nothing: 0
 /// How many pictures GIMP made: 63 stacks and 4 changes to a layer.
 const CASES: usize = 67;
 
+/// The files of the library that the program needs beside `images`.
+const PARTS: [&str; 22] = [
+    "css_colors",
+    "images_adjusted",
+    "images_adjustment_tables",
+    "images_adjustments",
+    "images_blend",
+    "images_checks",
+    "images_colors",
+    "images_effect_sheets",
+    "images_effected",
+    "images_effects",
+    "images_hues",
+    "images_layered",
+    "images_light",
+    "images_modes",
+    "images_named",
+    "images_numbers",
+    "images_ramps",
+    "images_shapes",
+    "images_solid",
+    "images_tables",
+    "images_texts",
+    "images_tones",
+];
+
 /// Groups, masks, offsets, opacities and compositing make the picture GIMP makes of them.
 #[test]
 fn stacks_of_layers_match_gimp() -> io::Result<()> {
-    // A program cannot overload a function, as the rest of this file does.
-    let modes = include_str!("../../library/images_modes.byn");
-    let modes = modes.split("\n\n\ndef regrouped").next().unwrap_or(modes);
-    let directory = package(
-        "gimp-layers",
-        &[
-            ("main.byn", include_str!("../fixtures/gimp_layers/main.byn")),
-            (
-                "images_adjusted.byn",
-                include_str!("../../library/images_adjusted.byn"),
-            ),
-            (
-                "images_adjustment_tables.byn",
-                include_str!("../../library/images_adjustment_tables.byn"),
-            ),
-            (
-                "images_adjustments.byn",
-                include_str!("../../library/images_adjustments.byn"),
-            ),
-            (
-                "images_checks.byn",
-                include_str!("../../library/images_checks.byn"),
-            ),
-            (
-                "images_layered.byn",
-                include_str!("../../library/images_layered.byn"),
-            ),
-            (
-                "images_light.byn",
-                include_str!("../../library/images_light.byn"),
-            ),
-            ("images_modes.byn", modes),
-            (
-                "images_numbers.byn",
-                include_str!("../../library/images_numbers.byn"),
-            ),
-            (
-                "images_shapes.byn",
-                include_str!("../../library/images_shapes.byn"),
-            ),
-            (
-                "images_solid.byn",
-                include_str!("../../library/images_solid.byn"),
-            ),
-            (
-                "images_tables.byn",
-                include_str!("../../library/images_tables.byn"),
-            ),
-            (
-                "images_texts.byn",
-                include_str!("../../library/images_texts.byn"),
-            ),
-            (
-                "images_blend.byn",
-                include_str!("../../library/images_blend.byn"),
-            ),
-            (
-                "images_hues.byn",
-                include_str!("../../library/images_hues.byn"),
-            ),
-            (
-                "images_tones.byn",
-                include_str!("../../library/images_tones.byn"),
-            ),
-            (
-                "images_colors.byn",
-                include_str!("../../library/images_colors.byn"),
-            ),
-        ],
-    )?;
+    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("library");
+    let main = include_str!("../fixtures/gimp_layers/main.byn");
+    let mut files = vec![("main.byn".to_owned(), main.to_owned())];
+    for part in PARTS {
+        let name = format!("{part}.byn");
+        let text = fs::read_to_string(library.join(&name))?;
+        // A program cannot overload a function, as the rest of `images_modes` does.
+        let text = text.split("\n\n\ndef regrouped").next().unwrap_or(&text);
+        files.push((name, text.to_owned()));
+    }
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.as_str()))
+        .collect();
+    let directory = package("gimp-layers", &files)?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp_layers");
     for name in [
         "below.png",

@@ -7,6 +7,8 @@ The layout is that of Adobe's published "Photoshop File Formats Specification", 
 
 from images import Image
 from images.paths import Curve, Node, Path
+from images_effects import Effect, EffectKind
+from psd_effects import effects_in
 from psd_parts import Plane, bad_psd, letters, number, signed, wide_text
 from psd_read import (
     INDEXED,
@@ -165,26 +167,19 @@ def left_out_of(file: Psd) -> Raises[list[str], OSError]:
                 "pass", "norm", "diss", "dark", "mul ", "lddg", "lite", "fsub", "fdiv",
             ]:
                 found.append(f"the exact mixing, which is GIMP's here, of layer \"{layer.name}\"")
-            for what in _left_out_of_layer(file.data, layer):
+            for what in _left_out_of_layer(file, layer):
                 found.append(f"{what} of layer \"{layer.name}\"")
     return found
 
 
-def _left_out_of_layer(data: Array[u8, 1], layer: PsdLayer) -> Raises[list[str], OSError]:
+def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]:
     """What a layer has and one of a stack has not, in words."""
-    found: list[str] = []
-    if _has_effects(data, layer):
-        found.append("the effects, which change how it looks,")
+    effects, found = effects_in(file, layer)
+    found.extend(_left_out_of_effects(file, layer, effects))
     if layer.mode == "diss":
         found.append("the blend mode Dissolve, read as Normal, which changes how it looks,")
     if layer.is_ranged:
         found.append("the range of colours it blends in, which changes how it looks,")
-    if layer.fill < 255 and layer.mode in [
-        "hMix", "lLit", "diff",
-    ]:
-        # Adobe's help says that these three treat it in a way of their own, as do five others,
-        # whose way was read off files. No file with one of the three was there to compare.
-        found.append("the fill opacity, which may change how it looks,")
     if layer.fill < 255 and layer.mode == "pass":
         found.append("the fill opacity, read as plain opacity, which changes how it looks,")
     for name, what in [
@@ -217,19 +212,48 @@ def _left_out_of_layer(data: Array[u8, 1], layer: PsdLayer) -> Raises[list[str],
     if find(layer.parts, "artb") >= 0 or find(layer.parts, "artd") >= 0:
         found.append("the edges and the background of the artboard, which change how it looks,")
     if layer.is_whole and not layer.is_apart and not layer.mode in [
-        "idiv", "lbrn", "div ", "lddg", "vLit", "lLit", "diff",
+        "idiv", "lbrn", "div ", "lddg", "vLit", "lLit", "diff", "hMix",
     ]:
         found.append("the clear parts, which count as solid and change how it looks,")
     for name, what in [("lspf", "the locks"), ("lclr", "the colour tag")]:
         i = find(layer.parts, name)
         if i >= 0 and layer.parts[i].length >= 4:
             at = layer.parts[i].start
-            if number(data, at, 2 if name == "lclr" else 4) != 0:
+            if number(file.data, at, 2 if name == "lclr" else 4) != 0:
                 found.append(what.copy())
     i = find(layer.parts, "knko")
-    if i >= 0 and number(data, layer.parts[i].start, 1) != 0:
+    if i >= 0 and number(file.data, layer.parts[i].start, 1) != 0:
         found.append("the knockout, which changes how it looks,")
     return found
+
+
+def _left_out_of_effects(
+    file: Psd, layer: PsdLayer, effects: list[Effect]
+) -> Raises[list[str], OSError]:
+    """What the look of `layer` lacks because of its `effects`, in words."""
+    found: list[str] = []
+    has_outline = find(layer.parts, "vmsk") >= 0 or find(layer.parts, "vsms") >= 0
+    if has_outer(effects):
+        if is_fill(layer) and layer.has_mask and not has_outline:
+            found.append("the effects of what lies beside the picture, which change how it looks,")
+        if has_outline and layer.has_mask and (layer.has_painted or not layer.mask.is_drawn):
+            found.append("the effects where the mask hides the outline, which change how it looks,")
+    if any(is_overlay(effect) and effect.visible for effect in effects):
+        i = find(layer.parts, "infx")
+        is_plain = (layer.mode == "norm" or layer.mode == "pass") and layer.fill == 255
+        if i >= 0 and number(file.data, layer.parts[i].start, 1) != 0 and not is_plain:
+            found.append("the mixing of its overlays as a group, which changes how it looks,")
+    return found
+
+
+def is_overlay(effect: Effect) -> bool:
+    """Whether `effect` lies on a layer, and not beside it."""
+    return effect.kind == EffectKind.COLOR_OVERLAY or effect.kind == EffectKind.GRADIENT_OVERLAY
+
+
+def has_outer(effects: list[Effect]) -> bool:
+    """Whether one of the `effects` follows the edge of its layer, and shows."""
+    return any(effect.visible and not is_overlay(effect) for effect in effects)
 
 
 def is_fill(layer: PsdLayer) -> bool:
@@ -237,19 +261,6 @@ def is_fill(layer: PsdLayer) -> bool:
     for name in ["SoCo", "GdFl", "PtFl"]:
         if find(layer.parts, name) >= 0:
             return True
-    return False
-
-
-def _has_effects(data: Array[u8, 1], layer: PsdLayer) -> bool:
-    """Whether some effect of `layer` is turned on. The block `lfx2` lists them by name, each with a
-    switch "enab", and has one for them all, "masterFXSwitch". The others hold several of a kind."""
-    for name in ["lfx2", "lmfx", "lfxs"]:
-        i = find(layer.parts, name)
-        if i < 0:
-            continue
-        start, stop = layer.parts[i].start, layer.parts[i].start + layer.parts[i].length
-        if is_on(data, start, stop, "masterFXSwitchbool"):
-            return is_on(data, start, stop, "enabbool")
     return False
 
 

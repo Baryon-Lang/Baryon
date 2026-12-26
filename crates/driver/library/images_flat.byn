@@ -13,6 +13,7 @@ through `images_flat_light`.
 
 from images.selections import Selection
 from images_blend import Blend, Composite, blended, is_by_channel, laid_over, shares_of_two
+from images_effect_sheets import has_effects
 from images_flat_light import light_row, lights_for
 from images_groups import Task, tasks_of
 from images_layered import Layer, composite_of, opacity_of
@@ -24,8 +25,8 @@ _MANY: Final = 100_000
 
 def is_flat(layer: Layer) -> bool:
     """Whether `flatten` can lay `layer`: a picture with red, green and blue, an adjustment, or a
-    group in the list of an `Editor`, without an older mode."""
-    if layer.is_older:
+    group in the list of an `Editor`, without effects or an older mode."""
+    if layer.is_older or has_effects(layer.effects):
         return False
     if not layer.has_pixels():
         return len(layer.layers) == 0
