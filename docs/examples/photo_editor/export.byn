@@ -1,5 +1,6 @@
-"""What the photo editor asks before it saves a JPEG, WebP or PNG file: how good the picture is to be
-or how many colours it keeps, how large the file then is, and what of a camera's notes goes along.
+"""What the photo editor asks before it saves a JPEG, WebP or PNG file: how good the picture is to
+be or how many colours it keeps, how large the file then is, and what of a camera's notes goes
+along.
 """
 
 import gui
