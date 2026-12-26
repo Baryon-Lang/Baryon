@@ -15,7 +15,7 @@ from astrobaryon_viz_curves import LogStretch, PowerDistStretch, SinhStretch
 from astrobaryon_viz_histeq import HistEqStretch, InvertedHistEqStretch
 from astrobaryon_viz_interval import Interval, ManualInterval, duplicate_interval, image_limits
 from astrobaryon_viz_lupton import LuptonAsinhStretch, byte, same_shape
-from astrobaryon_viz_steps import clipped
+from astrobaryon_viz_steps import SHARED_PIXELS, clipped
 from astrobaryon_viz_stretch import ContrastBiasStretch, InvertedContrastBiasStretch
 from astrobaryon_viz_stretch import LinearStretch, PowerStretch, SqrtStretch, SquaredStretch
 
@@ -80,6 +80,12 @@ def _basic(
     curve: Stretch = LinearStretch() if stretch is None else duplicate(stretch)
     rows, columns = image_r.shape
     pixels: Array[u8, 3] = Array.zeros((rows, columns, 3), u8)
+    if rows * columns < SHARED_PIXELS:
+        for i in range(rows):
+            _band(image_r[i, :], red, curve, pixels[i, :, 0])
+            _band(image_g[i, :], green, curve, pixels[i, :, 1])
+            _band(image_b[i, :], blue, curve, pixels[i, :, 2])
+        return _saved(pixels, filename)
     for i in prange(rows):
         _band(image_r[i, :], red, curve, pixels[i, :, 0])
         _band(image_g[i, :], green, curve, pixels[i, :, 1])
@@ -207,30 +213,45 @@ def _lupton(
     black_b = image_limits(intervals[2], image_b)[0]
     rows, columns = image_r.shape
     pixels: Array[u8, 3] = Array.zeros((rows, columns, 3), u8)
+    if rows * columns < SHARED_PIXELS:
+        for i in range(rows):
+            pixels[i, :, :] = _lupton_row(
+                image_r[i, :] - black_r, image_g[i, :] - black_g, image_b[i, :] - black_b, stretch,
+            )
+        return pixels
     for i in prange(rows):
-        red = image_r[i, :] - black_r
-        green = image_g[i, :] - black_g
-        blue = image_b[i, :] - black_b
-        mean = Array.zeros(columns)
-        for j in range(columns):
-            mean[j] = (red[j] + green[j] + blue[j]) / 3.0
-        curve = _curved(stretch, mean)
-        for j in range(columns):
-            factor = 0.0
-            if not mean[j] <= 0.0:
-                factor = curve[j] / mean[j]
-            r = _above_zero(red[j] * factor)
-            g = _above_zero(green[j] * factor)
-            b = _above_zero(blue[j] * factor)
-            brightest = max(max(r, g), b)
-            if brightest > 1.0:
-                r = r / brightest
-                g = g / brightest
-                b = b / brightest
-            pixels[i, j, 0] = byte(r * 255.0)
-            pixels[i, j, 1] = byte(g * 255.0)
-            pixels[i, j, 2] = byte(b * 255.0)
+        pixels[i, :, :] = _lupton_row(
+            image_r[i, :] - black_r, image_g[i, :] - black_g, image_b[i, :] - black_b, stretch,
+        )
     return pixels
+
+
+def _lupton_row(
+    red: Array[f64, 1], green: Array[f64, 1], blue: Array[f64, 1], stretch: Curve,
+) -> Array[u8, 2]:
+    """The pixels of one row, whose three bands are given less their black."""
+    columns = len(red)
+    out: Array[u8, 2] = Array.zeros((columns, 3), u8)
+    mean = Array.zeros(columns)
+    for j in range(columns):
+        mean[j] = (red[j] + green[j] + blue[j]) / 3.0
+    curve = _curved(stretch, mean)
+    for j in range(columns):
+        factor = 0.0
+        if not mean[j] <= 0.0:
+            factor = curve[j] / mean[j]
+        r = _above_zero(red[j] * factor)
+        g = _above_zero(green[j] * factor)
+        b = _above_zero(blue[j] * factor)
+        brightest = max(max(r, g), b)
+        if brightest > 1.0:
+            r = r / brightest
+            g = g / brightest
+            b = b / brightest
+        out[j, 0] = byte(r * 255.0)
+        out[j, 1] = byte(g * 255.0)
+        out[j, 2] = byte(b * 255.0)
+    return out
 
 
 def _curved(stretch: Curve, mean: Array[f64, 1]) -> Array[f64, 1]:

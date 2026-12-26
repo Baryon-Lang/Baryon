@@ -210,10 +210,11 @@ slower than AstroPy because NumPy computes several `asinh` at a time and Baryon 
 digits differ. `HistEqStretch` sorts its data once and finds each value by bisection: 0.25 s for a
 2048 by 2048 image, where AstroPy takes 0.08 s.
 
-`MinMaxInterval`, `ManualInterval` and `SymmetricInterval` read an image where it lies, its rows on
-every core, and `make_rgb` and `make_lupton_rgb` make one row of the colour image at a time, so they
-need no other array of the image's size. Three 2048 by 2048 images give a Lupton image in 0.16 s on
-one core and 0.05 on four, and `make_rgb` with its default interval takes 0.10 s and 0.03.
+`MinMaxInterval`, `ManualInterval` and `SymmetricInterval` read an image where it lies, and
+`make_rgb` and `make_lupton_rgb` make one row of the colour image at a time, so they need no other
+array of the image's size. The rows run on every core from 4,096 pixels on. Three 2048 by 2048
+images give a Lupton image in 0.16 s on one core and 0.05 on four, and `make_rgb` with its default
+interval takes 0.10 s and 0.03.
 
 ## For AstroPy users
 
