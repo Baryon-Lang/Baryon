@@ -78,3 +78,40 @@ fn the_example_photo_editor_paints_with_a_brush_file() -> io::Result<()> {
     assert_eq!(ended, larger);
     Ok(())
 }
+
+/// The outline of the brush follows the mouse and is as large as the marks. The keys `[` and `]`
+/// change its size.
+#[test]
+fn the_example_photo_editor_shows_how_large_its_brush_is() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-outline", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    let places = [(420, 300), (415, 300), (412, 300), (408, 300)];
+    let sky = screen.colors(places)?;
+    // The light line in the middle of the rim, not quite white where it is slanted.
+    let (small, large) = ([0xF8; 3], [0xF0, 0xF0, 0xF1]);
+    screen.act("mousemove 420 300")?;
+    wait_for(&screen, places, [sky[0], small, sky[2], sky[3]])?;
+    screen.act("type ]]]]]")?;
+    wait_for(&screen, places, [sky[0], sky[1], sky[2], large])?;
+    // A dot fills it, under the outline and without it.
+    let stroke = [255, 208, 96];
+    screen.act("click 1")?;
+    wait_for(&screen, places, [stroke, stroke, stroke, large])?;
+    screen.act("mousemove 500 400")?;
+    wait_for(&screen, [places[1]], [stroke])?;
+    screen.act("type [[[[[")?;
+    screen.act("mousemove 420 300")?;
+    let ended = wait_for(&screen, [places[1]], [small])?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!(ended, [small]);
+    Ok(())
+}
