@@ -33,6 +33,38 @@ fn kdtree_matches_scipy() -> io::Result<()> {
     Ok(())
 }
 
+/// A tree of 20,000 points, many of which share a coordinate, is split on every core into as many
+/// nodes as `SciPy`'s, in every way of splitting, and gives `SciPy`'s neighbours (roadmap
+/// 3.22.16).
+#[test]
+fn a_large_tree_is_split_as_scipy_splits_it() -> io::Result<()> {
+    prints(
+        "spatial-large-tree",
+        "\
+from spatial import KDTree
+
+
+def main() -> Raises[None, ValueError]:
+    points = Array.zeros((20000, 3))
+    for j in range(20000):
+        points[j, 0] = f64(j * 7919 % 20011) / 20011.0
+        points[j, 1] = f64(j * 104729 % 1009) / 1009.0
+        points[j, 2] = f64(j % 7) * 0.5
+    for balanced in [True, False]:
+        for compact in [True, False]:
+            tree = KDTree(points, 10, compact, balanced)
+            distances, indices = tree.query(points[:200, :] * 0.97 + 0.01, k=2)
+            print(len(tree.tree.axes), indices.sum(), distances.sum())
+",
+        "\
+6953 3314099 15.886974649182179
+6967 3314099 15.886974649182179
+6499 3314099 15.886974649182179
+6469 3314099 15.886974649182179
+",
+    )
+}
+
 /// Bad points and settings raise `SciPy`'s errors with its messages, a query past the last
 /// point gives `SciPy`'s infinite distance and index `n`, and the tree's fields are `SciPy`'s. An
 /// empty list of neighbours panicked (roadmap 1.9.1421, issue #2072).

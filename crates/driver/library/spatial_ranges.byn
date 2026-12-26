@@ -181,9 +181,8 @@ def ball(
     axis = tree.axes[node]
     if axis == LEAF:
         for j in range(tree.starts[node], tree.ends[node]):
-            point = tree.indices[j]
-            if point_distance(tree, point, x, tracker.p, tracker.bound) <= tracker.bound:
-                found.append(point)
+            if point_distance(tree, j, x, tracker.p, tracker.bound) <= tracker.bound:
+                found.append(tree.indices[j])
         return
     enter(tracker, 1, True, axis, tree.splits[node])
     ball(tree, tracker, tree.lesser[node], x, found)
@@ -226,11 +225,11 @@ def _all_pairs(tree: Tree, one: int, two: int, found: InOut[list[int]]):
         _all_pairs(tree, tree.greater[one], two, found)
 
 
-def _row(tree: Tree, point: int) -> Array[f64, 1]:
-    """The coordinates of data point `point`."""
+def _row(tree: Tree, place: int) -> Array[f64, 1]:
+    """The coordinates of the point at `place` in node order."""
     row: Array[f64, 1] = Array.zeros(tree.data.shape[1])
     for axis in range(tree.data.shape[1]):
-        row[axis] = tree.data[point, axis]
+        row[axis] = tree.rows[place, axis]
     return row
 
 
@@ -242,8 +241,8 @@ def _leaf_pairs(tree: Tree, tracker: Tracker, one: int, two: int, found: InOut[l
         if one == two:
             first = i + 1
         for j in range(first, tree.ends[two]):
-            other = _row(tree, tree.indices[j])
-            distance = point_distance(tree, tree.indices[i], other, tracker.p, tracker.bound)
+            other = _row(tree, j)
+            distance = point_distance(tree, i, other, tracker.p, tracker.bound)
             if distance <= reach:
                 _ordered(found, tree.indices[i], tree.indices[j])
 

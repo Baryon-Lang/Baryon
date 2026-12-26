@@ -10,6 +10,11 @@ cut at the split. Inside a leaf the points keep the order the partitions leave t
 need not be SciPy's: that order only decides which of two points at exactly the same distance
 a search gives first.
 
+The points are kept a second time in node order, so those of a node lie together in memory for
+the searches. A large tree is split a level at a time, every branch of the level on a core of
+its own, until the branches are small; then each is built whole on one core, on a copy of its
+points, and their nodes are put together in the order one core makes them (roadmap 3.22.16).
+
 Internal to the standard library: `spatial` re-exports the public names. SciPy is copyright
 (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -18,6 +23,8 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 from integrate_ivp import spacing
 
 LEAF: Final = -1  # the split axis of a leaf node, which is not split
+_ALONE: Final = 4096  # the most points of a branch that are split on one core, at the least
+_BRANCHES: Final = 32  # a larger branch than the points divided by this is split on a core
 
 
 class Tree(Struct):
@@ -26,6 +33,7 @@ class Tree(Struct):
     `axes[k]` are in node `lesser[k]`, the rest in node `greater[k]`."""
 
     data: Array[f64, 2]  # the points, one per row
+    rows: Array[f64, 2]  # the points in node order: `rows[j]` is `data[indices[j]]`
     leafsize: int  # the most points a leaf holds, unless they cannot be told apart
     maxes: Array[f64, 1]  # the largest coordinate along each axis
     mins: Array[f64, 1]  # the smallest coordinate along each axis
@@ -38,93 +46,155 @@ class Tree(Struct):
     ends: list[int]  # where it ends, excluded
 
 
-def _bounds(
-    tree: Tree, start: int, end: int,
-) -> tuple[Array[f64, 1], Array[f64, 1]]:
-    """The tight box of the points `indices[start:end]`: the largest and the smallest
+class _Rules(Struct, Copy):
+    """How a tree is split, the same for every node."""
+
+    leafsize: int  # the most points a leaf holds
+    median: bool  # whether at the median, else in the middle of the box
+    compact: bool  # whether a node's box is that of its points, else its parent's cut
+
+
+class _Branch(Struct):
+    """A part of the tree: the points under one node, and the nodes made of them. The first point of
+    the branch is 0, and so is its first node."""
+
+    indices: Array[int, 1]  # which row of the data each point is, in node order once it is built
+    high: Array[f64, 1]  # the upper end of the box of the node being split
+    low: Array[f64, 1]  # its lower end
+    rows: Array[f64, 2]  # the points in node order, once the nodes are made
+    axes: list[int]  # the nodes, as in `Tree`
+    splits: list[f64]
+    lesser: list[int]
+    greater: list[int]
+    starts: list[int]
+    ends: list[int]
+
+
+class _Room(Struct):
+    """Room for as many points as the largest node that is split in it."""
+
+    rest: Array[int, 1]  # the points a split puts last
+    values: Array[f64, 1]  # the coordinates whose middle one is looked for
+    above: Array[f64, 1]  # those of them not below the last guess
+
+
+class _Cut(Struct, Copy):
+    """How a node is split: its points up to `at` are below `split` on `axis`, which is `LEAF` for a
+    node that is not split."""
+
+    axis: int
+    split: f64
+    at: int
+
+
+def _branch(indices: Owned[Array[int, 1]], high: Array[f64, 1], low: Array[f64, 1]) -> _Branch:
+    """The branch of the points `indices` in the box `low` to `high`, without nodes."""
+    rows: Array[f64, 2] = Array.zeros((0, 0))
+    return _Branch(indices, high.copy(), low.copy(), rows, [], [], [], [], [], [])
+
+
+def _room(count: int, rules: _Rules) -> _Room:
+    """The room to split `count` points."""
+    values = count if rules.median else 0
+    return _Room(Array.zeros(count, dtype=int), Array.zeros(values), Array.zeros(values))
+
+
+def _boxed(
+    rows: Array[f64, 2], order: Array[int, 1], start: int, end: int, high: InOut[Array[f64, 1]],
+    low: InOut[Array[f64, 1]],
+):
+    """Sets the box to the tight one of the points `order[start:end]`: the largest and the smallest
     coordinate along each axis."""
-    m = tree.data.shape[1]
-    maxes: Array[f64, 1] = Array.zeros(m)
-    mins: Array[f64, 1] = Array.zeros(m)
-    first = tree.indices[start]
-    for i in range(m):
-        maxes[i] = tree.data[first, i]
-        mins[i] = tree.data[first, i]
-    for j in range(start + 1, end):
-        point = tree.indices[j]
-        for i in range(m):
-            value = tree.data[point, i]
-            if not maxes[i] > value:
-                maxes[i] = value
-            if not mins[i] < value:
-                mins[i] = value
-    return (maxes, mins)
+    for i in range(rows.shape[1]):
+        largest = rows[order[start], i]
+        smallest = largest
+        for j in range(start + 1, end):
+            value = rows[order[j], i]
+            largest = max(largest, value)
+            smallest = min(smallest, value)
+        high[i] = largest
+        low[i] = smallest
 
 
-def _partitioned(tree: InOut[Tree], start: int, end: int, axis: int, split: f64) -> int:
-    """Puts the points of `indices[start:end]` below `split` on `axis` first, each side in
-    its former order, and returns where the rest begin. The points below move down in place,
-    as each is read before its slot is written; the rest wait in one scratch array."""
-    rest: Array[int, 1] = Array.zeros(end - start, dtype=int)
+def _partitioned(
+    rows: Array[f64, 2], order: InOut[Array[int, 1]], rest: InOut[Array[int, 1]], start: int,
+    end: int, cut: tuple[int, f64],
+) -> int:
+    """Puts the points of `order[start:end]` below the second number of `cut` on the axis that is
+    its first in front, each side in its former order, and returns where the rest begin. Every point
+    is written to both sides and counted on one, so no branch is guessed; those in front move down
+    in place, as each is read before its slot is written, and the rest wait in `rest`."""
+    axis, split = cut
     below = start
     above = 0
     for j in range(start, end):
-        point = tree.indices[j]
-        if tree.data[point, axis] < split:
-            tree.indices[below] = point
-            below += 1
-        else:
-            rest[above] = point
-            above += 1
+        point = order[j]
+        order[below] = point
+        rest[above] = point
+        is_below = int(rows[point, axis] < split)
+        below += is_below
+        above += 1 - is_below
     for k in range(above):
-        tree.indices[below + k] = rest[k]
+        order[below + k] = rest[k]
     return below
 
 
-def _extreme(tree: Tree, start: int, end: int, axis: int, largest: bool) -> f64:
-    """The smallest coordinate on `axis` of the points `indices[start:end]`, or the largest."""
-    value = tree.data[tree.indices[start], axis]
+def _extreme(
+    rows: Array[f64, 2], order: Array[int, 1], start: int, end: int, axis: int, largest: bool,
+) -> f64:
+    """The smallest coordinate on `axis` of the points `order[start:end]`, or the largest."""
+    value = rows[order[start], axis]
     for j in range(start + 1, end):
-        here = tree.data[tree.indices[j], axis]
-        if (largest and here > value) or (not largest and here < value):
-            value = here
+        here = rows[order[j], axis]
+        value = max(value, here) if largest else min(value, here)
     return value
 
 
-def _values(tree: Tree, start: int, end: int, axis: int) -> Array[f64, 1]:
-    """The coordinates on `axis` of the points `indices[start:end]`."""
-    values: Array[f64, 1] = Array.zeros(end - start)
-    for j in range(start, end):
-        values[j - start] = tree.data[tree.indices[j], axis]
-    return values
+def _middle(values: InOut[Array[f64, 1]], above: InOut[Array[f64, 1]], given: int) -> f64:
+    """The number that comes after the lesser half of the first `given` of `values`: those below a
+    guess are put in front and the rest beside them, and the part that holds the number is kept."""
+    count = given
+    wanted = count // 2
+    while True:
+        first = values[0]
+        middle = values[count // 2]
+        last = values[count - 1]
+        guess = max(min(first, middle), min(max(first, middle), last))
+        low = 0
+        high = 0
+        for k in range(count):
+            value = values[k]
+            values[low] = value
+            above[high] = value
+            is_below = int(value < guess)
+            low += is_below
+            high += 1 - is_below
+        if wanted < low:
+            count = low
+            continue
+        wanted -= low
+        # The guess is the least of the rest: those equal to it are taken out.
+        count = 0
+        for k in range(high):
+            values[count] = above[k]
+            count += int(above[k] > guess)
+        if wanted < high - count:
+            return guess
+        wanted -= high - count
 
 
-def _new_node(tree: InOut[Tree], start: int, end: int) -> int:
-    """Adds a leaf holding `indices[start:end]` and returns its number."""
-    tree.axes.append(LEAF)
-    tree.splits.append(0.0)
-    tree.lesser.append(-1)
-    tree.greater.append(-1)
-    tree.starts.append(start)
-    tree.ends.append(end)
-    return len(tree.axes) - 1
-
-
-def build(
-    tree: InOut[Tree], start: int, end: int, maxes: Array[f64, 1], mins: Array[f64, 1],
-    median: bool, compact: bool,
-) -> int:
-    """Builds the node holding `indices[start:end]` inside the box `mins` to `maxes` and its
-    children, as SciPy's `build` does, and returns its number."""
-    node = _new_node(tree, start, end)
-    if end - start <= tree.leafsize:
-        return node
-    high = maxes.copy()
-    low = mins.copy()
-    if compact:
-        box = _bounds(tree, start, end)
-        high = box[0].copy()
-        low = box[1].copy()
+def _cut(
+    rows: Array[f64, 2], order: InOut[Array[int, 1]], room: InOut[_Room], start: int, end: int,
+    high: InOut[Array[f64, 1]], low: InOut[Array[f64, 1]], rules: _Rules,
+) -> _Cut:
+    """Splits the node of the points `order[start:end]` in the box `low` to `high`, which becomes
+    the tight one when the rules say so, as SciPy's `build` does, and puts its points on their
+    sides."""
+    leaf = _Cut(LEAF, 0.0, end)
+    if end - start <= rules.leafsize:
+        return leaf
+    if rules.compact:
+        _boxed(rows, order, start, end, high, low)
     axis = 0
     size = 0.0
     for i in range(len(high)):
@@ -132,42 +202,187 @@ def build(
             axis = i
             size = high[i] - low[i]
     if high[axis] == low[axis]:
-        return node
+        return leaf
     split = (high[axis] + low[axis]) / 2.0
-    if median:
-        values = _values(tree, start, end, axis)
-        order = values.argsort()
-        split = values[order[(end - start) // 2]]
-    cut = _partitioned(tree, start, end, axis, split)
-    if cut == start:
-        smallest = _extreme(tree, start, end, axis, False)
+    if rules.median:
+        for j in range(start, end):
+            room.values[j - start] = rows[order[j], axis]
+        split = _middle(room.values, room.above, end - start)
+    at = _partitioned(rows, order, room.rest, start, end, (axis, split))
+    if at == start:
+        smallest = _extreme(rows, order, start, end, axis, False)
         split = smallest + spacing(smallest, 1.0)
-        cut = _partitioned(tree, start, end, axis, split)
-    elif cut == end:
-        split = _extreme(tree, start, end, axis, True)
-        cut = _partitioned(tree, start, end, axis, split)
-    if cut == start or cut == end:
-        tree.axes.pop()
-        tree.splits.pop()
-        tree.lesser.pop()
-        tree.greater.pop()
-        tree.starts.pop()
-        tree.ends.pop()
-        fixed = tree.data[tree.indices[start], axis]
-        high[axis] = fixed
-        low[axis] = fixed
-        return build(tree, start, end, high, low, median, compact)
-    middle_high = high.copy()
-    middle_high[axis] = split
-    less = build(tree, start, cut, middle_high, low, median, compact)
-    middle_low = low.copy()
-    middle_low[axis] = split
-    more = build(tree, cut, end, high, middle_low, median, compact)
-    tree.axes[node] = axis
-    tree.splits[node] = split
+        at = _partitioned(rows, order, room.rest, start, end, (axis, split))
+    elif at == end:
+        split = _extreme(rows, order, start, end, axis, True)
+        at = _partitioned(rows, order, room.rest, start, end, (axis, split))
+    if at > start and at < end:
+        return _Cut(axis, split, at)
+    # The points share one coordinate on this axis: the node is split on another.
+    upper = high[axis]
+    lower = low[axis]
+    high[axis] = rows[order[start], axis]
+    low[axis] = high[axis]
+    found = _cut(rows, order, room, start, end, high, low, rules)
+    high[axis] = upper
+    low[axis] = lower
+    return found
+
+
+def _halved(
+    data: Array[f64, 2], branch: _Branch, rules: _Rules,
+) -> tuple[_Cut, _Branch, _Branch]:
+    """How the branch's first node is split, then the branch of the points below the split and that
+    of the rest: all of them, and none, when it is not."""
+    count = len(branch.indices)
+    order = branch.indices.copy()
+    high = branch.high.copy()
+    low = branch.low.copy()
+    room = _room(count, rules)
+    cut = _cut(data, order, room, 0, count, high, low, rules)
+    less = _branch(order[: cut.at].copy(), high, low)
+    more = _branch(order[cut.at :].copy(), high, low)
+    if cut.axis != LEAF:
+        less.high[cut.axis] = cut.split
+        more.low[cut.axis] = cut.split
+    return (cut, less, more)
+
+
+def _grow(
+    branch: InOut[_Branch], rows: Array[f64, 2], order: InOut[Array[int, 1]], room: InOut[_Room],
+    start: int, end: int, rules: _Rules,
+) -> int:
+    """Builds the node of the points `order[start:end]`, in the branch's box, and the nodes under
+    it, and returns its number."""
+    cut = _cut(rows, order, room, start, end, branch.high, branch.low, rules)
+    node = len(branch.axes)
+    branch.axes.append(cut.axis)
+    branch.splits.append(cut.split)
+    branch.lesser.append(-1)
+    branch.greater.append(-1)
+    branch.starts.append(start)
+    branch.ends.append(end)
+    if cut.axis == LEAF:
+        return node
+    high = branch.high[cut.axis]
+    branch.high[cut.axis] = cut.split
+    less = _grow(branch, rows, order, room, start, cut.at, rules)
+    branch.lesser[node] = less
+    branch.high[cut.axis] = high
+    low = branch.low[cut.axis]
+    branch.low[cut.axis] = cut.split
+    more = _grow(branch, rows, order, room, cut.at, end, rules)
+    branch.greater[node] = more
+    branch.low[cut.axis] = low
+    return node
+
+
+def _grown(branch: InOut[_Branch], data: Array[f64, 2], rules: _Rules):
+    """Builds the branch whole, on a copy of its points that lie together, and puts its points in
+    node order."""
+    count = len(branch.indices)
+    m = data.shape[1]
+    rows: Array[f64, 2] = Array.zeros((count, m))
+    order: Array[int, 1] = Array.zeros(count, dtype=int)
+    for j in range(count):
+        order[j] = j
+        for i in range(m):
+            rows[j, i] = data[branch.indices[j], i]
+    room = _room(count, rules)
+    _grow(branch, rows, order, room, 0, count, rules)
+    branch.rows = Array.zeros((count, m))
+    for j in range(count):
+        for i in range(m):
+            branch.rows[j, i] = rows[order[j], i]
+        room.rest[j] = branch.indices[order[j]]
+    branch.indices[:] = room.rest
+
+
+class _Top(Struct, Copy):
+    """A node made before the branches are built whole: how it is split, and which of these nodes
+    are under it, or which branch it is."""
+
+    cut: _Cut
+    less: int  # the node below the split, -1 for a branch
+    more: int  # the node at or above it
+    branch: int  # the branch, -1 for a node that is split
+
+
+def _join(
+    tree: InOut[Tree], tops: list[_Top], branches: list[_Branch], top: int, start: int,
+) -> tuple[int, int]:
+    """Adds the node `tops[top]`, whose points begin at `start`, and every node under it to the
+    tree, a node before those below its split and these before the rest, as SciPy makes them.
+    Returns its number and where its points end."""
+    node = len(tree.axes)
+    if tops[top].branch >= 0:
+        held = tops[top].branch
+        count = len(branches[held].indices)
+        tree.rows[start : start + count, :] = branches[held].rows
+        tree.indices[start : start + count] = branches[held].indices
+        for k in range(len(branches[held].axes)):
+            inner = branches[held].axes[k] != LEAF
+            tree.axes.append(branches[held].axes[k])
+            tree.splits.append(branches[held].splits[k])
+            tree.lesser.append(node + branches[held].lesser[k] if inner else -1)
+            tree.greater.append(node + branches[held].greater[k] if inner else -1)
+            tree.starts.append(start + branches[held].starts[k])
+            tree.ends.append(start + branches[held].ends[k])
+        return (node, start + count)
+    tree.axes.append(tops[top].cut.axis)
+    tree.splits.append(tops[top].cut.split)
+    tree.lesser.append(-1)
+    tree.greater.append(-1)
+    tree.starts.append(start)
+    tree.ends.append(start)
+    less, middle = _join(tree, tops, branches, tops[top].less, start)
+    more, end = _join(tree, tops, branches, tops[top].more, middle)
     tree.lesser[node] = less
     tree.greater[node] = more
-    return node
+    tree.ends[node] = end
+    return (node, end)
+
+
+def _build(tree: InOut[Tree], rules: _Rules):
+    """Makes the nodes of a tree that has only its points and their box."""
+    n = tree.data.shape[0]
+    indices: Array[int, 1] = Array.zeros(n, dtype=int)
+    for point in range(n):
+        indices[point] = point
+    branches = [_branch(indices, tree.maxes, tree.mins)]
+    tops = [_Top(_Cut(LEAF, 0.0, 0), -1, -1, 0)]
+    level = [0]
+    while len(level) > 0:
+        large = [
+            top for top in level
+            if len(branches[tops[top].branch].indices) > max(_ALONE, n // _BRANCHES)
+        ]
+        wide = [tops[top].branch for top in large]
+        halves = [_no_halves() for _ in wide]
+        for k in prange(len(wide)):
+            halves[k] = _halved(tree.data, branches[wide[k]], rules)
+        level = []
+        for k in range(len(wide) - 1, -1, -1):
+            cut, less, more = halves.pop()
+            branches[wide[k]] = less
+            if cut.axis == LEAF:
+                continue
+            branches.append(more)
+            tops.append(_Top(cut, -1, -1, wide[k]))
+            tops.append(_Top(cut, -1, -1, len(branches) - 1))
+            tops[large[k]] = _Top(cut, len(tops) - 2, len(tops) - 1, -1)
+            level.append(len(tops) - 2)
+            level.append(len(tops) - 1)
+    for k in prange(len(branches)):
+        _grown(branches[k], tree.data, rules)
+    _join(tree, tops, branches, 0, 0)
+
+
+def _no_halves() -> tuple[_Cut, _Branch, _Branch]:
+    """The place of a cut that a core is to make."""
+    nothing: Array[int, 1] = Array.zeros(0, dtype=int)
+    none = _branch(nothing, Array.zeros(0), Array.zeros(0))
+    return (_Cut(LEAF, 0.0, 0), none.copy(), none)
 
 
 def built(
@@ -175,27 +390,22 @@ def built(
 ) -> Raises[Tree, ValueError]:
     """The k-d tree of `data`, one point per row, after SciPy's checks: every coordinate
     finite and `leafsize` at least 1, raising `ValueError` with SciPy's messages."""
-    n = data.shape[0]
-    m = data.shape[1]
+    n, m = data.shape
+    wrong = 0
     for point in range(n):
         for i in range(m):
-            value = data[point, i]
-            if value != value or value - value != 0.0:
-                raise ValueError("data must be finite, check for nan or inf values")
+            wrong += int(data[point, i] - data[point, i] != 0.0)
+    if wrong > 0:
+        raise ValueError("data must be finite, check for nan or inf values")
     if leafsize < 1:
         raise ValueError("leafsize must be at least 1")
-    maxes: Array[f64, 1] = Array.zeros(m)
-    mins: Array[f64, 1] = Array.zeros(m)
-    indices: Array[int, 1] = Array.zeros(n, dtype=int)
-    for point in range(n):
-        indices[point] = point
     tree = Tree(
-        data=data.copy(), leafsize=leafsize, maxes=maxes, mins=mins, indices=indices, axes=[],
-        splits=[], lesser=[], greater=[], starts=[], ends=[],
+        data=data.copy(), rows=Array.zeros((n, m)), leafsize=leafsize, maxes=Array.zeros(m),
+        mins=Array.zeros(m), indices=Array.zeros(n, dtype=int), axes=[], splits=[], lesser=[],
+        greater=[], starts=[], ends=[],
     )
     if n > 0:
-        box = _bounds(tree, 0, n)
-        tree.maxes = box[0].copy()
-        tree.mins = box[1].copy()
-    build(tree, 0, n, tree.maxes.copy(), tree.mins.copy(), balanced_tree, compact_nodes)
+        order = Array.arange(n)
+        _boxed(data, order, 0, n, tree.maxes, tree.mins)
+    _build(tree, _Rules(leafsize, balanced_tree, compact_nodes))
     return tree
