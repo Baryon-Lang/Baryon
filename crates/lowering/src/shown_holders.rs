@@ -20,8 +20,9 @@
 //! of the value inside. Cost: one text for each array, frame or quantity, and for a list or a
 //! dict one more for each item.
 //!
-//! A struct that holds itself, as a tree does, is left to the backend's own loop, which writes
-//! its quantities as plain numbers.
+//! A struct that holds itself, as a tree does, is left to the backend's own loop, and so is a
+//! struct in a generic function, whose type only an instance knows. The backend writes the units
+//! of their fields from the types the checker gives it (`ClassNames::written`, issue #3435).
 
 use crate::builder::Builder;
 use crate::frames::erase;

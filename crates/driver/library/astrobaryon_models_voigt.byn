@@ -15,8 +15,11 @@ from special_faddeeva import wofz
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
-from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_operands import Single
+from astrobaryon_models_parameter import Bounds, Parameter, hold_four
+from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
+from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 SQRT_PI: Final = 1.7724538509055159  # `np.sqrt(np.pi)`
@@ -44,7 +47,8 @@ class Voigt1D(Struct, Fittable1DModel):
 
     def __init__(
         self, x_0: f64 = 0.0, amplitude_L: f64 = 1.0, fwhm_L: f64 = 0.6366197723675814,
-        fwhm_G: f64 = 0.6931471805599453,
+        fwhm_G: f64 = 0.6931471805599453, fixed: dict[str, bool] | None = None,
+        bounds: Bounds | None = None,
     ):
         """A Voigt profile with `AstroPy`'s defaults: about 0, Lorentzian height 1 and
         width 2/π, Gaussian width ln 2."""
@@ -52,6 +56,10 @@ class Voigt1D(Struct, Fittable1DModel):
         self.amplitude_L = Parameter("amplitude_L", amplitude_L)
         self.fwhm_L = Parameter("fwhm_L", fwhm_L)
         self.fwhm_G = Parameter("fwhm_G", fwhm_G)
+        if fixed is not None or bounds is not None:
+            hold_four(
+                "Voigt1D", fixed, bounds, self.x_0, self.amplitude_L, self.fwhm_L, self.fwhm_G,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -71,6 +79,7 @@ class Voigt1D(Struct, Fittable1DModel):
         """The profile at `x`."""
         return _voigt(
             x, self.x_0.value, self.amplitude_L.value, self.fwhm_L.value, self.fwhm_G.value,
+            _depth(self.fwhm_L.value, self.fwhm_G.value),
         )
 
     def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
@@ -81,24 +90,21 @@ class Voigt1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The profile at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _voigt(
-                    x[i, j], self.x_0.value, self.amplitude_L.value, self.fwhm_L.value,
-                    self.fwhm_G.value,
-                )
-        return out
+        return at_grid(
+            x, _voigt,
+            (
+                self.x_0.value, self.amplitude_L.value, self.fwhm_L.value, self.fwhm_G.value,
+                _depth(self.fwhm_L.value, self.fwhm_G.value),
+            ),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], x_0: f64, amplitude_L: f64, fwhm_L: f64, fwhm_G: f64,
     ) -> Array[f64, 1]:
         """The profile of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _voigt(x[k], x_0, amplitude_L, fwhm_L, fwhm_G)
-        return out
+        depth = _depth(fwhm_L, fwhm_G)
+        return at_points(x, _voigt, (x_0, amplitude_L, fwhm_L, fwhm_G, depth))
 
     def fit_deriv(
         self, x: Array[f64, 1], x_0: f64, amplitude_L: f64, fwhm_L: f64, fwhm_G: f64,
@@ -144,6 +150,10 @@ class Voigt1D(Struct, Fittable1DModel):
         `AstroPy`'s."""
         return piped(self, other)
 
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
+
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
@@ -172,10 +182,16 @@ class Voigt1D(Struct, Fittable1DModel):
         return self.fit_deriv(x, values[0], values[1], values[2], values[3])
 
 
+def _depth(fwhm_L: f64, fwhm_G: f64) -> f64:
+    """How far above the real axis `_voigt` takes `wofz`, `fwhm_L sqrt_ln2 / fwhm_G`. Found once
+    per call, not per point."""
+    return fwhm_L * SQRT_LN2 / fwhm_G
 
-def _voigt(x: f64, x_0: f64, amplitude_L: f64, fwhm_L: f64, fwhm_G: f64) -> f64:
+
+def _voigt(
+    x: f64, x_0: f64, amplitude_L: f64, fwhm_L: f64, fwhm_G: f64, depth: f64
+) -> f64:
     """`AstroPy`'s `wofz(z).real * sqrt_ln2pi / fwhm_G * fwhm_L * amplitude_L` with
-    `z = (2 (x - x_0) + i fwhm_L) sqrt_ln2 / fwhm_G`."""
-    z = complex(2.0 * (x - x_0), fwhm_L) * SQRT_LN2 / fwhm_G
-    w = wofz(z)
+    `z = (2 (x - x_0) + i fwhm_L) sqrt_ln2 / fwhm_G`, whose imaginary part is `depth`."""
+    w = wofz(complex(2.0 * (x - x_0) * SQRT_LN2 / fwhm_G, depth))
     return w.real * SQRT_LN2_PI / fwhm_G * fwhm_L * amplitude_L

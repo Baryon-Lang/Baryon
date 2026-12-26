@@ -1,0 +1,49 @@
+import astrobaryon.units as u
+
+
+def raised(x: f64) -> Raises[f64, ValueError]:
+    if x > 2.0:
+        raise ValueError(f"too long: {x}")
+    return x
+
+
+def lengths(x: f64) -> Raises[list[f64], ValueError]:
+    return [raised(1.0), raised(x)]
+
+
+def forwarded(x: f64) -> Raises[Quantity[Array[f64, 1], u.m], ValueError]:
+    kept = [1.0, 2.0]
+    far = u.Quantity([raised(1.0), raised(x)], u.km).to(u.m)
+    return far + u.Quantity([kept[0], raised(x)], u.km)
+
+
+def main():
+    for x in [1.5, 3.0]:
+        try:
+            print(u.km.to(u.m, [raised(1.5), raised(x)]))
+        except ValueError as error:
+            print(error)
+        try:
+            print(u.Quantity([raised(1.5), raised(x)], u.km).to(u.m))
+        except ValueError as error:
+            print(error)
+        try:
+            print(u.Quantity([raised(1.5) * u.km, raised(x) * u.m], u.cm))
+        except ValueError as error:
+            print(error)
+        try:
+            print(u.Quantity([[raised(1.5), raised(x)], [1, 2]], u.km) * 2.0)
+        except ValueError as error:
+            print(error)
+        try:
+            print(u.Quantity(lengths(x), u.km).to(u.m))
+        except ValueError as error:
+            print(error)
+        try:
+            print(u.km.to(u.m, [raised(x * i) for i in range(2)]))
+        except ValueError as error:
+            print(error)
+        try:
+            print(forwarded(x))
+        except ValueError as error:
+            print(error)

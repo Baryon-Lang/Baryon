@@ -2,14 +2,17 @@
 
 `astrobaryon.modeling.models` is AstroPy's models with AstroPy's names: a line profile, a star's
 image or a flat sky written as a value that holds its parameters, called on points to give the model
-there (roadmap 4.2.7.1, 4.2.7.3 to 4.2.7.6, 4.2.7.8, 4.2.7.9 and 4.2.19.12). It holds the models Photutils fits to stars,
-`Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's other functional models: line
-profiles, power laws, waves, exponentials, star cluster profiles, boxes, disks, rings, planes, the
-Airy disk, the Sersic profiles of galaxies, the polynomial series in one and two dimensions, the
-black body, tables of values, [splines](#splines), the [halo of dark matter](#halos-of-dark-matter)
-around a galaxy, and compounds: models joined by arithmetic, fed into one another or with an input held ([what it holds](#what-it-holds)). Values and derivatives
-have AstroPy 8.0.3's bits, but for the five models [accuracy](#accuracy) lists. The fitters that
-move the parameters to fit data, such as `LevMarLSQFitter` and `TRFLSQFitter`, are in
+there (roadmap 4.2.7.1, 4.2.7.3 to 4.2.7.6, 4.2.7.8, 4.2.7.9, 4.2.7.12 and 4.2.19.12). It holds the
+models Photutils fits to stars, `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's
+other functional models: line profiles, power laws, waves, exponentials, star cluster profiles,
+boxes, disks, rings, planes, the Airy disk, the Sersic profiles of galaxies, the polynomial series
+in one and two dimensions, the black body, tables of values, [splines](#splines), the [halo of dark
+matter](#halos-of-dark-matter) around a galaxy, and compounds: models joined by arithmetic, fed into
+one another or with an input held ([what it holds](#what-it-holds)). Models side by side, rotations and
+other models that give more than one value have a page of their own, [Models that give several
+values](astrobaryon-transforms.md). Values and derivatives have
+AstroPy 8.0.3's bits, but for the five models [accuracy](#accuracy) lists. The fitters that move the
+parameters to fit data, such as `LevMarLSQFitter` and `TRFLSQFitter`, are in
 [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md).
 
 ```python
@@ -45,7 +48,11 @@ It prints:
 
 Every line is what AstroPy 8.0.3 prints, but for `param_names`, which AstroPy gives as a tuple.
 `fixed` and the lower bound on each standard deviation are what a fitter reads: a fixed
-parameter keeps its value, and a bounded one stays within its bounds.
+parameter keeps its value, and a bounded one stays within its bounds. Both can also be given when
+the model is made, as in AstroPy: `Gaussian1D(2.0, 0.5, 0.1, fixed={"mean": True},
+bounds={"stddev": (None, 5.0)})`. A pair of bounds takes the place of the model's own, `None`
+leaves a side open, and a name the model does not have stops the program with AstroPy's message.
+Every model with parameters takes them but `BlackBody` and `NFW`.
 
 A second example shows the models of roadmap 4.2.7.3:
 
@@ -100,9 +107,9 @@ profile, which is within the bounds of [accuracy](#accuracy).
 | `AiryDisk2D` | `amplitude=1.0`, `x_0=0.0`, `y_0=0.0`, `radius=1.0` | The image of a point through a round aperture, `amplitude * (2 J1(πr') / (πr'))**2`, its first zero at `radius` |
 | `Sersic1D` | `amplitude=1.0`, `r_eff=1.0`, `n=4.0` | A galaxy's brightness at radius `r`, `amplitude * exp(-b_n ((r / r_eff)**(1 / n) - 1))`, `b_n` from `special.gammaincinv` |
 | `Sersic2D` | `amplitude=1.0`, `r_eff=1.0`, `n=4.0`, `x_0=0.0`, `y_0=0.0`, `ellip=0.0`, `theta=0.0` | The same on an ellipse of ellipticity `ellip` turned `theta` radians |
-| `Polynomial1D`, `Chebyshev1D`, `Legendre1D` | `degree`, then `domain`, `window` and `coefficients` | The series `c0 + c1 P1(x) + ...` of powers, Chebyshev or Legendre polynomials ([polynomials](#polynomials)) |
-| `Polynomial2D` | `degree`, then `x_domain`, `y_domain`, `x_window`, `y_window`, `coefficients` | Every power `x**i y**j` with `i + j <= degree` |
-| `Hermite1D` | `degree`, then `domain`, `window` and `coefficients` | The series of the physicists' Hermite polynomials, `H1(x) = 2 x` |
+| `Polynomial1D`, `Chebyshev1D`, `Legendre1D` | `degree`, then `domain`, `window` and `coefficients`, or `c0=0.0` to `c9` by name | The series `c0 + c1 P1(x) + ...` of powers, Chebyshev or Legendre polynomials ([polynomials](#polynomials)) |
+| `Polynomial2D` | `degree`, then `x_domain`, `y_domain`, `x_window`, `y_window`, `coefficients`, or `c0_0=0.0` to `c3_3` by name | Every power `x**i y**j` with `i + j <= degree` |
+| `Hermite1D` | `degree`, then `domain`, `window` and `coefficients`, or `c0=0.0` to `c9` by name | The series of the physicists' Hermite polynomials, `H1(x) = 2 x` |
 | `Sine1D`, `Cosine1D`, `Tangent1D` | `amplitude=1.0`, `frequency=1.0`, `phase=0.0` | `amplitude * sin(2π (frequency * x + phase))` and so on, the phase in whole oscillations; `inverse` is the model below |
 | `ArcSine1D`, `ArcCosine1D`, `ArcTangent1D` | `amplitude=1.0`, `frequency=1.0`, `phase=0.0` | `(asin(x / amplitude) / 2π - phase) / frequency` and so on: where the wave of the same parameters is `x`; `inverse` is that wave |
 | `Exponential1D`, `Logarithmic1D` | `amplitude=1.0`, `tau=1.0` | `amplitude * exp(x / tau)` and `amplitude * ln(x / tau)`, `tau` not 0; each other's `inverse` |
@@ -120,7 +127,7 @@ profile, which is within the bounds of [accuracy](#accuracy).
 | `Ellipse2D` | `amplitude=1.0`, `x_0=0.0`, `y_0=0.0`, `a=1.0`, `b=1.0`, `theta=0.0` | `amplitude` inside the ellipse of half axes `a` and `b`, turned `theta` radians, 0 elsewhere |
 | `GeneralSersic2D` | `Sersic2D`'s, then `c=0.0` | `Sersic2D` with lines of equal brightness boxy for `c` above 0 and disky below |
 | `BlackBody` | `temperature=5000 K`, `scale=1.0` | The Planck function `2 h nu**3 / (c**2 (exp(h nu / k T) - 1))` times `scale`, per unit frequency or, for a `scale` in `erg / (cm2 AA s sr)`, per unit wavelength ([black bodies](#black-bodies)) |
-| `Chebyshev2D`, `Legendre2D` | `x_degree`, `y_degree`, then `x_domain`, `x_window`, `y_domain`, `y_window`, `coefficients` | Every product `P_i(x) P_j(y)` with `i <= x_degree` and `j <= y_degree` |
+| `Chebyshev2D`, `Legendre2D` | `x_degree`, `y_degree`, then `x_domain`, `x_window`, `y_domain`, `y_window`, `coefficients`, or `c0_0=0.0` to `c3_3` by name | Every product `P_i(x) P_j(y)` with `i <= x_degree` and `j <= y_degree` |
 | `Shift` | `offset=0.0` | `x + offset`, a coordinate moved; `inverse` moves it back |
 | `Scale`, `Multiply` | `factor=1.0` | `factor * x`; `inverse` divides. AstroPy's two differ for units alone |
 | `Tabular1D`, `Tabular2D` | `points=None`, `lookup_table`, `method="linear"`, `bounds_error=True`, `fill_value=nan` | A table of values read between its points ([tables as models](#tables-as-models)); no parameters |
@@ -152,37 +159,43 @@ The standard deviations of both Gaussians start with the lower bound AstroPy giv
 
 ## Polynomials
 
-A polynomial model holds its degree and a list of coefficients, `model.coefficients`, one
-`Parameter` each, named `c0`, `c1` and so on as `param_names` gives them. AstroPy names each as
-an attribute, `model.c1`; here `model.coefficients[1]` is that parameter, and its `value`,
-`fixed`, `min` and `max` are set the same way. The constructor takes the values as a list in
-the order of `param_names` rather than as keywords:
+A polynomial model holds its degree and its coefficients, one `Parameter` each, named `c0`, `c1`
+and so on as `param_names` gives them, or `c1_0` for `x` and `c0_1` for `y` in two variables. They
+are given by name when the model is made and read by name, `model.c1.value`, as in AstroPy. To
+change one afterwards, use the list `model.coefficients`, which holds them in the order of
+`param_names`:
 
 ```python
 from astrobaryon.modeling.models import Chebyshev2D, Polynomial1D
 
 
 def main():
-    trend = Polynomial1D(2, coefficients=[1.0, -2.0, 0.5])
+    trend = Polynomial1D(2, c0=1.0, c1=-2.0, c2=0.5, fixed={"c0": True})
     trend.coefficients[2].fixed = True
-    print(trend.param_names, trend.coefficients[2].fixed)
-    surface = Chebyshev2D(1, 1, x_domain=(0.0, 100.0), y_domain=(0.0, 50.0))
-    print(surface.param_names)
+    print(trend.param_names, trend.c1.value, trend.c2)
+    surface = Chebyshev2D(1, 1, x_domain=(0.0, 100.0), y_domain=(0.0, 50.0), c1_0=3.0)
+    print(surface.param_names, surface.c1_0.value)
 ```
 
 It prints:
 
 ```text
-['c0', 'c1', 'c2'] True
-['c0_0', 'c1_0', 'c0_1', 'c1_1']
+['c0', 'c1', 'c2'] -2.0 Parameter('c2', value=0.5, fixed=True)
+['c0_0', 'c1_0', 'c0_1', 'c1_1'] 3.0
 ```
+
+A program may read the degree while it runs, and the names of a class are fixed when it is
+compiled. So the names go up to `c9`, and up to the power 3 of each variable in two; the list
+goes on, `coefficients=[...]` when the model is made and `model.coefficients[12]` after. A name
+past the degree stops the program, where AstroPy raises, and so does giving both the list and a
+name. `model.c1` is a copy, so `model.c1.value = 3.0` is a compile error.
 
 A point is first mapped from the model's `domain` to its `window`, as AstroPy does, so that a
 series stays well conditioned far from 0. Windows are `(-1, 1)` unless given. `Polynomial1D` and
 `Polynomial2D` keep AstroPy's default domain `(-1, 1)`, which maps nothing; the Chebyshev and
 Legendre series have no domain unless given, and `LinearLSQFitter` then sets it to the range of
 the points, as AstroPy's does. A negative degree, or a list of coefficients of the
-wrong length, stops the program with AstroPy's message, since AstroPy raises there and a
+wrong length, stops the program, since AstroPy raises there and a
 polynomial whose degree does not match its coefficients is a mistake in the program, not in its
 data. The sums run in AstroPy's order, Horner's rule for powers and Clenshaw's for the series,
 so they keep its bits.
@@ -639,6 +652,26 @@ about 32 complex terms; and one term per coefficient per point for a polynomial;
 derivatives a row per parameter per operator. `fit_deriv` makes one array of one row per parameter
 and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 by 625 numbers.
 
+A functional model called at many points works them out on every core: a grid from 32,768 points on,
+about 181 by 181 pixels, and a line from 131,072 on, or from 4,000 for `Sersic2D`. The bits are
+those of one core. Smaller grids and lines, as a fit of one star has, stay on one core, where
+sharing them out would cost more than it saves. A 1000 by 1000 image or a line of a million points,
+in milliseconds, on a four-core 2.1 GHz Xeon beside AstroPy 8.0.3, which uses one core:
+
+| Model | One core | Four cores | AstroPy |
+| --- | --- | --- | --- |
+| `Gaussian2D` | 3.9 | 2.5 | 11 |
+| `Moffat2D` | 12 | 3.7 | 8.0 |
+| `Sersic2D` | 14 | 5.4 | 22 |
+| `AiryDisk2D` | 35 | 11 | 40 |
+| `Voigt1D` | 61 | 16 | 133 |
+| `PowerLaw1D` | 10 | 5.9 | 5.5 |
+| `BlackBody`, from wavelengths | 29 | 14 | 26 |
+| `Tabular1D` | 25 | 11 | 24 |
+
+On one core `PowerLaw1D`, `Sersic1D` and `Moffat2D` take 1.5 to 2 times AstroPy's time: it goes
+into `pow`, which Baryon rounds [correctly](array-functions.md#correct-rounding).
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon | Differences |
@@ -657,7 +690,9 @@ and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 b
 | `NFW(mass=..., massfactor=("critical", 200))` | `NFW(mass=..., massfactor=("critical", 200.0))` | The number is a float; `mass` has a unit; `A_NFW` is not public |
 | `tabular_model(2)`, `points` with units | `Tabular2D`; plain numbers | The two classes are there from the start, for one and two axes; no table of three |
 | `print(g.amplitude)` | The same | `Parameter('amplitude', value=1.0)`, with the constraints that are set; `tied=True` for a tied one, which AstroPy shows as its function, and no unit for a black body's temperature |
-| `Polynomial1D(2, c0=1.0, c1=-2.0)`, `p.c1` | `Polynomial1D(2, coefficients=[1.0, -2.0, 0.0])`, `p.coefficients[1]` | A list of coefficients, not one attribute per coefficient ([polynomials](#polynomials)) |
+| `Polynomial1D(2, c0=1.0, c1=-2.0)`, `p.c1.value` | The same | Names up to `c9`, and `c3_3` in two variables; past them the list `coefficients` ([polynomials](#polynomials)) |
+| `p.c1 = 3.0`, `p.c1.fixed = True` | `p.coefficients[1].value = 3.0`, `p.coefficients[1].fixed = True` | `p.c1` is a copy, for reading |
+| `Gaussian1D(fixed={"mean": True}, bounds={"stddev": (0, 5)})` | The same | `tied=` is not taken: set `tied` on the parameter and pass the function to the fitter ([tied parameters](astrobaryon-fitting.md#tied-parameters)); `BlackBody` and `NFW` take neither yet |
 | `Polynomial1D(-1)` | The same | Stops the program with AstroPy's message, rather than raising |
 | `Exponential1D(tau=0.0)`, `Logarithmic1D(tau=0.0)`, `Drude1D(x_0=0.0)`, `Ring2D(r_in=3.0, r_out=1.0)`, `SmoothlyBrokenPowerLaw1D(delta=0.0)` | The same | Stops the program and names the fault, rather than raising; setting a parameter's `value` afterwards is not checked |
 | `Sine1D().inverse(1.0)` | `back = Sine1D().inverse`, then `back(1.0)` | A property's value is called from a variable |
@@ -673,5 +708,5 @@ and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 b
 | `model[i]` of an input `fix_inputs` holds | `submodel(i)` stops the program | It is not a model |
 | `LinearLSQFitter()(Shift(), x, y)` | Does not compile | `Shift` has a term its parameter does not multiply, which `LinearLSQFitter` does not take yet; `Scale` and `Multiply` are fitted |
 | `MyModel() + Gaussian1D()` | `CompoundModel1D(MyModel(...)) + Gaussian1D()` | A model of your own, or a `BlackBody`, is put into a compound first. A compound holds one type of them; `fix_inputs` takes none, and `\|` feeds an image model into one-input models of the library alone. A `BlackBody` gives its plain number, without its unit, inside a compound ([models of your own](#models-of-your-own-in-a-compound)) |
-| `a & b`, `Mapping`, `Identity` | Not provided yet | Models of several outputs wait for JWST and Roman image coordinates, which need them (roadmap 4.2.7.7; the chief designer, 2026-12-23). Call the two models one after the other: `x2 = a(x)`, `y2 = b(y)` |
-| The other models of `astropy.modeling` | Coming | Such as the rotations and projections, roadmap 4.2.7; [every name](astropy-coverage.md#astropymodeling) |
+| `a & b`, `Mapping`, `Rotation2D`, `RotateNative2Celestial`, `SIP` and the others of several values | The same | [Models that give several values](astrobaryon-transforms.md), which has their differences |
+| The other models of `astropy.modeling` | Coming | Such as the projections of the sky, roadmap 4.2.7; [every name](astropy-coverage.md#astropymodeling) |

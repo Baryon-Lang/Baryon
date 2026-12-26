@@ -13,8 +13,11 @@ from math import acos, asin, atan, sqrt
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
-from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_operands import Single
+from astrobaryon_models_parameter import Bounds, Parameter, hold_three
+from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
+from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_waves import Cosine1D, Sine1D, Tangent1D
 
@@ -39,12 +42,17 @@ class ArcSine1D(Struct, Fittable1DModel):
     frequency: Parameter  # that wave's oscillations per unit
     phase: Parameter  # that wave's shift, in whole oscillations
 
-    def __init__(self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0):
+    def __init__(
+        self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0,
+        fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
+    ):
         """The inverse of the wave of `AstroPy`'s defaults: height 1, one oscillation per unit, no
         shift."""
         self.amplitude = Parameter("amplitude", amplitude)
         self.frequency = Parameter("frequency", frequency)
         self.phase = Parameter("phase", phase)
+        if fixed is not None or bounds is not None:
+            hold_three("ArcSine1D", fixed, bounds, self.amplitude, self.frequency, self.phase)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -75,23 +83,16 @@ class ArcSine1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The arc sine at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _arcsine1d(
-                    x[i, j], self.amplitude.value, self.frequency.value, self.phase.value,
-                )
-        return out
+        return at_grid(
+            x, _arcsine1d, (self.amplitude.value, self.frequency.value, self.phase.value),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], amplitude: f64, frequency: f64, phase: f64,
     ) -> Array[f64, 1]:
         """The arc sine of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _arcsine1d(x[k], amplitude, frequency, phase)
-        return out
+        return at_points(x, _arcsine1d, (amplitude, frequency, phase))
 
     def fit_deriv(
         self, x: Array[f64, 1], amplitude: f64, frequency: f64, phase: f64,
@@ -134,6 +135,10 @@ class ArcSine1D(Struct, Fittable1DModel):
         `AstroPy`'s."""
         return piped(self, other)
 
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
+
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
@@ -175,12 +180,17 @@ class ArcCosine1D(Struct, Fittable1DModel):
     frequency: Parameter  # that wave's oscillations per unit
     phase: Parameter  # that wave's shift, in whole oscillations
 
-    def __init__(self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0):
+    def __init__(
+        self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0,
+        fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
+    ):
         """The inverse of the wave of `AstroPy`'s defaults: height 1, one oscillation per unit, no
         shift."""
         self.amplitude = Parameter("amplitude", amplitude)
         self.frequency = Parameter("frequency", frequency)
         self.phase = Parameter("phase", phase)
+        if fixed is not None or bounds is not None:
+            hold_three("ArcCosine1D", fixed, bounds, self.amplitude, self.frequency, self.phase)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -211,23 +221,16 @@ class ArcCosine1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The arc cosine at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _arccosine1d(
-                    x[i, j], self.amplitude.value, self.frequency.value, self.phase.value,
-                )
-        return out
+        return at_grid(
+            x, _arccosine1d, (self.amplitude.value, self.frequency.value, self.phase.value),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], amplitude: f64, frequency: f64, phase: f64,
     ) -> Array[f64, 1]:
         """The arc cosine of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _arccosine1d(x[k], amplitude, frequency, phase)
-        return out
+        return at_points(x, _arccosine1d, (amplitude, frequency, phase))
 
     def fit_deriv(
         self, x: Array[f64, 1], amplitude: f64, frequency: f64, phase: f64,
@@ -270,6 +273,10 @@ class ArcCosine1D(Struct, Fittable1DModel):
         `AstroPy`'s."""
         return piped(self, other)
 
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
+
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
@@ -310,12 +317,17 @@ class ArcTangent1D(Struct, Fittable1DModel):
     frequency: Parameter  # that wave's oscillations per unit
     phase: Parameter  # that wave's shift, in whole oscillations
 
-    def __init__(self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0):
+    def __init__(
+        self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0,
+        fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
+    ):
         """The inverse of the wave of `AstroPy`'s defaults: height 1, one oscillation per unit, no
         shift."""
         self.amplitude = Parameter("amplitude", amplitude)
         self.frequency = Parameter("frequency", frequency)
         self.phase = Parameter("phase", phase)
+        if fixed is not None or bounds is not None:
+            hold_three("ArcTangent1D", fixed, bounds, self.amplitude, self.frequency, self.phase)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -346,23 +358,16 @@ class ArcTangent1D(Struct, Fittable1DModel):
 
     def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
         """The arc tangent at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _arctangent1d(
-                    x[i, j], self.amplitude.value, self.frequency.value, self.phase.value,
-                )
-        return out
+        return at_grid(
+            x, _arctangent1d, (self.amplitude.value, self.frequency.value, self.phase.value),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], amplitude: f64, frequency: f64, phase: f64,
     ) -> Array[f64, 1]:
         """The arc tangent of the parameters given, not the model's, at each point of `x`, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _arctangent1d(x[k], amplitude, frequency, phase)
-        return out
+        return at_points(x, _arctangent1d, (amplitude, frequency, phase))
 
     def fit_deriv(
         self, x: Array[f64, 1], amplitude: f64, frequency: f64, phase: f64,
@@ -404,6 +409,10 @@ class ArcTangent1D(Struct, Fittable1DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,

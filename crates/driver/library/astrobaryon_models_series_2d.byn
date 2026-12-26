@@ -11,18 +11,23 @@ Internal to the standard library: `astrobaryon.modeling.models` re-exports the p
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
+from astrobaryon_models_coefficients import (
+    Terms2D, give_2d, hold_coefficients, named_coefficients,
+)
 from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Linear2DModel, copied, holding
-from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_operands import Single
+from astrobaryon_models_parameter import Bounds, Parameter
 from astrobaryon_models_series_terms import (
     chebyshev_rows, chebyshev_terms, legendre_rows, legendre_terms, series_steps, series_sum,
 )
 from astrobaryon_models_text import text_series_2d
+from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_windows import (
-    low_high, mapped_all, named_coefficients, raveled, turned, window_of,
+    low_high, mapped_all, raveled, turned, window_of,
 )
 
 
@@ -44,16 +49,22 @@ class Chebyshev2D(Struct, Linear2DModel):
     x_window: tuple[f64, f64]  # the range `x` is mapped to
     y_domain: tuple[f64, f64] | None  # the range `y` is mapped from, or None
     y_window: tuple[f64, f64]  # the range `y` is mapped to
-    coefficients: list[Parameter]  # `AstroPy`'s parameters, in the order of `param_names`
+    terms: Embed[Terms2D]  # `coefficients`, a list of parameters, and their names
 
     def __init__(
         self, x_degree: int, y_degree: int, x_domain: tuple[f64, f64] | None = None,
         x_window: tuple[f64, f64] | None = None, y_domain: tuple[f64, f64] | None = None,
         y_window: tuple[f64, f64] | None = None, coefficients: list[f64] | None = None,
+        c0_0: f64 | None = None, c1_0: f64 | None = None, c2_0: f64 | None = None,
+        c3_0: f64 | None = None, c0_1: f64 | None = None, c1_1: f64 | None = None,
+        c2_1: f64 | None = None, c3_1: f64 | None = None, c0_2: f64 | None = None,
+        c1_2: f64 | None = None, c2_2: f64 | None = None, c3_2: f64 | None = None,
+        c0_3: f64 | None = None, c1_3: f64 | None = None, c2_3: f64 | None = None,
+        c3_3: f64 | None = None, fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A series of degrees `x_degree` and `y_degree` with every coefficient 0 unless
-        `coefficients` gives them in the order of `param_names`, no domains unless given, and
-        windows (-1, 1) unless given, in `AstroPy`'s order of arguments.
+        `coefficients` gives them in the order of `param_names` or the names do, no domains unless
+        given, and windows (-1, 1) unless given, in `AstroPy`'s order of arguments.
 
         Stops the program with `AstroPy`'s message for a negative degree, and for a list of
         coefficients of another length than `param_names`."""
@@ -64,7 +75,21 @@ class Chebyshev2D(Struct, Linear2DModel):
         self.x_window = (-1.0, 1.0) if x_window is None else x_window
         self.y_domain = y_domain
         self.y_window = (-1.0, 1.0) if y_window is None else y_window
-        self.coefficients = named_coefficients(_series_names(x_degree, y_degree), coefficients)
+        self.terms = Terms2D(named_coefficients(_series_names(x_degree, y_degree), coefficients))
+        if fixed is not None or bounds is not None:
+            hold_coefficients(self.terms.coefficients, "Chebyshev2D", fixed, bounds)
+        if (
+            c0_0 is not None or c1_0 is not None or c2_0 is not None or c3_0 is not None or
+            c0_1 is not None or c1_1 is not None or c2_1 is not None or c3_1 is not None or
+            c0_2 is not None or c1_2 is not None or c2_2 is not None or c3_2 is not None or
+            c0_3 is not None or c1_3 is not None or c2_3 is not None or c3_3 is not None
+        ):
+            give_2d(
+                self.terms.coefficients, "Chebyshev2D",
+                [c0_0, c1_0, c2_0, c3_0, c0_1, c1_1, c2_1, c3_1, c0_2, c1_2, c2_2, c3_2, c0_3,
+                c1_3, c2_3, c3_3],
+                coefficients is None,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -170,6 +195,10 @@ class Chebyshev2D(Struct, Linear2DModel):
         `AstroPy`'s."""
         return piped_2d(self, other)
 
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
+
     def fit_parameters(self) -> list[Parameter]:
         """The coefficients, with their values and constraints, for a fitter."""
         out: list[Parameter] = []
@@ -227,16 +256,22 @@ class Legendre2D(Struct, Linear2DModel):
     x_window: tuple[f64, f64]  # the range `x` is mapped to
     y_domain: tuple[f64, f64] | None  # the range `y` is mapped from, or None
     y_window: tuple[f64, f64]  # the range `y` is mapped to
-    coefficients: list[Parameter]  # `AstroPy`'s parameters, in the order of `param_names`
+    terms: Embed[Terms2D]  # `coefficients`, a list of parameters, and their names
 
     def __init__(
         self, x_degree: int, y_degree: int, x_domain: tuple[f64, f64] | None = None,
         x_window: tuple[f64, f64] | None = None, y_domain: tuple[f64, f64] | None = None,
         y_window: tuple[f64, f64] | None = None, coefficients: list[f64] | None = None,
+        c0_0: f64 | None = None, c1_0: f64 | None = None, c2_0: f64 | None = None,
+        c3_0: f64 | None = None, c0_1: f64 | None = None, c1_1: f64 | None = None,
+        c2_1: f64 | None = None, c3_1: f64 | None = None, c0_2: f64 | None = None,
+        c1_2: f64 | None = None, c2_2: f64 | None = None, c3_2: f64 | None = None,
+        c0_3: f64 | None = None, c1_3: f64 | None = None, c2_3: f64 | None = None,
+        c3_3: f64 | None = None, fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A series of degrees `x_degree` and `y_degree` with every coefficient 0 unless
-        `coefficients` gives them in the order of `param_names`, no domains unless given, and
-        windows (-1, 1) unless given, in `AstroPy`'s order of arguments.
+        `coefficients` gives them in the order of `param_names` or the names do, no domains unless
+        given, and windows (-1, 1) unless given, in `AstroPy`'s order of arguments.
 
         Stops the program with `AstroPy`'s message for a negative degree, and for a list of
         coefficients of another length than `param_names`."""
@@ -247,7 +282,21 @@ class Legendre2D(Struct, Linear2DModel):
         self.x_window = (-1.0, 1.0) if x_window is None else x_window
         self.y_domain = y_domain
         self.y_window = (-1.0, 1.0) if y_window is None else y_window
-        self.coefficients = named_coefficients(_series_names(x_degree, y_degree), coefficients)
+        self.terms = Terms2D(named_coefficients(_series_names(x_degree, y_degree), coefficients))
+        if fixed is not None or bounds is not None:
+            hold_coefficients(self.terms.coefficients, "Legendre2D", fixed, bounds)
+        if (
+            c0_0 is not None or c1_0 is not None or c2_0 is not None or c3_0 is not None or
+            c0_1 is not None or c1_1 is not None or c2_1 is not None or c3_1 is not None or
+            c0_2 is not None or c1_2 is not None or c2_2 is not None or c3_2 is not None or
+            c0_3 is not None or c1_3 is not None or c2_3 is not None or c3_3 is not None
+        ):
+            give_2d(
+                self.terms.coefficients, "Legendre2D",
+                [c0_0, c1_0, c2_0, c3_0, c0_1, c1_1, c2_1, c3_1, c0_2, c1_2, c2_2, c3_2, c0_3,
+                c1_3, c2_3, c3_3],
+                coefficients is None,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -352,6 +401,10 @@ class Legendre2D(Struct, Linear2DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped_2d(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The coefficients, with their values and constraints, for a fitter."""

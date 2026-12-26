@@ -210,3 +210,7 @@ its locks and the pen pressure at its nodes are not kept: a saved path shows.
 On 4 cores, three layers of 24 million 8-bit pixels, one of them in a group, are put together in
 3.6 seconds, saved in 1.9 and opened in 1.4. Putting together needs 16 bytes a pixel, and as much
 again for each group inside another.
+
+Layers without a group or an older mode, all with 8 bits for a colour, are quicker and are
+not copied: two of that size in 0.1 seconds, in 0.2 when the upper one is half clear, and in 0.2 in
+the mode `SCREEN`. The pixels are the same.
