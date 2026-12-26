@@ -1,5 +1,5 @@
 //! Retouching with a brush in the window of the example photo editor (`docs/examples/photo_editor`,
-//! roadmap 4.8.85).
+//! roadmap 4.8.85 and 4.8.170).
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
@@ -55,6 +55,54 @@ fn the_example_photo_editor_retouches() -> io::Result<()> {
     screen.act("mousemove 470 350 mousedown 1 mousemove 490 350 mouseup 1")?;
     let lighter = [[255, 242, 113], night[1]];
     assert_eq!(wait_for(&screen, places, lighter)?, lighter);
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
+/// The key W takes up Push, which takes a line along with the mouse. Grow makes it thicker the
+/// longer the button is down. Each is one step.
+#[test]
+fn the_example_photo_editor_warps() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-warp", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // On the line, beside it, and where the line is pushed to.
+    let places = [(500, 300), (500, 315), (500, 330)];
+    let [top, middle, low] = screen.colors(places)?;
+    let yellow = [255, 208, 96];
+    let drawn = [yellow, middle, low];
+    let steps = [
+        (
+            "mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1",
+            drawn,
+        ),
+        // A wide brush.
+        ("key w sleep 0.2 mousemove 230 58 click 1", drawn),
+        (
+            "mousemove 500 300 mousedown 1 mousemove 500 330 mouseup 1 mousemove 500 460",
+            [top, middle, yellow],
+        ),
+        ("key ctrl+z", drawn),
+        (
+            "mousemove 150 130 click 1 key Down key Return sleep 0.2 \
+             mousemove 500 300 mousedown 1",
+            [yellow, yellow, low],
+        ),
+        ("mouseup 1 mousemove 500 460", [yellow, yellow, low]),
+        ("key ctrl+z", drawn),
+    ];
+    for (action, expected) in steps {
+        screen.act(action)?;
+        assert_eq!(wait_for(&screen, places, expected)?, expected, "{action}");
+    }
     running.kill()?;
     running.wait()?;
     Ok(())

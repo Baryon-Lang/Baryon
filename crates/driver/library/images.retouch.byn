@@ -14,12 +14,13 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 The maths, and where it comes from, is in the files `images_retouch_move`,
-`images_retouch_heal` and `images_retouch_light`.
+`images_retouch_heal`, `images_retouch_light` and `images_retouch_warp`.
 """
 
 from math import isfinite
 
 from images import Image
+from images.brushes import Brush
 from images.layers import with_layer
 from images.selections import Selection
 from images_box import box_of, part_of, put_back
@@ -28,6 +29,8 @@ from images_retouch_heal import healed
 from images_retouch_light import Tones as Tones
 from images_retouch_light import lit
 from images_retouch_move import Move, along_plane, moved, seen, straight
+from images_retouch_warp import Warp as Warp
+from images_retouch_warp import box_of_marks, lay_marks, marks_of, seen_through, source_of
 
 
 def clone(
@@ -141,6 +144,52 @@ def dodge(
     part = image.crop(box)
     brighter = lit(light_of(part), part_of(mask, box), stops, tones)
     return put_back(image, of_light(part, brighter), box)
+
+
+def warp(
+    image: Image, places: list[tuple[f64, f64]], brush: Brush, way: Warp = Warp.PUSH,
+    amount: f64 = 1.0,
+) -> Raises[Image, ValueError]:
+    """`image` as if it were of rubber, after `brush` went over it through `places`, each a column
+    and a row. `amount` says how much, for each line from one place to the next, or for a single
+    place:
+
+    - `Warp.PUSH` takes the picture along, by this share of the line, 0 to 1.
+    - `Warp.GROW` makes it larger in the middle, 0.5 by half, or smaller with less than 0.
+    - `Warp.TURN` turns it, by so many degrees against the clock.
+
+    The middle of the brush moves in full, as far as its `hardness` says, though at most 0.8 of it,
+    and the rest less and less up to the rim, so that nothing tears. Its other settings do not
+    count. What lies beyond the picture is as its last pixels.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("moon.png")
+        moved = warp(photo, [(200.0, 180.0), (240.0, 180.0)], Brush(120.0, hardness=0.3))
+        warp(moved, [(400.0, 200.0)], Brush(90.0, hardness=0.0), Warp.GROW, 0.3).save("odd.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a place is not finite, the brush has no size, or `amount` is out of range:
+    less than 0 or more than 1 for a push, not above -1 for a scale.
+    """
+    ends = places[1:] if len(places) > 1 else places.copy()
+    field: Array[f32, 3] = Array.zeros((image.height, image.width, 2), f32)
+    left, top, right, bottom = image.width, image.height, 0, 0
+    for k, end in enumerate(ends):
+        marks = marks_of(places[k], end, brush.size, brush.hardness, way, amount)
+        lay_marks(field, marks)
+        box = box_of_marks(marks, image.size)
+        if box[0] < box[2]:
+            left, top = min(left, box[0]), min(top, box[1])
+            right, bottom = max(right, box[2]), max(bottom, box[3])
+    if left >= right:
+        return image.copy()
+    box = (left, top, right, bottom)
+    source = source_of(field, box)
+    made = seen_through(image.crop(source), (source[0], source[1]), field, box)
+    return put_back(image, made, box)
 
 
 def _check_size(image: Image, selection: Selection) -> Raises[None, ValueError]:

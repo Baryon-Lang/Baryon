@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **A warp brush**: `warp(image, places, brush, way, amount)` of
+  [`images.retouch`](docs/reference/image-retouch.md#warp) pushes, grows, shrinks and turns parts of
+  a picture as if it were of rubber. `Editor.warp` does so along a stroke, with undo, and the example
+  photo editor has it in Retouch and on the key W (roadmap 4.8.170).
 - **Looks from `.cube` files**: `load_color_lookup(path)` of
   [`images.resources`](docs/reference/image-resources.md#tables-of-colours) reads the tables of
   colours, or LUTs, that programs for photographs and films exchange, as an adjustment of the layers

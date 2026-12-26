@@ -10,8 +10,9 @@ window shows.
 
 Paint and Erase take a round, a square or a diamond tip, or a brush from a file of GIMP's.
 
-Retouch clones, heals, smudges, lightens, darkens, blurs or sharpens under the brush. Clone and Heal
-copy from where a click with Control was.
+Retouch clones, heals, smudges, lightens, darkens, blurs or sharpens under the brush, or pushes,
+grows, shrinks and swirls the picture there. Clone and Heal copy from where a click with Control
+was.
 
 A pull out of a ruler puts a guide on the picture, and View has a grid. Select, Gradient, Paint,
 Erase and Move snap to both. Move also takes a guide along, and beside the picture it is gone.
@@ -232,6 +233,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 lifted = True
             elif event.kind == gui.EventKind.BLUR:
                 lifted = True  # another window has the keyboard, and may get the release
+        if is_held and tool == Tool.RETOUCH and last is not None and retouch.goes_on():
+            tip = last if tip is None else tip
+            ui.again()
         # All the movements of a turn make one line of the brush.
         if last is not None and tip is not None:
             if tool == Tool.RETOUCH:

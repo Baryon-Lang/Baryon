@@ -455,7 +455,9 @@ Moon [0.        0.        0.        0.        0.        0.9843137 1.
  1.       ]
 ```
 
-Their numbers are rounded to the depth of the file, 1 part in 255 for 8 bits. The colour that GIMP
+Their numbers are rounded to the depth of the file, 1 part in 255 for 8 bits.
+So are the [masks](#a-layer) of layers: where a mask lets little of a dark layer through, a colour can
+change by up to 8 of 255 after saving and opening. The colour that GIMP
 shows a channel in is not kept: a saved one is black and hidden.
 
 `paths` does the same for [paths](image-paths.md), which GIMP lists under Paths. A path that came
