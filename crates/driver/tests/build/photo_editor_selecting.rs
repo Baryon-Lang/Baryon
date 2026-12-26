@@ -103,3 +103,42 @@ fn the_example_photo_editor_crops_to_a_colour() -> io::Result<()> {
     assert_eq!(back, painted);
     Ok(())
 }
+
+/// What is selected is kept by a name, another takes its place, and the menu brings the first back.
+#[test]
+fn the_example_photo_editor_keeps_a_selection() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-kept", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(305, 440)], [BACKGROUND])?;
+    let places = [(520, 250), (430, 400)];
+    let [first, second] = screen.colors(places)?;
+    let yellow = [255, 208, 96];
+    let fill = "mousemove 118 22 click 1 mousemove 118 169 click 1";
+    screen.act("key r mousemove 480 200 mousedown 1 mousemove 560 300 mouseup 1")?;
+    screen.act("mousemove 240 94 click 1 mousemove 240 121 click 1")?;
+    screen.act("mousemove 420 350 mousedown 1 mousemove 440 420 mouseup 1")?;
+    let steps = [
+        (fill, [first, yellow]),
+        ("key ctrl+z", [first, second]),
+        (
+            "mousemove 240 94 click 1 mousemove 240 145 click 1",
+            [first, second],
+        ),
+        (fill, [yellow, second]),
+    ];
+    for (action, expected) in steps {
+        screen.act(action)?;
+        let found = wait_for(&screen, places, expected)?;
+        assert_eq!(found, expected, "after {action}");
+    }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}

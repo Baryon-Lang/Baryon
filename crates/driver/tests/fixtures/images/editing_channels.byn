@@ -1,0 +1,110 @@
+"""Selections that an editor keeps by their names (roadmap 4.8.157): that they follow a cut, a change
+of size and every turn as the mask of a layer does, that each step on them can be taken back, and
+that files with layers keep them."""
+
+from images import Image, Transpose
+from images.editing import Editor
+from images.layers import open_layers
+from images.selections import Selection
+from random import Random
+
+
+def said(editor: Editor) -> Raises[str, ValueError]:
+    """The names of what is kept, each with its box and how much it selects."""
+    found: list[str] = []
+    for name, channel in editor.channels.items():
+        total = round(float(channel.to_array().sum()))
+        found.append(f"{name} {channel.size} {channel.bounds()} {total}")
+    return "; ".join(found)
+
+
+def turns() -> Raises[None, ValueError]:
+    """A kept selection and a mask of the same shape stay the same."""
+    chosen = Selection.ellipse((100, 80), (15, 10, 70, 45)).feather(2.0)
+    wrong = 0
+    for k in range(11):
+        editor = Editor.from_image(Image.new("RGB", (100, 80), "white"))
+        editor.select(chosen)
+        editor.add_mask()
+        editor.put_channel("Moon", chosen)
+        if k < 7:
+            editor.transpose(Transpose(k))
+        elif k == 7:
+            editor.crop((-10, 5, 95, 60))
+        elif k == 8:
+            editor.resize((250, 120))
+        else:
+            editor.rotate(20.0, crop=k == 9)
+        match editor.mask():
+            case Selection() as mask:
+                kept = editor.channels["Moon"].copy()
+                is_same = mask.size == kept.size == editor.size
+                is_same = is_same and bool((mask.to_array() == kept.to_array()).all())
+                wrong += int(not is_same)
+            case None:
+                wrong += 1
+    print("wrong turns:", wrong)
+
+
+def steps() -> Raises[None, ValueError]:
+    """Every step, taken back and made again in any order."""
+    editor = Editor.from_image(Image.new("RGB", (100, 80), "#204060"))
+    states = [said(editor)]
+    size = (100, 80)
+    editor.put_channel("Left", Selection.rectangle(size, (0, 0, 50, 80)))
+    states.append(said(editor))
+    editor.put_channel("Top", Selection.rectangle(size, (0, 0, 100, 40)))
+    states.append(said(editor))
+    editor.put_channel("Middle", Selection.rectangle(size, (40, 30, 60, 50)))
+    states.append(said(editor))
+    editor.put_channel("Top", Selection.rectangle(size, (0, 0, 100, 10)))  # in place of the other
+    states.append(said(editor))
+    editor.remove_channel("Left")
+    states.append(said(editor))
+    editor.crop((20, 0, 80, 80))
+    states.append(said(editor))
+    editor.select(editor.channels["Middle"].copy())
+    editor.fill("red")
+    states.append(said(editor))
+    editor.remove_channel("Top")
+    states.append(said(editor))
+    print(editor.steps())
+    for state in states:
+        print(f"[{state}]")
+    print(editor.flat[40, 30, :], editor.flat[40, 45, :], editor.steps_memory)
+    random = Random(8)
+    wrong = 0
+    for _ in range(80):
+        to = random.randrange(len(states))
+        editor.go_to_step(to)
+        wrong += int(said(editor) != states[to])
+    print("wrong:", wrong)
+    try:
+        editor.put_channel("Small", Selection.rectangle((3, 3), (0, 0, 1, 1)))
+    except ValueError as error:
+        print(error)
+    try:
+        editor.remove_channel("Small")
+    except ValueError as error:
+        print(error)
+
+
+def files() -> Raises[None, OSError | ValueError]:
+    """What is kept in files with layers."""
+    editor = Editor.from_image(Image.new("RGB", (100, 80), "#204060"))
+    editor.put_channel("Moon", Selection.ellipse((100, 80), (15, 10, 70, 45)))
+    editor.put_channel("Left", Selection.rectangle((100, 80), (0, 0, 50, 80)))
+    for name in ["channels.xcf", "channels.psd"]:
+        editor.save(name)
+        again = Editor.open(name)
+        print(name, said(again), again.is_simplified, open_layers(name).left_out)
+        far = 0.0
+        for key, channel in again.channels.items():
+            far = max(far, float(abs(channel.to_array() - editor.channels[key].to_array()).max()))
+        print("far" if far > 0.002 else "the same", again.can_undo)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    turns()
+    steps()
+    files()

@@ -10,6 +10,7 @@ from images.paths import Path
 from images.profiles import Profile
 from images.selections import Selection
 from images_editing_area import Area
+from images_editing_channels import copied_channels, exchanged
 from images_editing_colors import Colors
 from images_editing_depth import mode_of
 from images_editing_masks import copied_mask
@@ -53,6 +54,7 @@ class Stack(Struct):
     chosen: int  # the layer that the methods change, counted from the lowest, 0
     guides: Guides  # lines to put things in line by
     paths: dict[str, Path]  # curves by their names, the topmost first, that lie on no layer
+    channels: dict[str, Selection]  # selections kept by their names
     _area: Area  # what is selected
     _done: list[Step]  # every step, the oldest first
     _undone: list[Step]  # the steps taken back, the last one to make again first
@@ -72,7 +74,7 @@ class Stack(Struct):
         return Stack(
             layers, Array.zeros((rows, columns, 3), dtype=u8),
             Array.zeros((rows, columns, 3), dtype=u8), Colors.of(profile), chosen,
-            Guides([], []), {}, Area.everywhere(), [], [], _MEMORY, False, Going.NOTHING, True,
+            Guides([], []), {}, {}, Area.everywhere(), [], [], _MEMORY, False, Going.NOTHING, True,
             True,
         )
 
@@ -453,7 +455,21 @@ class Stack(Struct):
         paths = copied_paths(self.paths if has_paths else step.paths)
         if has_paths:
             self.paths = copied_paths(step.paths)
+        mask: Selection | None = None
+        name = step.name.copy()
+        row = 0
+        channels: dict[str, Selection] = {}
+        if step.change == Change.CHANNEL:
+            mask, row = exchanged(self.channels, name, step.mask, step.to)
+        elif is_resized:
+            channels = copied_channels(self.channels)
+            self.channels = copied_channels(step.channels)
         back, box = turn_back(self.layers, step)
+        back.channels = channels
+        if back.change == Change.CHANNEL:
+            back.mask = mask
+            back.name = name
+            back.to = row
         back.title = title
         if has_guides:
             back.guides = guides

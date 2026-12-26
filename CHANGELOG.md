@@ -188,6 +188,10 @@ each may carry new features as well as fixes.
 - **Draw a path in the example photo editor**: the tool Path sets points, bends the curve between
   them, and selects inside it or paints along it. It changes the paths of GIMP's and Photoshop's
   files too ([reference](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.153).
+- **Kept selections in an `Editor`**: `editor.put_channel(name, selection)` of `images.editing`
+  keeps one with the picture, and `editor.channels` has those that a file of GIMP's or Photoshop's
+  brings along, where an `Editor` dropped them. The example photo editor has a menu for them
+  ([reference](docs/reference/image-editing.md#kept-selections), roadmap 4.8.157).
 - **Photoshop files**: `open_layers`, `save_layers`, `Editor.open` and `editor.save` read and write
   `.psd` and `.psb` files with their layers, groups, masks, clipping masks, channels and paths, and
   `merge_layers` mixes them as Photoshop does

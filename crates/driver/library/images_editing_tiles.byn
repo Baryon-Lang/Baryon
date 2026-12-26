@@ -65,6 +65,8 @@ def memory_of(step: Step) -> int:
                 total += 4 * shares.size[0] * shares.size[1]
             case None:
                 pass
+    for channel in step.channels.values():
+        total += 4 * channel.size[0] * channel.size[1]
     return total + 48 * nodes_in(step.paths)
 
 

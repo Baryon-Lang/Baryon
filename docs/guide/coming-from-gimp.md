@@ -103,7 +103,7 @@ Not here: camera raw files, and printing.
 | Add, Subtract, Intersect, Invert | `a \| b`, `a - b`, `a & b`, `~a` |
 | Feather, Sharpen, Shrink, Grow | `feather` ≠, `sharpen` ≠, `shrink` ≠, `grow` ≠ |
 | Border, Remove Holes | `border` ≠, `remove_holes` ≠ |
-| Save to Channel, Channel to Selection | `selection.to_image()`, `Selection.from_image(image)` |
+| Save to Channel, Channel to Selection | `selection.to_image()`, `Selection.from_image(image)`; of an `Editor` [`put_channel(name, selection)`, `channels`](../reference/image-editing.md#kept-selections) |
 
 Not here: Distort. Quick Mask and Float belong to an editor.
 
@@ -253,6 +253,7 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Paintbrush, Pencil, Eraser, Bucket Fill, Gradient, Text, Color Picker | Paint, Erase, Fill, Gradient, Write, Pick a colour |
 | Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen | Retouch |
 | Rectangle, Ellipse, Free and Fuzzy Select | Select, with a choice of the shape |
+| Select > Save to Channel, Channel to Selection | Select: Kept |
 | Paths, Edit > Stroke Path, Select > From Path, To Path | Path: Select inside, Paint along, From selection |
 | Move, Scale, Rotate, Shear, Perspective | Move the layer; Layer: Scale and turn, where Shift lets a corner go anywhere |
 

@@ -1,5 +1,6 @@
 """The tool Select of the photo editor: boxes, ellipses, free lines and areas of one colour, joined
-to what is selected already or taken from it, and what can be done to a selection.
+to what is selected already or taken from it, what can be done to a selection, and those that the
+picture keeps by a name.
 
 While the mouse pulls, the shape is only lines over the picture. What it selects is worked out once,
 when the button goes up, so that a large picture does not hold the mouse back.
@@ -66,9 +67,18 @@ class Selecting(Struct):
         changes = [Change(k).name.capitalize() for k in range(7)]
         change = ui.menu("Change", changes)
         self.choose_way(ui)
+        ui.beside()
+        names = list(editor.channels.keys())
+        kept = ui.menu("Kept", ["Keep this"] + names + [f"Drop {name}" for name in names])
         if change >= 0:
             self.change(editor, Change(change))
-        return change >= 0
+        elif kept > len(names):
+            editor.remove_channel(names[kept - len(names) - 1])
+        elif kept > 0:
+            self.join(editor, editor.channels[names[kept - 1]].copy())
+        elif kept == 0:
+            _keep(editor)
+        return change >= 0 or kept > 0
 
     def choose_way(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[None, ValueError]:
         """Shows how a new selection joins the one there was."""
@@ -203,6 +213,18 @@ class Selecting(Struct):
             (corners[k][0], corners[k][1], corners[(k + 1) % count][0], corners[(k + 1) % count][1])
             for k in range(count)
         ]
+
+
+def _keep(editor: InOut[Editor]) -> Raises[None, ValueError]:
+    """Keeps what is selected in the picture, by the first name that is free."""
+    match editor.selection():
+        case Selection() as now:
+            count = 1
+            while f"Selection {count}" in editor.channels:
+                count += 1
+            editor.put_channel(f"Selection {count}", now)
+        case None:
+            pass
 
 
 def _box(first: tuple[f64, f64], last: tuple[f64, f64]) -> tuple[f64, f64, f64, f64]:
