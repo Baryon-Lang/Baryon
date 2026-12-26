@@ -98,14 +98,11 @@ impl Endings {
             Some(Known::Nothing) => value(body, name).and_then(|name| ending(&name)),
             Some(Known::End(_)) | None => None,
         };
-        match ending {
-            Some(ending) => {
-                self.known.insert(ending);
-            }
-            None => {
-                self.any = true;
-                self.any_layered |= is_editor;
-            }
+        if let Some(ending) = ending {
+            self.known.insert(ending);
+        } else {
+            self.any = true;
+            self.any_layered |= is_editor;
         }
     }
 }
