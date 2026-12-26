@@ -5,6 +5,8 @@ and the others rest here with all their layers and steps.
 import gui
 from images.editing import Editor
 
+UNSAVED: Final = "Not saved. Close it again to drop it."
+
 
 class Pictures(Struct):
     """Names of all pictures, and the editors of all but the one that shows."""
@@ -39,7 +41,7 @@ class Pictures(Struct):
         if self.is_saved[self.shown] or self.is_warned:
             return ""
         self.is_warned = True
-        return "Not saved. Close it again to drop it."
+        return UNSAVED.copy()
 
     def taken(self: InOut[Self], picture: int, closes: bool) -> tuple[Editor, gui.View]:
         """Takes out the editor of a `picture` that is to show in place of the one that does, which
