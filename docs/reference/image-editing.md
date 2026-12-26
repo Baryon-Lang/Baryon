@@ -18,7 +18,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`ink(color)`, `to_screen(image)`, `from_screen(image)`](#colours) | Between the colours of a screen and those of a photograph with a colour profile |
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
 | [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time, also [with a pen or a brush file](#a-pen-and-brushes-from-files) |
-| [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
+| [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`, `warp`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
 | [`fill(color, area=None)`](#a-first-edit) | One colour over the layer, or over [an area of it](#a-part-of-the-picture) |
 | [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
@@ -173,9 +173,11 @@ gives the part that changed:
 | `smudge(start, end, brush, rate=0.5)` | Drags the colours along, as a finger in wet paint. `rate` is how much goes along |
 | `blur(start, end, brush, radius=4.0)` | Makes it softer |
 | `sharpen(start, end, brush, radius=2.0, amount=1.0)` | Makes it crisper |
+| `warp(start, end, brush, way=Warp.PUSH, amount=1.0)` | Pushes it along, or with [`Warp`](image-retouch.md#warp) `GROW` and `TURN` makes it larger or turns it. A second call at one place goes on from the first |
 
-Keep to one of them for a stroke. All but `smudge` start from the layer as it was before the stroke,
-so going twice over a place does no more than going once, and a copy never copies itself. They keep
+Keep to one of them for a stroke. All but `smudge` start from the layer as it was before the stroke.
+Going twice over a place does no more than going once, except with `warp`, and a copy never copies
+itself. They keep
 to what is selected, and change the [mask](#masks) while `is_on_mask`, as `paint` does. The
 functions of [`images.retouch`](image-retouch.md) do the same to a picture without an editor.
 

@@ -4,14 +4,28 @@ a colour, and the controls that choose one.
 Clone and Heal copy from another place, which a person sets by a click with Control held down. Heal
 fits what it lays to all of its rim, which takes longer the longer the stroke is, so while the mouse
 pulls, the plain copy shows, and it is fitted once, when the button goes up.
+
+Push takes the picture along as if it were of rubber. Grow, Shrink and the two swirls do more the
+longer the button is down.
 """
 
 import gui
+import math
+import time
 from images.brushes import Brush
 from images.editing import Editor
+from images.retouch import Warp
+from listing import named
 
 # Half the width of the cross where Clone and Heal copy from, in units of the desktop.
 _HALF: Final = 8.0
+
+# How fast Grow, Shrink and the swirls are at full strength: as a power of e, and in degrees, in a
+# second.
+_GROWTH: Final = 1.5
+_TURN: Final = 180.0
+# The longest time between two turns of the loop that counts, so that a slow one does not jump.
+_LONGEST: Final = 0.1
 
 
 class Kind(Enum):
@@ -24,6 +38,11 @@ class Kind(Enum):
     DARKER = 4
     BLUR = 5
     SHARPEN = 6
+    PUSH = 7  # take the picture along
+    GROW = 8
+    SHRINK = 9
+    SWIRL_LEFT = 10
+    SWIRL_RIGHT = 11
 
 
 class Retouch(Struct):
@@ -33,6 +52,7 @@ class Retouch(Struct):
     strength: f64  # in percent
     source: tuple[f64, f64] | None  # where Clone and Heal begin to copy, in the picture
     began: tuple[f64, f64]  # where the stroke began
+    since: f64 = 0.0  # when its last piece was made, in seconds
 
     def first() -> Retouch:
         """Clone, at full strength, without a place to copy from yet."""
@@ -42,15 +62,19 @@ class Retouch(Struct):
         """Whether the brush needs a place to copy from."""
         return self.kind == Kind.CLONE or self.kind == Kind.HEAL
 
+    def goes_on(self) -> bool:
+        """Whether the brush does more while it is held in one place."""
+        return self.kind.value >= Kind.GROW.value
+
     def take(self: InOut[Self], kind: Kind) -> None:
         """Makes the brush do `kind` from now on, at the strength that suits it."""
         if kind != self.kind:
             self.kind = kind
-            self.strength = 100.0 if self.copies() else 50.0
+            self.strength = 100.0 if self.copies() or kind == Kind.PUSH else 50.0
 
     def panel(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[None, ValueError]:
         """Shows which kind it is, and how strong."""
-        kinds = [Kind(k).name.capitalize() for k in range(7)]
+        kinds = [named(Kind(k).name) for k in range(12)]
         self.take(Kind(max(ui.drop_down("Brush does", kinds, self.kind.value), 0)))
         self.strength = ui.slider("Strength", self.strength, 0.0, 100.0)
 
@@ -67,17 +91,21 @@ class Retouch(Struct):
         if not editor.is_on_mask and editor.layers[editor.chosen].image.getbbox() is None:
             return "There is nothing on the layer here."
         self.began = place
+        self.since = time.perf_counter()
         editor.begin()
-        editor.name_step(self.kind.name.capitalize())
+        editor.name_step(named(self.kind.name))
         return ""
 
     def pull(
-        self, editor: InOut[Editor], start: tuple[f64, f64], end: tuple[f64, f64],
+        self: InOut[Self], editor: InOut[Editor], start: tuple[f64, f64], end: tuple[f64, f64],
         brush: Owned[Brush], is_last: bool,
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Goes on with the stroke, and gives the part of the picture that changed. `is_last` when
         the button went up."""
         share = 0.01 * self.strength
+        now = time.perf_counter()
+        amount = share * min(now - self.since, _LONGEST)
+        self.since = now
         match self.kind:
             case Kind.CLONE | Kind.HEAL:
                 brush.opacity = share
@@ -95,6 +123,16 @@ class Retouch(Struct):
                 return editor.blur(start, end, brush, 12.0 * share)
             case Kind.SHARPEN:
                 return editor.sharpen(start, end, brush, 2.0, 3.0 * share)
+            case Kind.PUSH:
+                return editor.warp(start, end, brush, Warp.PUSH, share)
+            case Kind.GROW:
+                return editor.warp(start, end, brush, Warp.GROW, math.expm1(_GROWTH * amount))
+            case Kind.SHRINK:
+                return editor.warp(start, end, brush, Warp.GROW, math.expm1(-_GROWTH * amount))
+            case Kind.SWIRL_LEFT:
+                return editor.warp(start, end, brush, Warp.TURN, _TURN * amount)
+            case Kind.SWIRL_RIGHT:
+                return editor.warp(start, end, brush, Warp.TURN, -_TURN * amount)
 
     def _offset(self) -> tuple[f64, f64]:
         """How far from the brush it copies."""

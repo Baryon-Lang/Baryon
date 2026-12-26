@@ -11,6 +11,7 @@ names and forms. [Roadmap](../../ROADMAP.md) 4.8.17 lists what follows.
 | [`heal(image, selection, source, target, picture=None, plane=[])`](#heal) | The same, but the copy takes on the light and colour of its new place |
 | [`dodge(image, selection, stops=0.5, tones=Tones.ALL)`](#dodge-and-burn) | The picture lighter there, or darker |
 | [`Brush.smudge(image, along, rate=0.5, seed=0)`](#smudge) | Colours dragged along by a brush |
+| [`warp(image, places, brush, way=Warp.PUSH, amount=1.0)`](#warp) | The picture pushed along, grown, shrunk or turned under a brush |
 | [`selection.apply(image, changed)`](#blur-and-sharpen-by-hand) | Any filter, only along a stroke |
 
 Places are `(x, y)` in pixels from the top left corner, so the middle of the first pixel is at
@@ -188,6 +189,53 @@ def main() -> Raises[None, ValueError]:
 1.0 [255 255 255 255 254 253 233  52   0]
 ```
 
+## Warp
+
+`warp` treats the picture as rubber, as GIMP's Warp Transform does: a nose made smaller, a line that
+should be straight pushed into place. A brush goes through `places`, and `way` says what it does:
+
+| `Warp` | What happens under the brush | `amount` |
+| --- | --- | --- |
+| `PUSH` | The picture goes along | The share of the way, 0 to 1 |
+| `GROW` | It becomes larger | By how much in the middle: 0.5 is by half, -0.5 half as large |
+| `TURN` | It turns | Degrees against the clock |
+
+`amount` holds for each line from one place to the next, or for a single place. Of the brush only
+its `size` and its `hardness` count. This program pushes a line down and prints a column of pixels
+beside the place where the brush went:
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.retouch import Warp, warp
+
+
+def main() -> Raises[None, ValueError]:
+    page = Image.new("L", (60, 40), "white")
+    page.rectangle((0, 8, 59, 11), fill="black")
+    brush = Brush(24.0, hardness=0.5)
+    pushed = warp(page, [(30.0, 10.0), (30.0, 22.0)], brush)
+    larger = warp(page, [(30.0, 10.0)], brush, Warp.GROW, 1.0)
+    for name, picture in [("before", page), ("pushed", pushed), ("larger", larger)]:
+        print(f"{name:7}", picture.to_array(u8)[4:28:2, 30, 0])
+```
+
+```text
+before  [255 255   0   0 255 255 255 255 255 255 255 255]
+pushed  [255 255 255 255 255 255 255 255   0   0 255 255]
+larger  [255 124   0   0   0 231 255 255 255 255 255 255]
+```
+
+The middle of the brush, as far as its hardness goes but at most 0.8 of it, does all of it. From
+there to the rim it fades by (1 - t²)², t going from 0 to 1, so nothing tears. A long way is cut into
+steps, each at most a quarter as long as the fade is wide.
+
+The picture is read once, however many places there are, so a long stroke is as sharp as a short
+one: for each pixel of the new picture the steps say where in the old one its colour was (Heckbert,
+*Fundamentals of Texture Mapping and Image Warping*, 1989). What lies between pixels is read from
+the sixteen around by Catmull and Rom's curve, kept within the nearest four, as light. A second call
+reads the first one's picture, and blurs a little more.
+
 ## Blur and sharpen by hand
 
 A stroke is a selection, so any [filter](image-filters.md) can follow a brush:
@@ -201,6 +249,7 @@ A stroke is a selection, so any [filter](image-filters.md) can follow a brush:
 | A `rate` outside 0 to 1, or `stops` that are not finite or beyond 20 either way | `ValueError` |
 | A selection of another size than the picture | `ValueError` |
 | A place that is not finite | `ValueError` |
+| An `amount` of `warp` out of range: a push outside 0 to 1, a growth of -1 or less | `ValueError` |
 | A `plane` without exactly 4 corners, or whose corners do not go around it once | `ValueError` |
 | A place beyond the horizon of the plane | `ValueError` |
 
@@ -210,6 +259,8 @@ The time grows with the box around the selection or the stroke; the rest is only
 and 24 million pixels, for a stroke 500 pixels long: 0.2 seconds for `clone`, `dodge` and `smudge`,
 and 0.3 for `heal`. With the whole picture selected `clone` and `dodge` take 3 seconds. `heal` takes
 1.4 seconds for a disc 1,000 pixels wide.
+In an `Editor` a piece of 20 pixels with `warp` takes 2 milliseconds for a brush 100 pixels wide and
+14 for one of 400.
 
 ## Coming
 

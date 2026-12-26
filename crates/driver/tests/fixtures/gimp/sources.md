@@ -263,7 +263,8 @@ GIMP's manual says what each filter of its Render menu is for. The random number
 GIMP's Solid Noise and Plasma have no function of their own: octaves of noise do the same. Not built
 of its Fractal Explorer: Barnsley 1 to 3, Spider and Man-o-War.
 
-## Retouching (`images.retouch`, `images_retouch_move`, `images_retouch_heal`, `images_retouch_light`)
+## Retouching (`images.retouch`, `images_retouch_move`, `images_retouch_heal`, `images_retouch_light`,
+`images_retouch_warp`)
 
 | Function | Source |
 | --- | --- |
@@ -272,6 +273,7 @@ of its Fractal Explorer: Barnsley 1 to 3, Spider and Man-o-War.
 | `healed` | Published: Pérez, Gangnet and Blake (2003), "Poisson image editing", equations 2 to 7, solved as in Tatebe (1993), "The multigrid preconditioned conjugate gradient method". Within 0.000004 of 1 of SciPy's direct solver on 13,984 pixels |
 | `dragged` | Published: the upwind scheme of Courant, Isaacson and Rees (1952), "On the solution of nonlinear hyperbolic differential equations by finite differences". Equal to the same steps in NumPy |
 | `lit` | Published: photographic stops, and the lightness of CIE 15. The three ranges of tones are our own: Bernstein's polynomials (1912). Equal to the formula in NumPy |
+| `warp` | Published: reading a picture back along the inverse of a map, Heckbert (1989), as above; Catmull and Rom (1974), "A class of local interpolating splines". The marks, their fade (1 - t²)² and the length of their steps are our own rule. Equal to the formula for one mark within 0.01 of a pixel |
 
 Not built: GIMP's modes for keeping the strokes of a clone aligned.
 

@@ -333,7 +333,7 @@ is the window around it:
 | Edit: Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
 | Brush, Soft | How far the brush reaches, in pixels of the picture, and how much of that is a soft edge, in percent. The keys `[` and `]` make it a fifth smaller or larger, past the 60 that the slider begins with, up to 500. An outline as large as the brush follows the mouse |
 | Tip | For Paint and Erase: round, square or diamond, or a brush file of GIMP's, `.gbr` or `.gih`, which the last line of the list opens. Its marks are as wide as twice Brush says |
-| Brush does, Strength | In place of the colours while the tool is Retouch: clone, heal, smudge, make lighter or darker, blur or sharpen what is on the layer. Clone and Heal copy from the cross, which a click with Control sets; each stroke begins there again |
+| Brush does, Strength | In place of the colours while the tool is Retouch: clone, heal, smudge, make lighter or darker, blur or sharpen what is on the layer; or push it along, grow, shrink or swirl it, which goes on while the button is down. Clone and Heal copy from the cross, which a click with Control sets; each stroke begins there again |
 | Threshold, Wherever it is | In place of the brush's two while the tool is Fill: how different from the place of the click a colour may look, 1 being the least an eye can see, and whether to fill it also where it does not hang together with the place |
 | Shape, Fades, Past its end | In place of the brush's two while the tool is Gradient: how the colours run, whether to nothing and not to the second colour, and what comes after the end |
 | Text, Size, Font | In place of the brush's two while the tool is Write: what to write, how large, in pixels of the picture, and in which of the installed fonts. The text gets a layer of its own where the button goes down, in the chosen colour, and dragging pulls it into place. A press on a text chooses it again, and these three and the colours then change it |
@@ -372,7 +372,7 @@ The tools have the single keys of GIMP, which count while no line of text has th
 | P | Paint | Shift+E | Erase |
 | R, E, F, U | Select a box, an ellipse, by a free line, one colour | O | Pick a colour |
 | M | Move the layer | T | Write |
-| C, H, S | Clone, heal, smudge | Shift+D, Shift+U | Make lighter or darker, blur or sharpen |
+| C, H, S, W | Clone, heal, smudge, push | Shift+D, Shift+U | Make lighter or darker, blur or sharpen |
 | Shift+B | Fill | G | Gradient |
 | B | Path | | |
 
