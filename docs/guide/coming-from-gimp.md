@@ -203,13 +203,15 @@ Exchange.
 | Decor > Add Border, Fuzzy Border, Round Corners, Slide | [`add_border`](../reference/image-decor.md), `fuzzy_border` ≠, `round_corners`, `slide` ≠ |
 | Decor > Fog, Stain, Old Photo, Add Bevel | `fog` ≠, `stains` ≠, `old_photo` ≠, `bevel` ≠ |
 | Decor > Stencil Carve, Stencil Chrome | `carve` ≠, `chrome` ≠ |
+| Combine > Depth Merge, Filmstrip | [`depth_merge`](../reference/image-combine.md) ≠, `filmstrip` ≠ |
+| Web > Image Map, Semi-Flatten | [`image_map`](../reference/image-combine.md#an-image-map) of `images.web`, `semi_flatten` |
 | Map > Map Object | `on_plane`, `on_sphere`, `on_box`, `on_cylinder` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
 Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise, CIE LCh Noise and Gradient Flare.
-The menus Combine, Web and Animation are planned.
+The menu Animation is planned.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
 [`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours,

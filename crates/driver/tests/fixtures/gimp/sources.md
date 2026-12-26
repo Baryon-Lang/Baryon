@@ -123,6 +123,9 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `stains` | Published: Deegan and others, "Capillary flow as the cause of ring stains from dried liquid drops" (Nature 389, 1997), for the dark rim, and Beer's law for how a layer darkens. The outline is our own |
 | `carve` | Lambert's law on the blurred stencil, as in `bump_map`, and a shadow of our own |
 | `chrome` | Published: Blinn and Newell, "Texture and reflection in computer generated images" (Communications of the ACM 19, 1976), for the mirror. The round edge is geometry, and the sky and the land are our own |
+| `depth_merge` | GIMP's manual, "Depth Merge", for what the settings do. How their numbers count and the straight ramp of `overlap` are our own |
+| `filmstrip` | Published: ISO 1007, as for `slide` |
+| `image_map` | Published: the HTML standard, "Image maps" |
 
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 

@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Pictures by depth, film strips and image maps**: `depth_merge` and `filmstrip` of
+  `images.filters`, and the module `images.web` with `image_map`, from
+  [GIMP's menus Combine and Web](docs/reference/image-combine.md) (roadmap 4.8.10.19).
 - **Frames, wear and stencils**: `add_border`, `fuzzy_border`, `round_corners`, `slide`, `fog`,
   `stains`, `old_photo`, `carve` and `chrome` of `images.filters`, from
   [GIMP's Decor menu](docs/reference/image-decor.md) (roadmap 4.8.10.17 and 4.8.10.18).

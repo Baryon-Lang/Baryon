@@ -77,6 +77,7 @@ from images_filters_fabrics import clothify as clothify
 from images_filters_fabrics import weave as weave
 from images_filters_flares import lens_flare as lens_flare
 from images_filters_frames import add_border as add_border
+from images_filters_frames import filmstrip as filmstrip
 from images_filters_frames import fuzzy_border as fuzzy_border
 from images_filters_frames import round_corners as round_corners
 from images_filters_frames import slide as slide
@@ -104,6 +105,7 @@ from images_filters_map import fractal_trace as fractal_trace
 from images_filters_map import illusion as illusion
 from images_filters_map import little_planet as little_planet
 from images_filters_map import panorama_view as panorama_view
+from images_filters_merged import depth_merge as depth_merge
 from images_filters_mosaic import Tiling as Tiling
 from images_filters_mosaic import mosaic as mosaic
 from images_filters_noise import deinterlace as deinterlace
