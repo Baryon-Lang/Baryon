@@ -299,6 +299,8 @@ class Order(Struct):
                 made.append(change(self._done[-1].held[k]))
             else:
                 made.append(change(self.layers[first + k]))
+        if not goes_on:
+            self._finish()  # while the layers are as the step before left them
         step = Step(Change.MERGE, first, self.look(), count=count)
         for k in range(count):
             step.held.append(self.layers.pop(first))

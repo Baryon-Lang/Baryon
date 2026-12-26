@@ -482,4 +482,5 @@ Picture *Paint 1 Clouds [192, 197, 205, 255]
 .Picture *Outer
 a picture has at least one layer
 wrong: 0 306
+a group after a layer in it: []
 ";
