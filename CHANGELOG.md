@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Shadows, glows and edges of a shape**: `drop_shadow`, `long_shadow`, `perspective_shadow`,
+  `inner_glow`, `bevel` and `lift` of `images.filters`, from
+  [GIMP's Light and Shadow menu](docs/reference/image-shadows.md) (roadmap 4.8.10.12).
 - **Light in a photograph**: `bloom`, `vignette`, `supernova`, `sparkle` and `lens_flare` of
   `images.filters`, from [GIMP's Light and Shadow menu](docs/reference/image-lights.md) (roadmap
   4.8.10.11).

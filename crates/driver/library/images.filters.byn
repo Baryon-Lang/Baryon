@@ -122,6 +122,13 @@ from images_filters_range import dither as dither
 from images_filters_range import retinex as retinex
 from images_filters_range import stress as stress
 from images_filters_range import tone_map as tone_map
+from images_filters_rims import Bevel as Bevel
+from images_filters_rims import bevel as bevel
+from images_filters_rims import inner_glow as inner_glow
+from images_filters_rims import lift as lift
+from images_filters_shadows import drop_shadow as drop_shadow
+from images_filters_shadows import long_shadow as long_shadow
+from images_filters_shadows import perspective_shadow as perspective_shadow
 from images_filters_sheets import Corner as Corner
 from images_filters_sheets import blinds as blinds
 from images_filters_sheets import curve_bend as curve_bend

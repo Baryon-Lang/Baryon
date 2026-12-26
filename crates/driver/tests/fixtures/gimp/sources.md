@@ -97,6 +97,11 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `supernova` | Our own rule: light that falls as one over the distance, as the manual says, and rays whose strengths are drawn with `Philox` |
 | `sparkle` | Our own rule: straight rays that fade as the square of what is left of their length |
 | `lens_flare` | Geometry: reflections in a lens lie on the line through the lamp and the middle of the picture. Their sizes, places and colours are our own |
+| `drop_shadow`, `inner_glow` | Geometry: the shape grown by the distances of `distance_map`, moved and blurred. Porter and Duff, "Compositing digital images" (1984) for laying the picture on its shadow |
+| `long_shadow` | Geometry: at each place the darkest thing on the line back to the light. The two ways to fade are our own |
+| `perspective_shadow` | Geometry: lines on level ground meet at the horizon (Alberti, *De pictura*, 1435) |
+| `bevel` | Published: Lambert, *Photometria* (1760), as for `emboss`. The two shapes of the edge are geometry: the distance to the edge, and a blurred shape |
+| `lift` | What the manual says that the Xach-Effect puts on a picture: a shadow, a rim and a shine. The numbers are our own |
 
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 

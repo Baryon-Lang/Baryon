@@ -192,17 +192,19 @@ Exchange.
 | Map > Paper Tile, Recursive Transform | `paper_tile` ≠, `recursive_transform` ≠ |
 | Light and Shadow > Bloom, Supernova, Lens Flare | [`bloom`](../reference/image-lights.md) ≠, `supernova` ≠, `lens_flare` ≠ |
 | Light and Shadow > Sparkle, Vignette | `sparkle` ≠, `vignette` ≠ |
+| Light and Shadow > Drop Shadow, Long Shadow | [`drop_shadow`, `long_shadow`](../reference/image-shadows.md) |
+| Light and Shadow > Perspective, Inner Glow | `perspective_shadow`, `inner_glow` ≠ |
+| Light and Shadow > Bevel, Xach-Effect | `bevel` ≠, `lift` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
 Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise, CIE LCh Noise and Gradient Flare.
-Map Object, the rest of the menu Light and Shadow and the menus Artistic, Decor, Combine, Web and
-Animation are planned.
+Map Object, Lighting Effects and the menus Artistic, Decor, Combine, Web and Animation are planned.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
-[`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours, so
-the same settings give another picture of the same kind.
+[`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours,
+so the same settings give another picture of the same kind.
 
 | GIMP | Write |
 | --- | --- |
