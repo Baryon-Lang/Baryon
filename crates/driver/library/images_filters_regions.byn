@@ -243,7 +243,9 @@ def _levels(lab: Array[f32, 3], grid: _Grid, regularity: f64) -> Array[i32, 2]:
             place = (f64(column) + 0.5) / grid.wide
             aside = 2.0 * abs(place - floor(place) - 0.5)
             level = _FINE * (0.5 * sqrt(slope) + regularity * max(aside, low))
-            levels[row, column] = i32(int(min(level, f64(_LEVELS - 1))))
+            # A slope that is not a number, beside an infinite sample, is not below the highest.
+            highest = f64(_LEVELS - 1)
+            levels[row, column] = i32(int(level if level < highest else highest))
     return levels
 
 
@@ -260,6 +262,10 @@ def _flooded(levels: Array[i32, 2], grid: _Grid) -> Array[i32, 2]:
     for i in range(grid.down):
         for j in range(grid.across):
             row, column = _lowest(levels, grid, i, j)
+            # The middles of two cells of less than two pixels can share one. The first has it, as
+            # a pixel that waits twice would come after itself, and the other cell has no water.
+            if owners[row, column] >= i32(0):
+                continue
             owners[row, column] = i32(i * grid.across + j)
             _wait(first, last, after, int(levels[row, column]), row * columns + column)
     for level in range(_LEVELS):

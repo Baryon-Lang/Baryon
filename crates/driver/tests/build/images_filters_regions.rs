@@ -42,6 +42,8 @@ RGBA;16 True
 RGB;F True
 (0, 5) (0, 5) (0, 5)
 True True (1, 1)
+small 512
+infinite (9, 9) (9, 9) (9, 9)
 size must be >= 2, not 1.0
 compactness must be >= 0
 iterations is 1 to 1000, not 0
