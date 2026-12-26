@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Strokes of a brush and patches of colour**: `brush_strokes`, `superpixels` and `waterpixels` of
+  `images.filters` complete [GIMP's Artistic menu](docs/reference/image-paintings.md) (roadmap
+  4.8.10.16).
 - **Canvas, cloth, ribbons and flowing strokes**: `apply_canvas`, `clothify`, `weave` and `van_gogh`
   of `images.filters`, from [GIMP's Artistic menu](docs/reference/image-paintings.md) (roadmap
   4.8.10.15).

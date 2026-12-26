@@ -112,6 +112,9 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `clothify` | Our own rule: chance dots, drawn out by the fast Gaussian of Young and van Vliet, one set across and one down. The light is that of `bump_map` |
 | `weave` | Geometry and our own rule: ribbons that bend in a sine, with threads by chance |
 | `van_gogh` | Published: Cabral and Leedom, "Imaging vector fields using line integral convolution" (SIGGRAPH 1993); Brox, Weickert, Burgeth and Mrázek, "Nonlinear structure tensors" (Image and Vision Computing 24, 2006), here with a Gaussian mean, as in Kyprianidis and Döllner, "Image abstraction by structure adaptive filtering" (2008), for the direction |
+| `superpixels` | Published: Achanta and others, "SLIC superpixels compared to state-of-the-art superpixel methods" (IEEE Transactions on Pattern Analysis and Machine Intelligence 34, 2012). Ours: each pixel looks at the clusters of its cell and the eight around, and islands stay |
+| `waterpixels` | Published: Machairas and others, "Waterpixels" (IEEE Transactions on Image Processing 24, 2015), and Meyer, "Topographic distance and watershed lines" (Signal Processing 38, 1994). Ours: the grid is of squares, and the water of a cell rises from its lowest pixel near the middle |
+| `brush_strokes` | Published: Litwinowicz, "Processing images and video for an impressionist effect" (SIGGRAPH 1997), and Hertzmann, "Painterly rendering with curved brush strokes of multiple sizes" (SIGGRAPH 1998). The strokes are straight, as in the first; bristles, relief and settings are our own |
 
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 

@@ -1,0 +1,152 @@
+"""Pictures in patches of one colour and in strokes of a brush, against what can be worked out by
+hand (roadmap 4.8.10.16)."""
+
+from images import Image
+from images.filters import brush_strokes, superpixels, waterpixels
+from math import inf, nan
+
+
+def colors_in(image: Image) -> int:
+    """How many different colours a picture has."""
+    samples = image.to_array(u8)
+    found: dict[int, bool] = {}
+    for row in range(samples.shape[0]):
+        for column in range(samples.shape[1]):
+            color = 0
+            for channel in range(samples.shape[2]):
+                color = 256 * color + int(samples[row, column, channel])
+            found[color] = True
+    return len(found)
+
+
+def same(first: Image, second: Image) -> bool:
+    """Whether two pictures have the same samples."""
+    return (first.to_array(u8) == second.to_array(u8)).all()
+
+
+def slope() -> Raises[Image, ValueError]:
+    """64 x 48 pixels, a different colour in each."""
+    image = Image.new("RGB", (64, 48))
+    for y in range(48):
+        for x in range(64):
+            image.putpixel((x, y), (4 * x, 5 * y, 90))
+    return image
+
+
+def halves() -> Raises[Image, ValueError]:
+    """64 x 48 pixels, red left of a slanted edge and blue right of it."""
+    image = Image.new("RGB", (64, 48), "blue")
+    image.polygon([(0, 0), (25, 0), (39, 47), (0, 47)], "red")
+    return image
+
+
+def patches() -> Raises[None, ValueError]:
+    """There are as many patches as cells, and they end where the picture does."""
+    print("count", colors_in(superpixels(slope(), 16.0)), colors_in(waterpixels(slope(), 16.0)))
+    print("one", colors_in(superpixels(slope(), 500.0)), colors_in(waterpixels(slope(), 500.0)))
+    print("edges", same(superpixels(halves(), 16.0, 5.0), halves()), end=" ")
+    print(same(waterpixels(halves(), 16.0, 0.0, 1.0), halves()))
+    # So compact that only the place counts, the patches are the cells: 0 to 15 of 16.
+    even = superpixels(slope(), 16.0, 1e6)
+    print("cells", even.getpixel((0, 0)) == even.getpixel((15, 15)), end=" ")
+    print(even.getpixel((15, 0)) == even.getpixel((16, 0)), end=" ")
+    # The mean of the light of the sixteen reds from 0 to 60, and of the greens from 0 to 75.
+    print(even.getpixel((3, 3)))
+    # On an even picture the regular grid alone decides where water meets, too.
+    print("flat", colors_in(waterpixels(Image.new("RGB", (40, 40), "red"), 10.0)))
+    # A clear pixel has no part in the colour of a patch, and stays clear.
+    clear = Image.new("RGBA", (16, 16), (255, 0, 0, 0))
+    clear.rectangle((0, 0, 15, 7), "blue")
+    for made in [superpixels(clear, 16.0), waterpixels(clear, 16.0)]:
+        print("clear", made.getpixel((3, 3)), made.getpixel((3, 12)))
+
+
+def strokes() -> Raises[None, ValueError]:
+    """Strokes cover the picture in its own colours and in the direction asked for."""
+    flat = Image.new("RGB", (80, 60), "#336699")
+    print("flat", same(brush_strokes(flat, relief=0.0, variation=0.0), flat))
+    painted = brush_strokes(flat, 12.0, relief=0.0, sizes=1)
+    print("shades", colors_in(painted) > 10, same(painted, brush_strokes(
+        flat, 12.0, relief=0.0, sizes=1, seed=1
+    )))
+    lit = brush_strokes(flat, 12.0, variation=0.0)
+    print("relief", colors_in(lit) > 50, same(lit, brush_strokes(flat, 12.0, variation=0.0)))
+    for angle in [0.0, 90.0]:
+        lines = brush_strokes(flat, 8.0, 8.0, 1, angle=angle, relief=0.0).to_array(u8)
+        across, down = 0, 0
+        for row in range(59):
+            for column in range(79):
+                here = int(lines[row, column, 2])
+                across += 1 if int(lines[row, column + 1, 2]) != here else 0
+                down += 1 if int(lines[row + 1, column, 2]) != here else 0
+        print("angle", angle, across > 2 * down, down > 2 * across)
+    # Smaller brushes bring the painting nearer to the picture.
+    off: list[int] = []
+    for sizes in [1, 4]:
+        made = brush_strokes(halves(), 16.0, 3.0, sizes, relief=0.0, variation=0.0).to_array(u8)
+        first = halves().to_array(u8)
+        wrong = 0
+        for row in range(48):
+            for column in range(64):
+                wrong += abs(int(made[row, column, 0]) - int(first[row, column, 0]))
+        off.append(wrong)
+    print("sizes", 2 * off[1] < off[0])
+
+
+def modes() -> Raises[None, ValueError]:
+    """Each filter keeps the mode, the size and the alpha."""
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGBA;16", "RGB;F"]:
+        image = Image.new(mode, (20, 16), "#a06040")
+        kept = True
+        for one in [superpixels(image), waterpixels(image), brush_strokes(image)]:
+            kept = kept and one.mode == mode and one.size == image.size
+        print(mode, kept)
+    empty = Image.new("RGBA", (0, 5))
+    print(superpixels(empty).size, waterpixels(empty).size, brush_strokes(empty).size)
+    dot = Image.new("RGB", (1, 1), "red")
+    print(same(superpixels(dot), dot), same(waterpixels(dot), dot), brush_strokes(dot).size)
+
+
+def refused(which: int) -> Raises[Image, ValueError]:
+    """One call that cannot be."""
+    image = Image.new("RGB", (8, 8))
+    match which:
+        case 0:
+            return superpixels(image, 1.0)
+        case 1:
+            return superpixels(image, compactness=-1.0)
+        case 2:
+            return superpixels(image, iterations=0)
+        case 3:
+            return waterpixels(image, nan)
+        case 4:
+            return waterpixels(image, smoothness=-1.0)
+        case 5:
+            return waterpixels(image, regularity=inf)
+        case 6:
+            return brush_strokes(image, 0.5)
+        case 7:
+            return brush_strokes(image, length=nan)
+        case 8:
+            return brush_strokes(image, sizes=11)
+        case 9:
+            return brush_strokes(image, detail=2.0)
+        case 10:
+            return brush_strokes(image, angle=inf)
+        case 11:
+            return brush_strokes(image, relief=-1.0)
+        case 12:
+            return brush_strokes(image, variation=1.5)
+        case _:
+            return brush_strokes(image, seed=-1)
+
+
+def main() -> Raises[None, ValueError]:
+    patches()
+    strokes()
+    modes()
+    for which in range(14):
+        try:
+            refused(which)
+        except ValueError as error:
+            print(error)

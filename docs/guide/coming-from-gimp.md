@@ -199,13 +199,14 @@ Exchange.
 | Artistic > Cartoon, Photocopy, Softglow | [`cartoon`, `photocopy`](../reference/image-paintings.md) ≠, `bloom(limit=True)` ≠ |
 | Artistic > Oilify, Cubism, Glass Tile | `oilify` ≠, `cubism` ≠, `glass_tile` ≠ |
 | Artistic > Apply Canvas, Clothify, Weave, Van Gogh | `apply_canvas` ≠, `clothify` ≠, `weave` ≠, `van_gogh` ≠ |
+| Artistic > SLIC, Waterpixels, GIMPressionist | `superpixels`, `waterpixels` ≠, `brush_strokes` ≠ |
 | Map > Map Object | `on_plane`, `on_sphere`, `on_box`, `on_cylinder` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
 Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise, CIE LCh Noise and Gradient Flare.
-SLIC, Waterpixels, GIMPressionist and the menus Decor, Combine, Web and Animation are planned.
+The menus Decor, Combine, Web and Animation are planned.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
 [`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours,

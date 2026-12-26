@@ -1,0 +1,303 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.16): a picture made of patches of one colour,
+as GIMP's SLIC and Waterpixels. A program imports `superpixels` and `waterpixels` from
+`images.filters`.
+
+Sources: Achanta and others, "SLIC superpixels compared to state-of-the-art superpixel methods"
+(2012); Machairas and others, "Waterpixels" (2015); Meyer, "Topographic distance and watershed
+lines" (1994). `crates/driver/tests/fixtures/gimp/sources.md` says where ours differ.
+"""
+
+from images import Image
+from images_checks import check_count, check_radius
+from images_colors import d65, rgb_to_xyz, xyz_to_lab
+from images_gauss import blurred_light
+from images_light import image_of, light_of
+from images_solid import solid_mode
+from math import floor, sqrt
+
+# How many levels the water of `waterpixels` rises through, and how many make one unit of CIELAB.
+_LEVELS: Final = 1024
+_FINE: Final = 10.0
+
+# Within which share of its cell, from the middle to each side, a marker lies.
+_MIDDLE: Final = 0.25
+
+
+class _Grid(Struct, Copy):
+    """A picture divided into cells of the same size."""
+
+    across: int  # how many cells lie beside each other, and how many below
+    down: int
+    wide: f64  # the size of one in pixels
+    high: f64
+
+
+def superpixels(
+    image: Image, size: f64 = 32.0, compactness: f64 = 20.0, iterations: int = 5
+) -> Raises[Image, ValueError]:
+    """The picture in patches of one colour, each about `size` pixels wide, which follow the edges
+    of what is shown. A larger `compactness` makes them more even in shape: it is by how much of
+    CIELAB's units a colour may differ for being `size` pixels nearer. Every one of the
+    `iterations` moves the patches to where their pixels are, and finds the pixels again.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        superpixels(Image.open("parrot.png"), 20.0).save("patches.png")
+    ```
+
+    The time grows with `iterations`, and not with `size`.
+
+    # Errors
+
+    `ValueError` when `size` is not from 2 to 1000000, `compactness` is not from 0 to 1000000 or
+    `iterations` is not from 1 to 1000.
+    """
+    _check_size(size)
+    check_radius(compactness, "compactness")
+    check_count("iterations", iterations, 1, 1000)
+    light = light_of(image)
+    rows, columns = light.shape[0], light.shape[1]
+    if rows == 0 or columns == 0:
+        return image.convert(solid_mode(image))
+    grid = _grid(rows, columns, size)
+    lab = _lab_of(light)
+    clusters = Array.zeros((grid.down, grid.across, 5), f64)
+    for i in range(grid.down):
+        for j in range(grid.across):
+            x, y = (f64(j) + 0.5) * grid.wide, (f64(i) + 0.5) * grid.high
+            clusters[i, j, 0], clusters[i, j, 1] = x, y
+            for channel in range(3):
+                value = lab[min(int(y), rows - 1), min(int(x), columns - 1), channel]
+                clusters[i, j, 2 + channel] = f64(value)
+    near = (compactness / size) ** 2
+    owners = _nearest(lab, clusters, grid, near)
+    for turn in range(iterations - 1):
+        clusters = _means(lab, light, owners, grid, clusters)
+        owners = _nearest(lab, clusters, grid, near)
+    return _filled(light, owners, grid, solid_mode(image))
+
+
+def waterpixels(
+    image: Image, size: f64 = 32.0, smoothness: f64 = 1.0, regularity: f64 = 5.0
+) -> Raises[Image, ValueError]:
+    """The picture in patches of one colour, each about `size` pixels wide, whose borders lie on the
+    strongest edges: water rises from the most even place in the middle of each square of a grid,
+    and where two waters meet is a border. A blur of `smoothness` pixels first takes away what is
+    too fine. The larger the `regularity`, the more the patches look like the squares: it is how
+    strong an edge, in CIELAB's units, a border of the squares stands for.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        waterpixels(Image.open("parrot.png"), 20.0).save("patches.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `size` is not from 2 to 1000000, or `smoothness` or `regularity` is not from 0
+    to 1000000.
+    """
+    _check_size(size)
+    check_radius(smoothness, "smoothness")
+    check_radius(regularity, "regularity")
+    light = light_of(image)
+    rows, columns = light.shape[0], light.shape[1]
+    if rows == 0 or columns == 0:
+        return image.convert(solid_mode(image))
+    grid = _grid(rows, columns, size)
+    levels = _levels(_lab_of(blurred_light(light, smoothness, smoothness, 0.0)), grid, regularity)
+    return _filled(light, _flooded(levels, grid), grid, solid_mode(image))
+
+
+def _check_size(size: f64) -> Raises[None, ValueError]:
+    """Refuses patches too small or too large."""
+    check_radius(size, "size")
+    if size < 2.0:
+        raise ValueError(f"size must be >= 2, not {size}")
+
+
+def _grid(rows: int, columns: int, size: f64) -> _Grid:
+    """The cells nearest to `size` pixels that fit a whole number of times."""
+    across = max(int(f64(columns) / size + 0.5), 1)
+    down = max(int(f64(rows) / size + 0.5), 1)
+    return _Grid(across, down, f64(columns) / f64(across), f64(rows) / f64(down))
+
+
+def _lab_of(light: Array[f32, 3]) -> Array[f32, 3]:
+    """The colours of `light` in CIELAB, in which equal distances look about equally far."""
+    rows, columns = light.shape[0], light.shape[1]
+    lab = Array.zeros((rows, columns, 3), f32)
+    white = d65()
+    for row in prange(rows):
+        for column in range(columns):
+            red, green = f64(light[row, column, 0]), f64(light[row, column, 1])
+            x, y, z = rgb_to_xyz(red, green, f64(light[row, column, 2]))
+            lightness, a, b = xyz_to_lab(x, y, z, white)
+            lab[row, column, 0] = f32(lightness)
+            lab[row, column, 1] = f32(a)
+            lab[row, column, 2] = f32(b)
+    return lab
+
+
+def _nearest(
+    lab: Array[f32, 3], clusters: Array[f64, 3], grid: _Grid, near: f64
+) -> Array[i32, 2]:
+    """The number of the cluster that each pixel is nearest to, of those of its cell and the eight
+    around: the square of how far their colours are apart, and `near` times that of their places."""
+    rows, columns = lab.shape[0], lab.shape[1]
+    owners = Array.zeros((rows, columns), i32)
+    for row in prange(rows):
+        y = f64(row) + 0.5
+        i = min(int(y / grid.high), grid.down - 1)
+        for column in range(columns):
+            x = f64(column) + 0.5
+            j = min(int(x / grid.wide), grid.across - 1)
+            lightness, a = f64(lab[row, column, 0]), f64(lab[row, column, 1])
+            b = f64(lab[row, column, 2])
+            best, least = i * grid.across + j, 1e300
+            for k in range(max(i - 1, 0), min(i + 2, grid.down)):
+                for m in range(max(j - 1, 0), min(j + 2, grid.across)):
+                    right, low = clusters[k, m, 0] - x, clusters[k, m, 1] - y
+                    first = clusters[k, m, 2] - lightness
+                    second, third = clusters[k, m, 3] - a, clusters[k, m, 4] - b
+                    apart = first * first + second * second + third * third
+                    apart += near * (right * right + low * low)
+                    if apart < least:
+                        best, least = k * grid.across + m, apart
+            owners[row, column] = i32(best)
+    return owners
+
+
+def _means(
+    lab: Array[f32, 3], light: Array[f32, 3], owners: Array[i32, 2], grid: _Grid,
+    before: Array[f64, 3],
+) -> Array[f64, 3]:
+    """The mean place and colour of the pixels of each cluster, which count by their alpha. One
+    without any stays as it was `before`."""
+    rows, columns = lab.shape[0], lab.shape[1]
+    has_alpha = light.shape[2] == 4
+    clusters = Array.zeros((grid.down, grid.across, 5), f64)
+    for i in prange(grid.down):
+        totals = Array.zeros((grid.across, 6), f64)
+        # A pixel belongs to a cluster of its own cell or of one beside it.
+        start = max(int(f64(i - 1) * grid.high) - 1, 0)
+        for row in range(start, min(int(f64(i + 2) * grid.high) + 2, rows)):
+            for column in range(columns):
+                j = int(owners[row, column]) - i * grid.across
+                if j < 0 or j >= grid.across:
+                    continue
+                alpha = f64(light[row, column, 3]) if has_alpha else 1.0
+                totals[j, 0] += alpha * (f64(column) + 0.5)
+                totals[j, 1] += alpha * (f64(row) + 0.5)
+                totals[j, 2] += alpha * f64(lab[row, column, 0])
+                totals[j, 3] += alpha * f64(lab[row, column, 1])
+                totals[j, 4] += alpha * f64(lab[row, column, 2])
+                totals[j, 5] += alpha
+        for j in range(grid.across):
+            for part in range(5):
+                has_any = totals[j, 5] > 0.0
+                mean = totals[j, part] / totals[j, 5] if has_any else before[i, j, part]
+                clusters[i, j, part] = mean
+    return clusters
+
+
+def _filled(
+    light: InOut[Array[f32, 3]], owners: Array[i32, 2], grid: _Grid, mode: str
+) -> Raises[Image, ValueError]:
+    """The picture of `mode` in which each pixel of `light` has the mean colour of those with the
+    same owner, and its own alpha."""
+    rows, columns, channels = light.shape
+    totals = Array.zeros((grid.down * grid.across, 4), f64)
+    for row in range(rows):
+        for column in range(columns):
+            owner = int(owners[row, column])
+            alpha = f64(light[row, column, 3]) if channels == 4 else 1.0
+            for channel in range(3):
+                totals[owner, channel] += alpha * f64(light[row, column, channel])
+            totals[owner, 3] += alpha
+    for row in prange(rows):
+        for column in range(columns):
+            owner = int(owners[row, column])
+            weight = totals[owner, 3]
+            for channel in range(3):
+                mean = totals[owner, channel] / weight if weight > 0.0 else 0.0
+                light[row, column, channel] = f32(mean)
+    return image_of(light, mode)
+
+
+def _levels(lab: Array[f32, 3], grid: _Grid, regularity: f64) -> Array[i32, 2]:
+    """The level at which water covers each pixel: how strong the edge there is, and more the
+    farther it is from the middle of its cell, up to `regularity` at the border."""
+    rows, columns = lab.shape[0], lab.shape[1]
+    levels = Array.zeros((rows, columns), i32)
+    for row in prange(rows):
+        above, below = max(row - 1, 0), min(row + 1, rows - 1)
+        place = (f64(row) + 0.5) / grid.high
+        low = 2.0 * abs(place - floor(place) - 0.5)
+        for column in range(columns):
+            left, right = max(column - 1, 0), min(column + 1, columns - 1)
+            slope = 0.0
+            for channel in range(3):
+                across = f64(lab[row, right, channel]) - f64(lab[row, left, channel])
+                down = f64(lab[below, column, channel]) - f64(lab[above, column, channel])
+                slope += across * across + down * down
+            place = (f64(column) + 0.5) / grid.wide
+            aside = 2.0 * abs(place - floor(place) - 0.5)
+            level = _FINE * (0.5 * sqrt(slope) + regularity * max(aside, low))
+            levels[row, column] = i32(int(min(level, f64(_LEVELS - 1))))
+    return levels
+
+
+def _flooded(levels: Array[i32, 2], grid: _Grid) -> Array[i32, 2]:
+    """The number of the cell from which water reaches each pixel first, when it rises through the
+    `levels` evenly from the lowest pixel in the middle of each cell."""
+    rows, columns = levels.shape
+    owners = Array.zeros((rows, columns), i32)
+    # A queue for each level: its first and last pixel, and after each pixel the next.
+    first, last = Array.zeros(_LEVELS, i32), Array.zeros(_LEVELS, i32)
+    after = Array.zeros(rows * columns, i32)
+    first[:] = i32(-1)
+    owners[:, :] = i32(-1)
+    for i in range(grid.down):
+        for j in range(grid.across):
+            row, column = _lowest(levels, grid, i, j)
+            owners[row, column] = i32(i * grid.across + j)
+            _wait(first, last, after, int(levels[row, column]), row * columns + column)
+    for level in range(_LEVELS):
+        while first[level] >= i32(0):
+            pixel = int(first[level])
+            first[level] = after[pixel]
+            row, column = pixel // columns, pixel % columns
+            for side in range(4):
+                i = row + (side - 1 if side % 2 == 0 else 0)
+                j = column + (side - 2 if side % 2 == 1 else 0)
+                if i < 0 or j < 0 or i >= rows or j >= columns or owners[i, j] >= i32(0):
+                    continue
+                owners[i, j] = owners[row, column]
+                # Water that has risen past a hollow fills it at once.
+                _wait(first, last, after, max(int(levels[i, j]), level), i * columns + j)
+    return owners
+
+
+def _lowest(levels: Array[i32, 2], grid: _Grid, i: int, j: int) -> tuple[int, int]:
+    """The row and the column of the lowest pixel in the middle of a cell."""
+    top, left = (f64(i) + 0.5) * grid.high, (f64(j) + 0.5) * grid.wide
+    best = (min(int(top), levels.shape[0] - 1), min(int(left), levels.shape[1] - 1))
+    for row in range(int(top - _MIDDLE * grid.high), int(top + _MIDDLE * grid.high) + 1):
+        for column in range(int(left - _MIDDLE * grid.wide), int(left + _MIDDLE * grid.wide) + 1):
+            if row < levels.shape[0] and column < levels.shape[1]:
+                if levels[row, column] < levels[best[0], best[1]]:
+                    best = (row, column)
+    return best
+
+
+def _wait(
+    first: InOut[Array[i32, 1]], last: InOut[Array[i32, 1]], after: InOut[Array[i32, 1]],
+    level: int, pixel: int,
+) -> None:
+    """Puts `pixel` at the end of the queue of `level`."""
+    after[pixel] = i32(-1)
+    if first[level] < i32(0):
+        first[level] = i32(pixel)
+    else:
+        after[int(last[level])] = i32(pixel)
+    last[level] = i32(pixel)

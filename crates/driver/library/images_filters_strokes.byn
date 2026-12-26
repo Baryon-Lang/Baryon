@@ -57,10 +57,10 @@ def van_gogh(
         raise ValueError(f"length must be <= 10000, not {length}")
     check_radius(smoothness, "smoothness")
     if guide is None:
-        flow = _flow(heights_of(numbers_of(image)), smoothness, across)
+        flow = flow_of(heights_of(numbers_of(image)), smoothness, across)
     else:
         check_same_size(image.size, guide.size)
-        flow = _flow(heights_of(numbers_of(guide)), smoothness, across)
+        flow = flow_of(heights_of(numbers_of(guide)), smoothness, across)
     light = light_of(image)
     by_alpha(light, False)
     rows, columns, channels = light.shape
@@ -97,7 +97,7 @@ def van_gogh(
     return image_of(drawn, solid_mode(image))
 
 
-def _flow(heights: Array[f32, 2], smoothness: f64, across: bool) -> Array[f32, 3]:
+def flow_of(heights: Array[f32, 2], smoothness: f64, across: bool) -> Array[f32, 3]:
     """The step of one pixel, right and down, along the edges at each place, or `across` them, and
     none where there is not even one near."""
     rows, columns = heights.shape
