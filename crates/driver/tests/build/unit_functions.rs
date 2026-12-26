@@ -149,6 +149,15 @@ fn units_have_astropy_s_text_for_fits_files() -> io::Result<()> {
     prints("unit-for-fits-page", program, shown)
 }
 
+/// Quantities with `precision=`, 75 units as `VOTable`s write them and the kinds that
+/// `u.get_physical_type` gives are `AstroPy`'s texts.
+#[test]
+fn texts_with_a_precision_and_vounits_are_astropy_s() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/text.byn");
+    let expected = include_str!("../fixtures/unit_functions/text.txt");
+    prints("unit-texts", program, expected)
+}
+
 /// A call in the unit given to `to`, `to_value` or `Quantity` runs once, after the value before it
 /// and before what follows, for one number, an array and a library's class, and may raise
 /// (issue #3194).

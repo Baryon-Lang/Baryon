@@ -68,7 +68,7 @@ macro_rules! functions {
             /// # Safety
             ///
             /// `find` gives null, or a function its argument names that has the type declared.
-            unsafe fn find(
+            pub(super) unsafe fn find(
                 find: impl Fn(&std::ffi::CStr) -> *const std::ffi::c_void,
             ) -> Result<Self, &'static std::ffi::CStr> {
                 Ok(Self {

@@ -8,6 +8,8 @@
 //!   product after it, so `J / m s` is `J / (m s)`;
 //! - a power is written `m2`, `s-1`, `m**2`, `m^2`, `m(-1)`, `m(1/2)` or `m(0.5)`;
 //! - parentheses hold a product, with no `/` in them and no power after them;
+//! - `mag`, `dex` and `dB` take a unit in parentheses, `mag(ct / s)`, which they are counted from
+//!   (decision 0119), and `sqrt(m)` is a power;
 //! - the number in front may be a power of ten: `1e-17`, `10**-17`, `10^3` or `10-17`.
 //!
 //! This module knows no unit's name: its caller finds each (the `named_units` module), so the unit
@@ -20,8 +22,8 @@ use types::{Exponent, Unit};
 /// reading them, a call for each, cannot run out of stack.
 const DEEPEST: usize = 32;
 
-/// `AstroPy`'s functions of a unit, which make the logarithmic units that are not built yet, or
-/// `sqrt`, written here as a power.
+/// The names that `AstroPy` reads as functions of a unit: `sqrt`, the logarithms, and three that
+/// it then refuses.
 const FUNCTIONS: [&str; 7] = ["sqrt", "ln", "exp", "log", "mag", "dB", "dex"];
 
 /// Why a text is not a unit.
@@ -33,8 +35,10 @@ pub(crate) enum TextError {
     Character(char),
     /// A name that is no unit's.
     Name(String),
-    /// A function of a unit, such as `mag(AB)`.
+    /// A function that units have none of, such as `log(m)`.
     Function(String),
+    /// A logarithm with its reference as a part of another unit, `mag(AB) / s` or `dex(mag)`.
+    Logarithm,
     /// A power or a scale outside the range units are kept in.
     Range,
 }
@@ -79,27 +83,22 @@ pub(crate) fn unit_of_text(
         at: 0,
         named,
     };
-    let scale = reader.scale()?;
-    let unit = if reader.at > 0 && reader.at == pieces.len() {
-        Unit::number()
-    } else if reader.takes(Piece::Over) {
-        let under = reader.factor(0)?;
-        Unit::number().divide(&under).ok_or(TextError::Range)?
-    } else {
-        let mut unit = reader.product(0)?;
-        while reader.takes(Piece::Over) {
-            let under = reader.product(0)?;
-            unit = unit.divide(&under).ok_or(TextError::Range)?;
-        }
-        unit
-    };
+    let unit = reader.whole_unit(0)?;
     if reader.at != pieces.len() {
         return Err(TextError::Syntax);
     }
-    if scale.to_bits() == 1.0_f64.to_bits() {
-        return Ok(unit);
-    }
-    unit.scaled(scale).ok_or(TextError::Range)
+    Ok(unit)
+}
+
+/// `result`, a product, a quotient or a multiple of `parts`, or why there is none.
+fn made(result: Option<Unit>, parts: &[&Unit]) -> Result<Unit, TextError> {
+    result.ok_or_else(|| {
+        if parts.iter().any(|part| part.reference().is_some()) {
+            TextError::Logarithm
+        } else {
+            TextError::Range
+        }
+    })
 }
 
 /// The number that `text` starts with, as `3` in `3 km / s`, and the text after it, for
@@ -229,6 +228,50 @@ impl<'a> Reader<'a> {
         negative
     }
 
+    /// The unit at this place, up to the end of the text or of the function `depth` parentheses
+    /// hold it in: a number or none, then products divided by one another.
+    fn whole_unit(&mut self, depth: usize) -> Result<Unit, TextError> {
+        let start = self.at;
+        let scale = self.scale()?;
+        let unit = if self.at > start && matches!(self.next(), None | Some(Piece::Close)) {
+            Unit::number()
+        } else if self.takes(Piece::Over) {
+            let under = self.factor(depth)?;
+            made(Unit::number().divide(&under), &[&under])?
+        } else {
+            let mut unit = self.product(depth)?;
+            while self.takes(Piece::Over) {
+                let under = self.product(depth)?;
+                unit = made(unit.divide(&under), &[&unit, &under])?;
+            }
+            unit
+        };
+        if scale.to_bits() == 1.0_f64.to_bits() {
+            return Ok(unit);
+        }
+        made(unit.scaled(scale), &[&unit])
+    }
+
+    /// What the function `name`, whose parenthesis comes next, makes of the unit in it.
+    fn function(&mut self, name: &str, depth: usize) -> Result<Unit, TextError> {
+        if !self.takes(Piece::Open) || depth >= DEEPEST {
+            return Err(TextError::Syntax);
+        }
+        let inside = self.whole_unit(depth + 1)?;
+        if !self.takes(Piece::Close) {
+            return Err(TextError::Syntax);
+        }
+        if name == "sqrt" {
+            let root = Exponent::new(1, 2).and_then(|half| inside.power(half));
+            return made(root, &[&inside]);
+        }
+        let logarithm = matches!(name, "mag" | "dex" | "dB").then(|| (self.named)(name));
+        let Some(logarithm) = logarithm.flatten() else {
+            return Err(TextError::Function(name.to_owned()));
+        };
+        logarithm.logarithm_of(&inside).ok_or(TextError::Logarithm)
+    }
+
     /// The product at this place, up to its end, a `/` or a `)`; `depth` parentheses hold it.
     fn product(&mut self, depth: usize) -> Result<Unit, TextError> {
         let mut unit = self.factor(depth)?;
@@ -242,7 +285,7 @@ impl<'a> Reader<'a> {
                 return Ok(unit);
             }
             let factor = self.factor(depth)?;
-            unit = unit.multiply(&factor).ok_or(TextError::Range)?;
+            unit = made(unit.multiply(&factor), &[&unit, &factor])?;
         }
     }
 
@@ -272,7 +315,7 @@ impl<'a> Reader<'a> {
                     Err(TextError::Syntax)
                 }
             }
-            Piece::Function(name) => Err(TextError::Function(name.to_owned())),
+            Piece::Function(name) => self.function(name, depth),
             _ => Err(TextError::Syntax),
         }
     }
@@ -366,83 +409,4 @@ fn as_power(base: f64, power: Exponent) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{TextError, number_and_unit, unit_of_text};
-    use types::{BaseUnit, Unit};
-
-    /// The unit `text` writes, as text, where the only names are `m`, `s` and `kg`.
-    fn read(text: &str) -> Result<String, TextError> {
-        let mut named = |name: &str| match name {
-            "m" => Some(Unit::base(BaseUnit::Metre)),
-            "s" => Some(Unit::base(BaseUnit::Second)),
-            "kg" => Some(Unit::base(BaseUnit::Kilogram)),
-            _ => None,
-        };
-        unit_of_text(text, &mut named).map(|unit| unit.to_string())
-    }
-
-    #[test]
-    fn products_powers_and_divisions_are_read() {
-        for (text, unit) in [
-            ("m", "m"),
-            ("m/s", "m / s"),
-            ("m s-1", "m / s"),
-            ("kg / (m s2)", "kg / (m s2)"),
-            ("kg / m s2", "kg / (m s2)"),
-            ("kg/m/s**2", "kg / (m s2)"),
-            ("m^2.kg*s(-1)", "m2 kg / s"),
-            ("s(1/2)", "s(1/2)"),
-            ("s(-0.5)", "1 / s(1/2)"),
-            ("/ s", "1 / s"),
-            (" ( m  s ) ", "m s"),
-            ("m / m", ""),
-        ] {
-            assert_eq!(read(text).as_deref(), Ok(unit), "{text}");
-        }
-    }
-
-    #[test]
-    fn a_number_in_front_is_the_scale() {
-        for (text, unit) in [
-            ("1000 m", "1000 m"),
-            ("1e-3 m", "0.001 m"),
-            ("10**-3 m", "0.001 m"),
-            ("10-3 m", "0.001 m"),
-            ("10(-3) m", "0.001 m"),
-            ("10^3 * m", "1000 m"),
-            ("3 10**8 m / s", "300000000 m / s"),
-            ("2.5 / s", "2.5 1 / s"),
-            ("1", ""),
-        ] {
-            assert_eq!(read(text).as_deref(), Ok(unit), "{text}");
-        }
-    }
-
-    #[test]
-    fn text_that_is_no_unit_says_why() {
-        for text in [
-            "", "m /", "* m", "(m", "m)", "m (s)", "(m/s)", "(m s)2", "2**3 m", "m**", "m 2 3",
-            "/ m s", "3 *", "10 (m s)",
-        ] {
-            assert_eq!(read(text), Err(TextError::Syntax), "{text}");
-        }
-        assert_eq!(read("-m"), Err(TextError::Character('-')));
-        assert_eq!(read("m, s"), Err(TextError::Character(',')));
-        assert_eq!(read("km"), Err(TextError::Name("km".to_owned())));
-        assert_eq!(read("mag (m)"), Err(TextError::Function("mag".to_owned())));
-        assert_eq!(read("m200"), Err(TextError::Range));
-        assert_eq!(read("0 m"), Err(TextError::Range));
-        let deep = "(".repeat(100_000);
-        assert_eq!(read(&deep), Err(TextError::Syntax));
-    }
-
-    #[test]
-    fn a_number_is_split_from_its_unit() {
-        assert_eq!(number_and_unit("3 m/s"), Some((3.0, "m/s")));
-        assert_eq!(number_and_unit(" -1.5e3m "), Some((-1500.0, "m")));
-        assert_eq!(number_and_unit("2.eV"), Some((2.0, "eV")));
-        assert_eq!(number_and_unit("7"), Some((7.0, "")));
-        assert_eq!(number_and_unit("km"), None);
-        assert_eq!(number_and_unit("1-2 m"), None);
-    }
-}
+mod tests;

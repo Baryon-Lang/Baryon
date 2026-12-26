@@ -29,7 +29,9 @@
 //!
 //! Looking costs one `stat` of each file per look, and reads only a file whose size or
 //! modification time changed. Polling needs no dependency and behaves the same on Linux and
-//! macOS; a look every 200 ms keeps the wait for a save well under the rebuild itself.
+//! macOS; a look every 200 ms keeps the wait for a save well under the rebuild itself. After a
+//! change it looks again 50 ms later, until two looks agree, so a file is built when it is whole
+//! and not while an editor is still writing it (roadmap 2.2.3).
 
 use crate::link::Objects;
 use crate::{BuildOptions, Loaded, compile_loaded, package};
@@ -46,8 +48,16 @@ use std::time::{Duration, Instant, SystemTime};
 /// How long `watch` waits between looks at the files.
 const PAUSE: Duration = Duration::from_millis(200);
 
+/// How long the files must stay as they are after a change before `watch` builds them. An editor
+/// that saves in place empties the file first and then writes it, and a build in between would
+/// report errors the program does not have.
+const SETTLE: Duration = Duration::from_millis(50);
+
 /// What a file looked like at the last look: its size and modification time.
 type Stamp = (u64, Option<SystemTime>);
+
+/// Every file of the package, by path, with what it looked like.
+type Stamps = BTreeMap<PathBuf, Stamp>;
 
 /// The package as `watch` holds it: the session, and each file's handle in it and line count, by
 /// path, so a changed file's text can be replaced.
@@ -146,6 +156,12 @@ pub(crate) fn watch(
             if now == stamps {
                 continue;
             }
+            let Ok(now) = settled(now, || {
+                thread::sleep(SETTLE);
+                look(root)
+            }) else {
+                continue;
+            };
             let started = Instant::now();
             let refreshed = if now.keys().eq(stamps.keys()) {
                 now.iter()
@@ -244,12 +260,31 @@ fn rebuild(
     Ok(())
 }
 
+/// What the files look like once two looks in a row agree, `now` being the first and `look_again`
+/// taking each later one after a pause, so that a file being saved is read when it is whole.
+///
+/// # Errors
+///
+/// Fails with a message when `look_again` does.
+fn settled(
+    mut now: Stamps,
+    mut look_again: impl FnMut() -> Result<Stamps, String>,
+) -> Result<Stamps, String> {
+    loop {
+        let later = look_again()?;
+        if later == now {
+            return Ok(now);
+        }
+        now = later;
+    }
+}
+
 /// The stamp of every `.byn` file under `root`, looked at now.
 ///
 /// # Errors
 ///
 /// Fails with a message when a directory cannot be listed or a file's metadata read.
-fn look(root: &Path) -> Result<BTreeMap<PathBuf, Stamp>, String> {
+fn look(root: &Path) -> Result<Stamps, String> {
     let paths = package::list(root)?;
     paths
         .into_iter()
@@ -275,6 +310,26 @@ fn runnable(output: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A package of one file of `size` bytes, as a look sees it.
+    fn seen(size: u64) -> Stamps {
+        BTreeMap::from([(PathBuf::from("main.byn"), (size, None))])
+    }
+
+    #[test]
+    fn a_file_is_read_only_once_it_is_whole() {
+        // Emptied, half written, whole: the looks an editor's save in place can give.
+        let mut looks = [seen(10), seen(33), seen(33)].into_iter();
+        let whole = settled(seen(0), || looks.next().ok_or_else(String::new));
+        assert_eq!(whole, Ok(seen(33)));
+        assert_eq!(looks.next(), None);
+    }
+
+    #[test]
+    fn a_look_that_fails_while_a_file_is_saved_is_not_built() {
+        let looked = settled(seen(0), || Err("main.byn: gone".to_owned()));
+        assert_eq!(looked, Err("main.byn: gone".to_owned()));
+    }
 
     #[test]
     fn a_bare_output_name_runs_from_the_current_directory() {
