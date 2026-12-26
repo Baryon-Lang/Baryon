@@ -86,6 +86,10 @@ each may carry new features as well as fixes.
 - **`pixelize`** takes 0.09 s on one core for 24 million 8-bit pixels where it took 1.27, 16 bits
   0.14 s for 2.45, and neither needs the picture as 64-bit floats any more. The results are the same
   (roadmap 4.8.124).
+- **Filters of small 8-bit pictures** no longer spend most of their time on tables of light: 16
+  microseconds less for each call of `box_blur`, `zoom_blur`, `tileable_blur`, `focus_blur` and
+  `variable_blur`, where a picture of 4 by 4 pixels took 33 to 62, and about 3 less for most others
+  (roadmap 4.8.125).
 
 ### What may need a change in your program
 
