@@ -294,6 +294,18 @@ fn area_filters_agree_at_every_depth() -> io::Result<()> {
     Ok(())
 }
 
+/// A picture without a pixel comes back from every filter as it is.
+#[test]
+fn filters_leave_empty_pictures_alone() -> io::Result<()> {
+    let found = printed(
+        "images-empty",
+        include_str!("../fixtures/images/empty.byn"),
+        &[],
+    )?;
+    assert_eq!(found, "1800 pictures without a pixel\n");
+    Ok(())
+}
+
 /// What `areas.byn` prints.
 const AREAS: &str = "\
 box_blur RGB [130 124 118] [130 124 118]

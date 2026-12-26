@@ -124,6 +124,8 @@ def _averaged[T: Number, W: Number, S](
     taps, and `both` gives the samples for the two lights that far to either side. `load`, `store`
     and `share` are for a colour's light, there and back, and for an alpha."""
     rows, columns, channels = samples.shape
+    if rows == 0 or columns == 0:
+        return samples.copy()
     wide = columns * channels
     together = max(min(_LEAST_HIGH, (rows + 7) // 8), min(rows // 16, _MOST_HIGH))
     bands = Array.zeros(((rows + together - 1) // together, together, wide), T)

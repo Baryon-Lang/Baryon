@@ -42,6 +42,8 @@ def edges_of_floats(
     rows, columns, channels = samples.shape
     colors = channels - 1 if channels % 2 == 0 else channels
     result = samples.copy()
+    if columns == 0:
+        return result
     for row in prange(rows):
         around = _around(samples, row, border)
         block = Array.zeros((3, 3), f64)

@@ -39,6 +39,8 @@ def edges_of_bytes(
     numbers, found = numbers_of_bytes(tables), _of_squares(amount, samples.size)
     last = len(found) - 1
     result = samples.copy()
+    if columns == 0:
+        return result
     # A row as one line of numbers is read several at a time.
     flat = samples.copy().reshape((rows, wide))
     for row in prange(rows):
@@ -66,6 +68,8 @@ def edges_of_words(
     colors, wide = channels - 1 if channels % 2 == 0 else channels, columns * channels
     tables = word_tables_back()
     result = samples.copy()
+    if columns == 0:
+        return result
     flat = samples.copy().reshape((rows, wide))
     for row in prange(rows):
         near = _whole_around(flat, row, channels, border, 65535, _of_word)
