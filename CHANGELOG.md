@@ -162,6 +162,8 @@ each may carry new features as well as fixes.
   The marks go on from piece to piece as along one line
   ([reference](docs/reference/image-editing.md#a-pen-and-brushes-from-files), roadmap 4.8.134). The
   example photo editor has a list of tips that opens such files.
+- **The outline of the brush** follows the mouse in the example photo editor, and the keys `[` and
+  `]` change its size, up to a radius of 500 pixels (roadmap 4.8.138).
 
 ### Fixed
 
