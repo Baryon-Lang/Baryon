@@ -47,8 +47,9 @@ impl<'db> Function<'_, '_, 'db> {
         }
     }
 
-    /// Drops the struct or tuple of type `ty` at `address` through a copy and a call of its outlined `drop`,
-    /// which is written on first use. All drops of one type copy into one stack slot.
+    /// Drops the struct or tuple of type `ty` at `address` through a copy and a call of its
+    /// outlined `drop`, which is written on first use. All drops of one type copy into one stack
+    /// slot.
     ///
     /// # Errors
     ///
