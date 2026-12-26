@@ -1,6 +1,6 @@
-"""The short ways of filters that work in light (roadmap 4.8.127 and 4.8.129), against the long ones:
-the sample of a grey light with and without powers, and Tileable Blur and Box Blur from the samples
-and by way of a float picture, which may round one step apart.
+"""The short ways of filters that work in light (roadmap 4.8.127 and 4.8.129), against the long
+ones: the sample of a grey light with and without powers, and Tileable Blur and Box Blur from the
+samples and by way of a float picture, which may round one step apart.
 """
 
 from images import Image

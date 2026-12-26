@@ -108,9 +108,9 @@ def _resized[T: Number, W: Number](
     times: Callable[[T, T], T], parted: Callable[[T, T], T],
     read: Callable[[T], W], write: Callable[[W], T], weigh: Callable[[f64], W],
 ) -> Array[T, 3]:
-    """`resized` for any number type, whose full scale is `white`. `times` and `parted`
-    multiply by alpha and divide by it. The sums are of type `W`: `read` makes a sample one, `weigh` a weight,
-    and `write` a sample of the sum.
+    """`resized` for any number type, whose full scale is `white`. `times` and `parted` multiply
+    by alpha and divide by it. The sums are of type `W`: `read` makes a sample one, `weigh` a
+    weight, and `write` a sample of the sum.
 
     With an alpha channel, 2 or 4 channels, colours are multiplied by it first and divided by it
     after, so that the colour of a transparent pixel does not show in its neighbours."""

@@ -62,8 +62,9 @@ each may carry new features as well as fixes.
 - **`symmetric_nearest_neighbor`** takes 1.8 s on one core for 24 million pixels where it took 4.8,
   and 0.6 on four where it took 2.0, with the same samples and a fraction of the memory for
   pictures of 8 and 16 bits (roadmap 4.8.115).
-- **`zoom_blur`** takes about a quarter less time and **`circular_blur`** a sixth less, with the same
-  samples: 1.3 and 1.4 s on four cores for 24 million pixels where they took 1.8 (roadmap 4.8.117).
+- **`zoom_blur`** takes about a quarter less time and **`circular_blur`** a sixth less, with the
+  same samples: 1.3 and 1.4 s on four cores for 24 million pixels where they took 1.8 (roadmap
+  4.8.117).
 - **`edge`** takes 0.12 s and **`difference_of_gaussians`** 0.46 s on four cores for 24 million
   pixels of 8 bits, where 1.0.0 took 4.7 and 2.0, with the same samples. The change in roadmap
   4.8.98 had brought them to 0.42 and 0.80 (roadmap 4.8.118).
@@ -96,10 +97,10 @@ each may carry new features as well as fixes.
 - **`tileable_blur`** takes 0.73 s on one core for 24 million 8-bit pixels where it took 1.3, and 16
   bits gain as much. **Grey pictures** gain more than a second in each filter that works in light:
   `tileable_blur` takes 0.39 s for 2.6. The results are the same (roadmap 4.8.127).
-- **`Image.rotate`** and **`Image.transform`** with `BILINEAR` take 0.45 s on one core for 24 million
-  8-bit RGB pixels where they took 0.62, and with an alpha 0.72 s for 1.25, `BICUBIC` 1.4 for 1.9.
-  With an alpha **`resize`** takes a quarter less time and **`reduce`** half. The results are the
-  same (roadmap 4.8.128).
+- **`Image.rotate`** and **`Image.transform`** with `BILINEAR` take 0.45 s on one core for 24
+  million 8-bit RGB pixels where they took 0.62, and with an alpha 0.72 s for 1.25, `BICUBIC` 1.4
+  for 1.9. With an alpha **`resize`** takes a quarter less time and **`reduce`** half. The results
+  are the same (roadmap 4.8.128).
 - **`box_blur`** takes 0.4 s on one core for 24 million 8-bit RGB pixels where it took 0.8, with an
   alpha 0.73 for 1.0, 16 bits 0.8 for 2.1 and grey 0.3 for 2.1, at any radius. The results are the
   same (roadmap 4.8.129).

@@ -142,8 +142,8 @@ def measured() -> Raises[None, ValueError]:
             apart = grown.convert("RGBA;16").to_array(u16) != deep.to_array(u16)
             print("8 bits apart from 16:", apart.astype(int).sum())
 
-    # Whole numbers and floats take different ways in `sobel` too. A 32-bit float is near enough to a
-    # 16-bit sample to give the same or the next one.
+    # Whole numbers and floats take different ways in `sobel` too. A 32-bit float is near enough to
+    # a 16-bit sample to give the same or the next one.
     for mode in ["RGBA", "L", "RGBA;16", "I;16"]:
         whole = drawn.convert(mode)
         floats = whole.convert("L;F" if mode in ["L", "I;16"] else "RGBA;F")
