@@ -1,0 +1,165 @@
+"""Internal file of the image library (roadmap 4.8.110): undoes what a lossless WebP file did to its
+pixels to make them smaller (RFC 9649, 3.5). A program cannot import this file.
+"""
+
+_BLACK: Final = 0xFF000000
+_EVEN: Final = 0x00FF00FF  # the places of red and blue in a pixel
+_ODD: Final = 0xFF00FF00  # and those of alpha and green
+
+
+class Transform(Struct):
+    """One of the four kinds."""
+
+    kind: int  # 0 predictor, 1 colour, 2 green taken off, 3 palette
+    bits: int  # a block has `1 << bits` pixels a side; with a palette, that many share a number
+    width: int  # that of the picture before the transform was made
+    numbers: Array[u32, 1]  # one for each block, or the palette
+
+
+def undone(pixels: Owned[Array[u32, 2]], change: Transform) -> Array[u32, 2]:
+    """`pixels` as they were before `change`."""
+    if change.kind == 0:
+        _predict(pixels, change)
+    elif change.kind == 1:
+        _color(pixels, change)
+    elif change.kind == 2:
+        height, width = pixels.shape
+        for row in prange(height):
+            for column in range(width):
+                pixel = int(pixels[row, column])
+                green = (pixel >> 8) & 255
+                pixels[row, column] = u32(_sum(pixel, (green << 16) | green))
+    else:
+        return _looked_up(pixels, change)
+    return pixels
+
+
+def _sum(a: int, b: int) -> int:
+    """The sums of the four colours of two pixels, each without its carry."""
+    return (((a & _ODD) + (b & _ODD)) & _ODD) | (((a & _EVEN) + (b & _EVEN)) & _EVEN)
+
+
+def _mean(a: int, b: int) -> int:
+    """The means of the four colours of two pixels, rounded down."""
+    return (((a ^ b) & 0xFEFEFEFE) >> 1) + (a & b)
+
+
+def _apart(a: int, b: int) -> int:
+    """How far two pixels are apart: the sum over the four colours."""
+    far = 0
+    for shift in range(0, 32, 8):
+        far += abs(((a >> shift) & 255) - ((b >> shift) & 255))
+    return far
+
+
+def _full(left: int, top: int, corner: int) -> int:
+    """`left + top - corner` in each colour, kept from 0 to 255."""
+    made = 0
+    for shift in range(0, 32, 8):
+        level = ((left >> shift) & 255) + ((top >> shift) & 255) - ((corner >> shift) & 255)
+        made = made | (max(0, min(255, level)) << shift)
+    return made
+
+
+def _half(mean: int, corner: int) -> int:
+    """`mean + (mean - corner) / 2` in each colour, the half rounded towards 0, from 0 to 255."""
+    made = 0
+    for shift in range(0, 32, 8):
+        level, other = (mean >> shift) & 255, (corner >> shift) & 255
+        step = (level - other) >> 1 if level >= other else -((other - level) >> 1)
+        made = made | (max(0, min(255, level + step)) << shift)
+    return made
+
+
+def _guess(mode: int, left: int, top: int, right: int, corner: int) -> int:
+    """The pixel that `mode` expects after its neighbours: `right` is above it and to the right, and
+    `corner` above it and to the left (RFC 9649, table 2)."""
+    if mode == 1:
+        return left
+    if mode == 2:
+        return top
+    if mode == 3:
+        return right
+    if mode == 4:
+        return corner
+    if mode == 5:
+        return _mean(_mean(left, right), top)
+    if mode == 6:
+        return _mean(left, corner)
+    if mode == 7:
+        return _mean(left, top)
+    if mode == 8:
+        return _mean(corner, top)
+    if mode == 9:
+        return _mean(top, right)
+    if mode == 10:
+        return _mean(_mean(left, corner), _mean(top, right))
+    if mode == 11:  # the one whose neighbour changed less
+        return left if _apart(top, corner) < _apart(left, corner) else top
+    if mode == 12:
+        return _full(left, top, corner)
+    if mode == 13:
+        return _half(_mean(left, top), corner)
+    return _BLACK
+
+
+def _predict(pixels: InOut[Array[u32, 2]], change: Transform):
+    """Adds to each pixel what its neighbours let expect."""
+    height, width, bits = pixels.shape[0], change.width, change.bits
+    across = (width + (1 << bits) - 1) >> bits
+    left = _BLACK
+    for column in range(width):
+        left = _sum(int(pixels[0, column]), left)
+        pixels[0, column] = u32(left)
+    for row in range(1, height):
+        corner = int(pixels[row - 1, 0])
+        left = _sum(int(pixels[row, 0]), corner)
+        pixels[row, 0] = u32(left)
+        blocks = (row >> bits) * across
+        for column in range(1, width):
+            mode = (int(change.numbers[blocks + (column >> bits)]) >> 8) & 15
+            top = int(pixels[row - 1, column])
+            is_last = column + 1 == width  # which has the first pixel of this row there
+            right = int(pixels[row, 0] if is_last else pixels[row - 1, column + 1])
+            left = _sum(int(pixels[row, column]), _guess(mode, left, top, right, corner))
+            pixels[row, column] = u32(left)
+            corner = top
+
+
+def _signed(number: int) -> int:
+    """The lowest 8 bits of `number` as one from -128 to 127."""
+    return ((number & 255) ^ 128) - 128
+
+
+def _color(pixels: InOut[Array[u32, 2]], change: Transform):
+    """Adds to red a share of green, and to blue shares of green and red."""
+    height, width, bits = pixels.shape[0], change.width, change.bits
+    across = (width + (1 << bits) - 1) >> bits
+    for row in prange(height):
+        for column in range(width):
+            shares = int(change.numbers[(row >> bits) * across + (column >> bits)])
+            pixel = int(pixels[row, column])
+            green = _signed(pixel >> 8)
+            red = ((pixel >> 16) + ((_signed(shares) * green) >> 5)) & 255
+            blue = pixel + ((_signed(shares >> 8) * green) >> 5)
+            blue = (blue + ((_signed(shares >> 16) * _signed(red)) >> 5)) & 255
+            pixels[row, column] = u32((pixel & _ODD) | (red << 16) | blue)
+
+
+def _looked_up(pixels: Array[u32, 2], change: Transform) -> Array[u32, 2]:
+    """The colours of the palette in place of their numbers, of which one green can hold several.
+    Each colour of the palette is written as its difference from the one before."""
+    colors: Array[u32, 1] = Array.zeros(256, u32)  # a number past the palette is clear black
+    before = 0
+    for place in range(len(change.numbers)):
+        before = _sum(before, int(change.numbers[place]))
+        colors[place] = u32(before)
+    height, width, bits = pixels.shape[0], change.width, change.bits
+    size = 8 >> bits
+    made: Array[u32, 2] = Array.zeros((height, width), u32)
+    for row in prange(height):
+        for column in range(width):
+            held = int(pixels[row, column >> bits]) >> 8
+            number = (held >> (size * (column & ((1 << bits) - 1)))) & ((1 << size) - 1)
+            made[row, column] = colors[number]
+    return made

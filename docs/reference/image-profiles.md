@@ -11,7 +11,7 @@ blue are. A program that passes it over shows such a photograph paler than it is
 
 | Name | What it does |
 | --- | --- |
-| [`profile_in(path)`](#from-a-file) | The `Profile` of a PNG, JPEG, TIFF or XCF file, or `None` |
+| [`profile_in(path)`](#from-a-file) | The `Profile` of a PNG, JPEG, TIFF, WebP or XCF file, or `None` |
 | [`profile.to_srgb(image)`, `profile.from_srgb(image)`](#to-a-screen-and-back) | A picture turned into sRGB, or from it |
 | [`profile.converted(image, target)`](#to-a-screen-and-back) | The same between any two |
 | [`image.save(path, icc_profile=profile.data)`](#into-a-file) | A PNG, JPEG or TIFF file that carries it |
