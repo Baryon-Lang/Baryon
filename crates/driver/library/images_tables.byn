@@ -20,6 +20,7 @@ _PIECES: Final = 1024  # of the curve for 16 bits
 _WHOLE: Final = 4503599627370496.0  # 2 to the 52: from there on floats are whole numbers
 _SMALL: Final = 65536  # samples from which on a picture takes the light of all there are
 _NEAR: Final = 0.001  # samples; more than five times what a parabola is off by at most
+_ABOUT: Final = 0.000004  # of a light; ten times what rounding to 32 bits three times changes
 
 
 class Tables(Struct):
@@ -115,6 +116,26 @@ def store_byte(light: f64, tables: Tables) -> u8:
     with unsafe:
         near = tables.starts.unchecked[int(kept * 4096.0)]
         return u8(near + int(kept >= tables.ends.unchecked[near]))
+
+
+def grey_byte(light: f64, tables: Tables) -> u8:
+    """What `byte_of_grey` gives for three equal lights, which is the sample nearest to them but for
+    one light in thousands: so near the middle between two samples that the rounding of its way
+    decides. Only there are its powers worked out."""
+    near = store_byte(light, tables)
+    # NaN fails the comparison with the end.
+    if (near == 0 or light * (1.0 - _ABOUT) > tables.ends[int(near) - 1]) and (
+        light * (1.0 + _ABOUT) < tables.ends[int(near)]
+    ):
+        return near
+    return byte_of_grey(light, light, light)
+
+
+def byte_of_grey(red: f64, green: f64, blue: f64) -> u8:
+    """The 8-bit grey of the light `red`, `green` and `blue`, by way of a float picture as
+    `Image.convert` makes it: each number and their weighed sum are rounded to an `f32`."""
+    number = 0.299 * f64(f32(encoded(red))) + 0.587 * f64(f32(encoded(green)))
+    return to_byte(255.0 * f64(f32(number + 0.114 * f64(f32(encoded(blue))))))
 
 
 def store_word(light: f64, tables: Tables) -> u16:
