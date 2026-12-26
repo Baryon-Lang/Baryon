@@ -110,6 +110,16 @@ def hostile() -> Raises[None, OSError | ValueError]:
         data[at // 2] = u8(16 * int(data[at // 2]) + digit)
     changed = Exif.from_bytes(data).without_place().for_picture((3, 2))
     print(changed.has_place, len(changed.data))
+    # A PNG file has room for notes that a JPEG file has not, which then goes without.
+    long: Array[u8, 1] = Array.zeros(70000, u8)
+    exif = exif_in("exif_low.jpg")
+    if exif is not None:
+        long[: len(exif.data)] = exif.data
+    Image.new("RGB", (4, 4)).save("long.png", exif=long)
+    editor = Editor.open("long.png")
+    editor.save("long.jpg")
+    editor.save("kept.png")
+    print("long:", told("long.jpg"), told("kept.png")[:18])
     many: Array[u8, 1] = Array.zeros(14 + 12 * 5001 + 6000, u8)
     many[:8] = Array([u8(byte) for byte in [73, 73, 42, 0, 8, 0, 0, 0]])
     many[8], many[9] = u8(5001 & 255), u8(5001 >> 8)

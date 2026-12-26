@@ -179,7 +179,8 @@ class Editor(Struct):
         The `profile` goes into `.xcf`, PNG, TIFF and JPEG files. For any other the colours are
         turned into sRGB. The notes in `exif` go into PNG and JPEG files, changed to say that the
         picture is upright and how large it is, and without the camera's small copy of it.
-        Where the photograph was taken goes along only with `place`, and nothing without `notes`.
+        Where the photograph was taken goes along only with `place`, and nothing without `notes`,
+        nor in a JPEG file when they are longer than it has room for, about 65,000 bytes.
         `quality` is that of a JPEG file, 1 to 100.
 
         # Errors

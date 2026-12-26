@@ -7,6 +7,7 @@ from images.exif import Exif
 from images.layers import Layer, merge_layers, save_layers
 from images.profiles import Profile
 from images_editing_colors import Colors
+from images_exif_files import LONGEST
 
 
 def write(
@@ -15,7 +16,7 @@ def write(
 ) -> Raises[None, OSError | ValueError]:
     """What `Editor.save` does with the `layers`, the picture they make, `flat`, its `colors`
     and the notes of its camera, and the `quality` of a JPEG file. `notes` and `place` say whether
-    those go into the file.
+    those go into the file. A JPEG file goes without notes that it has no room for.
 
     # Errors
 
@@ -44,7 +45,9 @@ def write(
             case Exif() as held:
                 if notes and not (name.endswith(".tif") or name.endswith(".tiff")):
                     kept = held.for_picture(size)
-                    exif = kept.data.copy() if place else kept.without_place().data.copy()
+                    found = kept.data.copy() if place else kept.without_place().data.copy()
+                    if name.endswith(".png") or len(found) <= LONGEST:
+                        exif = found
             case None:
                 pass
         picture.save(path, quality=quality, icc_profile=data, exif=exif)
