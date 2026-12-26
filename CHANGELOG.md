@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **How a layer mixes, in the window**: the example photo editor sets for each layer what it lies
+  on, which makes holes, whether it mixes as Photoshop does, and the gamma of its edges
+  ([reference](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.167).
 - **Pull a layer about**: `Editor.move_layer((right, down))` of
   [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
   undo, and the example photo editor has a tool for it (roadmap 4.8.78).

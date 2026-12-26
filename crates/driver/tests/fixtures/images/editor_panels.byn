@@ -6,7 +6,7 @@ from effects import Effects
 from filters import settings_of
 from images import Image
 from images.editing import Editor
-from images.layers import Adjustment, Effect, Ramp
+from images.layers import Adjustment, Effect, Knockout, Ramp
 from images.selections import Selection
 from stand_in import StandIn
 
@@ -92,7 +92,8 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
             print("not undone")
     others = [
         Adjustment.levels(high_output=0.5), Adjustment.channel_mixer(),
-        Adjustment.exposure(9.0), Adjustment.curves([]),
+        Adjustment.exposure(9.0), Adjustment.black_and_white(tint=(0.9, 0.7, 0.4)),
+        Adjustment.curves([]),
     ]
     for other in others:
         editor.add_adjustment(other)
@@ -148,3 +149,22 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     levels.follow(stand)
     levels.change(large)
     print("adjusted", unlike(large, stand) < 20)
+    # A layer that makes a hole down to the lowest one, and mixes as in Photoshop.
+    large.undo()
+    large.choose(1)
+    look = large.look()
+    look.knockout = Knockout.LOWEST
+    look.fill = 0.3
+    look.in_numbers = True
+    look.gamma = 1.45
+    large.change_look(look)
+    large.add_layer("Above")
+    stand = Adjusting.begin(adjustments()[0], large).small(large, view_at(0.25, 0.0, 0.0))
+    print("mixed", stand.editor.layers[1].knockout.name, stand.editor.layers[1].gamma)
+    print(unlike(large, stand) < 20)
+    # With 16 bits a colour the steps are as fine, and stay so when the settings open again.
+    deep = Editor.from_image(Image.fromarray(pixels))
+    deep.convert("RGBA;16")
+    for row in [7, 8]:
+        Adjusting.begin(adjustments()[row], deep)
+        print(Adjusting.again(deep).bits)

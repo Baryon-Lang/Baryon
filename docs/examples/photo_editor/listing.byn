@@ -6,11 +6,16 @@ brush is on it, and all of them after anything larger.
 """
 
 import gui
-from images.editing import Editor
-from images.layers import Blend
+from images.editing import Editor, Look
+from images.layers import Blend, Knockout
 
 WIDTH: Final = 317.0  # of the lists, in units of the desktop
 _SIDE: Final = 32.0  # how wide and high a small picture is at most
+
+
+def grounds() -> list[str]:
+    """What a layer can lie on, one for each `Knockout`."""
+    return ["All below it", "What is below its group", "The lowest layer", "Nothing"]
 
 
 def named(name: str) -> str:
@@ -23,6 +28,7 @@ class Listing(Struct):
 
     rows: list[gui.Row]  # one for each layer, the highest first
     blends: list[str]  # the ways in which a layer mixes with what is below it
+    has_more: bool = False  # whether the settings show that few layers need
 
     def first() -> Raises[Listing, ValueError]:
         """No layers yet."""
@@ -93,23 +99,26 @@ class Listing(Struct):
         editor.choose(chosen)
         editor.edit_mask(is_on_mask)
 
-    def _look(self, ui: InOut[gui.Ui], editor: InOut[Editor]) -> Raises[bool, ValueError]:
+    def _look(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor]
+    ) -> Raises[bool, ValueError]:
         """Shows how the chosen layer shows, and gives whether a person changed that."""
         look = editor.look()
         percent = 100.0 * look.opacity
         faded = ui.slider("Opacity", percent, 0.0, 100.0)
-        # Its own pixels without its effects, so it says nothing for a layer that has none.
-        if look.fill < 1.0 or len(editor.layers[editor.chosen].effects) > 0:
-            fill = ui.slider("Fill", 100.0 * look.fill, 0.0, 100.0)
-            if fill != 100.0 * look.fill:
-                look.fill = 0.01 * fill
-                editor.change_look(look)
-                return True
         # A group has one way more: its layers mix with what is below it one by one.
         is_group = editor.layers[editor.chosen].is_group
         ways = self.blends + (["Pass through"] if is_group else [])
         way = len(self.blends) if look.pass_through else look.mode.value
         mode = ui.drop_down("Blending", ways, way)
+        ui.beside()
+        has_more = ui.check_box("More", self.has_more)
+        if has_more != self.has_more:
+            self.has_more = has_more
+            ui.again()
+        if self._more(ui, editor, look):
+            editor.change_look(look)
+            return True
         if faded == percent and mode == way:
             return False
         if faded != percent:
@@ -121,6 +130,30 @@ class Listing(Struct):
                 look.mode = Blend(mode)
         editor.change_look(look)
         return True
+
+    def _more(
+        self, ui: InOut[gui.Ui], editor: Editor, look: InOut[Look]
+    ) -> Raises[bool, ValueError]:
+        """Shows the settings of `look` that few layers need, puts what a person sets into it, and
+        gives whether that is anything."""
+        was = look
+        # Its own pixels without its effects, so it matters most to a layer that has some.
+        if self.has_more or look.fill < 1.0 or len(editor.layers[editor.chosen].effects) > 0:
+            fill = ui.slider("Fill", 100.0 * look.fill, 0.0, 100.0)
+            if fill != 100.0 * was.fill:
+                look.fill = 0.01 * fill
+        if self.has_more:
+            if editor.layers[editor.chosen].adjustment is None:
+                under = ui.drop_down("Lies on", grounds(), look.knockout.value)
+                look.knockout = Knockout(max(under, 0))
+            look.in_numbers = ui.check_box("Mix as Photoshop does", look.in_numbers)
+            if look.in_numbers:
+                # At 0 the numbers of the colours are mixed as they are.
+                look.gamma = ui.slider("Gamma", look.gamma, 0.0, max(2.2, was.gamma))
+        return (
+            look.fill != was.fill or look.knockout != was.knockout
+            or look.in_numbers != was.in_numbers or look.gamma != was.gamma
+        )
 
 
 def list_steps(
