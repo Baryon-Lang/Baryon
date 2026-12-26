@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Relief, prints and tiles**: `emboss`, `engrave`, `newsprint`, `video_degradation` and `mosaic`
+  of `images.filters` are five more of GIMP's Distorts, on a
+  [page of their own](docs/reference/image-prints.md). The example photo editor has three of them in
+  its Filter menu (roadmap 4.8.10.7).
 - **Bent pictures**: `ripple`, `waves`, `whirl_pinch`, `spherize`, `apply_lens`, `lens_distortion`,
   `polar_coordinates`, `kaleidoscope` and `shift` of `images.filters` are GIMP's
   [Distorts](docs/reference/image-distorts.md) that move pixels. The example photo editor has four

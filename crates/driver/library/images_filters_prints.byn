@@ -1,0 +1,334 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.7): the filters of GIMP's Distorts menu that
+make a picture look hammered in metal, engraved, printed with ink or shown on an old television. A
+program imports the functions from `images.filters`.
+
+What each is for and which settings it has is in GIMP's manual. The rules are published or our own,
+and stand with each function, so the numbers differ from GIMP's.
+"""
+
+from images import Image
+from images_checks import check_count, check_finite, check_share
+from images_light import image_of, light_of, numbers_of
+from images_light_between import Four
+from images_modes import channels_in, depth_in, mode_name
+from images_solid import solid_mode
+from images_tones import luminance
+from math import acos, atan, cos, hypot, isfinite, pi, radians, sin, sqrt
+
+# How many places to a side of each pixel `newsprint` looks at.
+_FINEST: Final = 4
+
+# How many places to a side of a quarter of a cell the ranks are worked out for.
+_RANKS: Final = 256
+
+# More cells than any picture has pixels to a side.
+_BEFORE: Final = 1073741824.0
+
+
+class Ink(Enum):
+    """What `newsprint` prints with: black on white paper, white on black, dots of red, green and
+    blue light, or cyan, magenta, yellow and black, the inks of a printing press."""
+
+    BLACK = 0
+    WHITE = 1
+    RGB = 2
+    CMYK = 3
+
+
+class Halftone(Enum):
+    """The shape of the dots of `newsprint`: `EUCLIDEAN` ones are round, but squares where half the
+    paper is covered, and past that round holes."""
+
+    ROUND = 0
+    EUCLIDEAN = 1
+    DIAMOND = 2
+    LINE = 3
+    CROSS = 4
+
+
+class Screen(Enum):
+    """Where a television has its red, green and blue: in columns, in columns that move one to the
+    side in each row, or in short bars with a dark gap between them, as bricks in a wall."""
+
+    COLUMNS = 0
+    DIAGONALS = 1
+    BRICKS = 2
+
+
+def emboss(
+    image: Image,
+    azimuth: f64 = 30.0,
+    elevation: f64 = 45.0,
+    depth: f64 = 20.0,
+    keep_colors: bool = False,
+) -> Raises[Image, ValueError]:
+    """The picture as a relief hammered in grey metal: light parts stand out, dark ones lie deep.
+    With `keep_colors` it stays coloured, and only the light falls on it as on a relief. The light
+    comes from `azimuth` degrees against the clock, 0 for the right and 90 for the top, and stands
+    `elevation` degrees above the picture, 90 for straight above. White is `depth` pixels higher
+    than black, and below 0 it is deeper.
+
+    How light a place is, is the cosine of the angle between the light and the way it faces
+    (Lambert, *Photometria*, 1760), and 0 when it faces away. How it slopes is Sobel's mean of the
+    nine pixels around.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        emboss(Image.open("coin.png"), 135.0).save("relief.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `azimuth` or `depth` is not finite, or `elevation` is not above 0 and at most
+    90.
+    """
+    check_finite(azimuth)
+    check_finite(depth)
+    if not (elevation > 0.0 and elevation <= 90.0):
+        raise ValueError(f"elevation is above 0 to 90, not {elevation}")
+    numbers = numbers_of(image)
+    rows, columns, channels = numbers.shape
+    heights = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            alpha = f64(numbers[row, column, 3]) if channels == 4 else 1.0
+            heights[row, column] = f32(alpha * _brightness(numbers, row, column))
+    made = light_of(image) if keep_colors else numbers
+    flat = sin(radians(elevation))
+    right = cos(radians(azimuth)) * cos(radians(elevation))
+    up = sin(radians(azimuth)) * cos(radians(elevation))
+    for row in prange(rows):
+        above, below = max(row - 1, 0), min(row + 1, rows - 1)
+        for column in range(columns):
+            left, beside = max(column - 1, 0), min(column + 1, columns - 1)
+            corner, other = f64(heights[above, left]), f64(heights[below, beside])
+            low, high = f64(heights[below, left]), f64(heights[above, beside])
+            across = high + other - corner - low
+            across += 2.0 * (f64(heights[row, beside]) - f64(heights[row, left]))
+            down = low + other - corner - high
+            down += 2.0 * (f64(heights[below, column]) - f64(heights[above, column]))
+            across, down = 0.125 * depth * across, 0.125 * depth * down
+            shade = max(flat - across * right + down * up, 0.0) / hypot(1.0, hypot(across, down))
+            for channel in range(3):
+                if keep_colors:
+                    lit = f64(made[row, column, channel]) * shade / flat
+                    made[row, column, channel] = f32(lit)
+                else:
+                    made[row, column, channel] = f32(shade)
+    if keep_colors:
+        return image_of(made, solid_mode(image))
+    return Image.fromarray(made).convert(solid_mode(image))
+
+
+def _brightness(colors: Array[f32, 3], row: int, column: int) -> f64:
+    """The luminance of a pixel, 0 to 1."""
+    red, green = f64(colors[row, column, 0]), f64(colors[row, column, 1])
+    return luminance(red, green, f64(colors[row, column, 2]))
+
+
+def engrave(image: Image, height: int = 10) -> Raises[Image, ValueError]:
+    """The picture in black lines on white, as the portrait on a banknote. The lines lie `height`
+    pixels apart and are as thick as the picture is dark there, so that from afar it is as light as
+    before.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        engrave(Image.open("portrait.png"), 6).save("banknote.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `height` is not from 2 to 1000000.
+    """
+    check_count("height", height, 2, 1000000)
+    light = light_of(image)
+    rows, columns, channels = light.shape
+    bands = (rows + height - 1) // height
+    means = Array.zeros((bands, columns), f64)
+    for band in prange(bands):
+        for column in range(columns):
+            total, weight = 0.0, 0.0
+            for row in range(band * height, min((band + 1) * height, rows)):
+                alpha = f64(light[row, column, 3]) if channels == 4 else 1.0
+                total += alpha * _brightness(light, row, column)
+                weight += alpha
+            means[band, column] = min(max(total / weight, 0.0), 1.0) if weight > 0.0 else 1.0
+    for row in prange(rows):
+        band = row // height
+        place = f64(row - band * height)
+        tall = f64(min(height, rows - band * height))
+        for column in range(columns):
+            first, last = 0.5 * tall * means[band, column], tall * (1.0 - 0.5 * means[band, column])
+            dark = max(min(place + 1.0, last) - max(place, first), 0.0)
+            for channel in range(3):
+                light[row, column, channel] = f32(1.0 - dark)
+    return image_of(light, solid_mode(image))
+
+
+def newsprint(
+    image: Image,
+    ink: Ink = Ink.BLACK,
+    dot: Halftone = Halftone.ROUND,
+    period: f64 = 12.0,
+    angles: tuple[f64, f64, f64, f64] = (45.0, 15.0, 75.0, 0.0),
+    black: f64 = 1.0,
+) -> Raises[Image, ValueError]:
+    """The picture in dots of a few inks, as in a newspaper: larger dots where it is darker, so that
+    from afar it is as light as before. The dots lie `period` pixels apart, in rows that run
+    `angles` degrees clockwise from the right: the first for black or white, the others for cyan,
+    magenta and yellow, or red, green and blue. Different ones keep the colours from forming broad
+    stripes. `black` is the share of the dark that is printed in black in place of the three inks
+    on each other. A grey picture becomes a colour one of as many bits with the coloured inks.
+
+    A place gets ink when less of its cell lies nearer to the middle of the dot than is to be
+    covered. Where two inks meet, each lets its share of the light through.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        newsprint(Image.open("hero.png"), Ink.CMYK, period=8.0).save("comic.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `period` is not finite and at least 1, an angle is not finite, or `black` is
+    outside 0 to 1.
+    """
+    if not (period >= 1.0 and isfinite(period)):
+        raise ValueError(f"period must be >= 1, not {period}")
+    for angle in [angles[0], angles[1], angles[2], angles[3]]:
+        check_finite(angle)
+    check_share("black", black)
+    light = light_of(image)
+    ways = Array.zeros((4, 2), f64)
+    for i, angle in enumerate([angles[0], angles[1], angles[2], angles[3]]):
+        ways[i, 0], ways[i, 1] = cos(radians(angle)) / period, sin(radians(angle)) / period
+    ranks = Array.zeros((_RANKS, _RANKS), f32)
+    for i in range(_RANKS):
+        for j in range(_RANKS):
+            y, x = (f64(i) + 0.5) / f64(_RANKS), (f64(j) + 0.5) / f64(_RANKS)
+            ranks[i, j] = f32(_rank(x, y, dot))
+    rows, columns = light.shape[0], light.shape[1]
+    for row in prange(rows):
+        for column in range(columns):
+            color: Four = Four(0.0, 0.0, 0.0, 0.0)
+            for channel in range(3):
+                color[channel] = f64(light[row, column, channel])
+            printed = _printed(color, row, column, ink, ranks, ways, black)
+            for channel in range(3):
+                light[row, column, channel] = f32(printed[channel])
+    mode = solid_mode(image)
+    if channels_in(mode) <= 2 and (ink == Ink.RGB or ink == Ink.CMYK):
+        mode = mode_name(depth_in(mode), channels_in(mode) + 2)
+    return image_of(light, mode)
+
+
+def _printed(
+    color: Four, row: int, column: int, ink: Ink, ranks: Array[f32, 2], ways: Array[f64, 2],
+    black: f64,
+) -> Four:
+    """The red, green and blue that `newsprint` shows for a pixel whose light is `color`."""
+    shares: Four = Four(0.0, 0.0, 0.0, 0.0)  # how much each ink is to cover
+    if ink == Ink.BLACK or ink == Ink.WHITE:
+        shares[0] = luminance(color[0], color[1], color[2])
+        if ink == Ink.BLACK:
+            shares[0] = 1.0 - shares[0]
+    else:
+        lightest = 0.0
+        for channel in range(3):
+            shares[channel + 1] = color[channel]
+            lightest = max(lightest, shares[channel + 1])
+        if ink == Ink.CMYK:
+            shares[0] = black * (1.0 - min(lightest, 1.0))
+            for channel in range(1, 4):
+                rest = 1.0 - shares[0]
+                shares[channel] = (rest - shares[channel]) / rest if rest > 0.0 else 0.0
+    total: Four = Four(0.0, 0.0, 0.0, 0.0)
+    step = 1.0 / f64(_FINEST)
+    for part in range(_FINEST * _FINEST):
+        x = f64(column) + step * (f64(part % _FINEST) + 0.5)
+        y = f64(row) + step * (f64(part // _FINEST) + 0.5)
+        is_covered = _has_ink(x, y, ways, 0, ranks, shares[0])
+        for channel in range(3):
+            if ink == Ink.BLACK or ink == Ink.WHITE:
+                total[channel] += step * step if is_covered == (ink == Ink.WHITE) else 0.0
+            elif not is_covered:
+                has_ink = _has_ink(x, y, ways, channel + 1, ranks, shares[channel + 1])
+                total[channel] += step * step if has_ink == (ink == Ink.RGB) else 0.0
+    return total
+
+
+def _has_ink(
+    x: f64, y: f64, ways: Array[f64, 2], which: int, ranks: Array[f32, 2], share: f64
+) -> bool:
+    """Whether the ink `which` lies at a place of a paper of which it is to cover `share`."""
+    if share <= 0.0 or share >= 1.0:
+        return share >= 1.0
+    right, down = ways[which, 0], ways[which, 1]
+    # Whole cells are added so that neither is below 0, where `int` alone gives the whole part.
+    across, along = x * right + y * down + _BEFORE, y * right - x * down + _BEFORE
+    across = abs(2.0 * (across - f64(int(across))) - 1.0)
+    along = abs(2.0 * (along - f64(int(along))) - 1.0)
+    last = _RANKS - 1
+    i, j = min(int(along * f64(_RANKS)), last), min(int(across * f64(_RANKS)), last)
+    return f64(ranks[i, j]) < share
+
+
+def _rank(x: f64, y: f64, dot: Halftone) -> f64:
+    """How much of a cell lies nearer to the middle of a dot than the place `x`, `y`, whose ways
+    from it go from 0 to 1 at the edges of the cell."""
+    if dot == Halftone.LINE:
+        return y
+    if dot == Halftone.CROSS:
+        return 1.0 - (1.0 - min(x, y)) ** 2
+    if dot == Halftone.DIAMOND:
+        return 0.5 * (x + y) ** 2 if x + y <= 1.0 else 1.0 - 0.5 * (2.0 - x - y) ** 2
+    if dot == Halftone.ROUND:
+        far = x * x + y * y
+        if far <= 1.0:
+            return 0.25 * pi * far
+        # Past the edges of the cell only its corners are left: two triangles and a slice.
+        side = sqrt(far - 1.0)
+        return side + far * (0.25 * pi - atan(side))
+    if x + y > 1.0:
+        return 1.0 - _euclidean(1.0 - x, 1.0 - y)
+    return _euclidean(x, y)
+
+
+def _euclidean(x: f64, y: f64) -> f64:
+    """`_rank` for a Euclidean dot in the half of the cell around its middle, where x + y is at most
+    1: the part of the circle through the place that lies in that half."""
+    far = x * x + y * y
+    if far <= 0.5:
+        return 0.25 * pi * far
+    half = acos(sqrt(0.5 / far))
+    return far * (0.25 * pi - half + sin(half) * cos(half))
+
+
+def video_degradation(
+    image: Image, screen: Screen = Screen.BRICKS, additive: bool = True
+) -> Raises[Image, ValueError]:
+    """The picture as a coarse television shows it, where each pixel glows in red, green or blue
+    alone, in the places that `screen` says. That leaves a third of the light. With `additive` the
+    glow is added to the picture, which so gets lighter and keeps its colours.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        video_degradation(Image.open("news.png"), Screen.COLUMNS).save("broadcast.png")
+    ```
+    """
+    light = light_of(image)
+    rows, columns = light.shape[0], light.shape[1]
+    for row in prange(rows):
+        for column in range(columns):
+            glowing = column % 3
+            if screen == Screen.DIAGONALS:
+                glowing = (column + row) % 3
+            elif screen == Screen.BRICKS and (row + column // 3 % 2 * 2) % 4 == 3:
+                glowing = -1
+            for channel in range(3):
+                own = light[row, column, channel]
+                if not additive:
+                    light[row, column, channel] = own if channel == glowing else f32(0.0)
+                elif channel == glowing:
+                    light[row, column, channel] = own + own
+    return image_of(light, solid_mode(image))

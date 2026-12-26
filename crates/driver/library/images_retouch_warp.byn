@@ -16,8 +16,8 @@ from math import ceil, cos, exp, floor, hypot, isfinite, log, pi, sin
 
 from images import Image
 from images.selections import Selection
-from images_between import by_alpha, read_between
 from images_light import image_of, light_of
+from images_light_between import by_alpha, read_between
 
 # The widest hard part of a mark, as a share of its radius. The rest has to fade, or the picture
 # would tear.

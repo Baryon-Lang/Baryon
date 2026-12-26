@@ -10,16 +10,17 @@ import math
 from images import Image
 from images.editing import Editor
 from images.filters import (
-    Edge, brightness_contrast, color_balance, color_temperature, curves, desaturate, edge,
-    gaussian_blur, high_pass, hue_saturation, invert, lens_blur, lens_distortion, levels,
-    median_blur, motion_blur, noise_reduction, pixelize, rgb_noise, ripple, selective_blur, sepia,
-    spherize, threshold_alpha, unsharp_mask, whirl_pinch, white_balance,
+    Edge, Ink, Tiling, brightness_contrast, color_balance, color_temperature, curves, desaturate,
+    edge, emboss, gaussian_blur, high_pass, hue_saturation, invert, lens_blur, lens_distortion,
+    levels, median_blur, mosaic, motion_blur, newsprint, noise_reduction, pixelize, rgb_noise,
+    ripple, selective_blur, sepia, spherize, threshold_alpha, unsharp_mask, whirl_pinch,
+    white_balance,
 )
 from stand_in import StandIn
 
 
 class Filter(Enum):
-    """What the Filter menu does to the chosen layer, in its order, and after `BALL` what
+    """What the Filter menu does to the chosen layer, in its order, and after `MOSAIC` what
     only the Adjust menu has."""
 
     LEVELS = 0
@@ -48,14 +49,17 @@ class Filter(Enum):
     WHIRL_AND_PINCH = 23
     LENS = 24
     BALL = 25
-    EXPOSURE = 26
-    BLACK_AND_WHITE = 27
-    ONE_COLOUR = 28
-    TWO_SHADES = 29
-    FEW_SHADES = 30
+    RELIEF = 26
+    NEWSPRINT = 27
+    MOSAIC = 28
+    EXPOSURE = 29
+    BLACK_AND_WHITE = 30
+    ONE_COLOUR = 31
+    TWO_SHADES = 32
+    FEW_SHADES = 33
 
 
-IN_MENU: Final = 26  # how many of them the Filter menu has
+IN_MENU: Final = 29  # how many of them the Filter menu has
 
 
 class Setting(Struct):
@@ -125,6 +129,15 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [Setting("Bulge", -100.0, 100.0, 0.0), Setting("Zoom", 50.0, 200.0, 100.0)]
         case Filter.BALL:
             return [Setting("Bump", -100.0, 100.0, 100.0)]
+        case Filter.RELIEF:
+            return [Setting("Light from", 0.0, 360.0, 135.0), Setting("Depth", -100.0, 100.0, 20.0)]
+        case Filter.NEWSPRINT:
+            return [Setting("Dots", 2.0, 60.0, 8.0), Setting("Black", 0.0, 100.0, 100.0)]
+        case Filter.MOSAIC:
+            return [
+                Setting("Tiles", 4.0, 200.0, 24.0), Setting("Joints", 0.0, 10.0, 1.0),
+                Setting("Broken", 0.0, 100.0, 35.0),
+            ]
         case Filter.EXPOSURE:
             return [
                 Setting("Stops", -5.0, 5.0, 0.0), Setting("Dark parts", -50.0, 50.0, 0.0),
@@ -207,9 +220,11 @@ class Trial(Struct):
         return self.filter in slow or self.bends()
 
     def bends(self) -> bool:
-        """Whether the filter moves pixels about, so that any part of the picture may be needed."""
+        """Whether the filter moves pixels about or lays a pattern that begins in the picture's
+        corner, so that any part of the picture may be needed."""
         return self.filter in [
-            Filter.RIPPLES, Filter.WHIRL_AND_PINCH, Filter.LENS, Filter.BALL,
+            Filter.RIPPLES, Filter.WHIRL_AND_PINCH, Filter.LENS, Filter.BALL, Filter.NEWSPRINT,
+            Filter.MOSAIC,
         ]
 
     def change(
@@ -316,6 +331,14 @@ class Trial(Struct):
                 return lens_distortion(image, 0.01 * v[0], zoom=0.01 * v[1])
             case Filter.BALL:
                 return spherize(image, 0.01 * v[0])
+            case Filter.RELIEF:
+                return emboss(image, v[0], depth=v[1] / step)
+            case Filter.NEWSPRINT:
+                return newsprint(image, Ink.CMYK, period=max(v[0] / step, 1.0), black=0.01 * v[1])
+            case Filter.MOSAIC:
+                size = max(v[0] / step, 2.0)
+                neat = 1.0 - 0.01 * v[2]
+                return mosaic(image, Tiling.HEXAGONS, size, 0.2 * size, neat, spacing=v[1] / step)
             case _:
                 pass  # only on a layer of its own: `adjusting.byn`
         return image

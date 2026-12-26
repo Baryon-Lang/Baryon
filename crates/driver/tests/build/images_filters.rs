@@ -536,6 +536,106 @@ amount is 0 to 1000000, not -1
 a seed is at least 0, not -1
 ";
 
+/// Reliefs have the shades of their slopes, engravings and prints the light of the picture, and
+/// tiles their number, joints and lit edges, in every mode.
+#[test]
+fn prints_and_tiles_keep_to_their_rules() -> io::Result<()> {
+    let found = printed(
+        "images-prints",
+        include_str!("../fixtures/images/prints.byn"),
+        &[],
+    )?;
+    assert_eq!(found, PRINTS);
+    Ok(())
+}
+
+/// What `prints.byn` prints.
+const PRINTS: &str = "\
+relief True
+flat 0.7071 0.7071 True
+engraved
+0.000 0.130 0.500 1.000 
+[100, 100, 100, 0, 0, 0, 0, 100, 100, 100, 100, 20, 20, 100]
+printed
+BLACK ROUND True
+BLACK EUCLIDEAN True
+BLACK DIAMOND True
+BLACK LINE True
+BLACK CROSS True
+WHITE ROUND True
+WHITE EUCLIDEAN True
+WHITE DIAMOND True
+WHITE LINE True
+WHITE CROSS True
+RGB ROUND True
+RGB EUCLIDEAN True
+RGB DIAMOND True
+RGB LINE True
+RGB CROSS True
+CMYK ROUND True
+CMYK EUCLIDEAN True
+CMYK DIAMOND True
+CMYK LINE True
+CMYK CROSS True
+black True
+dots True 0.0 1.0
+on a screen
+rgbrgb rgbrgb rgbrgb rgbrgb 0.3333
+rgbrgb gbrgbr brgbrg rgbrgb 0.3333
+rgbrgb rgb--- rgbrgb ---rgb 0.3125
+tiles
+SQUARES 36 True 0.64
+SQUARES 52 True 0.64
+HEXAGONS 52 True 0.64
+HEXAGONS 58 True 0.62
+OCTAGONS 85 True 0.57
+OCTAGONS 83 True 0.57
+TRIANGLES 36 True 0.64
+TRIANGLES 41 True 0.67
+['0.000', '0.302', '0.250', '0.052', '0.000']
+['1.000', '0.000', '0.000']
+painted True
+seeds True False
+variation True True
+in every mode
+['L', 'RGB'] True
+['LA', 'RGBA'] True
+['RGB'] True
+['RGBA'] True
+['I;16', 'RGB;16'] True
+['RGB;16'] True
+['RGBA;F'] True
+[128, 128, 128, 128, 128, 128, 128, 128]
+[0, 0, 0, 0, 0, 0, 0, 0]
+True True True True (30, 20) (30, 20) (30, 20) (30, 20)
+refused
+a setting must be finite
+elevation is above 0 to 90, not 0.0
+elevation is above 0 to 90, not nan
+a setting must be finite
+height is 2 to 1000000, not 1
+period must be >= 1, not 0.5
+period must be >= 1, not inf
+a setting must be finite
+black is 0 to 1, not 1.5
+size must be >= 2, not 1.0
+height must be >= 0
+neatness is 0 to 1, not 2.0
+a setting must be finite
+unknown color specifier: 'reddish'
+a seed is at least 0, not -1
+";
+
+/// The program of the page on prints prints what the page says.
+#[test]
+fn the_page_on_prints_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "image-prints",
+        include_str!("../../../../docs/reference/image-prints.md"),
+        1,
+    )
+}
+
 /// The program of the page on bending prints what the page says.
 #[test]
 fn the_page_on_bending_prints_what_it_says() -> io::Result<()> {
