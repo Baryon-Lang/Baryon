@@ -124,7 +124,8 @@ each may carry new features as well as fixes.
   wavelengths takes a quarter less time on one core too.
 - **Sorting**: 16 million whole numbers sort in 0.44 s on one core where they took 1.11, as many
   floats in 0.47 where they took 0.62, and `argsort` takes 0.71 where it took 1.01. A list of 1,000
-  floats takes 8 microseconds, from 20. Every order stays the same
+  floats takes 8 microseconds, from 20. An array in order already takes an eighth of the
+  time. Every order stays the same
   ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.68).
 
 ### What may need a change in your program

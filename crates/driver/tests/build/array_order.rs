@@ -317,10 +317,11 @@ def main():
             whole[at] = int((draws.uniform() - 0.5) * 1.8e19)
             if at % 7 == 3:
                 whole[at] = whole[at - 1]
-        print(count, wrong, misplaced(whole))
+        near = Array([int((draws.uniform() - 0.5) * 3.0 * f64(count)) for at in range(count)])
+        print(count, wrong, misplaced(whole), misplaced(near), misplaced(Array.sort(near)))
 ";
     let expected: String = [0, 1, 2, 32, 33, 300, 5000, 100_000, 200_001]
-        .map(|count| format!("{count} 0 0\n"))
+        .map(|count| format!("{count} 0 0 0 0\n"))
         .concat();
     prints("sorted-by-bits", program, &expected).unwrap();
 }

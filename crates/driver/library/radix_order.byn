@@ -234,12 +234,12 @@ def _dividers[T: Number](
     keys = keys_of(sample, ascending)
     nothing: Array[i64, 1] = Array.zeros(0, i64)
     _sorted(keys, nothing)
-    # The first step is below the first divider, so that part 0 has a step.
-    least = keys[64] - u64(1) if keys[64] > u64(0) else u64(0)
+    first = keys[64]
     most = keys[64 * (parts - 1)]
     width = u64(0)
-    while (most - least) >> width > u64(65535):
+    while (most - first) >> width > u64(65534):
         width += u64(1)
+    least = first - min(first, u64(1) << width)  # a whole step below the first divider, for part 0
     steps = Array.zeros(int((most - least) >> width) + 1, u8)
     part = 0
     for step in range(len(steps)):

@@ -194,17 +194,53 @@ def sorted_values[T: Number](values: Array[T, 1]) -> Array[T, 1]:
     return values[ordered(values, Array.arange(0, len(values), 1), True)]
 
 
+def _rising[T: Number](values: Array[T, 1]) -> bool:
+    """Whether `values` are in rising order already: a NaN is out of its place beside another
+    number. Cost: it stops at the first one that is."""
+    for at in range(1, len(values)):
+        if not (values[at] >= values[at - 1]):
+            return False
+    return True
+
+
 def sorted_floats(values: Array[f64, 1]) -> Array[f64, 1]:
     """`sorted_values` of floats, by their bits and without their positions: two thirds of the
     time. Where a `-0.0` or a NaN needs its position to keep its bits, as `sorted_values` does."""
+    if _rising(values):
+        return values.copy()
     if told_by_bits(values):
         return sorted_by_bits(values, float_keys, float_values)
     return values[ordered_floats(values, Array.arange(0, len(values), 1), True)]
 
 
 def sorted_integers(values: Array[i64, 1]) -> Array[i64, 1]:
-    """`sorted_values` of integers, by their bits and without their positions: half the time."""
+    """`sorted_values` of integers, without their positions: half the time. As in
+    `ordered_integers`, values in a range not much wider than their number are counted, up to a
+    million different ones, whose counters fit the cache, and others go by their bits."""
+    if _rising(values):
+        return values.copy()
+    count = len(values)
+    low, high = values.min(), values.max()
+    # Inside (-2**62, 2**62) the span fits in `i64` (roadmap 1.9.987).
+    near = low > -4611686018427387904 and high < 4611686018427387904
+    if near and high - low <= min(4 * count + (64 if count <= 32 else 1024), 1048576):
+        return _counted(values, low, high)
     return sorted_by_bits(values, integer_keys, integer_values)
+
+
+def _counted(values: Array[i64, 1], low: int, high: int) -> Array[i64, 1]:
+    """`values`, which lie from `low` to `high`, in rising order: each integer of the range is
+    written as often as it was counted."""
+    counts = Array.zeros(high - low + 1, i64)
+    for value in values:
+        counts[value - low] += 1
+    result = Array.zeros(len(values), i64)
+    at = 0
+    for slot in range(len(counts)):
+        for _ in range(counts[slot]):
+            result[at] = low + slot
+            at += 1
+    return result
 
 
 def ordered_flags(

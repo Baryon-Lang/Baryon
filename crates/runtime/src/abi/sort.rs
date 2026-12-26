@@ -28,7 +28,8 @@ use std::ffi::c_void;
 ///
 /// Cost: O(n log n) comparisons, and no buffer. Many floats in no order go through the `radix`
 /// sort instead: at most seven passes over them, and a buffer of as many. Fewer floats with a NaN
-/// or `-0.0` among them take a stable merge sort, with a buffer of half the elements.
+/// or `-0.0` among them, and a few sorted pieces one after the other, take a stable merge sort, with
+/// a buffer of half the elements: O(n) comparisons for a sorted list with one more at its end.
 ///
 /// # Safety
 ///
@@ -64,8 +65,12 @@ pub unsafe extern "C" fn baryon_rt_sort(
     unsafe fn sort<T: Ord>(values: *mut c_void, count: i64, reverse: bool) {
         // SAFETY: the caller guarantees `count` initialized `T`s at `values`, unaliased.
         let values = unsafe { elements(values.cast::<T>(), count) };
-        values.sort_unstable();
-        if reverse {
+        match radix::pieces(values) {
+            0 | 1 => {} // sorted already, or the other way round
+            2..radix::MANY_PIECES => values.sort(),
+            _ => values.sort_unstable(),
+        }
+        if (values.first() > values.last()) != reverse {
             values.reverse();
         }
     }
@@ -206,12 +211,18 @@ impl Text {
     }
 }
 
+/// So few floats that no sorted pieces among them make a merge sort the faster one.
+const SHORT: usize = 64;
+
 /// Sorts `values` stably from the smallest, or from the largest when `reverse`, with every NaN
-/// last either way: many in no order by their bits, those whose equal ones cannot be told apart
-/// by a sort that need not be stable, which takes half the time, and the others by comparing
-/// them. Each gives the same result.
+/// last either way. A few sorted pieces, and floats with a NaN or `-0.0` among them, are sorted by
+/// comparing them; many floats in no order by their bits; and the others, whose equal ones cannot be
+/// told apart, by a sort that need not be stable, which takes half the time. Each gives the same
+/// result.
 fn sort_floats<T: radix::Keyed>(values: &mut [T], reverse: bool) {
-    if radix::pays(values) {
+    if values.len() > SHORT && radix::pieces(values) < radix::MANY_PIECES {
+        compare_floats(values, reverse);
+    } else if radix::pays(values) {
         radix::sort(values, reverse);
     } else if values.iter().all(|value| value.told_by_value()) {
         values.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
@@ -361,6 +372,31 @@ mod tests {
                     };
                     let result = sorted(some.clone(), ELEMENT_F64, reverse);
                     assert_eq!(bits(result), bits(compared));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_few_sorted_pieces_sort_as_a_stable_sort_puts_them() {
+        let rising = |count: i64| (0..count).map(|at| at / 2 * 3);
+        for count in [7, 70, 5000] {
+            let one_more: Vec<i64> = rising(count).chain([-1]).collect();
+            let joined: Vec<i64> = rising(count).chain(rising(count)).collect();
+            let turned: Vec<i64> = joined.iter().rev().copied().collect();
+            let peak: Vec<i64> = rising(count).chain(rising(count).rev()).collect();
+            assert_eq!(radix::pieces(&one_more), 2);
+            assert_eq!(radix::pieces(&joined), 2);
+            for values in [rising(count).collect(), one_more, joined, turned, peak] {
+                #[expect(clippy::cast_precision_loss, reason = "all are small")]
+                let floats: Vec<f64> = values.iter().map(|&value| value as f64 - 6.0).collect();
+                for reverse in [false, true] {
+                    let mut compared = values.clone();
+                    compared.sort_by(|a, b| if reverse { b.cmp(a) } else { a.cmp(b) });
+                    assert_eq!(sorted(values.clone(), ELEMENT_I64, reverse), compared);
+                    let mut compared = floats.clone();
+                    compare_floats(&mut compared, reverse);
+                    assert_eq!(sorted(floats.clone(), ELEMENT_F64, reverse), compared);
                 }
             }
         }
