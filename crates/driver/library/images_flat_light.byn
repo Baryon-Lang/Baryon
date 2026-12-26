@@ -21,8 +21,8 @@ from images_tables import (
     no_tables, store_float, store_word, to_float, to_word, word_tables,
 )
 
-# From how many pixels on, those of all layers together, the 65,536 samples of 16 bits get a table of
-# their light. Making it costs as much as the light of so many pixels, on one core and on four.
+# From how many pixels on, those of all layers together, the 65,536 samples of 16 bits get a table
+# of their light. Making it costs as much as the light of so many pixels, on one core and on four.
 _MANY: Final = 24_000
 
 
