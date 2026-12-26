@@ -212,9 +212,10 @@ def panorama_view(
     image: Image, pan: f64 = 0.0, tilt: f64 = 0.0, spin: f64 = 0.0, view: f64 = 90.0
 ) -> Raises[Image, ValueError]:
     """What a camera sees that stands in the middle of a panorama, which goes once round, 360
-    degrees wide and 180 high. It looks at the middle of the picture, `pan` degrees further right and
-    `tilt` degrees further up, and `spin` turns what it sees with the clock. It sees `view` degrees from
-    side to side: 90 as with a wide lens, 30 as with a long one. Straight lines are straight.
+    degrees wide and 180 high. It looks at the middle of the picture, `pan` degrees further right
+    and `tilt` degrees further up, and `spin` turns what it sees with the clock. It sees `view`
+    degrees from side to side: 90 as with a wide lens, 30 as with a long one. Straight lines are
+    straight.
 
     It is the gnomonic projection (Snyder, *Map Projections: A Working Manual*, 1987, chapter 22).
     The new picture has the size of the old one, which is wide for a camera: crop it.
