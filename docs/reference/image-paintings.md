@@ -1,8 +1,8 @@
 # Drawings and paintings from a photograph
 
 `images.filters` turns a picture from [`images`](images.md) into one that looks drawn, copied,
-painted in oil or with strokes, made of patches, laid of paper, seen through glass bricks, or printed
-on canvas, cloth or ribbons. These are tools of GIMP's Artistic menu.
+painted in oil or with strokes, made of patches, laid of paper, seen through glass bricks, or
+printed on canvas, cloth or ribbons. These are tools of GIMP's Artistic menu.
 [Image filters and layers](image-filters.md) explains what holds for all filters. It is a
 **preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
 
