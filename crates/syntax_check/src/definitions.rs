@@ -114,7 +114,7 @@ impl Checker<'_> {
             {
                 let name = value.map_or("property", |value| self.text(value));
                 self.error(
-                    &format!("`@{name}` is for a method of a struct"),
+                    format!("`@{name}` is for a method of a struct"),
                     self.tree.span(decorator),
                     "not in a class",
                     &["a function outside a class is called with parentheses"],
