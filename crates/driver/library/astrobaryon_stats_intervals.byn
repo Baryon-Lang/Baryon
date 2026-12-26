@@ -50,6 +50,20 @@ def _bayesian(k: int, n: int, alpha: f64, shift: f64) -> tuple[f64, f64]:
     return (lower, upper)
 
 
+def _deviations(confidence_level: f64) -> f64:
+    """How many standard deviations to each side hold `confidence_level` of a normal
+    distribution."""
+    return sqrt(2.0) * min(erfinv(confidence_level), 1.0e10)
+
+
+def _binomial(k: int, n: int, confidence_level: f64, interval: str) -> tuple[f64, f64]:
+    """AstroPy's interval for `k` successes in `n` trials, the arguments already checked. One
+    count goes through no array, which would take longer than its arithmetic."""
+    if interval == "wilson" or interval == "wald":
+        return _around(k, n, _deviations(confidence_level), interval == "wald")
+    return _bayesian(k, n, 1.0 - confidence_level, 0.5 if interval == "jeffreys" else 1.0)
+
+
 def _binomials(
     k: Array[int, 1], n: Array[int, 1], confidence_level: f64, interval: str
 ) -> Array[f64, 2]:
@@ -57,7 +71,7 @@ def _binomials(
     count = len(k)
     bounds = Array.zeros((2, count))
     if interval == "wilson" or interval == "wald":
-        kappa = sqrt(2.0) * min(erfinv(confidence_level), 1.0e10)
+        kappa = _deviations(confidence_level)
         wald = interval == "wald"
         for i in range(count):
             bounds[0, i], bounds[1, i] = _around(k[i], n[i], kappa, wald)
@@ -114,7 +128,8 @@ def binom_conf_interval(
     _level_checked(confidence_level)
     _trials_checked(k, n)
     _interval_checked(interval)
-    return _binomials(Array([k]), Array([n]), confidence_level, interval)[:, 0].copy()
+    lower, upper = _binomial(k, n, confidence_level, interval)
+    return Array([lower, upper])
 
 
 def binom_conf_interval(
@@ -169,19 +184,20 @@ def _exact(n: int, alpha: f64) -> tuple[f64, f64]:
     return (lower, 0.5 * chdtri(2.0 * count + 2.0, alpha))
 
 
-def _near(n: Array[int, 1], interval: str) -> Array[f64, 2]:
-    """The intervals that are a square root to each side of each `n` events, or nearly so."""
-    more = 0.0  # what the root is taken of more than `n`
-    below = 0.0  # what the bounds have more than `n` before the root
-    above = 0.0
+def _shifts(interval: str) -> tuple[f64, f64, f64]:
+    """What makes an interval that is a square root to each side of a count, or nearly so: how
+    much is added to the count before its root is taken, and what the lower and the upper bound
+    have more than the count before the root."""
     if interval == "pearson":
-        more = 0.25
-        below = 0.5
-        above = 0.5
-    elif interval == "sherpagehrels":
-        more = 0.75
-        below = -1.0
-        above = 1.0
+        return (0.25, 0.5, 0.5)
+    if interval == "sherpagehrels":
+        return (0.75, -1.0, 1.0)
+    return (0.0, 0.0, 0.0)
+
+
+def _near(n: Array[int, 1], interval: str) -> Array[f64, 2]:
+    """The interval by a square root, as `_shifts` has it, of each `n` events."""
+    more, below, above = _shifts(interval)
     bounds = Array.zeros((2, len(n)))
     for i in range(len(n)):
         count = f64(n[i])
@@ -216,6 +232,22 @@ def _different(n: Array[int, 1]) -> tuple[Array[int, 1], Array[int, 1]]:
             found += 1
         each[i] = places[number]
     return (kinds[:found].copy(), each)
+
+
+def _poisson(
+    n: int, interval: str, sigma: f64, background: f64, level: f64
+) -> Raises[tuple[f64, f64], ValueError]:
+    """`_poissons` for one number of events, which goes through no array."""
+    if interval == "frequentist-confidence":
+        return _exact(n, ndtr(-sigma))
+    if interval == "kraft-burrows-nousek":
+        return kraft_burrows_nousek(n, background, level)
+    if interval == "root-n-0" and n == 0:
+        return (0.0, 1.0)
+    more, below, above = _shifts(interval)
+    count = f64(n)
+    root = sqrt(count + more)
+    return (count + below - root, count + above + root)
 
 
 def _poissons(
@@ -272,7 +304,8 @@ def poisson_conf_interval(
     """
     _poisson_checked(sigma, background, confidence_level, interval)
     level = 0.0 if confidence_level is None else confidence_level
-    return _poissons(Array([n]), interval, sigma, background, level)[:, 0].copy()
+    lower, upper = _poisson(n, interval, sigma, background, level)
+    return Array([lower, upper])
 
 
 def poisson_conf_interval(
