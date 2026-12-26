@@ -345,3 +345,32 @@ the newest: False 7
 steps take 0 bytes or more, not -1
 wrong: 0
 ";
+
+/// Merging layers leaves the picture as it was but for rounding, and a step brings them back.
+#[test]
+fn an_editor_merges_layers() -> io::Result<()> {
+    let found = printed(
+        "images-editing-merges",
+        include_str!("../fixtures/images/editing_merges.byn"),
+        &[],
+    )?;
+    assert_eq!(found, MERGES);
+    Ok(())
+}
+
+/// What `editing_merges.byn` prints: the largest difference, and the layers after each step.
+const MERGES: &str = "\
+at most 6 of 255
+Picture, Paint 1, Layer 1, *Layer 2
+Picture, Paint 1, *Layer 1 1.0 Blend.SCREEN True
+Picture, Paint 1, Layer 1, *Layer 2 True 0
+*Picture True
+Picture, Paint 1, Layer 1, *Layer 2 0
+*Picture True
+(0, 45, 160, 90)
+Picture, Paint 1, Layer 1, *Layer 2
+the lowest layer has none below it
+a hidden layer is not merged
+Picture, *Paint 1 True
+Picture, Paint 1, *Vega False
+";
