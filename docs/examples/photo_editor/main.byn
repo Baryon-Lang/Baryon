@@ -61,8 +61,9 @@ and `handles.byn`, and `stand_in.byn` keeps a large picture quick meanwhile.
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
 Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers,
 guides and the grid in `lining.byn`, the clipboard in `exchange.byn`, what happens to the layers
-themselves in `arranging.byn`, questions about sizes and turns in `sizing.byn` and `straighten.byn`, the lists at
-the right in `listing.byn`, and the other open pictures in `pictures.byn`.
+themselves in `arranging.byn`, questions about sizes and turns in `sizing.byn` and
+`straighten.byn`, the lists at the right in `listing.byn`, and the other open pictures in
+`pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
