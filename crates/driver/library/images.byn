@@ -55,7 +55,8 @@ from images_modes import channels_in, check_channels, depth_in, mode_name, no_su
 from images_modes import one_channel, picked, regrouped, with_alpha
 from images_named import color_of
 from images_palette import paletted
-from images_paste import cut, put, put_channel, put_through, repeated
+from images_paste import cut, mixed_byte, mixed_float, mixed_word, put, put_channel
+from images_paste import put_through, repeated
 from images_places import Transform as Transform
 from images_places import Mapping, mapped, mapping_of
 from images_pillow import (
@@ -1110,10 +1111,10 @@ class Image(Struct):
         """The picture moved `xoffset` columns to the right and `yoffset` rows down, or the other
         way when negative. What leaves on one side comes back on the opposite one."""
         if self._depth == 8:
-            return self._alike(moved(self._bytes, xoffset, yoffset))
+            return self._alike(moved(self._bytes, xoffset, yoffset).reshape(self._shape()))
         if self._depth == 16:
-            return _of_words(moved(self._words, xoffset, yoffset))
-        return _of_floats(moved(self._floats, xoffset, yoffset))
+            return _of_words(moved(self._words, xoffset, yoffset).reshape(self._shape()))
+        return _of_floats(moved(self._floats, xoffset, yoffset).reshape(self._shape()))
 
     def crop(self, box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
         """A copy of the rectangle `box`: its left and upper edges and its right and lower ones,
@@ -1167,6 +1168,9 @@ class Image(Struct):
                 put(self._words, im._words, left, top)
             else:
                 put(self._floats, im._floats, left, top)
+            return
+        if mask is not None and not im._has_palette() and im.mode == self.mode:
+            self._put_through(im, mask, left, top, False)
             return
         added = im.convert(self.mode)
         if mask is None:
@@ -2160,22 +2164,30 @@ class Image(Struct):
         which a clear pixel takes whole."""
         if mask.width != added.width or mask.height != added.height:
             raise ValueError("images do not match")
-        if mask.to_array(u8).shape[2] == 3 if mask._has_palette() else mask._shape()[2] == 3:
+        if mask._has_palette():
+            self._put_through(added, mask._colored(), left, top, is_fill)
+            return
+        if mask._shape()[2] == 3:
             raise ValueError("bad transparency mask")
-        if self._depth == 8:
+        if mask._depth != self._depth:
+            if self._depth == 8:
+                alike = _of_bytes(mask.to_array(u8))
+            elif self._depth == 16:
+                alike = _of_words(mask.to_array(u16))
+            else:
+                alike = _of_floats(mask.to_array(f32))
+            self._put_through(added, alike, left, top, is_fill)
+        elif self._depth == 8:
             put_through(
-                self._bytes, added._bytes, mask.to_array(u8), left, top, 255.0, from_byte,
-                nearest_byte, is_fill,
+                self._bytes, added._bytes, mask._bytes, left, top, mixed_byte, is_fill
             )
         elif self._depth == 16:
             put_through(
-                self._words, added._words, mask.to_array(u16), left, top, 65535.0, from_word,
-                nearest_word, is_fill,
+                self._words, added._words, mask._words, left, top, mixed_word, is_fill
             )
         else:
             put_through(
-                self._floats, added._floats, mask.to_array(f32), left, top, 1.0, from_float,
-                to_float, is_fill,
+                self._floats, added._floats, mask._floats, left, top, mixed_float, is_fill
             )
 
     def _place(self, xy: tuple[int, int]) -> Raises[tuple[int, int], ValueError]:

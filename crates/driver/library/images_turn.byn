@@ -10,6 +10,8 @@ from math import ceil, cos, floor, radians, sin
 
 from images_places import Mapping, Transform
 
+_NARROW: Final = 24  # pixels in a row, below which a copy of it takes longer than it saves
+
 
 class Pivot(Struct):
     """What a rotation turns about, and how far it moves the picture after, in pixels from the upper
@@ -79,21 +81,31 @@ def turned[T: Number](samples: Array[T, 3], method: Transpose) -> Array[T, 3]:
     return out
 
 
-def moved[T: Number](samples: Array[T, 3], right: int, down: int) -> Array[T, 3]:
+def moved[T: Number](samples: Array[T, 3], right: int, down: int) -> Array[T, 2]:
     """`samples` moved `right` columns and `down` rows, either of them negative for the other way.
-    What leaves on one side comes back on the opposite one."""
+    What leaves on one side comes back on the opposite one. The samples of a row lie side by side,
+    whatever their channel, so that they are copied many at a time."""
     height, width, channels = samples.shape
-    out: Array[T, 3] = Array.zeros((height, width, channels), T)
+    wide = width * channels
+    out: Array[T, 2] = Array.zeros((height, wide), T)
     if height == 0 or width == 0:
         return out
     # Both kept from 0 up first, so that a sum cannot pass an integer's range.
     left = (width - right % width) % width
     top = (height - down % height) % height
+    if width < _NARROW:
+        for row in prange(height):
+            old = (row + top) % height
+            for column in range(width):
+                for channel in range(channels):
+                    place = (column + left) % width
+                    out[row, column * channels + channel] = samples[old, place, channel]
+        return out
     for row in prange(height):
         old = (row + top) % height
-        for column in range(width):
-            for channel in range(channels):
-                out[row, column, channel] = samples[old, (column + left) % width, channel]
+        line = samples[old, :, :].copy().reshape(wide)
+        out[row, 0 : wide - left * channels] = line[left * channels : wide]
+        out[row, wide - left * channels : wide] = line[0 : left * channels]
     return out
 
 
