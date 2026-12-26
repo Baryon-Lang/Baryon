@@ -120,6 +120,11 @@ from images_filters_sheets import Corner as Corner
 from images_filters_sheets import blinds as blinds
 from images_filters_sheets import curve_bend as curve_bend
 from images_filters_sheets import page_curl as page_curl
+from images_filters_tiles import paper_tile as paper_tile
+from images_filters_tiles import recursive_transform as recursive_transform
+from images_filters_tiles import small_tiles as small_tiles
+from images_filters_tiles import tile as tile
+from images_filters_tiles import tile_seamless as tile_seamless
 from images_filters_tones import Grey as Grey
 from images_filters_tones import brightness_contrast as brightness_contrast
 from images_filters_tones import channel_mixer as channel_mixer

@@ -1,0 +1,331 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.10): the filters of GIMP's Map menu that lay a
+picture beside itself, in pieces or in itself. A program imports the functions from
+`images.filters`.
+
+What each is for and which settings it has is in GIMP's manual. The rules are geometry or our own,
+and stand with each function, so the pictures differ from GIMP's.
+"""
+
+from images import Image, Resampling
+from images_blur import Border
+from images_checks import check_center, check_count, check_finite, check_seed, check_share
+from images_distort import seen_in
+from images_light import image_of, light_of
+from images_light_between import by_alpha, read_between
+from images_modes import channels_in, depth_in, mode_name
+from images_solid import solid_mode
+from math import cos, floor, inf, isfinite, pi, radians, sin
+from random import Philox
+
+
+def tile(image: Image, size: tuple[int, int]) -> Raises[Image, ValueError]:
+    """A picture of `size`, its width and height, filled with copies of `image` beside and below
+    each other, the first in the upper left corner. The last ones are cut off where they do not fit.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        tile(Image.open("bricks.png"), (1920, 1080)).save("wall.png")
+    ```
+
+    # Errors
+
+    `ValueError` when the width or the height is below 0, or `image` is empty and the new picture is
+    not.
+    """
+    width, height = size
+    made = Image.new(solid_mode(image), size)
+    if width == 0 or height == 0:
+        return made
+    if image.width == 0 or image.height == 0:
+        raise ValueError("an empty picture fills nothing")
+    piece = image.convert(solid_mode(image))
+    for row in range((height - 1) // image.height + 1):
+        for column in range((width - 1) // image.width + 1):
+            made.paste(piece, (column * image.width, row * image.height))
+    return made
+
+
+def small_tiles(
+    image: Image,
+    count: int = 2,
+    mirror: tuple[bool, bool] = (False, False),
+    alternate: bool = False,
+) -> Raises[Image, ValueError]:
+    """The picture made of `count` by `count` small copies of itself. `mirror` turns them round from
+    left to right, from top to bottom, or both; with `alternate` only every other one, so that each
+    meets its mirror image and the edges between them vanish.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        small_tiles(Image.open("tulip.png"), 4, (True, True), True).save("wallpaper.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `count` is not from 1 to 1000000.
+    """
+    check_count("count", count, 1, 1000000)
+    mode = solid_mode(image)
+    if image.width == 0 or image.height == 0:
+        return image.convert(mode)
+    # A copy as large as it is shown, so that each new pixel sees one of its pixels.
+    wide, high = (image.width + count - 1) // count, (image.height + count - 1) // count
+    light = _shrunk(light_of(image), wide, high)
+    by_alpha(light, False)
+    scale = (f64(count) / f64(image.width), f64(count) / f64(image.height))
+    settings = (scale, (f64(wide), f64(high)), mirror, alternate)
+    made = seen_in(light, image.size, Border.CLAMP, settings, _in_tile)
+    by_alpha(made, True)
+    return image_of(made, mode)
+
+
+def _in_tile(
+    x: f64, y: f64,
+    settings: tuple[tuple[f64, f64], tuple[f64, f64], tuple[bool, bool], bool],
+) -> tuple[f64, f64]:
+    """Where in the small copy `small_tiles` takes a pixel from."""
+    scale, size, mirror, alternate = settings
+    return (
+        _along(x * scale[0], mirror[0], alternate) * size[0],
+        _along(y * scale[1], mirror[1], alternate) * size[1],
+    )
+
+
+def _along(place: f64, mirror: bool, alternate: bool) -> f64:
+    """How far in its copy a `place` lies, 0 to 1, which counts whole copies."""
+    copy = floor(place)
+    along = place - f64(copy)
+    return 1.0 - along if mirror and (not alternate or copy % 2 == 1) else along
+
+
+def tile_seamless(image: Image) -> Raises[Image, ValueError]:
+    """The picture changed so that copies of it laid beside each other show no edge between them,
+    for the background of a page or the surface of a model. Its middle stays as it is, and towards
+    the edges it goes over into itself, moved by half its width and half its height. That suits
+    grass, clouds and stone; in a picture of one thing the thing shows through at the corners.
+
+    The share of the picture itself is sin² of the way across, from 0 to half a turn, first along
+    the rows and then along the columns.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        tile_seamless(Image.open("grass.png")).save("lawn.png")
+    ```
+    """
+    light = light_of(image)
+    return image_of(_mixed_with_half(_mixed_with_half(light, False), True), solid_mode(image))
+
+
+def _mixed_with_half(light: Array[f32, 3], down: bool) -> Array[f32, 3]:
+    """`light` mixed with itself moved by half its width, or `down` by half its height, so that its
+    two edges meet. The alpha weighs the colours."""
+    rows, columns, channels = light.shape
+    made = light.copy()
+    size = rows if down else columns
+    for row in prange(rows):
+        for column in range(columns):
+            place = row if down else column
+            other = (place + size // 2) % size
+            i, j = (other, column) if down else (row, other)
+            own = sin(pi * (f64(place) + 0.5) / f64(size)) ** 2
+            first, second = own, 1.0 - own
+            if channels == 4:
+                first *= f64(light[row, column, 3])
+                second *= f64(light[i, j, 3])
+                made[row, column, 3] = f32(first + second)
+            whole = first + second
+            for channel in range(3):
+                color = first * f64(light[row, column, channel])
+                color += second * f64(light[i, j, channel])
+                made[row, column, channel] = f32(color / whole if whole > 0.0 else 0.0)
+    return made
+
+
+def paper_tile(
+    image: Image,
+    across: int = 10,
+    down: int = 10,
+    move: f64 = 0.25,
+    wrap: bool = False,
+    back: str | None = "white",
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture cut into `across` by `down` pieces of paper that were laid back carelessly: each
+    lies up to the share `move` of its own width and height from its place, some over their
+    neighbours. The gaps show the colour `back`, or with `None` the picture itself. With `wrap` a
+    piece that leaves the picture on one side comes in on the other. The same `seed` moves them in
+    the same way.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        paper_tile(Image.open("map.png"), 12, 8, back="black").save("puzzle.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `across` or `down` is not from 1 to 1000000, `move` is outside 0 to 1, `back`
+    is not a colour that `Image.rectangle` takes, or `seed` is below 0.
+    """
+    check_count("across", across, 1, 1000000)
+    check_count("down", down, 1, 1000000)
+    check_share("move", move)
+    check_seed(seed)
+    mode, wide, high = solid_mode(image), image.width, image.height
+    paper = image.convert(mode)
+    made = Image.new(mode, image.size, back) if back is not None else paper.copy()
+    columns, rows = min(across, max(wide, 1)), min(down, max(high, 1))
+    if wide == 0 or high == 0:
+        return made
+    reach_x, reach_y = move * f64(wide) / f64(columns), move * f64(high) / f64(rows)
+    for k in range(rows * columns):
+        row, column = k // columns, k % columns
+        draws = Philox(seed, k)
+        left, top = column * wide // columns, row * high // rows
+        right, low = (column + 1) * wide // columns, (row + 1) * high // rows
+        x = left + round(reach_x * (2.0 * draws.uniform() - 1.0))
+        y = top + round(reach_y * (2.0 * draws.uniform() - 1.0))
+        piece = paper.crop((left, top, right, low))
+        _paste(made, piece, x, y)
+        if wrap:
+            # A piece is at most as wide as the picture, so it leaves on one side only.
+            beside = x + wide if x < 0 else x - wide if x + right - left > wide else x
+            below = y + high if y < 0 else y - high if y + low - top > high else y
+            if beside != x:
+                _paste(made, piece, beside, y)
+            if below != y:
+                _paste(made, piece, x, below)
+            if beside != x and below != y:
+                _paste(made, piece, beside, below)
+    return made
+
+
+def _paste(made: InOut[Image], piece: Image, x: int, y: int) -> Raises[None, ValueError]:
+    """Lays a `piece` on `made`, its clear parts too, so that the paper of a cut out picture shows
+    what lies below."""
+    if "A" in piece.mode:
+        made.paste(piece, (x, y), piece)
+    else:
+        made.paste(piece, (x, y))
+
+
+def recursive_transform(
+    image: Image,
+    scale: f64 = 0.5,
+    angle: f64 = 0.0,
+    move: tuple[f64, f64] = (0.0, 0.0),
+    times: int = 10,
+    fade: f64 = 1.0,
+    center: tuple[f64, f64] = (0.5, 0.5),
+    below: bool = False,
+) -> Raises[Image, ValueError]:
+    """The picture in the picture in the picture. A copy of it is made `scale` times as large,
+    turned by `angle` degrees with the clock round `center`, a share of the width and of the height,
+    moved by `move`, shares of them too, and laid on it. The next copy is the first one changed in
+    the same way, and so on, `times` in all. Each is as solid as the one before times `fade`.
+
+    With `below` each copy lies under the one before, and the picture itself on top, which shows
+    where it is clear: so a branch cut out of its photograph grows to a tree.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        framed = Image.open("mirror.png")
+        recursive_transform(framed, 0.6, 5.0).save("endless.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `scale` is not above 0 and finite, `angle` or `move` is not finite, `times` is
+    not from 0 to 1000, `fade` is outside 0 to 1, or `center` is more than 1e9 away.
+    """
+    if not (scale > 0.0 and isfinite(scale)):
+        raise ValueError(f"scale must be > 0, not {scale}")
+    for setting in [angle, move[0], move[1]]:
+        check_finite(setting)
+    check_count("times", times, 0, 1000)
+    check_share("fade", fade)
+    check_center(center)
+    mode = solid_mode(image)
+    if image.width == 0 or image.height == 0:
+        return image.convert(mode)
+    clear = image.convert(mode)
+    if channels_in(mode) % 2 == 1:
+        clear = image.convert(mode_name(depth_in(mode), channels_in(mode) + 1))
+    made = light_of(clear)
+    whole = made.copy()
+    middle = (center[0] * f64(image.width), center[1] * f64(image.height))
+    step = (move[0] * f64(image.width), move[1] * f64(image.height))
+    longest = f64(max(image.width, image.height))
+    # Where the copy has the middle of the picture, and how solid it is.
+    at, solid = middle, 1.0
+    for k in range(1, times + 1):
+        solid *= fade
+        large = scale ** f64(k)
+        if solid < 0.001 or large * longest < 0.5 or not isfinite(large * longest):
+            break
+        aside, along = _turned(at[0] - middle[0], at[1] - middle[1], scale, radians(angle))
+        at = (middle[0] + step[0] + aside, middle[1] + step[1] + along)
+        # As large as it is shown, so that each new pixel sees one of its pixels.
+        wide = max(round(min(large, 1.0) * f64(image.width)), 1)
+        high = max(round(min(large, 1.0) * f64(image.height)), 1)
+        source = _shrunk(whole, wide, high)
+        by_alpha(source, False)
+        _lay(made, source, middle, at, large, radians(angle * f64(k)), solid, below)
+    return image_of(made, solid_mode(clear)).convert(mode)
+
+
+def _turned(x: f64, y: f64, scale: f64, angle: f64) -> tuple[f64, f64]:
+    """The step `x`, `y` made `scale` times as long and turned by `angle`, in radians, with the
+    clock."""
+    across, down = scale * cos(angle), scale * sin(angle)
+    return (across * x - down * y, down * x + across * y)
+
+
+def _lay(
+    made: InOut[Array[f32, 3]], source: Array[f32, 3], middle: tuple[f64, f64],
+    at: tuple[f64, f64], large: f64, angle: f64, solid: f64, below: bool,
+) -> None:
+    """Lays a copy on `made`, or `below` it, as `solid` as given. The copy is the picture `large`
+    times as large, turned by `angle` round `middle`, which comes to lie `at` another place.
+    `source` is the picture, or a smaller one of the size of the copy, its alpha multiplied in. The
+    rim of the copy is soft, half a pixel on each side."""
+    rows, columns = made.shape[0], made.shape[1]
+    wide, high = f64(columns), f64(rows)
+    # The box around the copy, from its four corners.
+    left, right, top, low = inf, -inf, inf, -inf
+    for corner in range(4):
+        x, y = wide * f64(corner % 2) - middle[0], high * f64(corner // 2) - middle[1]
+        aside, along = _turned(x, y, large, angle)
+        left, right = min(left, at[0] + aside), max(right, at[0] + aside)
+        top, low = min(top, at[1] + along), max(low, at[1] + along)
+    first, last = int(min(max(left - 1.0, 0.0), wide)), int(min(max(right + 2.0, 0.0), wide))
+    upper, lower = int(min(max(top - 1.0, 0.0), high)), int(min(max(low + 2.0, 0.0), high))
+    fine = (f64(source.shape[1]) / wide, f64(source.shape[0]) / high)
+    for row in prange(upper, lower):
+        for column in range(first, last):
+            x, y = f64(column) + 0.5 - at[0], f64(row) + 0.5 - at[1]
+            back = _turned(x, y, 1.0 / large, -angle)
+            u, v = back[0] + middle[0], back[1] + middle[1]
+            inside = min(max(min(u, wide - u) * large + 0.5, 0.0), 1.0)
+            inside *= min(max(min(v, high - v) * large + 0.5, 0.0), 1.0)
+            if not inside > 0.0:
+                continue
+            color = read_between(source, u * fine[0] - 0.5, v * fine[1] - 0.5)
+            share = solid * inside
+            alpha, own = share * color[3], f64(made[row, column, 3])
+            over = own if below else own * (1.0 - alpha)
+            if below:
+                share *= 1.0 - own
+            whole = over + share * color[3]
+            if alpha <= 0.0 or whole <= 0.0:
+                continue
+            for channel in range(3):
+                mixed = over * f64(made[row, column, channel]) + share * color[channel]
+                made[row, column, channel] = f32(mixed / whole)
+            made[row, column, 3] = f32(whole)
+
+
+def _shrunk(light: Array[f32, 3], wide: int, high: int) -> Raises[Array[f32, 3], ValueError]:
+    """`light` made `wide` columns and `high` rows small. Each new pixel is the mean of the part of
+    the picture it covers, the colours weighed by the alpha."""
+    small = Image.fromarray(light).resize((wide, high), Resampling.BOX)
+    return small.to_array(f32)

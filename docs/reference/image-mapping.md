@@ -111,9 +111,9 @@ goes on for ever, and with `Border.WHITE` or `Border.BLACK` one sees where it en
 The formulas are published, geometry or our own, and stand with each function. `displace` follows
 the rule in GIMP's manual. The others give another picture for the same settings: the pan and the
 zoom of the planets have other units, `fractal_trace` and `illusion` other rules, and the azimuth of
-`bump_map` is 0 at the right. The Inverse Transform of the planets is not here. Tile, Small Tiles,
-Tile Seamless, Paper Tile, Recursive Transform and Map Object are planned. For Warp, which moves a
-picture in small steps along the slope of a map, call `displace` several times.
+`bump_map` is 0 at the right. The Inverse Transform of the planets is not here. The menu's tiles are
+on [a page of their own](image-tiles.md), and Map Object is planned. For Warp, which moves a picture
+in small steps along the slope of a map, call `displace` several times.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 published source of each.
