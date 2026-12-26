@@ -501,7 +501,8 @@ def main() -> Raises[None, ValueError]:
 ```
 
 `merge_down()` draws them into the layer below for good. `ValueError` for an effect with a setting
-out of range, and for an adjustment, which has no shape. While a layer has an effect, every change
+out of range, for an adjustment, which has no shape, and for a layer with an older mode of GIMP or
+one composited by `LAYER` or `INTERSECTION`. While a layer has an effect, every change
 puts the whole picture together, which takes about 0.5 seconds for 12 million pixels, and not only
 the part that changed.
 

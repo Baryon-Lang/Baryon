@@ -21,6 +21,7 @@ from images_editing_tiles import finish, keep_changed, memory_of
 from images_effect_sheets import has_effects
 from images_groups import size_of
 from images_guides import Guides, check_guides, cut, scaled, turned
+from images_layered import check_takes_effects
 from images_texts import around, copied_text, moved_text
 
 # How many bytes the steps of an editor may take, if a program does not say.
@@ -137,13 +138,16 @@ class Stack(Struct):
 
         # Errors
 
-        `ValueError` when the opacity or the fill is not from 0 to 1.
+        `ValueError` when the opacity or the fill is not from 0 to 1, or for an older mode on a layer
+        with effects.
         """
         if not (look.opacity >= 0.0 and look.opacity <= 1.0):
             raise ValueError(f"opacity is 0 to 1, not {look.opacity}")
         if not (look.fill >= 0.0 and look.fill <= 1.0):
             raise ValueError(f"fill is 0 to 1, not {look.fill}")
         chosen = self.chosen
+        if len(self.layers[chosen].effects) > 0:
+            check_takes_effects(self.layers[chosen], look.is_older)
         if self._is_settled or self._done[-1].change != Change.LOOK:
             self._record(Step(Change.LOOK, chosen, look_of(self.layers[chosen])), "Look")
             self._is_settled = False
