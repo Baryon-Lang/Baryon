@@ -15,11 +15,13 @@ from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable1DModel, Scaled2DModel, copied, holding
+from astrobaryon_models_operands import Single
 from astrobaryon_models_parameter import (
     FLOAT_EPSILON, GAUSSIAN_SIGMA_TO_FWHM, Bounds, Parameter, hold_six, hold_three,
 )
 from astrobaryon_models_points import at_grid, at_grid_2d, at_points, at_points_2d
 from astrobaryon_models_text import text_1d, text_2d
+from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 BOX_FACTOR: Final = 5.5  # how many standard deviations `Gaussian2D.bounding_box` reaches
@@ -132,6 +134,10 @@ class Gaussian1D(Struct, Fittable1DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
@@ -314,6 +320,10 @@ class Gaussian2D(Struct, Scaled2DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped_2d(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,

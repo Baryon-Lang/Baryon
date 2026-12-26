@@ -1,0 +1,268 @@
+"""`Rotation2D` and `AffineTransformation2D` (roadmap 4.2.7.7): `AstroPy` 8.0's models that turn and
+move points of the plane, `x2, y2 = Rotation2D(30.0)(x, y)`.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_compound_leaves_2d import Operand2D, leaf_tree_2d
+from astrobaryon_models_network import (
+    BESIDE, Network, joined_network, several_network, tree_network,
+)
+from astrobaryon_models_operands import Single, TwoOutputs, pair_network, single_network
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_several import affine, rotation
+from astrobaryon_models_transforms import Transform1, Transform2
+from astrobaryon_models_transforms_3 import Transform3, Transform4
+from astrobaryon_models_tree import PIPE
+
+
+class MatrixParameter(Struct):
+    """A model's parameter that is a matrix: `model.matrix.value`."""
+
+    value: Array[f64, 2]  # its numbers
+
+
+class VectorParameter(Struct):
+    """A model's parameter that is a vector: `model.translation.value`."""
+
+    value: Array[f64, 1]  # its numbers
+
+
+class Rotation2D(Struct):
+    """A turn of the plane about the origin by `angle` degrees, counter-clockwise, as `AstroPy`'s
+    `Rotation2D`. `AstroPy` keeps the angle in radians and shows 29.999999999999996 for 30; here
+    `angle.value` is the number given.
+
+    ```
+    from astrobaryon.modeling.models import Rotation2D
+
+    def main():
+        x, y = Rotation2D(90.0)(1.0, 2.0)
+        print(round(x, 6), round(y, 6))
+    ```
+    """
+
+    angle: Parameter  # the angle in degrees, counter-clockwise
+
+    def __init__(self, angle: f64 = 0.0):
+        """The rotation by `angle`, in degrees."""
+        self.angle = Parameter("angle", angle)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return self.network().text()
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names."""
+        return self.network().names()
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' numbers."""
+        return self.network().values()
+
+    @property
+    def n_inputs(self) -> int:
+        """How many inputs the model takes: 2."""
+        return 2
+
+    @property
+    def n_outputs(self) -> int:
+        """How many values the model gives: 2."""
+        return 2
+
+    @property
+    def inverse(self) -> Rotation2D:
+        """The turn back, by `-angle`, as `AstroPy`'s `inverse`."""
+        return Rotation2D(-self.angle.value)
+
+    def network(self) -> Network:
+        """The model as a `Transform2` holds it."""
+        return several_network(rotation(self.angle.value))
+
+    def __call__(self, x: f64, y: f64) -> tuple[f64, f64]:
+        """The model at the point `(x, y)`."""
+        return Transform2(network=self.network())(x, y)
+
+    def __call__(
+        self, x: Array[f64, 1], y: Array[f64, 1]
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """The model at each point `(x[k], y[k])`."""
+        return Transform2(network=self.network())(x, y)
+
+    def __call__(
+        self, x: Array[f64, 2], y: Array[f64, 2]
+    ) -> tuple[Array[f64, 2], Array[f64, 2]]:
+        """The model at each point of a grid."""
+        return Transform2(network=self.network())(x, y)
+
+    def __and__(self, other: Single) -> Transform3:
+        """The transform `self & other`: the values of `self`, then those of `other`, each on
+        inputs of its own."""
+        return Transform3(network=joined_network(self.network(), single_network(other), BESIDE))
+
+    def __and__(self, other: Transform1) -> Transform3:
+        """The transform `self & other`."""
+        return Transform3(network=joined_network(self.network(), other.network, BESIDE))
+
+    def __and__(self, other: TwoOutputs) -> Transform4:
+        """The transform `self & other`: the values of `self`, then those of `other`, each on
+        inputs of its own."""
+        return Transform4(network=joined_network(self.network(), pair_network(other), BESIDE))
+
+    def __rand__(self, other: Single) -> Transform3:
+        """The transform `other & self`."""
+        return Transform3(network=joined_network(single_network(other), self.network(), BESIDE))
+
+    def __or__(self, other: Operand2D) -> Transform1:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        joined = joined_network(self.network(), tree_network(leaf_tree_2d(other)), PIPE)
+        return Transform1(network=joined)
+
+    def __or__(self, other: Transform1) -> Transform1:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform1(network=joined_network(self.network(), other.network, PIPE))
+
+    def __or__(self, other: TwoOutputs) -> Transform2:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform2(network=joined_network(self.network(), pair_network(other), PIPE))
+
+    def __or__(self, other: Transform3) -> Transform3:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform3(network=joined_network(self.network(), other.network, PIPE))
+
+    def __or__(self, other: Transform4) -> Transform4:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform4(network=joined_network(self.network(), other.network, PIPE))
+
+
+class AffineTransformation2D(Struct):
+    """A point multiplied by a 2 by 2 `matrix`, then moved by `translation`, as `AstroPy`'s
+    `AffineTransformation2D`.
+
+    ```
+    from astrobaryon.modeling.models import AffineTransformation2D
+
+    def main():
+        model = AffineTransformation2D(Array([[1.0, 2.0], [3.0, 4.0]]), Array([5.0, 6.0]))
+        x, y = model(1.0, 1.0)
+        print(x, y)
+    ```
+    """
+
+    matrix: MatrixParameter  # the 2 by 2 matrix
+    translation: VectorParameter  # what is added, two numbers
+
+    def __init__(
+        self, matrix: Array[f64, 2] | None = None, translation: Array[f64, 1] | None = None,
+    ):
+        """The transformation by `matrix` and `translation`; without them it changes nothing. Stops
+        the program with `AstroPy`'s message for another shape."""
+        self.matrix = MatrixParameter(Array.eye(2) if matrix is None else matrix.copy())
+        self.translation = VectorParameter(
+            Array([0.0, 0.0]) if translation is None else translation.copy()
+        )
+        assert self.matrix.value.shape == (2, 2), (
+            "Expected transformation matrix to be a 2x2 array"
+        )
+        assert len(self.translation.value) == 2, (
+            "Expected translation vector to be a 2 element row or column vector array"
+        )
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return self.network().text()
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names."""
+        return self.network().names()
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' numbers, the matrix row after row."""
+        return self.network().values()
+
+    @property
+    def n_inputs(self) -> int:
+        """How many inputs the model takes: 2."""
+        return 2
+
+    @property
+    def n_outputs(self) -> int:
+        """How many values the model gives: 2."""
+        return 2
+
+    @property
+    def inverse(self) -> Raises[AffineTransformation2D, RuntimeError]:
+        """The transformation back, as `AstroPy`'s `inverse`.
+
+        # Errors
+
+        Raises `RuntimeError`, where `AstroPy` raises `InputParameterError`, for a matrix without
+        an inverse."""
+        back = affine(self.matrix.value.copy().reshape(4), self.translation.value).inverse()
+        matrix = back.parameters[0].values.copy().reshape(2, 2)
+        return AffineTransformation2D(matrix, back.parameters[1].values)
+
+    def network(self) -> Network:
+        """The model as a `Transform2` holds it."""
+        return several_network(affine(self.matrix.value.copy().reshape(4), self.translation.value))
+
+    def __call__(self, x: f64, y: f64) -> tuple[f64, f64]:
+        """The model at the point `(x, y)`."""
+        return Transform2(network=self.network())(x, y)
+
+    def __call__(
+        self, x: Array[f64, 1], y: Array[f64, 1]
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """The model at each point `(x[k], y[k])`."""
+        return Transform2(network=self.network())(x, y)
+
+    def __call__(
+        self, x: Array[f64, 2], y: Array[f64, 2]
+    ) -> tuple[Array[f64, 2], Array[f64, 2]]:
+        """The model at each point of a grid."""
+        return Transform2(network=self.network())(x, y)
+
+    def __and__(self, other: Single) -> Transform3:
+        """The transform `self & other`: the values of `self`, then those of `other`, each on
+        inputs of its own."""
+        return Transform3(network=joined_network(self.network(), single_network(other), BESIDE))
+
+    def __and__(self, other: Transform1) -> Transform3:
+        """The transform `self & other`."""
+        return Transform3(network=joined_network(self.network(), other.network, BESIDE))
+
+    def __and__(self, other: TwoOutputs) -> Transform4:
+        """The transform `self & other`: the values of `self`, then those of `other`, each on
+        inputs of its own."""
+        return Transform4(network=joined_network(self.network(), pair_network(other), BESIDE))
+
+    def __rand__(self, other: Single) -> Transform3:
+        """The transform `other & self`."""
+        return Transform3(network=joined_network(single_network(other), self.network(), BESIDE))
+
+    def __or__(self, other: Operand2D) -> Transform1:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        joined = joined_network(self.network(), tree_network(leaf_tree_2d(other)), PIPE)
+        return Transform1(network=joined)
+
+    def __or__(self, other: Transform1) -> Transform1:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform1(network=joined_network(self.network(), other.network, PIPE))
+
+    def __or__(self, other: TwoOutputs) -> Transform2:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform2(network=joined_network(self.network(), pair_network(other), PIPE))
+
+    def __or__(self, other: Transform3) -> Transform3:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform3(network=joined_network(self.network(), other.network, PIPE))
+
+    def __or__(self, other: Transform4) -> Transform4:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform4(network=joined_network(self.network(), other.network, PIPE))
