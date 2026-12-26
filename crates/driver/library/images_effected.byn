@@ -18,7 +18,7 @@ from images_blend import Blend, Composite, blended
 from images_colors import encoded, linear
 from images_effect_sheets import Sheet, Sheets
 from images_effects import Rgb
-from images_numbers import blended_numbers, has_own_fill, weakly_blended
+from images_numbers import blended_numbers, has_own_fill, mixed_at, weakly_blended
 
 Rgba = tuple[f64, f64, f64, f64]
 
@@ -33,6 +33,7 @@ class Manner(Struct, Copy):
     keeps_alpha: bool  # whether it shows only where something lies below, as `Composite.BACKDROP`
     in_numbers: bool  # whether it mixes sRGB numbers, and not light
     is_plain: bool  # whether the picture and the layer hold sRGB numbers, and not light
+    gamma: f64  # at which its colour mixes with that around it, or 0 to mix it as it is
 
 
 def lay_effected(
@@ -116,6 +117,12 @@ def _pixel(
         rest * under[1] + old * outside[1] + new * inside[1],
         rest * under[2] + old * outside[2] + new * inside[2],
     )
+    if manner.gamma > 0.0 and new < 1.0 and old < 1.0 and rest < 1.0:
+        solid = (
+            mixed_at(manner.gamma, rest, under[0], old, outside[0], new, inside[0]),
+            mixed_at(manner.gamma, rest, under[1], old, outside[1], new, inside[1]),
+            mixed_at(manner.gamma, rest, under[2], old, outside[2], new, inside[2]),
+        )
     if manner.keeps_alpha or below[3] == 1.0:
         return (solid[0], solid[1], solid[2], below[3])
     clear = 1.0 - below[3]
