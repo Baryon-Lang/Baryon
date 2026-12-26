@@ -65,6 +65,7 @@ only the clear ones: equal
 nor those: equal
 from outside: equal
 grown in small pictures, wrong: 0
+soft edges of boxes, wrong: 0
 box
 [[0.    0.    0.    0.   ]
  [0.5   1.    1.    0.25 ]

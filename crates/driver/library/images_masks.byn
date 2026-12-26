@@ -15,6 +15,9 @@ at soft and round edges.
 
 from math import exp, floor, inf, sqrt
 
+# How many columns the blur of a selection looks at together, to pass over those that are alike.
+_PART: Final = 64
+
 
 class Join(Enum):
     """How two masks become one."""
@@ -62,8 +65,9 @@ def feathered(mask: Array[f32, 2], radius: f64, goes_on: bool) -> Array[f32, 2]:
     Past the edges of the picture nothing is selected, so a selection that touches one fades there
     too. If it `goes_on`, the pixels at the edge repeat outwards.
 
-    The cost grows with the radius, 16 products a pixel for each pixel of it. The caller keeps the
-    radius within reason."""
+    Near an edge of the selection the cost grows with the radius, 16 products a pixel for each pixel
+    of it. Where all that a pixel looks at is alike it costs next to nothing, and that is most of a
+    large picture. The caller keeps the radius within reason."""
     reach = floor(4.0 * radius + 0.5)
     if reach < 1:
         return mask.copy()
@@ -71,9 +75,7 @@ def feathered(mask: Array[f32, 2], radius: f64, goes_on: bool) -> Array[f32, 2]:
     for i in range(2 * reach + 1):
         weights[i] = exp(-0.5 * ((i - reach) / radius) ** 2)
     weights /= weights.sum()
-    down = _blurred_down(mask, weights, goes_on)
-    turned = down.T.copy()
-    return _blurred_down(turned, weights, goes_on).T.copy()
+    return _blurred_across(_blurred_down(mask, weights, goes_on), weights, goes_on)
 
 
 def grown(mask: Array[f32, 2], radius: f64) -> Array[f32, 2]:
@@ -149,20 +151,116 @@ def _blurred_down(plane: Array[f32, 2], weights: Array[f64, 1], goes_on: bool) -
     rows, columns = plane.shape[0], plane.shape[1]
     reach = len(weights) // 2
     result = Array.zeros((rows, columns), f32)
+    alike = _alike(plane)
+    # For each part of a row, how many rows from it downwards have the same number all over it.
+    runs = Array.zeros(alike.shape, i64)
+    for part in range(alike.shape[1]):
+        for row in range(rows - 1, -1, -1):
+            if alike[row, part]:
+                goes = row + 1 < rows and runs[row + 1, part] > 0
+                goes = goes and plane[row, part * _PART] == plane[row + 1, part * _PART]
+                runs[row, part] = runs[row + 1, part] + 1 if goes else 1
     for row in prange(rows):
-        total = Array.zeros(columns, f64)
-        for i in range(2 * reach + 1):
-            other = row + i - reach
-            if goes_on:
-                other = min(max(other, 0), rows - 1)
-            elif other < 0 or other >= rows:
+        total = Array.zeros(_PART, f64)
+        for part in range(alike.shape[1]):
+            left = part * _PART
+            wide = min(columns - left, _PART)
+            top = max(row - reach, 0)
+            bottom = min(row + reach, rows - 1)
+            value = plane[top, left]
+            inside = goes_on or value == 0.0 or bottom - top == 2 * reach
+            if inside and runs[top, part] > bottom - top:
+                same = f32(_weighed(value, weights))
+                for column in range(left, left + wide):
+                    result[row, column] = same
                 continue
-            weight = weights[i]
-            for column in range(columns):
-                total[column] += weight * f64(plane[other, column])
-        for column in range(columns):
-            result[row, column] = f32(total[column])
+            for column in range(wide):
+                total[column] = 0.0
+            for i in range(2 * reach + 1):
+                other = row + i - reach
+                if goes_on:
+                    other = min(max(other, 0), rows - 1)
+                elif other < 0 or other >= rows:
+                    continue
+                weight = weights[i]
+                for column in range(wide):
+                    total[column] += weight * f64(plane[other, left + column])
+            for column in range(wide):
+                result[row, left + column] = f32(total[column])
     return result
+
+
+def _blurred_across(plane: Array[f32, 2], weights: Array[f64, 1], goes_on: bool) -> Array[f32, 2]:
+    """Each row of `plane` weighed by `weights`, as `_blurred_down` does it with a column."""
+    rows, columns = plane.shape[0], plane.shape[1]
+    reach = len(weights) // 2
+    result = Array.zeros((rows, columns), f32)
+    alike = _alike(plane)
+    for row in prange(rows):
+        total = Array.zeros(_PART, f64)
+        line = Array.zeros(columns + 2 * reach, f64)  # the row, with what is past its ends
+        for column in range(columns):
+            line[reach + column] = f64(plane[row, column])
+        if goes_on:
+            for column in range(reach):
+                line[column] = f64(plane[row, 0])
+                line[reach + columns + column] = f64(plane[row, columns - 1])
+        ends = 0  # the parts before this one are known to be alike from `since` on
+        since = 0
+        for part in range(alike.shape[1]):
+            left = part * _PART
+            wide = min(columns - left, _PART)
+            first = max(left - reach, 0) // _PART
+            last = min(left + wide - 1 + reach, columns - 1) // _PART
+            while ends <= last:
+                goes = alike[row, ends] and ends > since
+                goes = goes and plane[row, ends * _PART] == plane[row, since * _PART]
+                if not goes:
+                    since = ends if alike[row, ends] else ends + 1
+                ends += 1
+            value = plane[row, left]
+            inside = goes_on or value == 0.0
+            inside = inside or (left >= reach and left + wide + reach <= columns)
+            if inside and since <= first:
+                same = f32(_weighed(value, weights))
+                for column in range(left, left + wide):
+                    result[row, column] = same
+                continue
+            for column in range(wide):
+                total[column] = 0.0
+            for i in range(2 * reach + 1):
+                weight = weights[i]
+                for column in range(wide):
+                    total[column] += weight * line[left + column + i]
+            for column in range(wide):
+                result[row, left + column] = f32(total[column])
+    return result
+
+
+def _alike(plane: Array[f32, 2]) -> Array[bool, 2]:
+    """For each part of `_PART` columns of each row whether all its numbers are equal."""
+    rows, columns = plane.shape[0], plane.shape[1]
+    parts = (columns + _PART - 1) // _PART
+    result = Array.zeros((rows, parts), bool)
+    for row in prange(rows):
+        for part in range(parts):
+            left = part * _PART
+            value = plane[row, left]
+            others = 0
+            for column in range(left, min(left + _PART, columns)):
+                others += 0 if plane[row, column] == value else 1
+            result[row, part] = others == 0
+    return result
+
+
+def _weighed(value: f32, weights: Array[f64, 1]) -> f64:
+    """What the blur makes of `value` where nothing else is near, added up in the same order."""
+    if value == 0.0:
+        return 0.0
+    total = 0.0
+    for i in range(len(weights)):
+        total += weights[i] * f64(value)
+    return total
 
 
 def _spread(plane: Array[f32, 2], radius: f64, outside: f32) -> Array[f32, 2]:

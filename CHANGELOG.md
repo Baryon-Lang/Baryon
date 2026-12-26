@@ -225,6 +225,9 @@ each may carry new features as well as fixes.
   that a program never saves. One that opens a file and saves a PNG builds with `--release` in
   4.9 s where it took 5.9 ([Saving](docs/reference/images.md#saving), roadmap 2.61).
   `Editor.save` of `images.editing` does the same (roadmap 2.63).
+- **A soft edge for a selection**, `Selection.feather`, takes a fifth of the time for a box or an
+  ellipse and gives the same numbers: `feather(10)` on 24 million pixels 0.08 s where it took 0.38
+  ([Cost](docs/reference/image-selections.md#cost), roadmap 4.8.151).
 - **Painting on a layer with a shadow, a glow or an outline** puts together only the part near the
   brush: a touch takes 2 ms in place of 1,700 in a picture of 24 million pixels (roadmap 4.8.141).
 - **Clear layers of an `Editor` take no memory** until something is painted there, and are there at
