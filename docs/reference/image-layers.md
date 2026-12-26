@@ -232,8 +232,8 @@ BLACK_AND_WHITE [77, 77, 77, 255]
 | Function of `Adjustment` | What it does |
 | --- | --- |
 | `invert()` | Each colour becomes its opposite |
-| `threshold(level=0.5)` | White for what is as bright as `level` or brighter, black for the rest |
-| `posterize(count=4)` | Only `count` values for each channel, 2 to 255 |
+| `threshold(level=0.5, *, bits=8)` | White for what is as bright as `level` or brighter, black for the rest. `bits`, 8 or 16, are those of a sample, and say how fine the steps are |
+| `posterize(count=4, *, bits=8)` | Only `count` values for each channel, 2 to 255 |
 | `levels(low_input=0.0, high_input=1.0, gamma=1.0, low_output=0.0, high_output=1.0, *, red, green, blue)` | Stretches a range of numbers over another. `red`, `green` and `blue` are the same five for one channel |
 | `curves(points, *, red=[], green=[], blue=[])` | A smooth curve through 2 to 19 points, each a number and what becomes of it |
 | `exposure(stops=0.0, offset=0.0, gamma=1.0)` | More or less light, in stops of a camera |
@@ -241,8 +241,9 @@ BLACK_AND_WHITE [77, 77, 77, 255]
 | `hue_saturation(hue=0.0, saturation=0.0, lightness=0.0, *, bands=[])` | Turns the hues by degrees and makes colours stronger or lighter; up to six `HueBand` values do more to some hues |
 | `colorize(hue, saturation=0.25, lightness=0.0)` | One hue for everything |
 | `channel_mixer(red, green, blue)` | Each channel from shares of all three and a number that is added |
-| `black_and_white(red=0.4, yellow=0.6, green=0.4, cyan=0.6, blue=0.2, magenta=0.8)` | Grey, with a brightness for each of six colours |
+| `black_and_white(red=0.4, yellow=0.6, green=0.4, cyan=0.6, blue=0.2, magenta=0.8, *, tint=None)` | Grey, with a brightness for each of six colours, or the `tint` that is given as red, green and blue |
 | `selective_color(inks, is_absolute=False)` | More or less ink for each of nine ranges of colours |
+| `color_lookup(table)` | What a table says, which is often called a LUT: see [below](#a-table-of-colours) |
 
 Numbers go from 0, black, to 1, white, and changes from -1 to 1. A setting out of range raises
 `ValueError`. An `Adjustment` can be read, in its fields `kind`, an `AdjustmentKind`, and
@@ -253,6 +254,37 @@ colours.
 
 A [Photoshop file](#photoshop-files) keeps adjustment layers. An XCF file has no room for them, and
 `save_layers` raises `ValueError`, which names the layer; merge it down first.
+
+### A table of colours
+
+`Adjustment.color_lookup` takes an array with a new colour for each of a grid of old ones, as the
+"LUTs" that give films and photographs their look are made. `table[i, j, k]` is the red, green and
+blue that become of the colour whose red is the `i`th of evenly spread ones from 0 to 1, whose green
+is the `j`th and whose blue the `k`th. There are 2 to 255 along each side; 17 or 33 are usual. What
+lies between is mixed from the four nearest corners.
+
+```python
+from images import Image
+from images.layers import Adjustment, Layer, merge_layers
+
+
+def main() -> Raises[None, ValueError]:
+    table: Array[f64, 4] = Array.zeros((2, 2, 2, 3), f64)
+    for i in range(2):
+        for j in range(2):
+            for k in range(2):
+                red, green, blue = f64(i), f64(j), f64(k)
+                table[i, j, k, 0] = 0.1 + 0.9 * red  # lifts the red of the shadows
+                table[i, j, k, 1] = green
+                table[i, j, k, 2] = 0.8 * blue
+    photo = Layer(Image.new("RGB", (1, 1), "#204060"))
+    layers = [photo, Layer.adjust(Adjustment.color_lookup(table))]
+    print(merge_layers(layers, (1, 1)).getpixel((0, 0)))
+```
+
+```text
+[54, 64, 77, 255]
+```
 
 ## Layer effects
 
@@ -504,7 +536,7 @@ them. In a file of 32-bit floats Photoshop mixes light, and so does this.
 | A layer mask, an outline as a mask, or both, each with its density and its soft edge | `mask`, as it shows, with everything outside the layer cut off |
 | A clipping mask, layers clipped to the one below | A group of that layer and the clipped ones, which have `composite=Composite.BACKDROP`. Such a group is written as a clipping mask again |
 | The same on a group that passes through, or with "Blend Clipped Layers as Group" off | A group with `pass_through`, which lets the clipped layers mix with what lies below too. Its mask, or that of a group named `clipped` in it, says where they show |
-| The [adjustment layers](#adjustment-layers) of the twelve kinds above | `adjustment` |
+| The [adjustment layers](#adjustment-layers) of the thirteen kinds above | `adjustment` |
 | Knockout, shallow or deep, but of a clipped layer | [`knockout`](#knockout) |
 | An artboard | A group with a `mask` where a layer goes on beyond its edges, and its background as the lowest layer in it, called `Artboard Background` |
 | Drop shadows, outer glows, strokes, colour, gradient and pattern overlays | [`effects`](#layer-effects) |
@@ -515,9 +547,9 @@ Kept as pixels, and named in `left_out`: texts, shapes, fills, smart objects. Sh
 drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too: the other
 layer effects, which are Inner Shadow, Inner Glow, Bevel & Emboss, Satin and gradients of noise, and
 the noise and the contour of those that are kept; a range of colours to blend in, the other
-adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, Color Lookup,
-Brightness/Contrast without "Use Legacy", curves drawn by hand, a tint in Black & White and any in a
-file of 32 bits, guides, locks and colour tags. The fill opacity is named for a group that passes
+adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, a Color Lookup
+whose table is not of RGB, Brightness/Contrast without "Use Legacy", curves drawn by hand and any in
+a file of 32 bits, guides, locks and colour tags. The fill opacity is named for a group that passes
 through, the effects of a group that goes on beside the picture, or of a fill whose shadow falls in
 from further away than the picture is large, and the line of a shape that others are clipped to,
 which Photoshop draws over them. Whatever changes how the picture looks says so in `left_out`. The

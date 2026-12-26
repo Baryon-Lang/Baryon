@@ -3666,4 +3666,4 @@ THE SOFTWARE.
 | [`crates/driver/tests/fixtures/photoshop/artboard-duplicate.psd`](crates/driver/tests/fixtures/photoshop/artboard-duplicate.psd) | Two artboards with a text, shapes and pictures |
 | [`crates/driver/tests/fixtures/photoshop/shape-stroke-raster-mask-density.psd`](crates/driver/tests/fixtures/photoshop/shape-stroke-raster-mask-density.psd) | A shape with a partly clear gradient, a mask and a stroke |
 | [`crates/driver/tests/fixtures/photoshop/mask-fill-canvas-edge-shadow-45.psd`](crates/driver/tests/fixtures/photoshop/mask-fill-canvas-edge-shadow-45.psd) | A fill whose shadow falls into the picture from beyond its edge |
-| [`crates/driver/tests/fixtures/photoshop/adjustments.psd`](crates/driver/tests/fixtures/photoshop/adjustments.psd) | Settings of 13 adjustments from twelve files, with 48 colours each before and after |
+| [`crates/driver/tests/fixtures/photoshop/adjustments.psd`](crates/driver/tests/fixtures/photoshop/adjustments.psd) | Settings of 15 adjustments from fourteen files, with 48 colours each before and after |

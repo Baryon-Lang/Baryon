@@ -14,12 +14,14 @@ from math import floor
 from images_adjustment_tables import looked_up
 from images_adjustments import Adjustment, AdjustmentKind
 from images_blend import Blend, Composite, laid_over
+from images_color_tables import color_in
 from images_colors import encoded, hsl_to_rgb, linear, rgb_to_hsl
-from images_numbers import laid_over_numbers
+from images_numbers import blended_numbers, laid_over_numbers
 
 _Color = tuple[f64, f64, f64]
 
 _GAP: Final = 1.0 / 256.0  # keeps the strongest saturation from dividing by 0
+_WORD: Final = 32768.0  # what Photoshop makes of white where a sample has 16 bits
 
 
 class Way(Struct, Copy):
@@ -67,6 +69,8 @@ def lay_adjustment(
 def adjusted(adjustment: Adjustment, rgb: _Color) -> _Color:
     """What `adjustment` makes of the sRGB numbers `rgb`, 0 to 1. What it makes can lie outside."""
     kind = adjustment.kind
+    if kind == AdjustmentKind.COLOR_LOOKUP:
+        return color_in(adjustment._table, adjustment.settings, rgb)
     if adjustment._table.shape[0] > 0:
         return (
             looked_up(adjustment._table, 0, rgb[0]), looked_up(adjustment._table, 1, rgb[1]),
@@ -90,9 +94,10 @@ def adjusted(adjustment: Adjustment, rgb: _Color) -> _Color:
     if kind == AdjustmentKind.SELECTIVE_COLOR:
         return _inked(adjustment.settings, rgb)
     if kind == AdjustmentKind.THRESHOLD:
-        # In whole steps of 8 bits, as Photoshop has it.
-        weight = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]
-        is_white = floor(255.0 * weight + 0.5) >= floor(255.0 * adjustment.settings[0] + 0.5)
+        # In whole steps, as Photoshop has it, where a half goes down. The little is for rounding.
+        steps = 255.0 if adjustment.settings[1] == 8.0 else _WORD
+        level = floor(steps * adjustment.settings[0] + 0.5)
+        is_white = steps * _brightness(rgb) > level - 0.5 + 1e-4
         return (1.0, 1.0, 1.0) if is_white else (0.0, 0.0, 0.0)
     return (
         _shifted(adjustment, rgb[0]), _shifted(adjustment, rgb[1]), _shifted(adjustment, rgb[2])
@@ -103,8 +108,11 @@ def _shifted(adjustment: Adjustment, value: f64) -> f64:
     """Posterize or Brightness/Contrast on one channel."""
     if adjustment.kind == AdjustmentKind.POSTERIZE:
         count = adjustment.settings[0]
-        # Each value takes as many of the 256 steps as the others; the little is for rounding.
-        step = floor(value * 255.0 * count / 256.0 + 1e-4)
+        if adjustment.settings[1] == 8.0:
+            # Each value takes as many of the 256 steps as the others; the little is for rounding.
+            step = floor(value * 255.0 * count / 256.0 + 1e-4)
+        else:
+            step = floor(floor(value * _WORD + 0.5) * count / _WORD)
         return min(step, count - 1.0) / (count - 1.0)
     brightness, contrast, middle = (
         adjustment.settings[0], adjustment.settings[1], adjustment.settings[2]
@@ -170,12 +178,24 @@ def _sum(settings: list[f64], at: int, rgb: _Color) -> f64:
 
 
 def _greyed(settings: list[f64], rgb: _Color) -> _Color:
-    """Black & White. The six colours stand in the order of the hues, from red on."""
+    """Black & White. The six colours stand in the order of the hues, from red on, and then the
+    tint, if there is one, which mixes as in the mode Color."""
     pure, mixed = _places(rgb)
     most, least = max(rgb[0], rgb[1], rgb[2]), min(rgb[0], rgb[1], rgb[2])
     middle = rgb[0] + rgb[1] + rgb[2] - most - least
     grey = least + (most - middle) * settings[pure] + (middle - least) * settings[mixed]
-    return (grey, grey, grey)
+    if len(settings) == 6:
+        return (grey, grey, grey)
+    tint = (settings[6], settings[7], settings[8])
+    # Photoshop takes the brightness of the tint in whole steps of 8 bits, and cuts off the rest.
+    steps = 255.0 * _brightness(tint)
+    grey = max(0.0, min(grey + (steps - floor(steps + 1e-4)) / 255.0, 1.0))
+    return blended_numbers(Blend.LCH_COLOR, (grey, grey, grey), tint)
+
+
+def _brightness(rgb: _Color) -> f64:
+    """How bright `rgb` is for Photoshop."""
+    return 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]
 
 
 def _places(rgb: _Color) -> tuple[int, int]:

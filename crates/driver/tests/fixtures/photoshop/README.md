@@ -3,7 +3,7 @@
 Files of Photoshop, of GIMP 3.2.2 and of Baryon, and the pictures they make, which
 [`../../build/photoshop.rs`](../../build/photoshop.rs) compares with `open_layers`, `merge_layers`,
 `save_layers` and `Editor` of the image library (roadmap 4.8.23.1, 4.8.23.3 to 4.8.23.7, 4.8.23.10
-and 4.8.23.11). The format is read from Adobe's
+to 4.8.23.12). The format is read from Adobe's
 [Photoshop File Formats Specification](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/).
 GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) says, and so is
 [psd-tools](https://github.com/psd-tools/psd-tools) 1.29.
@@ -15,7 +15,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `adjustment_clipping.psd`, `passthrough_clipping_mask_adjustment.psd`, `selectivecolor_rgb.psd`, `channelmixer_rgb.psd` | Files with adjustment layers that Photoshop saved: clipped ones, groups of them, one with layers clipped to it, and two kinds with their strongest settings. From the same tests |
 | `vivid-flag0-fill128-16bit.psd`, `colorburn-flag1-fill204-16bit.psd`, `linearburn-flag1-fill128-baseclip-ca128-u.psd`, `lineardodge-flag0-fill128-baseclip-ca128-g.psd`, `colordodge-flag1-fill204-clip-a192.psd` | Files with a fill opacity that Photoshop saved: alone, with a layer clipped to them, and clipped themselves. `flag0` is for "Transparency Shapes Layer" off. From the same tests |
 | `drop-shadow-*.psd`, `outer-glow-*.psd`, `center-stroke-sizes.psd`, `gradient-overlay-methods.psd`, `clipping-interior-independent.psd`, `clipping-independent.psd`, `pattern-downscale.psd`, `patt-scrn-dodge-fill128-lop255.psd` | Files with layer effects that Photoshop saved: a shadow under a line and under a half clear stroke, both kinds of glow, strokes of five widths, gradients that mix in three ways, patterns made smaller and in a mode of their own, and a colour over a layer that another is clipped to, below that and above it. From the same tests |
-| `adjustments.psd` | Thirteen adjustment layers with the settings that Photoshop wrote, 48 colours for each, and the colours that Photoshop made of them as the flat picture. Put together by `record_adjustments.py` from files of the same tests |
+| `adjustments.psd` | Fifteen adjustment layers with the settings that Photoshop wrote, 48 colours for each, and the colours that Photoshop made of them as the flat picture. Put together by `record_adjustments.py` from files of the same tests |
 | `mask-feather-*.psd`, `vivid-flag0-fill128-vmask-feather.psd`, `vector-mask2.psd`, `gradient-fill-float.psd` | Files that Photoshop saved: soft edges of painted masks and outlines, a fill that a soft mask cuts, one with an outline that has no curve, and a gradient in 32 bits, the last two without their pixels. From the same tests, where the last is `gradient-fill.psd` |
 | `knockout-*.psd`, `linearburn-deep-flag1-fill128-knockout.psd` | Files that Photoshop saved: a half filled group that knocks out, deep and shallow in a group that passes through, and deep where no layer is the Background, and a layer that does it in a mode of its own. From the same tests |
 | `artboard-duplicate.psd`, `shape-stroke-raster-mask-density.psd`, `mask-fill-canvas-edge-shadow-45.psd` | Files that Photoshop saved: two white artboards with a text on each, a stroke around a gradient that is partly clear, with an outline and a mask of half density, and a fill whose shadow falls into the picture from beyond its edge. From the same tests |
@@ -70,8 +70,8 @@ psd-tools were compared; forty are kept here.
 | A fill without pixels | One colour, a gradient or a pattern over the whole picture. A gradient runs over the box of the outline, or of a mask that hides the rest. In 32 bits the numbers of a colour are light, 0 to 1 |
 
 Of the 679 files 39 are CMYK, Lab or multichannel, which are not read, and 21 have no flat picture
-in colours to compare. 542 make the flat picture within 2 of 255, and 34 differ and say why in
-`left_out`: most have adjustments and effects that are not read or Dissolve. The last 43 have
+in colours to compare. 551 make the flat picture within 2 of 255, and 29 differ and say why in
+`left_out`: most have adjustments and effects that are not read or Dissolve. The last 48 have
 adjustment layers (17, below), have effects (7, below), are 2.1 of 255 away (3), have texts mixed by
 another setting or outlines, whose edges are up to 40 and 47 of 255 away (7), have a gradient in
 grey, whose way of mixing was not found out (2, up to 19), or hold a flat picture that is not one of
@@ -117,12 +117,14 @@ out. `images_adjusted.byn` and `images_adjustment_tables.byn` of the library hol
 | What | How far from Photoshop, of 255, at most |
 | --- | --- |
 | Invert, brightness and contrast, channel mixer, black and white, selective colour | 2 |
+| The tint of black and white | 1. It is the mode Color over the grey, which is brighter by what the brightness of the tint has after its last whole step of 255 |
+| Color Lookup | 1. The file has the table in an ICC profile, which is a published format, and four of its colours are mixed: the box around a colour is cut into six tetrahedra along its diagonal. Photoshop adds noise of a step in 8 bits, "Dither", and this does not; in 16 bits it is 0.01 |
 | Levels, colorize | 3 |
 | Exposure | 5, in the darkest colours |
 | Curves | 12, in 7 pixels where the curve is steepest |
 | Lightness | 4 |
 | Hue and saturation | 21 for colours that are nearly grey and made much stronger, and 63 in a file with several bands. Half a step to 3 on average |
-| Threshold and posterize | A whole step, in the few pixels that lie on the edge between two |
+| Threshold and posterize | 0, but for a whole step in the few pixels where what lies below is rounded another way. 8 bits have 256 steps, which Posterize shares out as v · n / 256, and Threshold rounds a brightness, a half down. 16 bits have 32768 steps and one more, shared out as v · n / 32768, and nothing below the level is white |
 | Three files with adjustments in groups inside groups | 18 |
 
 Photoshop does not let an adjustment change anything when it lies in a group that passes through and

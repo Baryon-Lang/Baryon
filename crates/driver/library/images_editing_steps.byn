@@ -376,7 +376,8 @@ def _older_picture(
 ) -> Raises[Image, ValueError]:
     """The part `box` of what the layers from `first` to `last` make, when some of them mix as in
     GIMP 2.8, or only some of them as in Photoshop, or have effects or a knockout, which only
-    `merge_layers` knows. With effects `box` must be the whole picture, since they reach out of it."""
+    `merge_layers` knows. With effects `box` must be the whole picture, since they reach out of
+    it."""
     parts: list[Layer] = []
     for k in range(first, last + 1):
         is_group = layers[k].is_group

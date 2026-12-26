@@ -20,7 +20,7 @@ class Node(Struct):
 
     key: str  # without the spaces that fill it up to four letters
     holder: int  # which node holds it, -1 for the first of all
-    value: f64  # a number, or 1 and 0 for true and false
+    value: f64  # a number, 1 and 0 for true and false, or where the bytes of raw data start
     text: str  # a text, the name of a choice, or for a tree what it is
 
 
@@ -110,6 +110,7 @@ def _read(
         length = _number(data, walk, 4)
         if length > len(data) - walk.at:
             raise bad_psd("the file ends too soon")
+        walk.nodes[me].value = f64(walk.at)
         walk.at += length
     else:
         raise bad_psd(f"a descriptor has a value of the kind \"{kind}\"")
