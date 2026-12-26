@@ -212,7 +212,7 @@ def _lay_row(
 ) -> None:
     """Lays the row `y` of `samples`, from the column `x` on, on the row that `flatten` holds, each
     pixel as far as `shares` shows it, a mask as large as `samples` or no rows for no mask.
-    `alphas` and `numbers` give what a byte stands for, the second only if the mode `_takes_numbers`.
+    `alphas` and `numbers` give what a byte stands for, the second only if `_takes_numbers`.
     `answers` are those of `_answers`, or none."""
     # Neither of these two takes away from the picture where the layer is clear.
     keeps = composite == Composite.UNION or composite == Composite.BACKDROP
