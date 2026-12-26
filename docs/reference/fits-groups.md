@@ -71,8 +71,9 @@ All numbers of a file of groups have one type, `BITPIX`. It is that of `input`, 
 whole numbers a parameter is cut to a whole number, so give `bitpix=-32` or `-64` for others.
 
 **Errors.** `hdu.data` as a `fits.GroupData` raises `OSError` when the HDU holds an image or a
-table, or the file is cut short. `fits.GroupData` raises `ValueError` when the names, the arrays and the
-groups do not match in number, for a `bitpix` FITS does not have, and for unsigned numbers but `u8`.
+table, or the file is cut short. `fits.GroupData` raises `ValueError` when the names, the arrays and
+the groups do not match in number, for a `bitpix` FITS does not have, and for unsigned numbers but
+`u8`.
 `par` raises `KeyError` for a name that is not there, and panics for a place that is not.
 
 **Cost.** Reading takes the whole HDU into memory once and copies it once, to put the images side by

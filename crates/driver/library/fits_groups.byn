@@ -204,8 +204,8 @@ def groups_made(
 
 def groups_read(hdu: HDU) -> Raises[GroupData, OSError]:
     """The compiler's call for `hdu.data` where a `GroupData` is needed: the random groups of the
-    HDU. Raises `OSError` when it holds none, and for a `BITPIX` that FITS does not have. Cost: the data
-    is read, and copied once."""
+    HDU. Raises `OSError` when it holds none, and for a `BITPIX` that FITS does not have. Cost: the
+    data is read, and copied once."""
     path = hdu._place.path.copy()
     where = path.copy() if path != "" else "the HDU"
     cards = [card.copy() for card in hdu._place.layout]

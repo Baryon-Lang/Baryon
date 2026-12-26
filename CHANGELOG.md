@@ -72,6 +72,16 @@ each may carry new features as well as fixes.
   quantities, `[60.0 * u.s, 1.0 * u.min]`, as AstroPy does; `q.decompose(bases=[u.cm, u.g, u.s])`
   writes a quantity in the base units named, and `u.Unit("")` is the unit of a plain number
   ([Units of measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
+- Models that give several values, as AstroPy writes them:
+  `sky = Shift(-512.0) & Shift(-512.0) | Rotation2D(30.0)`, then `x, y = sky(column, row)` and
+  `sky.inverse`, with `AffineTransformation2D`, `Mapping` and `Identity`. Taking the wrong number of
+  values does not compile
+  ([Models that give several values](docs/reference/astrobaryon-transforms.md), roadmap 4.2.7.7).
+- The rotations on the sky and the SIP distortion as models: `RotateNative2Celestial`,
+  `RotateCelestial2Native`, `EulerAngleRotation`, `RotationSequence3D`,
+  `SphericalRotationSequence`, `SIP` and `InverseSIP`, and `is_separable` and
+  `separability_matrix`, which tell which input each value of a model depends on
+  ([On the sky](docs/reference/astrobaryon-transforms.md#on-the-sky), roadmap 4.2.7.13).
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
@@ -81,12 +91,12 @@ each may carry new features as well as fixes.
 
 ### How much of AstroPy is there
 
-- 406 of AstroPy's 919 public names are built, 17 more than in 1.0.0, and 61 are to come. That is
-  87% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names that
-  were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's 69%;
-  counted as before, 72% are there. The names left out are mostly error classes, base classes and
-  inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what to
-  use instead (roadmap 4.2.11.2).
+- 420 of AstroPy's 919 public names are built, 31 more than in 1.0.0, and 47 are to come. That is
+  90% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
+  that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
+  69%; counted as before, 75% are there. The names left out are mostly error classes, base classes
+  and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
+  to use instead (roadmap 4.2.11.2).
 
 ### Fixed
 

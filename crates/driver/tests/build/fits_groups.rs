@@ -33,8 +33,8 @@ fn groups_are_read_and_written_as_astropy_does() -> io::Result<()> {
     Ok(())
 }
 
-/// A damaged file whose `BITPIX` is none of the six that FITS has raises `OSError` when its groups are
-/// read; it gave numbers of the wrong size, or stopped the program.
+/// A damaged file whose `BITPIX` is none of the six that FITS has raises `OSError` when its groups
+/// are read; it gave numbers of the wrong size, or stopped the program.
 #[test]
 fn a_bitpix_that_fits_does_not_have_is_an_error() -> io::Result<()> {
     let program = r#"import fits
