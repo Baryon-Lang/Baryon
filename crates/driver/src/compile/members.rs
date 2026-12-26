@@ -10,7 +10,7 @@
 //! never makes it read the wrong memory.
 //!
 //! The writers of pictures that a program cannot ask for go the same way (the
-//! [`saved_files`](super::saved_files) module).
+//! [`saved_files`] module).
 
 use super::saved_files::{self, Endings};
 use mir::{

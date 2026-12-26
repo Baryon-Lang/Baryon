@@ -127,6 +127,10 @@ fn ending(name: &Known) -> Option<String> {
         Known::End(text) => (text, false),
         Known::Nothing => return None,
     };
+    // `Path` passes over a `/` or a `/.` at the end, so what is before them says the ending.
+    if text.ends_with(['.', '/']) {
+        return None;
+    }
     match text.rfind(['.', '/']) {
         Some(place) if text[place..].starts_with('.') => Some(text[place..].to_lowercase()),
         Some(_) => Some(String::new()),

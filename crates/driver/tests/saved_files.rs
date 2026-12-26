@@ -67,8 +67,8 @@ fn a_name_in_the_programs_text_keeps_its_writer_alone() {
 }
 
 /// A name that comes from outside, one that a variable holds in turn with others, one that ends in
-/// a value, a format that is not known, and a `Path`: any of them may ask for any format, whatever
-/// the others say.
+/// a value, in `/` or in `/.`, a format that is not known, and a `Path`: any of them may ask for any
+/// format, whatever the others say.
 #[test]
 fn a_name_made_as_the_program_runs_keeps_every_writer() {
     for body in [
@@ -79,6 +79,10 @@ fn a_name_made_as_the_program_runs_keeps_every_writer() {
         "image.save(f\"a.{name}\")",
         "image.save(\"a.png\", format=name)",
         "image.save(Path(\"a.png\"))",
+        "image.save(\"out/a.jpg/\")",
+        "image.save(\"out/a.jpg/.\")",
+        "image.save(f\"{name}/a.jpg/\")",
+        "image.save(f\"{name}.\")",
     ] {
         assert_eq!(writers(body).as_deref(), Ok(&ALL[..]), "{body}");
     }
