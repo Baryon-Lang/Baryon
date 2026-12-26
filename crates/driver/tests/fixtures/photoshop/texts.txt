@@ -20,3 +20,6 @@ True
 [0, 255, 255, 255, 0, 0, 255, 0]
 [0, 0, 255, 255, 0, 0, 0, 0]
 True
+near (0, -16) [90000, 44308, 44308] True []
+900 (0, -638) [90000, 120000, 120000] True []
+30000 (0, -1000) [90000, 30000, 30000] True ['the effects of what lies beside the picture, which change how it looks, of layer "Color Fill 1"']

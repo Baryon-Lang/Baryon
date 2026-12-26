@@ -2,8 +2,11 @@
 `.psb` file, and the shape that the effects of a fill follow. A program cannot import this file.
 """
 
+from math import ceil
+
 from images import Image
-from images_effect_sheets import reach_of
+from images_effect_sheets import moved_by
+from images_effects import Effect
 from images_layered import Layer
 from images_tables import from_byte, from_float, from_word, to_byte, to_float, to_word
 from psd_drawn import MASK, OUTLINE, PAINTED
@@ -14,6 +17,9 @@ from psd_planes import selection_of, shares_in
 from psd_read import Psd, PsdLayer, PsdMask
 
 Box = tuple[int, int, int, int]  # left, top, right and bottom, the last two left out
+
+_LITTLE: Final = 1000  # the pixels beside a picture that a fill can always have
+_FAR: Final = 1_000_000  # farther than any shadow goes
 
 
 def mask_of(
@@ -64,13 +70,11 @@ def follow_outline(
     picture from there."""
     nothing: Array[f32, 2] = Array.zeros((0, 0), f32)
     if not has_outline(given):
-        box = (given.left, given.top, given.right, given.bottom)
-        is_wide = box == (0, 0, file.width, file.height)
-        if is_wide and given.has_mask and given.mask.outside > 0 and not given.mask.is_off:
-            more = max([reach_of(effect) for effect in made.effects if effect.visible])
-            box = (-more, -more, file.width + more, file.height + more)
+        if _goes_on(file, given):
+            more = _room_for(made.effects, _most_room(file))
+            box = (-more[0], -more[1], file.width + more[2], file.height + more[3])
             made.image = _remade(made.image, more, nothing)
-            made.at = (-more, -more)
+            made.at = (box[0], box[1])
             made.mask = selection_of(mask_of(file, given, box, False))
         return
     if not is_faded(file, given):
@@ -90,16 +94,50 @@ def follow_outline(
                     for column in range(max(box[0], 0), min(box[2], file.width)):
                         shape[row - box[1], column - box[0]] = outline[row, column]
     # The gradient alone is in the image then, and the outline is in the mask.
-    made.image = _remade(made.image, 0, shape)
+    made.image = _remade(made.image, (0, 0, 0, 0), shape)
     if shares.shape[0] > 0:
         shape *= shares
     made.mask = selection_of(shape)
     made.alpha_fills = True
 
 
-def _remade(image: Image, more: int, outline: Array[f32, 2]) -> Image:
-    """`image` with so many pixels `more` on each side, which are as the outermost ones, and with
-    `outline` taken out of its alpha when that has rows."""
+def is_too_far(file: Psd, given: PsdLayer, effects: list[Effect]) -> bool:
+    """Whether a shadow among the `effects` of the fill `given` falls in from so far beside the
+    picture that `follow_outline` leaves it out, as the layer would become too large."""
+    if has_outline(given) or not _goes_on(file, given):
+        return False
+    return _room_for(effects, _most_room(file)) != _room_for(effects, (_FAR, _FAR))
+
+
+def _goes_on(file: Psd, given: PsdLayer) -> bool:
+    """Whether `given`, a fill without an outline, goes on beside the picture."""
+    is_wide = (given.left, given.top, given.right, given.bottom) == (0, 0, file.width, file.height)
+    return is_wide and given.has_mask and given.mask.outside > 0 and not given.mask.is_off
+
+
+def _most_room(file: Psd) -> tuple[int, int]:
+    """How many pixels beside the picture, and above or below it, a fill gets at most. So it takes
+    no more than nine times the memory of the picture, or little for a small one."""
+    return (max(file.width, _LITTLE), max(file.height, _LITTLE))
+
+
+def _room_for(effects: list[Effect], most: tuple[int, int]) -> Box:
+    """How many pixels to the left, above, to the right and below the picture the `effects` can fall
+    into it from, up to so many as `most` says for each direction. A shadow only does so from the
+    side of the light."""
+    left, top, right, bottom = 0, 0, 0, 0
+    for effect in effects:
+        if effect.visible:
+            along, down = moved_by(effect)
+            reach = int(ceil(effect.size)) + 2
+            left, right = max(left, reach + along), max(right, reach - along)
+            top, bottom = max(top, reach + down), max(bottom, reach - down)
+    return (min(left, most[0]), min(top, most[1]), min(right, most[0]), min(bottom, most[1]))
+
+
+def _remade(image: Image, more: Box, outline: Array[f32, 2]) -> Image:
+    """`image` with so many pixels `more` to the left, above, to the right and below, which are as
+    the outermost ones, and with `outline` taken out of its alpha when that has rows."""
     if image._depth == 8:
         return Image._of(_samples(image._bytes, more, outline, 255.0, from_byte, to_byte))
     if image._depth == 16:
@@ -108,18 +146,19 @@ def _remade(image: Image, more: int, outline: Array[f32, 2]) -> Image:
 
 
 def _samples[T: Number](
-    old: Array[T, 3], more: int, outline: Array[f32, 2], white: f64,
+    old: Array[T, 3], more: Box, outline: Array[f32, 2], white: f64,
     value: Callable[[T], f64], number: Callable[[f64], T],
 ) -> Array[T, 3]:
     """`_remade` for any number type, whose full scale is `white`."""
     high, wide, channels = old.shape
-    made: Array[T, 3] = Array.zeros((high + 2 * more, wide + 2 * more, channels), T)
+    rows, columns = more[1] + high + more[3], more[0] + wide + more[2]
+    made: Array[T, 3] = Array.zeros((rows, columns, channels), T)
     has_alpha = channels == 2 or channels == 4
     is_cut = has_alpha and outline.shape[0] > 0
-    for row in prange(high + 2 * more):
-        y = max(0, min(row - more, high - 1))
-        for column in range(wide + 2 * more):
-            x = max(0, min(column - more, wide - 1))
+    for row in prange(rows):
+        y = max(0, min(row - more[1], high - 1))
+        for column in range(columns):
+            x = max(0, min(column - more[0], wide - 1))
             for channel in range(channels):
                 sample = old[y, x, channel]
                 if is_cut and channel == channels - 1 and outline[y, x] > 0.0:

@@ -2,6 +2,8 @@
 gamma, in every way that stacks are put together; artboards of other colours and with edges that cut
 their layers; and effects around a layer whose clear parts count as solid."""
 
+from time import perf_counter
+
 from images import Image
 from images.editing import Editor
 from images.layers import Effect, Layer, merge_layers, open_layers, save_layers
@@ -138,7 +140,32 @@ def solid_shapes() -> Raises[None, OSError | ValueError]:
         print((merge_layers(again.layers, again.size).to_array(u8) == shown).all())
 
 
+def far_shadows() -> Raises[None, OSError | ValueError]:
+    """The shadow of a fill that goes on beside the picture: as in the file, from 900 pixels away,
+    where it still falls in, and from 30,000, the most that Photoshop has. That far it is left out
+    and named, as the layer would take 3 GB."""
+    data = Array.fromfile("mask-fill-canvas-edge-shadow-45.psd", u8)
+    place = place_of(data, "DstnUntF#Pxl", 0)
+    for name, first, second, third in [
+        ("near", 0, 0, 0), ("900", 0x40, 0x8C, 0x20), ("30000", 0x40, 0xDD, 0x4C),
+    ]:
+        if first > 0:
+            data[place:place + 8] = u8(0)
+            data[place] = u8(first)
+            data[place + 1] = u8(second)
+            data[place + 2] = u8(third)
+        data.tofile("far.psd")
+        start = perf_counter()
+        picture = open_layers("far.psd")
+        shown = merge_layers(picture.layers, picture.size).to_array(u8)
+        is_quick = perf_counter() - start < 20.0
+        named = [what.copy() for what in picture.left_out if "beside" in what]
+        dark = [int((shown[:, :, channel] < 128).sum()) for channel in range(3)]
+        print(name, picture.layers[-1].at, dark, is_quick, named)
+
+
 def main() -> Raises[None, OSError | ValueError]:
     at_a_gamma()
     artboards()
     solid_shapes()
+    far_shadows()

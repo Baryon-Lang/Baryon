@@ -40,7 +40,7 @@ from psd_extras import (
     left_out_of,
     paths_in,
 )
-from psd_masks import follow_outline, mask_of
+from psd_masks import follow_outline, is_too_far, mask_of
 from psd_parts import Plane, bad_psd
 from psd_planes import full_plane, is_soft, joined, selection_of, shares_in
 from psd_read import (
@@ -157,7 +157,8 @@ def _stack(file: Psd, left_out: InOut[list[str]]) -> Raises[list[Layer], OSError
             cut_to_artboard(file, given, made)
         if made.adjustment is None and not given.is_clipped:
             made.knockout = knockout_of(file, given, len(waiting) == 1)
-        if made.is_group and has_outer(made.effects) and _is_cut(made.layers, file):
+        is_cut = made.is_group and has_outer(made.effects) and _is_cut(made.layers, file)
+        if is_cut or is_fill(given) and is_too_far(file, given, made.effects):
             what = "the effects of what lies beside the picture, which change how it looks,"
             left_out.append(f"{what} of layer \"{made.name}\"")
         if given.is_clipped and len(waiting[-1]) > 0:
