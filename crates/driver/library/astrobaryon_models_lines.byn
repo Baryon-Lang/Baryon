@@ -11,9 +11,11 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Linear1DModel, copied, holding
+from astrobaryon_models_operands import Single
 from astrobaryon_models_parameter import Bounds, Parameter, hold_one, hold_two
 from astrobaryon_models_points import at_grid, at_points
 from astrobaryon_models_text import text_1d
+from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
@@ -103,6 +105,10 @@ class Const1D(Struct, Linear1DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
@@ -231,6 +237,10 @@ class Linear1D(Struct, Linear1DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
