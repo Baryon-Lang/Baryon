@@ -9,6 +9,8 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Five more filters** of `images.filters`: `antialias`, `nl_filter`, `neon`, `hsv_noise` and
+  `lch_noise`, on [the page about detail](docs/reference/image-detail.md) (roadmap 4.8.10.22).
 - **Smaller GIF files**: `Image.save_all` stores of each frame only what changes, in a tenth to a
   twentieth of the room for something that moves over a still ground. Such a frame reads back in
   mode `"RGBA"`, no longer `"P"` (roadmap 4.8.10.21).

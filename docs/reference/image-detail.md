@@ -14,15 +14,20 @@ the same mode comes out. Three of these measure and give a picture of numbers. I
 | [`wavelet_decompose(image, levels=5)`](#noise-and-detail-by-size) | A list of pictures, one for each size of detail |
 | [`symmetric_nearest_neighbor(image, radius=2)`](#noise-and-detail-by-size) | Smooths and keeps edges |
 | [`deinterlace(image, keep_even=True)`](#noise-and-detail-by-size) | Mends the comb in frames of old video |
+| [`nl_filter(image, smoother=Smoother.TRIMMED_MEAN, alpha=0.3, radius=1.0)`](#noise-and-detail-by-size) | Smooths, takes out dots, or sharpens |
+| [`antialias(image)`](#edges) | Makes stepped edges smooth |
 | [`edge(image, algorithm=Edge.SOBEL, amount=2.0, border=Border.CLAMP)`](#edges) | Edges, in one of six ways |
 | [`sobel(image, across=True, down=True, keep_sign=False)`](#edges) | How fast the light changes |
 | [`laplace(image)`](#edges) | Thin lines along the edges |
 | [`difference_of_gaussians(image, narrow=1.0, wide=2.0)`](#edges) | Detail between two sizes |
 | [`image_gradient(image)`](#edges) | Measures how steep each place is, and which way |
+| [`neon(image, radius=5.0, strength=2.0)`](#edges) | Edges as glowing tubes on black |
 | [`dilate(image, steps=1)`, `erode(image, steps=1)`](#shapes) | Light or dark shapes grow |
 | [`distance_map(image, low=0.0, metric=Metric.EUCLIDEAN, levels=0, is_open=True)`](#shapes) | Measures how far the nearest dark pixel is |
 | [`normal_map(image, scale=10.0, flip=(False, False), full_range=False, tiled=False)`](#shapes) | Turns heights into directions, for games and renderers |
 | [`rgb_noise(image, amounts=(0.2, 0.2, 0.2), alpha=0.0, normal=True, multiplied=False, seed=0)`](#adding-noise) | Adds grain |
+| [`hsv_noise(image, hue=6.0, saturation=0.1, value=0.1, dulling=2, seed=0)`](#adding-noise) | A little other colour in each pixel |
+| [`lch_noise(image, lightness=10.0, chroma=10.0, hue=6.0, dulling=2, seed=0)`](#adding-noise) | The same, as strong to the eye in dark places as in light ones |
 | [`hurl(image, share=0.5, seed=0)`](#adding-noise) | Random colours at random places |
 | [`pick`, `slur`](#adding-noise)`(image, share=0.5, repeat=1, seed=0)` | Colours move to a neighbour, or run down |
 | [`spread(image, across=5, down=5, seed=0)`](#adding-noise) | Frosted glass |
@@ -81,6 +86,10 @@ The strongest is not the closest here: it also rounds the step in the middle a l
   below 0 where it is darker than what is around it.
 - `symmetric_nearest_neighbor` compares each two pixels that lie opposite each other and takes the
   one more like the middle.
+- `nl_filter` takes the means of seven hexagons, one in the middle of the pixel and six around it,
+  which reach over all eight neighbours at a `radius` of 1. `Smoother.TRIMMED_MEAN` leaves out the
+  highest and lowest and takes out dots at an `alpha` of 1. `Smoother.OPTIMAL` smooths only where
+  the seven differ no more than noise of that strength, and `Smoother.SHARPEN` sharpens.
 - `deinterlace` throws half of the rows away and fills them in from those above and below.
 
 ## Edges
@@ -99,6 +108,30 @@ The strongest is not the closest here: it also rounds the step in the middle a l
 - `image_gradient` measures, and gives two pictures of the mode `"L;F"`: the difference between the
   pixels on the two sides, and the direction towards the darker side in radians, clockwise from the
   right.
+- `neon` shows how steep each colour is after a Gaussian blur of `radius` pixels, on black. At a
+  `strength` of 1 an edge from black to white is just white.
+- `antialias` is for a picture drawn without half-covered pixels. It lets each line of just the same
+  colour go on inside the pixels it passes. A photograph hardly changes. This smooths a disc:
+
+```python
+from images import Image
+from images.filters import antialias
+
+
+def main() -> Raises[None, ValueError]:
+    icon = Image.new("RGB", (16, 16), "white")
+    icon.ellipse((2, 2, 13, 13), "navy")
+    smooth = antialias(icon)
+    print("before", [icon.getpixel((x, 3))[0] for x in range(3, 8)])
+    print("after ", [smooth.getpixel((x, 3))[0] for x in range(3, 8)])
+```
+
+It prints:
+
+```text
+before [255, 0, 0, 0, 0]
+after  [242, 130, 0, 0, 0]
+```
 
 For arrays of measurements use [`ndimage`](ndimage.md), which has no colours or light to
 think of.
@@ -148,6 +181,11 @@ cores, and another seed another picture.
 `rgb_noise` adds numbers whose standard deviation is half the amount. `hurl` replaces whole pixels.
 `pick`, `slur` and `spread` only move colours that are there.
 
+`hsv_noise` turns the hue of each pixel by up to `hue` degrees and moves its saturation and value,
+each from 0 to 1, up or down. `lch_noise` does so in CIE LCh, where equal steps look about equally
+large and white has a lightness of 100. A `dulling` from 1 to 8 leaves fewer and fewer pixels that
+move far. A grey has no hue and only gets lighter or darker.
+
 ## Errors
 
 | What went wrong | Error |
@@ -170,7 +208,11 @@ The others follow published methods and GIMP's manual, and give other results th
   that astronomers use. Both are checked against NumPy.
 - `symmetric_nearest_neighbor` looks at every pair in its square, where GIMP takes one or two.
 - `spread` takes a colour from another place, where GIMP swaps the two.
-- GIMP's Red Eye Removal, Antialias, Neon, NL Filter, HSV Noise and CIE LCh Noise are not here yet.
+- `antialias` is Mazzoleni's Scale3x, which GIMP's manual names, and then the mean of the nine.
+- `nl_filter`, `neon`, `hsv_noise` and `lch_noise` do what GIMP's manual says in words. Their
+  numbers are our own, so the same settings give another strength. The manual says that HSV Noise
+  only adds saturation and value; here they fall as often as they rise.
+- GIMP's Red Eye Removal is not here yet.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 published source or the measurement behind each.
@@ -181,7 +223,9 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 
 | Function | Seconds |
 | --- | --- |
+| `hsv_noise`, `neon` | 0.6, 1.1 |
 | `distance_map`, `hurl`, `spread` | 1.3, 1.4, 1.4 |
+| `antialias`, `lch_noise`, `nl_filter` | 1.9, 2.0, 3.0 |
 | `unsharp_mask`, `sobel`, `normal_map`, `dilate` | 1.9, 2.1, 2.2, 2.3 |
 | `slur`, `noise_reduction`, `pick`, `rgb_noise` | 2.4, 2.7, 2.8, 2.8 |
 | `deinterlace`, `image_gradient`, `laplace` | 3.0, 3.0, 3.3 |
@@ -189,5 +233,5 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 | `difference_of_gaussians`, `edge`, `high_pass` | 6.0, 6.1, 7.7 |
 | `wavelet_decompose` into 3 sizes | 8.0 |
 
-Most hold the picture as 64-bit floats, twice or more, and need about 3 GB. `wavelet_decompose` into
+Most hold the picture as 64-bit floats, twice or more, and need 3 to 4 GB. `wavelet_decompose` into
 3 sizes needs 4.5 GB, and 0.6 GB more for each further size.

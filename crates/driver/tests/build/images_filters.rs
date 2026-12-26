@@ -470,7 +470,7 @@ fn the_page_on_detail_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-detail",
         include_str!("../../../../docs/reference/image-detail.md"),
-        2,
+        3,
     )
 }
 

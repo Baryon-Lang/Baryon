@@ -108,8 +108,14 @@ from images_filters_map import panorama_view as panorama_view
 from images_filters_merged import depth_merge as depth_merge
 from images_filters_mosaic import Tiling as Tiling
 from images_filters_mosaic import mosaic as mosaic
+from images_filters_nearby import Smoother as Smoother
+from images_filters_nearby import antialias as antialias
+from images_filters_nearby import neon as neon
+from images_filters_nearby import nl_filter as nl_filter
 from images_filters_noise import deinterlace as deinterlace
+from images_filters_noise import hsv_noise as hsv_noise
 from images_filters_noise import hurl as hurl
+from images_filters_noise import lch_noise as lch_noise
 from images_filters_noise import noise_reduction as noise_reduction
 from images_filters_noise import pick as pick
 from images_filters_noise import rgb_noise as rgb_noise
