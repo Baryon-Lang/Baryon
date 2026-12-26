@@ -69,5 +69,7 @@ def main() -> Raises[None, ValueError]:
         print(mode, agree(layers, wide.size))
     # As large, but half clear, so that no pixel is a byte any more when the upper layers come.
     for mode in [Blend.NORMAL, Blend.MULTIPLY, Blend.SOFT_LIGHT, Blend.HSV_HUE]:
-        layers = [Layer(wide, opacity=0.8), Layer(wide, mode, 0.7, at=(7, 5)), Layer(wide, mode, 0.6)]
+        layers = [
+            Layer(wide, opacity=0.8), Layer(wide, mode, 0.7, at=(7, 5)), Layer(wide, mode, 0.6),
+        ]
         print("half clear", mode, agree(layers, wide.size))

@@ -464,6 +464,11 @@ one composited by `LAYER` or `INTERSECTION`. While a layer has an effect, every 
 puts the whole picture together, which takes about 0.5 seconds for 12 million pixels, and not only
 the part that changed.
 
+In an editor each layer is as large as the picture, so its upper left corner is that of the picture.
+The offset of a [pattern](image-layers.md#layer-effects) that follows its layer counts from there,
+and changes when the layer is moved, scaled or turned, or the picture is cropped, so that the pattern
+goes along. The pattern keeps its own size and angle.
+
 ### A picture as a layer
 
 `add_layer("Notes")` makes a clear layer. Given a picture as well, it puts that on the new layer,
