@@ -1,0 +1,108 @@
+"""Straightening the picture in the photo editor. A person draws a line along what should be level
+or upright, such as the horizon or a wall, or types an angle, and a frame shows what is left.
+"""
+
+import gui
+import math
+from images.editing import Editor
+
+_LEAST: Final = 8.0  # pixels of the window a line needs before it says a direction
+
+
+class Straighten(Struct):
+    """The angle so far, and the line that gave it."""
+
+    angle: f64  # against the clock, in degrees
+    crops: bool  # whether only what is full to the corners stays
+    line: tuple[f64, f64, f64, f64]  # its two ends in the picture
+    is_drawing: bool  # whether the button is down
+
+    def first() -> Straighten:
+        """No turn yet."""
+        return Straighten(0.0, True, (0.0, 0.0, 0.0, 0.0), False)
+
+    def ask(
+        ui: InOut[gui.Ui], editor: InOut[Editor]
+    ) -> Raises[bool, OSError | RuntimeError | ValueError]:
+        """Asks how far to turn the picture of `editor`, and turns it as one step. Gives whether
+        it did."""
+        asked = Straighten.first()
+        view = gui.view()
+        agrees = False
+        ui.skip_turn()
+        while ui.frame():
+            leaves = False
+            agrees = False
+            for event in ui.events:
+                if event.kind == gui.EventKind.KEY_PRESS:
+                    agrees = agrees or event.key == "enter"
+                    leaves = leaves or event.key == "escape"
+                asked.follow(event, view)
+            ui.text("Draw a line along the horizon or a wall.")
+            angle = ui.spin_box("Turn", asked.angle, -180.0, 180.0, 0.1)
+            if angle != asked.angle:
+                asked.angle = angle
+                asked.line = (0.0, 0.0, 0.0, 0.0)  # it says another angle
+            ui.beside()
+            asked.crops = ui.check_box("Cut off the corners", asked.crops)
+            ui.beside()
+            agrees = ui.button("Turn it") or agrees
+            ui.beside()
+            leaves = ui.button("Cancel") or leaves
+            view.lines = asked.lines(editor.size)
+            ui.canvas("The picture", editor.shown, view)
+            if agrees or leaves:
+                break
+        ui.skip_turn()
+        if agrees and asked.angle != 0.0:
+            editor.rotate(asked.angle, asked.crops)
+            editor.name_step("Straighten")
+            return True
+        return False
+
+    def follow(self: InOut[Self], event: gui.Event, view: gui.View) -> None:
+        """Lets the left button draw the line in `view`."""
+        place = (view.column(event.x), view.row(event.y))
+        if event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
+            self.is_drawing = True
+            self.line = (place[0], place[1], place[0], place[1])
+        elif self.is_drawing and event.kind in [gui.EventKind.MOVE, gui.EventKind.RELEASE]:
+            self.line = (self.line[0], self.line[1], place[0], place[1])
+            self.is_drawing = event.kind == gui.EventKind.MOVE
+            right, down = place[0] - self.line[0], place[1] - self.line[1]
+            if math.hypot(right, down) * view.zoom >= _LEAST:
+                self.angle = levelling(right, down)
+        elif event.kind == gui.EventKind.BLUR:
+            self.is_drawing = False
+
+    def lines(self, size: tuple[int, int]) -> list[tuple[f64, f64, f64, f64]]:
+        """The line, and round the middle of a picture of `size` the frame of what stays, both as
+        they lie before the turn."""
+        found: list[tuple[f64, f64, f64, f64]] = []
+        if self.line[0] != self.line[2] or self.line[1] != self.line[3]:
+            found.append(self.line)
+        if self.angle == 0.0 or not self.crops:
+            return found
+        along, across = math.cos(math.radians(self.angle)), math.sin(math.radians(self.angle))
+        wide, high = 0.5 * float(size[0]), 0.5 * float(size[1])
+        share = min(
+            wide / (wide * abs(along) + high * abs(across)),
+            high / (wide * abs(across) + high * abs(along)),
+        )
+        corners: list[tuple[f64, f64]] = []
+        for x, y in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]:
+            right, down = share * x * wide, share * y * high
+            corners.append(
+                (wide + right * along - down * across, high + right * across + down * along)
+            )
+        for k in range(4):
+            (x, y), (to_x, to_y) = corners[k], corners[(k + 1) % 4]
+            found.append((x, y, to_x, to_y))
+        return found
+
+
+def levelling(right: f64, down: f64) -> f64:
+    """The turn against the clock, in degrees from -45 to 45, that makes a line which goes so far
+    `right` and `down` level or upright, whichever it is nearer to. Rounded to hundredths."""
+    angle = math.degrees(math.atan2(down, right))
+    return 0.01 * float(round(100.0 * (angle - 90.0 * float(round(angle / 90.0)))))

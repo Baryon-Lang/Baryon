@@ -131,7 +131,8 @@ not from a count of users: what most photographs need comes first.
 | 19 | 4.8.138 | See how large the brush is, and change it by a key, also on large pictures |
 | 20 | 4.8.140 | Change colours on a layer of their own and come back to the settings, or give a layer a shadow or an outline |
 | 21 | 4.8.144 | Begin with an empty picture, bring one to the size a page asks for, and find what GIMP has |
-| 22 | 4.8.105 | Edit a picture larger than memory |
+| 22 | 4.8.145 | Make a horizon level |
+| 23 | 4.8.105 | Edit a picture larger than memory |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a
 little to `images.editing` and the rest to the example. They take the parts of the larger rows below
