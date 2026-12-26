@@ -147,14 +147,14 @@ impl<T: Real> Lines<T> {
     /// a line makes it the mean. An axis without elements gives sums of `0.0`; the caller has made
     /// sure that the smallest or largest is not asked of one.
     pub(crate) fn reduce(&self, reduction: Reduction, divisor: T, result: &mut [T]) {
-        let finish = |part: &mut [T]| {
-            for value in part {
-                *value = match reduction {
-                    Reduction::Sum | Reduction::Squares => *value / divisor,
-                    Reduction::Root => (*value / divisor).root(),
-                    Reduction::Min | Reduction::Max => return,
-                };
+        let finish = |part: &mut [T]| match reduction {
+            Reduction::Sum | Reduction::Squares => {
+                part.iter_mut().for_each(|value| *value = *value / divisor);
             }
+            Reduction::Root => part
+                .iter_mut()
+                .for_each(|value| *value = (*value / divisor).root()),
+            Reduction::Min | Reduction::Max => {}
         };
         if self.axis.length == 0 {
             result.fill(T::ZERO);
@@ -163,15 +163,13 @@ impl<T: Real> Lines<T> {
         let weight = if reduction == Reduction::Sum { 1 } else { 2 };
         let work = self.axis.length.saturating_mul(weight);
         if self.pairwise() {
-            self.each_line(result, work, |line, to| {
-                *to = match reduction {
-                    Reduction::Sum => line.sum(),
-                    Reduction::Min => line.extreme(T::lt, T::ge),
-                    Reduction::Max => line.extreme(T::gt, T::le),
-                    Reduction::Squares | Reduction::Root => line.squares(),
-                };
-                finish(std::slice::from_mut(to));
-            });
+            let reduce = |line: Line<T>| match reduction {
+                Reduction::Sum => line.sum(),
+                Reduction::Min => line.extreme(T::lt, T::ge),
+                Reduction::Max => line.extreme(T::gt, T::le),
+                Reduction::Squares | Reduction::Root => line.squares(),
+            };
+            self.each_line(result, work, reduce, finish);
         } else {
             self.each_row(result, work, |rows, to| {
                 match reduction {
@@ -211,18 +209,25 @@ impl<T: Real> Lines<T> {
         data
     }
 
-    /// Lets `reduce` set each element of `result` from its line, which takes `work` additions.
-    fn each_line(&self, result: &mut [T], work: usize, reduce: impl Fn(Line<T>, &mut T) + Sync) {
+    /// Sets each element of `result` to what `reduce` gives for its line, which takes `work`
+    /// additions, and lets `finish` change them, several at a time.
+    fn each_line(
+        &self,
+        result: &mut [T],
+        work: usize,
+        reduce: impl Fn(Line<T>) -> T + Sync,
+        finish: impl Fn(&mut [T]) + Sync,
+    ) {
         let (across, step) = self.row();
         let several = |number: usize, to: &mut [T]| {
             let first = self.start(number);
-            for (place, to) in (0..).zip(to) {
-                let line = Line {
+            for (place, to) in (0..).zip(&mut *to) {
+                *to = reduce(Line {
                     data: first.wrapping_offset(place * step),
                     axis: self.axis,
-                };
-                reduce(line, to);
+                });
             }
+            finish(to);
         };
         if result.len() < FEW {
             // The cores share the tree of a long line instead.
