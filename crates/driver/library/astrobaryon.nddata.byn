@@ -27,6 +27,7 @@ from astrobaryon_nddata_data import StdDevUncertainty as StdDevUncertainty
 from astrobaryon_nddata_data import Uncertainty as Uncertainty
 from astrobaryon_nddata_data import UnknownUncertainty as UnknownUncertainty
 from astrobaryon_nddata_data import VarianceUncertainty as VarianceUncertainty
+from astrobaryon_nddata_flags import FlagCollection as FlagCollection
 from astrobaryon_nddata_ref import NDDataRef as NDDataRef
 from astrobaryon_nddata_utils import NoOverlapError as NoOverlapError
 from astrobaryon_nddata_utils import PartialOverlapError as PartialOverlapError
