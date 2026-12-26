@@ -1,6 +1,6 @@
 //! The edges of the `fits` module that bug hunts found, built and run: HDUs counted from the end,
 //! headers nothing keeps, codec bytes no coder writes, and quantize levels past an `f32`
-//! (roadmap 1.9.1250, 1.9.1264 to 1.9.1267, 1.9.1290, 1.9.1292 and 1.9.1301).
+//! (roadmap 1.9.1250, 1.9.1264 to 1.9.1267, 1.9.1290, 1.9.1292, 1.9.1301 and 1.9.2262).
 
 use super::{Scratch, baryon_build, package, stderr};
 use std::fs;
@@ -149,6 +149,45 @@ fn an_image_with_an_empty_axis_is_the_one_read() -> io::Result<()> {
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
         "(0, 3)\n(3, 0)\n(0, 3)\n(0, 3)\n"
+    );
+    Ok(())
+}
+
+/// The program of [`a_header_without_axes_has_no_data_whatever_its_pcount`].
+const PCOUNT: &str = r#"
+import fits
+
+
+class Row(Struct):
+    a: i32
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    fits.info("no_axes_with_pcount.fits")
+    pixels: Array[f64, 1] = fits.getdata("no_axes_with_pcount.fits", 2)
+    rows: DataFrame[Row] = fits.getdata("no_axes_with_pcount.fits", 3)
+    print(pixels, rows.a.sum())
+"#;
+
+/// A header with `NAXIS = 0` has no data after it, whatever its `PCOUNT` says, so the image and
+/// the table after one are read, as in `AstroPy` (roadmap 1.9.2262, issue #3491). Before, the
+/// file was "cut short inside a header".
+#[test]
+fn a_header_without_axes_has_no_data_whatever_its_pcount() -> io::Result<()> {
+    let (executable, directory) = built("fits-no-axes-pcount", "fits_edges", PCOUNT)?;
+    let ran = ran(&executable, &directory, false)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let shown = String::from_utf8_lossy(&ran.stdout);
+    let lines: Vec<&str> = shown.lines().map(str::trim_end).skip(2).collect();
+    assert_eq!(
+        lines,
+        [
+            "  0  PRIMARY       1 PrimaryHDU       4   ()",
+            "  1                1 ImageHDU         5   ()",
+            "  2                1 ImageHDU         6   (4,)   uint8",
+            "  3                1 BinTableHDU     10   2R x 1C   [J]",
+            "[1. 2. 3. 4.] 11",
+        ]
     );
     Ok(())
 }

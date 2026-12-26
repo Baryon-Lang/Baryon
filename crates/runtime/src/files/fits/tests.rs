@@ -487,3 +487,17 @@ fn a_string_value_keeps_the_slashes_inside_its_quotes() {
     assert_eq!(value(&cards, "NAXIS"), Some("2"));
     assert_eq!(value(&cards, "OPEN"), Some("'never closed / at all"));
 }
+
+#[test]
+fn a_header_without_axes_has_no_data_whatever_its_pcount() {
+    let path = file("no-axes");
+    let bytes = block(&[
+        "SIMPLE  =                    T",
+        "BITPIX  =                    8",
+        "NAXIS   =                    0",
+        "PCOUNT  =                    3",
+    ]);
+    fs::write(&path, bytes).unwrap();
+    assert_eq!(read_hdu(&path, 0).unwrap().size, 0);
+    fs::remove_file(path).unwrap();
+}
