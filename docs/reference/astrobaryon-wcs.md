@@ -569,8 +569,9 @@ def main() -> Raises[None, ValueError]:
 ```
 
 A `match` tells the five apart where a program needs one of them, for `celestial_frame_to_wcs`, say:
-`case Galactic() as galactic:`. A system without two axes on the sky, or with axes on the Earth or a
-planet, raises `ValueError`.
+`case Galactic() as galactic:`. The five are all this function gives, now and in later releases, so
+such a `match` needs no `case _`. A system without two axes on the sky raises `ValueError`, and so
+do axes on the Earth, where AstroPy gives `ITRS`, or on a planet.
 
 ## One image over another
 

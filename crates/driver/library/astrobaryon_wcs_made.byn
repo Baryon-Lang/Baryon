@@ -62,7 +62,7 @@ def wcs_to_celestial_frame(wcs: WCS) -> Raises[HeaderFrame, ValueError]:
     """The frame of a system's celestial axes: `GLON` and `GLAT` give `Galactic`, and other axes the
     frame `RADESYS` and `EQUINOX` name. Which class it is depends on the header, so the result is
     any of the five: print it, compare it, or hand it to `SkyCoord.transform_to`, which takes
-    whichever it is.
+    whichever it is. It stays these five: a `match` that handles them all will always build.
 
     ```
     from astrobaryon.coordinates import FK5
