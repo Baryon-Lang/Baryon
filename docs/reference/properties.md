@@ -138,13 +138,14 @@ except ValueError:                             except ValueError:
 
 ## Properties that keep their first value
 
-A prototype (decision 0125): the rules below are proposed in
-[decision 0125](../decisions/0125-properties-that-keep-their-first-value.md) and may still change.
-
 A method decorated `@cached_property` is computed the first time it is read, or never, and the
-struct keeps the value, as Python's `functools.cached_property` does:
+struct keeps the value, as in Python
+([decision 0125](../decisions/0125-properties-that-keep-their-first-value.md)):
 
 ```python
+from functools import cached_property
+
+
 class Spectrum(Struct):
     flux: Array[f64, 1]
 
@@ -170,9 +171,11 @@ def main():
   may each compute it; one value is kept and the others are dropped. No thread waits for another.
 - **`copy()`** gives a struct that keeps nothing yet. `print` and the constructor leave kept values
   out.
+- **One that raises** is read as [any property that raises](#properties-that-raise). The error is not
+  kept: the next read tries again.
 - **What it costs.** A read tests one number, about half a nanosecond. A write to a field tests it
   too, about 2 nanoseconds, so a loop that fills an array is quicker on a variable that then becomes the
   field. Each kept property adds 24 bytes to the struct and a small allocation when it is made.
 
-Not built yet: one on a `Copy` struct, one that can raise, and one that gives a data frame or an
-array of text.
+A `Copy` struct cannot have one, since its copies would share the value. Not built yet: one that
+gives a data frame, an array of text or an array with gaps.

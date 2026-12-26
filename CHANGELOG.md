@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Properties that keep their first value**: `@cached_property`, imported from `functools` as in
+  Python, runs at the first read and then keeps its value. Unlike Python's, it is never out of date:
+  changing a field of the struct drops the value. Loops on several cores may read it
+  ([reference](docs/reference/properties.md#properties-that-keep-their-first-value), roadmap 1.7.168).
 - **Pull a layer about**: `Editor.move_layer((right, down))` of
   [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
   undo, and the example photo editor has a tool for it (roadmap 4.8.78).

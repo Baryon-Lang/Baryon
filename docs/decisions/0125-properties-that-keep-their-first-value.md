@@ -2,7 +2,7 @@
 
 Status: Proposed
 Date: 2026-12-25
-Roadmap: decision 0125
+Roadmap: 1.7.168
 
 ## Context
 
@@ -58,12 +58,15 @@ and it has no lock: four threads that read it first at the same time compute it 
    waits for another, so a property that runs a `prange` of its own cannot deadlock. Reading it
    once before the loop computes it once.
 
-6. **`copy()` starts empty**, and so does a struct the constructor makes. `print` and `==` leave
-   kept values out, so neither depends on what was read before.
+6. **`copy()` starts empty**, and so does a struct the constructor makes. `print` leaves kept
+   values out, so what it writes does not depend on what was read before; a struct's `==` is a
+   method its author writes, and compares what that method names.
 
-7. **Not allowed, or not yet.** On a `Copy` struct it is a compile error, since two copies made bit
-   by bit would own one value. One that raises is a compile error for now; when it is built, an
-   error is not kept and the next read tries again.
+7. **One that raises** follows [decision 0098](0098-properties-that-raise.md). An error is not
+   kept, and the next read tries again.
+
+8. **Not on a `Copy` struct**: a compile error, since two copies made bit by bit would own one
+   value.
 
 ## What it costs
 
@@ -107,5 +110,5 @@ quadratic centroids), 18,000 sources, the same numbers printed:
 - **Memory.** A value once read stays until the struct changes or goes away.
 - **Programs for 1.0.0 keep their meaning.** `@cached_property` is a compile error there. The
   catalog's public properties go on giving copies.
-- **Later work.** Properties that raise, data frames and arrays of text as kept values, and
+- **Later work.** Data frames and arrays of text as kept values, and
   emptying the slots once before a loop that writes a field rather than at each element.

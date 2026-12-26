@@ -7,7 +7,7 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from photutils_apselect import positions_at, shapes_at
-from photutils_catalog_core import CatalogCore, Given
+from photutils_catalog_core import CatalogCore
 from photutils_catkron import Kron
 from photutils_catlocal import LocalBackgrounds
 from photutils_catmeasure import Inputs, Measured
@@ -66,11 +66,8 @@ def _with_images(
     """The rest of `core` of the sources at the places `at`, with their images and moments."""
     return CatalogCore(
         core.local_bkg_width, core.aperture_mask_method.copy(), core.kron_params.copy(),
-        core.method, core.checked_params.copy(), inputs, measured, core.deblending[at],
-        Given(
-            _kron(core.kron_measured, at), core.flagged[at], _centred(core.windowed, at),
-            _centred(core.quadratic, at),
-        ),
+        inputs, measured, _kron(core.kron_measured, at),
+        core.flagged[at], _centred(core.windowed, at), _centred(core.quadratic, at),
         core.shape_counts[at], _sky(core.sky, at),
     )
 

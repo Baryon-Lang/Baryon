@@ -54,7 +54,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Tuples, lists, dictionaries, sets and optional values](collection-types.md) | `tuple`, `list`, `dict`, `set` and `T \| None`, a value that may be missing |
 | [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
 | [Field defaults](field-defaults.md) | A struct field left out when the struct is built: how its default is written, checked and computed |
-| [Properties](properties.md) | A struct's read-only computed attributes, `@property`, read without parentheses |
+| [Properties](properties.md) | A struct's read-only computed attributes, `@property`, read without parentheses, and `@cached_property`, which keeps its first value |
 | [Operators on structs](operators.md) | `+`, `==`, `+=` and the rest on a struct through `__add__`, `__eq__`, `__iadd__`: how an operator finds its method, reflected and in-place forms, several operand types |
 | [Indexing, length and loops on classes](class-indexing.md) | `x[i]`, `x[1:3]`, `x[i] = v`, `del x[i]`, `in`, `len` and `for` on a class through `__getitem__` and the rest: overloads by index type, `slice`, and `Borrow[T]`, which hands out the element itself |
 | [Units of measure](units.md) | Quantities, `5.0 * u.km` and `Quantity[u.km / u.s]`: what units allow, where a unit is converted for you, `to`, `value` and `unit`, defining units |
@@ -70,7 +70,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
 | [Windows, the mouse and the keyboard](window.md) | The `window` module: opening a window, showing pixels, and what a person does, as a list of events |
 | [Buttons, sliders and text fields](gui.md) | The `gui` module: controls in a window, the loop that shows them, the keyboard, and controls with the same label |
-| [Python's everyday modules](python-modules.md) | `itertools`, combinations, products and runs of values, `statistics`, the averages and spread of a list, `cmath`, maths of complex numbers, `string`, named sets of characters, `functools.reduce`, `textwrap`, paragraphs broken into lines, `shutil`, files and folders copied, moved and removed, `tempfile`, folders for a while, `glob` and `fnmatch`, files found by a pattern, `heapq` and `bisect`, lists kept in order, `shlex`, commands split into words, `calendar`, months and years as text, `html.escape`, `colorsys`, and `urllib.parse`, text in web addresses, with Python's names and answers; `io.BytesIO` and `io.StringIO`: files in memory |
+| [Python's everyday modules](python-modules.md) | `itertools`, combinations, products and runs of values, `statistics`, the averages and spread of a list, `cmath`, maths of complex numbers, `string`, named sets of characters, `functools.reduce` and `cached_property`, `textwrap`, paragraphs broken into lines, `shutil`, files and folders copied, moved and removed, `tempfile`, folders for a while, `glob` and `fnmatch`, files found by a pattern, `heapq` and `bisect`, lists kept in order, `shlex`, commands split into words, `calendar`, months and years as text, `html.escape`, `colorsys`, and `urllib.parse`, text in web addresses, with Python's names and answers; `io.BytesIO` and `io.StringIO`: files in memory |
 | [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |
 
 ### Arrays
