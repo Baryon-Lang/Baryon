@@ -1,0 +1,49 @@
+"""NumPy's sum of many values from the sums of short stretches of them, so that every core can add
+up stretches of its own (roadmap 4.2.9.15 and 4.2.9.17).
+
+NumPy adds an array by halves, down to 128 values, so the order of the values decides the last bits
+of their sum. `stretches` says where the halving comes to at most `STRETCH` values. The sum of each
+such stretch by itself, NumPy's too, is a part of the whole sum, and `stretches_added` adds these
+parts as NumPy does. A stretch fits the processor's nearest cache, so what is to be added can be
+worked out one stretch at a time, with no array of it all.
+
+Internal to the standard library: AstroBaryon's statistics of many values use it.
+"""
+
+STRETCH: Final = 4096  # the most values added up in one stretch
+
+
+def stretches(size: int) -> Array[int, 1]:
+    """Where the stretches of `size` values begin that NumPy's halving comes to, each of at most
+    `STRETCH`, and `size` after the last."""
+    starts: list[int] = []
+    waiting = [(0, size)]
+    while len(waiting) > 0:
+        first, count = waiting.pop()
+        if count <= STRETCH:
+            starts.append(first)
+            continue
+        half = count // 2
+        half -= half % 8
+        waiting.append((first + half, count - half))
+        waiting.append((first, half))
+    starts.append(size)
+    return Array(starts)
+
+
+def stretches_added(sums: Array[f64, 1], size: int) -> f64:
+    """NumPy's sum of `size` values, `sums` being the sums of their `stretches`."""
+    at = 0
+    return _added(sums, at, size)
+
+
+def _added(sums: Array[f64, 1], at: InOut[int], count: int) -> f64:
+    """The sum of `count` values, those of their stretches being in `sums` from `at` on: the two
+    halves' sums added, as NumPy does. Moves `at` past them."""
+    if count <= STRETCH:
+        at += 1
+        return sums[at - 1]
+    half = count // 2
+    half -= half % 8
+    first = _added(sums, at, half)
+    return first + _added(sums, at, count - half)

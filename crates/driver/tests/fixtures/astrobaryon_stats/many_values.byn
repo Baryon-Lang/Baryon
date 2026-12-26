@@ -1,0 +1,156 @@
+"""The biweight statistics and Ripley's K of many values, which the library adds up one stretch
+after another and on every core, against AstroPy's own steps on whole arrays, bit for bit."""
+
+from math import acos, hypot, inf, isnan, nan, pi, sqrt
+from random import default_rng
+
+from astrobaryon.stats import (
+    RipleysKEstimator, biweight_location, biweight_midvariance, median_absolute_deviation,
+)
+from stats import median
+
+
+def number_of(values: Array[f64, 1]) -> int:
+    """How many of `values` are not NaN."""
+    found = 0
+    for value in values:
+        found += 0 if isnan(value) else 1
+    return found
+
+
+def plain_location(values: Array[f64, 1], c: f64, middle: f64, mad: f64) -> f64:
+    """AstroPy's `biweight_location` about `middle`, NaNs ignored."""
+    weights = Array.zeros(len(values))
+    weighted = Array.zeros(len(values))
+    for i in range(len(values)):
+        d = values[i] - middle
+        u = d / (c * mad)
+        far = 1.0 - u * u
+        weight = 0.0 if abs(u) >= 1.0 else far * far
+        weights[i] = 0.0 if isnan(d) else weight
+        weighted[i] = 0.0 if isnan(d * weight) else d * weight
+    return middle + weighted.sum() / weights.sum()
+
+
+def plain_midvariance(
+    values: Array[f64, 1], c: f64, middle: f64, mad: f64, modified: bool,
+) -> f64:
+    """AstroPy's `biweight_midvariance` about `middle`, NaNs ignored."""
+    first = Array.zeros(len(values))
+    second = Array.zeros(len(values))
+    inside = 0
+    for i in range(len(values)):
+        d = values[i] - middle
+        u = d / (c * mad)
+        if abs(u) < 1.0:
+            inside += 1
+            square = u * u
+            first[i] = d * d * (1.0 - square) ** 4.0
+            second[i] = (1.0 - square) * (1.0 - 5.0 * square)
+    n = inside if modified else number_of(values)
+    total = abs(second.sum())
+    return f64(n) * first.sum() / (total * total)
+
+
+def same(one: f64, other: f64) -> bool:
+    """Whether the two are one number, or both NaN."""
+    return one == other or (isnan(one) and isnan(other))
+
+
+def check_biweights(values: Array[f64, 1], what: str, ignore: bool) -> None:
+    """Prints `what` when a biweight statistic of `values` is not the plain one."""
+    kept = Array.zeros(number_of(values))
+    at = 0
+    for value in values:
+        if not isnan(value):
+            kept[at] = value
+            at += 1
+    middle = median(kept)
+    mad = median_absolute_deviation(kept)
+    centre = biweight_location(values, ignore_nan=ignore)
+    if not same(centre, plain_location(values, 6.0, middle, mad)):
+        print("location", what, len(values))
+    for modified in [False, True]:
+        found = biweight_midvariance(values, modify_sample_size=modified, ignore_nan=ignore)
+        if not same(found, plain_midvariance(values, 9.0, middle, mad, modified)):
+            print("midvariance", what, len(values), modified)
+    # With 2 for `c`, `main`'s whole numbers give fourth powers midway between two floats.
+    found = biweight_midvariance(values, c=2.0, ignore_nan=ignore)
+    if not same(found, plain_midvariance(values, 2.0, middle, mad, False)):
+        print("midvariance with 2", what, len(values))
+
+
+def on(condition: bool) -> f64:
+    """1 where `condition` holds and 0 elsewhere."""
+    return 1.0 if condition else 0.0
+
+
+def ohser(distance: f64) -> f64:
+    """AstroPy's weight of a pair in a square of side 1 with `mode="ohser"`, up to its side."""
+    c1 = pi - 2.0 * distance * (1.0 + 1.0 / 1.0) + distance * distance / 1.0
+    return 1.0 / (1.0 / pi * c1)
+
+
+def ripley(distance: f64, across: f64, up: f64) -> f64:
+    """AstroPy's weight of a pair with `mode="ripley"`."""
+    if distance <= hypot(across, up):
+        ends = acos(min(up, distance) / distance) + acos(min(across, distance) / distance)
+        return 1.0 - ends / pi
+    return 3.0 / 4.0 - 0.5 * (acos(up / distance) + acos(across / distance)) / pi
+
+
+def check_ripley(stars: Array[f64, 2], radii: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Prints each `mode` whose K of `stars` in a square of side 1 is not the plain one."""
+    square = RipleysKEstimator(area=1.0, x_max=1.0, y_max=1.0, x_min=0.0, y_min=0.0)
+    points = stars.shape[0]
+    count = points * (points - 1) // 2
+    ordered = f64(points * (points - 1))
+    for mode in ["translation", "ohser", "ripley"]:
+        found = square(stars, radii, mode=mode)
+        for r in range(len(radii)):
+            terms = Array.zeros(count)
+            at = 0
+            for i in range(points):
+                across = min(1.0 - stars[i, 0], stars[i, 0])
+                up = min(1.0 - stars[i, 1], stars[i, 1])
+                for j in range(i + 1, points):
+                    dx = abs(stars[i, 0] - stars[j, 0])
+                    dy = abs(stars[i, 1] - stars[j, 1])
+                    distance = hypot(dx, dy)
+                    closer = on(distance < radii[r])
+                    if mode == "translation":
+                        terms[at] = 1.0 / ((1.0 - dx) * (1.0 - dy)) * closer
+                    elif mode == "ohser":
+                        terms[at] = ohser(distance) * closer if closer > 0.0 else 0.0
+                    else:
+                        terms[at] = closer / ripley(distance, across, up)
+                    at += 1
+            plain = 2.0 * terms.sum() / ordered
+            if mode != "ripley":
+                plain = 1.0 / ordered * 2.0 * terms.sum()
+            if not same(found[r], plain):
+                print("Ripley's K", mode, points, radii[r])
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(31)
+    for i in range(128):
+        far = 64.0 + f64(i) / 2.0
+        check_biweights(Array([-far, -64.0, -64.0, 0.0, 64.0, 64.0, far]), f"{far}", False)
+    # One stretch, two, some on one core, and some on every core.
+    for size in [4096, 4097, 20000, 40001]:
+        values = rng.standard_normal(size) * 5.0 + 100.0
+        check_biweights(values, "noise", False)
+        for i in range(0, size, 7):
+            values[i] = nan
+        values[3] = 1e300
+        check_biweights(values, "noise with NaNs", True)
+        values[5] = inf
+        check_biweights(values, "noise with NaNs and an infinity", True)
+        whole = Array.zeros(size)
+        for i in range(size):
+            whole[i] = f64(i * 7919 % 256) - 128.0
+        check_biweights(whole, "whole numbers", False)
+    for points in [0, 1, 2, 60, 95, 150]:
+        check_ripley(rng.random((points, 2)), Array([0.05, 0.3, 0.9]))
+    print("done")

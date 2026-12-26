@@ -58,6 +58,15 @@ fn robust_statistics_match_astropy_to_the_bit() -> io::Result<()> {
     Ok(())
 }
 
+/// The biweight statistics and Ripley's K of thousands of values, added up one stretch after
+/// another and on every core, have the bits of `AstroPy`'s steps on whole arrays (roadmap
+/// 4.2.9.17).
+#[test]
+fn statistics_of_many_values_match_those_of_whole_arrays() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_stats/many_values.byn");
+    prints("astrobaryon-stats-many-values", program, "done\n")
+}
+
 /// Clipping that grows gives `AstroPy`'s kept values, bounds and statistics to the last bit in
 /// 120 cases: lines and images, over the whole or along an axis, radii from 0 to 3 pixels, NaN
 /// and infinite values (roadmap 4.7.27).

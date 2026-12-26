@@ -111,9 +111,11 @@ values left in each pass, up to `maxiters` passes, with a [median](statistics.md
 image of 262,144 pixels or more is clipped on every core: 2048 by 2048 pixels take
 `sigma_clipped_stats` 110 ms on one core and 40 on four, with the same bits.
 Along an axis, each line is copied to a buffer once, each pass reads it about four times, and the
-lines run on every core. The robust statistics copy the data two or three times and take two
-medians, and those of 16,384 values or more run on every core. Nothing is sorted. On a million
-values, `sigma_clipped_stats` takes 8 ms on one core, `mad_std` 4 and `biweight_location` 7.
+lines run on every core. The robust statistics copy the data once or twice and take two medians. The
+biweight statistics then work out their sums 4,096 values at a time, on every core from 32,768
+values on, with the same bits. Nothing is sorted. On a million values, `sigma_clipped_stats` takes
+8 ms on one core, `mad_std` 4, `biweight_location` 4 and `biweight_scale` 7; on four cores the last
+two take 2 and 3.
 
 ## For AstroPy users
 
