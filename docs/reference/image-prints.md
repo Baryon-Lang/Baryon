@@ -1,9 +1,9 @@
 # Relief, prints and tiles
 
-`images.filters` makes a picture from [`images`](images.md) look hammered in metal, engraved, printed
-in dots, shown on an old television or laid out of tiles. These are the tools of GIMP's Distorts
-menu that draw the picture anew; [Bending pictures](image-distorts.md) has those that move its
-pixels. [Image filters and layers](image-filters.md) explains what holds for all filters. It is a
+`images.filters` makes a picture from [`images`](images.md) look hammered in metal, engraved,
+printed in dots, shown on an old television or laid out of tiles. These are the tools of GIMP's
+Distorts menu that draw the picture anew; [Bending pictures](image-distorts.md) has those that move
+its pixels. [Image filters and layers](image-filters.md) explains what holds for all filters. It is a
 **preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
 
 | Name | What it does |
@@ -54,8 +54,8 @@ is grey, 0.71 with the light at 45 degrees. With a `depth` below 0 dark parts st
 see a relief as raised when the light comes from the upper left, `azimuth=135.0`.
 
 `keep_colors=True` is GIMP's Bumpmap: the picture keeps its colours, and flat places their light.
-Grain gives a rough surface; `gaussian_blur` before it takes that away. To hand a relief to a game or
-a renderer, use [`normal_map`](image-detail.md).
+Grain gives a rough surface; `gaussian_blur` before it takes that away. To hand a relief to a game
+or a renderer, use [`normal_map`](image-detail.md).
 
 ## Engraving
 

@@ -10,10 +10,11 @@ import math
 from images import Image
 from images.editing import Editor
 from images.filters import (
-    Edge, Ink, Tiling, brightness_contrast, color_balance, color_temperature, curves, desaturate, edge,
-    emboss, gaussian_blur, high_pass, hue_saturation, invert, lens_blur, lens_distortion, levels,
-    median_blur, mosaic, motion_blur, newsprint, noise_reduction, pixelize, rgb_noise, ripple,
-    selective_blur, sepia, spherize, threshold_alpha, unsharp_mask, whirl_pinch, white_balance,
+    Edge, Ink, Tiling, brightness_contrast, color_balance, color_temperature, curves, desaturate,
+    edge, emboss, gaussian_blur, high_pass, hue_saturation, invert, lens_blur, lens_distortion,
+    levels, median_blur, mosaic, motion_blur, newsprint, noise_reduction, pixelize, rgb_noise,
+    ripple, selective_blur, sepia, spherize, threshold_alpha, unsharp_mask, whirl_pinch,
+    white_balance,
 )
 from stand_in import StandIn
 

@@ -1,5 +1,5 @@
-"""Internal file of `images.filters` (roadmap 4.8.10.7): the filters of GIMP's Distorts menu that make
-a picture look hammered in metal, engraved, printed with ink or shown on an old television. A
+"""Internal file of `images.filters` (roadmap 4.8.10.7): the filters of GIMP's Distorts menu that
+make a picture look hammered in metal, engraved, printed with ink or shown on an old television. A
 program imports the functions from `images.filters`.
 
 What each is for and which settings it has is in GIMP's manual. The rules are published or our own,

@@ -114,6 +114,11 @@ def screens() -> Raises[None, ValueError]:
         print(f"{mean_light(video_degradation(grey, screen))[0]:.4f}")
 
 
+def color_at(pixels: Array[f32, 3], row: int, column: int) -> tuple[int, int]:
+    """The red and the green of a pixel in ten-millionths, to tell colours apart."""
+    return (int(1e7 * f64(pixels[row, column, 0])), int(1e7 * f64(pixels[row, column, 1])))
+
+
 def tiles() -> Raises[None, ValueError]:
     """How many tiles there are, how much of the picture lies between them, and its mean light."""
     noise: Array[f32, 3] = Array.zeros((240, 240, 3), f32)
@@ -126,7 +131,7 @@ def tiles() -> Raises[None, ValueError]:
         for neatness in [1.0, 0.0]:
             flat = mosaic(picture, tiling, 20.0, 0.0, neatness, 0.0, 0.0)
             pixels = flat.to_array(f32)
-            found = {(int(1e7 * f64(pixels[row, column, 0])), int(1e7 * f64(pixels[row, column, 1])))
+            found = {color_at(pixels, row, column)
                      for row in range(60, 180) for column in range(60, 180)}
             kept = abs(mean_light(flat)[0] - mean_light(picture)[0]) < 1e-6
             joints = mosaic(plain(1.0, 1.0, 1.0), tiling, 20.0, 0.0, neatness, 0.0, 4.0)
