@@ -82,6 +82,11 @@ each may carry new features as well as fixes.
   `SphericalRotationSequence`, `SIP` and `InverseSIP`, and `is_separable` and
   `separability_matrix`, which tell which input each value of a model depends on
   ([On the sky](docs/reference/astrobaryon-transforms.md#on-the-sky), roadmap 4.2.7.13).
+- `w.wcs.aux` reads, sets and writes the observer's place and the size of the Sun or a planet, and
+  `w.wcs.cel` gives a system's projection, which `Prjprm` also gives by itself: AstroPy's `Auxprm`,
+  `Celprm` and `Prjprm`
+  ([The observer and the projection](docs/reference/astrobaryon-wcs.md#the-observer-and-the-projection),
+  roadmap 3.32.4). `to_header()` now keeps cards such as `DSUN_OBS`, which it dropped.
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
   coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
   ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
@@ -99,8 +104,8 @@ each may carry new features as well as fixes.
 
 ### How much of AstroPy is there
 
-- 421 of AstroPy's 919 public names are built, 32 more than in 1.0.0, and 46 are to come. That is
-  90% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
+- 424 of AstroPy's 919 public names are built, 35 more than in 1.0.0, and 43 are to come. That is
+  91% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
   that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
   69%; counted as before, 75% are there. The names left out are mostly error classes, base classes
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
