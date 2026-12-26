@@ -1,6 +1,6 @@
 """The bytes of a FITS file that `hdu.writeto` and `hdul.writeto` make in memory, with room for each
-HDU, so that its data is copied once on its way to the file (roadmap 4.2.19.40). A program cannot import
-this file; `<std>/fits_open.byn` has the calls.
+HDU, so that its data is copied once on its way to the file (roadmap 4.2.19.40). A program cannot
+import this file; `<std>/fits_open.byn` has the calls.
 """
 
 from os import ErrorKind
