@@ -319,7 +319,7 @@ def interpolate_replace_nans(
     with no value within the kernel's reach stays NaN, or with `fft=True` becomes 0. Raises
     what `convolve` or `convolve_fft` raises."""
     if not fft:
-        return filled_gaps(_row(array), _row(kernel.array), boundary, fill_value)[0, :].copy()
+        return filled_gaps(array, kernel.array, boundary, fill_value)
     if not _any_nan(array):
         return array.copy()
     return _replaced(array, convolve_fft(array, kernel, boundary, fill_value))
@@ -331,7 +331,7 @@ def interpolate_replace_nans(
 ) -> Raises[Array[f64, 1], ValueError | KernelSizeError | IndexError]:
     """A copy of a line with each NaN replaced through an array of weights."""
     if not fft:
-        return filled_gaps(_row(array), _row(kernel), boundary, fill_value)[0, :].copy()
+        return filled_gaps(array, kernel, boundary, fill_value)
     if not _any_nan(array):
         return array.copy()
     return _replaced(array, convolve_fft(array, kernel, boundary, fill_value))

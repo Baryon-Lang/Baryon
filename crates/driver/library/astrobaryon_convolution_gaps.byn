@@ -8,15 +8,16 @@ Internal to the standard library: `astrobaryon.convolution` calls it. `AstroPy` 
 `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import inf, isnan, nan
+from math import isnan, nan
 
 from astrobaryon_convolution_core import (
-    Options, check_sizes, convolve_image, kernel_sum, options, padded_index, warn_left_nan,
+    Options, check_sizes, convolve_image, convolve_line, kernel_sum, options, padded_index,
+    warn_left_nan,
 )
 from astrobaryon_convolution_kernels import KernelSizeError
 
 _FEW: Final = 8  # one pixel in this many missing, at the most, is sooner worked out by itself
-_TAME: Final = 1e200  # no weighted mean of numbers below this overflows
+_TAME: Final = 1e150  # no sum of products of numbers below this overflows
 
 
 def filled_gaps(
@@ -34,7 +35,7 @@ def filled_gaps(
         counts[i] = found
     if counts.sum() == 0:
         return data.copy()
-    settings = options(boundary, fill_value, "interpolate", True, False, 1e-8)
+    settings = _settings(boundary, fill_value)
     if counts.sum() * _FEW > data.size or not _tame(data, kernel, fill_value):
         out = convolve_image(data, kernel, settings)
         for i in prange(rows):
@@ -58,6 +59,31 @@ def filled_gaps(
     return out
 
 
+def filled_gaps(
+    data: Array[f64, 1], kernel: Array[f64, 1], boundary: str | None, fill_value: f64,
+) -> Raises[Array[f64, 1], ValueError | KernelSizeError]:
+    """A copy of a line with each NaN replaced, as in an image of one row, or by `convolve_line`
+    when many are missing."""
+    count = 0
+    for value in data:
+        count += int(isnan(value))
+    if count == 0:
+        return data.copy()
+    if count * _FEW <= len(data):
+        row = data.copy().reshape(1, len(data))
+        weights = kernel.copy().reshape(1, len(kernel))
+        return filled_gaps(row, weights, boundary, fill_value)[0, :].copy()
+    out = convolve_line(data, kernel, _settings(boundary, fill_value))
+    for j in range(len(data)):
+        out[j] = out[j] if isnan(data[j]) else data[j]
+    return out
+
+
+def _settings(boundary: str | None, fill_value: f64) -> Raises[Options, ValueError]:
+    """The settings of `AstroPy`'s call: NaNs interpolated over, the kernel normalized."""
+    return options(boundary, fill_value, "interpolate", True, False, 1e-8)
+
+
 def _places(data: Array[f64, 2], counts: Array[int, 1]) -> Array[int, 1]:
     """The pixels of `data` that are NaN, `counts` in each row, counted row after row."""
     columns = data.shape[1]
@@ -75,10 +101,10 @@ def _places(data: Array[f64, 2], counts: Array[int, 1]) -> Array[int, 1]:
 
 def _tame(data: Array[f64, 2], kernel: Array[f64, 2], fill_value: f64) -> bool:
     """Whether only a NaN pixel can come out as NaN, so that whether to warn needs no other pixel:
-    no weight is negative or infinite, and no value so large that a sum could overflow."""
+    no weight is negative, and neither a weight nor a value so large that a sum could overflow."""
     for i in range(kernel.shape[0]):
         for j in range(kernel.shape[1]):
-            if not (kernel[i, j] >= 0.0 and kernel[i, j] < inf):
+            if not (kernel[i, j] >= 0.0 and kernel[i, j] < _TAME):
                 return False
     wild = Array.zeros(data.shape[0], int)
     for i in prange(data.shape[0]):

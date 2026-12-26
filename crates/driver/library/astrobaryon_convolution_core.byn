@@ -153,46 +153,68 @@ class Padded(Struct):
     which were missing."""
 
     values: Array[f64, 2]  # the image
-    missing: Array[f64, 2]  # 1 where a value was NaN, or 0; empty when none is interpolated over
+    missing: Array[f64, 2]  # 1 where a value was NaN, or 0: a row of 0s, then each row with a NaN
+    tells: Array[int, 1]  # which row of `missing` tells of each row, 0 for one without NaN
     starts: Array[int, 1]  # where each row's `places` begin, and one past the last row's
-    places: Array[int, 1]  # the columns of the NaNs, row by row, and one more
+    places: Array[int, 1]  # the columns of the NaNs, row by row, in the rows that have few
 
 
-def _noted(values: Owned[Array[f64, 2]], interpolate: bool) -> Padded:
-    """`values` as `Padded`, NaNs left as they are when they are not to be interpolated over."""
+def _noted(values: Owned[Array[f64, 2]], interpolate: bool, width: int) -> Padded:
+    """`values` as `Padded`, for a kernel of `width` columns, NaNs left as they are when they are
+    not to be interpolated over."""
     rows = values.shape[0]
     columns = values.shape[1]
     starts = Array.zeros(rows + 1, int)
+    tells = Array.zeros(rows, int)
     if not interpolate:
         return Padded(
-            values=values, missing=Array.zeros((0, 0)), starts=starts, places=Array.zeros(0, int),
+            values=values, missing=Array.zeros((0, 0)), tells=tells, starts=starts,
+            places=Array.zeros(0, int),
         )
     counts = Array.zeros(rows, int)
-    missing = Array.zeros((rows, columns))
     for i in prange(rows):
         found = 0
         for j in range(columns):
             found += int(isnan(values[i, j]))
         counts[i] = found
-        if found == 0:
-            continue
-        for j in range(columns):
-            gap = isnan(values[i, j])
-            missing[i, j] = 1.0 if gap else 0.0
-            values[i, j] = 0.0 if gap else values[i, j]
+    told = 0
     for i in range(rows):
         starts[i + 1] = starts[i] + counts[i]
-    places = Array.zeros(starts[rows] + 1, int)
+        if counts[i] > 0:
+            told += 1
+            tells[i] = told
+    missing = Array.zeros((told + 1, columns))
+    places = Array.zeros(starts[rows], int)
+    many = Array.zeros(told + 1, int)  # the row that each of `missing` tells of, if it has many
     for i in range(rows):
         if counts[i] == 0:
             continue
+        if not _few(counts[i], width, columns - width + 1):
+            many[tells[i]] = i + 1
+            continue
         at = starts[i]
         for j in range(columns):
-            # Every column is stored, and the next one over it unless it is missing, so that the
-            # processor has no branch to guess.
-            places[at] = j
-            at += int(missing[i, j] != 0.0)
-    return Padded(values=values, missing=missing, starts=starts, places=places)
+            if isnan(values[i, j]):
+                places[at] = j
+                at += 1
+                missing[tells[i], j] = 1.0
+                values[i, j] = 0.0
+    if many.max() > 0:
+        for m in prange(told + 1):
+            if many[m] > 0:
+                for j in range(columns):
+                    missing[m, j] = 1.0 if isnan(values[many[m] - 1, j]) else 0.0
+        for i in prange(rows):
+            if counts[i] > 0:
+                for j in range(columns):
+                    values[i, j] = 0.0 if isnan(values[i, j]) else values[i, j]
+    return Padded(values=values, missing=missing, tells=tells, starts=starts, places=places)
+
+
+def _few(gaps: int, width: int, count: int) -> bool:
+    """Whether so few of the `count` places of a kernel of `width` columns reach one of `gaps` NaNs
+    that `_known_weights` sums those places alone."""
+    return gaps * width * 4 < count
 
 
 def _weights_sum(kernel: Array[f64, 2]) -> f64:
@@ -258,16 +280,19 @@ def _known_weights(
     bottom = Array.fill(count, whole)
     begin = padded.starts[first]
     end = padded.starts[first + height]
-    if (end - begin) * width * 4 < count:
+    if _few(end - begin, width, count):
         for n in range(begin, end):
             column = padded.places[n]
             for c in range(max(column - width + 1, 0), min(column + 1, count)):
                 if bottom[c] != whole:
                     continue  # summed already, for another NaN
-                bottom[c] = 0.0
-                for k in range(height * width):
-                    if padded.missing[first + k // width, c + k % width] == 0.0:
-                        bottom[c] += _weight(kernel, k)
+                known = 0.0
+                for i in range(height):
+                    told = padded.tells[first + i]
+                    for j in range(width):
+                        weight = kernel[height - 1 - i, width - 1 - j]
+                        known += weight if padded.missing[told, c + j] == 0.0 else 0.0
+                bottom[c] = known
         return bottom
     # The rows above the first NaN, and those below the last, add the same to every place.
     above = 0
@@ -297,17 +322,17 @@ def _known_weights(
         jc = (k + 2) % width
         jd = (k + 3) % width
         _add_four_known(
-            bottom, padded.missing[first + k // width, ja:ja + count],
-            padded.missing[first + (k + 1) // width, jb:jb + count],
-            padded.missing[first + (k + 2) // width, jc:jc + count],
-            padded.missing[first + (k + 3) // width, jd:jd + count], wa, wb, wc, wd,
+            bottom, padded.missing[padded.tells[first + k // width], ja:ja + count],
+            padded.missing[padded.tells[first + (k + 1) // width], jb:jb + count],
+            padded.missing[padded.tells[first + (k + 2) // width], jc:jc + count],
+            padded.missing[padded.tells[first + (k + 3) // width], jd:jd + count], wa, wb, wc, wd,
         )
     for k in range(fours, points):
         row = first + k // width
         column = k % width
         weight = _weight(kernel, k)
         for c in range(count):
-            bottom[c] += 0.0 if padded.missing[row, c + column] != 0.0 else weight
+            bottom[c] += 0.0 if padded.missing[padded.tells[row], c + column] != 0.0 else weight
     return bottom
 
 
@@ -349,7 +374,7 @@ def _row_sums(
     middle = kernel.shape[1] // 2
     for c in range(count):
         if bottom[c] == 0.0:
-            alone = padded.missing[row, c + middle] != 0.0
+            alone = padded.missing[padded.tells[row], c + middle] != 0.0
             top[c] = nan if alone else padded.values[row, c + middle]
         else:
             top[c] = top[c] / bottom[c]
@@ -390,7 +415,7 @@ def convolve_line(
     for k in range(width):
         weights[0, k] = kernel[k]
     edge = half if embedded else 0
-    piece = max(PIECE, width)
+    piece = min(max(PIECE, width), n - 2 * edge)
     pieces = (n - 2 * edge + piece - 1) // piece
     whole = _weights_sum(weights)
     sums = Array.zeros((pieces, piece))
@@ -400,7 +425,7 @@ def convolve_line(
         for j in range(piece + 2 * half):
             at = padded_index(p * piece + j - half + edge, n, settings.boundary)
             padded[0, j] = _filled(data[at], settings) if at >= 0 else settings.fill_value
-        found = _row_sums(_noted(padded, interpolate), weights, 0, interpolate, whole)
+        found = _row_sums(_noted(padded, interpolate, width), weights, 0, interpolate, whole)
         for c in range(piece):
             sums[p, c] = found[c]
     result = Array.zeros(n)
@@ -448,7 +473,7 @@ def convolve_image(
     embedded = settings.boundary == "none"
     interpolate = _interpolates(isnan(data.sum()), settings)
     total = kernel_sum(kernel.sum(), interpolate, settings)
-    padded = _noted(_pad_image(data, half, settings), interpolate)
+    padded = _noted(_pad_image(data, half, settings), interpolate, kernel.shape[1])
     whole = _weights_sum(kernel)
     # With no boundary the pixels within half a kernel of an edge have no sum, and are 0.
     top_edge = half[0] if embedded else 0
