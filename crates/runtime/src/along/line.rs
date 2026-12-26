@@ -7,6 +7,9 @@ use crate::sum;
 /// The elements that the smallest or largest is searched among at a time.
 const STRETCH: usize = 64;
 
+/// The running bests of a stretch that holds a better one.
+const LANES: usize = 8;
+
 /// One line of elements along the innermost axis.
 pub(super) struct Line<T> {
     /// The address of its first element.
@@ -65,28 +68,63 @@ impl<T: Real> Line<T> {
         sum::sum_read(self.axis.length, T::ZERO, T::NEGATIVE_ZERO, &read)
     }
 
-    /// The first element that no other is `better` than, or the last NaN.
+    /// The first element that no other is `better` than, or the last NaN; `within` says that an
+    /// element is not better, which no NaN is.
     ///
-    /// A stretch of elements is searched for a better one or a NaN several at a time, and only one
-    /// that has any is walked element by element.
-    pub(super) fn extreme(&self, better: impl Fn(&T, &T) -> bool) -> T {
-        let mut stretch = [T::ZERO; STRETCH];
-        self.read(0, &mut stretch[..1]);
-        let mut best = stretch[0];
+    /// A stretch of elements is searched, several at a time, for one that is not within the best so
+    /// far, and only a stretch that has one is searched for the best.
+    pub(super) fn extreme(
+        &self,
+        better: impl Fn(&T, &T) -> bool,
+        within: impl Fn(&T, &T) -> bool,
+    ) -> T {
+        let mut copied = [T::ZERO; STRETCH];
+        self.read(0, &mut copied[..1]);
+        let mut best = copied[0];
+        let whole = self.whole();
         for start in (0..self.axis.length).step_by(STRETCH) {
-            let stretch = &mut stretch[..STRETCH.min(self.axis.length - start)];
-            self.read(start, stretch);
-            let found = stretch.iter().fold(false, |found, value| {
-                found | better(value, &best) | is_nan(value)
-            });
-            if found {
-                for value in stretch {
-                    if better(value, &best) | is_nan(value) {
-                        best = *value;
-                    }
-                }
+            let count = STRETCH.min(self.axis.length - start);
+            let stretch = if let Some(values) = whole {
+                &values[start..start + count]
+            } else {
+                self.read(start, &mut copied[..count]);
+                &copied[..count]
+            };
+            let beyond = stretch
+                .iter()
+                .fold(false, |beyond, value| beyond | !within(value, &best));
+            if beyond {
+                best = best_of(best, stretch, &better);
             }
         }
         best
     }
+}
+
+/// `best`, or the first of `stretch` that no other is `better` than when that is better, or the last
+/// NaN.
+fn best_of<T: Real>(best: T, stretch: &[T], better: &impl Fn(&T, &T) -> bool) -> T {
+    let choose = |best: T, value: &T| if better(value, &best) { *value } else { best };
+    let (groups, rest) = stretch.as_chunks::<LANES>();
+    let mut lanes = [best; LANES];
+    let mut missing = false;
+    for group in groups {
+        for (lane, value) in lanes.iter_mut().zip(group) {
+            *lane = choose(*lane, value);
+            missing |= is_nan(value);
+        }
+    }
+    let found = lanes.iter().chain(rest).fold(best, choose);
+    missing |= rest.iter().any(is_nan) | is_nan(&best);
+    if !missing && found != T::ZERO {
+        return found;
+    }
+    // Among zeros of both signs, which are equal, and NaNs, the order decides.
+    stretch.iter().fold(best, |best, value| {
+        if better(value, &best) | is_nan(value) {
+            *value
+        } else {
+            best
+        }
+    })
 }
