@@ -21,7 +21,7 @@ from math import isfinite, isnan, nan
 from astrobaryon.stats import SigmaClip
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_stats_bounds import whole_bounds
-from astrobaryon_stats_clip import warn_invalid
+from astrobaryon_stats_clip import warn_invalid, whole_values
 from astrobaryon_stats_grow import grown
 from photutils_calc import default_clip, nanmean, nanstd
 from photutils_exceptions import NoDetectionsWarning
@@ -44,6 +44,9 @@ def _statistics_values(
     if mask is not None:
         if mask.shape[0] != rows or mask.shape[1] != columns:
             raise ValueError("mask must have the same shape as the input image")
+    if mask is None and sigma_clip is not None:
+        if sigma_clip.grow == 0.0:
+            return whole_bounds(whole_values(data), sigma_clip._clipping()).values
     flat: Array[f64, 1] = Array.zeros(rows * columns)
     count = 0
     nonfinite = False
