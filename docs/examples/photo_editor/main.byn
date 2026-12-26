@@ -59,10 +59,10 @@ turn has handles to pull in the picture. These are in `filters.byn`, `adjusting.
 and `handles.byn`, and `stand_in.byn` keeps a large picture quick meanwhile.
 
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
-Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers,
-guides and the grid in `lining.byn`, the clipboard in `exchange.byn`, what happens to the layers
-themselves in `arranging.byn`, questions about sizes and turns in `sizing.byn` and
-`straighten.byn`, the lists at the right in `listing.byn`, and the other open pictures in
+Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers, guides
+and the grid in `lining.byn`, the histogram in `counting.byn`, the clipboard in `exchange.byn`, what
+happens to the layers themselves in `arranging.byn`, questions about sizes and turns in `sizing.byn`
+and `straighten.byn`, the lists at the right in `listing.byn`, and the other open pictures in
 `pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
@@ -76,6 +76,7 @@ from adjusting import Adjusting, adjustments
 from arranging import arrange, edit_names, layer_names, refusal, reshape
 from brushes import Brushes
 from colors import choose_colors, palette, seen_at
+from counting import Histogram
 from effects import Effects
 from exchange import Exchange
 from export import Export
@@ -125,6 +126,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     export = Export.first()
     lining = Lining.first()
     tracing = Tracing.first()
+    histogram = Histogram.first()
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
     snapping = [Tool.PAINT, Tool.ERASE, Tool.SELECT, Tool.GRADIENT]  # to the guides
@@ -469,7 +471,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             if said == UNSAVED:
                 said = ""
         start = ui.room().x
-        lining.menu(ui, editor, view)
+        lining.menu(ui, editor, view, histogram)
         ui.beside()
         ui.text(f"{100.0 * view.zoom:.0f}%  {said}")
         if view.zoom == 0.0:
@@ -501,6 +503,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             trial = Adjusting.begin(adjustments()[adjustment], editor)
             everything = True
             ui.again()
+        is_changed = everything or changed[0] < changed[2]
+        histogram.is_behind = histogram.is_behind or is_changed
+        histogram.panel(ui, editor, WIDTH * scale, is_held)
         back = list_steps(ui, editor)
         if back[0] < back[2]:
             changed = back
