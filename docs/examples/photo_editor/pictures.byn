@@ -14,10 +14,11 @@ class Pictures(Struct):
     is_saved: list[bool]  # whether each is as it was saved or opened
     editors: list[Editor]  # those that rest, in the same order
     views: list[gui.View]  # which part of each showed
+    is_warned: bool  # whether the person knows that closing the one that shows drops its changes
 
     def first(name: str) -> Pictures:
         """One, called `name`, which shows."""
-        return Pictures([name.copy()], 0, [True], [], [])
+        return Pictures([name.copy()], 0, [True], [], [], False)
 
     def rest(self: InOut[Self], editor: Owned[Editor], view: Owned[gui.View]) -> None:
         """Takes the picture that shows, before another takes its place."""
@@ -30,10 +31,21 @@ class Pictures(Struct):
         self.is_saved.append(True)
         self.shown = len(self.names) - 1
 
+    def refusal(self: InOut[Self]) -> str:
+        """Why the picture that shows does not close yet, or nothing when it does. With changes that
+        are not saved it closes at the second time of asking, when nothing came between."""
+        if len(self.names) == 1:
+            return "It is the only picture."
+        if self.is_saved[self.shown] or self.is_warned:
+            return ""
+        self.is_warned = True
+        return "Not saved. Close it again to drop it."
+
     def taken(self: InOut[Self], picture: int, closes: bool) -> tuple[Editor, gui.View]:
         """Takes out the editor of a `picture` that is to show in place of the one that does, which
         rests next. Or that one `closes`, and what is taken is the next in the list."""
         now = self.shown
+        self.is_warned = False
         if closes:
             self.names.pop(now)
             self.is_saved.pop(now)

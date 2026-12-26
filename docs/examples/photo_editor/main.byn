@@ -138,6 +138,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
     no_pixels = "Choose a layer of the group."
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture
+    start = 0.0  # where the picture begins in the window, once it has shown
     while ui.frame():
         scale = ui.view.scale
         size = editor.size
@@ -147,12 +148,16 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         is_new = False
         shortcut = ""
         lifted = False
+        held = tool
+        goes_on = False  # whether the person did something beside the controls at the left
         tip: tuple[f64, f64] | None = None  # where the brush went in this turn
         for event in ui.events:
             # Typing is one step, so that undo does not go letter by letter.
             is_key = event.kind == gui.EventKind.KEY_PRESS and not ui.is_typing()
             if event.kind == gui.EventKind.PRESS or is_key:
                 editor.settle()
+            if event.kind == gui.EventKind.PRESS or event.kind == gui.EventKind.SCROLL:
+                goes_on = goes_on or event.x >= start
             if event.kind == gui.EventKind.PRESS and event.button == 1:
                 is_held = True
             elif event.kind == gui.EventKind.RELEASE or event.kind == gui.EventKind.BLUR:
@@ -310,20 +315,16 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             if path is not None:
                 try:
                     said = export.save(ui, editor, path)
-                    pictures.names[pictures.shown] = name_in(path)
-                    pictures.is_saved[pictures.shown] = True
+                    if said != "":  # and not when the person left the questions
+                        pictures.names[pictures.shown] = name_in(path)
+                        pictures.is_saved[pictures.shown] = True
                     everything = True
                 except (OSError, ValueError) as error:
                     said = "It was not saved."
         closes = False
         if asked == 2:
-            if len(pictures.names) == 1:
-                said = "It is the only picture."
-            elif not pictures.is_saved[pictures.shown]:
-                said = "Not saved. Close it again to drop it."
-                pictures.is_saved[pictures.shown] = True
-            else:
-                closes = True
+            said = pictures.refusal()
+            closes = said == ""
         is_cut = edit == 2 or shortcut == "x"
         needs_pixels = is_cut or edit == 5 or edit == 6 or change == 9 or filter >= 0
         if needs_pixels and is_group(editor):
@@ -413,6 +414,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             writing.color = color.copy()  # taking up the tool changes no text
             ui.again()  # with the controls of that tool
 
+        has_chosen = max(edit, change, filter) >= 0 or asked == 0 or asked == 1
+        if pictures.is_warned and (goes_on or has_chosen or shortcut != "" or tool != held):
+            pictures.is_warned = False
+            said = ""
         start = ui.room().x
         ui.text(f"{100.0 * view.zoom:.0f}%  {said}")
 
@@ -432,7 +437,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             everything = True
         everything = everything or changed == (0, 0, editor.size[0], editor.size[1])
         listing.follow(editor, changed[0] < changed[2], everything, scale)
-        everything = listing.layers(ui, editor) or everything
+        is_edited = listing.layers(ui, editor)
+        everything = everything or is_edited
         if ui.button("Whole picture"):
             view.fit()
         back = list_steps(ui, editor)
@@ -440,7 +446,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             changed = back
             is_new = True
             ui.again()
-        if editor.steps_made != made:
+        # A change may join the step before it, or push the oldest one out, and leave their number.
+        is_edited = is_edited or change >= 0 or edit >= 4 or changed[0] < changed[2]
+        if is_edited or editor.steps_made != made:
             pictures.is_saved[pictures.shown] = False
         if editor.size != size:
             view = gui.view()  # the old one may show a place that is gone

@@ -53,7 +53,7 @@ class Listing(Struct):
         self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor]
     ) -> Raises[bool, ValueError]:
         """Shows the layers and how the chosen one shows, does what a person asks for there, and
-        gives whether that changed the picture."""
+        gives whether that changed anything."""
         scale = ui.view.scale
         last = len(self.rows) - 1
         use = ui.picture_list(
@@ -75,6 +75,7 @@ class Listing(Struct):
         name = ui.text_field("Name", before)
         if name != before:
             editor.rename_layer(name)
+            has_changed = True
             ui.again()
         if editor.layers[editor.chosen].mask is not None:
             ui.beside()
