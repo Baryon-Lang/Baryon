@@ -83,8 +83,8 @@ const NOT_SUPPORTED: i32 = 95;
 /// The numbers of the file systems that are held in memory: tmpfs, ramfs and hugetlbfs.
 const MEMORY: [c_long; 3] = [0x0102_1994, 0x8584_58f6, 0x9584_58f6];
 
-/// Those of the file systems that lie on another computer, or may: NFS, SMB in its three forms,
-/// AFS in two, Ceph, Lustre, GPFS, `BeeGFS`, `PanFS`, 9P, OCFS2, GFS2 and FUSE, which is `sshfs` and
+/// Those of the file systems that lie on another computer, or may: NFS, SMB in its three forms, AFS
+/// in two, Ceph, Lustre, GPFS, `BeeGFS`, `PanFS`, 9P, OCFS2, GFS2 and FUSE, which is `sshfs` and
 /// many more.
 const ELSEWHERE: [c_long; 15] = [
     0x6969,
@@ -117,9 +117,9 @@ impl Folder {
     ///
     /// # Errors
     ///
-    /// Fails when it is no folder or cannot be written to, when it is held in memory, where an array
-    /// would save nothing, when it is on another computer and no person named it, and when no block
-    /// can be reserved.
+    /// Fails when it is no folder or cannot be written to, when it is held in memory, where an
+    /// array would save nothing, when it is on another computer and no person named it, and when no
+    /// block can be reserved.
     pub(super) fn open(path: &Path, by_person: bool) -> io::Result<Self> {
         let folder = Self {
             path: std::fs::canonicalize(path)?,

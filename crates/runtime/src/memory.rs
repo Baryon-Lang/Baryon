@@ -165,12 +165,16 @@ fn new_block(layout: Layout, zeroed: bool) -> *mut u8 {
         return large_blocks::allocate(whole, layout, zeroed);
     }
     let apart = large_blocks::apart(layout);
-    // SAFETY: the caller's layout is not empty, and `apart` makes none smaller.
-    #[allow(unsafe_code, reason = "calls the system allocator")]
-    let block = unsafe {
-        if zeroed {
+    let block = if zeroed {
+        // SAFETY: the caller's layout is not empty, and `apart` makes none smaller.
+        #[allow(unsafe_code, reason = "calls the system allocator")]
+        unsafe {
             System.alloc_zeroed(apart)
-        } else {
+        }
+    } else {
+        // SAFETY: as above.
+        #[allow(unsafe_code, reason = "calls the system allocator")]
+        unsafe {
             System.alloc(apart)
         }
     };

@@ -1,5 +1,5 @@
-//! How much memory is left: what Linux says of the whole computer, and of the limit that a container
-//! sets.
+//! How much memory is left: what Linux says of the whole computer, and of the limit that a
+//! container sets.
 
 use super::super::linux::PAGE;
 use std::ffi::{c_int, c_void};
@@ -37,8 +37,8 @@ impl Memory {
     }
 }
 
-/// How many bytes of the array of `bytes` at `address` have no memory yet, since the program has not
-/// written to them; all of them for the address 0. It looks at [`LOOKS`] of its pages, evenly
+/// How many bytes of the array of `bytes` at `address` have no memory yet, since the program has
+/// not written to them; all of them for the address 0. It looks at [`LOOKS`] of its pages, evenly
 /// spread, so it is off by a few hundredths of the array at most.
 #[allow(unsafe_code, reason = "asks the system which pages have memory")]
 pub(super) fn unfilled(address: usize, bytes: usize) -> u64 {

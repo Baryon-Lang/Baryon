@@ -373,10 +373,10 @@ const COPY_LARGE_ARRAYS: i64 = 64;
 /// what the link `source` names, which need not exist, and replaces nothing. [`COPY_MOVING`] is
 /// [`prepare_move`]. [`COPY_PRIVATE_FOLDER`] makes the directory `destination`, for
 /// `tempfile.mkdtemp`, and does not look at `source`: made for its owner alone from the start, no
-/// other user can enter it before its permissions are set. [`COPY_LARGE_ARRAYS`] is `scratch.allow`:
-/// it copies nothing, and an empty `source` stands for the usual folder. It comes here because a
-/// library file can call only functions that the compiler knows, and this one has its arguments and
-/// its error.
+/// other user can enter it before its permissions are set. [`COPY_LARGE_ARRAYS`] is
+/// `scratch.allow`: it copies nothing, and an empty `source` stands for the usual folder. It comes
+/// here because a library file can call only functions that the compiler knows, and this one has
+/// its arguments and its error.
 ///
 /// # Errors
 ///

@@ -1,9 +1,9 @@
 # Arrays larger than memory: `scratch`
 
-A program that calls `scratch.allow()` may make arrays that do not fit in the memory of the computer.
-Such an array lies in a file on disk, and the system reads and writes the parts that the program is
-using. Nothing else changes: it is an `Array` like any other. This works on Linux. The module is a
-**preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
+A program that calls `scratch.allow()` may make arrays that do not fit in the memory of the
+computer. Such an array lies in a file on disk, and the system reads and writes the parts that the
+program is using. Nothing else changes: it is an `Array` like any other. This works on Linux. The
+module is a **preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
 
 ```python
 import scratch
@@ -41,8 +41,8 @@ def main() -> Raises[None, OSError]:
 | `BARYON_SCRATCH= ./program` | None goes to disk, also when the program asks |
 
 `allow` holds for the arrays made after it, and moves none that is there. A second call with another
-folder holds for the arrays after that. If the folder in `BARYON_SCRATCH` cannot be used, the program
-stops at its start with a message and the exit status 1.
+folder holds for the arrays after that. If the folder in `BARYON_SCRATCH` cannot be used, the
+program stops at its start with a message and the exit status 1.
 
 `import scratch` reads the program's own `scratch.byn`, or its folder `scratch`, if there is one.
 
@@ -61,7 +61,9 @@ reserved before the array is used, so a full disk shows where the array is made.
 in memory nor on disk, the program stops there:
 
 ```text
-panic: out of memory: an array of 250.0 GiB does not fit, and `/var/tmp`, the folder for large arrays, cannot hold it: it is larger than what is left. 120.4 GiB are left of the most that arrays may take there, half of what was free; BARYON_SCRATCH names another folder
+panic: out of memory: an array of 250.0 GiB does not fit, and `/var/tmp`, the folder for large
+arrays, cannot hold it: it is larger than what is left. 120.4 GiB are left of the most that arrays
+may take there, half of what was free; BARYON_SCRATCH names another folder
 ```
 
 An array of zeros that is hardly written to takes little memory, and would fit where its size does
@@ -80,8 +82,8 @@ connection is lost, the program waits until it is back.
 
 - The file has no name in the folder and only its user's rights, so no other user can open it. The
   computer's administrator can.
-- It is **not encrypted**. It is gone when the array is freed and when the program ends, also after a
-  crash. What was in it can stay on the disk until something else is written there, as with every
+- It is **not encrypted**. It is gone when the array is freed and when the program ends, also after
+  a crash. What was in it can stay on the disk until something else is written there, as with every
   file that is deleted.
 - On another computer the file may have a name while the program runs, and may stay there if this
   computer loses its power.
@@ -104,8 +106,8 @@ cores with a fast solid-state disk (3 GB a second), in memory and with a limit o
   read from the disk only once.
 - **What does not:** loops that jump about, such as down the columns of a large matrix, a sort, or
   products of large matrices. They can take hundreds of times as long.
-- **A program that does not ask pays nothing to speak of.** It reads one environment variable when it
-  starts, and an array of 64 MiB or more takes about 70 more machine instructions, too few to
+- **A program that does not ask pays nothing to speak of.** It reads one environment variable when
+  it starts, and an array of 64 MiB or more takes about 70 more machine instructions, too few to
   measure beside the 0.2 milliseconds that the system takes for such an array. Smaller arrays take
   none.
 - **A program that asks** pays about 0.3 milliseconds for each array of 64 MiB or more, to see how
@@ -114,8 +116,8 @@ cores with a fast solid-state disk (3 GB a second), in memory and with a limit o
 ## Errors
 
 `allow` raises [`OSError`](files-and-processes.md#errors-oserror) when the folder does not exist, is
-none, cannot be written to, is held in memory, is on another computer, or cannot reserve room. A disk
-that breaks while the program reads from it stops the program without a message.
+none, cannot be written to, is held in memory, is on another computer, or cannot reserve room. A
+disk that breaks while the program reads from it stops the program without a message.
 
 ## On a Mac
 

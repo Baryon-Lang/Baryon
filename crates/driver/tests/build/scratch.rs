@@ -1,6 +1,6 @@
 //! The `scratch` module and `BARYON_SCRATCH` (roadmap 4.8.184): large arrays that do not fit in
-//! memory lie on disk, only when the program or the person running it asks, and a folder that cannot
-//! hold them is refused.
+//! memory lie on disk, only when the program or the person running it asks, and a folder that
+//! cannot hold them is refused.
 
 #[cfg(target_os = "linux")]
 use super::{BARYON, build_runtime, package, stderr};
@@ -85,13 +85,14 @@ fn an_array_that_does_not_fit_lies_on_disk_when_asked() {
     assert_eq!(printed[4], "");
     assert_eq!(
         stderr(&outputs[4]),
-        "error: BARYON_SCRATCH: cannot keep arrays in `/no/such/folder`: No such file or directory\n"
+        "error: BARYON_SCRATCH: cannot keep arrays in `/no/such/folder`: No such file or \
+         directory\n"
     );
     assert_eq!(outputs[4].status.code(), Some(1));
 }
 
-/// Folders that do not exist, are held in memory or are none raise `OSError`, and an array that fits
-/// neither in memory nor on disk stops the program with a message that says what to do.
+/// Folders that do not exist, are held in memory or are none raise `OSError`, and an array that
+/// fits neither in memory nor on disk stops the program with a message that says what to do.
 #[cfg(target_os = "linux")]
 #[test]
 fn what_cannot_lie_on_disk_is_refused() {
