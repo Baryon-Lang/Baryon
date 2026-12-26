@@ -27,6 +27,7 @@ promise](README.md#what-100-promises) to keep it as it is.
 | [`channel_mixer(image, red, green, blue, preserve_luminosity=False)`](#tints) | Makes each channel from all three |
 | [`gradient_map(image, colors)`, `palette_map(image, colors)`](#other-colours-by-brightness) | Replaces brightness by colours |
 | [`color_to_alpha(image, color="white", clear=0.0, opaque=1.0)`](#from-a-colour-to-transparency) | Makes a colour transparent |
+| [`threshold_alpha(image, threshold=0.5)`, `semi_flatten(image, color="white")`](#half-clear-pixels) | Makes half clear pixels clear or solid |
 | [`stretch_contrast(image, keep_colors=True, perceptual=False)`, `stretch_contrast_hsv(image)`](#by-themselves) | Spreads brightness over the full range |
 | [`white_balance(image)`, `color_enhance(image)`, `equalize(image)`](#by-themselves) | Takes a tint away, strengthens colours, shows faint detail |
 | [`match_colors(image, sample)`](#other-colours-and-black-and-white) | Gives it the mood of another picture |
@@ -35,7 +36,8 @@ promise](README.md#what-100-promises) to keep it as it is.
 
 Each takes the picture first and gives a new one of the same mode, as
 [the filters page explains](image-filters.md#modes-and-rounding). A **grey picture stays grey**, so
-convert it to `"RGB"` first to colour it. An alpha stays as it is; only `color_to_alpha` changes it.
+convert it to `"RGB"` first to colour it. An alpha stays as it is; only `color_to_alpha`,
+`threshold_alpha` and `semi_flatten` change it.
 
 ## Working with it
 
@@ -218,6 +220,39 @@ the light of a pixel. Colour maps for data are in [plotting](plotting.md).
 another colour with no white seam. `clear` and `opaque` widen what becomes fully clear and what
 stays.
 
+## Half clear pixels
+
+The pixels at the soft edge of a drawing are half clear. A GIF file knows only clear and solid ones,
+and so do some games. `threshold_alpha` cuts the edge: what has more alpha than `threshold` becomes
+solid, the rest clear. `semi_flatten` keeps it soft on one background: a half clear pixel gets the
+colour that it has when it lies on `color`, mixed as light as
+[`with_layer`](image-filters.md#laying-one-picture-on-another) does, and is then solid. Clear pixels
+stay clear in both.
+
+```python
+from images import Image
+from images.filters import semi_flatten, threshold_alpha
+
+
+def main() -> Raises[None, ValueError]:
+    edge = Image.new("RGBA", (3, 1))
+    for column, alpha in enumerate([0, 100, 255]):
+        edge.putpixel((column, 0), (200, 0, 0, alpha))
+    print("cut", threshold_alpha(edge, 0.3).to_array(u8)[0, 1, :])
+    print("on white", semi_flatten(edge).to_array(u8)[0, 1, :])
+    print("on navy", semi_flatten(edge, "navy").to_array(u8)[0, 1, :])
+    print("clear", semi_flatten(edge).to_array(u8)[0, 0, :])
+```
+
+It prints:
+
+```text
+cut [200   0   0 255]
+on white [235 205 205 255]
+on navy [131   0 101 255]
+clear [200   0   0   0]
+```
+
 ## Colours taken apart
 
 `decompose` gives a grey picture for each part of the colours in a `Model`, and `compose` puts such
@@ -328,6 +363,7 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | `gradient_map`, `palette_map` | 1 |
 | `hue_chroma` | 1.4 |
 | `color_to_alpha` | 1.8 |
+| `threshold_alpha`, `semi_flatten` | 0.2 and 1.2 |
 | `decompose` and `compose` with `Model.LAB` | 2.7 and 2.3 |
 | `white_balance`, `equalize` | 1.3 |
 | `match_colors` | 2 |
@@ -335,5 +371,5 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | `local_threshold` | 3.9 |
 
 The last four lines work in 64-bit floats and take up to 3.8 GB of memory for such a picture. The
-rest take one more copy of the picture, but for `decompose`, `compose` and `color_to_alpha`, which
-hold it in 32-bit floats.
+rest take one more copy of the picture, but for `decompose`, `compose`, `color_to_alpha` and
+`semi_flatten`, which hold it in 32-bit floats.

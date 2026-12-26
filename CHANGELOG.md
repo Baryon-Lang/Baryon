@@ -9,6 +9,11 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Empty edges and half clear pixels**: `crop_to_content` of
+  [`images.filters`](docs/reference/image-filters.md#empty-edges) cuts off the empty edges of a
+  picture, or with `inside` every empty row and column. `threshold_alpha` and `semi_flatten` make
+  half clear pixels [clear or solid](docs/reference/image-colors.md#half-clear-pixels), as a GIF file
+  needs them (roadmap 4.8.174).
 - **A warp brush**: `warp(image, places, brush, way, amount)` of
   [`images.retouch`](docs/reference/image-retouch.md#warp) pushes, grows, shrinks and turns parts of
   a picture as if it were of rubber. `Editor.warp` does so along a stroke, with undo, and the example

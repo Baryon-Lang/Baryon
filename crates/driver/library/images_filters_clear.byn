@@ -1,0 +1,226 @@
+"""Internal file of `images.filters` (roadmap 4.8.174): half clear pixels made wholly clear or solid,
+and empty edges cut off. A program imports the functions from `images.filters`.
+
+What is empty is our own rule, which `crop_to_content` states.
+"""
+
+from images import Image
+from images_checks import check_share
+from images_colors import encoded, linear
+from images_modes import depth_in, mode_name
+from images_solid import solid_mode
+
+_Pixel = Fixed[f64, (4,)]
+
+# How many rows one core looks through before it notes which columns hold something.
+_BAND: Final = 64
+
+
+def threshold_alpha(image: Image, threshold: f64 = 0.5) -> Raises[Image, ValueError]:
+    """The picture with every pixel either solid, where its alpha was above `threshold`, a share
+    from 0 to 1, or clear: with 0 all that shows at all is solid. Its colours stay. A picture without alpha comes back as it was.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        threshold_alpha(Image.open("leaf.png"), 0.3).save("cut.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `threshold` is outside 0 to 1.
+    """
+    check_share("threshold", threshold)
+    made = image.convert(solid_mode(image))
+    if "A" not in made.mode:
+        return made
+    alpha = made.getchannel("A").to_array(f32)
+    for row in prange(image.height):
+        for column in range(image.width):
+            alpha[row, column, 0] = f32(1.0 if f64(alpha[row, column, 0]) > threshold else 0.0)
+    made.putalpha(Image.fromarray(alpha).convert(mode_name(depth_in(made.mode), 1)))
+    return made
+
+
+def semi_flatten(image: Image, color: str = "white") -> Raises[Image, ValueError]:
+    """The picture with every half clear pixel laid on `color` and made solid, as `with_layer` would
+    lay it there. Clear pixels stay clear. So the soft edge of a drawing goes over into the page on
+    which it will lie, also in a GIF file, which has no half clear pixels.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        semi_flatten(Image.open("logo.png"), "navy").save("logo.gif")
+    ```
+
+    # Errors
+
+    `ValueError` when `color` is not a colour that `Image.rectangle` takes.
+    """
+    mode = solid_mode(image)
+    # In the mode of the picture, as a grey one lies on the grey of the colour.
+    page = Image.new(mode, (1, 1), color).convert("RGBA;F").to_array(f32)
+    if "A" not in mode:
+        return image.convert(mode)
+    below = _Pixel(0.0, 0.0, 0.0, 0.0)
+    for channel in range(3):
+        below[channel] = linear(f64(page[0, 0, channel]))
+    pixels = image.convert("RGBA;F").to_array(f32)
+    for row in prange(image.height):
+        for column in range(image.width):
+            alpha = f64(pixels[row, column, 3])
+            if alpha > 0.0 and alpha < 1.0:
+                for channel in range(3):
+                    light = linear(f64(pixels[row, column, channel]))
+                    light = below[channel] + alpha * (light - below[channel])
+                    pixels[row, column, channel] = f32(encoded(light))
+                pixels[row, column, 3] = f32(1.0)
+    return Image.fromarray(pixels).convert(mode)
+
+
+def crop_to_content(
+    image: Image, inside: bool = False, tolerance: f64 = 0.0
+) -> Raises[Image, ValueError]:
+    """The picture without its empty edges: the rows and columns there that hold nothing but the
+    background. With `inside`, every such row and column goes, also between things, which moves
+    them together: the icons of a sheet, or the lines of a scanned page.
+
+    The background is the colour of a corner, the one that most of the others share, or the upper
+    left. A pixel belongs to it when none of its samples, alpha included, is more than `tolerance`
+    away, a share of the way from black to white. The paper of a scan needs 0.1 or so. Clear pixels
+    are all alike. A picture that holds nothing else stays whole.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        crop_to_content(Image.open("scan.png"), tolerance=0.1).save("page.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `tolerance` is outside 0 to 1.
+    """
+    check_share("tolerance", tolerance)
+    made = image.convert(solid_mode(image))
+    if image.width == 0 or image.height == 0:
+        return made
+    depth = depth_in(made.mode)
+    if depth == 8:
+        away = 255.0 * tolerance
+        return _without(made, made.to_array(u8), _byte_as_number, away, inside)
+    if depth == 16:
+        away = 65535.0 * tolerance
+        return _without(made, made.to_array(u16), _word_as_number, away, inside)
+    return _without(made, made.to_array(f32), _float_as_number, tolerance, inside)
+
+
+def _byte_as_number(sample: u8) -> f64:
+    """An 8-bit sample as a number."""
+    return f64(sample)
+
+
+def _word_as_number(sample: u16) -> f64:
+    """A 16-bit sample as a number."""
+    return f64(sample)
+
+
+def _float_as_number(sample: f32) -> f64:
+    """A float sample as a number."""
+    return f64(sample)
+
+
+def _without[T: Number](
+    image: Image, samples: Array[T, 3], number: Callable[[T], f64], away: f64, inside: bool
+) -> Raises[Image, ValueError]:
+    """What `crop_to_content` makes of an `image` with these `samples`, which `number` reads and
+    which belong to the background when no further than `away` from it."""
+    rows, columns, channels = samples.shape
+    ground = _background(samples, number, away)
+    is_clear = channels % 2 == 0 and ground[channels - 1] == 0.0
+    filled_rows = Array.zeros((rows,), bool)
+    for row in prange(rows):
+        for column in range(columns):
+            if not _is_like(samples, number, row, column, ground, away, is_clear):
+                filled_rows[row] = True
+                break
+    bands = (rows + _BAND - 1) // _BAND
+    filled = Array.zeros((bands, columns), bool)
+    for band in prange(bands):
+        for row in range(band * _BAND, min(rows, (band + 1) * _BAND)):
+            if filled_rows[row]:
+                for column in range(columns):
+                    if not _is_like(samples, number, row, column, ground, away, is_clear):
+                        filled[band, column] = True
+    down: list[int] = [row for row in range(rows) if filled_rows[row]]
+    across: list[int] = []
+    for column in range(columns):
+        for band in range(bands):
+            if filled[band, column]:
+                across.append(column)
+                break
+    if len(down) == 0:
+        return image.copy()
+    box = (across[0], down[0], across[-1] + 1, down[-1] + 1)
+    if not inside:
+        return image.crop(box)
+    # First the rows that stay, each run of them pasted below the one before, then the columns.
+    tall = Image.new(image.mode, (columns, len(down)))
+    place = 0
+    for first, last in _runs(down):
+        tall.paste(image.crop((0, first, columns, last)), (0, place))
+        place += last - first
+    made = Image.new(image.mode, (len(across), len(down)))
+    place = 0
+    for first, last in _runs(across):
+        made.paste(tall.crop((first, 0, last, len(down))), (place, 0))
+        place += last - first
+    return made
+
+
+def _runs(places: list[int]) -> list[tuple[int, int]]:
+    """The runs of numbers without a gap in `places`, which go up: each first and one past the
+    last."""
+    found: list[tuple[int, int]] = []
+    start = 0
+    for i in range(1, len(places) + 1):
+        if i == len(places) or places[i] != places[i - 1] + 1:
+            found.append((places[start], places[i - 1] + 1))
+            start = i
+    return found
+
+
+def _background[T: Number](
+    samples: Array[T, 3], number: Callable[[T], f64], away: f64
+) -> _Pixel:
+    """The pixel in the corner that most of the other corners are like, the first on a tie."""
+    rows, columns, channels = samples.shape
+    corners = [(0, 0), (0, columns - 1), (rows - 1, 0), (rows - 1, columns - 1)]
+    best, most = _Pixel(0.0, 0.0, 0.0, 0.0), -1
+    for row, column in corners:
+        pixel = _Pixel(0.0, 0.0, 0.0, 0.0)
+        for channel in range(channels):
+            pixel[channel] = number(samples[row, column, channel])
+        is_clear = channels % 2 == 0 and pixel[channels - 1] == 0.0
+        count = 0
+        for other_row, other_column in corners:
+            is_like = _is_like(samples, number, other_row, other_column, pixel, away, is_clear)
+            count += int(is_like)
+        if count > most:
+            best, most = pixel, count
+    return best
+
+
+def _is_like[T: Number](
+    samples: Array[T, 3],
+    number: Callable[[T], f64],
+    row: int,
+    column: int,
+    ground: _Pixel,
+    away: f64,
+    is_clear: bool,
+) -> bool:
+    """Whether the pixel is no further than `away` from `ground` in any sample. When the ground
+    `is_clear`, only the alpha counts."""
+    channels = samples.shape[2]
+    first = channels - 1 if is_clear else 0
+    for channel in range(first, channels):
+        if not abs(number(samples[row, column, channel]) - ground[channel]) <= away:
+            return False
+    return True
