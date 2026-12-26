@@ -121,6 +121,8 @@ each may carry new features as well as fixes.
   took 1.6 to 2.2, and floats 1.2 s for 2.7. The results are the same (roadmap 4.8.139).
 - **`retinex`** takes about 1.2 s on four cores for 24 million pixels where it took 1.6, and with
   one scale 0.6 s for 1.0. The results are the same (roadmap 4.8.142).
+- **`tone_map`** takes 0.5 s on four cores for 24 million 8-bit pixels where it took 1.2, 16 bits
+  0.7 s for 1.6 and floats 1.4 s for 2.0. The results are the same (roadmap 4.8.143).
 
 ### What may need a change in your program
 
