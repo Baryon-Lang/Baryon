@@ -212,90 +212,94 @@ rgba16.png: RGBA;16, equal
 grey16.png: LA;16, equal
 ";
 
+/// The program with its parts, and copies of the internal files of the library that it calls.
+const SOURCES: &[(&str, &str)] = &[
+    ("main.byn", include_str!("../fixtures/gimp/marks.byn")),
+    ("tones.byn", include_str!("../fixtures/gimp/tones.byn")),
+    ("hues.byn", include_str!("../fixtures/gimp/hues.byn")),
+    ("spread.byn", include_str!("../fixtures/gimp/spread.byn")),
+    ("blend.byn", include_str!("../fixtures/gimp/blend.byn")),
+    ("blur.byn", include_str!("../fixtures/gimp/blur.byn")),
+    ("smooth.byn", include_str!("../fixtures/gimp/smooth.byn")),
+    ("edges.byn", include_str!("../fixtures/gimp/edges.byn")),
+    (
+        "images_edges.byn",
+        include_str!("../../library/images_edges.byn"),
+    ),
+    ("local.byn", include_str!("../fixtures/gimp/local.byn")),
+    (
+        "images_local.byn",
+        include_str!("../../library/images_local.byn"),
+    ),
+    ("maps.byn", include_str!("../fixtures/gimp/maps.byn")),
+    ("parts.byn", include_str!("../fixtures/gimp/parts.byn")),
+    (
+        "images_parts.byn",
+        include_str!("../../library/images_parts.byn"),
+    ),
+    (
+        "images_recolor.byn",
+        include_str!("../../library/images_recolor.byn"),
+    ),
+    (
+        "images_maps.byn",
+        include_str!("../../library/images_maps.byn"),
+    ),
+    ("lens.byn", include_str!("../fixtures/gimp/lens.byn")),
+    (
+        "images_lens.byn",
+        include_str!("../../library/images_lens.byn"),
+    ),
+    (
+        "images_smooth.byn",
+        include_str!("../../library/images_smooth.byn"),
+    ),
+    (
+        "images_areas.byn",
+        include_str!("../../library/images_areas.byn"),
+    ),
+    (
+        "images_blur.byn",
+        include_str!("../../library/images_blur.byn"),
+    ),
+    (
+        "images_convolved.byn",
+        include_str!("../../library/images_convolved.byn"),
+    ),
+    (
+        "images_gauss.byn",
+        include_str!("../../library/images_gauss.byn"),
+    ),
+    (
+        "images_tables.byn",
+        include_str!("../../library/images_tables.byn"),
+    ),
+    (
+        "images_blend.byn",
+        include_str!("../../library/images_blend.byn"),
+    ),
+    (
+        "images_spread.byn",
+        include_str!("../../library/images_spread.byn"),
+    ),
+    (
+        "images_hues.byn",
+        include_str!("../../library/images_hues.byn"),
+    ),
+    (
+        "images_tones.byn",
+        include_str!("../../library/images_tones.byn"),
+    ),
+    (
+        "images_colors.byn",
+        include_str!("../../library/images_colors.byn"),
+    ),
+];
+
 /// Every case is within its mark.
 #[test]
 fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
-    let directory = package(
-        "gimp-images",
-        &[
-            ("main.byn", include_str!("../fixtures/gimp/marks.byn")),
-            ("tones.byn", include_str!("../fixtures/gimp/tones.byn")),
-            ("hues.byn", include_str!("../fixtures/gimp/hues.byn")),
-            ("spread.byn", include_str!("../fixtures/gimp/spread.byn")),
-            ("blend.byn", include_str!("../fixtures/gimp/blend.byn")),
-            ("blur.byn", include_str!("../fixtures/gimp/blur.byn")),
-            ("smooth.byn", include_str!("../fixtures/gimp/smooth.byn")),
-            ("edges.byn", include_str!("../fixtures/gimp/edges.byn")),
-            (
-                "images_edges.byn",
-                include_str!("../../library/images_edges.byn"),
-            ),
-            ("local.byn", include_str!("../fixtures/gimp/local.byn")),
-            (
-                "images_local.byn",
-                include_str!("../../library/images_local.byn"),
-            ),
-            ("maps.byn", include_str!("../fixtures/gimp/maps.byn")),
-            ("parts.byn", include_str!("../fixtures/gimp/parts.byn")),
-            (
-                "images_parts.byn",
-                include_str!("../../library/images_parts.byn"),
-            ),
-            (
-                "images_recolor.byn",
-                include_str!("../../library/images_recolor.byn"),
-            ),
-            (
-                "images_maps.byn",
-                include_str!("../../library/images_maps.byn"),
-            ),
-            ("lens.byn", include_str!("../fixtures/gimp/lens.byn")),
-            (
-                "images_lens.byn",
-                include_str!("../../library/images_lens.byn"),
-            ),
-            (
-                "images_smooth.byn",
-                include_str!("../../library/images_smooth.byn"),
-            ),
-            (
-                "images_areas.byn",
-                include_str!("../../library/images_areas.byn"),
-            ),
-            (
-                "images_blur.byn",
-                include_str!("../../library/images_blur.byn"),
-            ),
-            (
-                "images_gauss.byn",
-                include_str!("../../library/images_gauss.byn"),
-            ),
-            (
-                "images_tables.byn",
-                include_str!("../../library/images_tables.byn"),
-            ),
-            (
-                "images_blend.byn",
-                include_str!("../../library/images_blend.byn"),
-            ),
-            (
-                "images_spread.byn",
-                include_str!("../../library/images_spread.byn"),
-            ),
-            (
-                "images_hues.byn",
-                include_str!("../../library/images_hues.byn"),
-            ),
-            (
-                "images_tones.byn",
-                include_str!("../../library/images_tones.byn"),
-            ),
-            (
-                "images_colors.byn",
-                include_str!("../../library/images_colors.byn"),
-            ),
-        ],
-    )?;
+    let directory = package("gimp-images", SOURCES)?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp");
     for entry in fs::read_dir(fixtures)? {
         let path = entry?.path();

@@ -510,6 +510,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_cleared",
     "images_clean",
     "images_colors",
+    "images_convolved",
     "images_counts",
     "images_depth",
     "images_distinct",

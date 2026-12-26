@@ -140,6 +140,9 @@ each may carry new features as well as fixes.
 - **`color_to_alpha`** takes 0.18 s on four cores for 24 million RGB pixels where it took 0.75, and
   8-bit grey pictures 0.02 s for 0.6. It needs 0.2 GB for 1.6. The results are the same (roadmap
   4.8.158).
+- **`convolve`** with 5 by 5 weights takes 0.31 s on four cores for 24 million RGB pixels where it
+  took 1.04, and with 3 by 3 weights 0.2 s for 0.56. It needs 0.3 GB for 1.6. The results are the
+  same (roadmap 4.8.166).
 
 ### What may need a change in your program
 

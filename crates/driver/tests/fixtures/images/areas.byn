@@ -29,6 +29,7 @@ from images.filters import (
 def main() -> Raises[None, ValueError]:
     alike()
     stepped()
+    tiled()
     placed()
     refused()
 
@@ -154,6 +155,30 @@ def bent(now: Array[f64, 3], row: int, column: int, channel: int) -> f64:
     wide = (left + right - 2.0 * middle) * along * along
     high = (up + down - 2.0 * middle) * across * across
     return (wide + high - across * along * (falling - rising) / 2.0) / steep
+
+
+def tiled() -> Raises[None, ValueError]:
+    """`convolve` takes a picture in parts, row by row. With `Border.LOOP` a picture narrower than
+    the weights gives what the middle one of three by five such pictures side by side gives, whose
+    parts begin at other rows."""
+    rows, columns, differ = 70, 3, 0
+    weights = Array.zeros((5, 9), f64)
+    for row in range(5):
+        for column in range(9):
+            weights[row, column] = (row * 7 + column * 3) % 5 - 1.0
+    small, large = Array.zeros((rows, columns, 4), u16), Array.zeros((210, 15, 4), u16)
+    for row in range(210):
+        for column in range(15):
+            for channel in range(4):
+                place = (row % rows * 31 + column % columns) * 4 + channel
+                large[row, column, channel] = u16(place * 7919 % 65536)
+                small[row % rows, column % columns, channel] = large[row, column, channel]
+    for mode in ["RGB", "LA;16", "RGBA;F"]:
+        one = convolve(Image.fromarray(small).convert(mode), weights, border=Border.LOOP)
+        many = convolve(Image.fromarray(large).convert(mode), weights)
+        middle = many.to_array(f32)[70:140, 6:9, :].copy()
+        differ += int((one.to_array(f32) != middle).any())
+    print("tiled pictures that differ:", differ)
 
 
 def placed() -> Raises[None, ValueError]:
