@@ -14,7 +14,7 @@ from images_editing_depth import clear_image, fill_box, mode_of
 from images_editing_masks import (
     MaskPart, changed_mask, copied_mask, mask_in, part_of, put_shares,
 )
-from images_flat import flatten, is_flat, on_black
+from images_flat import are_flat, flatten, on_black
 from images_flat_light import deep_picture
 from images_groups import move, nested, size_of
 from images_layered import deepest, shares_of
@@ -47,6 +47,7 @@ class Look(Struct, Copy):
     visible: bool  # whether it shows at all
     is_older: bool  # whether `mode` mixes as in GIMP 2.8, which only an opened file wants
     pass_through: bool = False  # for a group, whether its layers mix with what lies below it
+    in_numbers: bool = False  # whether it mixes sRGB numbers, as in Photoshop, and not light
 
 
 class Patch(Struct):
@@ -210,7 +211,10 @@ def exchange(layers: InOut[list[Layer]], others: InOut[list[Layer]]) -> None:
 
 def look_of(layer: Layer) -> Look:
     """How `layer` shows."""
-    return Look(layer.opacity, layer.mode, layer.visible, layer.is_older, layer.pass_through)
+    return Look(
+        layer.opacity, layer.mode, layer.visible, layer.is_older, layer.pass_through,
+        layer.in_numbers,
+    )
 
 
 def show_as(layer: InOut[Layer], look: Look) -> None:
@@ -219,6 +223,7 @@ def show_as(layer: InOut[Layer], look: Look) -> None:
     layer.mode = look.mode
     layer.visible = look.visible
     layer.is_older = look.is_older
+    layer.in_numbers = look.in_numbers
     layer.pass_through = look.pass_through and layer.is_group
 
 
@@ -271,6 +276,7 @@ def merged(layers: list[Layer], first: int, last: int, named: int) -> Raises[Lay
     mode = Blend.NORMAL if layers[named].pass_through else layers[named].mode
     made = Layer(Image.new("RGBA", (1, 1)), mode, name=layers[named].name)
     made.is_older = layers[named].is_older
+    made.in_numbers = layers[named].in_numbers
     made.composite = layers[named].composite
     made.depth = layers[named].depth
     made.image = picture_of(layers, first, last)
@@ -300,7 +306,7 @@ def picture_of(layers: list[Layer], first: int, last: int) -> Raises[Image, Valu
     as few groups as any of them."""
     columns, rows = size_of(layers)
     whole = (0, 0, columns, rows)
-    if not all(is_flat(layers[k]) for k in range(first, last + 1)):
+    if not are_flat(layers, first, last):
         return _older_picture(layers, first, last, whole).convert(mode_of(layers))
     if mode_of(layers) != "RGBA":
         return deep_picture(layers, whole, first, last, deepest(layers))
@@ -315,7 +321,7 @@ def put_together(
     """Writes what `layers`, each as large as the picture, make into the part `box` of `flat`, on
     black where they are clear."""
     last = len(layers) - 1
-    if all(is_flat(layer) for layer in layers):
+    if are_flat(layers, 0, last):
         flatten(flat, layers, box, 0, last)
         return
     left, top, right, bottom = box
@@ -333,7 +339,7 @@ def _older_picture(
     layers: list[Layer], first: int, last: int, box: tuple[int, int, int, int]
 ) -> Raises[Image, ValueError]:
     """The part `box` of what the layers from `first` to `last` make, when some of them mix as in
-    GIMP 2.8, which only `merge_layers` knows."""
+    GIMP 2.8, or only some of them as in Photoshop, which only `merge_layers` knows."""
     parts: list[Layer] = []
     for k in range(first, last + 1):
         is_group = layers[k].is_group

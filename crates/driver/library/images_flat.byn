@@ -7,7 +7,8 @@ file.
 there, or covers all that lies below. Here a pixel stays in its own bytes until a layer mixes with
 it, only then becomes light, and one row after another goes through all the layers, so that no copy
 of a layer is made. In a large part a table answers what a blend mode makes of the bytes of a
-channel below and above. Groups, and layers with more bits, go through `images_flat_light`.
+channel below and above. Groups, layers with more bits and those of a Photoshop file go through
+`images_flat_light`.
 """
 
 from images.selections import Selection
@@ -31,6 +32,15 @@ def is_flat(layer: Layer) -> bool:
     return layer.image.mode.startswith("RGB")
 
 
+def are_flat(layers: list[Layer], first: int, last: int) -> bool:
+    """Whether `flatten` can lay the `layers` from `first` to `last`: each one, and all of them mix
+    light, or all of them sRGB numbers as those of a Photoshop file."""
+    for k in range(first, last + 1):
+        if not is_flat(layers[k]) or layers[k].in_numbers != layers[last].in_numbers:
+            return False
+    return True
+
+
 def flatten(
     picture: InOut[Array[u8, 3]], layers: list[Layer], box: tuple[int, int, int, int],
     first: int, last: int,
@@ -38,14 +48,17 @@ def flatten(
     """Writes what `layers` from `first` to `last`, the lowest first, make into the part `box` of
     `picture`, which has red, green, blue and perhaps alpha: the left, top, right and bottom, the
     last two left out, inside it. Without alpha, black shows through where they are clear. Every
-    layer that is visible must be one that `is_flat`, with an opacity from 0 to 1. Groups are as
+    layer must be so that they `are_flat`, with an opacity from 0 to 1. Groups are as
     `images_groups` says."""
     left, top, right, bottom = box
     tables = byte_tables()
     channels = picture.shape[2]
     is_large = (right - left) * (bottom - top) >= _MANY
     tasks = tasks_of(layers, first, last)
-    if any(layers[k].is_group or ";" in layers[k].image.mode for k in range(first, last + 1)):
+    is_light = layers[last].in_numbers
+    for k in range(first, last + 1):
+        is_light = is_light or layers[k].is_group or ";" in layers[k].image.mode
+    if is_light:
         _flatten_light(picture, layers, box, tasks, tables)
         return
     answers: list[Array[f64, 2]] = [Array.zeros((0, 0), f64) for _ in layers]
@@ -99,16 +112,19 @@ def _flatten_light(
     picture: InOut[Array[u8, 3]], layers: list[Layer], box: tuple[int, int, int, int],
     tasks: list[Task], tables: Tables,
 ) -> None:
-    """What `flatten` does when `tasks` hold a group or a layer with more than 8 bits."""
+    """What `flatten` does when `tasks` hold a group or a layer with more than 8 bits, or the layers
+    mix numbers."""
     left, top, right, bottom = box
     channels = picture.shape[2]
-    lights = lights_for(layers, (right - left) * (bottom - top))
+    in_numbers = len(tasks) > 0 and layers[tasks[-1].layer].in_numbers
+    lights = lights_for(layers, (right - left) * (bottom - top), in_numbers)
     for row in prange(top, bottom):
         light = light_row(layers, tasks, (left, right), row, lights)
         for column in range(right - left):
             alpha = to_byte(255.0 * f64(light[column, 3]))
             for channel in range(3):
-                sample = store_byte(f64(light[column, channel]), tables)
+                value = f64(light[column, channel])
+                sample = to_byte(255.0 * value) if in_numbers else store_byte(value, tables)
                 if channels == 3 and alpha != 255:
                     sample = on_black(sample, alpha, tables)
                 picture[row, left + column, channel] = sample

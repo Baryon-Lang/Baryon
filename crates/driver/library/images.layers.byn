@@ -14,8 +14,8 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
 ```
 
 `with_layer` lays one picture on another and is done. To keep them apart, so that one can still be
-changed, put them in a list of `Layer` values, which `merge_layers` puts together and GIMP's own
-files hold (roadmap 4.8.12, 4.8.18):
+changed, put them in a list of `Layer` values, which `merge_layers` puts together and the files of
+GIMP and of Photoshop hold (roadmap 4.8.12, 4.8.18, 4.8.23.1):
 
 ```python
 from images import Image
@@ -40,6 +40,7 @@ from images_blend import Blend as Blend
 from images_blend import Composite as Composite
 from images_blend import usual_composite
 from images_box import box_of, part_of, put_back
+from images_endings import written_as
 from images_flat import flatten, is_flat
 from images_flat_light import deep_picture
 from images_groups import copied_in_groups, is_listed, is_whole, listed
@@ -48,8 +49,11 @@ from images_layered import check, deepest, layered
 from images_limit import MOST_PIXELS
 from images_mixed import How, mixed
 from images_modes import mode_name
+from images_psd import PhotoshopPicture, photoshop_picture
 from images_texts import Text as Text
 from images_xcf import gimp_picture
+from psd_read import is_psd
+from psd_write import photoshop_file
 from xcf_write import written
 
 
@@ -106,11 +110,13 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
     height. What a layer has outside of it is cut off, and where no layer lies it is clear. Its mode
     is `"RGBA"`, or `"RGBA;16"` or `"RGBA;F"` when a layer that is so deep is among them.
 
-    Colours are mixed as light, as in `with_layer`. The lowest layer that shows covers, whatever its
-    mode, as nothing lies under it to mix with. Layers of 8 bits in mode `"RGB"` or `"RGBA"` take a
-    fraction of the time of `with_layer`, and those in groups are copied for it. Grey ones and those
-    with an older mode take 16 bytes a pixel, and as much again for each group inside another. The
-    `layers` of an `Editor`, whose groups lie in the list, do as well.
+    Colours are mixed as light, as in `with_layer`, and those of a layer that is `in_numbers`, as
+    the ones of a Photoshop file are, as sRGB numbers. The lowest layer that shows covers, whatever
+    its mode, as nothing lies under it to mix with. Layers of 8 bits in mode `"RGB"` or `"RGBA"`
+    take a fraction of the time of `with_layer`, and those in groups are copied for it. Grey ones,
+    those with an older mode, and a stack where only some are `in_numbers` take 16 bytes a pixel,
+    and as much again for each group inside another. The `layers` of an `Editor`, whose groups lie
+    in the list, do as well.
 
     # Errors
 
@@ -119,8 +125,8 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
     picture.
     """
     depth = deepest(layers)
-    is_right = is_whole(layers)
-    if len(layers) > 0 and is_right and _are_flat(layers) and min(size[0], size[1]) > 0:
+    is_right = len(layers) > 0 and min(size[0], size[1]) > 0 and is_whole(layers)
+    if is_right and _are_flat(layers, layers[0].in_numbers):
         check(layers, size[0], size[1])
         if any(len(layer.layers) > 0 for layer in layers):
             copies = [layer.copy() for layer in layers]
@@ -136,11 +142,14 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
     return layered(layers, size[0], size[1], mode_name(depth, 4))
 
 
-def _are_flat(layers: list[Layer]) -> bool:
-    """Whether `flatten` can lay the layers, those in groups too."""
+def _are_flat(layers: list[Layer], in_numbers: bool) -> bool:
+    """Whether `flatten` can lay the layers, those in groups too, which all mix sRGB numbers when
+    they are `in_numbers`, and else all light."""
     for layer in layers:
+        if layer.in_numbers != in_numbers:
+            return False
         if len(layer.layers) > 0:
-            if layer.is_older or not _are_flat(layer.layers):
+            if layer.is_older or not _are_flat(layer.layers, in_numbers):
                 return False
         elif not is_flat(layer):
             return False
@@ -162,7 +171,8 @@ def open_layers(
     path: str, max_pixels: int = MOST_PIXELS
 ) -> Raises[LayeredImage, OSError]:
     """The layers of an XCF file, the format of GIMP, as GIMP 2.8 to 3.2 saves them, packed or
-    not. `merge_layers(picture.layers, picture.size)` is what GIMP shows. A picture of more than
+    not, or of a PSD or PSB file, the formats of Photoshop, whatever the name of the file.
+    `merge_layers(picture.layers, picture.size)` is what those programs show. A picture of more than
     `max_pixels`, 178,956,970 unless you say otherwise, is refused before memory is taken for it.
 
     ```python
@@ -176,11 +186,22 @@ def open_layers(
 
     # Errors
 
-    `OSError` when the file cannot be read, is not an XCF file, is damaged or has more than
-    `max_pixels`. Also when the picture would look wrong without something that is not read, such as
-    a layer effect or the blend mode Dissolve; the message then names the layer.
+    `OSError` when the file cannot be read, is of neither format, is damaged or has more than
+    `max_pixels`, and for a Photoshop file in CMYK, Lab or multichannel colours. Also when an XCF
+    file would look wrong without something that is not read, such as a layer effect or the blend
+    mode Dissolve; the message then names the layer. For a Photoshop file `left_out` says so.
     """
-    found = gimp_picture(Array.fromfile(path, u8), max_pixels)
+    data = Array.fromfile(path, u8)
+    if is_psd(data):
+        return _from_photoshop(photoshop_picture(data, max_pixels))
+    found = gimp_picture(data, max_pixels)
+    size = (found.width, found.height)
+    mode, left_out = found.mode.copy(), found.left_out.copy()
+    return LayeredImage(found.layers, found.channels, found.paths, size, mode, left_out)
+
+
+def _from_photoshop(found: Owned[PhotoshopPicture]) -> LayeredImage:
+    """What `open_layers` gives for a file of Photoshop."""
     size = (found.width, found.height)
     mode, left_out = found.mode.copy(), found.left_out.copy()
     return LayeredImage(found.layers, found.channels, found.paths, size, mode, left_out)
@@ -199,16 +220,36 @@ def save_layers(
     at `path` is replaced. The `layers` of an `Editor` do as well, and are copied when some lie in
     groups.
 
+    For a name that ends in `.psd` or `.psb` it is a file of Photoshop, which mixes the layers as
+    sRGB numbers, as `merge_layers` does with those that are `in_numbers`. An XCF file keeps that too,
+    but not in the modes `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR`, `LCH_LIGHTNESS`, `LUMA_LIGHTEN` and
+    `LUMA_DARKEN`, which GIMP cannot mix so: the picture then changes.
+
     # Errors
 
     `ValueError` as for `merge_layers`, for a channel that is not as large as the picture, for
-    a path with a place past 1e9 pixels, and for a side longer than 524288 pixels. `OSError` when
-    the file cannot be written.
+    a path with a place past 1e9 pixels, and for a side longer than 524288 pixels, 30000 in a PSD
+    file and 300000 in a PSB file. Also for a layer that Photoshop has no room for: in the mode
+    `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`, `HSL_COLOR`, `GRAIN_EXTRACT` or `GRAIN_MERGE`, or
+    composited by `LAYER` or `INTERSECTION`. `OSError` when the file cannot be written.
     """
     if is_listed(layers):
-        save_layers(
-            path, copied_in_groups(layers), size, channels=channels, paths=paths,
-            icc_profile=icc_profile,
-        )
+        _write(path, copied_in_groups(layers), size, channels, paths, icc_profile)
+    else:
+        _write(path, layers, size, channels, paths, icc_profile)
+
+
+def _write(
+    path: str, layers: list[Layer], size: tuple[int, int], channels: dict[str, Selection] | None,
+    paths: dict[str, Path] | None, icc_profile: Array[u8, 1] | None,
+) -> Raises[None, OSError | ValueError]:
+    """What `save_layers` does, for layers that groups hold."""
+    name = path.lower()
+    if name.endswith(".psd") or name.endswith(".psb"):
+        written_as(".psd .psb")
+        is_large = name.endswith(".psb")
+        photoshop_file(
+            layers, size[0], size[1], is_large, channels, paths, icc_profile
+        ).tofile(path)
         return
     written(layers, size[0], size[1], channels, paths, icc_profile).tofile(path)

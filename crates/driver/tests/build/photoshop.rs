@@ -1,0 +1,80 @@
+//! Photoshop files (roadmap 4.8.23.1): built programs open those of `tests/fixtures/photoshop`,
+//! which Photoshop and GIMP saved, and compare the pictures with what those show; write files with
+//! every blend mode, group and mask, whose pictures psd-tools shows the same; and open damaged ones.
+
+use super::{Scratch, baryon_build, package, program_command, stderr};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// The folder of the files and programs.
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/photoshop")
+}
+
+/// Builds the program `main`, runs it beside the files of the fixtures, checks that it prints
+/// `expected`, and gives the folder it ran in. The files that `write.byn` writes are there when it
+/// `has_written` them already.
+///
+/// # Errors
+///
+/// Fails when a file cannot be read or written, or the program cannot be run.
+fn run(name: &str, main: &str, has_written: bool, expected: &str) -> io::Result<Scratch> {
+    let tell = include_str!("../fixtures/photoshop/tell.byn");
+    let directory = package(name, &[("main.byn", main), ("tell.byn", tell)])?;
+    for entry in fs::read_dir(fixtures())? {
+        let path = entry?.path();
+        let file = path.file_name().unwrap_or_default().to_string_lossy();
+        let is_data = [".psd", ".psb", ".npy"]
+            .iter()
+            .any(|end| file.ends_with(end));
+        if is_data && (has_written || !file.starts_with("written")) {
+            fs::copy(&path, directory.join(&*file))?;
+        }
+    }
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+    Ok(directory)
+}
+
+/// Layers, groups, masks, modes and depths give the picture that Photoshop or GIMP shows; what is
+/// left out is named, what cannot be read is refused, and an editor keeps all of it.
+#[test]
+fn files_give_the_picture_photoshop_shows() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/main.byn");
+    let expected = include_str!("../fixtures/photoshop/printed.txt");
+    run("photoshop", main, true, expected)?;
+    Ok(())
+}
+
+/// The files written are, byte for byte, those that psd-tools showed the same picture for.
+#[test]
+fn written_photoshop_files_are_those_psd_tools_opened() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/write.byn");
+    let expected = include_str!("../fixtures/photoshop/written.txt");
+    let directory = run("photoshop-write", main, false, expected)?;
+    for name in [
+        "written-modes.psd",
+        "written-modes-16.psd",
+        "written-stack.psd",
+        "written-stack.psb",
+        "written-grey.psd",
+        "written-float.psd",
+    ] {
+        let same = fs::read(directory.join(name))? == fs::read(fixtures().join(name))?;
+        assert!(same, "{name}");
+    }
+    Ok(())
+}
+
+/// A file cut short or changed anywhere is refused, or read as a stack that makes a picture.
+#[test]
+fn damaged_photoshop_files_are_refused() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/damaged.byn");
+    let expected = include_str!("../fixtures/photoshop/damaged.txt");
+    run("photoshop-damaged", main, true, expected)?;
+    Ok(())
+}

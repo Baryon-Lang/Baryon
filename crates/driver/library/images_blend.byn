@@ -126,7 +126,7 @@ def shares_of_two(old: f64, new: f64, composite: Composite) -> tuple[f64, f64, f
 
 def has_older(mode: Blend) -> bool:
     """Whether GIMP 2.8 had `mode` too, so that `laid_over_older` can mix with it."""
-    if mode == Blend.NORMAL or mode == Blend.OVERLAY or _is_simple(mode) or _is_hsv(mode):
+    if mode == Blend.NORMAL or mode == Blend.OVERLAY or is_simple(mode) or is_hsv(mode):
         return True
     if mode == Blend.SCREEN or mode == Blend.DIFFERENCE or mode == Blend.DODGE:
         return True
@@ -187,15 +187,15 @@ def blended(
         return _lch_mixed(mode, below, above)
     if mode == Blend.LCH_COLOR or mode == Blend.LCH_LIGHTNESS:
         return _lch_mixed(mode, below, above)
-    if _is_hsv(mode):
+    if is_hsv(mode):
         first = (_number(below[0]), _number(below[1]), _number(below[2]))
         second = (_number(above[0]), _number(above[1]), _number(above[2]))
-        red, green, blue = _hsv_mixed(mode, first, second)
+        red, green, blue = hsv_mixed(mode, first, second)
         return (_light(red), _light(green), _light(blue))
     return (
-        _channel(mode, below[0], above[0]),
-        _channel(mode, below[1], above[1]),
-        _channel(mode, below[2], above[2]),
+        channel_of(mode, below[0], above[0]),
+        channel_of(mode, below[1], above[1]),
+        channel_of(mode, below[2], above[2]),
     )
 
 
@@ -210,8 +210,8 @@ def _blended_older(
         hue, _, value = rgb_to_hsv(below[0], below[1], below[2])
         _, saturation, _ = rgb_to_hsv(above[0], above[1], above[2])
         return hsv_to_rgb(hue, saturation, value)
-    if _is_hsv(mode):
-        return _hsv_mixed(mode, below, above)
+    if is_hsv(mode):
+        return hsv_mixed(mode, below, above)
     return (
         _older_channel(mode, below[0], above[0]),
         _older_channel(mode, below[1], above[1]),
@@ -228,16 +228,16 @@ def _older_channel(mode: Blend, b: f64, t: f64) -> f64:
             return min(1.0, 2.0 * b * t)
         return min(1.0, 1.0 - (1.0 - b) * (1.0 + 2.0 * (_MIDDLE - t)))
     if mode == Blend.OVERLAY:
-        return _perceptual(Blend.SOFT_LIGHT, b, t)
+        return perceptual(Blend.SOFT_LIGHT, b, t)
     if mode == Blend.GRAIN_EXTRACT:
         return _cut(b - t + _MIDDLE)
     if mode == Blend.GRAIN_MERGE:
         return _cut(b + t - _MIDDLE)
     if mode == Blend.DODGE or mode == Blend.BURN:
-        return _cut(_perceptual(mode, b, t))
+        return _cut(perceptual(mode, b, t))
     if mode == Blend.ADDITION or mode == Blend.SUBTRACT or mode == Blend.DIVIDE:
-        return _cut(_channel(mode, b, t))
-    return _channel(mode, b, t) if _is_simple(mode) else _perceptual(mode, b, t)
+        return _cut(channel_of(mode, b, t))
+    return channel_of(mode, b, t) if is_simple(mode) else perceptual(mode, b, t)
 
 
 def _cut(value: f64) -> f64:
@@ -245,7 +245,7 @@ def _cut(value: f64) -> f64:
     return max(0.0, min(1.0, value))
 
 
-def _is_hsv(mode: Blend) -> bool:
+def is_hsv(mode: Blend) -> bool:
     """Whether `mode` takes a part of a colour's HSV or HSL."""
     if mode == Blend.HSV_HUE or mode == Blend.HSV_SATURATION:
         return True
@@ -260,18 +260,18 @@ def is_by_channel(mode: Blend) -> bool:
         return False
     if mode == Blend.LCH_COLOR or mode == Blend.LCH_LIGHTNESS:
         return False
-    return not _is_hsv(mode)
+    return not is_hsv(mode)
 
 
-def _is_simple(mode: Blend) -> bool:
-    """Whether `mode` treats each channel alone and in linear light, as `_channel` does without
+def is_simple(mode: Blend) -> bool:
+    """Whether `mode` treats each channel alone and in linear light, as `channel_of` does without
     converting it."""
     if mode == Blend.MULTIPLY or mode == Blend.ADDITION or mode == Blend.SUBTRACT:
         return True
     return mode == Blend.DIVIDE or mode == Blend.LIGHTEN or mode == Blend.DARKEN
 
 
-def _channel(mode: Blend, below: f64, above: f64) -> f64:
+def channel_of(mode: Blend, below: f64, above: f64) -> f64:
     """One channel, in linear light, of a mode that treats each alone."""
     if mode == Blend.MULTIPLY:
         return below * above
@@ -285,7 +285,7 @@ def _channel(mode: Blend, below: f64, above: f64) -> f64:
         return max(below, above)
     if mode == Blend.DARKEN:
         return min(below, above)
-    return _light(_perceptual(mode, _number(below), _number(above)))
+    return _light(perceptual(mode, _number(below), _number(above)))
 
 
 def _number(light: f64) -> f64:
@@ -299,7 +299,7 @@ def _light(number: f64) -> f64:
     return linear(number) if number > 0.0 else number / 12.92
 
 
-def _perceptual(mode: Blend, b: f64, t: f64) -> f64:
+def perceptual(mode: Blend, b: f64, t: f64) -> f64:
     """One channel of a mode that works on sRGB numbers: `b` of the picture below and `t` of the
     layer on top."""
     if mode == Blend.SCREEN:
@@ -352,7 +352,7 @@ def _divided(value: f64, by: f64) -> f64:
     return max(-_MOST, min(_MOST, value / by))
 
 
-def _hsv_mixed(
+def hsv_mixed(
     mode: Blend, below: tuple[f64, f64, f64], above: tuple[f64, f64, f64]
 ) -> tuple[f64, f64, f64]:
     """The sRGB numbers of `below` with a part of HSV, or HSL for the colour, from `above`. Where

@@ -44,6 +44,7 @@ def small_layer(
             # The group itself shows in full, whatever its own look is.
             group = Layer.group([])
             group.depth = layers[layer].depth
+            group.in_numbers = layers[layer].in_numbers
             parts.append(group)
             small = picture_of(parts, 0, len(parts) - 1)
     return _on_squares(colors.to_screen(small).to_array(u8))

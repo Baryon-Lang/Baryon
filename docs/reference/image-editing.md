@@ -14,7 +14,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | Name | What it does |
 | --- | --- |
 | [`Editor.from_image(picture)`](#a-first-edit) | An editor of a picture, with a clear layer above it to paint on |
-| [`Editor.open(path)`, `editor.save(path)`](#files) | From and to a file: `.xcf` with its layers, any other as one picture |
+| [`Editor.open(path)`, `editor.save(path)`](#files) | From and to a file: `.xcf`, `.psd` and `.psb` with its layers, any other as one picture |
 | [`ink(color)`, `to_screen(image)`, `from_screen(image)`](#colours) | Between the colours of a screen and those of a photograph with a colour profile |
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
 | [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time |
@@ -831,24 +831,29 @@ sRGB when it is opened, as the layers have colours.
 
 ## Files
 
-`Editor.open` reads the layers of a file whose name ends in `.xcf`, GIMP's own, and any other
-picture as `Image.open` does, with a clear layer above it. `save` writes the layers to a name that
-ends in `.xcf`, and the picture they make to any other, in the format its ending names. PNG, WebP,
-TIFF, BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only what is clear all
-through. The others, such as JPEG, have no room for that and get `flat`, on black. A picture with
-nothing clear in it is saved without an alpha. `picture()` gives what `save` writes into a PNG file,
-in the `mode` of the layers, without its alpha when nothing is clear. The `profile` goes into PNG,
-WebP, TIFF, JPEG and `.xcf` files, and for any other the colours are turned into sRGB. The steps are
-not saved.
+`Editor.open` reads the layers of a file whose name ends in `.xcf`, GIMP's own, or in `.psd` or
+`.psb`, [Photoshop's](image-layers.md#photoshop-files), and any other picture as `Image.open` does,
+with a clear layer above it. `save` writes the layers to a name that ends so, and the picture they
+make to any other, in the format its ending names. PNG, WebP, TIFF, BMP, TGA, QOI, PAM, SGI, ICO and
+GIF files keep what is clear, GIF only what is clear all through. The others, such as JPEG, have no
+room for that and get `flat`, on black. A picture with nothing clear in it is saved without an
+alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of the layers, without
+its alpha when nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF and JPEG files, and
+for any other the colours are turned into sRGB. The steps are not saved.
+
+The layers of a Photoshop file mix as they do there, and a layer or a group that is added mixes as
+the chosen one does. An `.xcf` file keeps that for the modes that GIMP can mix so. `save` raises
+`ValueError` for a layer that a Photoshop file has no room for, such as one in the mode `HSV_HUE`.
 
 The [notes of the camera](image-exif.md) in a PNG, WebP or JPEG file become `exif`, and `save`
 writes them into PNG, WebP and JPEG files, put right for the picture as it is now and without the
 camera's small copy of it. Where the photograph was taken goes along only with `place=True`, and
 nothing with `notes=False`, nor in a JPEG file when the notes are longer than it has room for, about
 65,000 bytes. `quality=90` is that of a JPEG or WebP file, 1 to 100, and 75 without it;
-`lossless=True` keeps every pixel in a WebP file as it is. An `.xcf` file does not get the notes.
+`lossless=True` keeps every pixel in a WebP file as it is. A file with layers does not get the
+notes.
 
-With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) an `.xcf` or TIFF file keeps
+With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) a file with layers or a TIFF file keeps
 the samples as they are, and a PNG, PAM or SGI file 16 bits. In any other format they become 8.
 
 The editor keeps layers and [groups](#groups), with a mask or without. Saved channels, paths and

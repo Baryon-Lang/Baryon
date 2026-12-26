@@ -1,0 +1,263 @@
+"""Internal file of the image library (roadmap 4.8.23.1): what a `.psd` or `.psb` file holds beside
+its layers, namely paths, the names of saved channels, a palette and settings that a stack of layers
+has no room for. A program cannot import this file.
+
+The layout is that of Adobe's published "Photoshop File Formats Specification", as in `psd_read`.
+"""
+
+from images import Image
+from images.paths import Curve, Node, Path
+from psd_parts import Plane, bad_psd, letters, number, signed, wide_text
+from psd_read import (
+    INDEXED,
+    LAST_PATH,
+    NAMES,
+    PATHS,
+    PROFILE,
+    WIDE_NAMES,
+    WORK_PATH,
+    Psd,
+    PsdLayer,
+    find,
+)
+from xcf_paths import own_name
+
+CLEAR_COLOR: Final = 1047  # the resource with the place in a palette that is clear
+ONE: Final = 16777216.0  # what stands for the width or height of the picture in a path
+
+
+def channel_names(file: Psd, count: int) -> Raises[list[str], OSError]:
+    """The names of the `count` saved channels: those of the file, and `Alpha 1` and so on for the
+    others, as Photoshop calls them."""
+    names: list[str] = []
+    for item in file.resources:
+        at, stop = item.start, item.start + item.length
+        if item.kind == WIDE_NAMES:
+            names = []
+            while at + 4 <= stop:
+                name, at = wide_text(file.data, at)
+                names.append(name)
+        elif item.kind == NAMES and len(names) == 0:
+            while at < stop:
+                length = number(file.data, at, 1)
+                names.append(letters(file.data, at + 1, length))
+                at += 1 + length
+    # Where the flat picture has an alpha, some programs name that too, before the others.
+    if len(names) == count + 1:
+        names.pop(0)
+    while len(names) < count:
+        names.append(f"Alpha {len(names) + 1}")
+    return names
+
+
+def paths_in(file: Psd) -> Raises[dict[str, Path], OSError]:
+    """The paths of `file` by name, that which is being worked on last."""
+    found: dict[str, Path] = {}
+    taken: dict[str, int] = {}
+    for item in file.resources:
+        if item.kind == WORK_PATH or (item.kind >= PATHS and item.kind <= LAST_PATH):
+            name = item.name.copy()
+            if name == "":
+                name = "Work Path" if item.kind == WORK_PATH else "Path"
+            path = _path(file, item.start, item.length // 26)
+            found[own_name(taken, name)] = path
+    return found
+
+
+def _path(file: Psd, start: int, count: int) -> Raises[Path, OSError]:
+    """The path in the `count` records of 26 bytes from `start` on. A record says that a curve of so
+    many nodes starts, or holds a node: the handle before it, its place and the handle after it, of
+    each how far down and then how far right."""
+    curves: list[Curve] = []
+    nodes: list[Node] = []
+    left = 0  # how many nodes the curve still wants
+    is_closed = False
+    for i in range(count):
+        at = start + 26 * i
+        kind = number(file.data, at, 2)
+        if kind == 0 or kind == 3:
+            if left > 0:
+                raise bad_psd("the points of a path are damaged")
+            left = number(file.data, at + 2, 2)
+            is_closed = kind == 0
+        elif kind == 1 or kind == 2 or kind == 4 or kind == 5:
+            if left == 0:
+                raise bad_psd("the points of a path are damaged")
+            before = _place(file, at + 2)
+            point = _place(file, at + 10)
+            nodes.append(Node(point, before, _place(file, at + 18)))
+            left -= 1
+            if left == 0:
+                curves.append(Curve(nodes, is_closed))
+                nodes = []
+    if left > 0:
+        raise bad_psd("the points of a path are damaged")
+    return Path(curves)
+
+
+def _place(file: Psd, at: int) -> Raises[tuple[f64, f64], OSError]:
+    """The place at `at`, in pixels, x first."""
+    y = f64(signed(file.data, at, 4)) / ONE * f64(file.height)
+    return (f64(signed(file.data, at + 4, 4)) / ONE * f64(file.width), y)
+
+
+def colored(file: Psd, plane: Plane) -> Raises[Image, OSError]:
+    """The flat picture whose pixels are places in a palette, or single bits, of which 1 is
+    black."""
+    high, wide = file.height, file.width
+    if file.depth == 1:
+        grey: Array[u8, 3] = Array.zeros((high, wide, 1), u8)
+        for row in prange(high):
+            for column in range(wide):
+                bit = (int(plane.rows[row, column // 8]) >> (7 - column % 8)) & 1
+                grey[row, column, 0] = u8(255 - 255 * bit)
+        return _image_of(grey)
+    if file.depth != 8 or file.colors.length < 768:
+        raise bad_psd("the table of colours is damaged")
+    clear = -1
+    for item in file.resources:
+        if item.kind == CLEAR_COLOR and item.length >= 2:
+            clear = number(file.data, item.start, 2)
+    channels = 4 if clear >= 0 else 3
+    made: Array[u8, 3] = Array.zeros((high, wide, channels), u8)
+    for row in prange(high):
+        for column in range(wide):
+            entry = int(plane.rows[row, column])
+            for channel in range(3):
+                # All the reds come first, then the greens and the blues.
+                made[row, column, channel] = file.data[file.colors.start + 256 * channel + entry]
+            if channels == 4:
+                made[row, column, 3] = u8(0 if entry == clear else 255)
+    return _image_of(made)
+
+
+def _image_of(samples: Array[u8, 3]) -> Raises[Image, OSError]:
+    """An image of `samples`."""
+    try:
+        return Image.fromarray(samples)
+    except ValueError as error:
+        raise bad_psd(error.message)
+
+
+def left_out_of(file: Psd) -> Raises[list[str], OSError]:
+    """What the file holds and a stack of layers does not, in words."""
+    found: list[str] = []
+    for item in file.resources:
+        what = ""
+        if item.kind == PROFILE:
+            what = "the colour profile: colours are read as sRGB"
+        elif item.kind == 1032 and item.length >= 16 and number(file.data, item.start + 12, 4) > 0:
+            what = "the guides"
+        elif item.kind == 1058 or item.kind == 1059 or item.kind == 1060:
+            what = "the metadata, such as Exif"
+        elif item.kind == 1065:
+            what = "the layer comps"
+        elif item.kind == 1075:
+            what = "the timeline"
+        if what != "" and what not in found:
+            found.append(what)
+    if file.mode == 8:
+        found.append("the inks of the duotone: it is read as grey")
+    for layer in file.layers:
+        if layer.divider != 3:
+            # Floats are light. `images_blend` mixes light in these modes and numbers in the others.
+            if file.depth == 32 and layer.mode not in [
+                "pass", "norm", "diss", "dark", "mul ", "lddg", "lite", "fsub", "fdiv",
+            ]:
+                found.append(f"the exact mixing, which is GIMP's here, of layer \"{layer.name}\"")
+            for what in _left_out_of_layer(file.data, layer):
+                found.append(f"{what} of layer \"{layer.name}\"")
+    return found
+
+
+def _left_out_of_layer(data: Array[u8, 1], layer: PsdLayer) -> Raises[list[str], OSError]:
+    """What a layer has and one of a stack has not, in words."""
+    found: list[str] = []
+    if _has_effects(data, layer):
+        found.append("the effects, which change how it looks,")
+    if layer.mode == "diss":
+        found.append("the blend mode Dissolve, read as Normal, which changes how it looks,")
+    if layer.is_ranged:
+        found.append("the range of colours it blends in, which changes how it looks,")
+    if layer.fill < 255 and layer.mode in [
+        "idiv", "lbrn", "div ", "lddg", "vLit", "lLit", "hMix", "diff",
+    ]:
+        # Adobe's help says that these eight treat the opacity of the pixels in a way of their own.
+        found.append("the fill opacity, read as plain opacity, which changes how it looks,")
+    if layer.fill < 255 and layer.mode == "pass":
+        found.append("the fill opacity, read as plain opacity, which changes how it looks,")
+    for name, what in [
+        ("TySh", "the text, which is kept as pixels,"),
+        ("tySh", "the text, which is kept as pixels,"),
+        ("SoLd", "the smart object, which is kept as pixels,"),
+        ("SoLE", "the smart object, which is kept as pixels,"),
+    ]:
+        if find(layer.parts, name) >= 0:
+            found.append(what.copy())
+    has_outline = find(layer.parts, "vmsk") >= 0 or find(layer.parts, "vsms") >= 0
+    if is_fill(layer):
+        what = "the shape" if has_outline else "the fill"
+        found.append(f"{what}, which is kept as pixels,")
+        if layer.mask.outline_density < 255:
+            found.append("the density of the outline, which changes how it looks,")
+    elif has_outline and layer.has_mask:
+        found.append("the outline, which is kept as a mask,")
+        if layer.has_painted and layer.mask.density < 255:
+            # The file has the outline only where the painted mask shows something.
+            found.append("the outline where the mask is black, which changes how it looks,")
+    elif has_outline:
+        found.append("the outline, which changes how it looks,")
+    if layer.has_mask and (layer.mask.is_off or (layer.has_painted and layer.painted.is_off)):
+        found.append("the mask, which is turned off,")
+    if layer.has_mask and layer.mask.feather:
+        found.append("the soft edge of the mask, which changes how it looks,")
+    if layer.has_mask and layer.mask.outline_feather:
+        found.append("the soft edge of the outline, which changes how it looks,")
+    if find(layer.parts, "artb") >= 0 or find(layer.parts, "artd") >= 0:
+        found.append("the edges and the background of the artboard, which change how it looks,")
+    if layer.is_whole and not layer.is_apart:
+        found.append("the clear parts, which count as solid and change how it looks,")
+    for name, what in [("lspf", "the locks"), ("lclr", "the colour tag")]:
+        i = find(layer.parts, name)
+        if i >= 0 and layer.parts[i].length >= 4:
+            at = layer.parts[i].start
+            if number(data, at, 2 if name == "lclr" else 4) != 0:
+                found.append(what.copy())
+    i = find(layer.parts, "knko")
+    if i >= 0 and number(data, layer.parts[i].start, 1) != 0:
+        found.append("the knockout, which changes how it looks,")
+    return found
+
+
+def is_fill(layer: PsdLayer) -> bool:
+    """Whether the picture of `layer` was made from one colour, a gradient or a pattern."""
+    for name in ["SoCo", "GdFl", "PtFl"]:
+        if find(layer.parts, name) >= 0:
+            return True
+    return False
+
+
+def _has_effects(data: Array[u8, 1], layer: PsdLayer) -> bool:
+    """Whether some effect of `layer` is turned on. The block `lfx2` lists them by name, each with a
+    switch "enab", and has one for them all, "masterFXSwitch". The others hold several of a kind."""
+    for name in ["lfx2", "lmfx", "lfxs"]:
+        i = find(layer.parts, name)
+        if i < 0:
+            continue
+        start, stop = layer.parts[i].start, layer.parts[i].start + layer.parts[i].length
+        if _is_on(data, start, stop, "masterFXSwitchbool"):
+            return _is_on(data, start, stop, "enabbool")
+    return False
+
+
+def _is_on(data: Array[u8, 1], start: int, stop: int, name: str) -> bool:
+    """Whether a switch called `name` is 1 somewhere from `start` to `stop`."""
+    wanted = name.encode()
+    for at in range(start, stop - len(wanted)):
+        if data[at] == wanted[0] and data[at + len(wanted)] == 1:
+            is_same = True
+            for i in range(len(wanted)):
+                is_same = is_same and data[at + i] == wanted[i]
+            if is_same:
+                return True
+    return False

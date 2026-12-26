@@ -12,7 +12,9 @@ as for `with_layer`. Two rules come on top of it:
   then mix the picture before the group with the one after it, each pixel by its alpha. That is
   what ISO 32000-1, section 11.4.8, gives for a group whose backdrop is taken out again.
 
-A layer that `is_older` is mixed by `laid_over_older`, as in the files of GIMP 2.8 and before.
+A layer that `is_older` is mixed by `laid_over_older`, as in the files of GIMP 2.8 and before, and
+one that is `in_numbers` by `laid_over_numbers`, as in those of Photoshop. When all layers are, the
+picture is kept as numbers too, which saves turning each pixel into light and back.
 """
 
 from images import Image
@@ -25,7 +27,9 @@ from images_blend import (
     laid_over_older,
     usual_composite,
 )
-from images_light import image_of, light_of
+from images_colors import encoded, linear
+from images_light import image_of, light_of, numbers_of
+from images_numbers import laid_over_numbers
 from images_shapes import check_place
 from images_texts import Text
 
@@ -53,14 +57,15 @@ class Layer(Struct):
     mask: Selection | None  # where it shows, as large as the layer, and for a group as the picture
     name: str  # for people; it changes nothing
     layers: list[Layer]  # those of a group, the lowest first
+    text: Text | None  # what `image` says, for a layer that `Editor` can still write anew
+    depth: int  # how many groups it lies in, in the list of an `Editor`, and 0 anywhere else
     mode: Blend  # how its colours mix with what is below
     visible: bool  # False for a layer that is kept but not shown
     composite: Composite | None  # what is kept where one of the two is clear; None as is usual
     is_group: bool
     pass_through: bool  # a group whose layers mix with what lies below the group
     is_older: bool  # whether `mode` mixes as in GIMP 2.8 and before, which few still want
-    text: Text | None  # what `image` says, for a layer that `Editor` can still write anew
-    depth: int  # how many groups it lies in, in the list of an `Editor`, and 0 anywhere else
+    in_numbers: bool  # whether it mixes sRGB numbers as they are, as in Photoshop, and not light
 
     def __init__(
         self, image: Image, mode: Blend = Blend.NORMAL, opacity: f64 = 1.0, *,
@@ -84,6 +89,7 @@ class Layer(Struct):
         self.is_older = False
         self.text = None
         self.depth = 0
+        self.in_numbers = False
 
     def group(
         layers: Owned[list[Layer]], mode: Blend = Blend.NORMAL, opacity: f64 = 1.0, *,
@@ -127,6 +133,8 @@ def deepest(layers: list[Layer]) -> int:
 def composite_of(layer: Layer) -> Composite:
     """What `layer` keeps where it or the picture below is clear."""
     chosen = layer.composite
+    if chosen is None and layer.in_numbers:
+        return Composite.UNION  # Photoshop adds a layer to the picture in every mode
     return usual_composite(layer.mode) if chosen is None else chosen
 
 
@@ -142,9 +150,35 @@ def layered(layers: list[Layer], width: int, height: int, mode: str) -> Raises[I
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
+    return layered_in_numbers(layers, width, height, mode, _are_in_numbers(layers))
+
+
+def layered_in_numbers(
+    layers: list[Layer], width: int, height: int, mode: str, is_plain: bool
+) -> Raises[Image, ValueError]:
+    """What `layered` gives for layers that `check` lets pass. When it `is_plain`, all of them mix
+    sRGB numbers, as they do in Photoshop, whatever each says itself.
+
+    # Errors
+
+    `ValueError` when there is no such mode of images."""
     picture = Array.zeros((height, width, 4), f32)
-    _lay_all(picture, layers, True)
+    _lay_all(picture, layers, True, is_plain)
+    if is_plain:
+        for row in prange(height):
+            for column in range(width):
+                for channel in range(3):
+                    number = f64(picture[row, column, channel])
+                    picture[row, column, channel] = f32(linear(number))
     return image_of(picture, mode)
+
+
+def _are_in_numbers(layers: list[Layer]) -> bool:
+    """Whether all layers, those in groups too, mix numbers. Not so when there is none."""
+    for layer in layers:
+        if not layer.in_numbers or (len(layer.layers) > 0 and not _are_in_numbers(layer.layers)):
+            return False
+    return len(layers) > 0
 
 
 def _nothing() -> Image:
@@ -173,9 +207,11 @@ def check(layers: list[Layer], width: int, height: int) -> Raises[None, ValueErr
         check(layer.layers, width, height)
 
 
-def _lay_all(picture: InOut[Array[f32, 3]], layers: list[Layer], is_clear: bool) -> None:
-    """Puts `layers`, the lowest first, on `picture`, light with alpha. `is_clear` says that
-    nothing has been laid on it yet."""
+def _lay_all(
+    picture: InOut[Array[f32, 3]], layers: list[Layer], is_clear: bool, is_plain: bool
+) -> None:
+    """Puts `layers`, the lowest first, on `picture`, light with alpha, or sRGB numbers with alpha
+    when it `is_plain`. `is_clear` says that nothing has been laid on it yet."""
     rows, columns, _ = picture.shape
     lowest = is_clear
     for layer in layers:
@@ -183,27 +219,33 @@ def _lay_all(picture: InOut[Array[f32, 3]], layers: list[Layer], is_clear: bool)
             continue
         if layer.pass_through:
             if layer.opacity == 1.0 and layer.mask is None:
-                _lay_all(picture, layer.layers, lowest)
+                _lay_all(picture, layer.layers, lowest, is_plain)
             else:
                 before = picture.copy()
-                _lay_all(picture, layer.layers, lowest)
+                _lay_all(picture, layer.layers, lowest, is_plain)
                 _give_back(picture, before, shares_of(layer), layer.opacity)
         elif layer.is_group:
             own = Array.zeros((rows, columns, 4), f32)
-            _lay_all(own, layer.layers, True)
-            _lay(picture, own, layer, lowest)
+            _lay_all(own, layer.layers, True, is_plain)
+            _lay(picture, own, layer, lowest, is_plain)
+        elif is_plain:
+            _lay(picture, numbers_of(layer.image), layer, lowest, True)
         else:
-            _lay(picture, light_of(layer.image), layer, lowest)
+            _lay(picture, light_of(layer.image), layer, lowest, False)
         lowest = False
 
 
 def _lay(
-    picture: InOut[Array[f32, 3]], light: Array[f32, 3], layer: Layer, is_lowest: bool
+    picture: InOut[Array[f32, 3]], light: Array[f32, 3], layer: Layer, is_lowest: bool,
+    is_plain: bool,
 ) -> None:
-    """Puts `light`, what `layer` shows, on `picture`. One that `is_lowest` covers."""
+    """Puts `light`, what `layer` shows, on `picture`, both sRGB numbers when they are `is_plain`.
+    One that `is_lowest` covers."""
     mode = Blend.NORMAL if is_lowest else layer.mode
     is_older = layer.is_older and not is_lowest
-    composite = Composite.UNION if is_lowest or is_older else composite_of(layer)
+    composite = composite_of(layer)
+    if is_lowest or is_older or (is_plain and layer.composite is None):
+        composite = Composite.UNION
     left, top = (0, 0) if layer.is_group else layer.at
     opacity = layer.opacity
     high, wide, channels = light.shape
@@ -232,7 +274,11 @@ def _lay(
                 f64(light[y, x, 2]),
                 f64(light[y, x, 3]) if channels == 4 else 1.0,
             )
-            if is_older:
+            if is_plain:
+                made = laid_over_numbers(below, above, mode, share, composite)
+            elif layer.in_numbers and not is_lowest:
+                made = _as_numbers(below, above, mode, share, composite)
+            elif is_older:
                 made = laid_over_older(below, above, mode, share)
             else:
                 made = laid_over(below, above, mode, share, composite)
@@ -240,6 +286,19 @@ def _lay(
             picture[row, column, 1] = f32(made[1])
             picture[row, column, 2] = f32(made[2])
             picture[row, column, 3] = f32(made[3])
+
+
+def _as_numbers(
+    below: tuple[f64, f64, f64, f64], above: tuple[f64, f64, f64, f64], mode: Blend, share: f64,
+    composite: Composite,
+) -> tuple[f64, f64, f64, f64]:
+    """`laid_over_numbers` for colours that are light, and are again after it."""
+    made = laid_over_numbers(
+        (encoded(below[0]), encoded(below[1]), encoded(below[2]), below[3]),
+        (encoded(above[0]), encoded(above[1]), encoded(above[2]), above[3]),
+        mode, share, composite,
+    )
+    return (linear(made[0]), linear(made[1]), linear(made[2]), made[3])
 
 
 def _give_back(
