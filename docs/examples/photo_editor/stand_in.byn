@@ -70,6 +70,7 @@ class StandIn(Struct):
             made.opacity = layer.opacity
             made.mode = layer.mode
             made.is_older = layer.is_older
+            made.in_numbers = layer.in_numbers
             made.visible = layer.visible
             made.depth = layer.depth
             match layer.mask:

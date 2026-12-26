@@ -1,0 +1,62 @@
+"""Prints a stack of layers, for `main.byn` and `write.byn`, and compares pictures."""
+
+from images import Image
+from images.layers import Layer, LayeredImage, merge_layers
+
+
+def tell(picture: LayeredImage, indent: str):
+    """Prints each layer, the topmost first, and what else the file holds."""
+    _tell(picture.layers, indent)
+    for name in picture.channels:
+        print(f"{indent}channel {name}")
+    for name, path in picture.paths.items():
+        print(f"{indent}path {name} {len(path.curves)}")
+    for what in picture.left_out:
+        print(f"{indent}left out: {what}")
+
+
+def _tell(layers: list[Layer], indent: str):
+    """Prints `layers`, and those in each."""
+    for i in range(len(layers) - 1, -1, -1):
+        _tell_one(layers[i], indent)
+
+
+def _tell_one(layer: Layer, indent: str):
+    """Prints a layer, and those in it."""
+    size = "group" if layer.is_group else f"{layer.image.width}x{layer.image.height}"
+    match layer.adjustment:
+        case None:
+            pass
+        case adjustment:
+            size = adjustment.kind.name.copy()
+    mode = "PASS_THROUGH" if layer.pass_through else layer.mode.name
+    mask = " masked" if layer.mask is not None else ""
+    shown = "" if layer.visible else " hidden"
+    place = f"{layer.at[0]},{layer.at[1]} {mode} {layer.opacity:.2f}"
+    fill = "" if layer.fill == 1.0 else f" fill {layer.fill:.2f}"
+    if layer.alpha_fills:
+        fill += " with its alpha"
+    print(f"{indent}{layer.name}: {size} at {place}{fill}{mask}{shown}")
+    for effect in layer.effects:
+        line = f"{effect.kind.name} {effect.mode.name} {effect.opacity:.2f} size {effect.size}"
+        print(f"{indent}  {line}{'' if effect.visible else ' hidden'}")
+    _tell(layer.layers, indent + "  ")
+
+
+def shown(picture: LayeredImage) -> Raises[Array[f32, 3], ValueError]:
+    """What the layers make, as red, green, blue and alpha from 0 to 1."""
+    return merge_layers(picture.layers, picture.size).convert("RGBA;F").to_array(f32)
+
+
+def farthest(ours: Array[f32, 3], theirs: Array[f32, 3]) -> f64:
+    """How far a colour times its alpha, or an alpha, lies from the other's at most."""
+    most = 0.0
+    for row in range(ours.shape[0]):
+        for column in range(ours.shape[1]):
+            here = f64(ours[row, column, 3])
+            there = f64(theirs[row, column, 3])
+            most = max(most, abs(here - there))
+            for channel in range(3):
+                mine = f64(ours[row, column, channel]) * here
+                most = max(most, abs(mine - f64(theirs[row, column, channel]) * there))
+    return most

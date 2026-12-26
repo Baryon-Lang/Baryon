@@ -95,7 +95,7 @@ the 33 modes of `Blend`, with GIMP's names:
 | `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR`, `LCH_LIGHTNESS`, `LUMINANCE` | The same, by how colours look to the eye |
 
 To keep several pictures apart, each with its own place, mask and opacity, see
-[Image layers and GIMP files](image-layers.md).
+[Image layers, GIMP and Photoshop files](image-layers.md).
 
 With a `selection` the layer shows only there. [Image selections](image-selections.md) has those,
 and limits any filter to a part of the picture as well.
