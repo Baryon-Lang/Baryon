@@ -220,11 +220,8 @@ The Cage, Warp, Ink and MyPaint tools have no counterpart here.
 ## An editor with a window
 
 [`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 3,000 lines, a
-window around `Editor`. Run it with a picture, or change it to suit you:
-
-```text
-$ baryon run --release docs/examples/photo_editor holiday.jpg
-```
+window around `Editor`. Change it to suit you, or run it with a picture from the
+repository's folder: `baryon run --release docs/examples/photo_editor -- holiday.jpg`.
 
 This is where it has what GIMP has. Its single keys are GIMP's.
 
