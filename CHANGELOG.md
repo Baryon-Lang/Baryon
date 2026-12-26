@@ -59,6 +59,9 @@ each may carry new features as well as fixes.
   takes 1.5 s on one core for 24 million pixels where it took 5.1, `hurl`, `pick`, `slur` and
   `spread` 0.4 to 0.5 s where they took 1.4 to 1.8, and none of them holds the picture as floats
   any more. Small pictures take about half the time (roadmap 4.8.114).
+- **`symmetric_nearest_neighbor`** takes 1.8 s on one core for 24 million pixels where it took 4.8,
+  and 0.6 on four where it took 2.0, with the same samples and a fraction of the memory for
+  pictures of 8 and 16 bits (roadmap 4.8.115).
 
 ### What may need a change in your program
 

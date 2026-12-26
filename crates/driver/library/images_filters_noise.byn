@@ -8,11 +8,28 @@ number of cores.
 
 from images import Image
 from images_checks import check_count, check_radius, check_seed, check_share
-from images_clean import deinterlaced, neighbors_mean, quietened_light, wavelet_planes
+from images_clean import deinterlaced, quietened_light, wavelet_planes
 from images_modes import channels_in, depth_in, mode_name
+from images_nearer import mean_of_nearer
 from images_noise import hurled, noisy, picked, scattered, slurred
 from images_solid import solid_mode
-from images_tables import to_byte, to_float, to_word
+from images_tables import (
+    byte_for_number,
+    byte_tables,
+    load_byte,
+    load_word,
+    no_tables,
+    number_in_byte,
+    number_in_word,
+    same,
+    store_byte,
+    store_word,
+    to_byte,
+    to_float,
+    to_word,
+    word_for_number,
+    word_tables,
+)
 from images_whole import closed, is_empty, opened
 
 
@@ -64,7 +81,22 @@ def symmetric_nearest_neighbor(image: Image, radius: int = 2) -> Raises[Image, V
     `ValueError` when `radius` is not from 0 to 1000000.
     """
     check_count("radius", radius, 0, 1000000)
-    return closed(image, neighbors_mean(opened(image, True, 4), radius), True)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        bytes = mean_of_nearer(
+            image.to_array(u8), radius, byte_tables(), load_byte, number_in_byte, store_byte,
+            byte_for_number,
+        )
+        return Image._of(bytes)
+    if depth == 16:
+        words = mean_of_nearer(
+            image.to_array(u16), radius, word_tables(), load_word, number_in_word, store_word,
+            word_for_number,
+        )
+        return Image._of(words)
+    # The light of a float is a power, which is worked out once for each pixel.
+    light = mean_of_nearer(opened(image, True, 4), radius, no_tables(), same, same, same, same)
+    return closed(image, light, True)
 
 
 def deinterlace(image: Image, keep_even: bool = True) -> Raises[Image, ValueError]:

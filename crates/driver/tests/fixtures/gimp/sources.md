@@ -135,7 +135,7 @@ what GIMP's own files hold in [`../gimp_xcf`](../gimp_xcf/README.md).
 | `distance_map`, `scaled_to` | Published: Felzenszwalb and Huttenlocher (2012), Rosenfeld and Pfaltz (1966) |
 | `normal_map` | Published: the normal of a surface by central differences |
 
-## Cleaning and wavelets (`images_clean`)
+## Cleaning and wavelets (`images_clean`, `images_nearer`)
 
 These are other methods than GIMP's, so they are not compared with it.
 
@@ -143,7 +143,7 @@ These are other methods than GIMP's, so they are not compared with it.
 | --- | --- |
 | `wavelet_planes` | Published: the B3-spline "a trous" transform, Starck and Murtagh (2006). GIMP's planes differ |
 | `quietened` | Published: Donoho (1995), with the noise of each plane as in Starck and Murtagh. Not the method of GIMP's Noise Reduction |
-| `neighbors_mean` | Published: Harwood, Subbarao, Hakalahti and Davis (1987). GIMP's second form, with groups of four pixels, is left out |
+| `mean_of_nearer` | Published: Harwood, Subbarao, Hakalahti and Davis (1987). GIMP's second form, with groups of four pixels, is left out |
 | `deinterlaced` | Published: line averaging, de Haan and Bellers (1998). The first and last row are our own choice. GIMP's block size is left out |
 
 ## Adding noise (`images_noise`)

@@ -64,7 +64,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `detail.byn` | The program that checks the filters of `images.filters` for edges, detail and noise: what each makes of a bright speck, that all depths agree, what the measuring ones give, and each error |
 | `gauss.byn` | The program that compares the fast `gaussian_blur` with slower ways to the same numbers, and the filters that use tables with the formulas |
 | `ranks.byn` | The program that compares the two ways `median_blur` finds a median, by counting and by sorting |
-| `clean.byn` | The program that compares the filters of `images_clean.byn` with the `clean_*.npy` files, and checks what must hold for any picture |
+| `clean.byn` | The program that compares the filters of `images_clean.byn` and `images_nearer.byn` with the `clean_*.npy` files, and checks what must hold for any picture |
 | `clean_in.npy`, `clean_planes.npy`, `clean_quiet.npy`, `clean_neighbors.npy` | A picture of random numbers with a brighter block, its wavelet planes, and what noise reduction and Symmetric Nearest Neighbour make of it |
 | `clean.py` | The script that writes those four with NumPy and SciPy |
 | `noise.byn` | The program that compares the filters of `images_noise.byn` with `noise.npy`, measures how strong the noise is, and checks that its tables change no sample |
