@@ -157,7 +157,7 @@ class Ui(Struct):
 
     def room(self) -> Box:
         """What is free of the window from the next line to the lower edge, and to the right of
-        every control so far: where a new column would begin, less a margin at the right and the bottom.
+        every control so far: where a new column would begin, less a margin at the right and bottom.
         For a program that divides the rest between a picture and a column at the window's right."""
         gap = _GAP * self.view.scale
         left = self._widest + gap
