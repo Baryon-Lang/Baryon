@@ -27,6 +27,7 @@ from erfa_vector import d2tf
 
 _EPSILON: Final = 2.220446049250313e-16  # C's `DBL_EPSILON`, 2^(−52)
 _RELEASE_YEAR: Final = 2023  # `eraDat`'s `IYV`: past this year plus 5, a date is "dubious"
+_DUBIOUS_FROM: Final = 62137  # 2029 January 1, that rule's first day, as a modified Julian date
 _FIRST_YEAR: Final = 1960  # the year of the table's first entry, where UTC begins
 _DRIFTS: Final = 14  # `eraDat`'s `NERA1`: the entries before 1972, which drift
 
@@ -90,14 +91,15 @@ def cal2jd(iy: int, im: int, id: int) -> Raises[tuple[f64, f64], ErfaError]:
     return (djm0, djm)
 
 
-def jd2cal_status(dj1: f64, dj2: f64) -> tuple[int, int, int, int, f64]:
-    """`eraJd2cal` with its status: `(status, iy, im, id, fd)`. The status is 0, or −1 for a date
+def day_status(dj1: f64, dj2: f64) -> tuple[int, int, f64]:
+    """The first half of `eraJd2cal`: `(status, jd, fd)`, the Julian day number that begins at noon
+    of the date `dj1 + dj2`, and the fraction of the date's day. The status is 0, or −1 for a date
     outside Julian date −68569.5 to 10⁹, NaN, or a part past 10¹⁸, which computes nothing."""
     dj = dj1 + dj2
     # Written so that NaN fails it, and so that parts too large to round to an `int` do too,
     # even when their sum is in range (roadmap 1.9.1010).
     if not (-68569.5 <= dj and dj <= 1e9 and fabs(dj1) < 1e18 and fabs(dj2) < 1e18):
-        return (-1, 0, 0, 0, 0.0)
+        return (-1, 0, 0.0)
     d = dnint(dj1)
     f1 = dj1 - d
     jd = int(d)
@@ -130,6 +132,14 @@ def jd2cal_status(dj1: f64, dj2: f64) -> tuple[int, int, int, int, f64]:
         if -_EPSILON / 2.0 < f:
             jd += 1
             f = max(f, 0.0)
+    return (0, jd, f)
+
+
+def jd2cal_status(dj1: f64, dj2: f64) -> tuple[int, int, int, int, f64]:
+    """`eraJd2cal` with its status, as `day_status`'s: `(status, iy, im, id, fd)`."""
+    status, jd, f = day_status(dj1, dj2)
+    if status != 0:
+        return (status, 0, 0, 0, 0.0)
     l = jd + 68569
     n = quotient(4 * l, 146097)
     l -= quotient(146097 * n + 3, 4)
@@ -249,6 +259,24 @@ def dat_status(iy: int, im: int, id: int, fd: f64) -> tuple[int, f64]:
         start, rate = _drift(i)
         da += (djm + fd - start) * rate
     return (status, da)
+
+
+def steady_offset(day: int, margin: int) -> f64:
+    """TAI − UTC in seconds on the modified Julian date `day`, when it is one whole number from
+    `margin` days before to `margin` after, and 0.0 when it may not be: at a leap second, before
+    1972 and after 2028. It spares a conversion the calendar on nearly every date (roadmap
+    4.2.18.77). The table, of the dates from which each count is in force, is read in place."""
+    if day - margin < 41317 or day + margin >= _DUBIOUS_FROM:
+        return 0.0
+    starts = [
+        41317, 41499, 41683, 42048, 42413, 42778, 43144, 43509, 43874, 44239, 44786, 45151, 45516,
+        46247, 47161, 47892, 48257, 48804, 49169, 49534, 50083, 50630, 51179, 53736, 54832, 56109,
+        57204, 57754,
+    ]
+    entry = len(starts) - 1
+    while day + margin < starts[entry]:
+        entry -= 1
+    return 10.0 + float(entry) if day - margin >= starts[entry] else 0.0
 
 
 def dat(iy: int, im: int, id: int, fd: f64) -> Raises[f64, ErfaError]:

@@ -19,6 +19,8 @@ tests. `crates/driver/tests/build/erfa.rs` builds and runs each one.
 | `translate.py` | The script that writes the five test programs from `t_erfa_c.c`. |
 | `pyerfa_times.byn` | Time scales, precession-nutation, Earth rotation and the ephemerides on random inputs, against `pyerfa`. |
 | `pyerfa_places.byn` | ICRS to observed and back, star motion and geodetic conversions on random inputs, against `pyerfa`. |
+| `steady_days.byn`, `steady_days.txt` | UTC, TAI and UT1 on the days around every leap second, and `pyerfa`'s results. |
+| `record_steady.py` | The script that writes `steady_days.txt`. |
 | `compare.py` | The script that writes the two `pyerfa_` programs. |
 
 A program passes when it prints only `done`. The `t_erfa_c.c` programs check with the tolerances
