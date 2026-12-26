@@ -156,7 +156,7 @@ source of each.
 ## Cost
 
 Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels. Only the `length` of
-`van_gogh` changes them much. `oilify` needs 1.8 GB of memory, the others at most 1.2:
+`van_gogh` changes them much. `oilify` and it need up to 1.9 GB of memory, the others at most 0.9:
 
 | Function | Seconds |
 | --- | --- |
