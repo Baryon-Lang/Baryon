@@ -53,8 +53,8 @@ impl<T: Real> Line<T> {
         }
     }
 
-    /// The sum of the squared distances from the mean, which is the sum in the order `means` divided
-    /// by the length, with the squares added in the order `squares`.
+    /// The sum of the squared distances from the mean, which is the sum in the order `means`
+    /// divided by the length, with the squares added in the order `squares`.
     pub(super) fn squares(&self, means: Order, squares: Order) -> T {
         let mean = self.sum(means) / T::of(self.axis.length);
         self.sum_of(squares, |value| (value - mean) * (value - mean))

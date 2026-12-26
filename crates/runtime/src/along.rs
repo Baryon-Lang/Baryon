@@ -39,6 +39,13 @@ const WIDTH: usize = 1024;
 /// the lines.
 const FEW: usize = 8;
 
+/// The parts that a small number of lines is cut into for the cores, narrower than [`WIDTH`]: enough
+/// to keep four cores busy when one of them is slower.
+const PARTS: usize = 8;
+
+/// The fewest lines of such a part. Narrower ones leave more of each row to be fetched again.
+const NARROW: usize = 64;
+
 /// The additions from which the cores share the lines, where the smallest, the largest and the
 /// squares count two for an element. Fewer fit the memory a core has to itself, where one makes
 /// them in about the time that waking the others takes.
@@ -317,9 +324,14 @@ fn share<T: Send>(
         return;
     }
     let count = result.len();
+    let rows = count / across.max(1);
+    let width = if rows * across.div_ceil(width) < PARTS {
+        across.div_ceil(PARTS).max(NARROW).min(width)
+    } else {
+        width
+    };
     let parts = across.div_ceil(width);
     let to = Apart::new(result.as_mut_ptr());
-    let rows = count / across.max(1);
     run(i64::try_from(rows * parts).unwrap_or(0), &|chunk| {
         for part in chunk.start..chunk.end {
             let part = usize::try_from(part).unwrap_or(0);
