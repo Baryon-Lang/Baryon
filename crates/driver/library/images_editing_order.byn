@@ -1,0 +1,275 @@
+"""Internal file of the image library (roadmap 4.8.116): the list of the layers of an `Editor` of
+`images.editing`: copying, removing, merging and grouping them, and putting them in order. A program
+cannot import this file; it reaches all of this through its `Editor`.
+
+How groups lie in the list is in `images_groups`. What concerns a group concerns all it holds.
+"""
+
+from images.layers import Layer
+from images.transforms import Transform
+from images_editing_moves import held_back
+from images_editing_stack import Going, Stack
+from images_editing_steps import Change, Step, look_of, merged
+from images_editing_turns import moved_layer, transformed_layer
+from images_groups import move, pictures_in, start_of
+
+
+class Order(Struct):
+    """Layers whose list can change."""
+
+    _stack: Embed[Stack]  # `layers`, `flat`, `shown`, `chosen` and `is_on_mask`, and the steps
+
+    def copy_layer(self: InOut[Self], name: str) -> Raises[None, ValueError]:
+        """Puts a copy of the chosen layer above it, and chooses the copy. That of a group holds
+        copies of its layers."""
+        chosen = self.chosen
+        first = start_of(self.layers, chosen)
+        count = chosen - first + 1
+        step = Step(Change.MERGE, chosen + 1, self.look(), count=count)
+        self._record(step)
+        for k in range(count):
+            self.layers.insert(chosen + 1 + k, self.layers[first + k].copy())
+        self.chosen = chosen + count
+        self.layers[self.chosen].name = name.copy()
+        self.is_on_mask = False
+        self._refresh_all()
+
+    def remove_layer(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Takes the chosen layer out, a group with all it holds, and chooses the one below it.
+
+        # Errors
+
+        `ValueError` when no layer would be left.
+        """
+        chosen = self.chosen
+        first = start_of(self.layers, chosen)
+        last = len(self.layers) - 1
+        if pictures_in(self.layers, first, chosen) == pictures_in(self.layers, 0, last):
+            if pictures_in(self.layers, first, chosen) > 0:
+                raise ValueError("a picture has at least one layer")
+        self._finish()
+        step = Step(Change.MERGE, first, self.look(), count=0)
+        for _ in range(chosen - first + 1):
+            step.held.append(self.layers.pop(first))
+        self._record(step)
+        self.is_on_mask = False
+        self.chosen = max(first - 1, 0)
+        self._refresh_all()
+
+    def merge_down(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Lays the chosen layer on the one below it for good, as one step: one layer takes the
+        place of the two, chosen then, with the name and the blend mode of the lower one. Their
+        masks and opacities go into its pixels, and a text is one no more. A group counts as the
+        picture that its layers make.
+
+        The picture stays the same when the lower layer covers what is under it as `Blend.NORMAL`
+        does, but for rounding: by a few of 255 where both let something through. With another mode
+        it may change.
+
+        # Errors
+
+        `ValueError` when the chosen layer is the lowest, or the lowest of its group, or one of the
+        two is hidden.
+        """
+        upper = self.chosen
+        lower = start_of(self.layers, upper) - 1
+        if lower < 0 or self.layers[lower].depth < self.layers[upper].depth:
+            raise ValueError("the lowest layer has none below it")
+        if not (self.layers[lower].visible and self.layers[upper].visible):
+            raise ValueError("a hidden layer is not merged")
+        first = start_of(self.layers, lower)
+        self._merge(first, upper, lower)
+
+    def merge_group(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Makes one layer of the chosen group, as `merge_down` does of two, as one step.
+
+        # Errors
+
+        `ValueError` when the chosen layer is no group, or is hidden.
+        """
+        chosen = self.chosen
+        self._check_group()
+        if not self.layers[chosen].visible:
+            raise ValueError("a hidden layer is not merged")
+        first = start_of(self.layers, chosen)
+        self._merge(first, chosen, chosen)
+
+    def flatten(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Makes one layer of all, as `merge_down` does of two, as one step. Hidden layers go. What
+        is clear stays clear."""
+        lowest = 0
+        while self.layers[lowest].depth > 0:
+            lowest += 1
+        last = len(self.layers) - 1
+        self._merge(0, last, lowest)
+
+    def add_group(self: InOut[Self], name: str) -> Raises[None, ValueError]:
+        """Puts a group around the chosen layer, as one step, and chooses the group. It shows as if
+        it were not there until its look or its mask is changed. `raise_layer` and `lower_layer` put
+        other layers into it, and `add_layer` too while the group is chosen."""
+        first = start_of(self.layers, self.chosen)
+        group = Layer.group([], name=name)
+        group.depth = self.layers[self.chosen].depth
+        group.pass_through = True
+        inside = self.chosen - first + 1
+        self._record(Step(Change.ADD, self.chosen + 1, look_of(group), inside=inside))
+        for k in range(first, first + inside):
+            self.layers[k].depth += 1
+        self.chosen += 1
+        self.is_on_mask = False
+        self.layers.insert(self.chosen, group)
+        self._refresh_all()
+
+    def remove_group(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Takes the chosen group away, but not the layers in it, as one step. Its look and its mask
+        go. The highest of its layers is chosen then.
+
+        # Errors
+
+        `ValueError` when the chosen layer is no group.
+        """
+        chosen = self.chosen
+        self._check_group()
+        self._finish()
+        inside = chosen - start_of(self.layers, chosen)
+        step = Step(Change.REMOVE, chosen, self.look(), inside=inside)
+        step.held.append(self.layers.pop(chosen))
+        for k in range(chosen - inside, chosen):
+            self.layers[k].depth -= 1
+        self._record(step)
+        self.chosen = max(chosen - 1, 0)
+        self.is_on_mask = False
+        self._refresh_all()
+
+    def raise_layer(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Puts the chosen layer one place higher: above the next layer, or into the next group, as
+        its lowest, or when it is the highest of its group, out of that. It stays the chosen one.
+
+        # Errors
+
+        `ValueError` when it is the highest.
+        """
+        chosen = self.chosen
+        depth = self.layers[chosen].depth
+        start = start_of(self.layers, chosen)
+        next = chosen + 1
+        if next == len(self.layers):
+            raise ValueError("the highest layer has none above it")
+        if self.layers[next].depth < depth:
+            self._put_at(start, start + 1, -1)
+            return
+        while self.layers[next].depth > depth:
+            next += 1
+        if self.layers[next].is_group:
+            self._put_at(start, start, 1)
+        else:
+            self._put_at(start, start + 1, 0)
+
+    def lower_layer(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Puts the chosen layer one place lower: below the next layer, or into the next group, as
+        its highest, or when it is the lowest of its group, out of that. It stays the chosen one.
+
+        # Errors
+
+        `ValueError` when it is the lowest.
+        """
+        depth = self.layers[self.chosen].depth
+        start = start_of(self.layers, self.chosen)
+        if start == 0 and depth == 0:
+            raise ValueError("the lowest layer has none below it")
+        if start == 0 or self.layers[start - 1].depth < depth:
+            self._put_at(start, start, -1)
+        elif self.layers[start - 1].is_group:
+            self._put_at(start, start - 1, 1)
+        else:
+            self._put_at(start, start - 1, 0)
+
+    def _check_group(self) -> Raises[None, ValueError]:
+        """Raises the error for a chosen layer that is no group."""
+        if not self.layers[self.chosen].is_group:
+            raise ValueError("the chosen layer is no group")
+
+    def _check_pixels(self) -> Raises[None, ValueError]:
+        """Raises the error for a change of the pixels of a group, which has none."""
+        if self.layers[self.chosen].is_group and not self.is_on_mask:
+            raise ValueError("a group has no pixels of its own: choose one of its layers")
+
+    def _put_at(self: InOut[Self], start: int, to: int, deeper: int) -> Raises[None, ValueError]:
+        """Puts the chosen layer, which with all it holds begins at `start`, so that this is at
+        `to`, in `deeper` groups more, as a step."""
+        count = self.chosen - start + 1
+        self._record(Step(Change.RAISE, start, self.look(), count=count, to=to, deeper=deeper))
+        move(self.layers, start, count, to, deeper)
+        self.chosen = to + count - 1
+        self._refresh_all()
+
+    def _merge(self: InOut[Self], first: int, last: int, named: int) -> Raises[None, ValueError]:
+        """Puts one layer in place of those from `first` to `last`, called as the one `named`, as a
+        step, and chooses it."""
+        made = merged(self.layers, first, last, named)
+        self._finish()
+        step = Step(Change.MERGE, first, look_of(made))
+        for _ in range(last - first + 1):
+            step.held.append(self.layers.pop(first))
+        self.layers.insert(first, made)
+        self._record(step)
+        self.chosen = first
+        self.is_on_mask = False
+        self._refresh_all()
+
+    def _move_group(
+        self: InOut[Self], by: tuple[int, int]
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """What `move_layer` does to a group: moves all it holds. The step keeps the layers as they
+        were, and each call starts from those."""
+        goes_on = self._going == Going.MOVE and not self._is_settled
+        right, down = by
+        if goes_on:
+            right, down = right + self._done[-1].by[0], down + self._done[-1].by[1]
+        way = (held_back(right), held_back(down))
+        self._change_group(goes_on, lambda layer: moved_layer(layer, way))
+        self._done[-1].by = way
+        self._going = Going.MOVE
+        self._is_settled = False
+        columns, rows = self.size
+        return (0, 0, columns, rows)
+
+    def _transform_group(
+        self: InOut[Self], transform: Transform, same_step: bool
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """What `transform_layer` does to a group, in the same way."""
+        goes_on = same_step and self._going == Going.TRANSFORM
+        if goes_on:
+            first = start_of(self.layers, self.chosen)
+            newest = self._done[-1].layer
+            goes_on = newest == first and self._done[-1].change == Change.MERGE
+        columns, rows = self.size
+        whole = (0, 0, columns, rows)
+        selected = self._area.within(whole)
+        self._change_group(goes_on, lambda layer: transformed_layer(layer, transform, selected))
+        self._going = Going.TRANSFORM
+        return whole
+
+    def _change_group(
+        self: InOut[Self], goes_on: bool, change: Callable[[Layer], Raises[Layer, ValueError]]
+    ) -> Raises[None, ValueError]:
+        """Puts what `change` makes of each layer in place of the chosen group and all it holds, as
+        a step, or in the newest one when that `goes_on`."""
+        first = start_of(self.layers, self.chosen)
+        count = self.chosen - first + 1
+        made: list[Layer] = []
+        for k in range(count):
+            if goes_on:
+                made.append(change(self._done[-1].held[k]))
+            else:
+                made.append(change(self.layers[first + k]))
+        if not goes_on:
+            self._finish()  # while the layers are as the step before left them
+        step = Step(Change.MERGE, first, self.look(), count=count)
+        for k in range(count):
+            step.held.append(self.layers.pop(first))
+        for k in range(count):
+            self.layers.insert(first + k, made.pop(0))
+        if not goes_on:
+            self._record(step)
+        self._refresh_all()

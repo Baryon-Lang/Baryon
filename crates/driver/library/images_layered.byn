@@ -60,6 +60,7 @@ class Layer(Struct):
     pass_through: bool  # a group whose layers mix with what lies below the group
     is_older: bool  # whether `mode` mixes as in GIMP 2.8 and before, which few still want
     text: Text | None  # what `image` says, for a layer that `Editor` can still write anew
+    depth: int  # how many groups it lies in, in the list of an `Editor`, and 0 anywhere else
 
     def __init__(
         self, image: Image, mode: Blend = Blend.NORMAL, opacity: f64 = 1.0, *,
@@ -82,6 +83,7 @@ class Layer(Struct):
         self.pass_through = False
         self.is_older = False
         self.text = None
+        self.depth = 0
 
     def group(
         layers: Owned[list[Layer]], mode: Blend = Blend.NORMAL, opacity: f64 = 1.0, *,

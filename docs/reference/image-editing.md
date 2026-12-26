@@ -26,19 +26,21 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
 | [`limit_steps(memory)`, `steps_memory`](#steps) | How many bytes the steps may take, and how many they do |
 | [`choose(layer)`, `add_layer(name, image, at)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`, `merge_down()`, `flatten()`](#layers) | Which layer the rest changes, and the list of layers |
+| [`add_group(name)`, `remove_group()`, `merge_group()`](#groups) | Layers that show, move and turn as one |
+| [`picture()`](#files) | What all layers make, with what is clear |
 | [`add_text(text)`, `text()`, `change_text(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
 | [`add_mask()`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
 | [`transform_layer(transform, same_step=False)`](#scaling-and-turning-a-layer) | Scale, turn, slant or mirror the chosen layer, or what is selected of it |
-| [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all |
+| [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all, and for a [group](#groups) whether it passes through |
 
 These fields are there to read. Change them only through the methods, or the change is no step.
 
 | Field | What it holds |
 | --- | --- |
 | `size` | The picture's width and height |
-| `layers`, `chosen` | The [`Layer`](image-layers.md) values, the lowest first, each as large as the picture, and which one the methods change |
+| `layers`, `chosen` | The [`Layer`](image-layers.md) values, the lowest first, each as large as the picture, a [group](#groups) after what it holds, and which one the methods change |
 | `is_on_mask` | Whether the methods that change pixels change that layer's [mask](#masks) |
 | `flat` | The picture that the layers make, on black where they are clear: `u8`, rows by columns by red, green and blue |
 | `shown` | The same [in the colours of a screen](#colours), with a dashed line around what is selected, for a window |
@@ -281,6 +283,56 @@ layer that comes out has the name and the blend mode of the lower one. When that
 picture stays as it was, but for rounding: by a few of 255 where both layers let something through.
 `flatten()` makes one layer of all, and hidden ones go. Each is one step, so `undo` brings the
 layers back.
+
+### Groups
+
+A group shows its layers as if they were one: it has a [look](#layers) and a [mask](#masks) of its
+own, which hold for all in it.
+
+```python
+from images import Image
+from images.editing import Editor
+
+
+def names(editor: Editor) -> list[str]:
+    return ["  " * layer.depth + layer.name for layer in editor.layers]
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    editor.add_layer("Moon", Image.new("RGB", (100, 100), "#ffffff"), (50, 50))
+    editor.add_group("Sky")
+    editor.choose(1)
+    editor.raise_layer()
+    print(names(editor), editor.chosen)
+    editor.choose(3)
+    look = editor.look()
+    look.opacity = 0.5
+    editor.change_look(look)
+    editor.move_layer((200, 0))
+    print(editor.flat[60, 60, :], editor.flat[60, 260, :])
+```
+
+```text
+['Picture', '  Paint 1', '  Moon', 'Sky'] 1
+[32 48 64] [189 190 192]
+```
+
+`add_group(name)` puts a group around the chosen layer and chooses the group. In the list `layers` a
+group comes right after what it holds, so above it, and `depth` of a layer says in how many groups
+it lies. `raise_layer()` and `lower_layer()` go one place at a time: a layer that comes to a group
+goes into it, and the highest or lowest of a group goes out of it. So they also move a whole group,
+into another too. `add_layer`, `paste` and `add_text` put their layer into the group that is chosen.
+
+`copy_layer`, `remove_layer`, `move_layer` and `transform_layer` take a group with all it holds, and
+`merge_down()` counts it as one layer. `merge_group()` makes one layer of it, and `remove_group()`
+takes only the group away and leaves its layers. A new group passes through: its layers mix with
+what lies below the group one by one, as if it were not there. With `look.pass_through = False` they
+are [put together first](image-layers.md#a-group), and the group mixes with the blend mode of its
+own look.
+
+A group has no pixels. On one, a stroke does nothing, and `fill`, `replace` and `pixels()` raise
+`ValueError`, unless [its mask](#masks) is what they change. `copied()` gives what its layers make.
 
 ### A picture as a layer
 
@@ -646,8 +698,9 @@ picture as `Image.open` does, with a clear layer above it. `save` writes the lay
 ends in `.xcf`, and the picture they make to any other, in the format its ending names. PNG, WebP,
 TIFF, BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only what is clear all
 through. The others, such as JPEG, have no room for that and get `flat`, on black. A picture with
-nothing clear in it is saved without an alpha. The `profile` goes into PNG, WebP, TIFF, JPEG and
-`.xcf` files, and for any other the colours are turned into sRGB. The steps are not saved.
+nothing clear in it is saved without an alpha. `picture()` gives what `save` writes into a PNG file,
+in mode `"RGBA"`, or `"RGB"` when nothing is clear. The `profile` goes into PNG, WebP, TIFF, JPEG
+and `.xcf` files, and for any other the colours are turned into sRGB. The steps are not saved.
 
 The [notes of the camera](image-exif.md) in a PNG, WebP or JPEG file become `exif`, and `save`
 writes them into PNG, WebP and JPEG files, put right for the picture as it is now and without the
@@ -656,13 +709,14 @@ nothing with `notes=False`, nor in a JPEG file when the notes are longer than it
 65,000 bytes. `quality=90` is that of a JPEG or WebP file, 1 to 100, and 75 without it;
 `lossless=True` keeps every pixel in a WebP file as it is. An `.xcf` file does not get the notes.
 
-The editor keeps plain layers, with a mask or without, and 8 bits for a colour. From a file or a
-list of layers that holds more it makes that: a group becomes one layer, and saved channels, paths
-and guides are left out. `is_simplified` is `True` then, and for a colour profile that is damaged or
-not read, so a program can say so before it saves over such a file.
+The editor keeps layers and [groups](#groups), with a mask or without, and 8 bits for a colour. From
+a file or a list of layers that holds more it makes that, and saved channels, paths and guides are
+left out. `is_simplified` is `True` for a file like that, and for a colour profile that is damaged
+or not read, so a program can say so before it saves over such a file.
 
 ## Errors
 
 `ValueError` for a picture or a selection of another size, a colour that cannot be read, an opacity
-beyond 0 to 1, a crop or a size without pixels, a layer that does not exist, and for removing the only layer or moving one past the
-end; `OSError` for a file that cannot be read or written. The picture is then as it was.
+beyond 0 to 1, a crop or a size without pixels, a layer that does not exist, and for removing the
+only layer or moving one past the end, and for changing the pixels of a group; `OSError` for a file
+that cannot be read or written. The picture is then as it was.
