@@ -7,16 +7,15 @@ in the array and not by their order among the ones left. These functions do the 
 nothing but NaN gives NaN, and 0 for `nansum`, without the warning NumPy writes.
 
 An array of one or two dimensions is read as the last planes of one of three, without a copy, so
-each statistic is worked out in one place.
+each statistic is worked out in one place, along an axis in `stats_nan_lines`.
 
 Internal to the standard library: `stats` re-exports the public names.
 """
 
 from math import inf, isnan, nan, sqrt
 from stats_lines import median_left, stack_medians
+from stats_nan_lines import LARGEST, LEAST, MEAN, SPREAD, SUM, reduced, row_leasts
 from stats_select import quantile_of
-
-_SMALL: Final = 200000  # below this many elements, one core is faster than starting the others
 
 
 def _place_of(axis: int, rank: int) -> int:
@@ -36,14 +35,6 @@ def _shape_without(a: Array[f64, 3], place: int) -> tuple[int, int]:
     return (planes, columns if place == 1 else rows)
 
 
-def _term(value: f64, mean: f64, squared: bool) -> f64:
-    """What `value` adds to a sum: itself, or the square of its distance from `mean`; 0 for a
-    NaN."""
-    if isnan(value):
-        return 0.0
-    return (value - mean) * (value - mean) if squared else value
-
-
 def _total(a: Array[f64, 3], mean: f64, squared: bool) -> f64:
     """The sum of the terms of every element of `a`."""
     if squared:
@@ -51,77 +42,9 @@ def _total(a: Array[f64, 3], mean: f64, squared: bool) -> f64:
     return Array.where(isnan(a), 0.0, a).sum()
 
 
-def _totals(a: Array[f64, 3], place: int, means: Array[f64, 3], squared: bool) -> Array[f64, 3]:
-    """The sum of the terms of each line of `a` along axis `place`, that axis kept at length 1.
-    `means` is shaped as the result.
-
-    NumPy adds the lines of the last axis pairwise, and the others one image or row onto the next,
-    unless no longer axis follows them in memory. So does this, which stores one row at most.
-    """
-    planes, rows, columns = a.shape
-    if place == 0 and rows * columns > 1:
-        result = Array.zeros((1, rows, columns))
-        for i in range(planes):
-            for j in range(rows):
-                for k in range(columns):
-                    result[0, j, k] += _term(a[i, j, k], means[0, j, k], squared)
-        return result
-    if place == 1 and columns > 1:
-        result = Array.zeros((planes, 1, columns))
-        for i in range(planes):
-            for j in range(rows):
-                for k in range(columns):
-                    result[i, 0, k] += _term(a[i, j, k], means[i, 0, k], squared)
-        return result
-    result = Array.zeros(means.shape)
-    lane = Array.zeros(a.shape[2] if place == 2 else planes if place == 0 else rows)
-    for i in range(means.shape[0]):
-        for j in range(means.shape[1]):
-            mean = means[i, j, 0]
-            for k in range(len(lane)):
-                value = a[i, j, k] if place == 2 else a[k, j, 0] if place == 0 else a[i, k, 0]
-                lane[k] = _term(value, mean, squared)
-            result[i, j, 0] = lane.sum()
-    return result
-
-
 def _kept(a: Array[f64, 3]) -> int:
     """How many elements of `a` are not NaN."""
     return a.size - isnan(a).sum()
-
-
-def _empty(a: Array[f64, 3], place: int, value: f64) -> Array[f64, 3]:
-    """An array of `value`s for each line of `a` along axis `place`, that axis kept at length 1."""
-    planes, rows, columns = a.shape
-    if place == 0:
-        return Array.fill((1, rows, columns), value)
-    return Array.fill((planes, 1, columns) if place == 1 else (planes, rows, 1), value)
-
-
-def _kept_along(a: Array[f64, 3], place: int) -> Array[f64, 3]:
-    """How many elements of each line of `a` along axis `place` are not NaN, that axis kept at
-    length 1."""
-    counts = _empty(a, place, 0.0)
-    for i in range(a.shape[0]):
-        for j in range(a.shape[1]):
-            if place == 2:
-                counts[i, j, 0] = f64(a.shape[2] - isnan(a[i, j, :]).sum())
-                continue
-            for k in range(a.shape[2]):
-                counts[0 if place == 0 else i, 0 if place == 1 else j, k] += (
-                    0.0 if isnan(a[i, j, k]) else 1.0
-                )
-    return counts
-
-
-def _sums(a: Array[f64, 3], place: int) -> Array[f64, 3]:
-    """`nansum` of each line along axis `place`, that axis kept at length 1."""
-    return _totals(a, place, _empty(a, place, 0.0), False)
-
-
-def _means(a: Array[f64, 3], place: int) -> Array[f64, 3]:
-    """`nanmean` of each line along axis `place`, that axis kept at length 1."""
-    return _sums(a, place) / _kept_along(a, place)
 
 
 def _spread(a: Array[f64, 3], ddof: int) -> f64:
@@ -132,63 +55,11 @@ def _spread(a: Array[f64, 3], ddof: int) -> f64:
     return sqrt(_total(a, _total(a, 0.0, False) / count, True) / (count - ddof))
 
 
-def _spreads(a: Array[f64, 3], place: int, ddof: int) -> Array[f64, 3]:
-    """`nanstd` of each line along axis `place`, that axis kept at length 1."""
-    counts = _kept_along(a, place)
-    squares = _totals(a, place, _sums(a, place) / counts, True)
-    return sqrt(Array.where(counts > ddof, squares, nan) / (counts - ddof))
-
-
-def _row_least(row: Array[f64, 1], sign: f64) -> f64:
-    """The smallest of the elements of `row` times `sign` that are not NaN; infinite when there is
-    none."""
-    least = inf
-    for value in row:
-        least = sign * value if sign * value < least else least
-    return least
-
-
-def _row_leasts(a: Array[f64, 3], sign: f64) -> Array[f64, 3]:
-    """`_row_least` of each row of `a`, on every core when there is much to read."""
-    planes, rows, _ = a.shape
-    result = Array.zeros((planes, rows, 1))
-    if a.size < _SMALL:
-        for i in range(planes):
-            for j in range(rows):
-                result[i, j, 0] = _row_least(a[i, j, :], sign)
-        return result
-    for i in prange(planes):
-        for j in range(rows):
-            result[i, j, 0] = _row_least(a[i, j, :], sign)
-    return result
-
-
 def _least(a: Array[f64, 3], sign: f64) -> f64:
     """`nanmin` of all of `a` for a `sign` of 1, and `nanmax` with its sign turned for -1."""
     assert a.size > 0, "an empty array has no smallest or largest element"
-    least = _row_leasts(a, sign).min()
+    least = row_leasts(a, sign).min()
     return nan if least == inf and _kept(a) == 0 else least
-
-
-def _leasts(a: Array[f64, 3], place: int, sign: f64) -> Array[f64, 3]:
-    """`_least` of each line along axis `place`, that axis kept at length 1."""
-    planes, rows, columns = a.shape
-    assert a.size > 0, "an empty array has no smallest or largest element"
-    if place == 2:
-        least = _row_leasts(a, sign)
-    else:
-        least = _empty(a, place, inf)
-        for i in range(planes):
-            for j in range(rows):
-                across = 0 if place == 0 else i
-                down = 0 if place == 1 else j
-                for k in range(columns):
-                    value = sign * a[i, j, k]
-                    before = least[across, down, k]
-                    least[across, down, k] = value if value < before else before
-    if not (least == inf).any():
-        return least
-    return Array.where(_kept_along(a, place) > 0.0, least, nan)
 
 
 def _percentile_left(a: Array[f64, 1], q: f64) -> f64:
@@ -219,7 +90,7 @@ def nansum(a: Array[f64, 2], axis: int) -> Array[f64, 1]:
     """`nansum` of each line of the matrix `a` along `axis`: of each column for axis 0, of each row
     for axis 1."""
     place = _place_of(axis, 2)
-    return _sums(a[None, :, :], place).flatten()
+    return reduced(a[None, :, :], place, SUM).reshape(a.shape[2 - place])
 
 
 def nansum(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
@@ -227,7 +98,7 @@ def nansum(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
     0."""
     place = _place_of(axis, 3)
     shape = _shape_without(a, place)
-    return _sums(a, place).reshape(shape)
+    return reduced(a, place, SUM).reshape(shape)
 
 
 def nanmean(a: Array[f64, 1]) -> f64:
@@ -249,7 +120,7 @@ def nanmean(a: Array[f64, 2], axis: int) -> Array[f64, 1]:
     """`nanmean` of each line of the matrix `a` along `axis`: of each column for axis 0, of each
     row for axis 1."""
     place = _place_of(axis, 2)
-    return _means(a[None, :, :], place).flatten()
+    return reduced(a[None, :, :], place, MEAN).reshape(a.shape[2 - place])
 
 
 def nanmean(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
@@ -257,7 +128,7 @@ def nanmean(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
     0."""
     place = _place_of(axis, 3)
     shape = _shape_without(a, place)
-    return _means(a, place).reshape(shape)
+    return reduced(a, place, MEAN).reshape(shape)
 
 
 def nanstd(a: Array[f64, 1], ddof: int = 0) -> f64:
@@ -280,7 +151,7 @@ def nanstd(a: Array[f64, 2], axis: int, ddof: int = 0) -> Array[f64, 1]:
     """`nanstd` of each line of the matrix `a` along `axis`: of each column for axis 0, of each row
     for axis 1."""
     place = _place_of(axis, 2)
-    return _spreads(a[None, :, :], place, ddof).flatten()
+    return reduced(a[None, :, :], place, SPREAD, ddof).reshape(a.shape[2 - place])
 
 
 def nanstd(a: Array[f64, 3], axis: int, ddof: int = 0) -> Array[f64, 2]:
@@ -288,7 +159,7 @@ def nanstd(a: Array[f64, 3], axis: int, ddof: int = 0) -> Array[f64, 2]:
     0."""
     place = _place_of(axis, 3)
     shape = _shape_without(a, place)
-    return _spreads(a, place, ddof).reshape(shape)
+    return reduced(a, place, SPREAD, ddof).reshape(shape)
 
 
 def nanmin(a: Array[f64, 1]) -> f64:
@@ -311,7 +182,7 @@ def nanmin(a: Array[f64, 2], axis: int) -> Array[f64, 1]:
     """`nanmin` of each line of the matrix `a` along `axis`: of each column for axis 0, of each row
     for axis 1."""
     place = _place_of(axis, 2)
-    return _leasts(a[None, :, :], place, 1.0).flatten()
+    return reduced(a[None, :, :], place, LEAST).reshape(a.shape[2 - place])
 
 
 def nanmin(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
@@ -319,7 +190,7 @@ def nanmin(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
     0."""
     place = _place_of(axis, 3)
     shape = _shape_without(a, place)
-    return _leasts(a, place, 1.0).reshape(shape)
+    return reduced(a, place, LEAST).reshape(shape)
 
 
 def nanmax(a: Array[f64, 1]) -> f64:
@@ -342,7 +213,7 @@ def nanmax(a: Array[f64, 2], axis: int) -> Array[f64, 1]:
     """`nanmax` of each line of the matrix `a` along `axis`: of each column for axis 0, of each row
     for axis 1."""
     place = _place_of(axis, 2)
-    return (-_leasts(a[None, :, :], place, -1.0)).flatten()
+    return reduced(a[None, :, :], place, LARGEST).reshape(a.shape[2 - place])
 
 
 def nanmax(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
@@ -350,7 +221,7 @@ def nanmax(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
     0."""
     place = _place_of(axis, 3)
     shape = _shape_without(a, place)
-    return (-_leasts(a, place, -1.0)).reshape(shape)
+    return reduced(a, place, LARGEST).reshape(shape)
 
 
 def nanmedian(a: Array[f64, 1]) -> f64:
