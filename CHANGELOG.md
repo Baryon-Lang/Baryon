@@ -108,6 +108,8 @@ each may carry new features as well as fixes.
   tables of the CDS have surface gravities in `[cm/s2]`
   ([Magnitudes of a flux](docs/reference/astrobaryon-units.md#magnitudes-of-a-flux),
   [decision 0119](docs/decisions/0119-magnitudes-of-a-physical-unit.md), roadmap 4.2.3.5).
+- `g[1]` and `g[-1]` give a model of a compound one, as in AstroPy
+  ([Compound models](docs/reference/astrobaryon-modeling.md#compound-models), roadmap 4.2.7.14).
 
 ### How much of AstroPy is there
 
