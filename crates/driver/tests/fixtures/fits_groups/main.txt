@@ -1,0 +1,28 @@
+['abc', 'xyz', 'xyz']
+10
+[0.5  0.75 1.   1.25 1.5  1.75 2.   2.25 2.5  2.75]
+[0.125 1.125 2.125 3.125 4.125 5.125 6.125 7.125 8.125 9.125]
+(10, 2, 5)
+[10. 11. 12. 13. 14.]
+9.125
+2.75
+[[90. 91. 92. 93. 94.]
+ [95. 96. 97. 98. 99.]]
+SIMPLE  =                    T / conforms to FITS standard                      
+BITPIX  =                  -32 / array data type                                
+NAXIS   =                    3 / number of array dimensions                     
+NAXIS1  =                    0                                                  
+NAXIS2  =                    5                                                  
+NAXIS3  =                    2                                                  
+EXTEND  =                    T                                                  
+GROUPS  =                    T / has groups                                     
+PCOUNT  =                    3 / number of parameters                           
+GCOUNT  =                   10 / number of groups                               
+PTYPE1  = 'abc     '                                                            
+PTYPE2  = 'xyz     '                                                            
+PTYPE3  = 'xyz     '                                                            
+[12. 13.]
+[7. 8.]
+[[1.5  1.75 2.  ]
+ [2.25 2.5  2.75]]
+[1.5  1.75 2.  ]

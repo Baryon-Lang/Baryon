@@ -19,13 +19,15 @@ use types::Type;
 
 /// What a function's state holds while an outlined function is written in its place: the text
 /// and the debug locations of the function being written.
-struct Saved {
+struct Saved<'db> {
     /// The instructions written so far.
     code: String,
     /// Its failure blocks.
     failures: String,
     /// Its extra stack slots.
     slots: String,
+    /// The slots that values are copied to before a call drops them.
+    drop_copies: Vec<(Type<'db>, String)>,
     /// Its debug subprogram.
     scope: Option<String>,
     /// Its fixed debug location.
@@ -61,6 +63,7 @@ impl<'db> Function<'_, '_, 'db> {
             code: std::mem::take(&mut self.code),
             failures: std::mem::take(&mut self.failures),
             slots: std::mem::take(&mut self.slots),
+            drop_copies: std::mem::take(&mut self.drop_copies),
             scope: self.scope.take(),
             fixed_location: self.fixed_location.take(),
         };
@@ -73,6 +76,7 @@ impl<'db> Function<'_, '_, 'db> {
         self.code = saved.code;
         self.failures = saved.failures;
         self.slots = saved.slots;
+        self.drop_copies = saved.drop_copies;
         self.scope = saved.scope;
         self.fixed_location = saved.fixed_location;
         self.location = location;

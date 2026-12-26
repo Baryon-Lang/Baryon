@@ -64,8 +64,34 @@ impl Style {
         Self { space, times, line }
     }
 
-    /// The number of `unit` and its names in `format`.
+    /// The number of `unit` and its names in `format`, and the reference of a logarithm that has
+    /// one after them in parentheses, `mag(ct / s)`.
     fn unit(&self, unit: &Unit, format: &str, fraction: Fraction) -> String {
+        let named = self.product(unit, format, fraction);
+        match unit.reference() {
+            Some(reference) => {
+                Self::counted_from(&named, &self.product(reference, format, fraction), format)
+            }
+            None => named,
+        }
+    }
+
+    /// The logarithm `named` with its reference in parentheses, which stand beside the line of a
+    /// fraction of three lines of text.
+    fn counted_from(named: &str, reference: &str, format: &str) -> String {
+        if format.starts_with("latex") {
+            return format!(r"{named}\left({reference}\right)");
+        }
+        let lines: Vec<&str> = reference.split('\n').collect();
+        if let [over, line, under] = lines.as_slice() {
+            let margin = " ".repeat(named.chars().count() + 1);
+            return format!("{margin}{over}\n{named}({line})\n{margin}{under}");
+        }
+        format!("{named}({reference})")
+    }
+
+    /// The number of `unit` and its names in `format`.
+    fn product(&self, unit: &Unit, format: &str, fraction: Fraction) -> String {
         let mut scale = if unit.scale().to_bits() == 1.0_f64.to_bits() {
             String::new()
         } else {
