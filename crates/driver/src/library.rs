@@ -310,6 +310,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fits_groups",
     "fits_gzip",
     "fits_hcompress",
+    "fits_hcompress_planes",
     "fits_header_access",
     "fits_header_edit",
     "fits_header_moves",
