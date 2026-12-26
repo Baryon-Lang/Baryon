@@ -464,6 +464,88 @@ fn the_page_on_blurs_prints_what_it_says() -> io::Result<()> {
     )
 }
 
+/// Each filter that bends a picture shows at each place what its formula says, in every mode, and
+/// does not mind what lies past the edges or a number far too large.
+#[test]
+fn bent_pictures_show_what_the_formulas_say() -> io::Result<()> {
+    let found = printed(
+        "images-distorts",
+        include_str!("../fixtures/images/distorts.byn"),
+        &[],
+    )?;
+    assert_eq!(found, BENT);
+    Ok(())
+}
+
+/// What `distorts.byn` prints.
+const BENT: &str = "\
+where pixels come from, in hundredths of a pixel
+ripple 0 of 15328
+ripple down 0 of 15328
+waves 0 of 15328
+whirl 0 of 15328
+pinch 3 of 15328
+lens 0 of 15328
+sphere 0 of 15328
+hollow 0 of 15180
+column 0 of 15328
+mirrors 0 of 15328
+glass 0 of 15328
+ring 2 of 14944
+waves shapes 5.87 5.43 -5.87 4.20 3.80 -4.20 2.10 6.10 -5.90
+nothing done, and undone
+True True True True True True True True
+65 of 15328
+1 of 7808
+26 of 7808
+past the edges
+[0, 0, 0] [0, 0, 0, 0] [0 0 0 0] [255   0   0 255]
+[255, 0, 0] [255, 0, 0, 255] [255   0   0 255] [255   0   0 255]
+[255, 0, 0] [255, 0, 0, 255] [255   0   0 255] [255   0   0 255]
+[0, 0, 0] [0, 0, 0, 255] [  0   0   0 255] [255   0   0 255]
+[255, 255, 255] [255, 255, 255, 255] [255   0   0 255] [255 255 255 255]
+[0, 0, 0, 0] [255, 0, 0, 255]
+in every mode
+L True L True False
+LA True LA True False
+RGBA True RGBA True False
+I;16 True I;16 True False
+RGB;16 True RGB;16 True False
+RGBA;F True RGBA;F True False
+160 -9 9
+True True
+(1, 1) (1, 1) (1, 1) (1, 1) (1, 1) (1, 1)
+(1, 5) (1, 5) (1, 5) (1, 5) (1, 5) (1, 5)
+(0, 4) (0, 4) (0, 4) (0, 4) (0, 4) (0, 4)
+[255, 0, 0] [255, 0, 0] [0, 0, 0] [255, 0, 0] [0, 0, 0] (40, 40) (40, 40)
+refused
+period must be > 0, not 0.0
+a setting must be finite
+period must be > 0, not -1.0
+aspect must be > 0, not 0.0
+pinch is -1 to 1, not 1.5
+radius must be > 0, not 0.0
+main is -1 to 1, not 2.0
+zoom must be > 0, not 0.0
+depth is 0 to 1, not 1.1
+curvature is 0 to 1, not -0.1
+mirrors is 1 to 1000, not 0
+a setting must be finite
+refraction is 1 to 100, not 0.9
+amount is 0 to 1000000, not -1
+a seed is at least 0, not -1
+";
+
+/// The program of the page on bending prints what the page says.
+#[test]
+fn the_page_on_bending_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "image-distorts",
+        include_str!("../../../../docs/reference/image-distorts.md"),
+        1,
+    )
+}
+
 /// The programs of the page on detail, edges and noise print what the page says.
 #[test]
 fn the_page_on_detail_prints_what_it_says() -> io::Result<()> {

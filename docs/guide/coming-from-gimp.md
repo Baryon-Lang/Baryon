@@ -161,7 +161,8 @@ Exchange.
 
 ## Filters
 
-[Blurs](../reference/image-blurs.md) and [detail, edges and noise](../reference/image-detail.md) are
+[Blurs](../reference/image-blurs.md), [bending](../reference/image-distorts.md) and
+[detail, edges and noise](../reference/image-detail.md) are
 in `images.filters` too.
 
 | GIMP | Write |
@@ -177,12 +178,16 @@ in `images.filters` too.
 | Enhance > Despeckle | `median_blur` ≠, its plain form |
 | Edge-Detect > Edge, Laplace | `edge` ≠, `laplace` ≠ |
 | Edge-Detect > Sobel, Difference of Gaussians, Image Gradient | `sobel`, `difference_of_gaussians`, `image_gradient` |
+| Distorts > Ripple, Waves, Shift | `ripple` ≠, `waves` ≠, `shift` ≠ |
+| Distorts > Whirl and Pinch, Spherize, Apply Lens | `whirl_pinch` ≠, `spherize` ≠, `apply_lens` ≠ |
+| Distorts > Lens Distortion, Polar Coordinates, Kaleidoscope | `lens_distortion` ≠, `polar_coordinates` ≠, `kaleidoscope` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
-Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise and CIE LCh Noise. The menus
-Distorts, Light and Shadow, Map, Artistic, Decor, Combine, Web and Animation are planned.
+Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise and CIE LCh Noise. The rest
+of Distorts and the menus Light and Shadow, Map, Artistic, Decor, Combine, Web and Animation are
+planned.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
 [`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours, so
