@@ -392,10 +392,11 @@ fn a_value_that_owns_much_is_dropped_by_a_call() {
         assert_eq!(text.matches("call void @many.drop.0(").count(), calls);
         let main = "void many(void); int main(void) { many(); return 0; }";
         let executable = build(&format!("owns-{count}"), &text, main);
-        let freed: String = (1..=count)
+        let freed: Vec<String> = (1..=count)
             .map(|length| format!("freed {} bytes aligned to 8\n", 8 * length))
             .collect();
-        assert_eq!(run(&executable, &[]).as_deref(), Ok(&*freed.repeat(2)));
+        let twice = freed.concat().repeat(2);
+        assert_eq!(run(&executable, &[]).as_deref(), Ok(&*twice));
     }
 }
 

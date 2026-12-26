@@ -253,9 +253,9 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// Frees what the value of type `ty` at `address` owns. A struct that holds itself is dropped
-    /// by one [outlined](Function::outlined) function per type, one that owns much by [another]
-    /// (Function::drop_by_call), and a boxed `T | None` frees its
-    /// box after its `T` (decision 0076).
+    /// by one [outlined](Function::outlined) function per type, as is
+    /// [one that owns much](Function::drop_by_call), and a boxed `T | None` frees its box after its
+    /// `T` (decision 0076).
     pub(crate) fn drop_value(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
         match ty.kind(self.types.db) {
             TypeKind::Array { .. } => self.free_array(address, ty),
