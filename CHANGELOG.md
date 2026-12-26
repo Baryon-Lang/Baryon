@@ -195,6 +195,9 @@ each may carry new features as well as fixes.
 - **Edges in the example photo editor**: its tool Path selects along the edges between a few points,
   as GIMP's Scissors Select does, and its tool Select finds hair and soft edges near a rough
   selection, as Foreground Select does ([reference](docs/reference/gui.md), roadmap 4.8.160).
+- **Small PNG files from the example photo editor**: saving one asks whether it keeps all colours,
+  greys, or 256, 64 or 16 colours, and shows the result and its size
+  ([reference](docs/reference/gui.md), roadmap 4.8.163).
 - **A histogram in the example photo editor**: how dark and light the whole picture is, or what is
   selected, for each colour ([reference](docs/reference/gui.md), roadmap 4.8.161).
 - **Photoshop files**: `open_layers`, `save_layers`, `Editor.open` and `editor.save` read and write

@@ -1,5 +1,5 @@
-"""What the photo editor asks before it saves a JPEG or WebP file, or a photograph with a camera's
-notes: how good the picture is to be, how large the file then is, and what of the notes goes along.
+"""What the photo editor asks before it saves a JPEG, WebP or PNG file: how good the picture is to be
+or how many colours it keeps, how large the file then is, and what of a camera's notes goes along.
 """
 
 import gui
@@ -9,6 +9,16 @@ from images.editing import Editor
 from images.layers import Layer, merge_layers
 
 
+class Colours(Enum):
+    """What a PNG file keeps of the colours, in the order of the list."""
+
+    ALL = 0
+    GREYS = 1
+    MANY = 2  # 256
+    SOME = 3  # 64
+    FEW = 4  # 16
+
+
 class Export(Struct):
     """The answers, which stay for the next file."""
 
@@ -16,10 +26,11 @@ class Export(Struct):
     keeps_notes: bool  # whether the notes of the camera go into the file
     keeps_place: bool  # and with them where the photograph was taken
     keeps_all: bool  # whether a WebP file has every pixel as it is, whatever the quality
+    colours: Colours  # of a PNG file
 
     def first() -> Export:
         """A good quality, and the notes without the place, which a person may not think of."""
-        return Export(85.0, True, False, False)
+        return Export(85.0, True, False, False, Colours.ALL)
 
     def save(
         self: InOut[Self], ui: InOut[gui.Ui], editor: Editor, path: str
@@ -30,10 +41,15 @@ class Export(Struct):
         format = "WEBP" if name.endswith(".webp") else ""
         if name.endswith(".jpg") or name.endswith(".jpeg"):
             format = "JPEG"
-        has_notes = editor.exif is not None and (format != "" or name.endswith(".png"))
-        if format != "" or has_notes:
-            if not self._ask(ui, editor, path, format, has_notes):
+        elif name.endswith(".png"):
+            format = "PNG"
+        if format != "":
+            file = BytesIO()
+            if not self._ask(ui, editor, path, format, file):
                 return ""
+            if format == "PNG" and self.colours != Colours.ALL:
+                file.getvalue().tofile(path)
+                return "Saved."
         editor.save(
             path, round(self.quality), self.keeps_notes, self.keeps_place, self.keeps_all
         )
@@ -41,14 +57,14 @@ class Export(Struct):
 
     def _ask(
         self: InOut[Self], ui: InOut[gui.Ui], editor: Editor, path: str, format: str,
-        has_notes: bool,
+        file: InOut[BytesIO],
     ) -> Raises[bool, OSError | ValueError]:
-        """Shows the questions, and gives whether the person pressed Save. With a `format` that
-        changes the picture a little, its middle shows as the file will have it, each pixel as one
-        of the window."""
-        # As `Editor.save` does it: WebP keeps what is clear, and JPEG cannot.
+        """Shows the questions, and gives whether the person pressed Save. The middle of the picture
+        shows as the file will have it, each pixel as one of the window. `file` gets what is to be
+        saved, unless a PNG file keeps all colours, which needs no trial."""
+        # As `Editor.save` does it: WebP and PNG keep what is clear, and JPEG cannot.
         picture = Image.fromarray(editor.flat)
-        if format == "WEBP":
+        if format != "JPEG":
             picture = editor.picture()
             picture = picture.convert("RGBA" if "A" in picture.mode else "RGB")
         columns, rows = editor.size
@@ -66,11 +82,29 @@ class Export(Struct):
                     is_held = False
                 elif event.kind == gui.EventKind.KEY_PRESS:
                     leaves = leaves or event.key == "escape"
+                    saves = saves or event.key == "enter"
             scale = ui.view.scale
             wide = min(ui.view.width - int(16.0 * scale), columns)
             high = min(ui.view.height - int(240.0 * scale), rows)
             ui.text(f"Save as {path.split("/")[-1]}")
-            if format != "":
+            if format == "PNG":
+                names = ["All", "Greys", "256", "64", "16"]
+                colours = Colours(max(ui.drop_down("Colours", names, self.colours.value), 0))
+                if colours != self.colours:
+                    self.colours = colours
+                    size = 0
+                if colours == Colours.ALL:
+                    shown = editor.shown.copy()
+                elif size == 0:
+                    file = BytesIO()
+                    small = _with_colours(editor.to_screen(picture), colours)
+                    small.save(file, "PNG")
+                    size = len(file.getvalue())
+                    shown = _on_black(small.convert("RGBA")).to_array(u8)
+                if size > 0:
+                    ui.beside()
+                    ui.text(_size_text(size))
+            else:
                 quality = float(round(ui.slider("Quality", self.quality, 1.0, 100.0)))
                 keeps_all = self.keeps_all
                 if format == "WEBP":
@@ -87,12 +121,13 @@ class Export(Struct):
                     shown = editor.to_screen(_on_black(Image.open(file))).to_array(u8)
                 ui.beside()
                 ui.text("..." if size == 0 else _size_text(size))
-            if has_notes:
+            has_all = format != "PNG" or self.colours == Colours.ALL
+            if editor.exif is not None and has_all:
                 self.keeps_notes = ui.check_box("Keep the camera's notes", self.keeps_notes)
                 if self.keeps_notes:
                     ui.beside()
                     self.keeps_place = ui.check_box("and the place", self.keeps_place)
-            saves = ui.button("Save")
+            saves = ui.button("Save") or saves
             ui.beside()
             leaves = ui.button("Cancel") or leaves
             if wide > 0 and high > 0:
@@ -103,6 +138,13 @@ class Export(Struct):
                 break
         ui.skip_turn()
         return saves
+
+
+def _with_colours(picture: Image, colours: Colours) -> Raises[Image, ValueError]:
+    """`picture` with 8 bits a sample and only so many `colours`."""
+    if colours == Colours.GREYS:
+        return picture.convert("LA" if "A" in picture.mode else "L")
+    return picture.quantize([256, 64, 16][colours.value - 2])
 
 
 def _on_black(image: Image) -> Raises[Image, ValueError]:
