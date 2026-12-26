@@ -60,9 +60,10 @@ stirred [229, 229, 229] [0, 0, 0]
 
 - Lengths are in pixels. A `center` is a share of the width and of the height, (0.5, 0.5) being the
   middle.
-- `border` says what is seen past the edges, as in [`convolve`](image-blurs.md#other-uses-of-an-area): with `CLAMP` the
-  last pixel goes on, with `LOOP` the picture begins again, and with `NONE` there is nothing, which
-  is black in a picture without alpha.
+- `border` says what is seen past the edges, as in
+  [`convolve`](image-blurs.md#other-uses-of-an-area): with `CLAMP` the last pixel goes on, with
+  `LOOP` the picture begins again, and with `NONE` there is nothing, which is black in a picture
+  without alpha.
 - Each pixel of the new picture asks where in the old one its colour is, and takes it from there as
   light, between the pixels by the curve of Catmull and Rom. Where the picture shrinks, so that one
   pixel sees several, it is the mean of up to 8 by 8 places, and a fine pattern turns to an even
@@ -73,9 +74,9 @@ stirred [229, 229, 229] [0, 0, 0]
 
 `ripple` pulls each pixel up to `amplitude` to the side of the way the waves run, which is `angle`
 degrees clockwise from the right. `period` is from one wave to the next. `wave` is `SINE`,
-`TRIANGLE` or `SAWTOOTH`, whose jump tears the picture. `waves` pulls outward and inward from `center`, in
-rings or, with another `aspect` than 1, in ovals. In both a `phase` that grows from 0 to 1 over
-several pictures makes the waves run.
+`TRIANGLE` or `SAWTOOTH`, whose jump tears the picture. `waves` pulls outward and inward from
+`center`, in rings or, with another `aspect` than 1, in ovals. In both a `phase` that grows from 0
+to 1 over several pictures makes the waves run.
 
 ## Whirls, balls and glass
 
@@ -108,8 +109,8 @@ on a coin or a tyre. `depth` says how round it is: 1 is a circle, and 0 fills th
 
 `kaleidoscope` takes the wedge of the picture that begins `angle` degrees clockwise from the right,
 half a turn divided by `mirrors` wide, and repeats it round `center`, every other time mirrored.
-`turn` turns what comes out. `shift` moves each row by a random whole number of pixels up to `amount`,
-or with `down` each column.
+`turn` turns what comes out. `shift` moves each row by a random whole number of pixels up to
+`amount`, or with `down` each column.
 
 ## Errors
 
@@ -125,9 +126,9 @@ or with `down` each column.
 
 The formulas are geometry or our own, stand with each function, and give another picture for the
 same settings: `whirl_pinch` works in a circle and not in an oval, and `lens_distortion` takes k1
-and k2 and not -100 to 100. Ripple's Tileable, Brighten of Lens Distortion, Spherize's Angle of View and
-the Offset, Trim and Expand of Kaleidoscope are not here. Emboss, Engrave, Mosaic, Newsprint, Value
-Propagate, Video Degradation, Wind, Blinds, Curve Bend and Page Curl are planned.
+and k2 and not -100 to 100. Ripple's Tileable, Brighten of Lens Distortion, Spherize's Angle of View
+and the Offset, Trim and Expand of Kaleidoscope are not here. Emboss, Engrave, Mosaic, Newsprint,
+Value Propagate, Video Degradation, Wind, Blinds, Curve Bend and Page Curl are planned.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 published source of each.

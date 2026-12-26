@@ -1,11 +1,11 @@
-"""The filters of `images.filters` that move pixels (roadmap 4.8.10.6), on a picture whose light says
-where each pixel was: red its column and green its row. What each should show is worked out here in
+"""The filters of `images.filters` that move pixels (roadmap 4.8.10.6), on a picture whose light
+says where each pixel was: red its column and green its row. What each should show is worked out here in
 another way than in the library where there is one."""
 
 from images import Image
 from images.filters import (
-    Along, Border, Wave, apply_lens, kaleidoscope, lens_distortion, polar_coordinates, ripple, shift,
-    spherize, waves, whirl_pinch,
+    Along, Border, Wave, apply_lens, kaleidoscope, lens_distortion, polar_coordinates, ripple,
+    shift, spherize, waves, whirl_pinch,
 )
 from math import acos, asin, atan2, cos, exp, floor, hypot, inf, nan, pi, sin, tan
 
@@ -128,8 +128,8 @@ def main() -> Raises[None, ValueError]:
     print("lens", off(lens_distortion(place, 0.2, -0.1, 1.25), lambda x, y: onto(
         x, y, 0.8 + 0.16 * (0.64 * (x * x + y * y) / 20800.0)
         - 0.08 * (0.64 * (x * x + y * y) / 20800.0) ** 2)))
-    print("sphere", off(spherize(place),
-          lambda x, y: onto(x, y, (1.0 - acos(hypot(x, y) / 80.0) * 2.0 / pi) * 80.0 / hypot(x, y))))
+    print("sphere", off(spherize(place), lambda x, y: onto(
+        x, y, (1.0 - acos(hypot(x, y) / 80.0) * 2.0 / pi) * 80.0 / hypot(x, y))))
     print("hollow", off(spherize(place, -1.0),
           lambda x, y: onto(x, y, sin(hypot(x, y) * pi / 160.0) * 80.0 / hypot(x, y))))
     print("column", off(spherize(place, 0.5, along=Along.WIDTH),

@@ -1,5 +1,5 @@
-"""Internal file of `images.filters` (roadmap 4.8.10.6): the filters of GIMP's Distorts menu that move
-the pixels of a picture and change none. A program imports the functions from `images.filters`.
+"""Internal file of `images.filters` (roadmap 4.8.10.6): the filters of GIMP's Distorts menu that
+move the pixels of a picture and change none. A program imports the functions from `images.filters`.
 
 What each is for and which settings it has is in GIMP's manual. The formulas are geometry or our own
 rule, and stand with each function, so the numbers differ from GIMP's.
@@ -439,8 +439,8 @@ def _refracted(x: f64, y: f64, settings: tuple[f64, f64, f64, bool]) -> tuple[f6
 def shift(
     image: Image, amount: int = 5, down: bool = False, seed: int = 0, border: Border = Border.CLAMP
 ) -> Raises[Image, ValueError]:
-    """The picture with each row moved to the side by a random number of whole pixels, up to `amount`
-    to either side, or with `down` each column up or down. The same `seed` gives the same picture.
+    """The picture with each row moved to the side by a random number of whole pixels, up to
+    `amount` to either side, or with `down` each column up or down. The same `seed` gives the same picture.
 
     ```python
     def main() -> Raises[None, OSError | ValueError]:
