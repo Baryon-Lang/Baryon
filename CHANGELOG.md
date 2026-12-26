@@ -376,6 +376,9 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- `ndimage.rotate`, `affine_transform`, `map_coordinates` and `spline_filter` are up to 5 times as
+  fast, with the same values: turning a 512 by 512 image takes 16 ms on one core and 8 on four, from
+  45 and 26 ([Image processing](docs/reference/ndimage.md#cost), roadmap 3.22.17).
 - `KDTree` is built on every core, and in 0.6 of the time on one: 200,000 points in 30 ms on four
   cores, from 114. Matching 20,000 stars to 200,000 takes 29 ms, from 48, with the same matches
   ([Nearest neighbours](docs/reference/spatial.md#cost), roadmap 3.22.16).
