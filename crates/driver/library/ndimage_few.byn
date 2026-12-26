@@ -1,0 +1,96 @@
+"""The value of a rank in a window of few points around each pixel of an image (roadmap 3.22.14),
+for the rank, median and percentile filters of `ndimage_order.byn`. Internal to the standard
+library.
+
+The points around `LANES` pixels side by side are a table, a column a pixel, whose columns are
+sorted together. That is sooner done than a window that slides, `ndimage_sliding.byn`, while the
+window holds `FEW` points or fewer.
+"""
+
+from math import inf, isnan, nan
+
+from ndimage_columns import LANES, sort_columns, sorting_pairs
+from ndimage_lines import OUTSIDE, SHARED_STEPS, mapped
+
+FEW: Final = 16  # the most points of a window worth sorting, as measured
+
+
+class _Points(Struct):
+    """What a window of few points reads, and how its numbers are sorted."""
+
+    down: Array[int, 1]  # each point's row, from the window's pixel
+    right: Array[int, 1]  # and its column
+    pairs: Array[int, 2]  # the comparisons that bring the number of `rank` to its place
+    rank: int
+    mode: int  # the boundary mode
+    cval: f64  # what is read outside the image
+
+    def row(self, input: Array[f64, 2], i: int) -> Array[f64, 1]:
+        """The values sought in row `i` of `input`."""
+        columns = input.shape[1]
+        found: Array[f64, 1] = Array.zeros(columns)
+        room: Array[f64, 2] = Array.zeros((len(self.down), LANES))
+        for start in range(0, columns, LANES):
+            used = min(LANES, columns - start)
+            for p in range(len(self.down)):
+                row = mapped(i + self.down[p], input.shape[0], self.mode)
+                first = start + self.right[p]
+                if row != OUTSIDE and first >= 0 and first + used <= columns:
+                    for c in range(used):
+                        value = input[row, first + c]
+                        room[p, c] = value if value == value else inf
+                    continue
+                for c in range(used):
+                    value = self.read(input, row, first + c)
+                    room[p, c] = value if value == value else inf
+            sort_columns(room, self.pairs, used)
+            for c in range(used):
+                value = room[self.rank, c]
+                found[start + c] = value if value < inf else self.highest(input, i, start + c)
+        return found
+
+    def read(self, input: Array[f64, 2], row: int, column: int) -> f64:
+        """The pixel of `input` in `row`, itself mapped already, and at `column`, or `cval`
+        outside."""
+        inside = mapped(column, input.shape[1], self.mode)
+        return self.cval if row == OUTSIDE or inside == OUTSIDE else input[row, inside]
+
+    def highest(self, input: Array[f64, 2], i: int, j: int) -> f64:
+        """The value sought around row `i` and column `j`, where it is infinite when each NaN is
+        taken for infinity: NaN when that many of the window's numbers are, else infinity."""
+        numbers = 0
+        for p in range(len(self.down)):
+            row = mapped(i + self.down[p], input.shape[0], self.mode)
+            numbers += 0 if isnan(self.read(input, row, j + self.right[p])) else 1
+        return inf if self.rank < numbers else nan
+
+
+def few_ranked(
+    input: Array[f64, 2], footprint: Array[bool, 2], rank: int, mode: int, cval: f64, origin: int,
+) -> Array[f64, 2]:
+    """The value of `rank` among the True points of `footprint`, `FEW` or fewer, around each pixel
+    of `input`, extended by the boundary mode `mode`. A NaN counts as higher than every number.
+
+    Cost: about 12 comparisons a pixel for 5 points and 25 for 9, done for several pixels at a time.
+    The rows of all but a small image are shared among every core."""
+    rows, columns = input.shape
+    height, width = footprint.shape
+    down: list[int] = []
+    right: list[int] = []
+    for a in range(height):
+        for b in range(width):
+            if footprint[a, b]:
+                down.append(a - height // 2 - origin)
+                right.append(b - width // 2 - origin)
+    points = len(down)
+    window = _Points(
+        Array(down), Array(right), sorting_pairs(points, rank, rank), rank, mode, cval,
+    )
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    if rows * columns * points < SHARED_STEPS:
+        for i in range(rows):
+            result[i, :] = window.row(input, i)
+        return result
+    for i in prange(rows):
+        result[i, :] = window.row(input, i)
+    return result
