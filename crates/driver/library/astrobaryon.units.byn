@@ -26,6 +26,9 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon_units_close import allclose as allclose
 from astrobaryon_units_close import isclose as isclose
 
+# What kind of thing a unit measures (roadmap 3.35.15).
+from astrobaryon_units_shown import get_physical_type as get_physical_type
+
 # AstroPy's unit equivalencies (roadmap 4.2.3.4, record 0094), for
 # `q.to(unit, equivalencies=u.spectral())`.
 from astrobaryon_units_equivalencies import Equivalencies as Equivalencies

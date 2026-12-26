@@ -238,7 +238,7 @@ impl<'db> Body<'db> {
 
     /// Whether `data`, of the type `found`, is an array that a FITS image holds, which `callee`
     /// takes; reports what is not.
-    fn is_fits_image(&mut self, data: NodeId, found: Type<'db>, callee: &str) -> bool {
+    pub(super) fn is_fits_image(&mut self, data: NodeId, found: Type<'db>, callee: &str) -> bool {
         match found.kind(self.db) {
             TypeKind::Array { element, .. } if self.is_fits_element(*element) => true,
             TypeKind::Unknown => false,
@@ -274,7 +274,7 @@ impl<'db> Body<'db> {
 
     /// `value` in a `Raises` of the errors `names`, and of `ValueError`, for text that is not
     /// ASCII, when the call `node` writes a `table`.
-    fn fits_change_errors(
+    pub(super) fn fits_change_errors(
         &mut self,
         node: NodeId,
         value: Type<'db>,

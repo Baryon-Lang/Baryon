@@ -1,0 +1,34 @@
+class Odd(Exception):
+    message: str
+
+
+class Bag(Struct):
+    n: int
+
+    def __len__(self) -> int:
+        return self.n
+
+    def __getitem__(self, i: int) -> Raises[int, Odd]:
+        if i == 3:
+            raise Odd("three")
+        return i * 10
+
+
+def back(b: Bag) -> int:
+    return len(list(reversed(b)))
+
+
+def numbered(b: Bag) -> int:
+    return len(list(enumerate(b)))
+
+
+def paired(b: Bag) -> int:
+    return len(list(zip(b, [1, 2])))
+
+
+def made(b: Bag) -> int:
+    return max(reversed(b)) + len(set(reversed(b))) + sorted(reversed(b))[0]
+
+
+def main():
+    print(back(Bag(1)), numbered(Bag(1)), paired(Bag(1)), made(Bag(1)))

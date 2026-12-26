@@ -144,27 +144,27 @@ first part says what each status means and how the list is checked.
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
 | `Base` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
-| `CDS` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
+| `CDS` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"`, `"fits"` and `"vounit"` ([Functions of quantities](quantity-functions.md)) |
 | `CompositeUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
-| `Console` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
+| `Console` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"`, `"fits"` and `"vounit"` ([Functions of quantities](quantity-functions.md)) |
 | `Decibel` | Mapped | [`u.Decibel`](astrobaryon-units.md#magnitudes-of-a-flux) |
 | `DecibelUnit` | Mapped | [`u.DecibelUnit`](astrobaryon-units.md#magnitudes-of-a-flux) |
 | `Dex` | Mapped | [`u.Dex`](astrobaryon-units.md#magnitudes-of-a-flux) |
 | `DexUnit` | Mapped | [`u.DexUnit`](astrobaryon-units.md#magnitudes-of-a-flux) |
 | `Equivalency` | Not provided | The class of what `u.spectral()` and its kin give: here `u.Equivalencies`, which `+` joins as AstroPy's lists join ([Equivalencies](astrobaryon-units.md#equivalencies)) |
-| `FITS` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
+| `FITS` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"`, `"fits"` and `"vounit"` ([Functions of quantities](quantity-functions.md)) |
 | `FunctionQuantity` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
 | `FunctionUnitBase` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
-| `Generic` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
+| `Generic` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"`, `"fits"` and `"vounit"` ([Functions of quantities](quantity-functions.md)) |
 | `IrreducibleUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
-| `Latex` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
-| `LatexInline` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
+| `Latex` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"`, `"fits"` and `"vounit"` ([Functions of quantities](quantity-functions.md)) |
+| `LatexInline` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"`, `"fits"` and `"vounit"` ([Functions of quantities](quantity-functions.md)) |
 | `LogQuantity` | Mapped | [`u.LogQuantity`](astrobaryon-units.md#magnitudes-of-a-flux) |
 | `LogUnit` | Mapped | [`u.LogUnit`](astrobaryon-units.md#magnitudes-of-a-flux) |
 | `MagUnit` | Mapped | [`u.MagUnit`](astrobaryon-units.md#magnitudes-of-a-flux) |
 | `Magnitude` | Mapped | [`u.Magnitude`](astrobaryon-units.md#magnitudes-of-a-flux) |
 | `NamedUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
-| `OGIP` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
+| `OGIP` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"`, `"fits"` and `"vounit"` ([Functions of quantities](quantity-functions.md)) |
 | `PrefixUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
 | `Quantity` | Mapped | [`Quantity`](units.md) |
 | `QuantityInfo` | Not provided | The `info` attribute of AstroPy's mixin columns: tables of quantities are roadmap 4.2.6 |
@@ -174,7 +174,7 @@ first part says what each status means and how the list is checked.
 | `StructuredUnit` | Not provided | It makes units while the program runs, and every unit is known when the program is compiled |
 | `UFUNC_HELPERS` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
 | `UNSUPPORTED_UFUNCS` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
-| `Unicode` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
+| `Unicode` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"`, `"fits"` and `"vounit"` ([Functions of quantities](quantity-functions.md)) |
 | `Unit` | Mapped | [`u.Unit("km / s")`](units.md#units-written-as-text), for text written in the program; text the running program finds is roadmap 4.2.3 |
 | `UnitBase` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
 | `UnitConversionError` | Mapped | [`UnitConversionError`](astrobaryon-units.md#equivalencies), raised by a conversion with `equivalencies=`; elsewhere a mismatched unit is a compile error |
@@ -190,7 +190,7 @@ first part says what each status means and how the list is checked.
 | `UnitsError` | Not provided | A mismatched unit is a compile error ([Units](units.md)) |
 | `UnitsWarning` | Not provided | A warning class: nothing here gives it |
 | `UnrecognizedUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
-| `VOUnit` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
+| `VOUnit` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"`, `"fits"` and `"vounit"` ([Functions of quantities](quantity-functions.md)) |
 | `add_enabled_aliases` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `add_enabled_equivalencies` | Not provided | It changes every conversion of a running program, and units are checked when the program is compiled: give the call its own [`equivalencies=`](astrobaryon-units.md#equivalencies) |
 | `add_enabled_units` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
@@ -209,7 +209,7 @@ first part says what each status means and how the list is checked.
 | `doppler_relativistic` | Mapped | [`doppler_relativistic`](astrobaryon-units.md#equivalencies) |
 | `enable` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `get_current_unit_registry` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
-| `get_format` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"` and `"fits"` ([Functions of quantities](quantity-functions.md)) |
+| `get_format` | Not provided | A unit's text format, taken by name, as `unit.to_string("latex")`: the class adds nothing. Built are `"generic"`, `"console"`, `"unicode"`, `"latex"`, `"latex_inline"`, `"fits"` and `"vounit"` ([Functions of quantities](quantity-functions.md)) |
 | `isclose` | Mapped | [`isclose`](astrobaryon-units.md#comparing-within-a-tolerance) |
 | `logarithmic` | Mapped | [`u.logarithmic`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `magnetic_flux_field` | Mapped | [`u.magnetic_flux_field`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
@@ -338,10 +338,10 @@ first part says what each status means and how the list is checked.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `Auxprm` | Coming | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
+| `Auxprm` | Mapped | [`Auxprm`](astrobaryon-wcs.md#the-observer-and-the-projection): `w.wcs.aux`, the size of the Sun or a planet and the observer's place |
 | `BaseHighLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `BaseLowLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
-| `Celprm` | Coming | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
+| `Celprm` | Mapped | [`Celprm`](astrobaryon-wcs.md#the-observer-and-the-projection): `w.wcs.cel`, how the map lies on the sky; without `offset` |
 | `DistortionLookupTable` | Mapped | [Lookup tables](astrobaryon-wcs.md#lookup-tables) |
 | `FITSFixedWarning` | Not provided | A warning class: nothing here gives it |
 | `FITSWCSAPIMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
@@ -368,7 +368,7 @@ first part says what each status means and how the list is checked.
 | `PRJ_PVN` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
 | `PRJ_QUADCUBE` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
 | `PRJ_ZENITHAL` | Not provided | A wcslib flag: Baryon's `WCS` is written from the WCS papers, not on wcslib, and takes no flags |
-| `Prjprm` | Coming | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
+| `Prjprm` | Mapped | [`Prjprm`](astrobaryon-wcs.md#the-observer-and-the-projection): `w.wcs.cel.prj`, or one projection by itself; without `bounds`, `m`, `n` and `w` |
 | `RA_DEC_ORDER` | Not provided | Docstring templates AstroPy uses to write its own documentation |
 | `RETURNS` | Not provided | Docstring templates AstroPy uses to write its own documentation |
 | `SingularMatrixError` | Not provided | An error class: a function that raises `ValueError` today cannot raise another without breaking programs that catch it, which 1.0.0 promises not to do; catch `ValueError`, whose message says what is wrong |
