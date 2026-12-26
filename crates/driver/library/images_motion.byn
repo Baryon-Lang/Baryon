@@ -249,7 +249,7 @@ def _summed(
     for place in range(size):
         y, x = ys[place], xs[place]
         some = _nothing()
-        if y >= 0.0 and x >= 0.0 and y < rows - 1 and x < columns - 1:
+        if y >= 0.0 and x >= 0.0 and y + 1.0 < rows and x + 1.0 < columns:
             some = _inside(picture, y, x)
         elif y > -1.0 and x > -1.0 and y < rows and x < columns:
             some = _sample(picture, y, x)
@@ -387,8 +387,10 @@ def _sample(picture: Array[f32, 3], y: f64, x: f64) -> _Some:
 
 
 def _inside(picture: Array[f32, 3], y: f64, x: f64) -> _Some:
-    """`_sample` between four pixels that are all in the picture."""
-    top, left = int(y), int(x)
+    """`_sample` between four pixels that are all in the picture. Both places plus 1, rounded as
+    here, have to be at least 1 and below its size. A place a rounding step before a pixel counts as
+    in it, so that the colour of a clear one never comes from the pixel before."""
+    top, left = int(y + 1.0) - 1, int(x + 1.0) - 1
     down, right = y - top, x - left
     p, q = (1.0 - down) * (1.0 - right), (1.0 - down) * right
     r, s = down * (1.0 - right), down * right
