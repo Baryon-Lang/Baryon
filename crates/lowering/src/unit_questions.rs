@@ -4,7 +4,7 @@
 //!
 //! The checker recorded each as a built-in named `Unit.` and the question, whose arguments are
 //! read for their types alone. A `bool` and a unit's text are constants; a physical type's name,
-//! the LaTeX of a number and a unit as a FITS file writes it are the library's
+//! the LaTeX of a number and a unit as a FITS file or a `VOTable` writes it are the library's
 //! `astrobaryon_units_shown.byn`'s.
 
 use crate::builder::Builder;
@@ -14,7 +14,8 @@ use mir::{Callee, Constant, ConstantValue, Operand, Piece, Place, Rvalue};
 use syntax::NodeId;
 use types::{FormatClass, FormatSpec, Type, TypeKind, Unit};
 
-/// The library file whose `physical_kind`, `in_latex` and `unit_in_header` the questions are lowered to.
+/// The library file whose `physical_kind`, `in_latex`, `unit_in_header` and `unit_in_votable` the
+/// questions are lowered to.
 const LIBRARY_FILE: &str = "astrobaryon_units_shown";
 
 impl<'db> Builder<'db> {
@@ -55,13 +56,21 @@ impl<'db> Builder<'db> {
                     self.text_of_value(place, value, node);
                 }
             }
+            (question, [unit]) if question.starts_with("rounded/") => {
+                self.rounded_quantity(place, unit, (question, arguments), node);
+            }
             (question, [unit]) => {
                 let mut parts = question.split('/').skip(1);
                 let (format, fraction) = (parts.next(), parts.next());
-                if format == Some("fits") {
+                let refusing = match format {
+                    Some("fits") => Some("unit_in_header"),
+                    Some("vounit") => Some("unit_in_votable"),
+                    _ => None,
+                };
+                if let Some(function) = refusing {
                     let shown = written(unit, "", "").unwrap_or_default();
                     let shown = self.borrowed_text(&shown, node);
-                    return self.shown_by_library(place, "unit_in_header", vec![shown], node);
+                    return self.shown_by_library(place, function, vec![shown], node);
                 }
                 let text = written(unit, format.unwrap_or(""), fraction.unwrap_or(""));
                 let (Some(text), &[Some(value)]) = (text, arguments) else {
@@ -125,6 +134,40 @@ impl<'db> Builder<'db> {
         let shown = self.borrowed_text(shown.trim_matches('$'), node);
         let arguments = vec![mir::Argument::Borrow(Place::from(number)), shown];
         self.shown_by_library(place, "in_latex", arguments, node);
+    }
+
+    /// `distance.to_string(precision=3)`, the `question` `rounded/3` of the quantity in
+    /// `arguments`, into `place`: its number with so many decimals, and its unit `unit` after it.
+    /// The library picks between the two ways to write the number once its size is known.
+    ///
+    /// Cost: a few new strings.
+    fn rounded_quantity(
+        &mut self,
+        place: Place,
+        unit: &Unit,
+        (question, arguments): (&str, &[Option<NodeId>]),
+        node: NodeId,
+    ) {
+        let digits = question.trim_start_matches("rounded/");
+        let &[Some(value)] = arguments else {
+            return self.unsupported(node, "this precision of a quantity");
+        };
+        let number = self.borrow(value);
+        let mut given = Vec::new();
+        for spec in [
+            format!(".{digits}f"),
+            format!(".{digits}e"),
+            ".17e".to_owned(),
+        ] {
+            let Ok(spec) = FormatSpec::parse(&spec) else {
+                return self.unsupported(node, "this precision of a quantity");
+            };
+            let text = self.new_text(vec![Piece::Value(number.clone(), spec)], node);
+            given.push(mir::Argument::Borrow(Place::from(text)));
+        }
+        let shown = written(unit, "", "").unwrap_or_default();
+        given.push(self.borrowed_text(&shown, node));
+        self.shown_by_library(place, "rounded", given, node);
     }
 
     /// The call of `function` of the library's file with `arguments`, a new `str` into `place`.

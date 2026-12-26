@@ -92,6 +92,10 @@ each may carry new features as well as fixes.
   file byte for byte
   ([Writing an image piece by piece](docs/reference/data-files.md#writing-an-image-piece-by-piece),
   roadmap 4.2.5.15).
+- `q.to_string(precision=3)`, `unit.to_string("vounit")`, the way VOTables write units, and
+  `u.get_physical_type(q)`, as in AstroPy
+  ([Units and quantities as text](docs/reference/quantity-functions.md#units-and-quantities-as-text),
+  roadmap 3.35.15).
 
 ### How much of AstroPy is there
 
