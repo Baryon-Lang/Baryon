@@ -247,3 +247,80 @@ def main() -> Raises[None, OSError]:
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "774 2879230056 0\n");
     Ok(())
 }
+
+/// Rows of a filtered photograph, small numbers with a run from before now and then, give the
+/// streams that Baryon 1.0.0 gave, though the encoder then looks for matches of six bytes and more
+/// in chains of their own (roadmap 3.27.16): one CRC-32 over 72 streams, 34 of which need them.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn filtered_rows_keep_the_bytes_of_the_first_encoder() -> std::io::Result<()> {
+    let program = "\
+from zlib import crc32, decompress
+from zlib_codes import Writer
+from zlib_deflate import deflate
+
+
+def rows(size: int, noise: int) -> Array[u8, 1]:
+    data = Array.zeros(size, u8)
+    seed = size + noise
+    back = 0
+    for i in range(size):
+        seed = (seed * 48271) % 2147483647
+        # Now and then a run from up to 32,768 bytes before.
+        if i > 40000 and seed // 64 % 50 == 0:
+            back = 1 + seed // 4096 % 32768
+        elif i % 40 == 0:
+            back = 0
+        data[i] = data[i - back] if back > 0 else u8((seed // 16 % noise - noise // 2) & 255)
+    return data
+
+
+def main() -> Raises[None, OSError]:
+    check = 0
+    wrong = 0
+    for size in [3000, 40000, 65540, 150000]:
+        for noise in [3, 6, 20]:
+            data = rows(size, noise)
+            for level in [4, 6, 9]:
+                for start in [0, size // 2]:
+                    writer = Writer(Array.zeros(64, u8), 0, 0, 0)
+                    deflate(data, level, 15, writer, True, start, True)
+                    stream = writer.data[: writer.length].copy()
+                    check = crc32(stream, check)
+                    if start == 0:
+                        back = decompress(stream, -15)
+                        wrong += int(len(back) != size or bool((back != data).any()))
+    print(check, wrong)
+";
+    let directory = package(
+        "zlib-filtered",
+        &[
+            ("main.byn", program),
+            (
+                "zlib_codes.byn",
+                include_str!("../../library/zlib_codes.byn"),
+            ),
+            (
+                "zlib_deflate.byn",
+                include_str!("../../library/zlib_deflate.byn"),
+            ),
+            (
+                "zlib_inflate.byn",
+                include_str!("../../library/zlib_inflate.byn"),
+            ),
+            (
+                "zlib_matches.byn",
+                include_str!("../../library/zlib_matches.byn"),
+            ),
+        ],
+    )?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", super::stderr(&output));
+    let ran = super::program_command(&program).output()?;
+    assert_eq!(super::stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "3104568608 0\n");
+    Ok(())
+}

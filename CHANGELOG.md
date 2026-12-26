@@ -154,6 +154,8 @@ each may carry new features as well as fixes.
   hold deflate streams. On one core a 1024 by 1024 color picture is saved as PNG in 208 ms, from
   421, and a 2048 by 2048 FITS image of `i16`s coded `GZIP_2` in 0.63 s, from 1.30, where AstroPy
   takes 0.81 ([Compression](docs/reference/compression.md#zlibcompress), roadmap 3.27.15).
+- **Photographs are saved as PNG** in 1.1 s on four cores and 2.7 on one for 24 million pixels, where
+  it took 4.3 and 13, with the same bytes ([Cost](docs/reference/images.md#cost), roadmap 3.27.16).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
