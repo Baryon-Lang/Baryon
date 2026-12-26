@@ -24,7 +24,8 @@ fn writers(body: &str) -> Result<Vec<&'static str>, String> {
 fn compiled(body: &str) -> Result<String, String> {
     let program = format!(
         "import sys\nfrom io import BytesIO\nfrom pathlib import Path\n\nfrom images import \
-         Image\nfrom images.editing import Editor\n\n\ndef main() -> Raises[None, OSError | ValueError]:\n    image = \
+         Image\nfrom images.editing import Editor\n\n\ndef main() -> Raises[None, OSError | \
+         ValueError]:\n    image = \
          Image.new(\"RGB\", (2, 2))\n    name = sys.argv[1].copy()\n    {}\n",
         body.replace('\n', "\n    ")
     );

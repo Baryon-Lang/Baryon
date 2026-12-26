@@ -80,7 +80,7 @@ def _draw_outline(
     left, top, right, bottom = box
     rows, columns = selected.shape
     wide = max(columns, rows) // 800 + 1  # still a line when all of a large picture is on a screen
-    for row in range(top, bottom):
+    for row in prange(top, bottom):
         for column in range(left, right):
             if selected[row, column] < 0.5:
                 continue

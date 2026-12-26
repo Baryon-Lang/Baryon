@@ -275,6 +275,9 @@ each may carry new features as well as fixes.
 - **Clear layers of an `Editor` take no memory** until something is painted there, and are there at
   once: eight on 24 million pixels take 20 MB and 5 ms together where they took 760 MB and 1.7 s
   ([reference](docs/reference/image-editing.md#layers), roadmap 4.8.131).
+- **A stroke of an `Editor` begins at once**: `begin()` takes less than 1 ms on 24 million pixels
+  where it copied the whole layer in 30 to 80
+  ([reference](docs/reference/image-editing.md#a-first-edit), roadmap 4.8.133).
 
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and

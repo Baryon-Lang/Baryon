@@ -225,6 +225,13 @@ class Editor(Struct):
 
         `ValueError` for a colour that cannot be read, an `area` of another size, or a group.
         """
+        if area is None and not self.is_on_mask:
+            self._check_pixels()
+            place = self._area.bounds(self.size)
+            size = (place[2] - place[0], place[3] - place[1])
+            box = self._replace_part(Image.new(self.mode, size, color), place, False)
+            self.name_step("Fill")
+            return box
         ink = Image.new(self.mode, self.size, color)
         match area:
             case Selection() as part:
@@ -256,11 +263,19 @@ class Editor(Struct):
         if image.size != self.size:
             raise ValueError("images do not match")
         box = self._area.bounds(self.size)
-        left, top, _, _ = box
-        chosen = self.chosen
         if self.is_on_mask:
             return self._replace_mask(image.crop(box), box, same_step)
         made = image.crop(box) if image.mode == self.mode else image.convert(self.mode).crop(box)
+        return self._replace_part(made, box, same_step)
+
+    def _replace_part(
+        self: InOut[Self], image: Owned[Image], box: tuple[int, int, int, int], same_step: bool
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """What `replace` does once `image` holds only the part `box`, which holds all that is
+        selected, in the mode of the layers."""
+        left, top, _, _ = box
+        chosen = self.chosen
+        made = image
         is_first = not (
             same_step and self._going == Going.REPLACE and self._done[-1].layer == chosen
         )
