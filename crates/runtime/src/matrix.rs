@@ -27,7 +27,7 @@ mod kernels;
 #[cfg(test)]
 mod tests;
 
-use crate::parallel::{Chunk, run};
+use crate::parallel::{Apart, Chunk, run};
 pub(crate) use kernels::Element;
 use kernels::{Kernel, MOST_TILE};
 
@@ -103,20 +103,6 @@ struct Pass<'pack, T> {
 // SAFETY: cores write through `result` only the entries of their
 // own block of rows and panels, which no other core touches ([`product`]'s promise).
 unsafe impl<T: Sync> Sync for Pass<'_, T> {}
-
-/// An address several cores write apart from one another.
-struct Shared<T>(*mut T);
-
-#[allow(unsafe_code, reason = "a raw pointer is `!Sync` by default")]
-// SAFETY: each core writes a part of its own, as each use says.
-unsafe impl<T: Send> Sync for Shared<T> {}
-
-impl<T> Shared<T> {
-    /// The address, taken from the whole struct so that a closure borrows that.
-    fn address(&self) -> *mut T {
-        self.0
-    }
-}
 
 /// Copies `count` columns of `from`, `first` and on, of its rows `inner[0]` and the `inner[1]`
 /// after it, into `panel`: the columns of one row side by side, `width` of them, with zeros after
@@ -298,7 +284,7 @@ unsafe fn product_with<T: Element>(
     let mut packed = vec![T::default(); panels * width * DEPTH.min(inner)];
     for first in (0..inner).step_by(DEPTH) {
         let depth = DEPTH.min(inner - first);
-        let to = Shared(packed.as_mut_ptr());
+        let to = Apart::new(packed.as_mut_ptr());
         let pack_right = |panel: usize| {
             let column = panel * width;
             let count = width.min(columns - column);
