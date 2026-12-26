@@ -10,16 +10,32 @@ use std::process::Command;
 /// infinite element, and several percentiles in one call.
 #[test]
 fn statistics_without_nans_match_numpy() -> io::Result<()> {
-    let program = include_str!("../fixtures/stats_nan/nan.byn");
-    let directory = package("stats-nan", &[("main.byn", program)])?;
+    assert_prints(
+        "stats-nan",
+        include_str!("../fixtures/stats_nan/nan.byn"),
+        include_str!("../fixtures/stats_nan/nan.txt"),
+    )
+}
+
+/// The same statistics along each axis of arrays large enough to be shared among the cores and to
+/// be read in pieces: matrices wide, tall and even, and a stack of images (roadmap 4.2.19.41).
+#[test]
+fn statistics_without_nans_of_large_arrays_match_numpy() -> io::Result<()> {
+    assert_prints(
+        "stats-nan-large",
+        include_str!("../fixtures/stats_nan/large.byn"),
+        include_str!("../fixtures/stats_nan/large.txt"),
+    )
+}
+
+/// Asserts that `program`, built in a package called `name`, prints `expected`.
+fn assert_prints(name: &str, program: &str, expected: &str) -> io::Result<()> {
+    let directory = package(name, &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let run = Command::new(&executable).output()?;
     assert!(run.status.success(), "{}", stderr(&run));
-    assert_eq!(
-        String::from_utf8_lossy(&run.stdout),
-        include_str!("../fixtures/stats_nan/nan.txt")
-    );
+    assert_eq!(String::from_utf8_lossy(&run.stdout), expected);
     Ok(())
 }
 
