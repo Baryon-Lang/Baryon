@@ -1,0 +1,88 @@
+"""Internal file of the image library (roadmap 4.8.168): the tables of colours in `.cube` files,
+which programs for films and photographs exchange. A program cannot import this file.
+
+Adobe publishes the format as the "Cube LUT Specification", version 1.0. It is text: a line with how
+many colours the table has along each side, a few others, and then a new colour a line, for the old
+ones in an order where red changes first and blue last.
+"""
+
+from math import isfinite
+from os import ErrorKind
+
+# The most colours along a side that `Adjustment.color_lookup` takes.
+_MOST_STEPS: Final = 255
+
+
+def cube_table(path: str) -> Raises[Array[f64, 4], OSError | ValueError]:
+    """The table in the file at `path`, as `Adjustment.color_lookup` takes it.
+
+    # Errors
+
+    `OSError` when the file cannot be read, is no such file or is damaged, and `ValueError` when it
+    holds something else than one table for colours from 0 to 1."""
+    data = Array.fromfile(path, u8)
+    for k in range(len(data)):
+        if data[k] > 127:
+            data[k] = 32  # only names and remarks have such letters, in any encoding
+    side = 0
+    numbers: list[f64] = []
+    for line in data.tobytes().decode().replace("\r", "\n").split("\n"):
+        words = line.split()
+        if len(words) == 0 or words[0].startswith("#") or words[0] == "TITLE":
+            continue
+        if words[0][0] in "+-.0123456789":
+            if len(words) != 3:
+                raise _damaged(f"a colour has 3 numbers, not {len(words)}", path)
+            for word in words:
+                numbers.append(_number(word, path))
+        elif words[0] == "LUT_3D_SIZE" and len(words) == 2:
+            asked = _number(words[1], path)
+            if not (asked >= 2.0 and asked <= f64(_MOST_STEPS)) or asked != round(asked):
+                raise _damaged(f"a table has 2 to {_MOST_STEPS} along each side", path)
+            side = int(asked)
+        elif words[0] in ["DOMAIN_MIN", "DOMAIN_MAX", "LUT_3D_INPUT_RANGE"]:
+            _check_range(words, path)
+        elif words[0].startswith("LUT_"):
+            raise ValueError(f"{words[0]} in a .cube file is not built yet")
+        else:
+            raise _damaged("the file is no .cube file", path)
+    if side == 0:
+        raise _damaged("the file is no .cube file", path)
+    if len(numbers) != 3 * side * side * side:
+        raise _damaged(f"not {side} by {side} by {side} colours", path)
+    table: Array[f64, 4] = Array.zeros((side, side, side, 3), f64)
+    at = 0
+    for blue in range(side):
+        for green in range(side):
+            for red in range(side):
+                for channel in range(3):
+                    table[red, green, blue, channel] = numbers[at]
+                    at += 1
+    return table
+
+
+def _check_range(words: list[str], path: str) -> Raises[None, OSError | ValueError]:
+    """Raises the error for a line that has the table begin elsewhere than at 0 or end elsewhere
+    than at 1."""
+    usual = [0.0, 1.0]
+    if words[0] != "LUT_3D_INPUT_RANGE":
+        usual = [0.0 if words[0] == "DOMAIN_MIN" else 1.0 for _ in range(3)]
+    found = [_number(word, path) for word in words[1:]]
+    if found != usual:
+        raise ValueError("a table for colours beyond 0 to 1 is not built yet")
+
+
+def _number(word: str, path: str) -> Raises[f64, OSError]:
+    """The number that `word` writes, which is finite: `float` reads "nan" and "1e999" as well."""
+    try:
+        value = float(word)
+        if isfinite(value):
+            return value
+    except ValueError:
+        pass
+    raise _damaged(f"{word} is no number", path)
+
+
+def _damaged(what: str, path: str) -> OSError:
+    """The error for a file at `path` that cannot be used."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), what.copy(), path.copy())

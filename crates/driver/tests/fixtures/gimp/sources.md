@@ -234,6 +234,7 @@ Not built: gradients that follow an outline, and dithered ones.
 | Function | Source |
 | --- | --- |
 | `load_brush` | Published: the pages gbr and gih there, and GIMP's manual, "Creating animated brushes", for what chooses a picture. Measured: white in a grey brush paints in full. The speed that counts as full is our own |
+| `load_color_lookup` | Published: Adobe, "Cube LUT Specification", version 1.0. What it leaves open, letters beyond ASCII and words of single programs, is our own rule |
 | `load_palette`, `load_gradient`, `load_pattern` | Published: the pages gpl, ggr and pat of GIMP's developer site, https://developer.gimp.org/core/standards/. The order of the bytes in a pattern is not stated there; it is that of the files GIMP 2.10 installs |
 
 Read alike: 40 palettes and 58 patterns by a reader in Python, and 36 gradients by GIMP 2.10 itself,

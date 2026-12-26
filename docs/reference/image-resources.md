@@ -1,15 +1,16 @@
 # Image resources
 
 `images.resources` reads palettes, gradients, patterns and brushes from files, in the formats GIMP
-saves them in. Baryon carries none of GIMP's own; you find them in its folder, and many more on the
-web. It is a **preview**: a later release may change its names and forms.
-[Roadmap](../../ROADMAP.md) 4.8.16 lists what follows.
+saves them in, and tables of colours. Baryon carries none of GIMP's own; you find them in its
+folder, and many more on the web. It is a **preview**: a later release may change its names and
+forms. [Roadmap](../../ROADMAP.md) 4.8.16 lists what follows.
 
 | Name | What it gives |
 | --- | --- |
 | [`load_palette(path)`](#palettes) | The colours of a GPL file, each with its name |
 | [`load_gradient(path, foreground="black", background="white")`](#gradients) | The stops of a GGR file, for [`Gradient`](image-fills.md#gradients) |
 | [`load_pattern(path)`](#patterns) | The picture in a PAT file, for [`tiled`](image-fills.md#patterns) |
+| [`load_color_lookup(path)`](#tables-of-colours) | The table in a CUBE file, for [`Layer.adjust`](image-layers.md#adjustment-layers) |
 | [`load_brush(path)`](#brushes) | The brush in a GBR or GIH file, a [`Stamp`](image-brushes.md#marks-from-pictures) |
 
 ## Palettes
@@ -96,11 +97,48 @@ Two kinds of brush files are left out. VBR has only the settings of a round brus
 description does not state: make a [`Brush`](image-brushes.md) instead. ABR is Photoshop's, and Adobe
 publishes no description of it.
 
+## Tables of colours
+
+A table of colours, or LUT, gives photographs and films a look: what blue becomes, and what a light
+skin does. Programs for both exchange them as `.cube` files, which are text. This program writes a
+small one, and lays it over a colour:
+
+```python
+from images import Image
+from images.layers import Layer, merge_layers
+from images.resources import load_color_lookup
+from pathlib import Path
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines = ["TITLE \"Warm\"", "LUT_3D_SIZE 2"]
+    for blue in [0.0, 0.8]:  # as far as it goes from now on
+        for green in [0.0, 1.0]:
+            for red in [0.1, 1.0]:  # and from where
+                lines.append(f"{red} {green} {blue}")
+    Path("warm.cube").write_text("\n".join(lines))
+    photo = Layer(Image.new("RGB", (1, 1), "#204060"))
+    layers = [photo, Layer.adjust(load_color_lookup("warm.cube"))]
+    print(merge_layers(layers, (1, 1)).getpixel((0, 0)))
+```
+
+```text
+[54, 64, 77, 255]
+```
+
+It is an [adjustment](image-layers.md#a-table-of-colours) like the others: the pixels below stay as
+they are, and a `.psd` file keeps it, but no `.xcf` file. Not read are files with curves,
+`LUT_1D_SIZE`, in place of a table or beside one, and tables for colours beyond 0 to 1.
+
+Most tables are made for pictures as they show, in sRGB. One made for the flat pictures of a film
+camera, "LOG", looks far too strong on others.
+
 ## Errors
 
 | What went wrong | Error |
 | --- | --- |
 | A file that cannot be read, is of another format, or is damaged | `OSError`, with what is wrong and the path |
+| A table of colours with curves, or for colours beyond 0 to 1 | `ValueError`, which says so |
 | A pattern or a brush of more than 100 million pixels | `OSError` |
 | A gradient with a piece, or a brush with a choice, that is not built | `ValueError`, which says so |
 | A `foreground` or `background` that is no colour | `ValueError` |
