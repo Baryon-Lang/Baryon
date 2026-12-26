@@ -45,6 +45,26 @@ fn colour_is_dragged_and_light_goes_by_stops() -> io::Result<()> {
     Ok(())
 }
 
+/// `dodge` gives the nearest sample to its definition in every depth, with and without tables, and
+/// `getcolors` counts each grey.
+#[test]
+fn dodge_follows_its_definition() -> io::Result<()> {
+    let found = printed_beside(
+        "images-dodge-light",
+        include_str!("../fixtures/images/dodge_light.byn"),
+        &[],
+        &[],
+    )?;
+    let expected = "\
+5834752 0
+nan
+256 True
+True [(8192, [0]), (8192, [1])]
+";
+    assert_eq!(found, expected);
+    Ok(())
+}
+
 /// Only the box that a mark can reach changes, and it changes as if the whole picture were worked
 /// on.
 #[test]

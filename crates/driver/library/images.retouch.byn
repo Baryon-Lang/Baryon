@@ -23,11 +23,15 @@ from images import Image
 from images.layers import with_layer
 from images.selections import Selection
 from images_box import box_of, part_of, put_back
-from images_linear import light_of, of_light
+from images_modes import depth_in
 from images_retouch_heal import healed
 from images_retouch_light import Tones as Tones
-from images_retouch_light import lit
+from images_retouch_light import (
+    byte_of, float_of, light_of_byte, light_of_word, lit, word_of,
+)
 from images_retouch_move import Move, along_plane, moved, seen, straight
+from images_solid import solid_mode
+from images_tables import load_float
 
 
 def clone(
@@ -138,9 +142,27 @@ def dodge(
     box = box_of(mask)
     if box[2] == 0:
         return image.copy()
-    part = image.crop(box)
-    brighter = lit(light_of(part), part_of(mask, box), stops, tones)
-    return put_back(image, of_light(part, brighter), box)
+    if box == (0, 0, image.width, image.height) and image.mode == solid_mode(image):
+        return _dodged(image, mask, (0, 0), stops, tones)
+    return put_back(image, _dodged(image.crop(box), mask, (box[0], box[1]), stops, tones), box)
+
+
+def _dodged(
+    part: Image, mask: Array[f32, 2], corner: tuple[int, int], stops: f64, tones: Tones
+) -> Raises[Image, ValueError]:
+    """`dodge` for a `part` of a picture that begins at `corner`."""
+    depth = depth_in(solid_mode(part))
+    if depth == 8:
+        bytes = part.to_array(u8)
+        lit(bytes, mask, corner, stops, tones, 255, light_of_byte, byte_of)
+        return Image._of(bytes)
+    if depth == 16:
+        words = part.to_array(u16)
+        lit(words, mask, corner, stops, tones, 65535, light_of_word, word_of)
+        return Image._of(words)
+    floats = part.to_array(f32)
+    lit(floats, mask, corner, stops, tones, 0, load_float, float_of)
+    return Image._of(floats)
 
 
 def _check_size(image: Image, selection: Selection) -> Raises[None, ValueError]:

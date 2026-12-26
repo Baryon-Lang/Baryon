@@ -46,6 +46,10 @@ each may carry new features as well as fixes.
   enlarging a grey picture to 24 million pixels with `BICUBIC` takes 0.04 s where it took 0.22,
   one with alpha 0.37 s where it took 0.70, and a colour picture 0.16 s where it took 0.21
   ([Cost](docs/reference/images.md#cost), roadmap 4.8.185).
+- **`dodge` and `Image.getcolors`**, with the same results as before. With a whole picture of 24
+  million pixels selected `dodge` takes 0.26 s on four cores where it took 1.4, and 0.12 on a grey
+  one ([Cost](docs/reference/image-retouch.md#cost), roadmap 4.8.186). `getcolors` counts the greys of
+  such a picture in 0.01 s where it took 0.09.
 - **Saving PNG files, and `zlib.compress`**, with the same bytes as before. On one core a photograph
   of 24 million pixels is saved as PNG in 2.6 s where it took 13, and as TIFF in 3.9 s where it took
   4.8. `zlib.compress` takes 47 ms for 1.3 MB of text where it took 72, and so gain `gzip` and the
