@@ -2,7 +2,7 @@
 
 Files of Photoshop, of GIMP 3.2.2 and of Baryon, and the pictures they make, which
 [`../../build/photoshop.rs`](../../build/photoshop.rs) compares with `open_layers`, `merge_layers`,
-`save_layers` and `Editor` of the image library (roadmap 4.8.23.1 and 4.8.23.3 to 4.8.23.6). The
+`save_layers` and `Editor` of the image library (roadmap 4.8.23.1 and 4.8.23.3 to 4.8.23.7). The
 format is read from Adobe's
 [Photoshop File Formats Specification](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/).
 GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) says, and so is
@@ -16,6 +16,8 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `vivid-flag0-fill128-16bit.psd`, `colorburn-flag1-fill204-16bit.psd`, `linearburn-flag1-fill128-baseclip-ca128-u.psd`, `lineardodge-flag0-fill128-baseclip-ca128-g.psd`, `colordodge-flag1-fill204-clip-a192.psd` | Files with a fill opacity that Photoshop saved: alone, with a layer clipped to them, and clipped themselves. `flag0` is for "Transparency Shapes Layer" off. From the same tests |
 | `drop-shadow-*.psd`, `outer-glow-*.psd`, `center-stroke-sizes.psd`, `gradient-overlay-methods.psd`, `clipping-interior-independent.psd`, `clipping-independent.psd`, `pattern-downscale.psd`, `patt-scrn-dodge-fill128-lop255.psd` | Files with layer effects that Photoshop saved: a shadow under a line and under a half clear stroke, both kinds of glow, strokes of five widths, gradients that mix in three ways, patterns made smaller and in a mode of their own, and a colour over a layer that another is clipped to, below that and above it. From the same tests |
 | `adjustments.psd` | Thirteen adjustment layers with the settings that Photoshop wrote, 48 colours for each, and the colours that Photoshop made of them as the flat picture. Put together by `record_adjustments.py` from files of the same tests |
+| `mask-feather-*.psd`, `vivid-flag0-fill128-vmask-feather.psd`, `vector-mask2.psd`, `gradient-fill-float.psd` | Files that Photoshop saved: soft edges of painted masks and outlines, a fill that a soft mask cuts, one with an outline that has no curve, and a gradient in 32 bits, the last two without their pixels. From the same tests, where the last is `gradient-fill.psd` |
+| `outline-*.psd` | A shape whose outline has a group of curves left out, taken away or kept, and the picture that Photoshop made. Files of the same tests without the pixels of the shape, written by `record_outlines.py` |
 | `gimp-*.psd`, `gimp-extras.psb` | Files that GIMP saved, from files of [`../gimp_xcf`](../gimp_xcf/README.md) |
 | `gimp.npy` | What GIMP shows for them, one after another, as red, green, blue and alpha in linear light |
 | `main.byn`, `printed.txt` | The program that opens those, and what it prints |
@@ -28,13 +30,14 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `effects.byn`, `effects.txt` | The program that draws each effect in every way that layers are mixed, writes and edits them, and what it prints |
 | `tell.byn` | Prints a stack and compares pictures, for the programs |
 | `record.py`, `inside_gimp.py` | The scripts that write the files of GIMP and psd-tools, the second run by GIMP |
+| `record_outlines.py` | The script that writes `outline-*.psd` |
 | `record_adjustments.py`, `before.byn` | The script that writes `adjustments.psd`, and the program that it asks for the colours below each adjustment |
 
 ## Read off files that Photoshop saved
 
 A file holds a flat picture beside its layers, so each file of Photoshop says what its layers must
 make. The 16 files of the gem, the 8 of Pillow's tests that can be read and the 679 of the tests of
-psd-tools were compared; twenty-eight are kept here.
+psd-tools were compared; thirty-three are kept here.
 
 | What | Found |
 | --- | --- |
@@ -54,12 +57,19 @@ psd-tools were compared; twenty-eight are kept here.
 | The same where the picture below is clear | The layer shows its own colour, as far as its alpha times the fill |
 | The same with layers clipped to it | They are mixed with the layer first, at full fill, and the fill counts for the outcome |
 | The mask of a layer with an outline too | The channel -2 is the painted mask with the outline cut out, and -3 the painted one. The densities of both, and their soft edges, are not in the samples |
+| The soft edge of a mask or an outline | Three means in a row, along the rows and the columns: for a softness of r pixels the first is 2r − 1.5 pixels wide and the others 2r + 0.5, where the outermost pixels count in part. Within 1 of 255 for 4, 21 and 48 pixels, and 10 for 2 and 3. Beyond the picture a painted mask goes on as it ends there. The density counts after that |
+| How the curves of an outline go together | The number after the count of nodes says it: 0 leaves out what both have, 1 joins, 2 takes away, 3 keeps what both have, and −1 is one more curve of the group before, in which every second one inward is a hole. When the first is 2 or 3 it starts from the whole picture. Without a curve, the record 8 says whether all or nothing shows |
+| The edge of an outline | Photoshop's is coarser than the share of each pixel that lies inside, which is used where the file has no samples of it: 16 to 39 of 255 away, and 71 where several curves cross a pixel |
+| A colour of grey in a file | How much ink of 100 it has, so 90.6 is 0.094 |
+| A fill without pixels | One colour, a gradient or a pattern over the whole picture. A gradient runs over the box of the outline, or of a mask that hides the rest. In 32 bits the numbers of a colour are light, 0 to 1 |
 
 Of the 679 files 39 are CMYK, Lab or multichannel, which are not read, and 21 have no flat picture in
-colours to compare. 484 make the flat picture within 2 of 255, and 99 differ and say why in
-`left_out`: most have a knockout, soft edges of masks or fills without pixels. The last 36 have
-adjustment layers (17, below), have effects (6, below), are 2.1 of 255 away (3), have texts, whose
-edges are up to 40 away (3), or hold a flat picture that is not one of their layers (7).
+colours to compare. 509 make the flat picture within 2 of 255, and 66 differ and say why in
+`left_out`: most have a knockout, or adjustments and effects that are not read. The last 44 have
+adjustment layers (17, below), have effects (6, below), are 2.1 of 255 away (3), have texts or
+outlines, whose edges are up to 40 and 47 of 255 away (9), have a
+gradient in grey, whose way of mixing was not found out (2, up to 19), or hold a flat picture that is not one of
+their layers (7).
 
 No layer with a fill opacity in Linear Light, Difference or Hard Mix was there to compare. How the
 three treat it was read off `drop-shadow-blend-modes.psd` of the same tests, whose shadows have each

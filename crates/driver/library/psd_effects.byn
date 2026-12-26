@@ -145,7 +145,7 @@ def _taken(
     size = value_of(nodes, at, "blur")
     spread = value_of(nodes, at, "Ckmt") / 100.0
     is_shown = value_of(nodes, at, "enab") != 0.0
-    paint = _color_of(nodes, child(nodes, at, "Clr"))
+    paint = color_of(nodes, child(nodes, at, "Clr"))
     if kind == "DrSh":
         made = Effect.drop_shadow(
             opacity=opacity, spread=spread, size=size, mode=mode,
@@ -167,7 +167,7 @@ def _taken(
         side = StrokeSide.CENTER if style == "CtrF" else side
         made = Effect.stroke("black", value_of(nodes, at, "Sz"), side, opacity=opacity, mode=mode)
         if paints == "GrFl":
-            made.ramp = _ramp_of(nodes, at, lost, is_shown)
+            made.ramp = ramp_of(nodes, at, lost, is_shown)
             if made.ramp is None:
                 return None
             paint = made.color
@@ -182,7 +182,7 @@ def _taken(
     elif kind == "SoFi":
         made = Effect.color_overlay("black", opacity=opacity, mode=mode)
     elif kind == "GrFl":
-        match _ramp_of(nodes, at, lost, is_shown):
+        match ramp_of(nodes, at, lost, is_shown):
             case Ramp() as ramp:
                 made = Effect.gradient_overlay(ramp.copy(), opacity=opacity, mode=mode)
                 paint = made.color
@@ -220,7 +220,7 @@ def _name_rest(nodes: list[Node], at: int, kind: str, lost: InOut[list[str]]) ->
         lost.append(f"the contour of the {what}, which changes how it looks,")
 
 
-def _color_of(nodes: list[Node], at: int) -> Rgb | None:
+def color_of(nodes: list[Node], at: int) -> Rgb | None:
     """The colour at the node `at`, or nothing for one of inks or of Lab, or for -1."""
     if at < 0:
         return None
@@ -231,6 +231,9 @@ def _color_of(nodes: list[Node], at: int) -> Rgb | None:
             _cut(value_of(nodes, at, "Rd") / full), _cut(value_of(nodes, at, "Grn") / full),
             _cut(value_of(nodes, at, "Bl") / full),
         )
+    if kind == "Grsc":  # how much ink, of 100
+        grey = _cut(1.0 - value_of(nodes, at, "Gry") / 100.0)
+        return (grey, grey, grey)
     if kind == "HSBC":
         return hsv_to_rgb(
             value_of(nodes, at, "H"), _cut(value_of(nodes, at, "Strt") / 100.0),
@@ -244,7 +247,7 @@ def _cut(share: f64) -> f64:
     return max(0.0, min(1.0, share))
 
 
-def _ramp_of(
+def ramp_of(
     nodes: list[Node], at: int, lost: InOut[list[str]], is_shown: bool
 ) -> Ramp | None:
     """The gradient of the effect at `at`, or nothing for one made of noise. A stop between two
@@ -260,7 +263,7 @@ def _ramp_of(
     is_moved = False
     for i in range(stops + 1, len(nodes)):
         if nodes[i].holder == stops:
-            color = _color_of(nodes, child(nodes, i, "Clr"))
+            color = color_of(nodes, child(nodes, i, "Clr"))
             if color is None:
                 return None
             place, own = _cut(value_of(nodes, i, "Lctn") / WHOLE), color
@@ -310,6 +313,19 @@ def _ramp_of(
         offset, _cut(value_of(nodes, grid, "Intr", WHOLE) / WHOLE), shape, mix,
         value_of(nodes, at, "Rvrs") != 0.0,
     )
+
+
+def is_faded(file: Psd, given: PsdLayer) -> Raises[bool, OSError]:
+    """Whether `given` is a gradient with clear parts."""
+    i = find(given.parts, "GdFl")
+    if i < 0:
+        return False
+    lost: list[str] = []
+    match ramp_of(descriptor(file.data, given.parts[i].start + 4), 0, lost, False):
+        case Ramp() as ramp:
+            return any(stop[1] < 1.0 for stop in ramp.alphas)
+        case None:
+            return False
 
 
 def descriptor_shapes() -> list[tuple[str, RampShape]]:

@@ -115,28 +115,21 @@ mask-density-layervectormask: RGBA 0 True True
   left out: the colour profile: colours are read as sRGB
   left out: the locks of layer "Background"
   left out: the outline, which is kept as a mask, of layer "Layer 1"
-  left out: the outline where the mask is black, which changes how it looks, of layer "Layer 1"
   left out: the outline, which is kept as a mask, of layer "Layer 1 copy"
-  left out: the outline where the mask is black, which changes how it looks, of layer "Layer 1 copy"
   left out: the outline, which is kept as a mask, of layer "Layer 1 copy 2"
-  left out: the outline where the mask is black, which changes how it looks, of layer "Layer 1 copy 2"
   left out: the outline, which is kept as a mask, of layer "Layer 1 copy 3"
 layer_mask_data: RGBA 0 False True
-  4: 176x50 at 12,141 NORMAL 1.00 masked
+  4: 200x200 at 0,0 NORMAL 1.00 masked
   3: 55x157 at 137,21 NORMAL 1.00 masked
   2: 200x200 at 0,0 NORMAL 1.00 masked
-  1: 56x162 at 12,17 NORMAL 1.00
+  1: 200x200 at 0,0 NORMAL 1.00
   0: 200x200 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the timeline
   left out: the shape, which is kept as pixels, of layer "1"
-  left out: the density of the outline, which changes how it looks, of layer "1"
   left out: the shape, which is kept as pixels, of layer "2"
-  left out: the soft edge of the mask, which changes how it looks, of layer "2"
   left out: the shape, which is kept as pixels, of layer "3"
   left out: the shape, which is kept as pixels, of layer "4"
-  left out: the soft edge of the mask, which changes how it looks, of layer "4"
-  left out: the soft edge of the outline, which changes how it looks, of layer "4"
 adjustment_clipping: RGBA 0 True True
   Curves 3: group at 0,0 PASS_THROUGH 1.00 masked
     Curves 4: CURVES at 0,0 NORMAL 1.00 masked
@@ -213,7 +206,7 @@ drop-shadow-stroke-center: RGBA 0 True True
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
   left out: the locks of layer "Background"
-  left out: the outline, which changes how it looks, of layer "Rectangle 1"
+  left out: the shape, which is kept as pixels, of layer "Rectangle 1"
 drop-shadow-stroke-effect-knockout: RGBA 0 True True
   Layer 1: 60x60 at 40,40 NORMAL 1.00
     DROP_SHADOW NORMAL 1.00 size 0.0
@@ -298,6 +291,71 @@ patt-scrn-dodge-fill128-lop255: RGBA 0 True True
     PATTERN_OVERLAY SCREEN 1.00 size 0.0
   bg: 64x64 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
+mask-feather-user-21-vector-10: RGBA 0 True True
+  Yellow: 400x300 at 0,0 NORMAL 1.00 masked
+  Background: 400x300 at 0,0 NORMAL 1.00
+  path rect 1
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the locks of layer "Background"
+  left out: the outline, which is kept as a mask, of layer "Yellow"
+mask-feather-fill-selection-21: RGBA 0 True True
+  Yellow: 400x300 at 0,0 NORMAL 1.00 masked
+  Background: 400x300 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the locks of layer "Background"
+  left out: the fill, which is kept as pixels, of layer "Yellow"
+vivid-flag0-fill128-vmask-feather: RGBA 0 True True
+  Synthetic RGB dodge: 32x32 at 0,0 VIVID_LIGHT 1.00 fill 0.50 with its alpha masked
+  Synthetic RGB backdrop: 32x32 at 0,0 NORMAL 1.00
+  path vm 1
+  left out: the metadata, such as Exif
+  left out: the outline, which is kept as a mask, of layer "Synthetic RGB dodge"
+vector-mask2: RGBA 1 True True
+  Color Fill 1: 32x32 at 0,0 NORMAL 1.00 masked
+  Masked Rectangle 1: 6x6 at 13,23 NORMAL 1.00 masked
+  Shape 2: 8x10 at 2,21 NORMAL 1.00
+  Shape 1: 10x9 at 21,13 NORMAL 1.00
+  Line 1: 11x9 at 10,11 NORMAL 1.00
+  Polygon 1: 8x8 at 22,2 NORMAL 1.00
+  Ellipse 1: 6x7 at 3,12 NORMAL 1.00
+  Rounded Rectangle 1: 8x8 at 12,2 NORMAL 1.00
+  Rectangle 1: 8x8 at 2,2 NORMAL 1.00
+  Gradient Fill 1: 32x32 at 0,0 NORMAL 1.00
+  path Work Path 1
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the shape, which is kept as pixels, of layer "Gradient Fill 1"
+  left out: the shape, which is kept as pixels, of layer "Rectangle 1"
+  left out: the shape, which is kept as pixels, of layer "Rounded Rectangle 1"
+  left out: the shape, which is kept as pixels, of layer "Ellipse 1"
+  left out: the shape, which is kept as pixels, of layer "Polygon 1"
+  left out: the shape, which is kept as pixels, of layer "Line 1"
+  left out: the shape, which is kept as pixels, of layer "Shape 1"
+  left out: the shape, which is kept as pixels, of layer "Shape 2"
+  left out: the outline, which is kept as a mask, of layer "Masked Rectangle 1"
+  left out: the outline, which is kept as a mask, of layer "Color Fill 1"
+gradient-fill-float: RGBA;F 0 True True
+  Gradient Fill 1: 100x150 at 0,0 NORMAL 1.00 masked
+  Shape 1: 66x60 at 24,20 NORMAL 1.00
+  Background: 100x150 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the locks of layer "Background"
+  left out: the fill, which is kept as pixels, of layer "Gradient Fill 1"
+exclude-group: True 0 True
+  Ellipse 1: 64x64 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the shape, which is kept as pixels, of layer "Ellipse 1"
+subtract-group: True 0 True
+  Ellipse 1: 64x64 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the shape, which is kept as pixels, of layer "Ellipse 1"
+intersect-group: True 0 True
+  Ellipse 1: 64x64 at 0,0 NORMAL 1.00
+  left out: the metadata, such as Exif
+  left out: the shape, which is kept as pixels, of layer "Ellipse 1"
 layers.psd: RGBA True
   Clipped: 30x20 at 10,25 LCH_COLOR 0.50
   Mask turned off: 30x20 at 45,50 LCH_HUE 1.00

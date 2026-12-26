@@ -408,15 +408,15 @@ Glow SCREEN 0.502 True
 The two pictures differ because Photoshop mixes the numbers of a file as they are, and GIMP and
 `Layer` mix light. A layer that `open_layers` read from a Photoshop file has `in_numbers` set, and
 `merge_layers` then shows what Photoshop shows: within about 2 steps of 255 where `left_out` names
-nothing that changes the look, but for the edges of texts. Set `in_numbers` to `True` on each of
-your own layers, the groups too, to see before saving what Photoshop will make of them. In a file of
-32-bit floats Photoshop mixes light, and so does this.
+nothing that changes the look, but for the edges of texts and of some outlines. Set `in_numbers` to
+`True` on each of your own layers, the groups too, to see before saving what Photoshop will make of
+them. In a file of 32-bit floats Photoshop mixes light, and so does this.
 
 | In the file | In `Layer` |
 | --- | --- |
 | Layers, groups, opacity, hidden layers, names | The same. A file holds opacity in steps of 1/255. The fill opacity is `fill` |
 | 27 blend modes and Pass Through | The mode with the same formula. Hue, Saturation, Color and Luminosity are `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR` and `LCH_LIGHTNESS`, Lighter Color and Darker Color `LUMA_LIGHTEN` and `LUMA_DARKEN`, Linear Dodge `ADDITION`. Dissolve is read as `NORMAL` |
-| A layer mask, an outline as a mask, or both, each with its density | `mask`, with everything outside the layer cut off |
+| A layer mask, an outline as a mask, or both, each with its density and its soft edge | `mask`, as it shows, with everything outside the layer cut off |
 | A clipping mask, layers clipped to the one below | A group of that layer and the clipped ones, which have `composite=Composite.BACKDROP`. Such a group is written as a clipping mask again |
 | The same on a group that passes through, or with "Blend Clipped Layers as Group" off | A group with `pass_through`, which lets the clipped layers mix with what lies below too. Its mask, or that of a group named `clipped` in it, says where they show |
 | The [adjustment layers](#adjustment-layers) of the twelve kinds above | `adjustment` |
@@ -424,20 +424,22 @@ your own layers, the groups too, to see before saving what Photoshop will make o
 | Alpha channels and paths | `channels` and `paths` |
 | 8, 16 and 32 bits; RGB, grey, a palette, bitmap, duotone | Images of 8 or 16 bits or floats, in colour or grey |
 
-Kept as pixels, and named in `left_out`: texts, shapes, fills, smart objects. Left out, and named
-there too: the other layer effects, which are Inner Shadow, Inner Glow, Bevel & Emboss, Satin
-and gradients of noise, and the noise and the contour of those that are kept; knockout, a range of colours to blend in, the other adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, Color Lookup,
-Brightness/Contrast without "Use Legacy", curves drawn by hand, a tint in Black & White and any in a
-file of 32 bits, the soft edge of a mask, the edges and the background of an artboard, guides, locks
-and colour tags. The fill opacity is named for a group that passes through, and effects where they
-would follow what lies beside the picture. Whatever changes how the
-picture looks says so in `left_out`. The edges of a text can be up to 40 of 255 away from Photoshop,
-which blends them by a rule of its own. An adjustment is within 5 of 255 but in a few pixels: those
-that Threshold or Posterize puts on the other side of a step, those at a steep place of a curve, and
-nearly grey ones whose saturation is raised far. A gradient of the method "Smooth" is read as
-`PERCEPTUAL`, which is near it, and is named, and so is a turned pattern, whose pixels Photoshop
-mixes in a way of its own. CMYK, Lab and multichannel pictures raise an
-`OSError`; change them to RGB in Photoshop first.
+Kept as pixels, and named in `left_out`: texts, shapes, fills, smart objects. Shapes and fills are
+drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too: the other
+layer effects, which are Inner Shadow, Inner Glow, Bevel & Emboss, Satin and gradients of noise, and
+the noise and the contour of those that are kept; knockout, a range of colours to blend in, the
+other adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, Color
+Lookup, Brightness/Contrast without "Use Legacy", curves drawn by hand, a tint in Black & White and
+any in a file of 32 bits, the edges and the background of an artboard, guides, locks and colour
+tags. The fill opacity is named for a group that passes through, and effects where they would follow
+what lies beside the picture. Whatever changes how the picture looks says so in `left_out`. The
+edges of a text can be up to 40 of 255 away from Photoshop, which blends them by a rule of its own,
+and so can those of an outline that has a soft mask or, in 32 bits, of any shape. An adjustment is
+within 5 of 255 but in a few pixels: those that Threshold or Posterize puts on the other side of a
+step, those at a steep place of a curve, and nearly grey ones whose saturation is raised far. A
+gradient of the method "Smooth" is read as `PERCEPTUAL`, which is near it, and is named, and so is a
+turned pattern, whose pixels Photoshop mixes in a way of its own. CMYK, Lab and multichannel
+pictures raise an `OSError`; change them to RGB in Photoshop first.
 
 A layer in Hue, Saturation, Color, Luminosity, Lighter Color or Darker Color looks different once it
 is saved in an [XCF file](#saving-an-xcf-file). A file whose layers are all left out opens as an

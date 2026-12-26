@@ -165,6 +165,9 @@ each may carry new features as well as fixes.
   picture over a layer, and `Effect.stroke(pattern=...)` along its edge. `.psd` files keep them, and
   they lie where Photoshop puts them, to the pixel
   ([reference](docs/reference/image-layers.md#layer-effects), roadmap 4.8.23.6).
+- The soft edges of masks and outlines in a `.psd` file show as in Photoshop, and so do shapes and
+  fills whose pixels the file leaves out, as in 32 bits
+  ([reference](docs/reference/image-layers.md#photoshop-files), roadmap 4.8.23.7).
 
 ### Fixed
 
