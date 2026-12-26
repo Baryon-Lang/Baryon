@@ -162,6 +162,12 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`a.max(axis=k)`, `a.min(axis=k)`, `a.std(axis=k)` and `a.var(axis=k)` along the axes before the
+  last**, on one core: the largest of 15 images of 1024 by 1024 pixels takes 20 ms where it took 38,
+  and 2 ms where it took 22 for 8-bit pixels, whose last axis gains as much. `std` and `var` store
+  no copy of the array any more and are up to four times as fast. The digits are the same
+  ([Reductions along an axis](docs/reference/array-methods.md#reductions-along-an-axis), roadmap
+  3.10.29).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more

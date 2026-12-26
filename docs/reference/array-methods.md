@@ -453,8 +453,10 @@ wraps around; a `--release` build wraps as NumPy does. Complex numbers multiply 
 that result NaN, and an axis of length 0 panics, even when the other axes are long, as NumPy
 raises. An empty result, from a length of 0 in another axis, is fine.
 Along the last axis each row of floats or 64-bit integers is scanned several elements at a time,
-as `a.max()` scans the whole array: `a.max(axis=1)` of 2048 × 2048 `f64`s takes 1.4 ms on a 2.3 GHz
-Xeon, and `a.max(axis=0)` 1.7 ms.
+as `a.max()` scans the whole array, and along the others a row is compared with the results so far
+several elements at a time: 15 images of 1024 by 1024 take `a.max(axis=0)` 20 ms on one core as
+`f64`, 10 as `f32` and 1 to 2 as `u8`. 64-bit integers are compared one at a time along those axes, which
+takes 35.
 
 ```python
 def column_means(samples: Array[f64, 2]) -> Array[f64, 1]:
@@ -612,9 +614,10 @@ def standardize_columns(table: Array[f64, 2]) -> Array[f64, 2]:
     return (table - table.mean(axis=0)) / table.std(axis=0, ddof=1)
 ```
 
-Along an axis, `a.var()` stores the squared differences in an array the size of `a` before
-summing them, since one-pass sums along an axis are not built (roadmap idea I.46): one extra
-array, written and read once.
+Along any axis but the last, `a.var()` adds each squared difference into its result as it is worked
+out, so the only new memory is the means and the result. Along the last axis, or one that only axes
+of length 1 follow, it stores the squares in an array the size of `a` before summing them pairwise:
+one extra array, written and read once.
 
 ### The matrix product
 
