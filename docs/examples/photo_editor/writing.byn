@@ -44,7 +44,7 @@ class Writing(Struct):
         if self.text.strip() == "":
             return False
         at = (round(place[0]), round(place[1]))
-        editor.add_text(Text(self.text.copy(), self.size, color.copy(), self.font.copy(), at))
+        editor.add_text(Text(self.text.copy(), self.size, editor.ink(color), self.font.copy(), at))
         return True
 
     def panel(
@@ -77,5 +77,5 @@ class Writing(Struct):
         said.size = size
         said.font = self.font.copy()
         if is_recolored:
-            said.color = color.copy()
+            said.color = editor.ink(color)
         return editor.change_text(said)

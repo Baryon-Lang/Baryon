@@ -12,6 +12,7 @@ from gif_read import gif_parts, is_gif, read_gif, read_gif_frames
 from images_classic import classic_file, classic_format, classic_in, classic_name
 from images_index import bits_for, check_indexes, looked_up
 from images_modes import mode_name
+from images_profile_files import check_room, with_profile
 from images_samples import Samples, of_bytes, of_floats, of_indexes, of_words, pixels_of
 from images_turn import Transpose, turned
 from jpeg_read import exif_in, is_jpeg, read_jpeg
@@ -179,18 +180,30 @@ def file_of(
     depth: int,
     compress_level: int,
     quality: int,
+    profile: Array[u8, 1] | None = None,
 ) -> Raises[Array[u8, 1], OSError | ValueError]:
     """The bytes of a file in the format that `extension` names, `.png` or another in small letters,
     of the picture in one of the three arrays, which `depth` picks as in `Samples`. PNG and TIFF
     files keep a `palette`, but for one with alpha in TIFF, which has no room for it; in every other
-    format the pixels get the colours they name.
+    format the pixels get the colours they name. The file carries the colour `profile`.
 
     # Errors
 
-    `ValueError` for an unknown extension, a `compress_level` outside 0 to 9, a `quality` outside 1
-    to 100, or an empty picture. `OSError` for samples that the format cannot hold.
+    `ValueError` for an unknown extension, a `profile` in a format without room for one, a
+    `compress_level` outside 0 to 9, a `quality` outside 1 to 100, or an empty picture. `OSError`
+    for samples that the format cannot hold.
     """
     classic = classic_format(extension)
+    match profile:
+        case None:
+            pass
+        case kept:
+            check_room(extension)
+            if not extension.startswith(".tif"):
+                plain = file_of(
+                    extension, bytes, words, floats, palette, depth, compress_level, quality
+                )
+                return with_profile(plain, extension, kept)
     known = extension in [".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".tif", ".tiff"]
     if classic == "" and not known:
         raise ValueError("unknown file extension: " + extension)
@@ -202,12 +215,13 @@ def file_of(
         if extension == ".png":
             return _indexed_png(bytes, palette, compress_level)
         if extension.startswith(".tif") and palette.shape[1] == 3:
-            return write_tiff([page_of_indexes(bytes, palette)], level=compress_level)
+            page = page_of_indexes(bytes, palette)
+            return write_tiff([page], level=compress_level, profile=profile)
     if len(palette) > 0:
         colors = looked_up(bytes, palette)
         no_palette: Array[u8, 2] = Array.zeros((0, 0), u8)
         return file_of(
-            extension, colors, words, floats, no_palette, depth, compress_level, quality
+            extension, colors, words, floats, no_palette, depth, compress_level, quality, profile
         )
     height, width, channels = bytes.shape
     if depth == 16:
@@ -228,10 +242,10 @@ def file_of(
         return write_jpeg(bytes, quality, True)
     if is_tiff_name:
         if depth == 8:
-            return write_tiff([page_of_bytes(bytes)], level=compress_level)
+            return write_tiff([page_of_bytes(bytes)], level=compress_level, profile=profile)
         if depth == 16:
-            return write_tiff([page_of_words(words)], level=compress_level)
-        return write_tiff([page_of_floats(floats)], level=compress_level)
+            return write_tiff([page_of_words(words)], level=compress_level, profile=profile)
+        return write_tiff([page_of_floats(floats)], level=compress_level, profile=profile)
     rows = packed8(bytes, 8) if depth == 8 else packed16(words)
     layout = [GREY, GREY_ALPHA, RGB, RGBA][channels - 1]
     none: Array[u8, 1] = Array.zeros(0, u8)

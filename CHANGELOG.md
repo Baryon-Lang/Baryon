@@ -171,6 +171,12 @@ each may carry new features as well as fixes.
 - `Editor.save` of `images.editing` keeps what is clear in PNG, TIFF and other files with room for
   it, where it laid the picture on black ([reference](docs/reference/image-editing.md#files),
   roadmap 4.8.100).
+- **Colour profiles**: `profile_in` of the new module
+  [`images.profiles`](docs/reference/image-profiles.md) reads what the colours of a photograph mean,
+  such as Display P3 of a phone, `to_srgb` turns them into those of a screen, and `Image.save` and
+  `save_layers` write a profile with `icc_profile` (roadmap 4.8.90). An `Editor` shows a photograph
+  in its true colours and [keeps its profile](docs/reference/image-editing.md#colours), and so does
+  the example photo editor.
 
 ### How much of AstroPy is there
 
@@ -262,6 +268,10 @@ each may carry new features as well as fixes.
 - `Editor.save` of `images.editing` gives a picture that is clear in part an alpha in PNG, TIFF,
   BMP, TGA, QOI, PAM, SGI, ICO and GIF files, where 1.0.0 laid it on black. Such a file reads back
   with four channels. `Image.fromarray(editor.flat).save(path)` writes the old one (roadmap 4.8.100).
+- `Editor.open` of `images.editing` keeps the colour profile of a file, so that `shown` differs from
+  `flat` for a photograph in more vivid colours than sRGB, and `save` writes the profile into PNG,
+  JPEG, TIFF and `.xcf` files. A window that drew `flat` draws `shown`, or converts it with
+  `to_screen` (roadmap 4.8.90).
 
 ## 1.0.0: programs that keep building
 

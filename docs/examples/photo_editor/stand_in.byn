@@ -74,7 +74,7 @@ class StandIn(Struct):
                 case None:
                     pass
             layers.append(made)
-        stand = Editor.from_layers(layers, small.size)
+        stand = Editor.from_layers(layers, small.size, editor.profile)
         stand.choose(editor.chosen)
         stand.edit_mask(editor.is_on_mask)
         is_still = False

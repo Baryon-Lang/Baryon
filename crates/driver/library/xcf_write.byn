@@ -26,6 +26,7 @@ from xcf_read import (
     MODE,
     OFFSETS,
     OPACITY,
+    PARASITES,
     SIDE,
     VISIBLE,
 )
@@ -54,11 +55,12 @@ class Extent(Struct):
 
 def written(
     layers: list[Layer], width: int, height: int, channels: dict[str, Selection] | None = None,
-    paths: dict[str, Path] | None = None,
+    paths: dict[str, Path] | None = None, profile: Array[u8, 1] | None = None,
 ) -> Raises[Array[u8, 1], ValueError]:
     """The bytes of an XCF file with `layers`, the lowest first, in a picture `width` by `height`,
     the saved `channels` and the `paths` by their names. It has colours if a layer has, and the
-    depth of the deepest layer, to which a mask and a channel are rounded.
+    depth of the deepest layer, to which a mask and a channel are rounded. The colour `profile` is
+    kept as it is, as the attached data `icc-profile`.
 
     # Errors
 
@@ -85,6 +87,15 @@ def written(
         kept = vectors_property(paths)
         _put_property(out, VECTORS, len(kept))
         _put_bytes(out, kept, len(kept))
+    match profile:
+        case None:
+            pass
+        case held:
+            _put_property(out, PARASITES, 24 + len(held))
+            _put_text(out, "icc-profile")
+            _put(out, 3, 4)  # kept in files, and a step of its own in GIMP
+            _put(out, len(held), 4)
+            _put_bytes(out, held, len(held))
     _put(out, 0, 8)
     at = out.length
     # The places of the layers, then a 0, and those of the channels, then another.

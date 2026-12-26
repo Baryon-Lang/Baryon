@@ -178,12 +178,14 @@ def open_layers(
 def save_layers(
     path: str, layers: list[Layer], size: tuple[int, int], *,
     channels: dict[str, Selection] | None = None, paths: dict[str, Path] | None = None,
+    icc_profile: Array[u8, 1] | None = None,
 ) -> Raises[None, OSError | ValueError]:
     """Saves `layers`, the lowest first, as an XCF file that GIMP 2.10 and later open, with `size`,
     the width and height of the picture. The file has colours when a layer has, and the depth of the
     deepest layer. `channels` are selections kept beside the layers under a name, which GIMP lists
-    under Channels, and `paths` are lines and shapes it lists under Paths. A file at `path` is
-    replaced.
+    under Channels, and `paths` are lines and shapes it lists under Paths. `icc_profile` holds the
+    bytes of the colour profile that the samples have, `Profile.data` of `images.profiles`. A file
+    at `path` is replaced.
 
     # Errors
 
@@ -191,4 +193,4 @@ def save_layers(
     a path with a place past 1e9 pixels, and for a side longer than 524288 pixels. `OSError` when
     the file cannot be written.
     """
-    written(layers, size[0], size[1], channels, paths).tofile(path)
+    written(layers, size[0], size[1], channels, paths, icc_profile).tofile(path)
