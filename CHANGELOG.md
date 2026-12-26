@@ -590,6 +590,10 @@ each may carry new features as well as fixes.
   pixels takes 0.6 s in `median_blur` where it took 3.0, and 0.23 s in `MedianFilter(3)` where it
   took 1.6. In `median_blur` that needs a picture without clear pixels, and in 16 bits a radius of
   at most 6 ([Cost](docs/reference/image-blurs.md#cost), roadmap 4.8.102).
+- **`Selection.by_color` and `Selection.region`** in 8-bit pictures, with the same pixels selected
+  as before. On one core a picture of 24 million pixels takes 0.20 s in `by_color` where it took 9.7
+  and 0.32 s in `region` where it took 11 ([Cost](docs/reference/image-selections.md#cost), roadmap
+  4.8.103).
 - **Measures of a whole image use every core**, with the same digits: `sigma_clipped_stats` of 4096
   by 4096 pixels takes 0.29 s on four cores where it took 0.52, `detect_threshold` 0.54 where it
   took 1.1, and `gini` 0.38 where it took 0.77. On one core `gini` takes two thirds of the time,

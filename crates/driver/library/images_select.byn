@@ -14,11 +14,26 @@ rims of shapes and in how alike two colours are.
 from math import ceil, cos, floor, pi, sin, sqrt
 
 from images_colors import ciede2000, d65, lab_to_xyz, linear, rgb_to_xyz, xyz_to_lab
+from images_distinct import answers, has_few_colors
+from images_tables import Tables, load_byte
 from ndimage import label
 from raster import bounds, coverage
 
 # How far the sides of the polygon that stands for a curve may lie from it, in pixels.
 _STRAY: Final = 1.0e-4
+
+# The pixels from which `alike_bytes` measures each colour of a picture once, and each grey.
+_LARGE: Final = 1000000
+_LARGE_GREY: Final = 65536
+
+
+class _Look(Struct, Copy):
+    """The colour that pixels are compared with, and how near they have to be."""
+
+    lab: tuple[f64, f64, f64]
+    low: f64  # the least CIE Y that a colour near enough can have
+    high: f64  # and the greatest
+    threshold: f64  # the greatest CIEDE2000 difference
 
 
 def round_box(
@@ -101,12 +116,7 @@ def alike(
                 for column in range(columns):
                     mask[row, column] = 1.0 if samples[row, column, 3] <= 0.0 else 0.0
         return mask
-    wanted = _lab(_xyz(color[0], color[1], color[2]))
-    # CIEDE2000 is at least the difference in L* over 1.75, for colours between black and white. So
-    # most pixels are ruled out by their Y alone, long before the rest is worked out.
-    reach = 1.75 * threshold + 1.0e-9  # and a little for rounding
-    _, low, _ = lab_to_xyz(wanted[0] - reach, 0.0, 0.0, d65())
-    _, high, _ = lab_to_xyz(wanted[0] + reach, 0.0, 0.0, d65())
+    look = _look_of(color, threshold)
     for row in prange(rows):
         # Neighbours often have the same colour, which then need not be measured again.
         red, green, blue = f32(-1.0), f32(-1.0), f32(-1.0)
@@ -117,14 +127,111 @@ def alike(
             a, b, c = samples[row, column, 0], samples[row, column, 1], samples[row, column, 2]
             if a != red or b != green or c != blue:
                 red, green, blue = a, b, c
-                place = _xyz(f64(a), f64(b), f64(c))
-                y = place[1]
-                if y < low or y > high:
-                    value = 0.0
-                else:
-                    value = 1.0 if ciede2000(_lab(place), wanted) <= threshold else 0.0
+                light = linear(_held(f64(a))), linear(_held(f64(b))), linear(_held(f64(c)))
+                value = f32(_is_alike(light, look))
             mask[row, column] = value
     return mask
+
+
+def alike_bytes(
+    samples: Array[u8, 3], lights: Array[f64, 1], color: tuple[f64, f64, f64, f64], threshold: f64,
+    clear: bool,
+) -> Array[f32, 2]:
+    """`alike` for `samples` of 8 bits, of one or three colours and maybe an alpha, with the same
+    result. `lights` has the light of each of the 256 samples."""
+    rows, columns, channels = samples.shape
+    mask = Array.zeros((rows, columns), f32)
+    # Where the green and the blue are: a grey is all three.
+    second, third = (1, 2) if channels >= 3 else (0, 0)
+    alpha = channels - 1 if channels % 2 == 0 else -1
+    if color[3] <= 0.0:
+        if clear and alpha >= 0:
+            for row in prange(rows):
+                for column in range(columns):
+                    mask[row, column] = 1.0 if samples[row, column, alpha] == u8(0) else 0.0
+        return mask
+    look = _look_of(color, threshold)
+    is_large = channels >= 3 and rows * columns >= _LARGE
+    if is_large and _is_mixed(samples) and has_few_colors(samples):
+        tables = Tables(lights.copy(), Array.zeros(0, f64), Array.zeros(0, int))
+        table = answers(samples, look, tables, load_byte, _marked, _byte_of_mark)
+        for row in prange(rows):
+            for column in range(columns):
+                pair = int(samples[row, column, 0]) * 256 + int(samples[row, column, 1])
+                value = f32(table[pair, int(samples[row, column, 2])])
+                is_clear = alpha >= 0 and samples[row, column, alpha] == u8(0)
+                mask[row, column] = f32(0.0) if is_clear else value
+        return mask
+    if channels < 3 and rows * columns >= _LARGE_GREY:
+        greys = Array.zeros(256, f32)
+        for i in range(256):
+            greys[i] = f32(_is_alike((lights[i], lights[i], lights[i]), look))
+        for row in prange(rows):
+            for column in range(columns):
+                is_clear = alpha >= 0 and samples[row, column, alpha] == u8(0)
+                value = greys[int(samples[row, column, 0])]
+                mask[row, column] = f32(0.0) if is_clear else value
+        return mask
+    for row in prange(rows):
+        # Neighbours often have the same colour, which then need not be measured again.
+        last, value = -1, f32(0.0)
+        for column in range(columns):
+            if alpha >= 0 and samples[row, column, alpha] == u8(0):
+                continue
+            red, green = int(samples[row, column, 0]), int(samples[row, column, second])
+            blue = int(samples[row, column, third])
+            code = red * 65536 + green * 256 + blue
+            if code != last:
+                last = code
+                value = f32(_is_alike((lights[red], lights[green], lights[blue]), look))
+            mask[row, column] = value
+    return mask
+
+
+def _is_mixed(samples: Array[u8, 3]) -> bool:
+    """Whether in every 32nd row of `samples`, of three channels or more, at least one pixel in 16
+    has another colour than the one before it. In a drawing or a flat picture few have, and then
+    each is measured where it stands, faster than by a table."""
+    rows, columns, _ = samples.shape
+    changes = 0
+    for row in range(0, rows, 32):
+        for column in range(1, columns):
+            is_red = samples[row, column, 0] == samples[row, column - 1, 0]
+            is_green = samples[row, column, 1] == samples[row, column - 1, 1]
+            is_blue = samples[row, column, 2] == samples[row, column - 1, 2]
+            changes += 0 if is_red and is_green and is_blue else 1
+    return 16 * changes >= (rows + 31) // 32 * columns
+
+
+def _look_of(color: tuple[f64, f64, f64, f64], threshold: f64) -> _Look:
+    """What `_is_alike` compares a pixel with."""
+    red, green, blue, _ = color
+    light = rgb_to_xyz(linear(_held(red)), linear(_held(green)), linear(_held(blue)))
+    wanted = _lab(light)
+    # CIEDE2000 is at least the difference in L* over 1.75, for colours between black and white. So
+    # most pixels are ruled out by their Y alone, long before the rest is worked out.
+    reach = 1.75 * threshold + 1.0e-9  # and a little for rounding
+    _, low, _ = lab_to_xyz(wanted[0] - reach, 0.0, 0.0, d65())
+    _, high, _ = lab_to_xyz(wanted[0] + reach, 0.0, 0.0, d65())
+    return _Look(wanted, low, high, threshold)
+
+
+def _is_alike(light: tuple[f64, f64, f64], look: _Look) -> bool:
+    """Whether the colour of a linear red, green and blue is as near to `look` as asked for."""
+    place = rgb_to_xyz(light[0], light[1], light[2])
+    if place[1] < look.low or place[1] > look.high:
+        return False
+    return ciede2000(_lab(place), look.lab) <= look.threshold
+
+
+def _marked(light: tuple[f64, f64, f64], look: _Look) -> tuple[f64, f64, f64]:
+    """`_is_alike` in the shape that `answers` takes: a first number of 1 for yes, and else 0."""
+    return f64(_is_alike(light, look)), 0.0, 0.0
+
+
+def _byte_of_mark(mark: f64, tables: Tables) -> u8:
+    """A number of `_marked` as a sample."""
+    return u8(mark)
 
 
 def connected(
@@ -154,11 +261,6 @@ def _quarter_steps(radius: f64) -> int:
     has at most 100,000, which is enough up to a radius of three million pixels."""
     needed = 0.5 * pi / sqrt(8.0 * _STRAY / radius)
     return max(4, ceil(needed)) if needed < 100000.0 else 100000
-
-
-def _xyz(red: f64, green: f64, blue: f64) -> tuple[f64, f64, f64]:
-    """The CIE X, Y and Z of an sRGB colour, each number held to 0 to 1."""
-    return rgb_to_xyz(linear(_held(red)), linear(_held(green)), linear(_held(blue)))
 
 
 def _held(value: f64) -> f64:
