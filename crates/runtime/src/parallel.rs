@@ -333,7 +333,8 @@ impl Pool {
     #[allow(unsafe_code, reason = "runs the compiled loop body")]
     unsafe fn run(&self, job: &Arc<Job>) {
         let mut loops = lock(&self.running);
-        let mut start = loops.start(&job.task);
+        let first = loops.start(&job.task);
+        let mut start = first;
         let mut began = Instant::now();
         let mut ran = 0;
         if start == Start::Alone {
@@ -358,7 +359,7 @@ impl Pool {
         }
         let time = began.elapsed();
         let longest = job.wait();
-        loops.note(&job.task, job.chunks, ran, time, longest);
+        loops.note(&job.task, first, job.chunks, ran, time, longest);
         // A worker that wakes late finds no job instead of this one's empty counter.
         lock(&self.shared.board).job = None;
     }
