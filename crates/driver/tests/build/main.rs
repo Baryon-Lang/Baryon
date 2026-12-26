@@ -422,6 +422,7 @@ mod parts;
 mod paths;
 mod photo_editor;
 mod photo_editor_brushes;
+mod photo_editor_counting;
 mod photo_editor_filling;
 mod photo_editor_filters;
 mod photo_editor_guides;

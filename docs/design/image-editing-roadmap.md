@@ -137,7 +137,8 @@ not from a count of users: what most photographs need comes first.
 | 25 | 4.8.153 | Cut a smooth shape out by hand, or draw a smooth line |
 | 26 | 4.8.157 | Keep an outline that took long to draw, also one from a file of GIMP's or Photoshop's |
 | 27 | 4.8.160 | Cut a thing out by its edges: a few points on it, or a rough selection round it |
-| 28 | 4.8.105 | Edit a picture larger than memory |
+| 28 | 4.8.161 | See whether a picture is too dark, or its light parts have burnt out |
+| 29 | 4.8.105 | Edit a picture larger than memory |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a
 little to `images.editing` and the rest to the example. They take the parts of the larger rows below
