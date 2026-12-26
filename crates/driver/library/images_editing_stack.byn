@@ -14,11 +14,10 @@ from images_editing_depth import mode_of
 from images_editing_masks import copied_mask
 from images_editing_small import small_layer, small_mask, small_size
 from images_editing_steps import (
-    Change, Look, Step, changed_layer, exchange, look_of, put_together, show_as, turn_back,
-    with_image,
+    Change, Look, Step, changed_layer, exchange, look_of, put_together, reach_in, show_as,
+    turn_back, widened, with_image,
 )
 from images_editing_tiles import finish, keep_changed, memory_of
-from images_effect_sheets import has_effects
 from images_groups import size_of
 from images_guides import Guides, check_guides, cut, scaled, turned
 from images_layered import check_takes_effects
@@ -523,16 +522,17 @@ class Stack(Struct):
     def _refresh(
         self: InOut[Self], box: tuple[int, int, int, int]
     ) -> Raises[tuple[int, int, int, int], ValueError]:
-        """Puts the layers together again in the part `box` of the picture, and gives `box`, or the
-        whole picture and its box when a layer has effects, which reach out of what changed."""
-        if any(has_effects(layer.effects) for layer in self.layers):
+        """Puts the layers together again in the part `box` of the picture, and as far around it as
+        the effects of layers reach, and gives the part that this is."""
+        reach = reach_in(self.layers)
+        if reach is None:
             columns, rows = self.size
-            put_together(self.flat, self.layers, (0, 0, columns, rows))
-            self._area.show(self.flat, self.shown, self._colors, (0, 0, columns, rows))
-            return (0, 0, columns, rows)
-        put_together(self.flat, self.layers, box)
-        self._area.show(self.flat, self.shown, self._colors, box)
-        return box
+            changed, reach = (0, 0, columns, rows), 0
+        else:
+            changed = widened(box, reach, self.size)
+        put_together(self.flat, self.layers, changed, reach)
+        self._area.show(self.flat, self.shown, self._colors, changed)
+        return changed
 
     def _refresh_all(self: InOut[Self]) -> Raises[None, ValueError]:
         """Puts the whole picture together again, after more than a few pixels changed."""

@@ -10,6 +10,7 @@ turned. `turn_back` gives another step, the one that makes it again.
 from images import Image
 from images.layers import Blend, Layer, merge_layers
 from images.selections import Selection
+from images_effect_sheets import reach_of
 from images_effects import Effect
 from images_editing_depth import clear_image, fill_box, mode_of
 from images_editing_masks import (
@@ -346,23 +347,51 @@ def picture_of(layers: list[Layer], first: int, last: int) -> Raises[Image, Valu
     return Image._of(made)
 
 
+def reach_in(layers: list[Layer]) -> int | None:
+    """How many pixels away the effects of `layers` can change others when one changes, 0 without
+    effects. `None` is anywhere, as with a gradient, which runs over all of its layer. A group's
+    effects follow what the effects in it make, so their ways add up."""
+    deepest_group = max([layer.depth for layer in layers])
+    ways: Array[int, 1] = Array.zeros(deepest_group + 1, int)
+    for layer in layers:
+        for effect in layer.effects:
+            if effect.visible:
+                if effect.ramp is not None:
+                    return None
+                ways[layer.depth] = max(ways[layer.depth], reach_of(effect))
+    return int(ways.sum())
+
+
+def widened(
+    box: tuple[int, int, int, int], by: int, size: tuple[int, int]
+) -> tuple[int, int, int, int]:
+    """`box` and so many pixels around it that lie in a picture of `size`."""
+    left, top, right, bottom = box
+    return (
+        max(left - by, 0), max(top - by, 0), min(right + by, size[0]), min(bottom + by, size[1])
+    )
+
+
 def put_together(
-    flat: InOut[Array[u8, 3]], layers: list[Layer], box: tuple[int, int, int, int]
+    flat: InOut[Array[u8, 3]], layers: list[Layer], box: tuple[int, int, int, int], reach: int = 0
 ) -> Raises[None, ValueError]:
     """Writes what `layers`, each as large as the picture, make into the part `box` of `flat`, on
-    black where they are clear."""
+    black where they are clear. `reach` is how far from a pixel their effects look, as `reach_in`
+    says."""
     last = len(layers) - 1
     if are_flat(layers, 0, last):
         flatten(flat, layers, box, 0, last)
         return
     left, top, right, bottom = box
-    merged = _older_picture(layers, 0, last, box).to_array(u8)
+    # Effects at the rim of a part do not see what lies beyond it, so the part is larger.
+    part = widened(box, reach, size_of(layers))
+    merged = _older_picture(layers, 0, last, part).to_array(u8)
     tables = byte_tables()
     for row in prange(top, bottom):
         for column in range(left, right):
-            alpha = merged[row - top, column - left, 3]
+            alpha = merged[row - part[1], column - part[0], 3]
             for channel in range(3):
-                sample = merged[row - top, column - left, channel]
+                sample = merged[row - part[1], column - part[0], channel]
                 flat[row, column, channel] = on_black(sample, alpha, tables)
 
 
@@ -371,7 +400,7 @@ def _older_picture(
 ) -> Raises[Image, ValueError]:
     """The part `box` of what the layers from `first` to `last` make, when some of them mix as in
     GIMP 2.8, or only some of them as in Photoshop, or have effects, which only `merge_layers`
-    knows. With effects `box` must be the whole picture, since they reach out of it."""
+    knows. Effects see nothing beyond `box`."""
     parts: list[Layer] = []
     for k in range(first, last + 1):
         is_group = layers[k].is_group

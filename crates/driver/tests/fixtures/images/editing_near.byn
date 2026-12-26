@@ -1,0 +1,59 @@
+"""What an editor shows after small changes to layers with effects, against the same layers put
+together whole."""
+
+import random
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor
+from images.layers import Adjustment, Effect, Ramp, StrokeSide
+
+
+def is_whole(editor: Editor) -> Raises[bool, ValueError]:
+    """Whether the picture is what a new editor makes of the same layers."""
+    fresh = Editor.from_layers(editor.layers.copy(), editor.size)
+    rows, columns, _ = editor.flat.shape
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(3):
+                if editor.flat[row, column, channel] != fresh.flat[row, column, channel]:
+                    return False
+    return True
+
+
+def touched(editor: InOut[Editor], rng: InOut[random.Random]) -> Raises[int, ValueError]:
+    """Paints here and there on the chosen layer, and gives how often the picture was not whole."""
+    wrong = 0
+    for k in range(12):
+        editor.begin()
+        x, y = rng.uniform(0.0, 240.0), rng.uniform(0.0, 160.0)
+        ink = "#00000000" if k % 3 == 2 else "#c08020"
+        editor.paint((x, y), (x + rng.uniform(-20.0, 20.0), y + 9.0), Brush(11.0), ink)
+        wrong += 0 if is_whole(editor) else 1
+    for _ in range(3):
+        editor.undo()
+        wrong += 0 if is_whole(editor) else 1
+    return wrong
+
+
+def main() -> Raises[None, ValueError]:
+    rng = random.Random(4)
+    tried = [
+        [Effect.drop_shadow(distance=9.0, size=8.0), Effect.stroke("white", 3.0)],
+        [Effect.drop_shadow(angle=-30.0, distance=20.0, size=5.0, spread=0.5)],
+        [Effect.outer_glow(size=12.0)],
+        [Effect.outer_glow(size=13.0, spread=0.3, is_even=True)],
+        [Effect.stroke("red", 6.0, StrokeSide.INSIDE), Effect.color_overlay("blue", opacity=0.3)],
+        [Effect.stroke("red", 7.0, StrokeSide.CENTER)],
+        [Effect.gradient_overlay(Ramp.through([(0.0, "red"), (1.0, "blue")]))],
+    ]
+    for effects in tried:
+        editor = Editor.from_image(Image.new("RGB", (240, 160), "#304050"))
+        editor.add_layer("Paint")
+        editor.change_effects(effects)
+        print([effect.kind.name for effect in effects], touched(editor, rng))
+        # The same in a group with a shadow of its own, below an adjustment.
+        editor.add_group("Group")
+        editor.change_effects([Effect.drop_shadow(distance=15.0, size=6.0)])
+        editor.add_adjustment(Adjustment.invert())
+        editor.choose(1)
+        print("in a group", touched(editor, rng))

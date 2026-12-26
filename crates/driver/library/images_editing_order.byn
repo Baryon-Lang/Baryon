@@ -144,8 +144,8 @@ class Order(Struct):
         """Gives the chosen layer or group these `effects`, and no others. Calls that follow each
         other are one step, as while a slider is pulled, until `settle` or another step.
 
-        The whole picture is put together again after every change while a layer has effects, not
-        only the part that changed, since a shadow reaches out of it.
+        While a layer has effects, a change of the picture puts together the part that changed and
+        as much around it as they reach, or the whole picture when one has a ramp.
 
         # Errors
 
