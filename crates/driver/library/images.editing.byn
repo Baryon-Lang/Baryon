@@ -140,9 +140,9 @@ class Editor(Struct):
         and `shown` has the colours they mean. The notes of a camera in a PNG or JPEG file become
         `exif`.
 
-        `is_simplified` says whether the file holds more than the editor keeps: saved channels
-        or paths of an `.xcf` file, or a colour profile that is not read. Saving over such a
-        file would lose them.
+        `is_simplified` says whether the file holds more than the editor keeps: saved channels or
+        paths of an `.xcf` file, guides outside of its picture, or a colour profile that is not
+        read. Saving over such a file would lose them.
 
         # Errors
 

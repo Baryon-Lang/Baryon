@@ -127,7 +127,8 @@ not from a count of users: what most photographs need comes first.
 | 15 | 4.8.94 | Line things up by guides |
 | 16 | 4.8.106 | Merge a layer down onto the one below |
 | 17 | 4.8.131 | Add many layers to a large picture: a clear one takes 96 MB for 24 million pixels |
-| 18 | 4.8.105 | Edit a picture larger than memory |
+| 18 | 4.8.134 | Paint with GIMP's brush files, or any tip but a round one |
+| 19 | 4.8.105 | Edit a picture larger than memory |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a
 little to `images.editing` and the rest to the example. They take the parts of the larger rows below

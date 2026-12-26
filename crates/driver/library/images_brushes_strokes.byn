@@ -89,6 +89,67 @@ class Bristles(Struct):
     rate: f64 = 0.0  # marks a second while the pen is down, on top of those by distance
 
 
+class Trail(Struct):
+    """Where the next marks of a stroke are due, so that it can go on a line at a time."""
+
+    draws: Philox  # what chance decides
+    gone: f64  # how long the lines so far are
+    due: f64  # where the next mark by distance is, along all lines
+    waited: f64  # how long the next mark by time is off, from the end of the lines so far
+    count: int  # how many marks there are
+
+    def of(seed: int) -> Raises[Trail, ValueError]:
+        """No mark yet. `ValueError` for a `seed` below 0."""
+        check_seed(seed)
+        return Trail(Philox(seed), 0.0, 0.0, 0.0, 0)
+
+    def put_down(
+        self: InOut[Self], brush: Bristles, touch: Touch, way: f64, speed: f64
+    ) -> Raises[Dab, ValueError]:
+        """The mark where the pen comes down, going in the direction `way` at `speed`."""
+        self._count()
+        far = self.gone
+        dab, step = _mark(brush, touch, way, speed, far, self.draws)
+        self.due = far + step
+        self.waited = 1.0 / brush.rate if brush.rate > 0.0 else inf
+        return dab
+
+    def along(
+        self: InOut[Self], brush: Bristles, a: Touch, b: Touch, way: f64, speeds: tuple[f64, f64]
+    ) -> Raises[list[Dab], ValueError]:
+        """The marks on the line from `a`, where the last one ended, to `b`, with the `speeds` of
+        the pen at both."""
+        dabs: list[Dab] = []
+        length = hypot(b.x - a.x, b.y - a.y)
+        lasted = max(b.time - a.time, 0.0)
+        while True:
+            # The next mark of each kind, as a share of this line.
+            by_way = (self.due - self.gone) / length if length > 0.0 else inf
+            by_time = self.waited / lasted if lasted > 0.0 else inf
+            share = min(by_way, by_time)
+            if share > 1.0 + _ROUNDING:
+                break
+            share = min(share, 1.0)
+            self._count()
+            speed = speeds[0] + share * (speeds[1] - speeds[0])
+            touch, far = _between(a, b, share), self.gone + share * length
+            dab, step = _mark(brush, touch, way, speed, far, self.draws)
+            dabs.append(dab)
+            if by_time < by_way:
+                self.waited += 1.0 / brush.rate
+            else:
+                self.due = far + step
+        self.gone += length
+        self.waited -= lasted
+        return dabs
+
+    def _count(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Counts one more mark, up to a million."""
+        if self.count == _MOST_DABS:
+            raise ValueError("the stroke has more than a million marks")
+        self.count += 1
+
+
 def dabs_along(
     brush: Bristles, touches: list[Touch], seed: int
 ) -> Raises[list[Dab], ValueError]:
@@ -98,40 +159,12 @@ def dabs_along(
     dabs: list[Dab] = []
     if len(touches) == 0:
         return dabs
-    check_seed(seed)
-    draws = Philox(seed)
+    trail = Trail.of(seed)
     speeds = _speeds(touches)
-    dab, step = _mark(brush, touches[0], _way(touches, 0), speeds[0], 0.0, draws)
-    dabs.append(dab)
-    gone = 0.0  # how long the lines before the current one are
-    due = step  # where the next mark by distance is, along all lines
-    pause = 1.0 / brush.rate if brush.rate > 0.0 else inf  # between the marks by time
-    waited = pause  # how long the next mark by time is off, from the start of the current line
+    dabs.append(trail.put_down(brush, touches[0], _way(touches, 0), speeds[0]))
     for k in range(1, len(touches)):
         a, b = touches[k - 1], touches[k]
-        length = hypot(b.x - a.x, b.y - a.y)
-        lasted = max(b.time - a.time, 0.0)
-        way = _way(touches, k - 1)
-        while True:
-            # The next mark of each kind, as a share of this line.
-            by_way = (due - gone) / length if length > 0.0 else inf
-            by_time = waited / lasted if lasted > 0.0 else inf
-            share = min(by_way, by_time)
-            if share > 1.0 + _ROUNDING:
-                break
-            share = min(share, 1.0)
-            if len(dabs) == _MOST_DABS:
-                raise ValueError("the stroke has more than a million marks")
-            speed = speeds[k - 1] + share * (speeds[k] - speeds[k - 1])
-            touch, far = _between(a, b, share), gone + share * length
-            dab, step = _mark(brush, touch, way, speed, far, draws)
-            dabs.append(dab)
-            if by_time < by_way:
-                waited += pause
-            else:
-                due = far + step
-        gone += length
-        waited -= lasted
+        dabs.extend(trail.along(brush, a, b, _way(touches, k - 1), (speeds[k - 1], speeds[k])))
     return dabs
 
 
