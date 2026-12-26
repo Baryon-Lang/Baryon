@@ -45,6 +45,7 @@ I;16 True
 RGBA;16 True
 RGB;F True
 (0, 5) (0, 5) (0, 5) (0, 5)
+(9, 9) (9, 9) True
 elevation is above 0 to 90, not 0.0
 a setting must be finite
 size must be >= 2, not 1.0

@@ -14,7 +14,7 @@ from images_light import image_of, light_of, numbers_of
 from images_light_between import Four, by_alpha, read_linearly
 from images_relief import heights_of, slopes_at
 from images_solid import solid_mode
-from math import atan2, cos, floor, pi, sin
+from math import atan2, cos, floor, isfinite, pi, sin
 
 # The square of a slope too small to have a direction: a tenth of a step of 16 bits.
 _EVEN: Final = 1e-12
@@ -118,7 +118,8 @@ def _flow(heights: Array[f32, 2], smoothness: f64, across: bool) -> Array[f32, 3
         for column in range(columns):
             first, both = f64(means[row, column, 0]), f64(means[row, column, 1])
             last = f64(means[row, column, 2])
-            if first + last > _EVEN:
+            # Slopes too large for the numbers have no direction either.
+            if first + last > _EVEN and isfinite(first + last):
                 uphill = 0.5 * atan2(2.0 * both, first - last)
                 turn = uphill if across else uphill + 0.5 * pi
                 flow[row, column, 0], flow[row, column, 1] = f32(cos(turn)), f32(sin(turn))
