@@ -172,6 +172,10 @@ each may carry new features as well as fixes.
   picture, scales one to a width and a height, and gives it a larger or smaller canvas. [Coming from
   GIMP](docs/guide/coming-from-gimp.md#an-editor-with-a-window) says where the editor has what is in
   GIMP's menus (roadmap 4.8.144).
+- **Straighten a photograph**: `editor.rotate(angle)` of `images.editing` turns every layer by any
+  angle and keeps the largest part that is full to its corners
+  ([reference](docs/reference/image-editing.md#straightening)). In the example photo editor a line
+  drawn along the horizon says how far (roadmap 4.8.145).
 - **Photoshop files**: `open_layers`, `save_layers`, `Editor.open` and `editor.save` read and write
   `.psd` and `.psb` files with their layers, groups, masks, clipping masks, channels and paths, and
   `merge_layers` mixes them as Photoshop does

@@ -23,6 +23,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
+| [`rotate(angle, crop=True)`](#straightening) | Turn every layer by any angle |
 | [`convert(mode)`](#more-than-8-bits-for-a-colour) | More bits for a colour in every layer, or fewer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
 | [`steps()`, `steps_made`, `go_to_step(count)`, `name_step(name)`](#a-list-of-the-steps) | What each step did, in words, and to any of them at once |
@@ -787,6 +788,41 @@ def main() -> Raises[None, ValueError]:
 A side of `crop`'s box beyond the picture adds clear space, here 20 columns on the left. All three
 end the selection, and so does taking them back. Such a step keeps every layer as it was: 96 MB for
 each layer of 24 million pixels.
+
+### Straightening
+
+`rotate(angle)` turns the picture against the clock by any number of degrees, as one step. The
+result is the largest upright part of the picture's shape that is full to its corners. With
+`crop=False` it is all of the picture, and larger, with clear corners. A horizon that falls 9 pixels
+over 300 to the right needs `degrees(atan2(9.0, 300.0))`:
+
+```python
+from images import Image
+from images.editing import Editor
+from math import atan2, degrees
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    angle = degrees(atan2(9.0, 300.0))
+    print(f"{angle:.2f}")
+    editor.rotate(angle)
+    print(editor.size)
+    editor.undo()
+    editor.rotate(angle, crop=False)
+    print(editor.size)
+```
+
+```text
+1.72
+(611, 458)
+(655, 499)
+```
+
+Every turn reads pixels between pixels, which softens a photograph a little, so undo a turn that was
+not enough and turn once. Whole quarters are what `transpose` makes, exactly. Texts are pixels after
+any other angle, and guides are gone. A layer of 24 million pixels takes about a second and a
+half on four cores, and a clear one next to nothing. The step keeps all as they were.
 
 ### Guides
 

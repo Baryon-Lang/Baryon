@@ -42,8 +42,9 @@ into it and out again. The look and the mask of a group hold for all in it, and 
 all of it. The brush and the filters need one of its layers.
 
 Scale, in the Edit menu, asks for another size of the picture, and Canvas size for more room around
-it or less. 16 bits a colour, there too, keeps skies and other gradients smooth through many
-changes. A picture with so many bits opens and saves with them, in PNG, TIFF and `.xcf` files.
+it or less. Straighten turns it until a line drawn along the horizon is level. 16 bits a colour,
+there too, keeps skies and other gradients smooth through many changes. A picture with so many bits
+opens and saves with them, in PNG, TIFF and `.xcf` files.
 
 Fill lays the colour on all that looks like the place of a click and hangs together with it.
 Gradient lays colours from where the button goes down to where it comes up: from the chosen one to a
@@ -59,8 +60,8 @@ and `handles.byn`, and `stand_in.byn` keeps a large picture quick meanwhile.
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
 Fill and Gradient in `filling.byn`, Write in `writing.byn`, rulers, guides and the grid in
 `lining.byn`, the clipboard in `exchange.byn`, what happens to the layers themselves in
-`arranging.byn`, questions about sizes in `sizing.byn`, the lists at the right in `listing.byn`, and
-the other open pictures in `pictures.byn`.
+`arranging.byn`, questions about sizes and turns in `sizing.byn` and `straighten.byn`, the lists at
+the right in `listing.byn`, and the other open pictures in `pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -88,6 +89,7 @@ from retouch import Retouch
 from selecting import Change, Selecting
 from sizing import Ask, Sizing
 from stand_in import StandIn, is_large
+from straighten import Straighten
 from tools import Tool, taken_up, tool_names
 from writing import Writing
 
@@ -122,7 +124,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     edits = ["Undo", "Redo", "Cut", "Copy", "Paste", "Fill", "Clear",
              "Crop to selection", "Turn left", "Turn right", "Mirror",
-             "Upside down", "Scale", "Canvas size", ""]
+             "Upside down", "Scale", "Canvas size", "Straighten", ""]
     changes = ["New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
                "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
                "Merge group", ""]
@@ -292,7 +294,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 
         asked = ui.menu("File", ["New", "Open", "Save as", "Close"])
         ui.beside()
-        edits[14] = "16 bits a colour" if editor.mode == "RGBA" else "8 bits a colour"
+        edits[15] = "16 bits a colour" if editor.mode == "RGBA" else "8 bits a colour"
         edit = ui.menu("Edit", edits)
         ui.beside()
         is_adjustment = editor.layers[editor.chosen].adjustment is not None
@@ -360,6 +362,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 editor.name_step("Clear")
         elif edit == 12 or edit == 13:
             if not Sizing.change(ui, editor, Ask.SCALE if edit == 12 else Ask.CANVAS):
+                edit = -1
+            everything = True
+        elif edit == 14:
+            if not Straighten.ask(ui, editor):
                 edit = -1
             everything = True
         elif edit >= 7:
@@ -451,6 +457,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         lining.menu(ui, editor, view)
         ui.beside()
         ui.text(f"{100.0 * view.zoom:.0f}%  {said}")
+        if view.zoom == 0.0:
+            ui.again()  # with the number, once the picture has shown
 
         ui.column(left=float(ui.view.width) - (WIDTH + 8.0) * scale)
         picture = ui.drop_down("Picture", pictures.names, pictures.shown, 230.0 * scale)
@@ -489,7 +497,6 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             pictures.is_saved[pictures.shown] = False
         if editor.size != size:
             view = gui.view()  # the old one may show a place that is gone
-            ui.again()
             retouch.source = None
         view.lines = []
         if tool == Tool.RETOUCH and view.zoom > 0.0:

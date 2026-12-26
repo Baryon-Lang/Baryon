@@ -3,6 +3,7 @@
 from images import Image
 from images.editing import Editor
 from sizing import Ask, Sizing, canvas_box
+from straighten import levelling
 
 
 def main() -> Raises[None, ValueError]:
@@ -15,6 +16,13 @@ def main() -> Raises[None, ValueError]:
     asked.keeps_shape = False
     asked.take(1200, 5, (1200, 800))
     print("free", asked.width, asked.height)
+
+    # A line makes level or upright what it is nearer to, whichever way it was drawn.
+    for right, down in [
+        (100.0, 5.0), (-100.0, -5.0), (100.0, -5.0), (5.0, 100.0), (-5.0, 100.0), (0.0, -9.0),
+        (100.0, 99.0), (99.0, 100.0),
+    ]:
+        print("line", right, down, f"{levelling(right, down):.2f}")
 
     # A picture of one red pixel in white, on a canvas of another size, at each of nine places.
     for size in [(5, 4), (1, 1)]:

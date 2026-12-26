@@ -159,6 +159,47 @@ from its file: False True 0 255 0 0 True
 a group: False True 255 255 0 0 True
 ";
 
+/// The whole picture is turned by any angle, with corners that are full or clear, its masks and
+/// its layers alike, and taken back. Colours stay where the turn takes them.
+#[test]
+fn an_editor_turns_the_whole_picture() -> io::Result<()> {
+    let found = printed(
+        "images-editing-rotate",
+        include_str!("../fixtures/images/editing_rotate.byn"),
+        &[],
+    )?;
+    assert_eq!(found, ROTATED);
+    Ok(())
+}
+
+/// What `editing_rotate.byn` prints: the new size, how far a colour is from where it should be, in
+/// millionths, and how much of the picture is clear.
+const ROTATED: &str = "\
+1.5 True (111, 74) 0 full True clear 0%
+1.5 False (123, 84) 0 full False clear 5%
+-7.0 True (98, 65) 0 full True clear 0%
+-7.0 False (129, 95) 0 full False clear 20%
+45.0 True (65, 43) 0 full True clear 0%
+45.0 False (142, 142) 0 full False clear 51%
+100.0 True (69, 46) 0 full True clear 0%
+100.0 False (100, 133) 0 full False clear 26%
+359.5 True (114, 76) 0 full True clear 0%
+359.5 False (121, 82) 0 full False clear 1%
+RGBA RGBA (107, 71) 4109 full True clear 0%
+RGBA;16 RGBA;16 (107, 71) 15 full True clear 0%
+90.0 True
+-180.0 True
+-90.0 True
+steps 0
+mask 0 255
+above None 0
+back (120, 80) True 1
+again True
+an angle must be a finite number
+an angle must be a finite number
+small (1, 1)
+";
+
 /// A layer is scaled, turned, slanted and mirrored, whole or as far as it is selected, with its
 /// mask, tried again and again in one step, and taken back.
 #[test]
@@ -272,7 +313,7 @@ fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        24,
+        25,
     )
 }
 
