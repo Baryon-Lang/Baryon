@@ -146,6 +146,7 @@ mod subprocess;
 mod sum;
 mod system_library;
 mod trail;
+mod view;
 mod warnings;
 mod window;
 
