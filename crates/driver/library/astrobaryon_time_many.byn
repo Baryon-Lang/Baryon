@@ -103,8 +103,10 @@ def texts_in(
             lines += guess_line(code, "")
             continue
         try:
-            if code != likely and (code == ISO or code == ISOT or code == YDAY):
-                # Refuses the first text, which saves the others a message each.
+            date_alone = code == ISOT and likely == ISO and len(values[0]) <= 10
+            if code != likely and (code == ISO or code == ISOT or code == YDAY) and not date_alone:
+                # Refuses the first text, which saves the others a message each. ISOT reads a date
+                # alone, and would warn of its year here and again with the others.
                 text_in(values[0], code, scale)
             jd1, jd2, scale_read = _all_in(values, code, scale)
             return (jd1, jd2, scale_read, code)

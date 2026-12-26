@@ -238,7 +238,8 @@ class _Starts(Struct):
 
 def _starts(jd1: Array[f64, 1], jd2: Array[f64, 1], scale: int) -> _Starts:
     """The starts of the years of the dates `jd1 + jd2` in `scale`, or none when the dates lie in
-    more years than there are dates, or hold NaN."""
+    more years than there are dates, or hold NaN, or when `erfa` warns of most of the years, whose
+    dates `to_decimal_year` works out."""
     dates = jd1 + jd2
     # A year of 365.25 days and one to each side hold the calendar's.
     first = (dates.min() - 2451545.0) / 365.25 + 1998.0 if len(dates) > 0 else 0.0
@@ -254,6 +255,8 @@ def _starts(jd1: Array[f64, 1], jd2: Array[f64, 1], scale: int) -> _Starts:
         table.sound[k] = status == 0
         table.d1[k] = d1
         table.d2[k] = d2
+    if 2 * table.sound.sum() < count:
+        return _Starts(first=0, sound=Array.zeros(0, bool), d1=Array.zeros(0), d2=Array.zeros(0))
     return table
 
 
