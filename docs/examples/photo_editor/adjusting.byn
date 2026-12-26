@@ -32,11 +32,13 @@ class Adjusting(Struct):
     """The settings of an adjustment layer while a person changes them."""
 
     trial: Trial  # the filter with the same settings, and its panel
+    bits: int  # of a sample, which says how fine the steps of Two shades and Few shades are
 
     def begin(filter: Filter, editor: InOut[Editor]) -> Raises[Adjusting, ValueError]:
         """Puts a new layer that does what `filter` says above the chosen one of `editor`, as a
         step."""
-        made = Adjusting(Trial.begin(filter, _seen(editor)))
+        bits = 8 if editor.mode == "RGBA" else 16
+        made = Adjusting(Trial.begin(filter, _seen(editor)), bits)
         editor.add_adjustment(made.made(), made.title())
         editor.name_step(made.title())
         return made
@@ -66,7 +68,7 @@ class Adjusting(Struct):
         trial = Trial.begin(filter, _seen(editor))
         trial.values = asked.values.copy()
         trial.points = asked.points.copy()
-        made = Adjusting(trial)
+        made = Adjusting(trial, _bits_of(was))
         editor.change_adjustment(made.made(), same_step=True)
         editor.name_step(made.title())
         return made
@@ -140,9 +142,9 @@ class Adjusting(Struct):
             case Filter.ONE_COLOUR:
                 return Adjustment.colorize(v[0], 0.01 * v[1], 0.01 * v[2])
             case Filter.TWO_SHADES:
-                return Adjustment.threshold(0.01 * v[0])
+                return Adjustment.threshold(0.01 * v[0], bits=self.bits)
             case Filter.FEW_SHADES:
-                return Adjustment.posterize(round(v[0]))
+                return Adjustment.posterize(round(v[0]), bits=self.bits)
             case _:
                 return Adjustment.invert()
 
@@ -170,6 +172,13 @@ def _range(v: list[f64], part: int) -> tuple[f64, f64, f64, f64, f64]:
 def _middle(gamma: f64) -> f64:
     """The setting Middle for a `gamma`."""
     return 100.0 * math.log(gamma) / math.log(5.0)
+
+
+def _bits_of(was: Adjustment) -> int:
+    """How many bits a sample has for `was`, and 8 for a kind that does not ask."""
+    if was.kind == AdjustmentKind.THRESHOLD or was.kind == AdjustmentKind.POSTERIZE:
+        return int(was.settings[1])
+    return 8
 
 
 def _filter_of(kind: AdjustmentKind) -> Filter | None:
@@ -227,6 +236,10 @@ def _read(was: Adjustment, trial: InOut[Trial]) -> bool:
             trial.values = [s[0] % 360.0, 100.0 * s[1], 100.0 * s[2]]
         case AdjustmentKind.POSTERIZE:
             trial.values = [s[0]]
+        case AdjustmentKind.BLACK_AND_WHITE:
+            if len(s) > 6:
+                return False  # it gives the greys a colour
+            trial.values = [100.0 * share for share in s]
         case AdjustmentKind.BRIGHTNESS_CONTRAST:
             if s[2] != 127.0 / 255.0:
                 return False  # contrast pulls away from another grey
