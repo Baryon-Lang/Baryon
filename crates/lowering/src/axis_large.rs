@@ -6,8 +6,10 @@
 //! the reduction stands, which suits a small array, and run on one core. When the program meets an
 //! array of [`LEAST_ELEMENTS`] or more, it calls the runtime instead
 //! ([`Builtin::ReduceLines`]), which keeps the results near the core while the array goes by and
-//! shares a large array among the cores, with the bits of the loops. The loops stay for rows of
-//! fewer than [`LEAST_ROW`] elements, which the runtime would call a function for each of.
+//! shares a large array among the cores, with the bits of the loops. Along the last axis, where the
+//! loops keep each result near the core too, it does so from [`LEAST_SHARED`] on, when the cores
+//! share the work. The loops stay for rows of fewer than [`LEAST_ROW`] elements, which the runtime
+//! would call a function for each of.
 
 use crate::builder::Builder;
 use mir::{
@@ -19,6 +21,10 @@ use types::{Type, TypeKind};
 
 /// The elements of an array from which a call of the runtime takes less time than the loops.
 const LEAST_ELEMENTS: i128 = 16_384;
+
+/// The elements of an array from which the runtime shares the lines along the last axis among the
+/// cores, which it does for a sum from twice as many (`SHARED` in the runtime's `along` module).
+const LEAST_SHARED: i128 = 1 << 18;
 
 /// The fewest elements in a row along the last axis for that.
 const LEAST_ROW: i128 = 16;
@@ -49,18 +55,26 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// Whether the array at `source`, of type `ty`, is large enough for the runtime.
+    /// Whether the array at `source`, of type `ty`, is large enough for the runtime to make the
+    /// `reduction` of its lines along `axis`.
     pub(crate) fn has_many_lines(
         &mut self,
         (source, ty): (&Place, Type<'db>),
+        (reduction, axis): (LineReduction, u32),
         node: NodeId,
     ) -> Operand<'db> {
         let int = self.int_type();
+        let innermost = self.rank(ty) - 1;
+        let enough = match reduction {
+            _ if axis != innermost => LEAST_ELEMENTS,
+            LineReduction::Sum => 2 * LEAST_SHARED,
+            _ => LEAST_SHARED,
+        };
         let elements = self.element_count(source, ty, node);
-        let row = self.length(source, ty, self.rank(ty) - 1, node);
+        let row = self.length(source, ty, innermost, node);
         let boolean = self.boolean_type();
         let [many, long] = [
-            (Operand::Copy(Place::from(elements)), LEAST_ELEMENTS),
+            (Operand::Copy(Place::from(elements)), enough),
             (row, LEAST_ROW),
         ]
         .map(|(count, least)| {

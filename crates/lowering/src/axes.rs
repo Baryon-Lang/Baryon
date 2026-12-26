@@ -151,7 +151,7 @@ impl<'db> Builder<'db> {
         let Some(reduction) = self.line_reduction(method, ty, axes) else {
             return self.reduce_in_loops(place, method, array, axes, node);
         };
-        let large = self.has_many_lines((source, ty), node);
+        let large = self.has_many_lines((source, ty), reduction, node);
         self.choose(large, node, |builder, call| {
             if call {
                 builder.reduce_lines(place.clone(), reduction, array, None, node);
