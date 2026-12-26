@@ -125,6 +125,18 @@ fn interpolation_matches_scipy_to_the_bit() -> io::Result<()> {
     Ok(())
 }
 
+/// `map_coordinates` at 1,200 points and `rotate`, which filter eight columns side by side and work
+/// out a line of points at once (roadmap 3.22.17), give the bits of `SciPy` 1.18.1's values in
+/// seven modes and five orders.
+#[test]
+fn many_points_and_turned_images_match_scipy() -> io::Result<()> {
+    prints(
+        "ndimage-resampled",
+        include_str!("../fixtures/ndimage/resampled.byn"),
+        include_str!("../fixtures/ndimage/resampled.txt"),
+    )
+}
+
 /// The rank and edge filters, the morphology of masks and images, `shift`, `rotate`,
 /// `center_of_mass` and `distance_transform_edt` give `SciPy`'s values in 400 cases, 20 of each
 /// function. Those `SciPy` works out through BLAS may differ in the last digits, as
