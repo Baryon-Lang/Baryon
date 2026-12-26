@@ -107,6 +107,9 @@ each may carry new features as well as fixes.
 - **`deinterlace`** takes 0.15 s on one core for 24 million 8-bit RGB pixels where it took 1.5, with
   an alpha 0.35 s for 1.6, 16 bits 0.34 for 2.6 and grey 0.07 for 1.4. It needs no memory beside the
   picture and its result. The results are the same (roadmap 4.8.130).
+- **`normal_map`** takes 0.6 s on one core for 24 million 8-bit pixels where it took 2.8, and 16
+  bits 0.8 s for 3.9. Beside the picture and its result it needs 0.2 GB for 1.7. The results are the
+  same (roadmap 4.8.132).
 
 ### What may need a change in your program
 

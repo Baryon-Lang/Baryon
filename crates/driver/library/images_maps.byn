@@ -16,7 +16,10 @@ measuring what GIMP 3.2.2 gives for small pictures, which `crates/driver/tests/f
 from math import inf, sqrt
 
 from images_colors import encoded, linear
+from images_tables import NUMBER_ERROR, Tables, quick_number
 from images_tones import luminance
+
+_LEAST: Final = 1024  # pixels from which on the curve for quick heights is worth its powers
 
 
 class Metric(Enum):
@@ -162,14 +165,117 @@ def normal_map(
         for column in range(columns):
             left, right = _beside(column, columns, tiled)
             above, below = _beside(row, rows, tiled)
-            x = (heights[row, left] - heights[row, right]) / 2.0
-            y = (heights[above, column] - heights[below, column]) / 2.0
-            size = sqrt(x * x + y * y + 1.0)
-            x, y, z = (-x if flip[0] else x) / size, (-y if flip[1] else y) / size, 1.0 / size
-            result[row, column, 0] = linear(0.5 + 0.5 * x)
-            result[row, column, 1] = linear(0.5 + 0.5 * y)
-            result[row, column, 2] = linear(z if full else 0.5 + 0.5 * z)
+            x, y, z = _facing(
+                heights[row, left], heights[row, right], heights[above, column],
+                heights[below, column], flip, full,
+            )
+            result[row, column, 0] = linear(x)
+            result[row, column, 1] = linear(y)
+            result[row, column, 2] = linear(z)
     return result
+
+
+def normals_in_samples[T: Number](
+    samples: Array[T, 3], scale: f64, flip: tuple[bool, bool], full: bool, tiled: bool, white: f64,
+    tables: Tables, load: Callable[[T, Tables], f64], store: Callable[[f64, Tables], T],
+    nearest: Callable[[f64], T],
+) -> Array[T, 3]:
+    """`normal_map` for the samples of a picture, whose full scale is `white`: red, green and blue
+    of the same type, and the alpha as it was.
+
+    The heights come from a curve that is off by a little, `NUMBER_ERROR` times `scale`. Where a
+    sample is so near the middle between two that this could tip it, the pixel is worked out again
+    by powers. So `is_quick` must hold. `store` gives the sample for an sRGB number, and `nearest`
+    rounds."""
+    rows, columns, held = samples.shape
+    channels = 4 if held % 2 == 0 else 3
+    result = Array.zeros((rows, columns, channels), T)
+    doubt = white * abs(scale) * NUMBER_ERROR + 0.000001
+    # Where the places on both sides are the same, the number is just in the middle of its range,
+    # which may be just between two samples.
+    middle = store(0.5, tables)
+    heights = Array.zeros((rows, columns), f64)
+    for row in prange(rows):
+        for column in range(columns):
+            light = _light_at(samples, row, column, tables, load)
+            heights[row, column] = scale * quick_number(light, tables)
+    for row in prange(rows):
+        above, below = _beside(row, rows, tiled)
+        for column in range(columns):
+            left, right = _beside(column, columns, tiled)
+            x, y, z = _facing(
+                heights[row, left], heights[row, right], heights[above, column],
+                heights[below, column], flip, full,
+            )
+            level = heights[row, left] == heights[row, right]
+            level = level and _is_same(samples, row, left, row, right)
+            plumb = heights[above, column] == heights[below, column]
+            plumb = plumb and _is_same(samples, above, column, below, column)
+            if (
+                (level or _is_clear(white * x, doubt)) and _is_clear(white * z, doubt)
+                and (plumb or _is_clear(white * y, doubt))
+            ):
+                result[row, column, 0] = middle if level else nearest(white * x)
+                result[row, column, 1] = middle if plumb else nearest(white * y)
+                result[row, column, 2] = nearest(white * z)
+            else:
+                x, y, z = _facing(
+                    scale * encoded(_light_at(samples, row, left, tables, load)),
+                    scale * encoded(_light_at(samples, row, right, tables, load)),
+                    scale * encoded(_light_at(samples, above, column, tables, load)),
+                    scale * encoded(_light_at(samples, below, column, tables, load)),
+                    flip, full,
+                )
+                result[row, column, 0] = store(x, tables)
+                result[row, column, 1] = store(y, tables)
+                result[row, column, 2] = store(z, tables)
+            if channels == 4:
+                result[row, column, 3] = samples[row, column, held - 1]
+    return result
+
+
+def is_quick(pixels: int, scale: f64, white: f64) -> bool:
+    """Whether `normals_in_samples` takes less time than `normal_map`: for so many `pixels` that the
+    curve is worth its powers, and heights so near for this `scale` that few are worked out
+    twice."""
+    return pixels >= _LEAST and white * abs(scale) * NUMBER_ERROR < 0.05
+
+
+def _is_same[T: Number](
+    samples: Array[T, 3], row: int, column: int, other_row: int, other: int
+) -> bool:
+    """Whether two pixels have the same colour."""
+    same = samples[row, column, 0] == samples[other_row, other, 0]
+    if samples.shape[2] < 3:
+        return same
+    same = same and samples[row, column, 1] == samples[other_row, other, 1]
+    return same and samples[row, column, 2] == samples[other_row, other, 2]
+
+
+def _light_at[T: Number](
+    samples: Array[T, 3], row: int, column: int, tables: Tables, load: Callable[[T, Tables], f64]
+) -> f64:
+    """The luminance of a pixel."""
+    red = load(samples[row, column, 0], tables)
+    if samples.shape[2] < 3:
+        return luminance(red, red, red)
+    green = load(samples[row, column, 1], tables)
+    return luminance(red, green, load(samples[row, column, 2], tables))
+
+
+def _facing(
+    left: f64, right: f64, above: f64, below: f64, flip: tuple[bool, bool], full: bool
+) -> tuple[f64, f64, f64]:
+    """The direction that a place faces between these four heights, as sRGB numbers."""
+    x, y = (left - right) / 2.0, (above - below) / 2.0
+    size = sqrt(x * x + y * y + 1.0)
+    x, y, z = (-x if flip[0] else x) / size, (-y if flip[1] else y) / size, 1.0 / size
+    return (0.5 + 0.5 * x, 0.5 + 0.5 * y, z if full else 0.5 + 0.5 * z)
+
+
+def _is_clear(place: f64, doubt: f64) -> bool:
+    """Whether `place` is more than `doubt` from the middle between two whole numbers."""
+    return abs(place - int(place) - 0.5) > doubt
 
 
 def _beside(place: int, count: int, tiled: bool) -> tuple[int, int]:

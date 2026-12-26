@@ -20,6 +20,7 @@ _PIECES: Final = 1024  # of the curve for 16 bits
 _WHOLE: Final = 4503599627370496.0  # 2 to the 52: from there on floats are whole numbers
 _SMALL: Final = 65536  # samples from which on a picture takes the light of all there are
 _NEAR: Final = 0.001  # samples; more than five times what a parabola is off by at most
+NUMBER_ERROR: Final = 0.000000004  # what `quick_number` is off by at most, and twice as much
 _ABOUT: Final = 0.000004  # of a light; ten times what rounding to 32 bits three times changes
 
 
@@ -59,6 +60,11 @@ def byte_tables_back() -> Tables:
         for i in range(first, after):
             starts[i] = sample
     return Tables(Array.zeros(0, f64), ends, starts, Array.zeros(0, f64))
+
+
+def byte_tables_quick() -> Tables:
+    """The tables for `load_byte` and `quick_number`."""
+    return Tables(_lights(255), Array.zeros(0, f64), Array.zeros(0, int), _curve())
 
 
 def word_tables() -> Tables:
@@ -158,6 +164,43 @@ def store_word(light: f64, tables: Tables) -> u16:
     if abs(number - sample) < 0.5 - _NEAR:
         return u16(int(sample) & 65535)
     return to_word(encoded(kept) * 65535.0)
+
+
+def byte_at_number(number: f64, tables: Tables) -> u8:
+    """What `store_byte` gives for the light of an sRGB `number`, 0 to 1, without a power but where
+    the number is so near the middle between two samples that the rounding of the light decides. It
+    needs no table."""
+    place = 255.0 * number
+    below = int(place)
+    if abs(place - below - 0.5) > 0.000001:
+        return u8(int(place + 0.5) & 255)
+    return u8((below + int(linear(number) >= linear((below + 0.5) / 255.0))) & 255)
+
+
+def word_at_number(number: f64, tables: Tables) -> u16:
+    """The same for `store_word`."""
+    place = 65535.0 * number
+    # Where the curve goes from its line into the power, the way there and back is less exact.
+    if number > 0.041 and abs(place - int(place) - 0.5) > _NEAR:
+        return u16(int(place + 0.5) & 65535)
+    return store_word(linear(number), tables)
+
+
+def quick_number(light: f64, tables: Tables) -> f64:
+    """The sRGB number of `light`, 0 to 1, by the curve for 16 bits, without a power. It is right to
+    `NUMBER_ERROR`."""
+    if light <= 0.0031308:
+        return light * 12.92
+    place = _PIECES * sqrt(min(light, 1.0))
+    piece = place + _WHOLE - _WHOLE
+    first, apart = 3 * int(piece), place - piece
+    # As in `store_word`.
+    with unsafe:
+        return (1.0 / 65535.0) * (
+            tables.curve.unchecked[first] + apart * (
+                tables.curve.unchecked[first + 1] + apart * tables.curve.unchecked[first + 2]
+            )
+        )
 
 
 def store_float(light: f64, tables: Tables) -> f32:
