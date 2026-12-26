@@ -1,0 +1,178 @@
+"""The sizes of a picture in the photo editor: a new one, all of one scaled, and room added at its
+edges or taken away. Each asks for a width and a height in place of the window's picture.
+"""
+
+import gui
+from images import Image
+from images.editing import Editor
+
+MOST_PIXELS: Final = 100_000_000  # in a picture of a size a person types
+_MOST: Final = 65_535  # on a side, as many as a JPEG file holds
+
+
+class Ask(Enum):
+    """What the numbers are for."""
+
+    NEW = 0
+    SCALE = 1
+    CANVAS = 2
+
+
+class Sizing(Struct):
+    """The answers so far."""
+
+    ask: Ask
+    width: int
+    height: int
+    keeps_shape: bool  # whether a change of one side changes the other
+    choice: int  # the paper of a new picture, or where the old one lies on its new canvas
+
+    def new(ui: InOut[gui.Ui]) -> Raises[Editor | None, OSError | ValueError]:
+        """Asks for a new picture and makes it, or gives `None` when the person changes their mind.
+        """
+        asked = Sizing(Ask.NEW, 1920, 1080, False, 0)
+        if not asked._answered(ui, (1920, 1080), None):
+            return None
+        papers = ["#ffffff", "#000000", "#00000000"]
+        size = (asked.width, asked.height)
+        return Editor.from_image(Image.new("RGBA", size, papers[asked.choice]))
+
+    def change(
+        ui: InOut[gui.Ui], editor: InOut[Editor], ask: Ask
+    ) -> Raises[bool, OSError | ValueError]:
+        """Asks for another size of the picture and gives it that, as one step. Gives whether it
+        has another size now."""
+        before = editor.size
+        middle = 4
+        asked = Sizing(ask, before[0], before[1], True, middle)
+        small: Array[u8, 3] | None = None
+        if ask == Ask.CANVAS:
+            small = _small(editor)
+        agrees = asked._answered(ui, before, small)
+        if not agrees or (asked.width, asked.height) == before:
+            return False
+        if ask == Ask.SCALE:
+            editor.resize((asked.width, asked.height))
+        else:
+            editor.crop(canvas_box(before, (asked.width, asked.height), asked.choice))
+            editor.name_step("Canvas size")
+        return True
+
+    def _answered(
+        self: InOut[Self], ui: InOut[gui.Ui], before: tuple[int, int], small: Array[u8, 3] | None
+    ) -> Raises[bool, OSError | ValueError]:
+        """Shows the questions about a picture of the size `before`, whose `small` picture shows
+        what a new canvas does, and gives whether the person wants the answers."""
+        titles = ["New picture", "Scale the picture", "Canvas size"]
+        deeds = ["Make it", "Scale", "Change it"]
+        agrees = False
+        ui.skip_turn()
+        while ui.frame():
+            leaves = False
+            agrees = False
+            for event in ui.events:
+                if event.kind == gui.EventKind.KEY_PRESS:
+                    agrees = agrees or event.key == "enter"
+                    leaves = leaves or event.key == "escape"
+            ui.text(titles[self.ask.value])
+            width = ui.spin_box("Width", self.width, 1, _MOST)
+            ui.beside()
+            height = ui.spin_box("Height", self.height, 1, _MOST)
+            self.take(width, height, before)
+            if self.ask == Ask.SCALE:
+                self.keeps_shape = ui.check_box("Keep its shape", self.keeps_shape)
+            elif self.ask == Ask.NEW:
+                papers = ["White", "Black", "Clear"]
+                self.choice = max(ui.drop_down("Paper", papers, self.choice), 0)
+            else:
+                places = [
+                    "At the top left", "At the top", "At the top right", "At the left",
+                    "In the middle", "At the right", "At the bottom left", "At the bottom",
+                    "At the bottom right",
+                ]
+                self.choice = max(ui.drop_down("The picture lies", places, self.choice), 0)
+            fits = self.width * self.height <= max(MOST_PIXELS, before[0] * before[1])
+            ui.text(self._said(before) if fits else "That is more than 100 million pixels.")
+            agrees = ui.button(deeds[self.ask.value]) or agrees
+            agrees = agrees and fits
+            ui.beside()
+            leaves = ui.button("Cancel") or leaves
+            if small is not None:
+                box = canvas_box(before, (self.width, self.height), self.choice)
+                ui.picture("The picture on its new canvas", _laid(small, before, box))
+            if agrees or leaves:
+                break
+        ui.skip_turn()
+        return agrees
+
+    def take(self: InOut[Self], width: int, height: int, before: tuple[int, int]) -> None:
+        """Takes the numbers a person set, and with the shape kept makes the other side fit to the
+        one that is not as it was. `before` is the size the picture has."""
+        if self.ask == Ask.SCALE and self.keeps_shape:
+            if width != self.width:
+                height = _in_step(width, before[0], before[1])
+            elif height != self.height:
+                width = _in_step(height, before[1], before[0])
+        self.width = width
+        self.height = height
+
+    def _said(self, before: tuple[int, int]) -> str:
+        """How large the answer is, beside the size `before`."""
+        millions = f"{1e-6 * float(self.width) * float(self.height):.1f} million pixels"
+        if self.ask == Ask.NEW:
+            return millions
+        if self.ask == Ask.SCALE:
+            millions = f"{100.0 * float(self.width) / float(before[0]):.1f}%, {millions}"
+        return f"{millions}, from {before[0]} x {before[1]}"
+
+
+def canvas_box(
+    before: tuple[int, int], now: tuple[int, int], place: int
+) -> tuple[int, int, int, int]:
+    """What `Editor.crop` keeps so that a picture of the size `before` lies at one of nine places,
+    counted in rows from the top left, 0, on a canvas of the size `now`."""
+    left = -((now[0] - before[0]) * (place % 3) // 2)
+    top = -((now[1] - before[1]) * (place // 3) // 2)
+    return left, top, left + now[0], top + now[1]
+
+
+def _in_step(side: int, before: int, other: int) -> int:
+    """The length of the `other` side when the one beside it goes from `before` to `side`."""
+    return min(max(round(float(side) * float(other) / float(before)), 1), _MOST)
+
+
+def _small(editor: Editor) -> Array[u8, 3]:
+    """The whole picture of `editor` with every so many pixels left out, at most 240 on a side."""
+    columns, rows = editor.size
+    step = max((max(columns, rows) + 239) // 240, 1)
+    small: Array[u8, 3] = Array.zeros(((rows + step - 1) // step, (columns + step - 1) // step, 3))
+    for row in range(small.shape[0]):
+        for column in range(small.shape[1]):
+            for channel in range(3):
+                small[row, column, channel] = editor.shown[step * row, step * column, channel]
+    return small
+
+
+def _laid(
+    small: Array[u8, 3], before: tuple[int, int], box: tuple[int, int, int, int]
+) -> Array[u8, 3]:
+    """The `small` form of a picture of the size `before`, within the `box` of its new canvas: at
+    most 240 pixels on a side, grey where the canvas is clear."""
+    left, top, right, bottom = box
+    wide, high = right - left, bottom - top
+    scale = 240.0 / float(max(wide, high))
+    columns, rows = max(round(scale * float(wide)), 1), max(round(scale * float(high)), 1)
+    laid: Array[u8, 3] = Array.fill((rows, columns, 3), u8(110))
+    for row in range(rows):
+        y = top + row * high // rows
+        if y < 0 or y >= before[1]:
+            continue
+        for column in range(columns):
+            x = left + column * wide // columns
+            if x < 0 or x >= before[0]:
+                continue
+            for channel in range(3):
+                laid[row, column, channel] = small[
+                    y * small.shape[0] // before[1], x * small.shape[1] // before[0], channel
+                ]
+    return laid

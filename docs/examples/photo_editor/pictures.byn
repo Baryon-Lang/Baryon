@@ -72,3 +72,16 @@ class Pictures(Struct):
 def name_in(path: str) -> str:
     """The name of the file at `path`, without the folders."""
     return path.split("/")[-1].copy()
+
+
+def open_file(ui: InOut[gui.Ui]) -> Raises[tuple[Editor | None, str], OSError | ValueError]:
+    """Asks for a file and opens it, and gives the picture and its name. When there is none it gives
+    what to say about that, nothing when the person changed their mind."""
+    endings = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".xcf", ".psd"]
+    path = gui.open_file(ui, "Open a picture", endings=endings)
+    if path is None:
+        return None, ""
+    try:
+        return Editor.open(path), name_in(path)
+    except (OSError, ValueError) as error:
+        return None, "That file does not open."

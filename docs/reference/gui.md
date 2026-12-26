@@ -322,6 +322,7 @@ is the window around it:
 
 | Control | What it does |
 | --- | --- |
+| File: New, Ctrl+N | A new picture beside the others, white, black or clear, of up to 100 million pixels |
 | File: Open, Ctrl+O | Opens a PNG, JPEG or BMP file as the lowest layer with a clear one above it to paint on, or an `.xcf` file, GIMP's own, or a `.psd` or `.psb` file, Photoshop's, with its layers |
 | File: Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP, and one in `.psd` or `.psb` for Photoshop. Any other name saves what the window shows |
 | File: Close, Picture | Several pictures can be open. The list Picture turns to another, which keeps its layers, steps and place, and Close leaves the one that shows. One with changes since it was saved closes at the second time of asking |
@@ -338,7 +339,8 @@ is the window around it:
 | Edit: Fill, Clear | Lay the colour on the chosen layer, or make it clear, where the picture is selected, or everywhere when nothing is |
 | Shape, Selects | In place of the text while the tool is Select: a box or an ellipse from corner to corner, a free line round what is wanted, or by a click what looks like that place and hangs together with it. That takes the place of what was selected, or with Shift is selected too, with Control is taken from it, and with both keys leaves what lies in both. "Selects" does the same without keys. A pull that begins inside the selection moves it |
 | Change, Width | Select all (Ctrl+A), nothing, or what was not selected (Ctrl+I). Soften the edge of the selection, let it grow or shrink, or select only its border, as far as Width says, in pixels of the picture |
-| Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down, Half size, Double size | Change the whole picture, every layer of it |
+| Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down | Change the whole picture, every layer of it |
+| Edit: Scale, Canvas size | Ask for a width and a height, up to 100 million pixels. Scale brings all layers to that size, and one side follows the other unless "Keep its shape" is off. Canvas size leaves the layers as they are and adds clear room around them or cuts them off, with the picture at one of nine places. Enter agrees and Escape leaves |
 | Layer: New, Copy, Delete, Raise, Lower | Put a clear layer or a copy above the chosen one, take that one out, and swap it with the one above or below it |
 | Layers, Name | At the right of the window, the highest layer first, each with a small picture of itself and of its mask. A click chooses one, and the box before it hides or shows it. Pull a row to put the layer elsewhere, further right to put it into a group. Name is what the chosen one is called |
 | Layer: Add mask, Apply mask, Delete mask, Select by mask | Hide what is not selected of the layer without losing it; clear what the mask hides, or show all of it again; select what the mask shows |

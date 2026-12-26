@@ -234,8 +234,16 @@ fn the_example_photo_editor_follows_a_slider_on_a_large_picture() -> io::Result<
             "mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1",
             yellow,
         ),
-        // Edit, Double size.
-        ("mousemove 118 22 click 1 mousemove 118 361 click 1", yellow),
+        // Edit, Scale, to twice the width, which the height follows.
+        (
+            "mousemove 118 22 click 1 mousemove 118 337 click 1",
+            BACKGROUND,
+        ),
+        (
+            "mousemove 140 58 click 1 key ctrl+a key 2 key 4 key 0 key 0 \
+             key Return",
+            yellow,
+        ),
         // Filter, Levels, and its slider Black pulled to the end and held there.
         ("mousemove 293 22 click 1 mousemove 293 49 click 1", yellow),
         ("mousemove 150 222 mousedown 1 mousemove 260 222", red),

@@ -168,6 +168,10 @@ each may carry new features as well as fixes.
   changes of colour on layers of their own, whose settings open again, and Effects gives a layer a
   shadow, a glow, an outline or one colour ([reference](docs/reference/gui.md#large-pictures),
   roadmap 4.8.140).
+- **A new picture, and any size for one**: the example photo editor makes a white, black or clear
+  picture, scales one to a width and a height, and gives it a larger or smaller canvas. [Coming from
+  GIMP](docs/guide/coming-from-gimp.md#an-editor-with-a-window) says where the editor has what is in
+  GIMP's menus (roadmap 4.8.144).
 - **Photoshop files**: `open_layers`, `save_layers`, `Editor.open` and `editor.save` read and write
   `.psd` and `.psb` files with their layers, groups, masks, clipping masks, channels and paths, and
   `merge_layers` mixes them as Photoshop does
