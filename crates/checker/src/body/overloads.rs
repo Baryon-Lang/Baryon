@@ -417,6 +417,17 @@ impl<'db> Body<'db> {
                     value: their_value,
                 },
             ) => self.unifies(*key, *their_key) && self.unifies(*value, *their_value),
+            // A unit takes those of its kind.
+            (
+                TypeKind::Quantity { value, unit },
+                TypeKind::Quantity {
+                    value: theirs,
+                    unit: found,
+                },
+            ) => {
+                self.unifies(*value, *theirs)
+                    && crate::units::conversion_unasked(found, unit).is_some()
+            }
             _ => generic == concrete,
         }
     }

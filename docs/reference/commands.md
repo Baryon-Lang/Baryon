@@ -403,8 +403,9 @@ it with `Ctrl-C`.
 It keeps the package loaded between builds ([decision 0050]): only a saved file's text is read
 again, and the compiler's query engine reuses the parsing and checking of every file the edit did
 not change. Adding or removing a file reads the package again. It looks at the files five times a
-second, so a save is seen within 0.2 s. With `--run`, it looks again only once the program has
-ended, so a program that never ends holds up the next build until you stop it.
+second, so a save is seen within 0.2 s, and builds once they have stayed the same for 0.05 s, so
+that a file an editor is still writing is not built half saved. With `--run`, it looks again only
+once the program has ended, so a program that never ends holds up the next build until you stop it.
 
 [decision 0050]: ../decisions/0050-incremental-builds.md
 

@@ -72,7 +72,7 @@ error: `to_string` does not write `ogip` yet
    |
 11 |     print(u.km.to_string(\"ogip\"))
    |           ^^^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: a unit is written as `generic`, `console`, `unicode`, `latex`, `latex_inline` or `fits`; `AstroPy`'s formats for other files are not built yet");
+   = note: a unit is written as `generic`, `console`, `unicode`, `latex`, `latex_inline`, `fits` or `vounit`; `AstroPy`'s formats for other files are not built yet");
 }
 
 /// The first line of every other message.
@@ -147,8 +147,8 @@ fn a_quantity_of_the_wrong_kind_is_named() {
             "`is_equivalent` takes a unit, found `f64`",
         ),
         (
-            "d.to_string(precision=3)",
-            "`to_string` with `precision=` alone is not built yet",
+            "(Array([1.0]) * u.m).to_string(precision=3)",
+            "`to_string` of an array with a unit is not built yet",
         ),
         (
             "xs.to_string()",
