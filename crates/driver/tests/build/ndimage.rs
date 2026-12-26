@@ -179,8 +179,9 @@ fn bad_arguments_raise_scipys_errors() {
 }
 
 /// The rank filters of images give the value that sorting each window finds: over the edges of the
-/// blocks an image is cut in, in every boundary mode, under a box, a line and a footprint with
-/// holes, with NaN, infinities and many equal numbers (roadmap 3.22.14).
+/// blocks an image is cut in, in every boundary mode, under a box of few points, whose windows are
+/// sorted, and a line and a footprint with holes, whose windows slide, with NaN, infinities and many
+/// equal numbers (roadmap 3.22.14).
 #[test]
 fn sliding_windows_give_what_sorting_each_window_does() -> io::Result<()> {
     let program = r#"from math import inf, isnan, nan
@@ -246,6 +247,10 @@ def main() -> Raises[None, ValueError | RuntimeError]:
             square: Array[bool, 2] = Array.fill((3, 3), True)
             wrong += differing(
                 median_filter(image, 3, mode=mode, cval=7.0), sorted_windows(image, square, 4, mode)
+            )
+            wrong += differing(
+                rank_filter(image, 7, 3, mode=mode, cval=7.0),
+                sorted_windows(image, square, 7, mode),
             )
             wrong += differing(
                 rank_filter(image, 5, footprint=holes, mode=mode, cval=7.0),

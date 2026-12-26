@@ -2,9 +2,11 @@
 `median_filter` and `percentile_filter`, which replace each value by the one of a given rank
 among its neighbours, the lowest having rank 0.
 
-An image goes to `ndimage_sliding.byn`, whose window moves from pixel to pixel. A line keeps a narrow window sorted and moves it one value at a time, and
-leaves a wide one to `ndimage_running.byn`. The lowest and the highest rank go to the minimum and
-maximum filters, as in SciPy.
+An image goes to `ndimage_few.byn`, which sorts the window of each pixel, when the window holds few
+points, and else to `ndimage_sliding.byn`, whose window moves from pixel to pixel. A line keeps a
+narrow window sorted and moves it one value at a time, and leaves a wide one to
+`ndimage_running.byn`. The lowest and the highest rank go to the minimum and maximum filters, as in
+SciPy.
 
 A NaN counts as higher than every number, as NumPy sorts it. SciPy compares NaN as it comes, so
 there the result depends on where in the window it lies.
@@ -16,6 +18,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isnan
 
+from ndimage_few import FEW, few_ranked
 from ndimage_lines import extended, mode_code, origin_inside
 from ndimage_rank import maximum_filter, maximum_filter1d, minimum_filter, minimum_filter1d
 from ndimage_running import above, ranked_run
@@ -127,6 +130,8 @@ def _filtered(
         return minimum_filter(input, footprint=footprint, mode=mode, cval=cval, origin=origin)
     if at == points - 1:
         return maximum_filter(input, footprint=footprint, mode=mode, cval=cval, origin=origin)
+    if points <= FEW:
+        return few_ranked(input, footprint, at, mode_code(mode), cval, origin)
     return ranked_image(input, footprint, at, mode_code(mode), cval, origin)
 
 

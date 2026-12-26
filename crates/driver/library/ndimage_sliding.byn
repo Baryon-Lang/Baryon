@@ -4,8 +4,8 @@ and percentile filters of `ndimage_order.byn`. Internal to the standard library.
 J. Suomela, "Median Filtering is Equivalent to Sorting" (arXiv:1406.1717, 2014): the image is cut in
 blocks, and the numbers a block's windows see are sorted once. From then on each number is its place
 in that order, and a window is a row of bits, one a place, set for the numbers it holds. A window
-that moves by one pixel clears the bits of the numbers that leave it and sets those of the numbers that
-enter, and the value sought is the set bit of its rank, a few words from the last one's.
+that moves by one pixel clears the bits of the numbers that leave it and sets those of the numbers
+that enter, and the value sought is the set bit of its rank, a few words from the last one's.
 """
 
 from ndimage_lines import OUTSIDE, SHARED_STEPS, mapped
