@@ -9,17 +9,22 @@ reduced a block at a time, on every core, and then the blocks' triangles togethe
 skinny QR of J. Demmel, L. Grigori, M. Hoemmen and J. Langou, "Communication-optimal parallel and
 sequential QR and LU factorizations", SIAM Journal on Scientific Computing 34 (2012): as accurate as
 the reduction of whole columns, and each block stays in a core's own memory. The blocks do not
-depend on the number of cores, so neither do the bits. A program cannot import this file directly.
+depend on the number of cores, so neither do the bits. One of more than `WIDE` parameters is reduced
+by matrix products, as `linalg.qr` does it. A program cannot import this file directly.
 """
 
 import math
 
 from linalg import LinAlgError, svd
+from linalg_qr import reflections
 from optimize_trf_subproblem import mat_t_vec
 
 # Residuals from which a Jacobian is made square first. Below it nothing is gained that a fit of a
 # star's few pixels would notice, and such fits keep the results they had.
 TALL: Final = 1000
+# The parameters above which a tall Jacobian is made square by matrix products, such as that of 43
+# stars fitted together: up to here `linalg` reflects the columns one by one too.
+WIDE: Final = 128
 # The columns' squared lengths between which a reflection loses no digits.
 _LEAST: Final = 1e-200
 _MOST: Final = 1e200
@@ -40,6 +45,12 @@ def step_factor(
     n = jac.shape[1]
     if not math.isfinite(diagonal).all():
         raise ValueError("array must not contain infs or NaNs")
+    if m >= max(TALL, n) and n > WIDE:
+        if not math.isfinite(jac).all():
+            raise ValueError("array must not contain infs or NaNs")
+        wide = _by_products(jac, residuals, diagonal)
+        u, s, vt = _decomposed(wide[:, :n])
+        return (mat_t_vec(u, wide[:, n]), s, vt)
     if m >= TALL and n > 0:
         triangle = _by_blocks(jac, diagonal, residuals)
         if triangle.shape[0] == 0:
@@ -76,6 +87,26 @@ def _decomposed(
         raise ValueError(error.message)
 
 
+def _by_products(
+    jac: Array[f64, 2], residuals: Array[f64, 1], diagonal: Array[f64, 1]
+) -> Array[f64, 2]:
+    """`_triangle` of all of `jac` as `linalg.qr` makes it: the reflections of 32 columns or more
+    cross the later ones as matrix products, which work in the caches and on every core. Reflects a
+    column of any length."""
+    m, n = jac.shape
+    work: Array[f64, 2] = Array.zeros((m + len(diagonal), n + 1))
+    work[:m, :n] = jac
+    work[:m, n] = residuals
+    for j in range(len(diagonal)):
+        work[m + j, j] = diagonal[j]
+    _ = reflections(work, n)
+    triangle: Array[f64, 2] = Array.zeros((n, n + 1))
+    for k in range(n):
+        for j in range(k, n + 1):
+            triangle[k, j] = work[k, j]
+    return triangle
+
+
 def _by_blocks(
     jac: Array[f64, 2], diagonal: Array[f64, 1], residuals: Array[f64, 1]
 ) -> Array[f64, 2]:
@@ -85,7 +116,7 @@ def _by_blocks(
     m, n = jac.shape
     none: Array[f64, 2] = Array.zeros((0, 0))
     blocks = m // _BLOCK
-    if blocks < 2 or n > _BLOCK // 8:
+    if blocks < 2:
         return none
     empty: Array[f64, 1] = Array.zeros(0)
     stacked: Array[f64, 3] = Array.zeros((blocks, n, n))
