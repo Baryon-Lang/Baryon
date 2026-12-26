@@ -4,7 +4,8 @@
 Such a sample has few values, so the pixels of the circle need not be sorted. They are counted, one
 counter for each value, and from one pixel to the next only those that leave the circle and those
 that enter it are counted again. The middle one is found by adding up counters. Next to them are
-sums of some counters each, which let it skip most of them.
+sums of some counters each, which let it skip most of them. A small circle in a picture without
+clear pixels goes another way, that of `images_bitwise`.
 
 The order of sRGB numbers is the order of the light they stand for, so no sample is changed into
 light, and the result is that of `median_blurred` in `images_smooth`, to the last step.
@@ -15,7 +16,12 @@ on Acoustics, Speech, and Signal Processing 27, 1979).
 
 from math import floor, sqrt
 
+from images_bitwise import LEAST_WIDE, ranked_bytes, ranked_words
+
 _STEPS: Final = 1024.0  # the steps in which an alpha counts, as in `images_smooth`
+# The largest radii at which going by bits is faster than counting. The circle of 8 has 225 pixels.
+_MOST_FOR_BYTES: Final = 8
+_MOST_FOR_WORDS: Final = 6
 
 
 def median_bytes(samples: Array[u8, 3], radius: int) -> Array[u8, 3]:
@@ -25,11 +31,18 @@ def median_bytes(samples: Array[u8, 3], radius: int) -> Array[u8, 3]:
 
     The last of 2 or 4 channels is the alpha. A pixel counts for colour by it, so a clear one does
     not, and where all are clear the result is black. The time grows with the radius."""
+    is_wide = samples.shape[1] * samples.shape[2] >= LEAST_WIDE
+    if is_wide and radius <= _MOST_FOR_BYTES and _is_opaque(samples, u8(255)):
+        reaches = _reaches(radius)
+        return ranked_bytes(samples, reaches, _size_of(reaches) // 2)
     return _medians(samples, radius, 4, _from_byte, _to_byte)
 
 
 def median_words(samples: Array[u16, 3], radius: int) -> Array[u16, 3]:
     """The same for 16-bit `samples`."""
+    if radius <= _MOST_FOR_WORDS and _is_opaque(samples, u16(65535)):
+        reaches = _reaches(radius)
+        return ranked_words(samples, reaches, _size_of(reaches) // 2)
     return _medians(samples, radius, 8, _from_word, _to_word)
 
 
@@ -103,6 +116,36 @@ def _medians[T: Number](
                     so_far += int(counts[value])
                 out[row, column, channel] = sample(value)
     return out
+
+
+def _is_opaque[T: Number](samples: Array[T, 3], most: T) -> bool:
+    """Whether no pixel is clear, not even in part: the alpha, if there is one, is `most`."""
+    rows, columns, channels = samples.shape
+    if channels % 2 == 1:
+        return True
+    for row in range(rows):
+        clear = 0
+        for column in range(columns):
+            clear += 1 if samples[row, column, channels - 1] != most else 0
+        if clear > 0:
+            return False
+    return True
+
+
+def _reaches(radius: int) -> Array[int, 1]:
+    """`_reach` for each row of the circle."""
+    reaches = Array.zeros(2 * radius + 1, int)
+    for i in range(len(reaches)):
+        reaches[i] = _reach(radius, i - radius)
+    return reaches
+
+
+def _size_of(reaches: Array[int, 1]) -> int:
+    """How many pixels a circle of these `reaches` has, an odd number."""
+    size = 0
+    for reach in reaches:
+        size += 2 * reach + 1
+    return size
 
 
 def _reach(radius: int, away: int) -> int:

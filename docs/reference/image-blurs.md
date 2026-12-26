@@ -145,7 +145,7 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 | Function | Seconds |
 | --- | --- |
 | `gaussian_blur`, `convolve` with 3 by 3 weights | 0.4, 1.2 |
-| `median_blur`, `tileable_blur`, `pixelize` | 1.7, 1.8, 1.9 |
+| `median_blur`, `tileable_blur`, `pixelize` | 0.2, 1.8, 1.9 |
 | `box_blur` | 1.4 |
 | `focus_blur`, `selective_blur`, `variable_blur` | 2.7, 2.7, 3.3 |
 | `motion_blur`, `lens_blur` | 4.2, 4.3 |
@@ -171,6 +171,8 @@ On one core Pillow's blur takes two thirds of the time. The filter itself is a s
 of the rest is moving the light, held in 32-bit floats, to and from memory. `gaussian_blur` shares
 its work among all cores, and on 4 it takes 0.4 seconds.
 
-`median_blur` takes 1.7 seconds at its usual radius of 3 on 4 cores, and 4.3 on one, where SciPy's
+`median_blur` takes 0.2 seconds at its usual radius of 3 on 4 cores, and 0.6 on one, where SciPy's
 `median_filter` takes 26 with the same circle and Pillow's `MedianFilter(7)`, a square, 22. A 16-bit
-picture takes about twice as long.
+picture takes about four times as long. That goes for radii up to 8, or 6 in 16 bits, and pictures
+without clear pixels. For the others the values around each pixel are counted: at radius 3 on one
+core that takes 3 seconds or more.

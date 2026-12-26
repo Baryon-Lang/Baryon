@@ -585,6 +585,11 @@ each may carry new features as well as fixes.
   colour of the picture once. On one core a picture of 24 million pixels takes 0.10 s in
   `hue_saturation` where it took 0.64, 0.11 s in `color_balance` where it took 0.88, and 0.14 s in
   `hue_chroma` where it took 3.6 ([Cost](docs/reference/image-colors.md#cost), roadmap 4.8.101).
+- **`median_blur` up to a radius of 8, and `MedianFilter` and `RankFilter` up to 9 by 9**, of
+  pictures of 8 and 16 bits, with the same samples as before. On one core a picture of 24 million
+  pixels takes 0.6 s in `median_blur` where it took 3.0, and 0.23 s in `MedianFilter(3)` where it
+  took 1.6. In `median_blur` that needs a picture without clear pixels, and in 16 bits a radius of
+  at most 6 ([Cost](docs/reference/image-blurs.md#cost), roadmap 4.8.102).
 - **Measures of a whole image use every core**, with the same digits: `sigma_clipped_stats` of 4096
   by 4096 pixels takes 0.29 s on four cores where it took 0.52, `detect_threshold` 0.54 where it
   took 1.1, and `gini` 0.38 where it took 0.77. On one core `gini` takes two thirds of the time,
