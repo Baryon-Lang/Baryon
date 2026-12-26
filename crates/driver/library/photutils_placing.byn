@@ -33,4 +33,4 @@ class Placed(Struct):
 
     positions: Array[f64, 2]  # the pixel positions, one row `(x, y)` each
     shape: Shape  # the pixel shape about the origin
-    sky: list[SkyCoord] | None  # the sky positions, `None` where no system gives them
+    sky: SkyCoord[Array[f64, 1]] | None  # the sky positions, `None` where no system gives them

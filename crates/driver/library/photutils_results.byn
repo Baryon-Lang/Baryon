@@ -9,7 +9,6 @@ Internal to the standard library: `photutils.aperture` re-exports it. Photutils 
 
 from coordinates_sky import SkyCoord
 
-from astrobaryon_table_positions import gathered
 from astrobaryon_wcs_wcs import WCS
 
 from photutils_anyaperture import AnyPixelAperture, AnySkyAperture, every_mixed_placed
@@ -59,7 +58,7 @@ class AperturePhotometry[V, F](Struct):
     subpixels: int  # samples a side with `"subpixel"`
     mask_method: str  # how `segmentation_image` masks neighbours: `"none"`, `"mask"`, ...
     positions: Array[f64, 2]  # the apertures' positions, one row `(x, y)` each
-    sky: list[SkyCoord] | None  # the positions on the sky, given a sky aperture or `wcs`
+    sky: SkyCoord[Array[f64, 1]] | None  # the positions on the sky, given a sky aperture or `wcs`
     unit: str  # the unit of the fluxes, that of an `NDData` or `CCDData`; `""` for an array
     _flux: V  # what was measured; read it through the properties
     _flux_err: V
@@ -393,7 +392,7 @@ class AperturePhotometry[V, F](Struct):
     def sky_center(self) -> SkyCoord[Array[f64, 1]] | None:
         """Each aperture's position on the sky: a sky aperture's own positions, or the pixel
         positions through `wcs`; `None` with neither."""
-        return _together(self.sky)
+        return _copied(self.sky)
 
     @property
     def flux(self) -> V:
@@ -472,14 +471,7 @@ class AperturePhotometry[V, F](Struct):
         return brief_text("AperturePhotometry", self._words())
 
 
-def _together(sky: list[SkyCoord] | None) -> SkyCoord[Array[f64, 1]] | None:
-    """The positions as one `SkyCoord`, or `None`."""
-    if sky is None:
-        return None
-    return gathered(sky)
-
-
-def _copied(sky: list[SkyCoord] | None) -> list[SkyCoord] | None:
+def _copied(sky: SkyCoord[Array[f64, 1]] | None) -> SkyCoord[Array[f64, 1]] | None:
     """A copy of `sky`, or `None`."""
     if sky is None:
         return None

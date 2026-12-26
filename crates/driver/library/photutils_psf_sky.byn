@@ -20,7 +20,7 @@ class SkyFits(Struct):
     """The fitted places on the sky of the last call's stars, in the order of `results`. Every
     property is `None` when the call had no `wcs`, or found no star."""
 
-    _places: list[SkyCoord]  # each star's place, none without a `wcs`
+    _places: SkyCoord[Array[f64, 1]]  # each star's place, none without a `wcs`
     _covariance: Array[f64, 3]  # its error covariance `(lon, lat)`, square arcseconds
 
     @property
@@ -28,7 +28,7 @@ class SkyFits(Struct):
         """Each star's fitted place on the sky, in the system's frame."""
         if len(self._places) == 0:
             return None
-        return gathered(self._places)
+        return self._places.copy()
 
     @property
     def sky_position_lon_err(self) -> Array[f64, 1] | None:
@@ -61,7 +61,7 @@ class SkyFits(Struct):
 
 def no_sky() -> SkyFits:
     """What a call without a `wcs` leaves."""
-    return SkyFits([], Array.zeros((0, 2, 2)))
+    return SkyFits(gathered([]), Array.zeros((0, 2, 2)))
 
 
 def check_celestial(wcs: WCS | None) -> Raises[None, ValueError]:

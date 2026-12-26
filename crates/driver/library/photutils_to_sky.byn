@@ -141,7 +141,9 @@ def pill_annulus_to_sky(
     )
 
 
-def sky_positions(positions: Array[f64, 2], wcs: WCS) -> Raises[list[SkyCoord], ValueError]:
+def sky_positions(
+    positions: Array[f64, 2], wcs: WCS,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
     """The positions on the sky of the 0-based pixel centres `positions`."""
     count = positions.shape[0]
     x: Array[f64, 1] = Array.zeros((count,))
@@ -149,4 +151,4 @@ def sky_positions(positions: Array[f64, 2], wcs: WCS) -> Raises[list[SkyCoord], 
     for k in range(count):
         x[k] = positions[k, 0]
         y[k] = positions[k, 1]
-    return wcs.pixel_to_world(x, y).each()
+    return wcs.pixel_to_world(x, y)

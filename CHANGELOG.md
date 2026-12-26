@@ -162,6 +162,12 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Photometry through sky apertures** holds the positions of its apertures as columns, not as one
+  `SkyCoord` each: on one core, `aperture_photometry` of 2,000 stars takes 3.1 ms where 1.0.0 took
+  5.7, and of 100,000 stars 180 ms where it took 530 (Photutils: 4.8 and 290 ms), with the same
+  digits. A `SkyPolygonAperture` from a list of positions in two frames now raises the `ValueError`
+  of the other sky apertures; its `positions` stopped the program before
+  ([sky apertures](docs/reference/photutils-sky-apertures.md)).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more

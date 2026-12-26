@@ -70,28 +70,26 @@ def aperture_brief(name: str, positions: Array[f64, 2], words: list[tuple[str, s
     return f"<{name}({where}, " + _joined(words, "=", ", ") + ")>"
 
 
-def _places_text(places: list[SkyCoord], together: SkyCoord[Array[f64, 1]]) -> str:
-    """The positions of apertures on the sky: the one as itself, or `together` for many."""
+def _places_text(places: SkyCoord[Array[f64, 1]]) -> str:
+    """The positions of apertures on the sky: one is written as itself."""
     if len(places) == 1:
         return f"{places[0]!r}"
-    return f"{together!r}"
+    return f"{places!r}"
 
 
 def sky_aperture_text(
-    name: str, places: list[SkyCoord], together: SkyCoord[Array[f64, 1]],
-    words: list[tuple[str, str]],
+    name: str, places: SkyCoord[Array[f64, 1]], words: list[tuple[str, str]],
 ) -> str:
-    """What `print` writes for apertures on the sky. `together` holds the same positions."""
-    where = _places_text(places, together)
+    """What `print` writes for apertures on the sky."""
+    where = _places_text(places)
     return f"Aperture: {name}\npositions: {where}\n" + _joined(words, ": ", "\n")
 
 
 def sky_aperture_brief(
-    name: str, places: list[SkyCoord], together: SkyCoord[Array[f64, 1]],
-    words: list[tuple[str, str]],
+    name: str, places: SkyCoord[Array[f64, 1]], words: list[tuple[str, str]],
 ) -> str:
     """What `repr` writes for apertures on the sky."""
-    where = _places_text(places, together)
+    where = _places_text(places)
     return f"<{name}({where}, " + _joined(words, "=", ", ") + ")>"
 
 

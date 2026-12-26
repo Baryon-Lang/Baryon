@@ -1,12 +1,11 @@
 """Photutils-Baryon's `ApertureStats.select_ids` (roadmap 4.7.25): the measurements of some of
 the apertures, as Photutils 3.1.1's, none made again. `SourceCatalog.select_labels` shares
-`shapes_at` and `positions_at`. Internal to `photutils.aperture` and `photutils.segmentation`.
+`shapes_at`. Internal to `photutils.aperture` and `photutils.segmentation`.
 
 Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from coordinates_sky import SkyCoord
 from photutils_apshape import Measured, Shapes
 from photutils_apstats import SumStats, ValueStats
 from photutils_labels import index_of
@@ -67,9 +66,4 @@ def sky_at(sky: SkyStats | None, at: Array[int, 1]) -> SkyStats | None:
     """The sky measures at the places `at`; `None` without a coordinate system."""
     if sky is None:
         return None
-    return SkyStats(positions_at(sky.centroid, at), sky.orientation[at])
-
-
-def positions_at(positions: list[SkyCoord], at: Array[int, 1]) -> list[SkyCoord]:
-    """The positions at the places `at`."""
-    return [positions[k] for k in at]
+    return SkyStats(sky.centroid[at], sky.orientation[at])
