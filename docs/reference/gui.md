@@ -108,10 +108,13 @@ Tab goes to the next control and Shift+Tab to the one before; a blue line shows 
 keyboard. Space or Enter presses a button or turns a check box. The arrow keys move a slider by a
 hundredth of its range, Home and End to its ends. In a spin box, up and down go a step, and what is
 typed counts at once: a number outside the range as the nearest one inside, and a text that is no
-number, such as `-`, not at all. In a text field, the arrow keys, Home, End,
-Backspace and Delete do what they do elsewhere. In a list, the arrow keys, Home and End choose a
-row. They do so in a drop-down list too, and Space or Enter opens its rows and those of a menu; there
-the arrow keys go to a row, Space or Enter chooses it, and Escape closes the rows.
+number, such as `-`, not at all. In a text field, the arrow keys, Home, End, Backspace and Delete do
+what they do elsewhere. Shift with a key that moves selects, as does pulling the mouse across the
+text, and Control with A selects all of it. Control with C, X and V copies, cuts and pastes, [also
+from and to other programs](window.md#the-clipboard); on a Mac, Command does. A paste becomes one
+line of at most 10,000 characters. In a list, the arrow keys, Home and End choose a row. They do so
+in a drop-down list too, and Space or Enter opens its rows and those of a menu; there the arrow keys
+go to a row, Space or Enter chooses it, and Escape closes the rows.
 
 ### Controls with the same label
 
@@ -145,7 +148,16 @@ A turn can hold several movements of the mouse, and at most one press, release, 
 no click is lost while a program is slow. A turn in which the window loses the keyboard ends there
 too, so what the mouse does later is not taken for a part of a drag before it.
 
-`ui.view` is the `window.Window`, for its `width`, `height`, `scale` and `set_title`.
+`ui.view` is the `window.Window`, for its `width`, `height`, `scale` and `set_title`, and for
+[the clipboard](window.md#the-clipboard).
+
+While a text field or a spin box has the keyboard, Control with A, C, X and V is for its text, and
+`ui.is_typing()` is `True`. A program with shortcuts of its own on these keys asks that first:
+
+```python
+if event.control and event.key == "c" and not ui.is_typing():
+    copy_the_layer()
+```
 
 ## Large pictures
 
@@ -257,7 +269,7 @@ is the window around it:
 | Text, Size | In place of the brush's two while the tool is Write: what to write, and how large, in pixels of the picture. The text gets a layer of its own where the button goes down, in the chosen colour, and dragging pulls it into place |
 | The colours | A click chooses one. The square beside them shows the one chosen |
 | The list of tools | What the left button does in the picture: paint on the chosen layer, erase from it, select a part, pick the colour under the mouse, pull the chosen layer about, write, or retouch. What is pulled over the edge is cut off, and comes back with another pull unless the picture was changed between |
-| Edit: Cut, Copy and Paste, Ctrl+X, Ctrl+C and Ctrl+V | Take what is selected of the chosen layer, or all of it, and put it on a layer of its own, in this picture or in the next one opened |
+| Edit: Cut, Copy and Paste, Ctrl+X, Ctrl+C and Ctrl+V | Take what is selected of the chosen layer, or all of it, and put it on a layer of its own, in this picture, in the next one opened, or in another program. Paste also takes a picture that another program copied, of at most 64 million pixels, and puts it in the middle |
 | Edit: Fill, Clear | Lay the colour on the chosen layer, or make it clear, where the picture is selected, or everywhere when nothing is |
 | Shape, Selects | In place of the text while the tool is Select: a box or an ellipse from corner to corner, a free line round what is wanted, or by a click what looks like that place and hangs together with it. That takes the place of what was selected, or with Shift is selected too, with Control is taken from it, and with both keys leaves what lies in both. "Selects" does the same without keys. A pull that begins inside the selection moves it |
 | Change, Width | Select all (Ctrl+A), nothing, or what was not selected (Ctrl+I). Soften the edge of the selection, let it grow or shrink, or select only its border, as far as Width says, in pixels of the picture |
@@ -284,7 +296,6 @@ bits for a colour, and leaves out saved channels, paths and guides. It then says
 - Letters are those of the languages of Europe written in Latin script, Greek and common signs. Any
   other character, such as Cyrillic or Chinese, shows as an empty box, though a text field holds it
   correctly.
-- A text field has no selection, copying or pasting yet.
 - No menus inside menus, colours of the program's own or controls that scroll apart from lists and
   canvases yet.
 - A screen reader is not told about the controls yet. What it needs, each control's role, label,
