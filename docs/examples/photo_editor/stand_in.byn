@@ -87,7 +87,7 @@ class StandIn(Struct):
                 made.effects[-1].distance /= float(step)
                 match effect.pattern:
                     case Pattern() as pattern:
-                        made.effects[-1].pattern = _smaller_pattern(pattern, (left, top), float(step))
+                        made.effects[-1].pattern = _shrunk(pattern, (left, top), float(step))
                     case None:
                         pass
             made.visible = layer.visible
@@ -160,7 +160,7 @@ def _smaller(
     return image.crop(box).reduce(step)
 
 
-def _smaller_pattern(pattern: Pattern, corner: tuple[int, int], step: f64) -> Pattern:
+def _shrunk(pattern: Pattern, corner: tuple[int, int], step: f64) -> Pattern:
     """`pattern` in a picture that begins at `corner` and has a pixel for `step` of the old ones."""
     made = pattern.copy()
     made.scale = min(max(pattern.scale / step, 0.01), 100.0)
