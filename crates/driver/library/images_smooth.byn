@@ -12,9 +12,8 @@ for small pictures, which `crates/driver/tests/fixtures/gimp` holds. `sources.md
 each function where it comes from.
 """
 
-from math import floor
-
 from images_colors import encoded, linear
+from images_middles import placed_around
 
 _STEPS: Final = 1024.0  # the steps in which Median counts alpha, from clear to opaque
 
@@ -35,38 +34,12 @@ def median_blurred(
     largest. A pixel counts for colour by its alpha, so a clear one does not, and where all are
     clear the result is black.
 
-    The value is exact, as with GIMP's High Precision. Each pixel sorts the whole area for each
-    channel, so the cost grows a little faster than the square of the radius."""
-    rows, columns = picture.shape[0], picture.shape[1]
-    result = Array.zeros((rows, columns, 4), f64)
-    side = 2 * radius + 1
-    for row in prange(rows):
-        values = Array.zeros((4, side * side), f64)
-        for column in range(columns):
-            count = 0
-            for i in range(-radius, radius + 1):
-                for j in range(-radius, radius + 1):
-                    if not is_near(shape, i, j, radius):
-                        continue
-                    y = max(0, min(rows - 1, row + i))
-                    x = max(0, min(columns - 1, column + j))
-                    for channel in range(4):
-                        values[channel, count] = picture[y, x, channel]
-                    count += 1
-            alphas = values[3, :count].copy()
-            weights = Array.zeros(count, f64)
-            for index in range(count):
-                weights[index] = float(floor(_share(alphas[index]) * _STEPS + 0.5))
-            for channel in range(3):
-                line = values[channel, :count].copy()
-                result[row, column, channel] = _placed(line, weights, share)
-            result[row, column, 3] = _placed(alphas, Array.ones(count, f64), alpha_share)
-    return result
-
-
-def _share(alpha: f64) -> f64:
-    """`alpha` as a share from 0 to 1, which a picture of floats need not keep to; NaN is 0."""
-    return min(alpha, 1.0) if alpha > 0.0 else 0.0
+    The value is exact, as with GIMP's High Precision. The time grows with the radius."""
+    reaches = Array.zeros(2 * radius + 1, int)
+    for i in range(len(reaches)):
+        while reaches[i] < radius and is_near(shape, i - radius, reaches[i] + 1, radius):
+            reaches[i] += 1
+    return placed_around(picture, reaches, share, alpha_share, _STEPS)
 
 
 def curvature_blurred(picture: Array[f64, 3], times: int) -> Array[f64, 3]:
@@ -123,21 +96,6 @@ def is_near(shape: Neighborhood, i: int, j: int, radius: int) -> bool:
     if shape == Neighborhood.CIRCLE:
         return i * i + j * j <= radius * radius + radius
     return True
-
-
-def _placed(values: Array[f64, 1], weights: Array[f64, 1], share: f64) -> f64:
-    """The first of the sorted `values` at which the weights so far come to `share` of them all, or
-    0 where all weights are 0."""
-    order = values.argsort()
-    whole = weights.sum()
-    # A sum that should be just at the share can come out a rounding error below it.
-    wanted = share * whole - 1e-9 * whole
-    so_far = 0.0
-    for index in order:
-        so_far += weights[index]
-        if so_far > 0.0 and so_far >= wanted:
-            return values[index]
-    return 0.0
 
 
 def _curving(now: Array[f64, 3], row: int, column: int, channel: int) -> f64:

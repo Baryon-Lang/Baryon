@@ -33,6 +33,43 @@ pub(crate) fn printed_beside(
     Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
 }
 
+/// The place in the order of the samples around a pixel is found by counting ranks, and is that of
+/// sorting them: in three shapes, with every alpha, few values, NaN and a radius past the edges.
+#[test]
+fn counting_ranks_finds_what_sorting_finds() -> io::Result<()> {
+    let found = printed_beside(
+        "images-middles",
+        include_str!("../fixtures/images/middles.byn"),
+        &[
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_middles.byn",
+                include_str!("../../library/images_middles.byn"),
+            ),
+            (
+                "images_smooth.byn",
+                include_str!("../../library/images_smooth.byn"),
+            ),
+        ],
+        &[],
+    )?;
+    assert_eq!(found, MIDDLES);
+    Ok(())
+}
+
+/// What `middles.byn` prints.
+const MIDDLES: &str = "\
+1 by 1: 1200 samples, 0 differ
+9 by 1: 10800 samples, 0 differ
+1 by 11: 13200 samples, 0 differ
+23 by 17: 469200 samples, 0 differ
+7 by 300: 1512000 samples, 0 differ
+no rows: (0, 3, 4)
+";
+
 /// Zoom and Circular Motion Blur give nearly what `motion.py` adds up from thousands of samples,
 /// and no blur changes a picture of one colour or takes notice of an alpha of 1.
 #[test]

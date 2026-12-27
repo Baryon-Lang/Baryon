@@ -272,6 +272,10 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("../../library/images_smooth.byn"),
     ),
     (
+        "images_middles.byn",
+        include_str!("../../library/images_middles.byn"),
+    ),
+    (
         "images_areas.byn",
         include_str!("../../library/images_areas.byn"),
     ),

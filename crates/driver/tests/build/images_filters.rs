@@ -76,7 +76,7 @@ unknown color specifier: 'whitish'
 unknown color specifier: 'whitish'
 ";
 
-/// `median_blur` counts the samples of 8-bit and 16-bit pictures and sorts those of float ones:
+/// `median_blur` counts the samples of 8-bit and 16-bit pictures and the ranks of float ones:
 /// both give the same, with every alpha, and where the circle is larger than the picture.
 #[test]
 fn counting_and_sorting_find_the_same_medians() -> io::Result<()> {

@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **A median blur that stays quick at a large radius** in float pictures and in the filter
+  `gegl:median-blur` of layers, in all three shapes: its time grows with the radius, where it grew
+  with the square of it (roadmap 4.8.7.11).
 - **A photograph keeps its notes while it has layers**: `.xcf`, `.psd` and `.psb` files carry the
   [camera's notes and the caption](docs/reference/image-layers.md#notes-and-caption), in the forms
   that GIMP and Photoshop use. `Editor.save` writes them, `save_layers` takes `exif` and `xmp`, and
