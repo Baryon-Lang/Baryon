@@ -1,6 +1,6 @@
-"""Has GIMP open the files that `filters_written.byn` writes, such as `written-filters.xcf`, and compares what it shows with what it shows for its own files,
-each filter alone. Run it as root, after `../gimp/prepare_gimp.sh`, with the folder that holds the
-new files:
+"""Has GIMP open the files that `filters_written.byn` writes, such as `written-filters.xcf`, and
+compares what it shows with what it shows for its own files, each filter alone. Run it as root,
+after `../gimp/prepare_gimp.sh`, with the folder that holds the new files:
 
     python3 check_filters.py /opt/gimp folder
 """
@@ -32,7 +32,7 @@ def shown(image):
 def seen(name):
     file = Gio.File.new_for_path("/work/filters/" + name + ".xcf")
     image = Gimp.file_load(QUIET, file)
-    if name not in ("filters", "filters-more"):
+    if name.removeprefix("written-") not in ("filters", "filters-more"):
         return [("all", shown(image))]
     layers, found = image.get_layers(), []
     for layer in layers:
