@@ -206,8 +206,8 @@ takes one or two more comparisons per pixel each time `size` doubles, and one do
 for each value up to 32 and then no more than along a row. A small image, a single line and an image
 with a NaN keep a ring of candidates, whose cost does not grow with `size` either. `correlate`,
 `convolve`, their `1d` forms and the Gaussian and edge filters built on them, the rank filters, the
-maximum and minimum filters of a box, `zoom`, `shift`, `rotate`, `affine_transform`, the dilation or
-erosion of a mask, and `distance_transform_edt` share the rows of all but a small image among every
+maximum and minimum filters of a box, `spline_filter`, `zoom`, `shift`, `rotate`, `affine_transform`,
+`map_coordinates`, the dilation or erosion of a mask, and `distance_transform_edt` share the rows of all but a small image among every
 core. A rank filter of 16 points or fewer sorts each pixel's window, those of 32 pixels side by side
 in the same steps. One of more points sorts the values once, in blocks, and then only takes in and
 lets go what enters and leaves the window as it moves (Suomela,
@@ -221,7 +221,9 @@ changed in the round before, once they are few, and `distance_transform_edt` tak
 pixel however far the distances are. A
 `generic_filter` calls its function once per pixel with a fresh line of the neighbours.
 Interpolation of order `n` reads `(n + 1)²` coefficients per output pixel, after a `spline_filter`
-of two passes over the image per axis. Each function returns a new image; the filters hold one
+of two passes over the image per axis. `rotate` of a 512 by 512 image by 30°, which gives 700 by 700
+pixels, takes 16 ms on one core of a 2.3 GHz Xeon and 8 ms on four, where SciPy takes 29 ms on its
+one. Each function returns a new image; the filters hold one
 padded line of the input while they work, and the interpolation a padded copy of the coefficients.
 
 The measures of patches read the image once or twice for a list of labels, however many there are;
