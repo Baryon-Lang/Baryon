@@ -67,6 +67,9 @@ shine is 0 to 1, not 1.5
 edge is 0 to 10000, not -1
 unknown color specifier: ''
 opacity is 0 to 2, not nan
+the shadow or glow reaches too far: it takes 1000020 by 1000018 pixels
+the shadow or glow reaches too far: it takes 1000012 by 1000010 pixels
+the shadow or glow reaches too far: it takes 707115 by 707113 pixels
 ";
 
 /// The program of the page on shadows prints what the page says.
