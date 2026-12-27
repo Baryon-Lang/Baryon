@@ -1,0 +1,142 @@
+"""Which outputs of a model depend on which inputs (roadmap 4.2.7.13): `AstroPy` 8.0's
+`is_separable` and `separability_matrix`.
+
+Internal to the standard library: `astrobaryon.modeling` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_network import BESIDE, SEVERAL, Network
+from astrobaryon_models_operands import Single, TwoOutputs, pair_network, single_network
+from astrobaryon_models_several import IDENTITY, MAPPING
+from astrobaryon_models_transforms import Transform1
+from astrobaryon_models_transforms_3 import Transform3, Transform4
+from astrobaryon_models_tree import PIPE
+
+
+def is_separable(transform: Single) -> Array[bool, 1]:
+    """Whether each output of `transform` depends on one input alone, as `AstroPy`'s
+    `is_separable`: any model or compound. A sum of models of several inputs counts as depending on
+    all of them, and a model of one input and several outputs as not separable, as there.
+
+    ```
+    from astrobaryon.modeling import is_separable
+    from astrobaryon.modeling.models import Rotation2D, Shift
+
+    def main():
+        print(is_separable(Shift(1.0) & Shift(2.0)), is_separable(Rotation2D(30.0)))
+    ```"""
+    return _separable(single_network(transform))
+
+
+def is_separable(transform: Transform1) -> Array[bool, 1]:
+    """`is_separable` of a transform of one output."""
+    return _separable(transform.network)
+
+
+def is_separable(transform: TwoOutputs) -> Array[bool, 1]:
+    """`is_separable` of a model of two outputs."""
+    return _separable(pair_network(transform))
+
+
+def is_separable(transform: Transform3) -> Array[bool, 1]:
+    """`is_separable` of a transform of three outputs."""
+    return _separable(transform.network)
+
+
+def is_separable(transform: Transform4) -> Array[bool, 1]:
+    """`is_separable` of a transform of four outputs."""
+    return _separable(transform.network)
+
+
+def separability_matrix(transform: Single) -> Array[bool, 2]:
+    """Which inputs, the columns, each output of `transform`, a row, depends on, as `AstroPy`'s
+    `separability_matrix`.
+
+    ```
+    from astrobaryon.modeling import separability_matrix
+    from astrobaryon.modeling.models import Rotation2D, Shift
+
+    def main():
+        print(separability_matrix(Rotation2D(30.0) & Shift(1.0)))
+    ```"""
+    return _matrix(single_network(transform))
+
+
+def separability_matrix(transform: Transform1) -> Array[bool, 2]:
+    """`separability_matrix` of a transform of one output."""
+    return _matrix(transform.network)
+
+
+def separability_matrix(transform: TwoOutputs) -> Array[bool, 2]:
+    """`separability_matrix` of a model of two outputs."""
+    return _matrix(pair_network(transform))
+
+
+def separability_matrix(transform: Transform3) -> Array[bool, 2]:
+    """`separability_matrix` of a transform of three outputs."""
+    return _matrix(transform.network)
+
+
+def separability_matrix(transform: Transform4) -> Array[bool, 2]:
+    """`separability_matrix` of a transform of four outputs."""
+    return _matrix(transform.network)
+
+
+def _separable(network: Network) -> Array[bool, 1]:
+    """Whether each output of `network` depends on one input, by one way through its models."""
+    whole = network.whole()
+    ways = _ways(network, len(network.nodes) - 1)
+    out: Array[bool, 1] = Array.fill(whole.outputs, False)
+    if whole.inputs == 1 and whole.outputs > 1:
+        return out
+    for i in range(whole.outputs):
+        total = 0
+        for j in range(whole.inputs):
+            total += ways[i, j]
+        out[i] = total == 1
+    return out
+
+
+def _matrix(network: Network) -> Array[bool, 2]:
+    """Whether output `i` of `network` depends on input `j`, for each `[i, j]`."""
+    ways = _ways(network, len(network.nodes) - 1)
+    out: Array[bool, 2] = Array.fill(ways.shape, False)
+    for i in range(ways.shape[0]):
+        for j in range(ways.shape[1]):
+            out[i, j] = ways[i, j] != 0
+    return out
+
+
+def _ways(network: Network, at: int) -> Array[i64, 2]:
+    """In how many ways output `i` of node `at` follows from its input `j`, for each `[i, j]`."""
+    node = network.nodes[at]
+    out: Array[i64, 2] = Array.zeros((node.outputs, node.inputs))
+    if node.kind == PIPE:
+        left = _ways(network, node.left)
+        right = _ways(network, node.right)
+        for i in range(right.shape[0]):
+            for j in range(left.shape[1]):
+                for k in range(left.shape[0]):
+                    out[i, j] += right[i, k] * left[k, j]
+        return out
+    if node.kind == BESIDE:
+        left = _ways(network, node.left)
+        right = _ways(network, node.right)
+        for i in range(left.shape[0]):
+            for j in range(left.shape[1]):
+                out[i, j] = left[i, j]
+        for i in range(right.shape[0]):
+            for j in range(right.shape[1]):
+                out[left.shape[0] + i, left.shape[1] + j] = right[i, j]
+        return out
+    if node.kind == SEVERAL:
+        kind = network.severals[node.left].kind
+        if kind == MAPPING or kind == IDENTITY:
+            for i in range(node.outputs):
+                out[i, network.severals[node.left].order[i]] = 1
+            return out
+    for i in range(node.outputs):
+        for j in range(node.inputs):
+            out[i, j] = 1
+    return out
