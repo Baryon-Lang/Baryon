@@ -163,7 +163,7 @@ True ['Bob'] ['fog', 'harbour'] | Sweden 4
 /// of a country that is no longer the one named.
 #[test]
 fn the_example_photo_editor_changes_a_caption() -> io::Result<()> {
-    let main = r##"
+    let main = r#"
 from captions import Captioning
 from images.captions import Caption
 
@@ -187,7 +187,7 @@ def main():
         is_changed, caption.creators, caption.keywords, caption.country_code + "|", caption.country,
         caption.rating,
     )
-"##;
+"#;
     let files: Vec<_> = std::iter::once(("main.byn", main))
         .chain(
             EDITOR
