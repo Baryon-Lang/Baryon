@@ -1,12 +1,16 @@
 """The quick filters for 8 bits of `images_sharpen`, `images_outlines` and `images_gauss` against
-those of `images_edges`, whose numbers are compared with GIMP's elsewhere: every sample has to be the
-same.
+those of `images_edges`, whose numbers are compared with GIMP's elsewhere: every sample has to be
+the same.
 """
 
 from images_blur import Border
-from images_edges import Edge, edges, gaussian_difference, high_passed, sharpened
+from images_edges import (
+    Edge, edges, gaussian_difference, gradient, high_passed, laplace_lines, sharpened, sobel
+)
 from images_gauss import difference_of_blurs
-from images_outlines import edges_of_bytes
+from images_outlines import (
+    edges_of_bytes, gradient_of_samples, laplace_of_samples, sobel_of_samples
+)
 from images_sharpen import high_passed_bytes, sharpened_bytes
 from images_tables import byte_tables, store_byte, to_byte
 
@@ -58,9 +62,35 @@ def apart(fast: Array[u8, 3], light: Array[f64, 3]) -> int:
     return count
 
 
+def whole(sample: u8) -> int:
+    """`sample` as an `int`."""
+    return int(sample)
+
+
+def of_rows(picture: Array[u8, 3]) -> Array[int, 1]:
+    """How many samples differ in `sobel`, `laplace_lines` and `gradient`, which are worked out from
+    three rows of samples at a time."""
+    counts = Array.zeros(3, int)
+    light, tables = lit(picture), byte_tables()
+    for across, down, signed in [
+        (True, True, False), (True, False, True), (False, True, True), (False, True, False)
+    ]:
+        slopes = sobel_of_samples(picture, (across, down, signed), tables, whole, store_byte)
+        counts[0] += apart(slopes, sobel(light, across, down, signed))
+    fast = laplace_of_samples(picture, tables, 255.0, whole, to_byte)
+    counts[1] = apart(fast, laplace_lines(light))
+    sizes, directions = gradient_of_samples(picture, tables, whole)
+    both = gradient(light).astype(f32)
+    for row in range(picture.shape[0]):
+        for column in range(picture.shape[1]):
+            counts[2] += int(sizes[row, column] != both[row, column, 0])
+            counts[2] += int(directions[row, column] != both[row, column, 1])
+    return counts
+
+
 def main() -> None:
     """Prints how many samples differ, over all pictures, for each filter."""
-    counts = Array.zeros(4, int)
+    counts = Array.zeros(7, int)
     samples_seen = 0
     kinds = [Edge.SOBEL, Edge.PREWITT, Edge.GRADIENT, Edge.ROBERTS, Edge.DIFFERENTIAL, Edge.LAPLACE]
     borders = [Border.NONE, Border.CLAMP, Border.LOOP, Border.BLACK, Border.WHITE]
@@ -82,6 +112,10 @@ def main() -> None:
                     for amount in [0.05, 1.5, 700.0]:
                         slopes = edges(light, kind, amount, border)
                         counts[3] += apart(edges_of_bytes(picture, kind, amount, border), slopes)
+            counts[4:] += of_rows(picture)
+            # Few values, so that many pixels are as those around them or their mean.
+            counts[4:] += of_rows(picture // u8(100) * u8(50))
     print(samples_seen, "samples in 16 pictures")
-    for name, count in zip(["unsharp mask", "high pass", "difference", "edge"], counts):
+    names = ["unsharp mask", "high pass", "difference", "edge", "sobel", "laplace", "gradient"]
+    for name, count in zip(names, counts):
         print(name, count)
