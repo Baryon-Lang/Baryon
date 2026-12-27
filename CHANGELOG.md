@@ -384,6 +384,9 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Changing a FITS file that has checksums takes a fraction of the time**, since every core adds
+  up its own part of the data: `fits.setval` in an image of 64 MB takes 2.9 ms on four cores, from
+  33, and 11 on one, from 37 ([cost](docs/reference/fits-updates.md), roadmap 4.2.5.20).
 - **`find_peaks` and the star finders look only at the pixels above the threshold**, with the same
   results: `find_peaks` of 4096 by 4096 pixels takes 14 ms on four cores, from 183, and 44 on one,
   from 340; `IRAFStarFinder` and `DAOStarFinder` take 0.06 s, from 0.37, and 0.17 on one core, from
