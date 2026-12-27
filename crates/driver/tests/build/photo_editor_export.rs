@@ -39,10 +39,10 @@ fn the_example_photo_editor_saves_few_colours() -> io::Result<()> {
     ];
     for (key, choice, kind) in files {
         screen.act(&format!(
-            "key ctrl+s sleep 0.3 key Home key {key} key Return sleep 0.5 {choice} sleep 0.5 \
-             mousemove 36 94 click 1"
+            "key ctrl+s sleep 0.3 key ctrl+a key {key} period p n g Return sleep 0.5 {choice} \
+             sleep 0.5 mousemove 36 94 click 1"
         ))?;
-        let saved = directory.join(format!("{key}picture.png"));
+        let saved = directory.join(format!("{key}.png"));
         let mut waits = 0;
         while !saved.exists() && waits < 500 {
             std::thread::sleep(Duration::from_millis(20));
@@ -66,6 +66,7 @@ RGBA;F [[  0 137 188 225]
 RGB;F 0.21586053
 Saved. Fog
 Saved, with the place where it was taken. Bergen
+['DSC_1.JPG', 'picture.png', 'picture.png']
 ";
 
 /// Light opened from an `OpenEXR` file and saved again is the same, also what is brighter than
@@ -79,7 +80,7 @@ from export import light_of, save_whole
 from images import Image
 from images.captions import Caption
 from images.editing import Editor
-from pictures import opened
+from pictures import Pictures, opened
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -99,6 +100,7 @@ def main() -> Raises[None, OSError | ValueError]:
     print(save_whole(small, "fog.xcf"), Editor.open("fog.xcf").caption.title)
     small.caption.city = "Bergen"
     print(save_whole(small, "fog.psd"), Editor.open("fog.psd").caption.city)
+    print([Pictures.first(name).name_to_save() for name in ["DSC_1.JPG", "a.tif", "Night sky"]])
 "##;
     let files: Vec<_> = std::iter::once(("main.byn", main))
         .chain(

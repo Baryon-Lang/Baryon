@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Fewer steps in the example photo editor**: the tool Select has boxes of a fixed shape, such as
+  3 to 2, Sharpen a threshold that leaves noise alone, Save as begins with the name of the opened
+  file, and a dialog that asks for a size takes the number at once, with the new
+  [`ui.focus_number`](docs/reference/gui.md) (roadmap 4.8.199).
 - **Two pictures in one** in the example photo editor: Open as layer puts a file above the picture
   that is open, Paste goes into a mask while that is painted, and Mask by brightness lays the bright
   parts of one exposure on another. `Editor.add_mask` takes the mask to give (roadmap 4.8.198).

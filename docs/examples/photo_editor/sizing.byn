@@ -67,6 +67,7 @@ class Sizing(Struct):
         deeds = ["Make it", "Scale", "Change it"]
         agrees = False
         ui.skip_turn()
+        ui.focus_number("Width")
         while ui.frame():
             leaves = False
             agrees = False

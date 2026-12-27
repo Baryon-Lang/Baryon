@@ -364,7 +364,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             said = "Opened as plain layers." if editor.is_simplified else ""
             everything = True
         if asked == 2 or shortcut == "s":
-            path = gui.save_file(ui, "Save the picture as", "picture.png")
+            path = gui.save_file(ui, "Save the picture as", pictures.name_to_save())
             if path is not None:
                 try:
                     said = export.save(ui, editor, path)
