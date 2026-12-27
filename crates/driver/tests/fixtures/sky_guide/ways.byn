@@ -1,0 +1,75 @@
+from astrobaryon import units as u
+from astrobaryon.coordinates import (
+    FK4, FK5, ICRS, FK4NoETerms, Galactic, Latitude, Longitude, SkyCoord, Supergalactic,
+)
+from astrobaryon.time import Time
+
+
+def texts() -> Raises[None, ValueError]:
+    print(SkyCoord("1h12m43.2s", "+1d12m43s", frame=Galactic()))
+    print(SkyCoord("1h12m43.2s +1d12m43s", frame=Galactic()))
+    print(SkyCoord(l="1h12m43.2s", b="+1d12m43s", frame="galactic"))
+    print(SkyCoord("02h31m49.09s", "+89d15m50.8s", frame=FK5()))
+    print(SkyCoord("02h31m49.09s", "+89d15m50.8s", frame=FK5(equinox=Time("J1970"))))
+    print(SkyCoord("1:12:43.2 +1:12:43", unit=(u.hourangle, u.deg), frame=FK4(equinox="B1975")))
+    print(SkyCoord("275d11m15.6954s+17d59m59.876s", frame=ICRS()))
+    print(SkyCoord("12d30m", "-45d", frame=Supergalactic(), distance=2.0 * u.pc))
+    star = SkyCoord(
+        "18h36m56.33635s", "+38d47m01.2802s", frame=ICRS(), pm_ra_cosdec=200.94 * u.mas / u.yr,
+        pm_dec=286.23 * u.mas / u.yr, radial_velocity=-13.5 * u.km / u.s, distance=7.68 * u.pc,
+    )
+    print(star)
+    tau = SkyCoord(
+        "04h21m59.43s +19d32m06.4s", frame="icrs", radial_velocity=23.9 * u.km / u.s,
+        pm_ra_cosdec=11.0 * u.mas / u.yr, pm_dec=-15.0 * u.mas / u.yr, distance=144.321 * u.pc,
+    )
+    print(tau)
+    print(SkyCoord("04h21m59.43s +19d32m06.4s", frame=ICRS(), radial_velocity=3.0 * u.km / u.s))
+
+
+def numbers() -> Raises[None, ValueError]:
+    print(SkyCoord(ra=1.0, dec=2.0, unit="deg", frame=FK5(equinox="J1980.0")))
+    print(SkyCoord(1.5, -2.0, unit=(u.hourangle, u.deg), frame=FK4(obstime="J1992.21")))
+    print(SkyCoord(1.5, -2.0, unit="deg", frame=FK4NoETerms(obstime="J1992.21", equinox="B1960")))
+    print(SkyCoord([1, 20], [3, 4], unit="deg", frame=FK5(equinox="J1980")))
+    print(SkyCoord(Array([1.0, 2.0]), Array([3.0, 4.0]), unit="hourangle,deg", frame=ICRS()))
+    longitude = Longitude([1, 2, 3], unit=u.deg)
+    latitude = Array([4.5, 5.2, 6.3]) * u.deg
+    print(SkyCoord(longitude, latitude, frame="icrs"))
+    print(SkyCoord(ra=longitude, dec=latitude, frame="fk5", distance=[1, 2, 3] * u.pc))
+    print(SkyCoord(Longitude(370.0 * u.deg), 12.0 * u.deg))
+
+
+def lists() -> Raises[None, ValueError]:
+    coords = ["1:12:43.2 +1:12:43", "1 12 43.2 +1 12 43"]
+    print(SkyCoord(coords, frame="fk4", unit=(u.hourangle, u.deg), obstime=Time("J1992.21")))
+    print(SkyCoord(coords, frame=FK4(obstime="J1992.21"), unit=(u.hourangle, u.deg)))
+    print(SkyCoord(["10d", "350d"], ["-1d30m", "2d"], frame=Galactic()))
+    vega = SkyCoord("18h36m56.3s", "+38d47m01.3s", frame=FK5(equinox="J1980"))
+    altair = SkyCoord("19h50m47.0s", "+08d52m06.0s", frame=FK5(equinox="J1980"))
+    both = SkyCoord([vega, altair])
+    print(both)
+    print(both.icrs.ra.degree, both.galactic.b.degree)
+
+
+def refused() -> None:
+    for text in ["1h12m43.2s", "not a place", "10d 95d"]:
+        try:
+            print(SkyCoord(text, frame=Galactic()))
+        except ValueError:
+            print("refused")
+    try:
+        print(SkyCoord(l="1h", b="2d", frame="icrs"))
+    except ValueError:
+        print("refused")
+    try:
+        print(SkyCoord([SkyCoord(1.0 * u.deg, 2.0 * u.deg), SkyCoord("3d", "4d", frame=FK5())]))
+    except ValueError:
+        print("refused")
+
+
+def main() -> Raises[None, ValueError]:
+    texts()
+    numbers()
+    lists()
+    refused()

@@ -31,6 +31,12 @@ class FixedPlace(Struct):
     _has_equinox: bool  # whether the equinox was given
     obstime: Time[f64] | None  # the frame's time of observation, when it has one
 
+    @property
+    def is_equatorial(self) -> bool:
+        """Whether AstroPy calls the frame's longitude and latitude `ra` and `dec`, which says how
+        one text parts into the two."""
+        return self.name == "icrs" or self.name.startswith("fk")
+
 
 def fixed_place(frame: FixedFrame) -> FixedPlace:
     """The name, equinox and time of `frame`."""

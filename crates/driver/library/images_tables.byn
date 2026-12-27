@@ -375,6 +375,6 @@ def _curve() -> Array[f64, 1]:
 def _lights(white: int) -> Array[f64, 1]:
     """The light for each sample from 0 to `white`."""
     result = Array.zeros(white + 1, f64)
-    for i in range(white + 1):
+    for i in prange(white + 1):
         result[i] = linear(i / white)
     return result

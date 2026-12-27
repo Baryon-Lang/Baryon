@@ -1,0 +1,202 @@
+"""Internal file of the image library (roadmap 4.8.110): the bits and the prefix codes of a lossless
+WebP picture, as RFC 9649 describes them (3.2 and 3.7). A program cannot import this file.
+
+Damaged data cannot make these functions read or write outside their arrays. They set `fault`, and
+`webp_lossless` looks at it after every picture.
+"""
+
+from os import ErrorKind
+
+_AHEAD: Final = 8  # the bits that `Codes.quick` is read by
+_LONGEST: Final = 15  # the most bits of a code
+_NONE: Final = 0xFFFF  # an entry of `quick` for a code of more than 8 bits, or of none
+
+
+class Bits(Struct):
+    """Where a decoder stands in the data. WebP reads each byte from its lowest bit."""
+
+    position: int  # the next byte to load into `buffer`
+    buffer: int  # bits loaded, the next one lowest
+    count: int  # how many of them there are, at most 63
+    is_damaged: bool  # whether something was found wrong
+
+
+class Codes(Struct):
+    """Prefix codes ready to decode, each known by its number. A symbol is below 4096."""
+
+    quick: Array[u16, 2]  # by code and its next 8 bits: 4096 times the bits it takes, plus a symbol
+    symbols: Array[u16, 1]  # those of every code, from its shortest to its longest
+    ends: Array[i32, 2]  # by code and length, one more than the last code of this length, or 0
+    shifts: Array[i32, 2]  # by code and length, what to add to a code for its place in `symbols`
+    used: int  # how many places of `symbols` are taken
+
+
+def bad_webp(message: str) -> OSError:
+    """The error for a file that breaks the WebP format as `message` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "WebP file: " + message, "")
+
+
+def no_codes(count: int) -> Codes:
+    """Room for `count` codes, each without a symbol."""
+    quick: Array[u16, 2] = Array.zeros((count, 1 << _AHEAD), u16)
+    quick[:] = u16(_NONE)
+    symbols: Array[u16, 1] = Array.zeros(4096, u16)
+    ends: Array[i32, 2] = Array.zeros((count, _LONGEST + 1), i32)
+    shifts: Array[i32, 2] = Array.zeros((count, _LONGEST + 1), i32)
+    return Codes(quick, symbols, ends, shifts, 0)
+
+
+def fill(bits: InOut[Bits], data: Array[u8, 1]):
+    """Loads four bytes if fewer than 32 bits are left, so that 32 can be taken. Past the end of
+    `data` come zeros, which `is_past` finds."""
+    if bits.count < 32:
+        at = bits.position
+        word = 0
+        if at + 4 <= len(data):
+            word = int(data[at]) | (int(data[at + 1]) << 8)
+            word = word | (int(data[at + 2]) << 16) | (int(data[at + 3]) << 24)
+        else:
+            for place in range(max(len(data) - at, 0)):
+                word = word | (int(data[at + place]) << (8 * place))
+        bits.buffer = bits.buffer | (word << bits.count)
+        bits.position = at + 4
+        bits.count += 32
+
+
+def is_past(bits: Bits, data: Array[u8, 1]) -> bool:
+    """Whether more bits were taken than `data` has."""
+    return 8 * bits.position - bits.count > 8 * len(data)
+
+
+def take(bits: InOut[Bits], size: int) -> int:
+    """The next `size` bits as a number, the first one lowest. They must be loaded."""
+    value = bits.buffer & ((1 << size) - 1)
+    bits.buffer = bits.buffer >> size
+    bits.count -= size
+    return value
+
+
+def read(bits: InOut[Bits], data: Array[u8, 1], size: int) -> int:
+    """`take`, once they are loaded: at most 32 bits."""
+    fill(bits, data)
+    return take(bits, size)
+
+
+def symbol(bits: InOut[Bits], codes: Codes, code: int) -> int:
+    """The next symbol in the code numbered `code`, whose bits, at most 15, must be loaded."""
+    entry = int(codes.quick[code, bits.buffer & ((1 << _AHEAD) - 1)])
+    if entry != _NONE:
+        size = entry >> 12
+        bits.buffer = bits.buffer >> size
+        bits.count -= size
+        return entry & 4095
+    word = 0  # the bits so far, the first one highest
+    for size in range(1, _LONGEST + 1):
+        word = 2 * word + ((bits.buffer >> (size - 1)) & 1)
+        if word < int(codes.ends[code, size]):
+            bits.buffer = bits.buffer >> size
+            bits.count -= size
+            return int(codes.symbols[word + int(codes.shifts[code, size])])
+    bits.is_damaged = True
+    return 0
+
+
+def put_code(codes: InOut[Codes], code: int, lengths: Array[u8, 1]) -> bool:
+    """Makes the code numbered `code` that gives each symbol as many bits as `lengths` says, or none
+    at 0, and says whether there is such a code. One symbol alone takes no bits."""
+    counts = Array.zeros(_LONGEST + 1, int)
+    last = 0
+    for place in range(len(lengths)):
+        counts[int(lengths[place])] += 1
+        if lengths[place] > 0:
+            last = place
+    counts[0] = 0
+    known = int(counts.sum())
+    if known <= 1:
+        if known == 1:
+            codes.quick[code, :] = u16(last)
+        return True
+    if codes.used + known > len(codes.symbols):
+        longer: Array[u16, 1] = Array.zeros(2 * len(codes.symbols), u16)
+        longer[: codes.used] = codes.symbols[: codes.used]
+        codes.symbols = longer
+    places = Array.zeros(_LONGEST + 2, int)  # where the symbols of each length start
+    places[1] = codes.used
+    word = 0
+    for size in range(1, _LONGEST + 1):
+        codes.shifts[code, size] = i32(places[size] - word)
+        word += int(counts[size])
+        if word > 1 << size:
+            return False
+        if counts[size] > 0:
+            codes.ends[code, size] = i32(word)
+        places[size + 1] = places[size] + counts[size]
+        word = 2 * word
+    if word != 2 << _LONGEST:
+        return False
+    for place in range(len(lengths)):
+        size = int(lengths[place])
+        if size == 0:
+            continue
+        codes.symbols[places[size]] = u16(place)
+        if size <= _AHEAD:
+            word = int(places[size]) - int(codes.shifts[code, size])
+            first = 0  # the code with its first bit lowest, as the data has it
+            for bit in range(size):
+                first = first | (((word >> bit) & 1) << (size - 1 - bit))
+            for entry in range(first, 1 << _AHEAD, 1 << size):
+                codes.quick[code, entry] = u16(4096 * size + place)
+        places[size] += 1
+    codes.used += known
+    return True
+
+
+def read_code(
+    bits: InOut[Bits], data: Array[u8, 1], codes: InOut[Codes], code: int, count: int
+):
+    """Reads the code numbered `code`, for `count` symbols (RFC 9649, 3.7.2.1)."""
+    lengths: Array[u8, 1] = Array.zeros(count, u8)
+    if read(bits, data, 1) == 1:  # a simple one, of one symbol or two
+        is_two = take(bits, 1) == 1
+        first = take(bits, 8 if take(bits, 1) == 1 else 1)
+        second = take(bits, 8) if is_two else first
+        if first >= count or second >= count:
+            bits.is_damaged = True
+            return
+        lengths[first] = u8(1)
+        lengths[second] = u8(1)
+        put_code(codes, code, lengths)
+        return
+    order = [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    sizes: Array[u8, 1] = Array.zeros(19, u8)
+    for place in range(4 + take(bits, 4)):
+        sizes[order[place]] = u8(read(bits, data, 3))
+    left = count  # how many lengths are written, those of the last symbols aside
+    if read(bits, data, 1) == 1:
+        width = 2 + 2 * take(bits, 3)
+        left = 2 + take(bits, width)
+    helper = no_codes(1)
+    if left > count or not put_code(helper, 0, sizes):
+        bits.is_damaged = True
+        return
+    at = 0
+    before = u8(8)  # the last length that was not 0
+    while at < count and left > 0:
+        left -= 1
+        fill(bits, data)
+        size = symbol(bits, helper, 0)
+        if size < 16:
+            lengths[at] = u8(size)
+            at += 1
+            if size > 0:
+                before = u8(size)
+            continue
+        repeats = 11 + take(bits, 7) if size == 18 else 3 + take(bits, size - 14)
+        if at + repeats > count:
+            bits.is_damaged = True
+            return
+        if size == 16:
+            lengths[at : at + repeats] = before
+        at += repeats
+    if not put_code(codes, code, lengths):
+        bits.is_damaged = True

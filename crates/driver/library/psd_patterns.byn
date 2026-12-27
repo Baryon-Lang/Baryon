@@ -1,0 +1,127 @@
+"""Internal file of the image library (roadmap 4.8.23.6): the patterns that a Photoshop file holds
+for its layers. A program cannot import this file.
+
+Adobe, "Photoshop File Formats Specification", keeps them in blocks `Patt`, `Pat2` and `Pat3` behind
+the layers, one after another. Each has a name, a text of 36 letters that no other has, by which an
+effect names it, and its channels in a "virtual memory array list". That a palette is followed by
+four bytes more, and that the last channel of all is the alpha, was read off files.
+"""
+
+from images import Image
+from images_tiles import Pattern
+from psd_descriptors import Node, child, text_of, value_of
+from psd_parts import Plane, bad_psd, letters, number, signed, unpacked, wide_text
+from psd_planes import joined
+from psd_read import COLORS, GREY, INDEXED, Psd, PsdLayer, find
+
+LONGEST: Final = 30000  # the most pixels on a side of a pattern
+
+
+def pattern_of(
+    file: Psd, given: PsdLayer, nodes: list[Node], at: int
+) -> Raises[Pattern | None, OSError]:
+    """The pattern that the effect at the node `at` of `given` uses, or nothing when the file does
+    not hold it or has it in colours of a print."""
+    chosen = child(nodes, at, "Ptrn")
+    if chosen < 0:
+        return None
+    match _tile(file, text_of(nodes, chosen, "Idnt")):
+        case Image() as tile:
+            made = Pattern(tile, scale=value_of(nodes, at, "Scl", 100.0) / 100.0,
+                           angle=value_of(nodes, at, "Angl"))
+        case None:
+            return None
+    # A stroke calls the same switch by another name.
+    made.follows_layer = value_of(nodes, at, "Algn", value_of(nodes, at, "Lnkd", 1.0)) != 0.0
+    x, y = 0.0, 0.0
+    shift = child(nodes, at, "phase")
+    if shift >= 0:
+        x, y = value_of(nodes, shift, "Hrzn"), value_of(nodes, shift, "Vrtc")
+    if made.follows_layer:
+        # From where the patterns of the layer start, which moves with it.
+        i = find(given.parts, "fxrp")
+        if i >= 0:
+            x += _float(file.data, given.parts[i].start)
+            y += _float(file.data, given.parts[i].start + 8)
+        if given.divider == 0:
+            x, y = x - f64(given.left), y - f64(given.top)
+    made.offset = (x, y)
+    return made
+
+
+def _float(data: Array[u8, 1], at: int) -> Raises[f64, OSError]:
+    """The float of eight bytes at `at`."""
+    number(data, at + 4, 4)  # raises where the file ends
+    return Array.frombuffer(data[at:at + 8].tobytes(), f64, byteorder=">")[0]
+
+
+def _tile(file: Psd, wanted: str) -> Raises[Image | None, OSError]:
+    """The picture of the pattern with the 36 letters `wanted`."""
+    for block in file.patterns:
+        at = block.start
+        while at + 4 <= block.start + block.length:
+            size = number(file.data, at, 4)
+            start = at + 4
+            if size > block.start + block.length - start:
+                raise bad_psd("a pattern is damaged")
+            after = wide_text(file.data, start + 12)[1]
+            count = number(file.data, after, 1)
+            if letters(file.data, after + 1, count) == wanted:
+                return _read_tile(file.data, number(file.data, start + 4, 4), after + 1 + count)
+            at = start + (size + 3) // 4 * 4
+    return None
+
+
+def _read_tile(data: Array[u8, 1], mode: int, start: int) -> Raises[Image | None, OSError]:
+    """The picture of a pattern of a `mode`, whose palette or channels start at `start`."""
+    if mode != GREY and mode != INDEXED and mode != COLORS:
+        return None
+    at = start + (772 if mode == INDEXED else 0) + 8
+    top, left = signed(data, at, 4), signed(data, at + 4, 4)
+    high, wide = signed(data, at + 8, 4) - top, signed(data, at + 12, 4) - left
+    if high < 1 or wide < 1 or high > LONGEST or wide > LONGEST:
+        raise bad_psd(f"a pattern is {wide} by {high} pixels")
+    count = number(data, at + 16, 4)
+    if count > 1000:
+        raise bad_psd("a pattern is damaged")
+    at += 20
+    planes: list[Plane] = []
+    colors = 3 if mode == COLORS else 1
+    depth = 8
+    for i in range(count + 2):
+        if number(data, at, 4) == 0:
+            at += 4
+            continue
+        size = number(data, at + 4, 4)
+        if size > 23 and (i < colors or i == count + 1):
+            own = number(data, at + 8, 4)
+            if (own != 8 and own != 16) or (len(planes) > 0 and own != depth):
+                raise bad_psd(f"a pattern has samples of {own} bits")
+            depth = own
+            shape = (high, wide * depth // 8)
+            kind = number(data, at + 30, 1)
+            planes.append(unpacked(data, at + 31, size - 23, kind, shape, depth, 2))
+        at += 8 + size
+    if len(planes) < colors:
+        raise bad_psd("a pattern has too few channels")
+    if mode == INDEXED:
+        planes = _looked_up(data, start, planes)
+    return joined(planes, len(planes), high, wide, depth)
+
+
+def _looked_up(
+    data: Array[u8, 1], colors: int, planes: list[Plane]
+) -> Raises[list[Plane], OSError]:
+    """The three colours of places in the palette at `colors`, and the alpha if `planes` has one."""
+    number(data, colors + 764, 4)
+    rows, columns = planes[0].rows.shape
+    made: list[Plane] = []
+    for channel in range(3):
+        plane: Array[u8, 2] = Array.zeros((rows, columns), u8)
+        for row in range(rows):
+            for column in range(columns):
+                plane[row, column] = data[colors + 3 * int(planes[0].rows[row, column]) + channel]
+        made.append(Plane(plane))
+    if len(planes) > 1:
+        made.append(Plane(planes[1].rows.copy()))
+    return made

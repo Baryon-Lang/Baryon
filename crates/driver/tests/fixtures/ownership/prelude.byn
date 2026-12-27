@@ -13,6 +13,17 @@ class Rec(Struct):
     tags: list[str]
 
 
+# A struct that owns so much that one function drops it, wherever it is dropped (roadmap 2.62).
+class Large(Struct):
+    name: str
+    tags: list[str]
+    pair: tuple[str, str]
+    table: dict[str, str]
+    maybe: str | None
+    deep: list[list[str]]
+    parts: list[Rec]
+
+
 # A struct whose drop runs code of its own first (decision 0063). Its `__del__` grows the list it
 # holds, so Valgrind sees a leak if the fields are not dropped after it, and a read of freed
 # memory if they were dropped before it or it runs on a value already dropped.
@@ -67,6 +78,12 @@ def make_shape(k: int) -> Shape:
     if k % 2 == 0:
         return Circle(f"c{k}")
     return Square(k, [f"q{k}"])
+
+
+def make_large(k: int) -> Large:
+    table = {f"d{k}": f"e{k}"}
+    parts = [Rec(f"h{k}", [f"i{k}"])]
+    return Large(f"n{k}", [f"a{k}"], (f"b{k}", f"c{k}"), table, f"f{k}", [[f"g{k}"]], parts)
 
 
 # The kind `device-array`: an array in a GPU's memory (decision 0093). Making one can raise, and

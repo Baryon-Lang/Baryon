@@ -1,5 +1,5 @@
 """The `gui_input` library file: what the mouse and the keyboard do in one turn of a `gui` program's
-loop, and the editing of a line of text (roadmap 4.6.10, decision 0107).
+loop, and numbers in words (roadmap 4.6.10, decision 0107).
 
 It is internal to the standard library: `gui` imports it and a program cannot, so a program's own
 `gui_input.byn` is never hidden by it.
@@ -18,9 +18,11 @@ class Input(Struct):
     x: f64  # where the mouse is
     y: f64  # where the mouse is
     key: str  # the key that went down in this turn, or empty
+    shortcut: str  # the key that went down with Control, or a Mac's Command, or empty
     typed: str  # the text typed in this turn
     held: str  # the control the mouse went down on, or empty
     focus: str  # the control that has the keyboard, or empty
+    shift: bool  # whether Shift was down with the last key or button
     pressed: bool  # whether the left button went down in this turn
     released: bool  # whether it came up
 
@@ -29,6 +31,7 @@ class Input(Struct):
         self.pressed = False
         self.released = False
         self.key = ""
+        self.shortcut = ""
         self.typed = ""
 
     def take(self: InOut[Self], event: Event) -> bool:
@@ -46,6 +49,8 @@ class Input(Struct):
             return event.kind == EventKind.BLUR
         self.x = event.x
         self.y = event.y
+        if event.kind == EventKind.PRESS or event.kind == EventKind.KEY_PRESS:
+            self.shift = event.shift
         if event.kind == EventKind.PRESS and event.button == 1:
             self.pressed = True
             self.focus = ""
@@ -59,6 +64,8 @@ class Input(Struct):
         if event.kind == EventKind.KEY_PRESS:
             if event.key != "tab" and not (event.control or event.alt or event.command):
                 self.key = event.key.copy()
+            if (event.control or event.command) and not event.alt:
+                self.shortcut = event.key.copy()
             return True
         return False
 
@@ -78,48 +85,9 @@ class Input(Struct):
 def no_input() -> Input:
     """Nothing pressed, and the mouse outside the window."""
     return Input(
-        x=-1.0, y=-1.0, key="", typed="", held="", focus="", pressed=False, released=False
+        x=-1.0, y=-1.0, key="", shortcut="", shift=False, typed="", held="", focus="",
+        pressed=False, released=False
     )
-
-
-def edited(letters: list[str], cursor: int, key: str, typed: str) -> tuple[str, int]:
-    """The text of `letters`, and where the cursor is, after the key `key` or the typed text
-    `typed`, either of them empty, with the cursor after the first `cursor` letters."""
-    at = min(cursor, len(letters))
-    now = at
-    skipped = -1  # the letter a key takes out
-    if key == "backspace" and at > 0:
-        skipped = at - 1
-        now = at - 1
-    elif key == "delete" and at < len(letters):
-        skipped = at
-    elif key == "left":
-        now = max(at - 1, 0)
-    elif key == "right":
-        now = min(at + 1, len(letters))
-    elif key == "home":
-        now = 0
-    elif key == "end":
-        now = len(letters)
-    text = ""
-    for k in range(len(letters) + 1):
-        if k == at and typed != "":
-            text = text + typed
-            now = at + 1
-        if k < len(letters) and k != skipped:
-            text = text + letters[k]
-    return text, now
-
-
-def first_letters(text: str, count: int) -> str:
-    """The first `count` characters of `text`."""
-    start = ""
-    k = 0
-    for letter in text:
-        if k < count:
-            start = start + letter
-        k += 1
-    return start
 
 
 def words_of(number: f64) -> str:

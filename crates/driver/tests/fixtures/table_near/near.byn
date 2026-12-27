@@ -1,0 +1,74 @@
+"""Joins on near positions and numbers, in both languages: `astropy` for `astrobaryon`."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.table import join_distance, join_skycoord
+
+
+def spread(count: int, step: f64, wide: f64) -> Array[f64, 1]:
+    """`count` values from 0 to `wide`, each `step` further on, round and round."""
+    values = Array.zeros(count)
+    for i in range(count):
+        values[i] = (i * step) % wide
+    return values
+
+
+def mixed(identifiers: Array[int, 1]) -> int:
+    """One number that changes when any row's identifier does."""
+    total = 0
+    for i in range(len(identifiers)):
+        total = (total * 31 + int(identifiers[i])) % 1000003
+    return total
+
+
+def main() -> Raises[None, ValueError]:
+    # AstroPy's own examples.
+    seen = SkyCoord(ra=Array([0.0, 1.0, 1.1, 2.0]) * u.deg, dec=Array.zeros(4) * u.deg)
+    known = SkyCoord(ra=Array([0.5, 1.05, 2.1]) * u.deg, dec=Array.zeros(3) * u.deg)
+    first, second = join_skycoord(0.2 * u.deg)(seen, known)
+    print(first, second)
+    first, second = join_distance(0.2)(Array([0.0, 1.0, 1.1, 2.0]), Array([0.5, 1.05, 2.1]))
+    print(first, second)
+    first, second = join_distance(-0.2)(Array([0.0, 1.0, 1.1, 2.0]), Array([0.5, 1.05, 2.1]))
+    print(first, second)
+    # Pairs right at the limit, where the rounding of a tenth decides.
+    tenths = Array([0.1, 0.2, 0.3, 0.7, 1.4, 100.1])
+    first, second = join_distance(0.1)(tenths, Array([0.4, 0.8, 0.6, 1.5, 100.2, 0.2]))
+    print(first, second)
+    # Another unit, another frame and no partner at all.
+    first, second = join_skycoord(1.0 * u.arcsec)(seen.galactic, known)
+    print(first, second)
+    first, second = join_skycoord(720.0 * u.arcsec, distance_func="search_around_sky")(
+        seen.galactic, known
+    )
+    print(first, second)
+    # Positions in space.
+    near = SkyCoord(
+        ra=Array([10.0, 10.0, 200.0]) * u.deg, dec=Array([5.0, 5.0, -40.0]) * u.deg,
+        distance=Array([10.0, 12.0, 3.0]) * u.pc,
+    )
+    far = SkyCoord(
+        ra=Array([200.0, 10.0]) * u.deg, dec=Array([-40.0, 5.0]) * u.deg,
+        distance=Array([3.1, 12.4]) * u.pc,
+    )
+    first, second = join_skycoord(0.5 * u.pc, distance_func="search_around_3d")(near, far)
+    print(first, second)
+    first, second = join_skycoord(500.0 * u.pc, distance_func="search_around_3d")(near, far)
+    print(first, second)
+    # Points of a plane, a point in each row.
+    ones = Array([[0.0, 0.0], [1.0, 1.0], [5.0, 5.0], [1.2, 1.0]])
+    twos = Array([[1.1, 1.1], [9.0, 9.0], [0.0, 0.3]])
+    first, second = join_distance(0.3)(ones, twos)
+    print(first, second)
+    first, second = join_distance(0.1)(ones, twos)
+    print(first, second)
+    # Many rows: how many numbers there are, and one made of all of them.
+    many = spread(400, 0.754877, 50.0)
+    more = spread(300, 0.569840, 50.0)
+    for reach in [0.001, 0.01, 0.06, 0.2, 4.0]:
+        first, second = join_distance(reach)(many, more)
+        print(first.max(), second.max(), mixed(first), mixed(second))
+    left = SkyCoord(ra=many * u.deg, dec=spread(400, 0.33, 40.0) * u.deg)
+    right = SkyCoord(ra=more * u.deg, dec=spread(300, 0.47, 40.0) * u.deg)
+    first, second = join_skycoord(1.0 * u.deg)(left, right)
+    print(first.max(), second.max(), mixed(first), mixed(second))

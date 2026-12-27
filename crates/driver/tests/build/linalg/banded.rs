@@ -90,8 +90,17 @@ def main() -> Raises[None, LinAlgError]:
 /// `f64`; and for the generalized problem, whose vectors are orthogonal in the measure of `b`.
 #[test]
 fn three_diagonals_and_two_matrices_give_eigenvectors() -> io::Result<()> {
-    let program = r#"
+    prints(
+        "three_diagonals",
+        THREE_DIAGONALS,
+        "[1. 3.]\n[1. 3.]\nMatrix is not positive definite\n",
+    )
+}
+
+/// Checks each matrix and prints the name and size of those that are off, then a few results.
+const THREE_DIAGONALS: &str = r#"
 from linalg import LinAlgError, eigh, eigh_tridiagonal, eigvalsh, eigvalsh_tridiagonal
+from math import isnan, nan
 from random import Philox
 
 
@@ -130,18 +139,20 @@ def check(name: str, d: Array[f64, 1], e: Array[f64, 1]) -> Raises[None, LinAlgE
     n = len(d)
     w, v = eigh_tridiagonal(d, e)
     fine = right(d, e, w, v) and (eigvalsh_tridiagonal(d, e) == w).all()
+    # The largest share of the vectors that is found one by one.
+    few_in = 33 if n > 128 else 9
     first = n // 3
-    last = first + max(n // 9, 1) - 1
+    last = first + max(n // few_in, 1) - 1
     few, vectors = eigh_tridiagonal(d, e, select="i", select_range=(first, last))
     fine = fine and len(few) == last - first + 1 and right(d, e, few, vectors)
     fine = fine and abs(few - w[first:last + 1]).max() <= 1e-14 * max(abs(w[0]), abs(w[n - 1]))
     low = w[0] - 1e-3 * (1.0 + abs(w[0]))
     if n > 9:
         # Between two eigenvalues, where counting them has no doubt.
-        high = 0.5 * (w[n // 9] + w[n // 9 + 1])
+        high = 0.5 * (w[n // few_in] + w[n // few_in + 1])
         some, others = eigh_tridiagonal(d, e, select="v", select_range=(low, high))
-        apart = w[n // 9 + 1] - w[n // 9] > 1e-9 * abs(w[n - 1])
-        fine = fine and (not apart or len(some) == n // 9 + 1) and right(d, e, some, others)
+        far = w[n // few_in + 1] - w[n // few_in] > 1e-9 * abs(w[n - 1])
+        fine = fine and (not far or len(some) == n // few_in + 1) and right(d, e, some, others)
     none, _ = eigh_tridiagonal(d, e, select="v", select_range=(low - 1.0 - abs(low), low))
     if not fine or len(none) != 0:
         print(name, n)
@@ -149,7 +160,7 @@ def check(name: str, d: Array[f64, 1], e: Array[f64, 1]) -> Raises[None, LinAlgE
 
 def main() -> Raises[None, LinAlgError]:
     generator = Philox(3)
-    for n in [1, 2, 3, 50, 64, 65, 100, 200]:
+    for n in [1, 2, 3, 50, 64, 65, 100, 128, 129, 200]:
         d = Array.zeros(n)
         e = Array.zeros(n - 1)
         k = Array.zeros((n, n))
@@ -186,6 +197,16 @@ def main() -> Raises[None, LinAlgError]:
     check("large", d * 1e200, e * 1e200)
     check("small", d * 1e-250, e * 1e-250)
 
+    # A NaN shows in the first eigenvalue also where the matrix is large enough to be divided.
+    for n in [128, 129, 200]:
+        for place in [0, n - 1]:
+            d = Array.zeros(n) + 1.0
+            d[place] = nan
+            e = Array.zeros(n - 1) + 0.5
+            w, _ = eigh_tridiagonal(d, e)
+            if not isnan(w).all() or not isnan(eigvalsh_tridiagonal(d, e)).all():
+                print("NaN", n, place)
+
     a = Array([[2.0, 1.0], [1.0, 2.0]])
     print(eigvalsh(a.astype(f32), unit(2).astype(f32)))
     print(eigvalsh_tridiagonal(Array([2.0, 2.0]).astype(f32), Array([1.0]).astype(f32)))
@@ -194,9 +215,3 @@ def main() -> Raises[None, LinAlgError]:
     except LinAlgError as error:
         print(error.message)
 "#;
-    prints(
-        "three_diagonals",
-        program,
-        "[1. 3.]\n[1. 3.]\nMatrix is not positive definite\n",
-    )
-}

@@ -10,6 +10,8 @@
 //! the `README.md` beside it says how.
 
 use super::erfa::{INTERNAL, passes_with};
+use super::examples::prints;
+use std::io;
 
 /// The engine's files, each the name a program imports it by and the text the library holds.
 const ENGINE: [(&str, &str); 4] = [
@@ -104,6 +106,17 @@ def main() -> Raises[None, ErfaError]:
     print("done")
 "#;
     passes_with("astrobaryon-time-many", program, &engine()).unwrap();
+}
+
+/// The format `plot_date`, read and written in four scales, through a leap second, before 1970, one
+/// time and many, has `AstroPy`'s bits and text.
+#[test]
+fn plot_dates_match_astropy() -> io::Result<()> {
+    prints(
+        "astrobaryon-plot-dates",
+        include_str!("../fixtures/astrobaryon_time/plot_dates.byn"),
+        include_str!("../fixtures/astrobaryon_time/plot_dates.txt"),
+    )
 }
 
 /// `astrobaryon.time`'s `Time` and `TimeDelta`, as a program imports them: times from ISO, ISOT,

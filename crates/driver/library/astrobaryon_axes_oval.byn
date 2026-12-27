@@ -21,12 +21,20 @@ class FrameKind(Enum):
 
     RECTANGLE = 0
     ELLIPSE = 1
+    LINE = 2
 
 
 def RectangularFrame() -> FrameKind:
     """The rectangle of any plot, as AstroPy's `RectangularFrame`: a `WCSAxes`'s `frame_class`
     unless told otherwise."""
     return FrameKind.RECTANGLE
+
+
+def RectangularFrame1D() -> FrameKind:
+    """The rectangle around a plot over a system of one axis, a spectrum's, as AstroPy's
+    `RectangularFrame1D`: the coordinate is marked below, and what is plotted at the left. Such a
+    system has it without being told."""
+    return FrameKind.LINE
 
 
 def EllipticalFrame() -> FrameKind:

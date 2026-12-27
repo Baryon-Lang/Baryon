@@ -379,19 +379,27 @@ def main() -> Raises[None, OSError | ValueError]:
 
 ### Cost
 
-`detect_threshold` sorts the image's finite pixels once per clipping pass when it measures the
-median. `detect_sources` reads the image once to mark the pixels, on every core, and once to gather
-them into sources, measuring each as it grows. Each `SegmentationImage` edit rewrites the image in
-place, on every core, and measures it once more: labels no larger than the image's pixel count are
-counted in a table indexed by label, larger ones by sorting the labelled pixels. `make_source_mask`
-with a box or a footprint costs the footprint's size per pixel.
+`detect_threshold` reads the image's finite pixels about four times per clipping pass, on every core
+from 262,144 pixels on: 2048 by 2048 take 60 ms on four cores. `detect_sources` reads the image once
+to mark the pixels, on every core, and once to gather them into sources, measuring each as it grows.
+Each `SegmentationImage` edit rewrites the image in place, on every core, and measures it once more,
+as making one from an array does: labels no larger than the image's pixel count are measured on
+every core, a run of equal labels at a time, in tables indexed by label, larger ones by sorting the
+labelled pixels. `SegmentationImage(data).areas` of 2048 by 2048 pixels with 1200 sources takes 18
+ms on one core and 5 on four, a copy of `data` included (Photutils 19). `make_source_mask` with a
+box or a footprint takes one comparison per pixel for each run of points in the footprint's rows, 11
+for `circular_footprint(5)`, on every core.
 
 `deblend_sources` works on each source's bounding box alone, several sources at once on as many
 cores. Cutting a source of `n` pixels
 into levels costs a binary search per pixel; building its tree of parts adds the pixels one
-level at a time with a union-find, nearly `n` steps in all; and each watershed pass keeps the
-pixels in a binary heap, `n log n`. The basin method runs the watershed once more for each marker
-it drops.
+level at a time with a union-find, nearly `n` steps in all; and the watershed keeps the
+pixels in a binary heap, `n log n`. The basin method then floods the pixels of each marker it drops
+again, from the pixels around them alone, so many faint parts cost little more than a few: a crowded
+field of 540 by 540 pixels that is one source, split into 531, takes 0.15 s on one core of a 2.3 GHz
+Xeon, where Photutils takes 17 s. Where pixels around a dropped part are equal and belong to
+different parts, as in an image of small whole numbers, the order Photutils' heap gives them can
+decide the result, and the whole source is flooded again.
 
 ## For Photutils users
 

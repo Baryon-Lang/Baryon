@@ -14,7 +14,7 @@ from astrobaryon_table_stored import read_position
 from astrobaryon_table_text import table_is_text, text_info
 from astrobaryon_table_votable import table_is_votable, votable_chosen, votable_info
 from astrobaryon_table_votable_choice import VotableChoice
-from astrobaryon_units_text import unit_source
+from astrobaryon_units_source import unit_source
 from frame_fits import fits_first_table
 from yaml_nodes import MAPPING, SCALAR, YamlNode
 

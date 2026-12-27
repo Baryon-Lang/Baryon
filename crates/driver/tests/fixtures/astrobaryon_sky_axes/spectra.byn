@@ -1,0 +1,77 @@
+"""Plots over systems of one axis (roadmap 4.2.10.8): what each is called, its ticks with their
+labels and its grid, for the test to compare with `spectra.txt`, which `record_spectra.py` wrote."""
+
+from astrobaryon import units as u
+from astrobaryon.visualization.wcsaxes import WCSAxes
+from astrobaryon.visualization.wcsaxes.frame import RectangularFrame1D
+from astrobaryon.wcs import WCS
+
+
+def spectrum(kind: str, unit: str, start: f64, step: f64) -> WCS:
+    """The system of a spectrum from `start` in steps of `step`."""
+    w = WCS(naxis=1)
+    w.wcs.ctype = ["" + kind]
+    w.wcs.cunit = ["" + unit]
+    w.wcs.crpix = Array([1.0])
+    w.wcs.crval = Array([start])
+    w.wcs.cdelt = Array([step])
+    return w
+
+
+def show(name: str, ax: Owned[WCSAxes], x0: f64, x1: f64) -> Raises[None, ValueError]:
+    """Prints the name, the ticks and the grid lines of `ax` from the pixel `x0` to `x1`."""
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(-2.0, 3.0)
+    ax.grid()
+    plot = ax.finished()
+    print(f"plot {name} {plot.xlabel}")
+    marks = plot.xticks
+    if marks is not None:
+        for k in range(len(marks.at)):
+            print(f"b {marks.at[k]:.9f} {marks.labels[k]}")
+
+
+def main() -> Raises[None, ValueError]:
+    wave = spectrum("WAVE", "Angstrom", 5000.0, 1.7)
+    show("wave", WCSAxes(wave.copy(), frame_class=RectangularFrame1D), -10.0, 209.0)
+    ax = WCSAxes(wave.copy())
+    ax.coords[0].set_format_unit("Angstrom")
+    ax.coords[0].set_major_formatter("x")
+    show("angstrom", ax, -10.0, 209.0)
+    ax = WCSAxes(wave.copy())
+    ax.coords[0].set_format_unit("nm")
+    ax.coords[0].set_major_formatter("x.xx")
+    ax.coords[0].set_ticks(number=9)
+    show("nanometre", ax, -0.5, 300.0)
+    ax = WCSAxes(wave.copy())
+    ax.coords[0].set_major_formatter("x.xxxxxxxxx")
+    ax.coords[0].set_ticks(spacing=40.0 * u.AA)
+    ax.coords[0].set_axislabel("Wavelength")
+    show("spaced", ax, 209.0, -10.0)
+    ax = WCSAxes(wave.copy())
+    ax.coords[0].set_format_unit("um")
+    ax.coords[0].set_major_formatter("x.x")
+    show("coarse", ax, -0.5, 300.0)
+    line = spectrum("FREQ", "GHz", 1.4, 1.0e-4)
+    show("frequency", WCSAxes(line.copy()), -0.5, 300.0)
+    ax = WCSAxes(line.copy())
+    ax.coords[0].set_format_unit("GHz")
+    ax.coords[0].set_major_formatter("x.xxx")
+    show("gigahertz", ax, -0.5, 300.0)
+    speed = spectrum("VRAD", "km/s", -100.0, 1.0)
+    ax = WCSAxes(speed.copy())
+    ax.coords[0].set_format_unit("km/s")
+    show("velocity", ax, -0.5, 300.0)
+    ax = WCSAxes(speed.copy())
+    ax.coords[0].set_ticks(spacing=80.0 * u.km / u.s)
+    show("speed", ax, -0.5, 300.0)
+    show("wavenumber", WCSAxes(spectrum("WAVN", "", 500.0, 10.0)), -0.5, 1000.0)
+    show("redshift", WCSAxes(spectrum("ZOPT", "", 0.1, 0.0003)), -0.5, 1000.0)
+    show("other", WCSAxes(spectrum("LINEAR", "s", -3.0, 0.5)), -0.5, 30.0)
+    show("bare", WCSAxes(spectrum("", "", -3.0, 0.5)), -0.5, 30.0)
+    named = spectrum("WAVE", "nm", 400.0, -0.25)
+    named.wcs.cname = ["grating"]
+    show("named", WCSAxes(named.copy()), -0.5, 511.0)
+    ax = WCSAxes(named.copy())
+    ax.coords[0].set_ticks(number=0)
+    show("empty", ax, -0.5, 511.0)

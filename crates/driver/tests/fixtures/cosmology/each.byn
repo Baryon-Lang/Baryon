@@ -1,0 +1,91 @@
+"""Every method of a cosmology that takes one redshift takes an array of them, with the same bits."""
+
+from astrobaryon import units as u
+from astrobaryon.cosmology import FLRW, FlatLambdaCDM, Planck18, w0waCDM
+from integrate import IntegrationError
+
+
+def same(name: str, many: Array[f64, 1], one: list[f64]):
+    """Says so when `many` is not `one`, element for element, NaN beside NaN."""
+    assert len(many) == len(one), name
+    for i in range(len(one)):
+        if not (many[i] == one[i] or (many[i] != many[i] and one[i] != one[i])):
+            print(name, i, many[i], one[i])
+
+
+def compare(cosmo: FLRW, z: Array[f64, 1]) -> Raises[None, IntegrationError]:
+    same("scale_factor", cosmo.scale_factor(z), [cosmo.scale_factor(each) for each in z])
+    same("Om", cosmo.Om(z), [cosmo.Om(each) for each in z])
+    same("Ob", cosmo.Ob(z), [cosmo.Ob(each) for each in z])
+    same("Odm", cosmo.Odm(z), [cosmo.Odm(each) for each in z])
+    same("Ok", cosmo.Ok(z), [cosmo.Ok(each) for each in z])
+    same("Ode", cosmo.Ode(z), [cosmo.Ode(each) for each in z])
+    same("Ogamma", cosmo.Ogamma(z), [cosmo.Ogamma(each) for each in z])
+    same("Onu", cosmo.Onu(z), [cosmo.Onu(each) for each in z])
+    same("Otot", cosmo.Otot(z), [cosmo.Otot(each) for each in z])
+    same("efunc", cosmo.efunc(z), [cosmo.efunc(each) for each in z])
+    same("inv_efunc", cosmo.inv_efunc(z), [cosmo.inv_efunc(each) for each in z])
+    same("w", cosmo.w(z), [cosmo.w(each) for each in z])
+    same("de_density_scale", cosmo.de_density_scale(z), [cosmo.de_density_scale(each) for each in z])
+    same("nu_relative_density", cosmo.nu_relative_density(z), [cosmo.nu_relative_density(each) for each in z])
+    same(
+        "absorption_distance", cosmo.absorption_distance(z),
+        [cosmo.absorption_distance(each) for each in z],
+    )
+    same("H", cosmo.H(z).value, [cosmo.H(each).value for each in z])
+    same(
+        "critical_density", cosmo.critical_density(z).value,
+        [cosmo.critical_density(each).value for each in z],
+    )
+    same("Tcmb", cosmo.Tcmb(z).value, [cosmo.Tcmb(each).value for each in z])
+    same("Tnu", cosmo.Tnu(z).value, [cosmo.Tnu(each).value for each in z])
+    same(
+        "lookback_distance", cosmo.lookback_distance(z).value,
+        [cosmo.lookback_distance(each).value for each in z],
+    )
+    same(
+        "comoving_volume", cosmo.comoving_volume(z).value,
+        [cosmo.comoving_volume(each).value for each in z],
+    )
+    same(
+        "differential_comoving_volume", cosmo.differential_comoving_volume(z).value,
+        [cosmo.differential_comoving_volume(each).value for each in z],
+    )
+    same(
+        "kpc_comoving_per_arcmin", cosmo.kpc_comoving_per_arcmin(z).value,
+        [cosmo.kpc_comoving_per_arcmin(each).value for each in z],
+    )
+    same(
+        "kpc_proper_per_arcmin", cosmo.kpc_proper_per_arcmin(z).value,
+        [cosmo.kpc_proper_per_arcmin(each).value for each in z],
+    )
+    same(
+        "arcsec_per_kpc_comoving", cosmo.arcsec_per_kpc_comoving(z).value,
+        [cosmo.arcsec_per_kpc_comoving(each).value for each in z],
+    )
+    same(
+        "arcsec_per_kpc_proper", cosmo.arcsec_per_kpc_proper(z).value,
+        [cosmo.arcsec_per_kpc_proper(each).value for each in z],
+    )
+
+
+def main() -> Raises[None, ValueError | IntegrationError]:
+    z = Array.linspace(0.0, 1100.0, 40)
+    z[1] = 0.01
+    z[2] = 0.5
+    z[3] = 1.0
+    compare(Planck18(), z)
+    curved = w0waCDM(
+        H0=70.0, Om0=0.3, Ode0=0.6, w0=-0.9, wa=0.2, Tcmb0=2.7 * u.K, m_nu=0.1 * u.eV,
+    )
+    compare(curved, z)
+    compare(FlatLambdaCDM(H0=70.0, Om0=0.3), z)
+
+    cosmo = Planck18()
+    few = Array([0.0, 0.5, 1.0])
+    print(cosmo.H(few))
+    print(cosmo.critical_density(few))
+    print(cosmo.comoving_volume(few).to(u.Gpc ** 3))
+    print(cosmo.Om(few), cosmo.scale_factor(few))
+    print(cosmo.Om(Array.zeros(0)).shape)
+    print(cosmo.H(1) == cosmo.H(1.0))

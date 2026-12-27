@@ -68,6 +68,9 @@ into the source's.
 `match_to_catalog_3d` and `search_around_3d` compare positions in space rather than directions:
 [Matching in space](sky-functions.md#matching-in-space).
 
+To join two tables on their positions, `join_skycoord` makes the column to join on:
+[Joining on near positions](astrobaryon-table.md#joining-on-near-positions).
+
 ## How it matches
 
 Each position becomes a unit vector, and SciPy's k-d tree, the [`spatial`](spatial.md) module's,
@@ -108,9 +111,9 @@ table above says.
 
 ## Cost
 
-Matching 1,000,000 positions to a catalog of 2,000,000 takes 1.0 s on 4 cores and 2.1 s on one,
-against AstroPy's 4.2 s: 0.6 s builds the tree, on one core, and the rest is the queries, one
-position per iteration of a `prange` loop. Searching the same sets for pairs within 0.01° takes 0.8
+Matching 1,000,000 positions to a catalog of 2,000,000 takes 0.8 s on 4 cores and 2.1 s on one,
+against AstroPy's 4.2 s: the tree is [built on every core](spatial.md#cost), and then the queries
+run, one position per iteration of a `prange` loop. Searching the same sets for pairs within 0.01° takes 0.8
 s on 4 cores and 1.4 s on one, against AstroPy's 2.5 s. AstroPy searches two trees against each
 other; AstroBaryon searches one tree for each position, neighbours one after another, so that the
 parts of the tree they share are still in the processor's cache.

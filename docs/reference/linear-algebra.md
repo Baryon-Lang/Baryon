@@ -71,7 +71,7 @@ AVX-512:
 | `inv`, 2000 × 2000 | 717 | 422 | 400 | 141 |
 | `cholesky`, 1000 × 1000 | 22 | 12 | 19 | 6.7 |
 | `cholesky`, 2000 × 2000 | 128 | 87 | 99 | 48 |
-| `qr`, 1000 × 1000 | 106 | 84 | 95 | 65 |
+| `qr`, 1000 × 1000 | 106 | 84 | 74 | 65 |
 | `eigh`, 1000 × 1000 | 279 | 194 | 238 | 110 |
 | `eigvalsh`, 1000 × 1000 | 158 | 95 | 142 | 54 |
 | `svd`, 300 × 300 | 22 | 16 | 22 | 17 |
@@ -88,12 +88,12 @@ the matrix and the solution and in units of `f64`'s epsilon, 2.2 × 10⁻¹⁶:
 | `cholesky` | 1.2 | 0.43 | 1.9 | 0.36 |
 
 `qr` gathers the reflections of 32 columns into matrix products once there are more than 128 of
-them; up to there it applies each on its own. `svd` past 20 rows and columns and `eigh` past 96
-rows work by divide and conquer, LAPACK's way too. They reduce the matrix to one with two
-diagonals or three, half of it in matrix products; split that one in halves until 12 or 24 rows
-are left; and join the halves' vectors, again in matrix products. The other half of the reduction,
-products of the matrix and a vector, is bound by the speed of memory, so more cores help less.
-`complex128` matrices and `eig` still run one column at a time.
+them, and those of 128 columns once there are more than 512; up to 128 it applies each on its own.
+`svd` past 20 rows and columns and `eigh` past 96 rows work by divide and conquer, LAPACK's way too.
+They reduce the matrix to one with two diagonals or three, half of it in matrix products; split that
+one in halves until 12 or 24 rows are left; and join the halves' vectors, again in matrix products.
+The other half of the reduction, products of the matrix and a vector, is bound by the speed of
+memory, so more cores help less. `complex128` matrices and `eig` still run one column at a time.
 
 ## `linalg.solve`
 
@@ -505,10 +505,12 @@ machine epsilon alone. SciPy names it `cond`.
 `pinv(a)` is the matrix that gives that `x` for any `b`, `pinv(a) @ b`, and is `inv(a)` where that
 exists. To solve for one `b`, `lstsq` does less work. `matrix_rank(a)` is the `rank` alone.
 
-All three stand on `svd`, `lstsq` after `qr` when `a` has more rows than columns: 100 points and 3
-curves take about 6 µs, 100,000 points and 4 curves 9 ms. Many curves are slow, as `svd` is: 300
-points and 300 curves take 243 ms, where NumPy takes 14. They raise `LinAlgError` as `svd` does,
-and `lstsq` panics when `b` has not one row for each of `a`. They take `f64` only.
+All three go by singular values. `pinv` and `matrix_rank` call `svd` and `svdvals`. `lstsq` works out
+no singular vector of `a`, only what the vectors make of `b`, and a matrix with many more rows than
+columns is first reduced to a triangle, in blocks of rows that the cores share. On one core 300
+points and 300 curves take 23 ms (NumPy 13) and 20,000 points and 100 curves 97 (NumPy 110).
+They raise `LinAlgError` as `svd` does, and `lstsq` panics when `b` has not one row for each of `a`.
+They take `f64` only.
 
 ## `linalg.expm`
 
@@ -559,7 +561,7 @@ for those working on the library. A panic inside a function names the file it is
 | `linalg_qr` | `qr`: Householder reflections, gathered into matrix products for a large matrix |
 | `linalg_blocks` | Factoring and triangular solving in halves, which `linalg_factor` calls for large matrices: `factor_columns`, `solve_lower`, `solve_upper` and `factor_symmetric` |
 | `linalg_banded` | `solve_banded`: LAPACK's `gbtf2`, and `gtsv` for three diagonals, once for real and once for complex numbers |
-| `linalg_eigh_tridiagonal` | `eigh_tridiagonal` and `eigvalsh_tridiagonal`: bisection and inverse iteration for a few vectors |
+| `linalg_eigh_tridiagonal` | `eigh_tridiagonal` and `eigvalsh_tridiagonal`: the divide and conquer of `linalg_cuppen`, or bisection and inverse iteration for a few vectors |
 | `linalg_complex` | The bodies of the `complex128` overloads of `lu_factor`, `lu_solve`, `solve`, `det`, `inv`, `cholesky` and `qr` |
 | `linalg_symmetric` | `eigh` and `eigvalsh`, of one matrix or of two, and their Hermitian `complex128` overloads |
 | `linalg_cuppen` | `eigh` of many rows: the reduction with its reflections gathered, and divide and conquer of the tridiagonal matrix |
@@ -572,6 +574,7 @@ for those working on the library. A panic inside a function names the file it is
 | `linalg_vectors` | Products of a matrix and a vector for the reductions, shared by the cores when large |
 | `linalg_eig` | `eig` and `eigvals`: balancing and Hessenberg reduction |
 | `linalg_lstsq` | `lstsq`, `pinv` and `matrix_rank`, by singular values |
+| `linalg_solution` | The shortest solution behind `lstsq`, with the reflections of `linalg_bidiagonal` turned on `b` alone |
 | `linalg_expm` | `expm` |
 | `linalg_norm` | `norm`: one overload for each type, and the generic functions behind them |
 | `linalg_patterns` | `block_diag`, `toeplitz`, `hankel`, `circulant`, `companion`, `hilbert` and `hadamard` |

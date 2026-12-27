@@ -1,0 +1,41 @@
+written-modes.psd: RGBA 27 True
+  LUMINANCE is LCH_LIGHTNESS
+  not in a Photoshop file: GRAIN_EXTRACT, GRAIN_MERGE, HSV_HUE, HSV_SATURATION, HSL_COLOR, HSV_VALUE
+written-modes-16.psd: RGBA;16 27 True
+  LUMINANCE is LCH_LIGHTNESS
+  not in a Photoshop file: GRAIN_EXTRACT, GRAIN_MERGE, HSV_HUE, HSV_SATURATION, HSL_COLOR, HSV_VALUE
+written-stack.psd: RGBA 4 True
+  Hidden: 9x9 at 0,0 NORMAL 1.00 hidden
+  Überlay ✓ 😀: group at 0,0 OVERLAY 0.80 masked
+    Passes: group at 0,0 PASS_THROUGH 0.60
+      Deeper: 9x9 at 24,6 DIFFERENCE 1.00
+      Deep: 9x9 at 20,3 NORMAL 1.00
+    Masked: 20x16 at 15,10 NORMAL 1.00 masked
+  Base: group at 0,0 SCREEN 0.90
+    Clipped: 20x20 at 6,-2 MULTIPLY 0.70
+    Base: 20x16 at 0,0 NORMAL 1.00
+  Ground: 40x30 at 0,0 NORMAL 1.00
+  channel Slope Ü
+  channel Two
+  path Box 1
+  path Line 1
+written-stack.psb: RGBA 4 True
+written-grey.psd: LA 4 True
+written-float.psd: RGBA;F 4 True
+written-modes.psd: as in psd-tools True
+written-modes.psd: the same both ways True
+written-modes-16.psd: as in psd-tools True
+written-modes-16.psd: the same both ways True
+written-stack.psd: as in psd-tools True
+written-stack.psd: the same both ways True
+written-stack.psb: as in psd-tools True
+written-stack.psb: the same both ways True
+written-grey.psd: as in psd-tools True
+written-grey.psd: the same both ways True
+layer "Small": Photoshop has no Composite.INTERSECTION
+layer "Small": Photoshop has Composite.BACKDROP only for a layer clipped to another
+layer "Small": Photoshop has Composite.BACKDROP only for a layer clipped to another
+layer "Small": Photoshop has no Blend.HSV_HUE
+a Photoshop file has sides of up to 30000 pixels: a .psb file has room for ten times as many
+a Photoshop file has sides of up to 300000 pixels
+a picture is at least 1 by 1

@@ -53,6 +53,8 @@ def small() -> Raises[None, OSError | ValueError]:
         far = farthest(picture, theirs[i, :, :, :].copy())
         most = 0.0045 if names[i] in ["extras", "indexed"] else 2e-6
         print(f"{names[i]}: {picture.mode} {far < most}")
+        if names[i] == "extras":
+            print("  guides:", picture.guides.columns, picture.guides.rows)
         for what in picture.left_out:
             print("  left out:", what)
 

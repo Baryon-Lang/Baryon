@@ -1,0 +1,25 @@
+as numbers: [255, 223, 191, 159, 127, 95, 63, 31]
+at 1.45:    [255, 234, 212, 188, 163, 134, 102, 61]
+as floats: True
+in a group: True
+with an effect: True
+over light: True
+as light: True
+gamma is 0 or more, not -1.0
+in an editor: 0
+white: 8 Artboard Background [255 255 255]
+black: 8 Artboard Background [0 0 0]
+none: 7 Layer 1 [0 0 0 0]
+its own: 8 Artboard Background [128 255 255]
+cut: [255, 255, 0, 0]
+Artboard 1 True
+Artboard 1 copy False
+[0, 255, 255, 255, 255, 0, 0, 0]
+[0, 0, 255, 255, 0, 0, 0, 0]
+True
+[0, 255, 255, 255, 0, 0, 255, 0]
+[0, 0, 255, 255, 0, 0, 0, 0]
+True
+near (0, -16) [90000, 44308, 44308] True []
+900 (0, -638) [90000, 120000, 120000] True []
+30000 (0, -1000) [90000, 30000, 30000] True ['the effects of what lies beside the picture, which change how it looks, of layer "Color Fill 1"']

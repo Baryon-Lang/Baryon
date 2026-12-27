@@ -54,6 +54,11 @@ The eight parameter sets AstroPy ships are functions: `WMAP1()`, `WMAP3()`, `WMA
 `WMAP7()`, `WMAP9()`, `Planck13()`, `Planck15()` and `Planck18()`, AstroPy's default. Each is
 the published measurement of its paper, a flat `LambdaCDM` model, and its `name` is the set's.
 
+`default_cosmology.get()` is AstroPy's default, `Planck18()`, and `default_cosmology.validate("WMAP9")`
+is the built-in set of a name that a program reads, with AstroPy's `ValueError` for any other.
+AstroPy's `default_cosmology.set`, which changes the default for a whole program, is not provided:
+hand the cosmology to what needs it.
+
 ## Reading a cosmology
 
 The parameters are attributes, as in AstroPy: `H0` and `Tcmb0` with their units, `h`, `Om0`,
@@ -127,13 +132,20 @@ FlatwCDM(name="mine", H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=0.0 K, Neff=3.04, m_n
   parameter the file leaves out takes its default.
 - A file with a parameter its class does not have, with one in another unit than AstroPy writes, or
   with several cosmologies raises `ValueError`.
+- **`cosmo.write("mine.mrt")`** writes a machine-readable table, the form the AAS journals ask for,
+  and `Cosmology.read("mine.mrt")` reads one; for another ending, `format="ascii.mrt"` says so. The
+  file is AstroPy's `format="ascii.mrt"`, byte for byte. A cosmology without a name or without
+  neutrinos has no column for them, and reads back as it was, here and in AstroPy, which cannot
+  write one itself. The table has room for one line of text, so a name with a line break raises
+  `ValueError`.
 - The notes AstroPy keeps beside its built-in sets, such as the paper each is from, are not kept.
 
 ## Many redshifts at once
 
-`comoving_distance`, `comoving_transverse_distance`, `angular_diameter_distance`,
-`luminosity_distance`, `distmod`, `lookback_time` and `age` also take an `Array[f64, 1]` of
-redshifts and give an array, computed in parallel across the cores. Each element has the bits
+Every method that takes a redshift, `luminosity_distance`, `age`, `H`, `Om`, `critical_density`,
+`comoving_volume` and the others, also takes an `Array[f64, 1]` of redshifts and gives an array,
+computed in parallel across the cores: `cosmo.H(Array([0.0, 0.5, 1.0]))`. Only `distances` and
+`angular_diameter_distance_z1z2` take one redshift at a time. Each element has the bits
 of the method at that redshift alone, whatever the number of threads. If `quad` misses its
 tolerance at some element, the method raises that element's error, for the lowest such index.
 
@@ -161,6 +173,16 @@ and `"scale_factor"`. A method and value that do not fit raise `ValueError`. Whe
 redshift lies at `zmin` or `zmax`, which usually means the value is out of reach in that range,
 it raises `CosmologyError` with AstroPy's message. A function such as the angular diameter
 distance reaches one value at two redshifts; `zmin` and `zmax` choose which, as in AstroPy.
+
+`fval` can be an array of values, as in AstroPy, and the redshifts come back as one. The searches are
+shared among the cores, all in the one range `zmin` to `zmax`: a thousand ages take 0.95 s on one core
+of a 2.3 GHz Xeon and 0.21 on four, where AstroPy takes 3.8. The redshifts have the bits that one
+value at a time gives. The first value without a redshift raises, and no values give an empty array,
+where AstroPy raises `ValueError`.
+
+```python
+z = planck.z_at_value("age", Array([1.0, 2.0, 8.5]) * u.Gyr)    # [5.66568245 3.1913039  0.51250637]
+```
 
 ## Little h, and redshift as a unit
 
@@ -243,9 +265,10 @@ method, and `Tcmb0` carries its unit.
 | `Planck18.luminosity_distance(z)` | `Planck18().luminosity_distance(z)` |
 | `cosmo.distmod(z)` | The same, a `Quantity` in `u.mag` |
 | `z_at_value(cosmo.age, 2 * u.Gyr)` | `cosmo.z_at_value("age", 2.0 * u.Gyr)` |
+| `z_at_value(cosmo.age, [1, 2] * u.Gyr)` | `cosmo.z_at_value("age", Array([1.0, 2.0]) * u.Gyr)` |
 | `isinstance(cosmo, FlatLambdaCDM)` | Not built: every model is an `FLRW` |
 | `cosmo.name`, `cosmo.meta`, `cosmo.clone(...)` | `name`, empty until set for a model made by hand; `meta` and `clone` are not built |
-| `cosmo.write("lcdm.ecsv")`, `Cosmology.read("lcdm.ecsv")` | The same, byte for byte but for the notes of the built-in sets and a name that starts with `#`, which AstroPy writes without quotes and cannot read back; no `ascii.latex`, `ascii.html` or `ascii.mrt`, and no `to_format` |
+| `cosmo.write("lcdm.ecsv")`, `Cosmology.read("lcdm.ecsv")`, and the same with `format="ascii.mrt"` | The same, byte for byte but for the notes of the built-in sets and a name that starts with `#`, which AstroPy writes without quotes and cannot read back; no `ascii.latex` or `ascii.html`, and no `to_format` |
 
 These differ from AstroPy, each a choice of the prototype that the chief designer may change:
 
@@ -257,7 +280,8 @@ These differ from AstroPy, each a choice of the prototype that the chief designe
   `FLRW`.
 - **`z_at_value` names the method.** A bound method cannot be passed yet, so it is a method of
   the cosmology that takes the name of the method to invert. It gives a plain number where
-  AstroPy gives a redshift `Quantity`; AstroPy's `method`, `bracket` and `verbose` are not built.
+  AstroPy gives a redshift `Quantity`; AstroPy's `method`, `bracket` and `verbose` are not
+  built, nor an array of `zmin`, `zmax`, `ztol` or `maxfun`.
 - **The redshift is a plain number**, not a [`cu.redshift`](#little-h-and-redshift-as-a-unit).
 - **An integral that misses its tolerance raises** `IntegrationError`, where AstroPy warns.
 - **A curved model's `comoving_volume` is more accurate than AstroPy's.** AstroPy's closed form
@@ -322,3 +346,8 @@ against AstroPy's 142 µs, and `distances(z)` about 3.5 µs at low redshift. For
 1.1 s on 4 cores, against AstroPy's 13.5 s for the same arrays. A model holds its parameters and
 a list per neutrino species; making one costs a few microseconds. `z_at_value("age", ...)`
 under `Planck18()` takes about 0.75 ms against AstroPy's 4.6 ms.
+
+`efunc`, `inv_efunc`, `H`, `critical_density`, `Om`, `Ob` and `Odm` of an array take each step of
+the calculation for 1,024 redshifts together: `Planck18().H(z)` of 1,000 redshifts takes 19 µs, and
+of a million 24 ms on one core and 9 on four, where AstroPy takes 33 µs and 18 ms on one. Most of it
+is the two powers for each massive kind of neutrino, which Baryon rounds correctly.

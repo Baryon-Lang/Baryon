@@ -5,7 +5,8 @@
 //! `Array.sort`, it knows only `T`, so it calls `ordered[T]`, which compares elements and takes
 //! two to three times as long. Each instance's body has the type in place, so this module makes
 //! the same choice there. The three functions take the same parameters and give the same order.
-//! `sorted_floats` takes the place of `sorted_values` in the same way (roadmap 1.14.45).
+//! `sorted_floats` and `sorted_integers` take the place of `sorted_values` in the same way
+//! (roadmap 1.14.45 and 1.14.68).
 
 use mir::{Body, Callee, TerminatorKind};
 use syntax::{Role, SyntaxKind};
@@ -39,8 +40,7 @@ pub(super) fn choose<'db>(db: &'db dyn TypeDb, body: &mut Body<'db>) {
 }
 
 /// The function that sorts a column as `item` called with `arguments` does, in less time:
-/// `None` unless `item` is the library's `ordered` at `f64` or `i64`, or its `sorted_values` at
-/// `f64`.
+/// `None` unless `item` is the library's `ordered` or `sorted_values` at `f64` or `i64`.
 fn faster<'db>(db: &'db dyn TypeDb, item: Item<'db>, arguments: &[Type<'db>]) -> Option<Item<'db>> {
     let [element] = arguments else {
         return None;
@@ -55,6 +55,9 @@ fn faster<'db>(db: &'db dyn TypeDb, item: Item<'db>, arguments: &[Type<'db>]) ->
         ("ordered", TypeKind::Primitive(Primitive::Float(Float::F64))) => "ordered_floats",
         ("ordered", TypeKind::Primitive(Primitive::Integer(Integer::I64))) => "ordered_integers",
         ("sorted_values", TypeKind::Primitive(Primitive::Float(Float::F64))) => "sorted_floats",
+        ("sorted_values", TypeKind::Primitive(Primitive::Integer(Integer::I64))) => {
+            "sorted_integers"
+        }
         _ => return None,
     };
     let name = tree

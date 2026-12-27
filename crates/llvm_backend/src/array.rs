@@ -253,8 +253,9 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// Frees what the value of type `ty` at `address` owns. A struct that holds itself is dropped
-    /// by one [outlined](Function::outlined) function per type, and a boxed `T | None` frees its
-    /// box after its `T` (decision 0076).
+    /// by one [outlined](Function::outlined) function per type, as is
+    /// [one that owns much](Function::drop_by_call), and a boxed `T | None` frees its box after its
+    /// `T` (decision 0076).
     pub(crate) fn drop_value(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
         match ty.kind(self.types.db) {
             TypeKind::Array { .. } => self.free_array(address, ty),
@@ -280,6 +281,9 @@ impl<'db> Function<'_, '_, 'db> {
             // of links in a loop (the `chains` module, decision 0076).
             TypeKind::Struct(_) if types::holds_itself(self.types.db, ty, self.types.declared) => {
                 self.drop_holding_itself(address, ty)
+            }
+            TypeKind::Tuple(_) | TypeKind::Struct(_) if self.is_long_to_drop(ty) => {
+                self.drop_by_call(address, ty)
             }
             TypeKind::Tuple(_) | TypeKind::Struct(_) => self.drop_fields(address, ty),
             TypeKind::Optional(value) if self.types.boxed(ty) => {
@@ -320,7 +324,7 @@ impl<'db> Function<'_, '_, 'db> {
 
     /// Runs the `__del__` of the tuple or struct of type `ty` at `address`, if it has one, then
     /// drops each of its fields that owns memory, in order.
-    fn drop_fields(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
+    pub(crate) fn drop_fields(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
         self.destroy(address, ty)?;
         let container = self.types.value(ty)?;
         let mut position = 0;

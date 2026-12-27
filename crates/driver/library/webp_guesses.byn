@@ -1,0 +1,177 @@
+"""Internal file of the image library (roadmap 4.8.112): makes the pixels of a lossless WebP picture
+easier to pack, by the transforms of RFC 9649 (section 4) that `webp_transforms` undoes. A program
+cannot import this file.
+"""
+
+from math import log2
+
+from webp_transforms import guess, signed
+
+_EVEN: Final = 0x00FF00FF  # the places of red and blue in a pixel
+_ODD: Final = 0xFF00FF00  # and those of alpha and green
+_BLACK: Final = 0xFF000000
+_MODES: Final = 14  # how many ways there are to expect a pixel after its neighbours
+
+
+def without_green(pixels: Array[u32, 2]) -> Array[u32, 2]:
+    """`pixels` with green taken off red and blue."""
+    height, width = pixels.shape
+    made: Array[u32, 2] = Array.zeros((height, width), u32)
+    for row in prange(height):
+        for column in range(width):
+            pixel = int(pixels[row, column])
+            green = (pixel >> 8) & 255
+            made[row, column] = u32(_less(pixel, (green << 16) | green))
+    return made
+
+
+def _less(a: int, b: int) -> int:
+    """The differences of the four colours of two pixels, each without its borrow."""
+    high = (_EVEN + (a & _ODD) - (b & _ODD)) & _ODD
+    return high | ((_ODD + (a & _EVEN) - (b & _EVEN)) & _EVEN)
+
+
+def _weights() -> Array[i32, 1]:
+    """About how many bits, in parts of 16, a difference of each size takes to store."""
+    weights = Array.zeros(256, i32)
+    for level in range(256):
+        weights[level] = i32(int(16.0 * 1.5 * log2(1.0 + float(abs(signed(level))))))
+    return weights
+
+
+def _weight(weights: Array[i32, 1], pixel: int) -> int:
+    """That of the four colours of a pixel."""
+    high = int(weights[pixel >> 24]) + int(weights[(pixel >> 16) & 255])
+    return high + int(weights[(pixel >> 8) & 255]) + int(weights[pixel & 255])
+
+
+def _across(size: int, bits: int) -> int:
+    """How many blocks of `1 << bits` pixels cover `size`."""
+    return (size + (1 << bits) - 1) >> bits
+
+
+def predicted(pixels: Array[u32, 2], bits: int) -> tuple[Array[u32, 2], Array[u32, 2]]:
+    """What is left of `pixels` when each gives only its difference from what its neighbours let
+    expect, and in which way each block of `1 << bits` pixels a side does so, as a picture."""
+    height, width = pixels.shape
+    down, across = _across(height, bits), _across(width, bits)
+    modes: Array[u32, 2] = Array.zeros((down, across), u32)
+    weights = _weights()
+    for block_row in prange(down):
+        before = 0
+        for block in range(across):
+            mode = _best_mode(pixels, weights, (block_row, block), bits, before)
+            modes[block_row, block] = u32(_BLACK | (mode << 8))
+            before = mode
+    made: Array[u32, 2] = Array.zeros((height, width), u32)
+    for row in prange(height):
+        for column in range(width):
+            mode = (int(modes[row >> bits, column >> bits]) >> 8) & 15
+            expected = _expected(pixels, row, column, mode)
+            made[row, column] = u32(_less(int(pixels[row, column]), expected))
+    return (made, modes)
+
+
+def _expected(pixels: Array[u32, 2], row: int, column: int, mode: int) -> int:
+    """The pixel that `mode` expects, which at the edges is always the one that is there."""
+    if row == 0:
+        return int(pixels[0, column - 1]) if column > 0 else _BLACK
+    if column == 0:
+        return int(pixels[row - 1, 0])
+    is_last = column + 1 == pixels.shape[1]
+    right = int(pixels[row, 0] if is_last else pixels[row - 1, column + 1])
+    left, top = int(pixels[row, column - 1]), int(pixels[row - 1, column])
+    return guess(mode, left, top, right, int(pixels[row - 1, column - 1]))
+
+
+def _best_mode(
+    pixels: Array[u32, 2], weights: Array[i32, 1], place: tuple[int, int], bits: int, before: int
+) -> int:
+    """The way that leaves the smallest differences in the block at `place`. `before`, that of the
+    block to the left, wins when it is about as good, as it costs nothing to write."""
+    height, width = pixels.shape
+    top, left = place[0] << bits, place[1] << bits
+    bottom, end = min(top + (1 << bits), height), min(left + (1 << bits), width)
+    best, least = before, 1 << 60
+    for turn in range(_MODES):
+        mode = before if turn == 0 else turn - 1 if turn <= before else turn
+        total = 0 if turn == 0 else 64
+        for row in range(max(top, 1), bottom):
+            for column in range(max(left, 1), end):
+                expected = _expected(pixels, row, column, mode)
+                total += _weight(weights, _less(int(pixels[row, column]), expected))
+            if total >= least:
+                break
+        if total < least:
+            best, least = mode, total
+    return best
+
+
+def uncolored(pixels: Array[u32, 2], bits: int) -> tuple[Array[u32, 2], Array[u32, 2]]:
+    """`pixels` without the part of red that follows green, and of blue that follows green and red,
+    and how large it is in each block of `1 << bits` pixels a side, as a picture."""
+    height, width = pixels.shape
+    down, across = _across(height, bits), _across(width, bits)
+    shares: Array[u32, 2] = Array.zeros((down, across), u32)
+    weights = _weights()
+    for block_row in prange(down):
+        for block in range(across):
+            shares[block_row, block] = u32(_best_shares(pixels, weights, (block_row, block), bits))
+    made: Array[u32, 2] = Array.zeros((height, width), u32)
+    for row in prange(height):
+        for column in range(width):
+            share = int(shares[row >> bits, column >> bits])
+            made[row, column] = u32(_without(int(pixels[row, column]), share))
+    return (made, shares)
+
+
+def _without(pixel: int, shares: int) -> int:
+    """`pixel` without the parts of its red and blue that `shares` tells."""
+    green, red = signed(pixel >> 8), signed(pixel >> 16)
+    left = (red - ((signed(shares) * green) >> 5)) & 255
+    blue = pixel - ((signed(shares >> 8) * green) >> 5) - ((signed(shares >> 16) * red) >> 5)
+    return (pixel & _ODD) | (left << 16) | (blue & 255)
+
+
+def _best_shares(
+    pixels: Array[u32, 2], weights: Array[i32, 1], place: tuple[int, int], bits: int
+) -> int:
+    """The shares, in parts of 32, that fit the block at `place` by least squares, or none if they
+    save nothing."""
+    height, width = pixels.shape
+    top, left = place[0] << bits, place[1] << bits
+    bottom, end = min(top + (1 << bits), height), min(left + (1 << bits), width)
+    green_green, green_red, green_blue, red_red, red_blue = 0, 0, 0, 0, 0
+    for row in range(top, bottom):
+        for column in range(left, end):
+            pixel = int(pixels[row, column])
+            green, red, blue = signed(pixel >> 8), signed(pixel >> 16), signed(pixel)
+            green_green += green * green
+            green_red += green * red
+            green_blue += green * blue
+            red_red += red * red
+            red_blue += red * blue
+    to_red, to_blue, from_red = 0.0, 0.0, 0.0
+    if green_green > 0:
+        to_red = float(green_red) / float(green_green)
+        to_blue = float(green_blue) / float(green_green)
+    whole = float(green_green) * float(red_red) - float(green_red) * float(green_red)
+    if whole > 0.01 * float(green_green) * float(red_red):
+        to_blue = float(green_blue) * float(red_red) - float(red_blue) * float(green_red)
+        to_blue = to_blue / whole
+        from_red = float(green_green) * float(red_blue) - float(green_red) * float(green_blue)
+        from_red = from_red / whole
+    shares = _BLACK | (_share(from_red) << 16) | (_share(to_blue) << 8) | _share(to_red)
+    if shares == _BLACK:
+        return _BLACK
+    gain = -160
+    for row in range(top, bottom):
+        for column in range(left, end):
+            pixel = int(pixels[row, column])
+            gain += _weight(weights, pixel) - _weight(weights, _without(pixel, shares))
+    return shares if gain > 0 else _BLACK
+
+
+def _share(part: float) -> int:
+    """`part` in parts of 32, as the 8 bits that the file has for it."""
+    return max(-128, min(127, int(round(32.0 * part)))) & 255

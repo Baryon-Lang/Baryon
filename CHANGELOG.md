@@ -6,9 +6,574 @@ each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
 ## Unreleased
+### Faster programs
+- **Peaks and labels in [`images.analysis`](docs/reference/image-analysis.md)**, with the same
+  results. For a picture of 1000 × 1000 on four cores, `local_maxima` takes 5 ms where it took 60,
+  `adapted_rand_error` 18 and `variation_of_information` 14 where they took 91, and
+  `relabel_sequential` 3.5 where it took 25; scikit-image takes 18, 18, 19 and 24 (roadmap 4.8.80).
+- **`a @ b` where `b` has few columns**, with the same bits: a 2000 × 2000 matrix times one of 4
+  columns takes 2.1 ms on one core where it took 10, and 1.3 on four where it took 2.4. `moments`
+  of a picture takes about half the time (roadmap 3.10.27).
+
+### Added
+- **Bent pictures**: `ripple`, `waves`, `whirl_pinch`, `spherize`, `apply_lens`, `lens_distortion`,
+  `polar_coordinates`, `kaleidoscope` and `shift` of `images.filters` are GIMP's
+  [Distorts](docs/reference/image-distorts.md) that move pixels. The example photo editor has four
+  of them in its Filter menu (roadmap 4.8.10.6).
+- **Empty edges and half clear pixels**: `crop_to_content` of
+  [`images.filters`](docs/reference/image-filters.md#empty-edges) cuts off the empty edges of a
+  picture, or with `inside` every empty row and column. `threshold_alpha` and `semi_flatten` make
+  half clear pixels [clear or solid](docs/reference/image-colors.md#half-clear-pixels), as a GIF
+  file needs them (roadmap 4.8.174).
+- **A warp brush**: `warp(image, places, brush, way, amount)` of
+  [`images.retouch`](docs/reference/image-retouch.md#warp) pushes, grows, shrinks and turns parts of
+  a picture as if it were of rubber. `Editor.warp` does so along a stroke, with undo, and the example
+  photo editor has it in Retouch and on the key W (roadmap 4.8.170).
+- **Looks from `.cube` files**: `load_color_lookup(path)` of
+  [`images.resources`](docs/reference/image-resources.md#tables-of-colours) reads the tables of
+  colours, or LUTs, that programs for photographs and films exchange, as an adjustment of the layers
+  below. The example photo editor has it in Adjust (roadmap 4.8.168).
+- **How a layer mixes, in the window**: the example photo editor sets for each layer what it lies
+  on, which makes holes, whether it mixes as Photoshop does, and the gamma of its edges
+  ([reference](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.167).
+
+- `unit.find_equivalent_units()` lists AstroPy's units of the same kind, as its table, with
+  `include_prefix_units=True` those with a prefix too
+  ([The units of one kind](docs/reference/quantity-functions.md#the-units-of-one-kind),
+  roadmap 3.35.16).
+- `Tabular1D` joins other models with `&`, `|` and arithmetic, `Tabular1D(...) & Shift(1.0)`, as in
+  AstroPy ([Tables as models](docs/reference/astrobaryon-modeling.md#tables-as-models),
+  roadmap 4.2.7.15).
+- **Pull a layer about**: `Editor.move_layer((right, down))` of
+  [`images.editing`](docs/reference/image-editing.md#moving-a-layer) moves what is on a layer, with
+  undo, and the example photo editor has a tool for it (roadmap 4.8.78).
+- **Write on a picture**: the example photo editor puts a text of any size on a layer of its own,
+  and `Editor.add_layer(name, image, at)` does so with any picture
+  ([reference](docs/reference/image-editing.md#a-picture-or-a-text-as-a-layer), roadmap 4.8.79).
+- **Levels, curves and the other filters tried on the picture**: the example photo editor shows a
+  filter's settings beside the picture, which follows them until Keep or Drop, with a chart of the
+  dark and the light pixels. `Editor.replace(image, same_step=True)` puts one try in the
+  place of the last ([reference](docs/reference/image-editing.md#filters), roadmap 4.8.81).
+- **Cut, copy and paste**: `Editor.cut()`, `copied()` and `paste(cutout)` of
+  [`images.editing`](docs/reference/image-editing.md#cut-copy-and-paste) take what is selected of a
+  layer, its soft edge too, to a layer of its own, in the same picture or another. The example photo
+  editor has them in its Edit menu (roadmap 4.8.82).
+- **Layer masks**: an `Editor` keeps the masks of an `.xcf` file, makes one from a selection, lets a
+  brush, a fill or a filter change it, and applies or removes it
+  ([reference](docs/reference/image-editing.md#masks), roadmap 4.8.83). The example photo editor has
+  this in its Layer menu.
+- Every method of a cosmology that takes a redshift also takes an array of them, `cosmo.H(z)`,
+  `cosmo.critical_density(z)` and `cosmo.comoving_volume(z)` among them, as in AstroPy
+  ([Many redshifts at once](docs/reference/astrobaryon-cosmology.md#many-redshifts-at-once),
+  roadmap 4.2.8.4).
+- `default_cosmology.get()` and `default_cosmology.validate("WMAP9")` in `astrobaryon.cosmology`
+  ([Cosmology](docs/reference/astrobaryon-cosmology.md#making-a-cosmology), roadmap 4.2.8.5).
+- `fits.TableHDU.from_columns` makes a FITS text table of a list of columns with the formats `"A8"`,
+  `"I6"`, `"F8.3"`, `"E15.7"` and `"D25.17"`, each at a `start` of its own if it says one, or of the
+  columns of a binary table: AstroPy's file byte for byte, in half its time
+  ([Making an ASCII table](docs/reference/fits-tables.md#making-an-ascii-table), roadmap 4.2.5.12).
+- `fits.tabledump` writes a FITS table as text files to edit, AstroPy's byte for byte, and
+  `fits.tableload` makes a table of them again
+  ([A table as text files](docs/reference/fits-tables.md#a-table-as-text-files-to-edit), roadmap
+  4.2.5.13).
+- `join_skycoord` and `join_distance`, from `astrobaryon.table`, number the rows of two tables whose
+  positions or numbers are near each other, so that `merge` joins on them: AstroPy's numbers, five to
+  seven times as fast
+  ([Joining on near positions](docs/reference/astrobaryon-table.md#joining-on-near-positions), roadmap
+  4.2.6.27).
+- `cosmo.write("lcdm.mrt")` writes a cosmology as a machine-readable table of the AAS journals,
+  AstroPy's file byte for byte, and `Cosmology.read` reads one
+  ([Cosmologies in files](docs/reference/astrobaryon-cosmology.md#cosmologies-in-files), roadmap
+  4.2.8.6).
+- `cube[0]`, `cube[0, :, :]` and `cube[:, y, x]` of a `WCS` give the system of one plane or of the
+  spectrum at one pixel, for up to four axes
+  ([One plane or one spectrum](docs/reference/astrobaryon-wcs.md#one-plane-or-one-spectrum), roadmap
+  3.32.2).
+- `DistortionLookupTable` makes a lookup-table distortion by hand, and `w.cpdis1`, `w.cpdis2`,
+  `w.det2im1` and `w.det2im2` read or set those of a `WCS`
+  ([Lookup tables](docs/reference/astrobaryon-wcs.md#lookup-tables), roadmap 3.32.3).
+- `WCSAxes` of a system of one axis plots a spectrum with its wavelengths, frequencies or velocities
+  below it, AstroPy's `RectangularFrame1D`, and `ax.coords[0].set_format_unit("Angstrom")` writes
+  them in any unit of their kind ([A spectrum](docs/reference/astrobaryon-sky-axes.md#a-spectrum),
+  roadmap 4.2.10.8).
+- `t.plot_date` and `Time(20103.5, format="plot_date")`, the days from 1970 at which Matplotlib
+  places dates ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.7).
+- `SkyCoord` takes more of the forms AstroPy's guide shows: texts and plain numbers with a frame
+  object, `SkyCoord("1h12m43.2s", "+1d12m43s", frame=Galactic())`, a distance and motions beside one
+  text, `l=` and `b=` as texts, two arrays of plain numbers, a longitude beside a quantity, and a
+  list of positions, `SkyCoord([vega, altair])`; `FK4(obstime="J1992.21")` takes its time as text
+  ([Sky coordinates](docs/reference/sky-coordinates.md), roadmap 4.2.18.75).
+- `u.Quantity([1, 2.5], u.m)` and `u.h.to(u.s, [1, 2])` take a list, and `u.Quantity` a list of
+  quantities, `[60.0 * u.s, 1.0 * u.min]`, as AstroPy does; `q.decompose(bases=[u.cm, u.g, u.s])`
+  writes a quantity in the base units named, and `u.Unit("")` is the unit of a plain number
+  ([Units of measure](docs/reference/units.md#making-one-with-quantity), roadmap 3.35.14).
+- **Brush files and a pen in an `Editor`**: `Editor.paint` takes a `Stamp`, such as `load_brush`
+  reads from GIMP's `.gbr` and `.gih` files, and two `Touch`es with a pen's pressure, tilt and time.
+  The marks go on from piece to piece as along one line
+  ([reference](docs/reference/image-editing.md#a-pen-and-brushes-from-files), roadmap 4.8.134). The
+  example photo editor has a list of tips that opens such files.
+- **The pen of a drawing tablet** in windows: an `Event` has `pen`, `pressure`, `tilt` and `time`
+  ([reference](docs/reference/window.md#a-pen), roadmap 4.8.136), and the example photo editor
+  paints thinner lines with a light hand. No one has tried a real tablet yet.
+- **The outline of the brush** follows the mouse in the example photo editor, and the keys `[` and
+  `]` change its size, up to a radius of 500 pixels (roadmap 4.8.138).
+- **Adjustment layers and layer effects in the example photo editor**: its Adjust menu lays ten
+  changes of colour on layers of their own, whose settings open again, and Effects gives a layer a
+  shadow, a glow, an outline or one colour ([reference](docs/reference/gui.md#large-pictures),
+  roadmap 4.8.140).
+- **A new picture, and any size for one**: the example photo editor makes a white, black or clear
+  picture, scales one to a width and a height, and gives it a larger or smaller canvas. [Coming from
+  GIMP](docs/guide/coming-from-gimp.md#an-editor-with-a-window) says where the editor has what is in
+  GIMP's menus (roadmap 4.8.144).
+- **Straighten a photograph**: `editor.rotate(angle)` of `images.editing` turns every layer by any
+  angle and keeps the largest part that is full to its corners
+  ([reference](docs/reference/image-editing.md#straightening)). In the example photo editor a line
+  drawn along the horizon says how far (roadmap 4.8.145).
+- **Nine more filters in the example photo editor**: white balance, warmth, the browns of an old
+  photograph, less noise, smooth surfaces, motion and lens blur, grain and fine detail. The three
+  that take seconds for a large photograph show on a small one until Keep. `ui.ruled_canvas` takes
+  `corner` and `pixel`, for a part of a picture drawn small
+  ([reference](docs/reference/gui.md#rulers-and-lines-to-go-by), roadmap 4.8.148).
+- **Paths in an `Editor`**: `editor.paths` of `images.editing` holds curves by their names, and
+  `editor.put_paths` changes them as a step. Files in `.xcf` and `.psd` keep them, where an `Editor`
+  dropped them, and `crop`, `resize`, `transpose` and `rotate` take them along
+  ([reference](docs/reference/image-editing.md#paths), roadmap 4.8.152).
+- **Draw a path in the example photo editor**: the tool Path sets points, bends the curve between
+  them, and selects inside it or paints along it. It changes the paths of GIMP's and Photoshop's
+  files too ([reference](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.153).
+- **Kept selections in an `Editor`**: `editor.put_channel(name, selection)` of `images.editing`
+  keeps one with the picture, and `editor.channels` has those that a file of GIMP's or Photoshop's
+  brings along, where an `Editor` dropped them. The example photo editor has a menu for them
+  ([reference](docs/reference/image-editing.md#kept-selections), roadmap 4.8.157).
+- **Edges in the example photo editor**: its tool Path selects along the edges between a few points,
+  as GIMP's Scissors Select does, and its tool Select finds hair and soft edges near a rough
+  selection, as Foreground Select does ([reference](docs/reference/gui.md), roadmap 4.8.160).
+- **Photographs mended**: `shadows_highlights` of `images.filters` opens dark parts and holds bright
+  ones back, and `remove_red_eye` takes the red of a flash out of eyes. The example photo editor has
+  both ([reference](docs/reference/image-colors.md#photographs), roadmap 4.8.5.10 and 4.8.165).
+- **Small PNG files from the example photo editor**: saving one asks whether it keeps all colours,
+  greys, or 256, 64 or 16 colours, and shows the result and its size
+  ([reference](docs/reference/gui.md), roadmap 4.8.163).
+- **A histogram in the example photo editor**: how dark and light the whole picture is, or what is
+  selected, for each colour ([reference](docs/reference/gui.md), roadmap 4.8.161).
+- **Photoshop files**: `open_layers`, `save_layers`, `Editor.open` and `editor.save` read and write
+  `.psd` and `.psb` files with their layers, groups, masks, clipping masks, channels and paths, and
+  `merge_layers` mixes them as Photoshop does
+  ([reference](docs/reference/image-layers.md#photoshop-files), roadmap 4.8.23.1).
+- **Adjustment layers**: `Layer.adjust(Adjustment.levels(0.1, 0.9))` changes the colours of the
+  layers below it and none of their pixels, and so do curves, exposure, hue and saturation, black
+  and white and seven more. `.psd` files keep them, `Editor.add_adjustment` and `change_adjustment`
+  edit them, and they give the colours of Photoshop
+  ([reference](docs/reference/image-layers.md#adjustment-layers), roadmap 4.8.23.3).
+- **Fill opacity**: `layer.fill`, and `look.fill` in an `Editor`, is the fill opacity of a Photoshop
+  file, which weakens the colour of a layer in modes such as Color Burn and Vivid Light
+  ([reference](docs/reference/image-layers.md#a-layer), roadmap 4.8.23.4).
+- **Layer effects**: `layer.effects = [Effect.drop_shadow(), Effect.stroke("white", 2.0)]` draws a
+  shadow and a line that follow the shape of a layer or a group, and there are outer glows, colour
+  overlays and gradient overlays. `.psd` files keep them, `Editor.change_effects` edits them, and
+  they look as in Photoshop ([reference](docs/reference/image-layers.md#layer-effects), roadmap
+  4.8.23.5).
+- **Patterns**: `Effect.pattern_overlay(Pattern(Image.open("paper.png"), scale=0.5))` repeats a small
+  picture over a layer, and `Effect.stroke(pattern=...)` along its edge. `.psd` files keep them, and
+  they lie where Photoshop puts them, to the pixel
+  ([reference](docs/reference/image-layers.md#layer-effects), roadmap 4.8.23.6).
+- The soft edges of masks and outlines in a `.psd` file show as in Photoshop, and so do shapes and
+  fills whose pixels the file leaves out, as in 32 bits
+  ([reference](docs/reference/image-layers.md#photoshop-files), roadmap 4.8.23.7).
+- **Knockout**: `layer.knockout = Knockout.LOWEST` lets a layer show the lowest one through those
+  between, as a hole in them, and `GROUP` what lies below its group. `.psd` files keep it, and
+  `look.knockout` changes it in an `Editor`
+  ([reference](docs/reference/image-layers.md#knockout), roadmap 4.8.23.10).
+- Texts of a `.psd` file have the edges that Photoshop gives them, through the new `layer.gamma`.
+  Artboards have their edges and their background. Effects follow the outline of a shape where its
+  gradient is clear, and a shadow falls into the picture from a fill that goes on beyond it
+  ([reference](docs/reference/image-layers.md#the-gamma-of-a-layer), roadmap 4.8.23.11).
+- **Tables of colours**: `Adjustment.color_lookup(table)` of `images.layers` changes the colours of
+  the layers below as a LUT says. Photoshop's Color Lookup opens as one, Black & White takes a
+  `tint`, and Threshold and Posterize have the steps of 16 bits with `bits=16`
+  ([reference](docs/reference/image-layers.md#a-table-of-colours), roadmap 4.8.23.12).
+- Models that give several values, as AstroPy writes them:
+  `sky = Shift(-512.0) & Shift(-512.0) | Rotation2D(30.0)`, then `x, y = sky(column, row)` and
+  `sky.inverse`, with `AffineTransformation2D`, `Mapping` and `Identity`. Taking the wrong number of
+  values does not compile
+  ([Models that give several values](docs/reference/astrobaryon-transforms.md), roadmap 4.2.7.7).
+- The rotations on the sky and the SIP distortion as models: `RotateNative2Celestial`,
+  `RotateCelestial2Native`, `EulerAngleRotation`, `RotationSequence3D`,
+  `SphericalRotationSequence`, `SIP` and `InverseSIP`, and `is_separable` and
+  `separability_matrix`, which tell which input each value of a model depends on
+  ([On the sky](docs/reference/astrobaryon-transforms.md#on-the-sky), roadmap 4.2.7.13).
+- `w.wcs.aux` reads, sets and writes the observer's place and the size of the Sun or a planet, and
+  `w.wcs.cel` gives a system's projection, which `Prjprm` also gives by itself: AstroPy's `Auxprm`,
+  `Celprm` and `Prjprm`
+  ([The observer and the projection](docs/reference/astrobaryon-wcs.md#the-observer-and-the-projection),
+  roadmap 3.32.4). `to_header()` now keeps cards such as `DSUN_OBS`, which it dropped.
+- `HighLevelWCSWrapper`, `values_to_high_level_objects` and `high_level_objects_to_values`, for
+  programs written against AstroPy's shared interface of world coordinates
+  ([Positions on the sky](docs/reference/astrobaryon-wcs.md#positions-on-the-sky), roadmap 3.32.6).
+- `wcs_to_celestial_frame(w)` gives the frame an image is in, ICRS, FK5, FK4 or Galactic, and
+  `transform_to` takes it, so a catalog goes into an image's frame without asking which it is
+  ([The frame of an image](docs/reference/astrobaryon-wcs.md#the-frame-of-an-image), roadmap
+  3.32.7).
+- `validate("image.fits")` says what is wrong with the coordinates of a FITS file, in AstroPy's
+  words: old dates, units in capitals, axes that don't belong together
+  ([Checking a file's coordinates](docs/reference/astrobaryon-wcs.md#checking-a-files-coordinates),
+  roadmap 3.32.5).
+- AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
+  coefficients by name: `Polynomial1D(2, c0=1.0, c1=-2.0)`, then `p.c1.value`
+  ([Models](docs/reference/astrobaryon-modeling.md#polynomials), roadmap 4.2.7.11).
+- `fits.GroupsHDU`, `GroupData` and `Group` read and write random groups, the `.uvfits` files of
+  radio interferometers, as AstroPy does
+  ([Random groups](docs/reference/fits-groups.md), roadmap 4.2.5.14).
+- `fits.StreamingHDU` writes an image larger than memory to a FITS file piece by piece, AstroPy's
+  file byte for byte
+  ([Writing an image piece by piece](docs/reference/data-files.md#writing-an-image-piece-by-piece),
+  roadmap 4.2.5.15).
+- `q.to_string(precision=3)`, `unit.to_string("vounit")`, the way VOTables write units, and
+  `u.get_physical_type(q)`, as in AstroPy
+  ([Units and quantities as text](docs/reference/quantity-functions.md#units-and-quantities-as-text),
+  roadmap 3.35.15).
+- **Magnitudes that know their flux:** `20.0 * u.ABmag`, `u.STmag`, `u.M_bol`, `u.m_bol`,
+  `u.mag(u.ct / u.s)`, `u.dex(...)`, `u.dB(...)` and `u.Magnitude(flux)`, with AstroPy's spelling
+  and numbers. `.to(u.Jy)` gives the flux, a difference of two AB magnitudes is a color, and mixing
+  AB and ST magnitudes is a compile error. ECSV and VOTable files keep the unit, `mag(AB)`, and
+  tables of the CDS have surface gravities in `[cm/s2]`
+  ([Magnitudes of a flux](docs/reference/astrobaryon-units.md#magnitudes-of-a-flux),
+  [decision 0119](docs/decisions/0119-magnitudes-of-a-physical-unit.md), roadmap 4.2.3.5).
+- `g[1]` and `g[-1]` give a model of a compound one, as in AstroPy
+  ([Compound models](docs/reference/astrobaryon-modeling.md#compound-models), roadmap 4.2.7.14).
+- `FlagCollection` keeps arrays of flags by name for one image and checks their shapes
+  ([Flags by name](docs/reference/astrobaryon-nddata.md#flags-by-name), roadmap 4.2.15.10).
+- `Covariance` holds how the errors of a smoothed or rebinned spectrum or image hang together, made
+  from a matrix, from draws, or from the weights of the smoothing
+  ([Covariance](docs/reference/astrobaryon-nddata.md#covariance), roadmap 4.2.15.11).
+- **Scaling and turning one layer**: `editor.transform_layer(transform)` of `images.editing` scales,
+  turns, slants or mirrors a layer, or what is selected of it, with soft edges
+  ([reference](docs/reference/image-editing.md#scaling-and-turning-a-layer), roadmap 4.8.84). The
+  example photo editor does it by handles in the picture. `gui.View` has `lines`, drawn over the
+  picture without changing it ([reference](docs/reference/gui.md#large-pictures)).
+- **Retouching a layer with a brush**: after `editor.begin()` of `images.editing`, `clone`, `heal`,
+  `dodge`, `smudge`, `blur` and `sharpen` go on with a stroke as `paint` does, a piece at a time
+  ([reference](docs/reference/image-editing.md#retouching), roadmap 4.8.85). The example photo
+  editor has them as the tool Retouch.
+- **Selecting as in GIMP** in the example photo editor: one tool for boxes, ellipses, free lines and
+  areas of one colour. Shift adds to what is selected, Control takes from it, a pull inside moves
+  it, and a menu lets it grow or shrink ([reference](docs/reference/gui.md#large-pictures), roadmap
+  4.8.86).
+- **The clipboard**: `Window.copy_text`, `copy_png`, `pasted_text` and `pasted_png` of `window`
+  exchange text and pictures with other programs, on Linux and on a Mac
+  ([reference](docs/reference/window.md#the-clipboard), roadmap 4.8.99). The example photo editor
+  copies and pastes pictures with them.
+- **Selecting in text fields**: `ui.text_field` and `ui.spin_box` of `gui` select with Shift, the
+  mouse or Control and A, and copy, cut and paste ([reference](docs/reference/gui.md#the-keyboard),
+  roadmap 4.8.99). `ui.is_typing()` says whether these keys are for a text.
+- **Bucket fill**: `Editor.fill(color, area)` fills a selection of its own, such as
+  `Selection.region`, all that looks like a place
+  ([reference](docs/reference/image-editing.md#a-part-of-the-picture), roadmap 4.8.87). The example
+  photo editor has it as the tool Fill, and beside it Gradient, which a pull of the mouse lays.
+- **Texts that stay texts**: `editor.add_text(Text("Vega", size=48.0))` of `images.editing` writes
+  on a layer of its own, and `text()` and `change_text` change its words, size, colour, font and
+  place later ([reference](docs/reference/image-editing.md#texts), roadmap 4.8.88).
+  `images.fonts.installed_fonts()` names the fonts of the computer. The tool Write of the example
+  photo editor does both.
+- `Editor.limit_steps(memory)` and `steps_memory` of `images.editing` say how much memory the steps
+  for `undo` may take, 2 GB if not set, and how much they do
+  ([reference](docs/reference/image-editing.md#steps), roadmap 4.8.89).
+- `Editor.merge_down()` and `Editor.flatten()` of `images.editing` make one layer of two, or of all
+  ([reference](docs/reference/image-editing.md#layers), roadmap 4.8.106). The Layer menu of the
+  example photo editor has both.
+- **Groups of layers**: an `Editor` of `images.editing` keeps the groups of an `.xcf` file, and
+  `add_group`, `remove_group` and `merge_group` make, take away and merge them. A group has a look
+  and a mask of its own, and moves, turns and is copied as one
+  ([reference](docs/reference/image-editing.md#groups), roadmap 4.8.116). The example photo editor
+  has this in its Layer menu. `Editor.picture()` gives what all layers make, with what is clear.
+- **16 bits and floats for a colour in an `Editor`**: a picture that has them keeps them through
+  every change and in its file, and `editor.convert("RGBA;16")` gives them to one that has not. A
+  sky made dark and light again keeps its shades, where 8 bits leave bands
+  ([reference](docs/reference/image-editing.md#more-than-8-bits-for-a-colour), roadmap 4.8.92). The
+  example photo editor has this as the last row of its Edit menu.
+- **Lists of the layers and the steps** for a window of your own: `Editor.thumbnail(layer, size)`
+  makes a small picture of a layer or its mask, `put_layer(at, depth)` puts a layer anywhere in the
+  list and in or out of a group, `rename_layer(name)` names it, and `steps()` and
+  `go_to_step(count)` are what GIMP's Undo History does
+  ([reference](docs/reference/image-editing.md#a-list-of-layers-in-a-window), roadmap 4.8.93).
+- **A list with small pictures** in `gui`: `ui.picture_list` has a box to switch each row on or off
+  and lets a person pull rows into another order
+  ([reference](docs/reference/gui.md#a-list-with-pictures), roadmap 4.8.93).
+  `ui.column(left=x)` starts a column anywhere, and `ui.room()` says what is free.
+- **The example photo editor in one window**: the layers and the steps are listed right of the
+  picture, the tools have GIMP's single keys, and several pictures can be open
+  ([reference](docs/reference/gui.md#a-small-photo-editor), roadmap 4.8.93).
+- **Rulers, guides and a grid**: an `Editor` of `images.editing` has
+  [guides](docs/reference/image-editing.md#guides), with undo, and `.xcf` files keep them, those of
+  GIMP too. `Guides.snapped` and `snapped_box` find what is near one or a grid. `ui.ruled_canvas` of
+  `gui` puts [rulers](docs/reference/gui.md#rulers-and-lines-to-go-by) beside a picture, and
+  `gui.View` has `marks`, lines each in its own colour. In the example photo editor guides are
+  pulled out of the rulers, and most tools and a moved layer snap to them (roadmap 4.8.94).
+- `Editor.save` of `images.editing` keeps what is clear in PNG, TIFF and other files with room for
+  it, where it laid the picture on black ([reference](docs/reference/image-editing.md#files),
+  roadmap 4.8.100).
+- **Colour profiles**: `profile_in` of the new module
+  [`images.profiles`](docs/reference/image-profiles.md) reads what the colours of a photograph mean,
+  such as Display P3 of a phone, `to_srgb` turns them into those of a screen, and `Image.save` and
+  `save_layers` write a profile with `icc_profile` (roadmap 4.8.90). An `Editor` shows a photograph
+  in its true colours and [keeps its profile](docs/reference/image-editing.md#colours), and so does
+  the example photo editor.
+- **Camera notes**: `exif_in` of the new module [`images.exif`](docs/reference/image-exif.md) reads
+  when, how and where a photograph was taken, `without_place` takes the place out, and `Image.save`
+  writes the notes into JPEG and PNG files with `exif` (roadmap 4.8.91).
+- **A JPEG file as it will be**: the example photo editor asks for the quality before it saves one,
+  shows the picture at that quality and the size of the file, and asks what of the camera's notes
+  goes along. `Editor.save` has `quality`, `notes` and `place` for that (roadmap 4.8.91).
+- **WebP files open**: `Image.open` and `Image.open_all` of `images` read every kind, with and
+  without loss, with alpha and as an animation, with their profile and camera notes
+  ([reference](docs/reference/images.md#opening-a-file), roadmap 4.8.110).
+- **WebP files saved**: `image.save("a.webp", quality=75)` makes a photograph much smaller, as JPEG
+  does, and keeps its alpha; with `lossless=True` every sample stays, in a file smaller than PNG.
+  Both take a colour profile and camera notes, and `Editor.save` and the example photo editor
+  write them too ([reference](docs/reference/images.md#saving), roadmap 4.8.112).
+
+### How much of AstroPy is there
+
+- 439 of AstroPy's 919 public names are built, 50 more than in 1.0.0, and 28 are to come. That is
+  94% of the names meant to be built, from 69%, **and most of the rise is not new work**: 95 names
+  that were to come are now left out for good, so fewer names count. That alone made 83% of 1.0.0's
+  69%; counted as before, 78% are there. The names left out are mostly error classes, base classes
+  and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
+  to use instead (roadmap 4.2.11.2).
+
+### Fixed
+- `LinearLSQFitter(calc_uncertainties=True)` stopped the program for a model whose parameters are
+  all fixed; the model now comes back unchanged with an empty covariance, as in AstroPy (#3511,
+  roadmap 4.2.14.22).
+
+- A library function with several versions can again be passed where a `Callable` takes fewer
+  parameters, when the rest have defaults, as any other function can: `fft`, `ifft`, `trapezoid`,
+  `splev`, `interpn` and `subplots`, which programs for 0.5.0 could pass and 1.0.0 refused
+  ([Overloads](docs/reference/overloads.md), roadmap 1.7.159).
+- A struct with a quantity among its fields kept no unit when a generic function printed it,
+  `Star(distance=3.0)` for `Star(distance=3.0 pc)`, and a struct that holds structs of its own
+  class, such as a tree, kept none anywhere: both now write the unit
+  ([units](docs/reference/units.md), [#3435](https://github.com/Baryon-Lang/Baryon/issues/3435),
+  roadmap 3.35.13).
+- In an `Editor`, a half clear lowest layer showed as if it were opaque, so soft edges looked hard.
+  Black shows through now ([#3429](https://github.com/Baryon-Lang/Baryon/issues/3429)).
+- A class function whose first parameter is another generic class, `Polar.of(point)`, can be called
+  ([#3407](https://github.com/Baryon-Lang/Baryon/issues/3407)).
+- A FITS file of random groups that was opened and written again lost most of its groups, without an
+  error ([#3465](https://github.com/Baryon-Lang/Baryon/issues/3465)).
+- Printing an array of `f32` whose smallest value is `0.0001` writes `[0.0001]`, as NumPy does, where
+  it wrote `[1.e-04]` ([#3388](https://github.com/Baryon-Lang/Baryon/issues/3388)).
+- `baryon check` reports the errors of a class's `__len__` and `__getitem__` in `list(reversed(x))`,
+  `list(zip(x, y))`, `max(reversed(x))` and the like, where only `baryon build` stopped before
+  ([#3389](https://github.com/Baryon-Lang/Baryon/issues/3389)).
+- A source line longer than 65,535 characters builds, such as a table of 14,000 numbers written on
+  one ([#3381](https://github.com/Baryon-Lang/Baryon/issues/3381)).
+- A loop on a GPU may use the device array and the numbers of a struct that holds a text or a list
+  too, where the build stopped ([GPU loops](docs/reference/gpu.md#loops-on-the-gpu),
+  [#3398](https://github.com/Baryon-Lang/Baryon/issues/3398)).
+- A loop on a GPU that calls `math.sin` starts in 2 seconds with Mesa's driver for the processor,
+  where it took 19, with the same results
+  ([#3400](https://github.com/Baryon-Lang/Baryon/issues/3400)).
+- When a GPU has no memory left to open or to build a loop, what was made up to then is given back
+  ([#3399](https://github.com/Baryon-Lang/Baryon/issues/3399)).
+- `baryon watch` waits until a saved file has stopped changing, where it could build one that an
+  editor had emptied and not yet written, and report that `main` was missing
+  ([#3526](https://github.com/Baryon-Lang/Baryon/issues/3526), roadmap 2.2.3).
+- A FITS file in which a header with `NAXIS = 0` has a `PCOUNT` above 0 can be read: no data follow
+  such a header, and `fits.info` and `fits.getdata` looked for the next one too far on
+  ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`sum`, `mean`, `var`, `std`, `min` and `max` along an axis run on every core** for large float
+  arrays, with the same digits: for 15 images of 1024 × 1024, `a.mean(axis=0)` takes 3.6 ms on four
+  cores where it took 15, `a.std(axis=0)` 5.6 where it took 32, and `a.max(axis=0)` 3.8 where it took
+  18; on one core 1.1 to 2.5 times as fast
+  ([reductions along an axis](docs/reference/array-methods.md#reductions-along-an-axis)).
+- **`a.sum()`, `a.mean()` and `a.dot(b)` of large arrays run on every core**, with the same bits:
+  16 million `f64` take 2.3 ms on four cores where they took 7.5. Those of a view, such as a column,
+  a transpose or `image[::2, ::2]`, no longer copy it whole first: 2 to 7 times as fast on one core,
+  and a transpose of 3000 × 3000 on four cores in 2.6 ms where it took 54
+  ([the order `sum` adds in](docs/reference/array-methods.md#the-order-sum-adds-in)).
+- **Photometry through sky apertures** holds the positions of its apertures as columns, not as one
+  `SkyCoord` each: on one core, `aperture_photometry` of 2,000 stars takes 3.1 ms where 1.0.0 took
+  5.7, and of 100,000 stars 180 ms where it took 530 (Photutils: 4.8 and 290 ms), with the same
+  digits. A `SkyPolygonAperture` from a list of positions in two frames now raises the `ValueError`
+  of the other sky apertures; its `positions` stopped the program before
+  ([sky apertures](docs/reference/photutils-sky-apertures.md)).
+- **`a.max(axis=k)`, `a.min(axis=k)`, `a.std(axis=k)` and `a.var(axis=k)` along the axes before the
+  last**, on one core: the largest of 15 images of 1024 by 1024 pixels takes 20 ms where it took 38,
+  and 2 ms where it took 22 for 8-bit pixels, whose last axis gains as much. `std` and `var` store
+  no copy of the array any more and are up to four times as fast. The digits are the same
+  ([Reductions along an axis](docs/reference/array-methods.md#reductions-along-an-axis), roadmap
+  3.10.29).
+- **Statistics that leave out NaNs, along an axis**: `nansum`, `nanmean`, `nanstd`, `nanmin` and
+  `nanmax` of `stats` use every core and store no copy of the array. The mean of 15 images of 1024
+  by 1024 pixels takes 7 ms on four cores where it took 47, and 23 on one where it took 51 and NumPy
+  takes 77; its digits are the same
+  ([Leaving out NaNs](docs/reference/statistics.md#leaving-out-nans), roadmap 4.2.19.41). `nanmean`
+  and `nanstd` of a matrix with no columns along axis 0 give an empty array, as NumPy's do, where
+  they ended the program.
+- **Many times from text with no format named, and their decimal years, in less than half the
+  time**: `Time(texts)` of 100,000 ISOT texts takes 18 ms on one core where it took 81, and
+  `t.decimalyear` 16 ms where it took 40, 5 for a scale without leap seconds. Both were slower than
+  AstroPy before (roadmap 4.2.2.8).
+- **`SourceCatalog` takes half the time or less where sources look wide**, as on an image whose
+  background was not subtracted: 5,560 sources on 4096 by 4096 pixels take 1.2 s on four cores
+  where they took 2.1, and one source on 100 by 100 pixels 0.4 ms on one core where it took 0.9.
+  With the background subtracted it is up to a third faster. The windowed centroids read the image
+  once for all their steps, and the numbers are the same
+  ([Cost](docs/reference/photutils-catalog.md#cost), roadmap 4.7.92).
+- **Confidence intervals of many counts**: `poisson_conf_interval` works each different count out
+  once, so the `"frequentist-confidence"` intervals of 200,000 counts below 1,000 take 2 ms where
+  they took 179, and AstroPy takes 211; those of `binom_conf_interval` run on every core for
+  `"jeffreys"` and `"flat"` and take a quarter of the time for `"wilson"`. The digits stay the same
+  ([Cost](docs/reference/astrobaryon-stats-tests.md#what-it-holds), roadmap 4.2.9.18).
+- **`HCOMPRESS_1` images are read and written in less than half the time**, with the same bytes: a
+  2048 by 2048 image of `i16`s is written in 65 ms on one core, from 170, and read in 69, from 159,
+  where AstroPy takes 118 and 120
+  ([Compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.18).
+  Tiles of one value, as in an empty mask, are coded and read without their bit planes: 1500 by
+  1500 zeros are written in 10.6 ms on one core, from 16.9, and read in 7.7, from 12.4 (4.2.5.19).
+- **`zlib` and `gzip` compress in half to four fifths of the time**, with the same bytes at every
+  level, and so do PNG pictures, FITS images coded `GZIP_1` and `GZIP_2` and the other files that
+  hold deflate streams. On one core a 1024 by 1024 color picture is saved as PNG in 208 ms, from
+  421, and a 2048 by 2048 FITS image of `i16`s coded `GZIP_2` in 0.63 s, from 1.30, where AstroPy
+  takes 0.81 ([Compression](docs/reference/compression.md#zlibcompress), roadmap 3.27.15).
+- **Photographs are saved as PNG** in 1.1 s on four cores and 2.7 on one for 24 million pixels, where
+  it took 4.3 and 13, with the same bytes ([Cost](docs/reference/images.md#cost), roadmap 3.27.16).
+- **AstroBaryon's biweight statistics run on every core**, with the same digits:
+  `biweight_midvariance` and `biweight_scale` of 4 million values take 10.5 ms on four cores, from
+  95, and 43 on one, from 108; `biweight_location` takes 7 ms, from 21
+  ([cost](docs/reference/astrobaryon-stats.md#cost), roadmap 4.2.9.17).
+- **`RipleysKEstimator` no longer holds every pair of points**, which took 1.6 GB for 10,000 stars,
+  and runs on every core: K of 2,000 stars at 50 radii takes 18 ms on four cores, from 145, and 74 on
+  one, from 210
+  ([modes and cost](docs/reference/astrobaryon-stats-models.md), roadmap 4.2.9.17).
+- `Table.write` of ECSV and VOTable files and `to_csv` make the text of the cells on every core:
+  500,000 rows of four columns go to an ECSV file in 0.16 s on four cores, from 0.35, and a million
+  rows of three to a CSV file in 0.24 s, from 0.50 (pandas 2.0), with the same bytes
+  ([Tables with units](docs/reference/astrobaryon-table.md#cost), roadmap 4.2.6.28).
+- PSF photometry of a large group of stars, fitted together, takes half the time or less: 100 stars
+  0.6 s on four cores, from 1.3, and 400 stars 15 s. `linalg.qr` of 1000 rows takes 74 ms on four
+  cores, from 98
+  ([PSF photometry](docs/reference/photutils-psf-photometry.md#cost), roadmap 4.7.91).
+- `deblend_sources` floods only the pixels of the faint parts it drops, not the whole source for
+  each: a crowded field of 540 by 540 pixels takes 0.15 s, from 17.6, with the same labels
+  ([Segmentation](docs/reference/photutils-segmentation.md#cost), roadmap 4.7.90).
+- `ndimage.rotate`, `affine_transform`, `map_coordinates` and `spline_filter` are up to 5 times as
+  fast, with the same values: turning a 512 by 512 image takes 16 ms on one core and 8 on four, from
+  45 and 26 ([Image processing](docs/reference/ndimage.md#cost), roadmap 3.22.17).
+- `KDTree` is built on every core, and in 0.6 of the time on one: 200,000 points in 30 ms on four
+  cores, from 114. Matching 20,000 stars to 200,000 takes 29 ms, from 48, with the same matches
+  ([Nearest neighbours](docs/reference/spatial.md#cost), roadmap 3.22.16).
+- FITS files of HDUs, `hdul.writeto` and `fits.PrimaryHDU(image).writeto`, take 0.6 of the time for
+  large images, with the same bytes: an image was copied six times on its way to the file and is
+  copied twice ([FITS files](docs/reference/data-files.md#writing-a-file-of-several-hdus), roadmap
+  4.2.19.40).
+- Changing times between UTC and TAI, TT or UT1, taking times from each other and adding intervals
+  to them take a third of the time: a million times less one in 0.07 s on one core, from 0.19
+  ([Many times](docs/reference/astrobaryon-time.md), roadmap 4.2.18.77).
+- **`cosmo.z_at_value` takes an array** of ages, distances, distance moduli or plain numbers, as
+  AstroPy's does, and finds the redshifts on every core: a thousand ages in 0.21 s on four cores,
+  where one call for each took 1.04 and AstroPy takes 3.8
+  ([The redshift for a value](docs/reference/astrobaryon-cosmology.md#the-redshift-for-a-value),
+  roadmap 4.2.8.8).
+- **`LinearLSQFitter` with 1,000 points or more takes two fifths of the time on one core and a sixth
+  on four**: a `Polynomial1D(5)` fitted to 200,000 points takes 6.9 ms on one core and 2.7 on four
+  where it took 20 and 19 (AstroPy 17), and a `Polynomial2D(3)` to an image of 512 by 512 30 and 10
+  from 75 and 71 (AstroPy 69). The last digits change; the errors are as small as they were
+  ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.22).
+- **Photutils' `SegmentationImage` is made in half the time or less**, and with it each of its edits
+  measures its sources sooner: 2048 by 2048 pixels with 1200 sources take 5 ms on four cores where
+  they took 12, and 18 on one where they took 32 (Photutils 19)
+  ([Cost](docs/reference/photutils-segmentation.md#cost), roadmap 4.7.89).
+- **Smoothing an image that has missing pixels takes half the time**, with the same bits:
+  `astrobaryon.convolution.convolve` of 1024 by 1024 pixels with a gap at every 77th takes 26 ms on
+  one core where it took 57 (AstroPy 90), and `interpolate_replace_nans`, which now works out only the
+  missing pixels, 5 ms where it took 63 (108)
+  ([Cost](docs/reference/astrobaryon-convolution.md#cost), roadmap 4.2.9.16).
+- **Sigma clipping an image as a whole runs on every core**, with the same bits:
+  `sigma_clipped_stats` of 2048 by 2048 pixels takes 41 ms on four cores where it took 120 (AstroPy
+  588 on one), and Photutils' `detect_threshold` 60 ms where it took 195 (808)
+  ([Cost](docs/reference/astrobaryon-stats.md#cost), roadmap 4.2.9.15).
+- **Masks grow and shrink up to 70 times as fast**, with the same pixels: `ndimage.binary_dilation`
+  of a 2048 by 2048 mask by a disk of radius 15 takes 28 ms on one core where it took 1,050 (SciPy
+  440), and `SegmentationImage.make_source_mask(footprint=circular_footprint(5))` 24 ms where it
+  took 367 (Photutils 220) ([Cost](docs/reference/ndimage.md#cost), roadmap 3.22.15).
+- **`ccdproc.combine` and `Combiner` sort the values of many pixels side by side**, with the same
+  digits but for the sign of a zero: 50 files of 2048 by 2048 pixels, clipped about their median by
+  `mad_std` and averaged, take 2.6 s on one core where they took 9.9, and 0.8 s on four from 2.4; a
+  median takes half its time ([Cost](docs/reference/ccdproc.md#cost), roadmap 4.2.15.13).
+- **Median, percentile and rank filters of images no longer search each window**, with the same
+  values: `ndimage.median_filter(image, 15)` of a 1024 by 1024 image takes 0.10 s on one core where
+  it took 3.0 and SciPy takes 2.4, and a 3 by 3 one 0.014 s where it took 0.11 and SciPy takes 0.12.
+  `ccdproc.ccdmask` of a 2048 by 2048 frame takes 0.35 s on four cores where it took 8.3, and
+  `cosmicray_median` with a box of 11 takes 0.19 s where it took 2.0
+  ([Cost](docs/reference/ndimage.md#cost), roadmap 3.22.14).
+- **Kernels are sampled faster, on every core**, with the same bits:
+  `Gaussian2DKernel(20.0, mode="oversample")` takes 10 ms on one core and 2.6 on four where it took
+  37, a tilted one 17 and 5 where it took 125, and `discretize_model` and `Model2DKernel` of many
+  samples a third of the time or less on four cores
+  ([Cost](docs/reference/astrobaryon-convolution.md#cost), roadmap 4.2.9.14).
+- **CCD images are made and divided faster.** `CCDData(image, unit="adu")` takes 2.4 µs more than
+  its copies where it took 50, as do other small jobs that read a unit from text, and dividing a
+  512 by 512 image by a flat, both with uncertainties, takes 2.2 ms on one core where it took 4.4;
+  the numbers keep every bit. `CCDData.read` no longer
+  copies what it read: 0.02 s for a 2048 by 2048 image with an uncertainty and a mask on four
+  cores, where it took 0.03 ([Cost](docs/reference/astrobaryon-nddata.md#cost), roadmap 4.2.15.12).
+- **Colour images and the limits of an image use every core**, with the same pixels:
+  `make_lupton_rgb` of three 2048 by 2048 images takes 0.05 s on four cores where it took 0.20,
+  `make_rgb` 0.03 where it took 0.14, and an `ImageNormalize` from the smallest to the largest value
+  0.012 where it took 0.041 ([Cost](docs/reference/astrobaryon-visualization.md#cost), roadmap
+  4.2.10.10).
+- **Bootstraps and jackknives work their statistics out on every core**, with the same digits:
+  `jackknife_stats` of `astrobaryon.stats` takes 19 ms for 10,000 values on four cores where it took
+  300, and `bootstrap` of `stats` 0.11 s for a median of as many where it took 0.28
+  ([Speed](docs/reference/statistical-resampling.md#speed), roadmap 4.2.9.13).
+- **`photutils.centroids.centroid_sources` uses every core**, with the same centroids: a thousand
+  stars fitted by `centroid_2dg` take 0.12 s on four cores where they took 0.37
+  ([Cost](docs/reference/photutils-centroids.md#cost), roadmap 4.7.88).
+- **Lomb-Scargle periodograms use every core**, with the same bits: the methods `"slow"`,
+  `"cython"`, `"scipy"` and `"chi2"` of `LombScargle`, `"flexible"` of `LombScargleMultiband` and the
+  bootstrap's false-alarm probabilities take a third to a quarter of the time on four cores; 3,000
+  observations at 5,000 frequencies by `"slow"` take 0.05 s where they took 0.20
+  ([Cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.9.12).
+- `H`, `critical_density`, `efunc`, `inv_efunc`, `Om`, `Ob` and `Odm` of a cosmology take an array
+  of redshifts several at a time: `Planck18().H(z)` takes 24 ms for a million on one core and 9 on
+  four, where one redshift after the other took 74 and 18
+  ([Cost](docs/reference/astrobaryon-cosmology.md#cost), roadmap 4.2.8.7).
+- **Histograms are counted on every core**, with the same counts: ten million values in 100 bins
+  take 0.02 s on four cores where they took 0.075, and bins given as an array or by a rule are found
+  without a sort: `astrobaryon.stats.histogram(x, "scott")` of a million values takes 6 ms on one
+  core where it took 55, and 3 on four. `HistEqStretch` of an image takes a fifth less time on one
+  core and a third less on four
+  ([Cost](docs/reference/astrobaryon-blocks.md#cost), roadmap 4.2.9.11).
+- `deblend_sources` takes four fifths of the time on one core and three fifths on four, with the same
+  labels ([benchmark](bench/photutils/README.md), roadmap 4.7.85).
+- **Photometry in exact rectangles, rectangular rings and polygons takes about half to two thirds of
+  the time**, with the same digits: 100,000 rectangles in 0.35 s on one core where they took 0.58
+  ([benchmark](bench/photutils/README.md#rectangles-and-polygons-by-the-column), roadmap 4.7.84).
+- **Programs that save pictures build faster**: the compiler leaves out the writers of the formats
+  that a program never saves. One that opens a file and saves a PNG builds with `--release` in
+  4.9 s where it took 5.9 ([Saving](docs/reference/images.md#saving), roadmap 2.61).
+  `Editor.save` of `images.editing` does the same (roadmap 2.63).
+- **Painting on a layer with a shadow, a glow or an outline** puts together only the part near the
+  brush: a touch takes 2 ms in place of 1,700 in a picture of 24 million pixels (roadmap 4.8.141).
+- **Clear layers of an `Editor` take no memory** until something is painted there, and are there at
+  once: eight on 24 million pixels take 20 MB and 5 ms together where they took 760 MB and 1.7 s
+  ([reference](docs/reference/image-editing.md#layers), roadmap 4.8.131).
+- **A stroke of an `Editor` begins at once**: `begin()` takes less than 1 ms on 24 million pixels
+  where it copied the whole layer in 30 to 80
+  ([reference](docs/reference/image-editing.md#a-first-edit), roadmap 4.8.133).
 
+- `to_string` of 512 angles or positions or more writes on every core: 20,000 positions in 13 ms on
+  four cores, from 30
+  ([Angles](docs/reference/angles-and-locations.md), roadmap 4.2.18.76).
+- **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
+  million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
+  300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
+  than 100,000 floats is faster too. With a second key and about 5 or 20 rows in each group it still
+  takes up to 1.2 times as long as in 0.5.0 on one core (roadmap 3.13.79).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
@@ -40,12 +605,6 @@ each may carry new features as well as fixes.
   part of the memory ([Cost](docs/reference/image-blurs.md#cost), roadmap 4.8.104). Pictures of 16
   bits take 0.5 s on four cores where they took 2.4, and those of floats 1 s where they took 2.8
   (roadmap 4.8.176).
-- **Saving PNG files, and `zlib.compress`**, with the same bytes as before. On one core a photograph
-  of 24 million pixels is saved as PNG in 2.6 s where it took 13, and as TIFF in 3.9 s where it took
-  4.8. `zlib.compress` takes 47 ms for 1.3 MB of text where it took 72, and so gain `gzip` and the
-  FITS, HDF5 and NetCDF files that are compressed with it. A debug build saves PNG files 3 times as
-  fast, but compresses text up to a sixth slower ([Cost](docs/reference/images.md#cost), roadmap
-  4.8.107).
 - **`white_balance` and `stretch_contrast`** of pictures of 8 bits, and of 16 where they are large,
   with the same samples as before. On one core a picture of 24 million pixels takes 0.13 s where
   they took 1.3 and 1.4, with no more memory than one more copy of it
@@ -159,13 +718,107 @@ each may carry new features as well as fixes.
   0.76; on one core in 1.4 s for 2.0 and in 0.8 for 1.8. It needs 0.5 GB for 1.5. Frames gain when
   they are shifted or scaled. The results are the same
   ([Cost](docs/reference/image-transforms.md#cost), roadmap 4.8.172).
+- **Saving PNG and TIFF files**, with the same bytes as before: the filters of the rows are chosen in
+  less time. On one core a photograph of 24 million pixels is saved as TIFF in 3.4 s where it took
+  4.7 ([Cost](docs/reference/images.md#cost), roadmap 4.8.107).
+- **Measures of a whole image use every core**, with the same digits: `sigma_clipped_stats` of 4096
+  by 4096 pixels takes 0.29 s on four cores where it took 0.52, `detect_threshold` 0.54 where it
+  took 1.1, and `gini` 0.38 where it took 0.77. On one core `gini` takes two thirds of the time,
+  `ShepardIDWInterpolator` half and `calc_total_error` two fifths; `KDTree.query` of many points is
+  shared among the cores too ([benchmark](bench/photutils/README.md#measures-of-a-whole-image),
+  roadmap 4.7.86).
+- The points of cubes and spectra through a `WCS` use every core: a million take 0.06 s on four
+  cores where 1.0.0 took 0.20.
+- Sidereal times, offsets, directions and distances in space of many times and positions take a
+  quarter to a half of 1.0.0's time on one core, and less than AstroPy's.
+- Many positions move between the fixed frames, and into `Galactocentric`, `GCRS` and `CIRS`, in a
+  third of 1.0.0's time on one core: 100,000 to the galactic frame in 6.4 ms, where AstroPy
+  takes 28. Into `AltAz` they take under two thirds of it.
+- `linalg.lstsq` and `linalg.eigh_tridiagonal` take little more than NumPy's and SciPy's time for
+  many columns or rows: a fit of 300 curves to 300 points 23 ms on one core where it took 354 (NumPy
+  13), and all vectors of 1000 rows 15 ms where they took 890 (SciPy 12)
+  ([least squares](docs/reference/linear-algebra.md#linalglstsq-linalgpinv-and-linalgmatrix_rank),
+  [three diagonals](docs/reference/banded-matrices.md), roadmap 3.10.24).
+- **Layers of 8 bits**: `merge_layers`, and every change of a picture in an `Editor`, with the same
+  pixels (roadmap 4.8.95). In a photograph of 24 million pixels, on 4 cores, a filter becomes a step
+  in 0.1 seconds instead of 0.7, undo takes 0.1 instead of 0.7, and a new opacity or a layer pulled
+  about 0.2 instead of 0.7.
+- Levels, curves, exposure, brightness and contrast, posterize and invert as adjustment layers over
+  layers of 8 bits: one on 3 million pixels takes 15 ms on 4 cores where it took 104, and several
+  that follow each other take no longer (roadmap 4.8.23.9).
+- Half clear layers of 8 bits: `merge_layers` of three layers of 330 by 330 takes on one core about
+  0.6 of the time that it took in 1.0.0 in Normal and Soft Light, with the same pixels (roadmap
+  4.8.23.8).
+- `merge_layers` with a group takes the quick way too when its layers have 8 bits: three layers of
+  24 million pixels, two of them in a group, take 0.4 seconds instead of 0.7 (roadmap 4.8.116).
+- `merge_layers` of tiny layers of floats: two of 4 by 4 take 9 microseconds on one core instead of
+  13 (roadmap 4.8.169).
+- `merge_layers` of small layers with 16 bits: three of 100 by 100 take 2.6 ms on one core instead
+  of 7.6, and three of 300 by 300 11 instead of 17 (roadmap 4.8.156).
+- `merge_layers` of colour layers with 16 bits or floats takes a third less time, 0.7 seconds
+  instead of 1.0 for two of 24 million pixels in 16 bits, and no longer 16 bytes a pixel beside the
+  result (roadmap 4.8.92).
+- **A filter's slider on a large photograph**: the example photo editor works on what the window
+  shows while the mouse holds the slider. On 24 million pixels a change of the colours shows after
+  2 to 30 thousandths of a second instead of 200 to 500 (roadmap 4.8.97).
+- Models of `astrobaryon.modeling` at many points, as an image or a long spectrum, use every core: a
+  1000 by 1000 `Moffat2D` image takes 3.7 ms on four cores where 1.0.0 took 13. A black body from
+  wavelengths takes a quarter less time on one core too.
+- **Sorting**: 16 million whole numbers sort in 0.54 s on one core where they took 1.14, and in 0.28
+  on four where they took 0.55. A list of 1,000 floats takes 8 microseconds, from 20. An array in
+  order already takes an eighth of the time. Every order stays the same
+  ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.68).
+- **Fits of many points use every core**: `TRFLSQFitter` fits a Gaussian to an image of a million
+  pixels in 0.37 s on four cores and 0.69 on one, where it took 1.04 on either. A fit to a thousand
+  points takes a fifth less time on one core. The last digits of fits of 8,192 points or more change
+  once, those of `least_squares` and `curve_fit` too, with errors as small as before
+  ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.19).
+- `Chebyshev2D` and `Legendre2D` at many points take an eighth of the time on one core: a million
+  pixels in 19 ms where they took 149 (roadmap 4.2.14.20).
+- **Large programs build faster**: what frees a large value, such as a struct with ten arrays, is
+  written once for each function, not at every point where the function can end. The example photo
+  editor builds in 17.9 s, from 22.7, as a release build (roadmap 2.62).
+- **Undo in less memory**: a step of an `Editor` keeps only the parts of a layer that it changed. On
+  24 million pixels a fill of an empty layer takes 4 bytes in place of 96 MB, and a filter on a
+  small selection what is selected (roadmap 4.8.89).
+- FITS headers with many cards: writing 2,000 cards and reading them back takes 0.12 s where 1.0.0
+  took 0.69, and making a `WCS` from a header takes a fifth of the time.
 
 ### What may need a change in your program
+- `Model2DKernel` and `discretize_model` give a model of your own the points of one row of pixels at
+  a time, several rows at once, where it was given all of them together: its value at a point must
+  depend on that point alone, and what it prints comes in any order (roadmap 4.2.9.14).
+- A statistic given to `bootstrap` or `jackknife_stats`, and the `bootfunc` of `astrobaryon.stats`'s
+  `bootstrap`, run for several samples at a time once there are 8,192 values in all, so what the
+  function prints comes in any order (roadmap 4.2.9.13).
+- `centroid_sources` calls a `centroid_func` of your own for several sources at a time, so what the
+  function prints comes in any order (roadmap 4.7.88).
 
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
   800 rows, differ from 1.0.0's, and a vector can come out with the other sign (roadmap 3.10.22).
+
+- `Editor.save` of `images.editing` gives a picture that is clear in part an alpha in PNG, TIFF,
+  BMP, TGA, QOI, PAM, SGI, ICO and GIF files, where 1.0.0 laid it on black. Such a file reads back
+  with four channels. `Image.fromarray(editor.flat).save(path)` writes the old one (roadmap 4.8.100).
+- `Editor.open` of `images.editing` keeps the colour profile of a file, so that `shown` differs from
+  `flat` for a photograph in more vivid colours than sRGB, and `save` writes the profile into PNG,
+  JPEG, TIFF and `.xcf` files. A window that drew `flat` draws `shown`, or converts it with
+  `to_screen` (roadmap 4.8.90).
+- `Editor.save` writes the camera's notes of the file that was opened into JPEG and PNG files, but
+  not the place, where 1.0.0 wrote none. `notes=False` leaves them out (roadmap 4.8.91).
+- `Editor.open` and `Editor.from_layers` of `images.editing` keep a group, where 1.0.0 made one
+  layer of it. Its layers and the group itself are then lines of `layers`, and changing the pixels
+  of a group raises `ValueError`. `merge_layers([group], size)` still gives its picture (roadmap
+  4.8.116).
+- `Editor` keeps 16 bits or floats for a colour, where 1.0.0 made them 8: the images of its layers
+  then have the mode `"RGBA;16"` or `"RGBA;F"`, take more memory, and `save` writes a PNG file of 16
+  bits. `Editor.from_image(picture.convert("RGB"))` works as before (roadmap 4.8.92).
+- `raise_layer` and `lower_layer` of an `Editor` put a layer into a group that it comes to
+  (roadmap 4.8.116).
+- `Image.open` turns a PNG file upright when a camera's note in it says how it lies, as it does a
+  JPEG file. `upright=False` gives it as stored (roadmap 4.8.91).
 
 ## 1.0.0: programs that keep building
 
@@ -3291,7 +3944,7 @@ documentation 3; tests and tools 11. Found by Neon 13, Claude 172.
   any size and draws only what shows or changed, `ui.list_box` chooses a row, `ui.column` starts a
   new column, `gui.open_file` and `gui.save_file` ask for a file, and text shows the accented
   letters of Europe's Latin alphabets ([reference](docs/reference/gui.md#large-pictures), roadmap
-  4.6.10.2). The example [`photo_editor.byn`](docs/examples/photo_editor.byn) uses them all, with
+  4.6.10.2). The example [`photo_editor.byn`](docs/examples/photo_editor/main.byn) uses them all, with
   layers and undo.
 - **The example photo editor keeps its layers**: a name that ends in `.xcf` saves them, for the
   editor and for GIMP, and Open reads such a file. Each layer has an opacity and one of 33 blend
