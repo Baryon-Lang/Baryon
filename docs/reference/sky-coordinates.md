@@ -131,9 +131,11 @@ name here, all of which it can be made in but Galactocentric.
 
 `coordinate.transform_to(frame)` gives the position in another frame, the frame named by an
 object, `ICRS()`, `FK5(equinox="J1975")`, `Galactic()`, `BarycentricMeanEcliptic()`, or by
-AstroPy's name of it, `"galactic"`. The properties `icrs`, `fk5`, `galactic` and
-`barycentricmeanecliptic` are the same transforms. A frame given without an equinox takes the
-coordinate's own, as AstroPy does: `SkyCoord(..., equinox="J1990").fk5` stays at J1990.
+AstroPy's name of it, `"galactic"`, or the frame of an image that
+[`wcs_to_celestial_frame`](astrobaryon-wcs.md#the-frame-of-an-image) found. The properties
+`icrs`, `fk5`, `galactic` and `barycentricmeanecliptic` are the same transforms. A frame given
+without an equinox takes the coordinate's own, as AstroPy does: `SkyCoord(..., equinox="J1990").fk5`
+stays at J1990.
 
 Each transform takes AstroPy's path of rotations, in AstroPy's order: Galactic coordinates go
 through FK5 at J2000, FK5 at one equinox goes to another through ICRS, and a position with a

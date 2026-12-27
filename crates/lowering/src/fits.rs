@@ -72,6 +72,9 @@ impl<'db> Builder<'db> {
             ("fits.BinTableHDU", &[Some(frame), header, name, version]) => {
                 return self.fits_table_hdu(place, frame, (header, name, version), node);
             }
+            ("fits.GroupData", &[Some(images), bitpix, pardata, parnames]) => {
+                return self.fits_group_data(place, images, (bitpix, pardata, parnames), node);
+            }
             ("fits.append", &[Some(path), Some(data), header, checksum]) => {
                 return self.fits_append(place, path, (data, header), checksum, node);
             }
@@ -80,6 +83,9 @@ impl<'db> Builder<'db> {
             }
             ("fits.set_data", &[Some(hdu), Some(data)]) => {
                 return self.fits_set_data(place, hdu, data, node);
+            }
+            ("fits.stream", &[Some(hdu), Some(data)]) => {
+                return self.fits_stream(place, hdu, data, node);
             }
             _ => {}
         }
@@ -235,7 +241,11 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> (Option<Place>, Place, Option<Place>) {
         if ext == Some(path) {
-            let hdu = self.borrow(path);
+            let mut hdu = self.borrow(path);
+            if Some(self.ty(path)) != self.fits_hdu_type() {
+                // A `GroupData` or a `Group`, whose first field is the HDU of its images.
+                hdu = hdu.project(Projection::Field(0));
+            }
             let held = hdu.clone().project(Projection::Field(0));
             let number = held.clone().project(Projection::Field(1));
             return (Some(hdu), held.project(Projection::Field(0)), Some(number));

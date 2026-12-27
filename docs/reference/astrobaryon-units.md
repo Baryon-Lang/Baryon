@@ -24,9 +24,9 @@ Every line prints what AstroPy 8.0.3 prints. The module may also be imported as
 
 ## What it holds
 
-- **4,322 names for 1,763 units**, everything `astropy.units` names except the units listed
-  under [Not in the table](#not-in-the-table). [The names of AstroPy's units](astrobaryon-units-names.md)
-  has each of them, with the prefixes it takes.
+- **4,330 names for 1,763 units**, everything `astropy.units` names, its
+  [magnitudes of a flux](#magnitudes-of-a-flux) among them.
+  [The names of AstroPy's units](astrobaryon-units-names.md) has each, with the prefixes it takes.
 - **AstroPy's irreducible units**, from which every other unit is made: `m`, `kg`, `s`, `A`,
   `K`, `mol`, `cd`, `rad`, `bit`, `ct`, `ph`, `electron`, `pix`, `vox`, `chan`, `bin`, `beam`,
   `adu`, `DN`, `mgy`, `Sun`, `deg_C` and `dex`.
@@ -207,8 +207,9 @@ def main():
 
 AstroPy's logarithmic units are in the table as AstroPy's plain units are (roadmap 4.2.3.2,
 card 179): `dex`, an irreducible unit, `dB = 0.1 dex`, and `mag = -0.4 dex` with its prefixed
-forms such as `mmag`. A magnitude is a quantity like any other: magnitudes add, subtract and
-compare, and divide by an area of sky, with AstroPy's results.
+forms such as `mmag`. A plain magnitude is a quantity like any other: magnitudes add, subtract and
+compare, and divide by an area of sky, with AstroPy's results. One that says which flux it is
+counted from, `20.0 * u.ABmag`, is [below](#magnitudes-of-a-flux).
 
 ```python
 from astrobaryon import units as u
@@ -226,15 +227,85 @@ def main():
 A magnitude's scale is negative, -0.4 dex, since a brighter source has a smaller magnitude; a
 fractional power of a magnitude, which has no real value, is a compile error, where AstroPy
 gives a complex scale. A fractional power of a unit whose negative scales cancel, such as
-`(u.mag / u.mmag) ** 0.5`, has a real scale and is a unit, as in AstroPy. AstroPy's magnitudes
-of a physical unit, `u.Magnitude(flux)`, `ABmag`, `STmag` and `mag(ct / s)`, in which
-subtracting magnitudes divides fluxes, are not built yet:
-[decision 0119](../decisions/0119-magnitudes-of-a-physical-unit.md) says how they will work.
+`(u.mag / u.mmag) ** 0.5`, has a real scale and is a unit, as in AstroPy.
 
-## Not in the table
+### Magnitudes of a flux
 
-Every unit `astropy.units` names is in the table except AstroPy's function units of a
-physical unit, `ABmag`, `STmag`, `M_bol` and `m_bol` ([Magnitudes](#magnitudes)).
+A magnitude is the logarithm of a flux against a reference: 20 AB magnitudes are 36.3 µJy. Called
+with a unit, `u.mag`, `u.dex` and `u.dB` are counted from it, and the reference is part of the
+type, so an AB magnitude cannot be taken for an ST one
+([decision 0119](../decisions/0119-magnitudes-of-a-physical-unit.md), roadmap 4.2.3.5):
+
+```python
+from astrobaryon import units as u
+
+
+def flux(magnitude: Quantity[u.ABmag]) -> Quantity[u.uJy]:
+    return magnitude.to(u.uJy)
+
+
+def main():
+    star = 20.0 * u.ABmag
+    print(star, "is", round(flux(star), 3))        # 20.0 mag(AB) is 36.308 uJy
+    print(round((3631.0 * u.Jy).to(u.ABmag), 3))   # -0.0 mag(AB)
+    print(star - 0.12 * u.mag)                     # 19.88 mag(AB)
+    print(star - 18.0 * u.ABmag)                   # 2.0 mag
+    seen = u.Magnitude(10.0 * u.ct / u.s)
+    print(seen)                                    # -2.5 mag(ct / s)
+    zero = star - seen
+    print(zero)                                    # 22.5 mag(AB s / ct)
+    print(u.Magnitude(1000.0 * u.ct / u.s) + zero)  # 15.0 mag(AB)
+    print((star + 21.0 * u.ABmag) / 2.0)           # 20.5 mag(AB)
+    gravity = 4.4 * u.dex(u.cm / u.s ** 2)
+    print(round(gravity.to(u.m / u.s ** 2), 2))    # 251.19 m / s2
+```
+
+| Written | What it is |
+| --- | --- |
+| `u.ABmag`, `u.STmag` | `u.mag(u.AB)` and `u.mag(u.ST)`: flux per frequency and per wavelength |
+| `u.M_bol`, `u.m_bol` | `u.mag(u.Bol)` and `u.mag(u.bol)`: absolute and apparent bolometric magnitudes, a power and a power per area |
+| `u.mag(u.ct / u.s)`, `u.dex(u.cm / u.s ** 2)`, `u.dB(u.mW)` | Counted from any unit that is no logarithm itself. `u.MagUnit`, `u.DexUnit` and `u.DecibelUnit` are the same three, and `u.LogUnit` is `u.dex` |
+| `u.Magnitude(flux)`, `u.Dex(...)`, `u.Decibel(...)` | The logarithm of a quantity, counted from its own unit, or from the one of a second argument, `u.Magnitude(flux, u.ABmag)`. `u.LogQuantity` gives dex, or the unit it is given |
+| `Quantity[u.ABmag]`, `u.Magnitude[u.ABmag]` | The type, one number; `Quantity[Array[f64, 1], u.ABmag]` for many |
+| `m.physical` | The flux in the unit the magnitude is counted from: `1e-08 AB` for 20 AB magnitudes. For a color, the ratio |
+
+- **Adding and subtracting** two magnitudes multiplies and divides their fluxes, and so their
+  references: a color is a plain `mag`, a zero point is in `mag(AB s / ct)`, and a plain `mag`,
+  `dex` or `dB`, such as an extinction, keeps the reference and the function of the other side:
+  `1.0 * u.dex + 20.0 * u.ABmag` is `17.5 mag(AB)`. Otherwise the left side's function stays.
+- **Times a number**, a magnitude's reference is raised to it, `mag(AB2)` for `2.0 * star`, so
+  the mean of two, `(a + b) / 2.0`, is in `mag(AB)` again. The type depends on the number, so it
+  is a literal or a `Final`; for one the program finds as it runs, scale `m.value`.
+- **Converting.** `.to(unit)` goes between a magnitude and a flux and from one reference to
+  another. Where the program only names a unit, as a parameter's type does, a magnitude converts to
+  another reference of the same kind on its own, `mag(Jy)` to `mag(AB)`, which adds a constant. A
+  flux never becomes a magnitude on its own.
+- **Between AB and ST** the wavelength decides, so it is given:
+  `star.to(u.STmag, u.spectral_density(5500.0 * u.AA))` is `20.0097616901514 mag(ST)`. Any of the
+  [equivalencies](#equivalencies) joins the fluxes behind the magnitudes.
+- **A flux of zero** is `inf`, and a negative one `nan`, as in AstroPy.
+- **Arrays** have the `mean`, `min`, `max`, `std` and `var` of their numbers. The mean magnitude is
+  not the magnitude of the mean flux: for that, convert first. `sum`, a minus sign, `abs` and `sqrt`
+  are compile errors with a reference, as AstroPy refuses them when it runs.
+
+In memory a magnitude is its number alone, so adding an extinction costs one addition, and going
+to a flux or back costs what `10 ** x` or `log10(x)` does.
+
+Three things differ from AstroPy:
+
+| AstroPy | Baryon | Why |
+| --- | --- | --- |
+| `(2 * u.mag).to(u.one)` is an error, and the same of a color, which prints alike, is a ratio | Both are the ratio | One plain magnitude, not two kinds that look the same |
+| `20 * u.ABmag == 20 * u.STmag` is `False` | A compile error | As for every two quantities of different kinds |
+| `star.to(u.mag(u.Jy))` raises ten to the magnitude and takes the logarithm again | Adds a constant | One rounding in place of three, so the sixteenth digit can differ |
+
+In text the unit is `"mag(AB)"`, both in a program, `u.Unit("mag(AB)")`, and as the `unit=` of an
+`NDData`. ECSV and VOTable files keep it, and read what AstroPy wrote there; a table of the CDS
+has `[cm/s2]` for `u.dex(u.cm / u.s ** 2)`, read and written. A file is read in the unit that its
+column has: `mag(AB)` into a field of `u.STmag` is a `ValueError`, so read it as it is and convert
+it. FITS, CSV and fixed-width files have no way to say what a magnitude counts from, so writing
+one there is an error. AstroPy hides the unit in a comment of a FITS file, which other programs do
+not see, and Baryon does not read it: declare such a column as a plain number.
 
 ## Imperial units
 
@@ -288,7 +359,7 @@ AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, fro
 | `u.allclose(a, b)`, `u.isclose(a, b, atol=0.1 * u.lyr)` | The same; other kinds of unit are a compile error ([Comparing within a tolerance](#comparing-within-a-tolerance)) |
 | `u.percent`, `u.one`, `u.dimensionless_unscaled` | The same |
 | `u.mag`, `u.mmag`, `u.dex`, `u.dB` | The same, as plain units ([Magnitudes](#magnitudes)) |
-| `u.Magnitude(flux)`, `u.ABmag`, `u.STmag` | Coming ([Magnitudes](#magnitudes)) |
+| `u.Magnitude(flux)`, `20 * u.ABmag`, `u.mag(u.ct / u.s)` | The same ([Magnitudes of a flux](#magnitudes-of-a-flux)) |
 | `u.imperial.inch`, `from astropy.units import imperial` | The same ([Imperial units](#imperial-units)); `imperial.enable()` is not built |
 | `u.cds.mmHg` | Coming: AstroPy keeps these out of `astropy.units` too, in a module of their own |
 | `astropy.constants` | `astrobaryon.constants` ([AstroPy's constants](astrobaryon-constants.md)) |

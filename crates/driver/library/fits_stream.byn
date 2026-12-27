@@ -1,0 +1,135 @@
+"""AstroPy's `fits.StreamingHDU` (roadmap 4.2.5.15): an image written to a FITS file piece by piece,
+so that it need not fit in memory, from AstroPy 8.0.3's `astropy/io/fits/hdu/streaming.py`. `fits`
+re-exports it; a program cannot import this file.
+
+`hdu.write(data)` takes an array of any rank and type, which no signature of a library can say, so
+the compiler makes an image HDU of it, with the numbers as a file stores them, and calls
+`stream_written` (the checker's `fits_stream` module).
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from fits import Header
+from fits_files import card_change, card_set
+from fits_header_edit import edit_find, edit_remove_card
+from fits_header_ops import entry_int, entry_str
+from fits_make import image_header, int_of
+from fits_open import HDU
+from fits_plan import after
+from fits_tiles_header import damaged, data_bytes, plain, value
+import os
+
+
+class StreamingHDU(Struct):
+    """An image HDU written to the end of a file in pieces. The header says how much is to come:
+    `NAXIS`, its axes and `BITPIX`. Each piece holds the next numbers of the image, in an array
+    of any shape, such as some rows, and the last one completes the file.
+
+    ```
+    import fits
+
+    header = fits.PrimaryHDU(Array.zeros((0, 4), f32)).header.copy()
+    header["NAXIS2"] = 1000
+    with fits.StreamingHDU("long.fits", header) as hdu:
+        for block in range(10):
+            hdu.write(Array.fill((100, 4), f32(block)))
+    print(fits.getdata("long.fits").shape)
+    ```
+    """
+
+    name: str  # the file
+    writecomplete: bool  # whether all the data that the header promises is written
+    _header: Header  # the header, as the file has it
+    _size: int  # the bytes of data that it promises
+    _written: int  # those written
+
+    def __init__(
+        self, name: str, header: Header
+    ) -> Raises[None, OSError | KeyError | ValueError]:
+        """Writes `header` to the end of the file `name`, which is made when it is not there or is
+        empty. An extension's header then follows an empty primary HDU; a primary one becomes that
+        of an extension in a file that holds an HDU already. Raises `KeyError` for a header
+        without `BITPIX`, `NAXIS` or the length of an axis, and `OSError` when the file cannot be
+        written, or is gzipped."""
+        if name.lower().endswith(".gz"):
+            raise damaged(name, "a gzipped file cannot be written piece by piece")
+        cards = [card.copy() for card in header._cards]
+        needed = ["BITPIX", "NAXIS"]
+        for axis in range(1, int_of(plain(value(cards, "NAXIS"))) + 1):
+            needed.append(f"NAXIS{axis}")
+        for keyword in needed:
+            if edit_find(cards, keyword) < 0:
+                raise KeyError(f"Keyword '{keyword}' not found.")
+        fresh = not os.path.exists(name) or os.path.getsize(name) == 0
+        if fresh and edit_find(cards, "SIMPLE") < 0:
+            first = Header(image_header([], 8, "", True, None, ("", [])))
+            after(first.tostring().encode(), name)
+        elif not fresh and edit_find(cards, "SIMPLE") >= 0:
+            _extension(cards)
+        made = Header(cards)
+        self._size = data_bytes(made._cards, name)
+        after(made.tostring().encode(), name)
+        self.name = name.copy()
+        self.writecomplete = self._size == 0
+        self._header = made
+        self._written = 0
+
+    @property
+    def size(self) -> int:
+        """The bytes of data that the header promises."""
+        return self._size
+
+    @property
+    def header(self) -> Header:
+        """A copy of the header, as the file has it."""
+        return self._header.copy()
+
+    def close(self: InOut[Self]):
+        """Ends the writing, as AstroPy's does. No file stays open between two pieces, so nothing
+        is lost without it. A file that did not get all its data stays short."""
+
+    def __enter__(self: Owned[Self]) -> StreamingHDU:
+        """The HDU itself, for `with fits.StreamingHDU(name, header) as hdu:`."""
+        return self
+
+    def __exit__(self: InOut[Self]):
+        """Ends the writing, at the end of the block."""
+        self.close()
+
+
+def _extension(cards: InOut[list[str]]) -> Raises[None, KeyError | ValueError]:
+    """Makes the primary header `cards` that of an image extension, as AstroPy does."""
+    note = card_change("Image extension", None, "SIMPLE", False)
+    card_set(cards, "XTENSION", entry_str("IMAGE"), note)
+    edit_remove_card(cards, edit_find(cards, "SIMPLE"))
+    axes = plain(value(cards, "NAXIS")).strip()
+    last = "NAXIS" if axes == "0" else f"NAXIS{axes}"
+    if edit_find(cards, "PCOUNT") < 0:
+        note = card_change("number of parameters", None, last, False)
+        card_set(cards, "PCOUNT", entry_int(0), note)
+    if edit_find(cards, "GCOUNT") < 0:
+        note = card_change("number of groups", None, "PCOUNT", False)
+        card_set(cards, "GCOUNT", entry_int(1), note)
+
+
+def stream_written(hdu: InOut[StreamingHDU], made: HDU) -> Raises[bool, OSError | ValueError]:
+    """`hdu.write(data)`, where the compiler made the image HDU `made` of `data`: adds its numbers
+    to the file, and the zeros that fill the last block once all the data is there, which it
+    returns. Raises `OSError` for more data than the header promises, and `ValueError` for another
+    type of number than its `BITPIX`; nothing is written then."""
+    count = len(made._place.held)
+    if hdu.writecomplete or hdu._written + count > hdu._size:
+        raise damaged(
+            hdu.name, "Attempt to write more data to the stream than the header specified."
+        )
+    kind = plain(value(made._place.layout, "BITPIX")).strip()
+    if made._place.zero != "" or kind != plain(value(hdu._header._cards, "BITPIX")).strip():
+        raise ValueError("Supplied data does not match the type specified in the header.")
+    after(made._place.held, hdu.name)
+    hdu._written += count
+    if hdu._written == hdu._size:
+        rest: Array[u8, 1] = Array.zeros((2880 - hdu._size % 2880) % 2880, u8)
+        after(rest, hdu.name)
+        hdu.writecomplete = True
+    return hdu.writecomplete
