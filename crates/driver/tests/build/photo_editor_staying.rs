@@ -206,3 +206,106 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     assert_eq!(String::from_utf8_lossy(&output.stdout), STAYING);
     Ok(())
 }
+
+/// What the program below prints: how many numbers each filter has and how many of them the panel
+/// shows, whether a layer looks the same with its filters used again, and with one of this
+/// program's on top of GIMP's.
+const OF_GIMP: &str = "\
+Gaussian blur 5 5 True
+Levels 28 25 True
+Hue saturation 22 28 True
+Colorize 7 3 True
+Curves 6 0 True
+Over the edge True 1
+['gegl:box-blur', 'gimp:desaturate', 'gimp:posterize', 'Negative'] True
+True
+changed: True
+taken away: 3 True
+";
+
+/// The panel shows the filters that GIMP kept on a layer of a file, small pictures and large ones.
+#[test]
+fn the_example_photo_editor_changes_the_filters_of_gimp() -> io::Result<()> {
+    let main = r##"
+from filters import Filter
+from gimps import made_as_gimp, label_of, parts_of, rows_of
+from images import Image
+from images.editing import LayerFilter
+from images.gimp_filters import settings_of, with_filters
+from pictures import opened
+from staying import Staying
+from trial import Trial
+
+
+def same(image: Image, other: Image) -> bool:
+    """Whether two images hold the same samples."""
+    return image.size == other.size and bool((image.to_array(u8) == other.to_array(u8)).all())
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    # A plain picture stays plain when it is blurred, small as well.
+    paper = Image.new("RGBA", (40, 40), "#4080c0")
+    for name in [
+        "gegl:gaussian-blur", "gimp:levels", "gimp:hue-saturation", "gimp:colorize", "gimp:curves",
+    ]:
+        numbers: list[f64] = []
+        for _, usual in settings_of(name):
+            numbers.extend(usual)
+        shown = 0
+        for part in range(max(len(parts_of(name)), 1)):
+            shown += len(rows_of(name, part))
+        filter = LayerFilter(name.copy(), numbers.copy())
+        small = made_as_gimp(filter, paper, 4.0)
+        print(
+            label_of(filter), len(numbers), shown, same(small, with_filters(paper, [filter.copy()]))
+        )
+
+    editor = opened("filters-stack.xcf")
+    was = editor.pixels()
+    staying = Staying.begin(editor)
+    staying.change(editor)
+    print(editor.layers[editor.chosen].name, same(was, editor.pixels()), len(editor.steps()))
+    trial = Trial.begin(Filter.NEGATIVE, editor.pixels())
+    trial.start(editor)
+    trial.change(editor)
+    negative = editor.pixels()
+    again = Staying.begin(editor)
+    again.change(editor)
+    print([each.name.copy() for each in editor.filters()], same(negative, editor.pixels()))
+    editor.undo()
+    editor.undo()
+    editor.undo()
+    print(same(was, editor.pixels()))
+
+    other = Staying.begin(editor)
+    other.filters[2].settings[0] = 2.0  # Posterize with two levels
+    other._turn_to(2)
+    other.change(editor)
+    print("changed:", not same(was, editor.pixels()))
+    other.filters.pop()
+    other.filters.pop()
+    other.filters.pop()
+    other.change(editor)
+    print("taken away:", 3 - len(editor.filters()), same(editor.unfiltered(), editor.pixels()))
+"##;
+    let files: Vec<_> = std::iter::once(("main.byn", main))
+        .chain(
+            EDITOR
+                .iter()
+                .copied()
+                .filter(|(name, _)| *name != "main.byn"),
+        )
+        .collect();
+    let directory = package("photo-gimps", &files)?;
+    let stack = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/gimp_xcf/filters-stack.xcf"
+    );
+    std::fs::copy(stack, directory.join("filters-stack.xcf"))?;
+    let (built, program) = baryon_build(&directory)?;
+    assert!(built.status.success(), "{}", stderr(&built));
+    let output = Command::new(program).current_dir(&*directory).output()?;
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), OF_GIMP);
+    Ok(())
+}

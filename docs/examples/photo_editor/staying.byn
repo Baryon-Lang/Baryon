@@ -6,8 +6,10 @@ The pixels that they work on stay as they are, so no change is laid on another.
 
 import gui
 from filters import is_slow, needs_whole
+from gimps import OfGimp, is_gimps, label_of, made_as_gimp, needs_all, waits_for
 from images import Image
 from images.editing import Editor, LayerFilter
+from images.gimp_filters import use_filters
 from making import made_by
 from stand_in import StandIn
 from trial import Trial, filter_in, settings_in
@@ -19,7 +21,7 @@ class Staying(Struct):
     below: Image  # the layer without them
     filters: list[LayerFilter]  # the first to be used first
     row: int  # which one the panel shows
-    trial: Trial  # that one, on what those before it make
+    trial: Trial | OfGimp  # that one, on what those before it make
 
     def begin(editor: InOut[Editor]) -> Raises[Staying, RuntimeError | ValueError]:
         """The filters of the chosen layer of `editor`, the last one shown, and a step in which to
@@ -34,7 +36,7 @@ class Staying(Struct):
         editor.edit_mask(False)
         below = editor.unfiltered()
         last = len(filters) - 1
-        trial = Trial.again(filters[last], used(below, filters, 0, last, 1.0))
+        trial = opened_again(filters[last], used(below, filters, 0, last, 1.0))
         editor.change_filters(filters, editor.pixels())
         return Staying(below, filters, last, trial)
 
@@ -50,6 +52,10 @@ class Staying(Struct):
     def waits(self) -> bool:
         """Whether a large picture is to wait for Keep, because a filter takes seconds for it."""
         for each in self.filters:
+            if is_gimps(each):
+                if each.visible and waits_for(each):
+                    return True
+                continue
             try:
                 filter = filter_in(each)
                 if each.visible and (is_slow(filter) or needs_whole(filter)):
@@ -65,7 +71,16 @@ class Staying(Struct):
         changed."""
         count = len(self.filters)
         if count > 0:
-            made = used(self.trial.made(), self.filters, self.row + 1, count, 1.0)
+            first = 0
+            while first < count and is_gimps(self.filters[first]):
+                first += 1
+            if first > 0:
+                # GIMP's see the layer with its own edges, which `below` has no more when a file's
+                # layer is smaller than the picture.
+                use_filters(editor, [self.filters[k].copy() for k in range(first)], same_step=True)
+                made = used(editor.pixels(), self.filters, first, count, 1.0)
+            else:
+                made = used(self.trial.made(), self.filters, self.row + 1, count, 1.0)
             changed = editor.change_filters(self.filters, made, same_step=True)
             editor.name_step("Filters")
             return changed
@@ -80,7 +95,10 @@ class Staying(Struct):
         """A stand-in for what `view` shows of the picture."""
         is_whole = False
         for each in self.filters:
-            is_whole = is_whole or needs_whole(filter_in(each))
+            if is_gimps(each):
+                is_whole = is_whole or needs_all(each)
+            else:
+                is_whole = is_whole or needs_whole(filter_in(each))
         return StandIn.of(editor, view, self.below, is_whole=is_whole)
 
     def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
@@ -102,7 +120,7 @@ class Staying(Struct):
         if len(self.filters) == 0:
             ui.text("None is left.")
             return False
-        names = [f"{k + 1}  {each.name}" for k, each in enumerate(self.filters)]
+        names = [f"{k + 1}  {label_of(each)}" for k, each in enumerate(self.filters)]
         row = max(ui.drop_down("Filter", names, self.row), 0)
         if row != self.row:
             self._turn_to(row)
@@ -134,7 +152,14 @@ class Staying(Struct):
         """Shows the settings of another filter, which works on what those before it make."""
         self.row = row
         before = used(self.below, self.filters, 0, row, 1.0)
-        self.trial = Trial.again(self.filters[row], before)
+        self.trial = opened_again(self.filters[row], before)
+
+
+def opened_again(filter: LayerFilter, layer: Image) -> Raises[Trial | OfGimp, ValueError]:
+    """The settings of `filter`, which a layer kept, on `layer`, what it works on."""
+    if is_gimps(filter):
+        return OfGimp.begin(filter, layer)
+    return Trial.again(filter, layer)
 
 
 def used(
@@ -144,7 +169,9 @@ def used(
     are visible, from the one `first` to the one before `end`."""
     made = layer.copy()
     for k in range(first, end):
-        if filters[k].visible:
+        if filters[k].visible and is_gimps(filters[k]):
+            made = made_as_gimp(filters[k], made, step)
+        elif filters[k].visible:
             values, points = settings_in(filters[k])
             made = made_by(filter_in(filters[k]), made, values, points, step)
     return made

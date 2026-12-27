@@ -9,6 +9,8 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **The filters of a GIMP 3 file in the photo editor example**: Filters, in the Layer menu, shows
+  those that the file keeps on a layer, to change, hide, move or take away (roadmap 4.8.10.31).
 - **Files in which GIMP 3 keeps filters on layers**: `open_filtered` and `open_editor` of
   [`images.gimp_filters`](docs/reference/image-gimp-filters.md) read them and use 35 filters by
   GIMP's names, each compared with the picture GIMP shows (roadmap 4.8.18.5). Such files were
