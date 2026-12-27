@@ -57,13 +57,14 @@ The Filter menu has nine groups. One shows its first filter in place of the tool
 its others, their settings, and what they do on the picture, until Keep or Drop, which Enter and
 Escape press too. A filter stays on its layer unless Can be changed later is off: Filters, in the
 Layer menu, opens those of the layer again, to change their settings and their order, hide them or
-take them away, and Merge filters makes what they did the layer's own pixels, as does a brush. The
+take them away, and Merge filters makes what they did the layer's own pixels, as does a brush. Those
+that GIMP 3 kept in an `.xcf` file are there too, by GIMP's names for their settings. The
 Adjust menu lays such settings on a layer of their own, which changes the colours of all below it
 and no pixel: Settings, in the Layer menu, opens them again. Effects, there too, gives a layer a
 shadow, a glow, an outline or one colour, and Scale and turn has handles to pull in the picture, and
 Cage corners that a person sets around a part to bend it. These are in `filters.byn`, `making.byn`,
-`trial.byn`, `adjusting.byn`, `effects.byn`, `staying.byn`, `handles.byn` and `cage.byn`, and
-`stand_in.byn` keeps a large picture quick meanwhile.
+`trial.byn`, `adjusting.byn`, `effects.byn`, `staying.byn`, `handles.byn` and `cage.byn`, those by
+GIMP's names in `gimps.byn`, and `stand_in.byn` keeps a large picture quick meanwhile.
 
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
 Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers, guides
@@ -295,6 +296,13 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             elif is_behind and (keeps or rests or not is_large(editor)):
                 changed = trial.change(editor)
                 is_behind = False
+                match trial:
+                    case Staying() as staying:
+                        if staying.said != "":
+                            keeps = False  # a filter was refused, and the panel says why
+                            ui.again()
+                    case _:
+                        pass
             if is_behind and not drops:
                 move_view(ui, editor, view)
                 if stand_in is None or not stand_in.fits(view):

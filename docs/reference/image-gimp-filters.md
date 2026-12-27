@@ -17,6 +17,7 @@ refuse such a file. These open it:
 | [`open_editor(path)`](#opening-a-file) | What `Editor.open` gives, with the filters used and still there to change |
 | [`use_filters(editor, filters, same_step=False)`](#opening-a-file) | Puts filters on the chosen layer of an editor |
 | [`with_filters(image, filters)`](#a-filter-by-its-name) | A picture after some filters |
+| [`settings_of(name)`](#a-filter-by-its-name) | The names of a filter's settings, each with its usual numbers |
 | `LayerFilter(name, settings, visible=True)` | One filter, the same as [in `images.editing`](image-editing.md#filters-that-stay) |
 
 They are a module of their own because a program that imports it holds the code of every filter in
@@ -72,6 +73,8 @@ def main() -> Raises[None, ValueError]:
 [90, 108, 141, 255]
 [165, 147, 114, 255]
 ```
+
+`settings_of("gegl:sepia")` is `[("scale", [1.0]), ("srgb", [1.0])]`: what to start from.
 
 The result has an alpha, and is as large as the picture given: what a blur moves past its edges is
 cut off.

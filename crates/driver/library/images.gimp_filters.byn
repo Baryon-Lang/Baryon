@@ -26,6 +26,7 @@ was read off files that it wrote. Where one filter differs from GIMP's, that pag
 from images import Image
 from images.editing import Editor
 from images.layers import Layer, LayeredImage, open_layers
+from images_gimp_names import settings_of as settings_of
 from images_gimp_use import used
 from images_layer_filters import LayerFilter as LayerFilter
 from images_limit import MOST_PIXELS
