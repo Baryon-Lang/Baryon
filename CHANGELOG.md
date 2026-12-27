@@ -205,6 +205,10 @@ each may carry new features as well as fixes.
 - A FITS file in which a header with `NAXIS = 0` has a `PCOUNT` above 0 can be read: no data follow
   such a header, and `fits.info` and `fits.getdata` looked for the next one too far on
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
+- `fits.Column` with a `bzero` of NaN raises the `ValueError` of any other wrong one, where the
+  program stopped, and `fits.tableload` refuses a line of more than 10,000 characters about a column,
+  which took minutes ([#3647](https://github.com/Baryon-Lang/Baryon/issues/3647), roadmap
+  1.9.2265).
 
 ### Speed
 

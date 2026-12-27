@@ -57,3 +57,15 @@ def main() -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
         fits.tableload("rows.txt", "rows.cd")
     except ValueError as error:
         print(error.message)
+    # A zero that is no number, in a program and in a file, and a line that no column has.
+    try:
+        print(fits.Column(name="n", format="J", bzero=float("nan"), array=[1]).name)
+    except ValueError as error:
+        print(error.message)
+    Path("rows.txt").write_text("1\n")
+    for line in ['n J "" "" "" "" "" nan\n', "n " * 6000]:
+        Path("rows.cd").write_text(line)
+        try:
+            fits.tableload("rows.txt", "rows.cd")
+        except ValueError as error:
+            print(error.message)
