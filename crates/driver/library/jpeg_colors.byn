@@ -33,18 +33,19 @@ class _Factors(Struct, Copy):
 
 
 def colored(
-    planes: list[Array[u8, 3]], parts: list[Component], height: int, width: int, is_ycc: bool
+    samples: Array[u8, 2], parts: list[Component], height: int, width: int, is_ycc: bool
 ) -> Array[u8, 3]:
-    """The picture from the samples of its one or three channels. With `is_ycc` three channels are
-    lightness, blue less lightness and red less lightness, as JFIF defines them from BT.601, and
-    else red, green and blue."""
-    if len(planes) == 1:
+    """The picture from the `samples` of its one or three channels, as `samples_of` gives them. With
+    `is_ycc` three channels are lightness, blue less lightness and red less lightness, as JFIF
+    defines them from BT.601, and else red, green and blue."""
+    if len(parts) == 1:
         grey: Array[u8, 3] = Array.zeros((height, width, 1), u8)
         for row in prange(height):
-            grey[row, :, 0] = planes[0][row // 8, row % 8, :width]
+            group, start = _place_of(parts[0], row)
+            grey[row, :, 0] = samples[group, start : start + width]
         return grey
     if is_ycc and _is_usual(parts):
-        return _photograph(planes, parts, height, width)
+        return _photograph(samples, parts, height, width)
     result: Array[u8, 3] = Array.zeros((height, width, 3), u8)
     across = max(parts[0].across, parts[1].across, parts[2].across)
     down = max(parts[0].down, parts[1].down, parts[2].down)
@@ -54,9 +55,9 @@ def colored(
     green_red, blue_blue = i32(round(0.714136286201022 * unit)), i32(round(1.772 * unit))
     middle = i32(128 * 4 * across * down)
     for row in prange(height):
-        first = _row(planes[0], parts[0], width, row, across, down)
-        second = _row(planes[1], parts[1], width, row, across, down)
-        third = _row(planes[2], parts[2], width, row, across, down)
+        first = _row(samples, parts[0], width, row, across, down)
+        second = _row(samples, parts[1], width, row, across, down)
+        third = _row(samples, parts[2], width, row, across, down)
         red: Array[u8, 1] = Array.zeros(width, u8)
         green: Array[u8, 1] = Array.zeros(width, u8)
         blue: Array[u8, 1] = Array.zeros(width, u8)
@@ -90,7 +91,7 @@ def _level(value: i32) -> u8:
 
 
 def _row(
-    samples: Array[u8, 3], part: Component, width: int, row: int, most_across: int, most_down: int
+    samples: Array[u8, 2], part: Component, width: int, row: int, most_across: int, most_down: int
 ) -> Array[i32, 1]:
     """The samples of a channel for the `width` pixels of `row`, times 4 and times both
     `most_across` and `most_down`, which makes them whole. The channel has `part.across` of them for
@@ -99,11 +100,11 @@ def _row(
     count = part.columns
     known = Array.zeros(count, i32)
     low, high = i32(share), i32(2 * most_down - share)
-    upper, lower = above // 8, below // 8
-    upper_row, lower_row = above % 8, below % 8
+    group, upper = _place_of(part, above)
+    next_group, lower = _place_of(part, below)
     for column in range(count):
-        near = high * i32(samples[upper, upper_row, column])
-        known[column] = near + low * i32(samples[lower, lower_row, column])
+        near = high * i32(samples[group, upper + column])
+        known[column] = near + low * i32(samples[next_group, lower + column])
     result = Array.zeros(width, i32)
     if part.across == most_across:
         whole = i32(2 * most_across)
@@ -121,6 +122,12 @@ def _row(
         near = i32(2 * most_across - part_right) * known[left]
         result[column] = near + i32(part_right) * known[right]
     return result
+
+
+def _place_of(part: Component, row: int) -> tuple[int, int]:
+    """Where row `row` of the samples of `part` starts, as `samples_of` lays them out."""
+    high = 8 * part.down
+    return row // high, part.start + row % high * 8 * part.blocks_across
 
 
 def _between(pixel: int, count: int, most: int, size: int) -> tuple[int, int, int]:
@@ -158,19 +165,20 @@ def _factors(shared: int) -> _Factors:
 
 
 def _photograph(
-    planes: list[Array[u8, 3]], parts: list[Component], height: int, width: int
+    samples: Array[u8, 2], parts: list[Component], height: int, width: int
 ) -> Array[u8, 3]:
     """What `colored` gives for lightness and chromas that `_is_usual` holds for."""
     result: Array[u8, 3] = Array.zeros((height, width, 3), u8)
     across, down = parts[0].across, parts[0].down
     factors = _factors(across * down)
     for row in prange(height):
-        blues = _chroma(planes[1], parts[1], width, row, across, down)
-        reds = _chroma(planes[2], parts[2], width, row, across, down)
+        blues = _chroma(samples, parts[1], width, row, across, down)
+        reds = _chroma(samples, parts[2], width, row, across, down)
         red: Array[u8, 1] = Array.zeros(width, u8)
         green: Array[u8, 1] = Array.zeros(width, u8)
         blue: Array[u8, 1] = Array.zeros(width, u8)
-        lights = planes[0][row // 8, row % 8, :width].copy()
+        group, light = _place_of(parts[0], row)
+        lights = samples[group, light : light + width].copy()
         _add_one(lights, reds, factors.bits, factors.red, factors.red_rest, red)
         _take_two(lights, blues, reds, factors, green)
         _add_one(lights, blues, factors.bits, factors.blue, factors.blue_rest, blue)
@@ -217,7 +225,7 @@ def _take_two(
 
 
 def _chroma(
-    samples: Array[u8, 3], part: Component, width: int, row: int, most_across: int, most_down: int
+    samples: Array[u8, 2], part: Component, width: int, row: int, most_across: int, most_down: int
 ) -> Array[i16, 1]:
     """The chroma of the `width` pixels of `row` of a channel: its samples less 128. Where pixels
     share a sample it is times 4, `most_across` and `most_down`, as in `_row`."""
@@ -225,13 +233,16 @@ def _chroma(
     count = part.columns
     known = Array.zeros(count, i16)
     if most_across * most_down == 1:
-        _less_middle(samples[row // 8, row % 8, :], known)
+        group, start = _place_of(part, row)
+        _less_middle(samples[group, start : start + count], known)
         return known
     low, high = i16(share), i16(2 * most_down - share)
     middle = i16(256 * most_down)
+    group, upper = _place_of(part, above)
+    next_group, lower = _place_of(part, below)
     _mix_rows(
-        samples[above // 8, above % 8, :], samples[below // 8, below % 8, :], high, low, middle,
-        known,
+        samples[group, upper : upper + count], samples[next_group, lower : lower + count], high,
+        low, middle, known,
     )
     result = Array.zeros(width, i16)
     if part.across == most_across:
