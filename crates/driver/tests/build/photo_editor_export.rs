@@ -1,5 +1,5 @@
 //! What the example photo editor asks before it saves a PNG file (`docs/examples/photo_editor`,
-//! roadmap 4.8.163), and the OpenEXR files that it opens and saves (roadmap 4.8.10.30).
+//! roadmap 4.8.163), and the `OpenEXR` files that it opens and saves (roadmap 4.8.10.30).
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
@@ -65,7 +65,8 @@ RGBA;F [[  0 137 188 225]
 RGB;F 0.21586053
 ";
 
-/// Light opened from an OpenEXR file and saved again is the same, also what is brighter than white.
+/// Light opened from an `OpenEXR` file and saved again is the same, also what is brighter than
+/// white.
 /// It shows as sRGB in between, and a picture of 8 bits is saved as light too.
 #[test]
 fn the_example_photo_editor_opens_and_saves_light() -> io::Result<()> {
