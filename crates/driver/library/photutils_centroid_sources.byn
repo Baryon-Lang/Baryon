@@ -8,6 +8,9 @@ mask, that returns `(x, y)`: every centroid of `photutils.centroids` is one or t
 Photutils passes extra keywords on to it, a Baryon program writes a small function that calls the
 centroid with them.
 
+The sources are divided among the cores, so the centroid function may run on several at a time. It
+gives the same result whichever core runs it, and its warnings come in the order of the sources.
+
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
@@ -18,6 +21,14 @@ from math import ceil, isfinite, nan
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from photutils_centroids import CentroidQuadratic, box_sides, centroid_com
+
+_SHARED_FROM: Final = 32768
+"""The pixels of all the sources' boxes from which the sources are divided among the cores: some
+0.15 ms of `centroid_com`. Below it, waking the threads takes longer than they save."""
+
+_FITS_SHARED_FROM: Final = 8
+"""The same number of sources for a centroid that takes errors: each is a fit of 30 microseconds or
+more, whatever its box."""
 
 
 class _Cutout(Struct):
@@ -97,17 +108,20 @@ def centroid_sources(
     shape = _footprint(footprint, box_size)
     _check_mask(data, mask)
     count = xpos.shape[0]
-    x_out: Array[f64, 1] = Array.zeros(count) + nan
-    y_out: Array[f64, 1] = Array.zeros(count) + nan
-    for k in range(count):
-        cutout = _cutout(data, mask, shape, xpos[k], ypos[k])
-        values = _part(data, cutout)
+    x_out = Array.zeros(count)
+    y_out = Array.zeros(count)
+    if count * shape.shape[0] * shape.shape[1] < _SHARED_FROM:
+        for k in range(count):
+            x_out[k], y_out[k] = _centred(data, mask, shape, xpos[k], ypos[k], centroid_func)
+        return (x_out, y_out)
+    failed = count
+    for k in prange(count):
         try:
-            centre = centroid_func(values, cutout.mask)
-            x_out[k] = centre[0] + f64(cutout.column)
-            y_out[k] = centre[1] + f64(cutout.row)
-        except ValueError as problem:
-            _warn_failed(xpos[k], ypos[k], problem.message)
+            x_out[k], y_out[k] = _centred(data, mask, shape, xpos[k], ypos[k], centroid_func)
+        except ValueError:
+            failed = min(failed, k)
+    if failed < count:
+        _cutout(data, mask, shape, xpos[failed], ypos[failed])
     return (x_out, y_out)
 
 
@@ -140,20 +154,20 @@ def centroid_sources(
     shape = _footprint(footprint, box_size)
     _check_mask(data, mask)
     count = xpos.shape[0]
-    x_out: Array[f64, 1] = Array.zeros(count) + nan
-    y_out: Array[f64, 1] = Array.zeros(count) + nan
-    for k in range(count):
-        cutout = _cutout(data, mask, shape, xpos[k], ypos[k])
-        values = _part(data, cutout)
-        errors: Array[f64, 2] | None = None
-        if error is not None:
-            errors = _part(error, cutout)
+    x_out = Array.zeros(count)
+    y_out = Array.zeros(count)
+    if count < _FITS_SHARED_FROM:
+        for k in range(count):
+            x_out[k], y_out[k] = _centred(data, error, mask, shape, xpos[k], ypos[k], centroid_func)
+        return (x_out, y_out)
+    failed = count
+    for k in prange(count):
         try:
-            centre = centroid_func(values, errors, cutout.mask)
-            x_out[k] = centre[0] + f64(cutout.column)
-            y_out[k] = centre[1] + f64(cutout.row)
-        except ValueError as problem:
-            _warn_failed(xpos[k], ypos[k], problem.message)
+            x_out[k], y_out[k] = _centred(data, error, mask, shape, xpos[k], ypos[k], centroid_func)
+        except ValueError:
+            failed = min(failed, k)
+    if failed < count:
+        _cutout(data, mask, shape, xpos[failed], ypos[failed])
     return (x_out, y_out)
 
 
@@ -168,16 +182,20 @@ def centroid_sources(
     shape = _footprint(footprint, box_size)
     _check_mask(data, mask)
     count = xpos.shape[0]
-    x_out: Array[f64, 1] = Array.zeros(count) + nan
-    y_out: Array[f64, 1] = Array.zeros(count) + nan
-    for k in range(count):
-        cutout = _cutout(data, mask, shape, xpos[k], ypos[k])
+    x_out = Array.zeros(count)
+    y_out = Array.zeros(count)
+    if count * shape.shape[0] * shape.shape[1] < _SHARED_FROM:
+        for k in range(count):
+            x_out[k], y_out[k] = _centred(data, mask, shape, xpos[k], ypos[k], centroid_func)
+        return (x_out, y_out)
+    failed = count
+    for k in prange(count):
         try:
-            centre = centroid_func(_part(data, cutout), cutout.mask)
-            x_out[k] = centre[0] + f64(cutout.column)
-            y_out[k] = centre[1] + f64(cutout.row)
-        except ValueError as problem:
-            _warn_failed(xpos[k], ypos[k], problem.message)
+            x_out[k], y_out[k] = _centred(data, mask, shape, xpos[k], ypos[k], centroid_func)
+        except ValueError:
+            failed = min(failed, k)
+    if failed < count:
+        _cutout(data, mask, shape, xpos[failed], ypos[failed])
     return (x_out, y_out)
 
 
@@ -242,6 +260,58 @@ def centroid_sources(
         data, Array([xpos]), Array([ypos]), box_size=box_size, footprint=footprint, mask=mask,
         centroid_func=centroid_func,
     )
+
+
+def _centred(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, shape: Array[bool, 2], x: f64, y: f64,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
+    ],
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The centroid of the source placed at `(x, y)`, in the image's pixels: NaN for both, with a
+    warning, when `centroid_func` raises. Raises `_cutout`'s `ValueError`."""
+    cutout = _cutout(data, mask, shape, x, y)
+    try:
+        centre = centroid_func(_part(data, cutout), cutout.mask)
+        return (centre[0] + f64(cutout.column), centre[1] + f64(cutout.row))
+    except ValueError as problem:
+        _warn_failed(x, y, problem.message)
+        return (nan, nan)
+
+
+def _centred(
+    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None,
+    shape: Array[bool, 2], x: f64, y: f64,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[f64, 2] | None, Array[bool, 2] | None],
+        Raises[Array[f64, 1], ValueError],
+    ],
+) -> Raises[tuple[f64, f64], ValueError]:
+    """`_centred` with a centroid that takes the image's errors."""
+    cutout = _cutout(data, mask, shape, x, y)
+    errors: Array[f64, 2] | None = None
+    if error is not None:
+        errors = _part(error, cutout)
+    try:
+        centre = centroid_func(_part(data, cutout), errors, cutout.mask)
+        return (centre[0] + f64(cutout.column), centre[1] + f64(cutout.row))
+    except ValueError as problem:
+        _warn_failed(x, y, problem.message)
+        return (nan, nan)
+
+
+def _centred(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, shape: Array[bool, 2], x: f64, y: f64,
+    centroid_func: CentroidQuadratic,
+) -> Raises[tuple[f64, f64], ValueError]:
+    """`_centred` with `centroid_quadratic` in a box of a chosen size."""
+    cutout = _cutout(data, mask, shape, x, y)
+    try:
+        centre = centroid_func(_part(data, cutout), cutout.mask)
+        return (centre[0] + f64(cutout.column), centre[1] + f64(cutout.row))
+    except ValueError as problem:
+        _warn_failed(x, y, problem.message)
+        return (nan, nan)
 
 
 def _warn_failed(x: f64, y: f64, reason: str) -> None:

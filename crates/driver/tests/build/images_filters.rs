@@ -29,6 +29,53 @@ on its side: equal to 1e-6
 16 bits against floats: at most 1 step True
 ";
 
+/// Empty edges go, in every mode and whatever clear pixels hide, and half clear pixels become
+/// clear, or what `with_layer` makes of them on the colour.
+#[test]
+fn empty_edges_go_and_half_clear_pixels_are_settled() -> io::Result<()> {
+    let found = printed(
+        "images-clear-pixels",
+        include_str!("../fixtures/images/clear_pixels.byn"),
+        &[],
+    )?;
+    assert_eq!(found, CLEARED);
+    Ok(())
+}
+
+/// What `clear_pixels.byn` prints.
+const CLEARED: &str = "\
+half clear pixels
+RGBA 5x1 200,100,0,0 200,100,0,0 200,100,0,0 200,100,0,255 200,100,0,255
+RGBA 5x1 200,100,0,0 200,100,0,255 200,100,0,255 200,100,0,255 200,100,0,255
+RGBA 5x1 200,100,0,0 200,100,0,0 200,100,0,0 200,100,0,0 200,100,0,0
+RGBA 5x1 200,100,0,0 240,223,218,255 230,198,188,255 230,198,187,255 200,100,0,255
+RGBA 5x1 200,100,0,0 115,55,109,255 146,71,93,255 147,72,92,255 200,100,0,255
+RGBA True RGBA [  0   0   0 255 255]
+LA True LA [  0   0   0 255 255]
+RGBA;16 True RGBA;16 [  0   0   0 255 255]
+LA;16 True LA;16 [  0   0   0 255 255]
+RGBA;F True RGBA;F [  0   0   0 255 255]
+True True
+RGB RGB RGB
+empty edges
+RGB (180, 130) (40, 50) True True True
+L (180, 130) (40, 50) True True True
+RGBA (180, 130) (40, 50) True True True
+RGB;16 (180, 130) (40, 50) True True True
+RGBA;F (180, 130) (40, 50) True True True
+(251, 150) (180, 130)
+(300, 200)
+(220, 160) (4, 1)
+(4, 3) RGBA 2x2 43,0,0,255 46,0,0,0 | 83,0,0,0 86,0,0,9
+(7, 5) (7, 5)
+(0, 5) (1, 1)
+refused
+tolerance is 0 to 1, not 1.5
+threshold is 0 to 1, not -0.1
+unknown color specifier: 'whitish'
+unknown color specifier: 'whitish'
+";
+
 /// `median_blur` counts the samples of 8-bit and 16-bit pictures and sorts those of float ones:
 /// both give the same, with every alpha, and where the circle is larger than the picture.
 #[test]
@@ -442,7 +489,7 @@ fn the_page_on_colours_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-colors",
         include_str!("../../../../docs/reference/image-colors.md"),
-        3,
+        5,
     )
 }
 
@@ -452,6 +499,88 @@ fn the_page_on_blurs_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-blurs",
         include_str!("../../../../docs/reference/image-blurs.md"),
+        1,
+    )
+}
+
+/// Each filter that bends a picture shows at each place what its formula says, in every mode, and
+/// does not mind what lies past the edges or a number far too large.
+#[test]
+fn bent_pictures_show_what_the_formulas_say() -> io::Result<()> {
+    let found = printed(
+        "images-distorts",
+        include_str!("../fixtures/images/distorts.byn"),
+        &[],
+    )?;
+    assert_eq!(found, BENT);
+    Ok(())
+}
+
+/// What `distorts.byn` prints.
+const BENT: &str = "\
+where pixels come from, in hundredths of a pixel
+ripple 0 of 15328
+ripple down 0 of 15328
+waves 0 of 15328
+whirl 0 of 15328
+pinch 3 of 15328
+lens 0 of 15328
+sphere 0 of 15328
+hollow 0 of 15180
+column 0 of 15328
+mirrors 0 of 15328
+glass 0 of 15328
+ring 2 of 14944
+waves shapes 5.87 5.43 -5.87 4.20 3.80 -4.20 2.10 6.10 -5.90
+nothing done, and undone
+True True True True True True True True
+65 of 15328
+1 of 7808
+26 of 7808
+past the edges
+[0, 0, 0] [0, 0, 0, 0] [0 0 0 0] [255   0   0 255]
+[255, 0, 0] [255, 0, 0, 255] [255   0   0 255] [255   0   0 255]
+[255, 0, 0] [255, 0, 0, 255] [255   0   0 255] [255   0   0 255]
+[0, 0, 0] [0, 0, 0, 255] [  0   0   0 255] [255   0   0 255]
+[255, 255, 255] [255, 255, 255, 255] [255   0   0 255] [255 255 255 255]
+[0, 0, 0, 0] [255, 0, 0, 255]
+in every mode
+L True L True False
+LA True LA True False
+RGBA True RGBA True False
+I;16 True I;16 True False
+RGB;16 True RGB;16 True False
+RGBA;F True RGBA;F True False
+160 -9 9
+True True
+(1, 1) (1, 1) (1, 1) (1, 1) (1, 1) (1, 1)
+(1, 5) (1, 5) (1, 5) (1, 5) (1, 5) (1, 5)
+(0, 4) (0, 4) (0, 4) (0, 4) (0, 4) (0, 4)
+[255, 0, 0] [255, 0, 0] [0, 0, 0] [255, 0, 0] [0, 0, 0] (40, 40) (40, 40)
+refused
+period must be > 0, not 0.0
+a setting must be finite
+period must be > 0, not -1.0
+aspect must be > 0, not 0.0
+pinch is -1 to 1, not 1.5
+radius must be > 0, not 0.0
+main is -1 to 1, not 2.0
+zoom must be > 0, not 0.0
+depth is 0 to 1, not 1.1
+curvature is 0 to 1, not -0.1
+mirrors is 1 to 1000, not 0
+a setting must be finite
+refraction is 1 to 100, not 0.9
+amount is 0 to 1000000, not -1
+a seed is at least 0, not -1
+";
+
+/// The program of the page on bending prints what the page says.
+#[test]
+fn the_page_on_bending_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "image-distorts",
+        include_str!("../../../../docs/reference/image-distorts.md"),
         1,
     )
 }
@@ -472,7 +601,7 @@ fn the_page_on_filters_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-filters",
         include_str!("../../../../docs/reference/image-filters.md"),
-        2,
+        3,
     )
 }
 

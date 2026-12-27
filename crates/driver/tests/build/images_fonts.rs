@@ -93,7 +93,7 @@ fn the_text_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-text",
         include_str!("../../../../docs/reference/image-text.md"),
-        6,
+        7,
     )
 }
 
@@ -276,6 +276,8 @@ const FOLDERS: &str = "\
 'notes' nowhere
 'e.ttf' nowhere
 '' nowhere
+['One', 'OtherOne', 'Three.TTC', 'Two'] True
+True True
 True own/Two.ttf baryon-test.ttf
 no such font of ours No such file or directory
 nowhere/DejaVuSans.ttf No such file or directory

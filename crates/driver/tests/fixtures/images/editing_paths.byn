@@ -1,0 +1,120 @@
+"""Paths of a picture in an editor (roadmap 4.8.152): that they follow a cut, a change of size and
+every turn as what is painted does, that each step on them can be taken back, and that files with
+layers keep them."""
+
+from images import Image, Transpose
+from images.editing import Editor
+from images.layers import open_layers
+from images.paths import Path
+from math import inf
+from random import Random
+
+
+def said(paths: dict[str, Path]) -> str:
+    """The `paths`, with their names, in the letters of SVG."""
+    return " ".join([f"{name}: {path.to_svg()}" for name, path in paths.items()])
+
+
+def leaf() -> Raises[Path, ValueError]:
+    """A curve with a hole, on neither side the same."""
+    path = Path([])
+    path.move_to((20.0, 70.0))
+    path.curve_to((10.0, 30.0), (60.0, 5.0), (90.0, 12.0))
+    path.curve_to((85.0, 60.0), (50.0, 75.0), (20.0, 70.0))
+    path.close()
+    path.append(Path.ellipse((40.0, 30.0, 60.0, 50.0)))
+    return path
+
+
+def away(editor: Editor) -> Raises[f64, ValueError]:
+    """How far the colour of `editor`, white on black where its first path is, lies from what the
+    path covers now, on average over the picture, of 1."""
+    for path in editor.paths.values():
+        found = path.to_selection(editor.size, even_odd=True).to_array()
+        rows, columns = found.shape
+        total = 0.0
+        for row in range(rows):
+            for column in range(columns):
+                shade = float(editor.flat[row, column, 1] > 187)
+                total += abs(shade - float(found[row, column] > 0.5))
+        return total / float(rows * columns)
+    return 1.0
+
+
+def turns() -> Raises[None, ValueError]:
+    """What is painted inside a path stays inside it."""
+    path = leaf()
+    drawn = path.to_selection((100, 80), even_odd=True)
+    for k in range(11):
+        editor = Editor.from_image(Image.new("RGB", (100, 80), "black"))
+        editor.fill("white", drawn)
+        editor.put_paths({"Leaf": leaf()})
+        if k < 7:
+            editor.transpose(Transpose(k))
+        elif k == 7:
+            editor.crop((-10, 5, 95, 60))
+        elif k == 8:
+            editor.resize((250, 120))
+        else:
+            editor.rotate(20.0, crop=k == 9)
+        print(k, editor.size, "far" if away(editor) > 0.003 else "right")
+
+
+def steps() -> Raises[None, ValueError]:
+    """Every step on the paths, taken back and made again in any order."""
+    editor = Editor.from_image(Image.new("RGB", (100, 80), "#204060"))
+    states = [said(editor.paths)]
+    line = Path.polygon([(10.0, 10.0), (50.0, 20.0)], closed=False)
+    editor.put_paths({"Line": line})
+    line = Path.polygon([(10.0, 10.0), (60.0, 30.0)], closed=False)
+    editor.put_paths({"Line": line})  # goes on with the same pull
+    states.append(said(editor.paths))
+    editor.settle()
+    line = Path.polygon([(10.0, 10.0), (60.0, 30.0)], closed=False)
+    editor.put_paths({"Box": Path.rectangle((20.0, 20.0, 40.0, 30.0)), "Line": line})
+    states.append(said(editor.paths))
+    editor.crop((10, 20, 60, 70))
+    states.append(said(editor.paths))
+    editor.resize((100, 25))
+    states.append(said(editor.paths))
+    editor.fill("red")
+    states.append(said(editor.paths))
+    editor.put_paths({})
+    states.append(said(editor.paths))
+    print(editor.steps())
+    for state in states:
+        print(f"[{state}]")
+    random = Random(8)
+    wrong = 0
+    for _ in range(60):
+        to = random.randrange(len(states))
+        editor.go_to_step(to)
+        wrong += int(said(editor.paths) != states[to])
+    print("wrong:", wrong)
+    far = leaf()
+    far.curves[0].nodes[0].after = (inf, 0.0)
+    try:
+        editor.put_paths({"Far": far})
+    except ValueError as error:
+        print(error, len(editor.paths))
+
+
+def files() -> Raises[None, OSError | ValueError]:
+    """Paths in files with layers."""
+    editor = Editor.from_image(Image.new("RGB", (100, 80), "#204060"))
+    editor.put_paths({"Leaf": leaf(), "Box": Path.rectangle((20.0, 20.0, 40.0, 30.0))})
+    for name in ["paths.xcf", "paths.psd"]:
+        editor.save(name)
+        again = Editor.open(name)
+        print(name, list(again.paths.keys()), again.is_simplified, open_layers(name).left_out)
+        far = 0.0
+        for key, path in again.paths.items():
+            known = editor.paths[key].to_selection((100, 80)).to_array()
+            far = max(far, float(abs(path.to_selection((100, 80)).to_array() - known).max()))
+        print("far" if far > 0.001 else "the same", again.can_undo)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    turns()
+    steps()
+    files()

@@ -68,24 +68,23 @@ def _union(
     flux[root_a] += flux[root_b]
 
 
-def _neighbours(p: int, rows: int, columns: int, eight: bool) -> list[int]:
-    """The neighbours of pixel `p` in Photutils' order: row above, then the same row, then the
-    row below, each left to right, without the corners unless `eight`."""
+class _Around(Struct, Copy):
+    """The rows and columns a pixel's neighbours lie in, cut to the box."""
+
+    top: int  # the first row
+    bottom: int  # one past the last row
+    left: int  # the first column
+    right: int  # one past the last column
+
+
+def _around(p: int, rows: int, columns: int) -> _Around:
+    """The rows and columns the neighbours of pixel `p` lie in. Taken row by row and each left to
+    right, they come in Photutils' order."""
     y = p // columns
     x = p % columns
-    found: list[int] = []
-    for dy in range(-1, 2):
-        if y + dy < 0 or y + dy >= rows:
-            continue
-        for dx in range(-1, 2):
-            if x + dx < 0 or x + dx >= columns:
-                continue
-            if dy == 0 and dx == 0:
-                continue
-            if not eight and dy != 0 and dx != 0:
-                continue
-            found.append(p + dy * columns + dx)
-    return found
+    return _Around(
+        top=max(y - 1, 0), bottom=min(y + 2, rows), left=max(x - 1, 0), right=min(x + 2, columns),
+    )
 
 
 def _order(levels: Array[int, 1], largest: int, active: int) -> Array[int, 1]:
@@ -155,9 +154,14 @@ def _tree(
             size[p] = 1
             flux[p] = values[p]
             added[p] = True
-            for neighbour in _neighbours(p, rows, columns, eight):
-                if added[neighbour]:
-                    _union(parent, size, flux, p, neighbour)
+            around = _around(p, rows, columns)
+            for y in range(around.top, around.bottom):
+                for x in range(around.left, around.right):
+                    neighbour = y * columns + x
+                    if not added[neighbour] or parent[neighbour] == parent[p]:
+                        continue  # `p` itself, or in its set already
+                    if eight or y == p // columns or x == p % columns:
+                        _union(parent, size, flux, p, neighbour)
             i += 1
         kept = 0
         for node in range(previous_start, previous_stop):
@@ -330,10 +334,15 @@ def deblend_markers(
         while len(flood) > 0:
             p = flood.pop()
             smallest = min(smallest, p)
-            for neighbour in _neighbours(p, rows, columns, eight):
-                if markers[neighbour] == 0 and levels[neighbour] >= floor:
-                    markers[neighbour] = label
-                    flood.append(neighbour)
+            around = _around(p, rows, columns)
+            for y in range(around.top, around.bottom):
+                for x in range(around.left, around.right):
+                    neighbour = y * columns + x
+                    if markers[neighbour] != 0 or levels[neighbour] < floor:
+                        continue
+                    if eight or y == p // columns or x == p % columns:
+                        markers[neighbour] = label
+                        flood.append(neighbour)
         first_pixels.append(smallest)
     ranks: list[int] = []
     for m in range(len(final)):

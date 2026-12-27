@@ -139,8 +139,10 @@ def byte_of_grey(red: f64, green: f64, blue: f64) -> u8:
 
 
 def store_word(light: f64, tables: Tables) -> u16:
-    """The 16-bit sample nearest to `light`."""
+    """The 16-bit sample nearest to `light`. Without tables it takes a power."""
     kept = max(0.0, min(light, 1.0))
+    if tables.curve.size == 0:
+        return to_word(encoded(kept) * 65535.0)
     if kept <= 0.0031308:
         # The curve starts as a line.
         return u16(int(kept * 12.92 * 65535.0 + 0.5) & 65535)
@@ -264,6 +266,6 @@ def _curve() -> Array[f64, 1]:
 def _lights(white: int) -> Array[f64, 1]:
     """The light for each sample from 0 to `white`."""
     result = Array.zeros(white + 1, f64)
-    for i in range(white + 1):
+    for i in prange(white + 1):
         result[i] = linear(i / white)
     return result

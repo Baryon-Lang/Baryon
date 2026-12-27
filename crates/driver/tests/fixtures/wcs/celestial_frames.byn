@@ -1,0 +1,51 @@
+"""The frame of a header's axes and what `transform_to` makes of it (roadmap 3.32.7), as AstroPy 8.0.3
+prints them. One text differs: AstroPy writes the equinox of such a frame as a year, `2000.0`, where
+Baryon keeps `J2000.000`. Compared by `../../build/wcs_celestial_frame.rs`."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from astrobaryon.wcs.utils import wcs_to_celestial_frame
+
+
+def system(
+    longitude: Owned[str], latitude: Owned[str], radesys: Owned[str], equinox: float,
+) -> WCS:
+    """A system with these axes in the frame `radesys` names, `equinox` left out when it is zero."""
+    w = WCS(naxis=2)
+    w.wcs.ctype = [longitude, latitude]
+    w.wcs.radesys = radesys
+    if equinox > 0.0:
+        w.wcs.equinox = equinox
+    return w
+
+
+def main() -> Raises[None, ValueError]:
+    one = SkyCoord(ra=83.633 * u.deg, dec=22.0145 * u.deg)
+    many = SkyCoord(ra=Array([10.0, 201.365]) * u.deg, dec=Array([41.2, -43.019]) * u.deg)
+    for w in [
+        system("RA---TAN", "DEC--TAN", "ICRS", 0.0),
+        system("RA---TAN", "DEC--TAN", "FK5", 0.0),
+        system("RA---TAN", "DEC--TAN", "FK5", 2015.5),
+        system("RA---TAN", "DEC--TAN", "FK4", 0.0),
+        system("RA---TAN", "DEC--TAN", "FK4", 1975.0),
+        system("DEC--TAN", "RA---TAN", "FK4-NO-E", 1950.0),
+        system("RA---TAN", "DEC--TAN", "", 0.0),
+        system("RA---TAN", "DEC--TAN", "", 1950.0),
+        system("RA---TAN", "DEC--TAN", "", 2000.0),
+        system("GLON-CAR", "GLAT-CAR", "", 0.0),
+        system("GLON-CAR", "GLAT-CAR", "FK5", 2000.0),
+    ]:
+        frame = wcs_to_celestial_frame(w)
+        print(frame)
+        print(one.transform_to(frame))
+        print(many.transform_to(frame))
+    for w in [
+        WCS(naxis=2),
+        system("RA---TAN", "DEC--TAN", "banana", 0.0),
+        system("SLON-TAN", "SLAT-TAN", "", 0.0),
+    ]:
+        try:
+            print(wcs_to_celestial_frame(w))
+        except ValueError as error:
+            print(error.message)

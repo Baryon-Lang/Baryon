@@ -95,9 +95,9 @@ True
 - **Ripley's modes** correct for neighbours unseen beyond the edges: `"translation"`, `"ohser"`,
   `"var-width"` and `"ripley"` need all four edges, `"none"` needs none and is too low near them.
   The data are an array of two columns, x and y.
-- **Cost**: Ripley's K looks at every pair of points. `"none"` and `"var-width"` hold nothing but
-  the counts; the other modes hold four numbers for each pair, 1.6 GB for 10,000 points. Every other
-  function reads its data a few times.
+- **Cost**: Ripley's K looks at every pair of points, on every core, and holds none of them: 2,000
+  points at 50 radii take 18 ms on four cores with `"translation"` and 50 with `"ripley"`, where
+  AstroPy takes 0.24 s with the first. Every other function reads its data a few times.
 - **Errors**: settings AstroPy refuses raise its `ValueError`, with its message.
 
 ## What differs from AstroPy

@@ -1,0 +1,289 @@
+"""The linear least-squares solve of many points behind AstroBaryon's `LinearLSQFitter` (roadmap
+4.2.14.22), a piece of the points at a time.
+
+A piece holds the equations of `PIECE` points, a row for each unknown and one for the right-hand
+side, so that it stays in a core's cache. The pieces are shared among the cores and what each adds
+up is joined in order, so the solution has the same bits on any number of them.
+
+1. The products of each two columns, divided by the columns' lengths, are factored by Cholesky
+   to a triangle R1. That is quick but squares the condition of the equations: alone it would lose
+   digits. Where the columns are too close to dependent for it, such as a line's over a few days of
+   Julian dates, R1 comes from Householder reflections of the pieces instead.
+2. The columns turned by the inverse of R1 are orthogonal but for that loss, and their products are
+   factored to R2, close to the identity. R2 R1 is the triangle a Householder reduction of the
+   equations gives, to rounding, and its singular values are theirs. The solution comes from the
+   turned columns, so what step 1 lost falls out of it: against 110-digit arithmetic its error is
+   mostly smaller than that of a singular value decomposition of the whole matrix.
+
+Equations that do not settle every unknown are left to the caller. Internal to the standard library.
+"""
+
+import math
+
+from linalg import LinAlgError, svd
+
+PIECE: Final = 512  # how many points a piece holds: a power of two
+# The most shares the pieces are added up in, each by one core at a time.
+_SHARES: Final = 64
+
+# The rows of the pieces from which waking the other cores costs less than they save.
+_MANY_ROWS: Final = 256
+# The least square of what a column of length 1 keeps apart from those before it for step 1's
+# products: with less, the columns turned in step 2 would not be close to orthogonal.
+_APART: Final = 1e-10
+# The columns' squared lengths between which their products lose no digits.
+_LEAST: Final = 1e-200
+_MOST: Final = 1e200
+
+
+class TallSolution(Struct):
+    """The least-squares solution of many equations of full rank."""
+
+    values: Array[f64, 1]  # each unknown's value
+    residual: f64  # the sum of squared residuals
+    singular_values: Array[f64, 1]  # of the columns, each divided by its sum of squares
+    products: Array[f64, 2]  # of each two columns, as given
+
+
+def pieces_of(count: int) -> int:
+    """How many pieces hold `count` points."""
+    return (count + PIECE - 1) // PIECE
+
+
+def worth_sharing(pieces: Array[f64, 3]) -> bool:
+    """Whether the work on `pieces` is shared among the cores. The bits are the same either way."""
+    return pieces.shape[0] * pieces.shape[1] >= _MANY_ROWS
+
+
+def _products(
+    pieces: Array[f64, 3], first: int, stop: int, weights: Array[f64, 2],
+) -> Array[f64, 2]:
+    """The products of each two columns, and of each with the right-hand side, over the pieces from
+    `first` to before `stop`, in the upper triangle: of the columns as they are when `weights` is
+    empty, else of the columns turned by them, column `k` the sum of `weights[j, k]` times column
+    `j` for `j` up to `k`."""
+    rows = pieces.shape[1]
+    unknowns = rows - 1
+    out: Array[f64, 2] = Array.zeros((rows, rows))
+    # A copy that lies together in memory, whose loops the compiler does two points at a time.
+    work: Array[f64, 2] = Array.zeros((rows, PIECE))
+    for b in range(first, stop):
+        for k in range(rows):
+            work[k, :] = pieces[b, k, :]
+        if len(weights) > 0:
+            # From the last column, which each before it no longer needs.
+            for k in range(unknowns - 1, -1, -1):
+                for i in range(PIECE):
+                    work[k, i] *= weights[k, k]
+                for j in range(k):
+                    share = weights[j, k]
+                    for i in range(PIECE):
+                        work[k, i] += share * work[j, i]
+        for p in range(unknowns):
+            for q in range(p, rows):
+                total = 0.0
+                for i in simd(range(PIECE)):
+                    total += work[p, i] * work[q, i]
+                out[p, q] += total
+    return out
+
+
+def _joined(pieces: Array[f64, 3], weights: Array[f64, 2]) -> Array[f64, 2]:
+    """`_products` over every piece, shared among the cores."""
+    count = pieces.shape[0]
+    rows = pieces.shape[1]
+    shares = min(_SHARES, count)
+    parts: Array[f64, 3] = Array.zeros((shares, rows, rows))
+    if worth_sharing(pieces):
+        for s in prange(shares):
+            stop = (s + 1) * count // shares
+            parts[s, :, :] = _products(pieces, s * count // shares, stop, weights)
+    else:
+        for s in range(shares):
+            stop = (s + 1) * count // shares
+            parts[s, :, :] = _products(pieces, s * count // shares, stop, weights)
+    out: Array[f64, 2] = Array.zeros((rows, rows))
+    for s in range(shares):
+        for p in range(rows):
+            for q in range(p, rows):
+                out[p, q] += parts[s, p, q]
+    return out
+
+
+def _factored(products: Array[f64, 2], size: int, least: f64) -> Array[f64, 2] | None:
+    """The upper triangle R with Rᵀ R the first `size` rows and columns of `products`, given by
+    their upper triangle, or None when a diagonal entry's square is not above `least`."""
+    out: Array[f64, 2] = Array.zeros((size, size))
+    for p in range(size):
+        for q in range(p, size):
+            rest = products[p, q]
+            for k in range(p):
+                rest -= out[k, p] * out[k, q]
+            if q > p:
+                out[p, q] = rest / out[p, p]
+            elif rest > least:
+                out[p, p] = math.sqrt(rest)
+            else:
+                return None
+    return out
+
+
+def _folded(triangle: Array[f64, 2], block: Array[f64, 2], lengths: Array[f64, 1]) -> Array[
+    f64, 2
+]:
+    """The upper triangle that Householder reflections make of `triangle` above the equations of
+    `block`, a row for each unknown, each divided by its one of `lengths`."""
+    size = len(triangle)
+    count = block.shape[1]
+    out = triangle.copy()
+    work: Array[f64, 2] = Array.zeros((size, count))
+    for k in range(size):
+        work[k, :] = block[k, :] / lengths[k]
+    for k in range(size):
+        total = 0.0
+        for i in simd(range(count)):
+            total += work[k, i] * work[k, i]
+        if total == 0.0:
+            continue
+        head = out[k, k]
+        end = -math.copysign(math.sqrt(head * head + total), head)
+        first = head - end
+        for j in range(k + 1, size):
+            along = 0.0
+            for i in simd(range(count)):
+                along += work[k, i] * work[j, i]
+            along = (along + first * out[k, j]) / (end * first)
+            out[k, j] += along * first
+            for i in range(count):
+                work[j, i] += along * work[k, i]
+        out[k, k] = end
+    return out
+
+
+def _reflected(pieces: Array[f64, 3], lengths: Array[f64, 1]) -> Array[f64, 2]:
+    """The triangle Householder reflections make of the columns of `pieces`, each divided by its one
+    of `lengths`: the shares apart, then their triangles together."""
+    count = len(pieces)
+    size = len(lengths)
+    shares = min(_SHARES, count)
+    parts: Array[f64, 3] = Array.zeros((shares, size, size))
+    for s in prange(shares):
+        part: Array[f64, 2] = Array.zeros((size, size))
+        for b in range(s * count // shares, (s + 1) * count // shares):
+            part = _folded(part, pieces[b, :size, :], lengths)
+        parts[s, :, :] = part.T
+    out: Array[f64, 2] = Array.zeros((size, size))
+    ones = Array.ones(size)
+    for s in range(shares):
+        out = _folded(out, parts[s, :, :], ones)
+    return out
+
+
+def _inverse(triangle: Array[f64, 2]) -> Array[f64, 2]:
+    """The inverse of the upper `triangle`, upper too."""
+    size = len(triangle)
+    out: Array[f64, 2] = Array.zeros((size, size))
+    for k in range(size):
+        out[k, k] = 1.0 / triangle[k, k]
+        for i in range(k - 1, -1, -1):
+            total = 0.0
+            for j in range(i + 1, k + 1):
+                total -= triangle[i, j] * out[j, k]
+            out[i, k] = total / triangle[i, i]
+    return out
+
+
+def _settled(triangle: Array[f64, 2], right: Array[f64, 1]) -> Array[f64, 1]:
+    """The solution of Rᵀ R c = `right`, R being the upper `triangle`."""
+    size = len(triangle)
+    out = right.copy()
+    for i in range(size):
+        for j in range(i):
+            out[i] -= triangle[j, i] * out[j]
+        out[i] /= triangle[i, i]
+    for i in range(size - 1, -1, -1):
+        for j in range(i + 1, size):
+            out[i] -= triangle[i, j] * out[j]
+        out[i] /= triangle[i, i]
+    return out
+
+
+def _missed_in(pieces: Array[f64, 3], b: int, values: Array[f64, 1]) -> f64:
+    """`_missed` of piece `b` alone."""
+    unknowns = len(values)
+    miss = pieces[b, unknowns, :].copy()
+    for j in range(unknowns):
+        miss -= values[j] * pieces[b, j, :]
+    total = 0.0
+    for i in simd(range(PIECE)):
+        total += miss[i] * miss[i]
+    return total
+
+
+def _missed(pieces: Array[f64, 3], values: Array[f64, 1]) -> f64:
+    """The sum of the squares of what the unknowns' `values` leave of the right-hand side."""
+    count = len(pieces)
+    parts: Array[f64, 1] = Array.zeros(count)
+    if worth_sharing(pieces):
+        for b in prange(count):
+            parts[b] = _missed_in(pieces, b, values)
+    else:
+        for b in range(count):
+            parts[b] = _missed_in(pieces, b, values)
+    whole = 0.0
+    for part in parts:
+        whole += part
+    return whole
+
+
+def tall_solution(pieces: Array[f64, 3], share: f64) -> TallSolution | None:
+    """The least-squares solution of the equations in `pieces`, each `PIECE` points with a row for
+    each unknown and one for the right-hand side, 0 past the last point. None where a singular value
+    is at most `share` times the largest, and for a column of zeros, a NaN, or numbers whose squares
+    overflow."""
+    unknowns = pieces.shape[1] - 1
+    none: Array[f64, 2] = Array.zeros((0, 0))
+    products = _joined(pieces, none)
+    given: Array[f64, 2] = Array.zeros((unknowns, unknowns))
+    lengths: Array[f64, 1] = Array.zeros(unknowns)
+    for k in range(unknowns):
+        if not (products[k, k] > _LEAST and products[k, k] < _MOST):
+            return None
+        lengths[k] = math.sqrt(products[k, k])
+    for p in range(unknowns):
+        for q in range(p, unknowns):
+            given[p, q] = products[p, q]
+            given[q, p] = products[p, q]
+            products[p, q] = products[p, q] / lengths[p] / lengths[q]
+    factor = _factored(products, unknowns, _APART)
+    first = factor if factor is not None else _reflected(pieces, lengths)
+    for k in range(unknowns):
+        if first[k, k] == 0.0:
+            return None
+    weights = _inverse(first)
+    for j in range(unknowns):
+        for k in range(j, unknowns):
+            weights[j, k] = weights[j, k] / lengths[j]
+    products = _joined(pieces, weights)
+    second = _factored(products, unknowns, 0.5)
+    if second is None:
+        return None
+    scaled = second @ first
+    for p in range(unknowns):
+        for q in range(p, unknowns):
+            scaled[p, q] /= lengths[q]
+    try:
+        _, sizes, _ = svd(scaled, False)
+    except LinAlgError:
+        return None
+    if not sizes[unknowns - 1] > share * sizes[0]:
+        return None
+    along = _settled(second, products[:unknowns, unknowns].copy())
+    values: Array[f64, 1] = Array.zeros(unknowns)
+    for j in range(unknowns):
+        for k in range(j, unknowns):
+            values[j] += weights[j, k] * along[k]
+    residual = _missed(pieces, values)
+    if not math.isfinite(residual):
+        return None
+    return TallSolution(values, residual, sizes, given)

@@ -2,6 +2,7 @@
 //! 8.0.3 printed for the same programs. `tests/fixtures/sky_guide/generate.py` runs them as
 //! Python and records it.
 
+use super::examples::prints;
 use super::sky_shown::{assert_as_astropy, printed};
 use std::io;
 
@@ -164,6 +165,55 @@ fn many_angles_and_distances_read_as_in_astropy() -> io::Result<()> {
     )?;
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/tutorials.txt"));
     Ok(())
+}
+
+/// 600 angles and positions, written on every core, have the texts each has alone, NaN and negative
+/// ones included, and a separator that cannot be used raises among many as it does among few
+/// (roadmap 4.2.18.76).
+#[test]
+fn many_angles_are_written_as_each_is_alone() -> io::Result<()> {
+    prints(
+        "sky-guide-many-texts",
+        r#"import math
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    values = Array.linspace(-80.0, 80.0, 600)
+    values[7] = math.nan
+    angles = Angle(values * u.deg)
+    texts = angles.to_string(sep=":", precision=2, alwayssign=True)
+    print(texts[0], texts[7], texts[599])
+    print(texts == [
+        Angle(value * u.deg).to_string(sep=":", precision=2, alwayssign=True) for value in values
+    ])
+    values[7] = 1.0
+    stars = SkyCoord((values + 100.0) * u.deg, values * u.deg)
+    print(stars.to_string("hmsdms") == [
+        SkyCoord((value + 100.0) * u.deg, value * u.deg).to_string("hmsdms") for value in values
+    ])
+    for count in [3, 600]:
+        try:
+            print(len(Angle(values[:count] * u.deg).to_string(sep=":-/|")))
+        except ValueError as error:
+            print(error)
+        try:
+            print(len(stars[:count].to_string("hours")))
+        except ValueError as error:
+            print(error)
+"#,
+        "\
+-80:00:00.00 nan +80:00:00.00
+True
+True
+Invalid separator specification for converting angle to string.
+Invalid style.  Valid options are: hmsdms,dms,decimal
+Invalid separator specification for converting angle to string.
+Invalid style.  Valid options are: hmsdms,dms,decimal
+",
+    )
 }
 
 /// The text of a `WCS` (roadmap 4.2.18.41).
@@ -380,5 +430,18 @@ def main() -> None:
         ran,
         "a table of positions has 2 columns, the two angles, found 3\n"
     );
+    Ok(())
+}
+
+/// Positions written as texts and as numbers in a frame given as an object, one and many, a
+/// longitude beside a quantity, a motion beside one text, a list of positions and an FK4 frame at
+/// a time written as text, with what each refuses (roadmap 4.2.18.75).
+#[test]
+fn positions_are_written_every_way_the_guide_shows() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-ways",
+        include_str!("../fixtures/sky_guide/ways.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/ways.txt"));
     Ok(())
 }

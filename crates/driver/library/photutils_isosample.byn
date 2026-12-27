@@ -10,9 +10,10 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import cos, isfinite, nan, sin, sqrt
 
 from astrobaryon.units import rad as _rad
-from astrobaryon_stats_bounds import Clipping, whole_bounds
+from astrobaryon_stats_bounds import Clipping
 from astrobaryon_stats_clip import SigmaClip
 from astrobaryon_stats_grow import grown
+from astrobaryon_stats_whole import whole_bounds
 from photutils_isogeometry import EllipseGeometry, duplicate, misses, ring, usable
 from photutils_isointegrate import MEDIAN, NEAREST_NEIGHBOR, Points, is_area, no_points
 from photutils_isointegrate import walk, walk_sectors

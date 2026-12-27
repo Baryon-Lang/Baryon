@@ -148,6 +148,7 @@ What becomes easier, what becomes harder, and what we give up.
 | [0116. Baryon ships `ccdproc`, with ccdproc's names](0116-ccdproc.md) | Accepted |
 | [0117. A call follows `/` and `*` in a function's parameters](0117-parameters-passed-in-one-way.md) | Accepted |
 | [0118. A tuple never changes](0118-tuples-never-change.md) | Accepted |
+| [0119. A magnitude carries the unit its flux is in, `mag(AB)` or `mag(ct / s)`](0119-magnitudes-of-a-physical-unit.md) | Accepted |
 | [0120. `baryon run` keeps the programs it builds](0120-run-keeps-programs.md) | Accepted |
 | [0122. The sum of integers narrower than 64 bits is a 64-bit integer](0122-sums-of-narrow-integers.md) | Accepted |
 | [0123. A library function takes the arguments after one it leaves out by name only](0123-arguments-after-a-left-out-one.md) | Accepted |

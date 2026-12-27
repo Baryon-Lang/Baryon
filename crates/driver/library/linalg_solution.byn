@@ -1,0 +1,150 @@
+"""Internal file of `linalg` (decision 0040): the shortest least-squares solution behind `lstsq`
+(roadmap 3.10.24). A program cannot import this file.
+
+`linalg_svd` makes the singular vectors of a matrix from those of a bidiagonal one, and that takes
+more than half its time. A solution needs only their products with the right sides, so here the
+reflections turn the right sides and the solutions, a few columns, instead of two square matrices.
+"""
+
+from math import isfinite
+from linalg_bidiagonal import bidiagonal
+from linalg_common import LinAlgError, scaling_power, times_power_of_two
+from linalg_divide import bidiagonal_svd
+from linalg_qr import reflections
+from linalg_svd import SMALL, svd
+from linalg_vectors import times_vector
+
+# How many times its columns a matrix must have in rows to be cut into blocks of rows.
+TALL: Final = 8
+# The fewest rows of a block.
+BLOCK: Final = 256
+
+
+def solution(
+    a: Array[f64, 2], b: Array[f64, 2], share: f64,
+) -> Raises[tuple[Array[f64, 2], Array[f64, 1], int], LinAlgError]:
+    """The shortest `x` for which the squares of `a @ x - b` add up to the least, the singular
+    values of `a`, falling, and how many of them are above `share` times the first; the others
+    count as 0. Raises `LinAlgError` when an entry of `a` is infinite or NaN."""
+    m = a.shape[0]
+    n = a.shape[1]
+    if m >= n:
+        if 2 * m <= 3 * n:
+            return _solved(a.copy(), b.T.copy(), share, False)
+        joined = Array.zeros((m, n + b.shape[1]), f64)
+        joined[:, :n] = a
+        joined[:, n:] = b
+        top = _triangle(joined, n)
+        return _solved(top[:, :n].copy(), top[:, n:].T.copy(), share, False)
+    tall = a.T.copy()
+    if 2 * n <= 3 * m:
+        return _solved(tall, b.T.copy(), share, True)
+    factors = reflections(tall, m)
+    part, s, rank = _solved(_upper(tall, m), b.T.copy(), share, True)
+    turned = Array.zeros((b.shape[1], n), f64)
+    turned[:, :m] = part.T
+    for i in range(m - 1, -1, -1):
+        _turn(turned, tall[i:, i].copy(), factors[i], i)
+    return turned.T.copy(), s, rank
+
+
+def above(s: Array[f64, 1], share: f64) -> int:
+    """How many of the singular values `s`, which fall, are above `share` times the first."""
+    count = 0
+    for value in s:
+        if value > share * s[0]:
+            count += 1
+    return count
+
+
+def _triangle(joined: Array[f64, 2], n: int) -> Array[f64, 2]:
+    """The first `n` rows of `joined` after the reflections that make its first `n` columns upper
+    triangular. Of a matrix with many more rows, blocks of rows are made so first, each in a core's
+    own memory, and then the triangles of all of them (J. Demmel and others, "Communication-optimal
+    parallel and sequential QR and LU factorizations", 2012)."""
+    m = joined.shape[0]
+    width = joined.shape[1]
+    size = max(TALL // 2 * n, BLOCK)
+    if m < 2 * size or n == 0:
+        work = joined.copy()
+        reflections(work, n)
+        return _upper(work, n)
+    count = m // size
+    tops = Array.zeros((count, n, width), f64)
+    for k in prange(count):
+        work = joined[k * size : m if k == count - 1 else (k + 1) * size, :].copy()
+        reflections(work, n)
+        tops[k, :, :] = _upper(work, n)
+    return _triangle(tops.reshape((count * n, width)), n)
+
+
+def _upper(work: Array[f64, 2], n: int) -> Array[f64, 2]:
+    """The first `n` rows of `work` without what lies below the diagonal."""
+    result = Array.zeros((n, work.shape[1]), f64)
+    for i in range(n):
+        for j in range(i, work.shape[1]):
+            result[i, j] = work[i, j]
+    return result
+
+
+def _solved(
+    a: Owned[Array[f64, 2]], sides: Owned[Array[f64, 2]], share: f64, transposed: bool,
+) -> Raises[tuple[Array[f64, 2], Array[f64, 1], int], LinAlgError]:
+    """`solution` for `a` with no fewer rows than columns, or with `transposed` for its transpose,
+    and right sides in the rows of `sides`."""
+    m = a.shape[0]
+    n = a.shape[1]
+    if n <= SMALL:
+        u, s, vh = svd(a, full_matrices=False)
+        rank = above(s, share)
+        if transposed:
+            return (_over(sides @ vh.T, s, rank) @ u.T).T.copy(), s, rank
+        return (_over(sides @ u, s, rank) @ vh).T.copy(), s, rank
+    if not isfinite(a).all():
+        raise LinAlgError("SVD did not converge")
+    power = scaling_power(a, 240, 25)
+    if power != 0:
+        for i in range(m):
+            for j in range(n):
+                a[i, j] = times_power_of_two(a[i, j], -power)
+    # a == q @ left.T @ diag(s) @ right @ p.T
+    reduced = bidiagonal(a)
+    parts = bidiagonal_svd(reduced.diagonal, reduced.above, 0, n, 0, True)
+    s = parts.values.copy()
+    for i in range(n):
+        s[i] = times_power_of_two(s[i], power)
+    rank = above(s, share)
+    if transposed:
+        for i in range(n - 1):
+            _turn(sides, reduced.vectors[i, i + 1 :].copy(), reduced.row_factors[i], i + 1)
+        inside = _over(sides @ parts.right.T, s, rank) @ parts.left
+        turned = Array.zeros((sides.shape[0], m), f64)
+        turned[:, :n] = inside
+        for i in range(n - 1, -1, -1):
+            _turn(turned, reduced.vectors[i:, i].copy(), reduced.column_factors[i], i)
+        return turned.T.copy(), s, rank
+    for i in range(n):
+        _turn(sides, reduced.vectors[i:, i].copy(), reduced.column_factors[i], i)
+    turned = _over(sides[:, :n] @ parts.left.T, s, rank) @ parts.right
+    for i in range(n - 2, -1, -1):
+        _turn(turned, reduced.vectors[i, i + 1 :].copy(), reduced.row_factors[i], i + 1)
+    return turned.T.copy(), s, rank
+
+
+def _over(sides: Owned[Array[f64, 2]], s: Array[f64, 1], rank: int) -> Array[f64, 2]:
+    """`sides` with each column divided by its singular value, or 0 from column `rank` on."""
+    for i in range(sides.shape[0]):
+        for j in range(len(s)):
+            sides[i, j] = sides[i, j] / s[j] if j < rank else 0.0
+    return sides
+
+
+def _turn(rows: InOut[Array[f64, 2]], vector: Owned[Array[f64, 1]], factor: f64, first: int):
+    """Each of the `rows` takes, from place `first` on, the reflection with this `vector`, whose
+    first entry is 1 whatever it holds, and this `factor`."""
+    vector[0] = 1.0
+    along = times_vector(rows[:, first:], vector)
+    for i in range(rows.shape[0]):
+        share = factor * along[i]
+        for j in range(len(vector)):
+            rows[i, first + j] -= share * vector[j]

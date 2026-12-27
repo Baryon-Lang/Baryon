@@ -36,6 +36,8 @@ def edges_of_bytes(
     numbers, found = numbers_of_bytes(tables), _of_squares(amount, samples.size)
     last, past = len(found) - 1, i32(255 if border == Border.WHITE else 0)
     result = samples.copy()
+    if columns == 0:
+        return result
     # A row as one line of numbers is read several at a time.
     flat = samples.copy().reshape((rows, wide))
     for row in prange(rows):

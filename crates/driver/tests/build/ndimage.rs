@@ -50,6 +50,18 @@ fn images_and_lines_have_the_same_extremes() -> io::Result<()> {
     )
 }
 
+/// A mask dilated by runs of the structure is the one dilated by a look at each of its points (roadmap
+/// 3.22.15): 3,000 random masks with even sides, origins, repeats and structures wider than the 255
+/// columns that a byte counts.
+#[test]
+fn masks_grow_as_by_each_point_of_the_structure() -> io::Result<()> {
+    prints(
+        "ndimage-dilation",
+        include_str!("../fixtures/ndimage/dilation.byn"),
+        "404180 pixels compared, 0 differ\n",
+    )
+}
+
 /// A rank filter of a line under a wide window gives the value of that rank in each window sorted
 /// alone, with ties, NaN and lines shorter than the window (roadmap 3.22.6).
 #[test]
@@ -125,6 +137,18 @@ fn interpolation_matches_scipy_to_the_bit() -> io::Result<()> {
     Ok(())
 }
 
+/// `map_coordinates` at 1,200 points and `rotate`, which filter eight columns side by side and work
+/// out a line of points at once (roadmap 3.22.17), give the bits of `SciPy` 1.18.1's values in
+/// seven modes and five orders.
+#[test]
+fn many_points_and_turned_images_match_scipy() -> io::Result<()> {
+    prints(
+        "ndimage-resampled",
+        include_str!("../fixtures/ndimage/resampled.byn"),
+        include_str!("../fixtures/ndimage/resampled.txt"),
+    )
+}
+
 /// The rank and edge filters, the morphology of masks and images, `shift`, `rotate`,
 /// `center_of_mass` and `distance_transform_edt` give `SciPy`'s values in 400 cases, 20 of each
 /// function. Those `SciPy` works out through BLAS may differ in the last digits, as
@@ -176,4 +200,97 @@ fn bad_arguments_raise_scipys_errors() {
          [1. 5. 0.]\n",
     )
     .unwrap();
+}
+
+/// The rank filters of images give the value that sorting each window finds: over the edges of the
+/// blocks an image is cut in, in every boundary mode, under a box of few points, whose windows are
+/// sorted, and a line and a footprint with holes, whose windows slide, with NaN, infinities and
+/// many equal numbers (roadmap 3.22.14).
+#[test]
+fn sliding_windows_give_what_sorting_each_window_does() -> io::Result<()> {
+    let program = r#"from math import inf, isnan, nan
+from ndimage import median_filter, percentile_filter, rank_filter
+
+
+def reads(index: int, length: int, mode: str) -> int:
+    if index >= 0 and index < length:
+        return index
+    if mode == "constant":
+        return -1
+    if mode == "nearest":
+        return min(max(index, 0), length - 1)
+    if mode == "wrap":
+        return index % length
+    turn = index % (2 * length)
+    return turn if turn < length else 2 * length - 1 - turn
+
+
+def sorted_windows(
+    image: Array[f64, 2], box: Array[bool, 2], rank: int, mode: str
+) -> Array[f64, 2]:
+    rows, columns = image.shape
+    height, width = box.shape
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            window: list[f64] = []
+            for a in range(height):
+                for b in range(width):
+                    if box[a, b]:
+                        row = reads(i + a - height // 2, rows, mode)
+                        column = reads(j + b - width // 2, columns, mode)
+                        window.append(7.0 if row < 0 or column < 0 else image[row, column])
+            numbers = [value for value in window if not isnan(value)]
+            numbers.sort()
+            out[i, j] = numbers[rank] if rank < len(numbers) else nan
+    return out
+
+
+def differing(found: Array[f64, 2], wanted: Array[f64, 2]) -> int:
+    count = 0
+    for i in range(found.shape[0]):
+        for j in range(found.shape[1]):
+            same = found[i, j] == wanted[i, j] or (isnan(found[i, j]) and isnan(wanted[i, j]))
+            count += 0 if same else 1
+    return count
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    holes: Array[bool, 2] = Array.fill((5, 4), True)
+    holes[0, 0] = False
+    holes[2, 1] = False
+    line: Array[bool, 2] = Array.fill((1, 70), True)
+    for shape in [(70, 131), (3, 5), (129, 2)]:
+        image: Array[f64, 2] = Array.zeros(shape)
+        for i in range(shape[0]):
+            for j in range(shape[1]):
+                mixed = (i * 7919 + j * 104729) % 10007
+                image[i, j] = f64(mixed % 40 if j % 3 == 0 else mixed)
+                if mixed % 17 < 3:
+                    image[i, j] = [nan, inf, -inf][mixed % 17]
+        wrong = 0
+        for mode in ["reflect", "nearest", "constant", "wrap"]:
+            square: Array[bool, 2] = Array.fill((3, 3), True)
+            wrong += differing(
+                median_filter(image, 3, mode=mode, cval=7.0), sorted_windows(image, square, 4, mode)
+            )
+            wrong += differing(
+                rank_filter(image, 7, 3, mode=mode, cval=7.0),
+                sorted_windows(image, square, 7, mode),
+            )
+            wrong += differing(
+                rank_filter(image, 5, footprint=holes, mode=mode, cval=7.0),
+                sorted_windows(image, holes, 5, mode),
+            )
+            wrong += differing(
+                percentile_filter(image, 30.0, footprint=line, mode=mode, cval=7.0),
+                sorted_windows(image, line, 21, mode),
+            )
+        print(shape, wrong)
+"#;
+    prints(
+        "ndimage-sliding-windows",
+        program,
+        "(70, 131) 0\n(3, 5) 0\n(129, 2) 0\n",
+    )
 }

@@ -48,6 +48,17 @@ class FK4(Struct, Copy):
         self._has_equinox = True
         self._obstime = obstime
 
+    def __init__(
+        self, *, obstime: str, equinox: str | None = None,
+    ) -> Raises[None, ValueError]:
+        """The frame observed at the time `obstime` writes, `FK4(obstime="J1992.21")` (roadmap
+        4.2.18.75). Raises `ValueError` for text that is no time or no equinox."""
+        made = FK4(equinox, Time(obstime))
+        self._equinox1 = made._equinox1
+        self._equinox2 = made._equinox2
+        self._has_equinox = made._has_equinox
+        self._obstime = made._obstime
+
     @property
     def equinox(self) -> Time[f64]:
         """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
@@ -99,6 +110,17 @@ class FK4NoETerms(Struct, Copy):
         self._equinox2 = equinox.tt.jd2
         self._has_equinox = True
         self._obstime = obstime
+
+    def __init__(
+        self, *, obstime: str, equinox: str | None = None,
+    ) -> Raises[None, ValueError]:
+        """The frame observed at the time `obstime` writes, `FK4NoETerms(obstime="J1992.21")`
+        (roadmap 4.2.18.75). Raises `ValueError` for text that is no time or no equinox."""
+        made = FK4NoETerms(equinox, Time(obstime))
+        self._equinox1 = made._equinox1
+        self._equinox2 = made._equinox2
+        self._has_equinox = made._has_equinox
+        self._obstime = made._obstime
 
     @property
     def equinox(self) -> Time[f64]:

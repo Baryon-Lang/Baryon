@@ -71,6 +71,8 @@ functions! {
             unsafe extern "C" fn(
                 Handle, *const vk::DeviceRequest, Callbacks, *mut Handle,
             ) -> Answer,
+        /// Closes a device, on which nothing may be left.
+        destroy_device: c"vkDestroyDevice" => unsafe extern "C" fn(Handle, Callbacks),
         /// Finds a function of an open device.
         device_function: c"vkGetDeviceProcAddr" =>
             unsafe extern "C" fn(Handle, *const c_char) -> *const c_void,
@@ -119,20 +121,29 @@ functions! {
             unsafe extern "C" fn(
                 Handle, *const vk::LayoutRequest, Callbacks, *mut u64,
             ) -> Answer,
+        /// Forgets what kernels take.
+        destroy_layout: c"vkDestroyPipelineLayout" =>
+            unsafe extern "C" fn(Handle, u64, Callbacks),
         /// Compiles kernels for the device.
         create_pipelines: c"vkCreateComputePipelines" =>
             unsafe extern "C" fn(
                 Handle, u64, u32, *const vk::PipelineRequest, Callbacks, *mut u64,
             ) -> Answer,
+        /// Forgets a compiled kernel.
+        destroy_pipeline: c"vkDestroyPipeline" => unsafe extern "C" fn(Handle, u64, Callbacks),
         /// Makes a place for commands.
         create_pool: c"vkCreateCommandPool" =>
             unsafe extern "C" fn(Handle, *const vk::Plain, Callbacks, *mut u64) -> Answer,
+        /// Forgets a place for commands and the lists in it.
+        destroy_pool: c"vkDestroyCommandPool" => unsafe extern "C" fn(Handle, u64, Callbacks),
         /// Makes a list of commands.
         allocate_commands: c"vkAllocateCommandBuffers" =>
             unsafe extern "C" fn(Handle, *const vk::CommandsRequest, *mut Handle) -> Answer,
         /// Makes a signal the host can wait for.
         create_fence: c"vkCreateFence" =>
             unsafe extern "C" fn(Handle, *const vk::Plain, Callbacks, *mut u64) -> Answer,
+        /// Forgets a signal.
+        destroy_fence: c"vkDestroyFence" => unsafe extern "C" fn(Handle, u64, Callbacks),
         /// Waits for signals.
         wait: c"vkWaitForFences" =>
             unsafe extern "C" fn(Handle, u32, *const u64, u32, u64) -> Answer,

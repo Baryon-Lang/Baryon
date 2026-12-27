@@ -23,12 +23,29 @@ from math import isfinite
 from images.paths import Path
 from images_fonts_along import stand, track_of
 from images_fonts_file import bad_font, read_font
-from images_fonts_folders import place_of
+from images_fonts_folders import font_folders, names_in, place_of
 from images_fonts_lines import laid_out, lines_of
 from images_fonts_postscript import PostScript, read_postscript
 from images_fonts_setting import Covered, Face, Setting, TextFont, block_of, check_letters
 from images_fonts_setting import check_size, covered, default_face, outline_of, set_down, set_lines
 from images_paths_curves import Curve
+
+
+def installed_fonts() -> list[str]:
+    """The fonts installed on the computer, sorted, each by the name that `Font.truetype` reads it
+    by: that of its file, such as "DejaVuSans-Bold". It looks through the folders of fonts each
+    time, so a program calls it once. A font is not opened, so one among them may be damaged.
+
+    ```python
+    from images.fonts import installed_fonts
+
+
+    def main() -> None:
+        for name in installed_fonts():
+            print(name)
+    ```
+    """
+    return names_in(font_folders())
 
 
 class Font(Struct, TextFont):

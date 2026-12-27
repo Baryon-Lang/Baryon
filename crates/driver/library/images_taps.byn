@@ -72,6 +72,8 @@ def averaged[S](
     are those of `byte_tables`. No pixel may be clear, as `is_opaque` says. The more
     taps there are, the more often the exact way is asked: with 11,000 for one sample in 60."""
     rows, columns, channels = samples.shape
+    if rows == 0 or columns == 0:
+        return samples.copy()
     wide = columns * channels
     together = max(_LEAST_HIGH, min(rows // 16, _MOST_HIGH))
     bands = Array.zeros(((rows + together - 1) // together, together, wide), u8)
