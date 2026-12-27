@@ -27,6 +27,7 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `filters-stack.xcf`, `filters-stack-seen.xcf` | Filters one after the other, one that is off, one on a masked layer in a group, and what GIMP shows |
 | `filters-group.xcf`, `filters-mask.xcf`, `filters-mode.xcf`, `filters-part.xcf`, `filters-unknown.xcf` | Files whose filters are refused |
 | `filters.byn` | The program that opens those for [`gimp_filters.rs`](../../build/gimp_filters.rs) |
+| `filters_odd.byn` | The program that opens files with filters that GIMP would not write, which it makes from `filters-part.xcf` |
 | `filters.py`, `record_filters.py`, `inside_gimp_filters.py` | The filters with their settings, and the scripts that write the files, the last run by GIMP |
 | `tell.byn` | Prints a stack, for both programs |
 | `record.py`, `inside_gimp.py` | The scripts that write the files, the second run by GIMP |
