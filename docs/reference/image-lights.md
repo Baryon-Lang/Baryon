@@ -163,8 +163,8 @@ Colours are `color`, sizes in pixels, and shares go from 0 to 1. `sparkle` finds
 described above, and its rays have one colour each. `lens_flare` has three settings, where GIMP's
 Lens Flare has only the place. `gradient_flare` has the parts of GIMP's Gradient Flare, with their
 settings as numbers and lists: it reads none of GIMP's flare files, a `reach` takes the place of the
-size gradient, and there is no Overlay among the ways to paint. The shadows and glows of a shape are on [a page of their own](image-shadows.md), and its
-lamps on [another](image-lamps.md).
+size gradient, and there is no Overlay among the ways to paint. The shadows and glows of a shape are
+on [a page of their own](image-shadows.md), and its lamps on [another](image-lamps.md).
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 source of each.
