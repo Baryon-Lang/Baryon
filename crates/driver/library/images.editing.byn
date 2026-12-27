@@ -140,9 +140,9 @@ class Editor(Struct):
         and `shown` has the colours they mean. The notes of a camera in a PNG or JPEG file become
         `exif`.
 
-        `is_simplified` says whether the file holds more than the editor keeps: saved channels,
-        paths or guides of a file with layers, or a colour profile that is not read. Saving over
-        such a file would lose them.
+        `is_simplified` says whether the file holds more than the editor keeps: saved channels or
+        paths of an `.xcf` file, guides outside of its picture, or a colour profile that is not
+        read. Saving over such a file would lose them.
 
         # Errors
 
@@ -171,7 +171,9 @@ class Editor(Struct):
         for what in opened.left_out:
             if not (is_known and what.startswith("the colour profile")):
                 extras += 1
+        guides = opened.guides.copy()
         editor = Editor.from_layers(opened.layers, opened.size, profile)
+        editor._painter._order._stack.guides = guides
         editor.is_simplified = extras > 0
         return editor
 
@@ -192,8 +194,9 @@ class Editor(Struct):
         what is clear all through. The others have no room for that and get `flat`, on black.
 
         The `profile` goes into a file with layers and PNG, WebP, TIFF and JPEG files. For any other
-        the colours are turned into sRGB. The notes in `exif` go into PNG, WebP and JPEG files, changed to say
-        that the picture is upright and how large it is, and without the camera's small copy of it.
+        the colours are turned into sRGB. The notes in `exif` go into PNG, WebP and JPEG files,
+        changed to say that the picture is upright and how large it is, and without the camera's
+        small copy of it.
         Where the photograph was taken goes along only with `place`, and nothing without `notes`,
         nor in a JPEG file when they are longer than it has room for, about 65,000 bytes.
         `quality` is that of a JPEG or WebP file, 1 to 100, and a WebP file that is `lossless` keeps
@@ -207,7 +210,7 @@ class Editor(Struct):
         """
         write(
             path, self.layers, self.flat, self._painter._order._stack._colors, quality, notes,
-            place, lossless,
+            place, lossless, self.guides,
         )
 
     def fill(
@@ -224,6 +227,13 @@ class Editor(Struct):
 
         `ValueError` for a colour that cannot be read, an `area` of another size, or a group.
         """
+        if area is None and not self.is_on_mask:
+            self._check_pixels()
+            place = self._area.bounds(self.size)
+            size = (place[2] - place[0], place[3] - place[1])
+            box = self._replace_part(Image.new(self.mode, size, color), place, False)
+            self.name_step("Fill")
+            return box
         ink = Image.new(self.mode, self.size, color)
         match area:
             case Selection() as part:
@@ -255,11 +265,19 @@ class Editor(Struct):
         if image.size != self.size:
             raise ValueError("images do not match")
         box = self._area.bounds(self.size)
-        left, top, _, _ = box
-        chosen = self.chosen
         if self.is_on_mask:
             return self._replace_mask(image.crop(box), box, same_step)
         made = image.crop(box) if image.mode == self.mode else image.convert(self.mode).crop(box)
+        return self._replace_part(made, box, same_step)
+
+    def _replace_part(
+        self: InOut[Self], image: Owned[Image], box: tuple[int, int, int, int], same_step: bool
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """What `replace` does once `image` holds only the part `box`, which holds all that is
+        selected, in the mode of the layers."""
+        left, top, _, _ = box
+        chosen = self.chosen
+        made = image
         is_first = not (
             same_step and self._going == Going.REPLACE and self._done[-1].layer == chosen
         )
@@ -284,12 +302,16 @@ class Editor(Struct):
         clear one, or one with `image` on it, whose upper left corner lies `at` a column and a row.
         What of `image` lies outside the picture is cut off."""
         layer = clear_layer(self.size, self.mode, name)
+        box = (0, 0, 0, 0)
         match image:
             case Image() as given:
                 layer.image.paste(given, at)
+                right = min(at[0] + given.width, self.size[0])
+                bottom = min(at[1] + given.height, self.size[1])
+                box = (max(at[0], 0), max(at[1], 0), right, bottom)
             case None:
                 pass
-        self._put_in(layer)
+        self._put_in(layer, box)
 
     def remove_mask(self: InOut[Self], apply: bool = False) -> Raises[None, ValueError]:
         """Takes the mask of the chosen layer away, so that all of the layer shows again. To

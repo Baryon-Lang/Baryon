@@ -1,0 +1,127 @@
+"""The mathematics and the text of `AstroPy` 8.0's `SIP` and `InverseSIP` models (roadmap
+4.2.7.13): the bend of a telescope's focal plane as two polynomials in a pixel's distance from the
+reference pixel, the convention of Shupe and others (2005).
+
+Internal to the standard library. `AstroPy` is copyright (c) 2011-2026, The Astropy Developers,
+under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_text import aligned, model_text, short
+
+
+def sip_shifts(
+    x: Array[f64, 1], y: Array[f64, 1], origin: tuple[f64, f64], bends: list[Array[f64, 2]]
+) -> list[Array[f64, 1]]:
+    """The first two polynomials of `bends` at each point `(x[k], y[k])` counted from `origin`."""
+    left, bottom = origin
+    out: list[Array[f64, 1]] = []
+    for i in range(2):
+        out.append(_polynomial(x, y, left, bottom, bends[i]))
+    return out
+
+
+def _polynomial(
+    x: Array[f64, 1], y: Array[f64, 1], left: f64, bottom: f64, terms: Array[f64, 2]
+) -> Array[f64, 1]:
+    """The sum of `terms[i, j] * u**i * v**j` at each point, with `u = x - left` and
+    `v = y - bottom`, by Horner's rule."""
+    order = terms.shape[0] - 1
+    out: Array[f64, 1] = Array.zeros(x.shape[0])
+    for k in range(x.shape[0]):
+        u = x[k] - left
+        v = y[k] - bottom
+        total = 0.0
+        for i in range(order, -1, -1):
+            row = 0.0
+            for j in range(order - i, -1, -1):
+                row = row * v + terms[i, j]
+            total = total * u + row
+        out[k] = total
+    return out
+
+
+def sip_terms(
+    order: int, prefix: str, lowest: int, given: dict[str, f64] | None, model: str, shown: str
+) -> Array[f64, 2]:
+    """The polynomial of `order` whose coefficients `given` names, such as `"A_2_0"` for the
+    `prefix` `"A"`, the others 0. Stops the program with `AstroPy`'s message where `given` names a
+    term that the order does not have or, below the total power `lowest`, that the convention
+    leaves out; the message says `shown` in place of `prefix`, as `AstroPy`'s does."""
+    assert order >= 0, "Degree of polynomial must be positive or null"
+    out: Array[f64, 2] = Array.zeros((order + 1, order + 1))
+    if given is None:
+        return out
+    names = [f"{prefix}_{i}_{j}" for i, j in _powers(order, lowest)]
+    for name in given:
+        told = name.replace(prefix + "_", shown)
+        assert name in names, f"{model}.__init__() got an unrecognized parameter '{told}'"
+    for i, j in _powers(order, lowest):
+        out[i, j] = given.get(f"{prefix}_{i}_{j}", 0.0)
+    return out
+
+
+def _powers(order: int, lowest: int) -> list[tuple[int, int]]:
+    """The powers of `u` and `v` in each term of a polynomial of `order` without the pure powers
+    below `lowest`, in the order `AstroPy` lists its coefficients."""
+    out: list[tuple[int, int]] = []
+    for i in range(lowest, order + 1):
+        out.append((i, 0))
+    for j in range(max(1, lowest), order + 1):
+        out.append((0, j))
+    for i in range(1, order):
+        for j in range(1, order - i + 1):
+            out.append((i, j))
+    return out
+
+
+def sip_text(
+    name: str, order: list[int], origin: tuple[f64, f64], bends: list[Array[f64, 2]]
+) -> str:
+    """What `print` shows of the `SIP` or `InverseSIP` `name`: each model it is made of."""
+    parts = [f"Model: {name}"]
+    texts: list[str] = []
+    if name == "SIP":
+        for shift in [origin[0], origin[1]]:
+            columns = [aligned(["offset"], f"{-shift}")]
+            texts.append(model_text("Shift", "'x',", "'y',", [], columns))
+    for k in range(2):
+        columns: list[list[str]] = []
+        for i, j in _powers(order[k], 2 if name == "SIP" else 0):
+            columns.append(aligned([f"{_letter(name, k)}{i}_{j}"], f"{bends[k][i, j]}"))
+        if name == "SIP":
+            settings = [f"Order: {order[k]}", f"Coeff. Prefix: {"AB"[k]}"]
+            texts.append(model_text("_SIP1D", "'x', 'y'", "'z',", settings, columns))
+        else:
+            settings = [f"Degree: {order[k]}"]
+            texts.append(model_text("Polynomial2D", "'x', 'y'", "'z',", settings, columns))
+    for text in texts:
+        for line in text.split("\n"):
+            parts.append(f"    {line}")
+        parts.append("")
+    return "\n".join(parts)
+
+
+def sip_line(
+    name: str, order: list[int], origin: tuple[f64, f64], bends: list[Array[f64, 2]]
+) -> str:
+    """The `SIP` or `InverseSIP` `name` on one line, as `AstroPy`'s `__repr__` writes it."""
+    parts: list[str] = []
+    if name == "SIP":
+        for shift in [origin[0], origin[1]]:
+            parts.append(f"<Shift(offset={short(-shift)})>")
+    for k in range(2):
+        shown = [f"{order[k]}"]
+        if name == "SIP":
+            shown.append(f"'{"AB"[k]}'")
+        for i, j in _powers(order[k], 2 if name == "SIP" else 0):
+            shown.append(f"{_letter(name, k)}{i}_{j}={short(bends[k][i, j])}")
+        model = "_SIP1D" if name == "SIP" else "Polynomial2D"
+        parts.append(f"<{model}({", ".join(shown)})>")
+    return f"<{name}([{", ".join(parts)}])>"
+
+
+def _letter(name: str, k: int) -> str:
+    """What the coefficients of polynomial `k` of the model `name` begin with."""
+    if name != "SIP":
+        return "c"
+    return "A_" if k == 0 else "B_"

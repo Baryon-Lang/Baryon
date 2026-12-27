@@ -3,7 +3,7 @@ compares the pictures with the layers they were made from, and with what psd-too
 Then it prints what such a file cannot hold."""
 
 from images import Image
-from images.layers import Blend, Composite, Layer, LayeredImage, open_layers, save_layers
+from images.layers import Blend, Composite, Guides, Layer, LayeredImage, open_layers, save_layers
 from images.paths import Path
 from images.selections import Selection
 from tell import farthest, shown, tell
@@ -55,7 +55,9 @@ def modes(name: str, depth: str) -> Raises[None, OSError | ValueError]:
             refused.append(mode.name)
     in_numbers(layers)
     again = written(
-        name, LayeredImage(layers, {}, {}, (6 * WIDE, ROWS * HIGH), "RGBA" + depth, [])
+        name, LayeredImage(
+            layers, {}, {}, Guides([], []), (6 * WIDE, ROWS * HIGH), "RGBA" + depth, []
+        )
     )
     for group in again.layers:
         mode = group.layers[1].mode
@@ -102,7 +104,7 @@ def stack(base: str, depth: str) -> Raises[LayeredImage, ValueError]:
     }
     line = Path.polygon([(1.0, 2.0), (30.0, 60.0), (-5.0, 7.0)], closed=False)
     paths = {"Box": Path.rectangle((3.0, 4.0, 20.5, 21.0)), "Line": line}
-    return LayeredImage(layers, channels, paths, (40, 30), clear, [])
+    return LayeredImage(layers, channels, paths, Guides([], []), (40, 30), clear, [])
 
 
 def written(name: str, picture: LayeredImage) -> Raises[LayeredImage, OSError | ValueError]:

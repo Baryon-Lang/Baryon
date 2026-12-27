@@ -95,7 +95,9 @@ pub use primitive::{Complex, Float, Integer, Primitive};
 pub use recursion::holds_itself;
 pub use shape::Shape;
 pub use union::{admits_none, optional, union};
-pub use unit::{BaseUnit, Decomposed, Dimension, Exponent, IncompatibleUnits, Unit};
+pub use unit::{
+    BaseUnit, Conversion, Curve, Decomposed, Dimension, Exponent, IncompatibleUnits, Unit,
+};
 
 use database::File;
 use syntax::NodeId;

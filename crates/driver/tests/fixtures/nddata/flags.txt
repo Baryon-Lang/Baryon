@@ -1,0 +1,10 @@
+2 True (2, 3)
+[[ True  True False]
+ [False False  True]]
+saturated 1
+cosmic 3
+flags array shape (1, 2) does not match data shape (2, 3)
+[[ True  True False]
+ [ True False  True]]
+1 True False
+1 [[8 4 5]]

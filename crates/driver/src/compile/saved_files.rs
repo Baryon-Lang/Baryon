@@ -3,14 +3,14 @@
 //! 20 formats, a quarter of all its code.
 //!
 //! The library marks each writer with a call of `written_as(".webp")`, of its internal file
-//! `images_endings`. Where every `Image.save` in the compiled code says its name or its format in
-//! the program's text, the code after a mark for none of them is left out, as an arm of a `match`
-//! is for a struct that nothing makes (the [`members`](super::members) module), and panics if it
-//! is reached. One name that the program makes as it runs keeps every writer.
+//! `images_endings`. Where every `Image.save` and `Editor.save` in the compiled code says its name
+//! or its format in the program's text, the code after a mark for none of them is left out, as an
+//! arm of a `match` is for a struct that nothing makes (the [`members`](super::members) module),
+//! and panics if it is reached. One name that the program makes as it runs keeps every writer.
 //!
 //! `save_layers` of `images.layers` picks between the formats that keep layers in the same way, and
 //! its marks are asked for by its names alone. So a program that saves layers under a name made as
-//! it runs still compiles no writer of `Image.save` for it.
+//! it runs still compiles no writer of `Image.save` for it. `Editor.save` may write either kind.
 
 use mir::{
     Argument, Body, Callee, ConstantValue, Local, Operand, Piece, Place, Rvalue, StatementKind,
@@ -55,7 +55,8 @@ impl Endings {
     }
 
     /// Adds what the call `terminator` of `body` saves, when it is one of `Image.save`, whose
-    /// picture comes first, then the name and the format, or of `save_layers`, whose name does.
+    /// picture comes first, then the name and the format, of `Editor.save`, which has no format, or
+    /// of `save_layers`, whose name comes first.
     pub(super) fn add(
         &mut self,
         db: &dyn TypeDb,
@@ -84,19 +85,24 @@ impl Endings {
         let [_, name, format, _, ..] = arguments.as_slice() else {
             return;
         };
-        if !is_of_library(db, *item, "images", "save") {
+        let is_editor = is_of_library(db, *item, "images.editing", "save");
+        let format = if is_of_library(db, *item, "images", "save") {
+            value(body, format)
+        } else if is_editor {
+            Some(Known::Nothing)
+        } else {
             return;
-        }
-        let ending = match value(body, format) {
+        };
+        let ending = match format {
             Some(Known::Whole(format)) => Some(format!(".{}", format.to_lowercase())),
             Some(Known::Nothing) => value(body, name).and_then(|name| ending(&name)),
             Some(Known::End(_)) | None => None,
         };
-        match ending {
-            Some(ending) => {
-                self.known.insert(ending);
-            }
-            None => self.any = true,
+        if let Some(ending) = ending {
+            self.known.insert(ending);
+        } else {
+            self.any = true;
+            self.any_layered |= is_editor;
         }
     }
 }

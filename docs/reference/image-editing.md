@@ -17,7 +17,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`Editor.open(path)`, `editor.save(path)`](#files) | From and to a file: `.xcf`, `.psd` and `.psb` with its layers, any other as one picture |
 | [`ink(color)`, `to_screen(image)`, `from_screen(image)`](#colours) | Between the colours of a screen and those of a photograph with a colour profile |
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
-| [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time |
+| [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time, also [with a pen or a brush file](#a-pen-and-brushes-from-files) |
 | [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
 | [`fill(color, area=None)`](#a-first-edit) | One colour over the layer, or over [an area of it](#a-part-of-the-picture) |
 | [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
@@ -73,7 +73,7 @@ def main() -> Raises[None, ValueError]:
 ```
 
 ```text
-(79, 219, 322, 262) [255 208  96]
+(79, 219, 321, 261) [255 208  96]
 [32 48 64] [32 48 64]
 ```
 
@@ -85,6 +85,46 @@ Methods that change pixels give the part of the picture they changed, as its lef
 bottom, the last two left out, or `(0, 0, 0, 0)` for none. A window that draws only that part again
 stays quick on a large photograph: one touch of a brush on 24 million pixels takes less than 3
 thousandths of a second in a `--release` build.
+
+### A pen, and brushes from files
+
+`paint` also takes two [`Touch`es](image-brushes.md#a-pen) in place of the two places: where a pen
+was, how hard it was pressed, how it was tilted and when. Then a brush can follow the hand, by its
+[dynamics](image-brushes.md#dynamics). And in place of a `Brush` it takes a
+[`Stamp`](image-brushes.md#marks-from-pictures), whose marks are pictures, such as
+[`load_brush`](image-resources.md#brushes) reads from GIMP's brush files:
+
+```python
+from images import Image
+from images.brushes import Brush, Dynamic, Input, Setting, Stamp, Touch
+from images.editing import Editor
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (200, 100), "black"))
+    pen = Brush(20.0, dynamics=[Dynamic(Input.PRESSURE, Setting.SIZE)])
+    editor.begin()
+    # Pressed harder and harder, in two pieces.
+    editor.paint(Touch(20.0, 30.0, 0.1), Touch(100.0, 30.0, 0.5), pen, "white")
+    editor.paint(Touch(100.0, 30.0, 0.5), Touch(180.0, 30.0, 1.0), pen, "white")
+    print([int((editor.flat[:60, column, 0] > 127).sum()) for column in [40, 100, 160]])
+
+    tile = Stamp([Image.new("L", (8, 8), "white")], spacing=2.0)
+    editor.begin()
+    editor.paint(Touch(20.0, 80.0), Touch(30.0, 80.0), tile, "#ff8000")
+    editor.paint(Touch(30.0, 80.0), Touch(60.0, 80.0), tile, "#ff8000")
+    print((editor.flat[80, 14:50, 0] > 0).astype(u8))
+```
+
+```text
+[4, 10, 18]
+[0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 1]
+```
+
+The marks go on from piece to piece as along one line, so a stroke looks the same however often the
+mouse reported its place: the second tile above lies 16 pixels after the first, across the two
+pieces. Give all of a stroke the same brush. A stamp with colours of its own takes no notice of
+`color`, but for a clear one, with which it erases.
 
 ## Retouching
 
@@ -279,7 +319,8 @@ def main() -> Raises[None, ValueError]:
 ```
 
 `chosen` counts from the lowest layer, 0. A new layer or a copy goes above the chosen one and is
-chosen then. `change_look` changes the opacity, from 0 to 1, the [blend
+chosen then. A clear layer takes no memory until something is painted there, and then only where
+the paint lies. `change_look` changes the opacity, from 0 to 1, the [blend
 mode](image-filters.md#laying-one-picture-on-another) and whether the layer shows. A slider calls it
 many times while it is pulled; calls that follow each other are one step, until `settle`, which a
 window calls when the mouse button goes down. In a picture from a Photoshop file a look also has a
@@ -394,11 +435,11 @@ A group has no pixels. On one, a stroke does nothing, and `fill`, `replace` and 
 
 ### Adjustment layers
 
-`add_adjustment(adjustment)` puts an [adjustment](image-layers.md#adjustment-layers) above the chosen
-layer and chooses it. All that lies below shows in changed colours, and no pixel is lost: paint on a
-lower layer, and the new paint is changed too. When something is selected the adjustment gets a
-mask, and works only there. `change_adjustment(adjustment, same_step=True)` is for a slider: calls
-that follow each other are one step.
+`add_adjustment(adjustment)` puts an [adjustment](image-layers.md#adjustment-layers) above the
+chosen layer and chooses it. All that lies below shows in changed colours, and no pixel is lost:
+paint on a lower layer, and the new paint is changed too. When something is selected the adjustment
+gets a mask, and works only there. `change_adjustment(adjustment, same_step=True)` is for a slider:
+calls that follow each other are one step.
 
 ```python
 from images import Image
@@ -428,10 +469,11 @@ change for good in the layer below. A `.psd` file keeps it, an `.xcf` file has n
 
 ### Layer effects
 
-`change_effects(effects)` gives the chosen layer or group these [effects](image-layers.md#layer-effects)
-in place of those it has, and `[]` takes them away. They follow the layer: paint on it, move it or
-write another word, and its shadow is drawn anew. Like `change_look`, calls that follow each other
-are one step until `settle`, so a slider can call it at every move.
+`change_effects(effects)` gives the chosen layer or group these
+[effects](image-layers.md#layer-effects) in place of those it has, and `[]` takes them away. They
+follow the layer: paint on it, move it or write another word, and its shadow is drawn anew. Like
+`change_look`, calls that follow each other are one step until `settle`, so a slider can call it at
+every move.
 
 ```python
 from images import Image
@@ -744,6 +786,38 @@ A side of `crop`'s box beyond the picture adds clear space, here 20 columns on t
 end the selection, and so does taking them back. Such a step keeps every layer as it was: 96 MB for
 each layer of 24 million pixels.
 
+### Guides
+
+`editor.guides` are the lines that a person puts things in line by, the
+[`Guides`](image-layers.md#guides) of `images.layers`. An `.xcf` file keeps them, and `crop`,
+`resize` and `transpose` take them along:
+
+```python
+from images import Image, Transpose
+from images.editing import Editor
+from images.layers import Guides
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (100, 80), "white"))
+    editor.put_guides(Guides([50], [20]))
+    editor.transpose(Transpose.ROTATE_90)
+    print(editor.guides.columns, editor.guides.rows)
+    editor.undo()
+    editor.undo()
+    print(editor.guides.columns, editor.guides.rows)
+```
+
+It prints:
+
+```text
+[20] [50]
+[] []
+```
+
+`put_guides` is a step like any other. Calls that follow each other are one, for a guide that the
+mouse pulls, until `settle()`. A guide outside of the picture is a `ValueError`.
+
 ## More than 8 bits for a colour
 
 An 8-bit picture has 256 shades of a colour. Make it dark and then light again and it has fewer, so
@@ -913,8 +987,8 @@ make to any other, in the format its ending names. PNG, WebP, TIFF, BMP, TGA, QO
 GIF files keep what is clear, GIF only what is clear all through. The others, such as JPEG, have no
 room for that and get `flat`, on black. A picture with nothing clear in it is saved without an
 alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of the layers, without
-its alpha when nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF and JPEG files, and
-for any other the colours are turned into sRGB. The steps are not saved.
+its alpha when nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF
+and JPEG files, and for any other the colours are turned into sRGB. The steps are not saved.
 
 The layers of a Photoshop file mix as they do there, and a layer or a group that is added mixes as
 the chosen one does. An `.xcf` file keeps that for the modes that GIMP can mix so. `save` raises
@@ -928,11 +1002,12 @@ nothing with `notes=False`, nor in a JPEG file when the notes are longer than it
 `lossless=True` keeps every pixel in a WebP file as it is. A file with layers does not get the
 notes.
 
-With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) a file with layers or a TIFF file keeps
-the samples as they are, and a PNG, PAM or SGI file 16 bits. In any other format they become 8.
+With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) a file with layers or a TIFF
+file keeps the samples as they are, and a PNG, PAM or SGI file 16 bits. In any other format they
+become 8.
 
-The editor keeps layers and [groups](#groups), with a mask or without. Saved channels, paths and
-guides are left out. `is_simplified` is `True` for a file that has some, and for a colour profile
+The editor keeps layers and [groups](#groups), with a mask or without. Saved channels and
+paths are left out. `is_simplified` is `True` for a file that has some, and for a colour profile
 that is damaged or not read, so a program can say so before it saves over such a file.
 
 ## Errors
@@ -940,4 +1015,5 @@ that is damaged or not read, so a program can say so before it saves over such a
 `ValueError` for a picture or a selection of another size, a colour that cannot be read, an opacity
 beyond 0 to 1, a crop or a size without pixels, a layer that does not exist, a mode that layers do
 not have, and for removing the only layer or moving one past the end, and for changing the pixels of
-a group or an adjustment, or the settings of a layer that has none; `OSError` for a file that cannot be read or written. The picture is then as it was.
+a group or an adjustment, or the settings of a layer that has none; `OSError` for a file that cannot
+be read or written. The picture is then as it was.

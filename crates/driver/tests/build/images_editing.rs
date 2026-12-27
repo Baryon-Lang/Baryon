@@ -23,15 +23,15 @@ fn an_editor_changes_undoes_and_saves() -> io::Result<()> {
 const EDITING: &str = "\
 (40, 30) Picture *Paint 1 16,32,48 False False
 no stroke: (0, 0, 0, 0)
-stroke: (1, 11, 25, 20)
-goes on: (16, 11, 40, 20)
+stroke: (1, 11, 24, 19)
+goes on: (16, 11, 40, 19)
 outside: (0, 0, 0, 0)
 far away: (0, 0, 0, 0)
 behind: (0, 0, 0, 0)
 255,255,255 255,255,255 16,32,48
-one step: (1, 11, 40, 20)
+one step: (1, 11, 40, 19)
 16,32,48 16,32,48 False True
-and again: (1, 11, 40, 20)
+and again: (1, 11, 40, 19)
 255,255,255 255,255,255 True False
 fill: (0, 0, 20, 30) 255,0,0 16,32,48
 filter: (0, 0, 20, 30) 0,255,255 255,255,255
@@ -212,10 +212,12 @@ fn an_editor_retouches() -> io::Result<()> {
     Ok(())
 }
 
-/// What `editing_retouch.byn` prints: for each tool whether it is near the whole stroke and changed
-/// the layer, how far undo and redo miss, whether anything changed outside the part it gave, and
-/// the same with a selection and on a mask.
+/// What `editing_retouch.byn` prints: pixels copied from another tile, then for each tool whether it
+/// is near the whole stroke and changed the layer, how far undo and redo miss, whether anything
+/// changed outside the part it gave, and the same with a selection and on a mask.
 const RETOUCHES: &str = "\
+[255 128   0] [16 32 48] [16 32 48]
+[  0 128 255] [16 32 48] [16 32 48]
 CLONE True True 0 0 False True 0 True 0 True
   mask: True
 HEAL True True 0 0 False True 0 True 0 True
@@ -233,7 +235,7 @@ SMUDGE True True 0 0 False True 0 True 0 True
 (0, 0, 0, 0) False
 (0, 0, 0, 0)
 (0, 0, 0, 0) 0
-(42, 42, 59, 59) 0
+(42, 42, 58, 58) 0
 stops is -20 to 20, not 21.0
 rate is 0 to 1, not 1.5
 ";
@@ -270,7 +272,7 @@ fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        22,
+        24,
     )
 }
 
@@ -319,7 +321,7 @@ undo 2 True
 
 /// A step keeps only the tiles that it changed, and a tile of one colour as one pixel. Random
 /// changes of layers and masks are taken back and made again all the same, and the oldest steps go
-/// when all take too much memory.
+/// when all take too much memory. A clear layer takes next to none.
 #[test]
 fn the_steps_of_an_editor_stay_small() -> io::Result<()> {
     let found = printed(
@@ -344,6 +346,7 @@ made again: 8 36.0
 the newest: False 7
 steps take 0 bytes or more, not -1
 wrong: 0
+clear layers take memory: False
 ";
 
 /// Merging layers leaves the picture as it was but for rounding, and a step brings them back.
@@ -427,6 +430,7 @@ fn an_editor_keeps_groups() -> io::Result<()> {
 /// it lies in, and the red, green, blue and alpha of pixels.
 const GROUPS: &str = "\
 143 with groups, off by 0 and at most 0
+layers added: True 0
 the list outside: off by 0 and in a file 0
 a part of it: [0, 0, 255, 255] [255, 0, 0, 255]
 Picture Paint 1 *Clouds

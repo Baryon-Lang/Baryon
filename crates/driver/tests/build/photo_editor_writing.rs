@@ -3,6 +3,7 @@
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
+use super::photo_editor_guides::hide_rulers;
 use super::window::{Screen, build_files};
 use std::io;
 use std::path::Path;
@@ -28,6 +29,7 @@ fn the_example_photo_editor_changes_a_text() -> io::Result<()> {
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    hide_rulers(&screen)?;
     // In the stem of a T, in that of an l, in the right half of the bar of the T, and where only
     // the test's font has its l.
     let places = [(507, 340), (483, 340), (555, 245), (466, 340)];

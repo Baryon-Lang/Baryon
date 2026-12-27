@@ -24,7 +24,8 @@ fn writers(body: &str) -> Result<Vec<&'static str>, String> {
 fn compiled(body: &str) -> Result<String, String> {
     let program = format!(
         "import sys\nfrom io import BytesIO\nfrom pathlib import Path\n\nfrom images import \
-         Image\nfrom images.layers import Layer, save_layers\n\n\ndef main() -> Raises[None, OSError | ValueError]:\n    image = \
+         Image\nfrom images.editing import Editor\nfrom images.layers import Layer, \
+         save_layers\n\n\ndef main() -> Raises[None, OSError | ValueError]:\n    image = \
          Image.new(\"RGB\", (2, 2))\n    name = sys.argv[1].copy()\n    {}\n",
         body.replace('\n', "\n    ")
     );
@@ -86,6 +87,43 @@ fn a_name_made_as_the_program_runs_keeps_every_writer() {
     ] {
         assert_eq!(writers(body).as_deref(), Ok(&ALL[..]), "{body}");
     }
+}
+
+/// The functions that write a file with layers: Photoshop's and GIMP's.
+const LAYERS: [&str; 2] = ["psd_write.photoshop_file", "xcf_write.written"];
+
+/// `Editor.save` gives its name to the library, which saves the picture, so the names of the
+/// program's own calls count, and those of `Image.save` beside them. The two formats with layers
+/// have writers of their own.
+#[test]
+fn an_editor_keeps_the_writers_that_its_program_names() -> Result<(), String> {
+    for (body, found, layered) in [
+        ("editor.save(\"a.png\")", &[][..], &LAYERS[..0]),
+        ("editor.save(\"a.JPG\", quality=90)", &ALL[1..2], &[]),
+        ("editor.save(\"a.xcf\")", &[], &LAYERS[1..]),
+        ("editor.save(\"a.PSB\")", &[], &LAYERS[..1]),
+        (
+            "editor.save(\"a.png\")\nimage.save(\"b.qoi\")",
+            &ALL[..1],
+            &[],
+        ),
+        ("editor.save(name)", &ALL[..], &LAYERS[..]),
+        (
+            "image.save(name)\neditor.save(\"a.png\")",
+            &ALL[..],
+            &LAYERS[1..],
+        ),
+    ] {
+        let body = format!("editor = Editor.from_image(image)\n{body}");
+        assert_eq!(writers(&body)?, found, "{body}");
+        let module = compiled(&body)?;
+        let has = |writer: &&&str| {
+            (module.lines()).any(|line| line.starts_with("define ") && line.contains(**writer))
+        };
+        let kept: Vec<&str> = LAYERS.iter().filter(has).copied().collect();
+        assert_eq!(kept, layered, "{body}");
+    }
+    Ok(())
 }
 
 /// `save_layers` compiles the writer of Photoshop files for a name that ends so, or that is made as

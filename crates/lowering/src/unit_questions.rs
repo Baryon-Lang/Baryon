@@ -4,8 +4,8 @@
 //!
 //! The checker recorded each as a built-in named `Unit.` and the question, whose arguments are
 //! read for their types alone. A `bool` and a unit's text are constants; a physical type's name,
-//! the LaTeX of a number and a unit as a FITS file writes it are the library's
-//! `astrobaryon_units_shown.byn`'s.
+//! the LaTeX of a number and a unit as a FITS file or a `VOTable` writes it are the library's
+//! `astrobaryon_units_shown.byn`'s, and the units of one kind `astrobaryon_units_alike.byn`'s.
 
 use crate::builder::Builder;
 use crate::unit_equivalencies::irreducible;
@@ -14,8 +14,12 @@ use mir::{Callee, Constant, ConstantValue, Operand, Piece, Place, Rvalue};
 use syntax::NodeId;
 use types::{FormatClass, FormatSpec, Type, TypeKind, Unit};
 
-/// The library file whose `physical_kind`, `in_latex` and `unit_in_header` the questions are lowered to.
+/// The library file whose `physical_kind`, `in_latex`, `unit_in_header` and `unit_in_votable` the
+/// questions are lowered to.
 const LIBRARY_FILE: &str = "astrobaryon_units_shown";
+
+/// The library file whose `equivalent_units` lists the units of one kind.
+const ALIKE_FILE: &str = "astrobaryon_units_alike";
 
 impl<'db> Builder<'db> {
     /// The answer to `question` of `arguments`, the call or the attribute `node`, into `place`:
@@ -41,27 +45,49 @@ impl<'db> Builder<'db> {
                     value: ConstantValue::Bool(match question {
                         "equals" => same_unit(left, right),
                         "differs" => !same_unit(left, right),
-                        _ => left.conversion_factor(right).is_ok(),
+                        _ => left.conversion(right).is_ok(),
                     }),
                 };
                 self.assign(place, Rvalue::Use(Operand::Constant(answer)), node);
             }
             ("physical_type", [unit]) => {
+                // A magnitude is of the kind of its flux, as `AstroPy` has it.
+                let unit = unit.reference().unwrap_or(unit);
                 let units = self.borrowed_text(&irreducible(unit), node);
                 self.shown_by_library(place, "physical_kind", vec![units], node);
+            }
+            ("alike" | "alike/prefixed", [unit]) => {
+                let units = self.borrowed_text(&irreducible(unit), node);
+                let prefixed = Constant {
+                    ty: self.boolean_type(),
+                    value: ConstantValue::Bool(question == "alike/prefixed"),
+                };
+                let flag = self.temporary(prefixed.ty, node);
+                let prefixed = Rvalue::Use(Operand::Constant(prefixed));
+                self.assign(Place::from(flag), prefixed, node);
+                let arguments = vec![units, mir::Argument::Borrow(Place::from(flag))];
+                self.library_answer(place, ALIKE_FILE, "equivalent_units", arguments, node);
             }
             ("shown", [_]) => {
                 if let &[Some(value)] = arguments {
                     self.text_of_value(place, value, node);
                 }
             }
+            (question, [unit]) if question.starts_with("rounded/") => {
+                self.rounded_quantity(place, unit, (question, arguments), node);
+            }
             (question, [unit]) => {
                 let mut parts = question.split('/').skip(1);
                 let (format, fraction) = (parts.next(), parts.next());
-                if format == Some("fits") {
+                let refusing = match format {
+                    Some("fits") => Some("unit_in_header"),
+                    Some("vounit") => Some("unit_in_votable"),
+                    _ => None,
+                };
+                if let Some(function) = refusing {
                     let shown = written(unit, "", "").unwrap_or_default();
                     let shown = self.borrowed_text(&shown, node);
-                    return self.shown_by_library(place, "unit_in_header", vec![shown], node);
+                    return self.shown_by_library(place, function, vec![shown], node);
                 }
                 let text = written(unit, format.unwrap_or(""), fraction.unwrap_or(""));
                 let (Some(text), &[Some(value)]) = (text, arguments) else {
@@ -127,7 +153,41 @@ impl<'db> Builder<'db> {
         self.shown_by_library(place, "in_latex", arguments, node);
     }
 
-    /// The call of `function` of the library's file with `arguments`, a new `str` into `place`.
+    /// `distance.to_string(precision=3)`, the `question` `rounded/3` of the quantity in
+    /// `arguments`, into `place`: its number with so many decimals, and its unit `unit` after it.
+    /// The library picks between the two ways to write the number once its size is known.
+    ///
+    /// Cost: a few new strings.
+    fn rounded_quantity(
+        &mut self,
+        place: Place,
+        unit: &Unit,
+        (question, arguments): (&str, &[Option<NodeId>]),
+        node: NodeId,
+    ) {
+        let digits = question.trim_start_matches("rounded/");
+        let &[Some(value)] = arguments else {
+            return self.unsupported(node, "this precision of a quantity");
+        };
+        let number = self.borrow(value);
+        let mut given = Vec::new();
+        for spec in [
+            format!(".{digits}f"),
+            format!(".{digits}e"),
+            ".17e".to_owned(),
+        ] {
+            let Ok(spec) = FormatSpec::parse(&spec) else {
+                return self.unsupported(node, "this precision of a quantity");
+            };
+            let text = self.new_text(vec![Piece::Value(number.clone(), spec)], node);
+            given.push(mir::Argument::Borrow(Place::from(text)));
+        }
+        let shown = written(unit, "", "").unwrap_or_default();
+        given.push(self.borrowed_text(&shown, node));
+        self.shown_by_library(place, "rounded", given, node);
+    }
+
+    /// The call of `function` of the file that writes units with `arguments`, into `place`.
     fn shown_by_library(
         &mut self,
         place: Place,
@@ -135,7 +195,19 @@ impl<'db> Builder<'db> {
         arguments: Vec<mir::Argument<'db>>,
         node: NodeId,
     ) {
-        let Some(item) = self.library_item(LIBRARY_FILE, function) else {
+        self.library_answer(place, LIBRARY_FILE, function, arguments, node);
+    }
+
+    /// The call of `function` of the library's `file` with `arguments`, a new value into `place`.
+    fn library_answer(
+        &mut self,
+        place: Place,
+        file: &str,
+        function: &str,
+        arguments: Vec<mir::Argument<'db>>,
+        node: NodeId,
+    ) {
+        let Some(item) = self.library_item(file, function) else {
             return self.unsupported(node, "a unit's text without the library's functions");
         };
         let callee = Callee::Function {
@@ -162,6 +234,12 @@ impl<'db> Builder<'db> {
 /// Whether one of `left` is one of `right`, within the rounding `AstroPy` allows when it compares
 /// units (`is_effectively_unity`): four units in the last place.
 fn same_unit(left: &Unit, right: &Unit) -> bool {
+    let one = Unit::number();
+    let reference = |unit: &Unit| unit.reference().unwrap_or(&one).clone();
+    if left.reference() != right.reference() {
+        return same_unit(&reference(left), &reference(right))
+            && same_unit(&left.without_reference(), &right.without_reference());
+    }
     let rounding = 4.0 * f64::EPSILON;
     left.conversion_factor(right)
         .is_ok_and(|factor| (1.0 - rounding / 2.0..=1.0 + rounding).contains(&factor))

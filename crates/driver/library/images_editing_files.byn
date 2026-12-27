@@ -4,21 +4,27 @@ import it.
 
 from images import Image
 from images.exif import Exif
-from images.layers import Layer, save_layers
+from images.layers import Layer
 from images.profiles import Profile
 from images_editing_colors import Colors
 from images_editing_steps import picture_of
+from images_endings import written_as
 from images_exif_files import LONGEST
+from images_groups import copied_in_groups
+from images_guides import Guides
+from pathlib import Path
+from psd_write import photoshop_file
+from xcf_write import written
 
 
 def write(
     path: str, layers: list[Layer], flat: Array[u8, 3], colors: Colors, quality: int,
-    notes: bool, place: bool, lossless: bool,
+    notes: bool, place: bool, lossless: bool, guides: Guides,
 ) -> Raises[None, OSError | ValueError]:
     """What `Editor.save` does with the `layers`, the picture they make, `flat`, its `colors` and
     the notes of its camera, and the `quality` of a JPEG or WebP file, or that this one is
-    `lossless`. `notes` and `place` say whether those go into the file. A JPEG file goes without
-    notes that it has no room for.
+    `lossless`. An `.xcf` file keeps the `guides`. `notes` and `place` say whether those go into the
+    file. A JPEG file goes without notes that it has no room for.
 
     # Errors
 
@@ -34,7 +40,14 @@ def write(
             pass
     size = (flat.shape[1], flat.shape[0])
     if has_layers(path):
-        save_layers(path, layers, size, icc_profile=data)
+        whole = copied_in_groups(layers)
+        if name.endswith(".xcf"):
+            written_as(".xcf")
+            written(whole, size[0], size[1], None, None, data, guides).tofile(path)
+        else:
+            written_as(".psd .psb")
+            is_large = name.endswith(".psb")
+            photoshop_file(whole, size[0], size[1], is_large, None, None, data).tofile(path)
         return
     keeps_clear = _keeps_clear(name)
     picture = _held(whole_picture(layers, flat), name) if keeps_clear else Image.fromarray(flat)
@@ -51,9 +64,20 @@ def write(
                         exif = found
             case None:
                 pass
-        picture.save(path, quality=quality, icc_profile=data, exif=exif, lossless=lossless)
+        _put(picture, path, quality, data, exif, lossless)
     else:
-        colors.to_screen(picture).save(path)
+        _put(colors.to_screen(picture), path, 75, None, None, False)
+
+
+def _put(
+    picture: Image, path: str, quality: int, profile: Array[u8, 1] | None,
+    exif: Array[u8, 1] | None, lossless: bool,
+) -> Raises[None, OSError | ValueError]:
+    """What `Image.save` does. A call of that one here, whose name comes from outside, would keep
+    the writer of every format in each program (roadmap 2.61); the compiler takes the names from
+    the calls of `Editor.save`."""
+    extension = Path(path).suffix.lower()
+    picture._file(extension, 6, quality, profile, exif, lossless).tofile(path)
 
 
 def has_layers(path: str) -> bool:

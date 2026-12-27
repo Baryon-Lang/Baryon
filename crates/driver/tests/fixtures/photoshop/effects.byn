@@ -4,8 +4,8 @@ layers are put together, through a file, on groups and clipped layers, and in an
 from images import Image
 from images.editing import Editor
 from images.layers import (
-    Adjustment, Blend, Composite, Effect, EffectKind, Layer, LayeredImage, Ramp, RampMix,
-    RampShape, StrokeSide, merge_layers, open_layers, save_layers,
+    Adjustment, Blend, Composite, Effect, EffectKind, Guides, Layer, LayeredImage, Ramp,
+    RampMix, RampShape, StrokeSide, merge_layers, open_layers, save_layers,
 )
 from images.selections import Selection
 from tell import farthest, shown
@@ -132,8 +132,9 @@ def told(name: str, layers: list[Layer]) -> Raises[None, OSError | ValueError]:
     made = merge_layers(held, size())
     save_layers("stack.psd", held, size())
     again = open_layers("stack.psd")
+    whole = LayeredImage(held, {}, {}, Guides([], []), size(), "RGB", [])
     print(name, [hexed(made, (column, 12)) for column in range(2, 23, 2)],
-          farthest(shown(LayeredImage(held, {}, {}, size(), "RGB", [])), shown(again)) < 0.005)
+          farthest(shown(whole), shown(again)) < 0.005)
 
 
 def hexed(image: Image, place: tuple[int, int]) -> Raises[str, ValueError]:
