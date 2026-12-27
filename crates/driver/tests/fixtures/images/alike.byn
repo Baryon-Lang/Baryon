@@ -1,8 +1,13 @@
 """The masks that `alike_bytes` makes from bytes, against those of `alike` from the same numbers as
-floats: every pixel has to be the same, however the picture is gone through.
+floats: every pixel has to be the same, however the picture is gone through. The quick answers of
+`images_alike` against `ciede2000`, with thresholds next to the difference. And grey pictures mixed
+by `apply` against the same in three channels of floats.
 """
 
-from images_colors import linear
+from images import Image
+from images.selections import Selection
+from images_alike import nearly_like, wanted_of
+from images_colors import ciede2000, linear
 from images_select import alike, alike_bytes
 
 
@@ -35,7 +40,56 @@ def as_floats(samples: Array[u8, 3]) -> Array[f32, 3]:
     return result
 
 
-def main() -> None:
+def told_wrong() -> tuple[int, int]:
+    """Of 200,000 pairs of colours, how many get no quick answer and how many a wrong one."""
+    state, silent, wrong = 7, 0, 0
+    numbers = Array.zeros(6, f64)
+    for turn in range(200000):
+        for i in range(6):
+            state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+            numbers[i] = (state >> 8) / 8388608.0
+        spread = [1.0, 0.1, 0.01, 0.0][turn % 4]
+        light, across, deep = 100.0 * numbers[0], 200.0 * numbers[1] - 100.0, 200.0 * numbers[2]
+        # Some are greys with what rounding leaves of a hue, and some have opposite hues.
+        look = (light, 1e-14, -3e-15) if turn % 7 == 0 else (light, across, deep - 100.0)
+        lab = (
+            look[0] + spread * (100.0 * numbers[3] - 50.0),
+            look[1] + spread * (200.0 * numbers[4] - 100.0),
+            look[2] + spread * (200.0 * numbers[5] - 100.0),
+        )
+        if turn % 11 == 0:
+            lab = (lab[0], -look[1] * numbers[4], -look[2] * numbers[4])
+        apart = ciede2000(lab, look)
+        near = [1.0, -1.0, 0.0001, -0.0001, 0.0000012, -0.0000012, 0.0][turn % 7]
+        threshold = max(0.0, apart + near)
+        told = nearly_like(lab, wanted_of(look, threshold))
+        silent += int(told < 0)
+        wrong += int(told >= 0 and told != int(apart <= threshold))
+    return (silent, wrong)
+
+
+def mixed_wrong() -> Raises[int, ValueError]:
+    """How many samples of grey pictures differ, for each pair with and without an alpha."""
+    shares, wrong = Array.zeros((90, 110), f32), 0
+    for row in range(90):
+        for column in range(110):
+            shares[row, column] = f32((row * 7 + column * 3) % 21 / 20.0)
+    chosen = Selection.from_array(shares)
+    for below in range(1, 3):
+        for above in range(1, 3):
+            image = Image.fromarray(drawn(90, 110, below, 5000))
+            changed = Image.fromarray(drawn(90, 110, above, 4999))
+            fast = chosen.apply(image, changed).to_array(u8)
+            plain = chosen.apply(image.convert("RGBA;F"), changed.convert("RGBA;F"))
+            right = plain.convert(image.mode).to_array(u8)
+            for row in range(90):
+                for column in range(110):
+                    for channel in range(below):
+                        wrong += int(fast[row, column, channel] != right[row, column, channel])
+    return wrong
+
+
+def main() -> Raises[None, ValueError]:
     """Prints how many pixels are selected, and how many of them wrongly or not at all."""
     lights = Array.zeros(256, f64)
     for i in range(256):
@@ -55,3 +109,6 @@ def main() -> None:
                     selected += int(right[row, column] > 0.0)
                     wrong += int(fast[row, column] != right[row, column])
     print(selected, "selected,", wrong, "wrong")
+    silent, false = told_wrong()
+    print("quick answers mostly:", silent < 70000, "wrong:", false)
+    print("greys mixed wrongly:", mixed_wrong())

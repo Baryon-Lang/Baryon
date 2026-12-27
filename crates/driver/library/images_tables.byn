@@ -22,7 +22,7 @@ _SMALL: Final = 65536  # samples from which on a picture takes the light of all 
 _NEAR: Final = 0.001  # samples; more than five times what a parabola is off by at most
 NUMBER_ERROR: Final = 0.000000004  # what `quick_number` is off by at most, and twice as much
 FINE_ERROR: Final = 0.000000000002  # what `fine_number` is off by at most, and twenty times as much
-_FINE_LIGHT: Final = 0.0000000000001  # the same for the light in `load_single`
+LIGHT_ERROR: Final = 0.0000000000001  # the same for `fine_light`
 MANY_FLOATS: Final = 12288  # float samples from which on four cores gain more than the tables take
 _ABOUT: Final = 0.000004  # of a light; ten times what rounding to 32 bits three times changes
 
@@ -159,6 +159,14 @@ def load_single(sample: f32, tables: Tables) -> f64:
     # NaN fails the comparisons.
     if not (number > 0.04045 and number <= 1.0):
         return f64(f32(linear(number)))
+    light = fine_light(number, tables)
+    low = f32(light - LIGHT_ERROR)
+    return f64(low) if low == f32(light + LIGHT_ERROR) else f64(f32(linear(number)))
+
+
+def fine_light(number: f64, tables: Tables) -> f64:
+    """The light of an sRGB `number` above 0.04045 and up to 1, right to `LIGHT_ERROR`, by
+    `float_tables_there`."""
     place = (number + 0.055) * (_PIECES / 1.055)
     piece = place + _WHOLE - _WHOLE
     # `piece` is 93 to 1024, so the check is left out.
@@ -166,11 +174,9 @@ def load_single(sample: f32, tables: Tables) -> f64:
         start = tables.light.unchecked[int(piece)]
     # The first terms of (1 + apart) ** 2.4. The next is less than a 10 ** 13th.
     apart = (place - piece) / piece
-    light = start + start * apart * (
+    return start + start * apart * (
         2.4 + apart * (1.68 + apart * (0.224 + apart * -0.0336))
     )
-    low = f32(light - _FINE_LIGHT)
-    return f64(low) if low == f32(light + _FINE_LIGHT) else f64(f32(linear(number)))
 
 
 def store_byte(light: f64, tables: Tables) -> u8:
