@@ -56,4 +56,9 @@ def main() -> Raises[None, ValueError]:
     every_way("turns", turns)
     every_way("alike", Array.fill(size, 0.1))
     every_way("nothing", Array.fill(20000, nan))
+    # A line long enough for every core to take a share.
+    long = rng.normal(100.0, 5.0, 250000)
+    for i in range(0, len(long), 97):
+        long[i] = nan if i % 2 == 0 else 1e4 + float(i)
+    every_way("long", long)
     print("done")

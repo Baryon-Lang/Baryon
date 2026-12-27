@@ -121,7 +121,8 @@ each may carry new features as well as fixes.
 - **Photutils' background estimators measure an image on every core**, with the same digits:
   `MMMBackground()(image)` of 4096 by 4096 pixels takes 0.37 s on four cores, from 1.60, and 1.27 on
   one, from 1.68. The other estimators of the background and its noise gain as much, and so does
-  `SigmaClip` along a line of 20,000 values or more
+  `SigmaClip` along a line of 200,000 values or more; shorter ones, from 20,000 values on, take
+  about two thirds of the time on one core
   ([cost](docs/reference/photutils-background.md#cost), roadmap 4.2.9.20).
 - **AstroBaryon's biweight statistics run on every core**, with the same digits:
   `biweight_midvariance` and `biweight_scale` of 4 million values take 10.5 ms on four cores, from

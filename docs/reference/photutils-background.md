@@ -320,7 +320,7 @@ one core and 0.20 s on four; Photutils 3.2.0 takes 0.47 s.
 ## Cost
 
 An estimator of a whole image, `MMMBackground()(image)`, clips it and adds it up on every core from
-20,000 pixels on: 4096 by 4096 pixels take 0.37 s on four cores and 1.27 s on one; Photutils 3.2.0
+200,000 pixels on: 4096 by 4096 pixels take 0.37 s on four cores and 1.27 s on one; Photutils 3.2.0
 takes 1.71 s.
 
 The rows of boxes, and then the rows of the maps, are shared among every core. Each box's pixels

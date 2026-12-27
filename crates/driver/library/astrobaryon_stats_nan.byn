@@ -13,10 +13,8 @@ Internal to the standard library.
 from math import isnan, nan, sqrt
 from stats import median
 
-from astrobaryon_stats_rows import finite_rows, median_of_rows
+from astrobaryon_stats_rows import ALONE, finite_rows, median_of_rows
 from astrobaryon_stats_stretches import stretches, stretches_added
-
-_MANY: Final = 65536  # values; from here on every core takes a share
 
 
 def numbers(values: Array[f64, 1]) -> Array[f64, 1]:
@@ -66,7 +64,7 @@ def _shared_total(values: Array[f64, 1], squares: bool, mean: f64) -> f64:
 def nan_sum(values: Array[f64, 1], running: bool = False) -> f64:
     """The sum of `values` with each NaN taken as 0, as `numpy.nansum`: pairwise, or one after
     another with `running`."""
-    if len(values) >= _MANY and not running:
+    if len(values) >= ALONE and not running:
         return _shared_total(values, False, 0.0)
     zeroed = values.copy()
     for i in range(len(zeroed)):
@@ -78,7 +76,7 @@ def nan_sum(values: Array[f64, 1], running: bool = False) -> f64:
 def _count(values: Array[f64, 1]) -> int:
     """How many of `values` are not NaN."""
     count = 0
-    if len(values) >= _MANY:
+    if len(values) >= ALONE:
         for i in prange(len(values)):
             count += int(values[i] == values[i])
         return count
@@ -100,7 +98,7 @@ def nan_median(values: Array[f64, 1]) -> f64:
     count = _count(values)
     if count == len(values):
         return median(values)
-    if count >= _MANY:
+    if count >= ALONE:
         rows = finite_rows(values)
         if rows.size() == count:  # no infinite value, which `finite_rows` leaves out
             return median_of_rows(rows)
@@ -115,7 +113,7 @@ def nan_std(values: Array[f64, 1], ddof: int = 0, running: bool = False) -> f64:
     if count - ddof <= 0 or count == 0:
         return nan
     mean = nan_sum(values, running) / float(count)
-    if len(values) >= _MANY and not running:
+    if len(values) >= ALONE and not running:
         return sqrt(_shared_total(values, True, mean) / float(count - ddof))
     squares: Array[f64, 1] = Array.zeros(len(values))
     for i in range(len(values)):

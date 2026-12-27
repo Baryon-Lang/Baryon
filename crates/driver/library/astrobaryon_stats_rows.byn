@@ -16,6 +16,7 @@ from astrobaryon_stats_stretches import stretches, stretches_added
 from stats_select import selected, smallest_after
 
 _WIDE: Final = 16384  # the values that one core works on at a time
+ALONE: Final = 200000  # values of a line; fewer are done on one core before the others start
 _LARGEST: Final = 1.7976931348623157e308  # the largest finite number
 
 
@@ -76,13 +77,15 @@ def finite_rows(data: Array[f64, 2]) -> Rows:
 
 
 def finite_rows(line: Array[f64, 1]) -> Rows:
-    """The finite values of a line, in order."""
-    count = (len(line) + _WIDE - 1) // _WIDE
-    values: Array[f64, 2] = Array.zeros((count, _WIDE))
+    """The finite values of a line, in order: one row of fewer than `ALONE`, which one core then
+    works on."""
+    wide = max(len(line), 1) if len(line) < ALONE else _WIDE
+    count = (len(line) + wide - 1) // wide
+    values: Array[f64, 2] = Array.zeros((count, wide))
     counts: Array[int, 1] = Array.zeros(count, int)
     for r in prange(count):
-        first = r * _WIDE
-        many = min(_WIDE, len(line) - first)
+        first = r * wide
+        many = min(wide, len(line) - first)
         values[r, :many] = line[first : first + many]
         if _finite(values[r, :many]) < many:
             many = _packed(values[r, :], many, -_LARGEST, _LARGEST)
@@ -115,33 +118,42 @@ def _total(
     `before` is how many values lie before each row, and `starts` are the `stretches`."""
     pieces = len(starts) - 1
     sums: Array[f64, 1] = Array.zeros(pieces)
-    for p in prange(pieces):
-        size = starts[p + 1] - starts[p]
-        low = 0
-        high = len(before) - 1
-        while high - low > 1:  # the row that holds the first value
-            middle = (low + high) // 2
-            if before[middle] <= starts[p]:
-                low = middle
-            else:
-                high = middle
-        first = starts[p] - before[low]
-        if first + size <= rows.counts[low]:
-            if squares:
-                sums[p] = _squared(rows.values[low, first : first + size], centre).sum()
-            else:
-                sums[p] = rows.values[low, first : first + size].sum()
-            continue
-        stretch: Array[f64, 1] = Array.zeros(size)
-        place = 0
-        while place < size:
-            many = min(rows.counts[low] - first, size - place)
-            stretch[place : place + many] = rows.values[low, first : first + many]
-            place += many
-            first = 0
-            low += 1
-        sums[p] = _squared(stretch, centre).sum() if squares else stretch.sum()
+    if len(rows.counts) == 1:
+        for p in range(pieces):
+            sums[p] = _stretch(rows, before, starts[p], starts[p + 1], squares, centre)
+    else:
+        for p in prange(pieces):
+            sums[p] = _stretch(rows, before, starts[p], starts[p + 1], squares, centre)
     return stretches_added(sums, starts[pieces])
+
+
+def _stretch(
+    rows: Rows, before: Array[int, 1], start: int, stop: int, squares: bool, centre: f64,
+) -> f64:
+    """What `_total` adds up, for the values from `start` to `stop` alone."""
+    size = stop - start
+    low = 0
+    high = len(before) - 1
+    while high - low > 1:  # the row that holds the first value
+        middle = (low + high) // 2
+        if before[middle] <= start:
+            low = middle
+        else:
+            high = middle
+    first = start - before[low]
+    if first + size <= rows.counts[low]:
+        if squares:
+            return _squared(rows.values[low, first : first + size], centre).sum()
+        return rows.values[low, first : first + size].sum()
+    stretch: Array[f64, 1] = Array.zeros(size)
+    place = 0
+    while place < size:
+        many = min(rows.counts[low] - first, size - place)
+        stretch[place : place + many] = rows.values[low, first : first + many]
+        place += many
+        first = 0
+        low += 1
+    return _squared(stretch, centre).sum() if squares else stretch.sum()
 
 
 class Spread(Struct, Copy):

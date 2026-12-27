@@ -21,9 +21,9 @@ Internal to the standard library: `SigmaClip` uses it for a long line.
 
 from math import inf, isfinite, nan
 
-from astrobaryon_stats_bounds import MAD_TO_STD, Clipping
+from astrobaryon_stats_bounds import MAD_TO_STD, Clipping, clipped
 from astrobaryon_stats_rows import (
-    Rows, Spread, finite_rows, keep_between, median_of_rows, spread_of, surely_apart,
+    ALONE, Rows, Spread, finite_rows, keep_between, median_of_rows, spread_of, surely_apart,
 )
 
 CERTAIN: Final = 20000  # values; below it, the C code's own steps are as fast
@@ -50,6 +50,8 @@ def clip_certainly(line: Array[f64, 1], clipping: Clipping) -> Certain | None:
     """`line` clipped as `lane_bounds` has AstroPy's C code clip it, or None when a value lies too
     close to a bound to be sure. Cost: about three readings of the values for each pass and a
     table as large as `line`, shared among the cores."""
+    if _is_alike(line):
+        return None  # a value repeated all over always lies on its own bounds
     rows = finite_rows(line)
     count = rows.size()
     invalid = count < len(line)
@@ -75,9 +77,31 @@ def clip_certainly(line: Array[f64, 1], clipping: Clipping) -> Certain | None:
     return _decided(line, bounds, invalid)
 
 
+def _is_alike(line: Array[f64, 1]) -> bool:
+    """Whether every value of `line`, not empty, is the same number. It stops soon after the first
+    other."""
+    first = line[0]
+    start = 0
+    while start < len(line):
+        stop = min(start + 1024, len(line))
+        others = 0
+        for i in range(start, stop):
+            others += int(line[i] != first)
+        if others > 0:
+            return False
+        start = stop
+    return True
+
+
 def _decided(line: Array[f64, 1], bounds: _Bounds, invalid: bool) -> Certain | None:
     """`line` clipped to `bounds`, or None when a value lies within the doubt of one."""
     values: Array[f64, 1] = Array.zeros(len(line))
+    if len(line) < ALONE:
+        if not surely_apart(line, bounds.lower, bounds.upper, bounds.doubt):
+            return None
+        for i in range(len(line)):
+            values[i] = clipped(line[i], bounds.lower, bounds.upper)
+        return Certain(values, invalid)
     lower = bounds.lower
     upper = bounds.upper
     doubt = bounds.doubt
