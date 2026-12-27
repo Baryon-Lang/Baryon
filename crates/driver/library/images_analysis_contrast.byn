@@ -228,12 +228,8 @@ def match_histograms(
     values = flat(image)
     few = few_levels(values)
     if few is not None:
-        by_level = Array.interp(_shares(few.counts, image.size), shares, levels)
-        result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
-        for i in prange(image.shape[0]):
-            for j in range(image.shape[1]):
-                result[i, j] = by_level[few.place_of(image[i, j])]
-        return result
+        by_level = Array.interp(_shares(few.counted.counts, image.size), shares, levels)
+        return few.exchanged(image, by_level)
     order = values.argsort()
     rising = values[order]
     own = _shares(counted_in_order(rising).counts, image.size)

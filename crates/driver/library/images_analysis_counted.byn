@@ -11,7 +11,7 @@ Internal to the standard library.
 from math import inf
 
 # From this many numbers on the table is tried; a sort of fewer takes no longer.
-_LEAST: Final = 1000
+_LEAST: Final = 1100
 # How many numbers are looked at to see whether any two are the same. Of 256 levels that come as
 # often as each other, 48 numbers hold four such pairs.
 _SAMPLE: Final = 48
@@ -20,6 +20,8 @@ _PLACES: Final = 4096
 _MOST: Final = 1024
 # How many places a number is looked for in, from its own on.
 _STEPS: Final = 16
+# From this many pixels on the rows are shared among the cores; waking them costs more below it.
+_LARGE: Final = 20000
 
 
 class Counted(Struct):
@@ -27,16 +29,6 @@ class Counted(Struct):
 
     levels: Array[f64, 1]  # each once, rising
     counts: Array[int, 1]  # how many of the numbers are the level at the same place
-
-    def place_of(self, number: f64) -> int:
-        """Where in `levels` the largest one lies that is not above `number`, or 0."""
-        first = 0
-        size = len(self.levels)
-        while size > 1:
-            half = size // 2
-            first += half if self.levels[first + half] <= number else 0
-            size -= half
-        return first
 
 
 class _Table(Struct):
@@ -46,6 +38,39 @@ class _Table(Struct):
     scale: f64  # places for each step of 1 in the numbers
     levels: Array[f64, 1]
     counts: Array[int, 1]  # 0 at a place without a level
+
+    def place_of(self, number: f64) -> int:
+        """Where in the table `number` is, which must be one of those it was filled with."""
+        place = int((number - self.low) * self.scale)
+        while self.levels[place] != number:
+            place += 1
+        return place
+
+
+class Few(Struct):
+    """The numbers of an array that has few levels."""
+
+    counted: Counted
+    places: Array[int, 1]  # where in `table` each level of `counted` is
+    table: _Table
+
+    def exchanged(self, image: Array[f64, 2], by_level: Array[f64, 1]) -> Array[f64, 2]:
+        """`image`, whose numbers these are, with each replaced by the number that `by_level` has
+        for its level."""
+        by_place: Array[f64, 1] = Array.zeros(_PLACES)
+        for k in range(len(self.places)):
+            by_place[self.places[k]] = by_level[k]
+        rows, columns = image.shape
+        result: Array[f64, 2] = Array.zeros((rows, columns))
+        if image.size < _LARGE:
+            for i in range(rows):
+                for j in range(columns):
+                    result[i, j] = by_place[self.table.place_of(image[i, j])]
+            return result
+        for i in prange(rows):
+            for j in range(columns):
+                result[i, j] = by_place[self.table.place_of(image[i, j])]
+        return result
 
 
 def _repeats(values: Array[f64, 1]) -> bool:
@@ -87,7 +112,7 @@ def _filled(values: Array[f64, 1]) -> _Table | None:
     return _Table(low=low, scale=scale, levels=levels, counts=counts)
 
 
-def few_levels(values: Array[f64, 1]) -> Counted | None:
+def few_levels(values: Array[f64, 1]) -> Few | None:
     """The distinct numbers of `values` if they are many and have few levels, else None. Then no
     level is NaN."""
     if len(values) < _LEAST or not _repeats(values):
@@ -95,10 +120,10 @@ def few_levels(values: Array[f64, 1]) -> Counted | None:
     table = _filled(values)
     if table is None:
         return None
-    used = table.counts > 0
-    levels = table.levels[used]
-    order = levels.argsort()
-    return Counted(levels=levels[order], counts=table.counts[used][order])
+    places, = table.counts.nonzero()
+    places = places[table.levels[places].argsort()]
+    found = Counted(levels=table.levels[places], counts=table.counts[places])
+    return Few(counted=found, places=places, table=table)
 
 
 def counted(values: Array[f64, 1]) -> Counted:
@@ -106,7 +131,7 @@ def counted(values: Array[f64, 1]) -> Counted:
     NaN is a level by itself, behind the others."""
     few = few_levels(values)
     if few is not None:
-        return few
+        return few.counted
     return counted_in_order(values[values.argsort()])
 
 
