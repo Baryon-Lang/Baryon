@@ -16,13 +16,12 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Linear1DModel, copied, holding
 from astrobaryon_models_operands import Single
 from astrobaryon_models_parameter import Bounds, Parameter
+from astrobaryon_models_series_tables import legendre_step, terms_along, turned
 from astrobaryon_models_series_terms import coefficient_names, legendre_sum
 from astrobaryon_models_text import text_series
 from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
-from astrobaryon_models_windows import (
-    low_high, mapped_all, turned, window_of,
-)
+from astrobaryon_models_windows import low_high, mapped_all, window_of
 
 
 class Legendre1D(Struct, Linear1DModel):
@@ -123,15 +122,7 @@ class Legendre1D(Struct, Linear1DModel):
         as `AstroPy`'s `fit_deriv`: one row per point and one column per coefficient,
         `P0` to `Pn` at
         `x`, by `i Pi = (2i - 1) x P(i-1) - (i - 1) P(i-2)`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], self.degree + 1))
-        for k in range(x.shape[0]):
-            out[k, 0] = 1.0
-            if self.degree > 0:
-                out[k, 1] = x[k]
-                for i in range(2, self.degree + 1):
-                    rising = out[k, i - 1] * x[k] * f64(2 * i - 1)
-                    out[k, i] = (rising - out[k, i - 2] * f64(i - 1)) / f64(i)
-        return out
+        return turned(terms_along(x, self.degree, legendre_step))
 
     def __add__(self, other: Operand1D) -> CompoundModel1D:
         """The compound model `self + other`, as `AstroPy`'s."""
@@ -187,7 +178,7 @@ class Legendre1D(Struct, Linear1DModel):
         self, x: Array[f64, 1], values: Array[f64, 1]
     ) -> Array[f64, 2] | None:
         """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
-        return turned(self.fit_deriv(x))
+        return terms_along(x, self.degree, legendre_step)
 
     def fit_domain(self, x: Array[f64, 1]) -> Raises[Legendre1D, ValueError]:
         """A copy with the range of `x` as its domain where it has none, as `LinearLSQFitter`
