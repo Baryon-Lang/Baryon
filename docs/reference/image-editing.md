@@ -597,7 +597,10 @@ def main() -> Raises[None, ValueError]:
 
 `Editor.open` reads the layers of a file whose name ends in `.xcf`, GIMP's own, and any other
 picture as `Image.open` does, with a clear layer above it. `save` writes the layers to a name that
-ends in `.xcf`, and `flat` to any other, in the format its ending names. The steps are not saved.
+ends in `.xcf`, and the picture they make to any other, in the format its ending names. PNG, TIFF,
+BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only what is clear all through.
+The others, such as JPEG, have no room for that and get `flat`, on black. A picture with nothing
+clear in it is saved without an alpha. The steps are not saved.
 
 The editor keeps plain layers, with a mask or without, and 8 bits for a colour. From a file or a list of layers that holds
 more it makes that: a group becomes one layer, and saved channels, paths and guides are left out. `is_simplified` is `True` then, so a program can say so before it saves over
