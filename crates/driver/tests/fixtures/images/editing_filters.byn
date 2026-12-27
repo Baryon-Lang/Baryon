@@ -98,7 +98,7 @@ def main() -> Raises[None, OSError | ValueError]:
     editor.move_layer((60, -30))
     editor.settle()
     editor.move_layer((-110, 20))
-    print("moved", said(editor), same(editor.unfiltered(), first), same(editor.pixels(), last))
+    print("moved", len(editor.filters()), len(editor._done), same(editor.unfiltered(), first), same(editor.pixels(), last))
     editor.undo()
     editor.undo()
     print("undo", said(editor), same(editor.unfiltered(), first), same(editor.pixels(), last))

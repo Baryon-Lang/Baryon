@@ -1,6 +1,6 @@
-"""Internal file of the image library (roadmap 4.8.12.6): filters that stay on a layer of an `Editor`
-of `images.editing`, so that their settings can be changed later. A program cannot import this file;
-it reaches this through its `Editor`.
+"""Internal file of the image library (roadmap 4.8.12.6): filters that stay on a layer of an
+`Editor` of `images.editing`, so that their settings can be changed later. A program cannot import
+this file; it reaches this through its `Editor`.
 
 A layer's image is what its filters made, so whatever puts layers together, draws or saves them
 needs to know nothing of filters. What they were used on lies beside it, in `images_layer_filters`.

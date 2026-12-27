@@ -34,7 +34,7 @@ redo [Blur [4.0]] after ['Filters'] True True
 redo [Blur [4.0], Pixels [7.0]] after ['Filters', 'Filters'] True True
 redo [Blur [4.0] off, Pixels [7.0]] after ['Filters', 'Filters', 'Filters'] True True
 True
-moved [Blur [4.0] off, Pixels [7.0]] after ['Filters', 'Filters', 'Filters', 'Move', 'Move'] True True
+moved 2 5 True True
 undo [Blur [4.0] off, Pixels [7.0]] after ['Filters', 'Filters', 'Filters'] True True
 redo True
 cut [Blur [4.0] off, Pixels [7.0]] after ['Filters', 'Filters', 'Filters', 'Crop'] True
