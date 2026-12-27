@@ -10,17 +10,17 @@ import math
 from images import Image
 from images.editing import Editor
 from images.filters import (
-    Edge, brightness_contrast, color_balance, color_temperature, curves, desaturate, edge,
-    gaussian_blur, high_pass, hue_saturation, invert, lens_blur, lens_distortion, levels,
-    median_blur, motion_blur, noise_reduction, pixelize, remove_red_eye, rgb_noise, ripple,
-    selective_blur, sepia, shadows_highlights, spherize, threshold_alpha, unsharp_mask, whirl_pinch,
+    Edge, Ink, Tiling, brightness_contrast, color_balance, color_temperature, curves, desaturate,
+    edge, emboss, gaussian_blur, high_pass, hue_saturation, invert, lens_blur, lens_distortion,
+    levels, median_blur, mosaic, motion_blur, newsprint, noise_reduction, pixelize, rgb_noise,
+    ripple, selective_blur, sepia, spherize, threshold_alpha, unsharp_mask, whirl_pinch,
     white_balance,
 )
 from stand_in import StandIn
 
 
 class Filter(Enum):
-    """What the Filter menu does to the chosen layer, in its order, and after `RED_EYES` what
+    """What the Filter menu does to the chosen layer, in its order, and after `MOSAIC` what
     only the Adjust menu has."""
 
     LEVELS = 0
@@ -28,37 +28,93 @@ class Filter(Enum):
     BRIGHTNESS_AND_CONTRAST = 2
     HUE_AND_SATURATION = 3
     COLOUR_BALANCE = 4
-    BLUR = 5
-    SHARPEN = 6
-    REMOVE_SPECKS = 7
-    NEGATIVE = 8
-    GREY = 9
-    EDGES = 10
-    TILES = 11
-    WHITE_BALANCE = 12
-    WARMTH = 13
-    OLD_PHOTOGRAPH = 14
-    REDUCE_NOISE = 15
-    SMOOTH_SURFACES = 16
-    MOTION_BLUR = 17
-    LENS_BLUR = 18
-    GRAIN = 19
-    FINE_DETAIL = 20
-    CLEAR_OR_SOLID = 21
-    RIPPLES = 22
-    WHIRL_AND_PINCH = 23
-    LENS = 24
-    BALL = 25
-    SHADOWS_AND_LIGHTS = 26
-    RED_EYES = 27
-    EXPOSURE = 28
-    BLACK_AND_WHITE = 29
-    ONE_COLOUR = 30
-    TWO_SHADES = 31
-    FEW_SHADES = 32
+    WHITE_BALANCE = 5
+    WARMTH = 6
+    NEGATIVE = 7
+    GREY = 8
+    OLD_PHOTOGRAPH = 9
+    SHADOWS_AND_LIGHTS = 10
+    CLEAR_OR_SOLID = 11
+    BLUR = 12
+    SMOOTH_SURFACES = 13
+    MOTION_BLUR = 14
+    LENS_BLUR = 15
+    TILES = 16
+    SHARPEN = 17
+    FINE_DETAIL = 18
+    REDUCE_NOISE = 19
+    REMOVE_SPECKS = 20
+    SMOOTH_STEPS = 21
+    RED_EYES = 22
+    RIPPLES = 23
+    WHIRL_AND_PINCH = 24
+    LENS = 25
+    BALL = 26
+    RELIEF = 27
+    NEWSPRINT = 28
+    MOSAIC = 29
+    WIND = 30
+    PAGE_CURL = 31
+    GLASS_BRICKS = 32
+    GLOW = 33
+    DARK_CORNERS = 34
+    SUN_IN_THE_LENS = 35
+    EXPLODING_STAR = 36
+    STAR_RAYS = 37
+    LONG_SHADOW = 38
+    GRAIN = 39
+    SPECKS = 40
+    FROSTED_GLASS = 41
+    EDGES = 42
+    NEON = 43
+    OIL = 44
+    CARTOON = 45
+    PHOTOCOPY = 46
+    BRUSH_STROKES = 47
+    FLOWING_STROKES = 48
+    PATCHES = 49
+    PAPER_SQUARES = 50
+    CANVAS = 51
+    WOVEN_RIBBONS = 52
+    ROUND_CORNERS = 53
+    TORN_EDGE = 54
+    OLD_PRINT = 55
+    COFFEE_STAINS = 56
+    FOG = 57
+    EXPOSURE = 58
+    BLACK_AND_WHITE = 59
+    ONE_COLOUR = 60
+    TWO_SHADES = 61
+    FEW_SHADES = 62
 
 
-IN_MENU: Final = 28  # how many of them the Filter menu has
+class Group(Struct):
+    """A row of the Filter menu."""
+
+    label: str
+    first: Filter  # with `last` and those between them, the filters it holds
+    last: Filter
+    is_whole: bool  # whether any part of the picture may be needed to make another, since they move
+    # pixels about or lay a pattern that begins in the picture's corner
+
+    def filters(self) -> Raises[list[Filter], ValueError]:
+        """What it holds, in the order of the panel."""
+        return [Filter(k) for k in range(self.first.value, self.last.value + 1)]
+
+
+def groups() -> list[Group]:
+    """The rows of the Filter menu, from the top."""
+    return [
+        Group("Colours", Filter.LEVELS, Filter.CLEAR_OR_SOLID, is_whole=False),
+        Group("Blur", Filter.BLUR, Filter.TILES, is_whole=False),
+        Group("Improve", Filter.SHARPEN, Filter.RED_EYES, is_whole=False),
+        Group("Distort", Filter.RIPPLES, Filter.GLASS_BRICKS, is_whole=True),
+        Group("Light and shadow", Filter.GLOW, Filter.LONG_SHADOW, is_whole=True),
+        Group("Noise", Filter.GRAIN, Filter.FROSTED_GLASS, is_whole=False),
+        Group("Edges", Filter.EDGES, Filter.NEON, is_whole=False),
+        Group("Painting", Filter.OIL, Filter.WOVEN_RIBBONS, is_whole=True),
+        Group("Decoration", Filter.ROUND_CORNERS, Filter.FOG, is_whole=True),
+    ]
 
 
 class Setting(Struct):
@@ -135,6 +191,15 @@ def settings_of(filter: Filter) -> list[Setting]:
             ]
         case Filter.RED_EYES:
             return [Setting("Red from", 0.0, 100.0, 40.0)]
+        case Filter.RELIEF:
+            return [Setting("Light from", 0.0, 360.0, 135.0), Setting("Depth", -100.0, 100.0, 20.0)]
+        case Filter.NEWSPRINT:
+            return [Setting("Dots", 2.0, 60.0, 8.0), Setting("Black", 0.0, 100.0, 100.0)]
+        case Filter.MOSAIC:
+            return [
+                Setting("Tiles", 4.0, 200.0, 24.0), Setting("Joints", 0.0, 10.0, 1.0),
+                Setting("Broken", 0.0, 100.0, 35.0),
+            ]
         case Filter.EXPOSURE:
             return [
                 Setting("Stops", -5.0, 5.0, 0.0), Setting("Dark parts", -50.0, 50.0, 0.0),
@@ -217,9 +282,11 @@ class Trial(Struct):
         return self.filter in slow or self.bends()
 
     def bends(self) -> bool:
-        """Whether the filter moves pixels about, so that any part of the picture may be needed."""
+        """Whether the filter moves pixels about or lays a pattern that begins in the picture's
+        corner, so that any part of the picture may be needed."""
         return self.filter in [
-            Filter.RIPPLES, Filter.WHIRL_AND_PINCH, Filter.LENS, Filter.BALL,
+            Filter.RIPPLES, Filter.WHIRL_AND_PINCH, Filter.LENS, Filter.BALL, Filter.NEWSPRINT,
+            Filter.MOSAIC,
         ]
 
     def change(
@@ -326,10 +393,14 @@ class Trial(Struct):
                 return lens_distortion(image, 0.01 * v[0], zoom=0.01 * v[1])
             case Filter.BALL:
                 return spherize(image, 0.01 * v[0])
-            case Filter.SHADOWS_AND_LIGHTS:
-                return shadows_highlights(image, 0.01 * v[0], 0.01 * v[1], v[2] / step)
-            case Filter.RED_EYES:
-                return remove_red_eye(image, 0.01 * v[0])
+            case Filter.RELIEF:
+                return emboss(image, v[0], depth=v[1] / step)
+            case Filter.NEWSPRINT:
+                return newsprint(image, Ink.CMYK, period=max(v[0] / step, 1.0), black=0.01 * v[1])
+            case Filter.MOSAIC:
+                size = max(v[0] / step, 2.0)
+                neat = 1.0 - 0.01 * v[2]
+                return mosaic(image, Tiling.HEXAGONS, size, 0.2 * size, neat, spacing=v[1] / step)
             case _:
                 pass  # only on a layer of its own: `adjusting.byn`
         return image

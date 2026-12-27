@@ -162,9 +162,9 @@ Exchange.
 
 ## Filters
 
-[Blurs](../reference/image-blurs.md), [bending](../reference/image-distorts.md) and
-[detail, edges and noise](../reference/image-detail.md) are
-in `images.filters` too.
+[Blurs](../reference/image-blurs.md), [bending](../reference/image-distorts.md),
+[relief, prints and tiles](../reference/image-prints.md) and
+[detail, edges and noise](../reference/image-detail.md) are in `images.filters` too.
 
 | GIMP | Write |
 | --- | --- |
@@ -183,12 +183,13 @@ in `images.filters` too.
 | Distorts > Ripple, Waves, Shift | `ripple` ≠, `waves` ≠, `shift` ≠ |
 | Distorts > Whirl and Pinch, Spherize, Apply Lens | `whirl_pinch` ≠, `spherize` ≠, `apply_lens` ≠ |
 | Distorts > Lens Distortion, Polar Coordinates, Kaleidoscope | `lens_distortion` ≠, `polar_coordinates` ≠, `kaleidoscope` ≠ |
+| Distorts > Emboss, Engrave, Newsprint | `emboss` ≠, `engrave` ≠, `newsprint` ≠ |
+| Distorts > Mosaic, Video Degradation | `mosaic` ≠, `video_degradation` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
-Not here: Antialias, NL Filter, Neon, HSV Noise and CIE LCh Noise. The rest of Distorts and the
-menus Light and Shadow, Map, Artistic, Decor, Combine, Web and Animation are planned.
+Not here: Gradient Flare, for which `lens_flare`, `supernova` and `sparkle` come nearest.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
 [`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours, so
@@ -254,10 +255,13 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter; most also in Adjust, as a layer that changes no pixel |
 | A look from a `.cube` file, for which GIMP needs a plug-in | Adjust: Table from a file |
 | Colors > Exposure, Mono Mixer, Colorize, Threshold, Posterize | Adjust |
-| Filters > Blur > Gaussian, Median, Pixelize, Selective Gaussian, Linear Motion, Lens | Filter: Blur, Remove specks, Tiles, Smooth surfaces, Motion blur, Lens blur |
-| Filters > Enhance > Sharpen, Noise Reduction, High Pass; Edge-Detect; RGB Noise | Filter: Sharpen, Reduce noise, Fine detail; Edges; Grain |
-| Colors > Shadows-Highlights; Filters > Enhance > Red Eye Removal | Filter: Shadows and lights, Red eyes |
-| Colors > White Balance, Color Temperature, Sepia | Filter: White balance, Warmth, Old photograph |
+| Filters > Blur > Gaussian, Median, Pixelize, Selective Gaussian, Linear Motion, Lens | Filter: Blur; Remove specks is in Improve |
+| Filters > Enhance > Sharpen, High Pass, Noise Reduction, Antialias | Filter: Improve |
+| Filters > Distorts, Light and Shadow | Filter: Distort, Light and shadow, with ten and six of them |
+| Filters > Noise > RGB Noise, Hurl, Spread; Edge-Detect > Edge, Neon | Filter: Noise, Edges |
+| Filters > Artistic, Decor | Filter: Painting, Decoration, with nine and five of them |
+| Colors > White Balance, Color Temperature, Sepia, Threshold Alpha | Filter: Colours |
+| Colors > Shadows-Highlights; Filters > Enhance > Red Eye Removal | Filter: Shadows and lights in Colours, Red eyes in Improve |
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour |
 | Paintbrush, Pencil, Eraser, Bucket Fill, Gradient, Text, Color Picker | Paint, Erase, Fill, Gradient, Write, Pick a colour |
 | Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen, Warp Transform | Retouch |

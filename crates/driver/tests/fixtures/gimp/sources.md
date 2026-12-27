@@ -61,6 +61,16 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `polar_coordinates`, `kaleidoscope` | Geometry |
 | `shift` | Our own: a random whole number for each row |
 
+## Relief, prints and tiles (`images_filters_prints`, `images_filters_mosaic`)
+
+| Function | Source |
+| --- | --- |
+| `emboss` | Published: Lambert, *Photometria* (1760), the cosine law; the slope is Sobel's. The height is our choice, the luminance of the sRGB numbers |
+| `engrave` | Our own: a line in the middle of each band, as thick as keeps the mean light |
+| `newsprint` | Published: ordered halftones, the Euclidean spot function in the *PostScript Language Reference*, 3rd edition, chapter 6, and grey component replacement. The ranks of the places in a cell are geometry |
+| `mosaic` | Published: Voronoi tiles, with weights as in Aurenhammer, *Power Diagrams* (1987). Edges at 45 degrees lit by Lambert's law are our choice |
+| `video_degradation` | Our own: which of the three colours a pixel keeps |
+
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 
 | Function | Source |

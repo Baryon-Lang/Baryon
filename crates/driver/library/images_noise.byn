@@ -15,6 +15,8 @@ GIMP. What the manual leaves open was decided here, and each function says so.
 gives the normal numbers.
 """
 
+from images_colors import hsv_to_rgb, rgb_to_hsv
+from images_hues import hue_chroma
 from math import floor
 from random import Philox
 
@@ -79,6 +81,59 @@ def noisy[T: Number](
                 if channel == 3:
                     number = max(0.0, min(1.0, number))
                 samples[row, column, place] = whole(most * number)
+
+
+def _dulled(draws: InOut[Philox], dulling: int) -> f64:
+    """A random number from -1 to 1. With a `dulling` of 1 each is as likely; every step more
+    multiplies the size by one more even random number from 0 to 1, so that most get small, which is
+    our reading of the manual's words."""
+    number = 2.0 * draws.uniform() - 1.0
+    for _ in range(dulling - 1):
+        number *= draws.uniform()
+    return number
+
+
+def hsv_noisy(
+    picture: Array[f64, 3], amounts: tuple[f64, f64, f64], dulling: int, seed: int
+) -> Array[f64, 3]:
+    """HSV Noise: the hue of each pixel turns by up to the first of the `amounts`, in degrees, to
+    either side, and its saturation and value move by up to the others. The manual says that these
+    two only grow. That would make a picture lighter on the whole, so here they fall as well, which
+    is our choice. A grey has no hue and stays grey."""
+    result = picture.copy()
+    for row in prange(picture.shape[0]):
+        draws = Philox(seed, row)
+        for column in range(picture.shape[1]):
+            turn = amounts[0] * _dulled(draws, dulling)
+            more = amounts[1] * _dulled(draws, dulling)
+            lighter = amounts[2] * _dulled(draws, dulling)
+            red, green = picture[row, column, 0], picture[row, column, 1]
+            hue, saturation, value = rgb_to_hsv(red, green, picture[row, column, 2])
+            if saturation > 0.0:
+                saturation = min(max(saturation + more, 0.0), 1.0)
+            red, green, blue = hsv_to_rgb(hue + turn, saturation, max(value + lighter, 0.0))
+            result[row, column, 0], result[row, column, 1] = red, green
+            result[row, column, 2] = blue
+    return result
+
+
+def lch_noisy(
+    light: Array[f64, 3], amounts: tuple[f64, f64, f64], dulling: int, seed: int
+) -> Array[f64, 3]:
+    """CIE LCh Noise: the lightness, the chroma and the hue in degrees of each pixel of `light` move
+    by up to the three `amounts` to either side. A grey has no hue and stays grey."""
+    result = light.copy()
+    for row in prange(light.shape[0]):
+        draws = Philox(seed, row)
+        for column in range(light.shape[1]):
+            lighter = amounts[0] * _dulled(draws, dulling)
+            more = amounts[1] * _dulled(draws, dulling)
+            turn = amounts[2] * _dulled(draws, dulling)
+            color = (light[row, column, 0], light[row, column, 1], light[row, column, 2])
+            red, green, blue = hue_chroma(color, turn, more, lighter)
+            result[row, column, 0], result[row, column, 1] = red, green
+            result[row, column, 2] = blue
+    return result
 
 
 def hurled[T: Number](
