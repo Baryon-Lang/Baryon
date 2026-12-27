@@ -46,8 +46,8 @@ fn counting_ranks_finds_what_sorting_finds() -> io::Result<()> {
                 include_str!("../../library/images_colors.byn"),
             ),
             (
-                "images_middles.byn",
-                include_str!("../../library/images_middles.byn"),
+                "images_middle_ranks.byn",
+                include_str!("../../library/images_middle_ranks.byn"),
             ),
             (
                 "images_smooth.byn",
