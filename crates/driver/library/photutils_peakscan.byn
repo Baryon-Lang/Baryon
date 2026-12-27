@@ -11,7 +11,7 @@ Internal to the standard library: `photutils_peaks` uses it.
 """
 
 _BLOCK: Final = 64  # pixels of a row whose brightness is asked about at once
-_COMPARISONS: Final = 10  # for each pixel of the image: beyond this the filters are faster
+_COMPARISONS: Final = 4  # for each pixel of the image: beyond this the filters are faster
 _SAMPLE: Final = 16  # rows that are read first, to guess how many bright pixels there are
 _ALONE: Final = 100000  # steps: fewer are done on one core before the others start
 

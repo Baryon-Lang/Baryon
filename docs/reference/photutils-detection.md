@@ -168,7 +168,7 @@ image, on every core, and for each pixel above the threshold a comparison with i
 one is brighter. 4096 by 4096 pixels with 5,600 stars take 44 ms on one core and 14 on four;
 Photutils 3.2.0 takes 880 ms.
 
-When many pixels lie above it, more than about 10 comparisons for each pixel of the image, the whole
+When many pixels lie above it, more than about 4 comparisons for each pixel of the image, the whole
 image is filtered instead, with the same peaks, so a threshold within the noise costs more. That is
 one [maximum filter](ndimage.md#cost), on every core for a box: two comparisons per pixel each time
 the box's width doubles and one for each of its rows, and for a footprint one per footprint pixel
