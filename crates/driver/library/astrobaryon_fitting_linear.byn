@@ -5,17 +5,19 @@ to the model's window, a column per free parameter from `fit_deriv`, the fixed p
 taken from the data, each column divided by its sum of squares, and the least-squares solution
 of least norm, with singular values below `rcond` times the largest taken as 0.
 
-`AstroPy` solves through LAPACK's `gelsd`; `astrobaryon_fitting_solve` solves through
-`linalg.svd`, one-sided Jacobi rotations, so the fitted values agree with `AstroPy`'s to the
-accuracy of the problem, not to the bit: within about 1e-12 of their size where the columns are
-well conditioned.
+A fit to 1,000 points or more is solved by `astrobaryon_fitting_tall`, which has the model's
+columns a piece of the points at a time, on every core, and keeps them in the cores' caches.
+
+`AstroPy` solves through LAPACK's `gelsd`. Fewer points, and points that do not settle every
+parameter, are left to `astrobaryon_fitting_solve`, which solves through `linalg.svd`, one-sided
+Jacobi rotations. So the fitted values agree with `AstroPy`'s to the accuracy of the problem, not
+to the bit: within about 1e-12 of their size where the columns are well conditioned.
 
 Internal to the standard library: `astrobaryon.modeling.fitting` re-exports the public names.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-import math
 import warnings
 
 from linalg import LinAlgError, inv, svd
@@ -23,9 +25,10 @@ from linalg import LinAlgError, inv, svd
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_fitting import Limits, limits_of
 from astrobaryon_fitting_solve import solved
+from astrobaryon_fitting_tall import PIECE, TallSolution, pieces_of, tall_solution, worth_sharing
 from astrobaryon_models_fittable import Linear1DModel, Linear2DModel
 from astrobaryon_models_parameter import Parameter
-from astrobaryon_models_series_tables import MANY_POINTS
+from optimize_trf_factor import TALL
 
 # The spacing of `f64`s at 1.
 _EPSILON: Final = 2.220446049250313e-16
@@ -43,52 +46,21 @@ class LinearFitInfo(Struct):
 
 
 def _covariance(
-    lhs: Array[f64, 2], residuals: Array[f64, 1],
+    products: Array[f64, 2], rows: int, residuals: Array[f64, 1],
 ) -> Raises[Array[f64, 2] | None, LinAlgError]:
-    """The covariance `AstroPy` gives a fit with `calc_uncertainties`: the inverse of
-    `lhs.T @ lhs`, `lhs` holding a column per free parameter, times the sum of the squared
-    `residuals` over the degrees of freedom. None, as there, without a point more than there are
-    parameters, or where the matrix has no inverse."""
-    rows, unknowns = lhs.shape
+    """The covariance `AstroPy` gives a fit with `calc_uncertainties`: the inverse of the
+    `products` of each two free parameters' columns, times the sum of the squared `residuals` over
+    the degrees of freedom of the fit's `rows` points. None, as there, without a point more than
+    there are parameters, or where the matrix has no inverse; empty with every parameter fixed."""
+    unknowns = len(products)
+    if unknowns == 0:
+        return products.copy()
     if rows <= unknowns or len(residuals) == 0:
         return None
-    products = lhs.T @ lhs
     _, sizes, _ = svd(products, False)
     if not sizes[unknowns - 1] > sizes[0] * f64(unknowns) * _EPSILON:
         return None
     return inv(products) * (residuals[0] / f64(rows - unknowns))
-
-
-def _equations(
-    columns: Array[f64, 2], measured: Array[f64, 1], weights: Array[f64, 1] | None, limits: Limits,
-) -> tuple[Array[f64, 2], Array[f64, 1]]:
-    """The equations of `linear_fit`, a row for each point: the free parameters' `columns`, and
-    `measured` less the fixed parameters' terms, each times the point's weight."""
-    count = measured.shape[0]
-    free = limits.free.copy()
-    rhs = measured.copy()
-    lhs: Array[f64, 2] = Array.zeros((count, len(free)))
-    if count < MANY_POINTS:
-        for k in range(count):
-            for f in range(len(free)):
-                lhs[k, f] = columns[free[f], k]
-    else:
-        for k in prange(count):
-            for f in range(len(free)):
-                lhs[k, f] = columns[free[f], k]
-    if limits.has_fixed:
-        held = [p for p in range(limits.start.shape[0]) if p not in free]
-        for k in range(count):
-            fixed_terms = 0.0
-            for p in held:
-                fixed_terms += columns[p, k] * limits.start[p]
-            rhs[k] = rhs[k] - fixed_terms
-    if weights is not None:
-        for k in range(count):
-            for f in range(len(free)):
-                lhs[k, f] *= weights[k]
-            rhs[k] = rhs[k] * weights[k]
-    return (lhs, rhs)
 
 
 def linear_fit(
@@ -101,23 +73,33 @@ def linear_fit(
     `AstroPy`'s message for NaN columns from weights."""
     count = measured.shape[0]
     free = limits.free.copy()
-    unknowns = len(free)
-    lhs, rhs = _equations(columns, measured, weights, limits)
-    plain = lhs.copy() if uncertainties else Array.zeros((0, 0))
-    scales: Array[f64, 1] = Array.zeros(unknowns)
+    lhs: Array[f64, 2] = Array.zeros((count, len(free)))
+    rhs = measured.copy()
     for k in range(count):
-        for f in range(unknowns):
-            scales[f] += lhs[k, f] * lhs[k, f]
-    if count < MANY_POINTS:
+        for f in range(len(free)):
+            lhs[k, f] = columns[free[f], k]
+        if limits.has_fixed:
+            fixed_terms = 0.0
+            for p in range(limits.start.shape[0]):
+                if p not in free:
+                    fixed_terms += columns[p, k] * limits.start[p]
+            rhs[k] = rhs[k] - fixed_terms
+    if weights is not None:
         for k in range(count):
-            for f in range(unknowns):
-                lhs[k, f] /= scales[f]
-    else:
-        for k in prange(count):
-            for f in range(unknowns):
-                lhs[k, f] /= scales[f]
-    nan_seen = weights is not None and math.isnan(lhs).any()
-    if nan_seen:
+            for f in range(len(free)):
+                lhs[k, f] *= weights[k]
+            rhs[k] = rhs[k] * weights[k]
+    plain = lhs.copy() if uncertainties else Array.zeros((0, 0))
+    scales: Array[f64, 1] = Array.zeros(len(free))
+    for f in range(len(free)):
+        for k in range(count):
+            scales[f] += lhs[k, f] * lhs[k, f]
+    nan_seen = False
+    for k in range(count):
+        for f in range(len(free)):
+            lhs[k, f] /= scales[f]
+            nan_seen = nan_seen or lhs[k, f] != lhs[k, f]
+    if weights is not None and nan_seen:
         raise ValueError(
             "Found NaNs in the coefficient matrix, which should not happen and would crash "
             + "the lapack routine. Maybe check that weights are not null."
@@ -128,7 +110,7 @@ def linear_fit(
     for f in range(len(free)):
         params[f] = solution.values[f] / scales[f]
         values[free[f]] = params[f]
-    found = _covariance(plain, solution.residuals) if uncertainties else None
+    found = _covariance(plain.T @ plain, count, solution.residuals) if uncertainties else None
     info = LinearFitInfo(
         solution.residuals, solution.rank, solution.singular_values, params, found
     )
@@ -165,6 +147,88 @@ def _warn_poorly_conditioned(parameters: list[Parameter], rank: int, limits: Lim
         warnings.warn("The fit may be poorly conditioned\n", AstropyUserWarning)
 
 
+def _piece(
+    columns: Array[f64, 2], measured: Array[f64, 1], weights: Array[f64, 1], limits: Limits,
+) -> Array[f64, 2]:
+    """The equations of a stretch of points for `tall_solution`: a row for each free parameter,
+    from `columns`, a row for each parameter, and last the `measured` values less the fixed
+    parameters' terms, each point's entries times its weight when `weights` are given, and 0 past
+    the last point."""
+    count = len(measured)
+    unknowns = len(limits.free)
+    out: Array[f64, 2] = Array.zeros((unknowns + 1, PIECE))
+    right = measured.copy()
+    if limits.has_fixed:
+        fixed_terms: Array[f64, 1] = Array.zeros(count)
+        for p in range(len(limits.start)):
+            if p not in limits.free:
+                fixed_terms += columns[p, :] * limits.start[p]
+        right -= fixed_terms
+    for f in range(unknowns):
+        out[f, :count] = columns[limits.free[f], :]
+    out[unknowns, :count] = right
+    if len(weights) > 0:
+        for f in range(unknowns + 1):
+            out[f, :count] *= weights
+    return out
+
+
+def _found(
+    solution: TallSolution, count: int, limits: Limits, uncertainties: bool,
+) -> Raises[tuple[Array[f64, 1], LinearFitInfo], LinAlgError]:
+    """What `linear_fit` gives, from the `solution` of the equations of `count`
+    points."""
+    values = limits.start.copy()
+    for f in range(len(limits.free)):
+        values[limits.free[f]] = solution.values[f]
+    residuals = Array([solution.residual])
+    found = _covariance(solution.products, count, residuals) if uncertainties else None
+    info = LinearFitInfo(
+        residuals, len(limits.free), solution.singular_values.copy(), solution.values.copy(), found
+    )
+    return (values, info)
+
+
+def _tall(count: int, limits: Limits) -> bool:
+    """Whether a fit to `count` points is solved a piece of them at a time."""
+    return count >= TALL and 0 < len(limits.free) < count
+
+
+def _cutoff(count: int, rcond: f64 | None) -> f64:
+    """The share of the largest singular value that every other must pass for `tall_solution`:
+    `rcond`, or NumPy's own cutoff where that is larger."""
+    least = _EPSILON * f64(count)
+    return least if rcond is None else max(least, rcond)
+
+
+def _piece_1d[M: Linear1DModel](
+    model: M, x: Array[f64, 1], y: Array[f64, 1], weights: Array[f64, 1], b: int, limits: Limits,
+) -> Array[f64, 2]:
+    """The equations of piece `b` of the points, or zeros for a model without `fit_derivatives`."""
+    first = b * PIECE
+    stop = min(len(x), first + PIECE)
+    columns = model.fit_derivatives(model.fit_mapped(x[first:stop].copy()), limits.start)
+    if columns is None:
+        return Array.zeros((len(limits.free) + 1, PIECE))
+    held = weights[first:stop].copy() if len(weights) > 0 else Array.zeros(0)
+    return _piece(columns, y[first:stop].copy(), held, limits)
+
+
+def _piece_2d[M: Linear2DModel](
+    model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1], weights: Array[f64, 1], b: int,
+    limits: Limits,
+) -> Array[f64, 2]:
+    """`_piece_1d` for a model of two inputs."""
+    first = b * PIECE
+    stop = min(len(x), first + PIECE)
+    mapped_x, mapped_y = model.fit_mapped(x[first:stop].copy(), y[first:stop].copy())
+    columns = model.fit_derivatives(mapped_x, mapped_y, limits.start)
+    if columns is None:
+        return Array.zeros((len(limits.free) + 1, PIECE))
+    held = weights[first:stop].copy() if len(weights) > 0 else Array.zeros(0)
+    return _piece(columns, z[first:stop].copy(), held, limits)
+
+
 def linear_1d[M: Linear1DModel](
     model: M, x: Array[f64, 1], y: Array[f64, 1], weights: Array[f64, 1] | None,
     rcond: f64 | None, uncertainties: bool,
@@ -174,6 +238,20 @@ def linear_1d[M: Linear1DModel](
     domained = model.fit_domain(x)
     limits = limits_of(domained.fit_parameters(), False)
     unbounded(limits)
+    count = len(x)
+    if _tall(count, limits):
+        given = weights.copy() if weights is not None else Array.zeros(0)
+        pieces: Array[f64, 3] = Array.zeros((pieces_of(count), len(limits.free) + 1, PIECE))
+        if worth_sharing(pieces):
+            for b in prange(len(pieces)):
+                pieces[b, :, :] = _piece_1d(domained, x, y, given, b, limits)
+        else:
+            for b in range(len(pieces)):
+                pieces[b, :, :] = _piece_1d(domained, x, y, given, b, limits)
+        solution = tall_solution(pieces, _cutoff(count, rcond))
+        if solution is not None:
+            values, info = _found(solution, count, limits, uncertainties)
+            return (domained.with_parameters(values), info)
     found = domained.fit_derivatives(domained.fit_mapped(x), limits.start)
     if found is None:
         raise ValueError("Model has no fit_deriv, so it cannot be fitted linearly.")
@@ -191,6 +269,20 @@ def linear_2d[M: Linear2DModel](
     domained = model.fit_domain(x, y)
     limits = limits_of(domained.fit_parameters(), False)
     unbounded(limits)
+    count = len(x)
+    if _tall(count, limits):
+        given = weights.copy() if weights is not None else Array.zeros(0)
+        pieces: Array[f64, 3] = Array.zeros((pieces_of(count), len(limits.free) + 1, PIECE))
+        if worth_sharing(pieces):
+            for b in prange(len(pieces)):
+                pieces[b, :, :] = _piece_2d(domained, x, y, z, given, b, limits)
+        else:
+            for b in range(len(pieces)):
+                pieces[b, :, :] = _piece_2d(domained, x, y, z, given, b, limits)
+        solution = tall_solution(pieces, _cutoff(count, rcond))
+        if solution is not None:
+            values, info = _found(solution, count, limits, uncertainties)
+            return (domained.with_parameters(values), info)
     mapped_x, mapped_y = domained.fit_mapped(x, y)
     found = domained.fit_derivatives(mapped_x, mapped_y, limits.start)
     if found is None:

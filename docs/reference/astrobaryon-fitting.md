@@ -63,7 +63,7 @@ take past.
 | --- | --- | --- | --- |
 | `LevMarLSQFitter` | MINPACK's Levenberg-Marquardt, `lmder`, or `lmdif` for a model without derivatives, as SciPy's `leastsq` runs it | Each try is clipped to the bounds, as AstroPy does: a fit can end on a bound without knowing it | To the last bit when AstroPy runs on Baryon's [correctly rounded functions](array-functions.md#correct-rounding), counts of calls included |
 | `TRFLSQFitter` | SciPy's `least_squares` by Trust Region Reflective (roadmap 3.20.6), Photutils' default | Every step stays within the bounds | In the recorded fits, within 1e-12 with the model's derivatives. A fit stops once a step gains less than 1e-8 of the sum of squares, so one that settles slowly, or runs away from a poor start, can stop further from AstroPy's: 1.4e-10 on a line with outliers dropped, 1% on a runaway `Gaussian2D`. With derivatives by differences, the recorded parameters are within 1.1e-7 and `param_cov` within 4.4e-7: its singular value decompositions are Jacobi's, not LAPACK's, and a difference magnifies their last bits until the two fits stop at points the stopping tolerance `acc` apart. |
-| `LinearLSQFitter` | One least-squares solve by singular value decomposition, as NumPy's `lstsq`, for a model with the trait `Linear1DModel` or `Linear2DModel` ([linear models](#linear-models)) | Refused: a bound raises `ValueError` with AstroPy's message | Within 1e-11 of each parameter on every platform (the chief designer, 2026-12-20, card 214): measured against exact solutions, ours are within 1.2e-13 and AstroPy's within 5.2e-13, since the decompositions differ in their last bits. From 1,000 points on, 684 systems of degrees 1 to 6, badly scaled, weighted, masked and nearly dependent ones among them, were solved with 110 digits beside: the median error of ours is 5e-16, NumPy's 1e-15 |
+| `LinearLSQFitter` | One least-squares solve by singular value decomposition, as NumPy's `lstsq`, for a model with the trait `Linear1DModel` or `Linear2DModel` ([linear models](#linear-models)) | Refused: a bound raises `ValueError` with AstroPy's message | Within 1e-11 of each parameter on every platform (the chief designer, 2026-12-20, card 214): measured against exact solutions, ours are within 1.2e-13 and AstroPy's within 5.2e-13, since the decompositions differ in their last bits. From 1,000 points on, 156 fits of degrees 1 to 12, weighted and nearly dependent ones among them, were solved with 110 digits beside: the median error of ours is 4e-16, AstroPy's 1.2e-15, and the largest 6e-11 and 7e-10 |
 | `SimplexLSQFitter` | SciPy's `fmin`, the Nelder-Mead simplex ([the simplex](#the-simplex)) | Each try is clipped to the bounds | To the last bit, as `LevMarLSQFitter`, counts included |
 | `SLSQPLSQFitter` | SciPy's `fmin_slsqp`, sequential least squares programming ([its section](#sequential-least-squares)) | Every step stays within the bounds | Within 1e-8 of each parameter in the recorded fits: both end where a step gains less than `acc`, and slopes by differences carry the last bits there |
 | `DogBoxLSQFitter` | SciPy's `least_squares` by the dogleg method in a box, which it advises for small problems with bounds (roadmap 4.2.19.14) | Every step stays within the bounds, and a parameter that meets one ends exactly on it | As `TRFLSQFitter`: in the recorded fits within 1e-11 with the model's derivatives and 2e-6 with differences, with AstroPy's counts of calls. A fit that uses up its calls, or has fewer points than parameters, ends wherever its last bits led it, in AstroPy too |
@@ -426,7 +426,9 @@ the four methods above and two more:
 | `fit_domain(self, x) -> Raises[Self, ValueError]`, or `(self, x, y)` | A copy with the domain the fitter gives it: the range of the points for a model that has a domain and was given none, as the polynomials do, and otherwise the model as it is |
 | `fit_mapped(self, x)`, or `(self, x, y)` | The points mapped from the domain to the window, or a copy of the points for a model without a domain. `fit_derivatives` gets these. Two inputs give a tuple of two arrays |
 
-Its `fit_derivatives` must give the derivatives, which are the columns of the system the fitter solves.
+Its `fit_derivatives` must give the derivatives, which are the columns of the system the fitter
+solves, and each point's column must depend on that point alone: with 1,000 points or more the fitter
+asks for them a stretch of points at a time, on every core. Only `fit_domain` sees every point at once.
 
 ```python
 from astrobaryon.modeling.fitting import LinearLSQFitter
@@ -503,13 +505,13 @@ LAPACK does, which costs as much as a step of `LevMarLSQFitter`; from 8,192 poin
 block of 4,096 points at a time, on every core. `TRFLSQFitter` fits a `Gaussian2D` to an image of a
 million pixels in 0.69 s on one core and 0.37 on four, where AstroPy takes 1.75. `DogBoxLSQFitter`
 costs what `TRFLSQFitter` does, and `LMLSQFitter` what `LevMarLSQFitter` does. `LinearLSQFitter`
-calls the model once and makes one singular value decomposition. Below 1,000 points it decomposes
-the points-by-coefficients matrix; from there on it first factors it to a square one as
-`TRFLSQFitter` does, then reads the points once more, on every core, to take that step's rounding
-out of the solution. A `Polynomial2D(2)` fitted to a million points takes 0.10 s on one core and
-0.06 on four, where AstroPy takes 0.27, and a `Chebyshev1D(5)` 0.09 and 0.035 (AstroPy 0.13). Points
-that do not settle every coefficient cost the decomposition of the whole matrix, several times as
-much. `SimplexLSQFitter` calls the model about twice per step, and takes hundreds of steps.
+decomposes the points-by-coefficients matrix by its singular values below 1,000 points. From there
+on it solves the equations of 512 points at a time, so that they stay in a core's cache, and shares
+them among the cores from about 20,000 points on: about 2mn² operations, and no matrix is decomposed
+but one of n by n. A `Polynomial2D(2)` fitted to a million points takes 52 ms on one core and 20 on
+four, where AstroPy takes 200, and a straight line 19 and 7 (AstroPy 39). Points that do not settle
+every coefficient cost the decomposition of the whole matrix, several times as much.
+`SimplexLSQFitter` calls the model about twice per step, and takes hundreds of steps.
 `FittingWithOutlierRemoval` costs a fit for each time it clips, and one more. `Sersic2D` works its
 values out on every core from 4,000 points on: a fit to 60,000 pixels takes about 0.1 s on four
 cores. The data are copied once per fit, and a grid is flattened into lines of points.
