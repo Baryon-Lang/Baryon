@@ -189,6 +189,12 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`find_peaks` and the star finders look only at the pixels above the threshold**, with the same
+  results: `find_peaks` of 4096 by 4096 pixels takes 14 ms on four cores, from 183, and 44 on one,
+  from 340; `IRAFStarFinder` and `DAOStarFinder` take 0.06 s, from 0.37, and 0.17 on one core, from
+  0.82. An image of whole numbers with `min_separation` no longer compares every pair of equal
+  peaks: 2500 by 2500 pixels take 45 ms, from 4.5 s
+  ([cost](docs/reference/photutils-detection.md#cost), roadmap 4.7.102).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more

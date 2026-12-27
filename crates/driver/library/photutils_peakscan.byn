@@ -1,0 +1,184 @@
+"""The search of `find_peaks` that looks only at the pixels above the threshold (roadmap 4.7.102).
+
+A pixel is a peak when it equals the maximum filter of the image about it. Photutils filters the
+whole image, but a threshold a few times the noise leaves a pixel in a thousand to ask about, and
+most of those are settled by the first neighbour that is brighter. So `scanned` reads the image
+once, compares each pixel above its threshold with its neighbours until one is brighter. When a few
+rows hold so many of them that the filters of `photutils_peaks` are faster, it leaves the image to
+those.
+
+Internal to the standard library: `photutils_peaks` uses it.
+"""
+
+_BLOCK: Final = 64  # pixels of a row whose brightness is asked about at once
+_COMPARISONS: Final = 10  # for each pixel of the image: beyond this the filters are faster
+_SAMPLE: Final = 16  # rows that are read first, to guess how many bright pixels there are
+_ALONE: Final = 100000  # steps: fewer are done on one core before the others start
+
+
+class Surroundings(Struct):
+    """The pixels that each one is compared with, and what lies past the image."""
+
+    rows: Array[int, 1]  # how far down from the pixel each one is
+    columns: Array[int, 1]  # how far to its right
+    above: int  # the rows that they reach above the pixel
+    below: int
+    left: int
+    right: int
+    centred: bool  # whether the pixel is among them
+    crossed: bool  # whether the four beside, above and below it are
+    squared: bool  # whether 0 counts when any of the area lies past the image, not only a pixel
+
+
+def surroundings(footprint: Array[bool, 2], squared: bool) -> Surroundings:
+    """The True pixels of `footprint` about its middle, as SciPy's filters place it, the nearest
+    ones first, since they settle most pixels."""
+    height = footprint.shape[0]
+    width = footprint.shape[1]
+    above = height // 2
+    left = width // 2
+    rows: list[int] = []
+    columns: list[int] = []
+    centred = False
+    beside = 0
+    for near in [True, False]:
+        for a in range(height):
+            for b in range(width):
+                row = a - above
+                column = b - left
+                if not footprint[a, b] or (abs(row) <= 1 and abs(column) <= 1) != near:
+                    continue
+                if row == 0 and column == 0:
+                    centred = True
+                else:
+                    beside += int(abs(row) + abs(column) == 1)
+                    rows.append(row)
+                    columns.append(column)
+    return Surroundings(
+        rows=Array(rows), columns=Array(columns), above=above,
+        below=height - 1 - above, left=left, right=width - 1 - left, centred=centred,
+        crossed=beside == 4, squared=squared,
+    )
+
+
+def _is_peak(image: Array[f64, 2], y: int, x: int, around: Surroundings) -> bool:
+    """Whether the pixel equals the largest of its surroundings, those past the image 0."""
+    value = image[y, x]
+    equal = around.centred
+    inside = y >= around.above and y + around.below < image.shape[0]
+    if inside and x >= around.left and x + around.right < image.shape[1]:
+        for k in range(len(around.rows)):
+            other = image[y + around.rows[k], x + around.columns[k]]
+            if other > value:
+                return False
+            equal = equal or other == value
+        return equal
+    if around.squared and value < 0.0:
+        return False
+    for k in range(len(around.rows)):
+        row = y + around.rows[k]
+        column = x + around.columns[k]
+        other = 0.0
+        if row >= 0 and row < image.shape[0] and column >= 0 and column < image.shape[1]:
+            other = image[row, column]
+        elif around.squared:
+            continue
+        if other > value:
+            return False
+        equal = equal or other == value
+    return equal
+
+
+def _tops(
+    line: Array[f64, 1], over: Array[f64, 1], under: Array[f64, 1],
+) -> Array[bool, 1]:
+    """Which pixels of a stretch of a row are at least as bright as the four about them, found
+    without a branch. `line` reaches one pixel further at each end than the stretches `over` and
+    `under` it."""
+    tops: Array[bool, 1] = Array.zeros(len(over), bool)
+    for i in range(len(over)):
+        largest = max(max(line[i], line[i + 2]), max(over[i], under[i]))
+        tops[i] = line[i + 1] >= largest
+    return tops
+
+
+def _above(line: Array[f64, 1], limit: f64) -> int:
+    """How many pixels of `line` lie above `limit`."""
+    count = 0
+    for value in line:
+        count += int(value > limit)
+    return count
+
+
+def _above_each(line: Array[f64, 1], limits: Array[f64, 1]) -> int:
+    """How many pixels of `line` lie above their own limit."""
+    count = 0
+    for i in range(len(line)):
+        count += int(line[i] > limits[i])
+    return count
+
+
+def _bright(
+    image: Array[f64, 2], threshold: f64, thresholds: Array[f64, 2] | None, y: int, start: int,
+    stop: int,
+) -> int:
+    """How many pixels of row `y` from `start` to `stop` lie above the threshold."""
+    if thresholds is None:
+        return _above(image[y, start:stop], threshold)
+    return _above_each(image[y, start:stop], thresholds[y, start:stop])
+
+
+def _row_peaks(
+    image: Array[f64, 2], bad: Array[bool, 2], threshold: f64, thresholds: Array[f64, 2] | None,
+    edge: int, around: Surroundings, y: int,
+) -> Array[int, 1]:
+    """The columns of the peaks in row `y`, but for `edge` of them at each end."""
+    found: list[int] = []
+    for start in range(edge, image.shape[1] - edge, _BLOCK):
+        stop = min(start + _BLOCK, image.shape[1] - edge)
+        bright = _bright(image, threshold, thresholds, y, start, stop)
+        if bright == 0:
+            continue
+        # Many bright pixels are noise, half of which one neighbour settles, but which half the
+        # processor cannot guess.
+        many = 8 * bright > stop - start and around.crossed and y > 0 and y + 1 < image.shape[0]
+        many = many and start > 0 and stop < image.shape[1]
+        tops: Array[bool, 1] = Array.ones(stop - start, bool)
+        if many:
+            tops = _tops(
+                image[y, start - 1 : stop + 1], image[y - 1, start:stop], image[y + 1, start:stop],
+            )
+        for x in range(start, stop):
+            if not tops[x - start]:
+                continue
+            limit = threshold if thresholds is None else thresholds[y, x]
+            if image[y, x] > limit and not bad[y, x] and _is_peak(image, y, x, around):
+                found.append(x)
+    return Array(found)
+
+
+def scanned(
+    image: Array[f64, 2], bad: Array[bool, 2], threshold: f64, thresholds: Array[f64, 2] | None,
+    border: tuple[int, int], around: Surroundings,
+) -> list[Array[int, 1]] | None:
+    """The columns of the peaks of each row of `image`, which holds no NaN but where `bad` is
+    True: the pixels above `threshold`, or their own of `thresholds`, that are not `bad` nor
+    within `border` of an edge and equal the largest of their surroundings. None when the bright
+    pixels seem too many for this to be the fastest way. Cost: one reading of the image, shared
+    among the cores."""
+    rows = image.shape[0]
+    step = max(1, rows // _SAMPLE)
+    bright = 0
+    for y in range(step // 2, rows, step):
+        bright += _bright(image, threshold, thresholds, y, 0, image.shape[1])
+    comparisons = bright * step * len(around.rows)
+    if comparisons > _COMPARISONS * image.size:
+        return None
+    found: list[Array[int, 1]] = [Array.zeros(0, dtype=int) for _ in range(rows)]
+    if image.size + comparisons < _ALONE:
+        for y in range(border[0], rows - border[0]):
+            found[y] = _row_peaks(image, bad, threshold, thresholds, border[1], around, y)
+        return found
+    for y in prange(border[0], rows - border[0]):
+        found[y] = _row_peaks(image, bad, threshold, thresholds, border[1], around, y)
+    return found
