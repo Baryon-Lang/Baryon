@@ -1,0 +1,106 @@
+"""Internal file of the image library (roadmap 4.8.23.11): the artboards of a `.psd` or `.psb` file.
+A program cannot import this file.
+
+An artboard is a group with edges of its own and perhaps a colour behind its layers. Adobe's help
+says what its settings are for, and the block `artb` holds them. A stack of layers has neither, so
+the colour becomes the lowest layer of the group, and the edges its mask.
+"""
+
+from images import Image
+from images.selections import Selection
+from images_effects import Rgb
+from images_layered import Layer
+from psd_descriptors import child, descriptor, value_of
+from psd_effects import color_of
+from psd_parts import bad_psd, number
+from psd_planes import selection_of
+from psd_read import Psd, PsdLayer, find
+
+Box = tuple[int, int, int, int]  # left, top, right and bottom, the last two left out
+
+BACKGROUND: Final = "Artboard Background"  # the name of the layer with the colour
+
+
+def cut_to_artboard(file: Psd, given: PsdLayer, made: InOut[Layer]) -> Raises[None, OSError]:
+    """Gives the group `made` the edges and the colour of the artboard that `given` is in `file`.
+    Nothing changes when it is none. The mask of the edges is as large as the picture, so there is
+    one only when a layer goes on beyond them.
+
+    # Errors
+
+    `OSError` when the settings of the artboard are damaged."""
+    i = max(find(given.parts, "artb"), find(given.parts, "artd"))
+    if i < 0:
+        return
+    if number(file.data, given.parts[i].start, 4) != 16:
+        raise bad_psd("the settings of an artboard have another version than 16")
+    nodes = descriptor(file.data, given.parts[i].start + 4)
+    edges = child(nodes, 0, "artboardRect")
+    if edges < 0:
+        return
+    box = (
+        _within(value_of(nodes, edges, "Left"), file.width),
+        _within(value_of(nodes, edges, "Top"), file.height),
+        _within(value_of(nodes, edges, "Rght"), file.width),
+        _within(value_of(nodes, edges, "Btom"), file.height),
+    )
+    if box[2] <= box[0] or box[3] <= box[1]:
+        return
+    if _is_wider(made.layers, box, (file.width, file.height)):
+        made.mask = _edged(made.mask, box, file)
+    kind = value_of(nodes, 0, "artboardBackgroundType", 3.0)
+    color: Rgb | None = None  # as when the kind is 3
+    if kind == 1.0:
+        color = (1.0, 1.0, 1.0)
+    elif kind == 2.0:
+        color = (0.0, 0.0, 0.0)
+    elif kind == 4.0:
+        color = color_of(nodes, child(nodes, 0, "Clr"))
+    if color is None:
+        return
+    samples: Array[u8, 3] = Array.zeros((box[3] - box[1], box[2] - box[0], 3), u8)
+    samples[:, :, 0] = u8(round(255.0 * color[0]))
+    samples[:, :, 1] = u8(round(255.0 * color[1]))
+    samples[:, :, 2] = u8(round(255.0 * color[2]))
+    lowest = Layer(Image._of(samples), at=(box[0], box[1]), name=BACKGROUND)
+    lowest.in_numbers = made.in_numbers
+    made.layers.insert(0, lowest)
+
+
+def _within(place: f64, most: int) -> int:
+    """A place in whole pixels, from 0 to `most`."""
+    return int(round(max(0.0, min(place, f64(most)))))
+
+
+def _is_wider(layers: list[Layer], box: Box, size: tuple[int, int]) -> bool:
+    """Whether one of the `layers` may show beyond `box` in a picture of that `size`. The effects of
+    a layer may, and so may an adjustment. One pixel stands for an empty layer."""
+    if box == (0, 0, size[0], size[1]):
+        return False
+    for i in range(len(layers)):
+        if len(layers[i].effects) > 0 or layers[i].adjustment is not None:
+            return True
+        if layers[i].is_group:
+            if _is_wider(layers[i].layers, box, size):
+                return True
+            continue
+        left, top = layers[i].at
+        wide, high = layers[i].image.size
+        if wide == 1 and high == 1:
+            continue  # as an empty layer has
+        if left < box[0] or top < box[1] or left + wide > box[2] or top + high > box[3]:
+            return True
+    return False
+
+
+def _edged(mask: Selection | None, box: Box, file: Psd) -> Raises[Selection, OSError]:
+    """A `mask` of the picture, or none, that shows nothing beyond `box`."""
+    shares: Array[f32, 2] = Array.zeros((file.height, file.width), f32)
+    match mask:
+        case Selection() as old:
+            for row in prange(box[1], box[3]):
+                for column in range(box[0], box[2]):
+                    shares[row, column] = old._mask[row, column]
+        case None:
+            shares[box[1]:box[3], box[0]:box[2]] = 1.0
+    return selection_of(shares)

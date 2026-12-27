@@ -15,7 +15,7 @@ import warnings
 from math import isfinite, nan
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
-from interpolate_bispev import fpbisp
+from interpolate_bispev_grid import fpbisp
 from interpolate_bivariate import RectBivariateSpline
 
 from astrobaryon_wcs_wcs import WCS

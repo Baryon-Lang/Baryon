@@ -137,7 +137,7 @@ def refusals() -> Raises[None, OSError | ValueError]:
     attempt(grey.convert("I;16"), "held.jpeg", 75)
     attempt(grey.convert("L;F"), "held.png", 75)
     attempt(grey, "held.jpg", 0)
-    attempt(grey, "held.webp", 75)
+    attempt(grey, "held.heic", 75)
     attempt(grey.crop((3, 3, 3, 3)), "held.tif", 75)
 
 

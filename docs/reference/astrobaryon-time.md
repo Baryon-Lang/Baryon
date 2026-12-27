@@ -55,6 +55,7 @@ other fields are the module's own.
 | `cxcsec` | Number | TT | `853315269.184`: Chandra X-ray Center seconds from 1998-01-01 00:00:00 TT |
 | `galexsec` | Number | UTC | `1420963200.0`: the GALEX satellite's seconds from 1980-01-06 00:00:00 UTC, without leap seconds, so `unix` less 315,964,800 |
 | `stardate` | Number | TAI | `-269469.72`: units of 0.397766856 days from 2318-07-05 11:00:00 TAI |
+| `plot_date` | Number | UTC | `20103.333333333332`: days from 1970-01-01 00:00:00 UTC, the number Matplotlib places a date at |
 | `decimalyear` | Number | UTC | `2025.0392694063928`: the year and the fraction of it elapsed, of 365 or 366 days |
 | `jyear`, `byear` | Number | TT | `2025.0399269906457`, `2025.0417393328569`: Julian and Besselian epoch years |
 | `iso`, `isot` | Text | UTC | `"2025-01-15 08:00:00.000"`, `"2025-01-15T08:00:00.000"` |
@@ -88,6 +89,7 @@ it too when the
 | `t.iso`, `t.isot`, `t.yday`, `t.fits` | The date as text, `"2025-01-15 08:00:00.500"`, `"2025-01-15T08:00:00.500"`, `"2025:015:08:00:00.500"` and `"2025-01-15T08:00:00.500"`, with `precision` digits of seconds |
 | `t.unix`, `t.unix_tai`, `t.gps`, `t.cxcsec`, `t.galexsec` | Seconds from each format's epoch, the time changed to the epoch's scale first |
 | `t.stardate` | The stardate |
+| `t.plot_date` | Days from 1970-01-01 00:00:00 UTC, `t.unix / 86400` |
 | `t.decimalyear`, `t.jyear`, `t.byear` | The decimal, Julian and Besselian year |
 | `t.jyear_str`, `t.byear_str` | The Julian and Besselian year as text, `"J2025.040"`, with `precision` digits |
 | `t.datetime`, `t.to_datetime(timezone=None, leap_second_strict="raise")` | The time as a [`datetime`](datetime.md), rounded to the microsecond ([To and from `datetime`](#to-and-from-datetime)) |
@@ -276,10 +278,15 @@ def main() -> Raises[None, ValueError]:
 
 Cost: a `Time` of many holds two arrays of 8 bytes per time, and each change of scale makes
 two new ones. For 1,000,000 times built with `baryon build --release`, on 4 cores, making them
-from Julian dates takes 0.013 s, UTC to TT 0.03 s and UTC to TDB 3.9 s, against AstroPy 8.0.3's
-0.03, 0.10 to 0.13 and 13.6 s on the same machine; on one core 0.02, 0.10 and 15.1 s. TDB is
-ERFA's `dtdb` series for every time. A UTC time plus 1,000,000 intervals takes 0.12 s, 0.42 on one
-core, and the times less one of them 0.06 s, 0.21 on one core; AstroPy takes 0.43 and 0.19.
+from Julian dates takes 0.013 s, UTC to TT 0.02 s and UTC to TDB 3.9 s, against AstroPy 8.0.3's
+0.03, 0.10 to 0.13 and 13.6 s on the same machine; on one core 0.02, 0.03 and 15.1 s. TDB is
+ERFA's `dtdb` series for every time. A UTC time plus 1,000,000 intervals takes 0.04 s, 0.14 on one
+core, and the times less one of them 0.03 s, 0.07 on one core; AstroPy takes 0.43 and 0.19.
+
+Texts take little longer with no format named than with one, as the first text rules out the
+formats that cannot be meant: 100,000 ISOT texts in UTC take 18 ms on one core, AstroPy 25. Decimal
+years find the start of each calendar year once for all the times in it: 100,000 of them take 5 ms
+on one core, or 16 in UTC, whose leap seconds are looked up for each date, where AstroPy takes 29.
 
 A time of many changes each run of equal neighbouring times once and copies the result along
 the run, so a million rows taken at 2,000 exposures change scale in 0.04 s on one core.
@@ -470,7 +477,9 @@ def main() -> Raises[None, ValueError | OSError | IERSRangeError]:
   `IAU2000A`, `IAU2000B` and `IAU1994` for the apparent one. The first of each is used unless
   another is named.
 - **The Earth orientation table** is the default one, read once at each call, so give many times as one
-  `Time` rather than in a loop. A time past the table raises `IERSRangeError`.
+  `Time` rather than in a loop. A time past the table raises `IERSRangeError`. The mean sidereal
+  times of 100,000 times take 0.06 s on one core of a 2.1 GHz Xeon and 0.02 s on four, where AstroPy
+  takes 0.08.
 - **Patterns** write the directives of C's `strftime`, with names in English and the flags `%-d`,
   `%_d`, `%0e` and `%^a`; one that does not exist is written as it stands, and `%Z` and `%z` write
   nothing, as in AstroPy, since a `Time` has no time zone. `strptime` reads all of Python 3.14's but
@@ -519,10 +528,12 @@ These also differ from AstroPy, each on purpose:
   `t.to_scale` and `t.to_datetime()` raise instead, with the message.
 - **The adding of intervals whose scales cannot meet raises `ValueError`**, with AstroPy's
   message, where AstroPy raises `TypeError`, which Baryon does not have yet.
-- **The supported formats are the eighteen in the table** for a `Time`, and `jd`, `sec`,
+- **The supported formats are the nineteen in the table** for a `Time`, and `jd`, `sec`,
   `quantity_str` and `datetime` for a `TimeDelta`. An unknown format's message lists only those that
-  read a number; AstroPy's also lists `plot_date`, `datetime64` and `astropy_time`, which are not
+  read a number; AstroPy's also lists `datetime64` and `astropy_time`, which are not
   built, and `ymdhms`, which is read as `t.ymdhms` and is no format to build from.
+- **`plot_date` always counts from 1970**, as AstroPy does where Matplotlib is installed and its
+  `date.epoch` unchanged. Without Matplotlib AstroPy counts from the day before 0001-01-01.
 - **`d.value` is always a number**, of days for an interval made from text or a `timedelta`, where
   AstroPy gives the text or the `timedelta`: read `d.quantity_str` or `d.datetime`.
 - **The format `datetime` also reads text**, what `str` or `isoformat()` writes for a `datetime`:

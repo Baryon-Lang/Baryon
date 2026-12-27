@@ -17,6 +17,7 @@ from astrobaryon import units as u
 from astrobaryon.cosmology import FLRW, Planck18
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_points import at_points
 
 # A density of 1 g / cm3 in solar masses per cubic kiloparsec.
 TO_MSUN_KPC3: Final = 3.0856775814913674e21 ** 3.0 / 1.988409870698051e33
@@ -188,11 +189,7 @@ class NFW(Struct, Fittable1DModel):
         used: the mean density is that of the redshift the model was made with."""
         radius = self._scale(mass, concentration)
         density = _scale_density(mass, concentration, radius)
-        out: Array[f64, 1] = Array.zeros(len(x))
-        for k in range(len(x)):
-            reduced = x[k] / radius
-            out[k] = density / (reduced * (1.0 + reduced) * (1.0 + reduced))
-        return out
+        return at_points(x, _density_at, (density, radius))
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
@@ -222,6 +219,13 @@ class NFW(Struct, Fittable1DModel):
 def _volume(y: f64) -> f64:
     """AstroPy's `A_NFW`: the mass inside `y` scale radii, over `4 pi rho_s r_s**3`."""
     return log(1.0 + y) - y / (1.0 + y)
+
+
+def _density_at(distance: f64, density: f64, radius: f64) -> f64:
+    """The density at `distance` from the middle of a halo with the scale `density` and the scale
+    radius `radius`."""
+    reduced = distance / radius
+    return density / (reduced * (1.0 + reduced) * (1.0 + reduced))
 
 
 def _scale_density(mass: f64, concentration: f64, radius: f64) -> f64:

@@ -2,8 +2,9 @@
 (roadmap 4.2.16): new positions from arrays, the fixed rotations between ICRS, FK5, the galactic
 frame and the ecliptic, and the angles and distances read back.
 
-Each position runs the scalar step whole in a `prange` loop, so every element holds exactly the
-bits a one-position `SkyCoord` gets, at any thread count. The one difference is an array of which
+Each position runs the scalar step whole in a `prange` loop, or many positions run each of its
+operations together (`coordinates_turned_arrays`), so every element holds exactly the bits a
+one-position `SkyCoord` gets, at any thread count. The one difference is an array of which
 only some positions have a proper motion: all are turned as ones that have it, as in AstroPy, so
 the others can differ in the last digit from the same position alone.
 """
@@ -23,6 +24,7 @@ from coordinates_lengths import LENGTH_PC
 from coordinates_sky_parts import equinox_time, has_rates, held_length, held_parsecs, moved_place
 from coordinates_sky_parts import turned, unit_name
 from coordinates_sky_paths import ManyPaths, path_for_all
+from coordinates_turned_arrays import distances_known, only_turns, turned_arrays
 from astrobaryon_frames import space_motion_full
 from erfa import ErfaError
 from math import isnan, nan, sin
@@ -39,7 +41,12 @@ def turned_many(
     them, as for an array in AstroPy, since they are held one way, as angles or as vectors:
     with one answer for each, the first position's way was read for the rest, and one that
     only had angles pointed elsewhere (roadmap 1.9.2112). Each keeps the vector its turn
-    ends with, as one position does."""
+    ends with, as one position does. Many positions that take the same rotations go through
+    them a step at a time, by `turned_arrays`."""
+    if not paths.each and not part_velocity and only_turns(paths.first):
+        placed = distances_known(h)
+        if placed is not None:
+            return turned_arrays(h, paths.first, placed)
     n = h.lon.shape[0]
     out_lon = Array.zeros(n)
     out_lat = Array.zeros(n)

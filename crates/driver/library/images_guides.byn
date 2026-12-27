@@ -1,0 +1,107 @@
+"""Internal file of the image library (roadmap 4.8.94): `Guides`, lines to put things in line by,
+and how they follow a picture that is cut, scaled or turned. A program cannot import this file;
+`images.layers` hands out the struct.
+"""
+
+from images import Transpose
+from math import inf
+
+
+class Guides(Struct):
+    """Straight lines through a picture to put things in line by. They are no part of it: no file
+    but an `.xcf` keeps them, where GIMP shows them too.
+
+    Column 0 is the picture's left edge and one more than the last column its right one, and rows
+    are counted so from the top.
+    """
+
+    columns: list[int]  # each a line from top to bottom, at the left edge of that column
+    rows: list[int]  # each a line from left to right, at the upper edge of that row
+
+    def snapped(
+        self, place: tuple[f64, f64], reach: f64, grid: f64 = 0.0
+    ) -> tuple[f64, f64]:
+        """`place`, a column and a row, moved to the nearest guide that is at most `reach` pixels
+        away, each of the two by itself. Where no guide is that near, a line of a `grid` with lines
+        so many pixels apart does as well, 0 for no grid."""
+        column = place[0] + _pull([place[0]], self.columns, reach, grid)
+        return (column, place[1] + _pull([place[1]], self.rows, reach, grid))
+
+    def snapped_box(
+        self, box: tuple[f64, f64, f64, f64], reach: f64, grid: f64 = 0.0
+    ) -> tuple[f64, f64]:
+        """How far right and down to move a `box`, its left, top, right and bottom, so that one of
+        its edges or its middle lies on a guide or the `grid`, as `snapped` finds them: 0 for a
+        direction in which nothing is near."""
+        left, top, right, bottom = box
+        return (
+            _pull([left, right, 0.5 * (left + right)], self.columns, reach, grid),
+            _pull([top, bottom, 0.5 * (top + bottom)], self.rows, reach, grid),
+        )
+
+    def copy(self) -> Guides:
+        """The same lines in a value of their own."""
+        return Guides(self.columns.copy(), self.rows.copy())
+
+
+def _pull(places: list[f64], lines: list[int], reach: f64, grid: f64) -> f64:
+    """The shortest way from one of `places` to one of `lines`, or, when it is longer than `reach`,
+    to a line of the `grid`, or 0 when that is as well."""
+    nearest = inf
+    for place in places:
+        for line in lines:
+            if abs(float(line) - place) < abs(nearest):
+                nearest = float(line) - place
+    if abs(nearest) > reach and grid > 0.0:
+        for place in places:
+            way = grid * float(round(place / grid)) - place
+            if abs(way) < abs(nearest):
+                nearest = way
+    return nearest if abs(nearest) <= reach else 0.0
+
+
+def cut(guides: Guides, box: tuple[int, int, int, int]) -> Guides:
+    """`guides` in the part `box` of a picture. Those outside of it are gone."""
+    left, top, right, bottom = box
+    return Guides(
+        [column - left for column in guides.columns if left <= column <= right],
+        [row - top for row in guides.rows if top <= row <= bottom],
+    )
+
+
+def scaled(guides: Guides, before: tuple[int, int], after: tuple[int, int]) -> Guides:
+    """`guides` of a picture as large as `before` in one that was scaled to `after`."""
+    return Guides(
+        [round(float(column * after[0]) / float(before[0])) for column in guides.columns],
+        [round(float(row * after[1]) / float(before[1])) for row in guides.rows],
+    )
+
+
+def turned(guides: Guides, size: tuple[int, int], method: Transpose) -> Guides:
+    """`guides` of a picture as large as `size` after `Image.transpose(method)`."""
+    wide, high = size
+    columns, rows = guides.columns.copy(), guides.rows.copy()
+    if method in [
+        Transpose.FLIP_LEFT_RIGHT, Transpose.ROTATE_180, Transpose.ROTATE_90, Transpose.TRANSVERSE
+    ]:
+        columns = [wide - column for column in columns]
+    if method in [
+        Transpose.FLIP_TOP_BOTTOM, Transpose.ROTATE_180, Transpose.ROTATE_270, Transpose.TRANSVERSE
+    ]:
+        rows = [high - row for row in rows]
+    if method in [
+        Transpose.ROTATE_90, Transpose.ROTATE_270, Transpose.TRANSPOSE, Transpose.TRANSVERSE
+    ]:
+        return Guides(rows, columns)
+    return Guides(columns, rows)
+
+
+def check_guides(guides: Guides, size: tuple[int, int]) -> Raises[None, ValueError]:
+    """Raises a `ValueError` for a guide outside of a picture as large as `size`."""
+    for k in range(len(guides.columns) + len(guides.rows)):
+        is_row = k >= len(guides.columns)
+        line = guides.rows[k - len(guides.columns)] if is_row else guides.columns[k]
+        most = size[1] if is_row else size[0]
+        if line < 0 or line > most:
+            what = "row" if is_row else "column"
+            raise ValueError(f"a guide at {what} {line} is outside of the picture, 0 to {most}")

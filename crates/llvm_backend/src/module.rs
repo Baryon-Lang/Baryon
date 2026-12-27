@@ -37,7 +37,7 @@ impl<'a, 'db> Module<'a, 'db> {
         db: &'db dyn database::Db,
         sources: &'a dyn source::Sources,
         declared: &'a dyn Fn(&Nominal<'db>) -> Declared<'db>,
-        names: &'a dyn Fn(&Nominal<'db>) -> ClassNames,
+        names: &'a dyn Fn(&Nominal<'db>) -> ClassNames<'db>,
         symbol: &'a dyn Fn(&Item<'db>, &[Type<'db>]) -> String,
     ) -> Self {
         Self {

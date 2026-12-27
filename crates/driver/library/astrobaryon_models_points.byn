@@ -1,0 +1,81 @@
+"""A model's value at each point of an array, on every core when the points are many (roadmap
+4.2.7.12).
+
+Each model has one function that gives its value at one point from numbers alone, such as
+`_moffat(x, y, amplitude, x_0, y_0, gamma, alpha)`. The four functions here call it at every point
+of a line or of a grid, so that no model writes those loops itself. A compiled program holds one
+copy of a loop for each model, with the model's function inside it, and takes several points at a
+time where the function allows it. The bits do not depend on the number of cores.
+
+Internal to the standard library: a program cannot import this file.
+"""
+
+MANY_POINTS: Final = 131072  # a line of fewer points is not worth handing out to the cores
+MANY_PIXELS: Final = 32768  # nor is a grid, handed out in rows, of fewer
+
+
+def at_points[*Ts](
+    x: Array[f64, 1], point: Callable[[f64, *Ts], f64], values: tuple[*Ts]
+) -> Array[f64, 1]:
+    """`point(x[k], *values)` for each point of `x`."""
+    count = x.shape[0]
+    out: Array[f64, 1] = Array.zeros(count)
+    if count < MANY_POINTS:
+        for k in range(count):
+            out[k] = point(x[k], *values)
+        return out
+    for k in prange(count):
+        out[k] = point(x[k], *values)
+    return out
+
+
+def at_grid[*Ts](
+    x: Array[f64, 2], point: Callable[[f64, *Ts], f64], values: tuple[*Ts]
+) -> Array[f64, 2]:
+    """`point(x[i, j], *values)` for each point of a grid `x`."""
+    rows, columns = x.shape
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    if rows * columns < MANY_PIXELS:
+        for i in range(rows):
+            for j in range(columns):
+                out[i, j] = point(x[i, j], *values)
+        return out
+    for i in prange(rows):
+        for j in range(columns):
+            out[i, j] = point(x[i, j], *values)
+    return out
+
+
+def at_points_2d[*Ts](
+    x: Array[f64, 1], y: Array[f64, 1], point: Callable[[f64, f64, *Ts], f64],
+    values: tuple[*Ts], many: int = MANY_POINTS,
+) -> Array[f64, 1]:
+    """`point(x[k], y[k], *values)` for each point `(x[k], y[k])`, on every core from `many`
+    points on, fewer for a function that takes long."""
+    count = x.shape[0]
+    out: Array[f64, 1] = Array.zeros(count)
+    if count < many:
+        for k in range(count):
+            out[k] = point(x[k], y[k], *values)
+        return out
+    for k in prange(count):
+        out[k] = point(x[k], y[k], *values)
+    return out
+
+
+def at_grid_2d[*Ts](
+    x: Array[f64, 2], y: Array[f64, 2], point: Callable[[f64, f64, *Ts], f64], values: tuple[*Ts]
+) -> Array[f64, 2]:
+    """`point(x[i, j], y[i, j], *values)` for each point of a grid, such as the `x` and `y` of
+    `mgrid`."""
+    rows, columns = x.shape
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    if rows * columns < MANY_PIXELS:
+        for i in range(rows):
+            for j in range(columns):
+                out[i, j] = point(x[i, j], y[i, j], *values)
+        return out
+    for i in prange(rows):
+        for j in range(columns):
+            out[i, j] = point(x[i, j], y[i, j], *values)
+    return out

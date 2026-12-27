@@ -57,7 +57,7 @@ impl<'db> Lowerer<'db> {
                 value: held,
                 unit: target,
             }) if held == f64 => {
-                let Ok(factor) = unit.conversion_factor(&target) else {
+                let Some(conversion) = crate::units::conversion_unasked(&unit, &target) else {
                     let message = format!("`{unit}` and `{target}` are different kinds of unit");
                     self.error(value, &message, "cannot be converted", None);
                     return Some(Declaration::Constant {
@@ -65,7 +65,7 @@ impl<'db> Lowerer<'db> {
                         value: None,
                     });
                 };
-                (number * factor, target)
+                (conversion.apply(number), target)
             }
             Some(_) => {
                 let declared = declared.unwrap_or_else(|| self.unknown());
@@ -114,6 +114,13 @@ impl<'db> Lowerer<'db> {
             }
             SyntaxKind::UnaryOperation if self.tree.node(node).operator() == Operator::Negate => {
                 match self.part(self.tree.child(node, Role::Value)?)? {
+                    // A logarithm with a reference has no negative (decision 0119, rule 7).
+                    Part::Quantity(_, unit) if unit.reference().is_some() => {
+                        let message = format!("`-` does not take a quantity in `{unit}`");
+                        let hint = "write the number itself negative, `-20.0 * u.ABmag`";
+                        self.error(node, &message, "a logarithm with a reference", Some(hint));
+                        None
+                    }
                     Part::Quantity(number, unit) => Some(Part::Quantity(-number, unit)),
                     Part::Number(number) => Some(Part::Number(-number)),
                     Part::Unit(_) => None,
@@ -174,12 +181,12 @@ impl<'db> Lowerer<'db> {
         let Some(target) = target else {
             return Some(Part::Quantity(number, held));
         };
-        let Ok(factor) = held.conversion_factor(&target) else {
+        let Ok(conversion) = held.conversion(&target) else {
             let message = format!("`{held}` and `{target}` are different kinds of unit");
             self.error(node, &message, "cannot be converted", None);
             return None;
         };
-        Some(Part::Quantity(number * factor, target))
+        Some(Part::Quantity(conversion.apply(number), target))
     }
 
     /// A name or attribute in a constant expression: a unit or quantity constant, or a number
@@ -233,12 +240,26 @@ impl<'db> Lowerer<'db> {
         if matches!((&left, &right), (Part::Number(_), Part::Number(_))) {
             return self.number_part(node);
         }
+        // The number that scales a logarithm with a reference, which it raises to that power.
+        let scaled = match (&left, &right) {
+            (Part::Quantity(_, unit), &Part::Number(factor)) if unit.reference().is_some() => {
+                let factor = if multiply { factor } else { 1.0 / factor };
+                Some(crate::units::fraction(factor).and_then(|power| unit.logarithm_times(power)))
+            }
+            (&Part::Number(factor), Part::Quantity(_, unit))
+                if multiply && unit.reference().is_some() =>
+            {
+                Some(crate::units::fraction(factor).and_then(|power| unit.logarithm_times(power)))
+            }
+            _ => None,
+        };
         let ((left_number, left_unit), (right_number, right_unit)) = (split(left), split(right));
         let (number, unit) = if multiply {
             (left_number * right_number, left_unit.multiply(&right_unit))
         } else {
             (left_number / right_number, left_unit.divide(&right_unit))
         };
+        let unit = scaled.unwrap_or(unit);
         let Some(unit) = unit else {
             self.error(
                 node,

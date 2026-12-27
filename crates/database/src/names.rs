@@ -219,8 +219,8 @@ pub const BUILTINS: [&str; 84] = [
 /// roadmap 3.29.4's. `io` is roadmap 4.8.61's file in memory. `cmath` is roadmap 1.7.152's maths
 /// of complex numbers. `tempfile` is roadmap 1.7.157's folders for a while. `shlex`, `calendar`,
 /// `html` and `colorsys` are roadmap 1.7.161's. `urllib.parse` is roadmap 1.7.162's text of web
-/// addresses.
-pub const STANDARD_MODULES: [&str; 129] = [
+/// addresses. `scratch` is roadmap 4.8.184's large arrays on disk.
+pub const STANDARD_MODULES: [&str; 132] = [
     "math",
     "cmath",
     "random",
@@ -246,6 +246,7 @@ pub const STANDARD_MODULES: [&str; 129] = [
     "images.analysis",
     "images.brushes",
     "images.editing",
+    "images.exif",
     "images.figures",
     "images.fills",
     "images.filters",
@@ -253,6 +254,7 @@ pub const STANDARD_MODULES: [&str; 129] = [
     "images.fonts",
     "images.layers",
     "images.paths",
+    "images.profiles",
     "images.render",
     "images.resources",
     "images.retouch",
@@ -337,6 +339,7 @@ pub const STANDARD_MODULES: [&str; 129] = [
     "functools",
     "shutil",
     "tempfile",
+    "scratch",
     "datetime",
     "glob",
     "fnmatch",

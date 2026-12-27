@@ -40,7 +40,10 @@ The rules:
 - A call no overload fits is an error that lists the overloads.
 - An overloaded name used as a value, without calling it, must go where a `Callable` is expected,
   such as `apply(special.loggamma, z)` with `f: Callable[[complex128], complex128]`; it stands for
-  the overload with that signature.
+  the overload with that signature. Where none has it, the overload whose further parameters all
+  have defaults fits, as [a function without overloads
+  does](function-types.md#a-function-with-defaulted-extra-parameters): `integrate.trapezoid`, which
+  takes `x` and `dx` too, fits `Callable[[Array[f64, 1]], f64]`.
 - An overload may be generic only when its bound excludes every other overload's argument types,
   as `[T: Float]` excludes `complex128`, so no call fits two. A name has at most one generic
   overload; a second is an error where it is defined, unless literals tell them apart (below) or each

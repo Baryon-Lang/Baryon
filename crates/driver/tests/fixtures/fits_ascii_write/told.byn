@@ -1,0 +1,47 @@
+import fits
+
+
+def told(columns: list[fits.Column]) -> Raises[None, OSError]:
+    try:
+        width: int = fits.TableHDU.from_columns(columns).header["NAXIS1"]
+        print(width)
+    except ValueError as error:
+        print(error.message)
+    except KeyError as error:
+        print(error.message)
+
+
+def column(format: str, null: int | None, dim: str, start: int | None):
+    try:
+        print(fits.Column(name="x", format=format, null=null, dim=dim, start=start))
+    except ValueError as error:
+        print(error.message)
+    except fits.VerifyError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError | fits.VerifyError]:
+    told([])
+    told([fits.Column(name="f", format="F")])
+    told([fits.Column(name="f", format="F6.2", array=[123456.0])])
+    told([
+        fits.Column(name="f", format="F8.3", array=[1.5]),
+        fits.Column(name="i", format="I6", start=4, array=[7]),
+    ])
+    told([fits.Column(name="v", format="3J", array=Array([[1, 2, 3]]))])
+    told([fits.Column(name="c", format="C", array=Array([1.0 + 2.0j]))])
+    for format in ["F8.8", "F8", "I6.2", "I0", "E15", "F8.3x", "j9", " d25.17 "]:
+        column(format, None, "", None)
+    column("I3", -100, "", None)
+    column("I3", None, "(1)", None)
+    column("I3", None, "", 0)
+    column("5A", None, "", 4)
+    column("J", None, "", 4)
+    try:
+        print(fits.Column(name="u", format="I6", bzero=32768.0))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(fits.Column(name="u", format="I3", array=[123456]))
+    except ValueError as error:
+        print(error.message)

@@ -24,8 +24,9 @@ def names(editor: Editor) -> str:
 
 def is_whole(editor: Editor) -> Raises[bool, ValueError]:
     """Whether the picture, put together a part at a time, is what all its layers make."""
-    whole = merge_layers(editor.layers, editor.size).to_array(u8)
-    return bool((whole[:, :, :3] == editor.flat).all())
+    black = Layer(Image.new("RGB", editor.size, "black"))
+    whole = merge_layers([black, Layer(merge_layers(editor.layers, editor.size))], editor.size)
+    return bool((whole.convert("RGB").to_array(u8) == editor.flat).all())
 
 
 def pixels() -> Raises[None, OSError | RuntimeError | ValueError]:
@@ -149,6 +150,120 @@ def sizes() -> Raises[None, ValueError]:
     print("again:", editor.size, pixel(editor, 8, 1), is_whole(editor))
 
 
+def moves() -> Raises[None, ValueError]:
+    """Moves a layer about, over the edge and back, and takes the moves back."""
+    editor = Editor.from_image(Image.new("RGB", (10, 6), "#808080"))
+    box = editor.move_layer((1, 1))
+    print("nothing there:", box, editor.can_undo)
+    dot = Image.new("RGBA", (10, 6), "#00000000")
+    dot.rectangle((1, 1, 3, 2), fill="#ff0000")
+    editor.replace(dot)
+    box = editor.move_layer((2, 1))
+    print("moved:", box, pixel(editor, 1, 1), pixel(editor, 5, 3))
+    box = editor.move_layer((3, 0))
+    print("farther:", box, pixel(editor, 5, 3), pixel(editor, 8, 3))
+    print("not at all:", editor.move_layer((0, 0)))
+    box = editor.undo()
+    print("one step:", box, pixel(editor, 1, 1), pixel(editor, 8, 3))
+    box = editor.redo()
+    print("again:", box, pixel(editor, 1, 1), pixel(editor, 8, 3), is_whole(editor))
+    editor.undo()
+    box = editor.move_layer((-2, 0))
+    print("cut:", box, pixel(editor, 0, 1), pixel(editor, 1, 1))
+    editor.settle()
+    box = editor.move_layer((-(1 << 62), 5))
+    print("gone:", box, pixel(editor, 0, 1))
+    editor.settle()
+    box = editor.move_layer(((1 << 62), -5))
+    print("back:", box, pixel(editor, 0, 1))
+    editor.undo()
+    editor.undo()
+    editor.undo()
+    print("three steps:", pixel(editor, 1, 1), pixel(editor, 3, 2), is_whole(editor))
+    editor.move_layer((-2, 0))
+    editor.choose(0)
+    editor.choose(1)
+    editor.move_layer((2, 0))
+    print("cut for good:", pixel(editor, 1, 1), pixel(editor, 3, 1))
+    look = editor.look()
+    look.opacity = 0.0
+    editor.change_look(look)
+    editor.undo()
+    print("a step of its own:", pixel(editor, 3, 1), is_whole(editor))
+
+
+def tries() -> Raises[None, ValueError]:
+    """Puts one picture after another in place of a layer's, as while a person tries a filter."""
+    editor = Editor.from_image(Image.new("RGB", (8, 6), "#808080"))
+    red, blue = Image.new("RGB", (8, 6), "#ff0000"), Image.new("RGB", (8, 6), "#0000ff")
+    editor.replace(red, same_step=True)
+    editor.replace(blue, same_step=True)
+    print("the last try:", pixel(editor, 3, 3))
+    editor.undo()
+    print("one step:", pixel(editor, 3, 3), editor.can_undo)
+    editor.redo()
+    editor.replace(red, same_step=True)
+    editor.undo()
+    print("not after a redo:", pixel(editor, 3, 3))
+    editor.select(Selection.from_array(Array.fill((6, 8), f32(0.5))))
+    editor.replace(red, same_step=True)
+    half = pixel(editor, 3, 3)
+    editor.replace(blue, same_step=True)
+    editor.replace(red, same_step=True)
+    print("half selected:", half, pixel(editor, 3, 3), is_whole(editor))
+    editor.select(None)
+    editor.replace(blue, same_step=True)
+    editor.choose(0)
+    editor.replace(red, same_step=True)
+    editor.undo()
+    print("another layer:", pixel(editor, 3, 3))
+    editor.undo()
+    print("another selection:", pixel(editor, 3, 3))
+
+
+def cutouts() -> Raises[None, ValueError]:
+    """Copies, cuts and pastes, inside one picture and from one to another."""
+    editor = Editor.from_image(Image.new("RGB", (8, 6), "#ff0000"))
+    editor.choose(0)
+    whole = editor.copied()
+    print("copied:", whole.image.size, whole.at, editor.can_undo)
+    editor.select(Selection.rectangle(editor.size, (2, 1, 5, 4)))
+    editor.paste(editor.cut())
+    print("cut and pasted:", names(editor), pixel(editor, 2, 1), is_whole(editor))
+    editor.select(None)
+    editor.move_layer((3, 0))
+    print("pulled:", pixel(editor, 2, 1), pixel(editor, 7, 3), pixel(editor, 0, 0))
+    editor.undo()
+    editor.undo()
+    print("one step:", names(editor), pixel(editor, 2, 1))
+    editor.undo()
+    print("the other:", pixel(editor, 2, 1), editor.can_undo)
+    editor.choose(0)
+    editor.select(Selection.from_array(Array.fill((6, 8), f32(0.6))))
+    faint = editor.copied()
+    print("half selected:", faint.image.to_array(u8)[0, 0, :])
+    other = Editor.from_image(Image.new("RGB", (4, 3), "#0000ff"))
+    other.paste(faint, "From the first")
+    print("elsewhere:", names(other), pixel(other, 0, 0), is_whole(other))
+    editor.select(Selection.rectangle(editor.size, (6, 4, 8, 6)))
+    other.paste(editor.copied())
+    print("in the middle:", pixel(other, 0, 0), pixel(other, 1, 0), pixel(other, 2, 1))
+    other.choose(1)
+    print("nothing there:", other.copied().image.getbbox())
+
+
+def put_in() -> Raises[None, ValueError]:
+    """Puts pictures of other sizes and modes in as layers."""
+    editor = Editor.from_image(Image.new("RGB", (8, 6), "#808080"))
+    editor.add_layer("Dot", Image.new("RGB", (2, 2), "#ff0000"), (3, 1))
+    print(names(editor), pixel(editor, 2, 1), pixel(editor, 3, 1), pixel(editor, 4, 2))
+    editor.add_layer("Over the edge", Image.new("L", (20, 20), 255), at=(-17, -18))
+    print(pixel(editor, 2, 1), pixel(editor, 3, 1), pixel(editor, 2, 2), is_whole(editor))
+    editor.undo()
+    editor.undo()
+    print(names(editor), pixel(editor, 0, 0), pixel(editor, 3, 1), editor.can_undo)
+
+
 def refusals() -> Raises[None, OSError | RuntimeError]:
     """What each method refuses, after which the picture is as it was."""
     try:
@@ -196,7 +311,7 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
         editor = Editor.from_image(Image.new("RGB", (24, 18), "#406080"))
         first = editor.flat.copy()
         for _ in range(25):
-            deed = draw.randrange(12)
+            deed = draw.randrange(16)
             color = f"#{draw.randrange(1 << 32):08x}"
             x, y = draw.uniform(-5.0, 29.0), draw.uniform(-5.0, 23.0)
             if deed < 3:
@@ -212,13 +327,22 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
             elif deed == 4:
                 editor.fill(color)
             elif deed == 5:
-                editor.replace(invert(editor.layers[editor.chosen].image))
+                before = editor.pixels()
+                editor.replace(invert(before))
+                for _ in range(draw.randrange(3)):
+                    editor.replace(before.point(lambda v: 255 - v // 2), same_step=True)
             elif deed == 6:
                 editor.add_layer("New")
             elif deed == 7 and len(editor.layers) > 1:
                 editor.remove_layer()
             elif deed == 8 and editor.chosen > 0:
                 editor.lower_layer()
+            elif deed == 13:
+                editor.add_mask()
+            elif deed == 14:
+                editor.edit_mask(draw.random() < 0.7)
+            elif deed == 15:
+                editor.remove_mask(apply=draw.random() < 0.5)
             elif deed == 10:
                 editor.transpose(Transpose(draw.randrange(7)))
             elif deed == 11:
@@ -228,10 +352,18 @@ def many() -> Raises[None, OSError | RuntimeError | ValueError]:
                     editor.crop(part)
                 else:
                     editor.resize((columns + 2, rows - 1))
+            elif deed == 12:
+                for _ in range(3):
+                    editor.move_layer((draw.randrange(31) - 15, draw.randrange(31) - 15))
+                    if draw.random() < 0.3:
+                        editor.settle()
             elif deed == 9:
                 editor.choose(draw.randrange(len(editor.layers)))
                 mode = Blend(draw.randrange(33))
-                editor.change_look(Look(draw.random(), mode, draw.random() < 0.8, False))
+                # Some as in a file of GIMP 2.8, which are put together in another way.
+                is_older = mode == Blend.NORMAL or mode == Blend.OVERLAY or mode == Blend.SCREEN
+                is_older = is_older or mode == Blend.HARD_LIGHT or mode == Blend.GRAIN_MERGE
+                editor.change_look(Look(draw.random(), mode, draw.random() < 0.8, is_older))
         last = editor.flat.copy()
         wrong += 0 if is_whole(editor) else 1
         while editor.can_undo:
@@ -248,5 +380,9 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     pixels()
     layers()
     sizes()
+    moves()
+    tries()
+    cutouts()
+    put_in()
     refusals()
     many()

@@ -1,0 +1,127 @@
+"""Internal file of the image library (roadmap 4.8.23.7): the outline of a layer in a `.psd` or
+`.psb` file as a mask, and the soft edges that Photoshop gives a mask when it shows it. A program
+cannot import this file.
+
+Adobe's published "Photoshop File Formats Specification" has the records of a path, but not all of
+what is used here: that the number after the count of nodes says how a curve goes with those before
+it, how the first one starts, and how an edge is softened were read off files, as
+`tests/fixtures/photoshop/README.md` of the driver says.
+"""
+
+from math import ceil
+from psd_extras import path_of
+from psd_parts import bad_psd, number, signed
+from psd_read import Psd, PsdLayer, find
+
+
+class _Shape(Struct):
+    """Curves that belong together, and how they go with those before."""
+
+    way: int  # 0 leaves out what both have, 1 joins, 2 takes away, and 3 keeps what both have
+    start: int  # where the records of the curves begin
+    count: int  # how many there are, of 26 bytes each
+
+
+def outline_of(file: Psd, given: PsdLayer, margin: int) -> Raises[Array[f32, 2] | None, OSError]:
+    """How much the outline of `given` shows of each pixel of the picture with `margin` more on each
+    side, or `None` for a layer without one, or with one that is turned off."""
+    i = max(find(given.parts, "vmsk"), find(given.parts, "vsms"))
+    if i < 0:
+        return None
+    start = given.parts[i].start
+    flags = number(file.data, start + 4, 4)
+    if flags & 4 != 0:
+        return None
+    shapes: list[_Shape] = []
+    is_full = False
+    for k in range((given.parts[i].length - 8) // 26):
+        at = start + 8 + 26 * k
+        kind = number(file.data, at, 2)
+        if kind == 8:
+            is_full = number(file.data, at + 2, 2) != 0
+        elif kind == 0 or kind == 3:
+            way = signed(file.data, at + 4, 2)
+            if way != -1 or len(shapes) == 0:
+                shapes.append(_Shape(way, at, 0))
+        if len(shapes) > 0:
+            shapes[-1].count += 1
+    if len(shapes) > 0:
+        # Taking away or keeping a part starts from all.
+        is_full = shapes[0].way == 2 or shapes[0].way == 3
+    wide, high = file.width + 2 * margin, file.height + 2 * margin
+    shares: Array[f32, 2] = Array.fill((high, wide), f32(1.0 if is_full else 0.0))
+    for shape in shapes:
+        path = path_of(file, shape.start, shape.count, f64(margin))
+        try:
+            _put(shares, path.to_selection((wide, high), True).to_array(), shape.way)
+        except ValueError as error:
+            raise bad_psd(error.message)
+    if flags & 1 != 0:
+        shares = f32(1.0) - shares
+    return shares
+
+
+def _put(shares: InOut[Array[f32, 2]], shape: Array[f32, 2], way: int) -> None:
+    """Joins `shape` to `shares`, takes it away or keeps what both have, as `way` says."""
+    high, wide = shares.shape
+    for row in prange(high):
+        for column in range(wide):
+            old, new = shares[row, column], shape[row, column]
+            made = max(old, new)
+            if way == 0:
+                made = abs(old - new)
+            elif way == 2:
+                made = min(old, f32(1.0) - new)
+            elif way == 3:
+                made = min(old, new)
+            shares[row, column] = made
+
+
+def margin_of(softness: f64) -> int:
+    """How many pixels around a part `softened` needs to know, for an edge of this `softness`."""
+    return int(ceil(3.0 * softness)) + 3
+
+
+def softened(shares: Array[f32, 2], softness: f64, margin: int) -> Array[f32, 2]:
+    """`shares` with edges of this `softness`, without a `margin` on each side: three means in a
+    row, along the rows and then along the columns, that are about twice as many pixels wide. Beyond
+    them the outermost go on. It takes the same time for any softness."""
+    high, wide = max(shares.shape[0] - 2 * margin, 0), max(shares.shape[1] - 2 * margin, 0)
+    across: Array[f32, 2] = Array.zeros((shares.shape[0], wide), f32)
+    for row in prange(shares.shape[0]):
+        line = _line(shares[row, :].astype(f64), softness)
+        for column in range(wide):
+            across[row, column] = f32(line[column + margin])
+    turned = across.T.copy()
+    made: Array[f32, 2] = Array.zeros((high, wide), f32)
+    for column in prange(wide):
+        line = _line(turned[column, :].astype(f64), softness)
+        for row in range(high):
+            made[row, column] = f32(line[row + margin])
+    return made
+
+
+def _line(line: Owned[Array[f64, 1]], softness: f64) -> Array[f64, 1]:
+    """`line` after the three means."""
+    for more in [-1.5, 0.5, 0.5]:
+        line = _mean(line, max(2.0 * softness + more, 1.0))
+    return line
+
+
+def _mean(line: Array[f64, 1], width: f64) -> Array[f64, 1]:
+    """The mean of `width` places around each of `line`, of which the outermost two count in part.
+    Beyond its ends the line goes on as it ends."""
+    count = len(line)
+    sums = Array.zeros(count + 1, f64)
+    for i in range(count):
+        sums[i + 1] = sums[i] + line[i]
+    side = int((width - 1.0) / 2.0)
+    part = (width - 1.0) / 2.0 - f64(side)
+    made = Array.zeros(count, f64)
+    for i in range(count):
+        first, last = max(i - side, 0), min(i + side, count - 1)
+        whole = sums[last + 1] - sums[first]
+        whole += f64(first - (i - side)) * line[0] + f64(i + side - last) * line[count - 1]
+        ends = line[max(i - side - 1, 0)] + line[min(i + side + 1, count - 1)]
+        made[i] = (whole + part * ends) / width
+    return made

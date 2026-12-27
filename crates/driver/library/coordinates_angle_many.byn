@@ -4,7 +4,9 @@ the scalar function's arithmetic, so it holds AstroPy's bits for an array, at an
 count.
 """
 
-from coordinates_angles import angle_factor, angle_floor_division, angle_to
+from coordinates_angles import angle_factor, angle_floor_division, angle_string, angle_to
+
+MANY_TEXTS: Final = 512  # fewer texts are written before the other cores have started
 
 
 def angles_to(values: Array[f64, 1], unit: str, to: str) -> Array[f64, 1]:
@@ -71,3 +73,35 @@ def latitudes_check(values: Array[f64, 1], unit: str) -> Raises[None, ValueError
     if degrees.shape[0] < 5:
         raise ValueError(f"{start} {degrees} deg")
     raise ValueError(f"{start} {degrees.min()} deg <= angle <= {degrees.max()} deg")
+
+
+def _text_or_empty(
+    value: f64, unit: str, to: str, decimal: bool, sep: str, precision: int, alwayssign: bool,
+    pad: bool, fields: int,
+) -> str:
+    """`angle_string`, or an empty text, which no angle has, where that raises."""
+    try:
+        return angle_string(value, unit, to, decimal, sep, precision, alwayssign, pad, fields)
+    except ValueError:
+        return ""
+
+
+def angles_texts(
+    values: Array[f64, 1], unit: str, to: str, decimal: bool, sep: str, precision: int,
+    alwayssign: bool, pad: bool, fields: int,
+) -> Raises[list[str], ValueError]:
+    """`angle_string` of each of `values`, on every core when there are many."""
+    count = len(values)
+    texts = ["" for value in values]
+    if count >= MANY_TEXTS:
+        for i in prange(count):
+            texts[i] = _text_or_empty(
+                values[i], unit, to, decimal, sep, precision, alwayssign, pad, fields
+            )
+    for i in range(count):
+        # Few texts are written here, and one that raised in the loop above raises again.
+        if len(texts[i]) == 0:
+            texts[i] = angle_string(
+                values[i], unit, to, decimal, sep, precision, alwayssign, pad, fields
+            )
+    return texts

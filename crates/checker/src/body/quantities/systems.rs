@@ -161,24 +161,82 @@ fn in_bases(dimension: &Dimension) -> Option<Unit> {
         })
 }
 
+/// `unit` as a product of powers of `bases`, each a unit of one base kind such as `u.cm`, with a
+/// scale of one, and the factor that converts to it: what `q.decompose(bases=[...])` gives
+/// (roadmap 3.35.14). The factor is the product of one for each base, as `AstroPy`'s is, so
+/// newtons are 100000 `cm g / s2` where the ratio of the scales is 99999.99999999999.
+///
+/// # Errors
+///
+/// The first base unit that none of `bases` measures, or `None` when a power is out of range.
+pub(super) fn decomposed_into(
+    unit: &Unit,
+    bases: &[Unit],
+) -> Result<(Unit, f64), Option<BaseUnit>> {
+    let dimension = unit.decomposed().dimension();
+    let mut product = Unit::number();
+    let (mut above, mut below) = (1.0, 1.0);
+    for base in BaseUnit::ALL {
+        let power = dimension.exponent(base);
+        if power == Exponent::ZERO {
+            continue;
+        }
+        let named = (bases.iter())
+            .find(|named| named.decomposed().dimension() == Dimension::base(base))
+            .ok_or(Some(base))?;
+        let raised = named.power(power).ok_or(None)?;
+        product = product.multiply(&raised).ok_or(None)?;
+        // Each base's factor is raised as a number of at least one, often a whole number, so
+        // joules in `km`, `kg` and `h` are 12960000 / 1000000 and not 12.959999999999999.
+        let scale = named.decomposed().scale();
+        let size = Decomposed::new(scale.max(1.0 / scale), Dimension::DIMENSIONLESS)
+            .and_then(|size| {
+                size.power(if power.is_positive() {
+                    power
+                } else {
+                    power.negated()
+                })
+            })
+            .ok_or(None)?
+            .scale();
+        if power.is_positive() == (scale < 1.0) {
+            above *= size;
+        } else {
+            below *= size;
+        }
+    }
+    Ok((product, unit.decomposed().scale() * above / below))
+}
+
 /// How many levels of units the search takes off a unit before it leaves the rest in base
 /// units: `AstroPy`'s `max_depth`.
 const DEPTH: usize = 2;
 
 impl System {
+    /// The base units of the system, `u.cgs.bases`.
+    pub(super) fn base_units(&self) -> Vec<Unit> {
+        (self.units.iter())
+            .filter(|(symbol, ..)| self.bases.contains(symbol))
+            .filter_map(Self::named)
+            .collect()
+    }
+
+    /// The unit that `named` describes; `None` when its powers are out of range.
+    fn named(&(symbol, scale, powers): &Named) -> Option<Unit> {
+        let mut kind = Dimension::DIMENSIONLESS;
+        for &(base, twice) in powers {
+            let power = Dimension::base(base).power(Exponent::new(twice, 2)?)?;
+            kind = kind.multiply(&power)?;
+        }
+        Some(Unit::named(symbol, Decomposed::new(scale, kind)?))
+    }
+
     /// The simplest unit of the system for the kind of `unit`, with a scale of one; `None` when
     /// it has none, as counts have none in SI and amperes none in CGS.
     pub(super) fn simplest(&self, unit: &Unit) -> Option<Unit> {
         let dimension = unit.decomposed().dimension();
         let named: Vec<Unit> = (self.units.iter())
-            .filter_map(|&(symbol, scale, powers)| {
-                let mut kind = Dimension::DIMENSIONLESS;
-                for &(base, twice) in powers {
-                    let power = Dimension::base(base).power(Exponent::new(twice, 2)?)?;
-                    kind = kind.multiply(&power)?;
-                }
-                Some(Unit::named(symbol, Decomposed::new(scale, kind)?))
-            })
+            .filter_map(Self::named)
             .filter(|named| shares_base(&named.decomposed().dimension(), &dimension))
             .collect();
         let mut found = Self::compositions(&dimension, &named, 0)?;
