@@ -1,0 +1,41 @@
+texts-newer.xcf
+Signs at (10, 5): ['é "q"\nback\\slash (x)'] 14.00 #7caaf3 ['DejaVuSans'] (0, 0) left 0.0 True
+Left at (4, 6): ['Hxp\njfg\nHx'] 24.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True
+Center at (12, -3): ['jf\nHxpq'] 18.00 #000000 ['DejaVuSans'] (0, 0) center 0.0 True
+Right at (40, 20): ['jf\nHxpq'] 30.50 #000000 ['DejaVuSans'] (0, 0) right 7.0 True
+Points at (90, 60): ['Hp'] 24.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True
+Apart at (90, 60): no text
+Indent at (90, 60): no text
+Box at (90, 60): no text
+Marks at (90, 60): no text
+Outline at (90, 60): no text
+Painted at (90, 60): no text
+['the metadata, such as Exif', 'the text, which is kept as pixels, of layer "Painted"', 'the text, which is kept as pixels, of layer "Outline"', 'the text, which is kept as pixels, of layer "Marks"', 'the text, which is kept as pixels, of layer "Box"', 'the text, which is kept as pixels, of layer "Indent"', 'the text, which is kept as pixels, of layer "Apart"']
+saved again: True []
+texts-older.xcf
+Hxp ... at (7, 9): ['Hxp\n"jf" é'] 24.00 #ff8000 ['DejaVuSans-Bold'] (0, 0) right 2.5 True
+Points at (60, 70): ['Points'] 24.00 #000000 ['Sans'] (0, 0) left 0.0 True
+[]
+saved again: True []
+simplified: True
+Signs (10, 5): the same rows, DejaVuSans
+Left (4, 6): the same rows, DejaVuSans
+Center (12, -3): the same rows, DejaVuSans
+Right (40, 20): the same rows, DejaVuSans
+Points (90, 60): the same rows, DejaVuSans
+Signs at (10, 5): ['é "q"\nback\\slash (x)'] 14.00 #7caaf3 ['DejaVuSans'] (0, 0) left 0.0 True
+Left at (4, 6): ['Hxp\njfg\nHx'] 24.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True
+Center at (12, -3): ['jf\nHxpq'] 18.00 #000000 ['DejaVuSans'] (0, 0) center 0.0 True
+Right at (40, 20): ['jf\nHxpq'] 30.50 #000000 ['DejaVuSans'] (0, 0) right 7.0 True
+Points at (90, 60): ['Hp'] 24.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True
+Apart at (0, 0): no text
+Indent at (0, 0): no text
+Box at (0, 0): no text
+Marks at (0, 0): no text
+Outline at (0, 0): no text
+Painted at (0, 0): no text
+Own "q" at (30, 44): ['Own "q"\nfjörd \\'] 20.00 #ff8000 [''] (0, 0) center 3.0 True
+Two at (86, 12): ['Two\nlines'] 20.00 #ff800080 [''] (0, 0) left -0.72 True
+painted on: True
+undone: True
+still texts: True

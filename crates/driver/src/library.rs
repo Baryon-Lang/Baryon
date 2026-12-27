@@ -1195,6 +1195,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "xcf_guides",
     "xcf_paths",
     "xcf_read",
+    "xcf_texts",
+    "xcf_texts_write",
     "xcf_write",
     "xml.etree.ElementTree",
     "xml_names",

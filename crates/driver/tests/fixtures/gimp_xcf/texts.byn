@@ -1,0 +1,107 @@
+"""Opens the files with text layers of `record_texts.py`, and says what each layer says. Writes texts
+anew and compares where their lines lie, saves them with a text of its own as `written-texts.xcf`,
+which `record_texts.py` has GIMP change, and opens damaged files."""
+
+from images import Image
+from images.editing import Editor, Text
+from images.layers import Layer, open_layers, save_layers
+
+
+def tell(layers: list[Layer]) -> None:
+    """What each layer says."""
+    for layer in layers:
+        match layer.text:
+            case Text() as given:
+                print(f"{layer.name} at {layer.at}:", [given.text.copy()], end=" ")
+                print(f"{given.size:.2f}", given.color, [given.font.copy()], given.at, end=" ")
+                print(given.align, given.spacing, given.as_gimp)
+            case None:
+                print(f"{layer.name} at {layer.at}: no text")
+
+
+def rows_of(picture: Image) -> list[int]:
+    """The rows where letters begin and end, those too faint to see left out."""
+    shares = picture.to_array(u8)
+    found: list[int] = []
+    was = False
+    for row in range(picture.height):
+        now = bool((shares[row, :, 3] > u8(100)).any())
+        if now != was:
+            found.append(row)
+        was = now
+    return found
+
+
+def written_anew() -> Raises[None, OSError | ValueError]:
+    """Writes the texts of GIMP's file again, in the letters of Baryon's own font, which are those
+    of DejaVu Sans. No line may move."""
+    editor = Editor.open("texts-newer.xcf")
+    print("simplified:", editor.is_simplified)
+    for k in range(5):
+        editor.choose(k)
+        said = editor.text()
+        if said is None:
+            continue
+        before = editor.layers[k].image.copy()
+        print(editor.layers[k].name, said.at, end=": ")
+        said.font = ""
+        editor.change_text(said)
+        after = editor.layers[k].image.copy()
+        print("the same rows" if rows_of(before) == rows_of(after) else "other rows", end=", ")
+        editor.undo()
+        again = editor.text()
+        print("DejaVuSans" if again is not None and again.font == "DejaVuSans" else "lost")
+
+
+def saved() -> Raises[None, OSError | ValueError]:
+    """Saves GIMP's texts and more, and opens them again."""
+    editor = Editor.open("texts-newer.xcf")
+    editor.add_text(Text(
+        "Own \"q\"\nfjörd \\", 20.0, "#ff8000", "", (30, 44), "center", 3.0, as_gimp=True,
+    ))
+    editor.add_text(Text("Two\nlines", 20.0, "#ff800080", at=(90, 10)))
+    editor.move_layer((-3, 2))
+    editor.save("written-texts.xcf")
+    opened = open_layers("written-texts.xcf")
+    tell(opened.layers)
+    # A layer that was painted on is no text, and one that filters work on is not saved as one.
+    editor.fill("navy")
+    print("painted on:", editor.text() is None)
+    editor.undo()
+    print("undone:", editor.text() is not None)
+
+
+def damaged() -> Raises[None, OSError | ValueError]:
+    """Changes bytes of a file one at a time. What is read must be a picture."""
+    whole = Array.fromfile("texts-older.xcf", u8)
+    texts = 0
+    for at in range(0, len(whole), 5):
+        other = whole.copy()
+        other[at] = u8(40 if at % 2 == 0 else 92)
+        other.tofile("damaged.xcf")
+        try:
+            for layer in open_layers("damaged.xcf").layers:
+                texts += int(layer.text is not None)
+        except OSError:
+            continue
+    print("still texts:", texts > len(whole) // 5)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for name in ["texts-newer.xcf", "texts-older.xcf"]:
+        opened = open_layers(name)
+        print(name)
+        tell(opened.layers)
+        print(opened.left_out)
+        # What is saved says the same.
+        save_layers("again.xcf", opened.layers, opened.size)
+        again = open_layers("again.xcf")
+        same = len(again.layers) == len(opened.layers)
+        for k in range(len(again.layers)):
+            same = same and again.layers[k].at == opened.layers[k].at
+            one, other = again.layers[k].image.to_array(u8), opened.layers[k].image.to_array(u8)
+            same = same and one.shape == other.shape and bool((one == other).all())
+        print("saved again:", same, again.left_out)
+    written_anew()
+    saved()
+    damaged()

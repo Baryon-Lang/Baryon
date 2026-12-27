@@ -399,7 +399,7 @@ class Editor(Struct):
         only that, `move_layer`, `crop`, a mask or the layer's look changes it: any other change of
         its pixels makes it a layer as others are, and `undo` makes it a text again.
 
-        A file does not keep that yet: opened again, the layer holds the letters as pixels.
+        An `.xcf` file keeps that, for GIMP too. In any other the letters are pixels.
 
         # Errors
 

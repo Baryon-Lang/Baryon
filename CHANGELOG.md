@@ -13,6 +13,10 @@ each may carry new features as well as fixes.
   picture, which JPEG, PNG, WebP and TIFF files then carry (roadmap 4.8.10.35).
 - **Three more filters in the example photo editor**: Strange colours, Safe for television and Sun
   with rays are GIMP's Alien Map, Hot and Gradient Flare (roadmap 4.8.10.34).
+- **Texts stay texts in `.xcf` files**: the words, font, size and colour of a text layer of GIMP
+  are read into [`layer.text`](docs/reference/image-layers.md#the-letters-of-a-text) and written
+  back, so that a text can be changed here and in GIMP. `Text` has `as_gimp`, which lays lines where
+  GIMP does (roadmap 4.8.18.7). Until now such a layer became pixels.
 - **Six more of GIMP's filters in `.xcf` files**: Drop Shadow, Convolution Matrix, Distance Map,
   Image Gradient, Normal Map and Alien Map are opened with their settings, changed in the example
   photo editor and saved again (roadmap 4.8.10.36). A Linear Motion Blur longer than 1,000 pixels
