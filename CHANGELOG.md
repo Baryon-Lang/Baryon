@@ -384,6 +384,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Parallel loops that follow one another start without a wait**: the other cores look for the next
+  loop for 30 microseconds before they sleep. On four cores a loop of 20 microseconds' work right
+  after another takes 17 microseconds where it took 52, one of 60 takes 30, from 65, and one of 140
+  takes 46, from 90 ([Parallel loops](docs/reference/parallel-loops.md), roadmap 2.66).
 - **ECSV files read on every core**: `Table.read` finds the rows of a long ECSV or CSV file on all
   cores. A table of a million rows and four columns takes 0.10 s on four cores where it took 0.39, and
   0.32 on one where it took 0.45; AstroPy takes 2.07
