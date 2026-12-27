@@ -114,11 +114,12 @@ fn the_example_photo_editor_holds_several_pictures() -> io::Result<()> {
         ("key ctrl+o type picture.png".to_owned(), white),
         ("key Return".to_owned(), yellow),
         // The photograph is chosen, not the clear layer above it, and again once a paste is undone.
-        ("key ctrl+x".to_owned(), [0; 3]),
+        // A square shows where it is cut out.
+        ("key ctrl+x".to_owned(), [102; 3]),
         ("key ctrl+z".to_owned(), yellow),
         (
             "key ctrl+c key ctrl+v sleep 0.2 key ctrl+z sleep 0.2 key ctrl+x".to_owned(),
-            [0; 3],
+            [102; 3],
         ),
         ("key ctrl+z".to_owned(), yellow),
         // The first of the two in the list of pictures, whose last step can be taken back.

@@ -105,7 +105,7 @@ def main() -> Raises[None, OSError | ValueError]:
             EDITOR
                 .iter()
                 .copied()
-                .filter(|(name, _)| ["export.byn", "pictures.byn"].contains(name)),
+                .filter(|(name, _)| ["export.byn", "pictures.byn", "squares.byn"].contains(name)),
         )
         .collect();
     let directory = package("photo-light", &files)?;

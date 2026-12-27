@@ -543,6 +543,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_each",
     "images_each_sample",
     "images_edges",
+    "images_editing_alpha",
     "images_editing_area",
     "images_editing_channels",
     "images_editing_colors",

@@ -32,7 +32,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`choose(layer)`, `add_layer(name, image, at)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`, `merge_down()`, `flatten()`](#layers) | Which layer the rest changes, and the list of layers |
 | [`thumbnail(layer, size, mask=False)`, `rename_layer(name)`, `put_layer(at, depth)`](#a-list-of-layers-in-a-window) | A small picture of a layer or its mask, another name, and another place in the list |
 | [`add_group(name)`, `remove_group()`, `merge_group()`](#groups) | Layers that show, move and turn as one |
-| [`picture()`](#files) | What all layers make, with what is clear |
+| [`picture()`, `alpha(box=None)`](#files) | What all layers make, with what is clear, and where that is |
 | [`add_adjustment(adjustment, name)`, `change_adjustment(adjustment, *, same_step=False)`](#adjustment-layers) | A layer that changes the colours of those below it, and other settings for it |
 | [`change_effects(effects)`](#layer-effects) | The shadow, stroke, glow or colours that follow the shape of a layer or a group |
 | [`add_text(text)`, `text()`, `change_text(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
@@ -1186,10 +1186,36 @@ sRGB when it is opened, as the layers have colours.
 with a clear layer above it. `save` writes the layers to a name that ends so, and the picture they
 make to any other, in the format its ending names. PNG, WebP, TIFF, BMP, TGA, QOI, PAM, SGI, ICO and
 GIF files keep what is clear, GIF only what is clear all through. The others, such as JPEG, have no
-room for that and get `flat`, on black. A picture with nothing clear in it is saved without an
-alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of the layers, without
+room for that and get the colour `background` there, black unless you say another, as in
+`editor.save("card.jpg", background="white")`. A picture with nothing clear in it is saved without
+an alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of the layers, without
 its alpha when nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF
 and JPEG files, and for any other the colours are turned into sRGB. The steps are not saved.
+
+A window that shows squares where the picture is clear asks `alpha(box)` for them. It gives how
+solid each pixel of a part is, 0 to 255, or `None` when all of it is solid, which it finds out
+without putting the layers together:
+
+```python
+from images import Image
+from images.editing import Editor
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (60, 40), "navy"))
+    print(editor.alpha() is None)
+    editor.crop((-1, 0, 60, 40))  # room for one more column at the left
+    match editor.alpha((0, 0, 3, 1)):
+        case None:
+            print("solid")
+        case found:
+            print(found)
+```
+
+```text
+True
+[[  0 255 255]]
+```
 
 The layers of a Photoshop file mix as they do there, and a layer or a group that is added mixes as
 the chosen one does. An `.xcf` file keeps that for the modes that GIMP can mix so. `save` raises

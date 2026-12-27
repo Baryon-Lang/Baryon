@@ -89,7 +89,7 @@ fn the_example_photo_editor_changes_sizes() -> io::Result<()> {
     // Near the left edge of the picture, and near its middle.
     let places = [(420, 380), (620, 380)];
     let night = screen.colors(places)?;
-    let (white, clear) = ([255; 3], [0; 3]);
+    let (white, clear) = ([255; 3], [153; 3]); // a square
     let canvas = "mousemove 118 22 click 1 mousemove 118 361 click 1 sleep 0.3 \
                   mousemove 140 58 click 1 key ctrl+a";
     let steps = [

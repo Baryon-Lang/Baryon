@@ -10,6 +10,7 @@ from images.editing import Editor
 from images.exif import Exif
 from images.exr import to_light
 from images.layers import Layer, merge_layers
+from squares import lay_squares, squares_for
 
 
 class Colours(Enum):
@@ -59,7 +60,8 @@ class Export(Struct):
         if any(name.endswith(ending) for ending in [".xcf", ".psd", ".psb"]):
             return save_whole(editor, path)
         editor.save(
-            path, round(self.quality), self.keeps_notes, self.keeps_place, self.keeps_all
+            path, round(self.quality), self.keeps_notes, self.keeps_place, self.keeps_all,
+            background="white",
         )
         return "Saved."
 
@@ -71,12 +73,16 @@ class Export(Struct):
         shows as the file will have it, each pixel as one of the window. `file` gets what is to be
         saved, unless a PNG file keeps all colours, which needs no trial."""
         # As `Editor.save` does it: WebP and PNG keep what is clear, and JPEG cannot.
-        picture = Image.fromarray(editor.flat)
-        if format != "JPEG":
-            picture = editor.picture()
-            picture = picture.convert("RGBA" if "A" in picture.mode else "RGB")
+        picture = editor.picture()
+        picture = picture.convert("RGBA" if "A" in picture.mode else "RGB")
+        is_on_white = format == "JPEG" and picture.mode == "RGBA"
+        if is_on_white:
+            picture = _on(picture, "white")
+        wide_squares = squares_for(1.0, ui.view.scale)
         columns, rows = editor.size
-        shown = editor.shown.copy()
+        whole = editor.shown.copy()
+        lay_squares(whole, editor.alpha(), wide_squares)
+        shown = whole.copy()
         size = 0  # of the file, in bytes, or 0 while it is not known
         is_held = False  # whether the left button is down
         saves = False
@@ -102,13 +108,13 @@ class Export(Struct):
                     self.colours = colours
                     size = 0
                 if colours == Colours.ALL:
-                    shown = editor.shown.copy()
+                    shown = whole.copy()
                 elif size == 0:
                     file = BytesIO()
                     small = _with_colours(editor.to_screen(picture), colours)
                     small.save(file, "PNG")
                     size = len(file.getvalue())
-                    shown = _on_black(small.convert("RGBA")).to_array(u8)
+                    shown = _seen(small, wide_squares)
                 if size > 0:
                     ui.beside()
                     ui.text(_size_text(size))
@@ -126,9 +132,16 @@ class Export(Struct):
                     file = BytesIO()
                     picture.save(file, format, quality=round(quality), lossless=keeps_all)
                     size = len(file.getvalue())
-                    shown = editor.to_screen(_on_black(Image.open(file))).to_array(u8)
+                    made = Image.open(file)
+                    has_clear = made.mode == "RGBA"
+                    colors = editor.to_screen(made.convert("RGB"))
+                    if has_clear:
+                        colors.putalpha(made.getchannel("A"))
+                    shown = _seen(colors, wide_squares)
                 ui.beside()
                 ui.text("..." if size == 0 else _size_text(size))
+            if is_on_white:
+                ui.text("JPEG has no clear parts: they become white.")
             has_all = format != "PNG" or self.colours == Colours.ALL
             has_caption = len(editor.caption.to_xmp()) > 0
             if (editor.exif is not None or has_caption) and has_all:
@@ -178,12 +191,20 @@ def _with_colours(picture: Image, colours: Colours) -> Raises[Image, ValueError]
     return picture.quantize([256, 64, 16][colours.value - 2])
 
 
-def _on_black(image: Image) -> Raises[Image, ValueError]:
-    """`image` with black where it is clear, as the editor shows it."""
-    if image.mode != "RGBA":
-        return image.copy()
-    layers = [Layer(Image.new("RGB", image.size)), Layer(image.copy())]
+def _on(image: Image, color: str) -> Raises[Image, ValueError]:
+    """`image`, one with an alpha, on `color`."""
+    layers = [Layer(Image.new("RGB", image.size, color)), Layer(image.copy())]
     return merge_layers(layers, image.size).convert("RGB")
+
+
+def _seen(image: Image, wide: int) -> Raises[Array[u8, 3], ValueError]:
+    """`image` as the window shows it, with squares of `wide` pixels where it is clear."""
+    if "A" not in image.mode:
+        return image.convert("RGB").to_array(u8)
+    solid = image.convert("RGBA")
+    shown = _on(solid, "black").to_array(u8)
+    lay_squares(shown, solid.getchannel("A").to_array(u8)[:, :, 0].copy(), wide)
+    return shown
 
 
 def _size_text(size: int) -> str:

@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Squares where a picture is clear** in the window of the example photo editor, which had black
+  there, and white in a JPEG file. `Editor.alpha` says where that is, quickly after a small change,
+  and `Editor.save` takes a `background` for formats without clear parts (roadmap 4.8.197).
 - **A photograph is ready to be changed once it is open** in the example photo editor: the layer it
   is on is chosen, not the clear one above it, so that a filter or a cut works at once. After
   `Editor.undo` of a new layer, the layer that was chosen before is chosen again (roadmap
