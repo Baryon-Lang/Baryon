@@ -376,6 +376,13 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Statistics that leave out NaNs, along an axis**: `nansum`, `nanmean`, `nanstd`, `nanmin` and
+  `nanmax` of `stats` use every core and store no copy of the array. The mean of 15 images of 1024
+  by 1024 pixels takes 7 ms on four cores where it took 47, and 23 on one where it took 51 and NumPy
+  takes 77; its digits are the same
+  ([Leaving out NaNs](docs/reference/statistics.md#leaving-out-nans), roadmap 4.2.19.41). `nanmean`
+  and `nanstd` of a matrix with no columns along axis 0 give an empty array, as NumPy's do, where
+  they ended the program.
 - **Many times from text with no format named, and their decimal years, in less than half the
   time**: `Time(texts)` of 100,000 ISOT texts takes 18 ms on one core where it took 81, and
   `t.decimalyear` 16 ms where it took 40, 5 for a scale without leap seconds. Both were slower than
