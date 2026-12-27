@@ -373,6 +373,11 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Lomb-Scargle periodograms use every core**, with the same bits: the methods `"slow"`,
+  `"cython"`, `"scipy"` and `"chi2"` of `LombScargle`, `"flexible"` of `LombScargleMultiband` and the
+  bootstrap's false-alarm probabilities take a third to a quarter of the time on four cores; 3,000
+  observations at 5,000 frequencies by `"slow"` take 0.05 s where they took 0.20
+  ([Cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.9.12).
 - `H`, `critical_density`, `efunc`, `inv_efunc`, `Om`, `Ob` and `Odm` of a cosmology take an array
   of redshifts several at a time: `Planck18().H(z)` takes 24 ms for a million on one core and 9 on
   four, where one redshift after the other took 74 and 18
