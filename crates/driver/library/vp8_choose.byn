@@ -1,0 +1,300 @@
+"""Internal file of the image library (roadmap 4.8.112): chooses how a square of a lossy WebP
+picture is predicted, by what each way costs: the squares of its errors, and a weight for each bit
+(Sullivan and Wiegand, IEEE Signal Processing Magazine 15, 1998). A program cannot import this file.
+"""
+
+from vp8_codes import SMALL
+from vp8_pixels import add_block, predict_small, predict_square, spread_means
+from vp8_prices import Prices, color_bits, light_bits
+from vp8_read import Planes
+from vp8_steps import differences, means_of, settle
+
+_LIGHT: Final = 21  # from one row to the next of the lightness in a `Choice`
+_COLOR: Final = 9  # and of a colour
+_TRIED: Final = 3  # how many ways of a small block are worked out to the end
+
+
+class Choice(Struct):
+    """How a square is stored, and how it looks then. Its samples have the row above and the column
+    to the left before them, and those of lightness 4 samples more to the right."""
+
+    mode: int
+    colors: int
+    small: Array[i8, 1]  # the modes of its 16 blocks
+    levels: Array[i16, 1]  # the coefficients in the order of the file, the 16 means last
+    light: Array[u8, 1]
+    blue: Array[u8, 1]
+    red: Array[u8, 1]
+    has: Array[u8, 1]  # which blocks at the lower edge have coefficients, then at the right one
+
+
+class Around(Struct):
+    """What the squares above and to the left say."""
+
+    above: Array[i8, 1]  # the modes of the 4 blocks above
+    beside: Array[i8, 1]
+    has_above: Array[u8, 1]  # whether the 9 kinds of blocks there have coefficients
+    has_beside: Array[u8, 1]
+
+
+class Weights(Struct):
+    """How the encoder weighs."""
+
+    steps: Array[int, 1]  # `vp8_tables.steps_of`
+    bit: float  # how many squares of errors a bit is worth
+    mode_bit: float  # the same for the bits that say a way, which have little room in the file
+
+
+def _gathered(plane: Array[u8, 1], at: int, stride: int, size: int, width: int) -> Array[u8, 1]:
+    """What lies around the square at `at` of `plane`: `width` samples from the one before the
+    corner on, and `size` to the left."""
+    made: Array[u8, 1] = Array.zeros((size + 1) * width, u8)
+    made[:width] = plane[at - stride - 1 : at - stride - 1 + width]
+    for row in range(size):
+        made[(row + 1) * width] = plane[at + row * stride - 1]
+    return made
+
+
+def choose(
+    source: Planes, made: Planes, place: tuple[int, int], is_last: bool, around: Around,
+    prices: Prices, weights: Weights,
+) -> Choice:
+    """The best way found for the square at `place`, a row and a column of squares. `made` holds
+    those before it as they will look."""
+    row, column = place
+    at = (16 * row + 1) * source.stride + 16 * column + 1
+    light = _gathered(made.light, at, made.stride, 16, _LIGHT)
+    if is_last and row > 0:
+        light[17:_LIGHT] = light[16]
+    levels: Array[i16, 1] = Array.zeros(400, i16)
+    chosen = Choice(
+        SMALL, 0, Array.zeros(16, i8), levels, light.copy(), Array.zeros(0, u8), Array.zeros(0, u8),
+        Array.zeros(18, u8),
+    )
+    square = _whole(source, at, (row > 0, column > 0), chosen, around, prices, weights)
+    least = _small(source, at, chosen, around, prices, weights, square[0])
+    if square[0] <= least:
+        mode = square[1]
+        chosen.mode = mode
+        chosen.small[:] = i8(mode)
+        chosen.light = light
+        _keep_whole(source, at, (row > 0, column > 0), chosen, around, prices, weights)
+    _colors(source, made, place, chosen, around, prices, weights)
+    return chosen
+
+
+def _whole(
+    source: Planes, at: int, edges: tuple[bool, bool], chosen: Choice, around: Around,
+    prices: Prices, weights: Weights,
+) -> tuple[float, int]:
+    """The least cost of the four ways to predict the whole square, and which one has it."""
+    best, least = 0, 1e30
+    levels: Array[i16, 1] = Array.zeros(400, i16)
+    has: Array[u8, 1] = Array.zeros(18, u8)
+    raw: Array[i32, 1] = Array.zeros(400, i32)
+    for mode in range(4):
+        plane = chosen.light.copy()
+        predict_square(plane, _LIGHT + 1, _LIGHT, 16, mode, edges[0], edges[1])
+        cost = weights.mode_bit * light_bits(mode)
+        cost += _settle_whole(source, at, plane, levels, has, raw, around, prices, weights)
+        if cost < least:
+            best, least = mode, cost
+    return (least, best)
+
+
+def _settle_whole(
+    source: Planes, at: int, plane: Array[u8, 1], levels: InOut[Array[i16, 1]],
+    has: InOut[Array[u8, 1]], raw: InOut[Array[i32, 1]], around: Around, prices: Prices,
+    weights: Weights,
+) -> float:
+    """What the coefficients of a square predicted as `plane` cost, which go into `levels`."""
+    for block in range(16):
+        from_ = at + 4 * (block // 4) * source.stride + 4 * (block % 4)
+        to = (4 * (block // 4) + 1) * _LIGHT + 4 * (block % 4) + 1
+        differences(source.light, from_, source.stride, plane, to, _LIGHT, raw, 16 * block)
+    means_of(raw)
+    near = int(around.has_above[8]) + int(around.has_beside[8])
+    means = (int(weights.steps[2]), int(weights.steps[3]))
+    cost, any = settle(raw, 384, levels, prices, 1, near, 0, means, f32(16.0 * weights.bit))
+    has[8] = u8(1 if any else 0)
+    has[17] = has[8]
+    total = float(cost) / 4.0
+    pair = (int(weights.steps[0]), int(weights.steps[1]))
+    above, beside = around.has_above[:4].copy(), around.has_beside[:4].copy()
+    for block in range(16):
+        up, left = block % 4, block // 4
+        near = int(above[up]) + int(beside[left])
+        cost, any = settle(
+            raw, 16 * block, levels, prices, 0, near, 1, pair, f32(4.0 * weights.bit)
+        )
+        total += float(cost)
+        above[up] = u8(1 if any else 0)
+        beside[left] = above[up]
+    has[:4] = above
+    has[9:13] = beside
+    return total / 4.0
+
+
+def _keep_whole(
+    source: Planes, at: int, edges: tuple[bool, bool], chosen: InOut[Choice], around: Around,
+    prices: Prices, weights: Weights,
+):
+    """Makes `chosen`, whose way is known, for the whole square."""
+    raw: Array[i32, 1] = Array.zeros(400, i32)
+    predict_square(chosen.light, _LIGHT + 1, _LIGHT, 16, chosen.mode, edges[0], edges[1])
+    _settle_whole(
+        source, at, chosen.light, chosen.levels, chosen.has, raw, around, prices, weights
+    )
+    raw[:] = i32(0)
+    for block in range(16):
+        _in_steps(chosen.levels, 16 * block, raw, prices, 0, int(weights.steps[1]))
+    _in_steps(chosen.levels, 384, raw, prices, int(weights.steps[2]), int(weights.steps[3]))
+    spread_means(raw)
+    for block in range(16):
+        to = (4 * (block // 4) + 1) * _LIGHT + 4 * (block % 4) + 1
+        add_block(chosen.light, to, _LIGHT, raw, 16 * block)
+
+
+def _in_steps(
+    levels: Array[i16, 1], start: int, raw: InOut[Array[i32, 1]], prices: Prices, first: int,
+    others: int,
+):
+    """Puts the coefficients of a block as a reader has them into `raw`."""
+    for place in range(16):
+        level = int(levels[start + place])
+        if level != 0:
+            raw[start + int(prices.order[place])] = i32(level * (first if place == 0 else others))
+
+
+def _small(
+    source: Planes, at: int, chosen: InOut[Choice], around: Around, prices: Prices,
+    weights: Weights, most: float,
+) -> float:
+    """Makes `chosen` with a way for each of the 16 blocks, and gives the cost, or one above `most`
+    as soon as it is."""
+    chosen.light = chosen.light.copy()
+    pair = (int(weights.steps[0]), int(weights.steps[1]))
+    above, beside = around.above.copy(), around.beside.copy()
+    has_above, has_beside = around.has_above.copy(), around.has_beside.copy()
+    raw: Array[i32, 1] = Array.zeros(16, i32)
+    tried: Array[i16, 1] = Array.zeros(16, i16)
+    edge = Array.zeros(13, int)
+    total = weights.mode_bit * light_bits(SMALL)
+    rough = 2.0 * float(weights.bit) ** 0.5
+    for block in range(16):
+        up, left = block % 4, block // 4
+        from_ = at + 4 * left * source.stride + 4 * up
+        to = (4 * left + 1) * _LIGHT + 4 * up + 1
+        right = 17 if up == 3 else to - _LIGHT + 4
+        names = 10 * int(above[up]) + int(beside[left])
+        near = int(has_above[up]) + int(has_beside[left])
+        guesses = Array.zeros(10)
+        for mode in range(10):
+            predict_small(chosen.light, to, _LIGHT, right, mode, edge)
+            guesses[mode] = rough * float(prices.small[names, mode])
+            guesses[mode] += _roughly(source.light, from_, source.stride, chosen.light, to)
+        best, least, has_any = 0, 1e30, False
+        for _ in range(_TRIED):
+            mode = guesses.argmin()
+            guesses[mode] = 1e30
+            predict_small(chosen.light, to, _LIGHT, right, mode, edge)
+            differences(source.light, from_, source.stride, chosen.light, to, _LIGHT, raw, 0)
+            cost, any = settle(raw, 0, tried, prices, 3, near, 0, pair, f32(4.0 * weights.bit))
+            whole = float(cost) / 4.0 + weights.mode_bit * float(prices.small[names, mode])
+            if whole < least:
+                best, least, has_any = mode, whole, any
+                chosen.levels[16 * block : 16 * block + 16] = tried
+        total += least
+        if total > most:
+            return total
+        predict_small(chosen.light, to, _LIGHT, right, best, edge)
+        raw[:] = i32(0)
+        tried[:] = chosen.levels[16 * block : 16 * block + 16]
+        _in_steps(tried, 0, raw, prices, pair[0], pair[1])
+        add_block(chosen.light, to, _LIGHT, raw, 0)
+        chosen.small[block] = i8(best)
+        above[up] = i8(best)
+        beside[left] = i8(best)
+        has_above[up] = u8(1 if has_any else 0)
+        has_beside[left] = has_above[up]
+    chosen.has[:9] = has_above
+    chosen.has[9:] = has_beside
+    return total
+
+
+def _roughly(
+    source: Array[u8, 1], from_: int, source_stride: int, plane: Array[u8, 1], at: int
+) -> float:
+    """About how much a prediction leaves to store: the sum of its differences after a Hadamard
+    transform, which is quicker than the cosine one."""
+    held = Fixed[i32, (16,)].zeros()
+    for row in range(4):
+        first, second = from_ + row * source_stride, at + row * _LIGHT
+        a = i32(source[first]) - i32(plane[second])
+        b = i32(source[first + 1]) - i32(plane[second + 1])
+        c = i32(source[first + 2]) - i32(plane[second + 2])
+        d = i32(source[first + 3]) - i32(plane[second + 3])
+        k = 4 * row
+        held[k], held[k + 1] = a + b + c + d, a - b + c - d
+        held[k + 2], held[k + 3] = a + b - c - d, a - b - c + d
+    total = i32(0)
+    for k in range(4):
+        a, b, c, d = held[k], held[k + 4], held[k + 8], held[k + 12]
+        total += abs(a + b + c + d) + abs(a - b + c - d) + abs(a + b - c - d) + abs(a - b - c + d)
+    return 0.5 * float(total)
+
+
+def _colors(
+    source: Planes, made: Planes, place: tuple[int, int], chosen: InOut[Choice], around: Around,
+    prices: Prices, weights: Weights,
+):
+    """Chooses how the two colours are predicted, the same way for both."""
+    row, column = place
+    stride = source.color_stride
+    at = (8 * row + 1) * stride + 8 * column + 1
+    blue = _gathered(made.blue, at, stride, 8, _COLOR)
+    red = _gathered(made.red, at, stride, 8, _COLOR)
+    pair = (int(weights.steps[4]), int(weights.steps[5]))
+    raw: Array[i32, 1] = Array.zeros(128, i32)
+    levels: Array[i16, 1] = Array.zeros(128, i16)
+    least = 1e30
+    for mode in range(4):
+        blues, reds = blue.copy(), red.copy()
+        predict_square(blues, _COLOR + 1, _COLOR, 8, mode, row > 0, column > 0)
+        predict_square(reds, _COLOR + 1, _COLOR, 8, mode, row > 0, column > 0)
+        above, beside = around.has_above[4:8].copy(), around.has_beside[4:8].copy()
+        cost = weights.mode_bit * color_bits(mode)
+        for each in range(2):
+            for block in range(4):
+                from_ = at + 4 * (block // 2) * stride + 4 * (block % 2)
+                to = (4 * (block // 2) + 1) * _COLOR + 4 * (block % 2) + 1
+                start = 64 * each + 16 * block
+                if each == 0:
+                    differences(source.blue, from_, stride, blues, to, _COLOR, raw, start)
+                else:
+                    differences(source.red, from_, stride, reds, to, _COLOR, raw, start)
+                up, left = 2 * each + block % 2, 2 * each + block // 2
+                near = int(above[up]) + int(beside[left])
+                found, any = settle(
+                    raw, start, levels, prices, 2, near, 0, pair, f32(4.0 * weights.bit)
+                )
+                cost += float(found) / 4.0
+                above[up] = u8(1 if any else 0)
+                beside[left] = above[up]
+        if cost < least:
+            least = cost
+            chosen.colors = mode
+            chosen.levels[256:384] = levels
+            chosen.has[4:8] = above
+            chosen.has[13:17] = beside
+    raw[:] = i32(0)
+    for block in range(8):
+        _in_steps(chosen.levels[256:384], 16 * block, raw, prices, pair[0], pair[1])
+    predict_square(blue, _COLOR + 1, _COLOR, 8, chosen.colors, row > 0, column > 0)
+    predict_square(red, _COLOR + 1, _COLOR, 8, chosen.colors, row > 0, column > 0)
+    for block in range(4):
+        to = (4 * (block // 2) + 1) * _COLOR + 4 * (block % 2) + 1
+        add_block(blue, to, _COLOR, raw, 16 * block)
+        add_block(red, to, _COLOR, raw, 64 + 16 * block)
+    chosen.blue = blue
+    chosen.red = red

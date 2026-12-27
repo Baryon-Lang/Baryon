@@ -1,0 +1,235 @@
+"""Internal file of the image library (roadmap 4.8.112): writes the coded data of a lossy WebP
+picture, as RFC 6386 describes it: the coder of single flags (section 7), the trees of the modes
+(11), and the coefficients of a block (13). `vp8_codes` reads what this file writes. A program
+cannot import it.
+"""
+
+from vp8_codes import ACROSS, DOWN, MEAN, SLOPE, SMALL
+
+FIXED: Final = 4096  # added to a note whose probability never changes
+
+
+class Coder(Struct):
+    """One part of the data being written. A flag takes less than a bit when it is what its
+    probability lets expect."""
+
+    data: Array[u8, 1]
+    length: int  # bytes written to `data`
+    low: int  # where the range starts, without what is written
+    range: int  # its size, from 128 to 255
+    count: int  # how many bits of `low` are ready to be written, less 24
+
+
+class Notes(Struct):
+    """The flags of the coefficients, which wait here until their probabilities are chosen. A note
+    is twice the place of the probability plus the flag, or `FIXED` and twice the probability
+    itself."""
+
+    data: Array[u16, 1]
+    length: int
+
+
+def coder() -> Coder:
+    """One that has written nothing."""
+    return Coder(Array.zeros(4096, u8), 0, 0, 255, -24)
+
+
+def put_flag(coder: InOut[Coder], odds: int, flag: int):
+    """Writes `flag`, 0 or 1, where a 0 has the probability `odds`, in parts of 256."""
+    split = 1 + (((coder.range - 1) * odds) >> 8)
+    if flag == 1:
+        coder.low += split
+        coder.range -= split
+    else:
+        coder.range = split
+    while coder.range < 128:
+        coder.range = coder.range << 1
+        coder.low = coder.low << 1
+        coder.count += 1
+        if coder.count == 0:
+            _put_byte(coder, coder.low >> 24)
+            coder.low = coder.low & 0xFFFFFF
+            coder.count = -8
+
+
+def _put_byte(coder: InOut[Coder], value: int):
+    """Writes the lowest 8 bits of `value`. One more is a carry, which the bytes before take."""
+    if value > 255:
+        at = coder.length - 1
+        while coder.data[at] == 255:
+            coder.data[at] = u8(0)
+            at -= 1
+        coder.data[at] += u8(1)
+    if coder.length == len(coder.data):
+        longer: Array[u8, 1] = Array.zeros(2 * coder.length, u8)
+        longer[: coder.length] = coder.data
+        coder.data = longer
+    coder.data[coder.length] = u8(value & 255)
+    coder.length += 1
+
+
+def finished(coder: InOut[Coder]) -> Array[u8, 1]:
+    """The bytes of the part."""
+    for _ in range(32):
+        put_flag(coder, 128, 0)
+    return coder.data[: coder.length].copy()
+
+
+def put_number(coder: InOut[Coder], value: int, size: int):
+    """Writes a number of `size` bits, the highest first."""
+    for k in range(size - 1, -1, -1):
+        put_flag(coder, 128, (value >> k) & 1)
+
+
+def put_signed(coder: InOut[Coder], value: int, size: int):
+    """Writes a number of `size` bits with its sign after it, or that it is 0."""
+    put_flag(coder, 128, 0 if value == 0 else 1)
+    if value != 0:
+        put_number(coder, abs(value), size)
+        put_flag(coder, 128, 1 if value < 0 else 0)
+
+
+def put_light_mode(coder: InOut[Coder], mode: int):
+    """Writes how the lightness of a square is predicted (11.2)."""
+    put_flag(coder, 145, 0 if mode == SMALL else 1)
+    if mode == SMALL:
+        return
+    if mode == MEAN or mode == DOWN:
+        put_flag(coder, 156, 0)
+        put_flag(coder, 163, 1 if mode == DOWN else 0)
+    else:
+        put_flag(coder, 156, 1)
+        put_flag(coder, 128, 1 if mode == SLOPE else 0)
+
+
+def put_color_mode(coder: InOut[Coder], mode: int):
+    """Writes how its two colours are (11.4)."""
+    put_flag(coder, 142, 0 if mode == MEAN else 1)
+    if mode != MEAN:
+        put_flag(coder, 114, 0 if mode == DOWN else 1)
+        if mode != DOWN:
+            put_flag(coder, 183, 1 if mode == SLOPE else 0)
+
+
+def small_path(mode: int) -> tuple[int, int, int]:
+    """The way to a mode of a small block through its tree (11.2): the places of the probabilities
+    on it, 4 bits each from the lowest, the flag at each, and how many they are."""
+    if mode == MEAN:
+        return (0x0, 0b0, 1)
+    if mode == SLOPE:
+        return (0x10, 0b01, 2)
+    if mode == DOWN:
+        return (0x210, 0b011, 3)
+    if mode == ACROSS:
+        return (0x43210, 0b00111, 5)
+    if mode == 4:
+        return (0x63210, 0b01111, 5)
+    if mode < 7:
+        return (0x543210, 0b010111 + 32 * (mode - 5), 6)
+    if mode == 7:
+        return (0x763210, 0b011111, 6)
+    return (0x8763210, 0b0111111 + 64 * (mode - 8), 7)
+
+
+def put_small_mode(coder: InOut[Coder], mode: int, odds: Array[u8, 1], first: int):
+    """Writes how a small block is predicted, with the 9 probabilities from place `first` on."""
+    places, flags, count = small_path(mode)
+    for k in range(count):
+        put_flag(coder, int(odds[first + ((places >> (4 * k)) & 15)]), (flags >> k) & 1)
+
+
+def _note(notes: InOut[Notes], place: int, flag: int):
+    """Notes a flag whose probability stands at `place`."""
+    notes.data[notes.length] = u16(2 * place + flag)
+    notes.length += 1
+
+
+def _fixed(notes: InOut[Notes], odds: int, flag: int):
+    """Notes a flag whose probability is always `odds`."""
+    notes.data[notes.length] = u16(FIXED + 2 * odds + flag)
+    notes.length += 1
+
+
+def note_block(
+    notes: InOut[Notes], levels: Array[i16, 2], square: int, start: int, kind: int, near: int,
+    first: int, bands: Array[u8, 1],
+) -> bool:
+    """Notes the coefficients of a block (13.2, 13.3): the 16 numbers from `start` on in the row
+    `square` of `levels`, from place `first` on, and says whether there are any. `near` is how many
+    of the blocks above and to the left have some."""
+    if notes.length + 512 > len(notes.data):
+        longer: Array[u16, 1] = Array.zeros(2 * len(notes.data) + 512, u16)
+        longer[: notes.length] = notes.data[: notes.length]
+        notes.data = longer
+    end = 16
+    while end > first and levels[square, start + end - 1] == 0:
+        end -= 1
+    context = near
+    can_end = True
+    for place in range(first, end):
+        at = 264 * kind + 33 * int(bands[place]) + 11 * context
+        if can_end:
+            _note(notes, at, 1)
+        level = abs(int(levels[square, start + place]))
+        _note(notes, at + 1, 1 if level > 0 else 0)
+        can_end = level > 0
+        context = min(level, 2)
+        if level > 0:
+            _note(notes, at + 2, 1 if level > 1 else 0)
+            if level > 1:
+                _note_level(notes, at, level)
+            _fixed(notes, 128, 1 if levels[square, start + place] < 0 else 0)
+    if end < 16:
+        _note(notes, 264 * kind + 33 * int(bands[end]) + 11 * context, 0)
+    return end > first
+
+
+def _note_level(notes: InOut[Notes], at: int, level: int):
+    """Notes a coefficient of 2 or more, without its sign."""
+    if level < 5:
+        _note(notes, at + 3, 0)
+        _note(notes, at + 4, 1 if level > 2 else 0)
+        if level > 2:
+            _note(notes, at + 5, level - 3)
+        return
+    _note(notes, at + 3, 1)
+    if level < 11:
+        _note(notes, at + 6, 0)
+        _note(notes, at + 7, 1 if level > 6 else 0)
+        if level < 7:
+            _fixed(notes, 159, level - 5)
+        else:
+            _fixed(notes, 165, (level - 7) >> 1)
+            _fixed(notes, 145, (level - 7) & 1)
+        return
+    _note(notes, at + 6, 1)
+    if level < 35:
+        _note(notes, at + 8, 0)
+        _note(notes, at + 9, 1 if level > 18 else 0)
+        if level < 19:
+            _fixed_bits(notes, level - 11, [173, 148, 140])
+        else:
+            _fixed_bits(notes, level - 19, [176, 155, 140, 135])
+        return
+    _note(notes, at + 8, 1)
+    _note(notes, at + 10, 1 if level > 66 else 0)
+    if level < 67:
+        _fixed_bits(notes, level - 35, [180, 157, 141, 134, 130])
+    else:
+        _fixed_bits(notes, level - 67, [254, 254, 243, 230, 196, 177, 153, 140, 133, 130, 129])
+
+
+def _fixed_bits(notes: InOut[Notes], value: int, odds: list[int]):
+    """Notes a number whose bits, the highest first, have these probabilities of being 0."""
+    for k, each in enumerate(odds):
+        _fixed(notes, each, (value >> (len(odds) - 1 - k)) & 1)
+
+
+def put_notes(coder: InOut[Coder], notes: Notes, odds: Array[u8, 1]):
+    """Writes all flags of `notes`, with the probabilities `odds`."""
+    for k in range(notes.length):
+        note = int(notes.data[k])
+        if note >= FIXED:
+            put_flag(coder, (note - FIXED) >> 1, note & 1)
+        else:
+            put_flag(coder, int(odds[note >> 1]), note & 1)

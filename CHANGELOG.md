@@ -185,9 +185,11 @@ each may carry new features as well as fixes.
   goes along. `Editor.save` has `quality`, `notes` and `place` for that (roadmap 4.8.91).
 - **WebP files open**: `Image.open` and `Image.open_all` of `images` read every kind, with and
   without loss, with alpha and as an animation, with their profile and camera notes
-  ([reference](docs/reference/images.md#opening-a-file), roadmap 4.8.110). `image.save("a.webp",
-  lossless=True)` writes one that keeps every sample in a file smaller than PNG, with a profile and
-  camera notes if there are any (roadmap 4.8.112).
+  ([reference](docs/reference/images.md#opening-a-file), roadmap 4.8.110).
+- **WebP files saved**: `image.save("a.webp", quality=75)` makes a photograph much smaller, as JPEG
+  does, and keeps its alpha; with `lossless=True` every sample stays, in a file smaller than PNG.
+  Both take a colour profile and camera notes, and `Editor.save` and the example photo editor
+  write them too ([reference](docs/reference/images.md#saving), roadmap 4.8.112).
 
 ### How much of AstroPy is there
 
