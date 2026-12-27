@@ -5,6 +5,7 @@ import it.
 from images import Image
 from images.exif import Exif
 from images.layers import Layer
+from images.paths import Path as Curves
 from images.profiles import Profile
 from images_editing_colors import Colors
 from images_editing_steps import picture_of
@@ -20,11 +21,13 @@ from xcf_write import written
 def write(
     path: str, layers: list[Layer], flat: Array[u8, 3], colors: Colors, quality: int,
     notes: bool, place: bool, lossless: bool, guides: Guides,
+    paths: dict[str, Curves],
 ) -> Raises[None, OSError | ValueError]:
     """What `Editor.save` does with the `layers`, the picture they make, `flat`, its `colors` and
     the notes of its camera, and the `quality` of a JPEG or WebP file, or that this one is
-    `lossless`. An `.xcf` file keeps the `guides`. `notes` and `place` say whether those go into the
-    file. A JPEG file goes without notes that it has no room for.
+    `lossless`. A file with layers keeps the `paths`, and an `.xcf` file the `guides`. `notes` and
+    `place` say whether those go into the file. A JPEG file goes without notes that it has no room
+    for.
 
     # Errors
 
@@ -43,11 +46,11 @@ def write(
         whole = copied_in_groups(layers)
         if name.endswith(".xcf"):
             written_as(".xcf")
-            written(whole, size[0], size[1], None, None, data, guides).tofile(path)
+            written(whole, size[0], size[1], None, paths, data, guides).tofile(path)
         else:
             written_as(".psd .psb")
             is_large = name.endswith(".psb")
-            photoshop_file(whole, size[0], size[1], is_large, None, None, data).tofile(path)
+            photoshop_file(whole, size[0], size[1], is_large, None, paths, data).tofile(path)
         return
     keeps_clear = _keeps_clear(name)
     picture = _held(whole_picture(layers, flat), name) if keeps_clear else Image.fromarray(flat)

@@ -6,12 +6,14 @@ changes pixels.
 """
 
 from images.layers import Layer
+from images.paths import Path
 from images.profiles import Profile
 from images.selections import Selection
 from images_editing_area import Area
 from images_editing_colors import Colors
 from images_editing_depth import mode_of
 from images_editing_masks import copied_mask
+from images_editing_paths import check_paths, copied_paths
 from images_editing_small import small_layer, small_mask, small_size
 from images_editing_starts import starts_of
 from images_editing_steps import (
@@ -50,6 +52,7 @@ class Stack(Struct):
     _colors: Embed[Colors]  # what the samples mean as colours
     chosen: int  # the layer that the methods change, counted from the lowest, 0
     guides: Guides  # lines to put things in line by
+    paths: dict[str, Path]  # curves by their names, the topmost first, that lie on no layer
     _area: Area  # what is selected
     _done: list[Step]  # every step, the oldest first
     _undone: list[Step]  # the steps taken back, the last one to make again first
@@ -69,7 +72,8 @@ class Stack(Struct):
         return Stack(
             layers, Array.zeros((rows, columns, 3), dtype=u8),
             Array.zeros((rows, columns, 3), dtype=u8), Colors.of(profile), chosen,
-            Guides([], []), Area.everywhere(), [], [], _MEMORY, False, Going.NOTHING, True, True,
+            Guides([], []), {}, Area.everywhere(), [], [], _MEMORY, False, Going.NOTHING, True,
+            True,
         )
 
     @property
@@ -181,6 +185,23 @@ class Stack(Struct):
         if self._is_settled or self._done[-1].change != Change.GUIDES:
             step = Step(Change.GUIDES, self.chosen, self.look(), guides=before)
             self._record(step, "Guides")
+            self._is_settled = False
+
+    def put_paths(self: InOut[Self], paths: Owned[dict[str, Path]]) -> Raises[None, ValueError]:
+        """Puts `paths`, by their names, in place of those in the field `paths`. They change no
+        pixel. Calls that follow each other are one step, as while a person pulls a node, until
+        `settle` or another step. `crop`, `resize`, `transpose` and `rotate` take the paths along.
+
+        # Errors
+
+        `ValueError` for a place that is not finite or past 1e9 pixels.
+        """
+        check_paths(paths)
+        before = copied_paths(self.paths)
+        self.paths = paths
+        if self._is_settled or self._done[-1].change != Change.PATHS:
+            step = Step(Change.PATHS, self.chosen, self.look(), paths=before)
+            self._record(step, "Path")
             self._is_settled = False
 
     def thumbnail(
@@ -428,10 +449,15 @@ class Stack(Struct):
             case None:
                 pass
         has_guides = step.guides is not None
+        has_paths = is_resized or step.change == Change.PATHS
+        paths = copied_paths(self.paths if has_paths else step.paths)
+        if has_paths:
+            self.paths = copied_paths(step.paths)
         back, box = turn_back(self.layers, step)
         back.title = title
         if has_guides:
             back.guides = guides
+        back.paths = paths
         if back.change == Change.MERGE or back.change == Change.RAISE:
             self.chosen += back.count - 1  # the highest of those that came back
         self.chosen = max(min(self.chosen, len(self.layers) - 1), 0)
