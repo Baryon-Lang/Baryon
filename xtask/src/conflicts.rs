@@ -70,7 +70,7 @@ pub(crate) fn check() -> Outcome {
 /// # Errors
 ///
 /// Fails if `git` cannot run or does not succeed, for example outside a repository.
-fn files_to_check(root: &Path) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+pub(crate) fn files_to_check(root: &Path) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let output = Command::new("git")
         .args([
             "ls-files",
