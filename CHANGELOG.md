@@ -376,6 +376,14 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **AstroBaryon's biweight statistics run on every core**, with the same digits:
+  `biweight_midvariance` and `biweight_scale` of 4 million values take 10.5 ms on four cores, from
+  95, and 43 on one, from 108; `biweight_location` takes 7 ms, from 21
+  ([cost](docs/reference/astrobaryon-stats.md#cost), roadmap 4.2.9.17).
+- **`RipleysKEstimator` no longer holds every pair of points**, which took 1.6 GB for 10,000 stars,
+  and runs on every core: K of 2,000 stars at 50 radii takes 18 ms on four cores, from 145, and 74 on
+  one, from 210
+  ([modes and cost](docs/reference/astrobaryon-stats-models.md), roadmap 4.2.9.17).
 - `Table.write` of ECSV and VOTable files and `to_csv` make the text of the cells on every core:
   500,000 rows of four columns go to an ECSV file in 0.16 s on four cores, from 0.35, and a million
   rows of three to a CSV file in 0.24 s, from 0.50 (pandas 2.0), with the same bytes
