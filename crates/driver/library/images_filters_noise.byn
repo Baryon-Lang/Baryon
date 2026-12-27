@@ -42,8 +42,10 @@ def noise_reduction(
     held = channels_in(solid_mode(image))
     colors = held - 1 if held % 2 == 0 else held
     pixels = image.to_array(f32)
+    if colors == held:
+        return Image._of(quietened_light(pixels, levels, strength)).convert(solid_mode(image))
     pixels[:, :, :colors] = quietened_light(pixels[:, :, :colors].copy(), levels, strength)
-    return Image.fromarray(pixels).convert(solid_mode(image))
+    return Image._of(pixels).convert(solid_mode(image))
 
 
 def symmetric_nearest_neighbor(image: Image, radius: int = 2) -> Raises[Image, ValueError]:

@@ -608,6 +608,10 @@ each may carry new features as well as fixes.
   to pixel it is up to 19 times as fast: 512 by 512 pixels with a random alpha take 35 ms on one
   core where they took 660. Pictures without an alpha take a tenth to a third less (roadmap
   4.8.109).
+- **`noise_reduction`, `variable_blur` and `focus_blur`**, with the same samples as before. On one
+  core a picture of 24 million pixels takes 1.9 s in `noise_reduction` where it took 3.5, and one of
+  32 by 32 pixels 0.2 ms where it took 1.9. `variable_blur` and `focus_blur` take a tenth to a
+  quarter less (roadmap 4.8.111).
 - **Saving PNG and TIFF files**, with the same bytes as before: the filters of the rows are chosen in
   less time. On one core a photograph of 24 million pixels is saved as TIFF in 3.4 s where it took
   4.7 ([Cost](docs/reference/images.md#cost), roadmap 4.8.107).
