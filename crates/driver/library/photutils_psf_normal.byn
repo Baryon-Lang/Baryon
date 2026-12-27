@@ -7,7 +7,7 @@ copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; t
 is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import asin, copysign, cos, exp, hypot, inf, pi, sin
+from math import asin, copysign, cos, exp, hypot, inf, nan, pi, sin
 
 from photutils_psf_profile import DEGREE, GAUSSIAN_FWHM_TO_SIGMA, PointProfile
 from special_error import erf, ndtr
@@ -98,6 +98,12 @@ class PixelGaussianProfile(Struct, PointProfile):
         """The derivatives at an offset, that of `theta` per degree. A Gaussian solves the
         diffusion equation, so its derivatives by the covariance matrix are integrals along the
         pixel's edges."""
+        self.slopes_with(dx, dy, self._fraction(self._edges(dx, dy)), out)
+
+    def slopes_with(
+        self, dx: f64, dy: f64, fraction: f64, out: InOut[Array[f64, 1]],
+    ) -> None:
+        """`slopes` where the `fraction` of the flux in the pixel is known already."""
         edges = self._edges(dx, dy)
         separable = abs(self.rho) < SEPARABLE
         rates = self._separable_rates(edges) if separable else self._turned_rates(edges)
@@ -112,7 +118,7 @@ class PixelGaussianProfile(Struct, PointProfile):
         )
         by_turn = 2.0 * (c * s * variances) * (rates.y_var - rates.x_var)
         by_theta = by_turn + (c * c - s * s) * variances * rates.covariance
-        out[0] = self._fraction(edges)
+        out[0] = fraction
         out[1] = self.flux * rates.x_0
         out[2] = self.flux * rates.y_0
         out[3] = self.flux * by_x_sigma * GAUSSIAN_FWHM_TO_SIGMA
@@ -138,6 +144,53 @@ class PixelGaussianProfile(Struct, PointProfile):
         )
         # Far from the centre, rounding can leave the difference a little below 0.
         return 0.0 if fraction < 0.0 else fraction
+
+    def fractions(
+        self, x: Array[f64, 1], y: Array[f64, 1], x_0: f64, y_0: f64,
+    ) -> Array[f64, 1]:
+        """The fraction of the flux in the pixel around each point `(x[k], y[k])`, for a centre at
+        `(x_0, y_0)`. Pixels that touch share corners, and a corner is dear: each is found once
+        where the points are rows of an image or of a part of one, and taken only where the edges
+        are the same numbers, so every fraction has the bits it has alone."""
+        count = x.shape[0]
+        out: Array[f64, 1] = Array.zeros(count)
+        if abs(self.rho) < SEPARABLE:
+            for k in range(count):
+                out[k] = self._fraction(self._edges(x[k] - x_0, y[k] - y_0))
+            return out
+        width = 1
+        while width < count and x[width] != x[0]:
+            width += 1
+        # The corner of each pixel at its right and top edges, and those edges.
+        rights: Array[f64, 1] = Array.zeros(count)
+        tops: Array[f64, 1] = Array.zeros(count)
+        corners: Array[f64, 1] = Array.zeros(count)
+        before = self._edges(nan, nan)
+        below = nan  # the corner at the right and bottom edges of the pixel before
+        for k in range(count):
+            edges = self._edges(x[k] - x_0, y[k] - y_0)
+            follows = before.right == edges.left
+            upper_left = corners[k - 1] if follows and before.top == edges.top else (
+                self._corner(edges.left, edges.top)
+            )
+            lower_left = below if follows and before.bottom == edges.bottom else (
+                self._corner(edges.left, edges.bottom)
+            )
+            above = k >= width and (
+                rights[k - width] == edges.right and tops[k - width] == edges.bottom
+            )
+            lower_right = corners[k - width] if above else (
+                self._corner(edges.right, edges.bottom)
+            )
+            upper_right = self._corner(edges.right, edges.top)
+            fraction = upper_left + lower_right - upper_right - lower_left
+            out[k] = 0.0 if fraction < 0.0 else fraction
+            rights[k] = edges.right
+            tops[k] = edges.top
+            corners[k] = upper_right
+            before = edges
+            below = lower_right
+        return out
 
     def _corner(self, h: f64, k: f64) -> f64:
         """The part of the probability below `(h, k)` that does not cancel over the corners of
@@ -196,6 +249,31 @@ class PixelGaussianProfile(Struct, PointProfile):
     def _density(self, h: f64, k: f64) -> f64:
         """The Gaussian at a corner, over its peak."""
         return exp(-0.5 * ((h * h - 2.0 * self.rho * h * k + k * k) / (self.root * self.root)))
+
+
+def turned_values(
+    profile: PixelGaussianProfile, x: Array[f64, 1], y: Array[f64, 1], x_0: f64, y_0: f64,
+) -> Array[f64, 1]:
+    """`point_values` of `profile`, each corner of the pixels found once."""
+    out = profile.fractions(x, y, x_0, y_0)
+    for k in range(out.shape[0]):
+        out[k] = profile.flux * out[k]
+    return out
+
+
+def turned_slopes(
+    profile: PixelGaussianProfile, x: Array[f64, 1], y: Array[f64, 1], x_0: f64, y_0: f64,
+) -> Array[f64, 2]:
+    """`point_slopes` of `profile`, each corner of the pixels found once."""
+    fractions = profile.fractions(x, y, x_0, y_0)
+    rows = profile.slope_count()
+    out: Array[f64, 2] = Array.zeros((rows, x.shape[0]))
+    slopes: Array[f64, 1] = Array.zeros(rows)
+    for k in range(x.shape[0]):
+        profile.slopes_with(x[k] - x_0, y[k] - y_0, fractions[k], slopes)
+        for row in range(rows):
+            out[row, k] = slopes[row]
+    return out
 
 
 class _Edges(Struct, Copy):

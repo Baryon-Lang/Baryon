@@ -10,8 +10,10 @@ is in `THIRD-PARTY-NOTICES.md`.
 from math import atan2, cos, sin, tan
 
 from astrobaryon_models_fittable import Bounded2DModel, Fittable2DModel
+from astrobaryon_models_points import MANY_PIXELS
 from special_quadrature import roots_legendre
 
+_BAND: Final = 16  # how many rows of a large grid `in_bands` finds together
 DEGREE: Final = 0.017453292519943295  # one degree in radians
 # A Gaussian's standard deviation over its full width at half maximum, `1 / (2 sqrt(2 ln 2))`.
 GAUSSIAN_FWHM_TO_SIGMA: Final = 0.42466090014400953
@@ -133,12 +135,48 @@ def at_point[M: Fittable2DModel](model: M, x: f64, y: f64) -> f64:
 
 
 def on_grid[M: Fittable2DModel](model: M, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
-    """The model at each point of a grid, such as the `x` and `y` of `mgrid`."""
+    """The model at each point of a grid, such as the `x` and `y` of `mgrid`. The cores share the
+    rows of a large one."""
     values = values_of(model)
-    out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-    for i in range(x.shape[0]):
+    rows, columns = x.shape
+    if rows * columns < MANY_PIXELS:
+        return model.fit_evaluate(
+            x.copy().reshape(-1), y.copy().reshape(-1), values,
+        ).reshape(rows, columns)
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in prange(rows):
         out[i, :] = model.fit_evaluate(x[i, :].copy(), y[i, :].copy(), values)
     return out
+
+
+def in_bands[M: Fittable2DModel](model: M, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+    """`on_grid` for a model that finds the points of one row faster beside those of the row
+    before: a large grid is shared in bands of rows, not row by row."""
+    values = values_of(model)
+    rows, columns = x.shape
+    if rows * columns < MANY_PIXELS:
+        return on_grid(model, x, y)
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    bands = (rows + _BAND - 1) // _BAND
+    found: list[Array[f64, 1]] = [Array.zeros(0) for _ in range(bands)]
+    for band in prange(bands):
+        found[band] = _band(model, values, x, y, band)
+    for i in range(rows):
+        at = i % _BAND * columns
+        out[i, :] = found[i // _BAND][at : at + columns]
+    return out
+
+
+def _band[M: Fittable2DModel](
+    model: M, values: Array[f64, 1], x: Array[f64, 2], y: Array[f64, 2], band: int,
+) -> Array[f64, 1]:
+    """The model of the parameters `values` at the points of the rows of a grid in `band`, one row
+    after the other."""
+    first = band * _BAND
+    last = min(first + _BAND, x.shape[0])
+    return model.fit_evaluate(
+        x[first:last].copy().reshape(-1), y[first:last].copy().reshape(-1), values,
+    )
 
 
 def square(x_0: f64, y_0: f64, half: f64) -> BoundingRectangle:
