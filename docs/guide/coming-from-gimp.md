@@ -48,8 +48,10 @@ To treat a folder of pictures, put the steps in a function and call it for each 
 
 - **You always get a new picture.** `levels(photo)` leaves `photo` as it was. That takes the place
   of undo: change a number and run the program again. An [`Editor`](../reference/image-editing.md)
-  has undo, and [layers that adjust colours](../reference/image-editing.md#adjustment-layers). Only
-  drawing, `paste`, `thumbnail` and `putalpha` change the picture they are called on, as in Pillow.
+  has undo, and [layers that adjust colours](../reference/image-editing.md#adjustment-layers), and
+  [filters that stay on a layer](../reference/image-editing.md#filters-that-stay), as GIMP's fx
+  list. Only drawing, `paste`, `thumbnail` and `putalpha` change the picture they are called on, as
+  in Pillow.
 - **A layer is laid on at once.** `with_layer` gives the picture with another on top. For a stack to
   come back to, keep a list of `Layer` and call `merge_layers` on it.
 - **Settings are shares of 1, not steps of 255.** A level of 128 is written 0.5, at any precision.

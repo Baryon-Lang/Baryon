@@ -1,0 +1,182 @@
+"""Filters that stay on a layer of an `Editor`: put there, changed, taken away, moved, cut, turned
+back and refused, each against the same filters used once on the pixels (roadmap 4.8.12.6)."""
+
+from images import Image, Transpose
+from images.brushes import Brush
+from images.editing import Editor, LayerFilter
+from images.filters import gaussian_blur, pixelize
+from images.selections import Selection
+
+
+def used(image: Image, filters: list[LayerFilter]) -> Raises[Image, ValueError]:
+    """`image` after those of `filters` that are visible."""
+    made = image.copy()
+    for each in filters:
+        if not each.visible:
+            continue
+        if each.name == "Blur":
+            made = gaussian_blur(made, each.settings[0])
+        else:
+            side = int(each.settings[0])
+            made = pixelize(made, (side, side))
+    return made
+
+
+def keep(
+    editor: InOut[Editor], filters: list[LayerFilter], same_step: bool = False
+) -> Raises[None, ValueError]:
+    """Puts `filters` on the chosen layer."""
+    made = used(editor.unfiltered(), filters)
+    editor.change_filters(filters, made, same_step)
+
+
+def said(editor: Editor) -> str:
+    """The filters of the chosen layer in words, and how many steps there are."""
+    words = [f"{each.name} {each.settings}{'' if each.visible else ' off'}"
+             for each in editor.filters()]
+    steps = [step.title.copy() for step in editor._done]
+    return f"[{', '.join(words)}] after {steps}"
+
+
+def is_right(editor: Editor) -> Raises[bool, ValueError]:
+    """Whether the chosen layer is what its filters make of the pixels before them."""
+    made = used(editor.unfiltered(), editor.filters())
+    return same(made, editor.pixels())
+
+
+def same(image: Image, other: Image) -> bool:
+    """Whether two images hold the same samples."""
+    return image.mode == other.mode and bool((image.to_array(u16) == other.to_array(u16)).all())
+
+
+def photo() -> Raises[Image, ValueError]:
+    """A picture with something else everywhere."""
+    made = Array.zeros((60, 90, 3), u8)
+    for row in range(60):
+        for column in range(90):
+            made[row, column, 0] = u8((row * 37 + column * column) % 256)
+            made[row, column, 1] = u8((row * column) % 256)
+            made[row, column, 2] = u8((column * 5) % 256)
+    return Image.fromarray(made)
+
+
+def refused(editor: InOut[Editor], filters: list[LayerFilter], image: Image) -> None:
+    """Prints why these filters cannot stay."""
+    try:
+        editor.change_filters(filters, image)
+        print("not refused")
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(photo())
+    editor.choose(0)
+    first = editor.pixels()
+    print(said(editor), same(editor.unfiltered(), first))
+
+    # A slider pulled over three places is one step.
+    for spread in [1.0, 2.0, 4.0]:
+        keep(editor, [LayerFilter("Blur", [spread])], True)
+    print(said(editor), is_right(editor), same(editor.unfiltered(), first))
+    keep(editor, [LayerFilter("Blur", [4.0]), LayerFilter("Pixels", [7.0])])
+    print(said(editor), is_right(editor))
+    keep(editor, [LayerFilter("Blur", [4.0], False), LayerFilter("Pixels", [7.0])])
+    print(said(editor), is_right(editor))
+    last = editor.pixels()
+    for _ in range(3):
+        editor.undo()
+        print("undo", said(editor), is_right(editor), same(editor.unfiltered(), first))
+    print(same(editor.pixels(), first))
+    for _ in range(3):
+        editor.redo()
+        print("redo", said(editor), is_right(editor), same(editor.unfiltered(), first))
+    print(same(editor.pixels(), last))
+
+    # Moves in one step, and what left the picture comes back below the filters too.
+    editor.move_layer((50, 10))
+    editor.move_layer((60, -30))
+    editor.settle()
+    editor.move_layer((-110, 20))
+    print("moved", len(editor.filters()), len(editor._done), same(editor.unfiltered(), first),
+          same(editor.pixels(), last))
+    editor.undo()
+    editor.undo()
+    print("undo", said(editor), same(editor.unfiltered(), first), same(editor.pixels(), last))
+    editor.redo()
+    away = editor.unfiltered().to_array(u8)
+    print("redo", bool((away == 0).all()))
+    editor.undo()
+
+    # A cut, more bits, a mask and a look leave them.
+    editor.crop((10, 5, 70, 65))
+    print("cut", said(editor), same(editor.unfiltered(), first.crop((10, 5, 70, 65))))
+    editor.convert("RGBA;16")
+    editor.add_mask()
+    editor.is_on_mask = True
+    editor.begin()
+    editor.paint((5.0, 5.0), (30.0, 30.0), Brush(9.0), "#000000")
+    print("mask", len(editor.filters()), editor.unfiltered().mode)
+    editor.is_on_mask = False
+    keep(editor, [LayerFilter("Blur", [2.0])])
+    print("deep", is_right(editor), editor.pixels().mode)
+
+    # Anything else puts what they made into the layer, until it is taken back.
+    editor.remove_mask(True)
+    print("applied", len(editor.filters()))
+    editor.undo()
+    editor.is_on_mask = False
+    print("undo", len(editor.filters()), is_right(editor))
+    editor.redo()
+    print("redo", len(editor.filters()))
+    editor.undo()
+    editor.is_on_mask = False
+    editor.begin()
+    editor.paint((5.0, 5.0), (30.0, 30.0), Brush(9.0), "#ff0000")
+    print("painted", len(editor.filters()))
+    editor.undo()
+    print("undo", len(editor.filters()), is_right(editor))
+    editor.transpose(Transpose.ROTATE_90)
+    print("turned", len(editor.filters()))
+    editor.undo()
+    print("undo", len(editor.filters()), is_right(editor))
+    editor.copy_layer("Copy")
+    editor.remove_filters()
+    print("removed", len(editor.filters()), same(editor.pixels(), editor.unfiltered()))
+    before = editor.pixels()
+    editor.choose(0)
+    print("the other", len(editor.filters()), same(before, editor.unfiltered()))
+    editor.choose(1)
+    editor.undo()
+    print("undo", len(editor.filters()), is_right(editor))
+
+    # With the mask chosen they still go to the pixels, and a group takes its layers' along.
+    editor.is_on_mask = True
+    keep(editor, [LayerFilter("Blur", [3.0])])
+    editor.undo()
+    editor.is_on_mask = False
+    print("mask", editor.filters()[0].settings, is_right(editor))
+    editor.add_group("Group")
+    editor.move_layer((3, 4))
+    editor.choose(1)
+    moved = Image.new("RGBA;16", editor.size, "#00000000")
+    moved.paste(before, (3, 4))
+    print("group", len(editor.filters()), same(moved, editor.unfiltered()))
+
+    # Taking everything back, and making it again.
+    count = len(editor._done)
+    last = Image.fromarray(editor.flat)
+    for _ in range(count):
+        editor.undo()
+    editor.choose(0)
+    print(count, "steps back", len(editor.filters()), same(editor.pixels(), first))
+    for _ in range(count):
+        editor.redo()
+    print("and on", same(Image.fromarray(editor.flat), last))
+
+    editor.choose(1)
+    refused(editor, [], editor.unfiltered())
+    refused(editor, [LayerFilter("Blur", [1.0])], first)
+    editor.choose(2)
+    refused(editor, [LayerFilter("Blur", [1.0])], Image.new("RGBA", editor.size))
+    print(editor.remove_filters())

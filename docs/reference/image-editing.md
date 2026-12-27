@@ -21,6 +21,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`, `warp`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
 | [`fill(color, area=None)`](#a-first-edit) | One colour over the layer, or over [an area of it](#a-part-of-the-picture) |
 | [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
+| [`change_filters(filters, image, same_step=False)`, `filters()`, `unfiltered()`, `remove_filters()`](#filters-that-stay) | Filters that can be changed or taken away later |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`rotate(angle, crop=True)`](#straightening) | Turn every layer by any angle |
@@ -299,6 +300,82 @@ def main() -> Raises[None, ValueError]:
 `undo` drops the try. Any other step, another layer or another selection in between ends it, and the
 next `replace` is a step of its own. In [`photo_editor`](../examples/photo_editor/main.byn) a slider
 calls it for every movement.
+
+### Filters that stay
+
+A filter that `replace` puts on a layer is there for good. `change_filters` keeps it apart: the
+layer remembers which filters it has, with their numbers, and its pixels before them. So a blur can
+be made weaker tomorrow, or go away, and nothing is blurred twice.
+
+The editor does not run the filters. You make the picture out of `unfiltered()`, and it keeps what
+you say you did: a list of `LayerFilter`, each with a name and numbers that mean what you decide. So
+a filter of your own can stay too:
+
+```python
+from images import Image
+from images.editing import Editor, LayerFilter
+from images.filters import gaussian_blur, vignette
+
+
+def used(image: Image, filters: list[LayerFilter]) -> Raises[Image, ValueError]:
+    """`image` after those of `filters` that are visible, the first one first."""
+    made = image.copy()
+    for each in filters:
+        if not each.visible:
+            continue
+        if each.name == "Blur":
+            made = gaussian_blur(made, each.settings[0])
+        elif each.name == "Vignette":
+            made = vignette(made)
+    return made
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#ffffff"))
+    editor.choose(0)
+    filters = [LayerFilter("Blur", [4.0]), LayerFilter("Vignette")]
+    editor.change_filters(filters, used(editor.unfiltered(), filters))
+    print(editor.flat[0, 0, :], [each.name.copy() for each in editor.filters()])
+
+    # Later: without the vignette for now.
+    filters = editor.filters()
+    filters[1].visible = False
+    editor.change_filters(filters, used(editor.unfiltered(), filters))
+    print(editor.flat[0, 0, :], len(editor.filters()))
+    editor.undo()
+    print(editor.flat[0, 0, :])
+    editor.remove_filters()
+    print(editor.flat[0, 0, :], len(editor.filters()))
+```
+
+```text
+[165 165 165] ['Blur', 'Vignette']
+[255 255 255] 2
+[165 165 165]
+[255 255 255] 0
+```
+
+| Field of `LayerFilter` | What it holds |
+| --- | --- |
+| `name` | Which filter it is, a word of your choice |
+| `settings` | Its numbers, a `list[f64]` in an order of your choice |
+| `visible` | Whether you use it, or pass over it for now |
+
+`change_filters(filters, image, same_step=True)` takes the place of the call before it in the same
+step, as while a person pulls a slider. A selection does not hold it back. To keep a filter to what
+is selected, mix the two yourself: `selection.apply(editor.unfiltered(), made)`. Each call gives the
+part of the picture that changed.
+
+The filters stay through `move_layer`, `crop`, `convert`, `copy_layer`, a mask, and changes of how
+the layer shows. Anything else that changes its pixels, such as a stroke, `replace`,
+`transform_layer` or `resize`, makes what the filters made the layer's own pixels, and `filters()`
+is empty then; `undo` brings them back. `replace(pixels())` does only that. GIMP lets you paint
+below the filters; here you take them away first and put them back after it.
+
+A layer with filters takes twice the memory, 192 MB for 24 million pixels. On 4 cores
+`change_filters` takes about 0.17 seconds for so many, beside the time of the filters. A text
+becomes pixels under a filter. A file does not keep the filters yet: opened again, the layer holds
+what they made.
 
 ## Layers
 

@@ -94,14 +94,15 @@ alone. That is Photoshop's "Transparency Shapes Layer" when it is off. A group t
 has no mode, so its `fill` is plain opacity. Two more are [`gamma`](#the-gamma-of-a-layer) and
 [`knockout`](#knockout).
 
-Seven more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
+Eight more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
 [`Layer.adjust`](#adjustment-layers), `is_older` by `open_layers`, for a layer whose mode mixes as
 in GIMP 2.8 and before, `in_numbers` for one that mixes [as in Photoshop](#photoshop-files), `text`
-by [`Editor.add_text`](image-editing.md#texts), for a layer that is a text, and `depth` in the [list
-of an `Editor`](image-editing.md#groups), in how many groups the layer lies. `merge_layers` and
-`save_layers` take such a list too, or a part of it: `save_layers("a.xcf", editor.layers,
-editor.size)`. `layer.has_pixels()` says whether a layer has a picture of its own, which a group and
-an adjustment have not.
+by [`Editor.add_text`](image-editing.md#texts), for a layer that is a text, `filtered` by
+[`Editor.change_filters`](image-editing.md#filters-that-stay), for one whose filters stay, and
+`depth` in the [list of an `Editor`](image-editing.md#groups), in how many groups the layer lies.
+`merge_layers` and `save_layers` take such a list too, or a part of it: `save_layers("a.xcf",
+editor.layers, editor.size)`. `layer.has_pixels()` says whether a layer has a picture of its own,
+which a group and an adjustment have not.
 
 ### The gamma of a layer
 
