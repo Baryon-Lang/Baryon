@@ -1,13 +1,15 @@
 # Filters in GIMP's files
 
 `images.gimp_filters` opens `.xcf` files in which GIMP 3 keeps filters on layers, and uses those
-filters by GIMP's own names. It is a **preview**: [1.0.0 does not promise](README.md#what-100-promises)
-to keep it as it is, and a later release may change its names and forms.
+filters by GIMP's own names. It is a **preview**:
+[1.0.0 does not promise](README.md#what-100-promises) to keep it as it is, and a later release may
+change its names and forms.
 
 When a person uses a filter in GIMP 3, the pixels of the layer stay as they were. The file holds
 those pixels and the filter's settings, and GIMP works out the rest each time it opens the file. So
-a program that only reads the pixels shows another picture. [`open_layers`](image-layers.md#opening-an-xcf-file)
-and [`Editor.open`](image-editing.md#files) refuse such a file. These open it:
+a program that only reads the pixels shows another picture.
+[`open_layers`](image-layers.md#opening-an-xcf-file) and [`Editor.open`](image-editing.md#files)
+refuse such a file. These open it:
 
 | Name | What it does |
 | --- | --- |
