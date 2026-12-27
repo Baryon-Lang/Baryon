@@ -95,7 +95,8 @@ def values_in(data: Array[u8, 1]) -> list[Value]:
             if name == "xml:lang":
                 language = value.copy()
             field = _resolved(name, names)
-            if level == 1 and ":" in name and field.find("?") != 0 and field[:4] != "rdf:":
+            is_known = not field.startswith("?") and not field.startswith("rdf:")
+            if level == 1 and ":" in name and is_known:
                 if not name.startswith("xml"):
                     found.append(Value(field, "", value.copy()))
             elif level == 2 and field == "rdf:resource":
@@ -237,7 +238,7 @@ def _letter(name: str) -> str:
             return letter.copy()
     if not name.startswith("#"):
         return ""
-    is_hex = name[:2] == "#x"
+    is_hex = name.startswith("#x")
     number = 0
     for digit in name[2 if is_hex else 1 :].lower():
         value = "0123456789abcdef".find(digit)

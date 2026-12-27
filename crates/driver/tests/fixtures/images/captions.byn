@@ -163,4 +163,10 @@ def damaged(files: Array[u8, 1], sizes: Array[i64, 1]) -> Raises[None, OSError |
             count += 1
     for text in ["", "<", "<a", "<a>", "</a>", "<!--", "<![CDATA[", "<a b=", "<a b='", "&", "<?", "<//>", "< >"]:
         assert not Caption.from_xmp(text.encode()).has_place
+    start = "<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description "
+    start += "xmlns:dc='http://purl.org/dc/elements/1.1/' "
+    for rest in [
+        "dc:='x'/></rdf:RDF>", "dc:source='a&#;b&amp;#;&#x;&;c'/></rdf:RDF>", "dc:", ":='x'/>"
+    ]:
+        assert not Caption.from_xmp((start + rest).encode()).has_place
     print("damaged:", count)
