@@ -16,6 +16,9 @@ each may carry new features as well as fixes.
   of a picture takes about half the time (roadmap 3.10.27).
 
 ### Added
+- **Arrays larger than memory**: after `scratch.allow()`, or with `BARYON_SCRATCH=/data` before the
+  program's name, an array that does not fit in memory lies on disk, on Linux
+  ([reference](docs/reference/scratch.md), a preview, roadmap 4.8.184).
 - **Bent pictures**: `ripple`, `waves`, `whirl_pinch`, `spherize`, `apply_lens`, `lens_distortion`,
   `polar_coordinates`, `kaleidoscope` and `shift` of `images.filters` are GIMP's
   [Distorts](docs/reference/image-distorts.md) that move pixels. The example photo editor has four
