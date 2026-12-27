@@ -33,8 +33,9 @@ def mode_of(layers: list[Layer]) -> str:
 
 
 def clear_image(size: tuple[int, int], mode: str) -> Raises[Image, ValueError]:
-    """A clear image of `size`, a width and a height, and `mode`."""
-    return Image.new(mode, size, "#00000000")
+    """A clear image of `size`, a width and a height, and `mode`. Its zeros take no memory until
+    something is written there, a few pages at a time."""
+    return Image.new(mode, size)
 
 
 def fill_box(image: InOut[Image], box: tuple[int, int, int, int], pixel: Image) -> None:
