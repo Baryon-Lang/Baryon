@@ -11,7 +11,7 @@ files, GIMP's own format. To lay one picture on another once and be done, use
 | [`Layer.group(layers, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True, composite=None, pass_through=False)`](#a-group) | Several layers treated as one |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
 | [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, paths, size and mode of an XCF file, and what was not read |
-| [`save_layers(path, layers, size, *, channels=None, paths=None)`](#saving-an-xcf-file) | An XCF file |
+| [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None)`](#saving-an-xcf-file) | An XCF file |
 
 A stack of layers is an ordinary list, the lowest layer first. `append`, `pop`, slices and
 loops work on it as on any list.
@@ -125,10 +125,11 @@ a palette. It gives a `LayeredImage`:
 A picture of more than `max_pixels`, 178,956,970 unless you say otherwise, raises `OSError` before
 memory is taken for it, because a small file can claim to hold a very large picture.
 
-Guides, metadata, colour profiles and the letters of a text layer are left
-out; the text's pixels are kept. Something whose absence would make the picture look wrong is an
-error instead: layer effects, a floating selection, and the modes Dissolve, Behind, Erase, Merge
-and Split. The message names the layer, so that you can merge it in GIMP.
+Guides, metadata and the letters of a text layer are left out; the text's pixels are kept. So is the
+colour profile, which [`profile_in`](image-profiles.md) reads. Something whose absence would make
+the picture look wrong is an error instead: layer effects, a floating selection, and the modes
+Dissolve, Behind, Erase, Merge and Split. The message names the layer, so that you can merge it in
+GIMP.
 
 ## Saving an XCF file
 

@@ -65,8 +65,9 @@ class Filling(Struct):
         is_first = self.before is None
         if is_first:
             self.before = editor.pixels()
-        last = f"{color}00" if self.fades else self.second.copy()
-        stops = [(0.0, color.copy()), (1.0, last)]
+        first = editor.ink(color)
+        last = f"{first}00" if self.fades else editor.ink(self.second)
+        stops = [(0.0, first), (1.0, last)]
         laid = Gradient(stops, start, end, self.shape, self.spread).render(editor.size)
         match self.before:
             case Image() as before:

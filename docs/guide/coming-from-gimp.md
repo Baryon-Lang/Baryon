@@ -73,6 +73,7 @@ All of these are in [`images`](../reference/images.md).
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
 | Cut, Copy, Paste | `image.crop(box)`, `image.paste(other, place)`; with layers `editor.cut()`, `editor.copied()` and `editor.paste(cutout)` of an [`Editor`](../reference/image-editing.md#cut-copy-and-paste) |
 | Open and save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
+| Color Management: Convert to Color Profile, Assign | [`profile_in("a.jpg")`, `profile.converted(image, other)`, `image.save("b.jpg", icc_profile=profile.data)`](../reference/image-profiles.md) ≠; an `Editor` [keeps the profile](../reference/image-editing.md#colours) |
 | Move tool, on a layer | `editor.move_layer((right, down))` of an [`Editor`](../reference/image-editing.md#moving-a-layer) |
 | Undo, Redo | `editor.undo()`, `editor.redo()` of an [`Editor`](../reference/image-editing.md), which holds a picture in layers |
 | Fill with FG Color | `image.rectangle(box, fill="red")`, or `fill(image, "red", selection)` |
@@ -123,7 +124,7 @@ Not here: Distort. Quick Mask and Float belong to an editor.
 Remove Alpha Channel in GIMP lays the picture on the background colour, and `convert("RGB")` only
 drops the alpha. For the former, lay the picture on a plain one with `with_layer`.
 
-Not here: colour profiles, Zealous Crop, Threshold Alpha and Semi-Flatten.
+Not here: Zealous Crop, Threshold Alpha and Semi-Flatten.
 
 ## Colors
 
