@@ -133,6 +133,9 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Changing a FITS file that has checksums takes a fraction of the time**, since every core adds
+  up its own part of the data: `fits.setval` in an image of 64 MB takes 2.9 ms on four cores, from
+  33, and 11 on one, from 37 ([cost](docs/reference/fits-updates.md), roadmap 4.2.5.20).
 - FITS files of HDUs, `hdul.writeto` and `fits.PrimaryHDU(image).writeto`, take 0.6 of the time for
   large images, with the same bytes: an image was copied six times on its way to the file and is
   copied twice ([FITS files](docs/reference/data-files.md#writing-a-file-of-several-hdus), roadmap
