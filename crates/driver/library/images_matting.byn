@@ -16,8 +16,9 @@ Multigrid Methods, 1993), says how to need few steps.
 _EPSILON: Final = 1.0e-5
 
 # The search ends when what is left of the equations is this small a part of what they begin with,
-# which leaves the shares right to about 0.001, or after so many steps.
-_EXACT: Final = 1.0e-5
+# or after so many steps. In a small picture with few marks the shares are then right to 0.0002.
+# With 1e-5 they can be 0.3 off there: a large mistake in them leaves little in the equations.
+_EXACT: Final = 1.0e-7
 _MOST_STEPS: Final = 1000
 
 # A picture is halved while both sides are at least twice this long.

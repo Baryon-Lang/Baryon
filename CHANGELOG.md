@@ -15,6 +15,11 @@ each may carry new features as well as fixes.
   columns takes 2.1 ms on one core where it took 10, and 1.3 on four where it took 2.4. `moments`
   of a picture takes about half the time (roadmap 3.10.27).
 
+### Fixed
+
+- **`Selection.foreground` in small pictures with few marks** could give shares up to 0.31 off, as
+  in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7).
+
 ### Added
 - **Bent pictures**: `ripple`, `waves`, `whirl_pinch`, `spherize`, `apply_lens`, `lens_distortion`,
   `polar_coordinates`, `kaleidoscope` and `shift` of `images.filters` are GIMP's
