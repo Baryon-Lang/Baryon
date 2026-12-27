@@ -209,6 +209,12 @@ each may carry new features as well as fixes.
   program stopped, and `fits.tableload` refuses a line of more than 10,000 characters about a column,
   which took minutes ([#3647](https://github.com/Baryon-Lang/Baryon/issues/3647), roadmap
   1.9.2265).
+- A compressed FITS image that claims a huge size, after a first header that is not a FITS file's,
+  raises an `OSError` where the program stopped for lack of memory
+  ([#3702](https://github.com/Baryon-Lang/Baryon/issues/3702), roadmap 1.9.2266).
+- `gzip.decompress` and `gzip.open` read a file of many small members in one pass: 420 kB of 20,000
+  members take 5 ms where they took 14 seconds
+  ([#3703](https://github.com/Baryon-Lang/Baryon/issues/3703), roadmap 1.9.2267).
 
 ### Speed
 

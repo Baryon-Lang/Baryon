@@ -266,6 +266,7 @@ def main() -> None:
     except OSError as error:
         print(error.kind, error.strerror)
     shorts_1("missing_tform.fits")
+    shorts_1("not_simple_and_huge.fits")
     shorts_1("largest_i64.fits")
     shorts_1("infinite_setting.fits")
     try:
@@ -295,6 +296,8 @@ def main() -> None:
          ErrorKind.INVALID_DATA text_zscale.fits: the compressed image's column ZSCALE holds \
          type A\n\
          ErrorKind.INVALID_DATA missing_tform.fits: the card TFORM1 names no type\n\
+         ErrorKind.INVALID_DATA the tiles of the compressed FITS image decode to 0 bytes, not \
+         the 18000000000000 of the image\n\
          [-1  0]\n\
          ErrorKind.INVALID_DATA infinite_setting.fits: the card ZVAL1 does not hold a whole \
          number\n\

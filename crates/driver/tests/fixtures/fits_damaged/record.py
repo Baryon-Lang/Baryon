@@ -422,6 +422,21 @@ FILES["blank_and_huge"] = tile([
     "TFORM1  = '1PB'",
 ], "0000001a00000000" + "dd990000ea600000ea60" + "00" * 16)
 
+# A primary header that is not a FITS file's, before a compressed image that claims 18 TB.
+FILES["not_simple_and_huge"] = tile([
+    "NAXIS1  =                    8",
+    "NAXIS2  =                    1",
+    "PCOUNT  =                    8",
+    "TFIELDS =                    1",
+    "ZCMPTYPE= 'RICE_1'",
+    "ZBITPIX =                   16",
+    "ZNAXIS  =                    1",
+    "ZNAXIS1 =        9000000000000",
+    "ZTILE1  =        9000000000000",
+    "TTYPE1  = 'COMPRESSED_DATA'",
+    "TFORM1  = '1PB'",
+], "0000000800000000" + "00" * 8).replace(b"SIMPLE  =                    T", b"SIMPLE  =                    F")
+
 
 for name, data in FILES.items():
     with open(os.path.join(HERE, f"{name}.fits"), "wb") as f:
