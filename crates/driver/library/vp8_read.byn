@@ -1,0 +1,349 @@
+"""Internal file of the image library (roadmap 4.8.110): reads the picture of a lossy WebP file, a
+key frame of VP8, as RFC 6386 lays it out. A program cannot import this file.
+
+`vp8_codes` reads the modes and the coefficients, `vp8_pixels` makes samples of them, and
+`vp8_filter` smooths the edges between them. A picture is worked out in squares of 16 by 16 pixels,
+each with 16 blocks of lightness and 4 of each colour.
+"""
+
+from vp8_codes import (
+    MEAN, SMALL, Flags, bands_of_places, coefficients, color_mode, flag,
+    flags_of, is_past, light_mode, number, order_of_places, signed, small_mode,
+)
+from vp8_filter import limits_of, smooth, smooth_simply
+from vp8_pixels import add_block, predict_small, predict_square, spread_means
+from vp8_tables import change_odds, first_steps, mode_odds, number_odds, other_steps
+from webp_codes import bad_webp
+
+
+class Planes(Struct):
+    """The samples of a picture: a row and a column that are not its own come before the first ones,
+    and some may follow the last."""
+
+    light: Array[u8, 1]
+    blue: Array[u8, 1]
+    red: Array[u8, 1]
+    stride: int  # from one row of lightness to the next
+    color_stride: int  # and of the colours, which have half as many rows and columns
+    width: int
+    height: int
+
+
+class _Head(Struct):
+    """What the picture says before its squares."""
+
+    kind_odds: Array[int, 1]
+    levels: Array[int, 1]  # the level of the steps of each kind
+    changes: Array[int, 1]  # by how much the levels of the other five steps differ from it
+    smoothing: Array[int, 1]  # how strongly the edges of each kind are smoothed, 0 to 63
+    small_smoothing: int  # by how much more for squares that are predicted in small blocks
+    sharpness: int
+    skip_odds: int  # the probability that a square has coefficients, or 0 if all have
+    has_kinds: bool  # whether each square says which of four kinds it is
+    is_simple: bool  # whether edges are smoothed in the simple way
+
+
+class _Square(Struct):
+    """How a square is predicted, and which of the four kinds it is."""
+
+    mode: int
+    colors: int
+    small: Array[int, 1]  # the modes of its 16 blocks
+    kind: int
+
+
+def lossy_size(data: Array[u8, 1]) -> Raises[tuple[int, int], OSError]:
+    """The width and the height, from the head of a `VP8 ` chunk (9.1)."""
+    if len(data) < 10 or data[3] != 0x9D or data[4] != 0x01 or data[5] != 0x2A:
+        raise bad_webp("its picture does not start as a lossy one does")
+    if data[0] & u8(1) == 1 or (int(data[0]) >> 1) & 7 > 3:
+        raise bad_webp("its picture is no key frame, or of an unknown version")
+    width = (int(data[6]) | int(data[7]) << 8) & 0x3FFF
+    height = (int(data[8]) | int(data[9]) << 8) & 0x3FFF
+    if width == 0 or height == 0:
+        raise bad_webp("its width or height is 0")
+    return (width, height)
+
+
+def _kinds(flags: InOut[Flags], data: Array[u8, 1], head: InOut[_Head]) -> bool:
+    """Reads the four kinds of squares (9.3, 19.2) into `levels` and `smoothing`, and says whether
+    their numbers are to be added to those of the whole picture."""
+    if flag(flags, data, 128) == 0:
+        return True
+    head.has_kinds = flag(flags, data, 128) == 1
+    adds = True
+    if flag(flags, data, 128) == 1:
+        adds = flag(flags, data, 128) == 0
+        for kind in range(4):
+            head.levels[kind] = signed(flags, data, 7)
+        for kind in range(4):
+            head.smoothing[kind] = signed(flags, data, 6)
+    if head.has_kinds:
+        for k in range(3):
+            if flag(flags, data, 128) == 1:
+                head.kind_odds[k] = number(flags, data, 8)
+    return adds
+
+
+def _head(flags: InOut[Flags], data: Array[u8, 1]) -> tuple[_Head, int]:
+    """Reads what comes before the probabilities (9.2 to 9.6), and how many parts there are."""
+    zeros = Array.zeros(4, int)
+    head = _Head(
+        zeros[:3] + 255, zeros.copy(), Array.zeros(5, int), zeros, 0, 0, 0, False, False
+    )
+    number(flags, data, 2)  # the kind of colours, and whether samples can leave 0 to 255
+    adds = _kinds(flags, data, head)
+    head.is_simple = flag(flags, data, 128) == 1
+    level = number(flags, data, 6)
+    head.sharpness = number(flags, data, 3)
+    for kind in range(4):
+        head.smoothing[kind] += level if adds else 0
+    if flag(flags, data, 128) == 1 and flag(flags, data, 128) == 1:
+        changes = [signed(flags, data, 6) for _ in range(8)]  # most are for films
+        for kind in range(4):
+            head.smoothing[kind] += changes[0]
+        head.small_smoothing = changes[4]
+    if level == 0:  # then no kind is smoothed, whatever it says
+        head.smoothing[:] = -1000
+    parts = 1 << number(flags, data, 2)
+    base = number(flags, data, 7)
+    for k in range(5):
+        head.changes[k] = signed(flags, data, 4)
+    for kind in range(4):
+        head.levels[kind] += base if adds else 0
+    return (head, parts)
+
+
+def _steps(head: _Head) -> Array[int, 2]:
+    """For each kind, what the coefficients are multiplied by (14.1): the first and the others of
+    lightness, of the means, and of the colours."""
+    firsts, others = first_steps(), other_steps()
+    steps = Array.zeros((4, 6), int)
+    for kind in range(4):
+        level = int(head.levels[kind])
+        places = [max(0, min(127, level + int(head.changes[k]))) for k in range(5)]
+        steps[kind, 0] = firsts[places[0]]
+        steps[kind, 1] = others[max(0, min(127, level))]
+        steps[kind, 2] = 2 * firsts[places[1]]
+        steps[kind, 3] = max(8, others[places[2]] * 155 // 100)
+        steps[kind, 4] = min(132, firsts[places[3]])
+        steps[kind, 5] = others[places[4]]
+    return steps
+
+
+def _parts(data: Array[u8, 1], start: int, count: int) -> Raises[list[Flags], OSError]:
+    """The decoders of the parts with the coefficients, whose sizes stand at `start` (9.5)."""
+    at = start + 3 * (count - 1)
+    if at > len(data):
+        raise bad_webp("its picture is cut short")
+    parts: list[Flags] = []
+    for k in range(count):
+        end = len(data)
+        if k < count - 1:
+            place = start + 3 * k
+            size = int(data[place]) | int(data[place + 1]) << 8 | int(data[place + 2]) << 16
+            end = min(at + size, len(data))
+        parts.append(flags_of(at, end))
+        at = end
+    return parts
+
+
+def _plane(rows: int, columns: int, stride: int) -> Array[u8, 1]:
+    """A plane of `rows` by `columns` with what is said to lie around it: 127 above and 129 to the
+    left (12.2)."""
+    plane: Array[u8, 1] = Array.zeros((rows + 1) * stride, u8)
+    plane[:stride] = u8(127)
+    for row in range(1, rows + 1):
+        plane[row * stride] = u8(129)
+    return plane
+
+
+def read_lossy(data: Array[u8, 1]) -> Raises[Planes, OSError]:
+    """The picture in `data`, a whole `VP8 ` chunk."""
+    width, height = lossy_size(data)
+    across, down = (width + 15) // 16, (height + 15) // 16
+    size = (int(data[0]) | int(data[1]) << 8 | int(data[2]) << 16) >> 5
+    if size > len(data) - 10:
+        raise bad_webp("its picture is cut short")
+    flags = flags_of(10, 10 + size)
+    head, count = _head(flags, data)
+    flag(flags, data, 128)  # whether the probabilities hold for a next frame, which there is not
+    odds, stay = number_odds(), change_odds()
+    for place in range(len(odds)):
+        if flag(flags, data, int(stay[place])) == 1:
+            odds[place] = u8(number(flags, data, 8))
+    if flag(flags, data, 128) == 1:
+        head.skip_odds = number(flags, data, 8)
+    parts = _parts(data, 10 + size, count)
+    steps = _steps(head)
+    stride, color_stride = 16 * across + 5, 8 * across + 1
+    made = Planes(
+        _plane(16 * down, 16 * across, stride), _plane(8 * down, 8 * across, color_stride),
+        _plane(8 * down, 8 * across, color_stride), stride, color_stride, width, height,
+    )
+    square = _Square(MEAN, MEAN, Array.zeros(16, int), 0)
+    levels: Array[u8, 1] = Array.zeros(across * down, u8)  # how strongly each square is smoothed
+    is_flat: Array[bool, 1] = Array.zeros(across * down, bool)  # and whether only around it
+    above = Array.zeros(4 * across, int)  # the modes of the small blocks above
+    was_above = Array.zeros(9 * across, int)  # whether the blocks above had coefficients
+    found: Array[i32, 1] = Array.zeros(400, i32)  # the coefficients of a square, all 0 between two
+    edge = Array.zeros(13, int)
+    modes, order, bands = mode_odds(), order_of_places(), bands_of_places()
+    for row in range(down):
+        beside, was_beside = Array.zeros(4, int), Array.zeros(9, int)
+        for column in range(across):
+            skips = _read_modes(flags, data, head, modes, square, above, beside, column)
+            has_any = False
+            if skips:
+                for k in range(8 if square.mode == SMALL else 9):
+                    was_above[9 * column + k] = 0
+                    was_beside[k] = 0
+            else:
+                has_any = _read_blocks(
+                    parts[row % count], data, odds, steps, square, was_above, was_beside, column,
+                    found, order, bands,
+                )
+            _make(made, square, found, edge, (row, column), column + 1 == across)
+            level = int(head.smoothing[square.kind])
+            if square.mode == SMALL:
+                level += head.small_smoothing
+            levels[row * across + column] = u8(max(0, min(63, level)))
+            is_flat[row * across + column] = square.mode != SMALL and not has_any
+        if is_past(flags) or is_past(parts[row % count]):
+            raise bad_webp("its picture is cut short")
+    _smooth_edges(made, head, levels, is_flat, across, down)
+    return made
+
+
+def _read_modes(
+    flags: InOut[Flags], data: Array[u8, 1], head: _Head, odds: Array[u8, 1],
+    square: InOut[_Square], above: InOut[Array[int, 1]], beside: InOut[Array[int, 1]], column: int,
+) -> bool:
+    """Reads how the next square is predicted (19.3), and says whether it has no coefficients."""
+    square.kind = 0
+    if head.has_kinds:
+        high = flag(flags, data, int(head.kind_odds[0]))
+        square.kind = 2 * high + flag(flags, data, int(head.kind_odds[1 + high]))
+    skips = head.skip_odds > 0 and flag(flags, data, head.skip_odds) == 1
+    square.mode = light_mode(flags, data)
+    for k in range(16):
+        up, left = 4 * column + k % 4, k // 4
+        mode = square.mode
+        if mode == SMALL:
+            mode = small_mode(flags, data, odds, 90 * int(above[up]) + 9 * int(beside[left]))
+        square.small[k] = mode
+        above[up] = mode
+        beside[left] = mode
+    square.colors = color_mode(flags, data)
+    return skips
+
+
+def _read_blocks(
+    flags: InOut[Flags], data: Array[u8, 1], odds: Array[u8, 1], steps: Array[int, 2],
+    square: _Square, above: InOut[Array[int, 1]], beside: InOut[Array[int, 1]], column: int,
+    found: InOut[Array[i32, 1]], order: Array[u8, 1], bands: Array[u8, 1],
+) -> bool:
+    """Reads the coefficients of a square (13), and says whether it has any. Of 9 places in `above`
+    and `beside`, 4 are for lightness, 2 for each colour and 1 for the means."""
+    kind = square.kind
+    has_any = False
+    first = 0
+    light = 3
+    if square.mode != SMALL:
+        first, light = 1, 0
+        near = int(above[9 * column + 8]) + int(beside[8])
+        pair = (int(steps[kind, 2]), int(steps[kind, 3]))
+        has = coefficients(flags, data, odds, 1, near, 0, pair, found, 384, order, bands)
+        above[9 * column + 8] = int(has)
+        beside[8] = int(has)
+        if has:
+            has_any = True
+            spread_means(found)
+            for k in range(384, 400):
+                found[k] = i32(0)
+    for block in range(24):
+        up, left = 9 * column + block % 4, block // 4
+        if block >= 16:
+            k = (block - 16) // 4
+            up, left = 9 * column + 4 + 2 * k + block % 2, 4 + 2 * k + (block % 4) // 2
+        near = int(above[up]) + int(beside[left])
+        is_light = block < 16
+        pair = (int(steps[kind, 0 if is_light else 4]), int(steps[kind, 1 if is_light else 5]))
+        has = coefficients(
+            flags, data, odds, light if is_light else 2, near, first if is_light else 0, pair,
+            found, 16 * block, order, bands,
+        )
+        above[up] = int(has)
+        beside[left] = int(has)
+        has_any = has_any or has
+    return has_any
+
+
+def _make(
+    made: InOut[Planes], square: _Square, found: InOut[Array[i32, 1]], edge: InOut[Array[int, 1]],
+    place: tuple[int, int], is_last: bool,
+):
+    """Makes the samples of the square at `place`, a row and a column of squares."""
+    row, column = place
+    stride = made.stride
+    at = (16 * row + 1) * stride + 16 * column + 1
+    if square.mode == SMALL:
+        right = at - stride + 16  # the samples above and to the right of the square
+        if is_last and row > 0:
+            for k in range(4):
+                made.light[right + k] = made.light[right - 1]
+        for block in range(16):
+            corner = at + 4 * (block // 4) * stride + 4 * (block % 4)
+            after = right if block % 4 == 3 else corner - stride + 4
+            predict_small(made.light, corner, stride, after, int(square.small[block]), edge)
+            add_block(made.light, corner, stride, found, 16 * block)
+    else:
+        predict_square(made.light, at, stride, 16, square.mode, row > 0, column > 0)
+        for block in range(16):
+            corner = at + 4 * (block // 4) * stride + 4 * (block % 4)
+            add_block(made.light, corner, stride, found, 16 * block)
+    stride = made.color_stride
+    at = (8 * row + 1) * stride + 8 * column + 1
+    predict_square(made.blue, at, stride, 8, square.colors, row > 0, column > 0)
+    predict_square(made.red, at, stride, 8, square.colors, row > 0, column > 0)
+    for block in range(4):
+        corner = at + 4 * (block // 2) * stride + 4 * (block % 2)
+        add_block(made.blue, corner, stride, found, 256 + 16 * block)
+        add_block(made.red, corner, stride, found, 320 + 16 * block)
+
+
+def _smooth_edges(
+    made: InOut[Planes], head: _Head, levels: Array[u8, 1], is_flat: Array[bool, 1], across: int,
+    down: int,
+):
+    """Smooths the edges of all squares, one after another, as each builds on those before (15.1).
+    A flat one has none inside."""
+    kinds = [limits_of(max(level, 1), head.sharpness) for level in range(64)]
+    stride, color_stride = made.stride, made.color_stride
+    for place in range(across * down):
+        level = int(levels[place])
+        if level == 0:
+            continue
+        row, column = place // across, place % across
+        at = (16 * row + 1) * stride + 16 * column + 1
+        color_at = (8 * row + 1) * color_stride + 8 * column + 1
+        inside = 4 if is_flat[place] else 16
+        # First the upright edges, then the level ones.
+        for along, across_edge, first in [(stride, 1, column == 0), (1, stride, row == 0)]:
+            for k in range(4 if first else 0, inside, 4):
+                if head.is_simple:
+                    limit = kinds[level].square if k == 0 else kinds[level].block
+                    smooth_simply(made.light, at + k * across_edge, along, across_edge, 16, limit)
+                else:
+                    smooth(
+                        made.light, at + k * across_edge, along, across_edge, 16, kinds[level],
+                        k == 0,
+                    )
+        if head.is_simple:
+            continue
+        ways = [(color_stride, 1, column == 0), (1, color_stride, row == 0)]
+        for along, across_edge, first in ways:
+            for k in range(4 if first else 0, inside // 2 if inside > 4 else 4, 4):
+                start = color_at + k * across_edge
+                smooth(made.blue, start, along, across_edge, 8, kinds[level], k == 0)
+                smooth(made.red, start, along, across_edge, 8, kinds[level], k == 0)

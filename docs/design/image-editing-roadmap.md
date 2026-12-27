@@ -120,7 +120,7 @@ not from a count of users: what most photographs need comes first.
 | 9 | 4.8.89 | Edit for long: every step stays in memory, 96 MB for a filter on 24 million pixels |
 | 10 | 4.8.90 | See the colours that a camera or a wide-gamut screen means |
 | 11 | 4.8.91 | Choose the quality of a JPEG file, or keep its Exif notes |
-| 12 | 4.8.110 | Open or save WebP |
+| 12 | 4.8.110, 4.8.112 | Open or save WebP |
 | 13 | 4.8.92 | Keep groups, or more than 8 bits for a colour |
 | 14 | 4.8.93 | Work with layers as small pictures, single keys for the tools, and several pictures open |
 | 15 | 4.8.94 | Line things up by guides |

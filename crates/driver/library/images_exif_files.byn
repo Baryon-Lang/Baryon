@@ -2,22 +2,27 @@
 of a camera. A program cannot import it.
 
 Sources: CIPA DC-008-2023 (Exif 3.0), 4.7.2, for JPEG, and the PNG specification (W3C, third
-edition), 11.3.4.5, for the `eXIf` chunk.
+edition), 11.3.4.5, for the `eXIf` chunk; RFC 9649, 2.7.1.5, for WebP.
 """
 
 from images_profile_files import put32, put_in
 from jpeg_read import exif_in, is_jpeg
 from png_read import is_png, word32
+from webp_read import NOTES, is_webp, webp_chunk
 from zlib import crc32
 
 LONGEST: Final = 65527  # the most bytes of notes that a JPEG file has room for
 
 
 def exif_of(data: Array[u8, 1]) -> Array[u8, 1]:
-    """The bytes of the notes in `data`, a whole PNG or JPEG file; empty without any, and for
+    """The bytes of the notes in `data`, a whole PNG, JPEG or WebP file; empty without any, and for
     another format."""
     if is_jpeg(data):
         return exif_in(data)
+    if is_webp(data):
+        found = webp_chunk(data, NOTES)
+        has_name = len(found) > 6 and found[0] == 0x45  # some programs write "Exif" before them
+        return found[6:].copy() if has_name else found
     at = 8
     while is_png(data) and at + 12 <= len(data):
         size = word32(data, at)
