@@ -24,7 +24,7 @@ fn the_example_photo_editor_bends_by_a_cage() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     hide_rulers(&screen)?;
     // In the box, and in it once it is wider.
-    let places = [(410, 330), (550, 330)];
+    let places = [(430, 330), (550, 330)];
     let night = screen.colors(places)?;
     let yellow = [255, 208, 96];
     let blue = [38, 102, 204];
