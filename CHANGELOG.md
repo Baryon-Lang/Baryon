@@ -376,6 +376,9 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- `deblend_sources` floods only the pixels of the faint parts it drops, not the whole source for
+  each: a crowded field of 540 by 540 pixels takes 0.15 s, from 17.6, with the same labels
+  ([Segmentation](docs/reference/photutils-segmentation.md#cost), roadmap 4.7.90).
 - `ndimage.rotate`, `affine_transform`, `map_coordinates` and `spline_filter` are up to 5 times as
   fast, with the same values: turning a 512 by 512 image takes 16 ms on one core and 8 on four, from
   45 and 26 ([Image processing](docs/reference/ndimage.md#cost), roadmap 3.22.17).
