@@ -103,6 +103,8 @@ def main() -> Raises[None, OSError]:
     told("shadow", with_filter(data, shadow, setting("radius", 3, far)))
     told("shadow far away", with_filter(data, shadow, setting("x", 3, far)))
     told("grown", with_filter(data, shadow, setting("grow-radius", 3, share(101.0))))
+    # A shape that grows as far as it can takes no longer than one that grows by a pixel.
+    told("grown far", with_filter(data, shadow, setting("grow-radius", 3, share(100.0))))
     told("clear", with_filter(data, shadow, setting("opacity", 3, share(-1.0))))
     told("no ink", with_filter(data, shadow, setting("opacity", 3, share(inf))))
     maps = setting("averaging", 1, number(1001))
