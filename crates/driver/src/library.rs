@@ -1076,6 +1076,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "stats_measures",
     "stats_missing",
     "stats_nan",
+    "stats_nan_lines",
     "stats_norm",
     "stats_normality",
     "stats_odds",
