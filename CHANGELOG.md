@@ -384,6 +384,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`LombScargle` on several cores**: the `"fast"` and `"fastchi2"` methods, which stayed on one core,
+  share their sums among all of them. 100,000 observations at 100,000 frequencies take 0.13 s on four
+  cores where they took 0.22, with the same bits
+  ([Cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.9.19).
 - **`nanmin` and `nanmax`** of `stats` in a third to a half of the time on one core, with the same
   results: of 1,000 numbers 0.3 µs where they took 1.1, of an image of 300 by 300 28 where they took
   92, and of the columns of a table of 500,000 rows and two columns 0.6 ms where they took 2.0
