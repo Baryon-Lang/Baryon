@@ -23,7 +23,7 @@ from images_layer_filters import Filtered, LayerFilter
 from images_layered import Layer
 from xcf_guides import guides_of, has_outside
 from xcf_paths import own_name, paths_of
-from xcf_kept import is_free, kept_of, pieces_of
+from xcf_kept import is_free, is_whole, kept_of, pieces_of
 from xcf_read import (
     APPLY_MASK,
     BLEND_SPACE,
@@ -443,6 +443,8 @@ def _left_out(file: Xcf) -> Raises[list[str], OSError]:
     found: list[str] = []
     for item in file.properties:
         if item.kind == PARASITES:
+            if not is_whole(file.data, item):
+                found.append("a damaged piece of attached data")
             for name, _, _ in pieces_of(file.data, item):
                 if name == "icc-profile":
                     found.append("the colour profile: colours are read as sRGB")
