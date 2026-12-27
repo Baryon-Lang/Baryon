@@ -14,6 +14,10 @@ each may carry new features as well as fixes.
   [can be changed later](docs/reference/image-editing.md#filters-that-stay), or the filters taken
   away (roadmap 4.8.12.6). In the example photo editor every filter stays on its layer unless a
   person says otherwise, and Filters in its Layer menu opens them again (roadmap 4.8.10.29).
+- **OpenEXR files**, in which renderers and film studios keep light: `Image.open` and `Image.save`
+  take them, and the module [`images.exr`](docs/reference/image-exr.md) reads and writes channels
+  such as the depth, and turns light into what a screen shows and back (roadmap 4.8.20). The example
+  photo editor opens and saves them too (roadmap 4.8.10.30).
 - **An uneven outline and the negative of the light**: `distort` of a
   [selection](docs/reference/image-selections.md#changing) makes its edge look torn, and
   `invert(image, as_light=True)` is GIMP's Linear Invert (roadmap 4.8.10.26). The example photo

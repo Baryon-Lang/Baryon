@@ -3570,6 +3570,49 @@ POSSIBILITY OF SUCH DAMAGE.
 | --- | --- |
 | [`crates/driver/library/vp8_tables.byn`](crates/driver/library/vp8_tables.byn) | The tables of sections 11.5, 13.4, 13.5 and 14.1 |
 
+## OpenEXR
+
+How the numbers in an OpenEXR file are packed, translated to Baryon from the official library
+(roadmap 4.8.20), [OpenEXR](https://github.com/AcademySoftwareFoundation/openexr) 3.4.6, commit
+`1abff6d7ca6b79766473efdb389b7a298382e827`: the files `internal_rle.c`, `internal_zip.c`,
+`internal_piz.c`, `internal_huf.c`, `internal_pxr24.c` and `internal_b44.c` of
+`src/lib/OpenEXRCore`. What changed: every length is checked before it is used, a damaged chunk is an
+error, and the table for channels whose equal steps look equal is computed from its formula. How a
+file is laid out follows the project's published "OpenEXR File Layout". The license, from the
+project's `LICENSE.md`, is:
+
+```text
+Copyright (c) Contributors to the OpenEXR Project. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted
+provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions
+and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of
+conditions and the following disclaimer in the documentation and/or other materials provided with
+the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to
+endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/exr_codes.byn`](crates/driver/library/exr_codes.byn) | The unpacking of RLE, ZIP, PXR24 and B44 |
+| [`crates/driver/library/exr_wavelets.byn`](crates/driver/library/exr_wavelets.byn) | The unpacking of PIZ: its codes and its wavelets |
+| [`crates/driver/library/exr_write.byn`](crates/driver/library/exr_write.byn) | How bytes are ordered before zlib packs them |
+
 ## psd.rb
 
 The tests carry two files that Photoshop saved, from the examples of the Ruby gem

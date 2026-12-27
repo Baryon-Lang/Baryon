@@ -1,9 +1,10 @@
 //! What the example photo editor asks before it saves a PNG file (`docs/examples/photo_editor`,
-//! roadmap 4.8.163).
+//! roadmap 4.8.163), and the OpenEXR files that it opens and saves (roadmap 4.8.10.30).
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
+use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
 use std::time::Duration;
@@ -52,5 +53,47 @@ fn the_example_photo_editor_saves_few_colours() -> io::Result<()> {
     }
     running.kill()?;
     running.wait()?;
+    Ok(())
+}
+
+/// Light opened from an OpenEXR file and saved again is the same, also what is brighter than white.
+/// It shows as sRGB in between, and a picture of 8 bits is saved as light too.
+#[test]
+fn the_example_photo_editor_opens_and_saves_light() -> io::Result<()> {
+    let main = r##"
+from export import light_of
+from images import Image
+from images.editing import Editor
+from pictures import opened
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    light: Array[f32, 3] = Array.zeros((2, 4, 3), f32)
+    for column in range(4):
+        light[:, column, :] = f32(column) * 0.25
+    light[1, 3, :] = f32(12.0)
+    Image.fromarray(light).save("lamp.exr")
+    editor = opened("lamp.exr")
+    print(editor.mode, editor.flat[:, :, 0])
+    light_of(editor).save("again.exr")
+    again = Image.open("again.exr").to_array(f32)
+    print(again.shape, abs(again - light).max() < f32(0.00001))
+    small = Editor.from_image(Image.new("RGB", (4, 4), "#808080"))
+    print(light_of(small).mode, light_of(small).to_array(f32)[0, 0, 0])
+"##;
+    let files: Vec<_> = std::iter::once(("main.byn", main))
+        .chain(
+            EDITOR
+                .iter()
+                .copied()
+                .filter(|(name, _)| ["export.byn", "pictures.byn"].contains(name)),
+        )
+        .collect();
+    let directory = package("photo-light", &files)?;
+    let (built, program) = baryon_build(&directory)?;
+    assert!(built.status.success(), "{}", stderr(&built));
+    let output = Command::new(program).current_dir(&*directory).output()?;
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), LIGHT);
     Ok(())
 }

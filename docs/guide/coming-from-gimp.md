@@ -73,6 +73,7 @@ All of these are in [`images`](../reference/images.md).
 | GIMP | Write |
 | --- | --- |
 | Open | `Image.open("a.png")`: PNG, JPEG, TIFF, GIF, WebP, BMP, PNM, TGA, QOI, ICO, PCX, DDS and others |
+| Open and export an OpenEXR file | [`to_screen(Image.open("a.exr"))`, `to_light(image).save("b.exr")`](../reference/image-exr.md) of `images.exr` |
 | Export As | `image.save("b.jpg", quality=90)`, or `b.webp`, by the extension; `Image.save_all` for an animated GIF |
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
 | Cut, Copy, Paste | `image.crop(box)`, `image.paste(other, place)`; with layers `editor.cut()`, `editor.copied()` and `editor.paste(cutout)` of an [`Editor`](../reference/image-editing.md#cut-copy-and-paste) |
@@ -268,7 +269,7 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 
 | GIMP | In the example editor |
 | --- | --- |
-| File > New, Open, Export As, Close View | File: New, Open, Save as, Close. A name in `.xcf` or `.psd` keeps the layers |
+| File > New, Open, Export As, Close View | File: New, Open, Save as, Close. A name in `.xcf` or `.psd` keeps the layers, and one in `.exr` light in floats |
 | Edit > Undo, Redo, Cut, Copy, Paste, Clear, Fill with FG Color | Edit, or the same keys with Control |
 | Edit > Undo History | The list of steps at the lower right |
 | Select > All, None, Invert, Feather, Grow, Shrink, Border, Distort | The tool Select, and its menu Change |

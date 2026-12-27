@@ -95,7 +95,7 @@ from images.editing import Editor
 from images.transforms import Transform
 from lining import Lining, show, show_small
 from listing import WIDTH, Listing, list_steps, named
-from pictures import UNSAVED, Pictures, name_in, night, open_file
+from pictures import UNSAVED, Pictures, name_in, night, open_file, opened
 from pulling import Pulling
 from retouch import Retouch
 from selecting import Change, Selecting
@@ -110,7 +110,7 @@ from writing import Writing
 
 
 def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
-    editor = Editor.open(sys.argv[1]) if len(sys.argv) > 1 else Editor.from_image(night())
+    editor = opened(sys.argv[1]) if len(sys.argv) > 1 else Editor.from_image(night())
     said = "Opened as plain layers." if editor.is_simplified else ""
     ui = gui.open("Baryon photo editor", 1425, 720)
     view = gui.view()
@@ -325,19 +325,19 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         change = ui.menu("Layer", layer_names(is_adjustment))
         ui.beside()
         filter = ui.menu("Filter", grouped)
-        opened: Editor | None = None
+        fresh: Editor | None = None
         name = "New picture"
         if asked == 0 or shortcut == "n":
-            opened = Sizing.new(ui)
+            fresh = Sizing.new(ui)
         elif asked == 1 or shortcut == "o":
-            opened, name = open_file(ui)
-            said = name.copy() if opened is None and name != "" else said
-        if opened is not None:
-            exchange.turn_to(opened, editor)
+            fresh, name = open_file(ui)
+            said = name.copy() if fresh is None and name != "" else said
+        if fresh is not None:
+            exchange.turn_to(fresh, editor)
             listing.waiting = None  # a slider that is held is not for this picture
             pictures.rest(editor, view)
             pictures.add(name)
-            editor = opened
+            editor = fresh
             view = gui.view()
             size = editor.size
             made = editor.steps_made

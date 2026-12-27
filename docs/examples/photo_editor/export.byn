@@ -7,6 +7,7 @@ import gui
 from io import BytesIO
 from images import Image
 from images.editing import Editor
+from images.exr import to_light
 from images.layers import Layer, merge_layers
 
 
@@ -51,6 +52,9 @@ class Export(Struct):
             if format == "PNG" and self.colours != Colours.ALL:
                 file.getvalue().tofile(path)
                 return "Saved."
+        if name.endswith(".exr"):
+            light_of(editor).save(path)
+            return "Saved."
         editor.save(
             path, round(self.quality), self.keeps_notes, self.keeps_place, self.keeps_all
         )
@@ -139,6 +143,14 @@ class Export(Struct):
                 break
         ui.skip_turn()
         return saves
+
+
+def light_of(editor: Editor) -> Raises[Image, ValueError]:
+    """What all layers make as an OpenEXR file has it: light, in floats."""
+    picture = editor.picture()
+    if editor.profile is not None and picture.mode.endswith(";F"):
+        picture = picture.convert(picture.mode.replace(";F", ";16"))  # for the profile
+    return to_light(editor.to_screen(picture))
 
 
 def _with_colours(picture: Image, colours: Colours) -> Raises[Image, ValueError]:

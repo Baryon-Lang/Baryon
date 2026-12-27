@@ -285,6 +285,7 @@ mod images_editing_filters;
 mod images_editing_lists;
 mod images_editing_paths;
 mod images_exif;
+mod images_exr;
 mod images_filters;
 mod images_filters_fabrics;
 mod images_filters_lamps;
