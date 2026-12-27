@@ -14,6 +14,9 @@ _NAMES: Final = (
 """The message for another `metric`."""
 _SMALL: Final = 20000
 """How many differences are worth more than one core."""
+_FEW: Final = 8
+"""Weighted distances to fewer points than this are measured one by one: side by side they gain less
+than their coordinates cost to turn, and three points of 1,000 coordinates took twice as long."""
 
 
 def cdist(
@@ -39,14 +42,19 @@ def cdist(
     if w is not None:
         kind = _weighable(metric, p)
         check_weights(w, count)
-        turned = _columns(XB)
         table = Array.zeros((XA.shape[0], XB.shape[0]))
+        if kind > 3 or XB.shape[0] < _FEW:
+            for i in prange(XA.shape[0]):
+                for j in range(XB.shape[0]):
+                    table[i, j] = weighted(kind, p, XA[i, :], XB[j, :], w)
+            return table
+        turned = _columns(XB)
         if XA.shape[0] * XB.shape[0] * count < _SMALL:
             for i in range(XA.shape[0]):
-                _fill_weighted(table[i, :], XA[i, :], XB, turned, 0, kind, p, w)
+                _fill_weighted(table[i, :], XA[i, :], turned, 0, kind, w)
         else:
             for i in prange(XA.shape[0]):
-                _fill_weighted(table[i, :], XA[i, :], XB, turned, 0, kind, p, w)
+                _fill_weighted(table[i, :], XA[i, :], turned, 0, kind, w)
         return table
     variance = Array.zeros(count) if V is None else V.copy()
     if metric == "seuclidean" and V is None:
@@ -95,13 +103,13 @@ def pdist(
     if w is not None:
         kind = _weighable(metric, p)
         check_weights(w, count)
+        if kind > 3 or n < _FEW:
+            return pdist(X, lambda u, v: weighted(kind, p, u, v, w))
         turned = _columns(X)
         pairs = Array.zeros(n * (n - 1) // 2)
         for i in range(n - 1):
             start = i * (2 * n - i - 1) // 2
-            _fill_weighted(
-                pairs[start : start + n - 1 - i], X[i, :], X, turned, i + 1, kind, p, w
-            )
+            _fill_weighted(pairs[start : start + n - 1 - i], X[i, :], turned, i + 1, kind, w)
         return pairs
     variance = Array.zeros(count) if V is None else V.copy()
     if metric == "seuclidean" and V is None:
@@ -261,15 +269,11 @@ def _fill(
 
 
 def _fill_weighted(
-    out: InOut[Array[f64, 1]], u: Array[f64, 1], points: Array[f64, 2], columns: Array[f64, 2],
-    first: int, kind: int, p: f64, w: Array[f64, 1],
+    out: InOut[Array[f64, 1]], u: Array[f64, 1], columns: Array[f64, 2], first: int, kind: int,
+    w: Array[f64, 1],
 ):
-    """`_fill` with a weight for each coordinate, by `weighted`, whose sums it takes in the same
-    order: the bits are those of the measure of each pair."""
-    if kind > 3:
-        for j in range(len(out)):
-            out[j] = weighted(kind, p, u, points[first + j, :], w)
-        return
+    """`_fill` for one of the first four measures with a weight for each coordinate. The sums are
+    taken in the order of `weighted`, so the bits are those of the measure of each pair."""
     out[:] = 0.0
     for k in range(len(u)):
         place = u[k]
