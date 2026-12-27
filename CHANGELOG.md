@@ -268,6 +268,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Programs that save pictures build faster**: the compiler leaves out the writers of the formats
+  that a program never saves. One that opens a file and saves a PNG builds with `--release` in
+  4.9 s where it took 5.9 ([Saving](docs/reference/images.md#saving), roadmap 2.61).
+  `Editor.save` of `images.editing` does the same (roadmap 2.63).
 
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
@@ -304,9 +308,6 @@ each may carry new features as well as fixes.
 - **Undo in less memory**: a step of an `Editor` keeps only the parts of a layer that it changed. On
   24 million pixels a fill of an empty layer takes 4 bytes in place of 96 MB, and a filter on a
   small selection what is selected (roadmap 4.8.89).
-- **Programs that save pictures build faster**: the compiler leaves out the writers of the formats
-  that a program never saves. One that opens a file and saves a PNG builds with `--release` in
-  4.9 s where it took 5.9 ([Saving](docs/reference/images.md#saving), roadmap 2.61).
 - FITS headers with many cards: writing 2,000 cards and reading them back takes 0.12 s where 1.0.0
   took 0.69, and making a `WCS` from a header takes a fifth of the time.
 

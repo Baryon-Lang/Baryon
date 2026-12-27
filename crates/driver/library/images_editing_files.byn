@@ -8,8 +8,10 @@ from images.layers import Layer, save_layers
 from images.profiles import Profile
 from images_editing_colors import Colors
 from images_editing_steps import picture_of
+from images_endings import written_as
 from images_exif_files import LONGEST
 from images_guides import Guides
+from pathlib import Path
 
 
 def write(
@@ -35,6 +37,7 @@ def write(
             pass
     size = (flat.shape[1], flat.shape[0])
     if name.endswith(".xcf"):
+        written_as(".xcf")
         save_layers(path, layers, size, icc_profile=data, guides=guides)
         return
     keeps_clear = _keeps_clear(name)
@@ -52,9 +55,20 @@ def write(
                         exif = found
             case None:
                 pass
-        picture.save(path, quality=quality, icc_profile=data, exif=exif, lossless=lossless)
+        _put(picture, path, quality, data, exif, lossless)
     else:
-        colors.to_screen(picture).save(path)
+        _put(colors.to_screen(picture), path, 75, None, None, False)
+
+
+def _put(
+    picture: Image, path: str, quality: int, profile: Array[u8, 1] | None,
+    exif: Array[u8, 1] | None, lossless: bool,
+) -> Raises[None, OSError | ValueError]:
+    """What `Image.save` does. A call of that one here, whose name comes from outside, would keep
+    the writer of every format in each program (roadmap 2.61); the compiler takes the names from
+    the calls of `Editor.save`."""
+    extension = Path(path).suffix.lower()
+    picture._file(extension, 6, quality, profile, exif, lossless).tofile(path)
 
 
 def whole_picture(layers: list[Layer], flat: Array[u8, 3]) -> Raises[Image, ValueError]:
