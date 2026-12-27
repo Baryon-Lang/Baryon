@@ -245,6 +245,8 @@ each may carry new features as well as fixes.
 - `to_csv` works on every core and holds the cells of 65,536 rows at a time, where it held every
   cell of the table. A million rows of three number columns take 0.19 s on 4 cores, where they took
   0.50 and pandas 3.1.2 takes 2.4 ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.12).
+  A small table without a column of floats is written a little slower: 3 to 4% at 1,000 rows, up to 7%
+  at 10,000 rows on one core, and 1 to 3 microseconds more for 1 to 100 rows.
 
 ### What may need a change in your program
 
