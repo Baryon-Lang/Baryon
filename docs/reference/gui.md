@@ -66,6 +66,7 @@ a turn that computes for a second leaves the buttons dead for a second.
 | `ui.text_field(label, value)` | The text it holds now |
 | `ui.list_box(label, rows, chosen)` | The place of the chosen row now, -1 for none; `rows` is a `list[str]` |
 | `ui.drop_down(label, rows, chosen)` | The same as `list_box` in one line: the rows open under it to choose another |
+| `ui.picture_list(label, rows, chosen)` | A `ListUse`: what the person did in a list whose rows have [small pictures and boxes, and can be pulled into order](#a-list-with-pictures) |
 | `ui.menu(label, rows)` | The place of the row in the turn in which it was chosen, -1 in every other; a button that opens rows of things to do |
 | `ui.picture(label, picture)` | The `Box` it was drawn in; `picture` is an `Array[u8, 3]`, and `label` says what it shows for a person who cannot see it |
 | `ui.canvas(label, picture, view)` | Nothing; shows a part of a large picture, which the person [scrolls and zooms](#large-pictures) |
@@ -79,6 +80,18 @@ if ui.button("Undo"):
 ui.beside()
 if ui.button("Redo"):
     redo(history)
+```
+
+`ui.column(left=x)` starts a column `x` pixels from the window's left edge, and `ui.room()` gives
+the `Box` that is still free to the right of all controls and below the last. With both, a picture
+takes what a column at the window's right edge leaves:
+
+```python
+right = float(ui.view.width) - 300.0 * ui.view.scale
+ui.column()
+ui.canvas("The photograph", picture, view, width=right - ui.room().x)
+ui.column(left=right)
+ui.text("Beside it")
 ```
 
 A button counts as pressed when the mouse is let go over it, so a person who pressed the wrong one
@@ -101,6 +114,33 @@ elif done == 2:
 While rows are open, the mouse and the keyboard are theirs: no other control answers, and
 `ui.events` leaves out what was for them. A press beside them only closes them. Rows that do not fit
 below their control open above it where there is more room, and scroll.
+
+### A list with pictures
+
+`ui.picture_list` shows a `list[gui.Row]`, such as the layers of a picture. `Row(text, pictures, on,
+depth)` has small pictures before its text, each an `Array[u8, 3]`, a box that is ticked while it is
+`on`, and lies `depth` steps to the right. The list changes no row itself. It says what the person
+did, and the program does it:
+
+```python
+use = ui.picture_list("Layers", rows, chosen)
+chosen = use.chosen
+if use.switched >= 0:
+    rows[use.switched].on = not rows[use.switched].on
+if use.moved >= 0:
+    row = rows.pop(use.moved)
+    rows.insert(use.to - int(use.to > use.moved), row)
+```
+
+| `ListUse` | What it says |
+| --- | --- |
+| `chosen` | The place of the chosen row now, -1 for none |
+| `switched` | The row whose box was clicked, or -1 |
+| `picture` | Which picture of the chosen row was clicked, or -1 |
+| `moved`, `to`, `depth` | The row that was pulled and let go, or -1, the row it was let go above, `len(rows)` below the last, and how far to the right |
+
+A line shows where a pulled row will go. Space turns the box of the chosen row, and the arrow keys,
+Home and End choose a row as in a `list_box`.
 
 ### The keyboard
 
@@ -263,6 +303,7 @@ is the window around it:
 | --- | --- |
 | File: Open, Ctrl+O | Opens a PNG, JPEG or BMP file as the lowest layer with a clear one above it to paint on, or an `.xcf` file, GIMP's own, with its layers |
 | File: Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP. Any other name saves what the window shows |
+| File: Close, Picture | Several pictures can be open. The list Picture turns to another, which keeps its layers, steps and place, and Close leaves the one that shows. One with changes since it was saved closes at the second time of asking |
 | Edit: Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
 | Brush, Soft | How far the brush reaches, in pixels of the picture, and how much of that is a soft edge, in percent |
 | Brush does, Strength | In place of the colours while the tool is Retouch: clone, heal, smudge, make lighter or darker, blur or sharpen what is on the layer. Clone and Heal copy from the cross, which a click with Control sets; each stroke begins there again |
@@ -276,14 +317,29 @@ is the window around it:
 | Shape, Selects | In place of the text while the tool is Select: a box or an ellipse from corner to corner, a free line round what is wanted, or by a click what looks like that place and hangs together with it. That takes the place of what was selected, or with Shift is selected too, with Control is taken from it, and with both keys leaves what lies in both. "Selects" does the same without keys. A pull that begins inside the selection moves it |
 | Change, Width | Select all (Ctrl+A), nothing, or what was not selected (Ctrl+I). Soften the edge of the selection, let it grow or shrink, or select only its border, as far as Width says, in pixels of the picture |
 | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down, Half size, Double size | Change the whole picture, every layer of it |
-| Layer: New, Copy, Delete, Raise, Lower | Put a clear layer or a copy above the chosen one, take that one out, and swap it with the one above or below it. The list has the highest layer first |
+| Layer: New, Copy, Delete, Raise, Lower | Put a clear layer or a copy above the chosen one, take that one out, and swap it with the one above or below it |
+| Layers, Name | At the right of the window, the highest layer first, each with a small picture of itself and of its mask. A click chooses one, and the box before it hides or shows it. Pull a row to put the layer elsewhere, further right to put it into a group. Name is what the chosen one is called |
 | Layer: Add mask, Apply mask, Delete mask, Select by mask | Hide what is not selected of the layer without losing it; clear what the mask hides, or show all of it again; select what the mask shows |
 | Layer: Merge down, Flatten | Lay the chosen layer on the one below for good, or make one layer of all |
 | Layer: Scale and turn | Shows a frame with handles round the layer, or round what is selected of it. Pull a corner or a side to scale, inside to move and outside to turn; Shift gives a corner any shape, and a turn steps of 15 degrees. The panel takes numbers, a slant and mirroring too, until Keep or Drop |
-| Change its mask, for a layer that has one | While it is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer and black hides it |
+| Mask, or a click on the second small picture, for a layer that has a mask | While it is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer and black hides it |
 | Filter | Twelve filters for the chosen layer: Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges and Tiles. Negative and Grey act at once; the others show their settings |
 | A filter's settings | Take the place of the tools. The picture follows them until Keep, or Enter, makes them a step, or Drop, or Escape, puts the layer back. "Show it on the picture" shows the layer as it was. Levels and Curves, for all colours or one, show how many pixels are dark and light, and Auto sets the levels from that. A press on the curve sets a point, dragging pulls it, and a point pulled past the next one goes. In a picture above 1.5 million pixels the filter works on what the window shows, as small as it is shown, until the mouse lets go: a colour change of 24 million pixels then answers in less than a thirtieth of a second instead of up to half a second |
-| Show this layer, Opacity, Blending | Whether and how strongly the chosen layer shows, and which of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) mixes it with what is below |
+| Opacity, Blending | How strongly the chosen layer shows, and which of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) mixes it with what is below |
+| Steps | Every change so far, the newest first. A click goes to the picture as it was after it |
+
+The tools have the single keys of GIMP, which count while no line of text has the keyboard:
+
+| Key | Tool | Key | Tool |
+| --- | --- | --- | --- |
+| P | Paint | Shift+E | Erase |
+| R, E, F, U | Select a box, an ellipse, by a free line, one colour | O | Pick a colour |
+| M | Move the layer | T | Write |
+| C, H, S | Clone, heal, smudge | Shift+D, Shift+U | Make lighter or darker, blur or sharpen |
+| Shift+B | Fill | G | Gradient |
+
+X swaps the two colours, D makes them black and white, and Page Up and Page Down choose the layer
+above or below.
 
 Once a part of the picture is selected, a dashed line runs around it, and the brush, the eraser, Fill,
 Clear and the filters change that part alone. A click with Select ends the selection. The
