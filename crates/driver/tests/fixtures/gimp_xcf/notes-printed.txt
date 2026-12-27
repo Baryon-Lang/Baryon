@@ -1,0 +1,42 @@
+newer: True
+older: ['OffsetTime: OffsetTime é', 'OffsetTimeOriginal: OffsetTimeOriginal é', 'CameraOwnerName: CameraOwnerName é', 'BodySerialNumber: BodySerialNumber é', 'LensMake: LensMake é', 'LensModel: LensModel é']
+notes.jpg
+['True <Fog> é', 'Two\nlines <&"\'> é €', 'Grey'] ['Ann Lee', 'Bo, Jr']
+['fog', 'sea, blue'] 4 ['lang="de" is\n"no" mark &amp;'] http://example.org/camera
+['', 'Bern', '', '']
+['CH', 'Copyright é', 'XPSubject é'] 
+['', '', '', '']
+ ['de: Nebel']
+notes-newer.xcf
+['True <Fog> é', 'Two\nlines <&"\'> é €', 'Grey'] ['Ann Lee', 'Bo, Jr']
+['fog', 'sea, blue'] 4 ['lang="de" is\n"no" mark &amp;'] http://example.org/camera
+['', 'Bern', '', '']
+['CH', 'Copyright é', 'XPSubject é'] 
+['', '', '', '']
+ ['de: Nebel']
+notes-older.xcf
+['XPTitle é', 'Two\nlines <&"\'> é €', ''] ['Ann Lee', 'Bo, Jr']
+['fog', 'sea, blue'] 4 [''] http://example.org/camera
+['', 'Bern', '', '']
+['CH', 'Copyright é', 'XPSubject é'] 
+['', '', '', '']
+ []
+notes-iptc.xcf
+['field 5 é', 'field 120 é', ''] ['field 80 é']
+['field 25 é'] 0 [''] 
+['field 92 é', 'field 90 é', 'field 95 é', 'field 101 é']
+['field 100 é', 'field 116 é', 'field 105 é'] field 122 é
+['field 40 é', 'field 103 é', 'field 110 é', 'field 115 é']
+field 85 é []
+written-notes.xcf True True
+edited.xcf Model é None False
+['True <Fog> é', ''] False
+True Bern
+True True
+written-notes.psd True True
+edited.psd Model é None False
+['True <Fog> é', ''] False
+True Bern
+True True
+True True
+still notes: True

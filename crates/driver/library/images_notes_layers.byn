@@ -7,6 +7,7 @@ XMP text, each after a word of its own.
 """
 
 from images_caption_files import iptc_fields
+from images_exif_tags import letters_of
 from images_notes_gimp import METADATA, exif_in_metadata, metadata_of, older_in_metadata
 from images_notes_gimp import xmp_in_metadata
 from psd_read import is_psd, resource_in
@@ -44,7 +45,11 @@ def xmp_in_layers(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
     if not is_xcf(data):
         return Array.zeros(0, u8)
     found = xmp_in_metadata(attached_in(data, METADATA))
-    return found if len(found) > 0 else _after(attached_in(data, "gimp-metadata"), "GIMP_XMP_1")
+    if len(found) > 0:
+        return found
+    older = _after(attached_in(data, "gimp-metadata"), "GIMP_XMP_1")
+    # GIMP 2.8 writes the name of the language in place of a text in one.
+    return letters_of(older).replace(">x-default<", "><").encode()
 
 
 def older_in_layers(data: Array[u8, 1]) -> Raises[list[tuple[int, str]], OSError]:

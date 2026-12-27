@@ -75,7 +75,8 @@ class Caption(Struct):
         for name in ["dc:title", "dc:description", _ALT_TEXT, "dc:rights", "xmpRights:UsageTerms"]:
             chosen = _chosen(held, name)
             for k in range(len(held)):
-                if held[k].name == name and k != chosen and held[k].language != "":
+                is_other = held[k].name == name and k != chosen and held[k].text.strip() != ""
+                if is_other and held[k].language != "":
                     translations.append((name.copy(), held[k].language.copy(), held[k].text.copy()))
         return Caption(
             title=_one(held, "dc:title"),

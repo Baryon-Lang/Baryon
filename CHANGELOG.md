@@ -9,6 +9,11 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **A photograph keeps its notes while it has layers**: `.xcf`, `.psd` and `.psb` files carry the
+  [camera's notes and the caption](docs/reference/image-layers.md#notes-and-caption), in the forms
+  that GIMP and Photoshop use. `Editor.save` writes them, `save_layers` takes `exif` and `xmp`, and
+  `exif_in`, `caption_in` and `xmp_in` read them (roadmap 4.8.24.2). Until now they were lost, and
+  `is_simplified` was `True` for every file of GIMP 3, which writes notes into all of them.
 - **Title and author in the example photo editor**: its File menu asks what to write about a
   picture, which JPEG, PNG, WebP and TIFF files then carry (roadmap 4.8.10.35).
 - **Three more filters in the example photo editor**: Strange colours, Safe for television and Sun

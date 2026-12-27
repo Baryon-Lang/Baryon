@@ -11,10 +11,11 @@ time and the exposure, are [other notes](image-exif.md).
 
 | Name | What it does |
 | --- | --- |
-| [`caption_in(path)`](#read-and-write) | The `Caption` of a JPEG, PNG, WebP or TIFF file, or `None` when it has none |
+| [`caption_in(path)`](#read-and-write) | The `Caption` of a JPEG, PNG, WebP, TIFF, XCF, PSD or PSB file, or `None` when it has none |
 | [`Caption(title=..., ...)`](#fields) | A new one: every field may be left out |
 | [`caption.to_xmp()`](#read-and-write) | The bytes of the text for a file; none when every field is empty |
 | [`image.save(path, xmp=...)`](#read-and-write) | A JPEG, PNG, WebP or TIFF file that carries them |
+| [`save_layers(path, ..., xmp=...)`](image-layers.md#notes-and-caption) | A file of GIMP or Photoshop that carries them |
 | [`caption.has_place`, `caption.without_place()`](#the-place) | Whether it names the place, and the same without |
 | [`xmp_in(path)`](#all-that-a-file-says) | The text of a file as it stands, with all its fields |
 | `Caption.from_xmp(data)` | What such a text says in the fields below |
@@ -117,13 +118,14 @@ not fit into the first, which is not read; the fields above stand in the first.
 ## In an editor
 
 An [`Editor`](image-editing.md#files) reads the caption of what it opens as `editor.caption`, whose
-fields a program can change, and `editor.save` writes it into JPEG, PNG, WebP and TIFF files. Of
-the text that the file had it keeps the fields above and drops everything else, and it drops the
+fields a program can change, and `editor.save` writes it into JPEG, PNG, WebP, TIFF, XCF, PSD and
+PSB files. Of the text that the file had it keeps the fields above and drops everything else, and it drops the
 place too unless you save with `place=True`. `notes=False` leaves out everything. The description,
 the artist and the copyright among the camera's notes are made to say the same as the caption.
 
 ## Not there yet
 
-- XMP in GIF, Photoshop and GIMP files, and in files of its own beside a picture.
+- XMP in GIF files, and in files of its own beside a picture.
+- Fields of other names in a file of GIMP: `xmp_in` gives those that a `Caption` has.
 - The address of the creator, the people and things that a picture shows, and the places of the
   newer fields of the IPTC, which have parts of their own.
