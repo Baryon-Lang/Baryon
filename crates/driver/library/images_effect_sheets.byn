@@ -90,6 +90,17 @@ def reach_of(effect: Effect) -> int:
     return int(ceil(effect.size)) + 2
 
 
+def moved_by(effect: Effect) -> tuple[int, int]:
+    """How far a drop shadow is moved to the right and down, in whole pixels, or nothing for any
+    other `effect`."""
+    if effect.kind != EffectKind.DROP_SHADOW:
+        return (0, 0)
+    turn = radians(effect.angle)
+    right = int(floor(-cos(turn) * effect.distance + _HALF))
+    down = int(floor(sin(turn) * effect.distance + _HALF))
+    return (right, down)
+
+
 def _knock_out(made: InOut[Sheets]) -> None:
     """Takes out of each shadow that the layer hides what lies under a stroke outside of it."""
     for i in range(len(made.sheets)):
@@ -202,9 +213,7 @@ def _shadow(
     """How much of a drop shadow covers each pixel of `region`, which starts from what the layer
     covers as far back towards the light."""
     solid = effect.size * effect.spread
-    turn = radians(effect.angle)
-    right = int(floor(-cos(turn) * effect.distance + _HALF))
-    down = int(floor(sin(turn) * effect.distance + _HALF))
+    right, down = moved_by(effect)
     behind = (region[0] - right, region[1] - down, region[2] - right, region[3] - down)
     grown = _grown(_part_of(shape, at, behind), solid)
     return _blurred(grown, int(floor(effect.size - solid + 0.5)))

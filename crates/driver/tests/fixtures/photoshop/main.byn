@@ -43,8 +43,8 @@ def off_white(picture: InOut[Array[f32, 3]]) -> None:
 
 def from_photoshop() -> Raises[None, OSError | ValueError]:
     """Files that Photoshop saved. The layers make the flat picture beside them within the rounding
-    to 8 bits, but for "layer_mask_data", whose masks have soft edges that are left out. So do those
-    of the file that is saved again."""
+    to 8 bits, but for "layer_mask_data", whose narrow soft edges are up to 10 of 255 away. So do
+    those of the file that is saved again, but for the edges of texts, which it holds as pixels."""
     for name in [
         "locked", "blendmodes", "vivid-light", "hard-mix", "clipping-mask4",
         "clipping-independent-multiply-base-soft-edge", "clipping-independent-no-shapes-small",
@@ -56,7 +56,11 @@ def from_photoshop() -> Raises[None, OSError | ValueError]:
         "drop-shadow-stroke-effect-knockout", "outer-glow-softer-range",
         "outer-glow-precise-feathered", "center-stroke-sizes", "gradient-overlay-methods",
         "clipping-interior-independent", "clipping-independent", "pattern-downscale",
-        "patt-scrn-dodge-fill128-lop255",
+        "patt-scrn-dodge-fill128-lop255", "mask-feather-user-21-vector-10",
+        "mask-feather-fill-selection-21", "vivid-flag0-fill128-vmask-feather", "vector-mask2",
+        "gradient-fill-float", "knockout-deep-nested-pt", "knockout-shallow-nested-pt",
+        "knockout-deep-nobg", "linearburn-deep-flag1-fill128-knockout", "artboard-duplicate",
+        "shape-stroke-raster-mask-density", "mask-fill-canvas-edge-shadow-45",
     ]:
         picture = open_layers(name + ".psd")
         flat_alone(Array.fromfile(name + ".psd", u8)).tofile("flat.psd")
@@ -70,10 +74,40 @@ def from_photoshop() -> Raises[None, OSError | ValueError]:
         far = farthest(ours, theirs) * 255.0
         save_layers("again.psd", picture.layers, picture.size)
         lost = farthest(ours, shown(open_layers("again.psd"))) * 255.0
-        # Two exposures, each rounded, and a glow around a soft edge.
-        is_wide = name.startswith("passthrough") or name == "outer-glow-precise-feathered"
+        # Two exposures, each rounded, a glow around a soft edge, and two soft edges.
+        is_wide = name in [
+            "passthrough_clipping_mask_adjustment", "outer-glow-precise-feathered",
+            "mask-feather-user-21-vector-10",
+        ]
         most = 2.5 if is_wide else 1.5
         print(f"{name}: {picture.mode} {len(flat.channels)} {far < most} {lost < 1.5}")
+        tell(picture, "  ")
+
+
+def outlined() -> Raises[None, OSError | ValueError]:
+    """Shapes without pixels, whose outlines have a first curve and one or a group of others that is
+    joined to it, taken away or kept. Photoshop's own edges are coarser than the exact areas here,
+    so pixels on the outline are up to 71 of 255 away, and no others."""
+    for name in ["exclude-group", "subtract-group", "intersect-group"]:
+        picture = open_layers(f"outline-{name}.psd")
+        flat_alone(Array.fromfile(f"outline-{name}.psd", u8)).tofile("flat.psd")
+        flat = open_layers("flat.psd")
+        theirs = shown(flat)
+        for alpha in flat.channels.values():
+            shares = alpha.to_array()
+            theirs[:, :, 3] = shares
+        off_white(theirs)
+        ours = shown(picture)
+        inside = 0
+        far = 0
+        for row in range(ours.shape[0]):
+            for column in range(ours.shape[1]):
+                share = ours[row, column, 3]
+                if share == 0.0 or share == 1.0:
+                    inside += 1
+                    far += 1 if abs(theirs[row, column, 3] - share) > 0.02 else 0
+        most = farthest(ours, theirs) * 255.0
+        print(f"{name}: {most < 72.0} {far} {inside > 2000}")
         tell(picture, "  ")
 
 
@@ -182,6 +216,7 @@ def _is_kept(editor: Editor) -> Raises[bool, OSError | ValueError]:
 
 def main() -> Raises[None, OSError | ValueError]:
     from_photoshop()
+    outlined()
     from_gimp()
     refused()
     edited()

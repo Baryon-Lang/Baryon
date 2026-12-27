@@ -60,6 +60,7 @@ from images_flat import flatten, is_flat
 from images_flat_light import deep_picture
 from images_groups import copied_in_groups, is_listed, is_whole, listed
 from images_guides import Guides as Guides
+from images_knockout import Knockout as Knockout
 from images_layered import Layer as Layer
 from images_layered import check, deepest, layered
 from images_limit import MOST_PIXELS
@@ -131,9 +132,9 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
     the ones of a Photoshop file are, as sRGB numbers. The lowest layer that shows covers, whatever
     its mode, as nothing lies under it to mix with. Layers of 8 bits in mode `"RGB"` or `"RGBA"`
     take a fraction of the time of `with_layer`, and those in groups are copied for it. Grey ones,
-    those with an older mode or with effects, and a stack where only some are `in_numbers` take 16
-    bytes a pixel, and as much again for each group inside another. The `layers` of an `Editor`,
-    whose groups lie in the list, do as well.
+    those with an older mode, a knockout or effects, and a stack where only some are `in_numbers`
+    take 16 bytes a pixel, and as much again for each group inside another. The `layers` of an
+    `Editor`, whose groups lie in the list, do as well.
 
     # Errors
 
@@ -166,7 +167,8 @@ def _are_flat(layers: list[Layer], in_numbers: bool) -> bool:
         if layer.in_numbers != in_numbers:
             return False
         if len(layer.layers) > 0:
-            is_plain = not layer.is_older and not has_effects(layer.effects)
+            is_plain = not layer.is_older and layer.knockout == Knockout.NONE
+            is_plain = is_plain and not has_effects(layer.effects)
             if not is_plain or not _are_flat(layer.layers, in_numbers):
                 return False
         elif not is_flat(layer):
@@ -247,9 +249,9 @@ def save_layers(
     For a name that ends in `.psd` or `.psb` it is a file of Photoshop, which mixes the layers as
     sRGB numbers, as `merge_layers` does with those that are `in_numbers`. An XCF file keeps that
     too, but not in the modes `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR`, `LCH_LIGHTNESS`, `LUMA_LIGHTEN`
-    and `LUMA_DARKEN`, which GIMP cannot mix so: the picture then changes. It also changes where a `fill`
-    below 1 weakens the colour of a layer, in the seven modes that the page on layers lists: an XCF
-    file has no place for it, and keeps it as plain opacity.
+    and `LUMA_DARKEN`, which GIMP cannot mix so: the picture then changes. It also changes where a
+    `fill` below 1 weakens the colour of a layer, in the seven modes that the page on layers lists:
+    an XCF file has no place for it, and keeps it as plain opacity.
 
     # Errors
 

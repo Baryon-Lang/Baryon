@@ -8,6 +8,7 @@ The layout is that of Adobe's published "Photoshop File Formats Specification", 
 from images import Image
 from images.paths import Curve, Node, Path
 from images_effects import Effect, EffectKind
+from images_knockout import Knockout
 from psd_effects import effects_in
 from psd_parts import Plane, bad_psd, letters, number, signed, wide_text
 from psd_read import (
@@ -61,15 +62,17 @@ def paths_in(file: Psd) -> Raises[dict[str, Path], OSError]:
             name = item.name.copy()
             if name == "":
                 name = "Work Path" if item.kind == WORK_PATH else "Path"
-            path = _path(file, item.start, item.length // 26)
+            path = path_of(file, item.start, item.length // 26)
             found[own_name(taken, name)] = path
     return found
 
 
-def _path(file: Psd, start: int, count: int) -> Raises[Path, OSError]:
+def path_of(
+    file: Psd, start: int, count: int, margin: f64 = 0.0
+) -> Raises[Path, OSError]:
     """The path in the `count` records of 26 bytes from `start` on. A record says that a curve of so
     many nodes starts, or holds a node: the handle before it, its place and the handle after it, of
-    each how far down and then how far right."""
+    each how far down and then how far right. `margin` pixels are added to each place."""
     curves: list[Curve] = []
     nodes: list[Node] = []
     left = 0  # how many nodes the curve still wants
@@ -85,9 +88,9 @@ def _path(file: Psd, start: int, count: int) -> Raises[Path, OSError]:
         elif kind == 1 or kind == 2 or kind == 4 or kind == 5:
             if left == 0:
                 raise bad_psd("the points of a path are damaged")
-            before = _place(file, at + 2)
-            point = _place(file, at + 10)
-            nodes.append(Node(point, before, _place(file, at + 18)))
+            before = _place(file, at + 2, margin)
+            point = _place(file, at + 10, margin)
+            nodes.append(Node(point, before, _place(file, at + 18, margin)))
             left -= 1
             if left == 0:
                 curves.append(Curve(nodes, is_closed))
@@ -97,10 +100,10 @@ def _path(file: Psd, start: int, count: int) -> Raises[Path, OSError]:
     return Path(curves)
 
 
-def _place(file: Psd, at: int) -> Raises[tuple[f64, f64], OSError]:
-    """The place at `at`, in pixels, x first."""
-    y = f64(signed(file.data, at, 4)) / ONE * f64(file.height)
-    return (f64(signed(file.data, at + 4, 4)) / ONE * f64(file.width), y)
+def _place(file: Psd, at: int, margin: f64) -> Raises[tuple[f64, f64], OSError]:
+    """The place at `at`, in pixels, x first, with `margin` added."""
+    y = f64(signed(file.data, at, 4)) / ONE * f64(file.height) + margin
+    return (f64(signed(file.data, at + 4, 4)) / ONE * f64(file.width) + margin, y)
 
 
 def colored(file: Psd, plane: Plane) -> Raises[Image, OSError]:
@@ -180,7 +183,8 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
         found.append("the blend mode Dissolve, read as Normal, which changes how it looks,")
     if layer.is_ranged:
         found.append("the range of colours it blends in, which changes how it looks,")
-    if layer.fill < 255 and layer.mode == "pass":
+    is_passing = layer.mode == "pass" and knockout_of(file, layer, True) == Knockout.NONE
+    if layer.fill < 255 and is_passing:
         found.append("the fill opacity, read as plain opacity, which changes how it looks,")
     for name, what in [
         ("TySh", "the text, which is kept as pixels,"),
@@ -190,27 +194,16 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
     ]:
         if find(layer.parts, name) >= 0:
             found.append(what.copy())
-    has_outline = find(layer.parts, "vmsk") >= 0 or find(layer.parts, "vsms") >= 0
+    is_shaped = has_outline(layer)
     if is_fill(layer):
-        what = "the shape" if has_outline else "the fill"
+        what = "the shape" if is_shaped else "the fill"
         found.append(f"{what}, which is kept as pixels,")
-        if layer.mask.outline_density < 255:
-            found.append("the density of the outline, which changes how it looks,")
-    elif has_outline and layer.has_mask:
+        if layer.mask.outline_density < 255 or layer.mask.outline_feather > 0.0:
+            found.append("the soft or thin outline of a shape, which changes how it looks,")
+    elif is_shaped and layer.has_mask:
         found.append("the outline, which is kept as a mask,")
-        if layer.has_painted and layer.mask.density < 255:
-            # The file has the outline only where the painted mask shows something.
-            found.append("the outline where the mask is black, which changes how it looks,")
-    elif has_outline:
-        found.append("the outline, which changes how it looks,")
     if layer.has_mask and (layer.mask.is_off or (layer.has_painted and layer.painted.is_off)):
         found.append("the mask, which is turned off,")
-    if layer.has_mask and layer.mask.feather:
-        found.append("the soft edge of the mask, which changes how it looks,")
-    if layer.has_mask and layer.mask.outline_feather:
-        found.append("the soft edge of the outline, which changes how it looks,")
-    if find(layer.parts, "artb") >= 0 or find(layer.parts, "artd") >= 0:
-        found.append("the edges and the background of the artboard, which change how it looks,")
     if layer.is_whole and not layer.is_apart and not layer.mode in [
         "idiv", "lbrn", "div ", "lddg", "vLit", "lLit", "diff", "hMix",
     ]:
@@ -222,9 +215,22 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
             if number(file.data, at, 2 if name == "lclr" else 4) != 0:
                 found.append(what.copy())
     i = find(layer.parts, "knko")
-    if i >= 0 and number(file.data, layer.parts[i].start, 1) != 0:
-        found.append("the knockout, which changes how it looks,")
+    if i >= 0 and number(file.data, layer.parts[i].start, 1) != 0 and layer.is_clipped:
+        found.append("the knockout of a clipped layer, which changes how it looks,")
     return found
+
+
+def knockout_of(file: Psd, layer: PsdLayer, is_alone: bool) -> Raises[Knockout, OSError]:
+    """What `layer` knocks out. A deep knockout goes down to Photoshop's Background, the lowest
+    layer when that has no alpha, and so does a shallow one that `is_alone`, in no group."""
+    i = find(layer.parts, "knko")
+    way = number(file.data, layer.parts[i].start, 1) if i >= 0 else 0
+    if way == 0:
+        return Knockout.NONE
+    if way == 1 and not is_alone:
+        return Knockout.GROUP
+    has_ground = file.layers[0].divider == 0 and -1 not in file.layers[0].ids
+    return Knockout.LOWEST if has_ground else Knockout.CLEAR
 
 
 def _left_out_of_effects(
@@ -232,12 +238,6 @@ def _left_out_of_effects(
 ) -> Raises[list[str], OSError]:
     """What the look of `layer` lacks because of its `effects`, in words."""
     found: list[str] = []
-    has_outline = find(layer.parts, "vmsk") >= 0 or find(layer.parts, "vsms") >= 0
-    if has_outer(effects):
-        if is_fill(layer) and layer.has_mask and not has_outline:
-            found.append("the effects of what lies beside the picture, which change how it looks,")
-        if has_outline and layer.has_mask and (layer.has_painted or not layer.mask.is_drawn):
-            found.append("the effects where the mask hides the outline, which change how it looks,")
     if any(is_overlay(effect) and effect.visible for effect in effects):
         i = find(layer.parts, "infx")
         is_plain = (layer.mode == "norm" or layer.mode == "pass") and layer.fill == 255
@@ -258,12 +258,34 @@ def has_outer(effects: list[Effect]) -> bool:
     return any(effect.visible and not is_overlay(effect) for effect in effects)
 
 
+def has_outline(layer: PsdLayer) -> bool:
+    """Whether `layer` shows only inside a path."""
+    return find(layer.parts, "vmsk") >= 0 or find(layer.parts, "vsms") >= 0
+
+
 def is_fill(layer: PsdLayer) -> bool:
-    """Whether the picture of `layer` was made from one colour, a gradient or a pattern."""
-    for name in ["SoCo", "GdFl", "PtFl"]:
+    """Whether the picture of `layer` was made from one colour, a gradient or a pattern, perhaps
+    with a line along its outline."""
+    for name in ["SoCo", "GdFl", "PtFl", "vscg"]:
         if find(layer.parts, name) >= 0:
             return True
     return False
+
+
+def is_text(layer: PsdLayer) -> bool:
+    """Whether `layer` is a text."""
+    return find(layer.parts, "TySh") >= 0 or find(layer.parts, "tySh") >= 0
+
+
+def is_stroked(file: Psd, layer: PsdLayer) -> bool:
+    """Whether `layer` is a shape with a line along its outline, or one that is not filled."""
+    i = find(layer.parts, "vstk")
+    if i < 0:
+        return False
+    start, stop = layer.parts[i].start, layer.parts[i].start + layer.parts[i].length
+    return is_on(file.data, start, stop, "strokeEnabled") or not is_on(
+        file.data, start, stop, "fillEnabled"
+    )
 
 
 def is_on(data: Array[u8, 1], start: int, stop: int, name: str) -> bool:
