@@ -16,9 +16,9 @@ Multigrid Methods, 1993), says how to need few steps.
 _EPSILON: Final = 1.0e-5
 
 # The search ends when what is left of the equations is this small a part of what they begin with,
-# which leaves the shares right to about 0.001, a quarter of a step of 8 bits, or after so many
-# steps.
-_EXACT: Final = 1.0e-4
+# or after so many steps. In a small picture with few marks the shares are then right to 0.0002.
+# With 1e-5 they can be 0.3 off there: a large mistake in them leaves little in the equations.
+_EXACT: Final = 1.0e-7
 _MOST_STEPS: Final = 1000
 
 # A picture is halved while both sides are at least twice this long.
@@ -29,6 +29,10 @@ _SMALLEST: Final = 12
 _PART: Final = 0.8
 _ROUNDS: Final = 2
 _LAST_ROUNDS: Final = 40
+
+# How much of what the smaller picture says is taken. All of it goes too far as a rule: of 0.5, 0.7
+# and 1 this needed the fewest steps in photographs, a quarter fewer than 1.
+_TRUST: Final = 0.7
 
 
 class _Runs(Struct):
@@ -416,14 +420,15 @@ def _gathered(level: InOut[_Level]) -> Array[f64, 2]:
 
 
 def _spread(level: InOut[_Level], below: Array[f64, 2]) -> None:
-    """Adds to the answer of `level` that of the level below it, each to its four pixels."""
+    """Adds to the answer of `level` a part of that of the level below it, each to its four pixels.
+    """
     for row in prange(level.answer.shape[0]):
         if row // 2 >= below.shape[0]:
             continue
         for run in range(level.windows.wanted.firsts[row], level.windows.wanted.firsts[row + 1]):
             first, after = level.windows.wanted.ends[run, 0], level.windows.wanted.ends[run, 1]
             for column in range(first, min(after, 2 * below.shape[1])):
-                level.answer[row, column] += below[row // 2, column // 2]
+                level.answer[row, column] += _TRUST * below[row // 2, column // 2]
 
 
 def _add(where: _Runs, whole: InOut[Array[f64, 2]], times: f64, part: Array[f64, 2]) -> None:
