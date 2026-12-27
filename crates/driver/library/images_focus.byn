@@ -72,7 +72,7 @@ def variably_blurred(
     since a wide blur leaves nothing finer. With a `cut` above 0 all blurs keep every pixel, and
     each Gaussian reaches `cut` deviations. That takes far longer, and grows with `radius`
     itself."""
-    levels = _levels(shares, radius)
+    levels, held = _levels(shares, radius)
     level = 0
     result = _weighed(picture)
     now = _Blurred(result.copy(), picture.shape[2], 1, 0, 0.0)
@@ -87,7 +87,7 @@ def variably_blurred(
         else:
             wider = _softened(now, high, reach)
         level += 1
-        _mix(result, shares, levels, level, radius, now, low, wider, high)
+        _mix(result, shares, levels, held, level, radius, now, low, wider, high)
         now = wider
         low, high = high, _next(high, radius)
     return _unweighed(result, picture, shares)
@@ -160,6 +160,13 @@ def _weighed(picture: Array[f32, 3]) -> Array[f32, 2]:
     colors = channels - 1 if channels % 2 == 0 else channels
     weighed = Array.zeros((rows, columns * channels), f32)
     for row in prange(rows):
+        if channels == 3:
+            # Nothing to weigh. Three plain copies are much faster than a loop over the channels.
+            for column in range(columns):
+                weighed[row, 3 * column] = picture[row, column, 0]
+                weighed[row, 3 * column + 1] = picture[row, column, 1]
+                weighed[row, 3 * column + 2] = picture[row, column, 2]
+            continue
         for column in range(columns):
             alpha = picture[row, column, colors] if colors < channels else f32(1.0)
             for channel in range(channels):
@@ -177,6 +184,15 @@ def _unweighed(
     colors = channels - 1 if channels % 2 == 0 else channels
     result = Array.zeros((rows, columns, channels), f32)
     for row in prange(rows):
+        if channels == 3:
+            for column in range(columns):
+                stays, place = shares[row, column] <= f32(0.0), 3 * column
+                red, green = weighed[row, place], weighed[row, place + 1]
+                blue = weighed[row, place + 2]
+                result[row, column, 0] = picture[row, column, 0] if stays else red
+                result[row, column, 1] = picture[row, column, 1] if stays else green
+                result[row, column, 2] = picture[row, column, 2] if stays else blue
+            continue
         for column in range(columns):
             alpha = weighed[row, column * channels + colors] if colors < channels else f32(1.0)
             for channel in range(channels):
@@ -217,9 +233,7 @@ def _softened(source: _Blurred, target: f64, reach: f64) -> _Blurred:
         # A piece of the row at a time, for all it needs to stay in the fastest memory.
         for begin in range(0, width, _PIECE):
             end = min(width, begin + _PIECE)
-            _add_rows(
-                line[first + begin : first + end], source.numbers, row - grown, begin, weights
-            )
+            _add_rows(line, first, source.numbers, row - grown, (begin, end), weights)
         for i in range(first):
             line[i] = line[first + i % channels]
             line[first + width + i] = line[first + width - channels + i % channels]
@@ -230,29 +244,32 @@ def _softened(source: _Blurred, target: f64, reach: f64) -> _Blurred:
 
 
 def _add_rows(
-    line: InOut[Array[f32, 1]], numbers: Array[f32, 2], row: int, begin: int,
-    weights: Array[f32, 1],
+    line: InOut[Array[f32, 1]], first: int, numbers: Array[f32, 2], row: int,
+    part: tuple[int, int], weights: Array[f32, 1],
 ) -> None:
-    """Adds to `line` the numbers from `begin` on of the rows around `row`, each two that are
-    equally far from it by the weight for that. Past the edges the outermost row repeats. Two pairs
-    go in one pass, in the order of `weights`, on which the last digits depend."""
+    """Adds to `line`, whose place `first` stands for the start of a row, the numbers in `part`,
+    from the first to before the second, of the rows around `row`, each two that are equally far
+    from it by the weight for that. Past the edges the outermost row repeats. Two pairs go in one
+    pass, in the order of `weights`, on which the last digits depend."""
     last = numbers.shape[0] - 1
-    # `line` reaches from `begin` to the end of a row at most.
+    # `part` ends with the row at most, and `line` is longer than that by `first` at either end.
     with unsafe:
         for k in range(0, len(weights) - 1, 2):
             a, b = max(0, min(last, row - k)), max(0, min(last, row + k))
             c, d = max(0, min(last, row - k - 1)), max(0, min(last, row + k + 1))
-            first, second = weights[k], weights[k + 1]
-            for i in range(len(line)):
-                near = numbers.unchecked[a, begin + i] + numbers.unchecked[b, begin + i]
-                next = numbers.unchecked[c, begin + i] + numbers.unchecked[d, begin + i]
-                line.unchecked[i] = line.unchecked[i] + first * near + second * next
+            inner, outer = weights[k], weights[k + 1]
+            for i in range(part[0], part[1]):
+                near = numbers.unchecked[a, i] + numbers.unchecked[b, i]
+                next = numbers.unchecked[c, i] + numbers.unchecked[d, i]
+                line.unchecked[first + i] = (
+                    line.unchecked[first + i] + inner * near + outer * next
+                )
     if len(weights) % 2 == 1:
         k = len(weights) - 1
         a, b = max(0, min(last, row - k)), max(0, min(last, row + k))
         weight = weights[k]
-        for i in range(len(line)):
-            line[i] += weight * (numbers[a, begin + i] + numbers[b, begin + i])
+        for i in range(part[0], part[1]):
+            line[first + i] += weight * (numbers[a, i] + numbers[b, i])
 
 
 def _add_along(
@@ -312,23 +329,30 @@ def _next(blur: f64, radius: f64) -> f64:
     return min(radius, blur * sqrt(2.0))
 
 
-def _levels(shares: Array[f32, 2], radius: f64) -> Array[u8, 2]:
+def _levels(shares: Array[f32, 2], radius: f64) -> tuple[Array[u8, 2], Array[i64, 1]]:
     """Between which two of the blurs each pixel's own lies: 1 for none and the first, 2 for the
-    first and the second, and so on, or 0 where the pixel stays as it is."""
+    first and the second, and so on, or 0 where the pixel stays as it is. The second array has for
+    each row a bit for every level there is in it, as 2 to the power of the level. A radius of a
+    million takes 43 of them."""
     bounds = [0.0]
     high = min(radius, _SMALLEST)
     while high > bounds[len(bounds) - 1]:
         bounds.append(high)
         high = _next(high, radius)
     rows, columns = shares.shape
-    levels = Array.zeros((rows, columns), u8)
+    levels, held = Array.zeros((rows, columns), u8), Array.zeros(rows, i64)
     for row in prange(rows):
+        level = 0
         for column in range(columns):
-            size, level = _own_blur(shares[row, column], radius), 0
+            size = _own_blur(shares[row, column], radius)
+            # The search starts from the pixel before, whose level is mostly the same.
             while level < len(bounds) and size > bounds[level]:
                 level += 1
+            while level > 0 and not size > bounds[level - 1]:
+                level -= 1
             levels[row, column] = u8(level)
-    return levels
+            held[row] = held[row] | 1 << level
+    return (levels, held)
 
 
 def _own_blur(share: f32, radius: f64) -> f64:
@@ -337,15 +361,31 @@ def _own_blur(share: f32, radius: f64) -> f64:
 
 
 def _mix(
-    result: InOut[Array[f32, 2]], shares: Array[f32, 2], levels: Array[u8, 2], level: int,
-    radius: f64, near: _Blurred, low: f64, far: _Blurred, high: f64,
+    result: InOut[Array[f32, 2]], shares: Array[f32, 2], levels: Array[u8, 2],
+    held: Array[i64, 1], level: int, radius: f64, near: _Blurred, low: f64, far: _Blurred,
+    high: f64,
 ) -> None:
     """Fills in the pixels of `result` that `levels` has at `level`, whose own blur is above `low`
-    and up to `high`, from `near`, the picture blurred by `low`, and `far`, blurred by `high`."""
+    and up to `high`, from `near`, the picture blurred by `low`, and `far`, blurred by `high`.
+    `held` tells which rows have such pixels."""
     rows, columns = shares.shape
     channels = near.channels
     for row in prange(rows):
-        if not _has(levels[row, :], u8(level)):
+        if held[row] >> level & 1 == 0:
+            continue
+        if far.cell == 1:
+            # Both blurs have cells of one pixel, so there is nothing between them to work out.
+            for column in range(columns):
+                if levels[row, column] != u8(level):
+                    continue
+                size = _own_blur(shares[row, column], radius)
+                share = f32((size * size - low * low) / (high * high - low * low))
+                start = (near.margin + column) * channels
+                other = (far.margin + column) * channels
+                for i in range(channels):
+                    number = near.numbers[near.margin + row, start + i]
+                    blurred = far.numbers[far.margin + row, other + i]
+                    result[row, column * channels + i] = number + share * (blurred - number)
             continue
         less, more = _row_of(near, row), _row_of(far, row)
         shift, further = _doublings(near.cell), _doublings(far.cell)
@@ -364,14 +404,6 @@ def _mix(
                 if further > 0:
                     blurred += along * (more[other + channels + i] - blurred)
                 result[row, column * channels + i] = number + share * (blurred - number)
-
-
-def _has(levels: Array[u8, 1], level: u8) -> bool:
-    """Whether `level` is among `levels`."""
-    found = 0
-    for i in range(len(levels)):
-        found += int(levels[i] == level)
-    return found > 0
 
 
 def _row_of(source: _Blurred, row: int) -> Array[f32, 1]:
