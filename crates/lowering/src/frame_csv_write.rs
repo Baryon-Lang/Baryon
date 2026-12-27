@@ -2,10 +2,10 @@
 //! by the Baryon code in `<std>/frame_csv_write.byn`. The `frame_csv` module reads such files.
 //!
 //! The library knows nothing of the schema, so this module calls it in a loop over groups of
-//! 65,536 rows: once for each column, which adds the column's cells of those rows to a table by
-//! the column's type, and once for the group's lines, which `csv_lines` joins from the table and
-//! adds to those before. So only one group's cells take memory at a time. `csv_write` then writes
-//! the header and the lines, and only this last call can fail.
+//! 65,536 rows, after `csv_open` has made the file with its header: once for each column, which
+//! adds the column's cells of those rows to a table by the column's type, and once for the group's
+//! lines, which `csv_lines` writes from the table. So only one group's cells take memory at a time.
+//! `csv_close` ends the file. These three can fail, and an error on the way closes the file.
 
 use crate::builder::Builder;
 use crate::optional_arrays::{VALIDITY, VALUES};
@@ -13,18 +13,18 @@ use mir::{
     Argument, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue, TerminatorKind,
 };
 use syntax::NodeId;
-use types::{Column, Float, Primitive, Type, TypeKind};
+use types::{Column, Float, Primitive, StandardType, Type, TypeKind};
 
 /// A call that adds a column's cells to a table: the library function, its type arguments, and its
 /// arguments after the table and the group of rows.
 type PartCall<'db> = (&'static str, Vec<Type<'db>>, Vec<Place>);
 
 impl<'db> Builder<'db> {
-    /// `frame.to_csv(path)`, which gives nothing, into `place`: the lines of the file, then the
-    /// file written by the library's `csv_write`.
+    /// `frame.to_csv(path)`, which gives nothing, into `place`: the file made by the library's
+    /// `csv_open`, its lines, and its end by `csv_close`.
     ///
-    /// Cost at run time: one text for each cell of 65,536 rows at a time, and the text of the
-    /// whole file, held until it is written.
+    /// Cost at run time: one text for each cell of 65,536 rows at a time, and the text of their
+    /// lines.
     pub(crate) fn frame_to_csv(&mut self, place: Place, frame: NodeId, path: NodeId, node: NodeId) {
         let Some(columns) = self.frame_columns(frame) else {
             return self.unsupported(node, "`to_csv` of a value that is not a frame");
@@ -113,41 +113,47 @@ impl<'db> Builder<'db> {
         let rows = stored.project(Projection::Field(0));
         let rows = self.column_length(rows, first, node);
         let rows = Place::from(self.held(int, rows, node));
-        let Some(lines) = self.csv_lines(&calls, (&rows, &sep), node) else {
-            return;
-        };
         let path = self.borrow(path);
         let header = self.csv_header(node);
-        let given = [path, Place::from(headings), Place::from(lines), sep, header];
+        let given = [path, Place::from(headings), sep.clone(), header];
         let given = given.into_iter().map(Argument::Borrow).collect();
-        self.csv_call("csv_write", given, place, node);
+        let file = Type::new(self.db, TypeKind::Standard(StandardType::File));
+        let file = self.temporary(file, node);
+        if !self.csv_call("csv_open", given, Place::from(file), node) {
+            return;
+        }
+        self.drop_later(file);
+        if self.csv_lines(&calls, file, (&rows, &sep), node) {
+            let file = vec![Argument::Owned(Operand::Move(Place::from(file)))];
+            self.csv_call("csv_close", file, place, node);
+        }
     }
 
-    /// The lines of a CSV file of `rows` rows split by `sep`, as a list of texts that the caller's
-    /// scope drops: for each group of rows, `calls` adds each column's cells to a table, by the
-    /// library function, its type arguments and its arguments, and `csv_lines` joins them.
+    /// Writes the lines of a CSV file of `rows` rows split by `sep` to `file`: for each group of
+    /// rows, `calls` adds each column's cells to a table, by the library function, its type
+    /// arguments and its arguments, and `csv_lines` writes them. `false` after reporting that the
+    /// library is missing.
     fn csv_lines(
         &mut self,
         calls: &[PartCall<'db>],
+        file: Local,
         (rows, sep): (&Place, &Place),
         node: NodeId,
-    ) -> Option<Local> {
+    ) -> bool {
         let text = Type::new(self.db, TypeKind::Str);
         let list = Type::new(self.db, TypeKind::List(text));
         let part = Type::new(self.db, TypeKind::List(list));
         let table = Type::new(self.db, TypeKind::List(part));
         let int = self.int_type();
-        let groups = self.frame_call("csv_groups", Vec::new(), vec![rows.clone()], int, node)?;
-        let table = self.frame_call("csv_table", Vec::new(), Vec::new(), table, node)?;
+        let given = || vec![rows.clone()];
+        let groups = self.frame_call("csv_groups", Vec::new(), given(), int, node);
+        let table = self.frame_call("csv_table", Vec::new(), given(), table, node);
+        let (Some(groups), Some(table)) = (groups, table) else {
+            return false;
+        };
         self.drop_later(table);
-        let lines = self.temporary(list, node);
-        self.assign(
-            Place::from(lines),
-            Rvalue::Aggregate(list, Vec::new()),
-            node,
-        );
-        self.drop_later(lines);
-        let grown = |place: Local| Argument::InOut(Place::from(place));
+        let moved = |place: Local| Argument::Owned(Operand::Move(Place::from(place)));
+        let changed = |place: Local| Argument::InOut(Place::from(place));
         let lent = |places: &[Place]| places.iter().cloned().map(Argument::Borrow).collect();
         let mut called = true;
         self.counted_loop(
@@ -156,19 +162,19 @@ impl<'db> Builder<'db> {
             &mut |builder, group| {
                 let group = Argument::Borrow(Place::from(group));
                 for (function, types, given) in calls {
-                    let mut arguments = vec![grown(table), group.clone()];
+                    let mut arguments = vec![changed(table), group.clone()];
                     let given: Vec<_> = lent(given);
                     arguments.extend(given);
                     called &= builder.csv_add(function, types.clone(), arguments, node);
                 }
-                let mut arguments = vec![grown(table), grown(lines), group];
+                let mut arguments = vec![moved(file), changed(table), group];
                 let given: Vec<_> = lent(&[rows.clone(), sep.clone()]);
                 arguments.extend(given);
-                called &= builder.csv_add("csv_lines", Vec::new(), arguments, node);
+                called &= builder.csv_call("csv_lines", arguments, Place::from(file), node);
             },
             &mut |builder, next, _| builder.terminate(TerminatorKind::Goto(next), node),
         );
-        called.then_some(lines)
+        called
     }
 
     /// A call of the library function `name`, which gives nothing, with the type

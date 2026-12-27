@@ -175,7 +175,7 @@ def ecsv_write(
             out.write("# " + line + "\n")
         out.write(" ".join([_quoted(name) if every else _cell(name) for name in headings]) + "\n")
         for row in range(rows):
-            # Each cell goes to the file as it is, as `csv_write` does.
+            # Each cell goes to the file as it is, as `csv_lines` does on one core.
             for position in range(len(columns)):
                 for part in range(parts_of[position]):
                     if position > 0 or part > 0:

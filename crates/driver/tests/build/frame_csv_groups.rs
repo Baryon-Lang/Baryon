@@ -81,11 +81,13 @@ fn expected(rows: u32) -> String {
     format!("number,count,half,other,single,narrow,word,note\n{lines}")
 }
 
-/// A part holds 1,024 rows and a group 65,536, so the frames have a row less, as many, and a row
-/// more than each, besides no rows and one.
+/// A table of up to 4,096 rows is one part, and in a larger one a part holds 1,024 rows and a group
+/// 65,536, so the frames have as many rows as fill these and one more, besides no rows and one.
 #[test]
 fn every_row_is_written_wherever_the_rows_are_cut() {
-    let sizes = [0, 1, 1023, 1024, 1025, 65_535, 65_536, 65_537, 140_000];
+    let sizes = [
+        0, 1, 4096, 4097, 5120, 5121, 65_535, 65_536, 65_537, 140_000,
+    ];
     let directory = package("csv_groups", &[("main.byn", PROGRAM)]).unwrap();
     let (output, executable) = baryon_build(&directory).unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
@@ -109,4 +111,52 @@ fn every_row_is_written_wherever_the_rows_are_cut() {
             "{rows} rows of one column"
         );
     }
+}
+
+/// A date in the last of 70,000 rows has a microsecond, so every row is written with six digits,
+/// those of the first group of rows too. A file that cannot be written gives the error, with
+/// nothing left that would stop the program when the file is dropped. `/dev/full` is a device of Linux.
+#[cfg(target_os = "linux")]
+const DATES: &str = "\
+from datetime import datetime, timedelta
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    start = datetime(2026, 1, 1)
+    whens = [start + timedelta(days=row % 9) for row in range(70000)]
+    whens[-1] = datetime(2026, 1, 1, 0, 0, 0, 5)
+    frame = DataFrame({\"when\": whens})
+    frame.to_csv(\"when.csv\")
+    lines = open(\"when.csv\").read().splitlines()
+    print(len(lines), lines[1], lines[69999], lines[70000])
+    print(sum([len(line) for line in lines[1:]]))
+    frame.head(3).to_csv(\"few.csv\")
+    print(open(\"few.csv\").read(), end=\"\")
+    for rows in [3, 5000, 70000]:
+        try:
+            frame.head(rows).to_csv(\"/dev/full\")
+        except OSError as error:
+            print(error)
+";
+
+#[cfg(target_os = "linux")]
+#[test]
+fn dates_have_one_form_and_a_full_disk_is_an_error() {
+    let directory = package("csv_group_dates", &[("main.byn", DATES)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable)
+        .current_dir(directory.join("package"))
+        .output()
+        .unwrap();
+    assert_eq!(stderr(&ran), "");
+    let full = "[Errno 28] No space left on device: '/dev/full'\n".repeat(3);
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        format!(
+            "70001 2026-01-01 00:00:00.000000 2026-01-06 00:00:00.000000 \
+             2026-01-01 00:00:00.000005\n1820000\n\
+             when\n2026-01-01\n2026-01-02\n2026-01-03\n{full}"
+        )
+    );
 }
