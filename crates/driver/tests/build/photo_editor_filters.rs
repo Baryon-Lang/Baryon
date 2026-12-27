@@ -104,7 +104,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
             tried += 1 if trial.made().size == layer.size else 0
     print(tried)
 "#;
-    let directory = package("photo-filters", &[("main.byn", main), EDITOR[1], EDITOR[4]])?;
+    let directory = package("photo-filters", &[("main.byn", main), EDITOR[1], EDITOR[5]])?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
@@ -194,7 +194,7 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
 "##;
     let directory = package(
         "photo-stand-in",
-        &[("main.byn", main), EDITOR[1], EDITOR[4]],
+        &[("main.byn", main), EDITOR[1], EDITOR[5]],
     )?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
@@ -235,7 +235,7 @@ fn the_example_photo_editor_follows_a_slider_on_a_large_picture() -> io::Result<
             yellow,
         ),
         // Edit, Double size.
-        ("mousemove 118 22 click 1 mousemove 118 409 click 1", yellow),
+        ("mousemove 118 22 click 1 mousemove 118 361 click 1", yellow),
         // Filter, Levels, and its slider Black pulled to the end and held there.
         ("mousemove 293 22 click 1 mousemove 293 49 click 1", yellow),
         ("mousemove 150 222 mousedown 1 mousemove 260 222", red),
