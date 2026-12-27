@@ -34,7 +34,7 @@ from images_tables import (
     to_float_light,
     to_word,
     unchanged,
-    word_tables,
+    word_tables_for,
 )
 
 # How many pixels wide a strip is. Wider ones no longer fit into the second level of memory.
@@ -74,7 +74,7 @@ def blurred_bytes(samples: Array[u8, 3], across: f64, down: f64, cut: f64) -> Ar
 
 def blurred_words(samples: Array[u16, 3], across: f64, down: f64, cut: f64) -> Array[u16, 3]:
     """The same for 16-bit `samples`."""
-    tables = word_tables()
+    tables = word_tables_for(samples)
     kernels = (_kernel(across, cut), _kernel(down, cut))
     return _blurred(
         samples, kernels, tables, 65535.0, from_word, load_word, store_word, to_word, to_float,

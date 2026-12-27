@@ -31,7 +31,7 @@ from images_tables import (
     to_word,
     unchanged,
     word_for_number,
-    word_tables,
+    word_tables_for,
 )
 
 
@@ -142,7 +142,8 @@ def light_changed[S](
         _change(bytes, settings, change, tables, load_byte, store_byte, encoded, linear)
         return Image._of(bytes)
     if depth == 16:
-        words, tables = image.to_array(u16), word_tables()
+        words = image.to_array(u16)
+        tables = word_tables_for(words)
         _change(words, settings, change, tables, load_word, store_word, encoded, linear)
         return Image._of(words)
     floats, tables = image.to_array(f32), no_tables()

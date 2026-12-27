@@ -21,7 +21,8 @@ from images_tables import (
     to_byte,
     to_float,
     to_word,
-    word_tables,
+    word_tables_back,
+    word_tables_for,
 )
 
 
@@ -32,7 +33,8 @@ def light_of(image: Image) -> Array[f32, 3]:
     if depth == 8:
         return _lit(image.to_array(u8), 255.0, byte_tables(), from_byte, load_byte)
     if depth == 16:
-        return _lit(image.to_array(u16), 65535.0, word_tables(), from_word, load_word)
+        words = image.to_array(u16)
+        return _lit(words, 65535.0, word_tables_for(words), from_word, load_word)
     return _lit(image.to_array(f32), 1.0, no_tables(), from_float, load_float)
 
 
@@ -47,7 +49,7 @@ def image_of(light: Array[f32, 3], mode: str) -> Raises[Image, ValueError]:
     if channels == light.shape[2] and depth == 8:
         return Image._of(_numbered(light, 255.0, byte_tables(), to_byte, store_byte))
     if channels == light.shape[2] and depth == 16:
-        return Image._of(_numbered(light, 65535.0, word_tables(), to_word, store_word))
+        return Image._of(_numbered(light, 65535.0, word_tables_back(), to_word, store_word))
     fine = Image._of(_numbered(light, 1.0, no_tables(), to_float, store_float))
     return fine.convert(mode)
 

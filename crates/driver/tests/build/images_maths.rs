@@ -459,6 +459,28 @@ fn sums_of_taps_change_no_sample() -> io::Result<()> {
     Ok(())
 }
 
+/// Samples of 16 bits, most of them found by a parabola, are those of the power.
+#[test]
+fn parabolas_change_no_sample() -> io::Result<()> {
+    let found = printed_beside(
+        "images-tables",
+        include_str!("../fixtures/images/tables.byn"),
+        &[
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+        ],
+        &[],
+    )?;
+    assert_eq!(found, "1048699 lights, samples that differ: 0\n");
+    Ok(())
+}
+
 /// The filters that follow published rules or our own, not GIMP's, give what those rules say.
 #[test]
 fn own_rules_give_the_numbers_worked_out() -> io::Result<()> {
