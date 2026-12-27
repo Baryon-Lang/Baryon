@@ -158,6 +158,38 @@ def joined_with_blur[U: Number, B: Number, R: Number, S](
     return _laid_out(strips, columns, channels)
 
 
+def difference_of_blurs(samples: Array[u8, 3], narrow: f64, wide: f64) -> Array[u8, 3]:
+    """The 8-bit `samples` blurred as by `blurred_bytes` with the deviation `narrow` both ways, less
+    the same with `wide`, as light and before it is rounded into samples. The alpha is that of the
+    first. Neither blur is written down as a picture: the two meet in the strips."""
+    rows, columns, channels = samples.shape
+    if rows == 0 or columns == 0:
+        return samples.copy()
+    colors = channels - 1 if channels % 2 == 0 else channels
+    tables, first, second = byte_tables(), _kernel(narrow, 0.0), _kernel(wide, 0.0)
+    kept = _across(samples, first, tables, 255.0, from_byte, load_byte, unchanged)
+    less = _across(samples, second, tables, 255.0, from_byte, load_byte, unchanged)
+    strips = Array.zeros(((columns + _WIDTH - 1) // _WIDTH, rows, _WIDTH * channels), u8)
+    for strip in prange(strips.shape[0]):
+        left = strip * _WIDTH
+        count = min(_WIDTH, columns - left)
+        near = _down(kept, first, left, (rows, columns, channels), unchanged)
+        far = _down(less, second, left, (rows, columns, channels), unchanged)
+        for row in range(rows):
+            i, j = first.reach + row, second.reach + row
+            for column in range(count):
+                place = column * channels
+                alpha, other = 1.0, 1.0
+                if colors < channels:
+                    alpha, other = near[i, place + colors], far[j, place + colors]
+                    strips[strip, row, place + colors] = to_byte(255.0 * alpha)
+                for channel in range(colors):
+                    light = near[i, place + channel] / alpha if alpha > 0.0 else 0.0
+                    light -= far[j, place + channel] / other if other > 0.0 else 0.0
+                    strips[strip, row, place + channel] = store_byte(light, tables)
+    return _laid_out(strips, columns, channels)
+
+
 def _blurred[T: Number, B: Number](
     samples: Array[T, 3], kernels: tuple[_Kernel, _Kernel], tables: Tables,
     white: f64, number: Callable[[T], f64], load: Callable[[T, Tables], f64],

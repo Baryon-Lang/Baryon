@@ -623,6 +623,9 @@ each may carry new features as well as fixes.
   pictures of 8 and 16 bits (roadmap 4.8.115).
 - **`zoom_blur`** takes about a quarter less time and **`circular_blur`** a sixth less, with the same
   samples: 1.3 and 1.4 s on four cores for 24 million pixels where they took 1.8 (roadmap 4.8.117).
+- **`edge`** takes 0.12 s and **`difference_of_gaussians`** 0.46 s on four cores for 24 million
+  pixels of 8 bits, where 1.0.0 took 4.7 and 2.0, with the same samples. The change in roadmap
+  4.8.98 had brought them to 0.42 and 0.80 (roadmap 4.8.118).
 - **Saving PNG and TIFF files**, with the same bytes as before: the filters of the rows are chosen in
   less time. On one core a photograph of 24 million pixels is saved as TIFF in 3.4 s where it took
   4.7 ([Cost](docs/reference/images.md#cost), roadmap 4.8.107).

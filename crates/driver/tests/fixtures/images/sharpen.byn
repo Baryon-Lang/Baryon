@@ -1,12 +1,13 @@
-"""The filters of `images_sharpen` against those of `images_edges`, whose numbers are compared with
-GIMP's elsewhere: every sample has to be the same.
+"""The quick filters for 8 bits of `images_sharpen`, `images_outlines` and `images_gauss` against
+those of `images_edges`, whose numbers are compared with GIMP's elsewhere: every sample has to be the
+same.
 """
 
 from images_blur import Border
 from images_edges import Edge, edges, gaussian_difference, high_passed, sharpened
-from images_sharpen import (
-    difference_of_bytes, edges_of_bytes, high_passed_bytes, sharpened_bytes
-)
+from images_gauss import difference_of_blurs
+from images_outlines import edges_of_bytes
+from images_sharpen import high_passed_bytes, sharpened_bytes
 from images_tables import byte_tables, store_byte, to_byte
 
 
@@ -75,11 +76,12 @@ def main() -> None:
                 high = high_passed(light, radius, amount)
                 counts[1] += apart(high_passed_bytes(picture, radius, amount), high)
                 less = gaussian_difference(light, radius, 2.0)
-                counts[2] += apart(difference_of_bytes(picture, radius, 2.0), less)
+                counts[2] += apart(difference_of_blurs(picture, radius, 2.0), less)
             for kind in kinds:
                 for border in borders:
-                    slopes = edges(light, kind, 1.5, border)
-                    counts[3] += apart(edges_of_bytes(picture, kind, 1.5, border), slopes)
+                    for amount in [0.05, 1.5, 700.0]:
+                        slopes = edges(light, kind, amount, border)
+                        counts[3] += apart(edges_of_bytes(picture, kind, amount, border), slopes)
     print(samples_seen, "samples in 16 pictures")
     for name, count in zip(["unsharp mask", "high pass", "difference", "edge"], counts):
         print(name, count)
