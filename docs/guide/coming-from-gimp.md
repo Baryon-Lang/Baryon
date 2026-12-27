@@ -162,6 +162,10 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 | Hot | [`broadcast_safe`](../reference/image-colors.md#colours-too-strong-for-television) ≠ |
 | Info > Histogram, Border Average | Work on the numbers of `image.to_array(f32)` |
 
+`broadcast_safe` works out the light of a colour first, as the television standards do, where GIMP's
+Hot puts the numbers of the file in its place. Near the limit the two find different colours too
+strong.
+
 Not here: Shadows-Highlights.
 
 ## Filters
@@ -221,6 +225,10 @@ Not here: Shadows-Highlights.
 | Edge-Detect > Neon | `neon` ≠ |
 | Enhance > Antialias, NL Filter | `antialias`, `nl_filter` ≠ |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
+
+`gradient_flare` has the parts of GIMP's Gradient Flare, but rules of its own, so a flare looks
+different. It takes gradients as lists and reads none of GIMP's flare files, and its parts cannot be
+painted with Overlay.
 
 Not here: Red Eye Removal.
 
