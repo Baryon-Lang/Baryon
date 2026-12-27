@@ -13,7 +13,7 @@ each function where it comes from.
 """
 
 from images_colors import encoded, linear
-from images_middles import placed_around
+from images_middle_ranks import placed_around
 
 _STEPS: Final = 1024.0  # the steps in which Median counts alpha, from clear to opaque
 
