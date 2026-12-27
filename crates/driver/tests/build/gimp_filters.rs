@@ -68,6 +68,58 @@ fn filters_of_gimp_give_the_picture_gimp_shows() -> io::Result<()> {
     Ok(())
 }
 
+/// What comes of files whose filters say what GIMP would not write.
+const ODD: &str = "\
+fine: (20, 18)
+a colour: XCF file: layer \"Paint\" has the filter gegl:box-blur, whose setting radius is \
+    of another kind: merge it in GIMP
+no colour: XCF file: layer \"Paint\" has the filter gegl:color-to-alpha, whose setting \
+    color is of another kind: merge it in GIMP
+text: XCF file: layer \"Paint\" has the filter gegl:invert-gamma, whose setting config is \
+    not known: merge it in GIMP
+clamp: XCF file: layer \"Paint\" has the filter gegl:box-blur, whose setting config is not \
+    known: merge it in GIMP
+clamp itself: XCF file: layer \"Paint\" has the filter gimp:levels, whose setting clamp is \
+    not known: merge it in GIMP
+hue: (16, 14)
+hue of levels: (16, 14)
+hue light: (16, 14)
+odd: XCF file: layer \"Paint\" has the filter gimp:curves, with a damaged curve
+many: XCF file: layer \"Paint\" has the filter gimp:curves, int() result out of range: \
+    '99999999999999999999'
+no number: XCF file: a filter of layer \"Paint\": a setting must be finite
+blur: XCF file: a filter of layer \"Paint\": it takes a picture of 6500016 by 6500014, more \
+    than 22369649 pixels
+endless: XCF file: a filter of layer \"Paint\": a setting must be finite
+box: XCF file: a filter of layer \"Paint\": it takes a picture of 20016 by 20014, more than \
+    22369649 pixels
+motion: XCF file: a filter of layer \"Paint\": it takes a picture of 707124 by 707122, more \
+    than 22369649 pixels
+threshold: XCF file: a filter of layer \"Paint\": it takes a picture of 6000016 by 6000014, \
+    more than 22369649 pixels
+steps: XCF file: a filter of layer \"Paint\": it takes a picture of 20016 by 20014, more \
+    than 22369649 pixels
+empty blocks: XCF file: a filter of layer \"Paint\": a setting is 1 to 1000000, not 0.0
+";
+
+/// Settings of another kind, texts of another filter and blurs without an end are errors: they do
+/// not end the program, and take no gigabytes of memory.
+#[test]
+fn odd_filters_of_gimp_are_errors() -> io::Result<()> {
+    let main = include_str!("../fixtures/gimp_xcf/filters_odd.byn");
+    let directory = package("gimp-filters-odd", &[("main.byn", main)])?;
+    let part = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/gimp_xcf")
+        .join("filters-part.xcf");
+    fs::copy(part, directory.join("filters-part.xcf"))?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), ODD);
+    Ok(())
+}
+
 /// The page of the reference holds what its program prints.
 #[test]
 fn the_page_about_filters_of_gimp_holds() -> io::Result<()> {

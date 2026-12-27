@@ -84,20 +84,24 @@ def _settings(
     `ValueError`, the end of a sentence, for a filter or a setting that is not known."""
     settings: list[f64] = []
     starts: dict[str, int] = {}
+    counts: dict[str, int] = {}
     for name, usual in settings_of(operation):
         starts[name.copy()] = len(settings)
+        counts[name.copy()] = len(usual)
         settings.extend(usual)
     for item in properties:
         if item.kind != ARGUMENT:
             continue
         name, at = text(data, item.start)
         kind = word(data, at)
+        if name not in starts or name == "clamp":
+            raise ValueError(f"whose setting {name} is not known: merge it in GIMP")
         if name == "config":
             _read_config(operation, text(data, at + 4)[0], settings)
             continue
-        if name not in starts:
-            raise ValueError(f"whose setting {name} is not known: merge it in GIMP")
         start = starts[name]
+        if (kind == 8) != (counts[name] == 4):
+            raise ValueError(f"whose setting {name} is of another kind: merge it in GIMP")
         if kind == 8:
             red, green, blue, alpha = _color(data, at + 4)
             settings[start], settings[start + 1] = red, green
@@ -155,20 +159,20 @@ def _read_config(
         if words[k] != "(":
             continue
         name, value = words[k + 1].copy(), words[k + 2].copy()
-        if name == "channel" or name == "range":
-            block = _which(value, CHANNELS if name == "channel" else HUES)
-        elif name == "trc":
+        if name == ("range" if operation == "gimp:hue-saturation" else "channel"):
+            block = _which(value, HUES if name == "range" else CHANNELS)
+        elif name == "trc" and operation != "gimp:hue-saturation":
             settings[0] = f64(_which(value, "linear non-linear perceptual"))
-        elif name == "clamp-input" or name == "clamp-output":
+        elif name in ["clamp-input", "clamp-output"] and operation == "gimp:levels":
             settings[1 if name == "clamp-input" else 2] = 1.0 if value == "yes" else 0.0
         elif name == "curve-type" and value != "smooth":
             raise ValueError("with a curve drawn by hand: merge it in GIMP")
-        elif name == "points":
+        elif name == "points" and operation == "gimp:curves":
             count = int(value)
-            if count < 0 or count > len(words) - k - 3:
+            if count < 0 or count % 2 != 0 or count > len(words) - k - 3:
                 raise ValueError("with a damaged curve")
             curves[block] = [float(words[k + 3 + i]) for i in range(count)]
-        elif name == "overlap":
+        elif name == "overlap" and operation == "gimp:hue-saturation":
             settings[-1] = float(value)
         elif operation == "gimp:levels" and name in LEVELS.split():
             settings[3 + 5 * block + _which(name, LEVELS)] = float(value)
