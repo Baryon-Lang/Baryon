@@ -7,11 +7,13 @@ from images_modes import channels_in, depth_in
 from images_solid import solid_mode
 from images_tables import (
     Tables,
+    byte_of_grey,
     byte_tables_back,
     byte_tables_there,
     from_byte,
     from_float,
     from_word,
+    grey_byte,
     load_byte,
     load_float,
     load_word,
@@ -51,6 +53,8 @@ def image_of(light: Array[f32, 3], mode: str) -> Raises[Image, ValueError]:
         return Image._of(_numbered(light, 255.0, byte_tables_back(), to_byte, store_byte))
     if channels == light.shape[2] and depth == 16:
         return Image._of(_numbered(light, 65535.0, word_tables_back(), to_word, store_word))
+    if channels < 3 and depth == 8:
+        return Image._of(_greyed(light, channels == 2))
     fine = Image._of(_numbered(light, 1.0, no_tables(), to_float, store_float))
     return fine.convert(mode)
 
@@ -114,4 +118,24 @@ def _numbered[T: Number](
             samples[row, column, 2] = store(f64(light[row, column, 2]), tables)
             if channels == 4:
                 samples[row, column, 3] = number(f64(light[row, column, 3]) * white)
+    return samples
+
+
+def _greyed(light: Array[f32, 3], has_alpha: bool) -> Array[u8, 3]:
+    """The 8-bit grey samples for `light`, with its alpha when `has_alpha`. The light of a grey
+    picture has three equal colours, which takes one look into the tables and no powers."""
+    rows, columns, channels = light.shape
+    tables = byte_tables_back()
+    samples = Array.zeros((rows, columns, 2 if has_alpha else 1), u8)
+    for row in prange(rows):
+        for column in range(columns):
+            red, green = light[row, column, 0], light[row, column, 1]
+            blue = light[row, column, 2]
+            if red == green and green == blue:
+                samples[row, column, 0] = grey_byte(f64(red), tables)
+            else:
+                samples[row, column, 0] = byte_of_grey(f64(red), f64(green), f64(blue))
+            if has_alpha:
+                alpha = f64(light[row, column, 3]) if channels == 4 else 1.0
+                samples[row, column, 1] = to_byte(255.0 * alpha)
     return samples

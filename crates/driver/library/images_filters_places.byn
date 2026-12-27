@@ -8,6 +8,7 @@ from images import Image
 from images_blur import motion_blurred, motion_pixel, motion_weights
 from images_checks import check_center, check_finite, check_radius, check_same_size, check_share
 from images_focus import Focus, Shape, focus_shares, seamlessly_blurred, variably_blurred
+from images_gauss import seamless_bytes, seamless_greys, seamless_words
 from images_lens import circle_blurred, lens_blurred, lens_pixel, lens_weights, zoom_blurred
 from images_light import image_of, light_of
 from images_modes import depth_in
@@ -229,4 +230,11 @@ def tileable_blur(image: Image, radius: f64 = 2.0) -> Raises[Image, ValueError]:
     `ValueError` when `radius` is not from 0 to 1000000.
     """
     check_radius(radius)
-    return image_of(seamlessly_blurred(light_of(image), radius, radius, 0.0), solid_mode(image))
+    mode = solid_mode(image)
+    if mode in ("RGB", "RGBA"):
+        return Image._of(seamless_bytes(image.to_array(u8), radius))
+    if mode in ("L", "LA"):
+        return Image._of(seamless_greys(image.to_array(u8), radius))
+    if mode in ("RGB;16", "RGBA;16"):
+        return Image._of(seamless_words(image.to_array(u16), radius))
+    return image_of(seamlessly_blurred(light_of(image), radius, radius, 0.0), mode)
