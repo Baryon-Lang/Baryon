@@ -1,0 +1,57 @@
+"""What `nan_policy=` and `axis=` of the `stats` module do to a sample (roadmap 3.23.8). An internal
+file: a program imports from `stats`.
+"""
+
+from math import isnan
+
+
+def kept(a: Array[f64, 1], nan_policy: str) -> Array[f64, 1]:
+    """The values of `a` that a function works with when `nan_policy` is not "propagate": for
+    "omit" those that are not NaN, and for "raise" all of them. Panics for "raise" where one is NaN,
+    with SciPy's message, and for another policy."""
+    result = a[Array([not isnan(value) for value in a])]
+    _check_policy(nan_policy, len(result) == len(a))
+    return result
+
+
+def kept_pairs(
+    a: Array[f64, 1], b: Array[f64, 1], nan_policy: str
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`kept` for pairs of values: a pair with a NaN on either side leaves as a whole. Panics where
+    the lengths differ."""
+    assert len(a) == len(b), "unequal length arrays"
+    good = Array([not isnan(a[i]) and not isnan(b[i]) for i in range(len(a))])
+    one = a[good]
+    _check_policy(nan_policy, len(one) == len(a))
+    return one, b[good]
+
+
+def _check_policy(nan_policy: str, complete: bool):
+    """Panics for "raise" unless the sample is `complete`, and for a policy SciPy does not have."""
+    if nan_policy == "raise":
+        assert complete, "The input contains nan values"
+        return
+    assert nan_policy == "omit", "nan_policy must be 'propagate', 'raise' or 'omit'"
+
+
+def check_axis(axis: int | None):
+    """Panics unless `axis` is that of one sample: 0, -1 or None."""
+    if axis is not None:
+        assert axis == 0 or axis == -1, f"axis {axis} is out of bounds for array of dimension 1"
+
+
+def down_columns(axis: int) -> bool:
+    """Whether the samples of a matrix are its columns, `axis` 0 or -2, and not its rows, 1 or -1.
+    Panics for another axis."""
+    assert axis >= -2 and axis < 2, f"axis {axis} is out of bounds for array of dimension 2"
+    return axis == 0 or axis == -2
+
+
+def sample_count(a: Array[f64, 2], axis: int) -> int:
+    """How many samples `a` holds along `axis`."""
+    return a.shape[1] if down_columns(axis) else a.shape[0]
+
+
+def sample(a: Array[f64, 2], axis: int, index: int) -> Array[f64, 1]:
+    """The sample `index` of `a` along `axis`, copied."""
+    return a[:, index].copy() if down_columns(axis) else a[index, :].copy()

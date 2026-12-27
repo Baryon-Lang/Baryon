@@ -101,6 +101,32 @@ pub(crate) fn write_whole(
     written().map_err(|error| OsFailure::from_io(&error, path))
 }
 
+/// Writes what `emit` writes at the end of the file at `path`, making one that is not there: a part
+/// of a file written piece by piece (`<std>/fits_stream.byn`). A piece that cannot be written whole
+/// is cut off again, so the file is as it was.
+///
+/// # Errors
+///
+/// Fails as the operating system does.
+pub(crate) fn write_after(
+    path: &str,
+    emit: impl FnOnce(&mut dyn Write) -> io::Result<()>,
+) -> Result<(), OsFailure> {
+    let written = || {
+        let file = File::options().append(true).create(true).open(path)?;
+        let before = file.metadata()?.len();
+        let mut writer = BufWriter::with_capacity(BUFFER, &file);
+        let result = emit(&mut writer).and_then(|()| writer.flush());
+        // What is left in the buffer after a failure must not follow the cut.
+        drop(writer.into_parts());
+        if result.is_err() {
+            file.set_len(before)?;
+        }
+        result
+    };
+    written().map_err(|error| OsFailure::from_io(&error, path))
+}
+
 /// [`save`], with the system's error.
 fn saved(path: &str, plan: &[u8]) -> io::Result<()> {
     // Before anything else: a new file could take the place of one that may not be written.

@@ -104,6 +104,7 @@ class ScalarFormatter(Struct):
 
     vmin: f64  # the low end of the range the axis shows
     vmax: f64  # the high end of the range the axis shows
+    use_offset: bool = True  # whether ticks may share leading digits, matplotlib's `useOffset`
 
     def format_ticks(self, values: list[f64]) -> list[str]:
         """The label of each tick in `values`, as matplotlib's `format_ticks`."""
@@ -134,7 +135,7 @@ class ScalarFormatter(Struct):
         low = min(self.vmin, self.vmax)
         high = max(self.vmin, self.vmax)
         shown = [value for value in values if low <= value and value <= high]
-        offset = _offset(shown)
+        offset = _offset(shown) if self.use_offset else 0.0
         power = 0
         if len(shown) > 0:
             magnitude = 0

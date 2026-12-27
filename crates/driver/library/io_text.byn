@@ -1,0 +1,164 @@
+"""Internal file of the `io` module (decision 0062): `StringIO`, a text file that lies in memory
+(roadmap 1.7.163).
+
+The text is kept as UTF-8, so that reading goes on from a place in the bytes, whatever characters
+come before it. Python counts a position in characters: `tell` and `seek` count them from the
+beginning, and nothing else has to.
+"""
+
+
+def _text_of(data: Array[u8, 1]) -> str:
+    """The text that the bytes `data` write in UTF-8. They are whole characters of a text, so they
+    always do."""
+    try:
+        return data.decode()
+    except ValueError:
+        return ""
+
+
+def _after(data: Array[u8, 1], start: int, stop: int, count: int) -> tuple[int, int]:
+    """Where in `data` the first `count` characters from the byte `start` end, before the byte
+    `stop`, and how many of them there were not."""
+    at = start
+    left = count
+    while left > 0 and at < stop:
+        at += 1
+        # The bytes of a character after its first are 128 to 191.
+        while at < stop and 128 <= data[at] < 192:
+            at += 1
+        left -= 1
+    return (at, left)
+
+
+class StringIO(Struct):
+    """A text file in memory, and the position where the next read or write begins. It grows as it is
+    written to, and a `for` loop goes over its lines."""
+
+    _held: Array[u8, 1]  # the text in UTF-8, with room to grow after it
+    _size: int  # how many bytes of `_held` the text has
+    _at: int  # the byte the position is at, up to `_size`
+    _beyond: int  # how many characters past the end a `seek` went, as in Python
+
+    def __init__(self, initial_value: str = ""):
+        """An empty file, or one that holds `initial_value`, at its beginning."""
+        self._held = initial_value.encode()
+        self._size = len(self._held)
+        self._at = 0
+        self._beyond = 0
+
+    def __enter__(self: Owned[Self]) -> Self:
+        """The file itself, for `with StringIO() as memory:`."""
+        return self
+
+    def __exit__(self) -> None:
+        """Nothing: the memory is given back when the file goes out of use."""
+
+    def __next__(self: InOut[Self]) -> Raises[str, StopIteration]:
+        """The next line, for a `for` loop, or `StopIteration` at the end."""
+        if self._at >= self._size:
+            raise StopIteration()
+        return self.readline()
+
+    def getvalue(self) -> str:
+        """All the text, wherever the position is."""
+        return _text_of(self._held[: self._size])
+
+    def read(self: InOut[Self], size: int = -1) -> str:
+        """The next `size` characters, fewer when the text ends before, or all the rest when `size`
+        is negative. The position moves past them. At the end it gives an empty text."""
+        start = self._at
+        self._at = self._size if size < 0 else _after(self._held, start, self._size, size)[0]
+        return _text_of(self._held[start : self._at])
+
+    def readline(self: InOut[Self]) -> str:
+        """The rest of the line with the `\\n` that ends it, which the last line may lack, or an
+        empty text at the end."""
+        start = self._at
+        stop = start
+        while stop < self._size and self._held[stop] != 10:
+            stop += 1
+        self._at = min(stop + 1, self._size)
+        return _text_of(self._held[start : self._at])
+
+    def readlines(self: InOut[Self]) -> list[str]:
+        """The lines that are left, each with its `\\n`."""
+        lines: list[str] = []
+        while self._at < self._size:
+            lines.append(self.readline())
+        return lines
+
+    def write(self: InOut[Self], s: str) -> int:
+        """Puts the text `s` at the position, over as many characters as it has or at the end, moves
+        the position past it and gives how many characters it has. After a `seek` past the end the
+        gap is filled with the character `\\0`."""
+        count = len(s)
+        if count == 0:
+            return 0
+        if self._beyond > 0:
+            gap: Array[u8, 1] = Array.zeros(self._beyond, dtype=u8)
+            self._beyond = 0
+            end = self._size
+            self._put(gap, end)
+        stop, _ = _after(self._held, self._at, self._size, count)
+        self._put(s.encode(), stop)
+        return count
+
+    def _put(self: InOut[Self], new: Array[u8, 1], stop: int) -> None:
+        """Puts `new` in place of the bytes from the position to `stop`, and moves past it."""
+        end = self._at + len(new)
+        size = end + self._size - stop
+        rest = self._held[stop : self._size].copy()
+        if size > len(self._held):
+            # Twice the room each time, so that many small writes copy each byte about twice.
+            larger: Array[u8, 1] = Array.zeros(max(size, 2 * len(self._held)), dtype=u8)
+            larger[: self._at] = self._held[: self._at]
+            self._held = larger
+        self._held[self._at : end] = new
+        self._held[end:size] = rest
+        self._at = end
+        self._size = size
+
+    def tell(self) -> int:
+        """The position, counted in characters from the beginning. It counts them each time."""
+        count = 0
+        for k in range(self._at):
+            count += int(self._held[k] < 128 or self._held[k] > 191)
+        return count + self._beyond
+
+    def seek(self: InOut[Self], offset: int, whence: int = 0) -> Raises[int, ValueError]:
+        """Moves the position to the character `offset`, counted from the beginning, and gives it.
+        `seek(0, 2)` goes to the end and `seek(0, 1)` stays where it is.
+
+        # Errors
+
+        `ValueError` for a negative `offset`, another `whence`, and an `offset` other than 0 with a
+        `whence` of 1 or 2, where Python raises `OSError`.
+        """
+        if whence < 0 or whence > 2:
+            raise ValueError(f"Invalid whence ({whence}, should be 0, 1 or 2)")
+        if whence == 0 and offset < 0:
+            raise ValueError(f"Negative seek position {offset}")
+        if whence > 0 and offset != 0:
+            raise ValueError("Can't do nonzero cur-relative seeks")
+        if whence == 0:
+            self._at, self._beyond = _after(self._held, 0, self._size, offset)
+        elif whence == 2:
+            self._at = self._size
+            self._beyond = 0
+        return self.tell()
+
+    def truncate(self: InOut[Self], pos: int | None = None) -> Raises[int, ValueError]:
+        """Cuts the text off after `pos` characters, or at the position, and gives that number. A
+        shorter text stays as it is, and so does the position.
+
+        # Errors
+
+        `ValueError` for a negative `pos`.
+        """
+        now = self.tell()
+        end = now if pos is None else pos
+        if end < 0:
+            raise ValueError(f"Negative size value {end}")
+        self._size = _after(self._held, 0, self._size, end)[0]
+        self._at, self._beyond = _after(self._held, 0, self._size, now)
+        return end

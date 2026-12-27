@@ -1,0 +1,386 @@
+"""Internal file of `images` (roadmap 4.8.69): makes a picture whose every pixel is looked up at a
+place that a formula gives: `Image.rotate` and `Image.transform`, with Pillow's names and numbers. A
+program cannot import this file.
+
+A formula takes the centre of a new pixel, in pixels from the upper left corner, to a place in the
+old picture. The rules are those of Pillow's `Geometry.c` and `Image.py`, followed step for step, so
+that 8-bit samples are the same; `THIRD-PARTY-NOTICES.md` has its license.
+"""
+
+from math import floor, isfinite
+
+from images_depth import from_byte, from_float, from_word, nearest_byte, nearest_word, to_float
+from images_resample import Resampling, divided, multiplied
+
+# The numbers of a formula, in the order of Pillow's `data`. An affine one has 0 in the last two.
+Numbers = tuple[f64, f64, f64, f64, f64, f64, f64, f64]
+
+
+class Transform(Enum):
+    """How `Image.transform` finds the place of each new pixel in the old picture, with Pillow's
+    names. The numbers each takes are listed at `Image.transform`."""
+
+    AFFINE = 0
+    EXTENT = 1
+    PERSPECTIVE = 2
+    QUAD = 3
+
+
+class Mapping(Struct, Copy):
+    """A formula, `AFFINE`, `PERSPECTIVE` or `QUAD`, and its numbers. For `QUAD` they are those of
+    the two sums `a + b * x + c * y + d * x * y`, one for the column and one for the row."""
+
+    method: Transform
+    numbers: Numbers
+
+    def only_scales(self) -> bool:
+        """Whether the formula is affine, and rows stay level and columns upright."""
+        return (
+            self.method == Transform.AFFINE and self.numbers[1] == 0.0 and self.numbers[3] == 0.0
+        )
+
+    def is_near(self, size: tuple[int, int]) -> bool:
+        """Whether the formula is affine and takes the four corners of a new picture of `size`, its
+        width and height, to less than 32768 pixels away."""
+        if self.method != Transform.AFFINE:
+            return False
+        a, b, c, d, e, f, _, _ = self.numbers
+        # An empty picture must not let a step of any length pass for a short one.
+        width, height = f64(max(size[0], 1)), f64(max(size[1], 1))
+        for x, y in [(0.0, 0.0), (width, height), (0.0, height), (width, 0.0)]:
+            if abs(x * a + y * b + c) >= 32768.0 or abs(x * d + y * e + f) >= 32768.0:
+                return False
+        return True
+
+
+def mapping_of(
+    method: Transform, data: Array[f64, 1], size: tuple[int, int]
+) -> Raises[Mapping, ValueError]:
+    """The formula of `method` with the numbers `data`, for a new picture of `size`, its width and
+    height.
+
+    # Errors
+
+    `ValueError` when `data` has too few numbers or too many, or one that is not finite.
+    """
+    count = 6 if method == Transform.AFFINE else 4 if method == Transform.EXTENT else 8
+    # Pillow, too, leaves out what follows the six numbers of an affine formula.
+    if len(data) != count and not (count == 6 and len(data) == 8):
+        raise ValueError(f"this transform takes {count} numbers, not {len(data)}")
+    for number in data:
+        if not isfinite(number):
+            raise ValueError("the numbers of a transform must be finite")
+    across, down = f64(max(size[0], 1)), f64(max(size[1], 1))
+    if method == Transform.EXTENT:
+        left, top = data[0], data[1]
+        wide, high = (data[2] - left) / across, (data[3] - top) / down
+        return Mapping(Transform.AFFINE, (wide, 0.0, left, 0.0, high, top, 0.0, 0.0))
+    if method == Transform.AFFINE:
+        return Mapping(method, (data[0], data[1], data[2], data[3], data[4], data[5], 0.0, 0.0))
+    if method == Transform.PERSPECTIVE:
+        return Mapping(
+            method, (data[0], data[1], data[2], data[3], data[4], data[5], data[6], data[7])
+        )
+    # The corners come as upper left, lower left, lower right and upper right.
+    a, b, c, d = _corners(data[0], data[2], data[4], data[6], 1.0 / across, 1.0 / down)
+    e, f, g, h = _corners(data[1], data[3], data[5], data[7], 1.0 / across, 1.0 / down)
+    return Mapping(method, (a, b, c, d, e, f, g, h))
+
+
+def _corners(
+    first: f64, below: f64, opposite: f64, beside: f64, across: f64, down: f64
+) -> tuple[f64, f64, f64, f64]:
+    """The numbers of the sum that is `first` at the new picture's upper left corner and the other
+    three at the corners `below` it, `opposite` and `beside` it. `across` and `down` are one part
+    in the width and in the height."""
+    return (
+        first,
+        (beside - first) * across,
+        (below - first) * down,
+        (opposite - below - beside + first) * across * down,
+    )
+
+
+def mapped(
+    samples: Array[u8, 3], size: tuple[int, int], mapping: Mapping, filter: Resampling,
+    outside: Array[u8, 3],
+) -> Array[u8, 3]:
+    """A picture of `size`, its width and height, whose pixels lie where `mapping` says in 8-bit
+    `samples`, read by `filter`, one of `NEAREST`, `BILINEAR` and `BICUBIC`. A mean is rounded down,
+    as Pillow does. Pixels whose place is outside get the one pixel of `outside`."""
+    if filter == Resampling.NEAREST and mapping.only_scales():
+        return _scaled(samples, size, mapping.numbers, outside)
+    if filter == Resampling.NEAREST and mapping.is_near(size):
+        return _stepped_through(samples, size, mapping.numbers, outside)
+    return _mapped(
+        samples, size, mapping, filter, outside, 255.0, from_byte, nearest_byte, _lower_byte
+    )
+
+
+def mapped(
+    samples: Array[u16, 3], size: tuple[int, int], mapping: Mapping, filter: Resampling,
+    outside: Array[u16, 3],
+) -> Array[u16, 3]:
+    """The same for 16-bit `samples`, to the nearest."""
+    return _mapped(
+        samples, size, mapping, filter, outside, 65535.0, from_word, nearest_word, nearest_word
+    )
+
+
+def mapped(
+    samples: Array[f32, 3], size: tuple[int, int], mapping: Mapping, filter: Resampling,
+    outside: Array[f32, 3],
+) -> Array[f32, 3]:
+    """The same for float `samples`, which are neither rounded nor clipped."""
+    if filter == Resampling.NEAREST and mapping.only_scales():
+        return _scaled(samples, size, mapping.numbers, outside)
+    if filter == Resampling.NEAREST and mapping.is_near(size):
+        return _stepped_through(samples, size, mapping.numbers, outside)
+    return _mapped(
+        samples, size, mapping, filter, outside, 1.0, from_float, to_float, to_float
+    )
+
+
+def _lower_byte(number: f64) -> u8:
+    """`number` clipped to 0 to 255 and rounded down."""
+    return u8(int(min(max(number, 0.0), 255.0)))
+
+
+def _scaled[T: Number](
+    samples: Array[T, 3], size: tuple[int, int], numbers: Numbers, outside: Array[T, 3]
+) -> Array[T, 3]:
+    """`mapped` by an affine formula that only scales and shifts, with `NEAREST`: every row takes
+    the same columns."""
+    a, _, c, _, e, f, _, _ = numbers
+    rows, columns, channels = samples.shape
+    width, height = size
+    places = _steps(c + a * 0.5, a, width, columns)
+    lines = _steps(f + e * 0.5, e, height, rows)
+    out: Array[T, 3] = Array.zeros((height, width, channels), T)
+    for row in prange(height):
+        line = lines[row]
+        for column in range(width):
+            place = places[column]
+            if line < 0 or place < 0:
+                for channel in range(channels):
+                    out[row, column, channel] = outside[0, 0, channel]
+            elif channels == 3:
+                # Written out, a third faster than the loop.
+                out[row, column, 0] = samples[line, place, 0]
+                out[row, column, 1] = samples[line, place, 1]
+                out[row, column, 2] = samples[line, place, 2]
+            else:
+                for channel in range(channels):
+                    out[row, column, channel] = samples[line, place, channel]
+    return out
+
+
+def _steps(start: f64, step: f64, count: int, length: int) -> Array[int, 1]:
+    """The old pixel for each of `count` new ones along a side `length` long, or -1 outside. As in
+    Pillow the places are added up, which decides between two pixels where a place is next to the
+    line between them."""
+    found: Array[int, 1] = Array.zeros(count, int)
+    place = start
+    for i in range(count):
+        found[i] = int(place) if place >= 0.0 and place < f64(length) else -1
+        place += step
+    return found
+
+
+def _stepped_through[T: Number](
+    samples: Array[T, 3], size: tuple[int, int], numbers: Numbers, outside: Array[T, 3]
+) -> Array[T, 3]:
+    """`mapped` by any other affine formula with `NEAREST`, in whole 65536ths of a pixel as in
+    Pillow, which decides ties as `_steps` does. The formula `is_near`."""
+    a, b, c, d, e, f, _, _ = numbers
+    rows, columns, channels = samples.shape
+    width, height = size
+    left, top = _parts(c + a * 0.5 + b * 0.5), _parts(f + d * 0.5 + e * 0.5)
+    right, sink = _parts(a), _parts(d)
+    lean, down = _parts(b), _parts(e)
+    out: Array[T, 3] = Array.zeros((height, width, channels), T)
+    for row in prange(height):
+        x = left + row * lean
+        y = top + row * down
+        for column in range(width):
+            if x < 0 or x >= columns * 65536 or y < 0 or y >= rows * 65536:
+                for channel in range(channels):
+                    out[row, column, channel] = outside[0, 0, channel]
+            elif channels == 3:
+                # Written out, a tenth faster than the loop.
+                out[row, column, 0] = samples[y >> 16, x >> 16, 0]
+                out[row, column, 1] = samples[y >> 16, x >> 16, 1]
+                out[row, column, 2] = samples[y >> 16, x >> 16, 2]
+            else:
+                for channel in range(channels):
+                    out[row, column, channel] = samples[y >> 16, x >> 16, channel]
+            x += right
+            y += sink
+    return out
+
+
+def _parts(number: f64) -> int:
+    """`number` in 65536ths, to the nearest."""
+    return floor(number * 65536.0 + 0.5)
+
+
+def _mapped[T: Number](
+    samples: Array[T, 3], size: tuple[int, int], mapping: Mapping, filter: Resampling,
+    outside: Array[T, 3], white: f64, load: Callable[[T], f64], store: Callable[[f64], T],
+    store_mean: Callable[[f64], T],
+) -> Array[T, 3]:
+    """`mapped` for any number type, whose full scale is `white`; `store_mean` rounds what is read
+    between samples. Colours count by their alpha, as in `resized`."""
+    if filter == Resampling.NEAREST or samples.shape[2] % 2 == 1:
+        return _placed(samples, size, mapping, filter, outside, load, store_mean)
+    premultiplied = multiplied(samples, white, load, store)
+    ink = multiplied(outside, white, load, store)
+    out = _placed(premultiplied, size, mapping, filter, ink, load, store_mean)
+    return divided(out, white, load, store)
+
+
+def _placed[T: Number](
+    samples: Array[T, 3], size: tuple[int, int], mapping: Mapping, filter: Resampling,
+    outside: Array[T, 3], load: Callable[[T], f64], store: Callable[[f64], T],
+) -> Array[T, 3]:
+    """The new picture by the formula of `mapping`, each channel by itself."""
+    if mapping.method == Transform.AFFINE:
+        return _looked_up(samples, size, mapping.numbers, filter, outside, _affine, load, store)
+    if mapping.method == Transform.PERSPECTIVE:
+        return _looked_up(
+            samples, size, mapping.numbers, filter, outside, _perspective, load, store
+        )
+    return _looked_up(samples, size, mapping.numbers, filter, outside, _quad, load, store)
+
+
+def _affine(numbers: Numbers, x: f64, y: f64) -> tuple[f64, f64]:
+    """The place of the new (`x`, `y`) by an affine formula."""
+    a, b, c, d, e, f, _, _ = numbers
+    return (a * x + b * y + c, d * x + e * y + f)
+
+
+def _perspective(numbers: Numbers, x: f64, y: f64) -> tuple[f64, f64]:
+    """The same as seen at a slant: the affine places divided by a distance. It is not finite on
+    the horizon, which is outside every picture."""
+    a, b, c, d, e, f, g, h = numbers
+    far = g * x + h * y + 1.0
+    return ((a * x + b * y + c) / far, (d * x + e * y + f) / far)
+
+
+def _quad(numbers: Numbers, x: f64, y: f64) -> tuple[f64, f64]:
+    """The same between four corners."""
+    a, b, c, d, e, f, g, h = numbers
+    return (a + b * x + c * y + d * x * y, e + f * x + g * y + h * x * y)
+
+
+def _looked_up[T: Number](
+    samples: Array[T, 3], size: tuple[int, int], numbers: Numbers, filter: Resampling,
+    outside: Array[T, 3], placed: Callable[[Numbers, f64, f64], tuple[f64, f64]],
+    load: Callable[[T], f64], store: Callable[[f64], T],
+) -> Array[T, 3]:
+    """The new picture with the places that `placed` gives."""
+    rows, columns, channels = samples.shape
+    width, height = size
+    out: Array[T, 3] = Array.zeros((height, width, channels), T)
+    for row in prange(height):
+        for column in range(width):
+            x, y = placed(numbers, f64(column) + 0.5, f64(row) + 0.5)
+            # Written so that a place that is no number is outside.
+            if not (x >= 0.0 and x < f64(columns) and y >= 0.0 and y < f64(rows)):
+                for channel in range(channels):
+                    out[row, column, channel] = outside[0, 0, channel]
+                continue
+            if filter == Resampling.NEAREST:
+                for channel in range(channels):
+                    out[row, column, channel] = samples[int(y), int(x), channel]
+                continue
+            # The pixel whose centre is next to the left and above, and how far on the place is.
+            line, place = _before(y - 0.5), _before(x - 0.5)
+            under, beside = y - 0.5 - f64(line), x - 0.5 - f64(place)
+            if filter == Resampling.BILINEAR:
+                if line >= 0 and line + 2 <= rows and place >= 0 and place + 2 <= columns:
+                    for channel in range(channels):
+                        value = _bilinear(samples, line, place, channel, under, beside, load)
+                        out[row, column, channel] = store(value)
+                    continue
+                near = _around(samples, line, place, 2)
+                for channel in range(channels):
+                    value = _bilinear(near, 0, 0, channel, under, beside, load)
+                    out[row, column, channel] = store(value)
+                continue
+            if line >= 1 and line + 3 <= rows and place >= 1 and place + 3 <= columns:
+                found = _bicubic(
+                    samples[line - 1 : line + 3, place - 1 : place + 3, :], under, beside, load
+                )
+            else:
+                found = _bicubic(_around(samples, line - 1, place - 1, 4), under, beside, load)
+            for channel in range(channels):
+                out[row, column, channel] = store(found[channel])
+    return out
+
+
+def _before(place: f64) -> int:
+    """`floor(place)` for a `place` from -1 up, without the call of a function that `floor` is on
+    most processors."""
+    return int(place) if place >= 0.0 else -1
+
+
+def _around[T: Number](samples: Array[T, 3], row: int, column: int, side: int) -> Array[T, 3]:
+    """The square of `side` by `side` pixels from `row` and `column` on. Past an edge the edge's own
+    pixel counts again."""
+    rows, columns, channels = samples.shape
+    near: Array[T, 3] = Array.zeros((side, side, channels), T)
+    for i in range(side):
+        for j in range(side):
+            line, place = min(max(row + i, 0), rows - 1), min(max(column + j, 0), columns - 1)
+            for channel in range(channels):
+                near[i, j, channel] = samples[line, place, channel]
+    return near
+
+
+def _bilinear[T: Number](
+    samples: Array[T, 3], row: int, column: int, channel: int, down: f64, right: f64,
+    load: Callable[[T], f64],
+) -> f64:
+    """The mean of the four samples around the place `down` and `right` of the centre of the pixel
+    at `row` and `column`, by how near each is. The sums are written as in Pillow, since another
+    order now and then rounds down to the byte below."""
+    upper = _between(samples, row, column, channel, right, load)
+    return upper + (_between(samples, row + 1, column, channel, right, load) - upper) * down
+
+
+def _between[T: Number](
+    samples: Array[T, 3], row: int, column: int, channel: int, right: f64, load: Callable[[T], f64]
+) -> f64:
+    """The value `right` of the way from `column` to the next, in `row`."""
+    first = load(samples[row, column, channel])
+    return first + (load(samples[row, column + 1, channel]) - first) * right
+
+
+def _bicubic[T: Number](
+    near: Array[T, 3], down: f64, right: f64, load: Callable[[T], f64]
+) -> Fixed[f64, (4,)]:
+    """For each channel the cubic through the sixteen pixels `near` a place, `down` and `right` of
+    the centre of the second one in the second row. It is Keys's with his a = -1, which Pillow uses
+    here though it resizes with -1/2."""
+    lines: Fixed[f64, (4, 4)] = Fixed[f64, (4, 4)].zeros()
+    found: Fixed[f64, (4,)] = Fixed[f64, (4,)].zeros()
+    for i in range(4):
+        for channel in range(near.shape[2]):
+            lines[i, channel] = _cubic(
+                load(near[i, 0, channel]), load(near[i, 1, channel]), load(near[i, 2, channel]),
+                load(near[i, 3, channel]), right,
+            )
+    for channel in range(near.shape[2]):
+        found[channel] = _cubic(
+            lines[0, channel], lines[1, channel], lines[2, channel], lines[3, channel], down
+        )
+    return found
+
+
+def _cubic(before: f64, left: f64, right: f64, after: f64, at: f64) -> f64:
+    """The cubic through four values, `at` of the way from `left` to `right`."""
+    first = right - before
+    second = 2.0 * (before - left) + right - after
+    third = left - before - right + after
+    return left + at * (first + at * (second + at * third))

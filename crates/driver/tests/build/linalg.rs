@@ -7,6 +7,7 @@ mod banded;
 mod blas;
 mod blocks;
 mod complex;
+mod divided;
 mod edges;
 mod least_squares;
 mod norm;

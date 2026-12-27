@@ -8,24 +8,27 @@ Internal to the standard library: `photutils.aperture` re-exports the unions.
 from astrobaryon_wcs_wcs import WCS
 from photutils_boxes import RectangularAnnulus, RectangularAperture
 from photutils_ellipticals import EllipticalAnnulus, EllipticalAperture
+from photutils_pills import PillAnnulus, PillAperture
 from photutils_polyaperture import PolygonAperture
 from photutils_placing import PixelAperture, Placed, SkyAperture
 from photutils_shapes import CircularAnnulus, CircularAperture
 from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
 from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
 from photutils_skyboxes import SkyRectangularAnnulus, SkyRectangularAperture
+from photutils_skypills import SkyPillAnnulus, SkyPillAperture
 from photutils_skypolygon import SkyPolygonAperture
 from photutils_to_sky import sky_positions
 
 AnyPixelAperture = (
     CircularAperture | CircularAnnulus | EllipticalAperture | EllipticalAnnulus
-    | RectangularAperture | RectangularAnnulus | PolygonAperture
-)  # any of the seven pixel apertures, for a list of different shapes
+    | RectangularAperture | RectangularAnnulus | PolygonAperture | PillAperture | PillAnnulus
+)  # any of the nine pixel apertures, for a list of different shapes
 
 AnySkyAperture = (
     SkyCircularAperture | SkyCircularAnnulus | SkyEllipticalAperture | SkyEllipticalAnnulus
-    | SkyRectangularAperture | SkyRectangularAnnulus | SkyPolygonAperture
-)  # any of the seven sky apertures, for a list of different shapes
+    | SkyRectangularAperture | SkyRectangularAnnulus | SkyPolygonAperture | SkyPillAperture
+    | SkyPillAnnulus
+)  # any of the nine sky apertures, for a list of different shapes
 
 
 def placed[A: PixelAperture](aperture: A, wcs: WCS | None) -> Raises[Placed, ValueError]:
@@ -76,6 +79,10 @@ def mixed_placed(aperture: AnyPixelAperture, wcs: WCS | None) -> Raises[Placed, 
             return placed(frame, wcs)
         case PolygonAperture() as polygon:
             return placed(polygon, wcs)
+        case PillAperture() as pill:
+            return placed(pill, wcs)
+        case PillAnnulus() as trail_ring:
+            return placed(trail_ring, wcs)
 
 
 def every_mixed_placed(
@@ -106,6 +113,10 @@ def sky_placed(aperture: AnySkyAperture, wcs: WCS) -> Raises[Placed, ValueError]
             return frame._placed(wcs)
         case SkyPolygonAperture() as polygon:
             return polygon._placed(wcs)
+        case SkyPillAperture() as pill:
+            return pill._placed(wcs)
+        case SkyPillAnnulus() as trail_ring:
+            return trail_ring._placed(wcs)
 
 
 def every_mixed_sky_placed(

@@ -121,40 +121,58 @@ impl<'db> Lowerer<'db> {
 const TIME_FILE: &str = "<std>/astrobaryon.time.byn";
 /// The library's file that defines `SkyCoord`.
 const SKY_FILE: &str = "<std>/coordinates_sky.byn";
+/// The library's file that defines `datetime`.
+const MOMENT_FILE: &str = "<std>/datetime.byn";
+/// The library's file that defines `timedelta`.
+const SPAN_FILE: &str = "<std>/datetime_spans.byn";
 
 /// What a column may hold today, for the note of an error about one that holds something else.
 pub(crate) const COLUMN_TYPES: &str = "a column holds numbers, `bool` or `str` today, any \
-    of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `Time`s or \
-     `SkyCoord`s, which may not";
+    of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `datetime`s, `timedelta`s, \
+     `Time`s or `SkyCoord`s, which may not";
 
 /// A class whose values a frame's column may hold (decision 0100): the column is one value of the
-/// class, of many times or positions.
+/// class, of many times or positions, or for Python's dates and spans an array of them.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ColumnClass {
     /// `Time` of the library's `astrobaryon.time`.
     Time,
     /// `SkyCoord` of the library's `astrobaryon.coordinates`.
     SkyCoord,
+    /// `datetime` of the library's `datetime`.
+    Moment,
+    /// `timedelta` of the library's `datetime`.
+    Span,
 }
 
 impl ColumnClass {
-    /// The class of `ty` when it is one time or one position, `Time[f64]` or `SkyCoord[f64]`, and
-    /// `None` for any other type.
+    /// The class of `ty` when it is one time or one position, `Time[f64]` or `SkyCoord[f64]`, or a
+    /// `datetime` or a `timedelta`, and `None` for any other type.
     pub(crate) fn of<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Option<Self> {
         let TypeKind::Struct(class) = ty.kind(db) else {
             return None;
         };
         let float = TypeKind::Primitive(Primitive::Float(Float::F64));
-        if !matches!(class.arguments.as_slice(), [argument] if *argument.kind(db) == float) {
-            return None;
-        }
+        let one = match class.arguments.as_slice() {
+            [] => false,
+            [argument] if *argument.kind(db) == float => true,
+            _ => return None,
+        };
         let source = class.file.source(db);
         let name = db.parse(class.file).tree().text(class.name, source.text());
-        match (source.name(), name) {
-            (TIME_FILE, "Time") => Some(Self::Time),
-            (SKY_FILE, "SkyCoord") => Some(Self::SkyCoord),
+        match (source.name(), name, one) {
+            (TIME_FILE, "Time", true) => Some(Self::Time),
+            (SKY_FILE, "SkyCoord", true) => Some(Self::SkyCoord),
+            (MOMENT_FILE, "datetime", false) => Some(Self::Moment),
+            (SPAN_FILE, "timedelta", false) => Some(Self::Span),
             _ => None,
         }
+    }
+
+    /// Whether a column of the class is an array of its values, as one of Python's dates is, and
+    /// not one value of the class that holds many.
+    pub(crate) fn is_plain(self) -> bool {
+        matches!(self, Self::Moment | Self::Span)
     }
 
     /// What a column of the class holds, for the label of an error.
@@ -162,6 +180,8 @@ impl ColumnClass {
         match self {
             Self::Time => "times",
             Self::SkyCoord => "positions",
+            Self::Moment => "dates",
+            Self::Span => "spans of time",
         }
     }
 
@@ -177,6 +197,14 @@ impl ColumnClass {
                 "make a column of numbers from the positions, `df.assign(ra=df.place.ra.degree)`, \
                  and use that"
             }
+            Self::Moment => {
+                "make a column of numbers from the dates, \
+                 `df.assign(day=Array([t.toordinal() for t in df.when]))`, and use that"
+            }
+            Self::Span => {
+                "make a column of numbers from the spans, \
+                 `df.assign(hours=df.gap / timedelta(hours=1))`, and use that"
+            }
         }
     }
 }
@@ -184,7 +212,8 @@ impl ColumnClass {
 /// Whether a column of a frame may hold elements of type `ty` today: a number, a `bool`, a
 /// `str`, whose column is a text array, one of those that may be `None`, whose column is an
 /// array with missing values, or a float with a unit, whose column is an array with that unit, or
-/// a `Time` or a `SkyCoord`, whose column is one of many (decision 0100).
+/// a `Time` or a `SkyCoord`, whose column is one of many (decision 0100), or a `datetime` or a
+/// `timedelta`, whose column is an array of them.
 pub(crate) fn is_column<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
     match ty.kind(db) {
         TypeKind::Primitive(_) | TypeKind::Str => true,

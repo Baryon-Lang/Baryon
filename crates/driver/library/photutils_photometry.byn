@@ -7,6 +7,7 @@ from math import ceil, cos, floor, sin, sqrt
 
 from photutils_ellipse import ellipse_pixel_frac, elliptical_annulus_pixel_frac
 from photutils_geometry import circle_pixel_frac, circular_annulus_pixel_frac
+from photutils_pill import pill_params, pill_pixel_frac
 from photutils_polygon import Polygon, convex_edge_normals, polygon_pixel_frac
 from photutils_rectangle import BLOCK, rect_block, rect_pixel_frac, rectangle_extents
 
@@ -17,6 +18,8 @@ ELLIPTICAL_ANNULUS: Final = 3  # `params` is `[a_in, b_in, a_out, b_out, cos(the
 RECTANGLE: Final = 4  # `params` is `[cos(theta), sin(theta)]` then `rect_block`'s
 RECTANGULAR_ANNULUS: Final = 5  # the same, then the inner rectangle's block
 POLYGON: Final = 6  # `params` is `polygon_params`'
+PILL: Final = 7  # `params` is `pill_params`'
+PILL_ANNULUS: Final = 8  # the same, with an inner radius
 
 
 class Shape(Struct):
@@ -94,6 +97,40 @@ def rectangle_shape(w_in: f64, h_in: f64, w: f64, h: f64, theta: f64) -> Shape:
     if w_in > 0.0:
         rect_block(params, 2 + BLOCK, w_in, h_in, cos_theta, sin_theta)
     return Shape(code=code, params=params, ext_x=ext_x, ext_y=ext_y, off_x=0.0, off_y=0.0)
+
+
+def pill_shape(length: f64, width: f64, theta: f64) -> Shape:
+    """The shape of the pill `length` by `width` turned `theta` radians counterclockwise, with
+    Photutils' bounding box: the straight line's extent and a radius each way."""
+    cos_theta = cos(theta)
+    sin_theta = sin(theta)
+    half_straight = 0.5 * (length - width)
+    radius = 0.5 * width
+    return Shape(
+        code=PILL, params=pill_params(half_straight, 0.0, radius, cos_theta, sin_theta),
+        ext_x=half_straight * abs(cos_theta) + radius,
+        ext_y=half_straight * abs(sin_theta) + radius, off_x=0.0, off_y=0.0,
+    )
+
+
+def pill_annulus_shape(
+    length_in: f64, length_out: f64, width_in: f64, width_out: f64, theta: f64,
+) -> Shape:
+    """The shape between the pill `length_in` by `width_in` and the one `length_out` by
+    `width_out`, both turned `theta` radians, with the outer one's bounding box. The two have one
+    straight line, whose length Photutils finds from the outer sizes for the box and from the
+    inner ones for the fractions."""
+    cos_theta = cos(theta)
+    sin_theta = sin(theta)
+    half_outer = 0.5 * (length_out - width_out)
+    radius = 0.5 * width_out
+    params = pill_params(
+        0.5 * (length_in - width_in), 0.5 * width_in, radius, cos_theta, sin_theta,
+    )
+    return Shape(
+        code=PILL_ANNULUS, params=params, ext_x=half_outer * abs(cos_theta) + radius,
+        ext_y=half_outer * abs(sin_theta) + radius, off_x=0.0, off_y=0.0,
+    )
 
 
 def polygon_shape(polygon: Polygon) -> Shape:
@@ -261,6 +298,8 @@ def pixel_frac(
         return rect_pixel_frac(p, pxmin, pymin, dx, dy, grid.pixel_radius, use_exact, subpixels)
     if code == POLYGON:
         return polygon_pixel_frac(p, pxmin, pymin, dx, dy, grid.pixel_radius, use_exact, subpixels)
+    if code == PILL or code == PILL_ANNULUS:
+        return pill_pixel_frac(p, pxmin, pymin, dx, dy, grid.pixel_radius, use_exact, subpixels)
     if code == ELLIPSE:
         return ellipse_pixel_frac(
             pxmin, pymin, dx, dy, grid.norm, p[0], p[1], p[2], p[3], use_exact, subpixels,

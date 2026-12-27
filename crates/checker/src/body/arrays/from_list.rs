@@ -195,34 +195,53 @@ impl<'db> Body<'db> {
 
     /// The type that `values`, the argument of `Array(values)` or of an overloaded function,
     /// needs when it is written out in whole numbers and floats: a list of `f64`, as deep as its
-    /// lists go. `None` for any other list, one that holds anything but real number literals or a
-    /// whole number that an `f64` does not hold exactly, whose items then keep their own types.
-    pub(in crate::body) fn mixed_floats(&self, values: NodeId) -> Option<Type<'db>> {
+    /// lists go. A float may be any expression, `[0, math.pi / 2]` (issue #2777); a whole number is
+    /// a literal that an `f64` holds exactly. `None` for any other list, whose items then keep
+    /// their own types.
+    pub(in crate::body) fn mixed_floats(&mut self, values: NodeId) -> Option<Type<'db>> {
         let mut depth = 0_u32;
         let mut level = Some(values);
         while let Some(list) = level.filter(|&list| self.is_list_display(list)) {
             depth += 1;
             level = self.tree.children_with(list, Role::Item).next();
         }
-        let (mut whole, mut fraction) = (false, false);
-        let real = self.all_real_literals(values, &mut whole, &mut fraction);
-        if !(real && whole && fraction) {
+        let (mut whole, mut fraction, mut others) = (false, false, Vec::new());
+        let exact = self.sorted_items(values, &mut whole, &mut fraction, &mut others);
+        if !(exact && whole && (fraction || !others.is_empty())) {
             return None;
         }
         let double = Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)));
+        if others
+            .into_iter()
+            .any(|item| self.trial_type(item) != Some(double))
+        {
+            return None;
+        }
         Some((0..depth).fold(double, |inner, _| Type::new(self.db, TypeKind::List(inner))))
     }
 
-    /// Whether the list display `node` holds only real number literals, at every depth, that an
-    /// `f64` holds; sets `whole` when one is a whole number and `fraction` when one is a float.
-    fn all_real_literals(&self, node: NodeId, whole: &mut bool, fraction: &mut bool) -> bool {
+    /// Sorts what the list display `node` holds at every depth: sets `whole` when an item is a
+    /// literal whole number and `fraction` when one is a literal float, and adds every item that is
+    /// no number literal to `others`. Returns whether an `f64` holds every whole number exactly and
+    /// none is imaginary.
+    fn sorted_items(
+        &self,
+        node: NodeId,
+        whole: &mut bool,
+        fraction: &mut bool,
+        others: &mut Vec<NodeId>,
+    ) -> bool {
         if self.is_list_display(node) {
             return self
                 .tree
                 .children_with(node, Role::Item)
-                .all(|item| self.all_real_literals(item, whole, fraction));
+                .all(|item| self.sorted_items(item, whole, fraction, others));
         }
-        if !self.is_number_literal(node) || self.is_imaginary(node) {
+        if !self.is_number_literal(node) {
+            others.push(node);
+            return true;
+        }
+        if self.is_imaginary(node) {
             return false;
         }
         let mut digits = node;

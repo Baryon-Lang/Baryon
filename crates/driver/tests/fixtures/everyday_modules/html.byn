@@ -1,0 +1,7 @@
+from html import escape
+
+
+def main():
+    text = "<a href=\"x?a=1&amp;b=2\">Barnard's star</a> é"
+    print(escape(text))
+    print(escape(text, quote=False), escape(s="", quote=True) == "")

@@ -3,9 +3,10 @@
 `photutils.background` maps the sky under the sources of an image, so that it can be subtracted
 before stars and galaxies are found and measured. It is Photutils-Baryon's port of the
 `Background2D` and `LocalBackground` classes of Photutils 3.1.1's module of the same name, with
-their background and RMS estimators (roadmap 4.7.3 and 4.7.27). Every name and argument is
-Photutils', and every number it gives is Photutils', to the last bit, unless boxes tie for a place
-among the neighbours that fill an empty box (see [Validation](#validation)).
+their background and RMS estimators (roadmap 4.7.3 and 4.7.27), and of 3.2.0's source masks by
+Moran's I (roadmap 4.7.78). Every name and argument is
+Photutils', and every number it gives is Photutils 3.2.0's: to the last bit, or within rounding
+where boxes equally near an empty box fill it (see [Validation](#validation)).
 
 ```python
 from photutils.background import Background2D
@@ -37,10 +38,9 @@ pixels 5 sigma above it, and is run in CI.
    `bkg_estimator` and `bkg_rms_estimator` give its background and its noise. These make the
    background mesh and the RMS mesh, one value per box.
 3. **Filling.** A box left out takes the inverse-distance weighted mean of the 10 nearest boxes
-   that were not, found with [`KDTree`](spatial.md). Boxes on a mesh often lie at exactly equal
-   distances; Baryon takes equally near boxes in the order of their index, where Photutils
-   takes them in the order SciPy's tree happens to leave them (the chief designer,
-   2026-12-14). When two boxes tie for the 10th place, the two can fill a box differently.
+   that were not, found with [`KDTree`](spatial.md), and of any others exactly as near as the
+   tenth, as in Photutils 3.2.0. Photutils 3.1.1 and Baryon 0.5.0 took one of those that tie, so a
+   filled box, and the map around it, can differ by a few percent from theirs.
 4. **Filtering.** The meshes are median filtered over `filter_size` boxes, with NaN outside the
    mesh, as [`generic_filter`](ndimage.md) with `nanmedian` does. `filter_size=3` is
    `filter_size=(3, 3)`. With `filter_threshold`, only
@@ -244,6 +244,79 @@ in a ring 4.25000
   `x` and `y` two numbers or two arrays, and in place of the estimator it was made with. The ring's
   pixels are not clipped first, as in Photutils.
 
+## A mask of the sources before the sky is known
+
+Sources raise the estimate of the sky in the boxes they fill, so they are best masked first. Most
+ways of finding them need the sky, or at least its noise, which is what is being looked for.
+`make_morans_i_mask`, new in Photutils 3.2.0, needs neither. It asks how alike neighbouring pixels
+are. In noise a pixel says nothing about the next one; in a source both are bright.
+
+```python
+from photutils.background import Background2D, make_morans_i_map, make_morans_i_mask
+from photutils.datasets import make_100gaussians_image
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    image = make_100gaussians_image()
+    alike = make_morans_i_map(image)
+    print(f"{alike[42, 330]:.2f} {alike[205, 345]:.2f}")
+    sources = make_morans_i_mask(image)
+    print(f"{100.0 * sources.mean():.1f} percent of the pixels are sources")
+    plain = Background2D(image, (50, 50))
+    masked = Background2D(image, (50, 50), mask=sources, exclude_percentile=50.0)
+    print(f"{plain.background_median:.3f} {masked.background_median:.3f}")
+```
+
+It prints
+
+```text
+-0.00 0.41
+38.5 percent of the pixels are sources
+5.097 4.981
+```
+
+The first number is of a patch of sky and the second of one with sources. The image was made on a
+sky of 5, and masking the sources brings the estimate closer to it. Photutils' program is the same
+without the types, and prints the same.
+
+`make_morans_i_map(data, *, patch_size=21, mask=None, weights=None)` gives the statistic, Moran's
+I of the `patch_size` by `patch_size` pixels about each pixel:
+
+`I = sum(w * (x - mean(x)) * (n - mean(n))) / sum(w * (x - mean(x))**2)`
+
+`x` are the pixels of the patch, `w` their weights, 1 without `weights`, and `n` the mean of the
+eight neighbours of each. The means are weighted too. Noise gives values near 0, scattered by
+about `0.5 / patch_size`; a source gives up to about 1. Adding a number to the image or
+multiplying it changes nothing. The map holds 32-bit numbers, as Photutils' does, and NaN where a
+pixel is left out, has no usable neighbour, has less than a quarter of its patch usable, or lies
+among equal values.
+
+`make_morans_i_mask` turns the map into a mask, with these further arguments:
+
+| Argument | Meaning |
+| --- | --- |
+| `n_sigma=3.0` | How many deviations above the sky's value a pixel must lie. Both are read off the lowest peak of the map's values. Where a patch has fewer usable pixels, at the edges of the image or beside masked ones, the limit is higher |
+| `percent=None` | Flags this percentage of the pixels, the highest, instead. It flags them even in an image without a source |
+| `opening_iterations=None` | Takes away flagged regions narrower than about twice this many pixels. `patch_size // 2 - 2` for None; 0 keeps them all |
+
+Holes in the flagged regions are filled before the narrow ones are taken away.
+
+- **Bad pixels** go in `mask`. They are left out and not flagged, so give `Background2D` both:
+  `mask=sources | bad`. One hot pixel that is not masked decides every patch it lies in, and hides
+  the sources there.
+- **Blank parts** of a mosaic, filled with zeros, belong in `mask` too. Their edges would be
+  flagged, and what the edges enclose filled.
+- **`weights`**, such as one over the variance, count each pixel by its weight. A pixel whose weight
+  is not a number above 0 is left out.
+- The mask reaches about half a patch past each source. It covers much of a crowded image, so raise
+  `Background2D`'s `exclude_percentile`, as the example does.
+- **Warnings**, with Photutils' texts, come when the sky's value cannot be told because sources
+  fill nearly every patch, when no pixel has a statistic, and when filling the holes flags nearly
+  the whole image.
+
+The cost of a pixel does not depend on `patch_size`. An image of 4 million pixels takes 0.42 s on
+one core and 0.20 s on four; Photutils 3.2.0 takes 0.47 s.
+
 ## Cost
 
 The rows of boxes, and then the rows of the maps, are shared among every core. Each box's pixels
@@ -274,8 +347,8 @@ for; Baryon makes them at once.
 | `BackgroundBase`, `BackgroundRMSBase`, subclassing them | `BackgroundEstimator`, `RMSEstimator` | Unions of the given estimators; for one of your own, give a function |
 | `interpolator=BkgZoomInterpolator()`, `BkgIDWInterpolator` | Not provided | Deprecated in Photutils 3.0; the spline is the only resampling |
 | `n_threads=` | Not provided | One thread |
-| A filled box whose 10th and 11th nearest boxes lie at the same distance | The box of lower index is taken | Photutils takes the one SciPy's tree leaves first, so such a fill, and the map around it, can differ by a few percent; without such a tie the maps are Photutils' to the bit |
 | `bkg.plot_meshes(ax=ax, outlines=True, lw=2)` | `bkg.plot_meshes(ax, outlines=True, lw=2.0)` | `ax` must be given; no `alpha` or other matplotlib patch settings |
+| `make_morans_i_mask(data)`, `make_morans_i_map(data)` (3.2.0) | The same | An `NDData` or `CCDData` works too, with its own mask. Photutils takes the level off an image of 32-bit numbers in 32 bits; Baryon counts in 64, so the last digits of its map may differ |
 | `bkg.background_mesh_masked` | Not provided | Gone from Photutils 3 too |
 | `AstropyUserWarning` for data that hold NaN or infinity | The same | Photutils' text |
 | `Background2D` maps computed when first used | Computed at once | Same values; the cost is paid when the object is made |
@@ -369,7 +442,7 @@ pixel (59, 79): background 139.1320, sky 143.4000
 
 ## Validation
 
-`crates/driver/tests/build/background.rs` checks the port against Photutils 3.1.1 in values that
+`crates/driver/tests/build/background.rs` checks the port against Photutils 3.2.0 in values that
 `tests/fixtures/background/record.py` recorded, in 120 cases: random images of 1 to 90 pixels a
 side with gradients, stars, NaN and infinite pixels, masks and coverage masks; square and
 oblong boxes, some larger than the image; every background and RMS estimator, with and without
@@ -382,13 +455,9 @@ The header of each case says how its distances tie, and the test checks it accor
 - **40 cases with no tied distances** at any filled box: every value agrees to the last bit. Each
   box's statistics take the steps of Photutils' Cython batch statistics in its order, and the
   filling, filtering and resampling are [SciPy's own algorithms](ndimage.md).
-- **34 cases where only boxes among a filled box's 10 nearest tie**: the same 10 are taken,
-  perhaps summed in another order, so values may stray by 1e-14 of themselves.
-- **20 cases where boxes tie for a filled box's 10th place**: another equally near box may be
-  taken, which the filter and the spline carry across the map. The counts must match exactly
-  and every other value must be NaN where Photutils' is and otherwise lie within the range of
-  Photutils' mesh, widened by a tenth of its span. The worst differences seen are 3.6% in the
-  background mesh and 14% in the RMS mesh.
+- **54 cases where some boxes that fill another are equally near it**: the same boxes are taken,
+  but summed in the order of their index rather than of SciPy's tree (the chief designer,
+  2026-12-14), so values may stray by 1e-14 of themselves.
 
 The fixtures were recorded with NumPy and SciPy on Baryon's [correctly rounded
 functions](array-functions.md#correct-rounding).
@@ -410,11 +479,16 @@ Functions of a program's own are checked in `functions_of_your_own_match_photuti
 `tests/fixtures/own_functions/`: meshes, counts and maps after four clippers and two sizes of box,
 and rings, agree to the ten digits printed.
 
+The source masks are checked in `source_masks_by_morans_i_match_photutils` against what Photutils
+3.2.0 prints for the same program (`record_morans.py`): 30 cases of narrow and wide images, one of
+1.1 million pixels, patches of 5 to 41 pixels, NaN, infinite, masked, equal and extreme values and
+weights. Every value of every map has Photutils' bits, and every mask its pixels.
+
 Three more tests cover the rest. `estimators_along_an_axis_match_photutils` checks 240 cases that
 `record_axis.py` recorded, every estimator along either axis of images and lines, to the last bit.
 `clippers_that_grow_match_photutils` checks 80 cases from `record_grown.py`: maps, rings and
 aperture statistics with a clipper that grows, in images whose every box is measured, since the
-filling's ties are checked above. `plot_meshes_marks_the_measured_boxes` checks the marks against
+filling is checked above. `plot_meshes_marks_the_measured_boxes` checks the marks against
 the centres Photutils marks.
 
 ## Coming

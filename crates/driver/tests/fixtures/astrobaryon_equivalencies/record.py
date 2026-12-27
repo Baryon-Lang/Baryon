@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import astropy
+import astropy.cosmology.units  # noqa: F401  names the kind of `redshift`
 import astropy.units as u
 from astropy.units import physical
 

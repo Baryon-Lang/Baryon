@@ -193,7 +193,8 @@ start = Array([1, 2.5])  # Array[f64, 1]: [1.  2.5]
 grid = Array([[1, 2.5], [3, 4]])  # Array[f64, 2]
 ```
 
-This is for numbers written in the call. A whole number held in a variable is converted by hand,
+The whole numbers are written in the call; the floats may be any expression,
+`Array([0, math.pi / 2])`. A whole number held in a variable is converted by hand,
 `Array([f64(n), 2.5])`. A whole number first in the list that no `f64` holds exactly, such as
 `9007199254740993`, is an error where NumPy rounds it, and a plain list `[1, 2.5]` is still an
 error: a list holds one type.
@@ -486,6 +487,6 @@ This chapter continues on these pages:
 | [Arithmetic on whole arrays](array-arithmetic.md) | Operators on whole arrays, broadcasting, comparisons and masks, choosing elements |
 | [Array methods](array-methods.md) | `sum`, `min`, `max`, `mean`, `var`, `std`, whole or along an axis, `argsort`, `unique`, `dot`, and the matrix product `@` |
 | [Sorting, searching and distinct elements](array-order.md) | `Array.sort`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique` |
-| [NumPy's functions of arrays](numpy-functions.md) | `Array.eye`, `diag`, `zeros_like`, `roll`, `gradient`, `outer`, `kron`, `bincount`, `isclose`, `sign`, `roots` and others |
+| [NumPy's functions of arrays](numpy-functions.md) | `Array.eye`, `diag`, `zeros_like`, `roll`, `gradient`, `outer`, `kron`, `bincount`, `isclose`, `sign`, `maximum`, `isin`, `convolve`, `roots` and others |
 | [Ranges and conversions of arrays](array-ranges.md) | `Array.arange`, `Array.linspace`, `a.astype(dtype)`, `Array.concatenate` and `Array.stack` |
 | [Bytes, printing and functions of arrays](array-functions.md) | `Array.frombuffer` and `tobytes`, `print(a)`, math functions, exact sums, `Array.interp` and random numbers |

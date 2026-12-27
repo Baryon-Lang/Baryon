@@ -379,7 +379,7 @@ fn two_float_keys_with_many_missing_group_right() -> io::Result<()> {
 }
 
 /// Tables of which a fifth of the rows bring a new key, which a hash table numbers up to about
-/// 30,000 keys. Every group by a float, with zeros of both signs and NaN, and by two whole numbers
+/// 100,000 keys. Every group by a float, with zeros of both signs and NaN, and by two whole numbers
 /// gives the sum, count, first, largest and middle value that a dictionary gathers row by row.
 const FIFTH: &str = r#"
 from collections import defaultdict
@@ -426,9 +426,11 @@ def check(
 
 
 def main():
-    for uneven in [False, True]:
+    for (uneven, in_order) in [(False, False), (True, False), (False, True), (True, True)]:
         for rows in [900, 6000, 60000]:
             df = table(rows, uneven)
+            if in_order:
+                df = df.sort_values("level")
             one = df.groupby("level").agg(
                 name=("name", "first"), total=("value", "sum"), count=("value", "count"),
                 first=("value", "first"), largest=("value", "max"), middle=("value", "median"),
@@ -444,17 +446,26 @@ def main():
             for at in range(1, len(one)):
                 assert one.level[at - 1] < one.level[at], "order"
             kept = df.drop_duplicates(subset=["level"])
-            assert (kept.value[:3] == df.value[:3]).all(), "kept"
+            if in_order:
+                assert (kept.value[:len(one)] == one.first).all(), "kept in order"
+            else:
+                assert (kept.value[:3] == df.value[:3]).all(), "kept"
             print(rows, len(one), len(two), len(kept), len(df.level.unique()), len(df.far.unique()))
 "#;
 
 /// The tables of [`FIFTH`] give every group its own values, in the order of the keys, also where
-/// half the rows share 50 keys and the others have one each.
+/// half the rows share 50 keys and the others have one each, and where the rows are in order.
 #[test]
 fn keys_that_a_fifth_of_the_rows_bring_group_right() -> io::Result<()> {
     assert_eq!(
         printed("frame_keys_fifth", FIFTH)?,
         "900 179 180 180 180 180\n\
+         6000 1199 1200 1200 1200 1200\n\
+         60000 11999 12000 12000 12000 12000\n\
+         900 498 499 499 499 499\n\
+         6000 3049 3050 3050 3050 3050\n\
+         60000 30048 30049 30049 30049 30049\n\
+         900 179 180 180 180 180\n\
          6000 1199 1200 1200 1200 1200\n\
          60000 11999 12000 12000 12000 12000\n\
          900 498 499 499 499 499\n\

@@ -1,0 +1,17 @@
+0 ValueError: the image has no pixels
+1 ValueError: the mask must have the shape of the image, not (9, 3)
+2 ValueError: expected non-negative integer
+3 ValueError: the image has no pixels
+4 ValueError: the sigmas must be above 0 and finite, not 0.0
+5 ValueError: the sigmas must be above 0 and finite, not nan
+6 ValueError: the sigmas must be above 0 and finite, not inf
+7 ValueError: beta and gamma must not be 0
+8 ValueError: beta and gamma must not be 0
+9 ValueError: the sigmas must be above 0 and finite, not -1.0
+10 RuntimeError: boundary mode not supported
+no pixel (0, 3)
+no object 0 0
+all object 4 19
+no round 4 70
+even 0.0 0.0 0.0 1.0
+no width 0.0 1.0

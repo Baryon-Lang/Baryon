@@ -40,7 +40,10 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
             "`image.palette()` gives the colours, and `Image.from_indexes(indexes, palette)` makes \
              a picture with other ones"
         }
-        "transform" => "`images.transforms` has it: `from images.transforms import Transform`",
+        "Transform" | "AFFINE" | "EXTENT" | "PERSPECTIVE" | "QUAD" => {
+            "import it beside `Image`: `from images import Image, Transform`, then \
+             `Transform.AFFINE`"
+        }
         "MAX_IMAGE_PIXELS" => "the limit is an argument: `Image.open(path, max_pixels=...)`",
         "info" | "getexif" => {
             "the notes in a file are not kept yet; `Image.open` turns a photo upright by its \
@@ -99,7 +102,7 @@ pub(crate) fn module_note(module: &str) -> Option<&'static str> {
             "an array does the arithmetic: `pixels = image.to_array(f32)`, then `pixels.mean()`"
         }
         "ImageMorph" => "`dilate` and `erode` are in `images.filters`",
-        "ImageTransform" => "`images.transforms` has it: `from images.transforms import Transform`",
+        "ImageTransform" => "a picture does it: `image.transform(size, Transform.AFFINE, data)`",
         "ImageShow" => "save the picture and open the file in a viewer: `image.save(\"look.png\")`",
         "open" | "new" | "fromarray" | "merge" | "blend" => {
             "it belongs to the class `Image`: `from images import Image`, then `Image.open(path)`"

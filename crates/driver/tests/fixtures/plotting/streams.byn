@@ -1,0 +1,33 @@
+import byplot as plt
+from math import nan
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-3.0, 3.0, 100)
+    y = Array.linspace(-3.0, 3.0, 80)
+    X, Y = Array.meshgrid(x, y)
+    U = -1.0 - X * X + Y
+    V = 1.0 + X - Y * Y
+    hole = U.copy()
+    for i in range(35, 45):
+        for j in range(40, 60):
+            hole[i, j] = nan
+    seeds = Array([[-2.0, -2.0], [0.0, 0.0], [1.0, 1.0], [3.0, 2.5]])
+    ax = plt.axes()
+    ax.streamplot(X, Y, U, V)
+    ax.savefig("plain.svg")
+    ax = plt.axes()
+    ax.streamplot(x, y, U, V, density=(0.5, 1.0), num_arrows=2, arrowsize=2.0)
+    ax.savefig("spread.svg")
+    ax = plt.axes()
+    ax.streamplot(x, y, U, V, start_points=seeds, num_arrows=0)
+    ax.savefig("seeds.svg")
+    ax = plt.axes()
+    ax.streamplot(
+        X, Y, U, V, density=0.5, broken_streamlines=False, integration_direction="forward",
+        maxlength=0.5, minlength=0.2, arrowstyle="->",
+    )
+    ax.savefig("forward.svg")
+    ax = plt.axes()
+    ax.streamplot(x, y, hole, V, density=2.0, integration_direction="backward")
+    ax.savefig("hole.svg")

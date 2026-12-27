@@ -40,8 +40,30 @@ impl<'db> Body<'db> {
     /// keyword, with an optional `encoding="utf-8"` and `newline=""`. The mode is a literal:
     /// `"r"`, `"w"`, `"a"` or `"x"`.
     pub(super) fn open(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
-        let mut mode = arguments.positional.get(1).copied();
-        let mut wrong = arguments.positional.len() > 2 || arguments.positional.is_empty();
+        self.opened(node, arguments, 1)
+    }
+
+    /// `path.open()` or `path.open(mode)` on the `Path` `value`: `open(path, mode)`, with the same
+    /// keywords, checked and recorded as that call.
+    pub(super) fn path_open(
+        &mut self,
+        node: NodeId,
+        value: NodeId,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let ty = self.opened(node, arguments, 0);
+        let mut whole = arguments.clone();
+        whole.positional.insert(0, value);
+        self.record_open(node, &whole, ty);
+        ty
+    }
+
+    /// The type of the call `node` that opens a file, with the mode at the place `at` of
+    /// `arguments`: 1 when the path comes first, 0 for a method of one.
+    fn opened(&mut self, node: NodeId, arguments: &Arguments, at: usize) -> Type<'db> {
+        let mut mode = arguments.positional.get(at).copied();
+        let count = arguments.positional.len();
+        let mut wrong = count > at + 1 || count < at;
         for &(name, value) in &arguments.keywords {
             match self.tree.text(name, self.text) {
                 "mode" if mode.is_none() => mode = Some(value),
@@ -52,14 +74,24 @@ impl<'db> Body<'db> {
         }
         if wrong {
             self.untyped(arguments);
-            return self.lowerer.error(
-                node,
-                "`open` takes a path and an optional mode",
-                "wrong arguments",
-                Some("for example `open(\"data.txt\")` or `open(\"out.txt\", \"w\")`"),
-            );
+            let (message, example) = if at == 0 {
+                (
+                    "`open` of a `Path` takes an optional mode",
+                    "for example `path.open()` or `path.open(\"w\")`",
+                )
+            } else {
+                (
+                    "`open` takes a path and an optional mode",
+                    "for example `open(\"data.txt\")` or `open(\"out.txt\", \"w\")`",
+                )
+            };
+            return self
+                .lowerer
+                .error(node, message, "wrong arguments", Some(example));
         }
-        self.path_like(arguments.positional[0]);
+        if at == 1 {
+            self.path_like(arguments.positional[0]);
+        }
         if let Some(mode) = mode {
             self.mode(mode);
         }

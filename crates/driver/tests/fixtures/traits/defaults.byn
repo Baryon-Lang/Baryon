@@ -1,0 +1,124 @@
+"""Defaults of a trait's methods, each that of the type that implements it."""
+
+FACTOR: Final = 7
+
+
+class Noisy(Struct):
+    name: str
+
+    def __del__(self: InOut[Self]):
+        print("drop", self.name)
+
+
+def made(name: str) -> Noisy:
+    print("make", name)
+    return Noisy(name.copy())
+
+
+class Bad(Exception):
+    code: int
+
+
+def risky(code: int) -> Raises[int, Bad]:
+    if code > 5:
+        raise Bad(code)
+    return code
+
+
+class Shape(Protocol):
+    def area(self, scale: int = 2, name: str = "trait", *, more: list[int] = [1]) -> str: ...
+
+    def keep(self: InOut[Self], what: Owned[Noisy] = Noisy("trait")) -> int: ...
+
+    def show(self, what: Noisy = Noisy("trait"), extra: f64 | None = None) -> int: ...
+
+    def fail(self, code: int = 1) -> Raises[int, Bad]: ...
+
+    def __call__(self, x: f64 = 1.0) -> f64: ...
+
+    def make(size: int = 1) -> int: ...
+
+
+class Square(Struct, Shape):
+    side: int
+    kept: list[Noisy]
+
+    def area(self, scale: int = 5, name: str = "sq" + "uare", *, more: list[int] = [i for i in range(3)]) -> str:
+        return f"{self.side * scale} {name} {more}"
+
+    def keep(self: InOut[Self], what: Owned[Noisy] = made("kept by square")) -> int:
+        self.kept.append(what)
+        return len(self.kept)
+
+    def show(self, what: Noisy = made("shown by square"), extra: f64 | None = 2.5) -> int:
+        print("showing", what.name, extra)
+        return 1
+
+    def fail(self, code: int = risky(9)) -> Raises[int, Bad]:
+        return code
+
+    def __call__(self, x: f64 = 4) -> f64:
+        return x * 2.0
+
+    def make(size: int = 40) -> int:
+        return size
+
+
+class Holder[T: Number](Struct, Shape):
+    value: T
+
+    def area(self, scale: int = FACTOR, name: str = "holder", *, more: list[int] = []) -> str:
+        return f"{self.value} {scale} {name} {more}"
+
+    def keep(self: InOut[Self], what: Owned[Noisy] = Noisy("kept by holder")) -> int:
+        return 0
+
+    def show(self, what: Noisy = Noisy("shown by holder"), extra: f64 | None = None) -> int:
+        print("showing", what.name, extra)
+        return 2
+
+    def fail(self, code: int = risky(3)) -> Raises[int, Bad]:
+        return code
+
+    def __call__(self, x: f64 = 0.5) -> f64:
+        return x
+
+    def make(size: int = 50) -> int:
+        return size
+
+
+class Around(Struct, Shape):
+    square: Embed[Square]
+    other: int
+
+
+def through[T: Shape](shape: InOut[T]):
+    print(shape.area(), "|", shape.area(3), "|", shape.area(1, "given"))
+    print(shape.area(1, more=[4], name="all"))
+    print(shape.keep(), shape.keep(Noisy("given")))
+    print(shape.show())
+    print(shape.show(extra=1.5, what=Noisy("here")))
+    try:
+        print(shape.fail(4), shape.fail())
+    except Bad as error:
+        print("bad", error.code)
+    print(shape(), shape(3), T.make(), T.make(6))
+    for i in range(2):
+        shape.keep()
+
+
+def in_parallel[T: Shape](shape: T) -> f64:
+    total = 0.0
+    for i in prange(1000):
+        total += shape()
+    return total
+
+
+def main():
+    square = Square(3, [])
+    through(square)
+    holder = Holder(1.5)
+    through(holder)
+    around = Around(Square(4, []), 1)
+    through(around)
+    print(in_parallel(square), in_parallel(holder))

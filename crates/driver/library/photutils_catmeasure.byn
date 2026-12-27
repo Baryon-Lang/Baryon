@@ -64,6 +64,13 @@ class Measured(Struct):
     local: LocalBackgrounds  # the local background, 0 with no annulus
 
 
+def check_mask_method(name: str) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` when `name` is no way for a catalog's apertures to treat
+    other sources."""
+    if name != "none" and name != "mask" and name != "correct":
+        raise ValueError("Invalid aperture_mask_method value")
+
+
 def checked_inputs(
     data: Array[f64, 2], segmentation_image: SegmentationImage,
     convolved_data: Array[f64, 2] | None, error: Array[f64, 2] | None,
@@ -82,9 +89,7 @@ def checked_inputs(
     _same_shape(data, background, "background")
     if local_bkg_width < 0:
         raise ValueError("local_bkg_width must be >= 0")
-    if aperture_mask_method != "none" and aperture_mask_method != "mask":
-        if aperture_mask_method != "correct":
-            raise ValueError("Invalid aperture_mask_method value")
+    check_mask_method(aperture_mask_method)
     check_kron_params(kron_params)
     labels = segmentation_image.labels
     if labels.shape[0] == 0:

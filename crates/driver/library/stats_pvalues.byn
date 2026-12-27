@@ -1,0 +1,92 @@
+"""Many p-values together (roadmap 3.23.9): `combine_pvalues` and `false_discovery_control` of the
+`stats` module, as `scipy.stats` has them. An internal file: a program imports from `stats`.
+"""
+
+from math import isnan, log, log1p, nan, pi, sqrt
+
+from special import betainc, chdtr, chdtrc, ndtr, ndtri, stdtr
+from stats_results import SignificanceResult
+
+
+def combine_pvalues(pvalues: Array[f64, 1], method: str = "fisher") -> SignificanceResult:
+    """One p-value from those of several independent tests of the same question, as
+    `scipy.stats.combine_pvalues`. `method` is "fisher", from the sum of their logarithms,
+    "pearson", from that of `1 - p`, "mudholkar_george", from the difference of the two, "tippett",
+    from the smallest, or "stouffer", from the normal deviates. NaN for an empty array. Panics for
+    another `method`."""
+    n = f64(len(pvalues))
+    if method == "stouffer":
+        return combine_pvalues(pvalues, "stouffer", Array.ones(len(pvalues)))
+    if method == "tippett":
+        if len(pvalues) == 0:
+            return SignificanceResult(nan, nan)
+        smallest = pvalues.min()
+        return SignificanceResult(smallest, betainc(1.0, n, smallest))
+    low = 0.0
+    high = 0.0
+    for p in pvalues:
+        low += log(p)
+        high += log1p(-p)
+    empty = len(pvalues) == 0
+    if method == "fisher":
+        statistic = -2.0 * low
+        return _unless(empty, statistic, chdtrc(2.0 * n, statistic))
+    if method == "pearson":
+        statistic = 2.0 * high
+        return _unless(empty, statistic, chdtr(2.0 * n, -statistic))
+    assert method == "mudholkar_george", _METHOD
+    statistic = high - low
+    df = 5.0 * n + 4.0
+    scaled = statistic * (sqrt(3.0 / n) / pi) * sqrt(df / (df - 2.0))
+    return _unless(empty, statistic, stdtr(df, -scaled))
+
+
+def combine_pvalues(
+    pvalues: Array[f64, 1], method: str, weights: Array[f64, 1]
+) -> SignificanceResult:
+    """`combine_pvalues` by "stouffer" with a weight for each test, such as the square root of its
+    number of samples. The other methods take no notice of `weights`. Panics where the lengths
+    differ."""
+    assert len(weights) == len(pvalues), "pvalues and weights must be of the same size."
+    if method != "stouffer":
+        return combine_pvalues(pvalues, method)
+    total = 0.0
+    for i in range(len(pvalues)):
+        total += weights[i] * -ndtri(pvalues[i])
+    statistic = total / sqrt((weights * weights).sum())
+    return _unless(len(pvalues) == 0, statistic, ndtr(-statistic))
+
+
+def _unless(empty: bool, statistic: f64, pvalue: f64) -> SignificanceResult:
+    """The result, or two NaNs where there was no p-value."""
+    return SignificanceResult(nan, nan) if empty else SignificanceResult(statistic, pvalue)
+
+
+_METHOD: Final = (
+    "Invalid method. Valid methods are 'fisher', 'pearson', 'mudholkar_george', 'tippett', and "
+    "'stouffer'"
+)
+
+
+def false_discovery_control(ps: Array[f64, 1], *, method: str = "bh") -> Array[f64, 1]:
+    """The p-values of many tests, adjusted so that keeping those up to 0.05 keeps about 5% false
+    finds among them, as `scipy.stats.false_discovery_control`: by the method of Benjamini and
+    Hochberg, "bh", for independent tests, or Benjamini and Yekutieli, "by", for any. Sorts once.
+    Panics for a value that is not from 0 to 1 and for another `method`."""
+    way = method.lower()
+    assert way == "bh" or way == "by", "Unrecognized `method`. Method must be one of 'bh', 'by'."
+    m = len(ps)
+    for p in ps:
+        assert p >= 0.0 and p <= 1.0, "All values in `ps` must lie between 0. and 1."
+    adjusted = ps.copy()
+    if m <= 1:
+        return adjusted
+    factor = 1.0
+    if way == "by":
+        factor = Array([1.0 / f64(i) for i in range(1, m + 1)]).sum()
+    order = ps.argsort()
+    lowest = 1.0
+    for i in range(m - 1, -1, -1):
+        lowest = min(lowest, ps[order[i]] * (f64(m) / f64(i + 1)) * factor)
+        adjusted[order[i]] = lowest
+    return adjusted

@@ -12,11 +12,11 @@ and its like use `astrobaryon_nddata_arithmetic.byn` (roadmap 4.2.15.5). `to_hdu
 """
 
 from astrobaryon_nddata_arithmetic import checked_shapes
+from astrobaryon_nddata_arithmetic import kept_meta
+from astrobaryon_nddata_arithmetic import kept_uncertainty
 from astrobaryon_nddata_arithmetic import result_data
 from astrobaryon_nddata_arithmetic import result_mask
-from astrobaryon_nddata_arithmetic import result_uncertainty
 from astrobaryon_nddata_arithmetic import result_unit
-from astrobaryon_nddata_arithmetic import uncertainty_copy
 from astrobaryon_nddata_ccd_parts import add_mask
 from astrobaryon_nddata_ccd_parts import add_uncertainty
 from astrobaryon_nddata_ccd_parts import card_images
@@ -35,8 +35,7 @@ from astrobaryon_nddata_ccd_read import kind_of
 from astrobaryon_nddata_ccd_read import name_of
 from astrobaryon_nddata_ccd_read import wcs_of
 from astrobaryon_nddata_ccd_read import without_wcs
-from astrobaryon_nddata_ccd_slice import sliced_mask, sliced_uncertainty, sliced_wcs
-from astrobaryon_nddata_cutout import moved_wcs
+from astrobaryon_nddata_ccd_slice import sliced_mask, sliced_uncertainty, sliced_wcs, wcs_copy
 from astrobaryon_nddata_data import NDData
 from astrobaryon_nddata_data import Uncertainty
 from astrobaryon_nddata_data import checked_mask
@@ -133,8 +132,8 @@ class CCDData(Struct):
         are left out unless `handle_meta` is `"first_found"`. `propagate_uncertainties` false
         keeps the first uncertainty found as it is, and None leaves it out;
         `uncertainty_correlation` is the correlation of the two images' errors, from -1 to 1.
-        Raises `ValueError` for two units a sum cannot have, uncertainties of two kinds, and
-        shapes that do not broadcast. Cost: a new image, uncertainty and mask."""
+        Raises `ValueError` for two units a sum cannot have, uncertainties of two kinds or an
+        unknown one, and shapes that do not broadcast. Cost: a new image, uncertainty and mask."""
         return _applied(
             "add", self, operand, propagate_uncertainties, uncertainty_correlation, handle_meta
         )
@@ -336,35 +335,15 @@ def _applied(
     checked_shapes(first.data.shape, second.data.shape)
     unit = result_unit(operation, first.unit, second.unit)
     data = result_data(operation, first.data, second.data)
-    uncertainty: Uncertainty | None = None
-    if propagate is not None:
-        if propagate:
-            uncertainty = result_uncertainty(
-                operation, first.data, first.uncertainty, second.data, second.uncertainty,
-                correlation, data.shape,
-            )
-        elif first.uncertainty is not None:
-            uncertainty = uncertainty_copy(first.uncertainty)
-        else:
-            uncertainty = uncertainty_copy(second.uncertainty)
-    meta = fits.Header()
-    if handle_meta is not None:
-        if handle_meta != "first_found" and handle_meta != "ff":
-            raise ValueError(f"handle_meta must be 'first_found' or None, not '{handle_meta}'")
-        meta = fits.Header(first.meta.cards if len(first.meta.cards) > 0 else second.meta.cards)
+    uncertainty = kept_uncertainty(
+        operation, first.data, first.uncertainty, second.data, second.uncertainty, propagate,
+        correlation, data.shape,
+    )
+    meta = kept_meta(handle_meta, first.meta, second.meta)
     # Filled in field by field, as `CCDData(data, ...)` would copy the new image and mask.
     out = CCDData(Array.zeros((1, 1)), None, None, None, meta, unit=unit)
     out.uncertainty = checked_uncertainty(uncertainty, data, unit)
     out.mask = result_mask(first.mask, second.mask, data.shape)
-    out.wcs = _wcs_copy(first.wcs) if first.wcs is not None else _wcs_copy(second.wcs)
+    out.wcs = wcs_copy(first.wcs) if first.wcs is not None else wcs_copy(second.wcs)
     out.data = data
-    return out
-
-
-def _wcs_copy(wcs: WCS | None) -> Raises[WCS | None, ValueError]:
-    """A copy of `wcs`, or None without one."""
-    if wcs is None:
-        return None
-    out = moved_wcs(wcs, 0.0, 0.0)
-    out.pixel_shape = wcs.pixel_shape
     return out

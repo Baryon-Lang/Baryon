@@ -44,6 +44,56 @@ No such file or directory
 [0 0 0 0]
 ";
 
+/// The shorter ways that layers, pasting, brushes, `threshold` and `resample` take for the commonest
+/// pictures give what the general ones give.
+#[test]
+fn shorter_ways_give_the_same_pictures() -> io::Result<()> {
+    let found = printed(
+        "images-shortcuts",
+        include_str!("../fixtures/images/shortcuts.byn"),
+        &[],
+    )?;
+    assert_eq!(found, SHORTCUTS);
+    Ok(())
+}
+
+/// What `shortcuts.byn` prints: for each mode how many of 24 layers agree, and whether the rest do.
+const SHORTCUTS: &str = "\
+L 24 True True
+LA 24 True True
+RGB 24 True True
+RGBA 24 True True
+L True
+LA True
+RGB True
+RGBA True
+True
+True
+True
+";
+
+/// Plain layers of 8 bits make the same picture by the short way as by the one for any stack.
+#[test]
+fn plain_layers_make_the_same_picture_faster() -> io::Result<()> {
+    let found = printed(
+        "images-flat-layers",
+        include_str!("../fixtures/images/flat_layers.byn"),
+        &[],
+    )?;
+    assert_eq!(found, FLAT);
+    Ok(())
+}
+
+/// What `flat_layers.byn` prints: how many of 330 stacks agree, and whether the large ones do.
+const FLAT: &str = "\
+330
+Blend.SCREEN True
+Blend.MULTIPLY True
+Blend.SOFT_LIGHT True
+Blend.DIVIDE True
+Blend.LUMINANCE True
+";
+
 /// Each program of the page on layers prints what the page says.
 #[test]
 fn the_page_on_layers_prints_what_it_says() -> io::Result<()> {

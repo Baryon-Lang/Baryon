@@ -16,3 +16,6 @@ These files were written by AstroPy 8.0.3 with NumPy 2 on Linux x86-64, by
   older versions, references, a `CDATA` section and a number in hexadecimal. The names and values are
   made up.
 - `archive.vot.gz`: the same file, compressed.
+- `several.vot`: three tables in two `RESOURCE`s, which `table_id=` chooses among: `stars` with three
+  rows in arcminutes, one with no `ID` and the name `middle` with two rows in degrees, in `BINARY2`,
+  and `far` with four rows in arcseconds.

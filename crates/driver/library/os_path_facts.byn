@@ -1,0 +1,135 @@
+"""Internal file of the `os.path` module (decision 0062): when a file was changed or read, whether a
+path is a symbolic link, and what several paths share (roadmap 1.7.155).
+"""
+
+import os
+from os.path import abspath
+from pathlib import Path
+
+
+def _seconds(moment: int) -> f64:
+    """A time of a file in seconds, from nanoseconds, rounded as Python rounds it."""
+    seconds, rest = divmod(moment, 1000000000)
+    return f64(seconds) + 1e-9 * f64(rest)
+
+
+def getmtime(path: str) -> Raises[f64, OSError]:
+    """When what `path` names was last written to, in seconds after 1970 began in UTC. A link is
+    followed to what it names. Raises `OSError` when there is nothing there."""
+    return _seconds(os._fact(path, 1))
+
+
+def getmtime(path: Path) -> Raises[f64, OSError]:
+    """When what `path` names was last written to."""
+    return _seconds(os._fact(path, 1))
+
+
+def getatime(path: str) -> Raises[f64, OSError]:
+    """When what `path` names was last read, in seconds after 1970 began in UTC, as far as the system
+    keeps count. Raises `OSError` when there is nothing there."""
+    return _seconds(os._fact(path, 2))
+
+
+def getatime(path: Path) -> Raises[f64, OSError]:
+    """When what `path` names was last read."""
+    return _seconds(os._fact(path, 2))
+
+
+def getctime(path: str) -> Raises[f64, OSError]:
+    """When what `path` names, or who may read and write it, was last changed, in seconds after 1970
+    began in UTC. It is not when the file was made. Raises `OSError` when there is nothing there."""
+    return _seconds(os._fact(path, 3))
+
+
+def getctime(path: Path) -> Raises[f64, OSError]:
+    """When what `path` names, or who may read and write it, was last changed."""
+    return _seconds(os._fact(path, 3))
+
+
+def islink(path: str) -> bool:
+    """Whether `path` is itself a symbolic link, whatever it leads to. `False` when there is nothing
+    there."""
+    try:
+        return os._fact(path, 4) == 1
+    except OSError:
+        return False
+
+
+def islink(path: Path) -> bool:
+    """Whether `path` is itself a symbolic link."""
+    return islink(str(path))
+
+
+def _names(path: str) -> list[str]:
+    """The names in `path` from left to right, without empty ones and `.`."""
+    return [part.copy() for part in path.split("/") if part != "" and part != "."]
+
+
+def _shared(first: list[str], second: list[str]) -> int:
+    """How many names `first` and `second` start with alike."""
+    count = 0
+    while count < min(len(first), len(second)) and first[count] == second[count]:
+        count += 1
+    return count
+
+
+def relpath(path: str, start: str = ".") -> Raises[str, OSError | ValueError]:
+    """`path` as seen from the directory `start`, by default the one the program runs in:
+    `relpath("/a/b/c", "/a/d")` is `"../b/c"`. It reads the text of the paths alone, so neither need
+    exist. Raises `ValueError` for an empty `path`, and `OSError` when the directory the program
+    runs in cannot be read."""
+    if path == "":
+        raise ValueError("no path specified")
+    names = _names(abspath(path))
+    origin = _names(abspath(start))
+    shared = _shared(names, origin)
+    parts = [".." for _ in range(len(origin) - shared)]
+    for at in range(shared, len(names)):
+        parts.append(names[at].copy())
+    return "/".join(parts) if len(parts) > 0 else "."
+
+
+def relpath(path: Path, start: str = ".") -> Raises[str, OSError | ValueError]:
+    """`path` as seen from the directory `start`."""
+    return relpath(str(path), start)
+
+
+def relpath(path: Path, start: Path) -> Raises[str, OSError | ValueError]:
+    """`path` as seen from the directory `start`."""
+    return relpath(str(path), str(start))
+
+
+def relpath(path: str, start: Path) -> Raises[str, OSError | ValueError]:
+    """`path` as seen from the directory `start`."""
+    return relpath(path, str(start))
+
+
+def commonprefix(m: list[str]) -> str:
+    """The characters that every text of `m` starts with, which may end inside a name; `commonpath`
+    gives whole names. An empty list gives no text."""
+    if len(m) == 0:
+        return ""
+    low = min(m)
+    high = max(m)
+    count = 0
+    for one, other in zip(low, high):
+        if one != other:
+            break
+        count += 1
+    return low[:count].copy()
+
+
+def commonpath(paths: list[str]) -> Raises[str, ValueError]:
+    """The longest path that every path of `paths` is in or is: `"/data"` for `"/data/a"` and
+    `"/data/b/c"`. Raises `ValueError` for an empty list, and for one that mixes paths from the root
+    with others."""
+    if len(paths) == 0:
+        raise ValueError("commonpath() arg is an empty sequence")
+    rooted = paths[0].startswith("/")
+    names = _names(paths[0])
+    count = len(names)
+    for path in paths:
+        if path.startswith("/") != rooted:
+            raise ValueError("Can't mix absolute and relative paths")
+        count = min(count, _shared(names, _names(path)))
+    return ("/" if rooted else "") + "/".join(names[:count])

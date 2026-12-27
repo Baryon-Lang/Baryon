@@ -200,3 +200,15 @@ def main():
         "panic: the length `Odd(-1)` gives is negative\n  --> main.byn:12:14\n"
     );
 }
+
+/// `float(x)`, `int(x)` and `bool(x)` call the class's `__float__`, `__int__` and `__bool__`, which
+/// may raise, and `__getitem__` hands out an item of a field that may be `None` (decision 0110).
+#[test]
+fn conversions_call_the_class_and_items_come_from_optional_fields() {
+    prints(
+        "class-items-conversions",
+        include_str!("../fixtures/class_items/conversions.byn"),
+        include_str!("../fixtures/class_items/conversions.txt"),
+    )
+    .unwrap();
+}

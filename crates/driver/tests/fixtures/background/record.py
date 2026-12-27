@@ -1,6 +1,6 @@
-"""Records Photutils 3.1.1's `Background2D` on random images for `background.byn`.
+"""Records Photutils 3.2.0's `Background2D` on random images for `background.byn`.
 
-Run it with Photutils 3.1.1, AstroPy 8.0.2, SciPy 1.18.1 and NumPy 2.5.5 installed and NumPy's
+Run it with Photutils 3.2.0, AstroPy 8.0.3, SciPy 1.18.1 and NumPy 2.5.5 installed and NumPy's
 AVX-512 code turned off, so its `exp` and `pow` are glibc's:
 
     NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR" python record.py
@@ -10,9 +10,8 @@ It writes `background.txt`, ten lines a case:
 1. `case k shape=HxW box=RxC square=0|1 fill=F exclude=E filter=RxC threshold=T|none
    clip=default|none|S,L,U,M,cenfunc,stdfunc bkg=name[,a,b] rms=name[,c,m]`, where a biweight
    `m` of `none` means the median and a clipper's `M` of 0 means no limit on passes, and,
-   for a case Photutils accepts, `ties=2` when a filled box's 10th and 11th nearest known boxes
-   lie at the same distance, `ties=1` when only boxes among its 10 nearest do, and `ties=0` when
-   none do;
+   for a case Photutils accepts, `ties=1` when known boxes among those that fill a box lie at the
+   same distance, and `ties=0` when none do;
 2. the image, row by row, `nan` and `inf` included;
 3. the mask as `0` and `1`, or `-`;
 4. the coverage mask, or `-`;
@@ -22,8 +21,7 @@ It writes `background.txt`, ten lines a case:
 
 Every float is written with `repr`, so it reads back to the same bits. A case Photutils
 refuses writes its error message on line 5 as `error: message`, with NumPy 2's `np.int64(7)`
-written `7`, and `-` on lines 6 to 10. The number of pixels in the message of a mesh without a good box is that of
-Photutils 3.2.0, which works it out without a rounding error (roadmap 4.7.64).
+written `7`, and `-` on lines 6 to 10.
 
 Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
 library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
@@ -85,20 +83,14 @@ def estimators(rng):
 
 
 def tied(counts, threshold):
-    """How ties among the known boxes nearest a box `Background2D` fills change the fill: 2
-    when two known boxes lie at exactly the distance of a filled box's 10th nearest, so which
-    10 it takes depends on how ties are broken; 1 when only boxes among its 10 nearest tie, so
-    only the order its weights are summed in does; 0 when no distance ties."""
+    """Whether known boxes that fill a box of `Background2D` lie at the same distance from it, so
+    that the order its weights are summed in depends on how ties are broken: 1, or 0."""
     known = np.argwhere((counts >= threshold) & (counts > 0))
-    worst = 0
     for row, column in np.argwhere((counts < threshold) | (counts == 0)):
-        squares = np.sort(((known - (row, column)) ** 2).sum(axis=1))
-        if len(squares) > 10 and squares[9] == squares[10]:
-            return 2
-        nearest = squares[:10]
+        nearest = np.sort(((known - (row, column)) ** 2).sum(axis=1))[:11]
         if len(np.unique(nearest)) < len(nearest):
-            worst = 1
-    return worst
+            return 1
+    return 0
 
 
 def image(rng, rows, columns):
@@ -117,7 +109,7 @@ def image(rng, rows, columns):
 
 
 def main():
-    assert photutils.__version__ == "3.1.1", photutils.__version__
+    assert photutils.__version__ == "3.2.0", photutils.__version__
     rng = np.random.default_rng(4731)
     lines = []
     for case in range(CASES):

@@ -68,11 +68,17 @@ pub enum BaseUnit {
     Dex,
     /// The degree Fahrenheit, `deg_F`: a temperature measured from another offset zero.
     DegreeFahrenheit,
+    /// The redshift, `redshift`: a cosmological redshift, a kind of its own in `AstroPy`'s
+    /// `cosmology.units` so that a cosmology can turn it into a distance or a temperature.
+    Redshift,
+    /// Little h, `littleh`: the Hubble constant in units of 100 km / s / Mpc, left as a unit in a
+    /// quantity such as 10 Mpc / h until a value is chosen for it.
+    LittleH,
 }
 
 impl BaseUnit {
     /// How many base units there are.
-    pub const COUNT: usize = 24;
+    pub const COUNT: usize = 26;
 
     /// Every base unit, in [`index`](Self::index) order.
     pub const ALL: [Self; Self::COUNT] = [
@@ -100,6 +106,8 @@ impl BaseUnit {
         Self::DegreeCelsius,
         Self::Dex,
         Self::DegreeFahrenheit,
+        Self::Redshift,
+        Self::LittleH,
     ];
 
     /// The unit's position in [`ALL`](Self::ALL), from 0.
@@ -136,6 +144,8 @@ impl BaseUnit {
             Self::DegreeCelsius => "deg_C",
             Self::Dex => "dex",
             Self::DegreeFahrenheit => "deg_F",
+            Self::Redshift => "redshift",
+            Self::LittleH => "littleh",
         }
     }
 

@@ -216,6 +216,8 @@ What each axis is, by the names of AstroPy's shared interface for world coordina
 | `world_to_pixel(coordinate)` | The 0-based pixel of a `SkyCoord` in any frame |
 | `pixel_to_world_values(x, y)` | World coordinates of 0-based pixels, in axis order, degrees |
 | `world_to_pixel_values(first, second)` | 0-based pixels of world coordinates |
+| `world_to_array_index(coordinate)`, `world_to_array_index_values(first, second)` | The row and the column of the pixel that holds a position, whole numbers (see [Array indices](#array-indices-and-the-order-of-the-axes)) |
+| `array_index_to_world(row, column)`, `array_index_to_world_values(row, column)` | The position of an element of the image |
 | `wcs_pix2world(x, y, origin)` | World coordinates of pixels counted from `origin`, 0 or 1 |
 | `wcs_world2pix(first, second, origin)` | Pixels, counted from `origin`, of world coordinates |
 | `all_pix2world`, `all_world2pix` | The same through the distortion |
@@ -224,7 +226,9 @@ What each axis is, by the names of AstroPy's shared interface for world coordina
 | `calc_footprint()` | The world coordinates of the image's four corners, 4 rows of 2, clockwise from the bottom left: of `pixel_shape`, of `axes=(columns, rows)` or of a header given first; `center=False` takes the outer corners of the corner pixels, and `undistort=False` leaves out SIP |
 | `footprint_contains(coord)` | Whether the image of `pixel_shape`, or a cube's `celestial`, shows the `SkyCoord`, in any frame, or an array of answers for one of many; false on the edge, and without a size |
 | `proj_plane_pixel_scales()`, `proj_plane_pixel_area()` | The length of a pixel's sides in `u.deg`, and its area in `u.deg ** 2`, near the reference pixel: `w.proj_plane_pixel_scales()[0].to(u.arcsec)`. Take a cube's scales from its `celestial` |
-| `has_celestial`, `has_distortion`, `naxis`, `pixel_shape`, `array_shape` | What the system is |
+| `has_celestial`, `has_spectral`, `has_temporal` | Whether an axis is the sky's, a spectrum's or time's; `is_celestial`, `is_spectral` and `is_temporal`: whether the system is only that |
+| `has_distortion`, `naxis`, `pixel_shape`, `array_shape` | What the system is |
+| `axis_type_names` | A short name for each axis, `["RA", "DEC"]`: its `CNAMEi`, or `CTYPEi` up to the first `-` |
 | `print(w)` | AstroPy's list of the keywords: the axes, `CTYPE`, `CUNIT`, `CRVAL`, `CRPIX`, the matrix as `PC` and `CDELT` or as `CD`, and the image's size as `NAXIS` |
 
 Each takes two arrays of the same length and gives two, or two numbers and gives two. A point
@@ -285,9 +289,133 @@ def main() -> Raises[None, KeyError | ValueError]:
 - **`w.celestial`** takes the longitude and the latitude, in the header's order.
 - **`w.sub([1, 2])`** takes the axes named, counted from 1 as in FITS, in that order, and
   **`w.sub(2)`** the first two. `WCS(header, naxis=2)` does it at once.
+- **`cube[0]`** and **`radio[0, 0]`** are the image's too, and `cube[:, 12, 40]` is the spectrum's at
+  one pixel: [a whole number takes out its axis](#one-plane-or-one-spectrum).
 - An axis that the matrix joins to one left out, one of the two on the sky without the other, and an
   axis that is not there raise `ValueError`. So does a header of more than two axes with a SIP
   distortion, unless `naxis=2` is given, as in AstroPy.
+
+## Part of an image
+
+A `WCS` is sliced as its image is, and the pixels of the part keep their places on the sky:
+
+```python
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([512.5, 512.5])
+    w.wcs.crval = Array([150.1163, 2.2055])
+    w.wcs.cdelt = Array([-0.0002, 0.0002])
+    w.pixel_shape = (1024, 1024)
+    part = w[100:300, 400:900]  # the system of image[100:300, 400:900]
+    print(part.pixel_shape, part.wcs.crpix)
+    print(w.pixel_to_world_values(410.0, 130.0))
+    print(part.pixel_to_world_values(10.0, 30.0))
+    coarse = w[::4, ::4]  # every fourth pixel each way
+    print(coarse.pixel_shape, coarse.wcs.cdelt)
+```
+
+```text
+(500, 200) [112.5 412.5]
+(150.13661400616255, 2.129199911402798)
+(150.13661400616255, 2.129199911402798)
+(256, 256) [-0.0008  0.0008]
+```
+
+- **`w[rows, columns]`** takes the slices of an array, the rows first, and a cube takes three:
+  `w[channels, rows, columns]`. An axis without a slice is taken whole.
+- **`w.slice((rows, columns))`** is the same, and `w.slice((columns, rows), numpy_order=False)` takes
+  them in the order of the FITS axes.
+- With a step, one new pixel stands for as many of the old, and its middle is theirs: that of an
+  image whose pixels were averaged in blocks. The middle of `image[::4, ::4]`'s first pixel is so
+  1.5 old pixels further on than the pixel itself. AstroPy does the same.
+- A bound counted from the end, `w[:, -100:]`, needs `pixel_shape`: without it a negative start
+  raises `ValueError`. A step below 1 raises it too.
+- The SIP polynomials and [lookup tables](#lookup-tables) are cut with the image.
+- **Cost:** a copy of the keywords and of the tables, whatever the image's size.
+
+### One plane or one spectrum
+
+A whole number in a slice takes its axis out, as it does of an array, so the system fits the part of
+the cube that the same index gives (AstroPy's `SlicedFITSWCS`, roadmap 3.32.2):
+
+```python
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, ValueError]:
+    cube = WCS(naxis=3)
+    cube.wcs.ctype = ["RA---TAN", "DEC--TAN", "FREQ"]
+    cube.wcs.crpix = Array([150.5, 100.5, 1.0])
+    cube.wcs.crval = Array([201.25, 12.5, 1.4e9])
+    cube.wcs.cdelt = Array([-0.001, 0.001, 2.5e5])
+    image = cube[3, 10:50, 20:80]  # the system of data[3, 10:50, 20:80]
+    print(image.world_axis_physical_types, image.pixel_to_world_values(0.0, 0.0))
+    spectrum = cube[:, 12, 40]  # the system of data[:, 12, 40]
+    print(spectrum.world_axis_physical_types, spectrum.pixel_to_world_values(4.0))
+```
+
+```text
+['pos.eq.ra', 'pos.eq.dec'] (201.38259804126125, 12.410467868178248)
+['em.freq'] 1401000000.0
+```
+
+- **Up to four axes**: `cube[0]`, `cube[0, :, :]` and every other mix for three; `radio[0, 0]`,
+  `radio[0, 0, :, :]`, `radio[0, :, :, :]`, `radio[:, 0, :, :]`, `radio[0, :, y, x]` and
+  `radio[:, 0, y, x]` for four.
+- **The axis must stand by itself.** One row or column of the sky, `image[5, :]`, has two world
+  coordinates for each pixel, and so has an axis the matrix joins to another: both raise
+  `ValueError`. AstroPy gives a system of one pixel axis and two world axes. `image[5:6, :]` keeps
+  both. A number for every axis raises it too, as in AstroPy, and one past the end of its axis.
+- The result is a `WCS`, so it can be written with `to_header`, which AstroPy's cannot. What the axis
+  taken out said, such as the frequency of the plane, is not kept: ask the cube for it.
+- `w.slice(...)` takes slices alone.
+
+## Array indices and the order of the axes
+
+A FITS header counts the columns first and an array the rows. `world_to_array_index` gives the whole
+numbers that index an image, in the array's order:
+
+```python
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from astrobaryon import units as u
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=3)
+    w.wcs.ctype = ["FREQ", "RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([1.0, 512.5, 512.5])
+    w.wcs.crval = Array([1.42e9, 150.1163, 2.2055])
+    w.wcs.cdelt = Array([1.0e5, -0.0002, 0.0002])
+    print(w.axis_type_names, w.has_spectral, w.is_celestial)
+    print(w.reorient_celestial_first().axis_type_names)
+    sky = w.dropaxis(0)  # without the frequencies
+    star = SkyCoord(150.1366 * u.deg, 2.1292 * u.deg)
+    row, column = sky.world_to_array_index(star)
+    print(row, column)
+    print(sky.swapaxes(0, 1).world_to_array_index(star))  # the transposed image's
+    print(sky.array_index_to_world_values(row, column))
+```
+
+```text
+['FREQ', 'RA', 'DEC'] True False
+['RA', 'DEC', 'FREQ']
+130 410
+(410, 130)
+(150.13661400616255, 2.129199911402798)
+```
+
+- **The pixel may be off the image**: compare it with `array_shape`. A place no pixel shows, such as
+  the other side of the sky, gives the lowest `int`, which no array has as an index, as in AstroPy.
+- **`dropaxis(axis)`** and **`swapaxes(first, second)`** count the axes from 0 in the header's
+  order. An axis the matrix joins to the others cannot be dropped, nor one of the two on the sky
+  alone, and an image with a distortion keeps its axes: each raises `ValueError`.
+- **`reorient_celestial_first()`** puts the axes of the sky first, then those of the spectrum, of
+  Stokes's parameters and of time, and leaves out any other.
 
 ## Spectra and the points of a cube
 
@@ -375,6 +503,75 @@ projection plane, because the matrix skews them or there is a distortion.
 `local_partial_pixel_derivatives(w, x, y)` is how much each world coordinate changes over one pixel
 along each axis, a 2 by 2 array, and `non_celestial_pixel_scales(w)` the scale of each axis of a
 system that is not celestial.
+
+A program written against AstroPy's shared interface, which takes any system and not only a `WCS`,
+finds the same names here. The positions of a system's plain numbers, and back:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS, HighLevelWCSWrapper
+from astrobaryon.wcs import high_level_objects_to_values, values_to_high_level_objects
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["GLON-CAR", "GLAT-CAR"]
+    w.wcs.cdelt = Array([-0.01, 0.01])
+    andromeda = SkyCoord(ra=10.6847 * u.deg, dec=41.269 * u.deg)
+    lon, lat = high_level_objects_to_values(andromeda, low_level_wcs=w)
+    print(f"{lon:.4f} {lat:.4f}")
+    back = values_to_high_level_objects(lon, lat, low_level_wcs=w)
+    print(f"{back[0].icrs.ra.deg:.4f}")
+    wrapped = HighLevelWCSWrapper(w)
+    print(wrapped.world_axis_physical_types)
+```
+
+```text
+121.1743 -21.5731
+10.6847
+['pos.galactic.lon', 'pos.galactic.lat']
+```
+
+`high_level_objects_to_values` changes the position to the system's frame first and gives degrees
+in the order of the axes; `values_to_high_level_objects` gives a list of one `SkyCoord`. Both take
+one position or an array of them, for a system of two axes on the sky. A `WCS` is a high-level
+system already, so `HighLevelWCSWrapper(w)` does what `w` does, and holds it as
+`wrapped.low_level_wcs`; `print(wrapped)` lists the axes, as `wcs_info_str(w)` does.
+
+### The frame of an image
+
+`wcs_to_celestial_frame(w)` gives the frame an image's axes are in, so that a catalog's positions
+can go into it before they are compared with the image. It is an `ICRS`, `FK5`, `FK4`,
+`FK4NoETerms` or `Galactic`, and which one is known only when the program has read the header.
+`transform_to` takes it as it is, for one position or many:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from astrobaryon.wcs.utils import wcs_to_celestial_frame
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["GLON-CAR", "GLAT-CAR"]
+    frame = wcs_to_celestial_frame(w)
+    crab = SkyCoord(ra=83.633 * u.deg, dec=22.0145 * u.deg)
+    print(frame)
+    print(crab.transform_to(frame))
+```
+
+```text
+<Galactic Frame>
+<SkyCoord (Galactic): (l, b) in deg
+    (184.55741631, -5.78442196)>
+```
+
+A `match` tells the five apart where a program needs one of them, for `celestial_frame_to_wcs`, say:
+`case Galactic() as galactic:`. The five are all this function gives, now and in later releases, so
+such a `match` needs no `case _`. A system without two axes on the sky raises `ValueError`, and so
+do axes on the Earth, where AstroPy gives `ITRS`, or on a planet.
 
 ## One image over another
 
@@ -522,6 +719,38 @@ so `pix2foc` has AstroPy's bits. A pixel past the table's edge takes the edge's 
 - `Cutout2D` moves the tables with the corner of the cutout, so its pixels keep their places on the
   sky ([differences](#for-astropy-users)).
 
+A table can also be made by hand, from a flat field's or a calibration star's shifts say, and set
+on any `WCS` of two axes. `w.cpdis1` and `w.cpdis2` are the tables of `CPDISi`, `w.det2im1` and
+`w.det2im2` those of `D2IMDISi`, each `None` without one:
+
+```python
+from astrobaryon.wcs import WCS, DistortionLookupTable
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    shifts: Array[f32, 2] = Array([[0.0, 0.5], [0.0, 0.5]])
+    table = DistortionLookupTable(shifts, (1.0, 1.0), (1.0, 1.0), (100.0, 100.0))
+    print(table.get_offset(51.0, 1.0))
+    w.cpdis1 = table
+    x, y = w.pix2foc(Array([51.0, 101.0]), Array([1.0, 60.0]), 1)
+    print(x)
+    w.cpdis1 = None
+    print(w.has_distortion)
+```
+
+```text
+0.25
+[ 51.25 101.5 ]
+False
+```
+
+`DistortionLookupTable(data, crpix, crval, cdelt)` takes the shifts in pixels as an `Array[f32, 2]`,
+a row for each row of the image, then three `(x, y)` pairs: the table's reference element, counted
+from 1, the image pixel it stands for, counted from 1, and the pixels from one element to the next.
+`get_offset(x, y)` is the shift at one 1-based pixel. A table without elements panics when it is
+looked up, and a `WCS` of three axes with one raises `ValueError`.
+
 ### The distortion of survey cameras
 
 Images from DECam, PTF and many other wide-field cameras, solved with SCAMP, carry the *TPV*
@@ -624,8 +853,9 @@ def main() -> Raises[None, KeyError | ValueError]:
 - **The cards:** `WCSAXES`, `CRPIXi`, each `PCi_j` that differs from the identity's, `CDELTi`,
   `CUNITi` and `CTYPEi` where set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial axes, `LATPOLE`,
   `CNAMEi` and `WCSNAME` where set, `MJDREF`, `DATE-OBS` and `MJD-OBS` when the date of the
-  observation is known, then `RADESYS` and `EQUINOX` for equatorial and ecliptic axes. `MJDREF` is
-  always 0: a `WCS` does not hold the reference time of the header it was read from.
+  observation is known, then `RADESYS` and `EQUINOX` for equatorial and ecliptic axes, and the
+  observer's cards where set. `MJDREF` is always 0: a `WCS` does not hold the reference time of the
+  header it was read from.
 - **The date of the observation** is `w.wcs.dateobs`, text, and `w.wcs.mjdobs`, a Modified Julian
   Date, from the header's `DATE-OBS` and `MJD-OBS`. When the header has one of them, the other is
   made from it, as in AstroPy, and `DATE-OBS` in the old form `10/01/98` becomes `1998-01-10`, and
@@ -648,6 +878,60 @@ def main() -> Raises[None, KeyError | ValueError]:
   and AstroPy reads every header the tests write back to the same world coordinates, to the
   bit.
 
+## The observer and the projection
+
+An image of the Sun or of a planet says in its header how large the body is and where it was seen
+from. `w.wcs.aux` holds that, and `w.wcs.cel` the map projection and how it lies on the sky:
+
+```python
+import fits
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    header = fits.Header()
+    header["CTYPE1"] = "HPLN-TAN"
+    header["CTYPE2"] = "HPLT-TAN"
+    header["CUNIT1"] = "arcsec"
+    header["CUNIT2"] = "arcsec"
+    header["CRVAL2"] = 900.0
+    header["RSUN_REF"] = 695700000.0
+    header["DSUN_OBS"] = 151000000000.0
+    w = WCS(header)
+    radius = w.wcs.aux.rsun_ref
+    distance = w.wcs.aux.dsun_obs
+    if radius is not None and distance is not None:
+        print(f"the Sun's radius is {radius / distance * 206264.806:.1f} arcseconds")
+    print(w.wcs.aux.hgln_obs)
+    cel = w.wcs.cel
+    print(cel.prj.name, cel.prj.conformal, cel.ref)
+    x, y = cel.prj.prjs2x(Array([0.0, 45.0]), Array([89.0, 89.0]))
+    print(x, y)
+```
+
+It prints:
+
+```text
+the Sun's radius is 950.3 arcseconds
+None
+gnomonic False [  0.     0.25 180.     0.25]
+[0.         0.70717859] [-1.00010155 -0.70717859]
+```
+
+- **`w.wcs.aux`** is an `Auxprm`: `rsun_ref`, `dsun_obs`, `crln_obs`, `hgln_obs` and `hglt_obs` for
+  the Sun, and `a_radius`, `b_radius`, `c_radius`, `blon_obs`, `blat_obs` and `bdis_obs` for another
+  body, metres and degrees. Each is `None` without its card or when the card holds no number,
+  can be set, and is written by `to_header()`.
+- **`w.wcs.cel`** is a `Celprm`: `ref`, the reference point with the `LONPOLE` and `LATPOLE` in use;
+  `euler`, the angles of the turn from the map's sphere to the sky's; and `prj`. It is worked out
+  each time and is a copy, so changing it does not change `w`. A system without axes on the sky
+  gives an empty one, whose `latpreq` is -1.
+- **`Prjprm`** is a projection alone: `prj = Prjprm()` and `prj.code = "ZEA"`. `prjx2s(x, y)` goes
+  from the plane to the map's own sphere and `prjs2x(phi, theta)` back, NaN off the map. `name`,
+  `category`, `equiareal`, `conformal`, `global_projection`, `divergent` and `simplezen` say what
+  kind of map it is, `get_pvi` and `set_pvi` hold its parameters, and `phi0`, `theta0` and `r0` move
+  its origin and scale it.
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon | Differences |
@@ -655,6 +939,10 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `from astropy.wcs import WCS` | `from astrobaryon.wcs import WCS` | None |
 | `WCS(header)`, `WCS(header, naxis=2)`, `WCS(naxis=2)` | The same | `pixel_shape` is None for more, and `naxis=2` gives the two axes' where AstroPy gives every axis's |
 | `w.celestial`, `w.sub([1, 2])`, `w.sub(2)` | The same | No `WCSSUB_` flags; `celestial` without celestial axes raises `ValueError`, where AstroPy gives a system of no axes |
+| `w[10:50, 20:80]`, `w[::2, ::2]`, `w.slice(view, numpy_order=True)` | The same | No `...` or bound that is not whole. A step below 0 raises `ValueError`, not `NotImplementedError` |
+| `w.dropaxis(2)`, `w.swapaxes(0, 1)`, `w.reorient_celestial_first()` | The same | An axis there is not raises `ValueError`, not `IndexError`; so do dropping the only axis and having none to put first, where AstroPy gives a system of no axes |
+| `w.world_to_array_index(c)`, `w.array_index_to_world(i, j)` and the `_values` | The same | The indices are `int`, or arrays of them; one, two or three axes |
+| `w.has_spectral`, `w.is_spectral` | The same | AstroPy says False until it has set the system up, as `has_celestial` or a mapped point does |
 | `w.spectral` | The same | Without a spectral axis it raises `ValueError`, where AstroPy gives a system of no axes |
 | `w.wcs_pix2world(points, 0)` | The same | The wrong number of columns or coordinates raises `ValueError`, where AstroPy sometimes raises `TypeError` |
 | `ENER` in eV | The same | The exact electronvolt of the SI, where wcslib's is a part in 10 million lower |
@@ -670,7 +958,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `local_partial_pixel_derivatives(w, x, y, normalize_by_world=True)` | The same | |
 | `pixel_to_pixel(first, second, x, y)` | The same | Celestial systems only; AstroPy's also takes linear ones |
 | `celestial_frame_to_wcs(frame, projection)` | The same | Not from ITRS and planetary frames, which take keywords not built |
-| `wcs_to_celestial_frame(w)` | `w.pixel_to_world(x, y)` | A function gives one class, and this one's would depend on the header; the positions are in the frame |
+| `wcs_to_celestial_frame(w)` | The same | One of five classes, told apart with `match`; an equinox prints as `J2000.000` where AstroPy writes `2000.0`; ITRS and planetary frames raise `ValueError` |
 | `fit_wcs_from_points((x, y), stars, ...)` | The same | Within 4e-11 degrees. AstroPy's documentation counts the pixels from 1, but its fit counts them from 0, and so does this one |
 | `w.sip`, `Sip(a, b, ap, bp, crpix)`, `pix2foc`, `sip_pix2foc`, `sip_foc2pix` | The same | Bit for bit; `InvalidTransformError` is `ValueError` |
 | `all_world2pix(world, origin)` on an N by 2 array | `all_world2pix(first, second, origin)` | Two arrays, as everywhere here |
@@ -678,7 +966,8 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `TPV`, and `TAN` with `PVi_5` or higher | The same | Not without `PVi_1`, with `CDELTi` other than 1 or with the latitude first |
 | The plate solution of a Digitized Sky Survey image | The same positions | AstroPy keeps the polynomial inside wcslib; here it is `w.sip`, so `wcs_pix2world` and `to_header()` leave it out as they do any distortion, and `all_pix2world` and `to_header(relax=True)` hold it |
 | `Cutout2D` of an image with lookup tables | The cutout's pixels keep their positions | AstroPy moves `CRPIX` and SIP and leaves the tables where they were, so a cutout's pixels take the shifts of others, wrong by up to twice the tables' size |
-| `WCS(header, hdul)`, `minerr=` | The same, from an open `HDUList` | `cpdis1`, `det2im1` and `DistortionLookupTable` are not fields: the tables are read, not built by hand |
+| `WCS(header, hdul)`, `minerr=` | The same, from an open `HDUList` | |
+| `DistortionLookupTable(...)`, `w.cpdis1`, `w.cpdis2`, `w.det2im1`, `w.det2im2` | The same | `data` is an `Array[f32, 2]`, as AstroPy's must be |
 | `minerr` above `CPERRi` | The table is left out | AstroPy raises `ValueError` or `MemoryError`: it leaves the cards to wcslib, which refuses them |
 | One `D2IMDISi` table without the other | `all_world2pix` goes back through it | AstroPy's `has_distortion` asks for both, so its way back leaves the one out |
 | `w.pixel_to_world(x_array, y_array)` | The same | None; `.each()` gives a list |
@@ -687,11 +976,16 @@ def main() -> Raises[None, KeyError | ValueError]:
 | A CAR, CEA, MER or AIT map centred within 0.01 degrees of the south pole | The right longitudes | wcslib loses digits there: 7e-8 degrees at 1e-4 from the pole, 90 degrees at 1e-7 |
 | `w.to_header(relax)` | The same | Values written whole, not to 14 digits; Baryon's own comments |
 | `WCS(header, key="A")`, `add_stokes_axis_to_wcs(w, 2)` | The same | A new axis has the size 0, not `None`, in `print(w)`; a `WCS` with a distortion takes none |
+| `HighLevelWCSWrapper`, `high_level_objects_to_values`, `values_to_high_level_objects`, from `astropy.wcs.wcsapi` | The same, from `astrobaryon.wcs` | Two axes on the sky; the values come as a tuple, not a list |
+| `validate(source)` | The same | [Some faults](#checking-a-files-coordinates) are told in other words or not |
 | `find_all_wcs(header)` | The same | Each keeps the header's SIP distortion, as `WCS(header, key=...)` does in both; AstroPy leaves it out here. No `relax`, `keysel` and `fix` |
 | `from astropy.wcs.wcsapi.utils import wcs_info_str` | `from astrobaryon.wcs import wcs_info_str` | |
 | `w.world_axis_physical_types` and its kin | The same | A longitude without its latitude has a correlation matrix, where AstroPy raises an error |
 | `w.calc_footprint()`, `w.calc_footprint(header)`, `axes=`, `undistort=`, `center=` | The same | Without a size a `ValueError`, where AstroPy warns and gives `None` |
 | `w.wcs.dateobs`, `w.wcs.mjdobs` | The same | |
+| `w.wcs.aux`, `Auxprm` | The same | A latitude `hglt_obs` without a longitude is written too, where AstroPy leaves it out |
+| `w.wcs.cel`, `Celprm()` | The same | Made ready by itself, where AstroPy's is empty until `w.wcs.set()`. No reference point other than the projection's own, and no `offset` |
+| `Prjprm()`, `prjx2s`, `prjs2x` | The same | Two arrays of one dimension. `name` and the like answer before `set()`. No `bounds`, `m`, `n` and `w`, wcslib's own working numbers. `COD` with an `r0` other than 180 / pi scales as the others do, where wcslib mixes degrees into it, and `PCO` maps the points of `x` 0, where wcslib gives NaN |
 | `w.footprint_contains(coord)` | The same | `coord.contained_by(w)` is not built |
 | `w.proj_plane_pixel_scales()`, `w.proj_plane_pixel_area()` | The same | One quantity of two lengths, where AstroPy gives a list of two; `ValueError` without celestial axes, and the first for a cube |
 
@@ -774,6 +1068,77 @@ out. Of 6,380 random headers, 220 for each of 29 kinds of projection, distortion
 linear system, all agree within 5e-10 degrees and 1e-6 pixels but those of the slant `SIN` and
 `NCP`: there AstroPy's own pixels come back up to 1.3e-4 pixels off, and Baryon's within 4e-9.
 Arrays of 200,000 points give the same bits on one core and on four, and the bits of single points.
+
+`tests/fixtures/wcs/slices.py` had AstroPy cut 13 images, nine of them with lookup tables, and a cube
+14 and 5 ways each, with steps, bounds from the end and bounds past it; the sizes, the keywords and
+the places of the pixels are the same to ten decimals. `tests/fixtures/wcs/planes.py` had it take
+planes, spectra and cubes out of a cube, a map of four axes and a cube whose first axis is the
+spectrum, 38 ways: the kinds of axes, the units and the places are the same.
+
+`tests/fixtures/wcs/indices.py` had AstroPy name the axes of 43 systems, drop and swap those of
+images and a cube, and turn places a little under half a pixel from the middles of pixels into array
+indices; every line is the same, the coordinates to ten decimals.
+
+## Checking a file's coordinates
+
+`validate` says what reading the coordinates of a FITS file had to repair or fill in, and why a
+system can't be used if it can't. It takes a file's name or an open file's HDUs:
+
+```python
+import fits
+from astrobaryon.wcs import validate
+
+
+def main() -> Raises[None, KeyError]:
+    header = fits.Header()
+    header["CTYPE1"] = "RA---TAN"
+    header["CTYPE2"] = "DEC--TAN"
+    header["CUNIT1"] = "DEGREES"
+    header["CUNIT2"] = "deg"
+    header["DATE-OBS"] = "15/02/98"
+    hdu = fits.ImageHDU(Array.zeros((4, 4)), header, name="SCI")
+    report = validate(fits.HDUList([fits.PrimaryHDU(), hdu]))
+    print(report)
+    for system in report[1]:
+        print(len(system), "issues")
+```
+
+```text
+HDU 1 (SCI):
+  WCS key ' ':
+    - 'datfix' made the change 'Set MJD-OBS to 50859.000000 from DATE-
+      OBS.
+      Changed DATE-OBS from '15/02/98' to '1998-02-15''.
+    - 'unitfix' made the change 'Changed units:
+        'DEGREES' -> 'deg'.
+2 issues
+```
+
+`report[1]` is the second HDU's report, with one report for each coordinate system it has, and each
+of those holds its issues as texts. `datfix` looks at the dates of the observation, of its start,
+middle and end, and at the date times count from; `unitfix` at units that are not written as the
+standard says; `celfix` at the axes on the sky.
+
+The dates, units and mismatched axes are told in AstroPy's words, the odd last quotation mark of
+`unitfix` included. These differ:
+
+- A unit or a number that can't be read, a matrix that can't be turned round and a projection that
+  isn't built yet are told in the words of the error `WCS` raises, and AstroPy cuts the last letter
+  off some of its own, "Ill-conditioned coordinate transformation parameter".
+- A velocity axis in the older form `VELO-LSR`, `OBSGEO-X` without `OBSGEO-L`, and `PC1-1` for
+  `PC1_1` are not reported.
+- `MJDREFI` without `MJDREFF` gives the date it names, where AstroPy says 1858-11-17.
+- A day of 0, such as `MJD-AVG = 0.0`, counts as none. AstroPy leaves out what it found in the other
+  dates of such a header.
+- A date without a time is midnight. AstroPy adds the time of the header's date before it.
+- A month that does not exist, `1998-13-45`, is an invalid date, where AstroPy counts on into the
+  next year.
+- A time without its seconds, `2011-02-15T10:20`, is an invalid date, where AstroPy says that its
+  time is invalid.
+- A unit that needs a repair, `CUNIT1 = 'ARCSECS'`, is not told on an axis that has no `CTYPE`.
+
+`tests/fixtures/wcs/validate.py` had AstroPy report on 20 headers with one fault or several; every
+line is the same.
 
 ## Coming
 

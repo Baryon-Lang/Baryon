@@ -52,6 +52,10 @@ pub struct Unit {
     base_scale: u64,
     /// The base units and their powers.
     dimension: Dimension,
+    /// What the values are the logarithm of, against which `mag(AB)` is counted (decision 0119):
+    /// `AB` there, beside the one named unit `mag`. `None` in every other unit and for the plain
+    /// `mag`.
+    reference: Option<Box<Unit>>,
 }
 
 impl Unit {
@@ -64,6 +68,7 @@ impl Unit {
             named_scales: vec![definition.scale().to_bits()],
             base_scale: definition.scale().to_bits(),
             dimension: definition.dimension(),
+            reference: None,
         }
     }
 
@@ -76,6 +81,7 @@ impl Unit {
             named_scales: vec![1.0_f64.to_bits()],
             base_scale: 1.0_f64.to_bits(),
             dimension: Dimension::base(base),
+            reference: None,
         }
     }
 
@@ -88,7 +94,23 @@ impl Unit {
             named_scales: Vec::new(),
             base_scale: 1.0_f64.to_bits(),
             dimension: Dimension::DIMENSIONLESS,
+            reference: None,
         }
+    }
+
+    /// The unit with the reference `reference` in place of its own (the `logarithm` module).
+    pub(super) fn with_reference(&self, reference: Option<Self>) -> Self {
+        Self {
+            reference: reference.map(Box::new),
+            ..self.clone()
+        }
+    }
+
+    /// What a logarithmic unit is counted from, `AB` in `mag(AB)`. `None` for a plain magnitude,
+    /// whose reference is one, and for every other unit.
+    #[must_use]
+    pub fn reference(&self) -> Option<&Self> {
+        self.reference.as_deref()
     }
 
     /// The scale the named units are multiplied by.
@@ -126,9 +148,12 @@ impl Unit {
     }
 
     /// The unit times `factor`, as `1000.0 * u.m`. `None` when the scale is no longer finite
-    /// and positive.
+    /// and positive, and for a magnitude with a reference.
     #[must_use]
     pub fn scaled(&self, factor: f64) -> Option<Self> {
+        if self.reference.is_some() {
+            return None;
+        }
         Self::rebuilt(
             self.scale() * factor,
             self.named_factors(),
@@ -138,9 +163,12 @@ impl Unit {
 
     /// The unit of a product. The same named unit's powers add, and a name whose power comes
     /// to zero drops out. `None` when a power overflows or a scale leaves the range of an
-    /// `f64`.
+    /// `f64`, and for a magnitude with a reference, which `AstroPy` multiplies by no unit.
     #[must_use]
     pub fn multiply(&self, other: &Self) -> Option<Self> {
+        if self.reference.is_some() || other.reference.is_some() {
+            return self.with_plain_one(other);
+        }
         let mut factors = self.named_factors();
         for (named, power) in other.named_factors() {
             add_power(&mut factors, named, power)?;
@@ -155,6 +183,9 @@ impl Unit {
     /// The unit of a quotient. `None` as for [`multiply`](Self::multiply).
     #[must_use]
     pub fn divide(&self, other: &Self) -> Option<Self> {
+        if self.reference.is_some() || other.reference.is_some() {
+            return other.is_unscaled_number().then(|| self.clone());
+        }
         let mut factors = self.named_factors();
         for (named, power) in other.named_factors() {
             add_power(&mut factors, named, power.negated())?;
@@ -169,6 +200,9 @@ impl Unit {
     /// The unit raised to a rational power. `None` as for [`multiply`](Self::multiply).
     #[must_use]
     pub fn power(&self, power: Exponent) -> Option<Self> {
+        if self.reference.is_some() {
+            return (power == Exponent::ONE).then(|| self.clone());
+        }
         let mut factors = Vec::with_capacity(self.factors.len());
         for (named, own) in self.named_factors() {
             let raised = own.checked_mul(power)?;
@@ -189,9 +223,31 @@ impl Unit {
     ///
     /// # Errors
     ///
-    /// [`IncompatibleUnits`] when the two units are of different kinds.
+    /// [`IncompatibleUnits`] when the two units are of different kinds. A
+    /// magnitude and one with another reference are not converted by a factor alone:
+    /// [`conversion`](Self::conversion) gives the addition it takes.
     pub fn conversion_factor(&self, target: &Self) -> Result<f64, IncompatibleUnits> {
+        if self.reference != target.reference {
+            let kind = |unit: &Self| match unit.reference() {
+                Some(reference) => reference.dimension,
+                None if unit.is_logarithmic() => Dimension::DIMENSIONLESS,
+                None => unit.dimension,
+            };
+            return Err(IncompatibleUnits {
+                from: kind(self),
+                to: kind(target),
+            });
+        }
         self.decomposed().conversion_factor(&target.decomposed())
+    }
+
+    /// The product of two units of which one is a magnitude with a reference: that one, where the
+    /// other is the plain number one, else `None`.
+    fn with_plain_one(&self, other: &Self) -> Option<Self> {
+        if other.is_unscaled_number() {
+            return Some(self.clone());
+        }
+        self.is_unscaled_number().then(|| other.clone())
     }
 
     /// The named units with their scales in base units, and their powers, sorted by name.
@@ -253,6 +309,7 @@ impl Unit {
             named_scales,
             base_scale: base_scale.scale().to_bits(),
             dimension: decomposed.dimension(),
+            reference: None,
         })
     }
 }
@@ -279,7 +336,8 @@ fn add_power(factors: &mut Vec<(Named, Exponent)>, named: Named, power: Exponent
 
 impl fmt::Display for Unit {
     /// Writes the unit as `AstroPy`'s generic format does: `km / s`, `1000 m`, `km2`, an
-    /// empty string for the plain number one, and the scale alone for a scaled plain number.
+    /// empty string for the plain number one, the scale alone for a scaled plain number, and
+    /// `mag(AB)` for a magnitude with a reference.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let parts: Vec<(&str, Exponent)> = self
             .factors
@@ -293,6 +351,10 @@ impl fmt::Display for Unit {
                 write!(formatter, "{} ", self.scale())?;
                 write_product(formatter, parts)
             }
+        }?;
+        match self.reference() {
+            Some(reference) => write!(formatter, "({reference})"),
+            None => Ok(()),
         }
     }
 }

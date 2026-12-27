@@ -109,6 +109,57 @@ def find_peaks(
 def find_peaks(
     data: Array[f64, 2], threshold: f64, *, box_size: int = 3,
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border: tuple[int, int], n_peaks: int | None = None, min_separation: f64 | None = None,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """The local peaks with `border`, `(rows, columns)`, left out: that many rows at the top and at
+    the bottom, and that many columns at each side."""
+    search = Search(
+        box_size=(box_size, box_size), border=border, n_peaks=n_peaks,
+        min_separation=min_separation,
+    )
+    return find(data, threshold, None, footprint, mask, search)
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: f64, *, box_size: tuple[int, int],
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border: tuple[int, int], n_peaks: int | None = None, min_separation: f64 | None = None,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """The local peaks with a box and a border of `(rows, columns)`."""
+    search = Search(
+        box_size=box_size, border=border, n_peaks=n_peaks, min_separation=min_separation,
+    )
+    return find(data, threshold, None, footprint, mask, search)
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: int = 3,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border: tuple[int, int], n_peaks: int | None = None, min_separation: f64 | None = None,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """The local peaks above a threshold image, with a border of `(rows, columns)`."""
+    search = Search(
+        box_size=(box_size, box_size), border=border, n_peaks=n_peaks,
+        min_separation=min_separation,
+    )
+    return find(data, 0.0, threshold, footprint, mask, search)
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: tuple[int, int],
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border: tuple[int, int], n_peaks: int | None = None, min_separation: f64 | None = None,
+) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    """The local peaks above a threshold image, with a box and a border of `(rows, columns)`."""
+    search = Search(
+        box_size=box_size, border=border, n_peaks=n_peaks, min_separation=min_separation,
+    )
+    return find(data, 0.0, threshold, footprint, mask, search)
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: f64, *, box_size: int = 3,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
     border: int | None = None, n_peaks: int | None = None,
     min_separation: f64 | None = None,
     centroid_func: Callable[

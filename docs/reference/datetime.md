@@ -100,6 +100,11 @@ def main() -> Raises[None, ValueError]:
 
 `isoformat()` sorts in the order of the calendar, and so do naive moments written alike.
 
+## In a table
+
+A struct's field `when: datetime` is a column of a `DataFrame` that sorts, filters, subtracts and
+groups, and that CSV files hold: [Columns of dates](dataframes.md#columns-of-dates).
+
 ## Differences from Python
 
 | Python | Baryon | Why |

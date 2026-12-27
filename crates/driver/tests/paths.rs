@@ -44,7 +44,7 @@ def good(root: Path, name: str) -> Raises[str, OSError]:
 
 def bad(path: Path):
     Path(1)
-    Path("a", "b")
+    Path("a", b="b")
     path.chmod()
     path.exists(1)
     path.write_text()
@@ -57,19 +57,19 @@ def bad(path: Path):
 17 |     Path(1)
    |          ^ a path is a `Path` or a `str`
 
-error: `Path` takes one path
+error: `Path` takes paths alone
   --> main.byn:18:5
    |
-18 |     Path("a", "b")
-   |     ^^^^^^^^^^^^^^ wrong arguments
-   = note: join more with `/`: `Path("runs") / name / "out.csv"`
+18 |     Path("a", b="b")
+   |     ^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `Path("runs", name, "out.csv")`
 
 error: `Path` has no method `chmod`
   --> main.byn:19:5
    |
 19 |     path.chmod()
    |     ^^^^^^^^^^^^ not defined
-   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, `with_name`, `with_stem`, `with_suffix`, `joinpath`, `relative_to`, `is_absolute`, `rename`, `replace`, `unlink`, `touch`, `rglob`, `read_bytes`, `write_bytes` and `copy` (decision 0036)
+   = note: a `Path` has `name`, `stem`, `suffix`, `parent`, `parts`, `parents` and `suffixes`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `rglob`, `walk`, `mkdir`, `rmdir`, `open`, `read_text`, `write_text`, `read_bytes`, `write_bytes`, `with_name`, `with_stem`, `with_suffix`, `joinpath`, `match`, `relative_to`, `is_relative_to`, `is_absolute`, `absolute`, `expanduser`, `as_posix`, `rename`, `replace`, `unlink`, `touch` and `copy` (decision 0036)
 
 error: `exists` takes no arguments
   --> main.byn:20:5
@@ -160,7 +160,7 @@ error: `Path` has no attribute `_text`
    |
 14 |     return path._text
    |            ^^^^^^^^^^ not defined
-   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, `with_name`, `with_stem`, `with_suffix`, `joinpath`, `relative_to`, `is_absolute`, `rename`, `replace`, `unlink`, `touch`, `rglob`, `read_bytes`, `write_bytes` and `copy` (decision 0036)
+   = note: a `Path` has `name`, `stem`, `suffix`, `parent`, `parts`, `parents` and `suffixes`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `rglob`, `walk`, `mkdir`, `rmdir`, `open`, `read_text`, `write_text`, `read_bytes`, `write_bytes`, `with_name`, `with_stem`, `with_suffix`, `joinpath`, `match`, `relative_to`, `is_relative_to`, `is_absolute`, `absolute`, `expanduser`, `as_posix`, `rename`, `replace`, `unlink`, `touch` and `copy` (decision 0036)
 
 error: `path.read_text` can fail with `OSError`, which is not handled here
   --> main.byn:18:5
@@ -330,7 +330,7 @@ error: `os.chdir` is not in Baryon yet
    |
 21 |     os.chdir("x")
    |     ^^^^^^^^^^^^^ not built
-   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout` and `stderr`, and `os` has `environ`, `getenv`, `listdir`, `remove`, `rename`, `mkdir`, `makedirs`, `rmdir`, `getcwd`, `path` and `ErrorKind` (decision 0036)"#
+   = note: so far `sys` has `argv`, `exit`, `stdin`, `stdout`, `stderr`, `platform`, `maxsize` and `byteorder`, and `os` has `environ`, `getenv`, `listdir`, `walk`, `remove`, `rename`, `mkdir`, `makedirs`, `rmdir`, `getcwd`, `getpid`, `cpu_count`, `name`, `sep`, `linesep`, `path` and `ErrorKind` (decision 0036)"#
     );
 }
 
@@ -401,6 +401,6 @@ error: `os.path.realpath` is not in Baryon yet
    |
 14 |     os.path.realpath("a")
    |     ^^^^^^^^^^^^^^^^^^^^^ not built
-   = note: `os.path` has `join`, `split`, `splitext`, `basename`, `dirname`, `normpath`, `abspath`, `isabs`, `expanduser`, `exists`, `isfile`, `isdir` and `getsize` (decision 0036)"#
+   = note: `os.path` has `join`, `split`, `splitext`, `basename`, `dirname`, `normpath`, `abspath`, `relpath`, `commonpath`, `commonprefix`, `isabs`, `expanduser`, `exists`, `isfile`, `isdir`, `islink`, `getsize`, `getmtime`, `getatime` and `getctime` (decision 0036)"#
     );
 }

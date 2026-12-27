@@ -24,9 +24,12 @@ from optimize_assignment import linear_sum_assignment as linear_sum_assignment
 from optimize_curve_fit import curve_fit as curve_fit
 from optimize_evolution import EvolutionResult as EvolutionResult
 from optimize_evolution import differential_evolution as differential_evolution
+from optimize_fixed_point import fixed_point as fixed_point
 from optimize_gradient import BfgsResult as BfgsResult, GradientResult as GradientResult
 from optimize_hopping import HoppingResult as HoppingResult, basinhopping as basinhopping
 from optimize_hopping import brute as brute
+from optimize_isotonic import IsotonicResult as IsotonicResult
+from optimize_isotonic import isotonic_regression as isotonic_regression
 from optimize_lbfgsb import LbfgsbResult as LbfgsbResult
 from optimize_linear import LinearConstraint as LinearConstraint, LinprogResult as LinprogResult
 from optimize_linear import Marginals as Marginals, MilpResult as MilpResult
@@ -42,6 +45,7 @@ from optimize_nnls import nnls as nnls
 from optimize_root import RootResult as RootResult, fsolve as fsolve, root as root
 from optimize_rosen import rosen as rosen, rosen_der as rosen_der, rosen_hess as rosen_hess
 from optimize_rosen import rosen_hess_prod as rosen_hess_prod
+from optimize_slopes import approx_fprime as approx_fprime, check_grad as check_grad
 from optimize_slsqp import SlsqpResult as SlsqpResult
 from optimize_root_scalar import root_scalar as root_scalar
 from optimize_zeros import RootResults as RootResults

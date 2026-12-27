@@ -1,0 +1,12 @@
+"""The `html` module: `escape`, which makes text safe to stand in a page of HTML, with Python's name
+and answer."""
+
+
+def escape(s: str, quote: bool = True) -> str:
+    """`s` with `&`, `<` and `>` written as `&amp;`, `&lt;` and `&gt;`, so that a page shows them
+    and takes none as a tag. With `quote`, `"` and `'` too, for the value of an attribute."""
+    # The `&` first: the other replacements write one.
+    safe = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    if quote:
+        return safe.replace("\"", "&quot;").replace("'", "&#x27;")
+    return safe

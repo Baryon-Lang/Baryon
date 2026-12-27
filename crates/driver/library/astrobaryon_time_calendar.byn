@@ -1,0 +1,37 @@
+"""The calendar and clock of a time as six numbers, for `Time.ymdhms` (roadmap 4.2.18.67): AstroPy
+8's `TimeYMDHMS`.
+
+The compiler reads this file for `<std>/astrobaryon.time.byn`; a program cannot import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_time_texts import clock
+
+
+class YMDHMS(Struct, Copy):
+    """What a calendar and a clock show at one time, in the time's own scale: the record AstroPy's
+    `t.ymdhms` gives."""
+
+    year: int  # the year, with a year 0 and negative ones before it
+    month: int  # the month, 1 to 12
+    day: int  # the day of the month, 1 to 31
+    hour: int  # the hour, 0 to 23
+    minute: int  # the minute, 0 to 59
+    second: f64  # the second with its fraction, to the nanosecond, 60 and on in a leap second
+
+    def __str__(self) -> str:
+        """The six numbers as AstroPy prints them: `(2025, 1, 15, 8, 0, 0.0)`."""
+        return (
+            f"({self.year}, {self.month}, {self.day}, {self.hour}, {self.minute}, {self.second})"
+        )
+
+
+def to_ymdhms(jd1: f64, jd2: f64, scale: str) -> YMDHMS:
+    """The calendar and clock of the date `jd1 + jd2` in `scale`. Panics for a date before the
+    year -4799, which `erfa` has no calendar for."""
+    shown = clock(jd1, jd2, scale, 9)
+    assert shown.ok, "ERFA function \"d2dtf\" yielded 1 of \"unacceptable date\""
+    second = float(shown.second) + float(shown.fraction) * 1e-9
+    return YMDHMS(shown.year, shown.month, shown.day, shown.hour, shown.minute, second)

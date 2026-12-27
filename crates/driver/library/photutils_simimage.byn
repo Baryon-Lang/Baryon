@@ -1,0 +1,477 @@
+"""Images of simulated sources (roadmap 4.7.81): Photutils 3.2.0's `make_image`,
+`make_random_image` and `make_galaxy_image`.
+
+Internal to the standard library: `photutils.simulation` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+from math import ceil, isfinite
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from astrobaryon_models_fittable import Bounded2DModel, Fittable2DModel
+from astrobaryon_models_parameter import Parameter, averages_pixels
+from photutils_model_image import CENTERS, Sampling, SourceBox, drawn_in, side_about, source_box
+from photutils_psf_profile import PSFModel, values_of
+from photutils_simdraws import Distribution
+from photutils_simrender import blurred_source, integrated_source
+from photutils_simsersic import SersicSource
+from photutils_simsources import SourceColumns, check_pair, make_galaxy_sources, make_sources
+from photutils_simsources import position_names, source_columns, tuple_text
+
+GALAXY_OVERSAMPLE: Final = 5  # the points along each side of a pixel for a galaxy or a blur
+CHUNK: Final = 2_000_000  # the pixels of the sources drawn side by side, 16 MB
+
+
+class _Sources(Struct):
+    """The sources to draw."""
+
+    values: Array[f64, 2]  # a row for each, of every parameter of the model
+    kept: list[int]  # those whose values are all finite
+    sizes: list[tuple[int, int]]  # the rows and columns each is drawn on
+    x: int  # the column of `values` with the place's x
+    y: int  # and with its y
+
+
+def make_image[M: Bounded2DModel](
+    shape: tuple[int, int], model: M, sources: dict[str, Array[f64, 1]], *,
+    oversample: int | None = None, x_name: str | None = None, y_name: str | None = None,
+    column_map: dict[str, str] | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """An image of `shape`, `(rows, columns)`, with a copy of `model` for each of `sources`, as
+    Photutils' `make_image`. `sources` is a table such as `make_sources` gives: the places under
+    `"x"` and `"y"`, and a column for each parameter that differs between sources.
+
+    ```
+    from photutils.psf import CircularGaussianPRF
+    from photutils.simulation import make_image
+
+
+    def main() -> Raises[None, ValueError]:
+        sources = {"x": Array([12.0, 30.5]), "y": Array([8.0, 20.0]), "flux": Array([50.0, 80.0])}
+        image = make_image((40, 50), CircularGaussianPRF(fwhm=3.0), sources)
+        print(f"{image.sum():.3f}")
+    ```
+
+    - `psf_model`: a star's image averaged over the pixel, that blurs every source: a model of
+      `photutils.psf` whose name ends in `PRF`, an `ImagePSF` or a `GriddedPSFModel`. A model of
+      your own is not supported here yet. `model` is then the brightness at a point, such as
+      `SersicSource`.
+    - `model_shape`: the rows and columns each source is drawn on, in place of its bounding box. A
+      model without a bounding box needs it.
+    - `oversample`: a pixel is the model at its centre for None, and otherwise the mean at this many
+      points along each side, with the nine pixels around a source's centre integrated. It is 5 for
+      a `SersicSource` and with `psf_model`. The models that `psf_model` takes are
+      averaged over the pixel already and refuse it as `model`, as in Photutils. Leave it out for
+      such a model of your own, which cannot be told apart and would be averaged twice.
+    - `x_name`, `y_name`: the model's parameters for the place, `x_0` and `y_0` or `x_mean` and
+      `y_mean` unless given.
+    - `column_map`: the column for a parameter that has another name in `sources`.
+
+    A source with a value that is not finite is left out, and so, with a warning, is one whose
+    bounding box is empty. Raises `ValueError` with Photutils' messages for a side under 1, a column
+    or a parameter that is not there, an `oversample` under 1, a `model` averaged over the pixel
+    already with `oversample` or `psf_model`, and any other `psf_model` than those above. Costs one
+    evaluation of the model for each point, on every core."""
+    points = _points(model, oversample)
+    table = _boxed(shape, model, sources, x_name, y_name, column_map)
+    return _unblurred(shape, model, table, points)
+
+
+def make_image[M: Fittable2DModel](
+    shape: tuple[int, int], model: M, sources: dict[str, Array[f64, 1]], *,
+    model_shape: tuple[int, int], oversample: int | None = None, x_name: str | None = None,
+    y_name: str | None = None, column_map: dict[str, str] | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_image` with every source on `model_shape` pixels, `(rows, columns)`, cut to the
+    image."""
+    points = _points(model, oversample)
+    table = _shaped(shape, model, sources, model_shape, x_name, y_name, column_map)
+    return _unblurred(shape, model, table, points)
+
+
+def make_image[M: Bounded2DModel, P: PSFModel](
+    shape: tuple[int, int], model: M, sources: dict[str, Array[f64, 1]], *, psf_model: P,
+    oversample: int = 5, x_name: str | None = None, y_name: str | None = None,
+    column_map: dict[str, str] | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_image` with every source blurred by `psf_model`. Its flux and its place do not
+    matter. Costs a Fourier transform of `oversample` squared times the source's pixels, for each
+    source, on every core."""
+    _check_blur(model)
+    table = _boxed(shape, model, sources, x_name, y_name, column_map)
+    return _blurred(shape, model, table, psf_model, oversample)
+
+
+def make_image[M: Fittable2DModel, P: PSFModel](
+    shape: tuple[int, int], model: M, sources: dict[str, Array[f64, 1]], *, psf_model: P,
+    model_shape: tuple[int, int], oversample: int = 5, x_name: str | None = None,
+    y_name: str | None = None, column_map: dict[str, str] | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same with every source on `model_shape` pixels before the blur."""
+    _check_blur(model)
+    table = _shaped(shape, model, sources, model_shape, x_name, y_name, column_map)
+    return _blurred(shape, model, table, psf_model, oversample)
+
+
+def _points[M: Fittable2DModel](model: M, given: int | None) -> Raises[int, ValueError]:
+    """The points along each side of a pixel: those `given`, or for None 5 for a galaxy, which
+    changes too fast to be taken at the centre, and 0, the centre alone, for another model."""
+    parameters = model.fit_parameters()
+    if given is not None:
+        if given < 1:
+            raise ValueError(f"oversample must be a positive integer, got {given}")
+        if averages_pixels(parameters):
+            raise ValueError(
+                "model is already integrated over the pixels, so oversample cannot be used"
+            )
+        return given
+    names = [parameter.name.copy() for parameter in parameters]
+    galaxy = SersicSource().param_names
+    if len(names) == len(galaxy) and all([names[k] == galaxy[k] for k in range(len(names))]):
+        return GALAXY_OVERSAMPLE
+    return 0
+
+
+def _check_blur[M: Fittable2DModel](model: M) -> Raises[None, ValueError]:
+    """Refuses to blur a model that is a star's image already, averaged over the pixel."""
+    if averages_pixels(model.fit_parameters()):
+        raise ValueError(
+            "model is already integrated over the pixels, so it cannot be convolved with "
+            + "psf_model. To render stars, input the PSF model as model without psf_model."
+        )
+
+
+def _table[M: Fittable2DModel](
+    shape: tuple[int, int], model: M, sources: dict[str, Array[f64, 1]], x_name: str | None,
+    y_name: str | None, column_map: dict[str, str] | None,
+) -> Raises[_Sources, ValueError]:
+    """`sources` checked and set out as the model takes them, without sizes yet."""
+    check_pair("shape", shape, 1)
+    names = [parameter.name.copy() for parameter in model.fit_parameters()]
+    places = position_names(names, x_name, y_name)
+    table = source_columns(model, sources, places, True, column_map)
+    kept = [k for k in range(table.values.shape[0]) if _finite(table.values, k)]
+    x = _index(names, places[0])
+    y = _index(names, places[1])
+    return _Sources(table.values, kept, [], x, y)
+
+
+def _finite(values: Array[f64, 2], row: int) -> bool:
+    """Whether every value of `row` is finite."""
+    return all([isfinite(values[row, p]) for p in range(values.shape[1])])
+
+
+def _index(names: list[str], name: str) -> int:
+    """Where `name`, known to be there, is in `names`."""
+    for p in range(len(names)):
+        if names[p] == name:
+            return p
+    return 0
+
+
+def _shaped[M: Fittable2DModel](
+    shape: tuple[int, int], model: M, sources: dict[str, Array[f64, 1]],
+    model_shape: tuple[int, int], x_name: str | None, y_name: str | None,
+    column_map: dict[str, str] | None,
+) -> Raises[_Sources, ValueError]:
+    """The sources, each on `model_shape` pixels."""
+    table = _table(shape, model, sources, x_name, y_name, column_map)
+    check_pair("model_shape", model_shape, 1)
+    table.sizes = [model_shape for _ in table.kept]
+    return table
+
+
+def _boxed[M: Bounded2DModel](
+    shape: tuple[int, int], model: M, sources: dict[str, Array[f64, 1]], x_name: str | None,
+    y_name: str | None, column_map: dict[str, str] | None,
+) -> Raises[_Sources, ValueError]:
+    """The sources, each on the pixels of its own bounding box, less those whose box is empty."""
+    table = _table(shape, model, sources, x_name, y_name, column_map)
+    kept: list[int] = []
+    sizes: list[tuple[int, int]] = []
+    skipped: list[int] = []
+    for k in table.kept:
+        size = _box_size(model, table.values[k, :].copy(), table.x, table.y)
+        if size[0] < 1 or size[1] < 1:
+            skipped.append(k)
+        else:
+            kept.append(k)
+            sizes.append(size)
+    if len(skipped) > 0:
+        rows = ", ".join([f"{row}" for row in skipped[:min(len(skipped), 10)]])
+        more = ", ..." if len(skipped) > 10 else ""
+        warnings.warn(
+            f"Skipped the sources in table rows [{rows}{more}] ({len(skipped)} in total) because "
+            + "their bounding boxes do not have a positive size (e.g., because of a negative "
+            + "width).", AstropyUserWarning,
+        )
+    return _Sources(table.values, kept, sizes, table.x, table.y)
+
+
+def _box_size[M: Bounded2DModel](
+    model: M, values: Array[f64, 1], x: int, y: int
+) -> tuple[int, int]:
+    """The rows and columns of a box about the place that holds the model's bounding box."""
+    y_side, x_side = model.fit_bounding_box(values)
+    if y_side[1] <= y_side[0] or x_side[1] <= x_side[0]:
+        return (0, 0)
+    return (int(side_about(y_side, values[y])), int(side_about(x_side, values[x])))
+
+
+def _unblurred[M: Fittable2DModel](
+    shape: tuple[int, int], model: M, table: _Sources, points: int
+) -> Raises[Array[f64, 2], ValueError]:
+    """The image of the sources as they are, a pixel the mean of `points` points along each side,
+    or for 0 the model at its centre."""
+    boxes: list[SourceBox] = []
+    for k in range(len(table.kept)):
+        source = table.kept[k]
+        place = (table.values[source, table.x], table.values[source, table.y])
+        size = (f64(table.sizes[k][0]), f64(table.sizes[k][1]))
+        box = source_box(source, place, size, shape)
+        if box is not None:
+            boxes.append(box)
+    if points == 0:
+        level: Array[f64, 1] = Array.zeros(table.values.shape[0])
+        return drawn_in(model, shape, table.values, level, boxes, Sampling(CENTERS, 1))
+    image: Array[f64, 2] = Array.zeros(shape)
+    start = 0
+    while start < len(boxes):
+        stop = start
+        widest = 0
+        while stop < len(boxes):
+            area = _area(boxes[stop])
+            if stop > start and max(widest, area) * (stop - start + 1) > CHUNK:
+                break
+            widest = max(widest, area)
+            stop += 1
+        light: Array[f64, 2] = Array.zeros((stop - start, widest))
+        for k in prange(stop - start):
+            box = boxes[start + k]
+            values = table.values[box.source, :].copy()
+            place = (values[table.x], values[table.y])
+            drawn = integrated_source(model, values, box, place, points)
+            columns = box.x_stop - box.x_first
+            for i in range(drawn.light.shape[0]):
+                for j in range(columns):
+                    light[k, i * columns + j] = drawn.light[i, j]
+        for k in range(stop - start):
+            _add(image, boxes[start + k], light[k, :])
+        start = stop
+    return image
+
+
+def _area(box: SourceBox) -> int:
+    """The pixels of `box`."""
+    return (box.x_stop - box.x_first) * (box.y_stop - box.y_first)
+
+
+def _add(image: InOut[Array[f64, 2]], box: SourceBox, light: Array[f64, 1]):
+    """Adds `light`, the pixels of `box` row by row, to `image`."""
+    columns = box.x_stop - box.x_first
+    for i in range(box.y_stop - box.y_first):
+        for j in range(columns):
+            image[box.y_first + i, box.x_first + j] += light[i * columns + j]
+
+
+def _blurred[M: Fittable2DModel, P: PSFModel](
+    shape: tuple[int, int], model: M, table: _Sources, psf_model: P, oversample: int
+) -> Raises[Array[f64, 2], ValueError]:
+    """The image of the sources, each blurred by `psf_model` of flux 1 at the source's place."""
+    if oversample < 1:
+        raise ValueError(f"oversample must be a positive integer, got {oversample}")
+    if not averages_pixels(psf_model.fit_parameters()):
+        raise ValueError(
+            "psf_model must be a model of photutils.psf that is averaged over the pixels: one "
+            + "whose name ends in PRF, an ImagePSF or a GriddedPSFModel. Your own model is not "
+            + "supported as psf_model yet."
+        )
+    names = [parameter.name.copy() for parameter in psf_model.fit_parameters()]
+    x = _index(names, "x_0")
+    y = _index(names, "y_0")
+    own = values_of(psf_model)
+    own[_index(names, "flux")] = 1.0
+    own[x] = 0.0
+    own[y] = 0.0
+    rows, columns = _box_size(psf_model, own, x, y)
+    finer = f64(oversample)
+    half = (int(ceil(0.5 * f64(rows) * finer)), int(ceil(0.5 * f64(columns) * finer)))
+    image: Array[f64, 2] = Array.zeros(shape)
+    area = 0
+    for size in table.sizes:
+        # The most pixels that the source and the blur can reach.
+        reached = min(size[0] + rows + 3, shape[0]) * min(size[1] + columns + 3, shape[1])
+        area = max(area, reached)
+    step = max(CHUNK // max(area, 1), 1)
+    for start in range(0, len(table.kept), step):
+        count = min(step, len(table.kept) - start)
+        light: Array[f64, 2] = Array.zeros((count, area))
+        boxes: Array[int, 2] = Array.zeros((count, 4), int)
+        for k in prange(count):
+            values = table.values[table.kept[start + k], :].copy()
+            place = (values[table.x], values[table.y])
+            spread = own.copy()
+            spread[x] = place[0]
+            spread[y] = place[1]
+            cutout = blurred_source(
+                model, values, place, table.sizes[start + k], psf_model, spread, half, shape,
+                oversample,
+            )
+            if cutout is not None:
+                box = cutout.box
+                boxes[k, 0] = box.x_first
+                boxes[k, 1] = box.x_stop
+                boxes[k, 2] = box.y_first
+                boxes[k, 3] = box.y_stop
+                across = box.x_stop - box.x_first
+                for i in range(cutout.light.shape[0]):
+                    for j in range(across):
+                        light[k, i * across + j] = cutout.light[i, j]
+        for k in range(count):
+            box = SourceBox(0, boxes[k, 0], boxes[k, 1], boxes[k, 2], boxes[k, 3])
+            _add(image, box, light[k, :])
+    return image
+
+
+def make_random_image[M: Bounded2DModel](
+    shape: tuple[int, int], model: M, n_sources: int, *,
+    params: dict[str, Distribution] | None = None, density: Array[f64, 2] | None = None,
+    x_name: str | None = None, y_name: str | None = None,
+    model_shape: tuple[int, int] | None = None, min_separation: f64 = 0.0,
+    border: tuple[int, int] | None = None, rng: int | None = None,
+) -> Raises[tuple[Array[f64, 2], dict[str, Array[f64, 1]]], ValueError]:
+    """An image with `n_sources` random copies of `model`, and the table of them, as Photutils'
+    `make_random_image`: `make_sources` with `params`, `density`, `min_separation` and `border`,
+    then `make_image`.
+
+    ```
+    from photutils.psf import CircularGaussianPRF
+    from photutils.simulation import PowerLaw, make_random_image
+
+
+    def main() -> Raises[None, ValueError]:
+        image, sources = make_random_image(
+            (200, 300), CircularGaussianPRF(fwhm=2.5), 50, rng=0,
+            params={"flux": PowerLaw(100.0, 1e4, index=-2.0)},
+        )
+        print(image.shape, len(sources["x"]))
+    ```
+
+    A parameter without a distribution keeps the model's value. A source is drawn on `model_shape`
+    pixels, or for None on its own bounding box. A `border` of None is half of `model_shape`, or of
+    the model's bounding box, so that no source is cut. For a model without a bounding box, call
+    `make_sources` and `make_image` with a `model_shape`.
+    Raises `ValueError` with Photutils' messages for a name that is not a parameter or is the
+    place's, a border that leaves no room, and values outside the parameter's own bounds."""
+    parameters = model.fit_parameters()
+    names = [parameter.name.copy() for parameter in parameters]
+    places = position_names(names, x_name, y_name)
+    x = _index(names, places[0])
+    y = _index(names, places[1])
+    box = _box_size(model, Array([parameter.value for parameter in parameters]), x, y)
+    if model_shape is not None:
+        check_pair("model_shape", model_shape, 1)
+        box = model_shape
+    elif border is None and (box[0] < 1 or box[1] < 1):
+        raise ValueError(
+            "The bounding box of the input model does not have a positive size (its shape is "
+            + f"({box[0]}, {box[1]})), so it cannot set the default border. Give the input model a "
+            + "positive width, or input model_shape or border."
+        )
+    drawn: dict[str, Distribution] = {} if params is None else params.copy()
+    sources = _random_sources(
+        shape, parameters, places, n_sources, drawn, density, min_separation, border, box, rng,
+    )
+    if model_shape is None:
+        return (make_image(shape, model, sources, x_name=x_name, y_name=y_name), sources)
+    image = make_image(
+        shape, model, sources, model_shape=model_shape, x_name=x_name, y_name=y_name,
+    )
+    return (image, sources)
+
+
+def _random_sources(
+    shape: tuple[int, int], parameters: list[Parameter], places: tuple[str, str], count: int,
+    params: dict[str, Distribution], density: Array[f64, 2] | None, min_separation: f64,
+    border: tuple[int, int] | None, box: tuple[int, int], rng: int | None,
+) -> Raises[dict[str, Array[f64, 1]], ValueError]:
+    """The sources of `make_random_image`, each drawn on `box`."""
+    names = [parameter.name.copy() for parameter in parameters]
+    for name in params:
+        if name == places[0] or name == places[1]:
+            raise ValueError(
+                f"params cannot contain '{name}' because the source positions are randomly "
+                + "generated"
+            )
+        if name not in names:
+            raise ValueError(
+                f"'{name}' is not a parameter of model, whose parameters are {tuple_text(names)}"
+            )
+    check_pair("shape", shape, 1)
+    edges = _default_border(shape, box) if border is None else border
+    sources = make_sources(
+        count, shape=shape, params=params, density=density, min_separation=min_separation,
+        border=edges, rng=rng,
+    )
+    for name in params:
+        at = _index(names, name)
+        lowest = parameters[at].min
+        highest = parameters[at].max
+        for value in sources[name]:
+            low = lowest is not None and value < lowest
+            high = highest is not None and value > highest
+            if low or high:
+                raise ValueError(
+                    f"The values of '{name}' must be within the bounds {_ends(parameters[at])} of "
+                    + "the model parameter. To draw random values, use a distribution with "
+                    + "limits, e.g., Normal(mean, sigma, lower=lower)"
+                )
+    return sources
+
+
+def _ends(parameter: Parameter) -> str:
+    """The text of a parameter's bounds."""
+    lowest = parameter.min
+    highest = parameter.max
+    low = "None" if lowest is None else f"{lowest}"
+    high = "None" if highest is None else f"{highest}"
+    return f"({low}, {high})"
+
+
+def _default_border(
+    shape: tuple[int, int], box: tuple[int, int]
+) -> Raises[tuple[int, int], ValueError]:
+    """Half of `box`, the rows and columns a source is drawn on."""
+    rows = (box[0] - 1) // 2 if box[0] == shape[0] else box[0] // 2
+    columns = (box[1] - 1) // 2 if box[1] == shape[1] else box[1] // 2
+    if 2 * rows >= shape[0] or 2 * columns >= shape[1]:
+        raise ValueError(
+            f"The default border of ({rows}, {columns}), which is set from the model shape "
+            + f"({box[0]}, {box[1]}), leaves no room for sources in an image of shape "
+            + f"({shape[0]}, {shape[1]}). Input a smaller model_shape or a border."
+        )
+    return (rows, columns)
+
+
+def make_galaxy_image[P: PSFModel](
+    shape: tuple[int, int], psf_model: P, n_sources: int, *, rng: int | None = None,
+) -> Raises[tuple[Array[f64, 2], dict[str, Array[f64, 1]]], ValueError]:
+    """An image of `n_sources` random galaxies blurred by `psf_model`, and the table of them, as
+    Photutils' `make_galaxy_image`: `make_galaxy_sources`, then `make_image` of `SersicSource`.
+
+    ```
+    from photutils.psf import CircularGaussianPRF
+    from photutils.simulation import make_galaxy_image
+
+
+    def main() -> Raises[None, ValueError]:
+        image, galaxies = make_galaxy_image((200, 200), CircularGaussianPRF(fwhm=2.5), 30, rng=0)
+        print(image.shape, len(galaxies["r_eff"]))
+    ```
+    """
+    galaxies = make_galaxy_sources(n_sources, shape=shape, rng=rng)
+    image = make_image(shape, SersicSource(), galaxies, psf_model=psf_model)
+    return (image, galaxies)

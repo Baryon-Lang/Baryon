@@ -1,0 +1,10 @@
+{"depth": 5, "width": 2, "n": 1}
+{"depth": 3, "n": 1, "width": 2}
+{"run": {"depth": 3, "width": 2, "n": 1}, "name": "x", "all": [{"depth": 3, "width": 2}, 1.5]}
+{
+ "a": "bbbbbbbbbbbbbbbbbbbb",
+ "c": "dddddddddddddddddddd"
+}
+{"name": "Vega", "mags": {"V": 0.03, "B": 0.03}}
+[1, "a", true] {"t": [0, 0, 0]}
+{'depth': 3, 'width': 2}

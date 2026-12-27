@@ -178,67 +178,224 @@ def _leaning(u: Array[f64, 1], v: Array[f64, 1], inverse: Array[f64, 2]) -> f64:
     return sqrt(total)
 
 
-def euclidean(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
-    """The straight distance, the square root of the sum of the squared differences."""
+def _weighed(kind: int, u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1]) -> f64:
+    """`weighted` for the measures that are one sum or two over the coordinates."""
+    total = 0.0
+    size = 0.0
+    for k in range(len(u)):
+        apart = abs(u[k] - v[k])
+        if kind == 1:
+            total += w[k] * (apart * apart)
+        elif kind == 2:
+            total += w[k] * apart
+        elif kind == 3:
+            seen = apart * (1.0 if w[k] > 0.0 else 0.0)
+            total = seen if seen > total or seen != seen else total
+        elif kind == 7:
+            sizes = abs(u[k]) + abs(v[k])
+            total += w[k] * (apart / sizes) if sizes != 0.0 else 0.0
+        elif kind == 8:
+            total += w[k] * apart
+            size += w[k] * abs(u[k] + v[k])
+        else:
+            total += w[k] if u[k] != v[k] else 0.0
+            size += w[k]
+    return total / size if kind == 8 or kind == 9 else total
+
+
+def _one_value(u: Array[f64, 1], w: Array[f64, 1]) -> bool:
+    """Whether the coordinates of `u` that count, those with a weight above 0, are all equal."""
+    found: f64 | None = None
+    for k in range(len(u)):
+        if w[k] > 0.0:
+            if found is None:
+                found = u[k]
+            elif u[k] != found:
+                return False
+    return True
+
+
+def _weighed_angle(
+    u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1], centered: bool
+) -> f64:
+    """1 less the cosine of the angle between the points, seen from their weighted means when
+    `centered`. Values that are all equal have no spread, and give NaN: their mean can round, which
+    would leave a direction made of the rounding error alone."""
+    if centered and (_one_value(u, w) or _one_value(v, w)):
+        return nan
+    whole = w.sum()
+    u_center = (u * w).sum() / whole if centered else 0.0
+    v_center = (v * w).sum() / whole if centered else 0.0
+    uv = 0.0
+    uu = 0.0
+    vv = 0.0
+    for k in range(len(u)):
+        a = u[k] - u_center
+        b = v[k] - v_center
+        uv += w[k] * a * b
+        uu += w[k] * a * a
+        vv += w[k] * b * b
+    if uu == 0.0 or vv == 0.0:
+        return nan
+    return min(max(1.0 - uv / sqrt(uu * vv), 0.0), 2.0)
+
+
+def check_weights(w: Array[f64, 1], count: int):
+    """Panics for `w` of another length than `count` or with a weight below 0."""
+    assert len(w) == count, "`w` must have a weight for each coordinate"
+    for weight in w:
+        assert not weight < 0.0, "Input weights should be all non-negative"
+
+
+def weighted(
+    kind: int, p: f64, u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1]
+) -> f64:
+    """The measure `kind`, one of the first ten, with the weight `w[k]` for coordinate `k`: how
+    many times it counts. `check_weights` comes first."""
+    if kind == 5 or kind == 6:
+        return _weighed_angle(u, v, w, kind == 6)
+    if kind == 0 or kind == 4 and p == 2.0:
+        return sqrt(_weighed(1, u, v, w))
+    if kind != 4:
+        return _weighed(kind, u, v, w)
+    if p == 1.0 or p == inf:
+        return _weighed(2 if p == 1.0 else 3, u, v, w)
+    total = 0.0
+    for k in range(len(u)):
+        total += w[k] * abs(u[k] - v[k]) ** p
+    return total ** (1.0 / p)
+
+
+def euclidean(
+    u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1] | None = None
+) -> f64:
+    """The straight distance, the square root of the sum of the squared differences.
+
+    `w` here and in the measures below says how many times each coordinate counts, 1 unless
+    given: 0 leaves it out. Panics for a weight below 0 and for `w` of another length.
+
+    # Examples
+
+    ```python
+    from spatial.distance import euclidean
+
+
+    def main():
+        a = Array([0.0, 0.0, 9.0])
+        b = Array([3.0, 4.0, 0.0])
+        assert euclidean(a, b, w=Array([1.0, 1.0, 0.0])) == 5.0
+    ```
+    """
     assert len(u) == len(v), _LENGTHS
+    if w is not None:
+        check_weights(w, len(u))
+        return weighted(0, 2.0, u, v, w)
     return sqrt(_squares(u, v))
 
 
-def sqeuclidean(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+def sqeuclidean(
+    u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1] | None = None
+) -> f64:
     """The sum of the squared differences."""
     assert len(u) == len(v), _LENGTHS
+    if w is not None:
+        check_weights(w, len(u))
+        return weighted(1, 2.0, u, v, w)
     return _squares(u, v)
 
 
-def cityblock(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+def cityblock(
+    u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1] | None = None
+) -> f64:
     """The sum of the differences, as a taxi drives among blocks."""
     assert len(u) == len(v), _LENGTHS
+    if w is not None:
+        check_weights(w, len(u))
+        return weighted(2, 2.0, u, v, w)
     return _powers(u, v, 1.0)
 
 
-def chebyshev(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+def chebyshev(
+    u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1] | None = None
+) -> f64:
     """The largest difference."""
     assert len(u) == len(v), _LENGTHS
+    if w is not None:
+        check_weights(w, len(u))
+        return weighted(3, 2.0, u, v, w)
     return _powers(u, v, inf)
 
 
-def minkowski(u: Array[f64, 1], v: Array[f64, 1], p: f64 = 2.0) -> f64:
+def minkowski(
+    u: Array[f64, 1], v: Array[f64, 1], p: f64 = 2.0, w: Array[f64, 1] | None = None
+) -> f64:
     """The sum of the differences to the power `p`, to the power `1 / p`: `cityblock` for 1,
     `euclidean` for 2 and `chebyshev` for `inf`. Panics unless `p` is above 0."""
     assert len(u) == len(v), _LENGTHS
     assert p > 0.0, "p must be greater than 0"
+    if w is not None:
+        check_weights(w, len(u))
+        return weighted(4, p, u, v, w)
     return _powers(u, v, p)
 
 
-def cosine(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+def cosine(
+    u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1] | None = None
+) -> f64:
     """1 less the cosine of the angle between `u` and `v`: 0 for one direction, 1 for a right angle
     and 2 for opposite ones. NaN where one is all 0."""
     assert len(u) == len(v), _LENGTHS
+    if w is not None:
+        check_weights(w, len(u))
+        return weighted(5, 2.0, u, v, w)
     return _angle(u, v, 0.0, 0.0)
 
 
-def correlation(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
-    """1 less Pearson's correlation of `u` and `v`. NaN where all values of one are equal."""
+def correlation(
+    u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1] | None = None, centered: bool = True
+) -> f64:
+    """1 less Pearson's correlation of `u` and `v`. NaN where all values of one are equal.
+    `centered=False` leaves the means where they are, which is `cosine`."""
     assert len(u) == len(v), _LENGTHS
+    if w is not None:
+        check_weights(w, len(u))
+        return weighted(6 if centered else 5, 2.0, u, v, w)
+    if not centered:
+        return _angle(u, v, 0.0, 0.0)
     return _angle(u, v, u.mean(), v.mean())
 
 
-def canberra(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+def canberra(
+    u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1] | None = None
+) -> f64:
     """The sum of each difference over the sizes of the two values, 0 where both are 0."""
     assert len(u) == len(v), _LENGTHS
+    if w is not None:
+        check_weights(w, len(u))
+        return weighted(7, 2.0, u, v, w)
     return _shares(u, v)
 
 
-def braycurtis(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+def braycurtis(
+    u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1] | None = None
+) -> f64:
     """The sum of the differences over the sum of the sums, for counts: 0 for the same counts and 1
     for none in common."""
     assert len(u) == len(v), _LENGTHS
+    if w is not None:
+        check_weights(w, len(u))
+        return weighted(8, 2.0, u, v, w)
     return _share(u, v)
 
 
-def hamming(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+def hamming(
+    u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1] | None = None
+) -> f64:
     """The part of the coordinates that differ, 0 to 1."""
     assert len(u) == len(v), _LENGTHS
+    if w is not None:
+        check_weights(w, len(u))
+        return weighted(9, 2.0, u, v, w)
     return _unequal(u, v)
 
 

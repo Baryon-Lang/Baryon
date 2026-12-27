@@ -43,7 +43,7 @@ def walk(
     """
     found: list[tuple[str, list[str], list[str]]] = []
     if isdir(top):
-        _below(top, topdown, found)
+        _below(top, topdown, True, found)
     return found
 
 
@@ -54,17 +54,33 @@ def walk(
     return walk(str(top), topdown)
 
 
+def walk_paths(
+    top: str, top_down: bool
+) -> Raises[list[tuple[str, list[str], list[str]]], OSError]:
+    """What `walk` gives, but with a link to a folder among the files, as `Path.walk` has it."""
+    found: list[tuple[str, list[str], list[str]]] = []
+    if isdir(top):
+        _below(top, top_down, False, found)
+    return found
+
+
 def _below(
-    folder: str, topdown: bool, found: InOut[list[tuple[str, list[str], list[str]]]]
+    folder: str,
+    topdown: bool,
+    linked: bool,
+    found: InOut[list[tuple[str, list[str], list[str]]]],
 ) -> Raises[None, OSError]:
-    """Adds to `found` what `folder` holds, and what the folders in it hold."""
+    """Adds to `found` what `folder` holds, and what the folders in it hold. A link to a folder is
+    among the folders when `linked`, and otherwise among the files."""
     folders: list[str] = []
     files: list[str] = []
     links: list[str] = []  # those of the folders that are links to one
     for entry in _entries(folder):
-        if entry.endswith("//"):
+        if entry.endswith("//") and linked:
             folders.append(entry[:-2].copy())
             links.append(entry[:-2].copy())
+        elif entry.endswith("//"):
+            files.append(entry[:-2].copy())
         elif entry.endswith("/"):
             folders.append(entry[:-1].copy())
         else:
@@ -75,10 +91,10 @@ def _below(
     if topdown:
         found.append((folder.copy(), folders, files))
         for path in inside:
-            _below(path, topdown, found)
+            _below(path, topdown, linked, found)
     else:
         for path in inside:
-            _below(path, topdown, found)
+            _below(path, topdown, linked, found)
         found.append((folder.copy(), folders, files))
 
 

@@ -141,12 +141,14 @@ What becomes easier, what becomes harder, and what we give up.
 | [0107. A program asks its controls what happened, and no control stores a function](0107-a-program-asks-its-controls.md) | Accepted |
 | [0108. A class's `__str__` and `__repr__` say how `print` writes it](0108-a-class-writes-itself.md) | Accepted |
 | [0109. scikit-image's functions are in one module, `images.analysis`](0109-scikit-image-functions-in-one-module.md) | Accepted while the image library is a preview |
+| [0110. What `json.loads` gives](0110-what-json-loads-gives.md) | Accepted |
 | [0112. A list of numbers times a unit is an array with that unit](0112-a-list-beside-a-unit.md) | Accepted |
 | [0113. `_` holds nothing: it takes any value and cannot be read](0113-underscore-holds-nothing.md) | Accepted |
 | [0115. `signal` follows `scipy.signal`](0115-signal-follows-scipy.md) | Accepted |
 | [0116. Baryon ships `ccdproc`, with ccdproc's names](0116-ccdproc.md) | Accepted |
 | [0117. A call follows `/` and `*` in a function's parameters](0117-parameters-passed-in-one-way.md) | Accepted |
 | [0118. A tuple never changes](0118-tuples-never-change.md) | Accepted |
+| [0119. A magnitude carries the unit its flux is in, `mag(AB)` or `mag(ct / s)`](0119-magnitudes-of-a-physical-unit.md) | Accepted |
 | [0120. `baryon run` keeps the programs it builds](0120-run-keeps-programs.md) | Accepted |
 | [0122. The sum of integers narrower than 64 bits is a 64-bit integer](0122-sums-of-narrow-integers.md) | Accepted |
 | [0123. A library function takes the arguments after one it leaves out by name only](0123-arguments-after-a-left-out-one.md) | Accepted |

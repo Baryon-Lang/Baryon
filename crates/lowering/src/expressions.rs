@@ -39,6 +39,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::Attribute if self.is_element_call(node) => self.elementwise(place, node),
             _ if self.is_library_access(node) => self.call(place, node),
             SyntaxKind::Call if self.is_class_length(node) => self.class_length(place, node),
+            SyntaxKind::Call if self.is_class_conversion(node) => self.call(place, node),
             _ if self.is_literal(node) || self.is_array_view(node) => {
                 let operand = self.operand(node);
                 self.assign(place, Rvalue::Use(operand), node);
@@ -46,12 +47,13 @@ impl<'db> Builder<'db> {
             SyntaxKind::Attribute | SyntaxKind::Subscript if self.is_array_attribute(node) => {
                 self.array_attribute(place, node);
             }
+            _ if self.typed.is_json_display(node) => self.json_display(place, node),
             SyntaxKind::Slice => self.slice_value(place, node),
-            SyntaxKind::Subscript if self.is_list_slice(node) => self.list_slice(&place, node),
-            SyntaxKind::Subscript if self.is_selection(node) => self.selection(place, node),
-            SyntaxKind::Name if self.is_class_value(node) => {
+            SyntaxKind::Name | SyntaxKind::Subscript if self.is_class_value(node) => {
                 self.assign(place, Rvalue::Aggregate(ty, Vec::new()), node);
             }
+            SyntaxKind::Subscript if self.is_list_slice(node) => self.list_slice(&place, node),
+            SyntaxKind::Subscript if self.is_selection(node) => self.selection(place, node),
             SyntaxKind::Name | SyntaxKind::Attribute if self.is_argv(node) => {
                 self.argv(&place, node);
             }
@@ -69,6 +71,9 @@ impl<'db> Builder<'db> {
             }
             SyntaxKind::Subscript if self.is_text_subscript(node) => {
                 self.text_subscript(place, node);
+            }
+            SyntaxKind::Subscript if self.is_copied_from_tuple(node) => {
+                self.copy_from_tuple(place, ty, node);
             }
             SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript => {
                 let operand = self.operand(node);
@@ -104,15 +109,12 @@ impl<'db> Builder<'db> {
             SyntaxKind::Call => self.call(place, node),
             SyntaxKind::Lambda => self.lambda(place, node),
             SyntaxKind::Tuple => self.tuple_display(place, ty, node),
-            SyntaxKind::FormattedString
-            | SyntaxKind::FormatSpecification
-            | SyntaxKind::Interpolation => self.formatted(place, node),
             _ => self.container(place, node),
         }
     }
 
-    /// Writes the list, `dict` or set that the display or comprehension `node` builds into
-    /// `place`. Any other expression is one lowering does not handle.
+    /// Writes the list, `dict` or set that the display or comprehension `node` builds, or the text
+    /// of the f-string `node`, into `place`. Any other expression is one lowering does not handle.
     fn container(&mut self, place: Place, node: NodeId) {
         match self.tree.kind(node) {
             SyntaxKind::List => self.list_display(place, node),
@@ -120,6 +122,9 @@ impl<'db> Builder<'db> {
             SyntaxKind::Dictionary => self.dict_display(&place, node),
             SyntaxKind::DictionaryComprehension => self.dict_comprehension(&place, node),
             SyntaxKind::Set | SyntaxKind::SetComprehension => self.new_set(&place, node),
+            SyntaxKind::FormattedString
+            | SyntaxKind::FormatSpecification
+            | SyntaxKind::Interpolation => self.formatted(place, node),
             _ => self.unsupported(node, "this expression"),
         }
     }
@@ -144,6 +149,7 @@ impl<'db> Builder<'db> {
         if self.unit_step(node).is_none()
             && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
+            && !self.is_copied_from_tuple(node)
             && !self.is_selection(node)
             && !self.is_text_subscript(node)
             && let Some(place) = self.place(node)
@@ -174,6 +180,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
         ) && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
+            && !self.is_copied_from_tuple(node)
             && !self.is_selection(node)
             && !self.is_computed(node)
             && !self.is_text_subscript(node)
@@ -440,6 +447,7 @@ impl<'db> Builder<'db> {
             && self.named_constant(node).is_none()
             && !self.is_array_attribute(node)
             && !self.is_list_slice(node)
+            && !self.is_copied_from_tuple(node)
             && !self.is_selection(node)
             && !self.is_text_subscript(node)
             && let Some(place) = self.place(node)

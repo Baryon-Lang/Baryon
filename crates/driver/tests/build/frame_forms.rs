@@ -185,3 +185,40 @@ def main() -> None:
         "{message}"
     );
 }
+
+/// The program of `a_column_counted_by_attribute_has_its_whole_name`.
+const NAMED: &str = r#"
+class Row(Struct):
+    at: int
+    cats: int
+    when: str
+    maybe: f64 | None
+
+
+def main() -> None:
+    df = DataFrame([Row(1, 5, "am", 2.5), Row(2, 5, "pm", None), Row(3, 6, "pm", 2.5)])
+    print(df.cats.value_counts())
+    print(df.when.value_counts(ascending=True))
+    print(df.maybe.value_counts(normalize=True))
+    print(df[df.at > 1].cats.value_counts().head(1))
+"#;
+
+/// Issue 3371: the name of a column written as an attribute lost its first and last characters,
+/// so `df.cats.value_counts()` counted the column `at` of the same frame, and stopped the build
+/// where there was none.
+#[test]
+fn a_column_counted_by_attribute_has_its_whole_name() {
+    let (printed, _) = run("frame_forms_named", NAMED, &[], &[]).unwrap();
+    let counted = r"   cats  count
+0     5      2
+1     6      1
+  when  count
+0   am      1
+1   pm      2
+   maybe  proportion
+0    2.5         1.0
+   cats  count
+0     5      1
+";
+    assert_eq!(printed, counted);
+}

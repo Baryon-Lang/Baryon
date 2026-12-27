@@ -1,0 +1,106 @@
+"""`Array.repeat` with a count for each element, and `Array.repeat` and `Array.tile` of matrices
+(roadmap 1.14.64).
+
+Programs call them through `Array` (decision 0043), and none can import this file; `repeat` and
+`tile` of a line by one number are in `arrays_made.byn`. The checker picks the function: by the rank
+of the array, by whether the counts are one number or an array, `_counts`, by whether `repeat` of a
+matrix has an axis, `_axis`, without which it gives a line, and by whether `tile` is given a pair,
+`_pair`.
+"""
+
+_NEGATIVE: Final = "repeats may not contain negative values."
+
+
+def _places(counts: Array[int, 1], size: int) -> Array[int, 1]:
+    """For each element of the result the position of the element it repeats: position `i` of `size`
+    as often as `counts[i]` says, or `counts[0]` for all when there is one. Panics when the counts
+    are not as many as the elements, where NumPy raises `ValueError`."""
+    one = len(counts) == 1
+    assert one or len(counts) == size, (
+        f"operands could not be broadcast together with shape ({size},) ({len(counts)},)"
+    )
+    total = 0
+    for i in range(size):
+        count = counts[0 if one else i]
+        assert count >= 0, _NEGATIVE
+        total += count
+    result = Array.zeros(total, int)
+    at = 0
+    for i in range(size):
+        stop = at + counts[0 if one else i]
+        for k in range(at, stop):
+            result[k] = i
+        at = stop
+    return result
+
+
+def repeat_counts[T: Number](a: Array[T, 1], repeats: Array[int, 1]) -> Array[T, 1]:
+    """`Array.repeat(a, counts)`: `a[i]` in a row as often as `counts[i]` says, as `numpy.repeat`,
+    which turns a table of values and counts back into the values. Cost: one pass over the
+    result, and an array of positions as long."""
+    return a[_places(repeats, len(a))]
+
+
+def repeat_matrix[T: Number](a: Array[T, 2], repeats: int, axis: None = None) -> Array[T, 1]:
+    """`Array.repeat(m, repeats)` with no axis: the elements of the matrix, row by row in one line,
+    each `repeats` times."""
+    assert repeats >= 0, _NEGATIVE
+    return repeat_counts(a.flatten(), Array([repeats]))
+
+
+def repeat_matrix_counts[T: Number](
+    a: Array[T, 2], repeats: Array[int, 1], axis: None = None
+) -> Array[T, 1]:
+    """`repeat_matrix` with a count for each element of the line."""
+    return repeat_counts(a.flatten(), repeats)
+
+
+def repeat_axis[T: Number](a: Array[T, 2], repeats: int, axis: int) -> Array[T, 2]:
+    """`Array.repeat(m, repeats, axis)`: each row `repeats` times for axis 0, each column for 1.
+    Once along each axis it enlarges an image by a whole number."""
+    return repeat_axis_counts(a, Array([repeats]), axis)
+
+
+def repeat_axis_counts[T: Number](
+    a: Array[T, 2], repeats: Array[int, 1], axis: int
+) -> Array[T, 2]:
+    """`Array.repeat(m, counts, axis)`: row `i`, or column `i`, as often as `counts[i]` says."""
+    assert -2 <= axis and axis < 2, f"axis {axis} is out of bounds for array of dimension 2"
+    if axis % 2 == 0:
+        rows = _places(repeats, a.shape[0])
+        result = Array.zeros((len(rows), a.shape[1]), T)
+        for i in range(len(rows)):
+            result[i, :] = a[rows[i], :]
+        return result
+    columns = _places(repeats, a.shape[1])
+    result = Array.zeros((a.shape[0], len(columns)), T)
+    for i in range(a.shape[0]):
+        for j in range(len(columns)):
+            result[i, j] = a[i, columns[j]]
+    return result
+
+
+def tile_matrix[T: Number](A: Array[T, 2], reps: int) -> Array[T, 2]:
+    """`Array.tile(m, reps)` of a matrix: `m` beside itself `reps` times, as `numpy.tile`."""
+    return tile_matrix_pair(A, (1, reps))
+
+
+def tile_pair[T: Number](A: Array[T, 1], reps: tuple[int, int]) -> Array[T, 2]:
+    """`Array.tile(a, (rows, columns))` of a line: a matrix whose every row is `a`, `columns` times
+    over."""
+    row = Array.zeros((1, len(A)), T)
+    row[0, :] = A
+    return tile_matrix_pair(row, reps)
+
+
+def tile_matrix_pair[T: Number](A: Array[T, 2], reps: tuple[int, int]) -> Array[T, 2]:
+    """`Array.tile(m, (down, across))`: the matrix `down` times below and `across` times beside
+    itself. A count below 0 panics, where NumPy raises `ValueError`."""
+    down, across = reps
+    assert down >= 0 and across >= 0, "negative dimensions are not allowed"
+    rows, columns = A.shape
+    result = Array.zeros((rows * down, columns * across), T)
+    for i in range(rows * down):
+        for k in range(across):
+            result[i, k * columns:(k + 1) * columns] = A[i % rows, :]
+    return result

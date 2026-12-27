@@ -1,0 +1,62 @@
+"""The `astrobaryon.cosmology.units` module: AstroPy's units of cosmology and their equivalencies
+(roadmap 4.2.18.68), `from astrobaryon.cosmology import units as cu`.
+
+`littleh` is the Hubble constant over 100 km / s / Mpc. A survey or a simulation that leaves it open
+gives a distance as `u.Mpc / cu.littleh`, and `with_H0` puts in a value of it. `redshift` is a unit
+for a cosmological redshift, which `redshift_temperature` turns into the temperature of the cosmic
+background.
+
+```python
+from astrobaryon import units as u
+from astrobaryon.cosmology import units as cu
+
+size = 100.0 * (u.Mpc / cu.littleh)
+print(size.to(u.Mpc, equivalencies=cu.with_H0(70.0 * u.km / u.s / u.Mpc)))  # 142.857... Mpc
+```
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from astrobaryon_units_equivalencies import Equivalencies, Pair
+from cosmology_constructors import Planck18
+from cosmology_model import FLRW
+
+# A cosmological redshift, which AstroPy makes a unit so that an equivalency can take it.
+redshift: Final = def_unit("redshift")
+# The Hubble constant in units of 100 km / s / Mpc, `h`.
+littleh: Final = def_unit("littleh")
+
+
+def dimensionless_redshift() -> Equivalencies:
+    """AstroPy's `cu.dimensionless_redshift()`: a redshift as a plain number, at any power and
+    inside any unit. AstroPy turns this one on for every conversion once its cosmology is imported;
+    here `to` takes it by name, as any other."""
+    pair = Pair(1.0, "redshift:1", 1.0, "-", 0, 0, 0.0, 0.0, 0.0)
+    return Equivalencies([pair], ["dimensionless_redshift"])
+
+
+def with_H0(H0: Quantity[u.km / u.s / u.Mpc]) -> Equivalencies:
+    """AstroPy's `cu.with_H0(H0)`: `littleh` as the number `H0` makes it, at any power and inside
+    any unit, `u.Mpc / cu.littleh` as `u.Mpc` and `u.solMass / cu.littleh ** 2` as `u.solMass`."""
+    pair = Pair(100.0 / H0.value, "littleh:1", 1.0, "-", 0, 0, 0.0, 0.0, 0.0)
+    return Equivalencies([pair], ["with_H0"])
+
+
+def with_H0() -> Equivalencies:
+    """`with_H0` for the Hubble constant of `Planck18()`, AstroPy's default cosmology."""
+    return with_H0(Planck18().H0)
+
+
+def redshift_temperature(cosmology: FLRW) -> Equivalencies:
+    """AstroPy's `cu.redshift_temperature(cosmology)`: a redshift and the temperature of the cosmic
+    background there, `Tcmb0 * (z + 1)`. The way back is exact, where AstroPy searches for it to
+    about 8 digits and takes the search's limits, `zmin` and `zmax`."""
+    pair = Pair(1.0, "redshift:1", 1.0, "K:1", 90, 91, cosmology.Tcmb0.value, 0.0, 0.0)
+    return Equivalencies([pair], ["redshift_temperature"])
+
+
+def redshift_temperature() -> Equivalencies:
+    """`redshift_temperature` for `Planck18()`, AstroPy's default cosmology."""
+    return redshift_temperature(Planck18())

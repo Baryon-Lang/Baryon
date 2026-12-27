@@ -1,0 +1,64 @@
+"""Internal file of `linalg` (roadmap 3.10.26): what the singular values of a matrix tell about the
+directions it keeps and loses, `orth`, `null_space` and `polar`. `linalg` re-exports each (decision
+0062); a program cannot import this file.
+"""
+
+from linalg_common import LinAlgError, epsilon
+from linalg_svd import svd
+
+
+def _kept(s: Array[f64, 1], longest: int, rcond: f64 | None) -> int:
+    """How many of the singular values `s`, which fall, are above `rcond` times the first, or when
+    it is not given the machine epsilon times `longest`, the longer side of the matrix."""
+    if len(s) == 0:
+        return 0
+    share = epsilon(1.0) * f64(longest) if rcond is None else rcond
+    count = 0
+    for value in s:
+        if value > share * s[0]:
+            count += 1
+    return count
+
+
+def orth(A: Array[f64, 2], rcond: f64 | None = None) -> Raises[Array[f64, 2], LinAlgError]:
+    """Unit vectors at right angles, one a column, that reach everything `A @ x` can, as
+    `scipy.linalg.orth`: as many as `A` has independent columns.
+
+    Singular values below `rcond` times the largest count as 0; left out, `rcond` is the machine
+    epsilon times the longer side of `A`. The sign of a column, and any turn among columns of equal
+    singular values, can differ from SciPy's, whose choice is LAPACK's. Costs an `svd` and raises
+    `LinAlgError` as that does.
+    """
+    u, s, vh = svd(A, full_matrices=False)
+    return u[:, :_kept(s, max(A.shape[0], A.shape[1]), rcond)].copy()
+
+
+def null_space(A: Array[f64, 2], rcond: f64 | None = None) -> Raises[Array[f64, 2], LinAlgError]:
+    """Unit vectors at right angles, one a column, for which `A @ x` is 0, as
+    `scipy.linalg.null_space`: every solution of `A @ x == 0` is a sum of them. No columns when only
+    0 solves it.
+
+    `rcond` and the choice of signs are as in `orth`. Costs an `svd` and raises `LinAlgError` as
+    that does.
+    """
+    u, s, vh = svd(A, full_matrices=True)
+    return vh[_kept(s, max(A.shape[0], A.shape[1]), rcond):, :].T.copy()
+
+
+def polar(
+    a: Array[f64, 2], side: str = "right"
+) -> Raises[tuple[Array[f64, 2], Array[f64, 2]], LinAlgError]:
+    """`u, p` with `a == u @ p`, a turn and a stretch, as `scipy.linalg.polar`: `u` has columns, or
+    rows for a wide `a`, at right angles and `p` is symmetric with no negative eigenvalue. With
+    `side="left"` the stretch comes last, `a == p @ u`.
+
+    `u` is the matrix of that kind nearest to `a`: use it to mend a rotation matrix that rounding
+    has bent. Costs an `svd` and raises `LinAlgError` as that does; panics for another `side`, where
+    SciPy raises `ValueError`.
+    """
+    assert side == "right" or side == "left", "`side` must be either 'right' or 'left'"
+    w, s, vh = svd(a, full_matrices=False)
+    u = w @ vh
+    if side == "right":
+        return u, (vh.T * s) @ vh
+    return u, (w * s) @ w.T

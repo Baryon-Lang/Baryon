@@ -4,7 +4,7 @@
 compiler builds into programs yet.
 
 A simulation that reports how long each phase took needs a clock. Baryon's `time` module keeps
-Python's name and four of its functions, with Python's meanings (roadmap 1.13.19 and 1.7.92). The
+Python's name and functions, with Python's meanings (roadmap 1.13.19, 1.7.92 and 1.7.155). The
 three clocks take no arguments and give an `f64` of seconds.
 
 | Function | Gives | Use it for |
@@ -57,9 +57,47 @@ A line `print` ends is written at once, so it shows before the wait. Text with n
 `print(".", end="")`, is held until the line ends, as in Python; `print(".", end="", flush=True)`
 shows it.
 
+## Whole nanoseconds
+
+`time.time_ns()`, `time.perf_counter_ns()` and `time.monotonic_ns()` read the same clocks as an `int`
+of nanoseconds. An `int` keeps every digit, so two readings of `time_ns` a microsecond apart differ,
+where `time.time()` may show the same number twice.
+
+## Dates and their text
+
+`time.localtime()` is what the computer's own clock shows now, and `time.gmtime()` what one in UTC
+does. Each gives a `struct_time`, whose parts have Python's names:
+
+```python
+import time
+
+
+def main() -> Raises[None, ValueError]:
+    now = time.localtime()
+    print(now.tm_year, now.tm_mon, now.tm_mday)          # 2026 12 25
+    print(time.strftime("run-%Y%m%d-%H%M%S.csv"))        # run-20261225-051738.csv
+    landing = time.gmtime(-14182940)
+    print(time.strftime("%d %B %Y, %H:%M", landing))     # 20 July 1969, 20:17
+```
+
+| Function | Gives |
+| --- | --- |
+| `time.localtime()`, `time.localtime(secs)` | The date and time on the computer's own clock, now or `secs` seconds after 1970 began in UTC |
+| `time.gmtime()`, `time.gmtime(secs)` | The same in UTC |
+| `time.mktime(t)` | The seconds since 1970 at which the computer's own clock shows `t`, an `f64` |
+| `time.strftime(format)`, `time.strftime(format, t)` | The date and time now, or `t`, written with [the letters of `datetime`](datetime.md) after `%` |
+| `time.ctime()`, `time.ctime(secs)`, `time.asctime()`, `time.asctime(t)` | The text `Fri Dec 25 05:17:38 2026` |
+
+The parts are `tm_year`, `tm_mon`, `tm_mday`, `tm_hour`, `tm_min`, `tm_sec`, `tm_wday` (0 for Monday),
+`tm_yday` (from 1) and `tm_gmtoff`, the seconds the clock is ahead of UTC. A call with `secs` raises
+`ValueError` outside the years 1 to 9999. Two things differ from Python: a `struct_time` has names
+alone, so `t[0]` is written `t.tm_year`, with no `tm_isdst` or `tm_zone`; and `%Z` writes the
+distance from UTC, `UTC-05:00`, where Python writes `EST`. To add days or compare dates, use
+[`datetime`](datetime.md).
+
 ## Coming
 
-The rest of Python's `time` module is not built: the `_ns` forms such as
-`perf_counter_ns`, `process_time`, and the calendar functions such as `localtime` and `strftime`.
-Using one is a compile error that names it. A clock read without its call, such as
-`f = time.perf_counter`, is an error too: only calls of the clocks are built.
+`process_time`, `strptime` (use [`datetime.strptime`](datetime.md)) and the names of the time zone,
+`tzname` and `timezone`, are not built. Using one is a compile error that names it. A clock read
+without its call, such as `f = time.perf_counter`, is an error too: only calls of the clocks are
+built.

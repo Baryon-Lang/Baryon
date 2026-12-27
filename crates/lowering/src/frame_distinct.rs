@@ -76,7 +76,7 @@ impl<'db> Builder<'db> {
                     continue;
                 }
                 TypeKind::Str => (self.text_numbers(values, false, node)?, int),
-                TypeKind::Primitive(Primitive::Bool) => {
+                TypeKind::Primitive(Primitive::Bool) | TypeKind::Struct(_) => {
                     (self.converted(values, column.element, int, node), int)
                 }
                 _ => (values, column.element),
@@ -170,7 +170,8 @@ impl<'db> Builder<'db> {
             (None, codes, int)
         } else if let &TypeKind::Array { element, .. } = self.ty(array).kind(self.db) {
             let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
-            let compared = if flag { int } else { element };
+            let counted = flag || self.dated(element).is_some();
+            let compared = if counted { int } else { element };
             let key = self.converted(source.clone(), element, compared, node);
             (Some(element), key, compared)
         } else {

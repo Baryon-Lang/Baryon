@@ -147,6 +147,34 @@ pub(crate) fn declared<'db>(
     package: Package,
     nominal: &Nominal<'db>,
 ) -> Declared<'db> {
+    declaration(db, package, nominal, false)
+}
+
+/// The types of the fields of the struct `nominal` as its text writes them: those [`declared`]
+/// gives, with each quantity's unit kept. Empty for an enum.
+///
+/// Two places keep the plain number, since keeping the unit would name another type than the one
+/// compiled: a member of a union, whose position is its tag, and a type argument of a generic
+/// struct, whose methods are compiled at the number.
+pub(crate) fn written_fields<'db>(
+    db: &'db dyn TypeDb,
+    package: Package,
+    nominal: &Nominal<'db>,
+) -> Vec<Type<'db>> {
+    match declaration(db, package, nominal, true) {
+        Declared::Struct(fields) => fields,
+        Declared::Enum { .. } => Vec::new(),
+    }
+}
+
+/// What [`declared`] gives, with the units of quantities when `units` is set, as
+/// [`written_fields`] needs them.
+fn declaration<'db>(
+    db: &'db dyn TypeDb,
+    package: Package,
+    nominal: &Nominal<'db>,
+    units: bool,
+) -> Declared<'db> {
     let item = Item::new(db, package, nominal.file, nominal.name);
     match &db.declaration(item).declaration {
         Declaration::Struct { fields, .. } => {
@@ -161,6 +189,7 @@ pub(crate) fn declared<'db>(
                 file: nominal.file,
                 parameters: &parameters,
                 arguments: &nominal.arguments,
+                units,
             };
             Declared::Struct(
                 fields
@@ -187,6 +216,8 @@ struct Substitution<'a, 'db> {
     parameters: &'a [NodeId],
     /// The type arguments, in the same order.
     arguments: &'a [Type<'db>],
+    /// Whether a quantity keeps its unit, for a struct's text, or is its number.
+    units: bool,
 }
 
 impl<'db> Substitution<'_, 'db> {
@@ -195,10 +226,19 @@ impl<'db> Substitution<'_, 'db> {
         let all = |types: &[Type<'db>]| -> Vec<Type<'db>> {
             types.iter().map(|&ty| self.apply(db, ty)).collect()
         };
+        // Without units: another member order would be another tag, and another type argument
+        // another instance.
+        let stored = |types: &[Type<'db>]| -> Vec<Type<'db>> {
+            let plain = Self {
+                units: false,
+                ..*self
+            };
+            types.iter().map(|&ty| plain.apply(db, ty)).collect()
+        };
         let nominal = |nominal: &Nominal<'db>| Nominal {
             file: nominal.file,
             name: nominal.name,
-            arguments: all(&nominal.arguments),
+            arguments: stored(&nominal.arguments),
         };
         let kind = match ty.kind(db) {
             TypeKind::Parameter { file, name } if *file == self.file => {
@@ -220,7 +260,7 @@ impl<'db> Substitution<'_, 'db> {
             },
             TypeKind::Optional(value) => return types::optional(db, self.apply(db, *value)),
             // Rebuilt through `types::union`, since two members may become one type.
-            TypeKind::Union(members) => return types::union(db, all(members)),
+            TypeKind::Union(members) => return types::union(db, stored(members)),
             TypeKind::Array { element, rank } => TypeKind::Array {
                 element: self.apply(db, *element),
                 rank: *rank,
@@ -270,6 +310,10 @@ impl<'db> Substitution<'_, 'db> {
             | TypeKind::Unknown => return ty,
             // Units are checked and gone after lowering (decision 0078): a field that is a
             // quantity is stored as its number, and a unit as the number one.
+            TypeKind::Quantity { value, unit } if self.units => TypeKind::Quantity {
+                value: self.apply(db, *value),
+                unit: unit.clone(),
+            },
             TypeKind::Quantity { value, .. } => return self.apply(db, *value),
             TypeKind::Unit(_) => {
                 return Type::new(

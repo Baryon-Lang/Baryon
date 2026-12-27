@@ -1,4 +1,4 @@
-"""Records Photutils 3.1.1's `gini`, `data_properties`, `calc_total_error`,
+"""Records Photutils 3.2.0's `gini`, `data_properties`, `calc_total_error`,
 `circular_footprint`, `CutoutImage` and `ShepardIDWInterpolator` results for `utils.byn` to
 check Baryon's against, into `utils.txt`.
 
@@ -143,7 +143,7 @@ def shepard_case(rng):
 def main():
     """Writes `utils.txt`."""
     assert os.environ.get("NPY_DISABLE_CPU_FEATURES"), "turn off AVX-512 (see the docstring)"
-    assert photutils.__version__ == "3.1.1", photutils.__version__
+    assert photutils.__version__ == "3.2.0", photutils.__version__
     warnings.simplefilter("ignore")
     rng = np.random.default_rng(20261227)
     lines = [gini_case(rng) for _ in range(40)]

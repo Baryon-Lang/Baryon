@@ -1,0 +1,71 @@
+"""Sums over parts of a picture for the `images.analysis` module (roadmap 4.8.74): scikit-image
+0.26.0's `integral_image` and `downscale_local_mean`.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from images_analysis_levels import checked_pixels
+
+
+def integral_image(image: Array[f64, 2]) -> Array[f64, 2]:
+    """A table that gives the sum over any rectangle of a picture in four looks, whatever its size:
+    at each pixel the sum of all above it and to its left, itself included. The sum of rows `a` to
+    `b` and columns `c` to `d` is `s[b, d] - s[a - 1, d] - s[b, c - 1] + s[a - 1, c - 1]`, without
+    the parts at row or column -1. Cost: two additions a pixel."""
+    result = image.copy()
+    for i in range(1, image.shape[0]):
+        for j in range(image.shape[1]):
+            result[i, j] += result[i - 1, j]
+    for i in range(image.shape[0]):
+        for j in range(1, image.shape[1]):
+            result[i, j] += result[i, j - 1]
+    return result
+
+
+def integral_image(image: Array[u8, 2]) -> Array[int, 2]:
+    """The same for a picture of bytes, in whole numbers and so exact."""
+    result = image.astype(int)
+    for i in range(image.shape[0]):
+        row = 0
+        for j in range(image.shape[1]):
+            row += result[i, j]
+            result[i, j] = row + (result[i - 1, j] if i > 0 else 0)
+    return result
+
+
+def downscale_local_mean(
+    image: Array[f64, 2], factors: tuple[int, int], cval: f64 = 0.0,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The picture made smaller by whole `factors` down and across, each new pixel the mean of the
+    block it stands for. It keeps the light of the picture, unlike `resize`, which blurs first and
+    then reads single places. Where the last blocks reach past the picture, `cval` fills them up.
+    Raises `ValueError` for a picture without a pixel and a factor below 1. Cost: one pass, the rows
+    of blocks shared among the cores."""
+    checked_pixels(image.shape[0], image.shape[1])
+    high, wide = factors
+    if high < 1 or wide < 1:
+        raise ValueError(f"the factors must be at least 1, not {factors}")
+    rows, columns = image.shape
+    down, across = (rows + high - 1) // high, (columns + wide - 1) // wide
+    result: Array[f64, 2] = Array.zeros((down, across))
+    for i in prange(down):
+        for j in range(across):
+            total = 0.0
+            inside = 0
+            for k in range(i * high, min((i + 1) * high, rows)):
+                for l in range(j * wide, min((j + 1) * wide, columns)):
+                    total += image[k, l]
+                    inside += 1
+            if inside < high * wide:
+                total += cval * f64(high * wide - inside)
+            result[i, j] = total / f64(high * wide)
+    return result
+
+
+def downscale_local_mean(
+    image: Array[u8, 2], factors: tuple[int, int], cval: f64 = 0.0,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a picture of bytes; the means are floats from 0 to 255."""
+    return downscale_local_mean(image.astype(f64), factors, cval)

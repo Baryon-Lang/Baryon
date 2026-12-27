@@ -352,7 +352,7 @@ impl<'db> Builder<'db> {
                 let name = format!("text_{function}");
                 self.frame_call(&name, Vec::new(), vec![from, by.clone()], stored, node)?
             }
-            TypeKind::Struct(_) => {
+            TypeKind::Struct(_) if self.is_object(stored) => {
                 self.object_call((function, stored), vec![from, by.clone()], stored, node)?
             }
             &TypeKind::Optional(element) => {

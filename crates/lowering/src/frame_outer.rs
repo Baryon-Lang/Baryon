@@ -14,7 +14,7 @@ use crate::builder::Builder;
 use crate::frame_joins::text_parts;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use crate::text_arrays::{BYTES, OFFSETS};
-use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
+use mir::{Argument, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
 use types::{Column, Integer, Primitive, Type, TypeKind};
 
@@ -94,6 +94,40 @@ impl<'db> Builder<'db> {
         } else {
             [kept, partners]
         })
+    }
+
+    /// Has the library's `function` raise `ValueError` when the keys `keys` of the `merge` call
+    /// `node` repeat in a frame where its `validate=` says that they do not. Nothing is run for a call
+    /// without one, or with one that asks for nothing. False after a report.
+    pub(crate) fn keys_validated(
+        &mut self,
+        function: &str,
+        mut keys: Vec<Place>,
+        node: NodeId,
+    ) -> bool {
+        let rule = self.keyword_of(node, "validate");
+        let rule = match rule.map(|rule| self.text_of(rule).trim_matches(['"', '\''])) {
+            Some("one_to_many" | "1:m") => 1,
+            Some("many_to_one" | "m:1") => 2,
+            Some("one_to_one" | "1:1") => 3,
+            _ => return true,
+        };
+        let rule = Operand::Constant(Constant::integer(self.int_type(), rule));
+        keys.push(Place::from(self.held(self.int_type(), rule, node)));
+        let keys = keys.into_iter().map(Argument::Borrow).collect();
+        let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
+        self.csv_call(function, keys, Place::from(nothing), node)
+    }
+
+    /// Every pair of a row of a frame of `counts[0]` rows and one of `counts[1]` rows, for
+    /// `how="cross"` (roadmap 3.13.73), as `joined_rows` gives those of a join on keys. `None`
+    /// after a report.
+    pub(crate) fn crossed_rows(&mut self, counts: [Local; 2], node: NodeId) -> Option<[Place; 2]> {
+        let positions = self.positions_type();
+        let pair = Type::new(self.db, TypeKind::Tuple(vec![positions; 2]));
+        let counts = counts.map(Place::from).to_vec();
+        let rows = self.frame_call("every_pair", Vec::new(), counts, pair, node)?;
+        Some(self.both_rows(rows))
     }
 
     /// The type of an array of validity bytes.
@@ -231,17 +265,29 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> Option<Local> {
         let returns = self.values_type(element);
-        if matches!(element.kind(self.db), TypeKind::Str) {
+        let dated = self.dated(element).is_some();
+        if dated || matches!(element.kind(self.db), TypeKind::Str) {
             let positions = self.positions_type();
-            let count = self.text_array_length(&sides[0], node);
+            let count = if dated {
+                self.length(&sides[0], returns, 0, node)
+            } else {
+                self.text_array_length(&sides[0], node)
+            };
             let count = Place::from(self.held(self.int_type(), count, node));
-            let arguments = text_parts(sides);
-            let both = self.frame_call("joined_texts", Vec::new(), arguments, returns, node)?;
+            let both = if dated {
+                self.dates_joined(sides.to_vec(), element, node)?
+            } else {
+                let arguments = text_parts(sides);
+                self.frame_call("joined_texts", Vec::new(), arguments, returns, node)?
+            };
             self.drop_later(both);
             let arguments = vec![rows[0].clone(), rows[1].clone(), count];
             let rows = self.frame_call("either_rows", Vec::new(), arguments, positions, node)?;
             self.drop_later(rows);
             let arguments = vec![Place::from(both), Place::from(rows)];
+            if dated {
+                return self.frame_call("taken", vec![element], arguments, returns, node);
+            }
             return self.frame_call("text_taken", Vec::new(), arguments, returns, node);
         }
         let mut arguments = sides.to_vec();

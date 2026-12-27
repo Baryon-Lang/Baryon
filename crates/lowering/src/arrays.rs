@@ -278,6 +278,9 @@ impl<'db> Builder<'db> {
         if self.is_text_comparison(node) {
             return self.text_array_comparison(place, node);
         }
+        if self.is_dated_operation(node) {
+            return self.dated_operation(place, node);
+        }
         if let Some(list) = self.listed_quantity(node) {
             return self.quantity_from_list(&place, list, node);
         }
@@ -302,9 +305,14 @@ impl<'db> Builder<'db> {
         }
         let child = |role| self.tree.child(node, role);
         // An operator on a struct, or a comparison of one, is a call of its method (decision
-        // 0081): a leaf.
+        // 0081): a leaf. One on an array of dates is a call too.
         let kind = match self.tree.kind(node) {
-            _ if self.is_operator_call(node) || self.is_struct_comparison(node) => SyntaxKind::Call,
+            _ if self.is_operator_call(node)
+                || self.is_struct_comparison(node)
+                || self.is_dated_operation(node) =>
+            {
+                SyntaxKind::Call
+            }
             kind => kind,
         };
         match kind {
@@ -398,13 +406,19 @@ impl<'db> Builder<'db> {
     /// computed from the lengths, or from the type.
     pub(crate) fn is_array_attribute(&self, node: NodeId) -> bool {
         if self.tree.kind(node) == SyntaxKind::Subscript {
-            return self.tree.child(node, Role::Value).is_some_and(|value| {
-                self.is_array_attribute(value)
-                    && self
-                        .tree
-                        .child(value, Role::Attribute)
-                        .is_some_and(|name| self.text_of(name) == "shape")
-            });
+            // `a.shape[i]` and `a.shape[1:]` read the tuple itself (the `items_of_tuples` module).
+            let constant = self
+                .tree
+                .child(node, Role::Index)
+                .is_some_and(|index| self.constant_integer(index).is_some());
+            return constant
+                && self.tree.child(node, Role::Value).is_some_and(|value| {
+                    self.is_array_attribute(value)
+                        && self
+                            .tree
+                            .child(value, Role::Attribute)
+                            .is_some_and(|name| self.text_of(name) == "shape")
+                });
         }
         self.tree.kind(node) == SyntaxKind::Attribute
             && self

@@ -1,0 +1,80 @@
+"""`isotonic_regression` of `optimize` (roadmap 3.20.21): the closest values to a sequence that never
+go down.
+
+It follows SciPy 1.18, whose license is in THIRD-PARTY-NOTICES.md, so it has its bits. The
+compiler reads this file for `<std>/optimize.byn`, which re-exports it (decision 0062); a program
+cannot import it.
+"""
+
+
+class IsotonicResult(Struct):
+    """What `isotonic_regression` finds, with the fields of SciPy's result."""
+
+    # The fitted values, one for each of `y`.
+    x: Array[f64, 1]
+    # The weight of each block, the sum over its elements.
+    weights: Array[f64, 1]
+    # Where each block of equal values starts, and the length of `y` after them: block `j` is
+    # `x[blocks[j]:blocks[j + 1]]`.
+    blocks: Array[int, 1]
+
+
+def isotonic_regression(
+    y: Array[f64, 1], *, weights: Array[f64, 1] | None = None, increasing: bool = True
+) -> IsotonicResult:
+    """The values that never go down and lie closest to `y` in weighted least squares, as
+    `scipy.optimize.isotonic_regression`; `increasing=False` gives values that never go up. Each
+    block of equal values is the weighted mean of the `y` it covers. The pool adjacent violators
+    algorithm finds them in one pass, a few operations an element.
+
+    Panics with SciPy's message where `weights` has another length or a weight is not above 0, and
+    where `y` is empty."""
+    n = len(y)
+    assert n > 0, "`y` must have at least one value"
+    values = y.copy()
+    sizes: Array[f64, 1] = Array.zeros(n) + 1.0
+    if weights is not None:
+        assert len(weights) == n, "Input arrays y and w must have one dimension of equal length."
+        for i in range(n):
+            assert weights[i] > 0.0, "Weights w must be strictly positive."
+        sizes = weights.copy()
+    if not increasing:
+        values = values[::-1].copy()
+        sizes = sizes[::-1].copy()
+    starts = [0]
+    # The blocks so far keep their mean and weight in the first places of `values` and `sizes`.
+    count = 0
+    i = 0
+    while i < n:
+        mean = values[i]
+        size = sizes[i]
+        if count > 0 and values[count - 1] >= mean:
+            count -= 1
+            starts.pop()
+            total = sizes[count] * values[count] + size * mean
+            size += sizes[count]
+            mean = total / size
+            while i < n - 1 and mean >= values[i + 1]:
+                i += 1
+                total += sizes[i] * values[i]
+                size += sizes[i]
+                mean = total / size
+            while count > 0 and values[count - 1] >= mean:
+                count -= 1
+                starts.pop()
+                total += sizes[count] * values[count]
+                size += sizes[count]
+                mean = total / size
+        values[count] = mean
+        sizes[count] = size
+        count += 1
+        i += 1
+        starts.append(i)
+    fitted: Array[f64, 1] = Array.zeros(n)
+    for block in range(count):
+        fitted[starts[block]:starts[block + 1]] = values[block]
+    blocks = Array(starts)
+    held = sizes[:count].copy()
+    if not increasing:
+        return IsotonicResult(fitted[::-1].copy(), held[::-1].copy(), n - blocks[::-1])
+    return IsotonicResult(fitted, held, blocks)

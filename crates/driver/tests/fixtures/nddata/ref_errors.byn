@@ -1,0 +1,51 @@
+"""What `NDDataRef` and an `UnknownUncertainty` refuse (roadmap 4.2.15.9)."""
+
+from astrobaryon.nddata import CCDData, NDDataRef, StdDevUncertainty, UnknownUncertainty
+from astrobaryon.nddata import VarianceUncertainty
+
+
+def refused(first: NDDataRef, second: NDDataRef):
+    """Prints why the sum of the two images is refused."""
+    try:
+        _ = first.add(second)
+        print("a sum")
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    a: Array[f64, 2] = Array([[1.0, 2.0], [3.0, 4.0]])
+    plain = NDDataRef(a)
+    unknown = NDDataRef(a, UnknownUncertainty(a))
+    refused(unknown, plain)
+    refused(plain, unknown)
+    refused(NDDataRef(a, StdDevUncertainty(a)), NDDataRef(a, VarianceUncertainty(a)))
+    refused(plain, NDDataRef(a, unit="adu"))
+    refused(plain, NDDataRef(a, unit=""))
+    refused(plain, NDDataRef(Array.zeros((3, 2))))
+    try:
+        _ = NDDataRef(a, UnknownUncertainty(a, "adu"), unit="adu")
+    except ValueError as error:
+        print(error)
+    try:
+        _ = UnknownUncertainty(a).represent_as(StdDevUncertainty)
+    except ValueError as error:
+        print(error)
+    try:
+        _ = StdDevUncertainty(a).represent_as(UnknownUncertainty)
+    except ValueError as error:
+        print(error)
+    frame = CCDData(a, UnknownUncertainty(a), unit="adu")
+    try:
+        frame.write("frame.fits")
+    except ValueError as error:
+        print(error)
+    try:
+        _ = frame.to_hdu()
+    except ValueError as error:
+        print(error)
+    print(len(frame.to_hdu(hdu_uncertainty=None)))
+    try:
+        _ = frame.multiply(2.0)
+    except ValueError as error:
+        print(error)

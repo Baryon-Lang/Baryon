@@ -1,6 +1,7 @@
 """Photutils-Baryon's `SourceCatalog` (roadmap 4.7.10), as Photutils 3.1.1's: the properties of
 each source of a segmentation image, measured from the data and, for the centroid and shape,
-from the convolved data. Every property agrees with Photutils' to the bit.
+from the convolved data, with the covariances and choices of centroid that 3.2.0 adds (roadmap
+4.7.76). Every property agrees with Photutils' to the bit.
 
 Each property holds one value per source, in the order of the segmentation image's labels, also
 for a catalog of one source. Units are not attached: fluxes and values are in the data's units,
@@ -29,14 +30,15 @@ from photutils_catdetect import copied_centred, detected, detected_kron
 from photutils_catdetect import same_segmentation, same_sources
 from photutils_catflags import catalog_flags
 from photutils_catkron import Ellipses, Kron, kron, kron_photometry
-from photutils_catmeasure import Inputs, Measured, check_kron_params, checked_inputs, measure
+from photutils_catmeasure import Inputs, Measured, check_kron_params, check_mask_method
+from photutils_catmeasure import checked_inputs, measure
 from photutils_catquad import quadratic
 from photutils_catradius import circular_photometry, flux_radius
 from photutils_catselect import chosen, chosen_near, places
 from photutils_catsky import catalog_sky, copied_sky
 from photutils_cattable import CatalogRow, table_rows
 from photutils_catview import centroids, ellipses
-from photutils_catwin import positions, windowed
+from photutils_catwin import positions, recentred, windowed
 from photutils_catwindow import (
     check_held, everything, kron_reach, placed, whole_image,
 )
@@ -183,6 +185,46 @@ class SourceCatalog(Struct):
         """The sources at the places `at`, none measured again."""
         return SourceCatalog(chosen(self.values.core, at, everything(self.inputs)))
 
+    def copy(self) -> SourceCatalog:
+        """The same catalog again, which shares nothing with this one. Cost: a copy of its images
+        and measurements; nothing is measured again."""
+        return self._at(Array(list(range(len(self)))))
+
+    @property
+    def properties(self) -> list[str]:
+        """The names of what there is for each source, in the order of the alphabet."""
+        return [
+            "area", "background_centroid", "background_cutout", "background_mean",
+            "background_sum", "bbox", "bbox_xmax", "bbox_xmin", "bbox_ymax", "bbox_ymin",
+            "centroid", "centroid_err", "centroid_err_covariance", "centroid_err_covariance_xy",
+            "centroid_quad", "centroid_quad_err", "centroid_quad_err_covariance",
+            "centroid_quad_err_covariance_xy", "centroid_quad_fallback", "centroid_win",
+            "centroid_win_err", "centroid_win_err_covariance", "centroid_win_err_covariance_xy",
+            "centroid_win_fallback", "conv_data_cutout", "covariance", "covariance_eigvals",
+            "covariance_xx", "covariance_xy", "covariance_yy", "cutout_centroid",
+            "cutout_centroid_quad", "cutout_centroid_win", "cutout_max_value_index",
+            "cutout_min_value_index", "data_cutout", "eccentricity", "ellipse_cxx", "ellipse_cxy",
+            "ellipse_cyy", "ellipticity", "elongation", "equivalent_radius", "error_cutout",
+            "flags", "fwhm", "gini", "kron_aperture", "kron_flux", "kron_flux_err", "kron_radius",
+            "kron_radius_measured", "label", "labels", "local_background",
+            "local_background_aperture", "max_value", "max_value_index", "max_value_xindex",
+            "max_value_yindex", "min_value", "min_value_index", "min_value_xindex",
+            "min_value_yindex", "moments", "moments_central", "orientation", "perimeter",
+            "segment_area", "segment_cutout", "segment_flux", "segment_flux_area",
+            "segment_flux_err", "semimajor_axis", "semiminor_axis", "sky_bbox_ll", "sky_bbox_lr",
+            "sky_bbox_ul", "sky_bbox_ur", "sky_centroid", "sky_centroid_err",
+            "sky_centroid_err_covariance", "sky_centroid_err_covariance_lon_lat",
+            "sky_centroid_icrs", "sky_centroid_lat_err", "sky_centroid_lon_err",
+            "sky_centroid_quad", "sky_centroid_quad_err", "sky_centroid_quad_err_covariance",
+            "sky_centroid_quad_err_covariance_lon_lat", "sky_centroid_quad_lat_err",
+            "sky_centroid_quad_lon_err", "sky_centroid_win", "sky_centroid_win_err",
+            "sky_centroid_win_err_covariance", "sky_centroid_win_err_covariance_lon_lat",
+            "sky_centroid_win_lat_err", "sky_centroid_win_lon_err", "sky_orientation", "slices",
+            "x_centroid", "x_centroid_err", "x_centroid_quad", "x_centroid_quad_err",
+            "x_centroid_win", "x_centroid_win_err", "y_centroid", "y_centroid_err",
+            "y_centroid_quad", "y_centroid_quad_err", "y_centroid_win", "y_centroid_win_err",
+        ]
+
     def select_label(self, label: int) -> Raises[SourceCatalog, ValueError]:
         """The catalog of the source `label` alone, as `select_labels`."""
         return self.select_labels([label])
@@ -244,10 +286,14 @@ class SourceCatalog(Struct):
         )
 
     def kron_photometry(
-        self, kron_params: Array[f64, 1],
+        self, kron_params: Array[f64, 1], *, aperture_mask_method: str | None = None,
     ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
-        """Each source's flux and error in Kron apertures of other `kron_params`. Raises
-        Photutils' `ValueError` for bad `kron_params`."""
+        """Each source's flux and error in Kron apertures of other `kron_params`.
+        `aperture_mask_method` is how this one measurement treats other sources, the catalog's
+        way when not given; the apertures stay the catalog's, so `kron_flux` less the flux
+        without neighbors taken out, `"none"`, says how much light the neighbors add. Raises
+        Photutils' `ValueError` for bad `kron_params` or another method."""
+        method = self._method(aperture_mask_method)
         check_kron_params(kron_params)
         shapes = placed(ellipses(self.measured, self.inputs.boxes), self.inputs)
         radius = kron_radii(shapes, self.kron_measured.measured, kron_params)
@@ -256,24 +302,45 @@ class SourceCatalog(Struct):
             check_held(self.inputs, shapes, k, reach, reach)
         flux, flux_err, _ = kron_photometry(
             self.inputs, shapes, self.measured.local.values, kron_params, radius,
-            method_code(self.aperture_mask_method),
+            method,
         )
         return (flux, flux_err)
 
+    def _method(self, name: str | None) -> Raises[int, ValueError]:
+        """The code of the mask method `name`, or of the catalog's own without one."""
+        if name is None:
+            return method_code(self.aperture_mask_method)
+        check_mask_method(name)
+        return method_code(name)
+
     def circular_photometry(
-        self, radius: f64,
+        self, radius: f64, *, centroid: str = "isophotal",
+        aperture_mask_method: str | None = None,
     ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
         """Each source's flux and error in the circle of `radius` pixels about its centroid,
-        less the local background, exact overlap. Raises Photutils' `ValueError` for a radius
-        not above 0."""
+        less the local background, exact overlap. `centroid` says which centroid: the
+        `"isophotal"` one, the `"windowed"` one, which is better placed for a small circle on a
+        blended source, or the `"quadratic"` one, for compact sources; a source without the one
+        asked for keeps its isophotal centroid. `aperture_mask_method` is how this one
+        measurement treats other sources, the catalog's way when not given. Raises Photutils'
+        `ValueError` for a radius not above 0, another centroid or another method."""
         if not radius > 0.0:
             raise ValueError("radius must be > 0")
-        shapes = placed(ellipses(self.measured, self.inputs.boxes), self.inputs)
+        method = self._method(aperture_mask_method)
+        shapes = placed(
+            self._about(ellipses(self.measured, self.inputs.boxes), centroid), self.inputs,
+        )
         for k in range(len(self)):
             check_held(self.inputs, shapes, k, radius, radius)
         return circular_photometry(
             self.inputs, radius, shapes.xcen, shapes.ycen, shapes.all_masked,
-            self.measured.local.values, method_code(self.aperture_mask_method),
+            self.measured.local.values, method,
+        )
+
+    def _about(self, shapes: Owned[Ellipses], centroid: str) -> Raises[Ellipses, ValueError]:
+        """`shapes` about the sources' centroids called `centroid`."""
+        return recentred(
+            shapes, centroid, self.windowed, self.quadratic, self.inputs.boxes,
         )
 
     @property
@@ -305,19 +372,22 @@ class SourceCatalog(Struct):
         return kron_apertures(shapes, radius, kron_params, False)
 
     def make_circular_apertures(
-        self, radius: f64,
+        self, radius: f64, *, centroid: str = "isophotal",
     ) -> Raises[list[CircularAperture | None], ValueError]:
-        """The circle of `radius` pixels about each source's centroid, as `circular_photometry`
-        measures in; `None` for a source with no finite centroid or every pixel masked. Raises
-        Photutils' `ValueError` for a radius not above 0."""
-        return self.make_circular_apertures(Array.zeros(self.n_labels) + radius)
+        """The circle of `radius` pixels about each source's `centroid`, as
+        `circular_photometry` measures in; `None` for a source with no finite centroid or every
+        pixel masked. Raises Photutils' `ValueError` for a radius not above 0 or another
+        centroid."""
+        return self.make_circular_apertures(
+            Array.zeros(self.n_labels) + radius, centroid=centroid,
+        )
 
     def make_circular_apertures(
-        self, radius: Array[f64, 1],
+        self, radius: Array[f64, 1], *, centroid: str = "isophotal",
     ) -> Raises[list[CircularAperture | None], ValueError]:
         """A circle of its own `radius` for each source, such as `flux_radius(0.5)`; `None` also
         for a radius that is not finite."""
-        shapes = self._shown()
+        shapes = self._about(self._shown(), centroid)
         return circular_apertures(shapes, radius)
 
     def plot_kron_apertures(
@@ -331,10 +401,12 @@ class SourceCatalog(Struct):
 
     def plot_circular_apertures(
         self, radius: f64, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0),
-        color: str = "", lw: f64 = 1.0, fill: bool = False,
+        color: str = "", lw: f64 = 1.0, fill: bool = False, *, centroid: str = "isophotal",
     ) -> Raises[None, ValueError]:
-        """Draws `make_circular_apertures(radius)` on `ax`, each as an aperture's `plot`."""
-        plot_circles(self.make_circular_apertures(radius), ax, origin, color, lw, fill)
+        """Draws `make_circular_apertures(radius, centroid=centroid)` on `ax`, each as an
+        aperture's `plot`."""
+        apertures = self.make_circular_apertures(radius, centroid=centroid)
+        plot_circles(apertures, ax, origin, color, lw, fill)
 
     def flux_radius(self, fraction: f64) -> Raises[Array[f64, 1], ValueError]:
         """The radius of the circle about each centroid that holds `fraction` of its

@@ -16,6 +16,7 @@
 
 use crate::builder::Builder;
 use crate::evaluation_order::Evaluated;
+use database::Definition;
 use mir::{Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Callee, Declaration, Integer, Item, Primitive, Signature, Type, TypeDb, TypeKind};
@@ -27,6 +28,8 @@ enum Step {
     Field(u32),
     /// Into the element at this many indices.
     Index(usize),
+    /// Into the value of a `T | None`, which the method found present.
+    Value,
 }
 
 /// How a caller reaches the element that a `__getitem__` hands out.
@@ -78,6 +81,7 @@ impl<'db> Builder<'db> {
         for step in &handed.0 {
             place = match *step {
                 Step::Field(field) => place.project(Projection::Field(field)),
+                Step::Value => place.project(Projection::Value),
                 Step::Index(_) if single => place.project(Projection::Index(vec![position])),
                 Step::Index(count) => {
                     let mut locals = Vec::with_capacity(count);
@@ -105,6 +109,19 @@ impl<'db> Builder<'db> {
     /// Adds to `steps` the steps from `self` to the part of it `node` names.
     fn steps(&mut self, node: NodeId, steps: &mut Vec<Step>) -> Option<()> {
         if self.tree.kind(node) == SyntaxKind::Name {
+            // `self`, or the capture of an optional field that is present.
+            let binding = |name| match self.definition(name) {
+                Some(&Definition::Local(binding)) => Some(binding),
+                _ => None,
+            };
+            let named = binding(node);
+            let subject = self
+                .tree
+                .captured_whole(node, |other| named.is_some() && binding(other) == named);
+            if let Some(subject) = subject {
+                self.steps(subject, steps)?;
+                steps.push(Step::Value);
+            }
             return Some(());
         }
         let value = self.tree.child(node, Role::Value)?;
@@ -173,7 +190,7 @@ impl Handed {
         self.0
             .iter()
             .map(|step| match step {
-                Step::Field(_) => 0,
+                Step::Field(_) | Step::Value => 0,
                 Step::Index(count) => *count,
             })
             .sum()

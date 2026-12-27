@@ -127,13 +127,13 @@ fn files() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
-/// Builds and runs [`PROGRAM`] beside the [`files`], and returns what it printed.
+/// Builds and runs `program` in the package `name` beside the [`files`], and returns what it printed.
 ///
 /// # Errors
 ///
 /// Fails when a file cannot be written or the program cannot be run.
-fn printed() -> io::Result<String> {
-    let directory = package("fits-header-numbers", &[("main.byn", PROGRAM)])?;
+fn printed(name: &str, program: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", program)])?;
     for (name, bytes) in files() {
         std::fs::write(directory.join(name), bytes)?;
     }
@@ -150,7 +150,7 @@ fn printed() -> io::Result<String> {
 /// 1.9.1339, 1.9.1340 and 1.9.1342 to 1.9.1344).
 #[test]
 fn numbers_past_an_int_never_overflow() -> io::Result<()> {
-    assert_eq!(printed()?, PRINTED);
+    assert_eq!(printed("fits-header-numbers", PROGRAM)?, PRINTED);
     Ok(())
 }
 
@@ -216,4 +216,61 @@ image there is no HDU -9223372036854775808; the file has 2
 table large.fits: the file has no HDU -9223372036854775807
 image there is no HDU -9223372036854775807; the file has 2
 [1 2 3 4] 1e+300
+";
+
+/// A table that claims 2**63 - 1 columns is refused by everything that goes through its columns,
+/// which ran without end and took ever more memory (issue #3346, roadmap 1.9.2256).
+#[test]
+fn a_table_that_claims_too_many_columns_is_refused() -> io::Result<()> {
+    assert_eq!(printed("fits-many-columns", COLUMNS)?, COLUMNS_PRINTED);
+    Ok(())
+}
+
+/// The program of [`a_table_that_claims_too_many_columns_is_refused`].
+const COLUMNS: &str = r#"
+import fits
+from astrobaryon.table import Table
+
+
+class Row(Struct):
+    x: f64
+
+
+def read(path: str) -> Raises[None, OSError | ValueError]:
+    rows: DataFrame[Row] = Table.read(path)
+    print(len(rows))
+
+
+def main() -> None:
+    path = "tfields.fits"
+    try:
+        read(path)
+    except OSError as error:
+        print("read", error.strerror)
+    except ValueError as error:
+        print("read", error.message)
+    try:
+        print(Table.info(path))
+    except OSError as error:
+        print("Table.info", error.strerror)
+    except ValueError as error:
+        print("Table.info", error.message)
+    try:
+        print(len(fits.open(path)[1].columns))
+    except OSError as error:
+        print("columns", error.strerror)
+    except ValueError as error:
+        print("columns", error.message)
+    try:
+        fits.open(path).info()
+    except OSError as error:
+        print("info", error.strerror)
+"#;
+
+/// What [`COLUMNS`] prints.
+const COLUMNS_PRINTED: &str = "\
+read tfields.fits: the card TFIELDS must be between 0 and 999
+Table.info tfields.fits: the card TFIELDS must be between 0 and 999
+columns the card TFIELDS is 9223372036854775807, and a table has between 0 and 999 columns
+info tfields.fits: the card TFIELDS must be between 0 and 999
 ";
