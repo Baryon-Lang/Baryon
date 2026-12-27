@@ -376,6 +376,11 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`a.sum()`, `a.mean()` and `a.dot(b)` of large arrays run on every core**, with the same bits:
+  16 million `f64` take 2.3 ms on four cores where they took 7.5. Those of a view, such as a column,
+  a transpose or `image[::2, ::2]`, no longer copy it whole first: 2 to 7 times as fast on one core,
+  and a transpose of 3000 × 3000 on four cores in 2.6 ms where it took 54
+  ([the order `sum` adds in](docs/reference/array-methods.md#the-order-sum-adds-in)).
 - **Photometry through sky apertures** holds the positions of its apertures as columns, not as one
   `SkyCoord` each: on one core, `aperture_photometry` of 2,000 stars takes 3.1 ms where 1.0.0 took
   5.7, and of 100,000 stars 180 ms where it took 530 (Photutils: 4.8 and 290 ms), with the same
