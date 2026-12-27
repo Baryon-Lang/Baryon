@@ -10,6 +10,7 @@ from images import Image
 from images.layers import Layer
 from images.selections import Selection
 from images_editing_masks import MaskPart, part_of, put_shares
+from images_editing_paths import nodes_in
 from images_editing_steps import Change, Patch, Step, put_patch
 from images_texts import around
 
@@ -49,7 +50,7 @@ def keep_changed(step: InOut[Step], layer: Layer) -> Raises[None, ValueError]:
 
 
 def memory_of(step: Step) -> int:
-    """How many bytes the pixels and masks that `step` keeps take."""
+    """How many bytes the pixels, masks and paths that `step` keeps take."""
     total = sum(_memory_in(patch.before) for patch in step.patches)
     total += sum(4 * part.before.size for part in step.parts)
     match step.mask:
@@ -64,7 +65,7 @@ def memory_of(step: Step) -> int:
                 total += 4 * shares.size[0] * shares.size[1]
             case None:
                 pass
-    return total
+    return total + 48 * nodes_in(step.paths)
 
 
 def _memory_in(image: Image) -> int:

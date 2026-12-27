@@ -47,6 +47,7 @@ from images_editing_files import has_layers, whole_picture, write
 from images_editing_depth import applied, clear_image, mode_for, mode_for_all
 from images_editing_masks import moved_mask, part_of, shares_from
 from images_editing_moves import Move
+from images_editing_paths import copied_paths
 from images_editing_starts import Start, sent, shifted, start_at, starts_of, transformed_start
 from images_editing_steps import (
     Change, Patch, Step, clear_layer, look_of, no_pixels, picture_of, plain_layer,
@@ -144,9 +145,9 @@ class Editor(Struct):
         and `shown` has the colours they mean. The notes of a camera in a PNG or JPEG file become
         `exif`.
 
-        `is_simplified` says whether the file holds more than the editor keeps: saved channels or
-        paths of an `.xcf` file, guides outside of its picture, or a colour profile that is not
-        read. Saving over such a file would lose them.
+        `is_simplified` says whether the file holds more than the editor keeps: saved channels,
+        guides outside of its picture, or a colour profile that is not read. Saving over such a file
+        would lose them.
 
         # Errors
 
@@ -171,13 +172,15 @@ class Editor(Struct):
             profile = None  # the layers here have colours
             is_known = False
         opened = open_layers(path)
-        extras = len(opened.channels) + len(opened.paths)
+        extras = len(opened.channels)
         for what in opened.left_out:
             if not (is_known and what.startswith("the colour profile")):
                 extras += 1
         guides = opened.guides.copy()
+        paths = copied_paths(opened.paths)
         editor = Editor.from_layers(opened.layers, opened.size, profile)
         editor._painter._order._whole._stack.guides = guides
+        editor._painter._order._whole._stack.paths = paths
         editor.is_simplified = extras > 0
         return editor
 
@@ -214,8 +217,7 @@ class Editor(Struct):
         """
         write(
             path, self.layers, self.flat, self._painter._order._whole._stack._colors, quality,
-            notes,
-            place, lossless, self.guides,
+            notes, place, lossless, self.guides, self.paths,
         )
 
     def fill(
