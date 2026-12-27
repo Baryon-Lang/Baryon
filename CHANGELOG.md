@@ -30,6 +30,10 @@ each may carry new features as well as fixes.
   2 to 16 and from -16 to -2 take 1.2 to 1.6 nanoseconds in a loop where they took about 5, and 40
   for `x` below zero, and 9 outside a loop where they took 32
   ([reference](docs/reference/array-functions.md#in-loops), roadmap 1.13.47).
+- **Compound models and black bodies at many points**, with the same bits: a sum of three models at a
+  million points takes 9 ms on one core where it took 13, and 4 on four where it took 6.5, and a
+  black body at a million wavelengths 18 and 10 where it took 23 and 10.6
+  ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
 - **Title and author in the example photo editor**: its File menu asks what to write about a
