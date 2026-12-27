@@ -16,8 +16,9 @@ from exr_wavelets import from_wavelets
 from half_floats import from_half, to_half
 from zlib_streams import first_bytes
 
-# The most bytes that one packed byte can stand for: a zlib stream reaches 1,032.
-MOST_GROWTH: Final = 1100
+# The most bytes that one packed byte can stand for: a zlib stream reaches 1,032, and PXR24 packs
+# only three bytes of the four of a float of 32 bits, which makes 1,376.
+MOST_GROWTH: Final = 1400
 
 
 def unpacked_chunk(

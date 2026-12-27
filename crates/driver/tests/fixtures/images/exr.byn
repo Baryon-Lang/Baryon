@@ -32,6 +32,10 @@ def main() -> Raises[None, OSError | ValueError]:
     print("channels compared:", compared, at == len(numbers))
     pictures(files, sizes)
     refused()
+    black: Array[u8, 1] = Array.load("exr_black.npy")
+    black.tofile("one.exr")
+    held = load_channels("one.exr", ["Y"])
+    print("black:", held.shape, len(black), (held == f32(0.0)).all())
     damaged(files, sizes)
 
 
