@@ -27,6 +27,7 @@ from images_blend import (
 )
 from images_light import image_of, light_of
 from images_shapes import check_place
+from images_texts import Text
 
 
 class Layer(Struct):
@@ -58,6 +59,7 @@ class Layer(Struct):
     is_group: bool
     pass_through: bool  # a group whose layers mix with what lies below the group
     is_older: bool  # whether `mode` mixes as in GIMP 2.8 and before, which few still want
+    text: Text | None  # what `image` says, for a layer that `Editor` can still write anew
 
     def __init__(
         self, image: Image, mode: Blend = Blend.NORMAL, opacity: f64 = 1.0, *,
@@ -79,6 +81,7 @@ class Layer(Struct):
         self.is_group = False
         self.pass_through = False
         self.is_older = False
+        self.text = None
 
     def group(
         layers: Owned[list[Layer]], mode: Blend = Blend.NORMAL, opacity: f64 = 1.0, *,

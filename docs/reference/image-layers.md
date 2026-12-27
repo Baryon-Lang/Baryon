@@ -82,8 +82,9 @@ Every argument of `Layer` is also a field that can be read and changed.
 `Composite.UNION` keeps both, `BACKDROP` only where something lies below, `LAYER` only
 where the layer is, and `INTERSECTION` only where both are.
 
-Three more fields are set for you: `layers` and `is_group` by `Layer.group`, and `is_older` by
-`open_layers`, for a layer whose mode mixes as in GIMP 2.8 and before.
+Four more fields are set for you: `layers` and `is_group` by `Layer.group`, `is_older` by
+`open_layers`, for a layer whose mode mixes as in GIMP 2.8 and before, and `text` by
+[`Editor.add_text`](image-editing.md#texts), for a layer that is a text.
 
 ## A group
 

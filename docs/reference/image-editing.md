@@ -24,6 +24,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
 | [`choose(layer)`, `add_layer(name, image, at)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`](#layers) | Which layer the rest changes, and the list of layers |
+| [`add_text(text)`, `text()`, `change_text(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
 | [`add_mask()`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
@@ -271,22 +272,21 @@ mode](image-filters.md#laying-one-picture-on-another) and whether the layer show
 many times while it is pulled; calls that follow each other are one step, until `settle`, which a
 window calls when the mouse button goes down.
 
-### A picture or a text as a layer
+### A picture as a layer
 
 `add_layer("Notes")` makes a clear layer. Given a picture as well, it puts that on the new layer,
-with its upper left corner at a column and a row. This is how a text gets a layer of its own, which
-can then be [moved](#moving-a-layer) without touching what is below:
+with its upper left corner at a column and a row. The layer can then be [moved](#moving-a-layer)
+without touching what is below:
 
 ```python
 from images import Image
 from images.editing import Editor
-from images.fonts import Font
 
 
-def main() -> Raises[None, OSError | ValueError]:
+def main() -> Raises[None, ValueError]:
     editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
-    label = Image.new("RGBA", (300, 60), "#ffd06000")
-    label.text((0, 0), "Vega", "#ffd060", Font.default(48.0))
+    label = Image.new("RGBA", (300, 60), "#00000000")
+    label.ellipse((0, 0, 59, 59), "#ffd060")
     editor.add_layer("Label", label, (200, 100))
     print(editor.layers[2].name, editor.chosen)
     editor.move_layer((0, 250))
@@ -300,9 +300,8 @@ Label 2
 2
 ```
 
-The picture to write on is clear, but of the text's own colour, `"#ffd06000"`: the soft edges of the
-letters mix with it. What lies beyond the edited picture is cut off. The text is pixels then, as a
-brush stroke is; to change its words, undo it and write it again.
+What lies beyond the edited picture is cut off. For words, [`add_text`](#texts) is shorter, and they
+can be changed later.
 
 ### Cut, copy and paste
 
@@ -468,6 +467,56 @@ layer goes, over what stays, and the mask and the selection stay where they are.
 soft. What leaves the picture is cut off. It gives the part that changed, and an empty layer is no
 step. On 4 cores a layer of a million pixels takes less than a tenth of a second, and one of 24
 million about 2 seconds: the example editor shows a small stand-in while the mouse pulls.
+
+## Texts
+
+`add_text` writes on a layer of its own, and the layer remembers what it says. `text()` gives that
+back as a `Text`; change what should be different, and `change_text` writes it anew:
+
+```python
+from images import Image
+from images.editing import Editor, Text
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    editor.add_text(Text("Vega", size=48.0, color="#ffd060", at=(200, 100)))
+    editor.move_layer((0, 250))
+    text = editor.text()
+    if text is not None:
+        text.text = "Vega and Altair"
+        text.size = 32.0
+        editor.change_text(text)
+        print(text.at)
+    print([layer.name.copy() for layer in editor.layers])
+    editor.undo()
+    print(editor.layers[editor.chosen].name)
+```
+
+```text
+(200, 350)
+['Picture', 'Paint 1', 'Vega and Altair']
+Vega
+```
+
+| Field of `Text` | What it holds |
+| --- | --- |
+| `text` | The words. A line break begins a new line |
+| `size` | The height of the font's em in pixels, 48 if left out, as in [`images.fonts`](image-text.md) |
+| `color` | As `Image.new` takes it, white if left out. `"#ffd06080"` is half clear |
+| `font` | What [`Font.truetype`](image-text.md#which-font-file) reads: a file, or an installed font by name. Empty for [the built-in font](image-text.md#the-built-in-font) |
+| `at` | The column and row of the upper left corner of the first line |
+| `align`, `spacing` | How [several lines](image-text.md#several-lines) lie, `"left"`, `"center"` or `"right"`, and the pixels between them |
+
+A layer with the default name of its text changes that name along with the words. Calls of
+`change_text` that follow each other are one step, as while a person types, until `settle` or
+another step. It gives the part that changed. In a picture of 24 million pixels the first such call
+takes about 0.06 seconds and each after it less than 0.01, on 4 cores.
+
+The layer stays a text through `move_layer`, `crop`, `copy_layer`, a mask, and changes of how it
+shows. Anything else that changes its pixels, such as a stroke, a filter, `transform_layer` or
+`resize`, makes it a layer like any other, for which `text()` is `None`; `undo` makes it a text
+again. A file does not keep the words yet: in one that is opened again, the letters are pixels.
 
 ## The whole picture
 

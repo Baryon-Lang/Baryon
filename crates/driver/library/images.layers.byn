@@ -45,6 +45,7 @@ from images_layered import Layer as Layer
 from images_layered import check, layered
 from images_limit import MOST_PIXELS
 from images_mixed import How, mixed
+from images_texts import Text as Text
 from images_xcf import gimp_picture
 from xcf_write import written
 
