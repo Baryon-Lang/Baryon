@@ -262,7 +262,7 @@ fn the_reference_s_psf_examples_run() -> io::Result<()> {
 /// 4.7.104).
 #[test]
 fn a_turned_star_has_the_bits_of_each_pixel_alone() -> io::Result<()> {
-    let program = r#"
+    let program = r"
 from photutils.psf import GaussianPRF
 
 
@@ -308,7 +308,7 @@ def main():
             for row in range(6):
                 apart += int(one[row, 0] != slopes[row, k])
         print(len(across), apart)
-"#;
+";
     let directory = package("photutils-psf-turned", &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
