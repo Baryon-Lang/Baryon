@@ -13,6 +13,7 @@ mod kept;
 mod layout;
 /// `prod`, whole and along an axis (roadmap 1.14.21).
 mod products;
+mod stacks;
 /// `any` and `all` along an axis (roadmap 1.14.37).
 mod truths;
 
