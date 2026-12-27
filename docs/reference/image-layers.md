@@ -582,12 +582,12 @@ fog.psd Morning fog ['Ada Example']
 
 `dpi=(300.0, 300.0)` says how many pixels are an [inch in print](image-printing.md).
 
-The notes go in as you hand them over, the place where a photograph was taken too: `without_place` takes
-it out. `open_layers` reads neither, and names them in `left_out`. GIMP keeps the notes by their
-names in a text of its own. The form was read off files that GIMP 3.2.2 saved, and GIMP finds every
-note and field in a file that is written here. Of a note without a name in the Exif standard only
-GIMP reads what is written, by its number. GIMP 3.2.2 itself loses three when it opens a photograph:
-`UserComment`, `GPSProcessingMethod` and `GPSAreaInformation`.
+The notes go in as you hand them over, the place where a photograph was taken too: `without_place`
+takes it out. `open_layers` reads neither, and names them in `left_out`. GIMP keeps the notes by
+their names in a text of its own. The form was read off files that GIMP 3.2.2 saved, and GIMP finds
+every note and field in a file that is written here. Of a note without a name in the Exif standard
+only GIMP reads what is written, by its number. GIMP 3.2.2 itself loses three when it opens a
+photograph: `UserComment`, `GPSProcessingMethod` and `GPSAreaInformation`.
 
 ## Photoshop files
 
