@@ -12,14 +12,15 @@ from images.editing import Editor
 from images.filters import (
     Edge, brightness_contrast, color_balance, color_temperature, curves, desaturate, edge,
     gaussian_blur, high_pass, hue_saturation, invert, lens_blur, lens_distortion, levels,
-    median_blur, motion_blur, noise_reduction, pixelize, rgb_noise, ripple, selective_blur, sepia,
-    spherize, threshold_alpha, unsharp_mask, whirl_pinch, white_balance,
+    median_blur, motion_blur, noise_reduction, pixelize, remove_red_eye, rgb_noise, ripple,
+    selective_blur, sepia, shadows_highlights, spherize, threshold_alpha, unsharp_mask, whirl_pinch,
+    white_balance,
 )
 from stand_in import StandIn
 
 
 class Filter(Enum):
-    """What the Filter menu does to the chosen layer, in its order, and after `BALL` what
+    """What the Filter menu does to the chosen layer, in its order, and after `RED_EYES` what
     only the Adjust menu has."""
 
     LEVELS = 0
@@ -48,14 +49,16 @@ class Filter(Enum):
     WHIRL_AND_PINCH = 23
     LENS = 24
     BALL = 25
-    EXPOSURE = 26
-    BLACK_AND_WHITE = 27
-    ONE_COLOUR = 28
-    TWO_SHADES = 29
-    FEW_SHADES = 30
+    SHADOWS_AND_LIGHTS = 26
+    RED_EYES = 27
+    EXPOSURE = 28
+    BLACK_AND_WHITE = 29
+    ONE_COLOUR = 30
+    TWO_SHADES = 31
+    FEW_SHADES = 32
 
 
-IN_MENU: Final = 26  # how many of them the Filter menu has
+IN_MENU: Final = 28  # how many of them the Filter menu has
 
 
 class Setting(Struct):
@@ -125,6 +128,13 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [Setting("Bulge", -100.0, 100.0, 0.0), Setting("Zoom", 50.0, 200.0, 100.0)]
         case Filter.BALL:
             return [Setting("Bump", -100.0, 100.0, 100.0)]
+        case Filter.SHADOWS_AND_LIGHTS:
+            return [
+                Setting("Dark parts", -100.0, 100.0, 50.0),
+                Setting("Light parts", -100.0, 100.0, 0.0), Setting("Radius", 5.0, 200.0, 40.0),
+            ]
+        case Filter.RED_EYES:
+            return [Setting("Red from", 0.0, 100.0, 40.0)]
         case Filter.EXPOSURE:
             return [
                 Setting("Stops", -5.0, 5.0, 0.0), Setting("Dark parts", -50.0, 50.0, 0.0),
@@ -316,6 +326,10 @@ class Trial(Struct):
                 return lens_distortion(image, 0.01 * v[0], zoom=0.01 * v[1])
             case Filter.BALL:
                 return spherize(image, 0.01 * v[0])
+            case Filter.SHADOWS_AND_LIGHTS:
+                return shadows_highlights(image, 0.01 * v[0], 0.01 * v[1], v[2] / step)
+            case Filter.RED_EYES:
+                return remove_red_eye(image, 0.01 * v[0])
             case _:
                 pass  # only on a layer of its own: `adjusting.byn`
         return image
