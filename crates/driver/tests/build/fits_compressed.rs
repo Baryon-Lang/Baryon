@@ -265,6 +265,11 @@ def main() -> None:
         print(c)
     except OSError as error:
         print(error.kind, error.strerror)
+    try:
+        dithered: Array[f32, 1] = fits.getdata("dither_without_quotes.fits", ext=1)
+        print(dithered)
+    except OSError as error:
+        print(error.kind, error.strerror)
     shorts_1("missing_tform.fits")
     shorts_1("not_simple_and_huge.fits")
     shorts_1("largest_i64.fits")
@@ -295,6 +300,8 @@ def main() -> None:
          [1 2 3 4]\n\
          ErrorKind.INVALID_DATA text_zscale.fits: the compressed image's column ZSCALE holds \
          type A\n\
+         ErrorKind.INVALID_DATA dither_without_quotes.fits: the compressed image's ZQUANTIZ, \
+         SUBTRACTIVE_DITHER_1, is not known\n\
          ErrorKind.INVALID_DATA missing_tform.fits: the card TFORM1 names no type\n\
          ErrorKind.INVALID_DATA the tiles of the compressed FITS image decode to 0 bytes, not \
          the 18000000000000 of the image\n\

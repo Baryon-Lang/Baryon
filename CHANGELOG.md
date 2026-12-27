@@ -221,6 +221,11 @@ each may carry new features as well as fixes.
 - A damaged Parquet file raises a `ValueError` when a column's type or repetition contradicts the
   rest of its metadata, or its levels are in an encoding that is not read, where some gave wrong
   numbers ([#3711](https://github.com/Baryon-Lang/Baryon/issues/3711), roadmap 1.9.2269).
+- A NetCDF variable whose `scale_factor` or `add_offset` holds several numbers raises an `OSError`,
+  where its values were scaled by the first of them
+  ([#3713](https://github.com/Baryon-Lang/Baryon/issues/3713), roadmap 1.9.2270).
+- A compressed FITS image whose `ZQUANTIZ` card holds no text raises an `OSError`, where its pixels
+  kept their dither ([#3714](https://github.com/Baryon-Lang/Baryon/issues/3714), roadmap 1.9.2271).
 
 ### Speed
 

@@ -13,6 +13,7 @@ The files here are FITS files crafted to break a reader, one for each of Neon's 
 | `too_many_pixels.fits` | A compressed image of 10^12 pixels in 8 bytes of tiles | #1734 |
 | `blank_and_huge.fits` | A blank `HCOMPRESS_1` tile that claims 60,000 by 60,000 pixels in 26 bytes | #3148 |
 | `not_simple_and_huge.fits` | A compressed image that claims 9 * 10^12 pixels, after a primary header with `SIMPLE = F` | #3702 |
+| `dither_without_quotes.fits` | A compressed image of floats whose `ZQUANTIZ` is a name without quotes | #3714 |
 | `too_many_axes.fits` | A table with `NAXIS = 999999999` | #1735 |
 | `short_row.fits` | A compressed image whose rows are 4 bytes, too short for a descriptor | #1736 |
 | `huge_descriptor.fits` | A `Q` descriptor whose count is 2^62 | #1737 |

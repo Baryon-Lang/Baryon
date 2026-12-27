@@ -837,7 +837,8 @@ as the same lines would in Python.
   precision NumPy gives it, so the numbers match `netCDF4`'s bit for bit: an `i1`, `i2` or `f4`
   value times an `f4` factor is a `float32`, rounded before an `f8` offset is added in
   `float64`; an `i4` or `f8` value, or an `f8` factor, makes the step `float64`. Reading a
-  packed variable into an integer array raises `OSError`.
+  packed variable into an integer array raises `OSError`, and so does an attribute of either name
+  that holds several numbers, where `netCDF4` warns and gives the values still packed.
 - **Any name or text is kept whole.** A dimension, variable or attribute name, or a text
   attribute, may hold a tab, a comma or a `%`; it is written to the file as it is and reads back
   the same.
