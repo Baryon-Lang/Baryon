@@ -16,10 +16,15 @@ from zlib_codes import limited_lengths as _limited_lengths
 from zlib_codes import put as _put
 from zlib_codes import room_for as _room_for
 from zlib_matches import Window as _Window
+from zlib_matches import chain_length as _chain_length
 from zlib_matches import enter as _enter
 from zlib_matches import enter_one as _enter_one
+from zlib_matches import enter_wide as _enter_wide
 from zlib_matches import load as _load
 from zlib_matches import longest as _longest
+from zlib_matches import longest_wide as _longest_wide
+from zlib_matches import widen as _widen
+from zlib_matches import window_from as _window_from
 
 
 class _Limits(Struct):
@@ -292,7 +297,10 @@ def _best_of_two(
     """Gathers and writes the symbols of `data` from `block.start`, taking a match only when the
     next position has no longer one, as zlib's `deflate_slow` does at levels 4 to 9."""
     n = len(data)
-    position = block.start
+    first = block.start
+    position = first
+    widened = False  # whether `window` has its chains of six bytes
+    walked = 0  # about how many steps the searches took so far, from every 64th position
     # A match found at the previous position, and whether that position's literal is still to
     # be written.
     previous_length = 2
@@ -306,11 +314,24 @@ def _best_of_two(
                 _load(window, data, position)
             here = position - window.base
             step = _enter_one(window, here)
+            if widened:
+                _enter_wide(window, here, here + 1)
             if step <= min(here, limits.reach - 1) and previous_length < limits.lazy:
                 tries = limits.tries >> 2 if previous_length >= limits.good else limits.tries
-                length, distance = _longest(
-                    window, here, step, previous_length, tries, limits.nice, limits.reach
-                )
+                if position & 63 == 0 and filtered and not widened:
+                    # More than eight steps for each byte pay for the second set of chains.
+                    walked += 64 * _chain_length(window, here, step, tries, limits.reach)
+                    if walked > 4096 + 8 * (position - first):
+                        _widen(window, here)
+                        widened = True
+                if widened:
+                    length, distance = _longest_wide(
+                        window, here, previous_length, tries, limits.nice, limits.reach
+                    )
+                else:
+                    length, distance = _longest(
+                        window, here, step, previous_length, tries, limits.nice, limits.reach
+                    )
                 if (length == 3 and distance > 4096) or (filtered and length <= 5):
                     length = 2
         if previous_length >= 3 and length <= previous_length:
@@ -319,6 +340,8 @@ def _best_of_two(
             _add(writer, data, block, previous_length, previous_distance, stop)
             here = position - window.base
             _enter(window, here + 1, min(stop, n - 2) - window.base)
+            if widened:
+                _enter_wide(window, here + 1, min(stop, n - 2) - window.base)
             position = stop
             previous_length = 2
             waiting = False
@@ -371,10 +394,7 @@ def deflate(
     )
     # A match reaches less than 32,768 bytes back, so earlier ones are left out.
     base = max(start - 32768, 0)
-    view = _Window(
-        Fixed[u8, (65544,)].zeros(), Fixed[u16, (32768,)].zeros(), Fixed[u16, (32768,)].zeros(),
-        base, base,
-    )
+    view = _window_from(base)
     _load(view, data, start)
     _enter(view, 0, min(start, n - 2) - base)
     room = min(n - start + 1, 16383)
