@@ -30,6 +30,14 @@ changed 150.0000 by 150.0000
 a .gif file has no room for dpi: use PNG, JPEG, TIFF, WebP or BMP
 dpi is 1 to 30000 pixels an inch, not 0.0 by 72.0
 dpi is 1 to 30000 pixels an inch, not 72.0 by 30001.0
+dpi is 1 to 30000 pixels an inch, not nan by 72.0; dpi is 1 to 30000 pixels an inch, not nan by 72.0
+dpi is 1 to 30000 pixels an inch, not nan by 72.0; dpi is 1 to 30000 pixels an inch, not nan by 72.0
+dpi is 1 to 30000 pixels an inch, not 72.0 by inf; dpi is 1 to 30000 pixels an inch, not 72.0 by inf
+dpi is 1 to 30000 pixels an inch, not 72.0 by inf; dpi is 1 to 30000 pixels an inch, not 72.0 by inf
+dpi is 1 to 30000 pixels an inch, not 1e+300 by 72.0; dpi is 1 to 30000 pixels an inch, not 1e+300 by 72.0
+dpi is 1 to 30000 pixels an inch, not 1e+300 by 72.0; dpi is 1 to 30000 pixels an inch, not 1e+300 by 72.0
+dpi is 1 to 30000 pixels an inch, not -1.0 by 72.0; dpi is 1 to 30000 pixels an inch, not -1.0 by 72.0
+dpi is 1 to 30000 pixels an inch, not -1.0 by 72.0; dpi is 1 to 30000 pixels an inch, not -1.0 by 72.0
 print-inch.jpg damaged: 2400 tried, True
 print-notes.jpg damaged: 2400 tried, True
 print-notes.webp damaged: 624 tried, True

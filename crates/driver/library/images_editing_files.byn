@@ -48,10 +48,10 @@ def write(
         case None:
             pass
     size = (flat.shape[1], flat.shape[0])
-    exif, xmp = _notes_for(colors, size, place) if notes else (None, None)
     dpi = colors.dpi
     if dpi is not None:
         check_dpi(dpi)
+    exif, xmp = _notes_for(colors, size, place) if notes else (None, None)
     if has_layers(path):
         whole = copied_in_groups(layers)
         if name.endswith(".xcf"):
