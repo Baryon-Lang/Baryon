@@ -436,6 +436,8 @@ each may carry new features as well as fixes.
   8,192 points or more change once, those of `least_squares` and `curve_fit` too, with errors as
   small as before
   ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.19).
+- `Chebyshev2D` and `Legendre2D` at many points take an eighth of the time on one core: a million
+  pixels in 19 ms where they took 149 (roadmap 4.2.14.20).
 - **Large programs build faster**: what frees a large value, such as a struct with ten arrays, is
   written once for each function, not at every point where the function can end. The example photo
   editor builds in 17.9 s, from 22.7, as a release build (roadmap 2.62).
