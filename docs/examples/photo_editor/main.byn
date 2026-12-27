@@ -10,6 +10,9 @@ and for GIMP; any other holds what the window shows.
 Retouch clones, heals, smudges, lightens, darkens, blurs or sharpens under the brush. Clone and Heal
 copy from where a click with Control was.
 
+A pull out of a ruler puts a guide on the picture, and View has a grid. Select, Gradient, Paint,
+Erase and Move snap to both. Move also takes a guide along, and beside the picture it is gone.
+
 Several pictures can be open: the list Picture turns from one to another, and Close in the File menu
 leaves one. At the right are the layers, with a box to hide each and a small picture of it and of
 its mask, which can be pulled into another order, and below them the steps so far; a click on one
@@ -46,9 +49,10 @@ A filter with settings shows them in place of the tools, and what they do on the
 or Drop, which Enter and Escape press too. So does Scale and turn, in the Layer menu, with handles
 to pull in the picture. These are in `filters.byn` and `handles.byn`, and `stand_in.byn` keeps a
 large picture quick meanwhile. The tools Select and Retouch are in `selecting.byn` and
-`retouch.byn`, Fill and Gradient in `filling.byn`, Write in `writing.byn`, the clipboard is in
-`exchange.byn`, what happens to the layers themselves in `arranging.byn`, the lists at the right in
-`listing.byn`, and the other open pictures in `pictures.byn`.
+`retouch.byn`, Fill and Gradient in `filling.byn`, Write in `writing.byn`, rulers, guides and the
+grid are in `lining.byn`, the clipboard is in `exchange.byn`, what happens to the layers themselves
+in `arranging.byn`, the lists at the right in `listing.byn`, and the other open pictures in
+`pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -68,6 +72,7 @@ from images import Image
 from images.brushes import Brush
 from images.editing import Editor
 from images.transforms import Transform
+from lining import Lining
 from listing import WIDTH, Listing, list_steps, named
 from pictures import UNSAVED, Pictures, name_in
 from retouch import Retouch
@@ -89,7 +94,7 @@ def night() -> Raises[Image, ValueError]:
 
 def show(
     ui: InOut[gui.Ui], picture: Array[u8, 3], view: InOut[gui.View],
-    changed: tuple[int, int, int, int], everything: bool, start: f64
+    changed: tuple[int, int, int, int], everything: bool, start: f64, lining: InOut[Lining]
 ) -> None:
     """Shows `picture` from `start` pixels on, up to the column at the right, drawing only what
     `changed` again, or `everything`."""
@@ -99,7 +104,11 @@ def show(
     if not everything:
         part = gui.Box(float(left), float(top), float(right - left), float(bottom - top))
     end = float(ui.view.width) - (WIDTH + 16.0) * ui.view.scale
-    ui.canvas("The picture", picture, view, changed=part, width=max(end - start, 1.0))
+    width = max(end - start, 1.0)
+    if lining.shows:
+        lining.rulers = ui.ruled_canvas("The picture", picture, view, changed=part, width=width)
+    else:
+        ui.canvas("The picture", picture, view, changed=part, width=width)
 
 
 def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
@@ -128,6 +137,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     is_behind = False  # whether the picture does not show the filter's settings yet
     is_held = False  # whether the left button is down
     export = Export.first()
+    lining = Lining.first()
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     edits = ["Undo", "Redo", "Cut", "Copy", "Paste", "Fill", "Clear",
              "Crop to selection", "Turn left", "Turn right", "Mirror",
@@ -136,6 +146,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
                "Merge group"]
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
+    snapping = [Tool.PAINT, Tool.ERASE, Tool.SELECT, Tool.GRADIENT]  # to the guides
     no_pixels = "Choose a layer of the group."
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture
     start = 0.0  # where the picture begins in the window, once it has shown
@@ -162,6 +173,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 is_held = True
             elif event.kind == gui.EventKind.RELEASE or event.kind == gui.EventKind.BLUR:
                 is_held = False
+            is_guide = trial is None and lining.follow(event, editor, view, tool, scale)
             if trial is not None:
                 if event.kind == gui.EventKind.KEY_PRESS:
                     shortcut = event.key.copy()
@@ -180,10 +192,14 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     editor.choose(min(editor.chosen + 1, len(editor.layers) - 1))
                 elif event.key == "pagedown":
                     editor.choose(max(editor.chosen - 1, 0))
+            elif is_guide:
+                last = None
             elif event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
-                last = (view.column(event.x), view.row(event.y))
-                tip = last
                 began = (view.column(event.x), view.row(event.y))
+                if tool in snapping:
+                    began = lining.snapped(editor, view, began, scale)
+                last = began
+                tip = last
                 pulled = (0, 0)
                 if tool in brushes and is_group(editor):
                     said = no_pixels.copy()
@@ -209,14 +225,20 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                         said = "That text cannot be written."
                         last = None
                     everything = True
+                if (tool == Tool.MOVE or tool == Tool.WRITE) and last is not None:
+                    lining.lift(editor)
             elif event.kind == gui.EventKind.MOVE:
                 tip = (view.column(event.x), view.row(event.y))
+                if tool in snapping:
+                    tip = lining.snapped(editor, view, tip, scale)
                 if tool == Tool.SELECT and last is not None:
-                    selecting.trail.append((view.column(event.x), view.row(event.y)))
+                    selecting.trail.append(tip)
             elif event.kind == gui.EventKind.RELEASE and event.button == 1:
                 tip = (view.column(event.x), view.row(event.y))
+                if tool in snapping:
+                    tip = lining.snapped(editor, view, tip, scale)
                 if tool == Tool.SELECT and last is not None:
-                    selecting.trail.append((view.column(event.x), view.row(event.y)))
+                    selecting.trail.append(tip)
                 lifted = True
             elif event.kind == gui.EventKind.BLUR:
                 lifted = True  # another window has the keyboard, and may get the release
@@ -231,7 +253,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             elif tool == Tool.PICK:
                 color = seen_at(editor, int(tip[0]), int(tip[1]))
             elif tool == Tool.MOVE or tool == Tool.WRITE:
-                right, down = round(tip[0] - began[0]), round(tip[1] - began[1])
+                way = (tip[0] - began[0], tip[1] - began[1])
+                right, down = lining.moved(editor, view, way[0], way[1], scale)
                 changed = editor.move_layer((right - pulled[0], down - pulled[1]))
                 pulled = (right, down)
             last = tip
@@ -245,6 +268,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if lifted or shortcut in ["a", "c", "i", "o", "s", "v", "x", "y", "z"]:
             selecting.trail = []
             filling.end()
+            if not lifted:
+                lining.holds = False  # an undo may take away the guide itself
             last = None  # a dialog, too, would take the release for itself
 
         if trial is not None:
@@ -273,9 +298,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             start = ui.room().x
             ui.text(f"{100.0 * view.zoom:.0f}%")
             if is_behind and not drops and stand_in is not None:
-                show(ui, stand_in.editor.shown, stand_in.view, changed, True, start)
+                show(ui, stand_in.editor.shown, stand_in.view, changed, True, start, lining)
             else:
-                show(ui, editor.shown, view, changed, False, start)
+                show(ui, editor.shown, view, changed, False, start, lining)
             if keeps or drops:
                 trial = None
                 stand_in = None
@@ -420,6 +445,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             if said == UNSAVED:
                 said = ""
         start = ui.room().x
+        lining.menu(ui, editor, view)
+        ui.beside()
         ui.text(f"{100.0 * view.zoom:.0f}%  {said}")
 
         ui.column(left=float(ui.view.width) - (WIDTH + 8.0) * scale)
@@ -461,4 +488,5 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             view.lines = selecting.lines()
         elif tool == Tool.GRADIENT and last is not None:
             view.lines = [(began[0], began[1], last[0], last[1])]
-        show(ui, editor.shown, view, changed, everything, start)
+        view.marks = lining.marks(editor, view)
+        show(ui, editor.shown, view, changed, everything, start, lining)

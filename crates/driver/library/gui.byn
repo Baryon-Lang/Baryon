@@ -25,6 +25,7 @@ from gui_canvas import Box as Box
 from gui_controls import Control as Control, Role as Role, Ui as Ui, open_ui
 from gui_files import open_file as open_file, save_file as save_file
 from gui_rows import ListUse as ListUse, Row as Row
+from gui_rulers import Rulers as Rulers
 from gui_view import View as View, view as view
 from window import Event as Event, EventKind as EventKind, WindowError as WindowError
 

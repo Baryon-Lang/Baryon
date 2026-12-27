@@ -1,0 +1,98 @@
+"""Guides of a picture (roadmap 4.8.94): what is near one, how they follow a cut, a turn and a
+change of size, that every step on them can be taken back, and that an `.xcf` file keeps them."""
+
+from images import Image, Transpose
+from images.editing import Editor
+from images.layers import Guides, open_layers, save_layers
+from random import Random
+
+
+def said(guides: Guides) -> str:
+    """The places of `guides`."""
+    return f"{guides.columns} {guides.rows}"
+
+
+def near() -> None:
+    """Places and boxes beside guides and a grid."""
+    guides = Guides([10, 50], [20])
+    for place in [(12.0, 21.5), (30.0, 40.0), (47.5, 17.0), (29.0, 23.1)]:
+        for grid in [0.0, 8.0]:
+            print(place, grid, guides.snapped(place, 3.0, grid))
+    print("a box:", guides.snapped_box((13.0, 0.0, 47.0, 36.0), 3.5))
+    print("its middle:", guides.snapped_box((40.0, 2.0, 58.0, 40.0), 2.0))
+    print("on one already:", guides.snapped_box((10.0, 20.0, 48.0, 30.0), 3.0))
+    print("a box on the grid:", guides.snapped_box((25.0, 33.0, 30.0, 38.0), 2.0, 8.0))
+
+
+def turns() -> Raises[None, ValueError]:
+    """A line of one colour beside each guide goes where the guide goes."""
+    wrong = 0
+    for k in range(7):
+        picture = Image.new("RGB", (40, 30), "black")
+        picture.rectangle((0, 0, 11, 29), fill="white")
+        editor = Editor.from_image(picture)
+        editor.put_guides(Guides([12], []))
+        editor.transpose(Transpose(k))
+        at = editor.guides.columns[0] if len(editor.guides.columns) > 0 else editor.guides.rows[0]
+        if len(editor.guides.columns) > 0:
+            one, other = editor.flat[3, at - 1, 0], editor.flat[3, at, 0]
+        else:
+            one, other = editor.flat[at - 1, 3, 0], editor.flat[at, 3, 0]
+        wrong += int(one == other)
+    print("wrong turns:", wrong)
+
+
+def steps() -> Raises[None, ValueError]:
+    """Every step on the guides, taken back and made again in any order."""
+    editor = Editor.from_image(Image.new("RGB", (100, 80), "#204060"))
+    states = [said(editor.guides)]
+    editor.put_guides(Guides([10], []))
+    editor.put_guides(Guides([12], []))  # goes on with the same pull
+    states.append(said(editor.guides))
+    editor.settle()
+    editor.put_guides(Guides([12, 90], [40, 80]))
+    states.append(said(editor.guides))
+    editor.crop((10, 20, 60, 70))
+    states.append(said(editor.guides))
+    editor.resize((100, 25))
+    states.append(said(editor.guides))
+    editor.transpose(Transpose.ROTATE_90)
+    states.append(said(editor.guides))
+    editor.fill("red")
+    states.append(said(editor.guides))
+    print(editor.steps())
+    print(states)
+    random = Random(8)
+    wrong = 0
+    for _ in range(60):
+        to = random.randrange(len(states))
+        editor.go_to_step(to)
+        wrong += int(said(editor.guides) != states[to])
+    print("wrong:", wrong)
+    for guides in [Guides([-1], []), Guides([], [101])]:
+        try:
+            editor.go_to_step(0)
+            editor.put_guides(guides.copy())
+        except ValueError as error:
+            print(error)
+
+
+def files() -> Raises[None, OSError | ValueError]:
+    """Guides in an `.xcf` file, from an editor and without one."""
+    editor = Editor.from_image(Image.new("RGB", (300, 200), "#204060"))
+    editor.put_guides(Guides([0, 299, 300], [130]))
+    editor.save("lines.xcf")
+    print("opened:", said(Editor.open("lines.xcf").guides), Editor.open("lines.xcf").is_simplified)
+    save_layers("bare.xcf", editor.layers, editor.size)
+    print("none:", said(open_layers("bare.xcf").guides))
+    try:
+        save_layers("bare.xcf", editor.layers, editor.size, guides=Guides([], [201]))
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    near()
+    turns()
+    steps()
+    files()

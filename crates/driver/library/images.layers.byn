@@ -43,6 +43,7 @@ from images_box import box_of, part_of, put_back
 from images_flat import flatten, is_flat
 from images_flat_light import deep_picture
 from images_groups import copied_in_groups, is_listed, is_whole, listed
+from images_guides import Guides as Guides
 from images_layered import Layer as Layer
 from images_layered import check, deepest, layered
 from images_limit import MOST_PIXELS
@@ -153,9 +154,10 @@ class LayeredImage(Struct):
     layers: list[Layer]  # the lowest first, as `merge_layers` takes them
     channels: dict[str, Selection]  # the saved channels by name, each as large as the picture
     paths: dict[str, Path]  # the paths by name, the topmost first
+    guides: Guides  # lines to put things in line by
     size: tuple[int, int]  # the width and the height
     mode: str  # that of an image which holds the picture without loss, `"LA"` for a grey one
-    left_out: list[str]  # what the file also holds and the layers do not, such as guides, in words
+    left_out: list[str]  # what the file also holds and the layers do not, in words
 
 
 def open_layers(
@@ -183,18 +185,21 @@ def open_layers(
     found = gimp_picture(Array.fromfile(path, u8), max_pixels)
     size = (found.width, found.height)
     mode, left_out = found.mode.copy(), found.left_out.copy()
-    return LayeredImage(found.layers, found.channels, found.paths, size, mode, left_out)
+    return LayeredImage(
+        found.layers, found.channels, found.paths, found.guides, size, mode, left_out
+    )
 
 
 def save_layers(
     path: str, layers: list[Layer], size: tuple[int, int], *,
     channels: dict[str, Selection] | None = None, paths: dict[str, Path] | None = None,
-    icc_profile: Array[u8, 1] | None = None,
+    icc_profile: Array[u8, 1] | None = None, guides: Guides | None = None,
 ) -> Raises[None, OSError | ValueError]:
     """Saves `layers`, the lowest first, as an XCF file that GIMP 2.10 and later open, with `size`,
     the width and height of the picture. The file has colours when a layer has, and the depth of the
     deepest layer. `channels` are selections kept beside the layers under a name, which GIMP lists
-    under Channels, and `paths` are lines and shapes it lists under Paths. `icc_profile` holds the
+    under Channels, `paths` are lines and shapes it lists under Paths, and `guides` lines to put
+    things in line by. `icc_profile` holds the
     bytes of the colour profile that the samples have, `Profile.data` of `images.profiles`. A file
     at `path` is replaced. The `layers` of an `Editor` do as well, and are copied when some lie in
     groups.
@@ -202,13 +207,13 @@ def save_layers(
     # Errors
 
     `ValueError` as for `merge_layers`, for a channel that is not as large as the picture, for
-    a path with a place past 1e9 pixels, and for a side longer than 524288 pixels. `OSError` when
-    the file cannot be written.
+    a path with a place past 1e9 pixels, for a guide outside of the picture, and for a side longer
+    than 524288 pixels. `OSError` when the file cannot be written.
     """
     if is_listed(layers):
         save_layers(
             path, copied_in_groups(layers), size, channels=channels, paths=paths,
-            icc_profile=icc_profile,
+            icc_profile=icc_profile, guides=guides,
         )
         return
-    written(layers, size[0], size[1], channels, paths, icc_profile).tofile(path)
+    written(layers, size[0], size[1], channels, paths, icc_profile, guides).tofile(path)
