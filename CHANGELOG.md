@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **`threshold_li`, `match_histograms` and `shannon_entropy`** of `images.analysis` on pictures of
+  floats made from bytes, with the same results: a million pixels take 12, 12 and 3 ms on four cores
+  where they took 27, 41 and 16, and `mean_squared_error` 1.1 where it took 4.2 (roadmap 4.8.195).
 - **`flood`, `flood_fill` and `local_maxima`** of `images.analysis`, with the same results. On a
   photograph of a million pixels `flood` takes 0.8 ms where it took 8.5, as it looks at the area
   alone, and `local_maxima` 17 ms on four cores where it took 50. 34 other places of the image

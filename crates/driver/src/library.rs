@@ -456,6 +456,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_analysis_contours",
     "images_analysis_contrast",
     "images_analysis_corners",
+    "images_analysis_counted",
     "images_analysis_deblur",
     "images_analysis_edges",
     "images_analysis_extrema",

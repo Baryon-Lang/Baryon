@@ -852,7 +852,7 @@ levels, 5 classes are 170 million. `phase_cross_correlation` makes three Fourier
 `slic` compares each pixel with about 16 centres,
 `max_num_iter` times. `denoise_nl_means` compares
 each pixel with `(2 * patch_distance + 1) ** 2` others. `match_histograms`
-sorts pictures of floats, on one core. `blob_log` and `blob_dog` blur the picture for each size and
+sorts pictures of floats with many levels, on one core. `blob_log` and `blob_dog` blur the picture for each size and
 hold every result at once. `rolling_ball` compares each pixel with those under the ball, up to
 31,000 for a `radius` of 100. `match_template` makes three Fourier transforms. `local_binary_pattern` blends `P` neighbours for each pixel, and
 `graycomatrix` passes over the picture once for each step. `hough_line` counts each pixel of the mask for each angle, and
@@ -864,6 +864,6 @@ other, and `felzenszwalb` sorts four numbers for each pixel, both on one core. `
 picture once for each round. `sato`, `frangi`, `meijering` and `hessian` make ten blurs along
 one axis for each width. `thin` passes over the picture twice for each pixel it takes off, and
 `medial_axis` sorts the pixels of the objects, both on one core. `hausdorff_distance` makes two distance transforms, `shannon_entropy`
-sorts a picture of floats, and `adapted_rand_error` and `variation_of_information` look up each pixel
+sorts a picture of floats that has many levels, as `threshold_li` does, and `adapted_rand_error` and `variation_of_information` look up each pixel
 in a dictionary, on one core. `local_maxima` looks at each pixel and its neighbours on every
 core, and then follows the level stretches on one, and `h_maxima` costs what `reconstruction` does.

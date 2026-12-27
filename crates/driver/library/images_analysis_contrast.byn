@@ -7,6 +7,7 @@ copyright (c) 2009-2022 the scikit-image team, and its first function 1994 Karel
 the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from images_analysis_counted import counted, counted_in_order, few_levels
 from images_analysis_levels import checked_pixels, flat
 
 # How many levels `equalize_adapthist` tells apart, whatever the picture's kind.
@@ -218,15 +219,24 @@ def match_histograms(
 def match_histograms(
     image: Array[f64, 2], reference: Array[f64, 2],
 ) -> Raises[Array[f64, 2], ValueError]:
-    """The same for pictures of floats. Cost: both pictures' numbers are sorted."""
+    """The same for pictures of floats. Cost: one pass for a picture of few levels, and else a sort
+    of its numbers."""
     _checked_match(image.shape, reference.shape)
+    wanted = counted(flat(reference))
+    shares = _shares(wanted.counts, reference.size)
+    levels = wanted.levels.copy()
     values = flat(image)
+    few = few_levels(values)
+    if few is not None:
+        by_level = Array.interp(_shares(few.counts, image.size), shares, levels)
+        result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+        for i in prange(image.shape[0]):
+            for j in range(image.shape[1]):
+                result[i, j] = by_level[few.place_of(image[i, j])]
+        return result
     order = values.argsort()
-    targets = flat(reference)
-    targets = targets[targets.argsort()]
-    levels, shares = _distinct(targets)
     rising = values[order]
-    _, own = _distinct(rising)
+    own = _shares(counted_in_order(rising).counts, image.size)
     matched = Array.interp(own, shares, levels)
     place = 0
     for k in range(len(order)):
@@ -234,21 +244,3 @@ def match_histograms(
             place += 1
         values[order[k]] = matched[place]
     return values.reshape((image.shape[0], image.shape[1])).copy()
-
-
-def _distinct(values: Array[f64, 1]) -> tuple[Array[f64, 1], Array[f64, 1]]:
-    """The distinct numbers of `values`, which rise, and the share of all that each and those
-    before it make up."""
-    count = 1
-    for k in range(1, len(values)):
-        if values[k] != values[k - 1]:
-            count += 1
-    levels: Array[f64, 1] = Array.zeros(count)
-    shares: Array[f64, 1] = Array.zeros(count)
-    place = 0
-    for k in range(len(values)):
-        if k > 0 and values[k] != values[k - 1]:
-            place += 1
-        levels[place] = values[k]
-        shares[place] = f64(k + 1) / f64(len(values))
-    return levels, shares

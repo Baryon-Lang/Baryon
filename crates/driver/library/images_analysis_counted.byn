@@ -1,0 +1,130 @@
+"""The distinct numbers of a picture of floats and how many pixels hold each, for the
+`images.analysis` module (roadmap 4.8.195).
+
+A picture that came from bytes has at most 256 levels, however many pixels. `counted` then finds
+them in one pass, with a small table, where a sort goes over every pixel many times. For a picture
+with many levels it sorts.
+
+Internal to the standard library.
+"""
+
+from math import inf
+
+# From this many numbers on the table is tried; a sort of fewer takes no longer.
+_LEAST: Final = 1000
+# How many numbers are looked at to see whether any two are the same. Of 256 levels that come as
+# often as each other, 48 numbers hold four such pairs.
+_SAMPLE: Final = 48
+# The places of the table, and how many levels it takes before it is given up.
+_PLACES: Final = 4096
+_MOST: Final = 1024
+# How many places a number is looked for in, from its own on.
+_STEPS: Final = 16
+
+
+class Counted(Struct):
+    """The distinct numbers of an array."""
+
+    levels: Array[f64, 1]  # each once, rising
+    counts: Array[int, 1]  # how many of the numbers are the level at the same place
+
+    def place_of(self, number: f64) -> int:
+        """Where in `levels` the largest one lies that is not above `number`, or 0."""
+        first = 0
+        size = len(self.levels)
+        while size > 1:
+            half = size // 2
+            first += half if self.levels[first + half] <= number else 0
+            size -= half
+        return first
+
+
+class _Table(Struct):
+    """The levels found so far, each at the place its size gives or up to `_STEPS` behind it."""
+
+    low: f64  # the smallest number
+    scale: f64  # places for each step of 1 in the numbers
+    levels: Array[f64, 1]
+    counts: Array[int, 1]  # 0 at a place without a level
+
+
+def _repeats(values: Array[f64, 1]) -> bool:
+    """Whether two of `_SAMPLE` numbers from all over `values` are the same, as in a picture of few
+    levels. It costs next to nothing beside the sort that a picture of many levels needs."""
+    step = len(values) // _SAMPLE
+    for i in range(1, _SAMPLE):
+        for j in range(i):
+            if values[i * step] == values[j * step]:
+                return True
+    return False
+
+
+def _filled(values: Array[f64, 1]) -> _Table | None:
+    """The table of `values`, or None if it has no room for them: they are too many, lie too
+    close in one part of their range, or one is NaN or infinite."""
+    low, high = values.min(), values.max()
+    if not high - low < inf:
+        return None
+    scale = f64(_PLACES - _STEPS - 1) / (high - low) if high > low else 0.0
+    if not scale < inf:
+        return None
+    levels: Array[f64, 1] = Array.zeros(_PLACES)
+    counts: Array[int, 1] = Array.zeros(_PLACES, int)
+    found = 0
+    for value in values:
+        first = int((value - low) * scale)
+        place = first
+        while counts[place] > 0 and levels[place] != value:
+            place += 1
+            if place == first + _STEPS:
+                return None
+        if counts[place] == 0:
+            found += 1
+            if found > _MOST:
+                return None
+        levels[place] = value
+        counts[place] += 1
+    return _Table(low=low, scale=scale, levels=levels, counts=counts)
+
+
+def few_levels(values: Array[f64, 1]) -> Counted | None:
+    """The distinct numbers of `values` if they are many and have few levels, else None. Then no
+    level is NaN."""
+    if len(values) < _LEAST or not _repeats(values):
+        return None
+    table = _filled(values)
+    if table is None:
+        return None
+    used = table.counts > 0
+    levels = table.levels[used]
+    order = levels.argsort()
+    return Counted(levels=levels[order], counts=table.counts[used][order])
+
+
+def counted(values: Array[f64, 1]) -> Counted:
+    """The distinct numbers of `values`, which holds one or more, and how often each comes. Each
+    NaN is a level by itself, behind the others."""
+    few = few_levels(values)
+    if few is not None:
+        return few
+    return counted_in_order(values[values.argsort()])
+
+
+def counted_in_order(rising: Array[f64, 1]) -> Counted:
+    """The distinct numbers of `rising`, which holds one or more in order."""
+    found = 1
+    for k in range(1, len(rising)):
+        found += 1 if rising[k] != rising[k - 1] else 0
+    levels: Array[f64, 1] = Array.zeros(found)
+    counts: Array[int, 1] = Array.zeros(found, int)
+    place = 0
+    start = 0
+    for k in range(1, len(rising)):
+        if rising[k] != rising[k - 1]:
+            levels[place] = rising[k - 1]
+            counts[place] = k - start
+            place += 1
+            start = k
+    levels[place] = rising[-1]
+    counts[place] = len(rising) - start
+    return Counted(levels=levels, counts=counts)
