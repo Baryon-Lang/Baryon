@@ -27,7 +27,7 @@ def transform_2d(x: Array[complex128, 2], sign: f64) -> Array[complex128, 2]:
     rows, columns = x.shape
     assert rows > 0 and columns > 0, "an FFT needs at least one point"
     if rows == 1 or columns == 1:
-        return _alone(x, sign)
+        return _alone(x, sign, 1.0)
     groups, lines = _groups(rows)
     across, near = _groups(columns)
     high = groups * lines
@@ -40,7 +40,7 @@ def transform_each_row(x: Array[complex128, 2], sign: f64, scale: f64) -> Array[
     """The transform of each row of `x`, times `scale`."""
     rows, columns = x.shape
     if rows == 1:
-        return _alone(x, sign) * scale
+        return _alone(x, sign, scale)
     groups, lines = _groups(rows)
     plan = planned(columns, sign)
     return _cut(_rows(x, columns, plan, scale).reshape(groups * lines, columns), rows, columns)
@@ -50,17 +50,26 @@ def transform_each_column(x: Array[complex128, 2], sign: f64, scale: f64) -> Arr
     """The transform of each column of `x`, times `scale`."""
     rows, columns = x.shape
     if columns == 1:
-        return _alone(x, sign) * scale
+        return _alone(x, sign, scale)
     groups, lines = _groups(columns)
     plan = planned(rows, sign)
     return _cut(_each_column(x, plan, scale).reshape(rows, groups * lines), rows, columns)
 
 
-def _alone(x: Array[complex128, 2], sign: f64) -> Array[complex128, 2]:
-    """The unscaled transform of the one row or the one column that `x` is. A long one takes every
-    core, which the groups of lines cannot give it."""
+def _times(value: complex128, scale: f64) -> complex128:
+    """`value` times `scale`, and `value` itself for a scale of 1.0: the product of two complex
+    numbers makes a NaN of an infinity's other part."""
+    return value if scale == 1.0 else value * scale
+
+
+def _alone(x: Array[complex128, 2], sign: f64, scale: f64) -> Array[complex128, 2]:
+    """The transform of the one row or the one column that `x` is, times `scale`. A long one takes
+    every core, which the groups of lines cannot give it."""
     line = x[0, :].copy() if x.shape[0] == 1 else x[:, 0].copy()
-    return transform(line, sign).reshape(x.shape[0], x.shape[1])
+    done = transform(line, sign).reshape(x.shape[0], x.shape[1])
+    if scale != 1.0:
+        done *= scale
+    return done
 
 
 def _groups(count: int) -> tuple[int, int]:
@@ -109,7 +118,7 @@ def _rows(x: Array[complex128, 2], wide: int, plan: Plan, scale: f64) -> Array[c
             stop = min(start + NEAR, filled)
             for k in range(plan.n):
                 for m in range(start, stop):
-                    done[group, m, k] = complex(real[k, m] * scale, imag[k, m] * scale)
+                    done[group, m, k] = _times(complex(real[k, m], imag[k, m]), scale)
     return done
 
 
@@ -154,5 +163,5 @@ def _each_column(x: Array[complex128, 2], plan: Plan, scale: f64) -> Array[compl
         real, imag = transform_group(plan, real, imag)
         for k in range(plan.n):
             for m in range(filled):
-                done[k, group, m] = complex(real[k, m] * scale, imag[k, m] * scale)
+                done[k, group, m] = _times(complex(real[k, m], imag[k, m]), scale)
     return done

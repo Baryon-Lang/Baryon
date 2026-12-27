@@ -67,6 +67,41 @@ def main():
     print(count, "matrices,", wrong, "wrong")
 "#;
 
+/// A scale of 1.0 leaves an infinity's other part alone, and another scale makes it a NaN, as the
+/// product of two complex numbers does, however many lines the matrix has.
+#[test]
+fn an_infinity_is_scaled_as_a_complex_number() -> io::Result<()> {
+    let directory = package("fft-axis-infinity", &[("main.byn", INFINITE)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output()?;
+    let expected = "\
+[[inf+1.j]] [[inf+1.j]] [[inf+1.j]] [[inf+1.j]]
+[[inf+1.j inf+1.j]] [[inf+nanj inf+nanj]]
+[[inf+nanj inf+nanj]
+ [0.5+0.5j 0.5+0.5j]]
+[[inf+nanj  0. +0.j]
+ [inf+nanj  0. +0.j]]
+";
+    assert_eq!(String::from_utf8_lossy(&run.stdout), expected);
+    Ok(())
+}
+
+/// Transforms matrices of one element, one row and two rows that begin with an infinity.
+const INFINITE: &str = r#"from fft import fft, fft2, ifft
+from math import inf
+
+
+def main():
+    one = Array([[complex(inf, 1.0)]])
+    print(fft(one), ifft(one), fft2(one), fft(one, axis=0))
+    row = Array([[complex(inf, 1.0), complex(0.0, 0.0)]])
+    print(fft(row), ifft(row))
+    two = Array([[complex(inf, 1.0), complex(0.0, 0.0)], [complex(1.0, 1.0), complex(0.0, 0.0)]])
+    print(ifft(two))
+    print(ifft(two, axis=0))
+"#;
+
 /// An axis a vector or a matrix does not have, one axis named twice and a length of 0 stop with
 /// the reason.
 #[test]
