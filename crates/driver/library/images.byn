@@ -60,7 +60,9 @@ from images_palette import paletted
 from images_paste import cut, put, put_channel, put_through, repeated
 from images_places import Transform as Transform
 from images_places import Mapping, mapped, mapping_of
-from images_pillow import byte_as_number, laid_over, mixed, reduced, tallied, word_as_number
+from images_pillow import (
+    byte_as_number, laid_over, mixed, reduced, tallied, tallied_greys, word_as_number,
+)
 from images_resample import Resampling as Resampling
 from images_resample import (
     divided,
@@ -816,6 +818,8 @@ class Image(Struct):
             raise ValueError("image has wrong mode: convert the floats to 8 or 16 bits first")
         if self._has_palette():
             return tallied(self._colored()._bytes, maxcolors, byte_as_number)
+        if self._depth == 8 and self._shape()[2] == 1:
+            return tallied_greys(self._bytes, maxcolors)
         if self._depth == 8:
             return tallied(self._bytes, maxcolors, byte_as_number)
         return tallied(self._words, maxcolors, word_as_number)

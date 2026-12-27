@@ -11,6 +11,9 @@ add up to 1.
 from math import ceil, cos, floor, sin
 
 from images_brushes_dabs import Dab, Tip, cover
+from images_colors import encoded, linear
+from images_depth import float_to_byte, float_to_word
+from images_tables import MANY_FLOATS, Tables, float_tables_back, store_float
 from images_tones import luminance
 
 
@@ -59,22 +62,106 @@ def dragged(pixels: InOut[Array[f64, 3]], tip: Tip, dabs: list[Dab], rate: f64) 
                     pixels[top + row, left + column, channel] = fresh[row, column, channel]
 
 
-def lit(light: Array[f64, 3], mask: Array[f32, 2], stops: f64, tones: Tones) -> Array[f64, 3]:
-    """`light`, red, green and blue in linear light and alpha, with `stops` more light where `mask`
-    is 1 and in `tones`, and accordingly less elsewhere."""
-    out = light.copy()
-    columns = light.shape[1]
-    for row in prange(light.shape[0]):
-        for column in range(columns):
-            share = f64(mask[row, column])
-            if share == 0.0:
-                continue
-            red, green, blue = light[row, column, 0], light[row, column, 1], light[row, column, 2]
-            share *= _part(_lightness(luminance(red, green, blue)), tones)
-            gain = 2.0 ** (stops * share)
-            for channel in range(3):
-                out[row, column, channel] = gain * light[row, column, channel]
-    return out
+def lit[T: Number](
+    samples: InOut[Array[T, 3]], mask: Array[f32, 2], corner: tuple[int, int], stops: f64,
+    tones: Tones, white: int, load: Callable[[T, Tables], f64], store: Callable[[f32], T],
+) -> None:
+    """Gives `samples`, the part of a picture whose upper left pixel is at `corner` of `mask`,
+    `stops` more light where `mask` is 1 and in `tones`, and accordingly less elsewhere. The
+    samples are whole numbers up to `white`, or floats when that is 0. `load` gives the light of
+    a sample, and `store` the sample for an sRGB number."""
+    if samples.size < MANY_FLOATS:
+        _lit(samples, mask, corner, stops, tones, _lights(samples.size, white), load, _power, store)
+        return
+    tables = _lights(samples.size, white)
+    _lit(samples, mask, corner, stops, tones, tables, load, store_float, store)
+
+
+def _power(light: f64, tables: Tables) -> f32:
+    """`store_float` without tables, for a small picture."""
+    return f32(encoded(light))
+
+
+def _lit[T: Number](
+    samples: InOut[Array[T, 3]], mask: Array[f32, 2], corner: tuple[int, int], stops: f64,
+    tones: Tones, tables: Tables, load: Callable[[T, Tables], f64],
+    number: Callable[[f64, Tables], f32], store: Callable[[f32], T],
+) -> None:
+    """`lit` with `number`, which gives the sRGB number of a light."""
+    rows, columns, channels = samples.shape
+    left, top = corner
+    is_whole = T(0.5) == T(0)
+    colors = 3 if channels >= 3 else 1
+    for row in prange(rows):
+        # A few pixels are taken through each step together: a power that waits for no other
+        # power is worked out beside the next.
+        light: Fixed[f64, (16, 3)] = Fixed[f64, (16, 3)].zeros()
+        gains: Fixed[f64, (16,)] = Fixed[f64, (16,)].zeros()
+        before, gain = 0.0, 1.0
+        for start in range(0, columns, 16):
+            count = min(columns - start, 16)
+            for i in range(count):
+                for channel in range(colors):
+                    light[i, channel] = load(samples[row, start + i, channel], tables)
+            for i in range(count):
+                share = f64(mask[top + row, left + start + i])
+                if share != 0.0 and tones != Tones.ALL:
+                    green, blue = light[i, colors // 2], light[i, colors - 1]
+                    share *= _part(_lightness(luminance(light[i, 0], green, blue)), tones)
+                # Neighbours often get the same light, and the power is taken once for them.
+                if share != before:
+                    before = share
+                    gain = 2.0 ** (stops * share)
+                gains[i] = gain
+            for i in range(count):
+                if is_whole and gains[i] == 1.0:
+                    continue  # a whole number comes back from its light as it was
+                for channel in range(colors):
+                    found = number(gains[i] * light[i, channel], tables)
+                    if colors == 1:
+                        # The weights of a colour's grey add up to 1 but for the last digits.
+                        grey = f64(found)
+                        found = f32(0.299 * grey + 0.587 * grey + 0.114 * grey)
+                    samples[row, start + i, channel] = store(found)
+
+
+def _lights(size: int, white: int) -> Tables:
+    """What `_lit` looks into for a picture of `size` samples of 0 to `white`: the light of each, if
+    there are more of them than of those, and what `store_float` reads."""
+    back = float_tables_back(size)
+    light = Array.zeros(white + 1 if size > white and white > 0 else 0, f64)
+    for sample in prange(light.size):
+        light[sample] = linear(f64(f32(sample) / f32(white)))
+    return Tables(light, Array.zeros(0, f64), Array.zeros(0, int), back.curve)
+
+
+def light_of_byte(sample: u8, tables: Tables) -> f64:
+    """The light of an 8-bit sample, for `lit`."""
+    if tables.light.size == 0:
+        return linear(f64(f32(sample) / 255))
+    return tables.light[int(sample)]
+
+
+def light_of_word(sample: u16, tables: Tables) -> f64:
+    """The same for a 16-bit sample."""
+    if tables.light.size == 0:
+        return linear(f64(f32(sample) / 65535))
+    return tables.light[int(sample)]
+
+
+def byte_of(number: f32) -> u8:
+    """The 8-bit sample nearest to an sRGB number, for `lit`."""
+    return float_to_byte(f64(number))
+
+
+def word_of(number: f32) -> u16:
+    """The same in 16 bits."""
+    return float_to_word(f64(number))
+
+
+def float_of(number: f32) -> f32:
+    """The number itself, which is a float sample."""
+    return number
 
 
 def _part(lightness: f64, tones: Tones) -> f64:

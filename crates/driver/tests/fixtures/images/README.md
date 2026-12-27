@@ -123,6 +123,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `retouch.byn` | The program that checks where `clone` copies from and to, also in perspective |
 | `heal.byn` | The program that checks `heal` against exact solutions of its equation |
 | `resize_parts.byn` | The program that resizes pictures of noise whole and in narrow or low parts and compares the two |
+| `dodge_light.byn` | The program that compares `dodge` with its definition, worked out with the powers of sRGB and CIE 15, and `getcolors` of greys with a count of each |
 | `smudge.byn` | The program that drags colours with `Brush.smudge` and lightens with `dodge`, against numbers worked out by hand |
 | `symmetry.byn` | The program that checks where mirrored, turned and tiled copies of a path lie |
 | `render_noise.byn` | The program that checks noise and cells: their values, tiles and errors |
