@@ -21,8 +21,9 @@ from images_tables import (
     no_tables, store_float, store_word, to_float, to_word, word_tables,
 )
 
-# From how many pixels on the 65,536 samples of 16 bits get a table of their light.
-_MANY: Final = 100_000
+# From how many pixels on, those of all layers together, the 65,536 samples of 16 bits get a table
+# of their light. Making it costs as much as the light of so many pixels, on one core and on four.
+_MANY: Final = 24_000
 
 
 class Filling(Struct, Copy):
@@ -43,8 +44,8 @@ class Lights(Struct):
 def lights_for(layers: list[Layer], pixels: int, in_numbers: bool) -> Lights:
     """What a part of so many `pixels` of the `layers` needs, which mix sRGB numbers when they are
     `in_numbers`."""
-    is_deep = not in_numbers and any(";16" in layer.image.mode for layer in layers)
-    words = word_tables() if is_deep and pixels >= _MANY else no_tables()
+    deep = 0 if in_numbers else sum(int(";16" in layer.image.mode) for layer in layers)
+    words = word_tables() if deep * pixels >= _MANY else no_tables()
     return Lights(byte_tables(), words, in_numbers)
 
 
