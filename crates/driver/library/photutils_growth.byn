@@ -24,7 +24,7 @@ from photutils_profile import (
     sizes_at,
 )
 from photutils_profile_plots import draw_errors, draw_profile
-from photutils_shown import brief_text
+from photutils_shown import summary_text
 from photutils_sizes import as_floats, position_pair, positive_size
 
 
@@ -146,7 +146,7 @@ class CurveOfGrowth(Struct):
             ("n_radii", f"{len(self.radii)}"),
             ("normalized", f"{self.normalization_value != 1.0}"),
         ]
-        return brief_text("CurveOfGrowth", words)
+        return summary_text("CurveOfGrowth", words)
 
 
 class EllipticalCurveOfGrowth(Struct):
@@ -295,7 +295,7 @@ class EllipticalCurveOfGrowth(Struct):
             ("theta", f"{self.theta}"),
             ("normalized", f"{self.normalization_value != 1.0}"),
         ]
-        return brief_text("EllipticalCurveOfGrowth", words)
+        return summary_text("EllipticalCurveOfGrowth", words)
 
 
 class EnsquaredCurveOfGrowth(Struct):
@@ -415,7 +415,7 @@ class EnsquaredCurveOfGrowth(Struct):
             ("n_half_sizes", f"{len(self.half_sizes)}"),
             ("normalized", f"{self.normalization_value != 1.0}"),
         ]
-        return brief_text("EnsquaredCurveOfGrowth", words)
+        return summary_text("EnsquaredCurveOfGrowth", words)
 
 
 def _circles(radii: Array[f64, 1]) -> Raises[list[Shape], ValueError]:

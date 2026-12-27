@@ -25,7 +25,7 @@ from photutils_errors import circular_footprint
 from photutils_photometry import circle_shape
 from photutils_sums import aperture_sums
 from photutils_shapes import CircularAperture
-from photutils_shown import brief_text
+from photutils_shown import brief_text, long_text
 from random import Generator, default_rng
 from spatial_kdtree import KDTree
 
@@ -223,9 +223,9 @@ class ImageDepth(Struct):
                     at += 1
         return found
 
-    def __repr__(self) -> str:
-        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        words = [
+    def _words(self) -> list[tuple[str, str]]:
+        """What is printed: the names and their texts."""
+        return [
             ("aper_radius", f"{self.aper_radius}"),
             ("n_sigma", f"{self.n_sigma}"),
             ("mask_pad", f"{self.mask_pad}"),
@@ -236,7 +236,14 @@ class ImageDepth(Struct):
             ("zeropoint", f"{self.zeropoint}"),
             ("sigma_clip", f"{self.sigma_clip!r}"),
         ]
-        return brief_text("ImageDepth", words)
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return long_text("photutils.utils.ImageDepth", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("ImageDepth", self._words())
 
 
 def _checked(aper_radius: f64, mask_pad: f64, n_apertures: int, n_iters: int) -> Raises[
