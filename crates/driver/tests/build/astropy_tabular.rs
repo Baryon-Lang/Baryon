@@ -159,3 +159,54 @@ Parameters:
     );
     Ok(())
 }
+
+/// Tables on even steps, which find their cell by a division, beside the same tables turned round,
+/// which search for it: at each point, between the points and one bit to each side of both.
+const EVEN: &str = r#"
+from math import inf, isnan, nan, nextafter
+from astrobaryon.modeling.models import Tabular1D, Tabular2D
+
+
+def main() -> Raises[None, ValueError]:
+    for count, start, step in [(2, 0.0, 1.0), (11, -0.3, 0.1), (57, 1.0e9, 0.7), (100, 0.0, 1.0)]:
+        rising = Array([start + f64(k) * step for k in range(count)])
+        # One table a little uneven, which is still taken for even.
+        if count == 57:
+            rising[20] += 0.3
+        falling = Array([rising[count - 1 - k] for k in range(count)])
+        table = Array([f64(k * 7919 % 101) for k in range(count)])
+        turned = Array([table[count - 1 - k] for k in range(count)])
+        x: list[f64] = []
+        for k in range(count):
+            for part in [0.0, 0.5, 0.77]:
+                at = rising[k] + part * step
+                for point in [nextafter(at, -inf), at, nextafter(at, inf)]:
+                    x.append(point)
+        points = Array(x)
+        even = Tabular1D(rising.copy(), table.copy(), bounds_error=False, fill_value=None)
+        searched = Tabular1D(falling.copy(), turned.copy(), bounds_error=False, fill_value=None)
+        print(len(x), (even(points) != searched(points)).sum())
+        square = Array.zeros((count, count))
+        other = Array.zeros((count, count))
+        for i in range(count):
+            for j in range(count):
+                square[i, j] = table[i] * 3.0 + table[j]
+                other[count - 1 - i, count - 1 - j] = square[i, j]
+        both = Tabular2D((rising.copy(), rising.copy()), square, bounds_error=False)
+        back = Tabular2D((falling.copy(), falling.copy()), other, bounds_error=False, fill_value=nan)
+        ups = both(points, points)
+        downs = back(points, points)
+        apart = 0
+        for k in range(len(x)):
+            apart += int(ups[k] != downs[k] and not (isnan(ups[k]) and isnan(downs[k])))
+        print(apart)
+"#;
+
+/// A table on even steps, and one a little uneven, reads as one that searches its points, to the bit
+/// (roadmap 4.2.7.16).
+#[test]
+fn an_even_table_reads_as_one_that_is_searched() -> io::Result<()> {
+    let (shown, _) = run("astropy-tabular-even", EVEN, &[], &[])?;
+    assert_eq!(shown, "18 0\n0\n99 0\n0\n513 0\n0\n900 0\n0\n");
+    Ok(())
+}
