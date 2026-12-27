@@ -46,10 +46,12 @@ all of it. The brush and the filters need one of its layers.
 Scale, in the Edit menu, asks for another size of the picture, and Canvas size for more room around
 it or less. Straighten turns it until a line drawn along the horizon is level. 16 bits a colour,
 there too, keeps skies and other gradients smooth through many changes. A picture with so many bits
-opens and saves with them, in PNG, TIFF and `.xcf` files.
+opens and saves with them, in PNG, TIFF and `.xcf` files. Size in print says how many pixels are an
+inch on paper, and how large the picture then is.
 
 Title and author, in the File menu, asks what to write about the picture: its title, who made it,
-whose it is, words to find it by and the place. JPEG, PNG, WebP and TIFF files carry that.
+whose it is, words to find it by and the place. JPEG, PNG, WebP and TIFF files carry that, and so do
+files with layers.
 
 Fill lays the colour on all that looks like the place of a click and hangs together with it.
 Gradient lays colours from where the button goes down to where it comes up: from the chosen one to a
@@ -72,9 +74,10 @@ GIMP's names in `gimps.byn`, and `stand_in.byn` keeps a large picture quick mean
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
 Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers, guides
 and the grid in `lining.byn`, the histogram in `counting.byn`, the clipboard in `exchange.byn`, what
-happens to the layers themselves in `arranging.byn`, questions about sizes, turns and what is
-written about a picture in `sizing.byn`, `straighten.byn` and `captions.byn`, the lists at the right
-in `listing.byn`, a pulled layer in `pulling.byn`, and the other open pictures in `pictures.byn`.
+happens to the layers themselves in `arranging.byn`, questions about sizes, prints, turns and what
+is written about a picture in `sizing.byn`, `printing.byn`, `straighten.byn` and `captions.byn`, the
+lists at the right in `listing.byn`, a pulled layer in `pulling.byn`, and the other open pictures in
+`pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -101,6 +104,7 @@ from images.transforms import Transform
 from lining import Lining, show, show_small
 from listing import WIDTH, Listing, list_steps, named
 from pictures import UNSAVED, Pictures, name_in, night, open_file, opened
+from printing import Printing
 from pulling import Pulling
 from retouch import Retouch
 from selecting import Change, Selecting
@@ -407,6 +411,11 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         elif edit == 14:
             if not Straighten.ask(ui, editor):
                 edit = -1
+            everything = True
+        elif edit == 16:
+            if Printing.ask(ui, editor):
+                pictures.is_saved[pictures.shown] = False
+            edit = -1
             everything = True
         elif edit >= 7:
             reshape(editor, edit - 7)

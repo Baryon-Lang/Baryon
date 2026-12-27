@@ -1,5 +1,5 @@
 //! Sizes in the example photo editor (`docs/examples/photo_editor`, roadmap 4.8.144 and
-//! 4.8.145): a new picture, a scaled one, another canvas, and one made level.
+//! 4.8.145): a new picture, a scaled one, another canvas, one made level, and the size in print.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
@@ -7,6 +7,7 @@ use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
+use std::time::Duration;
 
 /// What `editor_sizing.byn` prints.
 const PRINTED: &str = "\
@@ -43,6 +44,12 @@ line 99.0 100.0 -44.71
 6 (1, 1) w|
 7 (1, 1) w|
 8 (1, 1) w|
+254 25.4 x 33.9 cm, 10.0 x 13.3 inches on paper
+300 254 gives 300.00 150.00 254
+150 254 gives 150.00 150.00 508
+150 100 gives 762.00 762.00 100
+762 100 gives 762.00 762.00 100
+762 1000000 gives 1.00 1.00 76200
 ";
 
 /// One side follows the other, a line says how far to turn, and a picture lies on its new canvas
@@ -54,7 +61,7 @@ fn the_example_photo_editor_reckons_sizes() -> io::Result<()> {
     files.extend(
         EDITOR
             .iter()
-            .filter(|(name, _)| ["sizing.byn", "straighten.byn"].contains(name)),
+            .filter(|(name, _)| ["sizing.byn", "printing.byn", "straighten.byn"].contains(name)),
     );
     let directory = package("photo-sizing", &files)?;
     let (built, program) = baryon_build(&directory)?;
@@ -142,6 +149,46 @@ fn the_example_photo_editor_straightens() -> io::Result<()> {
     screen.act("key ctrl+z")?;
     assert_eq!(wait_for(&screen, falling, [yellow; 2])?, [yellow; 2]);
     assert_ne!(night, [yellow; 2]);
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
+/// Size in print, the last row of the Edit menu, asks for the pixels an inch, and the saved file
+/// says them: 150 an inch are 5,906 a metre in the chunk `pHYs`. Escape leaves them alone.
+#[test]
+fn the_example_photo_editor_sets_the_size_in_print() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-print", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    let place = [(500, 300)];
+    let night = screen.colors(place)?;
+    for (dense, key) in [("150", "Return"), ("90", "Escape")] {
+        screen.act("mousemove 118 22 click 1 mousemove 118 433 click 1")?;
+        wait_for(&screen, place, [BACKGROUND])?;
+        screen.act(&format!("key Tab key ctrl+a type {dense}"))?;
+        screen.act(&format!("key {key}"))?;
+        assert_eq!(wait_for(&screen, place, night)?, night);
+    }
+    screen.act("key ctrl+s sleep 0.3 key Return sleep 0.5 key Return")?;
+    let saved = directory.join("picture.png");
+    for _ in 0..500 {
+        if saved.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    let file = std::fs::read(saved)?;
+    let chunk = [b"pHYs".as_slice(), &[0, 0, 0x17, 0x12, 0, 0, 0x17, 0x12, 1]].concat();
+    assert!(file.windows(chunk.len()).any(|part| part == chunk));
     running.kill()?;
     running.wait()?;
     Ok(())
