@@ -237,13 +237,21 @@ class Stack(Struct):
         window calls it at each press."""
         self._is_settled = True
 
-    def add_mask(self: InOut[Self]) -> Raises[None, ValueError]:
+    def add_mask(self: InOut[Self], shows: Selection | None = None) -> Raises[None, ValueError]:
         """Gives the chosen layer a mask, which hides what is not selected, or nothing when nothing
-        is selected. The methods that change pixels then change the mask, until `edit_mask(False)`:
-        white shows the layer, black or a clear colour hides it, and greys do in part. A mask that
-        was there goes. `select(mask())` selects what a mask shows."""
+        is selected. One of its own can be given as `shows`: `Selection.from_image` of a picture
+        makes one that shows the more, the brighter it is. The methods that change pixels then
+        change the mask, until `edit_mask(False)`: white shows the layer, black or a clear colour
+        hides it, and greys do in part. A mask that was there goes. `select(mask())` selects what a
+        mask shows.
+
+        # Errors
+
+        `ValueError` when `shows` is not as large as the picture."""
         columns, rows = self.size
-        mask = self._area.within((0, 0, columns, rows))
+        if shows is not None and shows.size != self.size:
+            raise ValueError("images and selection do not match")
+        mask = self._area.within((0, 0, columns, rows)) if shows is None else shows.copy()
         if mask is None:
             mask = Selection.from_array(Array.fill((rows, columns), f32(1.0)))
         self._change_mask(mask)

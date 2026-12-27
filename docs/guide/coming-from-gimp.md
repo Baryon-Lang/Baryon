@@ -285,6 +285,7 @@ photograph.
 | GIMP | In the example editor |
 | --- | --- |
 | File > New, Open, Export As, Close View | File: New, Open, Save as, Close. A name in `.xcf` or `.psd` keeps the layers, and one in `.exr` light in floats |
+| File > Open as Layers | File: Open as layer, which makes one layer of all in the file |
 | Image > Print Size | Edit: Size in print |
 | Image > Metadata > Edit Metadata | File: Title and author, with who made it, whose it is, keywords and the place |
 | Edit > Undo, Redo, Cut, Copy, Paste, Clear, Fill with FG Color | Edit, or the same keys with Control |
@@ -300,7 +301,7 @@ photograph.
 | Image > Mode > Grayscale, Indexed | Save as, for a PNG file: its colours |
 | Image > Flatten Image, Layer > Merge Down | Layer: Flatten, Merge down |
 | Layer > New Layer, New Layer Group, Duplicate, Delete, Stack | Layer, or a pull in the list of layers |
-| Layer > Mask | Layer: Add mask, Apply mask, Delete mask, Select by mask; Mask above the list |
+| Layer > Mask | Layer: Add mask, Mask by brightness (GIMP's Grayscale copy of layer), Apply mask, Delete mask, Select by mask; Mask above the list |
 | Mode, opacity | Blending and Opacity below the list of layers |
 | Layer mode in perceptual or linear light | More, beside Blending: "Mix as Photoshop does" is perceptual |
 | Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter: Colours; most also in Adjust, as a layer that changes no pixel |

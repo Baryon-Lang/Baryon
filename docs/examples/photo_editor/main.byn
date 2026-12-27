@@ -103,7 +103,7 @@ from images.editing import Editor
 from images.transforms import Transform
 from lining import Lining, show_small, show_whole
 from listing import WIDTH, Listing, list_steps, named
-from pictures import UNSAVED, Pictures, name_in, night, open_file, opened
+from pictures import UNSAVED, Pictures, name_in, night, open_as_layer, open_file, opened
 from printing import Printing
 from pulling import Pulling
 from retouch import Retouch
@@ -152,6 +152,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     histogram = Histogram.first()
     squares = Squares.first()
     small_squares = Squares.first()  # those of a stand-in
+    rows_of_file = ["New", "Open", "Save as", "Title and author", "Close", "Open as layer"]
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
     snapping = [Tool.PAINT, Tool.ERASE, Tool.SELECT, Tool.GRADIENT]  # to the guides
@@ -336,7 +337,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 ui.again()
             continue
 
-        asked = ui.menu("File", ["New", "Open", "Save as", "Title and author", "Close"])
+        asked = ui.menu("File", rows_of_file)
         ui.beside()
         edit = ui.menu("Edit", edit_names(editor))
         ui.beside()
@@ -378,6 +379,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if asked == 3:
             if Captioning.ask(ui, editor):
                 pictures.is_saved[pictures.shown] = False
+            everything = True
+        if asked == 5:
+            said = open_as_layer(ui, editor)
             everything = True
         closes = False
         if asked == 4:
@@ -510,7 +514,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             writing.color = color.copy()  # taking up the tool changes no text
             ui.again()  # with the controls of that tool
 
-        has_chosen = max(edit, change, filter) >= 0 or asked >= 0 and asked <= 3
+        has_chosen = max(edit, change, filter) >= 0 or asked >= 0 and asked != 4
         if pictures.is_warned and (goes_on or has_chosen or shortcut != "" or tool != held):
             pictures.is_warned = False
             if said == UNSAVED:

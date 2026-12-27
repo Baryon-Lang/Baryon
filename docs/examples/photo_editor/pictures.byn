@@ -90,13 +90,45 @@ def opened(path: str) -> Raises[Editor, OSError | ValueError]:
     return editor
 
 
+def known_endings() -> list[str]:
+    """How the names of the files end that open here."""
+    return [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".xcf", ".psd", ".exr"]
+
+
 def open_file(ui: InOut[gui.Ui]) -> Raises[tuple[Editor | None, str], OSError | ValueError]:
     """Asks for a file and opens it, and gives the picture and its name. When there is none it gives
     what to say about that, nothing when the person changed their mind."""
-    endings = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".xcf", ".psd", ".exr"]
-    path = gui.open_file(ui, "Open a picture", endings=endings)
+    path = gui.open_file(ui, "Open a picture", endings=known_endings())
     if path is None:
         return None, ""
+    return _opened(path)
+
+
+def open_as_layer(
+    ui: InOut[gui.Ui], editor: InOut[Editor]
+) -> Raises[str, OSError | ValueError]:
+    """Asks for a file and puts its picture on a layer above the chosen one, in the middle and in
+    the colours of `editor`. Gives what to say about it."""
+    path = gui.open_file(ui, "Open as a layer", endings=known_endings())
+    if path is None:
+        return ""
+    other, name = _opened(path)
+    match other:
+        case Editor() as found:
+            (width, height), (columns, rows) = found.size, editor.size
+            try:
+                picture = editor.from_screen(found.to_screen(found.picture()))
+            except ValueError as error:
+                return "Its colours do not fit into this picture."  # floats and a profile
+            editor.add_layer(name, picture, ((columns - width) // 2, (rows - height) // 2))
+            editor.name_step("Open as layer")
+            return "Its edges are cut off." if width > columns or height > rows else ""
+        case None:
+            return name
+
+
+def _opened(path: str) -> Raises[tuple[Editor | None, str], OSError | ValueError]:
+    """The picture of the file at `path` and its name, or none and what to say about that."""
     try:
         return opened(path), name_in(path)
     except OSError as error:

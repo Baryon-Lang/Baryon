@@ -154,6 +154,9 @@ larger: (16, 12) 0 0 250 255 True
 all back: (8, 6) 2 0 0 0 0 True
 half of the lowest: 188 188 188 188 True
 none of it on the left: 0 0 188 188 True
+from a picture: True 0 188 255 255 True
+back: True 255 255 255 255 True
+images and selection do not match
 opened: False True 0 255 0 0 True
 from its file: False True 0 255 0 0 True
 a group: False True 255 255 0 0 True
