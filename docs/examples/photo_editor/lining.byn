@@ -5,6 +5,7 @@ and so does a layer that is moved, by its edges and its middle.
 
 import math
 import gui
+from counting import Histogram
 from images.editing import Editor
 from listing import WIDTH
 from tools import Tool
@@ -36,9 +37,10 @@ class Lining(Struct):
         return Lining(True, True, 0, rulers, False, False, -1, 0, (0.0, 0.0, 0.0, 0.0))
 
     def menu(
-        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], view: InOut[gui.View]
+        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], view: InOut[gui.View],
+        histogram: InOut[Histogram]
     ) -> Raises[None, ValueError]:
-        """The menu that switches them."""
+        """The menu that switches them, and the `histogram`."""
         steps = [0, 8, 16, 32, 64, 100]
         names = [
             "Hide guides" if self.shows else "Show guides",
@@ -46,6 +48,7 @@ class Lining(Struct):
         ]
         for step in steps:
             names.append(f"Grid of {step}" if step > 0 else "No grid")
+        names.append("Hide histogram" if histogram.shows else "Histogram")
         chosen = ui.menu("View", names)
         if chosen == 0:
             self.shows = not self.shows
@@ -58,6 +61,8 @@ class Lining(Struct):
             none.columns = []
             none.rows = []
             editor.put_guides(none)
+        elif chosen == len(names) - 1:
+            histogram.shows = not histogram.shows
         elif chosen >= 3:
             self.grid = steps[chosen - 3]
             self.shows = True
