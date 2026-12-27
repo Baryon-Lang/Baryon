@@ -28,8 +28,7 @@ _MANY_DISTANCES: Final = 262144
 
 def flat(data: Array[f64, 2]) -> Array[f64, 1]:
     """The elements of `data` in C order, row after row: NumPy's `data.ravel()`."""
-    whole = data.copy()
-    return whole.reshape(data.shape[0] * data.shape[1]).copy()
+    return data.flatten()
 
 
 def _median(values: Array[f64, 1], ignore_nan: bool) -> f64:
