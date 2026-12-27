@@ -162,12 +162,14 @@ fn stats_functions_print_what_numpy_prints() -> io::Result<()> {
 
 /// A quantile of a long array, whose pivots come from a sample (roadmap 4.2.10.2), is the element
 /// sorting puts there, at both ends, near them and in the middle, for values in no order, rising,
-/// falling, and with a few values many times over.
+/// falling, and with a few values many times over. Percentiles asked for together are those asked
+/// for one by one, and all NaN with a NaN in the array.
 #[test]
 fn quantiles_of_long_arrays_are_the_sorted_elements() -> io::Result<()> {
     let program = "\
+from math import isnan, nan
 from random import Philox
-from stats import median, quantile
+from stats import median, percentile, quantile
 
 
 def main():
@@ -197,6 +199,14 @@ def main():
                     wrong += 1
             if n % 2 == 1 and median(array) != ordered[n // 2]:
                 wrong += 1
+            asked = [0.0, 12.5, 50.0, 99.9, 100.0]
+            for found, q in zip(percentile(array, asked), asked):
+                if found != percentile(array, q):
+                    wrong += 1
+            array[n // 2] = nan
+            for found in percentile(array, asked):
+                if not isnan(found):
+                    wrong += 1
     print(wrong)
 ";
     let directory = package("stats-long-quantiles", &[("main.byn", program)])?;

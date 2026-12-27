@@ -59,7 +59,7 @@ from stats_rayleigh import rayleigh as rayleigh
 from stats_resampling import ResamplingResult as ResamplingResult
 from stats_resampling import monte_carlo_test as monte_carlo_test
 from stats_resampling import permutation_test as permutation_test
-from stats_select import quantile_of, unmoved_median, unmoved_quantile
+from stats_select import LONG, quantile_of, unmoved_median, unmoved_quantile
 from stats_shape import describe as describe, iqr as iqr
 from stats_shape import kurtosis as kurtosis, mode as mode, moment as moment, sem as sem
 from stats_shape import skew as skew, trim_mean as trim_mean, zscore as zscore
@@ -160,11 +160,15 @@ def percentile(a: Array[f64, 1], q: f64) -> f64:
 
 def percentile(a: Array[f64, 1], q: Array[f64, 1]) -> Array[f64, 1]:
     """Each percentile in `q` of `a`, as `numpy.percentile(a, [16.0, 50.0, 84.0])`: the middle and
-    the spread of a posterior, say. Copies `a` once for all of them, and panics as `percentile` of
-    one number does."""
+    the spread of a posterior, say. Panics as `percentile` of one number does. Costs a `percentile`
+    of `a` for each from `LONG` elements on, and copies a shorter `a` once for all of them."""
     result = Array.fill(len(q), nan)
-    values = a.copy()
     assert len(a) > 0, "quantile of an empty array"
+    if len(a) >= LONG:
+        for i in range(len(q)):
+            result[i] = percentile(a, q[i])
+        return result
+    values = a.copy()
     missing = isnan(a).any()
     for i in range(len(q)):
         assert q[i] >= 0.0 and q[i] <= 100.0, "percentile needs q from 0 to 100"
