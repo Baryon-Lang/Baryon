@@ -175,6 +175,53 @@ def main() -> Raises[None, ValueError]:
     .unwrap();
 }
 
+/// The rows of a matrix are searched in blocks that share the memory of a search (roadmap 3.22.18):
+/// each gives what its point gives alone, on a grid full of ties too, for numbers of rows around
+/// the size from which cores share them and in one to four dimensions; and Shepard's interpolation
+/// of them gives each position's value alone.
+#[test]
+fn many_points_are_searched_as_one_is() {
+    let program = "\
+from math import inf
+from photutils.utils import ShepardIDWInterpolator
+from random import Philox
+from spatial import KDTree
+
+
+def spread(draws: InOut[Philox], rows: int, m: int, steps: f64) -> Array[f64, 2]:
+    points = Array.zeros((rows, m))
+    for i in range(rows):
+        for j in range(m):
+            points[i, j] = f64(int(draws.uniform() * steps)) * 5.0 / steps
+    return points
+
+
+def main() -> Raises[None, ValueError]:
+    draws = Philox(7)
+    for m in range(1, 5):
+        wrong = 0
+        for steps in [5.0, 1.0e6]:
+            known = spread(draws, 300, m, steps)
+            tree = KDTree(known, leafsize=3)
+            made = ShepardIDWInterpolator(known, known[:, 0].copy())
+            for rows in [1, 63, 64, 65, 400]:
+                wanted = spread(draws, rows, m, steps)
+                values = made(wanted)
+                for p in [1.0, 2.0, 3.0, inf]:
+                    for reach in [0.4, inf]:
+                        far, near = tree.query(wanted, k=5, p=p, distance_upper_bound=reach)
+                        for i in range(rows):
+                            point = wanted[i, :].copy()
+                            one, at = tree.query(point, k=5, p=p, distance_upper_bound=reach)
+                            is_same = (one == far[i, :]).all() and (at == near[i, :]).all()
+                            wrong += int(not is_same)
+                for i in range(rows):
+                    wrong += int(made(wanted[i : i + 1, :].copy())[0] != values[i])
+        print(m, wrong)
+";
+    prints("spatial-rows", program, "1 0\n2 0\n3 0\n4 0\n").unwrap();
+}
+
 /// The worked example `docs/examples/find_stars.byn` prints what its twin in `SciPy` printed:
 /// the peaks of a smoothed star field, the flux of each star's patch and its nearest
 /// neighbour from the k-d tree.
