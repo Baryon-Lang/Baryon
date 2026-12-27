@@ -302,6 +302,36 @@ difference 0
 edge 0
 ";
 
+/// A colour filter that works out each colour of a picture once gives the samples it gives when it
+/// works out every pixel.
+#[test]
+fn each_colour_once_changes_no_sample() -> io::Result<()> {
+    let found = printed_beside(
+        "images-distinct",
+        include_str!("../fixtures/images/distinct.byn"),
+        &[
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_distinct.byn",
+                include_str!("../../library/images_distinct.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+        ],
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        "numbers 0\nlight 0\nfew colours: True\nnoise: False\n"
+    );
+    Ok(())
+}
+
 /// The filters that follow published rules or our own, not GIMP's, give what those rules say.
 #[test]
 fn own_rules_give_the_numbers_worked_out() -> io::Result<()> {
