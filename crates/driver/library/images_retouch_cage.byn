@@ -1,0 +1,78 @@
+"""Internal file of the image library (roadmap 4.8.10.24): what lies inside a polygon follows its
+corners, for `images.retouch`. A program cannot import this file.
+
+A place inside a polygon has a share in each corner, and the corners times their shares give the
+place back. So for each pixel in the moved polygon its shares there, times the corners as they were,
+say where its colour was, and the picture is read once through that field.
+
+Sources: Floater, "Mean value coordinates", Computer Aided Geometric Design 20 (2003), for the
+shares, and Hormann and Floater, "Mean value coordinates for arbitrary planar polygons", ACM
+Transactions on Graphics 25 (2006), for polygons that are not convex and places on an edge; Heckbert
+(1989), "Fundamentals of texture mapping and image warping", for reading backwards.
+"""
+
+from math import isfinite, sqrt
+
+# A way shorter than this, in pixels, is none: it comes from rounding.
+_NO_WAY: Final = 1e-4
+
+
+def field_of(
+    before: Array[f64, 2], after: Array[f64, 2], cover: Array[f32, 2],
+    box: tuple[int, int, int, int],
+) -> Array[f32, 3]:
+    """The way right and down from each pixel of a picture to where its colour was, when the corners
+    of a polygon, a row of x and y for each, went from `before` to `after`. It is 0 outside `box`
+    and where `cover`, what the moved polygon covers of the picture, is 0."""
+    rows, columns = cover.shape
+    left, top, right, bottom = box
+    field: Array[f32, 3] = Array.zeros((rows, columns, 2), f32)
+    for row in prange(top, bottom):
+        for column in range(left, right):
+            if cover[row, column] > f32(0.0):
+                x, y = f64(column) + 0.5, f64(row) + 0.5
+                place = _carried(before, after, x, y)
+                across, down = place[0] - x, place[1] - y
+                if abs(across) > _NO_WAY or abs(down) > _NO_WAY:
+                    field[row, column, 0] = f32(across)
+                    field[row, column, 1] = f32(down)
+    return field
+
+
+def _carried(
+    before: Array[f64, 2], after: Array[f64, 2], x: f64, y: f64
+) -> tuple[f64, f64]:
+    """The place that has the shares in the corners `before` that (`x`, `y`) has in `after`, and
+    (`x`, `y`) itself where lines that cross leave it none."""
+    count = after.shape[0]
+    total, across, down = 0.0, 0.0, 0.0
+    # From the last corner to the first, and so on round: each line gives a part to both its ends.
+    last = count - 1
+    from_x, from_y = after[last, 0] - x, after[last, 1] - y
+    from_far = sqrt(from_x * from_x + from_y * from_y)
+    if from_far == 0.0:
+        return (before[last, 0], before[last, 1])
+    for k in range(count):
+        to_x, to_y = after[k, 0] - x, after[k, 1] - y
+        to_far = sqrt(to_x * to_x + to_y * to_y)
+        if to_far == 0.0:
+            return (before[k, 0], before[k, 1])
+        area = from_x * to_y - from_y * to_x
+        along = from_x * to_x + from_y * to_y
+        if area != 0.0:
+            # The tangent of half the angle under which the line is seen from here.
+            half = (from_far * to_far - along) / area
+            first, second = half / from_far, half / to_far
+            total += first + second
+            across += first * before[last, 0] + second * before[k, 0]
+            down += first * before[last, 1] + second * before[k, 1]
+        elif along < 0.0:
+            share = from_far / (from_far + to_far)  # on the line itself
+            return (
+                before[last, 0] + share * (before[k, 0] - before[last, 0]),
+                before[last, 1] + share * (before[k, 1] - before[last, 1]),
+            )
+        from_x, from_y, from_far = to_x, to_y, to_far
+        last = k
+    place = (across / total, down / total)
+    return place if isfinite(place[0]) and isfinite(place[1]) else (x, y)

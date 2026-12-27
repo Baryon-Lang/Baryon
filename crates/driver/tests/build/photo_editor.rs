@@ -79,6 +79,58 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
         "brushes.byn",
         include_str!("../../../../docs/examples/photo_editor/brushes.byn"),
     ),
+    (
+        "effects.byn",
+        include_str!("../../../../docs/examples/photo_editor/effects.byn"),
+    ),
+    (
+        "adjusting.byn",
+        include_str!("../../../../docs/examples/photo_editor/adjusting.byn"),
+    ),
+    (
+        "sizing.byn",
+        include_str!("../../../../docs/examples/photo_editor/sizing.byn"),
+    ),
+    (
+        "straighten.byn",
+        include_str!("../../../../docs/examples/photo_editor/straighten.byn"),
+    ),
+    (
+        "tracing.byn",
+        include_str!("../../../../docs/examples/photo_editor/tracing.byn"),
+    ),
+    (
+        "counting.byn",
+        include_str!("../../../../docs/examples/photo_editor/counting.byn"),
+    ),
+    (
+        "making.byn",
+        include_str!("../../../../docs/examples/photo_editor/making.byn"),
+    ),
+    (
+        "trial.byn",
+        include_str!("../../../../docs/examples/photo_editor/trial.byn"),
+    ),
+    (
+        "cage.byn",
+        include_str!("../../../../docs/examples/photo_editor/cage.byn"),
+    ),
+    (
+        "pulling.byn",
+        include_str!("../../../../docs/examples/photo_editor/pulling.byn"),
+    ),
+    (
+        "staying.byn",
+        include_str!("../../../../docs/examples/photo_editor/staying.byn"),
+    ),
+    (
+        "gimps.byn",
+        include_str!("../../../../docs/examples/photo_editor/gimps.byn"),
+    ),
+    (
+        "captions.byn",
+        include_str!("../../../../docs/examples/photo_editor/captions.byn"),
+    ),
 ];
 
 /// A stroke that something interrupts: the keyboard, a new size, another window or a dialog. The
@@ -121,7 +173,7 @@ fn the_example_photo_editor_survives_interrupted_strokes() -> io::Result<()> {
     wait_for(&screen, [(620, 300), places[0]], [stroke; 2])?;
     let after = screen.colors(places)?;
     // The same with the picture saved and opened again.
-    screen.act("key ctrl+s key Return")?;
+    screen.act("key ctrl+s key Return sleep 0.5 key Return sleep 0.5")?;
     screen.act("mousemove 500 400 mousedown 1 key ctrl+o mouseup 1 type picture.png")?;
     screen.act("key Return mousemove 520 400 sleep 0.5")?;
     let ended = running.try_wait()?;
@@ -153,8 +205,8 @@ fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
     screen.act("mousemove 400 300 mousedown 1 mousemove 500 300 mouseup 1")?;
     screen.act("mousemove 400 350 mousedown 1 mousemove 500 350 mouseup 1 key ctrl+z")?;
     // The last row of the Edit menu gives colours 16 bits.
-    screen.act("mousemove 118 22 click 1 mousemove 118 385 click 1")?;
-    screen.act("key ctrl+s key Home key 7 key Return")?;
+    screen.act("mousemove 118 22 click 1 mousemove 118 409 click 1")?;
+    screen.act("key ctrl+s key Home key 7 key Return sleep 0.5 key Return")?;
     let saved = directory.join("7picture.png");
     let mut waits = 0;
     while !saved.exists() && waits < 500 {
@@ -291,9 +343,10 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
             [sky, sky, yellow],
         ),
         ("key ctrl+z", [yellow, sky, yellow]),
-        // The ninth filter turns the colours of what is selected into their negatives.
+        // Negative, among the colours, turns the colours of what is selected into their negatives.
         (
-            "mousemove 293 22 click 1 mousemove 293 241 click 1",
+            "mousemove 293 22 click 1 mousemove 293 49 click 1 mousemove 150 58 click 1 \
+             mousemove 150 253 click 1 key Return",
             [[0, 47, 159], sky, yellow],
         ),
         ("key ctrl+z", [yellow, sky, yellow]),

@@ -11,10 +11,12 @@ from math import pi
 from astrobaryon.units import deg as _deg
 from astrobaryon_models_fittable import copied, holding
 from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter, over_pixels
-from photutils_psf_normal import PixelGaussianProfile, RoundPixelProfile
+from photutils_psf_normal import (
+    PixelGaussianProfile, RoundPixelProfile, turned_slopes, turned_values,
+)
 from photutils_psf_profile import (
-    DEGREE, GAUSSIAN_FWHM_TO_SIGMA, BoundingRectangle, PSFModel, at_point, on_grid,
-    point_slopes, point_values, square, turned_rectangle,
+    DEGREE, GAUSSIAN_FWHM_TO_SIGMA, BoundingRectangle, PSFModel, at_point, in_bands,
+    on_grid, point_slopes, point_values, square, turned_rectangle,
 )
 from photutils_shown import model_brief
 
@@ -112,7 +114,7 @@ class GaussianPRF(Struct, PSFModel):
 
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
         """The model at each point of a grid, such as the `x` and `y` of `mgrid`."""
-        return on_grid(self, x, y)
+        return in_bands(self, x, y)
 
     def evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, x_fwhm: f64,
@@ -120,7 +122,7 @@ class GaussianPRF(Struct, PSFModel):
     ) -> Array[f64, 1]:
         """The model of the parameters given, not the model's own, at each point, as
         Photutils' `evaluate`."""
-        return point_values(PixelGaussianProfile(flux, x_fwhm, y_fwhm, theta), x, y, x_0, y_0)
+        return turned_values(PixelGaussianProfile(flux, x_fwhm, y_fwhm, theta), x, y, x_0, y_0)
 
     def fit_deriv(
         self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, x_fwhm: f64,
@@ -129,7 +131,7 @@ class GaussianPRF(Struct, PSFModel):
         """The derivatives of the model of the parameters given with respect to each
         parameter, one row per parameter in the order of `param_names`, one column per point,
         as Photutils' `fit_deriv`."""
-        return point_slopes(PixelGaussianProfile(flux, x_fwhm, y_fwhm, theta), x, y, x_0, y_0)
+        return turned_slopes(PixelGaussianProfile(flux, x_fwhm, y_fwhm, theta), x, y, x_0, y_0)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,

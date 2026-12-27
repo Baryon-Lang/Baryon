@@ -19,7 +19,7 @@ def disk(radius: int) -> Raises[Array[bool, 2], ValueError]:
     `ValueError` for a radius below 0."""
     _not_below_zero(radius)
     size = 2 * radius + 1
-    footprint: Array[bool, 2] = Array.zeros((size, size)) != 0.0
+    footprint: Array[bool, 2] = Array.zeros((size, size), bool)
     for i in range(size):
         for j in range(size):
             footprint[i, j] = (i - radius) ** 2 + (j - radius) ** 2 <= radius ** 2
@@ -31,7 +31,7 @@ def diamond(radius: int) -> Raises[Array[bool, 2], ValueError]:
     rows and the columns. `diamond(1)` is a pixel and its four edge neighbours."""
     _not_below_zero(radius)
     size = 2 * radius + 1
-    footprint: Array[bool, 2] = Array.zeros((size, size)) != 0.0
+    footprint: Array[bool, 2] = Array.zeros((size, size), bool)
     for i in range(size):
         for j in range(size):
             footprint[i, j] = abs(i - radius) + abs(j - radius) <= radius
@@ -50,7 +50,7 @@ def footprint_rectangle(shape: tuple[int, int]) -> Raises[Array[bool, 2], ValueE
     rows, columns = shape
     if rows < 1 or columns < 1:
         raise ValueError("the sides of a footprint must be 1 or more")
-    return Array.zeros((rows, columns)) == 0.0
+    return Array.ones((rows, columns), bool)
 
 
 def _placed(footprint: Array[bool, 2] | None, turned: bool) -> Array[bool, 2]:
@@ -58,7 +58,7 @@ def _placed(footprint: Array[bool, 2] | None, turned: bool) -> Array[bool, 2]:
     being added before the first, and turned half round when `turned`. A pixel and its four edge
     neighbours for none."""
     if footprint is None:
-        cross: Array[bool, 2] = Array.zeros((3, 3)) != 0.0
+        cross: Array[bool, 2] = Array.zeros((3, 3), bool)
         for k in range(3):
             cross[1, k] = True
             cross[k, 1] = True
@@ -67,7 +67,7 @@ def _placed(footprint: Array[bool, 2] | None, turned: bool) -> Array[bool, 2]:
     columns = footprint.shape[1]
     above = 1 - rows % 2
     left = 1 - columns % 2
-    placed: Array[bool, 2] = Array.zeros((rows + above, columns + left)) != 0.0
+    placed: Array[bool, 2] = Array.zeros((rows + above, columns + left), bool)
     for i in range(rows):
         for j in range(columns):
             if turned:

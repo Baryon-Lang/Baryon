@@ -23,6 +23,7 @@ from images_editing_order import Order
 from images_editing_stack import Going, Stack
 from images_editing_steps import Change, Patch, Step, look_of, with_image
 from images_editing_strokes import Stroke
+from images_editing_whole import Whole
 from math import ceil, hypot, isfinite
 
 # How many pixels wide and high a tile is.
@@ -49,16 +50,13 @@ class Painter(Struct):
         """`layers`, at least one, as `Stack.of` takes them, and no stroke yet."""
         nothing: Array[f32, 2] = Array.zeros((0, 0), dtype=f32)
         return Painter(
-            Order(Stack.of(layers, size, profile)), Image.new("RGBA", (1, 1)),
+            Order(Whole(Stack.of(layers, size, profile))), Image.new("RGBA", (1, 1)),
             Array.zeros((0, 0), dtype=bool), nothing, Stroke.of((0, 0), 0), (0, 0, 0, 0), False,
             None,
         )
 
     def begin(self: InOut[Self]) -> None:
-        """Begins a stroke on the chosen layer, a new step, which `paint` goes on with, or one of
-        the tools that retouch: `clone`, `heal`, `dodge`, `smudge`, `blur` and `sharpen`. A stroke
-        is for one of them. A group and an adjustment have no pixels to paint on, so
-        that after this the tools do nothing there."""
+        """Begins a stroke, as `begin` of `Warper` says."""
         if not (self.layers[self.chosen].has_pixels() or self.is_on_mask):
             self._going = Going.NOTHING
             return
@@ -277,11 +275,15 @@ class Painter(Struct):
         self._reach = (
             min(left, box[0]), min(top, box[1]), max(right, box[2]), max(bottom, box[3]),
         )
+        self._ready(box)
+        return box
+
+    def _ready(self: InOut[Self], box: tuple[int, int, int, int]) -> Raises[None, ValueError]:
+        """Sees that `_before` can give the part `box`."""
         if not self._has_base:
             self._base = image_from(self._mask_base)
             self._has_base = True
         self._keep(box)
-        return box
 
     def _shares(self, box: tuple[int, int, int, int]) -> Array[f32, 2]:
         """How much of each pixel in the part `box` the stroke covers, as far as it is selected."""
@@ -452,7 +454,9 @@ class Painter(Struct):
         """Puts `image`, as large as the picture, in place of the chosen layer's, which the newest
         step `keeps` to go back to. No pixel is copied."""
         before = self.layers.pop(self.chosen)
-        self.layers.insert(self.chosen, with_image(before, image))
+        made = with_image(before, image)
+        made.filtered, before.filtered = before.filtered, made.filtered
+        self.layers.insert(self.chosen, made)
         if keeps:
             self._done[-1].patches.append(Patch(0, 0, before.image))
 

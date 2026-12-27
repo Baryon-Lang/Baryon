@@ -9,8 +9,11 @@ turned. `turn_back` gives another step, the one that makes it again.
 
 from images import Image
 from images.layers import Blend, Layer, merge_layers
+from images.paths import Path
 from images.selections import Selection
-from images_effects import Effect
+from images_editing_starts import Start, start_at, starts_of
+from images_effect_sheets import reach_of
+from images_effects import Effect, moved
 from images_editing_depth import clear_image, fill_box, mode_of
 from images_editing_masks import (
     MaskPart, changed_mask, copied_adjustment, copied_mask, mask_in, part_of, put_shares,
@@ -19,8 +22,10 @@ from images_flat import are_flat, flatten, on_black
 from images_flat_light import deep_picture
 from images_groups import move, nested, size_of
 from images_guides import Guides
+from images_knockout import Knockout
 from images_layered import deepest, shares_of
 from images_tables import byte_tables
+from images_layer_filters import Filtered, LayerFilter, moved_filtered
 from images_texts import Text, around, copied_text, text_name
 
 
@@ -40,6 +45,8 @@ class Change(Enum):
     NAME = 10  # gave a layer another name
     GUIDES = 11  # put guides elsewhere
     EFFECTS = 12  # gave a layer other effects
+    PATHS = 13  # changed the paths, which lie on no layer
+    CHANNEL = 14  # kept a selection by a name, or dropped it
 
 
 @layout("C")
@@ -56,6 +63,8 @@ class Look(Struct, Copy):
     in_numbers: bool = False  # whether it mixes sRGB numbers, as in Photoshop, and not light
     fill: f64 = 1.0  # 0 to 1, as `opacity`, but some modes of Photoshop's take it another way
     alpha_fills: bool = False  # whether these modes take what is half clear in it that way too
+    knockout: Knockout = Knockout.NONE  # what it mixes with, instead of all that lies below
+    gamma: f64 = 0.0  # at which it mixes when `in_numbers`, as texts do, or 0 for the numbers
 
 
 class Patch(Struct):
@@ -80,18 +89,26 @@ class Step(Struct):
     look: Look  # for `LOOK`, how the layer showed before
     patches: list[Patch] = []  # for `PAINT`, what was covered; the last is put back first
     parts: list[MaskPart] = []  # for `PAINT`, the same of the layer's mask
-    mask: Selection | None = None  # for `MASK`, the mask before
+    mask: Selection | None = None  # for `MASK`, the mask before, and for `CHANNEL` that one
     text: Text | None = None  # for `PAINT` and `MASK`, what the layer said before
+    filtered: list[Filtered] = []  # the layer's filters before, when `ends_filters`
+    ends_filters: int = 0  # 1 when `filtered` is what the layer had instead, one or none, and 0
+    #                        when the step left that alone; a `bool` would take as much room
+    filters: list[LayerFilter] = []  # those before, when only they changed, not what they work on
     held: list[Layer] = []  # for `REMOVE`, the layer itself, for `SIZE` and `DEPTH` all, and for
     #                        `MERGE` those that lay there before
     count: int = 1  # for `MERGE`, how many layers took their place, and for `RAISE`, how many moved
-    to: int = 0  # for `RAISE`, where the lowest of them lies now
+    to: int = 0  # for `RAISE`, where the lowest of them lies now, and for `CHANNEL` its row
     deeper: int = 0  # for `RAISE`, in how many groups more they lie now
-    by: tuple[int, int] = (0, 0)  # for `MERGE` while a group is pulled, how far it went
-    name: str = ""  # for `NAME`, what the layer was called before
+    by: tuple[int, int] = (0, 0)  # for `MERGE` while a group is pulled, how far it went, and for
+    #                               `PAINT` the same of what the layer's filters work on
+    name: str = ""  # for `NAME`, what the layer was called before, and for `CHANNEL` its name
     effects: list[Effect] = []  # for `EFFECTS`, those before
+    starts: list[Start] = []  # for `PAINT` and `MASK`, where the patterns of the layer started
     title: str = ""  # what a person reads of it in a list of the steps
     guides: Guides | None = None  # for `GUIDES` and `SIZE`, where the guides were before
+    paths: dict[str, Path] = {}  # for `PATHS` and `SIZE`, the paths before
+    channels: dict[str, Selection] = {}  # for `SIZE`, the kept selections before
     inside: int = 0  # for `ADD` and `REMOVE` of a group, how many layers under it are concerned
 
 
@@ -111,13 +128,16 @@ def turn_back(
                     layers[layer].mask = mask.copy()
                 case None:
                     layers[layer].mask = None
+        _turn_back_filters(layers[layer], step, back)
         back.text = copied_text(layers[layer].text)
         _say(layers[layer], step.text)
+        back.starts = starts_of(layers[layer].effects)
+        start_at(layers[layer].effects, step.starts)
         box = _turn_back_pixels(layers[layer], step, back)
         columns, rows = size_of(layers)
         return (back, (0, 0, columns, rows) if change == Change.MASK else box)
     look = step.look
-    if change == Change.GUIDES:
+    if change in [Change.GUIDES, Change.PATHS, Change.CHANNEL]:
         return (Step(change, layer, look), (0, 0, 0, 0))
     if change == Change.NAME:
         name = layers[layer].name.copy()
@@ -190,6 +210,35 @@ def _turn_back_pixels(
     return box
 
 
+def swap_filtered(layer: InOut[Layer], step: InOut[Step]) -> None:
+    """Exchanges the filters of `layer`, with the pixels that they work on, for those in `step`, or
+    puts them back when that was done before."""
+    layer.filtered, step.filtered = step.filtered, layer.filtered
+    step.ends_filters = 1 - step.ends_filters
+
+
+def shift_filtered(layer: InOut[Layer], by: tuple[int, int]) -> None:
+    """Moves what the filters of `layer` work on, if it has any, so far to the right and down."""
+    for k in range(len(layer.filtered)):
+        right, down = layer.filtered[k].at
+        layer.filtered[k].at = (right + by[0], down + by[1])
+
+
+def _turn_back_filters(layer: InOut[Layer], step: InOut[Step], back: InOut[Step]) -> None:
+    """What `turn_back` does to the filters that stay on a `layer`."""
+    if step.ends_filters == 1:
+        swap_filtered(layer, step)
+        while len(step.filtered) > 0:
+            back.filtered.append(step.filtered.pop())
+        back.ends_filters = 1
+    if step.by != (0, 0):
+        back.by = (-step.by[0], -step.by[1])
+        shift_filtered(layer, back.by)
+    if len(step.filters) > 0:
+        back.filters = layer.filtered[0].filters.copy()
+        layer.filtered[0].filters = step.filters.copy()
+
+
 def _say(layer: InOut[Layer], text: Text | None) -> None:
     """Makes `layer` one that says `text`, or no text. Its name follows when it was that of its
     text."""
@@ -237,7 +286,8 @@ def look_of(layer: Layer) -> Look:
     """How `layer` shows."""
     return Look(
         layer.opacity, layer.mode, layer.visible, layer.is_older, layer.pass_through,
-        layer.in_numbers, layer.fill, layer.alpha_fills,
+        layer.in_numbers, layer.fill, layer.alpha_fills, layer.knockout,
+        layer.gamma,
     )
 
 
@@ -250,6 +300,8 @@ def show_as(layer: InOut[Layer], look: Look) -> None:
     layer.in_numbers = look.in_numbers
     layer.fill = look.fill
     layer.alpha_fills = look.alpha_fills
+    layer.knockout = look.knockout
+    layer.gamma = look.gamma
     layer.pass_through = look.pass_through and layer.is_group
 
 
@@ -283,8 +335,9 @@ def plain_layer(
     look = look_of(layer)
     name = layer.name.copy()
     text = copied_text(layer.text)
+    filtered = moved_filtered(layer.filtered, layer.at)
     composite = layer.composite
-    effects = layer.effects.copy()
+    effects = moved(layer.effects, layer.at)  # its corner will be that of the picture
     depth = layer.depth
     mask = mask_in(layer, size)
     made = clear_layer(size, mode, name)
@@ -293,6 +346,7 @@ def plain_layer(
     made.composite = composite
     made.effects = effects
     made.text = text
+    made.filtered = filtered
     made.depth = depth
     show_as(made, look)
     return made
@@ -346,23 +400,52 @@ def picture_of(layers: list[Layer], first: int, last: int) -> Raises[Image, Valu
     return Image._of(made)
 
 
+def reach_in(layers: list[Layer]) -> int | None:
+    """How many pixels away the effects of `layers` can change others when one changes, 0 without
+    effects. `None` is anywhere, as with a gradient, which runs over all of its layer, or a
+    pattern, which starts at the layer's corner. A group's effects follow what the effects in it
+    make, so their ways add up."""
+    deepest_group = max([layer.depth for layer in layers])
+    ways: Array[int, 1] = Array.zeros(deepest_group + 1, int)
+    for layer in layers:
+        for effect in layer.effects:
+            if effect.visible:
+                if effect.ramp is not None or effect.pattern is not None:
+                    return None
+                ways[layer.depth] = max(ways[layer.depth], reach_of(effect))
+    return int(ways.sum())
+
+
+def widened(
+    box: tuple[int, int, int, int], by: int, size: tuple[int, int]
+) -> tuple[int, int, int, int]:
+    """`box` and so many pixels around it that lie in a picture of `size`."""
+    left, top, right, bottom = box
+    return (
+        max(left - by, 0), max(top - by, 0), min(right + by, size[0]), min(bottom + by, size[1])
+    )
+
+
 def put_together(
-    flat: InOut[Array[u8, 3]], layers: list[Layer], box: tuple[int, int, int, int]
+    flat: InOut[Array[u8, 3]], layers: list[Layer], box: tuple[int, int, int, int], reach: int = 0
 ) -> Raises[None, ValueError]:
     """Writes what `layers`, each as large as the picture, make into the part `box` of `flat`, on
-    black where they are clear."""
+    black where they are clear. `reach` is how far from a pixel their effects look, as `reach_in`
+    says."""
     last = len(layers) - 1
     if are_flat(layers, 0, last):
         flatten(flat, layers, box, 0, last)
         return
     left, top, right, bottom = box
-    merged = _older_picture(layers, 0, last, box).to_array(u8)
+    # Effects at the rim of a part do not see what lies beyond it, so the part is larger.
+    part = widened(box, reach, size_of(layers))
+    merged = _older_picture(layers, 0, last, part).to_array(u8)
     tables = byte_tables()
     for row in prange(top, bottom):
         for column in range(left, right):
-            alpha = merged[row - top, column - left, 3]
+            alpha = merged[row - part[1], column - part[0], 3]
             for channel in range(3):
-                sample = merged[row - top, column - left, channel]
+                sample = merged[row - part[1], column - part[0], channel]
                 flat[row, column, channel] = on_black(sample, alpha, tables)
 
 
@@ -370,8 +453,8 @@ def _older_picture(
     layers: list[Layer], first: int, last: int, box: tuple[int, int, int, int]
 ) -> Raises[Image, ValueError]:
     """The part `box` of what the layers from `first` to `last` make, when some of them mix as in
-    GIMP 2.8, or only some of them as in Photoshop, or have effects, which only `merge_layers`
-    knows. With effects `box` must be the whole picture, since they reach out of it."""
+    GIMP 2.8, or only some of them as in Photoshop, or have effects or a knockout, which only
+    `merge_layers` knows. Effects see nothing beyond `box`."""
     parts: list[Layer] = []
     for k in range(first, last + 1):
         is_group = layers[k].is_group

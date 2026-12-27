@@ -33,6 +33,9 @@
 //! of [`Builtin::SumAlong`] instead, which array expansion turns into these loops over the
 //! expression without storing it (decision 0041, amended).
 //!
+//! A large array of floats along one axis goes to the runtime, which shares it among the cores
+//! ([`axis_large`](crate::axis_large)).
+//!
 //! Cost: one pass over the array, plus one call per row for a float sum along the last axis.
 
 use crate::builder::Builder;
@@ -133,7 +136,33 @@ impl<'db> Builder<'db> {
     /// some but not all of the dimensions of the array at `source`, in order, of type `ty` with real
     /// elements, or complex ones for a product, into `place` as `result_type`, the array's type
     /// without those axes. `a.mean(axis=k)` and `a.var(axis=k)` sum through here too.
+    ///
+    /// A large array of floats goes to the runtime ([`axis_large`](crate::axis_large)), every other
+    /// to the loops of this module.
     pub(crate) fn reduce_along(
+        &mut self,
+        place: Place,
+        method: &str,
+        array: (&Place, types::Type<'db>, types::Type<'db>),
+        axes: &[u32],
+        node: NodeId,
+    ) {
+        let (source, ty, _) = array;
+        let Some(reduction) = self.line_reduction(method, ty, axes) else {
+            return self.reduce_in_loops(place, method, array, axes, node);
+        };
+        let large = self.has_many_lines((source, ty), reduction, node);
+        self.choose(large, node, |builder, call| {
+            if call {
+                builder.reduce_lines(place.clone(), reduction, array, None, node);
+            } else {
+                builder.reduce_in_loops(place.clone(), method, array, axes, node);
+            }
+        });
+    }
+
+    /// [`reduce_along`](Self::reduce_along) by loops where the reduction stands, on one core.
+    pub(crate) fn reduce_in_loops(
         &mut self,
         place: Place,
         method: &str,
@@ -158,16 +187,9 @@ impl<'db> Builder<'db> {
             .rev()
             .take_while(|dimension| axes.contains(dimension))
             .count();
-        let result = self.temporary(result_type, node);
-        let start = if let TypeKind::Array { .. } = result_type.kind(self.db) {
-            Rvalue::NewArray(result_type, kept.clone())
-        } else {
-            let Some(zeros) = self.filled(result_type, 0, node) else {
-                return;
-            };
-            Rvalue::Use(zeros)
+        let Some(result) = self.new_result(result_type, &kept, node) else {
+            return;
         };
-        self.assign(Place::from(result), start, node);
         let reduced = Reduced {
             source: source.clone(),
             result: Place::from(result),
@@ -194,6 +216,24 @@ impl<'db> Builder<'db> {
         }
         let moved = self.take(Place::from(result), result_type);
         self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// A temporary of the type `ty`, an `Array` or `Fixed` array, of the lengths `kept`, for the
+    /// loops of a reduction to fill. `None` when a `Fixed` one cannot be built, which is reported.
+    pub(crate) fn new_result(
+        &mut self,
+        ty: types::Type<'db>,
+        kept: &[Operand<'db>],
+        node: NodeId,
+    ) -> Option<Local> {
+        let result = self.temporary(ty, node);
+        let start = if let TypeKind::Array { .. } = ty.kind(self.db) {
+            Rvalue::NewArray(ty, kept.to_vec())
+        } else {
+            Rvalue::Use(self.filled(ty, 0, node)?)
+        };
+        self.assign(Place::from(result), start, node);
+        Some(result)
     }
 
     /// `e.sum(axis)` of a whole-array expression `e` that has just been computed into the

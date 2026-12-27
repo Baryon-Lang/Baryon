@@ -1,0 +1,263 @@
+"""Internal file of the image library (roadmap 4.8.178): Edge, Laplace and Image Gradient for
+pictures of floats. A program cannot import this file.
+
+The results are those of `edges`, `laplace_lines` and `gradient` in `images_edges`, to the last bit.
+There a sample is changed into light and back into its sRGB number, and so is what Edge and Laplace
+find, which takes four powers. All four together change nothing but the last digits of a 64-bit
+float, and the result is one of 32 bits. So here the samples are taken as they are, and only where
+the last digits could tip the result, the powers are asked.
+"""
+
+from math import atan2, hypot, nan
+
+from images_blur import Border
+from images_colors import encoded, linear
+from images_edges import Edge, edge_of, inside
+from images_outlines import line_row, turn_row
+
+# How far a number that went to light and back, and what is added up from such numbers, may be off,
+# as a share of them all together. It is ten times what was measured.
+_OFF: Final = 0.00000000000001
+# Where the curve goes from its line into the power, the way there and back is less exact. A number
+# from the first to the second counts as unsure.
+_BEND: Final = 0.04044
+_PAST_BEND: Final = 0.04046
+_UNSURE: Final = 1e300  # the size of such a number, so large that the powers are asked
+
+
+class _Around(Struct):
+    """The samples in the row above a row, the row itself and the one below, with a pixel more at
+    either end, the colours of a pixel side by side."""
+
+    near: Array[f64, 2]
+    sizes: Array[f64, 1]  # of the three below each other, added up
+    colors: int  # from one pixel to the next
+
+
+def edges_of_floats(
+    samples: Array[f32, 3], edge: Edge, amount: f64, border: Border
+) -> Array[f32, 3]:
+    """`edges` for `samples` with 1 to 4 channels, of which an even last one is an alpha and
+    stays."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    result = samples.copy()
+    if columns == 0:
+        return result
+    for row in prange(rows):
+        around = _around(samples, row, border)
+        block = Array.zeros((3, 3), f64)
+        # Where a picture is even the powers are asked each time, so the last answer is kept for
+        # each colour: the nine samples and the result.
+        asked, answers = Array.fill((colors, 9), nan), Array.zeros(colors, f32)
+        for column in range(columns):
+            for channel in range(colors):
+                place = column * colors + channel
+                _fill(block, around, place)
+                found = edge_of(block, edge, amount)
+                doubt = _OFF * (amount * _size(around, place) + abs(found))
+                if _is_sure(found, doubt):
+                    result[row, column, channel] = f32(found)
+                    continue
+                if not _is_same(asked, channel, block):
+                    _ask(block, channel, asked)
+                    answers[channel] = f32(_exact(edge_of(block, edge, amount)))
+                result[row, column, channel] = answers[channel]
+    return result
+
+
+def laplace_of_floats(samples: Array[f32, 3]) -> Array[f32, 3]:
+    """`laplace_lines` for `samples` as in `edges_of_floats`."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    wide = columns * colors
+    # In a high narrow picture the arrays below take longer than a row, so some rows share them.
+    together = max(1, rows // 64)
+    count, ends = (rows + together - 1) // together, wide + 2 * colors
+    # Row after row the `sides` of `laplace_of_samples` in `images_outlines`.
+    bands = Array.zeros((count, together, ends), u8)
+    for band in prange(count):
+        turns, block = Array.zeros(wide, f64), Array.zeros((3, 3), f64)
+        # As in `edges_of_floats`.
+        asked, answers = Array.fill((colors, 9), nan), Array.zeros(colors, f64)
+        for i in range(min(together, rows - band * together)):
+            around = _around(samples, band * together + i, Border.CLAMP)
+            turn_row(around.near, colors, turns)
+            for place in range(wide):
+                if abs(turns[place]) <= 10.0 * _OFF * _size(around, place):
+                    channel = place % colors
+                    _fill(block, around, place)
+                    if not _is_same(asked, channel, block):
+                        _ask(block, channel, asked)
+                        answers[channel] = _turn(block)
+                    turns[place] = answers[channel]
+            for place in range(ends if columns > 0 else 0):
+                inner = place - colors if place >= colors else place
+                turn = turns[inner if inner < wide else inner - colors]
+                side = (u8(1) if turn < 0.0 else u8(0)) + (u8(2) if turn > 0.0 else u8(0))
+                bands[band, i, place] = side
+    result = samples.copy()
+    for row in prange(rows):
+        around, lines = _around(samples, row, Border.CLAMP), Array.zeros(wide, f64)
+        beside = (max(0, row - 1), row, min(rows - 1, row + 1))
+        line_row(around.near, bands.reshape(count * together, ends), beside, colors, lines)
+        for column in range(columns):
+            for channel in range(colors):
+                place = column * colors + channel
+                # NaN is only where infinity or NaN is near and there is no line.
+                if not lines[place] > 0.0:
+                    result[row, column, channel] = f32(0.0)
+                elif _is_sure(lines[place], _OFF * _size(around, place)):
+                    result[row, column, channel] = f32(lines[place])
+                else:
+                    result[row, column, channel] = _strength(around, place)
+    return result
+
+
+def gradient_of_floats(samples: Array[f32, 3]) -> tuple[Array[f32, 2], Array[f32, 2]]:
+    """`gradient` for `samples` as in `edges_of_floats`: the sizes and the directions."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    sizes, directions = Array.zeros((rows, columns), f32), Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        around = _around(samples, row, Border.CLAMP)
+        for column in range(columns):
+            most, second, across, down, doubt = 0.0, 0.0, 0.0, 0.0, 0.0
+            for channel in range(colors):
+                x, y = _slopes(around, column * colors + channel, False)
+                size = hypot(x, y)
+                # Two alike samples are alike as numbers too, so that 0 is 0 without a doubt. NaN
+                # counts for nothing in `gradient`, but makes the doubt one here.
+                if size != 0.0:
+                    doubt += _OFF * _size(around, column * colors + channel)
+                if size > most:
+                    most, second, across, down = size, most, x, y
+                else:
+                    second = max(second, size)
+            turn = atan2(down, across)
+            # Along a row or a column the direction does not hang on the length.
+            turned = 0.0 if across == 0.0 or down == 0.0 else doubt / most
+            is_known = doubt == 0.0 or (
+                _is_sure(most, doubt) and _is_sure(turn, turned) and most - second > 2.0 * doubt
+            )
+            if not is_known:
+                most, across, down = 0.0, 0.0, 0.0
+                for channel in range(colors):
+                    x, y = _slopes(around, column * colors + channel, True)
+                    if hypot(x, y) > most:
+                        most, across, down = hypot(x, y), x, y
+                turn = atan2(down, across)
+            if most > 0.0:
+                sizes[row, column], directions[row, column] = f32(most), f32(turn)
+    return (sizes, directions)
+
+
+def _around(samples: Array[f32, 3], row: int, border: Border) -> _Around:
+    """The samples around a `row`. Past the picture is what `border` says."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    outside = 1.0 if border == Border.WHITE else 0.0
+    near = Array.fill((3, (columns + 2) * colors), outside)
+    sizes = Array.zeros((columns + 2) * colors, f64)
+    for i in range(3):
+        y = inside(row + i - 1, rows, border)
+        if y >= 0:
+            for column in range(columns):
+                for channel in range(colors):
+                    near[i, (column + 1) * colors + channel] = f64(samples[y, column, channel])
+            for end in range(2):
+                x = inside(-1 if end == 0 else columns, columns, border)
+                for channel in range(colors if x >= 0 else 0):
+                    place = end * (columns + 1) * colors + channel
+                    near[i, place] = near[i, (x + 1) * colors + channel]
+        for place in range(len(sizes)):
+            size = abs(near[i, place])
+            sizes[place] += _UNSURE if _BEND < size < _PAST_BEND else size
+    return _Around(near, sizes, colors)
+
+
+def _fill(block: InOut[Array[f64, 2]], around: _Around, place: int) -> None:
+    """Writes the nine samples around `place` of the row into `block`."""
+    step = around.colors
+    # `near` has a pixel more at either end than the row.
+    with unsafe:
+        for i in range(3):
+            block.unchecked[i, 0] = around.near.unchecked[i, place]
+            block.unchecked[i, 1] = around.near.unchecked[i, place + step]
+            block.unchecked[i, 2] = around.near.unchecked[i, place + 2 * step]
+
+
+def _size(around: _Around, place: int) -> f64:
+    """The sizes of the nine samples around `place` of the row, added up."""
+    step = around.colors
+    # As in `_fill`.
+    with unsafe:
+        left, right = around.sizes.unchecked[place], around.sizes.unchecked[place + 2 * step]
+        return left + around.sizes.unchecked[place + step] + right
+
+
+def _exact(sample: f64) -> f64:
+    """The sRGB number of `sample` as `images_edges` gets it: changed into light and back."""
+    return encoded(linear(sample))
+
+
+def _is_sure(number: f64, doubt: f64) -> bool:
+    """Whether `number`, which may be off by `doubt`, is the same as an `f32` after another way to
+    light and back. It is not for NaN."""
+    more = doubt + _OFF * abs(number)
+    if _BEND < abs(number) < _PAST_BEND:
+        return False
+    return f32(number - more) == f32(number + more)
+
+
+def _is_same(asked: Array[f64, 2], channel: int, block: Array[f64, 2]) -> bool:
+    """Whether the nine samples of `block` are those asked last for this `channel`."""
+    for i in range(9):
+        if asked[channel, i] != block[i // 3, i % 3]:
+            return False
+    return True
+
+
+def _ask(block: InOut[Array[f64, 2]], channel: int, asked: InOut[Array[f64, 2]]) -> None:
+    """Writes the nine samples of `block` down in `asked` and puts their exact numbers in their
+    place. A row of pixels that are all the same asks once, so alike samples side by side share
+    their powers: a narrow picture would else spend most of its time here."""
+    before, number = nan, nan
+    for i in range(3):
+        for j in range(3):
+            sample = block[i, j]
+            asked[channel, 3 * i + j] = sample
+            if sample != before:
+                before, number = sample, _exact(sample)
+            block[i, j] = number
+
+
+def _turn(block: Array[f64, 2]) -> f64:
+    """The nine numbers less nine times the middle one, added up in the order of `laplace_lines`,
+    as a rounding step decides on which side of 0 it is where all are alike."""
+    total = -9.0 * block[1, 1]
+    for i in range(3):
+        for j in range(3):
+            total += block[i, j]
+    return total
+
+
+def _strength(around: _Around, place: int) -> f32:
+    """The largest difference at `place` of the row from the four nearest, by their numbers."""
+    step = around.colors
+    own, best = _exact(around.near[1, place + step]), 0.0
+    best = max(best, abs(_exact(around.near[0, place + step]) - own))
+    best = max(best, abs(_exact(around.near[1, place]) - own))
+    best = max(best, abs(_exact(around.near[1, place + 2 * step]) - own))
+    return f32(_exact(max(best, abs(_exact(around.near[2, place + step]) - own))))
+
+
+def _slopes(around: _Around, place: int, is_exact: bool) -> tuple[f64, f64]:
+    """The differences between the samples on the two sides of `place` of the row, across and
+    down, or with `is_exact` those of their numbers."""
+    step = around.colors
+    left, right = around.near[1, place], around.near[1, place + 2 * step]
+    above, below = around.near[0, place + step], around.near[2, place + step]
+    if is_exact:
+        return (_exact(left) - _exact(right), _exact(above) - _exact(below))
+    return (left - right, above - below)

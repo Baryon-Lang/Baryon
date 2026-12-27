@@ -1,0 +1,8 @@
+2 0 True
+7 0 True
+256 0 True
+2 True True 0
+7 True True 0
+256 True True 0
+900 True True 0
+1000000 True True 0

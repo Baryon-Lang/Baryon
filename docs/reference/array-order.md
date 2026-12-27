@@ -55,12 +55,15 @@ def main() -> None:
 - `a` holds whole numbers or floats and has rank 1 or 2. An array of `str` is sorted by its
   positions, `words[words.argsort()]`. NumPy's `kind=` and `order=` are not built.
 - **Cost:** about `n` steps for `f64` and `i64`, whatever the values and on any processor: the sort
-  puts the numbers in order by their bits, eight at a time, and compares only neighbours. On one
-  core of a 2.3 GHz Xeon a million random `f64`s take 22 ms and four million 100, or 38 on four
-  cores, where NumPy takes 34 on one with AVX-512. An array that holds NaN or `-0.0` is sorted by
-  `a.argsort()` and one more pass, about 1.6 times as long. An array of another type, such as
-  `f32`, takes about `n log n` comparisons, 0.13 s for a million; `a[a.argsort()]` gives the same
-  array and converts it first, which is faster for a long one.
+  puts the numbers in order by their bits, eight at a time, and compares only neighbours. More than
+  100,000 are divided into parts of 8,192 to 65,536 first, which every core sorts. On one core of a
+  2.3 GHz Xeon a million random `f64`s take 24 ms and 16 million 530, or 280 on four cores, where
+  NumPy takes 160 on one with AVX-512; `i64`s take the same or less. Integers in a range not much
+  wider than their number, up to a million different ones, are counted, and an array that rises
+  already is copied, a million in 2 ms. An array that holds NaN or `-0.0` is sorted by `a.argsort()`
+  and one more pass, about 1.6 times as long. An array of another type, such as `f32`, takes about
+  `n log n` comparisons, 0.13 s for a million; `a[a.argsort()]` gives the same array and converts it
+  first, which is faster for a long one.
 
 ## Reversing
 

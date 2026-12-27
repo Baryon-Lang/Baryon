@@ -16,16 +16,27 @@ Cost: one pass over the bytes summed.
 from time import time
 from frame_fits_write import fits_card, fits_text
 
+_PIECE: Final = 32768  # the bytes added up at a time
+
 
 def fits_sum(data: Array[u8, 1], start: int, end: int, total: int) -> int:
     """`total` plus the ones' complement sum of the bytes `start` to `end` of `data`, taken
     as big-endian 32-bit words from `start`; `end - start` is a multiple of 4."""
-    for at in range(start, end, 4):
-        word = (int(data[at]) << 24) | (int(data[at + 1]) << 16)
-        word = word | (int(data[at + 2]) << 8) | int(data[at + 3])
-        total = total + word
+    for at in range(start, end, _PIECE):
+        # The words of a piece add up without overflow, and carry once.
+        for word in Array.frombuffer(data[at : min(end, at + _PIECE)], u32, byteorder=">"):
+            total += int(word)
         total = (total & 0xFFFFFFFF) + (total >> 32)
     return (total & 0xFFFFFFFF) + (total >> 32)
+
+
+def data_sum(data: Array[u8, 1], byte: int) -> int:
+    """The `DATASUM` of `data`, whose last block of 2,880 bytes a file fills with `byte`."""
+    words = len(data) // 2880 * 2880
+    last: Array[u8, 1] = Array.fill(2880, u8(byte))
+    last[: len(data) - words] = data[words:]
+    total = fits_sum(data, 0, words, 0)
+    return fits_sum(last, 0, 2880, total) if len(data) > words else total
 
 
 def _spread(byte: int) -> list[int]:

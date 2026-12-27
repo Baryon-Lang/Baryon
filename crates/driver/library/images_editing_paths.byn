@@ -1,0 +1,43 @@
+"""Internal file of the image library (roadmap 4.8.152): the paths of a picture in an `Editor` of
+`images.editing`: how they are copied into a step, and how they follow a picture that is cut, scaled
+or turned. A program cannot import this file.
+"""
+
+from images.paths import Curve, Node, Path
+from images_editing_starts import Start
+
+
+def moved_paths(
+    paths: dict[str, Path], way: Callable[[f64, f64], Start]
+) -> dict[str, Path]:
+    """`paths` with every place where `way` takes it, in the same order. `way` moves straight lines
+    to straight lines, so moving the handles too moves the whole curve."""
+    moved: dict[str, Path] = {}
+    for name, path in paths.items():
+        curves: list[Curve] = []
+        for curve in path.curves:
+            nodes: list[Node] = []
+            for node in curve.nodes:
+                x, y = node.point
+                before_x, before_y = node.before
+                after_x, after_y = node.after
+                nodes.append(Node(way(x, y), way(before_x, before_y), way(after_x, after_y)))
+            curves.append(Curve(nodes, curve.closed))
+        moved[name] = Path(curves)
+    return moved
+
+
+def copied_paths(paths: dict[str, Path]) -> dict[str, Path]:
+    """The same paths in a value of their own."""
+    return moved_paths(paths, lambda x, y: (x, y))
+
+
+def check_paths(paths: dict[str, Path]) -> Raises[None, ValueError]:
+    """Raises a `ValueError` for a place that is not finite or past 1e9 pixels."""
+    for path in paths.values():
+        path._check_all()
+
+
+def nodes_in(paths: dict[str, Path]) -> int:
+    """How many nodes `paths` have in all."""
+    return sum(sum(len(curve.nodes) for curve in path.curves) for path in paths.values())

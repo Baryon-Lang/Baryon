@@ -1,0 +1,99 @@
+"""Patterns that follow a layer in an `Editor` (roadmap 4.8.23.6), beside `merge_layers` of the same
+layer where it ought to be. The layer lies off the corner of the picture."""
+
+from images import Image, Transpose
+from images.editing import Editor
+from images.layers import Effect, Layer, Pattern, merge_layers, open_layers
+from images.transforms import Transform
+
+def tile() -> Raises[Image, ValueError]:
+    """Seven by five pixels, each of another colour."""
+    pixels: Array[u8, 3] = Array.zeros((5, 7, 3), u8)
+    for row in range(5):
+        for column in range(7):
+            pixels[row, column, 0] = u8(30 * column)
+            pixels[row, column, 1] = u8(50 * row)
+            pixels[row, column, 2] = u8(200 - 20 * column)
+    return Image.fromarray(pixels)
+
+
+def layers_at(
+    corner: tuple[int, int], offset: tuple[f64, f64], follows: bool = True
+) -> Raises[list[Layer], ValueError]:
+    """A picture with a layer of 20 by 12 pixels at `corner`, whose pattern starts at an `offset`
+    from there. A stroke has the pattern too. They mix numbers, as those of an opened file do."""
+    layer = Layer(Image.new("RGBA", (20, 12), "white"), at=corner)
+    pattern = Pattern(tile(), offset=offset, follows_layer=follows)
+    layer.effects = [
+        Effect.pattern_overlay(pattern.copy()), Effect.stroke(size=2.0, pattern=pattern.copy())
+    ]
+    layers = [Layer(Image.new("RGB", (50, 40), "navy")), layer.copy()]
+    for k in range(2):
+        layers[k].in_numbers = True
+    return layers
+
+
+def is_same(editor: Editor, layers: list[Layer]) -> Raises[bool, ValueError]:
+    """Whether `editor` shows what `layers` make."""
+    wanted = merge_layers(layers, editor.size).to_array(u8)
+    return bool((editor.flat == wanted[:, :, 0:3]).all())
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    for follows in [True, False]:
+        layers = layers_at((11, 6), (2.0, 1.0), follows)
+        editor = Editor.from_layers(layers_at((11, 6), (2.0, 1.0), follows), (50, 40))
+        print("follows" if follows else "stays", is_same(editor, layers))
+        editor.move_layer((3, 1))
+        editor.move_layer((1, 2))
+        there = layers_at((15, 9), (2.0, 1.0), follows)
+        print("moved", is_same(editor, there))
+        editor.save("moved.psd")
+        print("opened", is_same(Editor.open("moved.psd"), there))
+        print("in layers", is_same(editor, open_layers("moved.psd").layers))
+        editor.undo()
+        print("undone", is_same(editor, layers))
+        editor.redo()
+        print("redone", is_same(editor, there))
+        editor.settle()
+        editor.move_layer((-4, -3))
+        print("moved back", is_same(editor, layers))
+        editor.transform_layer(Transform.shift(-5.0, 4.0))
+        print("sent", is_same(editor, layers_at((6, 10), (2.0, 1.0), follows)))
+        editor.undo()
+        print("undone", is_same(editor, layers))
+    editor = Editor.from_layers(layers_at((11, 6), (2.0, 1.0)), (50, 40))
+    before = editor.flat.copy()
+    editor.crop((4, 3, 44, 33))
+    print("cropped", bool((editor.flat == before[3:33, 4:44]).all()))
+    editor.undo()
+    print("undone", bool((editor.flat == before).all()))
+    editor.resize((100, 80))
+    match editor.layers[1].effects[0].pattern:
+        case Pattern() as pattern:
+            print("resized", pattern.offset)
+        case None:
+            print("no pattern")
+    editor.undo()
+    # Turning four times, or mirroring twice, takes the start back to where it was.
+    for method in [Transpose.ROTATE_90, Transpose.ROTATE_270, Transpose.ROTATE_180]:
+        for _ in range(4):
+            editor.transpose(method)
+        print(method, bool((editor.flat == before).all()))
+    for method in [Transpose.FLIP_LEFT_RIGHT, Transpose.TRANSPOSE, Transpose.TRANSVERSE]:
+        editor.transpose(method)
+        editor.transpose(method)
+        print(method, bool((editor.flat == before).all()))
+    editor.undo()
+    editor.redo()
+    print("redone", bool((editor.flat == before).all()))
+    # In a group all of it goes along, the pattern of the group too.
+    held = layers_at((11, 6), (2.0, 1.0))
+    group = Layer.group([held.pop(1)], name="Group")
+    group.effects = [Effect.stroke(size=3.0, pattern=Pattern(tile(), offset=(5.0, 3.0)))]
+    grouped = Editor.from_layers([held.pop(0), group.copy()], (50, 40))
+    print("group", is_same(grouped, [Layer(Image.new("RGB", (50, 40), "navy")), group.copy()]))
+    grouped.move_layer((4, 3))
+    group.layers[0].at = (15, 9)
+    group.effects = [Effect.stroke(size=3.0, pattern=Pattern(tile(), offset=(9.0, 6.0)))]
+    print("moved", is_same(grouped, [Layer(Image.new("RGB", (50, 40), "navy")), group.copy()]))

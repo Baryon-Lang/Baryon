@@ -5,7 +5,10 @@ and so does a layer that is moved, by its edges and its middle.
 
 import math
 import gui
+from counting import Histogram
 from images.editing import Editor
+from listing import WIDTH
+from stand_in import StandIn
 from tools import Tool
 
 _NEAR: Final = 8.0  # how far a guide pulls, in units of the desktop
@@ -35,9 +38,10 @@ class Lining(Struct):
         return Lining(True, True, 0, rulers, False, False, -1, 0, (0.0, 0.0, 0.0, 0.0))
 
     def menu(
-        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], view: InOut[gui.View]
+        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], view: InOut[gui.View],
+        histogram: InOut[Histogram]
     ) -> Raises[None, ValueError]:
-        """The menu that switches them."""
+        """The menu that switches them, and the `histogram`."""
         steps = [0, 8, 16, 32, 64, 100]
         names = [
             "Hide guides" if self.shows else "Show guides",
@@ -45,6 +49,7 @@ class Lining(Struct):
         ]
         for step in steps:
             names.append(f"Grid of {step}" if step > 0 else "No grid")
+        names.append("Hide histogram" if histogram.shows else "Histogram")
         chosen = ui.menu("View", names)
         if chosen == 0:
             self.shows = not self.shows
@@ -57,6 +62,8 @@ class Lining(Struct):
             none.columns = []
             none.rows = []
             editor.put_guides(none)
+        elif chosen == len(names) - 1:
+            histogram.shows = not histogram.shows
         elif chosen >= 3:
             self.grid = steps[chosen - 3]
             self.shows = True
@@ -204,3 +211,38 @@ class Lining(Struct):
             found.append((0.0, line, wide, line, _BLUE) if self.is_row
                          else (line, 0.0, line, high, _BLUE))
         return found
+
+
+def show(
+    ui: InOut[gui.Ui], picture: Array[u8, 3], view: InOut[gui.View],
+    changed: tuple[int, int, int, int], everything: bool, start: f64, lining: InOut[Lining],
+    corner: tuple[f64, f64] = (0.0, 0.0), pixel: f64 = 1.0
+) -> None:
+    """Shows `picture` from `start` pixels on, up to the column at the right, drawing only what
+    `changed` again, or `everything`. A stand-in for a part of the picture begins at `corner`, and
+    each of its pixels is as wide as `pixel` of the picture's."""
+    ui.column(left=start)
+    left, top, right, bottom = changed
+    part: gui.Box | None = None
+    if not everything:
+        part = gui.Box(float(left), float(top), float(right - left), float(bottom - top))
+    end = float(ui.view.width) - (WIDTH + 16.0) * ui.view.scale
+    width = max(end - start, 1.0)
+    if lining.shows:
+        lining.rulers = ui.ruled_canvas(
+            "The picture", picture, view, part, width, corner=corner, pixel=pixel
+        )
+    else:
+        ui.canvas("The picture", picture, view, changed=part, width=width)
+
+
+def show_small(
+    ui: InOut[gui.Ui], stand_in: InOut[StandIn], editor: Editor, view: gui.View, start: f64,
+    lining: InOut[Lining],
+) -> None:
+    """Shows `stand_in` where `view` shows the picture of `editor`, with its guides."""
+    stand_in.mark(lining.marks(editor, view))
+    show(
+        ui, stand_in.editor.shown, stand_in.view, (0, 0, 0, 0), True, start, lining,
+        stand_in.corner, float(stand_in.step),
+    )

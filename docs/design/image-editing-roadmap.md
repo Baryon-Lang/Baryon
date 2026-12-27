@@ -129,7 +129,26 @@ not from a count of users: what most photographs need comes first.
 | 17 | 4.8.131 | Add many layers to a large picture: a clear one takes 96 MB for 24 million pixels |
 | 18 | 4.8.134 | Paint with GIMP's brush files, or any tip but a round one |
 | 19 | 4.8.138 | See how large the brush is, and change it by a key, also on large pictures |
-| 20 | 4.8.105 | Edit a picture larger than memory |
+| 20 | 4.8.140 | Change colours on a layer of their own and come back to the settings, or give a layer a shadow or an outline |
+| 21 | 4.8.144 | Begin with an empty picture, bring one to the size a page asks for, and find what GIMP has |
+| 22 | 4.8.145 | Make a horizon level |
+| 23 | 4.8.148 | Take a tint, noise or a sharp background out of a photograph |
+| 24 | 4.8.152 | Come back to an outline drawn by hand, also one from a file of GIMP's or Photoshop's |
+| 25 | 4.8.153 | Cut a smooth shape out by hand, or draw a smooth line |
+| 26 | 4.8.157 | Keep an outline that took long to draw, also one from a file of GIMP's or Photoshop's |
+| 27 | 4.8.160 | Cut a thing out by its edges: a few points on it, or a rough selection round it |
+| 28 | 4.8.161 | See whether a picture is too dark, or its light parts have burnt out |
+| 29 | 4.8.163 | Make a small PNG file for a page or a letter |
+| 30 | 4.8.167 | Set how a layer of a Photoshop file mixes, or make a hole in the layers below |
+| 31 | 4.8.168 | Give a photograph the look that a `.cube` file holds |
+| 32 | 4.8.136 | Paint with the pen of a tablet, whose pressure counts |
+| 33 | 4.8.170 | Push, grow, shrink or swirl a part of a picture under the brush |
+| 34 | 4.8.174 | Empty edges cut off, also between things, and half clear pixels made clear or solid |
+| 35 | 4.8.5.10, 4.8.165 | Open the dark parts of a photograph, or take red eyes out |
+| 36 | 4.8.10.6 to 4.8.10.8 | The filters of the menu Distorts: first those that move pixels, then relief, prints and tiles, then wind, cloth and paper |
+| 37 | 4.8.10.9, 4.8.10.10 | The filters of the menu Map: first those that show a picture through another, a sphere or a formula, then those that lay it in pieces |
+| 38 | 4.8.10.11 to 4.8.10.13 | The filters of the menu Light and Shadow: first light in a photograph, then the shadows, glows and edges of shapes, then lamps, with Map Object |
+| 39 | 4.8.105 | Edit a picture larger than memory |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a
 little to `images.editing` and the rest to the example. They take the parts of the larger rows below

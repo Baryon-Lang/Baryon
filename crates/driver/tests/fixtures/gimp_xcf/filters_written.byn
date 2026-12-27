@@ -1,0 +1,74 @@
+"""Saves the layers of `filters.xcf` and `filters-stack.xcf`, whose filters GIMP kept, and opens the
+new files: they must hold the same filters and show the same. `check_filters.py` has GIMP open them.
+"""
+
+from images import Image
+from images.gimp_filters import LayerFilter, open_editor, open_filtered, use_filters
+from images.layers import Layer, LayeredImage, merge_layers, save_layers
+from images.paths import Path
+
+
+def filters_in(layers: list[Layer]) -> list[LayerFilter]:
+    """All filters of `layers` and of those in their groups."""
+    found: list[LayerFilter] = []
+    for layer in layers:
+        found.extend(filters_in(layer.layers))
+        for kept in layer.filtered:
+            found.extend(kept.filters.copy())
+    return found
+
+
+def alike(one: LayeredImage, other: LayeredImage) -> Raises[bool, ValueError]:
+    """Whether two files have the same filters, whose colours are 32-bit floats, and look alike."""
+    mine, others = filters_in(one.layers), filters_in(other.layers)
+    if len(mine) != len(others):
+        return False
+    for k in range(len(mine)):
+        if mine[k].name != others[k].name or mine[k].visible != others[k].visible:
+            return False
+        if len(mine[k].settings) != len(others[k].settings):
+            return False
+        for i in range(len(mine[k].settings)):
+            if abs(mine[k].settings[i] - others[k].settings[i]) > 1e-7:
+                print(mine[k].name, mine[k].settings, others[k].settings)
+                return False
+    here = merge_layers(one.layers, one.size).to_array(f32)
+    there = merge_layers(other.layers, other.size).to_array(f32)
+    return bool((abs(here - there) <= f32(1e-6)).all())
+
+
+def version(path: str) -> Raises[str, OSError]:
+    """The version of the format that the file at `path` is of."""
+    letters = Array.fromfile(path, u8, count=13)
+    return "".join([f"{int(letter) - 48}" for letter in letters[10:]])
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for name in ["filters", "filters-stack"]:
+        given = open_filtered(f"{name}.xcf")
+        made = f"written-{name}.xcf"
+        save_layers(made, given.layers, given.size, paths={"Round": Path.ellipse((9, 9, 40, 30))})
+        back = open_filtered(made)
+        count = len(filters_in(back.layers))
+        print(name, version(made), count, alike(given, back), len(back.paths))
+        # The layers of an editor are as large as the picture, and those of the file are not.
+        editor = open_editor(f"{name}.xcf")
+        editor.save("edited.xcf")
+        print("  edited:", alike(given, open_filtered("edited.xcf")))
+
+    editor = open_editor("filters-stack.xcf")
+    filters = editor.filters()
+    filters[2].settings[0] = 2.0  # Posterize with two levels
+    use_filters(editor, filters)
+    editor.save("edited.xcf")
+    again = open_editor("edited.xcf")
+    print("changed:", again.filters()[2].settings, (again.flat == editor.flat).all())
+    # One that GIMP does not know, and one without its settings: the layer keeps what they made.
+    for other in [LayerFilter("Vignette"), LayerFilter("gegl:box-blur")]:
+        editor.change_filters([other.copy()], Image.new("RGBA", editor.size, "navy"))
+        editor.save("edited.xcf")
+        again = open_editor("edited.xcf")
+        print(f"{other.name}:", len(again.filters()), (again.flat == editor.flat).all())
+    paper = [Layer(Image.new("RGB", (4, 3), "navy"))]
+    save_layers("edited.xcf", paper, (4, 3))
+    print("without:", version("edited.xcf"))

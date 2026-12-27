@@ -3,9 +3,22 @@ and the others rest here with all their layers and steps.
 """
 
 import gui
+from images import Image
 from images.editing import Editor
+from images.exr import to_screen
+from images.gimp_filters import open_editor
 
 UNSAVED: Final = "Not saved. Close it again to drop it."
+
+
+def night() -> Raises[Image, ValueError]:
+    """An empty night sky, in place of a photograph."""
+    sky: Array[u8, 3] = Array.zeros((800, 1200, 3), dtype=u8)
+    for row in range(800):
+        sky[row, :, 0] = u8(8 + row // 40)
+        sky[row, :, 1] = u8(12 + row // 25)
+        sky[row, :, 2] = u8(40 + row // 12)
+    return Image.fromarray(sky)
 
 
 class Pictures(Struct):
@@ -61,3 +74,29 @@ class Pictures(Struct):
 def name_in(path: str) -> str:
     """The name of the file at `path`, without the folders."""
     return path.split("/")[-1].copy()
+
+
+def opened(path: str) -> Raises[Editor, OSError | ValueError]:
+    """An editor of the file at `path`. The numbers of an OpenEXR file are light, and those of a
+    layer sRGB. What is brighter than white stays so, in floats, though a screen cannot show it. The
+    filters that GIMP 3 kept on the layers of an `.xcf` file are used, and can be changed."""
+    if path.lower().endswith(".exr"):
+        return Editor.from_image(to_screen(Image.open(path)))
+    return open_editor(path)
+
+
+def open_file(ui: InOut[gui.Ui]) -> Raises[tuple[Editor | None, str], OSError | ValueError]:
+    """Asks for a file and opens it, and gives the picture and its name. When there is none it gives
+    what to say about that, nothing when the person changed their mind."""
+    endings = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".xcf", ".psd", ".exr"]
+    path = gui.open_file(ui, "Open a picture", endings=endings)
+    if path is None:
+        return None, ""
+    try:
+        return opened(path), name_in(path)
+    except OSError as error:
+        if path.lower().endswith(".xcf") and " filter" in error.strerror:
+            return None, "Merge its filters in GIMP first."
+        return None, "That file does not open."
+    except ValueError as error:
+        return None, "That file does not open."

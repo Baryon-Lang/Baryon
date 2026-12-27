@@ -1,0 +1,218 @@
+"""Internal file of the image library (roadmap 4.8.20): unpacks the chunks of an OpenEXR file but
+for the wavelets, which are `exr_wavelets`. A program cannot import this file.
+
+Ported from the OpenEXR project's library, version 3.4.6 (`internal_rle.c`, `internal_zip.c`,
+`internal_pxr24.c` and `internal_b44.c`), under its BSD 3-clause license: see
+THIRD-PARTY-NOTICES.md.
+
+An unpacked chunk has its lines from top to bottom, in each the numbers of the first channel, then
+those of the next, all with the lowest byte first.
+"""
+
+from math import inf, log
+
+from exr_parts import B44, B44A, FLOAT, HALF, NONE, PIZ, PXR24, RLE, UINT, ExrChannel
+from exr_wavelets import from_wavelets
+from half_floats import from_half, to_half
+from zlib_streams import first_bytes
+
+# The most bytes that one packed byte can stand for: a zlib stream reaches 1,032, and PXR24 packs
+# only three bytes of the four of a float of 32 bits, which makes 1,376.
+MOST_GROWTH: Final = 1400
+
+
+def unpacked_chunk(
+    data: Array[u8, 1], packing: int, channels: list[ExrChannel], width: int, lines: int
+) -> Array[u8, 1]:
+    """What `data`, a chunk of `lines` lines of `width` pixels, holds, or nothing when it is
+    damaged. One that would not have become smaller is stored as it is."""
+    size = width * lines * sum([channel.bytes() for channel in channels])
+    if len(data) == size:
+        return data.copy()
+    nothing: Array[u8, 1] = Array.zeros(0, u8)
+    if len(data) > size or packing == NONE:
+        return nothing
+    if packing == PIZ:
+        return from_wavelets(data, channels, width, lines)
+    if packing == B44 or packing == B44A:
+        return _from_blocks(data, channels, width, lines)
+    if packing == RLE:
+        held = _from_runs(data, size)
+        return _joined(held) if len(held) == size else nothing
+    if packing == PXR24:
+        return _from_differences(data, channels, width, lines)
+    held, error = first_bytes(data, size)
+    return _joined(held) if error == 0 and len(held) == size else nothing
+
+
+def _from_runs(data: Array[u8, 1], size: int) -> Array[u8, 1]:
+    """The bytes that runs stand for: a number from 128, less than 0 with a sign, and as many bytes
+    as they are, or another number and a byte that comes once more than that. Nothing when they are
+    not `size` in all."""
+    nothing: Array[u8, 1] = Array.zeros(0, u8)
+    out = Array.zeros(size, u8)
+    at, made = 0, 0
+    while at < len(data):
+        count = int(data[at])
+        at += 1
+        if count >= 128:
+            count = 256 - count
+            if count > len(data) - at or count > size - made:
+                return nothing
+            out[made:made + count] = data[at:at + count]
+            at += count
+        else:
+            count += 1
+            if at >= len(data) or count > size - made:
+                return nothing
+            out[made:made + count] = data[at]
+            at += 1
+        made += count
+    return out if made == size else nothing
+
+
+def _joined(held: Array[u8, 1]) -> Array[u8, 1]:
+    """The bytes of which `held` has the differences, each from the one before and 128 more: first
+    those of every even place, then the others."""
+    size = len(held)
+    out = Array.zeros(size, u8)
+    if size == 0:
+        return out
+    before = int(held[0])
+    out[0] = held[0]
+    half = (size + 1) // 2
+    for k in range(1, half):
+        before = (before + int(held[k]) + 128) & 255
+        out[2 * k] = u8(before)
+    for k in range(size - half):
+        before = (before + int(held[half + k]) + 128) & 255
+        out[2 * k + 1] = u8(before)
+    return out
+
+
+def _from_differences(
+    data: Array[u8, 1], channels: list[ExrChannel], width: int, lines: int
+) -> Array[u8, 1]:
+    """The numbers of a chunk packed as Pixar's 24 bits: for each line and channel the highest byte
+    of every difference from the pixel before, then the next. Floats of 32 bits lack their
+    lowest."""
+    kept = sum([3 if channel.kind == FLOAT else channel.bytes() for channel in channels])
+    held, error = first_bytes(data, width * lines * kept)
+    if error != 0 or len(held) < width * lines * kept:
+        return Array.zeros(0, u8)
+    out = Array.zeros(width * lines * sum([channel.bytes() for channel in channels]), u8)
+    at, to = 0, 0
+    for _ in range(lines):
+        for channel in channels:
+            number = 0
+            if channel.kind == HALF:
+                for x in range(width):
+                    number += int(held[at + x]) << 8 | int(held[at + width + x])
+                    out[to + 2 * x] = u8(number & 255)
+                    out[to + 2 * x + 1] = u8((number >> 8) & 255)
+                at += 2 * width
+                to += 2 * width
+                continue
+            for x in range(width):
+                number += (
+                    int(held[at + x]) << 24 | int(held[at + width + x]) << 16
+                    | int(held[at + 2 * width + x]) << 8
+                )
+                if channel.kind == UINT:
+                    number += int(held[at + 3 * width + x])
+                number = number & 0xFFFFFFFF
+                out[to + 4 * x] = u8(number & 255)
+                out[to + 4 * x + 1] = u8((number >> 8) & 255)
+                out[to + 4 * x + 2] = u8((number >> 16) & 255)
+                out[to + 4 * x + 3] = u8(number >> 24)
+            at += (4 if channel.kind == UINT else 3) * width
+            to += 4 * width
+    return out
+
+
+def _from_blocks(
+    data: Array[u8, 1], channels: list[ExrChannel], width: int, lines: int
+) -> Array[u8, 1]:
+    """The numbers of a chunk packed in blocks of 4 by 4 pixels, which only channels of 16 bits
+    are."""
+    nothing: Array[u8, 1] = Array.zeros(0, u8)
+    line = width * sum([channel.bytes() for channel in channels])
+    out = Array.zeros(line * lines, u8)
+    has_even = any(channel.is_even and channel.kind == HALF for channel in channels)
+    lights = _lights() if has_even else Array.zeros(0, u16)
+    block = Array.zeros(16, int)
+    at, before = 0, 0
+    for channel in channels:
+        if channel.kind != HALF:
+            size = 4 * width
+            if size * lines > len(data) - at:
+                return nothing
+            for y in range(lines):
+                out[y * line + before:y * line + before + size] = data[at:at + size]
+                at += size
+            before += size
+            continue
+        for top in range(0, lines, 4):
+            for left in range(0, width, 4):
+                if len(data) - at < 3:
+                    return nothing
+                if data[at + 2] >= 52:  # all sixteen are the same
+                    block[:] = _signed(int(data[at]) << 8 | int(data[at + 1]))
+                    at += 3
+                else:
+                    if len(data) - at < 14:
+                        return nothing
+                    _take_block(data, at, block)
+                    at += 14
+                for y in range(min(4, lines - top)):
+                    to = (top + y) * line + before + 2 * left
+                    for x in range(min(4, width - left)):
+                        number = block[4 * y + x]
+                        if channel.is_even:
+                            number = int(lights[number])
+                        out[to + 2 * x] = u8(number & 255)
+                        out[to + 2 * x + 1] = u8(number >> 8)
+        before += 2 * width
+    return out
+
+
+def _signed(number: int) -> int:
+    """The float of 16 bits that `number` stands for in a block, where a larger number is always a
+    larger float."""
+    return number & 0x7FFF if number >= 0x8000 else number ^ 0xFFFF
+
+
+def _take_block(data: Array[u8, 1], at: int, block: InOut[Array[int, 1]]):
+    """Puts the sixteen floats of the 14 bytes at `at` into `block`: the first is whole, then come a
+    shift and fifteen differences of 6 bits, down the first column and then along each line."""
+    shift = int(data[at + 2]) >> 2
+    bias = 32 << shift
+    bits = 0
+    for k in range(2, 8):
+        bits = bits << 8 | int(data[at + k])
+    more = 0
+    for k in range(8, 14):
+        more = more << 8 | int(data[at + k])
+    block[0] = int(data[at]) << 8 | int(data[at + 1])
+    for y in range(3):
+        step = (bits >> (36 - 6 * y)) & 63
+        block[4 * y + 4] = (block[4 * y] + (step << shift) - bias) & 0xFFFF
+    for x in range(3):
+        for y in range(4):
+            step = (bits >> (18 - 6 * y)) if x == 0 else (more >> (66 - 24 * x - 6 * y))
+            block[4 * y + x + 1] = (block[4 * y + x] + ((step & 63) << shift) - bias) & 0xFFFF
+    for k in range(16):
+        block[k] = _signed(block[k])
+
+
+def _lights() -> Array[u16, 1]:
+    """For each float of 16 bits in a block of an even channel, the one that it stands for: 8 times
+    its logarithm, since such a channel is packed by its exponential."""
+    made: Array[f32, 1] = Array.zeros(65536, f32)
+    for bits in range(65536):
+        number = from_half(bits)
+        if number == 0:
+            made[bits] = -f32(inf)
+        elif number > 0 and number < f32(inf):
+            made[bits] = f32(8.0 * log(float(number)))
+    return Array([u16(to_half(int(bits))) for bits in Array.frombuffer(made.tobytes(), u32)])

@@ -28,6 +28,7 @@ from images.selections import Selection
 from images_brushes_paint import painted
 from images_named import color_of
 from images_solid import solid_mode
+from images_stops import color_at, stops_of
 
 
 class Shape(Enum):
@@ -81,7 +82,7 @@ class Gradient(Struct):
         ahead of it, a colour cannot be read, `start` and `end` are not finite or the same place,
         or a side of `size` is below 1.
         """
-        places, colors = _stops(self.stops)
+        places, colors = stops_of(self.stops)
         across, down = self.end[0] - self.start[0], self.end[1] - self.start[1]
         reach = hypot(across, down)
         if not isfinite(reach) or not isfinite(self.start[0] + self.start[1]):
@@ -100,7 +101,7 @@ class Gradient(Struct):
                 ahead = (right * across + below * down) / reach / reach
                 aside = (below * across - right * down) / reach / reach
                 share = _spread(_along(self.shape, ahead, aside), self.shape, self.spread)
-                red, green, blue, alpha = _color_at(places, colors, share)
+                red, green, blue, alpha = color_at(places, colors, share)
                 samples[row, column, 0] = f32(red)
                 samples[row, column, 1] = f32(green)
                 samples[row, column, 2] = f32(blue)
@@ -217,7 +218,7 @@ def color_by_brightness(
     `ValueError` when there is no stop, a stop is not from 0 to 1 or comes before the one ahead of
     it, a colour cannot be read, or `repeats` is not above 0 and finite.
     """
-    places, colors = _stops(stops)
+    places, colors = stops_of(stops)
     if not (repeats > 0.0 and isfinite(repeats)):
         raise ValueError(f"repeats is above 0, not {repeats}")
     greys = image.convert("LA;F").to_array(f32)
@@ -227,57 +228,12 @@ def color_by_brightness(
         for column in range(width):
             share = float(greys[row, column, 0])
             share = 1.0 if share >= 1.0 else _spread(share * repeats, Shape.LINEAR, Spread.REPEAT)
-            red, green, blue, alpha = _color_at(places, colors, share)
+            red, green, blue, alpha = color_at(places, colors, share)
             samples[row, column, 0] = f32(red)
             samples[row, column, 1] = f32(green)
             samples[row, column, 2] = f32(blue)
             samples[row, column, 3] = f32(alpha * float(greys[row, column, 1]))
     return Image.fromarray(samples)
-
-
-def _color_at(
-    places: Array[f64, 1], colors: Array[f64, 2], share: f64
-) -> tuple[f64, f64, f64, f64]:
-    """The colour that a gradient has at `share` of its way, with stops at `places`."""
-    last = 0
-    while last < len(places) and places[last] <= share:
-        last += 1
-    first = max(last - 1, 0)
-    last = min(last, len(places) - 1)
-    part = 0.0
-    if last > first:
-        part = (share - places[first]) / (places[last] - places[first])
-    alpha = colors[first, 3] + part * (colors[last, 3] - colors[first, 3])
-    if alpha <= 0.0:
-        return (0.0, 0.0, 0.0, 0.0)
-    # With alpha multiplied in, so a clear stop does not tint the others.
-    one, other = (1.0 - part) * colors[first, 3] / alpha, part * colors[last, 3] / alpha
-    return (
-        one * colors[first, 0] + other * colors[last, 0],
-        one * colors[first, 1] + other * colors[last, 1],
-        one * colors[first, 2] + other * colors[last, 2],
-        alpha,
-    )
-
-
-def _stops(
-    stops: list[tuple[f64, str]]
-) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], ValueError]:
-    """The places of `stops`, and their colours from 0 to 1, one a row."""
-    if len(stops) == 0:
-        raise ValueError("a gradient needs a stop")
-    places = Array.zeros((len(stops),), f64)
-    colors = Array.zeros((len(stops), 4), f64)
-    for k, (place, color) in enumerate(stops):
-        if not (place >= 0.0 and place <= 1.0):
-            raise ValueError(f"a stop is from 0 to 1, not {place}")
-        if k > 0 and place < places[k - 1]:
-            raise ValueError("stops go from the start to the end")
-        places[k] = place
-        samples = color_of(color)
-        for channel in range(4):
-            colors[k, channel] = f64(samples[channel]) / 255.0
-    return (places, colors)
 
 
 def _along(shape: Shape, ahead: f64, aside: f64) -> f64:

@@ -3,15 +3,20 @@ import it.
 """
 
 from images import Image
+from images.captions import Caption
 from images.exif import Exif
 from images.layers import Layer
+from images.paths import Path as Curves
 from images.profiles import Profile
+from images.selections import Selection
+from images_caption_files import LONGEST_TEXT, with_xmp
 from images_editing_colors import Colors
 from images_editing_steps import picture_of
 from images_endings import written_as
-from images_exif_files import LONGEST
+from images_exif_files import LONGEST, with_exif
 from images_groups import copied_in_groups
 from images_guides import Guides
+from images_notes_lists import exif_with
 from pathlib import Path
 from psd_write import photoshop_file
 from xcf_write import written
@@ -20,11 +25,13 @@ from xcf_write import written
 def write(
     path: str, layers: list[Layer], flat: Array[u8, 3], colors: Colors, quality: int,
     notes: bool, place: bool, lossless: bool, guides: Guides,
+    paths: dict[str, Curves], channels: dict[str, Selection],
 ) -> Raises[None, OSError | ValueError]:
     """What `Editor.save` does with the `layers`, the picture they make, `flat`, its `colors` and
-    the notes of its camera, and the `quality` of a JPEG or WebP file, or that this one is
-    `lossless`. An `.xcf` file keeps the `guides`. `notes` and `place` say whether those go into the
-    file. A JPEG file goes without notes that it has no room for.
+    the notes of its camera and its caption, and the `quality` of a JPEG or WebP file, or that this
+    one is `lossless`. A file with layers keeps the `paths` and `channels`, and an `.xcf` file the
+    `guides`. `notes` and `place` say whether those go into the file. A JPEG file goes without notes
+    or a caption that it has no room for.
 
     # Errors
 
@@ -43,41 +50,56 @@ def write(
         whole = copied_in_groups(layers)
         if name.endswith(".xcf"):
             written_as(".xcf")
-            written(whole, size[0], size[1], None, None, data, guides).tofile(path)
+            written(whole, size[0], size[1], channels, paths, data, guides).tofile(path)
         else:
             written_as(".psd .psb")
             is_large = name.endswith(".psb")
-            photoshop_file(whole, size[0], size[1], is_large, None, None, data).tofile(path)
+            photoshop_file(whole, size[0], size[1], is_large, channels, paths, data).tofile(path)
         return
     keeps_clear = _keeps_clear(name)
     picture = _held(whole_picture(layers, flat), name) if keeps_clear else Image.fromarray(flat)
     endings = [".png", ".webp", ".tif", ".tiff", ".jpg", ".jpeg"]
     if any(name.endswith(ending) for ending in endings):
         exif: Array[u8, 1] | None = None
-        match colors.exif:
-            case Exif() as held:
-                if notes and not (name.endswith(".tif") or name.endswith(".tiff")):
+        xmp: Array[u8, 1] | None = None
+        is_jpeg = name.endswith(".jpg") or name.endswith(".jpeg")
+        if notes:
+            match colors.exif:
+                case Exif() as held:
                     kept = held.for_picture(size)
-                    found = kept.data.copy() if place else kept.without_place().data.copy()
-                    is_jpeg = name.endswith(".jpg") or name.endswith(".jpeg")
+                    kept = kept if place else kept.without_place()
+                    # The author, the copyright and the description, so that a file never names two.
+                    found = exif_with(kept.data, colors.caption._for_camera())
                     if not is_jpeg or len(found) <= LONGEST:
                         exif = found
-            case None:
-                pass
-        _put(picture, path, quality, data, exif, lossless)
+                case None:
+                    pass
+            caption = colors.caption.copy() if place else colors.caption.without_place()
+            text = caption.to_xmp()
+            if len(text) > 0 and not (is_jpeg and len(text) > LONGEST_TEXT):
+                xmp = text
+        _put(picture, path, quality, data, exif, xmp, lossless)
     else:
-        _put(colors.to_screen(picture), path, 75, None, None, False)
+        _put(colors.to_screen(picture), path, 75, None, None, None, False)
 
 
 def _put(
     picture: Image, path: str, quality: int, profile: Array[u8, 1] | None,
-    exif: Array[u8, 1] | None, lossless: bool,
+    exif: Array[u8, 1] | None, xmp: Array[u8, 1] | None, lossless: bool,
 ) -> Raises[None, OSError | ValueError]:
     """What `Image.save` does. A call of that one here, whose name comes from outside, would keep
     the writer of every format in each program (roadmap 2.61); the compiler takes the names from
     the calls of `Editor.save`."""
     extension = Path(path).suffix.lower()
-    picture._file(extension, 6, quality, profile, exif, lossless).tofile(path)
+    file = picture._file(extension, 6, quality, profile, None, lossless)
+    try:
+        if exif is not None:
+            file = with_exif(file, extension, exif)
+        if xmp is not None:
+            file = with_xmp(file, extension, xmp)
+    except ValueError as error:
+        pass  # a TIFF file of more than 4 GB, which has no room
+    file.tofile(path)
 
 
 def has_layers(path: str) -> bool:

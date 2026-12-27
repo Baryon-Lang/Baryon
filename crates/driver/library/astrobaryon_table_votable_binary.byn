@@ -8,11 +8,16 @@ each row starts with a bit for every column, 1 for a missing value.
 Each wanted value is written as text, the shortest that reads back as the same number, so one set of
 readers builds the columns of every kind of table (`<std>/frame_csv.byn`). Cost: a conversion to
 text and back for each number.
+
+`binary_parts` does this for every row at once, on every core, and `binary_row` for one row after
+another, which finds the first row that has an error.
 """
 
 from math import isnan
 
 from astrobaryon_table_votable_cells import same_number
+
+_PART_ROWS: Final = 2048  # the rows that one core reads at a time
 
 
 def _width(datatype: str) -> int:
@@ -158,3 +163,148 @@ def binary_row(
             fields[2 * column + 1] = used
         at += length
     return at
+
+
+class _Layout(Struct):
+    """What a row's bytes hold."""
+
+    bits: int
+    """How many bytes the bits of the missing values take, 0 for none."""
+    widths: list[int]
+    """How many bytes one value of each column takes, 0 for a `bit`."""
+    sizes: list[int]
+    """How many values a row holds in each column, and -1 when each row says."""
+
+
+def _cell_at(data: Array[u8, 1], at: int, layout: _Layout, column: int) -> tuple[int, int, int]:
+    """Where the values of `column` start whose bytes start at `at`, how many there are, and where
+    the next column's bytes start: -1 when the bytes run out before."""
+    count = layout.sizes[column]
+    start = at
+    if count < 0:
+        if at + 4 > len(data):
+            return (at, 0, -1)
+        count = _whole(data, at, 4)
+        start += 4
+    width = layout.widths[column]
+    length = (count + 7) // 8 if width == 0 else count * width
+    if count < 0 or length > len(data) - start:
+        return (start, 0, -1)
+    return (start, count, start + length)
+
+
+def _row_starts(data: Array[u8, 1], layout: _Layout) -> tuple[Array[i64, 1], int]:
+    """The bytes where the rows 0, `_PART_ROWS`, twice that and so on start, and last where the
+    bytes end, and how many rows there are: 0 when they do not end with a row."""
+    fixed = layout.bits
+    for column in range(len(layout.sizes)):
+        width = layout.widths[column]
+        count = layout.sizes[column]
+        if count < 0:
+            fixed = -1
+            break
+        fixed += (count + 7) // 8 if width == 0 else count * width
+    starts: list[int] = []
+    rows = 0
+    if fixed == 0 or (fixed > 0 and len(data) % fixed != 0):
+        return (Array.zeros(0, i64), 0)
+    if fixed > 0:
+        rows = len(data) // fixed
+        for row in range(0, rows, _PART_ROWS):
+            starts.append(row * fixed)
+    else:
+        at = 0
+        while at < len(data):
+            if rows % _PART_ROWS == 0:
+                starts.append(at)
+            at += layout.bits
+            for column in range(len(layout.sizes)):
+                if at > len(data):
+                    return (Array.zeros(0, i64), 0)
+                at = _cell_at(data, at, layout, column)[2]
+                if at < 0:
+                    return (Array.zeros(0, i64), 0)
+            rows += 1
+    starts.append(len(data))
+    return (Array(starts), rows)
+
+
+def _binary_part(
+    data: Array[u8, 1], first: int, stop: int, layout: _Layout, datatypes: list[str],
+    nulls: list[str], places: list[int], bounds: InOut[Array[i64, 1]],
+) -> Raises[Array[u8, 1], ValueError]:
+    """The texts of the cells of the rows from byte `first` to byte `stop`, their number and bounds
+    written to `bounds`. `places` says where in `bounds` a column's cells go, -1 for one that is not
+    wanted."""
+    cells = Array.zeros(2 * (stop - first) + 1024, u8)
+    used = 0
+    row = 0
+    at = first
+    while at < stop:
+        flags = at
+        at += layout.bits
+        for column in range(len(places)):
+            start, count, after = _cell_at(data, at, layout, column)
+            if after < 0:
+                raise ValueError("is cut short")
+            at = after
+            if places[column] < 0:
+                continue
+            begin = used
+            bit = 0
+            if layout.bits > 0:
+                bit = int(data[flags + column // 8]) >> (7 - column % 8) & 1
+            if bit == 0 and count > 0:
+                _put(cells, used, _text(data, start, datatypes[column], count, nulls[column]))
+            bounds[places[column] + 2 * row] = begin
+            bounds[places[column] + 2 * row + 1] = used
+        row += 1
+    bounds[1] = row
+    return cells[:used].copy()
+
+
+def binary_parts(
+    data: Array[u8, 1], masked: bool, datatypes: list[str], nulls: list[str], sizes: list[int],
+    positions: list[int],
+) -> tuple[Array[u8, 1], Array[i64, 2]] | None:
+    """The texts of the cells of the columns `positions` in every row of `data`, one after another,
+    and where each starts and ends, in the form of `<std>/frame_csv_parts.byn`. The other arguments
+    are those of `binary_row`. Every core reads its own rows. `None` when `binary_row` must read
+    the rows one after another instead, which names the first with an error."""
+    columns = len(datatypes)
+    widths = [0 if datatype == "bit" else _width(datatype) for datatype in datatypes]
+    layout = _Layout((columns + 7) // 8 if masked else 0, widths, sizes.copy())
+    starts, rows = _row_starts(data, layout)
+    if rows == 0:
+        return None
+    parts = len(starts) - 1
+    room = min(rows, _PART_ROWS)
+    places = [-1 for _ in datatypes]
+    for column in range(len(positions)):
+        places[positions[column]] = 2 + 2 * column * room
+    bounds: Array[i64, 2] = Array.zeros((parts, 2 + 2 * len(positions) * room), dtype=i64)
+    texts: list[Array[u8, 1]] = [Array.zeros(0, u8) for _ in range(parts)]
+    failed = 0
+    for part in prange(parts):
+        try:
+            texts[part] = _binary_part(
+                data, starts[part], starts[part + 1], layout, datatypes, nulls, places,
+                bounds[part],
+            )
+        except ValueError:
+            failed += 1
+    if failed > 0:
+        return None
+    firsts: Array[i64, 1] = Array.zeros(parts + 1, dtype=i64)
+    for part in range(parts):
+        firsts[part + 1] = firsts[part] + len(texts[part])
+    cells = Array.zeros(firsts[parts], u8)
+    for part in range(parts):
+        cells[firsts[part] : firsts[part + 1]] = texts[part]
+    for part in prange(parts):
+        bounds[part, 0] = part * _PART_ROWS
+        for column in range(len(positions)):
+            place = 2 + 2 * column * room
+            for index in range(place, place + 2 * bounds[part, 1]):
+                bounds[part, index] += firsts[part]
+    return (cells, bounds)
