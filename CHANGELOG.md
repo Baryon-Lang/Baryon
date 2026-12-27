@@ -373,6 +373,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Masks grow and shrink up to 70 times as fast**, with the same pixels: `ndimage.binary_dilation`
+  of a 2048 by 2048 mask by a disk of radius 15 takes 28 ms on one core where it took 1,050 (SciPy
+  440), and `SegmentationImage.make_source_mask(footprint=circular_footprint(5))` 24 ms where it
+  took 367 (Photutils 220) ([Cost](docs/reference/ndimage.md#cost), roadmap 3.22.15).
 - **`ccdproc.combine` and `Combiner` sort the values of many pixels side by side**, with the same
   digits but for the sign of a zero: 50 files of 2048 by 2048 pixels, clipped about their median by
   `mad_std` and averaged, take 2.6 s on one core where they took 9.9, and 0.8 s on four from 2.4; a
