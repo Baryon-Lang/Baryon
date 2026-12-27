@@ -41,6 +41,7 @@ together only the pixels under it.
 import sys
 import gui
 from exchange import Exchange
+from export import Export
 from filling import Filling
 from filters import Filter, Trial, settings_of
 from handles import Handles
@@ -202,6 +203,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     stand_in: StandIn | None = None  # shows while a large picture waits for the filter
     is_behind = False  # whether the picture does not show the filter's settings yet
     is_held = False  # whether the left button is down
+    export = Export.first()
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     edits = ["Undo", "Redo", "Cut", "Copy", "Paste", "Fill", "Clear",
              "Crop to selection", "Turn left", "Turn right", "Mirror",
@@ -353,8 +355,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             path = gui.save_file(ui, "Save the picture as", "picture.png")
             if path is not None:
                 try:
-                    editor.save(path)
-                    said = "Saved."
+                    said = export.save(ui, editor, path)
+                    everything = True
                 except (OSError, ValueError) as error:
                     said = "It was not saved."
         if edit == 0 or shortcut == "z":
