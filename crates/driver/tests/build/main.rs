@@ -302,6 +302,7 @@ mod images_filters_shadows;
 mod images_fonts;
 mod images_gif;
 mod images_guides;
+mod images_kept;
 mod images_layers;
 mod images_maths;
 mod images_nearby;

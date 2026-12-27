@@ -320,6 +320,7 @@ def with_image(layer: Layer, image: Owned[Image]) -> Raises[Layer, ValueError]:
     )
     show_as(made, look_of(layer))
     made.effects = layer.effects.copy()
+    made.kept = layer.kept.copy()
     made.depth = layer.depth
     made.image = image
     return made
@@ -338,6 +339,7 @@ def plain_layer(
     filtered = moved_filtered(layer.filtered, layer.at)
     composite = layer.composite
     effects = moved(layer.effects, layer.at)  # its corner will be that of the picture
+    kept = layer.kept.copy()
     depth = layer.depth
     mask = mask_in(layer, size)
     made = clear_layer(size, mode, name)
@@ -347,6 +349,7 @@ def plain_layer(
     made.effects = effects
     made.text = text
     made.filtered = filtered
+    made.kept = kept
     made.depth = depth
     show_as(made, look)
     return made
@@ -375,6 +378,7 @@ def changed_layer(
     )
     show_as(made, look_of(layer))
     made.effects = layer.effects.copy()
+    made.kept = layer.kept.copy()
     made.depth = layer.depth
     if layer.is_group:
         made.is_group = True

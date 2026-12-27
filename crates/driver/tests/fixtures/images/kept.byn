@@ -1,0 +1,75 @@
+"""What an XCF file says beside its pixels: the locks, the colour tags and the data of plug-ins in
+`kept.xcf`, which `kept.py` had GIMP write, kept through changes and saving, and left out without
+`notes`. The files `made-*` are those that `kept.py` had GIMP read. Damaged files give layers or an
+error.
+"""
+
+from images import Image, Transpose
+from images.editing import Editor
+from images.layers import Layer, open_layers, save_layers
+
+
+def holds(path: str, words: str) -> Raises[bool, OSError]:
+    """Whether the bytes of the file at `path` have `words` in them."""
+    data = Array.fromfile(path, u8)
+    wanted = words.encode()
+    for k in range(len(data) - len(wanted) + 1):
+        if data[k] == wanted[0] and all(data[k + i] == wanted[i] for i in range(len(wanted))):
+            return True
+    return False
+
+
+def told(path: str) -> Raises[None, OSError | ValueError]:
+    """How much each layer of a file keeps, and which data is in it."""
+    editor = Editor.open(path)
+    kept = [(layer.name.copy(), len(layer.kept)) for layer in editor.layers]
+    print(path, kept, editor.is_simplified)
+    names = ["my-plug-in", "depth=3", "other", "empty", "whole", "my-exif-copy", "Camera 7"]
+    print("  ", [name.copy() for name in names if holds(path, name)])
+
+
+def damaged() -> Raises[None, OSError]:
+    """Opens the file with every seventh of its bytes changed, and cut there."""
+    data = Array.fromfile("kept.xcf", u8)
+    opened, refused = 0, 0
+    for k in range(14, len(data), 7):
+        for value in [0, 1, 255, -1]:
+            other = data[:k].copy() if value < 0 else data.copy()
+            if value >= 0:
+                other[k] = u8(value)
+            other.tofile("damaged.xcf")
+            try:
+                layers = open_layers("damaged.xcf").layers
+                save_layers("again.xcf", layers, (12, 8))
+                opened += 1
+            except OSError as error:
+                refused += 1
+            except ValueError as error:
+                refused += 1
+    print("damaged:", opened + refused, opened > 0 and refused > 0)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    told("kept.xcf")
+    print(open_layers("kept.xcf").left_out)
+    opened = open_layers("kept.xcf")
+    save_layers("made-layers.xcf", opened.layers, opened.size)
+    told("made-layers.xcf")
+    editor = Editor.open("kept.xcf")
+    editor.save("made-editor.xcf")
+    told("made-editor.xcf")
+    editor.transpose(Transpose.ROTATE_90)
+    editor.crop((1, 2, 7, 9))
+    editor.save("made-turned.xcf")
+    told("made-turned.xcf")
+    editor.save("made-bare.xcf", notes=False)
+    told("made-bare.xcf")
+    # A layer can take what another has.
+    layers = [Layer(Image.new("RGB", (4, 4), "navy"), name="New")]
+    layers[0].kept = opened.layers[0].kept.copy()
+    save_layers("made-new.xcf", layers, (4, 4))
+    told("made-new.xcf")
+    layers[0].kept = Array([1, 2, 3, 0, 0, 0, 0, 9, 9]).astype(u8)
+    save_layers("odd.xcf", layers, (4, 4))
+    told("odd.xcf")
+    damaged()
