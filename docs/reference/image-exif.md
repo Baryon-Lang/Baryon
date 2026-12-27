@@ -9,7 +9,7 @@ out unless you hand them over, so a picture tells nobody more than it shows. Pil
 
 | Name | What it does |
 | --- | --- |
-| [`exif_in(path)`](#read-tidy-and-write) | The `Exif` of a JPEG or PNG file, or `None` |
+| [`exif_in(path)`](#read-tidy-and-write) | The `Exif` of a JPEG, PNG or WebP file, or `None` |
 | [`exif.tags()`](#names) | Every note that has a name, as a `dict` of text |
 | [`exif.get(name)`](#names) | One of them, or `None` |
 | [`exif.has_place`](#what-they-give-away) | Whether they say where the photograph was taken |
@@ -59,7 +59,7 @@ True False {'Model': 'B1'}
 ```
 
 `for_picture` puts right what no longer holds. A camera held upright writes the picture lying down
-with a note to turn it; `Image.open` has turned a JPEG or PNG file already, so the note must go back
+with a note to turn it; `Image.open` has turned the file already, so the note must go back
 to 1, or the next program turns it again. The width and height in the notes become those of the
 picture.
 

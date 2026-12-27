@@ -256,15 +256,15 @@ class Image(Struct):
     def open(
         fp: str, upright: bool = True, max_pixels: int = MOST_PIXELS, page: int = 0
     ) -> Raises[Image, OSError]:
-        """The picture in the file at `fp`, read whole: PNG, JPEG, TIFF, GIF or an older format. The
-        first bytes say which it is, not the name. A file of 16 bits or floats keeps them, and one
-        of fewer than 8 bits gets 8. One with a palette opens in mode `"P"`, and a colour marked
-        transparent becomes an alpha channel.
+        """The picture in the file at `fp`, read whole: PNG, JPEG, TIFF, GIF, WebP or an older
+        format. The first bytes say which it is, not the name. A file of 16 bits or floats keeps
+        them, and one of fewer than 8 bits gets 8. One with a palette opens in mode `"P"`, and a
+        colour marked transparent becomes an alpha channel.
 
         A photograph with a note that says how the camera was held is turned `upright`, which can
         swap its width and height; `upright=False` gives it as stored. A picture of more than
         `max_pixels`, 178,956,970 unless you say otherwise, is refused before memory is taken for
-        it. `page` picks a page of a TIFF file or a picture of a GIF animation, counted from 0.
+        it. `page` picks a page of a TIFF file or a picture of an animation, counted from 0.
 
         # Errors
 
@@ -302,7 +302,7 @@ class Image(Struct):
     def open_all(
         fp: str, upright: bool = True, max_pixels: int = MOST_PIXELS
     ) -> Raises[list[Image], OSError]:
-        """Every picture in the file at `fp`, in order: the pages of a TIFF file, what a GIF
+        """Every picture in the file at `fp`, in order: the pages of a TIFF file, what an
         animation shows in each picture's turn, or the one picture of another file. The rest is as
         for `open`, but `max_pixels` counts the pixels of all of them, since all are in memory.
 
@@ -425,8 +425,9 @@ class Image(Struct):
 
     @property
     def format(self) -> str | None:
-        """The kind of file the picture was opened from, `"PNG"`, `"JPEG"`, `"TIFF"`, `"GIF"` or an
-        older one, and `None` for one that a program made, copies and changed ones included."""
+        """The kind of file the picture was opened from, `"PNG"`, `"JPEG"`, `"TIFF"`, `"GIF"`,
+        `"WEBP"` or an older one, and `None` for one that a program made, copies and changed ones
+        included."""
         return None if self._format == "" else self._format.copy()
 
     def __enter__(self: Owned[Self]) -> Self:
