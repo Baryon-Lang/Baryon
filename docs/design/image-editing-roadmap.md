@@ -140,7 +140,8 @@ not from a count of users: what most photographs need comes first.
 | 28 | 4.8.161 | See whether a picture is too dark, or its light parts have burnt out |
 | 29 | 4.8.163 | Make a small PNG file for a page or a letter |
 | 30 | 4.8.167 | Set how a layer of a Photoshop file mixes, or make a hole in the layers below |
-| 31 | 4.8.105 | Edit a picture larger than memory |
+| 31 | 4.8.168 | Give a photograph the look that a `.cube` file holds |
+| 32 | 4.8.105 | Edit a picture larger than memory |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a
 little to `images.editing` and the rest to the example. They take the parts of the larger rows below

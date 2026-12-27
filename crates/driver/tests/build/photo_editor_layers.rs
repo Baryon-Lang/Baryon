@@ -1,11 +1,11 @@
 //! Layers that adjust colours and effects of layers in the example photo editor
-//! (`docs/examples/photo_editor`, roadmap 4.8.140 and 4.8.167): the panels in which a person sets
-//! them.
+//! (`docs/examples/photo_editor`, roadmap 4.8.140, 4.8.167 and 4.8.168): where a person sets them.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
+use std::fs;
 use std::io;
 use std::process::Command;
 
@@ -153,6 +153,54 @@ fn the_example_photo_editor_sets_how_a_layer_mixes() -> io::Result<()> {
     for (action, expected) in steps {
         screen.act(action)?;
         let expected = [expected, night];
+        assert_eq!(wait_for(&screen, places, expected)?, expected, "{action}");
+    }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
+/// The last row of Adjust asks for a table of colours, a `.cube` file, and lays it over the layers
+/// below as one step.
+#[test]
+fn the_example_photo_editor_takes_a_look_from_a_file() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-table", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    // It halves green and lifts blue by a fifth, and leaves red as it is.
+    let table = "LUT_3D_SIZE 2\n0 0 0.2\n1 0 0.2\n0 0.5 0.2\n1 0.5 0.2\n\
+                 0 0 1\n1 0 1\n0 0.5 1\n1 0.5 1\n";
+    fs::write(directory.join("warm.cube"), table)?;
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // On the stroke and below it, once the window has moved.
+    let places = [(165, 60), (165, 90)];
+    let before = [[255, 208, 96], [16, 25, 67]];
+    let after = [[255, 104, 128], [16, 13, 105]];
+    let white = [[255; 3]; 2]; // the list of files
+    let steps = [
+        (
+            "search --name Baryon windowmove -- -485 0 sleep 0.3 \
+             mousemove 315 300 mousedown 1 mousemove 575 300 mouseup 1 sleep 0.2 \
+             search --name Baryon windowmove -- -785 -240",
+            before,
+        ),
+        (
+            "mousemove 485 136 click 1 sleep 0.3 key End sleep 0.2 key Return",
+            white,
+        ),
+        ("type warm.cube", white),
+        ("key Return", after),
+        ("key ctrl+z", before),
+        ("key ctrl+y", after),
+    ];
+    for (action, expected) in steps {
+        screen.act(action)?;
         assert_eq!(wait_for(&screen, places, expected)?, expected, "{action}");
     }
     running.kill()?;

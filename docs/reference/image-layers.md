@@ -262,6 +262,7 @@ A [Photoshop file](#photoshop-files) keeps adjustment layers. An XCF file has no
 blue that become of the colour whose red is the `i`th of evenly spread ones from 0 to 1, whose green
 is the `j`th and whose blue the `k`th. There are 2 to 255 along each side; 17 or 33 are usual. What
 lies between is mixed from the four nearest corners.
+[`load_color_lookup`](image-resources.md#tables-of-colours) reads one from a `.cube` file.
 
 ```python
 from images import Image
