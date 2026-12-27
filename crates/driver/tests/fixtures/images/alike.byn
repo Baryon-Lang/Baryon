@@ -1,0 +1,57 @@
+"""The masks that `alike_bytes` makes from bytes, against those of `alike` from the same numbers as
+floats: every pixel has to be the same, however the picture is gone through.
+"""
+
+from images_colors import linear
+from images_select import alike, alike_bytes
+
+
+def drawn(rows: int, columns: int, channels: int, colors: int) -> Array[u8, 3]:
+    """A picture of noise with at most `colors` colours, some of its pixels clear."""
+    samples = Array.zeros((rows, columns, channels), u8)
+    state = rows * 1000 + columns + channels
+    for row in range(rows):
+        for column in range(columns):
+            state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+            color = (state >> 8) % colors * 7919
+            for channel in range(channels):
+                samples[row, column, channel] = u8((color >> (4 * channel)) & 255)
+            if channels % 2 == 0:
+                samples[row, column, channels - 1] = u8((state >> 20) % 3 * 100)
+    return samples
+
+
+def as_floats(samples: Array[u8, 3]) -> Array[f32, 3]:
+    """`samples` as red, green, blue and alpha from 0 to 1."""
+    rows, columns, channels = samples.shape
+    result = Array.ones((rows, columns, 4), f32)
+    step = 1 if channels >= 3 else 0
+    for row in range(rows):
+        for column in range(columns):
+            for k in range(3):
+                result[row, column, k] = f32(samples[row, column, k * step]) / 255
+            if channels % 2 == 0:
+                result[row, column, 3] = f32(samples[row, column, channels - 1]) / 255
+    return result
+
+
+def main() -> None:
+    """Prints how many pixels are selected, and how many of them wrongly or not at all."""
+    lights = Array.zeros(256, f64)
+    for i in range(256):
+        lights[i] = linear(f64(f32(i) / 255))
+    slate, dark, clear = (0.45, 0.5, 0.6, 1.0), (0.1, 0.05, 0.1, 1.0), (0.0, 0.0, 0.0, 0.0)
+    selected, wrong = 0, 0
+    # Small ones, one of greys that are looked up, and one whose colours are measured once each.
+    sizes = [(9, 13, 1), (40, 7, 2), (30, 31, 3), (25, 40, 4), (256, 257, 2), (1000, 1001, 4)]
+    for rows, columns, channels in sizes:
+        samples = drawn(rows, columns, channels, 500)
+        floats = as_floats(samples)
+        for color, threshold in [(slate, 25.0), (dark, 12.0), (clear, 1.0)]:
+            fast = alike_bytes(samples, lights, color, threshold, True)
+            right = alike(floats, color, threshold, True)
+            for row in range(rows):
+                for column in range(columns):
+                    selected += int(right[row, column] > 0.0)
+                    wrong += int(fast[row, column] != right[row, column])
+    print(selected, "selected,", wrong, "wrong")
