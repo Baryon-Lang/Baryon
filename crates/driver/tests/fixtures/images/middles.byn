@@ -1,7 +1,7 @@
-"""The value at a place in the order of the samples around each pixel, which `images_middles` counts,
-against a sort of those samples: every sample must agree, for all shapes and places in the order,
-where the picture is clear, has few values, NaN or numbers below 0 and above 1, and where the area is
-larger than the picture. The two pictures of over 128 rows are worked on in bands.
+"""The value at a place in the order of the samples around each pixel, which `images_middles`
+counts, against a sort of those samples: every sample must agree, for all shapes and places in the
+order, where the picture is clear, has few values, NaN or numbers below 0 and above 1, and where the
+area is larger than the picture. The picture of over 128 rows is worked on in bands.
 """
 
 from math import ceil, isnan, nan
