@@ -50,3 +50,4 @@ deep: RGB;16 (5, 5) 18360
 L [  7 200]
 LA [200 100]
 LA [7 9]
+coloured after a tiny zoom: 54
