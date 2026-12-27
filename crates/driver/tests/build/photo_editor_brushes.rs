@@ -1,0 +1,80 @@
+//! The tips and the brush files in the window of the example photo editor
+//! (`docs/examples/photo_editor`, roadmap 4.8.134).
+
+use super::gui::{BACKGROUND, wait_for};
+use super::photo_editor::EDITOR;
+use super::window::{Screen, build_files};
+use std::io;
+use std::process::Command;
+
+/// A brush file in GIMP's format GBR: a square of 21 pixels with a hole of 11 in its middle, whose
+/// marks lie three times its width apart.
+fn ring() -> Vec<u8> {
+    let name = b"ring\0";
+    let header = 28 + u32::try_from(name.len()).unwrap_or(0);
+    let mut data: Vec<u8> = [header, 2, 21, 21, 1, 0x4749_4D50, 300]
+        .iter()
+        .flat_map(|number| number.to_be_bytes())
+        .collect();
+    data.extend(name);
+    for place in 0..21 * 21 {
+        let (row, column) = (place / 21, place % 21);
+        let is_hole = (5..16).contains(&row) && (5..16).contains(&column);
+        data.push(if is_hole { 0 } else { 255 });
+    }
+    data
+}
+
+/// The list Tip opens a brush file, and Paint and Erase then leave its marks, larger ones once Brush
+/// says so. A file that is no brush changes nothing.
+#[test]
+fn the_example_photo_editor_paints_with_a_brush_file() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-brushes", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    std::fs::write(directory.join("ring.gbr"), ring())?;
+    std::fs::write(directory.join("none.gbr"), b"no brush")?;
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    let places = [
+        (414, 300),
+        (420, 300),
+        (435, 300),
+        (452, 300),
+        (410, 390),
+        (420, 390),
+    ];
+    let sky = screen.colors(places)?;
+    // The list opens a dialog, which covers the picture.
+    let white = [255; 3];
+    for file in ["none.gbr", "ring.gbr"] {
+        screen.act("mousemove 150 186 click 1 mousemove 110 285 click 1")?;
+        wait_for(&screen, [places[5]], [white])?;
+        screen.act(&format!("type {file}"))?;
+        screen.act("key Return")?;
+        wait_for(&screen, [places[5]], [sky[5]])?;
+    }
+    let stroke = [255, 208, 96];
+    // Marks with holes, three times their width apart.
+    screen.act("mousemove 420 300 mousedown 1 mousemove 520 300 mouseup 1")?;
+    let marks = [stroke, sky[1], sky[2], stroke, sky[4], sky[5]];
+    wait_for(&screen, places, marks)?;
+    // More than twice as large.
+    screen.act("mousemove 130 58 click 1 mousemove 420 390 click 1")?;
+    let larger = [stroke, sky[1], sky[2], stroke, stroke, sky[5]];
+    wait_for(&screen, places, larger)?;
+    // Erase takes the same shape away, and one step of Undo brings it back.
+    screen.act("mousemove 46 245 click 1 mousemove 420 390 click 1")?;
+    wait_for(&screen, places, marks)?;
+    screen.act("key ctrl+z")?;
+    let ended = wait_for(&screen, places, larger)?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!(ended, larger);
+    Ok(())
+}
