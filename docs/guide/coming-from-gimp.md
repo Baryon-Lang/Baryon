@@ -197,6 +197,8 @@ Exchange.
 | Light and Shadow > Drop Shadow, Long Shadow | [`drop_shadow`, `long_shadow`](../reference/image-shadows.md) |
 | Light and Shadow > Perspective, Inner Glow | `perspective_shadow`, `inner_glow` ≠ |
 | Light and Shadow > Bevel, Xach-Effect | `bevel` ≠, `lift` ≠ |
+| Light and Shadow > Lighting Effects | [`lighting`](../reference/image-lamps.md) ≠ |
+| Map > Map Object | `on_plane`, `on_sphere`, `on_box`, `on_cylinder` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |

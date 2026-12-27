@@ -103,7 +103,7 @@ branch cut out of its photograph grows to a tree, and a leaf to a wreath.
 `tile_seamless` weighs the two pictures by our own rule, so the picture differs. `paper_tile` has no
 background of inverted colours, and chance lays its pieces otherwise. `recursive_transform` makes
 one change, where GIMP takes a list of several, and fades to clear, not to a colour. Map Object, a
-picture on a sphere, a box or a cylinder, is planned.
+picture on a sphere, a box or a cylinder, is on [another page](image-lamps.md).
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 source of each.

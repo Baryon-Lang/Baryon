@@ -1,5 +1,5 @@
 """Internal file of the image library (roadmap 4.8.10.9): how light falls on a landscape, for
-`emboss` and `bump_map`. A program cannot import this file.
+`emboss`, `bump_map` and `lighting`. A program cannot import this file.
 
 How light a place is, is the cosine of the angle between the light and the way it faces (Lambert,
 *Photometria*, 1760), and 0 when it faces away. How it slopes is Sobel's mean of the nine places
@@ -57,3 +57,20 @@ def shades_of(
             facing = max(flat - across * right + down * up, 0.0)
             shades[row, column] = f32(facing / hypot(1.0, hypot(across, down)))
     return shades
+
+
+def slopes_at(
+    heights: Array[f32, 2], rows: tuple[int, int, int], columns: tuple[int, int, int]
+) -> tuple[f64, f64]:
+    """How much a landscape rises from one pixel to the next, to the right and down, at the middle
+    one of three `rows` and three `columns`. `shades_of` writes the same out, which makes it an
+    eighth faster."""
+    above, row, below = rows
+    left, column, right = columns
+    corner, other = f64(heights[above, left]), f64(heights[below, right])
+    low, high = f64(heights[below, left]), f64(heights[above, right])
+    across = high + other - corner - low
+    across += 2.0 * (f64(heights[row, right]) - f64(heights[row, left]))
+    down = low + other - corner - high
+    down += 2.0 * (f64(heights[below, column]) - f64(heights[above, column]))
+    return (0.125 * across, 0.125 * down)
