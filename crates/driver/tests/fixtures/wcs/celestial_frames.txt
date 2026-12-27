@@ -1,0 +1,58 @@
+<ICRS Frame>
+<SkyCoord (ICRS): (ra, dec) in deg
+    (83.633, 22.0145)>
+<SkyCoord (ICRS): (ra, dec) in deg
+    [( 10.   ,  41.2  ), (201.365, -43.019)]>
+<FK5 Frame (equinox=J2000.000)>
+<SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    (83.63300762, 22.01449479)>
+<SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    [( 10.00001151,  41.20000153), (201.36501202, -43.01900034)]>
+<FK5 Frame (equinox=J2015.500)>
+<SkyCoord (FK5: equinox=J2015.500): (ra, dec) in deg
+    (83.86628521, 22.0238882)>
+<SkyCoord (FK5: equinox=J2015.500): (ra, dec) in deg
+    [( 10.21187568,  41.28495125), (201.59312584, -43.099296  )]>
+<FK4 Frame (equinox=B1950.000, obstime=B1950.000)>
+<SkyCoord (FK4: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    (82.88074089, 21.98180852)>
+<SkyCoord (FK4: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    [(  9.31864092,  40.92559884), (200.63165025, -42.75902539)]>
+<FK4 Frame (equinox=B1975.000, obstime=B1975.000)>
+<SkyCoord (FK4: equinox=B1975.000, obstime=B1975.000): (ra, dec) in deg
+    (83.25668576, 21.99860803)>
+<SkyCoord (FK4: equinox=B1975.000, obstime=B1975.000): (ra, dec) in deg
+    [(  9.65872571,  41.06290146), (200.99763576, -42.88914742)]>
+<FK4NoETerms Frame (equinox=B1950.000, obstime=B1950.000)>
+<SkyCoord (FK4NoETerms: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    (82.88064367, 21.98180476)>
+<SkyCoord (FK4NoETerms: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    [(  9.31864485,  40.92554269), (200.63167163, -42.75908312)]>
+<ICRS Frame>
+<SkyCoord (ICRS): (ra, dec) in deg
+    (83.633, 22.0145)>
+<SkyCoord (ICRS): (ra, dec) in deg
+    [( 10.   ,  41.2  ), (201.365, -43.019)]>
+<FK4 Frame (equinox=B1950.000, obstime=B1950.000)>
+<SkyCoord (FK4: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    (82.88074089, 21.98180852)>
+<SkyCoord (FK4: equinox=B1950.000, obstime=B1950.000): (ra, dec) in deg
+    [(  9.31864092,  40.92559884), (200.63165025, -42.75902539)]>
+<FK5 Frame (equinox=J2000.000)>
+<SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    (83.63300762, 22.01449479)>
+<SkyCoord (FK5: equinox=J2000.000): (ra, dec) in deg
+    [( 10.00001151,  41.20000153), (201.36501202, -43.01900034)]>
+<Galactic Frame>
+<SkyCoord (Galactic): (l, b) in deg
+    (184.55741631, -5.78442196)>
+<SkyCoord (Galactic): (l, b) in deg
+    [(120.6179194 , -21.62035126), (309.51587092,  19.41738878)]>
+<Galactic Frame>
+<SkyCoord (Galactic): (l, b) in deg
+    (184.55741631, -5.78442196)>
+<SkyCoord (Galactic): (l, b) in deg
+    [(120.6179194 , -21.62035126), (309.51587092,  19.41738878)]>
+Could not determine celestial frame corresponding to the specified WCS object
+Could not determine celestial frame corresponding to the specified WCS object
+Could not determine celestial frame corresponding to the specified WCS object

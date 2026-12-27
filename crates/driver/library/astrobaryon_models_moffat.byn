@@ -14,9 +14,11 @@ from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable2DModel, copied, holding
-from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_operands import Single
+from astrobaryon_models_parameter import Bounds, Parameter, hold_five, hold_one
 from astrobaryon_models_points import at_grid_2d, at_points_2d
 from astrobaryon_models_text import text_2d
+from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
@@ -41,7 +43,7 @@ class Moffat2D(Struct, Fittable2DModel):
 
     def __init__(
         self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, gamma: f64 = 1.0,
-        alpha: f64 = 1.0,
+        alpha: f64 = 1.0, fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A Moffat profile with `AstroPy`'s defaults: height 1 at the origin, `gamma` and
         `alpha` 1."""
@@ -50,6 +52,11 @@ class Moffat2D(Struct, Fittable2DModel):
         self.y_0 = Parameter("y_0", y_0)
         self.gamma = Parameter("gamma", gamma)
         self.alpha = Parameter("alpha", alpha)
+        if fixed is not None or bounds is not None:
+            hold_five(
+                "Moffat2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.gamma,
+                self.alpha,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -152,6 +159,10 @@ class Moffat2D(Struct, Fittable2DModel):
         `AstroPy`'s."""
         return piped_2d(self, other)
 
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
+
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
@@ -197,9 +208,14 @@ class Const2D(Struct, Fittable2DModel):
 
     amplitude: Parameter  # the value everywhere
 
-    def __init__(self, amplitude: f64 = 1.0):
+    def __init__(
+        self, amplitude: f64 = 1.0, fixed: dict[str, bool] | None = None,
+        bounds: Bounds | None = None,
+    ):
         """A constant, 1 unless given."""
         self.amplitude = Parameter("amplitude", amplitude)
+        if fixed is not None or bounds is not None:
+            hold_one("Const2D", fixed, bounds, self.amplitude)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -259,6 +275,10 @@ class Const2D(Struct, Fittable2DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped_2d(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
