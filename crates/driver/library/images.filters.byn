@@ -46,6 +46,17 @@ from images_filters_blurs import unsharp_mask as unsharp_mask
 from images_filters_clear import crop_to_content as crop_to_content
 from images_filters_clear import semi_flatten as semi_flatten
 from images_filters_clear import threshold_alpha as threshold_alpha
+from images_filters_distorts import Along as Along
+from images_filters_distorts import Wave as Wave
+from images_filters_distorts import apply_lens as apply_lens
+from images_filters_distorts import kaleidoscope as kaleidoscope
+from images_filters_distorts import lens_distortion as lens_distortion
+from images_filters_distorts import polar_coordinates as polar_coordinates
+from images_filters_distorts import ripple as ripple
+from images_filters_distorts import shift as shift
+from images_filters_distorts import spherize as spherize
+from images_filters_distorts import waves as waves
+from images_filters_distorts import whirl_pinch as whirl_pinch
 from images_filters_edges import difference_of_gaussians as difference_of_gaussians
 from images_filters_edges import dilate as dilate
 from images_filters_edges import distance_map as distance_map
