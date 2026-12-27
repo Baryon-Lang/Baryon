@@ -1,0 +1,86 @@
+"""The brushes of the photo editor: round, square and diamond tips, and brushes from the files of
+GIMP, `.gbr` and `.gih`, whose marks are pictures.
+"""
+
+import time
+
+import gui
+from images.brushes import Brush, Stamp, Tip, Touch
+from images.editing import Editor
+from images.resources import load_brush
+
+# The last line of the list, which is no brush.
+_OPEN: Final = "Open a brush file..."
+
+
+class Brushes(Struct):
+    """The brush, and the others in the list."""
+
+    names: list[str]  # as the list shows them: three tips, the files, and the line that opens one
+    stamps: list[Stamp]  # the files
+    row: int  # which of `names` it is
+    radius: f64  # half its width, in pixels of the picture
+    soft: f64  # how much of it is soft edge, in percent
+    clock: f64  # when the last piece of the stroke came, in seconds
+
+    def first() -> Brushes:
+        """A round brush with a hard edge."""
+        return Brushes(["Round", "Square", "Diamond", _OPEN], [], 0, 8.0, 0.0, 0.0)
+
+    def plain(self) -> Brush:
+        """A round brush of this size, for Retouch."""
+        return Brush(2.0 * self.radius, hardness=1.0 - 0.01 * self.soft)
+
+    def begin(self: InOut[Self]) -> None:
+        """The button goes down."""
+        self.clock = time.perf_counter()
+
+    def pull(
+        self: InOut[Self], editor: InOut[Editor], start: tuple[f64, f64], end: tuple[f64, f64],
+        ink: str,
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Goes on with the stroke in the colour `ink`, and gives the part of the picture that
+        changed. The times are for brushes that go by how fast the mouse is."""
+        now = time.perf_counter()
+        pen = Touch(end[0], end[1], time=now)
+        last = Touch(start[0], start[1], time=self.clock)
+        self.clock = now
+        if self.row < 3:
+            brush = self.plain()
+            brush.tip = Tip(self.row)
+            return editor.paint(last, pen, brush, ink)
+        self.stamps[self.row - 3].size = 2.0 * self.radius
+        return editor.paint(last, pen, self.stamps[self.row - 3], ink)
+
+    def panel(self: InOut[Self], ui: InOut[gui.Ui], is_plain: bool) -> None:
+        """Shows how large the brush is, and how soft, which holds for a tip alone."""
+        self.radius = ui.slider("Brush", self.radius, 1.0, 60.0)
+        soft = ui.slider("Soft", self.soft, 0.0, 100.0)
+        if is_plain or self.row < 3:
+            self.soft = soft
+
+    def choose(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[str | None, ValueError]:
+        """Shows which brush it is, and opens a file when the person asks for one. Gives what they
+        have to know then, an empty text once it is open, and None while nothing happens."""
+        row = ui.drop_down("Tip", self.names, self.row, 180.0 * ui.view.scale)
+        if self.names[row] == _OPEN:
+            return self._open(gui.open_file(ui, "Open a brush", endings=[".gbr", ".gih"]))
+        self.row = row
+        return None
+
+    def _open(self: InOut[Self], path: str | None) -> str | None:
+        """Takes up the brush in the file at `path`, in the size it was drawn in."""
+        if path is None:
+            return None
+        try:
+            stamp = load_brush(path)
+            width = max([picture.width for picture in stamp.pictures])
+            self.radius = min(max(0.5 * float(width), 1.0), 60.0)
+            self.stamps.append(stamp)
+            self.row = len(self.names) - 1
+            self.names.insert(self.row, path.split("/")[-1].rsplit(".", 1)[0].copy())
+            return ""
+        except OSError as error:
+            return "That file is no brush."
+        except ValueError as error:
+            return f"{error.message.capitalize()}."
