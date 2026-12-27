@@ -218,6 +218,35 @@ def main() -> Raises[None, OSError]:
     );
 }
 
+/// What the compressor makes of zeros, noise, runs, slopes and repeats does not change, to the
+/// byte, at six levels and in PNG and TIFF files: a faster search finds the same matches. The
+/// checksums are those of Baryon 1.0.0. A change that is meant to give other streams records them
+/// again.
+#[test]
+fn compressed_bytes_stay_the_same() -> io::Result<()> {
+    let program = include_str!("../fixtures/zlib/same_bytes.byn");
+    let (output, _directory) = run("zlib-same-bytes", program)?;
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "\
+0: 3047159858 3170907770 90023056 2321690581 591451893 2970462743 257815381 2936173986
+  files: 4170937749 2440487917
+1: 3047159858 1825272651 1879242371 446908624 140713529 2889217547 977657655 2270783401
+  files: 109370308 1363906997
+2: 3047159858 1197937286 2627858690 4151668787 575836530 3591728559 739838908 202549220
+  files: 2542912303 3749036100
+3: 3047159858 4191409030 3728460520 2321690581 1971518249 3636559005 3499085784 2544050656
+  files: 1977993673 4222227558
+4: 3047159858 1260119910 4223761489 4015469031 2489442610 3836950086 1466510139 4022982607
+  files: 4108234618 2758158033
+5: 3047159858 3584198499 3413627193 1783054294 1873371614 175032834 1121326341 1214269114
+  files: 3552822887 2535104279
+"
+    );
+    Ok(())
+}
+
 /// A `zlib.decompressobj` fed a stream in pieces of 7, 1000 and 65,535 bytes gives the text
 /// back across its calls and `flush`, in each container, and sets `eof` and `unused_data` as
 /// Python's does: the three bytes after a gzip member land in `unused_data`.
