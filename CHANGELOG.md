@@ -376,6 +376,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- FITS files of HDUs, `hdul.writeto` and `fits.PrimaryHDU(image).writeto`, take 0.6 of the time for
+  large images, with the same bytes: an image was copied six times on its way to the file and is
+  copied twice ([FITS files](docs/reference/data-files.md#writing-a-file-of-several-hdus), roadmap
+  4.2.19.40).
 - Changing times between UTC and TAI, TT or UT1, taking times from each other and adding intervals
   to them take a third of the time: a million times less one in 0.07 s on one core, from 0.19
   ([Many times](docs/reference/astrobaryon-time.md), roadmap 4.2.18.77).
