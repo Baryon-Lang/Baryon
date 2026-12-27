@@ -215,8 +215,8 @@ does not get harder when a selection is joined with itself. Both must be for pic
 | `distort(distance, size)` | Each part of the outline moves up to `distance` in each direction, in bends about `size` wide. With `distance` above half of `size` parts come off |
 | `remove_holes()` | A gap that reaches the edge of the picture is not a hole |
 
-`feather`, `shrink`, `border` and `distort` ask what lies past the edges of the picture. Usually nothing there
-is selected, so a selection of the whole picture fades or shrinks at its edges. With
+`feather`, `shrink`, `border` and `distort` ask what lies past the edges of the picture. Usually
+nothing there is selected, so a selection of the whole picture fades or shrinks at its edges. With
 `continues=True` it counts as going on, as with GIMP's "Selected areas continue outside the image".
 
 ## Using a selection
@@ -343,7 +343,7 @@ Not built yet: choosing by one channel or by hue.
 | What went wrong | Error |
 | --- | --- |
 | A box that is upside down, a place or point that is not finite, a pixel outside the picture | `ValueError` |
-| A `radius` outside 0 to 10000, or a `threshold` below 0 | `ValueError`, which names the setting |
+| A `radius` or `distance` outside 0 to 10000, a `size` outside 1 to 10000, or a `threshold` below 0 | `ValueError`, which names the setting |
 | A colour that cannot be read | `ValueError`, in Pillow's words |
 | A number outside 0 to 1 in `from_array` or `from_image` | `ValueError` |
 | Fewer than 3 points for `scissors`, or a `scale` outside 0 to 100 | `ValueError` |

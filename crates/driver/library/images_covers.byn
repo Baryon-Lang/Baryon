@@ -64,7 +64,8 @@ def seen_from(cover: Array[f32, 2], at: tuple[int, int], box: Box, beyond: f64) 
 
 
 def check_room(box: Box) -> Raises[None, ValueError]:
-    """Raises `ValueError` for a `box` of more pixels than a sheet can have, 16 gigabytes of them."""
+    """Raises `ValueError` for a `box` of more pixels than a sheet can have, which are 16
+    gigabytes."""
     wide, high = box[2] - box[0], box[3] - box[1]
     if wide * high > _MOST_ROOM:
         raise ValueError(f"the shadow or glow reaches too far: it takes {wide} by {high} pixels")
