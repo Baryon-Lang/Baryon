@@ -58,6 +58,10 @@ for that. GIMP 3 then shows and changes them, and such a file is for GIMP 3 alon
 other filter, such as `LayerFilter("Vignette")` for one of your own, is saved as what its filters
 made of it, and so are all layers in a file of Photoshop.
 
+Only the number of settings is looked at, so one that the filter refuses, such as a radius below 0,
+goes into the file, and `open_editor` then refuses the file. Put filters on with
+[`use_filters`](#opening-a-file), which tries them first.
+
 GIMP 3.2.2 shows for each filter of a file saved here what it shows for its own file.
 
 ## A filter by its name
