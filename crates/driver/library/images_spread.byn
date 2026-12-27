@@ -4,7 +4,9 @@ this file.
 
 Each function takes a picture as rows by columns by red, green and blue, from 0 to 1, and gives a
 new one. A parameter called `samples` holds sRGB numbers and one called `light` linear light. Every
-one passes over the picture twice, once to find its range and once to spread it. A picture, or a
+one passes over the picture twice, once to find its range and once to spread it. Where the samples
+are whole numbers and each channel changes by itself, `stretched_numbers` and `balanced_numbers`
+work it out once for each sample instead, and the picture is looked up. A picture, or a
 channel, with a single value has no range to spread, and stays as it is.
 
 Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each adjustment does. What it
@@ -97,8 +99,8 @@ def white_balanced(light: Array[f64, 3]) -> Array[f64, 3]:
     result = light.copy()
     for channel in range(3):
         counts = _counted(light, channel, _PLACES)
-        low = _end(counts, False)
-        high = _end(counts, True)
+        low = f64(_end(counts, False)) / f64(_PLACES - 1)
+        high = f64(_end(counts, True)) / f64(_PLACES - 1)
         if low < high:
             for row in prange(light.shape[0]):
                 for column in range(light.shape[1]):
@@ -132,20 +134,12 @@ def equalized_whole[T: Number](
     no copy in floats."""
     rows, columns, channels = samples.shape
     colors = channels - 1 if channels % 2 == 0 else channels
-    # Each part of the rows counts by itself, for the cores to share.
-    parts = 16
-    some = Array.zeros((parts, colors, steps), int)
-    for part in prange(parts):
-        for row in range(part * rows // parts, (part + 1) * rows // parts):
-            for column in range(columns):
-                for channel in range(colors):
-                    some[part, channel, int(number(samples[row, column, channel]))] += 1
+    counts = counted_samples(samples, steps, number)
     becomes: Array[T, 2] = Array.zeros((colors, steps), T)
     for channel in range(colors):
         passed = 0
         for place in range(steps):
-            for part in range(parts):
-                passed += some[part, channel, place]
+            passed += counts[channel, place]
             becomes[channel, place] = store(f64(passed) / f64(rows * columns) * f64(steps - 1))
     result = samples.copy()
     for row in prange(rows):
@@ -154,6 +148,75 @@ def equalized_whole[T: Number](
                 place = int(number(samples[row, column, channel]))
                 result[row, column, channel] = becomes[channel, place]
     return result
+
+
+def counted_samples[T: Number](
+    samples: Array[T, 3], steps: int, number: Callable[[T], f64]
+) -> Array[int, 2]:
+    """How often each channel has each sample, `[channel, sample]`, for samples that are whole
+    numbers below `steps`. An alpha, the last of 2 or 4 channels, is left out."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    # Each part of the rows counts by itself, for the cores to share. A part with fewer pixels than
+    # `steps` would take longer to add up than to count.
+    parts = max(1, min(rows * columns // steps, 16))
+    some = Array.zeros((parts, colors, steps), int)
+    for part in prange(parts):
+        for row in range(part * rows // parts, (part + 1) * rows // parts):
+            for channel in range(colors):
+                for column in range(columns):
+                    some[part, channel, int(number(samples[row, column, channel]))] += 1
+    counts = some[0].copy()
+    for part in range(1, parts):
+        counts += some[part]
+    return counts
+
+
+def stretched_numbers(
+    counts: Array[int, 2], numbers: Array[f64, 1], keep: bool
+) -> Array[f64, 2]:
+    """What `stretched` makes of each of `numbers`, those that the samples of a picture stand for,
+    from the darkest on: `[channel, sample]`. The picture has the `counts` of `counted_samples`."""
+    channels, steps = counts.shape
+    result = _for_each_channel(numbers, channels)
+    lows, highs = [steps for _ in range(channels)], [-1 for _ in range(channels)]
+    for channel in range(channels):
+        for sample in range(steps):
+            if counts[channel, sample] > 0:
+                lows[channel] = min(lows[channel], sample)
+                highs[channel] = sample
+    for channel in range(channels):
+        first = min(lows) if keep else lows[channel]
+        last = max(highs) if keep else highs[channel]
+        if first < last:
+            _stretch(result, channel, numbers[first], numbers[last])
+    return result
+
+
+def balanced_numbers(counts: Array[int, 2], numbers: Array[f64, 1]) -> Array[f64, 2]:
+    """The same for `white_balanced`."""
+    result = _for_each_channel(numbers, counts.shape[0])
+    for channel in range(counts.shape[0]):
+        own = counts[channel, :].copy()
+        low = f64(_place(numbers[_end(own, False)], _PLACES)) / f64(_PLACES - 1)
+        high = f64(_place(numbers[_end(own, True)], _PLACES)) / f64(_PLACES - 1)
+        if low < high:
+            _stretch(result, channel, low, high)
+    return result
+
+
+def _for_each_channel(numbers: Array[f64, 1], channels: int) -> Array[f64, 2]:
+    """A row of `numbers` for each channel."""
+    result = Array.zeros((channels, len(numbers)), f64)
+    for channel in range(channels):
+        result[channel, :] = numbers
+    return result
+
+
+def _stretch(numbers: InOut[Array[f64, 2]], channel: int, low: f64, high: f64) -> None:
+    """Changes the numbers of one channel so that `low` becomes 0 and `high` 1."""
+    for sample in range(numbers.shape[1]):
+        numbers[channel, sample] = (numbers[channel, sample] - low) / (high - low)
 
 
 def _spread(colors: InOut[Array[f64, 3]], channel: int, top: f64) -> None:
@@ -185,9 +248,9 @@ def _counted(samples: Array[f64, 3], channel: int, steps: int) -> Array[int, 1]:
     return counts
 
 
-def _end(counts: Array[int, 1], top: bool) -> f64:
-    """Where the range that white balance keeps starts, or with `top` where it ends, 0 to 1: the
-    first place, counted from that side, by which more pixels have passed than it gives up."""
+def _end(counts: Array[int, 1], top: bool) -> int:
+    """Where the range that white balance keeps starts, or with `top` where it ends: the first
+    index of `counts`, from that side on, by which more pixels have passed than it gives up."""
     steps = counts.shape[0]
     given_up = _CUT * f64(counts.sum())
     passed = 0
@@ -195,5 +258,5 @@ def _end(counts: Array[int, 1], top: bool) -> f64:
         place = steps - 1 - step if top else step
         passed += counts[place]
         if f64(passed) > given_up:
-            return f64(place) / f64(steps - 1)
-    return 1.0 if top else 0.0
+            return place
+    return steps - 1 if top else 0

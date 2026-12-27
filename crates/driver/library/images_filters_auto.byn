@@ -7,14 +7,19 @@ The maths is in `images_spread`, `images_transfer` and `images_local`, which nam
 
 from images import Image
 from images_checks import check_finite, check_radius
+from images_each_sample import looked_up_each
 from images_local import locally_thresholded
 from images_modes import depth_in
 from images_solid import solid_mode
 from images_transfer import colors_given
 from images_spread import (
-    enhanced, equalized, equalized_whole, hsv_stretched, stretched, white_balanced,
+    balanced_numbers, counted_samples, enhanced, equalized, equalized_whole, hsv_stretched,
+    stretched, stretched_numbers, white_balanced,
 )
-from images_tables import from_byte, from_word, to_byte, to_word
+from images_tables import (
+    Tables, byte_for_number, byte_tables, from_byte, from_word, no_tables, store_byte,
+    store_word, to_byte, to_word, word_for_number, word_tables,
+)
 from images_whole import closed, opened
 
 
@@ -34,6 +39,11 @@ def stretch_contrast(
         stretch_contrast(Image.open("fog.png")).save("clear.png")
     ```
     """
+    if _is_looked_up(image, not perceptual):
+        return _looked_up(
+            image, not perceptual,
+            lambda counts, numbers: stretched_numbers(counts, numbers, keep_colors),
+        )
     changed = stretched(opened(image, not perceptual, 3), keep_colors)
     return closed(image, changed, not perceptual)
 
@@ -73,6 +83,8 @@ def white_balance(image: Image) -> Raises[Image, ValueError]:
         white_balance(Image.open("room.png")).save("neutral.png")
     ```
     """
+    if _is_looked_up(image, True):
+        return _looked_up(image, True, balanced_numbers)
     return closed(image, white_balanced(opened(image, True, 3)), True)
 
 
@@ -134,3 +146,71 @@ def local_threshold(
     if low > high:
         raise ValueError("low must be <= high")
     return closed(image, locally_thresholded(opened(image, True, 4), radius, low, high), True)
+
+
+def _is_looked_up(image: Image, in_light: bool) -> bool:
+    """Whether to work out a change of single samples for each sample that there can be, and not for
+    each pixel, because the picture is large enough for that to be faster. With 8 bits `in_light` it
+    always is, as the table between samples and light is needed anyway."""
+    pixels = image.width * image.height
+    if pixels <= 1024 and not in_light:
+        return False
+    depth = depth_in(solid_mode(image))
+    return depth == 8 or (depth == 16 and pixels > 500000)
+
+
+def _looked_up(
+    image: Image, in_light: bool, change: Callable[[Array[int, 2], Array[f64, 1]], Array[f64, 2]]
+) -> Raises[Image, ValueError]:
+    """A picture of 8 or 16 bits with its colours changed, each channel by itself. `change` takes
+    how often each channel has each sample and the number that each sample stands for, in light or
+    in sRGB, and gives the new numbers of each channel."""
+    if depth_in(solid_mode(image)) == 8:
+        bytes = image.to_array(u8)
+        byte_counts, channels = counted_samples(bytes, 256, from_byte), bytes.shape[2]
+        if in_light:
+            tables = byte_tables()
+            made = change(byte_counts, tables.light)
+            return Image._of(
+                looked_up_each(bytes, _table(made, channels, tables, store_byte, to_byte))
+            )
+        made = change(byte_counts, _shares(256))
+        return Image._of(
+            looked_up_each(bytes, _table(made, channels, no_tables(), byte_for_number, to_byte))
+        )
+    words = image.to_array(u16)
+    counts, held = counted_samples(words, 65536, from_word), words.shape[2]
+    if in_light:
+        made = change(counts, word_tables().light)
+        return Image._of(
+            looked_up_each(words, _table(made, held, no_tables(), store_word, to_word))
+        )
+    made = change(counts, _shares(65536))
+    return Image._of(
+        looked_up_each(words, _table(made, held, no_tables(), word_for_number, to_word))
+    )
+
+
+def _shares(steps: int) -> Array[f64, 1]:
+    """The sRGB numbers, 0 to 1, of samples from 0 to `steps` - 1."""
+    result = Array.zeros(steps, f64)
+    for sample in range(steps):
+        result[sample] = f64(sample) / f64(steps - 1)
+    return result
+
+
+def _table[T: Number](
+    changed: Array[f64, 2], channels: int, tables: Tables, store: Callable[[f64, Tables], T],
+    number: Callable[[f64], T],
+) -> Array[T, 1]:
+    """The table for `looked_up_each`: the samples nearest to the numbers in `changed`, one channel
+    after another. An alpha, the last of 2 or 4 `channels`, stays as it is."""
+    colors, steps = changed.shape
+    result: Array[T, 1] = Array.zeros(channels * steps, T)
+    for place in prange(channels * steps):
+        channel, sample = place // steps, place % steps
+        if channel < colors:
+            result[place] = store(changed[channel, sample], tables)
+        else:
+            result[place] = number(f64(sample))
+    return result
