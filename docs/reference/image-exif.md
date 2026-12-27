@@ -9,13 +9,13 @@ out unless you hand them over, so a picture tells nobody more than it shows. Pil
 
 | Name | What it does |
 | --- | --- |
-| [`exif_in(path)`](#read-tidy-and-write) | The `Exif` of a JPEG, PNG or WebP file, or `None` |
+| [`exif_in(path)`](#read-tidy-and-write) | The `Exif` of a JPEG, PNG, WebP or TIFF file, or `None` |
 | [`exif.tags()`](#names) | Every note that has a name, as a `dict` of text |
 | [`exif.get(name)`](#names) | One of them, or `None` |
 | [`exif.has_place`](#what-they-give-away) | Whether they say where the photograph was taken |
 | [`exif.without_place()`](#what-they-give-away) | The notes without that |
 | [`exif.for_picture(size)`](#read-tidy-and-write) | The notes for a picture that was opened, and maybe changed |
-| [`image.save(path, exif=exif.data)`](#read-tidy-and-write) | A JPEG, PNG or WebP file that carries them |
+| [`image.save(path, exif=exif.data)`](#read-tidy-and-write) | A JPEG, PNG, WebP or TIFF file that carries them |
 | `Exif.from_bytes(data)` | The notes whose bytes you have, with or without the letters `Exif` in front |
 
 `data` holds the bytes, laid out as a small TIFF file.
@@ -65,8 +65,11 @@ picture.
 
 - `exif_in` raises `ValueError` for notes that are damaged from the start. A single damaged one is
   left out of `tags()`.
-- `Image.save` raises `ValueError` for a format other than JPEG, PNG and WebP, and for more notes
-  than a JPEG file has room for, about 65,000 bytes.
+- `Image.save` raises `ValueError` for a format other than JPEG, PNG, WebP and TIFF, for more notes
+  than a JPEG file has room for, about 65,000 bytes, and for damaged ones or a file of more than 4
+  GB in TIFF.
+- A TIFF file has these notes among those that say how it stores the picture. `exif_in` leaves the
+  latter out, and what the camera's maker writes.
 - Notes that Baryon has no name for are kept as they are, but for the maker's own, below.
 
 ## Names
@@ -97,3 +100,6 @@ without `exif`.
 An [`Editor`](image-editing.md#files) reads the notes of what it opens, and `editor.save` writes
 them tidied in this way, without the place. `editor.save(path, place=True)` keeps the place too, and
 `editor.save(path, notes=False)` leaves out everything.
+
+The title, the author, the copyright and the like that a person writes about a photograph are read
+by [`caption_in`](image-captions.md).

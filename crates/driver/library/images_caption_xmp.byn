@@ -1,0 +1,299 @@
+"""Internal file of `images.captions` (roadmap 4.8.24.1): the text called XMP, read and written. A
+program cannot import it.
+
+Source: XMP Specification Part 1 (ISO 16684-1), sections 6 and 7, for how the fields stand in
+RDF/XML, and section 7.3.2 for the marks around it. Only what a list of fields needs of XML is read:
+elements, attributes, namespaces, the five names of letters and numbers of letters. A text from a
+stranger can define no names of its own, so it cannot grow.
+"""
+
+from images_exif_tags import letters_of
+
+_DEEPEST: Final = 64  # elements in each other; a text with more is damaged
+_MOST_NAMES: Final = 256  # prefixes that stand for something at one place
+
+
+class Value(Struct):
+    """One value of a field: of a list there are several."""
+
+    name: str  # the field, such as `dc:title`, with the prefixes of `_spaces`
+    language: str  # empty without one
+    text: str
+
+
+class _Tag(Struct):
+    """One tag of the text."""
+
+    name: str
+    attributes: list[tuple[str, str]]
+    is_end: bool
+    is_empty: bool
+
+
+def _spaces() -> list[tuple[str, str]]:
+    """The namespaces that are read, and the prefix that each has here, whatever a file calls it."""
+    return [
+        ("http://www.w3.org/1999/02/22-rdf-syntax-ns#", "rdf"),
+        ("http://purl.org/dc/elements/1.1/", "dc"),
+        ("http://ns.adobe.com/photoshop/1.0/", "photoshop"),
+        ("http://ns.adobe.com/xap/1.0/", "xmp"),
+        ("http://ns.adobe.com/xap/1.0/rights/", "xmpRights"),
+        ("http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/", "Iptc4xmpCore"),
+        ("http://iptc.org/std/Iptc4xmpExt/2008-02-29/", "Iptc4xmpExt"),
+    ]
+
+
+def values_in(data: Array[u8, 1]) -> list[Value]:
+    """The values of the fields in `data`, the bytes of an XMP text in UTF-8, in its order. A field
+    that has parts of its own is left out. A damaged text gives what stands before the damage."""
+    found: list[Value] = []
+    inside: list[str] = []
+    names: list[tuple[int, str, str]] = []  # each prefix with its depth and what it stands for here
+    letters: list[str] = []
+    language = ""
+    has_parts = False
+    at = 0
+    while at < len(data):
+        end = _next(data, at, 0x3C)  # "<"
+        if end > at and len(inside) > 0:
+            letters.append(_plain(data, at, end))
+        at = end
+        if at + 1 >= len(data):
+            break
+        if data[at + 1] == 0x3F or data[at + 1] == 0x21:  # "?" and "!"
+            at = _passed(data, at, letters)
+            continue
+        close = _close(data, at)
+        if close < 0:
+            break
+        tag = _tag(data, at + 1, close)
+        at = close + 1
+        level = _level(inside)
+        if tag.is_end:
+            if len(inside) == 0:
+                break
+            text = "".join(letters)
+            if level == 4 or (level == 2 and not has_parts and text.strip() != ""):
+                found.append(Value(inside[len(inside) - (level - 1)].copy(), language.copy(), text))
+            letters.clear()
+            inside.pop()
+            while len(names) > 0 and names[len(names) - 1][0] > len(inside):
+                names.pop()
+            continue
+        for name, value in tag.attributes:
+            if (name == "xmlns" or name.startswith("xmlns:")) and len(names) < _MOST_NAMES:
+                prefix = name[6:] if len(name) > 6 else ""
+                known = [short.copy() for space, short in _spaces() if space == value]
+                names.append((len(inside) + 1, prefix, known[0].copy() if len(known) > 0 else "?"))
+        whole = _resolved(tag.name, names)
+        letters.clear()
+        language = ""
+        has_parts = level >= 2
+        inside.append(whole.copy())
+        level = _level(inside)
+        for name, value in tag.attributes:
+            if name == "xml:lang":
+                language = value.copy()
+            field = _resolved(name, names)
+            if level == 1 and ":" in name and field.find("?") != 0 and field[:4] != "rdf:":
+                if not name.startswith("xml"):
+                    found.append(Value(field, "", value.copy()))
+            elif level == 2 and field == "rdf:resource":
+                found.append(Value(whole.copy(), "", value.copy()))
+        if tag.is_empty:
+            inside.pop()
+            while len(names) > 0 and names[len(names) - 1][0] > len(inside):
+                names.pop()
+        elif len(inside) > _DEEPEST:
+            break
+    return found
+
+
+def _level(inside: list[str]) -> int:
+    """How deep the innermost of the elements `inside` each other lies in a list of fields: 1 for
+    the list, 2 for a field, 3 for a list of its values and 4 for one of these. 0 for any other."""
+    for k in range(1, len(inside)):
+        if inside[k - 1] == "rdf:RDF" and inside[k] == "rdf:Description":
+            level = len(inside) - k
+            if level >= 3 and inside[k + 2] not in ["rdf:Alt", "rdf:Bag", "rdf:Seq"]:
+                return 0
+            if level >= 4 and inside[k + 3] != "rdf:li":
+                return 0
+            return level if level <= 4 else 0
+    return 0
+
+
+def _resolved(name: str, names: list[tuple[int, str, str]]) -> str:
+    """`name` with our own prefix for its namespace, or `?` for one that is not read."""
+    colon = name.find(":")
+    prefix = name[:colon] if colon > 0 else ""
+    for k in range(len(names) - 1, -1, -1):
+        if names[k][1] == prefix:
+            return names[k][2] + ":" + name[colon + 1 :]
+    return "?:" + name[colon + 1 :]
+
+
+def _next(data: Array[u8, 1], start: int, wanted: int) -> int:
+    """Where the byte `wanted` next stands from `start` on, or the end of `data`."""
+    at = start
+    while at < len(data) and int(data[at]) != wanted:
+        at += 1
+    return at
+
+
+def _passed(data: Array[u8, 1], at: int, letters: InOut[list[str]]) -> int:
+    """Where the comment, instruction or `CDATA` at `at` ends. The letters of the last are kept."""
+    is_comment = _stands(data, at, "<!--")
+    is_plain = _stands(data, at, "<![CDATA[")
+    end = "-->" if is_comment else ("]]>" if is_plain else ("?>" if data[at + 1] == 0x3F else ">"))
+    to = at + 2
+    while to < len(data) and not _stands(data, to, end):
+        to = _next(data, to + 1, ord(end[0]))
+    if is_plain and to < len(data):
+        letters.append(_text(data, at + 9, to))
+    return min(to + len(end), len(data))
+
+
+def _stands(data: Array[u8, 1], at: int, text: str) -> bool:
+    """Whether `text` stands at `at`."""
+    wanted = text.encode()
+    if at + len(wanted) > len(data):
+        return False
+    for k in range(len(wanted)):
+        if data[at + k] != wanted[k]:
+            return False
+    return True
+
+
+def _close(data: Array[u8, 1], start: int) -> int:
+    """Where the tag at `start` ends, the `>` that stands in no value, or -1."""
+    quote = 0
+    for at in range(start, len(data)):
+        letter = int(data[at])
+        if quote > 0:
+            quote = 0 if letter == quote else quote
+        elif letter == 0x22 or letter == 0x27:
+            quote = letter
+        elif letter == 0x3E:
+            return at
+    return -1
+
+
+def _tag(data: Array[u8, 1], start: int, end: int) -> _Tag:
+    """The tag between `start` and `end`, the places after its `<` and of its `>`."""
+    is_end = data[start] == 0x2F
+    is_empty = end > start and data[end - 1] == 0x2F
+    at = start + (1 if is_end else 0)
+    to = _name_end(data, at, end)
+    tag = _Tag(_text(data, at, to), [], is_end, is_empty)
+    at = to
+    while at < end:
+        while at < end and (int(data[at]) <= 32 or data[at] == 0x2F):
+            at += 1
+        to = _name_end(data, at, end)
+        name = _text(data, at, to)
+        at = to
+        while at < end and data[at] != 0x22 and data[at] != 0x27:
+            at += 1
+        if at >= end or to == start:
+            break
+        to = _next(data, at + 1, int(data[at]))
+        tag.attributes.append((name, _plain(data, at + 1, min(to, end))))
+        at = to + 1
+    return tag
+
+
+def _name_end(data: Array[u8, 1], start: int, end: int) -> int:
+    """Where the name that starts at `start` ends."""
+    at = start
+    while at < end and int(data[at]) > 32 and data[at] != 0x3D and data[at] != 0x2F:
+        at += 1
+    return at
+
+
+def _text(data: Array[u8, 1], start: int, end: int) -> str:
+    """The bytes from `start` to `end` as text, or byte by byte when they are not UTF-8."""
+    return letters_of(data[start:end].copy())
+
+
+def _plain(data: Array[u8, 1], start: int, end: int) -> str:
+    """The same with the names and numbers of letters as those letters."""
+    text = _text(data, start, end)
+    if "&" not in text:
+        return text
+    parts = text.split("&")
+    made = [parts[0].copy()]
+    for part in parts[1:]:
+        stop = part.find(";")
+        letter = _letter(part[:stop]) if 0 < stop <= 10 else ""
+        made.append("&" + part if letter == "" else letter + part[stop + 1 :])
+    return "".join(made)
+
+
+def _letter(name: str) -> str:
+    """The letter that `name` stands for between `&` and `;`, or nothing for an unknown one."""
+    for known, letter in [("amp", "&"), ("lt", "<"), ("gt", ">"), ("quot", '"'), ("apos", "'")]:
+        if name == known:
+            return letter.copy()
+    if not name.startswith("#"):
+        return ""
+    is_hex = name[:2] == "#x"
+    number = 0
+    for digit in name[2 if is_hex else 1 :].lower():
+        value = "0123456789abcdef".find(digit)
+        if value < 0 or (value > 9 and not is_hex):
+            return ""
+        number = number * (16 if is_hex else 10) + value
+    if number > 0x10FFFF or 0xD800 <= number < 0xE000 or number == 0:
+        return ""
+    return chr(number)
+
+
+def escaped(text: str) -> str:
+    """`text` as it stands in XML, between tags or in quotes, without the signs that XML forbids."""
+    made: list[str] = []
+    for letter in text:
+        code = ord(letter)
+        if (code < 32 and code not in [9, 10, 13]) or 0xFFFE <= code <= 0xFFFF:
+            continue
+        if letter == "&":
+            made.append("&amp;")
+        elif letter == "<":
+            made.append("&lt;")
+        elif letter == ">":
+            made.append("&gt;")
+        elif letter == '"':
+            made.append("&quot;")
+        elif code == 13:
+            made.append("&#xD;")
+        else:
+            made.append(letter.copy())
+    return "".join(made)
+
+
+def xmp_text(fields: list[tuple[str, str, list[tuple[str, str]]]]) -> str:
+    """An XMP text with `fields`: of each the name, the kind of its list, `Alt`, `Bag` or `Seq`, or
+    nothing for a single value, and the values, each with its language or none."""
+    lines = [
+        '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>',
+        '<x:xmpmeta xmlns:x="adobe:ns:meta/">',
+        f' <rdf:RDF xmlns:rdf="{_spaces()[0][0]}">',
+        '  <rdf:Description rdf:about=""',
+    ]
+    for space, short in _spaces():
+        if any(name.startswith(short + ":") for name, _, _ in fields):
+            lines.append(f'    xmlns:{short}="{space}"')
+    lines[len(lines) - 1] = lines[len(lines) - 1] + ">"
+    for name, kind, values in fields:
+        if kind == "":
+            lines.append(f"   <{name}>{escaped(values[0][1])}</{name}>")
+            continue
+        lines.append(f"   <{name}>")
+        lines.append(f"    <rdf:{kind}>")
+        for language, text in values:
+            mark = "" if language == "" else f' xml:lang="{escaped(language)}"'
+            lines.append(f"     <rdf:li{mark}>{escaped(text)}</rdf:li>")
+        lines.append(f"    </rdf:{kind}>")
+        lines.append(f"   </{name}>")
+    lines.extend(["  </rdf:Description>", " </rdf:RDF>", "</x:xmpmeta>", '<?xpacket end="r"?>'])
+    return "\n".join(lines)

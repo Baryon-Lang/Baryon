@@ -9,6 +9,11 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Captions and copyright in photographs**: the module
+  [`images.captions`](docs/reference/image-captions.md) reads and changes the title, author,
+  copyright, keywords and other fields in JPEG, PNG, WebP and TIFF files, `Image.save` writes them
+  with `xmp`, and an `Editor` keeps them. The notes of a camera are read from and written to TIFF
+  files too (roadmap 4.8.24.1).
 - **OpenEXR files**, in which renderers and film studios keep light: `Image.open` and `Image.save`
   take them, and the module [`images.exr`](docs/reference/image-exr.md) reads and writes channels
   such as the depth, and turns light into what a screen shows and back (roadmap 4.8.20).

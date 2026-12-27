@@ -20,6 +20,7 @@ _MORE: Final = 0x58385056  # "VP8X", what a file of more than one chunk holds
 
 PROFILE: Final = 0x50434349  # "ICCP"
 NOTES: Final = 0x46495845  # "EXIF"
+TEXTS: Final = 0x20504D58  # "XMP "
 
 
 class WebpPart(Struct, Copy):
@@ -75,7 +76,8 @@ def _chunks(data: Array[u8, 1], start: int, end: int) -> list[tuple[int, int, in
 
 
 def webp_chunk(data: Array[u8, 1], name: int) -> Array[u8, 1]:
-    """What the first chunk `name`, `PROFILE` or `NOTES`, of a whole file holds; empty without."""
+    """What the first chunk `name`, `PROFILE`, `NOTES` or `TEXTS`, of a whole file holds; empty
+    without."""
     for found, start, end in _chunks(data, 12, len(data)):
         if found == name:
             return data[start:end].copy()
