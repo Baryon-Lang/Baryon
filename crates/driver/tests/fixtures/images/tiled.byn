@@ -1,10 +1,14 @@
-"""White Balance and Stretch Contrast look the samples of a large picture up in a table (roadmap
-4.8.108). A large picture of equal tiles has the same share of each sample as one tile, so each of
-its tiles must become what the tile alone becomes, which is worked out pixel by pixel.
+"""Filters that work on a large picture in another way than on a small one. White Balance and
+Stretch Contrast look its samples up in a table (roadmap 4.8.108). A large picture of equal tiles
+has the same share of each sample as one tile, so each of its tiles
+must become what the tile alone becomes, which is worked out pixel by pixel.
+
+Selective Blur works on a wide row in pieces (roadmap 4.8.109), so parts cut from a wide picture
+before the blur must match those cut after it.
 """
 
 from images import Image
-from images.filters import stretch_contrast, white_balance
+from images.filters import selective_blur, stretch_contrast, white_balance
 
 
 def main() -> Raises[None, ValueError]:
@@ -13,20 +17,14 @@ def main() -> Raises[None, ValueError]:
         compare(mode, 30, 2)
     for mode in ["RGB;16", "RGBA;16", "I;16"]:
         compare(mode, 60, 13)
+    for mode in ["RGB", "RGBA", "L", "LA"]:
+        cut(mode)
 
 
 def compare(mode: str, side: int, times: int) -> Raises[None, ValueError]:
     """Prints how many samples differ, for each filter, in a picture of `times` by `times` tiles,
     and how many samples of the tile the filter changed."""
-    pixels = Array.zeros((side, side, 4), u16)
-    state = 1
-    for row in range(side):
-        for column in range(side):
-            for channel in range(4):
-                state = (state * 1103515245 + 12345) % 2147483648
-                pixels[row, column, channel] = u16(9000 + 3000 * channel + (state >> 12) % 30000)
-    deep = Image.fromarray(pixels)
-    tile = deep.convert(mode) if mode.endswith(";16") else deep.convert("RGBA").convert(mode)
+    tile = random_picture(mode, side, side)
     whole = Image.new(tile.mode, (times * side, times * side))
     for row in range(times):
         for column in range(times):
@@ -47,6 +45,36 @@ def compare(mode: str, side: int, times: int) -> Raises[None, ValueError]:
                     moved += int(small[row, column, channel] != before[row, column, channel])
         line += f" {wrong}/{moved}"
     print(line)
+
+
+def cut(mode: str) -> Raises[None, ValueError]:
+    """Prints how many samples differ between parts blurred alone and with the rest, and how many
+    samples there are."""
+    picture, wrong, all = random_picture(mode, 9, 1500), 0, 0
+    whole = numbers(selective_blur(picture, 4.0, 0.3))
+    for left in range(4, 1400, 60):
+        # Four pixels more on each side, as far as the blur looks.
+        alone = numbers(selective_blur(picture.crop((left - 4, 0, left + 64, 9)), 4.0, 0.3))
+        for row in range(9):
+            for column in range(60):
+                for channel in range(whole.shape[2]):
+                    here = whole[row, left + column, channel]
+                    wrong += int(alone[row, 4 + column, channel] != here)
+                    all += 1
+    print(f"{mode} {wrong}/{all}")
+
+
+def random_picture(mode: str, rows: int, columns: int) -> Raises[Image, ValueError]:
+    """A picture of random samples, none of them very dark or very bright."""
+    pixels = Array.zeros((rows, columns, 4), u16)
+    state = 1
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(4):
+                state = (state * 1103515245 + 12345) % 2147483648
+                pixels[row, column, channel] = u16(9000 + 3000 * channel + (state >> 12) % 30000)
+    deep = Image.fromarray(pixels)
+    return deep.convert(mode) if mode.endswith(";16") else deep.convert("RGBA").convert(mode)
 
 
 def changed(case: int, image: Image) -> Raises[Image, ValueError]:
