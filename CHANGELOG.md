@@ -236,10 +236,12 @@ each may carry new features as well as fixes.
   written once for each function, not at every point where the function can end. The example photo
   editor builds in 17.9 s, from 22.7, as a release build (roadmap 2.62).
 - Floats turn into text in about 0.4 of the time, with the same digits as before: `f"{x}"`
-  takes 71 ns, where it took 187. `to_csv` writes a million rows of three number columns in 0.30 s
-  on one core, where it took 0.53 (roadmap 1.13.45).
+  takes 71 ns, where it took 187, and a list of 900 floats 73 microseconds, from 126. `to_csv`
+  writes a million rows of three number columns in 0.30 s on one core, where it took 0.53 (roadmap
+  1.13.45).
 - A short text made in a [`prange`](docs/reference/parallel-loops.md) loop, such as an f-string of a
-  number, takes 20 ns on 4 cores, where it took 24 (roadmap 1.13.46).
+  number, no longer waits for the other cores: `f"{x}"` of a number of up to about ten digits takes
+  15 ns on 4 cores, where it took 84 to 100 (roadmap 1.13.46).
 - `to_csv` works on every core and holds the cells of 65,536 rows at a time, where it held every
   cell of the table. A million rows of three number columns take 0.19 s on 4 cores, where they took
   0.50 and pandas 3.1.2 takes 2.4 ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.12).
