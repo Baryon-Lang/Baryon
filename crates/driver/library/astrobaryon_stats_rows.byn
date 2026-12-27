@@ -5,17 +5,17 @@ The values lie in the rows of a table, each packed to the front of its row, so t
 works on rows of its own: it leaves values out, counts those about the median, and adds them up.
 NumPy adds an array by halves, down to short stretches, so the order of the values decides the last
 bits of their sum. Here each stretch of the halving is added up by itself, wherever it lies in the
-rows, and the sums of the stretches are then added as NumPy's halves are.
+rows, and `astrobaryon_stats_stretches` then adds the sums of the stretches as NumPy's halves are.
 
 Internal to the standard library: `astrobaryon_stats_whole` clips with it.
 """
 
 from math import ceil, exp, floor, inf, log, nan, sqrt
 
+from astrobaryon_stats_stretches import stretches, stretches_added
 from stats_select import selected, smallest_after
 
 _WIDE: Final = 16384  # the values that one core works on at a time
-_STRETCH: Final = 4096  # the most values added up in one stretch
 _LARGEST: Final = 1.7976931348623157e308  # the largest finite number
 
 
@@ -85,36 +85,6 @@ def keep_between(rows: InOut[Rows], lower: f64, upper: f64) -> None:
             rows.counts[r] = _packed(rows.values[r, :], count, lower, upper)
 
 
-def _stretches(size: int) -> Array[int, 1]:
-    """Where the stretches of `size` values begin that NumPy's halving comes to, each of at most
-    `_STRETCH`, and `size` after the last."""
-    starts: list[int] = []
-    waiting = [(0, size)]
-    while len(waiting) > 0:
-        first, count = waiting.pop()
-        if count <= _STRETCH:
-            starts.append(first)
-            continue
-        half = count // 2
-        half -= half % 8
-        waiting.append((first + half, count - half))
-        waiting.append((first, half))
-    starts.append(size)
-    return Array(starts)
-
-
-def _added(sums: Array[f64, 1], at: InOut[int], count: int) -> f64:
-    """The sum of `count` values, those of their stretches being in `sums` from `at` on: the two
-    halves' sums added, as NumPy does. Moves `at` past them."""
-    if count <= _STRETCH:
-        at += 1
-        return sums[at - 1]
-    half = count // 2
-    half -= half % 8
-    first = _added(sums, at, half)
-    return first + _added(sums, at, count - half)
-
-
 def _squared(line: Array[f64, 1], centre: f64) -> Array[f64, 1]:
     """The squares of the distances of the values of `line` from `centre`."""
     apart = line - centre
@@ -127,7 +97,7 @@ def _total(
     rows: Rows, before: Array[int, 1], starts: Array[int, 1], squares: bool, centre: f64,
 ) -> f64:
     """NumPy's sum of the values of `rows`, or of the squares of their distances from `centre`.
-    `before` is how many values lie before each row, and `starts` are the `_stretches`."""
+    `before` is how many values lie before each row, and `starts` are the `stretches`."""
     pieces = len(starts) - 1
     sums: Array[f64, 1] = Array.zeros(pieces)
     for p in prange(pieces):
@@ -156,8 +126,7 @@ def _total(
             first = 0
             low += 1
         sums[p] = _squared(stretch, centre).sum() if squares else stretch.sum()
-    at = 0
-    return _added(sums, at, starts[pieces])
+    return stretches_added(sums, starts[pieces])
 
 
 class Spread(Struct, Copy):
@@ -182,7 +151,7 @@ def spread_of(rows: Rows) -> Spread:
     size = before[len(rows.counts)]
     if size == 0:
         return Spread(0, nan, nan)
-    starts = _stretches(size)
+    starts = stretches(size)
     mean = _total(rows, before, starts, False, 0.0) / f64(size)
     return Spread(size, mean, _total(rows, before, starts, True, mean))
 
