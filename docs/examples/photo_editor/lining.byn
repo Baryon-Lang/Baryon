@@ -8,6 +8,7 @@ import gui
 from counting import Histogram
 from images.editing import Editor
 from listing import WIDTH
+from stand_in import StandIn
 from tools import Tool
 
 _NEAR: Final = 8.0  # how far a guide pulls, in units of the desktop
@@ -233,3 +234,15 @@ def show(
         )
     else:
         ui.canvas("The picture", picture, view, changed=part, width=width)
+
+
+def show_small(
+    ui: InOut[gui.Ui], stand_in: InOut[StandIn], editor: Editor, view: gui.View, start: f64,
+    lining: InOut[Lining],
+) -> None:
+    """Shows `stand_in` where `view` shows the picture of `editor`, with its guides."""
+    stand_in.mark(lining.marks(editor, view))
+    show(
+        ui, stand_in.editor.shown, stand_in.view, (0, 0, 0, 0), True, start, lining,
+        stand_in.corner, float(stand_in.step),
+    )
