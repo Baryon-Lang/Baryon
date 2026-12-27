@@ -294,6 +294,7 @@ mod images_filters_lamps;
 mod images_filters_lights;
 mod images_filters_paints;
 mod images_filters_places;
+mod images_filters_regions;
 mod images_filters_shadows;
 mod images_fonts;
 mod images_gif;

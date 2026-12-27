@@ -1,8 +1,8 @@
 # Drawings and paintings from a photograph
 
 `images.filters` turns a picture from [`images`](images.md) into one that looks drawn, copied,
-painted in oil or with strokes that flow, laid of paper, seen through glass bricks, or printed on
-canvas, cloth or ribbons. These are tools of GIMP's Artistic menu.
+painted in oil or with strokes, made of patches, laid of paper, seen through glass bricks, or
+printed on canvas, cloth or ribbons. These are tools of GIMP's Artistic menu.
 [Image filters and layers](image-filters.md) explains what holds for all filters. It is a
 **preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
 
@@ -14,6 +14,9 @@ canvas, cloth or ribbons. These are tools of GIMP's Artistic menu.
 | [`cubism(image, size=10.0, opacity=0.8, background="black", seed=0)`](#squares-of-paper) | Squares of thin paper, piled up by chance |
 | [`glass_tile(image, size=(25, 25))`](#glass-bricks) | A wall of glass bricks before the picture |
 | [`van_gogh(image, guide=None, length=10.0, smoothness=4.0, across=False)`](#strokes-that-flow) | Strokes that flow along the edges |
+| [`brush_strokes(image, width=10.0, length=3.0, sizes=3, detail=0.05, angle=None, relief=0.1, variation=0.1, seed=0)`](#strokes-of-a-brush) | Painted anew with a flat brush |
+| [`superpixels(image, size=32.0, compactness=20.0, iterations=5)`](#patches-of-one-colour) | Patches of like colour |
+| [`waterpixels(image, size=32.0, smoothness=1.0, regularity=5.0)`](#patches-of-one-colour) | Patches whose borders lie on the strongest edges |
 | [`apply_canvas(image, azimuth=135.0, elevation=45.0, depth=2.0, size=4.0, seed=0)`](#canvas-and-cloth) | The threads of a painter's canvas |
 | [`clothify(image, blur=(9.0, 9.0), azimuth=135.0, elevation=45.0, depth=3.0, seed=0)`](#canvas-and-cloth) | The fibres of coarse cloth |
 | [`weave(image, width=30.0, spacing=10.0, shadow=0.75, depth=0.75, length=200.0, density=0.5, intensity=1.0, seed=0)`](#ribbons) | A print on woven ribbons |
@@ -95,6 +98,38 @@ photograph as its guide gives a texture in which the photograph can be seen:
 `van_gogh(noise(photo.size, 2.0), photo, 20.0)`, with [`noise`](image-render.md) of `images.render`.
 It is faint, and `stretch_contrast` makes it clearer.
 
+## Strokes of a brush
+
+`brush_strokes` paints the picture anew. The strokes are `width` pixels wide and `length` times as
+long, in the mean colour of the picture under their middle, and lie on each other by chance. They
+follow the edges, or with an `angle` all go one way, in degrees against the clock from the right.
+`variation` makes each up to that share lighter or darker.
+
+Then smaller brushes, each half as wide as the one before, `sizes` in all, go over the places where
+the painting is still off by more than `detail`, a share of the way from black to white. With one
+size the painting stays coarse; with a `detail` of 0 the smallest brush goes over everything.
+
+The brush has ten bristles, which hold different amounts of paint. The paint is up to `relief` times
+as thick as the brush is wide, and shines under a lamp at the upper left; 0 gives flat paint. For a
+painting on canvas, give the result to `apply_canvas`.
+
+## Patches of one colour
+
+Both part the picture into patches, each about `size` pixels wide, and fill each with its mean
+colour.
+
+`superpixels` collects pixels of like colour that lie near each other. `compactness` says how much
+the place counts: a colour may differ by so many units of CIELAB for being `size` pixels nearer.
+From 1 to 10 the patches follow every edge, and above 40 they are nearly squares. A patch can have
+islands. For the numbers of the patches, not the picture, see `slic` of
+[`images.analysis`](image-analysis.md).
+
+`waterpixels` lets water rise from the most even place in the middle of each square of a grid. It
+covers even places first and strong edges last, and where two waters meet is a border. Each patch is
+in one piece. A blur of `smoothness` pixels first takes away what is too fine. `regularity` is how
+strong an edge, in CIELAB's units, a border of the squares stands for: with 0 only the edges of the
+picture count.
+
 ## Canvas and cloth
 
 Both give the picture a relief, `depth` pixels high, on which light falls as in
@@ -120,11 +155,13 @@ wide, the ribbons look speckled.
 
 | When | What |
 | --- | --- |
-| A `radius`, a `smoothness` or a `spacing` outside 0 to 1000000 | `ValueError` |
-| `black`, `white`, `opacity`, the `sharpness` of `photocopy`, or one of the four shares of `weave` outside 0 to 1 | `ValueError` |
+| A `radius`, a `smoothness`, a `spacing`, a `compactness`, a `regularity` or a `relief` outside 0 to 1000000 | `ValueError` |
+| `black`, `white`, `opacity`, the `sharpness` of `photocopy`, one of the four shares of `weave`, a `detail` or a `variation` outside 0 to 1 | `ValueError` |
 | A `sharpness` of `oilify` outside 0 to 100 | `ValueError` |
-| A `size` of `cubism` or `apply_canvas` outside 2 to 1000000, or a side of `glass_tile`'s outside 1 to 1000000 | `ValueError` |
+| A `size` of `cubism`, `apply_canvas`, `superpixels` or `waterpixels` outside 2 to 1000000, or a side of `glass_tile`'s outside 1 to 1000000 | `ValueError` |
 | A `width` or `length` of `weave` outside 1 to 1000000, or a `length` of `van_gogh` outside 0 to 10000 | `ValueError` |
+| A `width` of `brush_strokes` outside 1 to 1000, a `length` outside 1 to 100, or `sizes` outside 1 to 10 | `ValueError` |
+| `iterations` outside 1 to 1000, or an `angle` that is not finite | `ValueError` |
 | A `blur` of `clothify` outside 0 to 1000 | `ValueError` |
 | An `azimuth` or a `depth` in pixels that is not finite, or an `elevation` not above 0 and at most 90 | `ValueError` |
 | A `guide` of another size | `ValueError`: `images do not match` |
@@ -137,16 +174,19 @@ GIMP's Oilify picks the most frequent brightness under the brush; `oilify` keeps
 even places, and so has no number of intensities, but a `sharpness`. `opacity` is what GIMP calls
 Tile saturation, as a share from 0 to 1. GIMP's Softglow is [`bloom`](image-lights.md) with
 `limit=True`. The effects on one channel and the noise of its Van Gogh are not settings here: give
-a channel or a picture of noise. `weave` gives the finished picture, not a layer to multiply. SLIC,
-Waterpixels and GIMPressionist are planned.
+a channel or a picture of noise. `weave` gives the finished picture, not a layer to multiply.
+`brush_strokes` stands for GIMPressionist: it has one flat brush and no pictures of brushes and
+papers, and the smaller brushes, which GIMP places by its maps, go where the picture has detail. The
+patches of `waterpixels` cannot have colours by chance.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 source of each.
 
 ## Cost
 
-Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels. Only the `length` of
-`van_gogh` changes them much. `oilify` and it need up to 1.9 GB of memory, the others at most 0.9:
+Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels. The `length` of
+`van_gogh` and the `iterations` of `superpixels` change them. `brush_strokes` needs 2.1 GB of
+memory, `oilify` and `van_gogh` 1.9, `waterpixels` 1.5 and the others at most 0.9:
 
 | Function | Seconds |
 | --- | --- |
@@ -157,5 +197,7 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels. Only the `le
 | `photocopy` | 0.7 |
 | `glass_tile` | 1.2 |
 | `cubism` | 1.4 |
+| `superpixels` | 1.9 |
+| `brush_strokes` | 2.5 |
 | `oilify` | 2.9 |
-| `van_gogh` | 4.1 |
+| `van_gogh`, `waterpixels` | 4.1 |
