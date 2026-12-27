@@ -1,0 +1,79 @@
+"""Internal file of `images.editing` (roadmap 4.8.90): what the samples of a picture mean as
+colours, and what a screen shows of them. A program cannot import it.
+"""
+
+from images import Image
+from images.profiles import Converter, Profile
+
+
+class Colors(Struct):
+    """The colour profile of a picture, or none."""
+
+    profile: Profile | None  # what the samples mean as colours, or `None` for sRGB
+    _screen: Converter | None  # from that to sRGB, when it is another
+
+    def of(profile: Profile | None) -> Colors:
+        """The colours of a picture whose samples have `profile`, one of red, green and blue."""
+        match profile:
+            case Profile() as given:
+                screen: Converter | None = None
+                if not given.is_srgb:
+                    screen = given.converter(Profile.srgb())
+                return Colors(given.copy(), screen)
+            case None:
+                return Colors(None, None)
+
+    def to_screen(self, image: Image) -> Raises[Image, ValueError]:
+        """`image`, one with the samples of this picture such as `pixels()` or a cutout's, in sRGB:
+        as other programs and files without a profile take it. It is a copy when there is nothing
+        to change.
+
+        # Errors
+
+        `ValueError` for a grey picture or one of floats, when there is a `profile`.
+        """
+        match self.profile:
+            case Profile() as profile:
+                return profile.to_srgb(image)
+            case None:
+                return image.copy()
+
+    def from_screen(self, image: Image) -> Raises[Image, ValueError]:
+        """`image`, one in sRGB, with the samples that show the same in this picture: before it
+        becomes a layer.
+
+        # Errors
+
+        `ValueError` for a picture of floats, when there is a `profile`.
+        """
+        match self.profile:
+            case Profile() as profile:
+                has_alpha = "A" in image.mode
+                return profile.from_srgb(image.convert("RGBA" if has_alpha else "RGB"))
+            case None:
+                return image.copy()
+
+    def ink(self, color: str) -> Raises[str, ValueError]:
+        """The colour that shows as `color`, one in sRGB, when `paint`, `fill` or a `Text` puts it
+        in this picture, as `#rrggbb`, or `#rrggbbaa` for one that lets something through. It is
+        another only when there is a `profile`.
+
+        # Errors
+
+        `ValueError` for a colour that cannot be read.
+        """
+        turned = self.from_screen(Image.new("RGBA", (1, 1), color)).to_array(u8)
+        count = 3 if turned[0, 0, 3] == 255 else 4
+        return "#" + "".join([f"{int(turned[0, 0, k]):02x}" for k in range(count)])
+
+    def show(
+        self, flat: Array[u8, 3], shown: InOut[Array[u8, 3]], box: tuple[int, int, int, int]
+    ) -> Raises[None, ValueError]:
+        """Puts the part `box` of `flat` into `shown`, in the colours of a screen."""
+        left, _, right, _ = box
+        match self._screen:
+            case Converter() as turning:
+                turning.turn(flat, shown, box)
+            case None:
+                for row in prange(box[1], box[3]):
+                    shown[row, left:right, :] = flat[row, left:right, :]

@@ -11,6 +11,7 @@ from images import Image
 from images.brushes import Brush, Touch
 from images.filters import gaussian_blur, unsharp_mask
 from images.layers import Layer
+from images.profiles import Profile
 from images.retouch import Tones, clone, dodge, heal
 from images.selections import Selection
 from images_editing_masks import (
@@ -33,11 +34,13 @@ class Painter(Struct):
     _has_base: bool  # whether `_base` is made: from a mask only once a tool needs it
     _last: tuple[f64, f64] | None  # where `smudge` came to, `None` before its first piece
 
-    def of(layers: Owned[list[Layer]], size: tuple[int, int]) -> Raises[Painter, ValueError]:
+    def of(
+        layers: Owned[list[Layer]], size: tuple[int, int], profile: Profile | None
+    ) -> Raises[Painter, ValueError]:
         """`layers`, at least one, as `Stack.of` takes them, and no stroke yet."""
         nothing: Array[f32, 2] = Array.zeros((0, 0), dtype=f32)
         return Painter(
-            Stack.of(layers, size), Image.new("RGBA", (1, 1)), nothing.copy(), nothing,
+            Stack.of(layers, size, profile), Image.new("RGBA", (1, 1)), nothing.copy(), nothing,
             (0, 0, 0, 0), False, None,
         )
 

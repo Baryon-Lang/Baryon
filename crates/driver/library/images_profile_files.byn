@@ -1,0 +1,166 @@
+"""Internal file of the image library (roadmap 4.8.90): where the files of pictures carry a colour
+profile. A program cannot import it.
+
+Sources: ICC.1:2022, annex B, for JPEG, TIFF and PNG; the PNG specification (W3C, third edition),
+11.3.2.3, for the `iCCP` chunk; and the published layout of XCF files for the attached data
+`icc-profile`.
+"""
+
+from jpeg_read import is_jpeg, pieces_in
+from png_read import is_png, word32
+from tiff_read import is_tiff, profile_in_tiff, tiff_pages
+from xcf_read import is_xcf, profile_in_xcf
+from zlib import compress, crc32
+from zlib_streams import first_bytes
+
+_PIECE: Final = 65519  # the most bytes of a profile that one segment of a JPEG file has room for
+_LARGEST: Final = 16777216  # the longest profile that is taken out of a compressed chunk
+
+
+def profile_of(data: Array[u8, 1]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of the colour profile in `data`, a whole file; empty without one, and for a format
+    that has none. A TIFF file gives that of its first page.
+
+    # Errors
+
+    `ValueError` when there is one that is damaged, or when the file is so before it.
+    """
+    try:
+        if is_png(data):
+            return _in_png(data)
+        if is_jpeg(data):
+            return _in_jpeg(data)
+        if is_tiff(data):
+            return profile_in_tiff(data, tiff_pages(data)[0])
+        if is_xcf(data):
+            return profile_in_xcf(data)
+    except OSError as error:
+        raise _damaged()
+    return Array.zeros(0, u8)
+
+
+def _damaged() -> ValueError:
+    """The error for a profile that cannot be put together."""
+    return ValueError("the colour profile in the file is damaged")
+
+
+def _in_png(data: Array[u8, 1]) -> Raises[Array[u8, 1], ValueError]:
+    """The profile of a PNG file: the chunk `iCCP` holds a name, a 0, the method 0, and the profile
+    as `zlib` packs it."""
+    none: Array[u8, 1] = Array.zeros(0, u8)
+    at = 8
+    while at + 12 <= len(data):
+        size, kind = word32(data, at), word32(data, at + 4)
+        if size > len(data) - at - 12 or kind == 0x49444154:  # "IDAT": a profile comes before it
+            return none
+        if kind == 0x69434350:  # "iCCP"
+            body = data[at + 8 : at + 8 + size].copy()
+            end = 0
+            while end < len(body) and body[end] != 0:
+                end += 1
+            is_sound = crc32(data[at + 4 : at + 8 + size]) == word32(data, at + 8 + size)
+            if end + 2 > len(body) or not is_sound:
+                raise _damaged()
+            # The profile says itself how long it is.
+            head, _ = first_bytes(body[end + 2 :], 4)
+            if len(head) < 4 or word32(head, 0) > _LARGEST:
+                raise _damaged()
+            found, _ = first_bytes(body[end + 2 :], word32(head, 0))
+            if len(found) == 0:
+                raise _damaged()
+            return found
+        at += 12 + size
+    return none
+
+
+def _in_jpeg(data: Array[u8, 1]) -> Raises[Array[u8, 1], ValueError]:
+    """The profile of a JPEG file, put together from its segments, each with its number, from 1, and
+    their count."""
+    pieces = pieces_in(data)
+    if len(pieces) > 255:  # more than the number of one can say
+        raise _damaged()
+    size = 0
+    for start, end in pieces:
+        size += end - start - 14
+    joined: Array[u8, 1] = Array.zeros(size, u8)
+    at = 0
+    for number in range(1, len(pieces) + 1):
+        is_there = False
+        for start, end in pieces:
+            if int(data[start + 12]) == number and not is_there:
+                if int(data[start + 13]) != len(pieces):
+                    raise _damaged()
+                joined[at : at + end - start - 14] = data[start + 14 : end]
+                at += end - start - 14
+                is_there = True
+        if not is_there:
+            raise _damaged()
+    return joined
+
+
+def check_room(extension: str) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless a file whose name ends in `extension`, in small letters, can carry
+    a colour profile."""
+    if extension not in [".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".tif", ".tiff"]:
+        raise ValueError(
+            f"a {extension} file has no room for a colour profile: use PNG, JPEG or TIFF, or "
+            "`to_srgb` first"
+        )
+
+
+def with_profile(
+    file: Array[u8, 1], extension: str, profile: Array[u8, 1]
+) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """`file`, a whole PNG or JPEG file that this library wrote, as `extension` says, with `profile`
+    in it.
+
+    # Errors
+
+    `ValueError` for a profile that is too long for a JPEG file.
+    """
+    if extension == ".png":
+        packed = compress(profile, 9)
+        chunk: Array[u8, 1] = Array.zeros(len(packed) + 25, u8)
+        name = [0x69, 0x43, 0x43, 0x50, 0x49, 0x43, 0x43, 0x20, 0x70, 0x72, 0x6F, 0x66, 0x69, 0x6C]
+        _put32(chunk, 0, len(packed) + 13)
+        for k in range(14):
+            chunk[4 + k] = u8(name[k])  # "iCCP" and "ICC profil"
+        chunk[18] = u8(0x65)  # "e", and two bytes of 0
+        chunk[21 : 21 + len(packed)] = packed
+        _put32(chunk, 21 + len(packed), crc32(chunk[4 : 21 + len(packed)]))
+        return _put_in(file, chunk, 33)  # after the signature and the `IHDR` chunk
+    count = (len(profile) + _PIECE - 1) // _PIECE
+    if count > 255:
+        raise ValueError("a JPEG file has no room for a colour profile as long as this one")
+    segments: Array[u8, 1] = Array.zeros(len(profile) + 18 * count, u8)
+    label = [0x49, 0x43, 0x43, 0x5F, 0x50, 0x52, 0x4F, 0x46, 0x49, 0x4C, 0x45, 0]  # "ICC_PROFILE"
+    at = 0
+    for number in range(count):
+        start = number * _PIECE
+        length = min(len(profile) - start, _PIECE)
+        segments[at] = u8(0xFF)
+        segments[at + 1] = u8(0xE2)
+        segments[at + 2] = u8((length + 16) >> 8)
+        segments[at + 3] = u8((length + 16) & 255)
+        for k in range(12):
+            segments[at + 4 + k] = u8(label[k])
+        segments[at + 16] = u8(number + 1)
+        segments[at + 17] = u8(count)
+        segments[at + 18 : at + 18 + length] = profile[start : start + length]
+        at += 18 + length
+    return _put_in(file, segments, 20)  # after the marker of the start and the `JFIF` segment
+
+
+def _put32(data: InOut[Array[u8, 1]], at: int, value: int) -> None:
+    """Writes `value` in 4 bytes, the highest first."""
+    for k in range(4):
+        data[at + k] = u8((value >> (24 - 8 * k)) & 255)
+
+
+def _put_in(file: Array[u8, 1], more: Array[u8, 1], at: int) -> Array[u8, 1]:
+    """`file` with `more` put in at byte `at`."""
+    made: Array[u8, 1] = Array.zeros(len(file) + len(more), u8)
+    made[:at] = file[:at]
+    made[at : at + len(more)] = more
+    made[at + len(more) :] = file[at:]
+    return made
