@@ -104,7 +104,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
             tried += 1 if trial.made().size == layer.size else 0
     print(tried)
 "#;
-    let directory = package("photo-filters", &[("main.byn", main), EDITOR[1]])?;
+    let directory = package("photo-filters", &[("main.byn", main), EDITOR[1], EDITOR[3]])?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
@@ -138,7 +138,7 @@ def farthest(editor: Editor, zoom: f64, x: f64, y: f64, trial: Trial) -> Raises[
     view.y = y
     view.place = gui.Box(340.0, 8.0, 400.0, 250.0)
     stand = StandIn.of(editor, view, trial.before)
-    stand.follow(trial)
+    trial.follow(stand)
     whole = Editor.from_layers([layer.copy() for layer in editor.layers], editor.size)
     whole.choose(editor.chosen)
     whole.edit_mask(editor.is_on_mask)
@@ -194,7 +194,7 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
 "##;
     let directory = package(
         "photo-stand-in",
-        &[("main.byn", main), EDITOR[1], EDITOR[2]],
+        &[("main.byn", main), EDITOR[1], EDITOR[3]],
     )?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));

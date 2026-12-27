@@ -133,6 +133,11 @@ each may carry new features as well as fixes.
 - `Covariance` holds how the errors of a smoothed or rebinned spectrum or image hang together, made
   from a matrix, from draws, or from the weights of the smoothing
   ([Covariance](docs/reference/astrobaryon-nddata.md#covariance), roadmap 4.2.15.11).
+- **Scaling and turning one layer**: `editor.transform_layer(transform)` of `images.editing` scales,
+  turns, slants or mirrors a layer, or what is selected of it, with soft edges
+  ([reference](docs/reference/image-editing.md#scaling-and-turning-a-layer), roadmap 4.8.84). The
+  example photo editor does it by handles in the picture. `gui.View` has `lines`, drawn over the
+  picture without changing it ([reference](docs/reference/gui.md#large-pictures)).
 
 ### How much of AstroPy is there
 

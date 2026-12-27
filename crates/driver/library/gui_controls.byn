@@ -206,6 +206,7 @@ class Ui(Struct):
             return
         view.show(picture, box, self.events, changed)
         self._canvas.picture(view._drawn, math.floor(box.x), math.floor(box.y))
+        view._draw_lines(self._canvas, box, self.view.scale)
         self.controls.append(Control(label.copy(), "", box, Role.PICTURE, False))
 
     def button(self: InOut[Self], label: str, key: str = "") -> bool:
