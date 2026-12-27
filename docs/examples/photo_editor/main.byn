@@ -67,7 +67,7 @@ The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brush
 Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers, guides
 and the grid in `lining.byn`, the histogram in `counting.byn`, the clipboard in `exchange.byn`, what
 happens to the layers themselves in `arranging.byn`, questions about sizes and turns in `sizing.byn`
-and `straighten.byn`, the lists at the right in `listing.byn`, and the other open pictures in
+and `straighten.byn`, the lists at the right in `listing.byn`, a pulled layer in `pulling.byn`, and the other open pictures in
 `pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
@@ -91,9 +91,10 @@ from filters import groups
 from handles import Handles
 from images.editing import Editor
 from images.transforms import Transform
-from lining import Lining, show
+from lining import Lining, show, show_small
 from listing import WIDTH, Listing, list_steps, named
 from pictures import UNSAVED, Pictures, name_in, night, open_file
+from pulling import Pulling
 from retouch import Retouch
 from selecting import Change, Selecting
 from sizing import Ask, Sizing
@@ -122,13 +123,13 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     selecting = Selecting.first()
     filling = Filling.first()
     began = (0.0, 0.0)  # where the left button went down in the picture
-    pulled = (0, 0)  # how far right and down it has pulled the layer since
+    pulling = Pulling.first()  # how far it has pulled the layer since
     writing = Writing.first()
     filters = groups()
     grouped = [group.label.copy() for group in filters]
     adjusted = [named(filter.name) for filter in adjustments()] + ["Table from a file"]
     trial: Trial | Handles | Cage | Adjusting | Effects | None = None  # what a person tries
-    stand_in: StandIn | None = None  # shows while a large picture waits for the filter
+    stand_in: StandIn | None = None  # shows while a large picture waits for a filter or a pull
     is_behind = False  # whether the picture does not show the filter's settings yet
     is_held = False  # whether the left button is down
     export = Export.first()
@@ -197,7 +198,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     began = lining.snapped(editor, view, began, scale)
                 last = began
                 tip = last
-                pulled = (0, 0)
+                pulling = Pulling.first()
                 if tool in brushes and refusal(editor) != "":
                     said = refusal(editor)
                     last = None
@@ -254,9 +255,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 color = seen_at(editor, int(tip[0]), int(tip[1]))
             elif tool == Tool.MOVE or tool == Tool.WRITE:
                 way = (tip[0] - began[0], tip[1] - began[1])
-                right, down = lining.moved(editor, view, way[0], way[1], scale)
-                changed = editor.move_layer((right - pulled[0], down - pulled[1]))
-                pulled = (right, down)
+                changed = pulling.move(editor, lining.moved(editor, view, way[0], way[1], scale))
             last = tip
         if tool == Tool.GRADIENT and last is not None and (lifted or not is_large(editor)):
             changed = filling.pull(editor, began, last, color)
@@ -268,6 +267,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if lifted or shortcut in ["a", "c", "i", "n", "o", "s", "v", "x", "y", "z"]:
             selecting.trail = []
             filling.end()
+            if pulling.waits():
+                changed = pulling.end(editor)
             if not lifted:
                 lining.holds = False  # an undo may take away the guide itself
                 tracing.let_go()  # or the point
@@ -300,11 +301,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             start = max(start, ui.room().x)  # a narrow panel does not move the picture
             ui.text(f"{100.0 * view.zoom:.0f}%")
             if is_behind and not drops and stand_in is not None:
-                stand_in.mark(lining.marks(editor, view))
-                show(
-                    ui, stand_in.editor.shown, stand_in.view, changed, True, start, lining,
-                    stand_in.corner, float(stand_in.step),
-                )
+                show_small(ui, stand_in, editor, view, start, lining)
             else:
                 show(ui, editor.shown, view, changed, False, start, lining)
             if keeps or drops:
@@ -507,7 +504,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             everything = True
         everything = everything or changed == (0, 0, editor.size[0], editor.size[1])
         listing.follow(editor, changed[0] < changed[2], everything, scale)
-        is_edited = listing.layers(ui, editor)
+        is_edited = listing.layers(ui, editor, is_held)
         everything = everything or is_edited
         if ui.button("Whole picture"):
             view.fit()
@@ -548,4 +545,14 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         elif tool == Tool.GRADIENT and last is not None:
             view.lines = [(began[0], began[1], last[0], last[1])]
         view.marks = lining.marks(editor, view)
+        if listing.waiting is not None or pulling.waits():
+            move_view(ui, editor, view)
+            if stand_in is None or not stand_in.fits(view):
+                stand_in = pulling.small(editor, view)
+            if stand_in is not None:
+                pulling.follow(stand_in, listing.waiting)
+                show_small(ui, stand_in, editor, view, start, lining)
+            continue
+        everything = everything or stand_in is not None
+        stand_in = None
         show(ui, editor.shown, view, changed, everything, start, lining)
