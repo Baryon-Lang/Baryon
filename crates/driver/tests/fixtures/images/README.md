@@ -82,6 +82,9 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `notes.webp` | A small one with a colour profile and a camera's notes that say to turn it |
 | `webp_saved.byn` | The program that writes the pictures of `webp.npy`, and others, as WebP without loss and opens them again |
 | `record_webp.py` | The script that writes those three with Pillow, NumPy and a small maker of odd lossy pictures |
+| `captions.byn` | The program that reads, writes, edits and damages what is written about a picture, with `images.captions` and an `Editor` |
+| `captions.npy`, `captions_sizes.npy` | The bytes of 12 small pictures with such texts, one after another, and how many each has |
+| `record_captions.py` | The script that writes those two with NumPy and Pillow |
 | `exr.byn` | The program that opens every OpenEXR file of `exr.npy`, compares its channels with `exr_channels.npy`, and damages it |
 | `exr.npy`, `exr_sizes.npy`, `exr_channels.npy` | The bytes of 34 small OpenEXR files, one after another, how many each has, and the numbers that the official library reads from them |
 | `exr_black.npy` | The bytes of an OpenEXR file of 6000 by 40 black pixels, packed as small as any can be |
@@ -181,4 +184,5 @@ python3 record_profiles.py
 python3 record_exif.py
 python3 record_webp.py
 python3 record_exr.py
+python3 record_captions.py
 ```

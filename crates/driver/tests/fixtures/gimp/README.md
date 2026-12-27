@@ -28,11 +28,12 @@ were written for Baryon from GIMP's public API reference.
 | `local.npy`, `wider.npy` | `soft.png` after `SOFTS` of `local.py`, and `spot.png` after `SPOTS`, in linear light |
 | `maps.npy` | `soft.png` after each case of `maps.py`, in linear light |
 | `parts.npy`, `recolored.npy` | The chart split by Decompose into each of the `MODELS` of `parts.py`, four parts a pixel, and the chart after Gradient Map and Palette Map |
+| `signals.npy` | The chart after each case of `signals.py`: Alien Map, and Hot in 8 bits |
 | `curves.npy` | 256 greys after each curve of `tones.py` |
-| `marks.byn`, `tones.byn`, `hues.byn`, `spread.byn`, `blend.byn`, `blur.byn`, `smooth.byn`, `lens.byn`, `edges.byn`, `local.byn`, `maps.byn`, `parts.byn` | The program that compares |
+| `marks.byn`, `tones.byn`, `hues.byn`, `signals.byn`, `spread.byn`, `blend.byn`, `blur.byn`, `smooth.byn`, `lens.byn`, `edges.byn`, `local.byn`, `maps.byn`, `parts.byn` | The program that compares |
 | [`sources.md`](sources.md) | Where each filter comes from: a publication, or what was read off GIMP's output |
 | `prepare_gimp.sh` | Unpacks GIMP 3.2.2 from Ubuntu's archive into a folder of its own |
-| `record.py`, `inside_gimp.py`, `tones.py`, `hues.py`, `spread.py`, `blend.py`, `blur.py`, `edges.py`, `local.py`, `maps.py`, `parts.py` | The scripts that write the files above, all but the first run by GIMP |
+| `record.py`, `inside_gimp.py`, `tones.py`, `hues.py`, `signals.py`, `spread.py`, `blend.py`, `blur.py`, `edges.py`, `local.py`, `maps.py`, `parts.py` | The scripts that write the files above, all but the first run by GIMP |
 
 ## The marks
 
@@ -42,6 +43,8 @@ were written for Baryon from GIMP's public API reference.
 | Lab, LCh | 0.01 in CIEDE2000 | 0.0025 |
 | The Colors menu: 25 adjustments and 6 curves | 1e-5 | 4.2e-6 |
 | Hue-saturation, colorize and colour to alpha | 1e-5 | 1.5e-6 |
+| Alien Map: 6 cases | 1e-5 | 4.7e-6 |
+| Hot: 6 cases, which GIMP rounds to 8 bits | 0.004 | 0.0026, the rounding |
 | Hue-chroma | 0.01 in CIEDE2000 | 0.0072 |
 | Colour temperature | 0.5 in CIEDE2000 | 0.24 |
 | Decompose into HSV, HSL, CMYK, BT.601 and BT.709, Gradient Map and Palette Map | 1e-5 | 1.1e-6 |
@@ -72,6 +75,8 @@ GIMP differs in these places, by choice of definition:
   the `GRADIENT`, `ROBERTS` and `DIFFERENTIAL` kinds of Edge follow published rules or our own, as
   `sources.md` says. They give other results than GIMP and have no case here.
   `../images/rules.byn` checks them.
+- Hot takes the numbers of a picture for light. `broadcast_safe` works out the light first. The cases
+  here give both the same numbers.
 - Edge multiplies what Sobel gives by the root of its amount. Ours multiplies by the amount.
 - Equalizing a picture of more than 8 bits, it counts each number at the nearest of 1024 places but
   looks it up at the place below, so a number can miss the pixels that share its own place. Ours

@@ -38,6 +38,7 @@ small pictures of layers in `images_editing_small`, and saving in `images_editin
 """
 
 from images import Image
+from images.captions import caption_in
 from images.exif import exif_in
 from images.layers import Layer, LayeredImage, open_layers
 from images.profiles import Profile
@@ -151,8 +152,9 @@ class Editor(Struct):
         layer above it. More than 8 bits for a colour stay, as `mode` says.
 
         The colour profile of the file becomes `profile`: `flat` and the layers keep their samples,
-        and `shown` has the colours they mean. The notes of a camera in a PNG or JPEG file become
-        `exif`.
+        and `shown` has the colours they mean. The notes of a camera in a PNG, JPEG,
+        WebP or TIFF file become `exif`, and what is written about the picture there, its title,
+        author, copyright and the like, `caption`.
 
         `is_simplified` says whether the file holds more than the editor keeps: guides
         outside of its picture, or a colour profile that is not read. Saving over such a file
@@ -172,6 +174,9 @@ class Editor(Struct):
             editor._warper._painter._order._whole._stack._colors.exif = exif_in(path)
         except ValueError as error:
             pass  # damaged notes are none
+        caption = caption_in(path)
+        if caption is not None:
+            editor._warper._painter._order._whole._stack._colors.caption = caption
         return editor
 
     def _opened(path: str, opened: Owned[LayeredImage]) -> Raises[Editor, OSError | ValueError]:
@@ -212,11 +217,14 @@ class Editor(Struct):
         what is clear all through. The others have no room for that and get `flat`, on black.
 
         The `profile` goes into a file with layers and PNG, WebP, TIFF and JPEG files. For any other
-        the colours are turned into sRGB. The notes in `exif` go into PNG, WebP and JPEG files,
-        changed to say that the picture is upright and how large it is, and without the camera's
-        small copy of it.
+        the colours are turned into sRGB. The notes in `exif` go into PNG, WebP, TIFF and JPEG
+        files, changed to say that the picture is upright and how large it is, who made it as
+        `caption` has it, and without the camera's small copy of it and the serial numbers of the
+        camera and the lens. So does the `caption`, as a
+        text called XMP. Other fields that such a text had in the opened file are not kept, such as
+        what was done to the picture, a serial number or a small copy of it.
         Where the photograph was taken goes along only with `place`, and nothing without `notes`,
-        nor in a JPEG file when they are longer than it has room for, about 65,000 bytes.
+        nor in a JPEG file what is longer than it has room for, about 65,000 bytes.
         `quality` is that of a JPEG or WebP file, 1 to 100, and a WebP file that is `lossless` keeps
         every pixel as it is.
 

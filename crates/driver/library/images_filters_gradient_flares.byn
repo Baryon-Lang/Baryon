@@ -1,0 +1,336 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.33): Gradient Flare of GIMP's menu Light and
+Shadow, a flare whose parts are drawn with gradients. A program imports `gradient_flare` and its
+settings from `images.filters`.
+
+GIMP's manual, <https://docs.gimp.org/3.2/en/>, says which parts such a flare has: a glow, rays and
+second flares, each with gradients, a size, an opacity and a way to paint. The rules here are
+geometry or our own, so the pictures differ from GIMP's.
+"""
+
+from images import Image
+from images_checks import check_center, check_count, check_finite, check_seed, check_share
+from images_colors import hsl_to_rgb, linear, rgb_to_hsl
+from images_light import image_of, light_of
+from images_solid import solid_mode
+from images_stops import color_at, stops_of
+from math import atan2, cos, floor, hypot, pi, radians, sin
+from random import Philox
+
+_FINE: Final = 1024  # the steps in which a gradient is worked out ahead
+_Light = tuple[f64, f64, f64, f64]  # red, green and blue light times the alpha, and the alpha
+
+
+class Shine(Enum):
+    """How a part of a flare is laid on the picture."""
+
+    SCREEN = 0  # as two slides on one screen, which never gets lighter than white
+    ADD = 1  # its light is added
+    COVER = 2  # over the picture, as paint is, so that dark colours show
+
+
+class Glow(Struct):
+    """A part of a flare around its centre: a round glow, or with `rays` a star. Directions are
+    shares of a turn with the clock from the right: 0.25 is below. A stop is a place from 0 to 1
+    with the colour there, as in `images.fills`."""
+
+    colors: list[tuple[f64, str]]  # stops from the centre, 0, to the edge, 1
+    around: list[tuple[f64, str]] | None = None  # stops by direction, which filter those
+    reach: list[tuple[f64, f64]] | None = None  # by direction, the share of `size` it goes out to
+    size: f64 = 1.0  # how far it goes out, as a share of the flare's radius
+    rays: int = 0  # how many rays it has, up to 1000; with 0 it is a glow
+    thickness: f64 = 0.5  # the share of the circle that the rays cover where they begin, 0 to 1
+    turn: f64 = 0.0  # degrees with the clock
+    opacity: f64 = 1.0  # 0 to 1
+    shine: Shine = Shine.SCREEN
+
+
+class Reflections(Struct):
+    """The second flares, faint discs on a line from the centre of a flare. Chance gives each a
+    place on the line and a size."""
+
+    colors: list[tuple[f64, str]]  # stops from the middle of a disc, 0, to its rim, 1
+    along: list[tuple[f64, str]] | None = None  # stops along the line, which filter those
+    count: int = 12  # how many there are, up to 1000
+    size: f64 = 0.4  # the radius of the largest, as a share of the flare's; the least has a quarter
+    sides: int = 0  # 0 for circles, or the corners of each, 3 to 100, as a lens's diaphragm has
+    angle: f64 | None = None  # degrees with the clock from the right; or through the middle
+    length: f64 = 4.0  # how long the line is, in radii of the flare
+    turn: f64 = 0.0  # turns each disc, in degrees with the clock
+    opacity: f64 = 1.0  # 0 to 1
+    shine: Shine = Shine.SCREEN
+    seed: int = 0  # another one gives other places and sizes
+
+
+def gradient_flare(
+    image: Image,
+    center: tuple[f64, f64] = (0.25, 0.25),
+    radius: f64 = 100.0,
+    glows: list[Glow] | None = None,
+    reflections: Reflections | None = None,
+    rotation: f64 = 0.0,
+    hue: f64 = 0.0,
+) -> Raises[Image, ValueError]:
+    """The picture with a flare whose parts a program draws itself. It lies at `center`, a share of
+    the width and of the height, and `radius` pixels are the size 1 of its parts. The `glows` are
+    laid on in their order, then the `reflections`. `rotation` turns all of it with the clock and
+    `hue` turns its colours, both in degrees. Without `glows` and `reflections` it is a sun with a
+    glow, rays and a row of discs.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        star = Glow([(0.0, "white"), (1.0, "#4060ff00")], rays=6, thickness=0.3)
+        halo = Glow([(0.0, "#ffffc0"), (1.0, "#ff800000")], size=0.5)
+        gradient_flare(Image.open("night.png"), (0.7, 0.2), 80.0, [star, halo]).save("star.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `center` is more than 1e9 pictures away, `radius` or a `size` is not from 0 to
+    1000000, an angle is not finite, an `opacity` or a `thickness` is outside 0 to 1, `rays`,
+    `count` or `sides` is not among those the parts name, `length` is not from 0 to 1000000, a
+    `seed` is below 0, or a list of stops is empty, out of order, or has a place outside 0 to 1, a
+    colour that is not one or a `reach` outside 0 to 1.
+    """
+    if glows is None and reflections is None:
+        return gradient_flare(image, center, radius, _sun(), _discs(), rotation, hue)
+    check_center(center)
+    _check_size("radius", radius)
+    check_finite(rotation)
+    check_finite(hue)
+    light = light_of(image)
+    middle = (center[0] * f64(image.width), center[1] * f64(image.height))
+    if glows is not None:
+        for glow in glows:
+            _lay_glow(light, glow, middle, radius, rotation, hue)
+    if reflections is not None:
+        _lay_discs(light, reflections, middle, radius, rotation, hue)
+    return image_of(light, solid_mode(image))
+
+
+def _sun() -> list[Glow]:
+    """The glow and the rays of the flare that needs no settings."""
+    glow = [
+        (0.0, "#fffff0"), (0.08, "#fff8d8"), (0.25, "#ffc87070"), (0.55, "#ffa04820"),
+        (1.0, "#ff903000"),
+    ]
+    rays = [(0.0, "#fff4d0"), (0.4, "#ffd89080"), (1.0, "#ffb06000")]
+    reach = [(0.0, 1.0), (0.13, 0.6), (0.3, 0.9), (0.42, 0.55), (0.6, 1.0), (0.8, 0.5), (1.0, 1.0)]
+    return [Glow(rays, reach=reach, size=1.6, rays=24, thickness=0.4, opacity=0.7), Glow(glow)]
+
+
+def _discs() -> Reflections:
+    """The reflections of the flare that needs no settings."""
+    colors = [(0.0, "#ffffff18"), (0.85, "#ffffff40"), (0.95, "#ffffff70"), (1.0, "#ffffff00")]
+    along = [(0.0, "#ffd080"), (0.4, "#80ffc0"), (0.7, "#80a0ff"), (1.0, "#ff90d0")]
+    return Reflections(colors, along)
+
+
+def _check_size(name: str, size: f64) -> Raises[None, ValueError]:
+    """Refuses a size, called `name`, that is negative or past any picture."""
+    if not (size >= 0.0 and size <= 1000000.0):
+        raise ValueError(f"{name} is 0 to 1000000, not {size}")
+
+
+def _lay_glow(
+    light: InOut[Array[f32, 3]], glow: Glow, middle: tuple[f64, f64], radius: f64,
+    rotation: f64, hue: f64,
+) -> Raises[None, ValueError]:
+    """Lays one part around the `middle` of the flare on `light`."""
+    _check_size("size", glow.size)
+    check_count("rays", glow.rays, 0, 1000)
+    check_share("thickness", glow.thickness)
+    check_share("opacity", glow.opacity)
+    check_finite(glow.turn)
+    outward = _table(glow.colors, hue, glow.opacity)
+    around = _table(glow.around, hue, 1.0)
+    reach = _reaches(glow.reach)
+    far, turn = glow.size * radius, (glow.turn + rotation) % 360.0 / 360.0
+    rays, thickness, shine = glow.rays, glow.thickness, glow.shine
+    left, right = _between(middle[0] - far, middle[0] + far, light.shape[1])
+    top, bottom = _between(middle[1] - far, middle[1] + far, light.shape[0])
+    for row in prange(top, bottom):
+        for column in range(left, right):
+            x, y = f64(column) + 0.5 - middle[0], f64(row) + 0.5 - middle[1]
+            away = hypot(x, y)
+            toward = (atan2(y, x) / (2.0 * pi) - turn) % 1.0
+            aside = 0.0
+            if rays > 0:
+                nearest = f64(floor(toward * f64(rays) + 0.5))
+                aside = toward * f64(rays) - nearest
+                toward = nearest / f64(rays) % 1.0
+            end = far * _at(reach, toward, 0)
+            covered = min(end - away + 0.5, 1.0)  # the edge goes through the pixel
+            if covered <= 0.0 or end <= 0.0:
+                continue
+            place = min(away / end, 1.0)
+            if rays > 0:
+                half = 0.5 * thickness * (1.0 - place)
+                pixel = min(0.5 * f64(rays) / (2.0 * pi * max(away, 1e-9)), 0.5)
+                covered *= _share_of_ray(aside, half, pixel)
+            own = (light[row, column, 0], light[row, column, 1], light[row, column, 2])
+            paint, tint = _color(outward, place), _color(around, toward)
+            red, green, blue = _laid(own, paint, tint, covered, shine)
+            light[row, column, 0] = red
+            light[row, column, 1] = green
+            light[row, column, 2] = blue
+
+
+def _share_of_ray(aside: f64, half: f64, pixel: f64) -> f64:
+    """How much of a pixel a ray covers. All are measured along the circle, the distance between two
+    rays being 1: `aside` is how far the pixel is from the middle of the nearest ray, and `half`
+    and `pixel` are half the width of a ray and of the pixel."""
+    own = min(aside + pixel, half) - max(aside - pixel, -half)
+    beside = abs(aside) - 1.0
+    other = min(beside + pixel, half) - max(beside - pixel, -half)
+    return min((max(own, 0.0) + max(other, 0.0)) / (2.0 * pixel), 1.0)
+
+
+def _lay_discs(
+    light: InOut[Array[f32, 3]], discs: Reflections, middle: tuple[f64, f64], radius: f64,
+    rotation: f64, hue: f64,
+) -> Raises[None, ValueError]:
+    """Lays the reflections of a flare at `middle` on `light`."""
+    _check_size("size", discs.size)
+    _check_size("length", discs.length)
+    check_count("count", discs.count, 0, 1000)
+    if discs.sides != 0:
+        check_count("sides", discs.sides, 3, 100)
+    check_share("opacity", discs.opacity)
+    check_finite(discs.turn)
+    check_seed(discs.seed)
+    colors, along = _table(discs.colors, hue, discs.opacity), _table(discs.along, hue, 1.0)
+    across = 0.5 * f64(light.shape[1]) - middle[0]
+    down = 0.5 * f64(light.shape[0]) - middle[1]
+    direction = atan2(down, across)
+    angle = discs.angle
+    if angle is not None:
+        check_finite(angle)
+        direction = radians(angle % 360.0)
+    direction += radians(rotation % 360.0)
+    turn = radians((discs.turn + rotation) % 360.0)
+    chance = Philox(discs.seed)
+    for _ in range(discs.count):
+        place, share = chance.uniform(), chance.uniform()
+        out = place * discs.length * radius
+        disc = (middle[0] + out * cos(direction), middle[1] + out * sin(direction))
+        far = discs.size * radius * (0.25 + 0.75 * share)
+        _lay_disc(light, disc, far, discs.sides, turn, colors, _color(along, place), discs.shine)
+
+
+def _lay_disc(
+    light: InOut[Array[f32, 3]], middle: tuple[f64, f64], far: f64, sides: int, turn: f64,
+    colors: Array[f64, 2], tint: _Light, shine: Shine,
+) -> None:
+    """Lays one reflection of radius `far` on `light`: a circle, or a shape with as many `sides`,
+    whose corners lie on that circle."""
+    slice = 2.0 * pi / f64(max(sides, 1))
+    # From the middle of the shape to the middle of a side.
+    near = far * cos(0.5 * slice) if sides > 0 else far
+    left, right = _between(middle[0] - far, middle[0] + far, light.shape[1])
+    top, bottom = _between(middle[1] - far, middle[1] + far, light.shape[0])
+    for row in prange(top, bottom):
+        for column in range(left, right):
+            x, y = f64(column) + 0.5 - middle[0], f64(row) + 0.5 - middle[1]
+            away = hypot(x, y)
+            if sides > 0:
+                away *= cos((atan2(y, x) - turn) % slice - 0.5 * slice)
+            covered = min(near - away + 0.5, 1.0)
+            if covered <= 0.0 or near <= 0.0:
+                continue
+            paint = _color(colors, min(away / near, 1.0))
+            own = (light[row, column, 0], light[row, column, 1], light[row, column, 2])
+            red, green, blue = _laid(own, paint, tint, covered, shine)
+            light[row, column, 0] = red
+            light[row, column, 1] = green
+            light[row, column, 2] = blue
+
+
+def _laid(
+    own: tuple[f32, f32, f32], paint: _Light, tint: _Light, share: f64, shine: Shine
+) -> tuple[f32, f32, f32]:
+    """The light `own` of a pixel with `paint`, seen through the filter `tint`, on the `share` of it
+    that is covered."""
+    red, green, blue = f64(own[0]), f64(own[1]), f64(own[2])
+    first, second, third = paint[0] * tint[0], paint[1] * tint[1], paint[2] * tint[2]
+    if shine == Shine.SCREEN:
+        first *= max(1.0 - red, 0.0)
+        second *= max(1.0 - green, 0.0)
+        third *= max(1.0 - blue, 0.0)
+    kept = 1.0 - share * paint[3] * tint[3] if shine == Shine.COVER else 1.0
+    return (
+        f32(red * kept + share * first),
+        f32(green * kept + share * second),
+        f32(blue * kept + share * third),
+    )
+
+
+def _between(low: f64, high: f64, count: int) -> tuple[int, int]:
+    """The first pixel that a part from `low` to `high` may touch, and the one after the last, of
+    `count` in a row."""
+    first = min(max(low - 1.0, 0.0), f64(count))
+    last = min(max(high + 2.0, first), f64(count))
+    return (int(first), int(last))
+
+
+def _table(
+    stops: list[tuple[f64, str]] | None, hue: f64, opacity: f64
+) -> Raises[Array[f64, 2], ValueError]:
+    """The gradient of `stops` in `_FINE` steps, a row each: red, green and blue light times the
+    alpha, and the alpha. The hues are turned by `hue` degrees. Without stops it is a clear filter,
+    all of 1."""
+    table = Array.ones((_FINE + 1, 4), f64)
+    if stops is None:
+        return table
+    places, colors = stops_of(stops)
+    for k in range(_FINE + 1):
+        red, green, blue, alpha = color_at(places, colors, f64(k) / f64(_FINE))
+        if hue % 360.0 != 0.0:
+            own, saturation, lightness = rgb_to_hsl(red, green, blue)
+            red, green, blue = hsl_to_rgb(own + hue % 360.0, saturation, lightness)
+        alpha *= opacity
+        table[k, 0] = linear(red) * alpha
+        table[k, 1] = linear(green) * alpha
+        table[k, 2] = linear(blue) * alpha
+        table[k, 3] = alpha
+    return table
+
+
+def _reaches(stops: list[tuple[f64, f64]] | None) -> Raises[Array[f64, 2], ValueError]:
+    """The numbers of `stops`, with straight lines between them, in `_FINE` steps, a row each.
+    Without stops all are 1."""
+    table = Array.ones((_FINE + 1, 1), f64)
+    if stops is None:
+        return table
+    if len(stops) == 0:
+        raise ValueError("a reach needs a stop")
+    before = 0.0
+    for place, share in stops:
+        check_share("the place of a reach", place)
+        check_share("a reach", share)
+        if place < before:
+            raise ValueError("stops go from the start to the end")
+        before = place
+    last = 0
+    for k in range(_FINE + 1):
+        place = f64(k) / f64(_FINE)
+        while last < len(stops) and stops[last][0] <= place:
+            last += 1
+        if last == 0 or last == len(stops):
+            table[k, 0] = stops[min(last, len(stops) - 1)][1]
+            continue
+        (start, low), (end, high) = stops[last - 1], stops[last]
+        table[k, 0] = low + (high - low) * (place - start) / (end - start)
+    return table
+
+
+def _at(table: Array[f64, 2], place: f64, column: int) -> f64:
+    """The number in `column` at `place`, 0 to 1, of a `table` with `_FINE` steps."""
+    step = place * f64(_FINE)
+    first = min(int(step), _FINE - 1)
+    share = step - f64(first)
+    return table[first, column] + share * (table[first + 1, column] - table[first, column])
+
+
+def _color(table: Array[f64, 2], place: f64) -> _Light:
+    """The row at `place` of a `table` of colours."""
+    return (_at(table, place, 0), _at(table, place, 1), _at(table, place, 2), _at(table, place, 3))

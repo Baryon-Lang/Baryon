@@ -23,6 +23,17 @@ each may carry new features as well as fixes.
   [can be changed later](docs/reference/image-editing.md#filters-that-stay), or the filters taken
   away (roadmap 4.8.12.6). In the example photo editor every filter stays on its layer unless a
   person says otherwise, and Filters in its Layer menu opens them again (roadmap 4.8.10.29).
+- **The last colour and light filters of GIMP**: [`alien_map`](docs/reference/image-colors.md)
+  turns slow changes of brightness into bands of colour, `broadcast_safe` is GIMP's Hot and changes
+  colours that analogue television cannot carry, and
+  [`gradient_flare`](docs/reference/image-lights.md#a-flare-of-your-own) draws a flare with a glow,
+  rays and reflections from a program's own gradients (roadmap 4.8.10.33).
+- **Captions and copyright in photographs**: the module
+  [`images.captions`](docs/reference/image-captions.md) reads and changes the title, author,
+  copyright, keywords and other fields in JPEG, PNG, WebP and TIFF files, `Image.save` writes them
+  with `xmp`, and an `Editor` keeps them. The notes of a camera are read from and written to TIFF
+  files too (roadmap 4.8.24.1). Unlike in 1.0.0, `Editor.save` leaves the serial numbers of the
+  camera and the lens out of these notes; `Image.save` still writes what it is given.
 - **OpenEXR files**, in which renderers and film studios keep light: `Image.open` and `Image.save`
   take them, and the module [`images.exr`](docs/reference/image-exr.md) reads and writes channels
   such as the depth, and turns light into what a screen shows and back (roadmap 4.8.20). The example

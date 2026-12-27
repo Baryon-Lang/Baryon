@@ -33,6 +33,7 @@ from pathlib import Path
 from gif_write import GifFrame, gif_file
 from images_arcs import arc_spans, check_angles, check_corners, check_radius, chord_spans
 from images_arcs import outlined_polygon, pie_spans, regular_corners, rounded_spans
+from images_caption_files import with_xmp
 from images_counts import box_of, counted
 from images_depth import (
     from_byte,
@@ -2041,8 +2042,8 @@ class Image(Struct):
 
         `icc_profile` holds the bytes of the colour profile that the samples have, `Profile.data` of
         `images.profiles`, for a PNG, JPEG, TIFF or WebP file to carry. The samples stay as they
-        are. `exif` holds the notes of a camera, `Exif.data` of `images.exif`, for PNG, JPEG and
-        WebP.
+        are. `exif` holds the notes of a camera, `Exif.data` of `images.exif`, for PNG, JPEG,
+        TIFF and WebP. They are written as they stand, with a place that they name.
 
         # Errors
 
@@ -2082,6 +2083,52 @@ class Image(Struct):
         """
         extension = "." + format.lower()
         fp.write(self._file(extension, compress_level, quality, icc_profile, exif, lossless))
+
+    def save(
+        self, fp: str, format: str | None = None, compress_level: int = 6, quality: int = 75,
+        icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False, *, xmp: Array[u8, 1],
+    ) -> Raises[None, OSError | ValueError]:
+        """The same with what is written about the picture: `xmp` holds the bytes of a text in the
+        form called XMP, such as `Caption.to_xmp()` of `images.captions` makes, for PNG, JPEG, TIFF
+        and WebP. It is written as it stands, with a place that it names. An empty one is left out.
+
+        # Errors
+
+        `ValueError` and `OSError` as without, and `ValueError` for another format, and for a text
+        of more than 65,502 bytes in JPEG.
+        """
+        extension = Path(fp).suffix.lower() if format is None else "." + format.lower()
+        file = self._file(extension, compress_level, quality, icc_profile, exif, lossless)
+        with_xmp(file, extension, xmp).tofile(fp)
+
+    def save(
+        self, fp: Path, format: str | None = None, compress_level: int = 6, quality: int = 75,
+        icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False, *, xmp: Array[u8, 1],
+    ) -> Raises[None, OSError | ValueError]:
+        """The same for a file named by a `Path`.
+
+        # Errors
+
+        `ValueError` and `OSError` as for the name as text.
+        """
+        self.save(str(fp), format, compress_level, quality, icc_profile, exif, lossless, xmp=xmp)
+
+    def save(
+        self, fp: InOut[BytesIO], format: str, compress_level: int = 6, quality: int = 75,
+        icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False, *, xmp: Array[u8, 1],
+    ) -> Raises[None, OSError | ValueError]:
+        """The same into a file in memory.
+
+        # Errors
+
+        `ValueError` and `OSError` as for a file on disk.
+        """
+        extension = "." + format.lower()
+        file = self._file(extension, compress_level, quality, icc_profile, exif, lossless)
+        fp.write(with_xmp(file, extension, xmp))
 
     def _file(
         self, extension: str, compress_level: int, quality: int, profile: Array[u8, 1] | None,

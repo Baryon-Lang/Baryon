@@ -81,6 +81,7 @@ All of these are in [`images`](../reference/images.md).
 | Open and save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
 | Open and save a Photoshop file | [`open_layers("a.psd")`, `save_layers("b.psd", layers, size)`](../reference/image-layers.md#photoshop-files) ≠ |
 | Metadata: View Metadata | [`exif_in("a.jpg")`, `exif.tags()`; `image.save("b.jpg", exif=exif.without_place().data)`](../reference/image-exif.md) keeps the notes without the place ≠ |
+| Metadata: Edit Metadata | [`caption_in("a.jpg")`, `image.save("b.jpg", xmp=caption.to_xmp())`](../reference/image-captions.md): the title, author, copyright, keywords and place; an `Editor` [keeps them](../reference/image-captions.md#in-an-editor) ≠ |
 | Color Management: Convert to Color Profile, Assign | [`profile_in("a.jpg")`, `profile.converted(image, other)`, `image.save("b.jpg", icc_profile=profile.data)`](../reference/image-profiles.md) ≠; an `Editor` [keeps the profile](../reference/image-editing.md#colours) |
 | Image > Guides | [`editor.put_guides(Guides([50], [20]))`](../reference/image-editing.md#guides) of an `Editor` |
 | Move tool, on a layer | `editor.move_layer((right, down))` of an [`Editor`](../reference/image-editing.md#moving-a-layer) |
@@ -160,9 +161,15 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 | Tone Mapping > Reinhard, Stress, Retinex | [`tone_map`, `stress`, `retinex`](../reference/image-range.md) ≠ |
 | Desaturate > Color to Gray | [`color_to_grey`](../reference/image-range.md) ≠ |
 | Map > Rotate Colors, Sample Colorize | `rotate_colors` ≠, `match_colors` ≠ |
+| Map > Alien Map | `alien_map` |
+| Hot | [`broadcast_safe`](../reference/image-colors.md#colours-too-strong-for-television) ≠ |
 | Info > Histogram, Border Average | Work on the numbers of `image.to_array(f32)` |
 
-Not here: Shadows-Highlights, Hot, and Map > Alien Map.
+`broadcast_safe` works out the light of a colour first, as the television standards do, where GIMP's
+Hot puts the numbers of the file in its place. Near the limit the two find different colours too
+strong.
+
+Not here: Shadows-Highlights.
 
 ## Filters
 
@@ -196,6 +203,7 @@ Not here: Shadows-Highlights, Hot, and Map > Alien Map.
 | Map > Tile, Small Tiles, Tile Seamless | [`tile`, `small_tiles`, `tile_seamless` ≠](../reference/image-tiles.md) |
 | Map > Paper Tile, Recursive Transform | `paper_tile` ≠, `recursive_transform` ≠ |
 | Light and Shadow > Bloom, Supernova, Lens Flare | [`bloom`](../reference/image-lights.md) ≠, `supernova` ≠, `lens_flare` ≠ |
+| Light and Shadow > Gradient Flare | [`gradient_flare`](../reference/image-lights.md#a-flare-of-your-own) ≠ |
 | Light and Shadow > Sparkle, Vignette | `sparkle` ≠, `vignette` ≠ |
 | Light and Shadow > Drop Shadow, Long Shadow | [`drop_shadow`, `long_shadow`](../reference/image-shadows.md) |
 | Light and Shadow > Perspective, Inner Glow | `perspective_shadow`, `inner_glow` ≠ |
@@ -221,8 +229,11 @@ Not here: Shadows-Highlights, Hot, and Map > Alien Map.
 | Enhance > Antialias, NL Filter | `antialias`, `nl_filter` ≠ |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
-Not here: Red Eye Removal, and Gradient Flare, for which `lens_flare`, `supernova` and `sparkle`
-come nearest.
+`gradient_flare` has the parts of GIMP's Gradient Flare, but rules of its own, so a flare looks
+different. It takes gradients as lists and reads none of GIMP's flare files, and its parts cannot be
+painted with Overlay.
+
+Not here: Red Eye Removal.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
 [`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours,

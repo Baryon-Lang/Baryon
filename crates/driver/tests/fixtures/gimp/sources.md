@@ -96,6 +96,7 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `vignette` | Geometry: distances from the middle in five shapes. How the fade goes is our own |
 | `supernova` | Our own rule: light that falls as one over the distance, as the manual says, and rays whose strengths are drawn with `Philox` |
 | `sparkle` | Our own rule: straight rays that fade as the square of what is left of their length |
+| `gradient_flare` | Published: the manual names the parts of a flare and their settings. Our own: every rule, size, chance and colour |
 | `lens_flare` | Geometry: reflections in a lens lie on the line through the lamp and the middle of the picture. Their sizes, places and colours are our own |
 | `drop_shadow`, `inner_glow` | Geometry: the shape grown by the distances of `distance_map`, moved and blurred. Porter and Duff, "Compositing digital images" (1984) for laying the picture on its shadow |
 | `long_shadow` | Geometry: at each place the darkest thing on the line back to the light. The two ways to fade are our own |
@@ -143,7 +144,14 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `brightness` | Published: the manual speaks of how dark or light a pixel is. Tried: eight measures. The sRGB number of the luminance fits both tools, to 0.00002 |
 | `hue_moved`, `hues_rotated` | Published: the manual. Not compared with GIMP. That it works in HSV is our choice |
 
-Color Exchange and Alien Map are left out. The manual does not say what they work out.
+Color Exchange is left out. The manual does not say what it works out.
+
+## Colours as signals (`images_signals`)
+
+| Function | Source |
+| --- | --- |
+| `alien` | Published: the manual speaks of a sine with a frequency and a phase for each channel. Read off: a sine fitted freely to 256 greys, at 28 pairs of a frequency and a phase, has its mean and its height at 0.5, one turn per unit of frequency, and the phase counted from the middle grey |
+| `cooled` | Published: brightness, the two colour differences and the 7.5 units of NTSC's black from SMPTE 170M, the display gammas 2.2 and 2.8 from ITU-R BT.470, and the limits of 50 and 110 units for composite video. Tried: whether GIMP puts the light or the numbers of the file in. Our own: `broadcast_safe` puts the light in, where GIMP puts the numbers |
 
 ## By other methods than GIMP's (`images_transfer`, `images_focus`)
 

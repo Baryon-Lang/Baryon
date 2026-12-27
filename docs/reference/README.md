@@ -252,6 +252,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Image layers, GIMP and Photoshop files](image-layers.md) | The rest of `images.layers`: pictures kept apart as layers and groups, with effects such as shadows, put together, and read from and written to XCF, PSD and PSB files |
 | [Camera notes (Exif)](image-exif.md) | The `images.exif` module: when, how and where a photograph was taken, read, written, and the place left out |
 | [Filters in GIMP's files](image-gimp-filters.md) | The `images.gimp_filters` module: opens files in which GIMP 3 keeps filters on layers, and uses 35 filters by GIMP's names |
+| [Captions and copyright](image-captions.md) | The `images.captions` module: the title, author, copyright, keywords and place of a photograph, read, changed and written |
 | [OpenEXR files](image-exr.md) | The `images.exr` module: the light, the depth and other channels that renderers and film studios keep, read, written and turned into what a screen shows |
 | [Colour profiles](image-profiles.md) | The `images.profiles` module: what the numbers of a photograph mean as colours, turned into those of a screen and kept in files |
 | [Image editing](image-editing.md) | The `images.editing` module: a picture in layers with strokes, fills, filters, selections, undo and redo, for an image editor of your own |

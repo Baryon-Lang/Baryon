@@ -247,6 +247,7 @@ pub const STANDARD_MODULES: [&str; 135] = [
     "images.analysis",
     "images.animation",
     "images.brushes",
+    "images.captions",
     "images.editing",
     "images.exif",
     "images.exr",

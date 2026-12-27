@@ -164,7 +164,8 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
   formats, and in TIFF beside an alpha channel, a palette gives its colours.
 - One colour marked transparent, a PNG file's `tRNS` chunk, becomes an alpha channel.
 - Text and other notes in the file are not kept. Those of a camera are read by
-  [`exif_in`](image-exif.md) and written with `exif`. A colour profile is read by
+  [`exif_in`](image-exif.md) and written with `exif`, and a title, an author and a copyright by
+  [`caption_in`](image-captions.md) and with `xmp`. A colour profile is read by
   [`profile_in`](image-profiles.md) and written with `icc_profile`.
 
 **Photographs come upright.** A phone often stores a picture as its sensor saw it, with a note that

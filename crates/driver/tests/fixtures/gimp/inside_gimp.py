@@ -17,6 +17,7 @@ from hues import CLEAR, HUES  # noqa: E402
 from local import SOFTS, SPOTS  # noqa: E402
 from maps import MAPS  # noqa: E402
 from parts import ENDS, MODELS, PALETTE  # noqa: E402
+from signals import ALIENS, HOTS  # noqa: E402
 from spread import SPREADS  # noqa: E402
 from tones import CURVES, TONES  # noqa: E402
 
@@ -177,6 +178,14 @@ def recolored(image, name):
     return samples(copy, "R'G'B' float")
 
 
+def cooled(image, system, action):
+    """The sRGB numbers of `image` after GIMP's Hot, which rounds to 8 bits."""
+    copy = image.duplicate()
+    copy.convert_precision(Gimp.Precision.U8_NON_LINEAR)
+    run("plug-in-hot", copy, mode=system, action=action, new_layer=False)
+    return samples(copy, "R'G'B' float")
+
+
 def curve(points):
     """GIMP's smooth curve through `points`."""
     made = Gimp.Curve.new()
@@ -205,6 +214,8 @@ def recorded():
     Gimp.context_set_palette(palette)
     maps = ["plug-in-gradmap", "plug-in-palettemap"]
     kept("recolored.raw", b"".join(recolored(chart, name) for name in maps))
+    signals = [adjusted(chart, *case) for case in ALIENS] + [cooled(chart, *case) for case in HOTS]
+    kept("signals.raw", b"".join(signals))
     ramp = opened("ramp.png")
     bends = [adjusted(ramp, "gimp:curves", {"curve": curve(c)}, "R'G'B' float") for c in CURVES]
     kept("curves.raw", b"".join(bends))

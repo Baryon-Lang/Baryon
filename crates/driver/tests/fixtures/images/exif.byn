@@ -64,6 +64,8 @@ def edited() -> Raises[None, OSError | ValueError]:
     editor.save("kept.png", notes=False)
     editor.save("kept.tif")
     print(told("kept.png"))
+    # How a TIFF file stores its picture, turned or not, is not among the notes.
+    print(told("kept.tif") == told("kept.webp").replace("Orientation 1; ", ""))
 
 
 def odd() -> Raises[None, OSError | ValueError]:
@@ -113,10 +115,17 @@ def hostile() -> Raises[None, OSError | ValueError]:
     changed = Exif.from_bytes(data).without_place().for_picture((3, 2))
     print(changed.has_place, len(changed.data))
     # A PNG file has room for notes that a JPEG file has not, which then goes without.
-    long: Array[u8, 1] = Array.zeros(70000, u8)
+    long: Array[u8, 1] = Array.fill(70000, u8(120))
     exif = exif_in("exif_low.jpg")
     if exif is not None:
-        long[: len(exif.data)] = exif.data
+        size = len(exif.data)
+        long[:size] = exif.data
+        at = 0  # where the note of the lens starts, whose letters now are all that follows
+        while not (long[at] == 0x34 and long[at + 1] == 0xA4 and long[at + 2] == 2):
+            at += 1
+        for k in range(4):
+            long[at + 4 + k] = u8(70000 - size >> 8 * k & 255)
+            long[at + 8 + k] = u8(size >> 8 * k & 255)
     Image.new("RGB", (4, 4)).save("long.png", exif=long)
     editor = Editor.open("long.png")
     editor.save("long.jpg")
