@@ -14,10 +14,14 @@ const EXPECTED: &str = " True
   gegl:box-blur [3.0] True
   gimp:desaturate [1.0] False
   gimp:posterize [4.0] True
-part: XCF file: layer \"Paint\" has the filter gegl:invert-gamma at a part of its strength, which is not read: merge it in GIMP
-mode: XCF file: layer \"Paint\" has the filter gegl:invert-gamma in a blend mode, which is not read: merge it in GIMP
-mask: XCF file: layer \"Paint\" has the filter gegl:invert-gamma on a part of it, which is not read: merge it in GIMP
-unknown: XCF file: layer \"Paint\" has the filter gegl:waves, which is not known here: merge it in GIMP
+part: XCF file: layer \"Paint\" has the filter gegl:invert-gamma at a part of its strength, \
+    which is not read: merge it in GIMP
+mode: XCF file: layer \"Paint\" has the filter gegl:invert-gamma in a blend mode, \
+    which is not read: merge it in GIMP
+mask: XCF file: layer \"Paint\" has the filter gegl:invert-gamma on a part of it, \
+    which is not read: merge it in GIMP
+unknown: XCF file: layer \"Paint\" has the filter gegl:waves, \
+    which is not known here: merge it in GIMP
 group: XCF file: the group \"Group\" has filters, which are not read
 XCF file: layer \"Ground\" has filters, which `images.gimp_filters` reads
 chosen: Over the edge 3
