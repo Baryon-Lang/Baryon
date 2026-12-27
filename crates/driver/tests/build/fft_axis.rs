@@ -88,7 +88,7 @@ fn an_infinity_is_scaled_as_a_complex_number() -> io::Result<()> {
 }
 
 /// Transforms matrices of one element, one row and two rows that begin with an infinity.
-const INFINITE: &str = r#"from fft import fft, fft2, ifft
+const INFINITE: &str = r"from fft import fft, fft2, ifft
 from math import inf
 
 
@@ -100,7 +100,7 @@ def main():
     two = Array([[complex(inf, 1.0), complex(0.0, 0.0)], [complex(1.0, 1.0), complex(0.0, 0.0)]])
     print(ifft(two))
     print(ifft(two, axis=0))
-"#;
+";
 
 /// An axis a vector or a matrix does not have, one axis named twice and a length of 0 stop with
 /// the reason.
