@@ -183,6 +183,13 @@ each may carry new features as well as fixes.
   list and in or out of a group, `rename_layer(name)` names it, and `steps()` and
   `go_to_step(count)` are what GIMP's Undo History does
   ([reference](docs/reference/image-editing.md#a-list-of-layers-in-a-window), roadmap 4.8.93).
+- **A list with small pictures** in `gui`: `ui.picture_list` has a box to switch each row on or off
+  and lets a person pull rows into another order
+  ([reference](docs/reference/gui.md#a-list-with-pictures), roadmap 4.8.93).
+  `ui.column(left=x)` starts a column anywhere, and `ui.room()` says what is free.
+- **The example photo editor in one window**: the layers and the steps are listed right of the
+  picture, the tools have GIMP's single keys, and several pictures can be open
+  ([reference](docs/reference/gui.md#a-small-photo-editor), roadmap 4.8.93).
 - `Editor.save` of `images.editing` keeps what is clear in PNG, TIFF and other files with room for
   it, where it laid the picture on black ([reference](docs/reference/image-editing.md#files),
   roadmap 4.8.100).

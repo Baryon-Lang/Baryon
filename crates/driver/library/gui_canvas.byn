@@ -67,7 +67,19 @@ class Canvas(Struct):
                 angle = 0.5 * pi * (float(corner) + float(step) / 8.0)
                 x.append(across + round * cos(angle))
                 y.append(down + round * sin(angle))
-        self._fill(x, y, color)
+        # Between its corners every row is as the one before, so one of them is worked out.
+        first, last = whole_pixel(box.y + round) + 1, whole_pixel(bottom)
+        if last - first < 2:
+            self._fill(x, y, color)
+            return
+        clip = self.clip
+        low, high = whole_pixel(clip.y), whole_pixel(clip.y + clip.height)
+        for top, end in [(low, first), (first, last), (last, high)]:
+            above, below = max(top, low), min(end, high)
+            if above < below:
+                self.clip = Box(clip.x, float(above), clip.width, float(below - above))
+                self._fill(x, y, color, are_alike=top == first)
+        self.clip = clip
 
     def tick(self: InOut[Self], box: Box, color: int) -> None:
         """Draws a tick that fills most of `box`."""
@@ -151,18 +163,24 @@ class Canvas(Struct):
 
     def picture(self: InOut[Self], picture: Array[u8, 3], left: int, top: int) -> None:
         """Copies the red, green and blue of `picture`, its top-left pixel at `(left, top)`.
-        What falls outside is left out."""
-        first_row = max(0, top)
-        first_column = max(0, -left)
-        last_row = min(top + picture.shape[0], self.pixels.shape[0])
-        columns = min(picture.shape[1], self.pixels.shape[1] - left)
+        What falls outside `clip` is left out."""
+        clip = self.clip
+        first_row = max(0, top, whole_pixel(clip.y))
+        first_column = max(0, -left, whole_pixel(clip.x) - left)
+        end = min(whole_pixel(clip.y + clip.height), self.pixels.shape[0])
+        last_row = min(top + picture.shape[0], end)
+        right = min(whole_pixel(clip.x + clip.width), self.pixels.shape[1])
+        columns = min(picture.shape[1], right - left)
         for row in prange(first_row, last_row):
             for column in range(first_column, columns):
                 for channel in range(3):
                     self.pixels[row, left + column, channel] = picture[row - top, column, channel]
 
-    def _fill(self: InOut[Self], x: list[f64], y: list[f64], color: int) -> None:
-        """Lays the polygons through `x` and `y` over the picture in `color`."""
+    def _fill(
+        self: InOut[Self], x: list[f64], y: list[f64], color: int, are_alike: bool = False
+    ) -> None:
+        """Lays the polygons through `x` and `y` over the picture in `color`. The caller says when
+        all rows inside `clip` `are_alike`, which spares working out each."""
         x0, x1, y0, y1 = bounds(x, y)
         if x0 > x1:
             return
@@ -176,12 +194,17 @@ class Canvas(Struct):
         height = min(whole_pixel(y1) + 1, bottom) - top
         if width <= 0 or height <= 0:
             return
-        cover = coverage(x, y, left, top, width, height)
+        cover = coverage(x, y, left, top, width, 1 if are_alike else height)
         parts = [float(color >> 16), float(color >> 8 & 0xFF), float(color & 0xFF)]
+        full = [u8(int(part)) for part in parts]
         for row in range(height):
+            start = 0 if are_alike else row * width
             for column in range(width):
-                weight = cover[row * width + column]
-                if weight > 0.0:
+                weight = cover[start + column]
+                if weight >= 1.0:
+                    for channel in range(3):
+                        self.pixels[top + row, left + column, channel] = full[channel]
+                elif weight > 0.0:
                     for channel in range(3):
                         old = float(self.pixels[top + row, left + column, channel])
                         new = old + (parts[channel] - old) * weight
