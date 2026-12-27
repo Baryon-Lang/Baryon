@@ -42,12 +42,13 @@ B1 1 None
 490 place: True copy: False
 490 place: False copy: False
 True Make Baryon Optics; Model B1; Orientation 1; DateTime 2026:12:25 18:30:00; ExposureTime 1/250; FNumber 2.8; ISOSpeedRatings 400; ExifVersion 0232; DateTimeOriginal 2026:12:25 18:29:59; ExposureBiasValue -1/3; FocalLength 50; ExifImageWidth 16; ExifImageHeight 24; LensModel 50mm f/2
-a .tif file has no room for a camera's notes: use PNG, JPEG or WebP
-a .bmp file has no room for a camera's notes: use PNG, JPEG or WebP
+these are no notes of a camera, or they are damaged
+a .bmp file has no room for a camera's notes: use PNG, JPEG, TIFF or WebP
 Make Baryon Optics; Model B1; Orientation 1; DateTime 2026:12:25 18:30:00; ExposureTime 1/250; FNumber 2.8; ISOSpeedRatings 400; ExifVersion 0232; DateTimeOriginal 2026:12:25 18:29:59; ExposureBiasValue -1/3; FocalLength 50; ExifImageWidth 10; ExifImageHeight 12; LensModel 50mm f/2; GPSLatitudeRef N; GPSLatitude 48, 51, 29.52; GPSLongitudeRef E; GPSLongitude 2, 17, 40.21; GPSAltitude 35
 True False
 True
 none
+True
 4 1 True False False B1
 13 1 True False False B1
 9 1 True False False B1
@@ -127,12 +128,12 @@ fn the_example_photo_editor_asks_before_it_saves_a_photograph() -> io::Result<()
     screen.act("mousemove 228 94 click 1 mousemove 72 58 click 1 sleep 0.3")?;
     screen.act("mousemove 36 130 click 1")?;
     let second = written(&directory.join("second.jpg"))?;
-    assert!(
-        second.len() < first.len(),
-        "{} {}",
-        second.len(),
-        first.len()
-    );
+    // The place makes the notes longer, so the sizes of the pictures behind them are compared.
+    let [smaller, larger] = [&second, &first].map(|file| {
+        let start = file.windows(2).position(|pair| pair == [0xff, 0xdb]);
+        file.len() - start.unwrap_or(0)
+    });
+    assert!(smaller < larger, "{smaller} {larger}");
 
     running.kill()?;
     running.wait()?;
