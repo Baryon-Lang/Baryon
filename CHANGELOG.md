@@ -218,6 +218,9 @@ each may carry new features as well as fixes.
 - A damaged HDF5 or NetCDF-4 file whose chunk index, datatype, dataspace or shuffle filter says
   what the format does not allow raises an `OSError`, as in h5py, where some gave wrong numbers
   ([#3707](https://github.com/Baryon-Lang/Baryon/issues/3707), roadmap 1.9.2268).
+- A damaged Parquet file raises a `ValueError` when a column's type or repetition contradicts the
+  rest of its metadata, or its levels are in an encoding that is not read, where some gave wrong
+  numbers ([#3711](https://github.com/Baryon-Lang/Baryon/issues/3711), roadmap 1.9.2269).
 
 ### Speed
 
