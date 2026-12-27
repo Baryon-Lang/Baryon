@@ -7,7 +7,8 @@ from images_modes import channels_in, depth_in
 from images_solid import solid_mode
 from images_tables import (
     Tables,
-    byte_tables,
+    byte_tables_back,
+    byte_tables_there,
     from_byte,
     from_float,
     from_word,
@@ -31,7 +32,7 @@ def light_of(image: Image) -> Array[f32, 3]:
     has three equal colours."""
     depth = depth_in(solid_mode(image))
     if depth == 8:
-        return _lit(image.to_array(u8), 255.0, byte_tables(), from_byte, load_byte)
+        return _lit(image.to_array(u8), 255.0, byte_tables_there(), from_byte, load_byte)
     if depth == 16:
         words = image.to_array(u16)
         return _lit(words, 65535.0, word_tables_for(words), from_word, load_word)
@@ -47,7 +48,7 @@ def image_of(light: Array[f32, 3], mode: str) -> Raises[Image, ValueError]:
     `ValueError` when there is no such mode."""
     depth, channels = depth_in(mode), channels_in(mode)
     if channels == light.shape[2] and depth == 8:
-        return Image._of(_numbered(light, 255.0, byte_tables(), to_byte, store_byte))
+        return Image._of(_numbered(light, 255.0, byte_tables_back(), to_byte, store_byte))
     if channels == light.shape[2] and depth == 16:
         return Image._of(_numbered(light, 65535.0, word_tables_back(), to_word, store_word))
     fine = Image._of(_numbered(light, 1.0, no_tables(), to_float, store_float))

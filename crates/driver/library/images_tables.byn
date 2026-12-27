@@ -12,7 +12,7 @@ A function for any number type takes a `load`, which gives the light of a sample
 which gives the sample nearest to a light, with the tables that both look into.
 """
 
-from math import sqrt
+from math import ceil, sqrt
 
 from images_colors import encoded, linear
 
@@ -33,17 +33,31 @@ class Tables(Struct):
 
 def byte_tables() -> Tables:
     """The tables for 8-bit samples."""
+    back = byte_tables_back()
+    return Tables(_lights(255), back.ends, back.starts, back.curve)
+
+
+def byte_tables_there() -> Tables:
+    """The tables for 8-bit samples, from sample to light only. For a small picture the powers in
+    the tables take longer than the filter, so a function asks for those it reads."""
+    none = Array.zeros(0, f64)
+    return Tables(_lights(255), none.copy(), Array.zeros(0, int), none)
+
+
+def byte_tables_back() -> Tables:
+    """The tables for 8-bit samples, from light to sample only."""
     ends = Array.zeros(256, f64)
     for i in range(256):
         ends[i] = linear((i + 0.5) / 255.0)
     # A 4096th is less than the light between any two samples, so the nearest one is that of the
-    # last whole step or the one after it.
+    # last whole step or the one after it. The steps are 0 up to the end of the first sample.
     starts = Array.zeros(4097, int)
-    for i in range(1, 4097):
-        starts[i] = starts[i - 1]
-        while starts[i] < 255 and ends[starts[i]] <= i / 4096.0:
-            starts[i] += 1
-    return Tables(_lights(255), ends, starts, Array.zeros(0, f64))
+    for sample in range(1, 256):
+        first = int(ceil(ends[sample - 1] * 4096.0))
+        after = int(ceil(ends[sample] * 4096.0)) if sample < 255 else 4097
+        for i in range(first, after):
+            starts[i] = sample
+    return Tables(Array.zeros(0, f64), ends, starts, Array.zeros(0, f64))
 
 
 def word_tables() -> Tables:

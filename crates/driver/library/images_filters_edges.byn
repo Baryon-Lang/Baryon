@@ -22,7 +22,15 @@ from images_pillow import byte_as_number, word_as_number
 from images_sharpen import LEAST_FOR_HIGH_PASS, high_passed_bytes
 from images_solid import solid_mode
 from images_tables import (
-    byte_tables, from_float, from_word, store_byte, store_word, to_byte, to_word, word_tables_for
+    byte_tables,
+    byte_tables_there,
+    from_float,
+    from_word,
+    store_byte,
+    store_word,
+    to_byte,
+    to_word,
+    word_tables_for,
 )
 from images_whole import closed, opened
 
@@ -170,7 +178,7 @@ def image_gradient(image: Image) -> Raises[tuple[Image, Image], ValueError]:
     """
     depth = depth_in(solid_mode(image))
     if depth == 8:
-        sizes, ways = gradient_of_samples(image.to_array(u8), byte_tables(), byte_as_number)
+        sizes, ways = gradient_of_samples(image.to_array(u8), byte_tables_there(), byte_as_number)
         return (Image.fromarray(sizes), Image.fromarray(ways))
     if depth == 16:
         words = image.to_array(u16)
