@@ -1,0 +1,176 @@
+"""Effects of a layer in the photo editor: a shadow, a glow, an outline and a colour over it. They
+follow its shape and leave its pixels as they are.
+"""
+
+import gui
+from colors import choose_colors, palette
+from images import Image
+from images.editing import Editor
+from images.layers import Effect, EffectKind, StrokeSide
+from stand_in import StandIn
+
+# How wide a shadow, a glow and an outline can be made with the sliders, in pixels.
+_MOST: Final = 100.0
+
+
+class Effects(Struct):
+    """The effects of a layer while a person changes them: one of each kind that the panel has."""
+
+    ours: list[Effect]  # a shadow, a glow, an outline and a colour, `visible` when in use
+    others: list[Effect]  # what the layer has besides, which the panel leaves alone
+    colors: Array[u8, 3]  # the picture of all colours
+    row: int  # which of `ours` the panel shows
+    is_shown: bool  # whether the picture shows the effects
+
+    def begin(editor: InOut[Editor], scale: f64) -> Raises[Effects, ValueError]:
+        """The effects of the chosen layer of `editor`, and a step in which to change them. A layer
+        without any gets a shadow to begin with. `scale` is that of the window.
+
+        # Errors
+
+        `ValueError` for a layer that can have none, as one with an older mode."""
+        ours = [
+            Effect.drop_shadow(distance=10.0, size=10.0), Effect.outer_glow(size=15.0),
+            Effect.stroke("white", 3.0), Effect.color_overlay("#ffd060"),
+        ]
+        for k in range(len(ours)):
+            ours[k].visible = False
+        others: list[Effect] = []
+        first = -1
+        for effect in editor.layers[editor.chosen].effects:
+            row = _row_of(effect.kind)
+            if row < 0 or ours[row].visible or not effect.visible:
+                others.append(effect.copy())
+            else:
+                ours[row] = effect.copy()
+                first = row if first < 0 else min(first, row)
+        if first < 0:
+            first = 0
+            ours[0].visible = True
+        colors = palette(int(250.0 * scale), int(48.0 * scale))
+        made = Effects(ours, others, colors, first, True)
+        editor.settle()
+        editor.change_effects(made._made(1.0))
+        return made
+
+    def title(self) -> str:
+        """What the panel is called."""
+        return "Effects"
+
+    def keep(self: InOut[Self]) -> bool:
+        """Makes ready to keep the effects, even when the picture does not show them. Gives whether
+        the picture changes by that."""
+        was_shown = self.is_shown
+        self.is_shown = True
+        return not was_shown
+
+    def change(
+        self, editor: InOut[Editor]
+    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+        """Gives the chosen layer of `editor` the effects as they are, and gives the part that
+        changed."""
+        editor.change_effects(self._made(1.0))
+        columns, rows = editor.size
+        return (0, 0, columns, rows)
+
+    def small(
+        self, editor: InOut[Editor], view: gui.View
+    ) -> Raises[StandIn, RuntimeError | ValueError]:
+        """A stand-in for the whole picture, since a shadow may come from a part that `view` does
+        not show."""
+        editor.edit_mask(False)
+        if not editor.layers[editor.chosen].has_pixels():
+            return StandIn.of(editor, view, Image.new("L", (1, 1)), is_whole=True)
+        return StandIn.of(editor, view, editor.pixels(), is_whole=True)
+
+    def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
+        """Shows the effects in the small picture, as much smaller as that is."""
+        stand_in.editor.change_effects(self._made(float(stand_in.step)))
+
+    def lines(self) -> Raises[list[tuple[f64, f64, f64, f64]], ValueError]:
+        """What to draw over the picture: nothing."""
+        return []
+
+    def panel(
+        self: InOut[Self], ui: InOut[gui.Ui], view: gui.View
+    ) -> Raises[bool, RuntimeError | ValueError]:
+        """Shows the settings for this turn, and gives whether one of them changed."""
+        names = ["Shadow", "Glow", "Outline", "One colour"]
+        self.row = max(ui.drop_down("Effect", names, self.row), 0)
+        now = self.ours[self.row].copy()
+        now.visible = ui.check_box("Use it", now.visible)
+        now.opacity = 0.01 * ui.slider("Strength", 100.0 * now.opacity, 0.0, 100.0)
+        if now.kind != EffectKind.COLOR_OVERLAY:
+            now.size = ui.slider("Size", now.size, 0.0, max(_MOST, now.size))
+        if now.kind == EffectKind.DROP_SHADOW:
+            now.distance = ui.slider("Distance", now.distance, 0.0, max(_MOST, now.distance))
+            now.angle = ui.slider("Light", now.angle % 360.0, 0.0, 360.0)
+        elif now.kind == EffectKind.STROKE:
+            sides = [StrokeSide(k).name.capitalize() for k in range(3)]
+            now.side = StrokeSide(max(ui.drop_down("Side", sides, now.side.value), 0))
+        before = _hex(now.color)
+        second = before.copy()  # a click with the right button does nothing here
+        color = choose_colors(ui, self.colors, before, second)
+        if color != before:
+            now.color = _shares(color)
+            now.ramp = None
+        is_shown = ui.check_box("Show it on the picture", self.is_shown)
+        if not _is_changed(self.ours[self.row], now) and is_shown == self.is_shown:
+            return False
+        if now.visible == self.ours[self.row].visible and is_shown == self.is_shown:
+            now.visible = True  # who changes a setting wants to see it
+        self.ours[self.row] = now
+        self.is_shown = is_shown
+        ui.again()
+        return True
+
+    def _made(self, step: f64) -> list[Effect]:
+        """The effects for a picture whose pixels are `step` pixels wide."""
+        if not self.is_shown:
+            return []
+        made: list[Effect] = []
+        for effect in self.ours:
+            if effect.visible:
+                made.append(effect.copy())
+        for effect in self.others:
+            made.append(effect.copy())
+        for k in range(len(made)):
+            made[k].size /= step
+            made[k].distance /= step
+        return made
+
+
+def _row_of(kind: EffectKind) -> int:
+    """Which row of the panel shows an effect of `kind`, -1 for none."""
+    match kind:
+        case EffectKind.DROP_SHADOW:
+            return 0
+        case EffectKind.OUTER_GLOW:
+            return 1
+        case EffectKind.STROKE:
+            return 2
+        case EffectKind.COLOR_OVERLAY:
+            return 3
+        case _:
+            return -1
+
+
+def _is_changed(before: Effect, now: Effect) -> bool:
+    """Whether a setting that the panel has differs."""
+    return (
+        before.visible != now.visible or before.opacity != now.opacity or before.size != now.size
+        or before.distance != now.distance or before.angle != now.angle
+        or before.side != now.side or before.color != now.color
+    )
+
+
+def _hex(color: tuple[f64, f64, f64]) -> str:
+    """A colour in shares from 0 to 1 as `#rrggbb`."""
+    red, green, blue = (round(255.0 * color[0]), round(255.0 * color[1]), round(255.0 * color[2]))
+    return f"#{red:02x}{green:02x}{blue:02x}"
+
+
+def _shares(color: str) -> Raises[tuple[f64, f64, f64], ValueError]:
+    """The colour `#rrggbb` in shares from 0 to 1."""
+    pixel = Image.new("RGB", (1, 1), color).to_array(u8)
+    return (f64(pixel[0, 0, 0]) / 255.0, f64(pixel[0, 0, 1]) / 255.0, f64(pixel[0, 0, 2]) / 255.0)

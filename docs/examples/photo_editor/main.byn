@@ -48,13 +48,17 @@ Gradient lays colours from where the button goes down to where it comes up: from
 second, which a click with the right button in the colours sets, or to nothing.
 
 A filter with settings shows them in place of the tools, and what they do on the picture, until Keep
-or Drop, which Enter and Escape press too. So does Scale and turn, in the Layer menu, with handles
-to pull in the picture. These are in `filters.byn` and `handles.byn`, and `stand_in.byn` keeps a
-large picture quick meanwhile. The tools Select and Retouch are in `selecting.byn` and
-`retouch.byn`, the brushes in `brushes.byn`, Fill and Gradient in `filling.byn`, Write in
-`writing.byn`, rulers, guides and the grid are in `lining.byn`, the clipboard is in `exchange.byn`,
-what happens to the layers themselves in `arranging.byn`, the lists at the right in `listing.byn`,
-and the other open pictures in `pictures.byn`.
+or Drop, which Enter and Escape press too. The Adjust menu lays such settings on a layer of their
+own, which changes the colours of all below it and no pixel: Settings, in the Layer menu, opens them
+again. Effects, there too, gives a layer a shadow, a glow, an outline or one colour, and Scale and
+turn has handles to pull in the picture. These are in `filters.byn`, `adjusting.byn`, `effects.byn`
+and `handles.byn`, and `stand_in.byn` keeps a large picture quick meanwhile.
+
+The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
+Fill and Gradient in `filling.byn`, Write in `writing.byn`, rulers, guides and the grid in
+`lining.byn`, the clipboard in `exchange.byn`, what happens to the layers themselves in
+`arranging.byn`, the lists at the right in `listing.byn`, and the other open pictures in
+`pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -63,54 +67,26 @@ together only the pixels under it.
 
 import sys
 import gui
-from arranging import arrange, is_group, reshape
+from adjusting import Adjusting, adjustments
+from arranging import arrange, refusal, reshape
 from brushes import Brushes
 from colors import choose_colors, palette, seen_at
+from effects import Effects
 from exchange import Exchange
 from export import Export
 from filling import Filling
 from filters import Filter, Trial, settings_of
 from handles import Handles
-from images import Image
 from images.editing import Editor
 from images.transforms import Transform
-from lining import Lining
+from lining import Lining, show
 from listing import WIDTH, Listing, list_steps, named
-from pictures import UNSAVED, Pictures, name_in
+from pictures import UNSAVED, Pictures, name_in, night
 from retouch import Retouch
 from selecting import Change, Selecting
 from stand_in import StandIn, is_large
 from tools import Tool, taken_up, tool_names
 from writing import Writing
-
-
-def night() -> Raises[Image, ValueError]:
-    """An empty night sky, in place of a photograph."""
-    sky: Array[u8, 3] = Array.zeros((800, 1200, 3), dtype=u8)
-    for row in range(800):
-        sky[row, :, 0] = u8(8 + row // 40)
-        sky[row, :, 1] = u8(12 + row // 25)
-        sky[row, :, 2] = u8(40 + row // 12)
-    return Image.fromarray(sky)
-
-
-def show(
-    ui: InOut[gui.Ui], picture: Array[u8, 3], view: InOut[gui.View],
-    changed: tuple[int, int, int, int], everything: bool, start: f64, lining: InOut[Lining]
-) -> None:
-    """Shows `picture` from `start` pixels on, up to the column at the right, drawing only what
-    `changed` again, or `everything`."""
-    ui.column(left=start)
-    left, top, right, bottom = changed
-    part: gui.Box | None = None
-    if not everything:
-        part = gui.Box(float(left), float(top), float(right - left), float(bottom - top))
-    end = float(ui.view.width) - (WIDTH + 16.0) * ui.view.scale
-    width = max(end - start, 1.0)
-    if lining.shows:
-        lining.rulers = ui.ruled_canvas("The picture", picture, view, changed=part, width=width)
-    else:
-        ui.canvas("The picture", picture, view, changed=part, width=width)
 
 
 def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
@@ -133,7 +109,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     pulled = (0, 0)  # how far right and down it has pulled the layer since
     writing = Writing.first()
     filters = [named(Filter(k).name) for k in range(12)]
-    trial: Trial | Handles | None = None  # the filter or the handles that a person tries
+    adjusted = [named(filter.name) for filter in adjustments()]
+    trial: Trial | Handles | Adjusting | Effects | None = None  # what a person tries
     stand_in: StandIn | None = None  # shows while a large picture waits for the filter
     is_behind = False  # whether the picture does not show the filter's settings yet
     is_held = False  # whether the left button is down
@@ -145,10 +122,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
              "Upside down", "Half size", "Double size", ""]
     changes = ["New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
                "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
-               "Merge group"]
+               "Merge group", ""]
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
     snapping = [Tool.PAINT, Tool.ERASE, Tool.SELECT, Tool.GRADIENT]  # to the guides
-    no_pixels = "Choose a layer of the group."
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture
     start = 0.0  # where the picture begins in the window, once it has shown
     while ui.frame():
@@ -166,7 +142,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         for event in ui.events:
             # Typing is one step, so that undo does not go letter by letter.
             is_key = event.kind == gui.EventKind.KEY_PRESS and not ui.is_typing()
-            if event.kind == gui.EventKind.PRESS or is_key:
+            if trial is None and (event.kind == gui.EventKind.PRESS or is_key):
                 editor.settle()
             if event.kind == gui.EventKind.PRESS or event.kind == gui.EventKind.SCROLL:
                 goes_on = goes_on or event.x >= start
@@ -202,8 +178,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 last = began
                 tip = last
                 pulled = (0, 0)
-                if tool in brushes and is_group(editor):
-                    said = no_pixels.copy()
+                if tool in brushes and refusal(editor) != "":
+                    said = refusal(editor)
                     last = None
                 elif tool == Tool.PAINT or tool == Tool.ERASE:
                     editor.begin()
@@ -296,7 +272,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 if not is_held:
                     ui.again()
             view.lines = [] if keeps or drops else trial.lines()
-            start = ui.room().x
+            start = max(start, ui.room().x)  # a narrow panel does not move the picture
             ui.text(f"{100.0 * view.zoom:.0f}%")
             if is_behind and not drops and stand_in is not None:
                 show(ui, stand_in.editor.shown, stand_in.view, changed, True, start, lining)
@@ -316,6 +292,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         edits[14] = "16 bits a colour" if editor.mode == "RGBA" else "8 bits a colour"
         edit = ui.menu("Edit", edits)
         ui.beside()
+        is_adjustment = editor.layers[editor.chosen].adjustment is not None
+        changes[15] = "Settings" if is_adjustment else "Effects"
         change = ui.menu("Layer", changes)
         ui.beside()
         filter = ui.menu("Filter", filters)
@@ -354,14 +332,15 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             said = pictures.refusal()
             closes = said == ""
         is_cut = edit == 2 or shortcut == "x"
+        is_copy = edit == 3 or shortcut == "c"
         needs_pixels = is_cut or edit == 5 or edit == 6 or change == 9 or filter >= 0
-        if needs_pixels and is_group(editor):
-            said = no_pixels.copy()
+        if (needs_pixels or is_copy and is_adjustment) and refusal(editor) != "":
+            said = refusal(editor)
         elif edit == 0 or shortcut == "z":
             changed = editor.undo()
         elif edit == 1 or shortcut == "y":
             changed = editor.redo()
-        elif is_cut or edit == 3 or shortcut == "c":
+        elif is_cut or is_copy:
             taken = editor.copied()
             if taken.image.getbbox() is None:
                 said = "There is nothing on the layer here."
@@ -392,6 +371,16 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 # A step that changes nothing yet: Drop takes it back.
                 changed = editor.transform_layer(Transform.shift(0.0, 0.0), same_step=True)
                 ui.again()
+        elif change == 15:
+            try:
+                if is_adjustment:
+                    trial = Adjusting.again(editor)
+                else:
+                    trial = Effects.begin(editor, scale)
+                everything = True
+                ui.again()
+            except ValueError as error:
+                said = f"{error.message.capitalize()}."
         elif change >= 0:
             try:
                 arrange(editor, change)
@@ -476,6 +465,12 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         everything = everything or is_edited
         if ui.button("Whole picture"):
             view.fit()
+        ui.beside()
+        adjustment = ui.menu("Adjust", adjusted)
+        if adjustment >= 0:
+            trial = Adjusting.begin(adjustments()[adjustment], editor)
+            everything = True
+            ui.again()
         back = list_steps(ui, editor)
         if back[0] < back[2]:
             changed = back

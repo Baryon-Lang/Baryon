@@ -129,7 +129,8 @@ not from a count of users: what most photographs need comes first.
 | 17 | 4.8.131 | Add many layers to a large picture: a clear one takes 96 MB for 24 million pixels |
 | 18 | 4.8.134 | Paint with GIMP's brush files, or any tip but a round one |
 | 19 | 4.8.138 | See how large the brush is, and change it by a key, also on large pictures |
-| 20 | 4.8.105 | Edit a picture larger than memory |
+| 20 | 4.8.140 | Change colours on a layer of their own and come back to the settings, or give a layer a shadow or an outline |
+| 21 | 4.8.105 | Edit a picture larger than memory |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a
 little to `images.editing` and the rest to the example. They take the parts of the larger rows below
