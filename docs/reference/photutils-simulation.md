@@ -74,10 +74,42 @@ A table is a `dict` with an array under each name, a row for each source. Read a
 | `Normal(mean, sigma, *, lower=None, upper=None)` | Normal values, none outside the cuts |
 | `LogNormal(median, sigma)` | Scattered about `median` by a factor of about `exp(sigma)` |
 
-`distribution.sample(shape=100, rng=0)` draws 100 values and `distribution.sample(rng=0)` one. `rng`
-is a seed, None for other values at each call, or, with a `shape`, a generator from
-`random.default_rng` that several draws share. `Distribution` is the type of any of the five:
+`distribution.sample(shape=100, rng=0)` draws 100 values and `distribution.sample(rng=0)` one.
+`Distribution` is the type of any of the five:
 `params: dict[str, Distribution] = {...}` names a dict that holds more than one kind.
+
+### Random numbers
+
+`rng` is a seed, which gives the same numbers each time, or None for others at each call.
+`make_galaxy_sources`, `make_gaussian_noise`, `apply_poisson_noise` and `sample` with a `shape` also
+take a generator of `random.default_rng`, which each goes on from where the last one left it:
+
+```python
+from photutils.psf import CircularGaussianPRF
+from photutils.simulation import (
+    SersicSource, apply_poisson_noise, make_galaxy_sources, make_gaussian_noise, make_image,
+)
+from random import default_rng
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(0)
+    shape = (200, 300)
+    galaxies = make_galaxy_sources(30, shape=shape, rng=rng)
+    image = make_image(shape, SersicSource(), galaxies, psf_model=CircularGaussianPRF(fwhm=2.5))
+    image = apply_poisson_noise(image + 4.0, rng=rng)
+    image += make_gaussian_noise(shape, sigma=2.0, rng=rng)
+    print(f"{image.mean():.6f}")
+```
+
+It prints
+
+```text
+4.501252
+```
+
+The first two steps give what `make_galaxy_image(shape, psf_model, 30, rng=rng)` gives in Photutils.
+`make_sources`, `make_random_image` and `make_galaxy_image` take a seed alone.
 
 ### How a pixel is worked out
 
@@ -103,14 +135,14 @@ A galaxy has no edge, and is drawn on a square of ten half-light radii each way.
 | `params` may hold a number or an array | Distributions alone. Set a number on the model, `GaussianPSF(x_fwhm=2.0)`, or add the column to the table |
 | `params` may hold any object with `sample` or `rvs` | The five distributions. Add a column of other values to the table |
 | `density` may be a model or a function | An image: `density = model(x, y)` on a grid gives one |
-| `rng` may be a generator everywhere | In `sample` alone; elsewhere it is a seed |
+| `rng` may be a generator everywhere | A seed in `make_sources`, `make_random_image` and `make_galaxy_image`: [random numbers](#random-numbers) |
 | `border` and `shape` may be one number | A pair, `(rows, columns)` |
 | A `model_shape` column sets each source's box | `model_shape=` is one box for all |
 | `make_random_image` takes a model without a bounding box | Call `make_sources`, then `make_image` with `model_shape` |
 | `oversample` or `psf_model` with a model averaged over the pixel raises `TypeError` | `ValueError`, with the same message, for the models of `photutils.psf`. Such a model of your own cannot be told apart and is averaged twice: leave both out |
 | `psf_model` may be a model of your own marked as averaged over the pixel; another raises `TypeError` | The seven of `photutils.psf` alone; your own model is not supported there yet. Another raises `ValueError` |
 | Models and columns with units | Numbers alone |
-| `make_gwcs` | Not built: Baryon has no GWCS |
+| `make_gwcs` | Not built: it waits for a GWCS library, which Baryon does not have (roadmap 4.7.66) |
 
 [`photutils.datasets`](photutils-datasets.md) has older functions with the names `make_wcs` and
 `apply_poisson_noise`. The two `make_wcs` differ: the older one has a fixed centre, half a pixel

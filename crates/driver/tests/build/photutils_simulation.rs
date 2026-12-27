@@ -96,10 +96,13 @@ def main():
     )
 }
 
-/// The reference page's example runs and prints what the page shows.
+/// The reference page's two examples run and print what the page shows.
 #[test]
-fn the_simulation_page_s_example_runs() -> io::Result<()> {
+fn the_simulation_page_s_examples_run() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/photutils-simulation.md");
     let (program, shown) = example_of(page);
-    prints("photutils-simulation-page", program, shown)
+    prints("photutils-simulation-page", program, shown)?;
+    let random_numbers = page.find("### Random numbers").expect("the page's section");
+    let (program, shown) = example_of(&page[random_numbers..]);
+    prints("photutils-simulation-shared", program, shown)
 }

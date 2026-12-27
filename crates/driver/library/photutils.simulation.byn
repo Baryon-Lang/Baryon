@@ -6,7 +6,7 @@ as Photutils 3.2.0's subpackage of that name makes them.
     sky = make_gaussian_noise((300, 500), sigma=2.0, mean=5.0, rng=1)
 
 Random numbers come from NumPy's `default_rng(rng)` in Photutils' order, so a seed gives
-Photutils' images. The simulations are idealized: they stand for no telescope or detector.
+Photutils' images, and so does a generator that several calls share. The simulations are idealized: they stand for no telescope or detector.
 
 Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -16,19 +16,18 @@ from astrobaryon.units import arcsec as _arcsec, deg as _deg
 from astrobaryon_wcs_wcs import WCS
 from coordinates_sky import SkyCoord
 from math import cos, isfinite, sin
-from photutils.datasets import apply_poisson_noise as _poisson_noise
 from photutils_psf_profile import DEGREE
 from photutils_simdraws import Distribution as Distribution, LogNormal as LogNormal
 from photutils_simdraws import LogUniform as LogUniform, Normal as Normal, PowerLaw as PowerLaw
 from photutils_simdraws import Uniform as Uniform, finite_number, positive_number
-from photutils_simdraws import positive_or_zero
+from photutils_simdraws import poisson_image, positive_or_zero
 from photutils_simimage import make_galaxy_image as make_galaxy_image, make_image as make_image
 from photutils_simimage import make_random_image as make_random_image
 from photutils_simsersic import SersicSource as SersicSource
 from photutils_simsources import make_galaxy_sources as make_galaxy_sources
 from photutils_simsources import make_source_models as make_source_models
 from photutils_simsources import make_sources as make_sources
-from random import default_rng
+from random import Generator, default_rng
 
 
 def _check_shape(shape: tuple[int, int]) -> Raises[None, ValueError]:
@@ -41,9 +40,18 @@ def apply_poisson_noise(
     data: Array[f64, 2], *, rng: int | None = None
 ) -> Raises[Array[f64, 2], ValueError]:
     """A copy of `data` with each pixel replaced by a Poisson number whose mean is the pixel, as
-    Photutils' `apply_poisson_noise`. The seed `rng` gives the same image each time, None another.
+    Photutils' `apply_poisson_noise`. The seed `rng` gives the same image each time, None another,
+    and a generator goes on from where it is.
     Raises `ValueError` with Photutils' message for a pixel that is negative or not finite."""
-    return _poisson_noise(data, rng)
+    draws = default_rng(rng)
+    return poisson_image(data, draws)
+
+
+def apply_poisson_noise(
+    data: Array[f64, 2], *, rng: InOut[Generator]
+) -> Raises[Array[f64, 2], ValueError]:
+    """`apply_poisson_noise` with the generator `rng`."""
+    return poisson_image(data, rng)
 
 
 def make_gaussian_noise(
@@ -62,12 +70,21 @@ def make_gaussian_noise(
     ```
 
     `sigma` may be an image too, for noise that differs between pixels, such as the errors of an
-    image. The seed `rng` gives the same noise each time, None another. Raises `ValueError` with
+    image. The seed `rng` gives the same noise each time, None another, and a generator goes on from
+    where it is. Raises `ValueError` with
     Photutils' messages for a side under 1, a `mean` that is not finite, or a `sigma` that is
     negative or not finite."""
+    draws = default_rng(rng)
+    return make_gaussian_noise(shape, sigma=sigma, mean=mean, rng=draws)
+
+
+def make_gaussian_noise(
+    shape: tuple[int, int], *, sigma: f64, mean: f64 = 0.0, rng: InOut[Generator],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_gaussian_noise` with the generator `rng`."""
     _check_shape(shape)
     spread = positive_or_zero(sigma, "sigma")
-    return default_rng(rng).normal(finite_number(mean, "mean"), spread, size=shape)
+    return rng.normal(finite_number(mean, "mean"), spread, size=shape)
 
 
 def make_gaussian_noise(
@@ -75,6 +92,14 @@ def make_gaussian_noise(
 ) -> Raises[Array[f64, 2], ValueError]:
     """`make_gaussian_noise` with a standard deviation for each pixel, an image of the same
     `shape`."""
+    draws = default_rng(rng)
+    return make_gaussian_noise(shape, sigma=sigma, mean=mean, rng=draws)
+
+
+def make_gaussian_noise(
+    shape: tuple[int, int], *, sigma: Array[f64, 2], mean: f64 = 0.0, rng: InOut[Generator],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_gaussian_noise` with a standard deviation for each pixel and the generator `rng`."""
     _check_shape(shape)
     rows, columns = shape
     if sigma.shape[0] != rows or sigma.shape[1] != columns:
@@ -87,7 +112,7 @@ def make_gaussian_noise(
         for j in range(columns):
             if not (isfinite(sigma[i, j]) and sigma[i, j] >= 0.0):
                 raise ValueError("sigma must contain only finite nonnegative values")
-    noise = default_rng(rng).standard_normal(shape)
+    noise = rng.standard_normal(shape)
     for i in range(rows):
         for j in range(columns):
             noise[i, j] = middle + sigma[i, j] * noise[i, j]

@@ -60,6 +60,7 @@ To read a value in a program, use the property, `stars.positions` or `segm.n_lab
 | Photutils | Baryon |
 | --- | --- |
 | One aperture made from one pair: `positions: [50., 50.]` | `positions: [[50., 50.]]`: positions are always one row each |
+| `theta: 20.0 deg` of an aperture on pixels, turned by degrees | `theta: 0.3490658503988659 rad`: angles on pixels are kept in radians |
 | `r: 1.0 arcmin` of an aperture on the sky | `r: 60.0 arcsec`: sizes are kept in arcseconds and angles in degrees |
 | `print(model)` of a PSF model: a table of its parameters | The line that `repr(model)` writes in Photutils |
 | `position: (20, 20)` of a cutout at whole numbers | `position: (20.0, 20.0)`: positions are floats |
