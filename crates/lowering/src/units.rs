@@ -13,13 +13,47 @@ use crate::math::float_constant;
 use crate::unit_text::written;
 use mir::TerminatorKind;
 use mir::{
-    BinaryOperator, Constant, ConstantValue, Elementwise, Operand, Piece, Place, Projection, Rvalue,
+    BinaryOperator, Constant, ConstantValue, Elementwise, MathFunction, Operand, Piece, Place,
+    Projection, Rvalue,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Callee, FormatSpec, Type, TypeKind, UnitStep};
+use types::{Callee, Conversion, Curve, FormatSpec, Type, TypeKind, UnitStep};
 
 /// The most numbers of a list beside a unit that are stored one by one, `[1, 2] * u.deg`.
 const WRITTEN_NUMBERS: usize = 32;
+
+/// One operation of a conversion on the value so far.
+enum Step {
+    /// An operation with a number on its right.
+    Binary(BinaryOperator, f64),
+    /// The base-10 logarithm.
+    Logarithm,
+    /// Ten to the value.
+    Power,
+}
+
+/// The operations that `conversion` is, in order, those that change nothing left out. One is
+/// always left, a multiplication by one if need be, which makes a whole number a float.
+fn conversion_steps(conversion: Conversion) -> Vec<Step> {
+    let changes = |number: f64, nothing: f64| number.to_bits() != nothing.to_bits();
+    let mut steps = Vec::new();
+    if changes(conversion.before(), 1.0) {
+        steps.push(Step::Binary(BinaryOperator::Multiply, conversion.before()));
+    }
+    match conversion.curve() {
+        Curve::Straight => {}
+        Curve::Logarithm => steps.push(Step::Logarithm),
+        Curve::Power => steps.push(Step::Power),
+    }
+    let offset = conversion.offset();
+    if changes(conversion.factor(), 1.0) || (steps.is_empty() && !changes(offset, 0.0)) {
+        steps.push(Step::Binary(BinaryOperator::Multiply, conversion.factor()));
+    }
+    if changes(offset, 0.0) {
+        steps.push(Step::Binary(BinaryOperator::Add, offset));
+    }
+    steps
+}
 
 impl<'db> Builder<'db> {
     /// The number a unit read as a value is in the compiled program, when `node` is one: the
@@ -57,7 +91,15 @@ impl<'db> Builder<'db> {
             let whole = self.temporary(self.ty(node), node);
             return self.call(Place::from(whole), node);
         }
-        let parts: Vec<NodeId> = self.tree.children(node).collect();
+        // Of a method's name, `u.Unit("km").decompose`, only what is before the dot is computed.
+        let parts: Vec<NodeId> = (self.tree.children(node))
+            .map(|part| {
+                let named = self.tree.kind(node) == SyntaxKind::Call
+                    && self.tree.kind(part) == SyntaxKind::Attribute;
+                let object = named.then(|| self.tree.children(part).next());
+                object.flatten().unwrap_or(part)
+            })
+            .collect();
         let evaluated = self.evaluate_in_order(&parts);
         self.forget_evaluated(&evaluated);
     }
@@ -99,7 +141,9 @@ impl<'db> Builder<'db> {
     /// Cost: one allocation and one store for each number, and the list when it is a long one.
     pub(crate) fn quantity_from_list(&mut self, place: &Place, list: NodeId, node: NodeId) {
         let rank = self.rank(self.ty(node));
-        if self.written_out(list, rank) && self.numbers_written(list) <= WRITTEN_NUMBERS {
+        // A list computed early, to keep the source's order, is read from there.
+        let written = self.written_out(list, rank) && !self.is_evaluated(list);
+        if written && self.numbers_written(list) <= WRITTEN_NUMBERS {
             self.array_from_nested_lists(place, list, node);
         } else {
             self.array_from_held_lists(place, list, node);
@@ -252,6 +296,11 @@ impl<'db> Builder<'db> {
         }
         let ty = self.ty(node);
         if self.is_array(ty) {
+            if let (Some(list), None) = (self.read_list(step), step.conversion) {
+                let evaluated = self.unit_argument_calls(node, list);
+                self.quantity_from_list(&place, list, node);
+                return self.forget_evaluated(&evaluated);
+            }
             let element = self.element(ty);
             if let Some(tree) = self.unit_tree(node, element, step) {
                 self.assign(place, Rvalue::Elementwise(Box::new(tree)), node);
@@ -260,15 +309,13 @@ impl<'db> Builder<'db> {
         }
         let source = step.inner.map_or(node, |key| key.0);
         let evaluated = self.unit_argument_calls(node, source);
-        let Some(factor) = step.factor else {
+        let Some(conversion) = step.conversion else {
             self.unit_source(source, node, |builder| builder.write(place, to, source));
             return self.forget_evaluated(&evaluated);
         };
         let value = self.unit_source(source, node, |builder| builder.operand_as(source, to));
         self.forget_evaluated(&evaluated);
-        let factor = Operand::Constant(float_constant(to, f64::from_bits(factor)));
-        let product = Rvalue::Binary(BinaryOperator::Multiply, value, factor);
-        self.assign(place, product, node);
+        self.change_unit(&place, value, conversion, to, node);
     }
 
     /// The [`Elementwise`] tree of the array `node`, which has the unit step `step`: the tree
@@ -281,18 +328,104 @@ impl<'db> Builder<'db> {
     ) -> Option<Elementwise<'db>> {
         let source = step.inner.map_or(node, |key| key.0);
         let evaluated = self.unit_argument_calls(node, source);
-        let tree = self.unit_source(source, node, |builder| builder.tree_of(source, element));
+        let tree = if let Some(list) = self.read_list(step) {
+            let array = self.temporary(self.ty(node), node);
+            // Marked first when an item can raise, so the error drops what was built, as
+            // `build_temporary` does.
+            let raises = self.raises_while_built(list);
+            if raises {
+                self.drop_later(array);
+            }
+            self.quantity_from_list(&Place::from(array), list, node);
+            if !raises {
+                self.drop_later(array);
+            }
+            Some(Elementwise::Leaf(Operand::Copy(Place::from(array))))
+        } else {
+            self.unit_source(source, node, |builder| builder.tree_of(source, element))
+        };
         self.forget_evaluated(&evaluated);
         let tree = tree?;
-        let Some(factor) = step.factor else {
+        let Some(conversion) = step.conversion else {
             return Some(tree);
         };
-        let factor = Operand::Constant(float_constant(element, f64::from_bits(factor)));
-        Some(Elementwise::Binary(
-            BinaryOperator::Multiply,
-            Box::new(tree),
-            Box::new(Elementwise::Leaf(factor)),
-        ))
+        Some(Self::tree_in_unit(tree, conversion, element))
+    }
+
+    /// The elements of `tree`, numbers of type `element`, through `conversion`, as
+    /// [`change_unit`](Self::change_unit) takes one number through it.
+    pub(crate) fn tree_in_unit(
+        tree: Elementwise<'db>,
+        conversion: Conversion,
+        element: Type<'db>,
+    ) -> Elementwise<'db> {
+        conversion_steps(conversion)
+            .into_iter()
+            .fold(tree, |tree, step| {
+                let leaf = |number| {
+                    let constant = Operand::Constant(float_constant(element, number));
+                    Box::new(Elementwise::Leaf(constant))
+                };
+                match step {
+                    Step::Binary(operator, number) => {
+                        Elementwise::Binary(operator, Box::new(tree), leaf(number))
+                    }
+                    Step::Logarithm => {
+                        crate::array_math::call(MathFunction::Log10, vec![tree], element, element)
+                    }
+                    Step::Power => crate::array_math::call(
+                        MathFunction::Power,
+                        vec![*leaf(10.0), tree],
+                        element,
+                        element,
+                    ),
+                }
+            })
+    }
+
+    /// `value`, a number of type `ty`, through `conversion` into `place`: one multiplication
+    /// between units of one kind, one addition more between two magnitudes, and one logarithm or
+    /// power more between a flux and a magnitude (decision 0119).
+    pub(crate) fn change_unit(
+        &mut self,
+        place: &Place,
+        mut value: Operand<'db>,
+        conversion: Conversion,
+        ty: Type<'db>,
+        node: NodeId,
+    ) {
+        let steps = conversion_steps(conversion);
+        let last = steps.len() - 1;
+        for (at, step) in steps.into_iter().enumerate() {
+            let target = if at == last {
+                place.clone()
+            } else {
+                Place::from(self.temporary(ty, node))
+            };
+            let constant = |number| Operand::Constant(float_constant(ty, number));
+            match step {
+                Step::Binary(operator, number) => {
+                    let result = Rvalue::Binary(operator, value, constant(number));
+                    self.assign(target.clone(), result, node);
+                }
+                Step::Logarithm => {
+                    self.math_call(target.clone(), MathFunction::Log10, vec![value], node);
+                }
+                Step::Power => {
+                    let operands = vec![constant(10.0), value];
+                    self.math_call(target.clone(), MathFunction::Power, operands, node);
+                }
+            }
+            value = Operand::Copy(target);
+        }
+    }
+
+    /// The list that the unit step `step` reads, as those of `Quantity([1, 2], u.m)` and
+    /// `u.h.to(u.s, [1, 2])` do: its numbers are written into a new array (roadmap 3.35.14).
+    fn read_list(&self, step: UnitStep) -> Option<NodeId> {
+        let source = step.inner?.0;
+        let ty = self.typed.expression(source)?;
+        matches!(ty.kind(self.db), TypeKind::List(_)).then_some(source)
     }
 
     /// Computes the parts of the conversion `node`, `q.to(unit)`, `Quantity(value, unit)` or

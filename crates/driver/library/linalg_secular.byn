@@ -1,0 +1,167 @@
+"""Internal file of `linalg` (decision 0040): the roots of the secular equation, on which divide
+and conquer rests (roadmap 3.10.22). A program cannot import this file.
+
+Two halves of a problem whose eigenvalues are known are joined by one more row. The eigenvalues of
+the whole are then the `x` at which `1 + Σ wᵢ / (pᵢ - x)` is 0, where the poles `pᵢ` are those of
+the halves: one between each pole and the next, and one past the last.
+"""
+
+from math import copysign, fabs, sqrt
+from linalg_common import epsilon
+
+# The most steps toward a root. About five are needed, and halving the interval finds any root to
+# the last bit in fewer than this.
+STEPS: Final = 90
+# The entries of a matrix of vectors from which the cores share the roots.
+SHARED: Final = 4096
+
+
+class Solved[T: Float](Struct):
+    """The roots of a secular equation and the vectors that belong to them."""
+
+    # The roots, rising: with `squared` their square roots.
+    roots: Array[T, 1]
+    # A row of length 1 for each root, with an entry for each pole.
+    vectors: Array[T, 2]
+    # What each row was divided by to have length 1.
+    lengths: Array[T, 1]
+
+
+def solved[T: Float](poles: Array[T, 1], row: Array[T, 1], squared: bool) -> Solved[T]:
+    """The roots of `1 + Σ rowᵢ² / (polesᵢ - x)`, for `poles` that rise and a `row` without zeros,
+    and their vectors, whose entries are as `rowᵢ / (polesᵢ - x)`. With `squared` each pole and
+    root stands for its square, as singular values do. About 5n² divisions for the roots, and 3n²
+    for the vectors; the cores share a large equation.
+
+    The roots found are those of a row a rounding error away. With that one, which K. Löwner's
+    formula gives, the vectors are orthogonal however close two roots are (M. Gu and S. C.
+    Eisenstat, 1994).
+    """
+    count = len(poles)
+    weights = Array.zeros(count, T)
+    for i in range(count):
+        weights[i] = row[i] * row[i]
+    # Row i of `gaps` holds the poles less root i.
+    gaps = Array.zeros((count, count), T)
+    roots = Array.zeros(count, T)
+    if count * count < SHARED:
+        for i in range(count):
+            roots[i] = _root(poles, weights, squared, i, gaps[i, :])
+    else:
+        for i in prange(count):
+            roots[i] = _root(poles, weights, squared, i, gaps[i, :])
+    exact = Array.zeros(count, T)
+    for j in range(count):
+        exact[j] = -gaps[count - 1, j]
+    for i in range(count - 1):
+        for j in range(i + 1):
+            exact[j] *= -gaps[i, j] / _apart(poles[i + 1], poles[j], squared)
+        for j in range(i + 1, count):
+            exact[j] *= -gaps[i, j] / _apart(poles[i], poles[j], squared)
+    for j in range(count):
+        exact[j] = copysign(sqrt(fabs(exact[j])), row[j])
+    lengths = Array.zeros(count, T)
+    for i in range(count):
+        square: T = 0.0
+        for j in range(count):
+            gaps[i, j] = exact[j] / gaps[i, j]
+            square += gaps[i, j] * gaps[i, j]
+        lengths[i] = sqrt(square)
+        for j in range(count):
+            gaps[i, j] /= lengths[i]
+    return Solved(roots, gaps, lengths)
+
+
+def _apart[T: Float](a: T, b: T, squared: bool) -> T:
+    """`a - b`, or with `squared` the difference of their squares, to the last bits."""
+    return (a - b) * (a + b) if squared else a - b
+
+
+def _root[T: Float](
+    poles: Array[T, 1], weights: Array[T, 1], squared: bool, k: int, gaps: InOut[Array[T, 1]],
+) -> T:
+    """Root `k` of `solved`, and in `gaps` the poles less it. The search is for the distance from
+    the pole nearest to the root, which keeps all its digits; a difference of two close numbers
+    would lose them, and the vectors with them. It ends when the equation holds to the rounding
+    errors of its terms.
+
+    Each step keeps the terms of the two poles beside the root as they are, and takes those on each
+    side of it together as one more term there, with the same value and slope: the middle way of
+    R.-C. Li, "Solving Secular Equations Stably and Efficiently" (1993). A step that leaves the
+    interval known to hold the root is replaced by one to its middle.
+    """
+    count = len(poles)
+    total = weights.sum()
+    tolerance = epsilon(total) * T(count)
+    # The last pole at or below the root among the two that are kept, and the pole measured from.
+    below = max(min(k, count - 2), 0)
+    origin = k
+    low: T = 0.0
+    high = total
+    if k < count - 1:
+        high = _apart(poles[k + 1], poles[k], squared)
+    x = high / 2.0
+    if count == 1:
+        x = total
+    for step in range(STEPS if count > 1 else 0):
+        left: T = 0.0
+        left_slope: T = 0.0
+        for i in range(below + 1):
+            distance = _apart(poles[i], poles[origin], squared) - x
+            term = weights[i] / distance
+            left += term
+            left_slope += term / distance
+        right: T = 0.0
+        right_slope: T = 0.0
+        for i in range(below + 1, count):
+            distance = _apart(poles[i], poles[origin], squared) - x
+            term = weights[i] / distance
+            right += term
+            right_slope += term / distance
+        value = 1.0 + left + right
+        if fabs(value) <= tolerance * (1.0 + fabs(left) + fabs(right)):
+            break
+        if value < 0.0:
+            low = x
+        else:
+            high = x
+        near = _apart(poles[below], poles[origin], squared) - x
+        far = _apart(poles[below + 1], poles[origin], squared) - x
+        move = _step(value, near, far, left_slope * near, right_slope * far)
+        if step == 0 and k < count - 1 and value < 0.0:
+            # The root is nearer to the pole above it.
+            gap = _apart(poles[k + 1], poles[k], squared)
+            origin = k + 1
+            x -= gap
+            low -= gap
+            high = 0.0
+        trial = x + move
+        if not (low < trial and trial < high):
+            trial = (low + high) / 2.0
+            if low > 0.0 or high < 0.0:
+                trial = copysign(sqrt(fabs(low)) * sqrt(fabs(high)), high + low)
+        if trial == x or trial <= low or trial >= high:
+            break
+        x = trial
+    pole = poles[origin]
+    for i in range(count):
+        gaps[i] = _apart(poles[i], pole, squared) - x
+    return pole + x / (pole + sqrt(pole * pole + x)) if squared else pole + x
+
+
+def _step[T: Float](value: T, near: T, far: T, near_share: T, far_share: T) -> T:
+    """How far to go from a point where the equation has this `value` and the two poles kept lie at
+    `near` and `far` from it: the root `e` of `c + s·near / (near - e) + r·far / (far - e)`, where
+    `s` and `r` are the two shares. NaN when there is none."""
+    c = value - near_share - far_share
+    # c·e² + b·e + near·far·value == 0
+    b = -(c * (near + far) + near_share * near + far_share * far)
+    last = near * far * value
+    root = sqrt(max(b * b - 4.0 * c * last, 0.0))
+    sum = b + copysign(root, b)
+    first = -2.0 * last / sum
+    second = -sum / (2.0 * c)
+    if far > 0.0:
+        return first if near < first and first < far else second
+    # Past the last pole.
+    return max(first, second)

@@ -13,8 +13,8 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | --- | --- |
 | `colors`, `css_colors`, `cm`, `cm_linear` | Read color names; hold the CSS names; hold the colormaps, and those that run evenly between a few colors |
 | `axes_base`, `artist`, `contour`, `transforms` | Hold an axes's titles, ranges, scales and ticks; hold what it draws; find contour lines and bands; find the ranges an axes shows |
-| `axes_marks`, `aspect` | Hold the methods that draw steps, bands and lines; widen a range so units have one length |
-| `axes_fields`, `insets`, `mesh`, `quiver`, `axes_extras` | Hold the methods that draw values over a plane; frame what an inset shows; lay out a mesh's cells; work out arrows; list what only some programs draw |
+| `axes_marks`, `axes_bars`, `bars`, `aspect` | Hold the methods that draw steps, bands and lines, and bars and stems; draw bars that start anywhere; widen a range so units have one length |
+| `axes_fields`, `axes_contours`, `axes_streams`, `contour_labels`, `insets`, `mesh`, `quiver`, `streamplot`, `axes_extras` | Hold the methods that draw values over a plane, contour lines and streamlines; place the labels on those; frame what an inset shows; lay out a mesh's cells; work out arrows; follow a flow; list what only some programs draw |
 | `figure`, `figure_links`, `axes_draw`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; share ranges and size rows and columns; draw one axes and those attached to it; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
 | `backend_bases` | Lists the calls every renderer takes |
 | `backend_svg` | Writes the SVG file |
@@ -100,6 +100,7 @@ moved script is never drawn wrong in silence.
 | `ax.scatter(x, y, c=values, cmap="viridis", vmin=None, vmax=None, *, norm="log", ...)` | Colors each marker [by its value](#markers-colored-by-a-value) | `Axes.scatter`, with an array as `c` |
 | `ax.scatter(x, y, s=areas, edgecolors="k", linewidths=None, facecolors="", ...)` | Gives each marker [its own size](#sizes-and-edges), and all of them an edge of one color | `Axes.scatter` |
 | `ax.bar(x, height, width=0.8, color="", label="", alpha=1.0, *, edgecolor="", linewidth=1.0)` | Draws a bar from 0 to `height[i]` centred on each `x[i]`, with an edge when `edgecolor` is given; `x` may be names, a list or a column of `str`, each written under its bar | `Axes.bar` |
+| `ax.barh(y, width, ...)`, `ax.bar(x, height, ..., bottom=...)`, `ax.stem(x, y, ...)` | Draws [level bars, bars on top of others and stems](plot-bars.md) | The same names |
 | `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0, *, histtype="bar", edgecolor="", linewidth=1.0)` | Draws the histogram of `x` in `bins` equal bins, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges. NaN elements are left out | `Axes.hist`, which also returns the bars |
 | `counts, xedges, yedges = ax.hist2d(x, y, bins=10, cmap="viridis", vmin=None, vmax=None, alpha=1.0, norm="linear")` | Draws how many points fall in each cell of a [grid of `bins` by `bins`](#points-counted-on-a-grid), or of `bins=(across, up)`, and returns [`stats.histogram2d`](statistics.md#histogram2d)'s counts and edges | `Axes.hist2d`, which also returns the image |
 | `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps | `Axes.errorbar`, with errors of the data's length |
@@ -115,6 +116,7 @@ moved script is never drawn wrong in silence.
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0)` | Fills the bands between neighbouring levels of `Z` | `Axes.contourf(x, y, Z, ...)` |
 | `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0, norm="linear")` | Draws a [colored cell](plot-fields.md#cells) of any size for each element of `C` | `Axes.pcolormesh` |
 | `ax.quiver(X, Y, U, V, ...)` | Draws an [arrow](plot-fields.md#arrows) at each point | `Axes.quiver` |
+| `ax.streamplot(x, y, u, v, ...)` | Draws the [lines a flow follows](plot-fields.md#streamlines) | `Axes.streamplot` |
 | `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0)` | Draws a legend of every labelled line, set of markers, set of bars, set of error bars and filled area | `Axes.legend` |
 | `ax.legend(labels, loc="best", *, title="", ncols=1, ...)` | Names what is drawn so far, in the legend's order, by the `list[str]` `labels`, then draws the legend | `Axes.legend(labels)` |
 | `ax.grid(visible=True, *, axis="both", color="#b0b0b0", linestyle="-", linewidth=0.8, alpha=1.0)` | Draws lines across the axes at every tick, or stops drawing them; `axis="x"` or `"y"` for the ticks of one axis | `Axes.grid` |
@@ -488,8 +490,9 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 [Plotting values over a plane](plot-fields.md) has the other forms, 2-D `X` and `Y`, `Z` alone and
-a number of levels, the colorbar of `contourf`, colored cells with `pcolormesh` and arrows with
-`quiver`. Contour labels (`clabel`) and `extend` are not offered.
+a number of levels, the colorbar of `contourf`, colored cells with `pcolormesh`, arrows with
+`quiver`, a flow's lines with `streamplot`, the level written on each line with `clabel`, and bands
+past the last level.
 A file holds one path a level: about 15 bytes a point of a line, and up to 60 a cell a filled
 band covers in part; whole cells in a row are merged into one rectangle.
 

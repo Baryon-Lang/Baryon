@@ -247,6 +247,18 @@ fn paths_are_joined_matched_and_found_in_a_folder() {
     );
 }
 
+/// `path.open(...)` is `open(path, ...)` in every mode, in a `with`, a comprehension and a loop, on a
+/// path that is a variable or worked out there (roadmap 1.7.164).
+#[test]
+fn a_path_opens_its_file() {
+    prints(
+        "opened-paths",
+        include_str!("../fixtures/paths/opened.byn"),
+        include_str!("../fixtures/paths/opened.txt"),
+    )
+    .unwrap();
+}
+
 /// `glob` gives its paths sorted and each once without `sorted`, where Python follows the
 /// system's order and gives `a/a/b` twice here. An empty pattern stops the program at its line.
 #[test]

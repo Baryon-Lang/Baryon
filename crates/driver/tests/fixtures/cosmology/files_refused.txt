@@ -1,6 +1,6 @@
 w0waCDM(H0=70.0 km / (Mpc s), Om0=0.3, Ode0=0.7, Tcmb0=2.7 K, Neff=3.04, m_nu=[0. 0. 0.] eV, Ob0=0.0, w0=-1.0, wa=0.0)
 given.txt: the file's name does not say its format; end it in .ecsv, or give `format="ascii.ecsv"`
-given.ecsv: a cosmology is not written as 'ascii.mrt' yet, but 'ascii.ecsv'
+given.ecsv: a cosmology is not written as 'ascii.html' yet, but 'ascii.ecsv' or 'ascii.mrt'
 File given.txt already exists. If you mean to replace it then use the argument "overwrite=True".
 changed.ecsv: there is no cosmology 'openCDM'
 changed.ecsv: wCDM has no parameter wa

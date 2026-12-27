@@ -48,3 +48,8 @@ def ones_placed[T: Copy](
         for at in range(starts[group], starts[group + 1]):
             result[order[at]] = value
     return result
+
+
+def ones_listed[T: Copy](values: list[T]) -> Array[T, 1]:
+    """What a function gave for each group, `agg`'s new column."""
+    return Array(values.copy())

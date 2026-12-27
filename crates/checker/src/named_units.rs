@@ -12,7 +12,7 @@ use crate::outline::{Kind, outline};
 use crate::unit_text::{TextError, number_and_unit, unit_of_text};
 use database::{Definition, File};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Declaration, Item, TypeKind, Unit};
+use types::{Declaration, Item, TypeKind, Unit, Value};
 
 /// The library module whose constants are the units a text may name.
 const UNITS: &str = "astrobaryon.units";
@@ -25,7 +25,8 @@ const OTHER_NAMES: [(&str, &str); 3] = [("%", "percent"), ("Å", "Angstrom"), ("
 const NOT_IN_TEXT: [&str; 2] = ["dimensionless_unscaled", "one"];
 
 impl<'db> Lowerer<'db> {
-    /// The unit of the call `node`, `Unit("km / s")`, or `None` when it calls something else, or
+    /// The unit of the call `node`, `Unit("km / s")`, or that many ones for a number the compiler
+    /// knows, `Unit(1)` (roadmap 3.35.14). `None` when it calls something else, or
     /// after reporting that its argument is not a unit's text.
     pub(crate) fn unit_from_text(&mut self, node: NodeId) -> Option<Unit> {
         let function = self.tree.child(node, Role::Function)?;
@@ -39,9 +40,17 @@ impl<'db> Lowerer<'db> {
             .unwrap_or_default();
         match *arguments.as_slice() {
             [text] if self.tree.kind(text) == SyntaxKind::StringLiteral => self.text_unit(text),
-            [text] if self.tree.kind(text) != SyntaxKind::Keyword => {
-                self.unit_text_unknown(text);
-                None
+            [number] if self.tree.kind(number) != SyntaxKind::Keyword => {
+                let scale = match self.evaluate_quietly(number) {
+                    Some(Value::Integer(whole)) => whole.to_string().parse().ok(),
+                    Some(Value::Float(bits)) => Some(f64::from_bits(bits)),
+                    None => None,
+                };
+                let unit = scale.and_then(|scale| Unit::number().scaled(scale));
+                if unit.is_none() {
+                    self.unit_text_unknown(number);
+                }
+                unit
             }
             _ => {
                 self.error(
@@ -102,6 +111,10 @@ impl<'db> Lowerer<'db> {
     ///
     /// Cost: a search of the module's 4,300 constants for each name in the text.
     pub(crate) fn unit_in_text(&mut self, node: NodeId, text: &str) -> Option<Unit> {
+        // AstroPy's text for the unit of a plain number.
+        if text.trim().is_empty() {
+            return Some(Unit::number());
+        }
         let read = unit_of_text(text, &mut |name| self.named_unit(name));
         let error = match read {
             Ok(unit) => return Some(unit),
@@ -114,23 +127,22 @@ impl<'db> Lowerer<'db> {
                 self.other_case(&name),
             ),
             TextError::Function(name) => (
-                format!("`{name}(...)` in a unit's text is not built yet"),
-                "not built yet",
-                Some(if name == "sqrt" {
-                    "a root is a power: `\"Hz(1/2)\"`".to_owned()
-                } else {
-                    "`mag`, `dex` and `dB` are units of their own, as in `\"mag\"`".to_owned()
-                }),
+                format!("`{name}(...)` is not a function of units"),
+                "no such function",
+                Some("they are `mag`, `dex`, `dB` and `sqrt`, as in `\"mag(AB)\"`".to_owned()),
+            ),
+            TextError::Logarithm => (
+                "a logarithm with its reference is not a part of another unit".to_owned(),
+                "not a unit",
+                Some(
+                    "`\"mag(ct / s)\"` is a whole unit, counted from one that is no logarithm"
+                        .to_owned(),
+                ),
             ),
             TextError::Character(letter) => (
                 format!("`{letter}` is not part of a unit's text"),
                 "not a unit",
                 Some("for example `\"km / s\"` or `\"erg / (s cm2)\"`".to_owned()),
-            ),
-            TextError::Syntax if text.trim().is_empty() => (
-                "an empty text is not a unit".to_owned(),
-                "no unit",
-                Some("the unit of a plain number is `u.dimensionless_unscaled`".to_owned()),
             ),
             TextError::Syntax => (
                 format!("`{text}` is not a unit"),
@@ -176,6 +188,16 @@ impl<'db> Lowerer<'db> {
             },
             _ => None,
         }
+    }
+
+    /// The unit of `AstroPy`'s class of logarithms `class`: `mag` for `Magnitude`, and `dex` for
+    /// `LogQuantity`, which stands for them all.
+    pub(crate) fn logarithm_of_class(&self, class: &str) -> Option<Unit> {
+        self.named_unit(match class {
+            "Magnitude" => "mag",
+            "Decibel" => "dB",
+            _ => "dex",
+        })
     }
 
     /// A hint naming the units that `name` is but for its capital letters, `km` for `KM`.

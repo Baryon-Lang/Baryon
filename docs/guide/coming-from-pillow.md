@@ -195,7 +195,7 @@ The compiler knows Pillow's names. Where one is missing here, its error says wha
 | `numpy.asarray(image)` | `image.to_array(u8)`, always height by width by channels |
 | `image.point(lambda v: v > 100 and 255)` | `image.point(lambda v: 255 if v > 100 else 0)`: the function gives a number |
 | `image.load()[x, y]`, `image.getpixel((x, y))` | `image.getpixel((x, y))`, a list of numbers, one of grey too |
-| `ImageDraw.Draw(image).line(...)` | `image.line(...)`, and `rectangle`, `rounded_rectangle`, `ellipse`, `arc`, `chord`, `pieslice`, `polygon` and [`text`](../reference/image-text.md#writing-on-a-picture) |
+| `ImageDraw.Draw(image).line(...)` | `image.line(...)`, and `rectangle`, `rounded_rectangle`, `ellipse`, `arc`, `chord`, `pieslice`, `polygon`, `regular_polygon` and [`text`](../reference/image-text.md#writing-on-a-picture) |
 | Smooth edges, curves | [`images.paths`](../reference/image-paths.md) |
 | `ImageFont.truetype(...)`, `ImageFont.load_default(20)` | `Font.truetype(...)` and `Font.default(20.0)`, from [`images.fonts`](../reference/image-text.md) |
 | `draw.textlength(text, font)`, `draw.textbbox((0, 0), text, font)` | `font.getlength(text)`, `font.getbbox(text)` |

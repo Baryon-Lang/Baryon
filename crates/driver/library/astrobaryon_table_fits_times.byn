@@ -178,17 +178,31 @@ def fits_counted_kind(cards: list[str], number: int, kind: str) -> str:
     return f"{parts[0]} {scale} 3 {parts[1]} {parts[2]} {count}"
 
 
+def _has_date(day: f64) -> bool:
+    """Whether ERFA has a date for the Julian date `day` in every scale, from 4800 BC, where its table
+    of UTC's leap seconds begins, to about 2.7 million years from now, with a day to spare at both
+    ends. False for NaN."""
+    return day > -31737.5 and day < 999999999.0
+
+
 def _counted_times(
     parts: list[str], counts: Array[f64, 1]
 ) -> Raises[Time[Array[f64, 1]], ValueError]:
     """The times of a column that holds the numbers `counts`, with `parts` what
     `fits_counted_kind` gives. As in AstroPy, each is the date plus an interval, so a day of UTC
-    with a leap second is longer."""
+    with a leap second is longer. Raises `ValueError` for a row whose day has no date, which the
+    arithmetic of a UTC time and every date of a `Time` stop the program for."""
     if parts[0] == "fits":
         start = Time(parts[3], format="fits", scale=parts[1])
     else:
         start = Time(float(parts[3]), float(parts[4]), format=parts[0], scale=parts[1])
     added = float(parts[6])
+    day, length = start.jd1 + start.jd2, float(parts[5])
+    if not _has_date(day) or not _has_date(day + added / 86400.0):
+        raise ValueError("the header counts times from a day that no date can name")
+    for row in range(len(counts)):
+        if not _has_date(day + (added + counts[row] * length) / 86400.0):
+            raise ValueError(f"row {row + 1} counts {counts[row]} to a day that no date can name")
     if added != 0.0:
         start = start + TimeDelta(added, format="sec")
     if parts[5] == "86400":

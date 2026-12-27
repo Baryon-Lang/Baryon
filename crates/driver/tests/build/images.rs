@@ -246,7 +246,8 @@ fn sizes_turns_crops_and_pastes_are_pillows() -> io::Result<()> {
     Ok(())
 }
 
-/// `Image.transform` gives Pillow's pixels by every method, filter and 8-bit mode; the other depths
+/// `Image.transform` gives Pillow's pixels by every method, filter and 8-bit mode, and `rotate` those
+/// of a 16-bit grey picture, whose checksums add up to the second line; the other depths
 /// and a palette keep theirs, and a wrong call says what is wrong.
 #[test]
 fn transformed_pictures_are_pillows() -> io::Result<()> {
@@ -257,6 +258,7 @@ fn transformed_pictures_are_pillows() -> io::Result<()> {
     )?;
     let expected = "\
 411 pictures are Pillow's
+164463178048
 True
 True
 True
@@ -347,6 +349,39 @@ radius must be >= 0
 width must be >= 0
 unknown color specifier: 'nocolor'
 a round corner is part of a circle less than 46340 pixels wide
+";
+    assert_eq!(found, expected);
+    Ok(())
+}
+
+/// Polygons of equal sides cover Pillow's pixels, in each kind of colour, and a wrong call leaves the
+/// picture as it was.
+#[test]
+fn regular_polygons_are_pillows() -> io::Result<()> {
+    let found = printed(
+        "images-regular",
+        include_str!("../fixtures/images/regular.byn"),
+        &[(
+            "regular.txt",
+            include_str!("../fixtures/images/regular.txt"),
+        )],
+    )?;
+    let expected = "\
+400 shapes cover Pillow's pixels
+[0] [255] [0]
+[0, 0, 0] [255, 165, 0] [0, 0, 128]
+[0, 0, 0] [4, 5, 6] [1, 2, 3]
+[0, 0, 0] [7, 8, 9] [1, 2, 3]
+[0, 0, 0, 0] [5, 6, 7, 8] [1, 2, 3, 4]
+[0, 0, 0, 0] [9, 9, 9, 9] [1, 2, 3, 4]
+n_sides should be an int > 2
+bounding_circle radius should be > 0
+bounding_circle radius should be > 0
+a place or a width is at most 2147483647
+a place or a width is at most 2147483647
+an angle must be finite
+width must be >= 0
+unknown color specifier: 'nocolor'
 ";
     assert_eq!(found, expected);
     Ok(())

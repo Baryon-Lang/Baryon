@@ -94,23 +94,7 @@ def laid_over(
 ) -> tuple[f64, f64, f64, f64]:
     """The red, green, blue and alpha of `above`, a layer of `opacity` 0 to 1, on `below`. Where
     the result is fully clear its colour is that of `below`."""
-    old = below[3]
-    new = above[3] * opacity
-    # The shares of the layer alone, the picture alone and their blend, over the alpha.
-    if composite == Composite.UNION:
-        alpha = new + old - new * old
-        if alpha == 0.0:
-            return (below[0], below[1], below[2], 0.0)
-        layer, picture = new * (1.0 - old) / alpha, old * (1.0 - new) / alpha
-    elif composite == Composite.BACKDROP:
-        alpha = old
-        layer, picture = 0.0, 1.0 - new
-    elif composite == Composite.LAYER:
-        alpha = new
-        layer, picture = 1.0 - old, 0.0
-    else:
-        alpha = new * old
-        layer, picture = 0.0, 0.0
+    alpha, layer, picture = shares_of_two(below[3], above[3] * opacity, composite)
     if alpha == 0.0:
         return (below[0], below[1], below[2], 0.0)
     both = 1.0 - layer - picture
@@ -123,6 +107,21 @@ def laid_over(
         layer * above[2] + picture * below[2] + both * blue,
         alpha,
     )
+
+
+def shares_of_two(old: f64, new: f64, composite: Composite) -> tuple[f64, f64, f64]:
+    """The alpha that a picture of alpha `old` and a layer of alpha `new` on it make, and how much
+    of the colour comes from the layer alone and from the picture alone. The rest is their blend."""
+    if composite == Composite.UNION:
+        alpha = new + old - new * old
+        if alpha == 0.0:
+            return (0.0, 0.0, 1.0)
+        return (alpha, new * (1.0 - old) / alpha, old * (1.0 - new) / alpha)
+    if composite == Composite.BACKDROP:
+        return (old, 0.0, 1.0 - new)
+    if composite == Composite.LAYER:
+        return (new, 1.0 - old, 0.0)
+    return (new * old, 0.0, 0.0)
 
 
 def has_older(mode: Blend) -> bool:
@@ -251,6 +250,17 @@ def _is_hsv(mode: Blend) -> bool:
     if mode == Blend.HSV_HUE or mode == Blend.HSV_SATURATION:
         return True
     return mode == Blend.HSV_VALUE or mode == Blend.HSL_COLOR
+
+
+def is_by_channel(mode: Blend) -> bool:
+    """Whether a channel of what `mode` makes of two opaque colours depends on that channel alone."""
+    if mode == Blend.LUMA_LIGHTEN or mode == Blend.LUMA_DARKEN or mode == Blend.LUMINANCE:
+        return False
+    if mode == Blend.LCH_HUE or mode == Blend.LCH_CHROMA:
+        return False
+    if mode == Blend.LCH_COLOR or mode == Blend.LCH_LIGHTNESS:
+        return False
+    return not _is_hsv(mode)
 
 
 def _is_simple(mode: Blend) -> bool:

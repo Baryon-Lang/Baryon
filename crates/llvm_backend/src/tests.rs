@@ -167,7 +167,7 @@ fn no_structs<'db>(_: &Nominal<'db>) -> Declared<'db> {
 }
 
 /// What no test struct or enum is named.
-fn no_names(_: &Nominal<'_>) -> crate::ClassNames {
+fn no_names<'db>(_: &Nominal<'db>) -> crate::ClassNames<'db> {
     crate::ClassNames::default()
 }
 

@@ -249,7 +249,7 @@ def _draw_box[R: RendererBase](
         ys[k] = y
     edge = _painted(box.color, box.edgecolor)
     fill = _painted(box.color, box.facecolor)
-    draw_shape(xs, ys, edge, fill, drawn_size(box.linewidth), box.alpha, renderer)
+    draw_shape(xs, ys, edge, fill, drawn_size(box.linewidth), box.alpha, False, renderer)
 
 
 def _round_corner(
@@ -312,7 +312,7 @@ def _draw_arrow[R: RendererBase](
         draw_simple_arrow(path, long, across, tail, edge, fill, width, arrow.alpha, renderer)
     else:
         draw_line_arrow(
-            path, arrow.arrowstyle, scale, edge, fill, width, arrow.alpha, renderer
+            path, arrow.arrowstyle, scale, edge, fill, width, arrow.alpha, False, renderer
         )
 
 

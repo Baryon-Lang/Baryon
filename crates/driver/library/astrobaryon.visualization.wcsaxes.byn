@@ -10,9 +10,9 @@ declination, or whatever two coordinates `wcs` has, along its edges, and draws t
 
 from astrobaryon_axes_corners import add_beam as add_beam
 from astrobaryon_axes_corners import add_scalebar as add_scalebar
+from astrobaryon_axes_helper import CoordinateHelper as CoordinateHelper
 from astrobaryon_axes_shapes import Quadrangle as Quadrangle
 from astrobaryon_axes_shapes import SphericalCircle as SphericalCircle
 from astrobaryon_axes_shapes import WCSPixel2WorldTransform as WCSPixel2WorldTransform
 from astrobaryon_axes_shapes import WCSWorld2PixelTransform as WCSWorld2PixelTransform
-from astrobaryon_axes_wcsaxes import CoordinateHelper as CoordinateHelper
 from astrobaryon_axes_wcsaxes import WCSAxes as WCSAxes

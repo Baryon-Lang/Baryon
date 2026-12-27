@@ -8,7 +8,7 @@
 //! Names are not repeated here: what a name refers to is the resolver's answer, through
 //! [`database::Db::resolve`].
 
-use crate::{Item, Type};
+use crate::{Conversion, Item, Type};
 use diagnostics::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet};
 use syntax::NodeId;
@@ -228,16 +228,17 @@ pub enum Callee<'db> {
 }
 
 /// What a unit of measure adds to the compiled program at one expression (decision 0078,
-/// point 5): which expression's value to read, and the factor to multiply it by.
+/// point 5): which expression's value to read, and the conversion it goes through.
 ///
-/// - `q.value` and `q.to(u.km)` with `q` already in kilometres: `inner` is `q`, no factor.
-/// - `q.to(u.m)` with `q` in kilometres: `inner` is `q`, the factor is `1000.0`.
+/// - `q.value` and `q.to(u.km)` with `q` already in kilometres: `inner` is `q`, no conversion.
+/// - `q.to(u.m)` with `q` in kilometres: `inner` is `q`, and the conversion multiplies by
+///   `1000.0`.
 /// - The `b` of `a + b` with `a` in metres and `b` in kilometres: no `inner`, so the
-///   expression itself is read, and the factor is `1000.0`.
+///   expression itself is read, and multiplied by `1000.0`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, salsa::SalsaValue)]
 pub struct UnitStep {
     /// The expression whose value is read in place of this one's own; `None` reads this one.
     pub inner: Option<Key>,
-    /// The bits of the `f64` the value is multiplied by; `None` leaves it as it is.
-    pub factor: Option<u64>,
+    /// What the value goes through; `None` leaves it as it is.
+    pub conversion: Option<Conversion>,
 }

@@ -249,7 +249,7 @@ def main():
         panic_report(&ran)
     );
     assert!(
-        stderr(&ran).contains("axes_marks.AxesMarks.bar at"),
+        stderr(&ran).contains("axes_bars.AxesBars.bar at"),
         "{}",
         stderr(&ran)
     );

@@ -71,13 +71,18 @@ All of these are in [`images`](../reference/images.md).
 | Open | `Image.open("a.png")`: PNG, JPEG, TIFF, GIF, BMP, PNM, TGA, QOI, ICO, PCX, DDS and others |
 | Export As | `image.save("b.jpg", quality=90)`, by the extension; `Image.save_all` for an animated GIF |
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
-| Copy, Paste | `image.crop(box)`, `image.paste(other, place)` |
+| Cut, Copy, Paste | `image.crop(box)`, `image.paste(other, place)`; with layers `editor.cut()`, `editor.copied()` and `editor.paste(cutout)` of an [`Editor`](../reference/image-editing.md#cut-copy-and-paste) |
 | Open and save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
+| Move tool, on a layer | `editor.move_layer((right, down))` of an [`Editor`](../reference/image-editing.md#moving-a-layer) |
 | Undo, Redo | `editor.undo()`, `editor.redo()` of an [`Editor`](../reference/image-editing.md), which holds a picture in layers |
 | Fill with FG Color | `image.rectangle(box, fill="red")`, or `fill(image, "red", selection)` |
 | Fill with Pattern | [`fill(image, tiled(pattern, image.size), selection)`](../reference/image-fills.md) |
 
-Not here: PSD, WebP and camera raw files, printing and the clipboard.
+The clipboard belongs to a window:
+[`window.copy_png` and `pasted_png`](../reference/window.md#the-clipboard), which the example photo
+editor uses to exchange pictures with GIMP and other programs.
+
+Not here: PSD, WebP and camera raw files, and printing.
 
 ## Select
 
@@ -109,7 +114,7 @@ Not here: Distort. Quick Mask and Float belong to an editor.
 | Transform > Arbitrary Rotation | `image.rotate(angle)` |
 | Transform > Offset | `image.offset(across, down)` |
 | Merge Down, layer modes, opacity | [`with_layer(image, layer, Blend.SCREEN, opacity=0.4)`](../reference/image-filters.md#laying-one-picture-on-another) |
-| Layer mask | `with_layer(..., selection=mask)` |
+| Layer mask | `with_layer(..., selection=mask)`; to paint on one, `editor.add_mask()` of an [`Editor`](../reference/image-editing.md#masks) |
 | Layer groups, several layers | [`merge_layers([Layer(below), Layer(above, opacity=0.5)], size)`](../reference/image-layers.md) |
 | Transparency > Add, Remove Alpha Channel | `image.convert("RGBA")`, `image.convert("RGB")` |
 | Transparency > Color to Alpha | `color_to_alpha(image, "white")` |
@@ -194,12 +199,13 @@ the same settings give another picture of the same kind.
 | Paintbrush, Pencil, Airbrush | [`Brush(12.0).paint(image, path, "red")`](../reference/image-brushes.md), with `hard=True` or a `rate` ≠ |
 | Eraser, Smudge | `brush.erase(image, path)`, `brush.smudge(image, path)` ≠ |
 | Paint Dynamics, brushes from files | `Dynamic`, [`load_brush("a.gbr")`](../reference/image-resources.md) |
-| Clone, Heal, Dodge / Burn | [`clone`, `heal`, `dodge`](../reference/image-retouch.md) ≠ |
+| Clone, Heal, Dodge / Burn | [`clone`, `heal`, `dodge`](../reference/image-retouch.md) ≠, or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
 | Symmetry Painting | [`mirrored_copies`, `turned_copies`, `tiled_copies`](../reference/image-symmetry.md) |
 | Paths, Edit > Stroke Path | [`Path`](../reference/image-paths.md) and its `stroke` |
+| Bucket Fill | `editor.fill(color, area)` of [an `Editor`](../reference/image-editing.md#a-part-of-the-picture), or `fill` of [`images.fills`](../reference/image-fills.md) ≠ |
 | Gradient | [`Gradient(stops, start, end)`](../reference/image-fills.md) ≠ |
 | Text | [`Font.default(24.0).path("Hello")`](../reference/image-text.md) ≠ |
-| Rotate, Scale, Shear, Perspective | [`resample(image, Transform.rotation(5.0))`](../reference/image-transforms.md) ≠ |
+| Rotate, Scale, Shear, Perspective | [`resample(image, Transform.rotation(5.0))`](../reference/image-transforms.md) ≠, or on a layer of an `Editor` [`editor.transform_layer(...)`](../reference/image-editing.md#scaling-and-turning-a-layer) ≠ |
 
 The Cage, Warp, Ink and MyPaint tools have no counterpart here.
 

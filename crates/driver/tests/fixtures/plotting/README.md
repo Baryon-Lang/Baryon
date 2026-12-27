@@ -85,14 +85,16 @@ with open("matplotlib_colormaps.txt", "w") as f:
 `polynomials.svg`, `offset.svg`, `shapes.svg`, `markers.svg`, `histogram.svg`, `grid.svg`,
 `saddle.svg`, `auto.svg`, `logaxes.svg`, `lognarrow.svg`, `figures.svg`, `contours.svg`,
 `saddles.svg`, `patches.svg`, `ticks.svg`, `twins.svg`, `annotations.svg`, `touches.svg`,
-`norms.svg`, `logdata.svg`, `formulas.svg` and `slanted.svg` are Baryon's own output, checked by eye
+`norms.svg`, `logdata.svg`, `formulas.svg`, `slanted.svg`, `clabel.svg` and
+`bars.svg` are Baryon's own output, checked by eye
 against matplotlib's drawing of the same data and stored so any change to how a plot is drawn shows
 up as a difference. When a change to drawing is intended, write them again from the programs in
 `plotting.rs`, `plotting_images.rs`, which draws `grid.svg`, `saddle.svg` and `auto.svg`,
 `plotting_log.rs`, which draws `logaxes.svg` and `lognarrow.svg`, `plotting_figures.rs`, which
 draws `figures.svg` and `ticks.svg`, `plotting_contour.rs`, which draws `contours.svg` and
 `saddles.svg`, and `plotting_patches.rs`, which draws `patches.svg`, and from `twins.byn`,
-`annotations.byn`, `touches.byn`, `norms.byn`, `logdata.byn`, `formulas.byn` and `slanted.byn`, which
+`annotations.byn`, `touches.byn`, `norms.byn`, `logdata.byn`, `formulas.byn`, `slanted.byn`, `clabel.byn` and
+`bars.byn`, which
 write their SVG file as `plot.svg`, and look at them before committing. `figures.svg` was also
 compared with matplotlib 3.11.2's SVG of the same figure, drawn with `font.family` set to DejaVu
 Sans: its text is placed within a thousandth of a point of matplotlib's, apart from labels whose
@@ -356,4 +358,31 @@ for name,fig in [("tight",tight),("ratios",ratios),("scales",scales)]:
             if ax.get_legend(): words+=[w.get_text() for w in ax.get_legend().get_texts()]
             out.append("  "+" ".join(words))
 open("matplotlib_layouts.txt","w").write("\n".join(out)+"\n")
+```
+
+`matplotlib_streams.txt` holds the lines matplotlib 3.11.2's `streamplot` finds for the five flows
+of `streams.byn`: a line each, the name of the flow, how many points the line has, and its first,
+middle and last point on the page, in points from the figure's top left. The build test in
+[`../../build/plotting_streams.rs`](../../build/plotting_streams.rs) draws the same five and
+compares. It was written with:
+
+```text
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt, numpy as np
+matplotlib.rcdefaults()
+x=np.linspace(-3,3,100);y=np.linspace(-3,3,80);X,Y=np.meshgrid(x,y);U=-1-X*X+Y;V=1+X-Y*Y
+hole=U.copy();hole[35:45,40:60]=np.nan
+calls=[("plain",U,{}),("spread",U,dict(density=(.5,1),num_arrows=2,arrowsize=2)),
+("seeds",U,dict(start_points=[[-2,-2],[0,0],[1,1],[3,2.5]],num_arrows=0)),
+("forward",U,dict(density=.5,broken_streamlines=False,integration_direction="forward",maxlength=.5,minlength=.2,arrowstyle="->")),
+("hole",hole,dict(density=2,integration_direction="backward"))]
+out=[]
+for name,u,kw in calls:
+    fig,ax=plt.subplots();s=ax.streamplot(X,Y,u,V,**kw);fig.canvas.draw()
+    for line in s.lines.get_segments():
+        p=ax.transData.transform(line)*.72;p[:,1]=345.6-p[:,1]
+        ends=" ".join(f"{v:.3f}" for q in (p[0],p[len(p)//2],p[-1]) for v in q)
+        out.append(f"{name} {len(p)} {ends}")
+open("matplotlib_streams.txt","w").write("\n".join(out)+"\n")
 ```

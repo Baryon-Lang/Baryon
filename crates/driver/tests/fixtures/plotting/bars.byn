@@ -1,0 +1,35 @@
+"""Six plots for the reference file `bars.svg`: level bars beside names, bars on top of others,
+upright and level, with a legend, on a logarithmic axis, and stems in two styles."""
+
+from math import cos, exp
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Draws the six plots into `plot.svg`."""
+    fig = plt.subplots(2, 3, figsize=(12.0, 7.0))
+    names = ["Io", "Europa", "Ganymede", "Callisto"]
+    fig.axes[0].barh(names, [1821.6, 1560.8, 2634.1, 2410.3], edgecolor="k")
+    fig.axes[0].invert_yaxis()
+    fig.axes[0].set_xlabel("radius (km)")
+    x = Array([1.0, 2.0, 3.0])
+    ice = Array([2.0, 3.0, 1.0])
+    rock = Array([1.0, 2.0, 5.0])
+    fig.axes[1].bar(x, ice, label="ice")
+    fig.axes[1].bar(x, rock, bottom=ice, label="rock")
+    fig.axes[1].bar(["x", "y"], [1.0, -2.0], bottom=[8.0, 8.0], width=0.4, alpha=0.5)
+    fig.axes[1].legend()
+    fig.axes[2].barh(x, ice, height=0.5, left=Array([-1.0, 0.0, 4.0]), color="C2", label="a")
+    fig.axes[2].barh(x, -rock, height=0.3, color="C3", label="b")
+    fig.axes[2].barh(["one", "four"], [1.0, 2.0], left=[0.5, 0.5])
+    fig.axes[2].legend()
+    fig.axes[3].barh([1.0, 2.0, 3.0], [10.0, 200.0, 3000.0])
+    fig.axes[3].set_xscale("log")
+    t = Array.linspace(0.0, 6.0, 25)
+    fig.axes[4].stem(t, exp(-0.3 * t) * cos(3.0 * t))
+    fig.axes[5].stem(t, cos(t), "C1--", markerfmt="D", basefmt="k:", bottom=0.5, label="signal")
+    fig.axes[5].legend()
+    fig.savefig("plot.svg")
+    fig.savefig("plot.pdf")
+    fig.savefig("plot.png")

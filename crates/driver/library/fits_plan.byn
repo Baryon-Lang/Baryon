@@ -2,11 +2,12 @@
 `hdul.flush`, `fits.setval` and every other call that writes over a file. A program cannot import
 this file.
 
-What the file is to hold goes to the runtime's `files/fits/saving.rs` as an array of bytes, written to
-a path no file can have: a NUL, a word and a NUL before the file's own. After `whole` the bytes are
-the file's. After `plan` they are lines of text, one for each part of the file, and then what the
-parts hold, so what stays as it is need not be read; the runtime then changes a header in place where
-that is safe, and else writes a new file that takes the old one's place.
+What the file is to hold goes to the runtime's `files/fits/saving.rs` as an array of bytes, written
+to a path no file can have: a NUL, a word and a NUL before the file's own. After `whole` the bytes
+are the file's, and after `after` they are added to it. After `plan` they are lines of text, one for
+each part of the file, and then what the parts hold, so what stays as it is need not be read; the
+runtime then changes a header in place where that is safe, and else writes a new file that takes the
+old one's place.
 """
 
 from fits_checksum import fits_sum
@@ -66,6 +67,12 @@ def writable(name: str) -> Raises[None, OSError]:
 def whole(held: Array[u8, 1], name: str) -> Raises[None, OSError]:
     """Makes `held` the file `name`, whatever was there."""
     held.tofile(f"\0whole\0{name}")
+
+
+def after(held: Array[u8, 1], name: str) -> Raises[None, OSError]:
+    """Adds `held` to the end of the file `name`, which is made when it is not there. When that
+    fails the file is as it was."""
+    held.tofile(f"\0after\0{name}")
 
 
 def joined(parts: list[Array[u8, 1]]) -> Array[u8, 1]:

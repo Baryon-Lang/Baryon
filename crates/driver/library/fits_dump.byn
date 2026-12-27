@@ -1,0 +1,387 @@
+"""`fits.tabledump` and `fits.tableload` (roadmap 4.2.5.13): a binary table written as text files
+that an editor can change, and the table read back from them, as AstroPy 8.0.3's
+`astropy/io/fits/convenience.py` and `hdu/table.py` do. `fits` re-exports both; a program cannot
+import this file.
+
+The data file has a line for each row and a quoted text for each value. The file of columns has a
+line for each: its name, format, display format, unit, shape, missing number, scale and zero. The
+file of the header has a card a line.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import os
+from os import ErrorKind
+
+from fits import Header
+from fits_card_class import VerifyError
+from fits_card_format import py_repr
+from fits_column_cells import cells_of_numbers, cells_of_text, first_letter, shape_of, stored_width
+from fits_columns import Column
+from fits_columns_table import columns_checked, from_columns, table_rows
+from fits_header_ops import op_text
+from fits_make import int_of, stored
+from fits_open import HDU
+from fits_opening import open as fits_opened
+
+
+def tabledump(
+    filename: str, datafile: str | None = None, cdfile: str | None = None,
+    hfile: str | None = None, ext: int = 1, overwrite: bool = False,
+) -> Raises[None, OSError | KeyError | ValueError]:
+    """Writes the binary table in the HDU `ext` of the FITS file `filename` as text, as AstroPy's
+    `fits.tabledump`: its rows to `datafile`, its columns to `cdfile` and its header to `hfile`.
+    Without `datafile` the rows of `cat.fits` go to `cat_1.txt`, 1 being `ext`; without the others
+    those files are not written.
+
+    ```
+    import fits
+
+    stars = fits.BinTableHDU.from_columns([fits.Column(name="v", format="D", array=[1.5, 0.5])])
+    stars.writeto("stars.fits", overwrite=True)
+    fits.tabledump("stars.fits", "stars.txt", "stars.cd", "stars.h", overwrite=True)
+    print(len(fits.tableload("stars.txt", "stars.cd", "stars.h").columns))
+    ```
+
+    Floats have 15 digits, as AstroPy writes them, so a `D` column can lose its last ones. Raises
+    AstroPy's `OSError` for a file that is there already and not empty unless `overwrite`, and
+    `ValueError` for an HDU that is not a binary table and for a column of scaled numbers, of bits
+    or of rows of different lengths. Cost: the table and its text are held in memory."""
+    root, _ = os.path.splitext(filename)
+    rows_file = f"{root}_{ext}.txt" if datafile is None else datafile.copy()
+    files = [rows_file.copy()]
+    if cdfile is not None:
+        files.append(cdfile.copy())
+    if hfile is not None:
+        files.append(hfile.copy())
+    there: list[str] = []
+    for file in files:
+        if not overwrite and os.path.exists(file) and os.path.getsize(file) != 0:
+            there.append(f"File '{file}' already exists.")
+    if len(there) > 0:
+        raise OSError(
+            ErrorKind.FILE_EXISTS, i32(0),
+            "  ".join(there)
+            + "  If you mean to replace the file(s) then use the argument 'overwrite=True'.", "",
+        )
+    with fits_opened(filename) as hdul:
+        columns = hdul[ext].columns._columns.copy()
+        if hdul[ext].header.tostring().find("XTENSION= 'BINTABLE'") != 0:
+            raise ValueError(f"the HDU {ext} of {filename} is not a binary table")
+        lines = _rows_told(columns)
+        with open(rows_file, "w") as out:
+            out.write("".join(lines))
+        if cdfile is not None:
+            with open(cdfile, "w") as out:
+                out.write("".join([_column_told(column) for column in columns]))
+        if hfile is not None:
+            with open(hfile, "w") as out:
+                out.write(op_text(hdul[ext].header._cards, "\n", False, False))
+
+
+def _rows_told(columns: list[Column]) -> Raises[list[str], OSError | ValueError]:
+    """The lines of the data file."""
+    columns_checked(columns)
+    rows = 0
+    stride = 0
+    for column in columns:
+        if column._cells.scale != "" and column._cells.scale != "1.0":
+            raise ValueError(
+                f"the column {py_repr(column.name)} holds scaled numbers, which are not written as "
+                + "text yet"
+            )
+        rows = max(rows, column._cells.rows)
+        stride += column._cells.width
+    cells = table_rows(columns, rows, stride)
+    parts: list[list[str]] = [[] for _ in range(rows)]
+    at = 0
+    for column in columns:
+        width = column._cells.width
+        own: Array[u8, 1] = Array.zeros(rows * width, u8)
+        for row in range(rows):
+            for byte in range(width):
+                own[row * width + byte] = cells[row * stride + at + byte]
+        told = _cells_told(column, own)
+        across = len(told) // rows if rows > 0 else 0
+        for row in range(rows):
+            for value in range(across):
+                parts[row].append(told[row * across + value].copy())
+        at += width
+    return [" ".join(part) + "\n" for part in parts]
+
+
+def _cells_told(column: Column, cells: Array[u8, 1]) -> list[str]:
+    """Every value of the column `column`, whose cells are `cells`, as the data file writes it."""
+    code = _code(column)
+    told: list[str] = []
+    if code == "A":
+        width = column._cells.width
+        for row in range(column._cells.rows):
+            letters = cells[row * width : (row + 1) * width].copy()
+            for at in range(width):
+                if letters[at] == u8(0):
+                    letters[at:] = u8(32)
+            text = "".join([chr(int(letter)) for letter in letters])
+            told.append(f'"{text.replace('"', '""')}"')
+        return told
+    if code == "L":
+        return [f'"{1 if cell == u8(84) else 0:21d}"' for cell in cells]
+    kinds = {
+        "B": "u8", "I": "i16", "J": "i32", "K": "i64", "E": "f32", "D": "f64", "C": "f32",
+        "M": "f64",
+    }
+    raw = stored(cells, kinds[code])
+    if code in "EDCM":
+        values = Array.frombuffer(raw, f64) if code in "DM" else (
+            Array.frombuffer(raw, f32).astype(f64)
+        )
+        if code in "ED":
+            return [f'"{value:#21.15g}"' for value in values]
+        for at in range(0, len(values), 2):
+            sign = "" if f"{values[at + 1]}".startswith("-") else "+"
+            told.append(f'"{values[at]:21.15g}{sign}{values[at + 1]:.15g}j"')
+        return told
+    whole = raw.astype(i64)
+    if code == "I":
+        whole = Array.frombuffer(raw, i16).astype(i64)
+    elif code == "J":
+        whole = Array.frombuffer(raw, i32).astype(i64)
+    elif code == "K":
+        whole = Array.frombuffer(raw, i64).copy()
+    if column._cells.zero.strip() == _TOP:
+        return [f'"{unsigned(value):21d}"' for value in whole]
+    zero = int_of(column._cells.zero.strip())
+    return [f'"{value + zero:21d}"' for value in whole]
+
+
+_TOP: Final = "9223372036854775808"  # 2**63, the `TZERO` of `u64`s
+
+
+def unsigned(value: i64) -> u64:
+    """The `u64` that a `K` column stores as `value`, 2**63 less."""
+    if value < 0:
+        return u64(value + 9223372036854775807 + 1)
+    return u64(value) + u64(9223372036854775807) + u64(1)
+
+
+def _code(column: Column) -> str:
+    """The letter of the type of the values of `column`."""
+    return first_letter(column._cells.format.strip().upper().lstrip("0123456789"))
+
+
+def _column_told(column: Column) -> str:
+    """The line of the column `column` in the file of columns."""
+    missing = column.null
+    words = [
+        column.disp.copy(), column.unit.copy(), column.dim.copy(),
+        f"{missing}" if missing is not None else "", column._cells.scale.strip(),
+        column._cells.zero.strip(),
+    ]
+    line = f"{_word(column.name)} {column.format}"
+    for word in words:
+        line += f" {_word(word):16s}"
+    return line + "\n"
+
+
+def _word(text: str) -> str:
+    """`text` as one word of a line: quoted when it is empty or has a space."""
+    if text == "" or " " in text or text.startswith('"'):
+        return f'"{text.replace('"', '""')}"'
+    return text.copy()
+
+
+def tableload(
+    datafile: str, cdfile: str, hfile: str | None = None
+) -> Raises[HDU, OSError | ValueError | VerifyError]:
+    """The binary table that the text files of `fits.tabledump` describe, as AstroPy's
+    `fits.tableload`: its rows from `datafile` and its columns from `cdfile`. The cards of `hfile`
+    that do not say how the table is laid out follow the table's own.
+
+    Raises `ValueError` that names the file and the line for a line that has more or fewer values
+    than the columns take, or that names the column for a value that is no number or that it cannot
+    hold, and `VerifyError` for a column whose format is none. Cost: the text and the table are held
+    in memory."""
+    columns = _columns_read(cdfile)
+    with open(datafile) as file:
+        lines = file.read().splitlines()
+    rows: list[list[str]] = []
+    across = 0
+    for column in columns:
+        across += _count(column)
+    for number in range(len(lines)):
+        if lines[number].strip() == "":
+            continue
+        row = _words(lines[number])
+        if len(row) != across:
+            raise ValueError(
+                f"{datafile}, line {number + 1}: {len(row)} values, where the columns of {cdfile} "
+                + f"take {across}"
+            )
+        rows.append(row)
+    at = 0
+    for place in range(len(columns)):
+        count = _count(columns[place])
+        texts: list[str] = []
+        for row in rows:
+            for value in range(at, at + count):
+                texts.append(row[value].copy())
+        cells = _cells_read(columns[place], texts, count)
+        columns[place]._cells.held = cells
+        columns[place]._cells.rows = len(rows)
+        at += count
+    if hfile is None:
+        return from_columns(columns)
+    with open(hfile) as file:
+        cards = [f"{line:80s}" for line in file.read().splitlines()]
+    return from_columns(columns, Header(cards))
+
+
+def _count(column: Column) -> int:
+    """How many values of the data file a row of `column` takes: one for text."""
+    code = _code(column)
+    return 1 if code == "A" else column._cells.width // stored_width(code)
+
+
+def _words(line: str) -> list[str]:
+    """The words of `line`, apart by spaces; one in quotes holds spaces, and `""` in it is a
+    quote."""
+    words: list[str] = []
+    word = ""
+    inside = False
+    quoted = False
+    pieces = line.split('"')
+    for at in range(len(pieces)):
+        inside = at % 2 == 1
+        if inside:
+            if at >= 2 and pieces[at - 1] == "" and quoted:
+                word += '"'
+            elif quoted:
+                words.append(word)
+                word = ""
+            word += pieces[at]
+            quoted = True
+        elif pieces[at].strip() != "":
+            if quoted:
+                words.append(word)
+                word = ""
+                quoted = False
+            for plain in pieces[at].split():
+                words.append(plain.copy())
+    if quoted:
+        words.append(word)
+    return words
+
+
+def _columns_read(path: str) -> Raises[list[Column], OSError | ValueError | VerifyError]:
+    """The columns that the file `path` tells, without cells."""
+    with open(path) as file:
+        lines = file.read().splitlines()
+    columns: list[Column] = []
+    for number in range(len(lines)):
+        if lines[number].strip() == "":
+            continue
+        words = _line_words(lines[number])
+        if len(words) != 8:
+            raise ValueError(
+                f"{path}, line {number + 1}: {len(words)} words, where a column has 8: its name, "
+                + "format, display format, unit, shape, missing number, scale and zero, "
+                + '`""` for one it does not have'
+            )
+        missing: int | None = None
+        if words[5] != "":
+            missing = _number(words[5], path, number)
+        if words[6] != "" and float(words[6]) != 1.0:
+            raise ValueError(f"{path}, line {number + 1}: scaled numbers are not read yet")
+        zero = 0.0 if words[7] == "" else float(words[7])
+        columns.append(
+            Column(
+                words[0], words[1], words[3], null=missing, disp=words[2], dim=words[4], bzero=zero
+            )
+        )
+    return columns
+
+
+def _line_words(line: str) -> list[str]:
+    """The words of a line of the file of columns, where a quote inside a word is itself."""
+    words: list[str] = []
+    rest = line.strip()
+    while rest != "":
+        if rest.startswith('"'):
+            end = 1
+            while end < len(rest) and (rest[end] != '"' or rest[end:].startswith('""')):
+                end += 2 if rest[end:].startswith('""') else 1
+            words.append(rest[1 : min(end, len(rest))].replace('""', '"'))
+            rest = rest[min(end + 1, len(rest)) :].strip()
+        else:
+            words.append(rest.split()[0].copy())
+            rest = rest[len(rest.split()[0]) :].strip()
+    return words
+
+
+def _number(text: str, path: str, line: int) -> Raises[int, ValueError]:
+    """The whole number `text` of the line `line` of `path`, counted from 0."""
+    try:
+        return int(text)
+    except ValueError:
+        raise ValueError(f"{path}, line {line + 1}: {py_repr(text)} is not a whole number")
+
+
+def _cells_read(
+    column: Column, texts: list[str], count: int
+) -> Raises[Array[u8, 1], ValueError | VerifyError]:
+    """The cells of `column` that hold the values `texts`, `count` for each row."""
+    code = _code(column)
+    zero = column.bzero
+    top = column._cells.zero.strip() == _TOP
+    shape = shape_of(
+        column.name, column._cells.format, column.null, "", "",
+        zero if zero is not None and not top else 0.0, None,
+    )
+    if code == "A":
+        return cells_of_text(column.name, shape, [text.rstrip() for text in texts])
+    floats: list[f64] = []
+    wholes: list[int] = []
+    for text in texts:
+        try:
+            if code == "C" or code == "M":
+                real, imaginary = _complex(text)
+                floats.append(real)
+                floats.append(imaginary)
+            elif code == "E" or code == "D":
+                floats.append(float(text))
+            elif top:
+                wholes.append(_shifted(text.strip()))
+            else:
+                wholes.append(int(text))
+        except ValueError:
+            raise ValueError(
+                f"the column {py_repr(column.name)} of the format {py_repr(column.format)} cannot "
+                + f"hold {py_repr(text)}"
+            )
+    if code == "C" or code == "M":
+        return cells_of_numbers(column.name, shape, Array(floats).tobytes(), "c128", count)
+    if code == "E" or code == "D":
+        return cells_of_numbers(column.name, shape, Array(floats).tobytes(), "f64", count)
+    return cells_of_numbers(column.name, shape, Array(wholes).tobytes(), "i64", count)
+
+
+def _shifted(text: str) -> Raises[int, ValueError]:
+    """The `u64` `text` less 2**63, as a `K` column stores it."""
+    last = int(text[max(len(text) - 1, 0) :])
+    rest = int(text[: len(text) - 1]) if len(text) > 1 else 0
+    if rest < 0 or rest > 1844674407370955161 or rest == 1844674407370955161 and last > 5:
+        raise ValueError("not a `u64`")
+    # 2**63 is 922337203685477580 tens and 8. No step of either form passes an `int`'s end.
+    if rest > 922337203685477580:
+        return (rest - 922337203685477581) * 10 + last + 2
+    return (rest - 922337203685477580) * 10 + last - 8
+
+
+def _complex(text: str) -> Raises[tuple[f64, f64], ValueError]:
+    """The parts of the complex number `text`, `"1.5-2j"`, or AstroPy's `"1.5+-2j"`."""
+    whole = text.strip().lower().rstrip("j").replace("+-", "-")
+    for at in range(len(whole) - 1, 0, -1):
+        if whole[at] in "+-" and whole[at - 1] != "e":
+            return (float(whole[:at]), float(whole[at:]))
+    return (float(whole), 0.0)

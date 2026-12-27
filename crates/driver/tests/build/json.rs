@@ -40,6 +40,16 @@ fn parts_made_before_one_that_raises_are_dropped() {
     );
 }
 
+/// Dicts joined with `**` and `|`, whole, inside a display and in a field, are written as the dict
+/// they give, and nothing is lost or freed twice (roadmap 1.9.2258).
+#[test]
+fn joined_dicts_are_written() {
+    assert_eq!(
+        memchecked("json-joined", include_str!("../fixtures/json/joined.byn")).unwrap(),
+        include_str!("../fixtures/json/joined.txt")
+    );
+}
+
 /// Structs read from a text and from a file, alone, in a list and in a dict, and written; names in
 /// any order, twice, with escapes, missing or unknown; and the place each error names.
 #[test]

@@ -16,6 +16,7 @@ from ticker import MaxNLocator, ScalarFormatter
 
 FONT_SIZE: Final = 10.0  # the label, in points
 LABEL_PAD: Final = 4.0  # the gap between the tick labels and the label, in points
+POINT: Final = 0.05  # how long a point past an end is, of the bar's length between the points
 
 
 def make_colorbar(
@@ -114,18 +115,38 @@ def draw_colorbar[R: RendererBase](
     `width` by `height` points: the colormap's colors from `vmin` at the bottom to `vmax` at
     the top, a black outline, ticks and their labels on the right, those `colorbar` names or
     else placed and written as `ticker` places and writes them, and its label beside them,
-    reading upwards.
+    reading upwards. An end past which there are values, `image.under` or `image.over`, has a point
+    in their color, and the bar is that much shorter.
     """
-    strip = colormap_strip(image.cmap, image.alpha)
-    renderer.draw_image(left, top, width, height, strip, False, False)
-    renderer.draw_rectangle(left, top, width, height, "none", 1.0, "#000000", 0.8, False)
     right = left + width
+    middle = left + 0.5 * width
+    lower = POINT if image.under != "" else 0.0
+    upper = POINT if image.over != "" else 0.0
+    inside = height / (1.0 + lower + upper)
+    first = top + upper * inside  # the top of the bar between the points
+    bottom = first + inside
+    lap = 1.0 if image.alpha == 1.0 else 0.0  # points reach under the bar, so no seam shows
+    base = Array([left, left, middle, right, right])
+    if lower > 0.0:
+        tip = Array([bottom - lap, bottom, top + height, bottom, bottom - lap])
+        renderer.draw_polygon(base, tip, image.under, image.alpha, False)
+    if upper > 0.0:
+        tip = Array([first + lap, first, top, first, first + lap])
+        renderer.draw_polygon(base, tip, image.over, image.alpha, False)
+    strip = colormap_strip(image.cmap, image.alpha)
+    renderer.draw_image(left, first, width, inside, strip, False, False)
+    if lower == 0.0 and upper == 0.0:
+        renderer.draw_rectangle(left, top, width, height, "none", 1.0, "#000000", 0.8, False)
+    else:
+        around = Array([left, middle, right, right, middle, left, left])
+        along = Array([bottom, top + height, bottom, first, top, first, bottom])
+        renderer.draw_path(around, along, "#000000", 0.8, [], "projecting", 1.0, False)
     low = 10.0 ** image.vmin if image.log else image.vmin
     high = 10.0 ** image.vmax if image.log else image.vmax
-    axis = YAxis(low, high, top + height, top, right, None, image.log)
+    axis = YAxis(low, high, bottom, first, right, None, image.log)
     beyond = axis.draw_right(renderer, colorbar.ticks, colorbar.ticklabels)
     if colorbar.label != "":
         _, line, descent = renderer.get_text_width_height_descent(colorbar.label, FONT_SIZE)
         across = beyond + LABEL_PAD + line - descent
-        middle = top + 0.5 * height
-        renderer.draw_text(across, middle, colorbar.label, FONT_SIZE, "middle", 90.0, "#000000")
+        center = first + 0.5 * inside
+        renderer.draw_text(across, center, colorbar.label, FONT_SIZE, "middle", 90.0, "#000000")

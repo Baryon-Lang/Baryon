@@ -141,9 +141,10 @@ def main() -> Raises[None, OSError | ValueError]:
 - **Arithmetic** is between a column and one value or two columns of one length: dates minus dates
   give spans, dates plus or minus spans give dates, spans add and subtract, and a span over a span is
   a number, `df.gap / timedelta(hours=1)`. The six comparisons give an array of `bool`s.
-- **`min`, `max` and `argsort`** work on both, and so do `sort_values`, `groupby` and `merge` by such
-  a column, `drop_duplicates`, `value_counts`, `unique` and `nunique`. A grouping reduces one with
-  `count`, `size`, `first`, `last`, `min`, `max` and `nunique`.
+- **`min`, `max`, `argmin`, `argmax` and `argsort`** work on both, and so do `sort_values`,
+  `groupby` and `merge` by such a column, `drop_duplicates`, `value_counts`, `unique` and
+  `nunique`. A grouping reduces one with `count`, `size`, `first`, `last`, `min`, `max` and
+  `nunique`.
 - **A part of each date** is read after `.dt`, as in pandas: `df.when.dt.month`
   ([The parts of a date](#the-parts-of-a-date)).
 - **Every row prints to one precision**, as in pandas: the day alone when each time is midnight,

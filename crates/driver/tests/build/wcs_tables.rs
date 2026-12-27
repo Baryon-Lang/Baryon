@@ -40,6 +40,74 @@ fn the_reference_s_lookup_table_example_runs() -> io::Result<()> {
     Ok(())
 }
 
+/// Tables made by hand and set one after another, for either axis, the optics and the detector,
+/// move pixels as in `AstroPy`, and the way back finds them; without them nothing moves.
+#[test]
+fn tables_made_by_hand_match_astropy() -> io::Result<()> {
+    let ran = fixture_output(
+        "astrobaryon-wcs-lookups",
+        include_str!("../fixtures/wcs/lookups.byn"),
+        &[],
+    )?;
+    let expected = include_str!("../fixtures/wcs/lookups.txt");
+    for (line, (ours, theirs)) in ran.lines().zip(expected.lines()).enumerate() {
+        assert_eq!(ours, theirs, "line {}", line + 1);
+    }
+    assert_eq!(ran.lines().count(), expected.lines().count());
+    Ok(())
+}
+
+/// The reference page's table made by hand prints what the page shows.
+#[test]
+fn the_reference_s_table_made_by_hand_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-wcs.md");
+    let section = page
+        .split("A table can also be made by hand")
+        .nth(1)
+        .unwrap_or_default();
+    let program = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &program[..program.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("astrobaryon-wcs-lookups-page", program, shown)
+}
+
+/// A table made by hand stays with a part of the image and with `sub`, and is refused for three
+/// axes.
+const BY_HAND: &str = "\
+from astrobaryon.wcs import WCS, DistortionLookupTable
+
+
+def main() -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    shifts: Array[f32, 2] = Array([[0.0, 0.5], [0.0, 0.5]])
+    w.cpdis1 = DistortionLookupTable(shifts, (1.0, 1.0), (1.0, 1.0), (100.0, 100.0))
+    part = w[0:50, 40:80:2]
+    x, y = part.all_pix2world(Array([5.0]), Array([3.0]), 0)
+    print(x[0], y[0])
+    x, y = w.all_pix2world(Array([50.5]), Array([3.0]), 0)
+    print(x[0], y[0])
+    print(w.sub([1, 2]).cpdis1 is not None)
+    cube = WCS(naxis=3)
+    none: Array[f32, 2] = Array.zeros((2, 2), dtype=f32)
+    cube.cpdis1 = DistortionLookupTable(none, (1.0, 1.0), (1.0, 1.0), (1.0, 1.0))
+    try:
+        print(cube.pixel_to_world_values(1.0, 2.0, 3.0))
+    except ValueError as error:
+        print(error)
+";
+
+/// See [`BY_HAND`].
+#[test]
+fn a_table_made_by_hand_stays_with_the_system() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-lookups-parts",
+        BY_HAND,
+        "51.7525 4.0\n51.7525 4.0\nTrue\n\
+         a distortion works in two axes: take `celestial` or naxis=2\n",
+    )
+}
+
 /// Headers whose table is not given, not in the file or no table, more axes than two, and a header
 /// with a detector's tables alone, which is read without them as in `AstroPy`.
 const ERRORS: &str = "\

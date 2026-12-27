@@ -1,6 +1,6 @@
 """Internal file of `images` (roadmap 4.8.69): makes a picture whose every pixel is looked up at a
-place that a formula gives, `Image.transform` with Pillow's names and numbers. A program cannot
-import this file.
+place that a formula gives: `Image.rotate` and `Image.transform`, with Pillow's names and numbers. A
+program cannot import this file.
 
 A formula takes the centre of a new pixel, in pixels from the upper left corner, to a place in the
 old picture. The rules are those of Pillow's `Geometry.c` and `Image.py`, followed step for step, so
@@ -11,7 +11,6 @@ from math import floor, isfinite
 
 from images_depth import from_byte, from_float, from_word, nearest_byte, nearest_word, to_float
 from images_resample import Resampling, divided, multiplied
-from images_turn import before, bicubic, bilinear, lower_byte
 
 # The numbers of a formula, in the order of Pillow's `data`. An affine one has 0 in the last two.
 Numbers = tuple[f64, f64, f64, f64, f64, f64, f64, f64]
@@ -114,7 +113,7 @@ def mapped(
     if filter == Resampling.NEAREST and mapping.is_near(size):
         return _stepped_through(samples, size, mapping.numbers, outside)
     return _mapped(
-        samples, size, mapping, filter, outside, 255.0, from_byte, nearest_byte, lower_byte
+        samples, size, mapping, filter, outside, 255.0, from_byte, nearest_byte, _lower_byte
     )
 
 
@@ -140,6 +139,11 @@ def mapped(
     return _mapped(
         samples, size, mapping, filter, outside, 1.0, from_float, to_float, to_float
     )
+
+
+def _lower_byte(number: f64) -> u8:
+    """`number` clipped to 0 to 255 and rounded down."""
+    return u8(int(min(max(number, 0.0), 255.0)))
 
 
 def _scaled[T: Number](
@@ -291,12 +295,92 @@ def _looked_up[T: Number](
                     out[row, column, channel] = samples[int(y), int(x), channel]
                 continue
             # The pixel whose centre is next to the left and above, and how far on the place is.
-            line, place = before(y - 0.5), before(x - 0.5)
+            line, place = _before(y - 0.5), _before(x - 0.5)
             under, beside = y - 0.5 - f64(line), x - 0.5 - f64(place)
+            if filter == Resampling.BILINEAR:
+                if line >= 0 and line + 2 <= rows and place >= 0 and place + 2 <= columns:
+                    for channel in range(channels):
+                        value = _bilinear(samples, line, place, channel, under, beside, load)
+                        out[row, column, channel] = store(value)
+                    continue
+                near = _around(samples, line, place, 2)
+                for channel in range(channels):
+                    value = _bilinear(near, 0, 0, channel, under, beside, load)
+                    out[row, column, channel] = store(value)
+                continue
+            if line >= 1 and line + 3 <= rows and place >= 1 and place + 3 <= columns:
+                found = _bicubic(
+                    samples[line - 1 : line + 3, place - 1 : place + 3, :], under, beside, load
+                )
+            else:
+                found = _bicubic(_around(samples, line - 1, place - 1, 4), under, beside, load)
             for channel in range(channels):
-                if filter == Resampling.BILINEAR:
-                    value = bilinear(samples, line, place, under, beside, channel, load)
-                else:
-                    value = bicubic(samples, line, place, under, beside, channel, load)
-                out[row, column, channel] = store(value)
+                out[row, column, channel] = store(found[channel])
     return out
+
+
+def _before(place: f64) -> int:
+    """`floor(place)` for a `place` from -1 up, without the call of a function that `floor` is on
+    most processors."""
+    return int(place) if place >= 0.0 else -1
+
+
+def _around[T: Number](samples: Array[T, 3], row: int, column: int, side: int) -> Array[T, 3]:
+    """The square of `side` by `side` pixels from `row` and `column` on. Past an edge the edge's own
+    pixel counts again."""
+    rows, columns, channels = samples.shape
+    near: Array[T, 3] = Array.zeros((side, side, channels), T)
+    for i in range(side):
+        for j in range(side):
+            line, place = min(max(row + i, 0), rows - 1), min(max(column + j, 0), columns - 1)
+            for channel in range(channels):
+                near[i, j, channel] = samples[line, place, channel]
+    return near
+
+
+def _bilinear[T: Number](
+    samples: Array[T, 3], row: int, column: int, channel: int, down: f64, right: f64,
+    load: Callable[[T], f64],
+) -> f64:
+    """The mean of the four samples around the place `down` and `right` of the centre of the pixel
+    at `row` and `column`, by how near each is. The sums are written as in Pillow, since another
+    order now and then rounds down to the byte below."""
+    upper = _between(samples, row, column, channel, right, load)
+    return upper + (_between(samples, row + 1, column, channel, right, load) - upper) * down
+
+
+def _between[T: Number](
+    samples: Array[T, 3], row: int, column: int, channel: int, right: f64, load: Callable[[T], f64]
+) -> f64:
+    """The value `right` of the way from `column` to the next, in `row`."""
+    first = load(samples[row, column, channel])
+    return first + (load(samples[row, column + 1, channel]) - first) * right
+
+
+def _bicubic[T: Number](
+    near: Array[T, 3], down: f64, right: f64, load: Callable[[T], f64]
+) -> Fixed[f64, (4,)]:
+    """For each channel the cubic through the sixteen pixels `near` a place, `down` and `right` of
+    the centre of the second one in the second row. It is Keys's with his a = -1, which Pillow uses
+    here though it resizes with -1/2."""
+    lines: Fixed[f64, (4, 4)] = Fixed[f64, (4, 4)].zeros()
+    found: Fixed[f64, (4,)] = Fixed[f64, (4,)].zeros()
+    for i in range(4):
+        for channel in range(near.shape[2]):
+            lines[i, channel] = _cubic(
+                load(near[i, 0, channel]), load(near[i, 1, channel]), load(near[i, 2, channel]),
+                load(near[i, 3, channel]), right,
+            )
+    for channel in range(near.shape[2]):
+        found[channel] = _cubic(
+            lines[0, channel], lines[1, channel], lines[2, channel], lines[3, channel], down
+        )
+    return found
+
+
+def _cubic(before: f64, left: f64, right: f64, after: f64, at: f64) -> f64:
+    """The cubic through four values, `at` of the way from `left` to `right`."""
+    first = right - before
+    second = 2.0 * (before - left) + right - after
+    third = left - before - right + after
+    return left + at * (first + at * (second + at * third))

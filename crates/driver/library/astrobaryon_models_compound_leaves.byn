@@ -18,9 +18,10 @@ from astrobaryon_models_exponentials import Exponential1D, Logarithmic1D, Redshi
 from astrobaryon_models_features import Drude1D, RickerWavelet1D
 from astrobaryon_models_gaussian import Gaussian1D
 from astrobaryon_models_hermite import Hermite1D
+from astrobaryon_models_legendre import Legendre1D
 from astrobaryon_models_joins import leaf_of_one
 from astrobaryon_models_lines import Const1D, Linear1D
-from astrobaryon_models_polynomials import Chebyshev1D, Legendre1D, Polynomial1D
+from astrobaryon_models_polynomials import Chebyshev1D, Polynomial1D
 from astrobaryon_models_powerlaws import BrokenPowerLaw1D, PowerLaw1D
 from astrobaryon_models_profiles import Lorentz1D, Moffat1D
 from astrobaryon_models_radial import Sersic1D

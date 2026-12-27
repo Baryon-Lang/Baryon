@@ -110,34 +110,35 @@ def check_arrow(style: str) -> None:
 
 def draw_line_arrow[R: RendererBase](
     path: Curve, style: str, scale: f64, color: str, fill: str, linewidth: f64, alpha: f64,
-    renderer: InOut[R],
+    clip: bool, renderer: InOut[R],
 ) -> None:
     """Draws `path` as a line in `color` with the heads or bars `style` names at its ends, `scale`
-    points to a unit of their sizes; heads ending in `"|>"` are filled with `fill`."""
+    points to a unit of their sizes; heads ending in `"|>"` are filled with `fill`. With
+    `clip`, what is outside the axes is left out."""
     name = style_name(style)
     line = path.copy()
     if name == "|-|":
         first = scale * style_setting(style, "widthA", 1.0)
         last = scale * style_setting(style, "widthB", 1.0)
-        _draw_bar(path, first, color, linewidth, alpha, renderer)
-        _draw_bar(path.reversed(), last, color, linewidth, alpha, renderer)
+        _draw_bar(path, first, color, linewidth, alpha, clip, renderer)
+        _draw_bar(path.reversed(), last, color, linewidth, alpha, clip, renderer)
     long = scale * style_setting(style, "head_length", 0.4)
     wide = scale * style_setting(style, "head_width", 0.2)
     if name.startswith("<"):
         back = _draw_head(
             path.reversed(), long, wide, name.startswith("<|"), color, fill, linewidth, alpha,
-            renderer,
+            clip, renderer,
         )
         line = Curve(back[0], back[1], line.x1, line.y1, line.x2, line.y2)
     if name.endswith(">"):
         tip = _draw_head(
-            path, long, wide, name.endswith("|>"), color, fill, linewidth, alpha, renderer
+            path, long, wide, name.endswith("|>"), color, fill, linewidth, alpha, clip, renderer
         )
         line = Curve(line.x0, line.y0, line.x1, line.y1, tip[0], tip[1])
     xs: list[f64] = []
     ys: list[f64] = []
     _follow(line, line.is_straight(), xs, ys)
-    draw_round(xs, ys, color, linewidth, alpha, renderer)
+    draw_round(xs, ys, color, linewidth, alpha, clip, renderer)
 
 
 def draw_simple_arrow[R: RendererBase](
@@ -172,28 +173,29 @@ def draw_simple_arrow[R: RendererBase](
     if has_tail:
         other = _beside(back.reversed(), -0.5 * tail, -0.5 * tail, -0.5 * tail)
         _follow(other.reversed(), straight, xs, ys)
-    draw_shape(xs, ys, color, fill, linewidth, alpha, renderer)
+    draw_shape(xs, ys, color, fill, linewidth, alpha, False, renderer)
 
 
 def draw_shape[R: RendererBase](
-    xs: list[f64], ys: list[f64], color: str, fill: str, linewidth: f64, alpha: f64,
+    xs: list[f64], ys: list[f64], color: str, fill: str, linewidth: f64, alpha: f64, clip: bool,
     renderer: InOut[R],
 ) -> None:
     """Fills the polygon through the points with `fill` and draws its edge in `color`, leaving out
     either that is `""`."""
     if fill != "":
-        renderer.draw_polygon(Array(xs), Array(ys), fill, alpha, False)
+        renderer.draw_polygon(Array(xs), Array(ys), fill, alpha, clip)
     if color != "" and linewidth > 0.0:
         # Back past the first corner, so that it is joined like the others.
         around_x = xs + [xs[0], xs[1]]
         around_y = ys + [ys[0], ys[1]]
         renderer.draw_path(
-            Array(around_x), Array(around_y), color, linewidth, [], "butt", alpha, False
+            Array(around_x), Array(around_y), color, linewidth, [], "butt", alpha, clip
         )
 
 
 def draw_round[R: RendererBase](
-    xs: list[f64], ys: list[f64], color: str, linewidth: f64, alpha: f64, renderer: InOut[R]
+    xs: list[f64], ys: list[f64], color: str, linewidth: f64, alpha: f64, clip: bool,
+    renderer: InOut[R],
 ) -> None:
     """Draws the line through the points with matplotlib's `"round"` ends, which renderers have at
     joints only: the line first comes back to each end from half a point inside."""
@@ -204,7 +206,7 @@ def draw_round[R: RendererBase](
     end_x, end_y = _toward(xs[last], ys[last], xs[last - 1], ys[last - 1])
     across = [start_x] + xs + [end_x]
     down = [start_y] + ys + [end_y]
-    renderer.draw_path(Array(across), Array(down), color, linewidth, [], "butt", alpha, False)
+    renderer.draw_path(Array(across), Array(down), color, linewidth, [], "butt", alpha, clip)
 
 
 def _toward(x: f64, y: f64, x1: f64, y1: f64) -> tuple[f64, f64]:
@@ -265,7 +267,7 @@ def _normal(dx: f64, dy: f64) -> tuple[f64, f64]:
 
 def _draw_head[R: RendererBase](
     path: Curve, long: f64, wide: f64, solid: bool, color: str, fill: str, linewidth: f64,
-    alpha: f64, renderer: InOut[R],
+    alpha: f64, clip: bool, renderer: InOut[R],
 ) -> tuple[f64, f64]:
     """Draws an arrow head at the end of `path`, its two sides reaching back `long` points and out
     `wide`, filled when `solid`. Returns its tip, which matplotlib draws short of the end so that
@@ -284,17 +286,17 @@ def _draw_head[R: RendererBase](
     xs = [tip_x + long * dx + wide * dy, tip_x, tip_x + long * dx - wide * dy]
     ys = [tip_y + long * dy - wide * dx, tip_y, tip_y + long * dy + wide * dx]
     if solid:
-        draw_shape(xs, ys, color, fill, linewidth, alpha, renderer)
+        draw_shape(xs, ys, color, fill, linewidth, alpha, clip, renderer)
     else:
-        draw_round(xs, ys, color, linewidth, alpha, renderer)
+        draw_round(xs, ys, color, linewidth, alpha, clip, renderer)
     return (tip_x, tip_y)
 
 
 def _draw_bar[R: RendererBase](
-    path: Curve, reach: f64, color: str, linewidth: f64, alpha: f64, renderer: InOut[R]
+    path: Curve, reach: f64, color: str, linewidth: f64, alpha: f64, clip: bool, renderer: InOut[R]
 ) -> None:
     """Draws the bar across the start of `path`, `reach` points to each side."""
     nx, ny = _normal(path.x1 - path.x0, path.y1 - path.y0)
     xs = [path.x0 - reach * nx, path.x0 + reach * nx]
     ys = [path.y0 - reach * ny, path.y0 + reach * ny]
-    draw_round(xs, ys, color, linewidth, alpha, renderer)
+    draw_round(xs, ys, color, linewidth, alpha, clip, renderer)

@@ -9,6 +9,7 @@
 //! Lowering builds each as a call of the library's `<std>/frame_dates.byn`, which it chooses from
 //! the types of the two sides, so nothing is recorded here but the type of the result.
 
+use super::calls::Arguments;
 use super::{Body, relations};
 use crate::frames::ColumnClass;
 use syntax::{NodeId, Operator};
@@ -155,5 +156,37 @@ impl<'db> Body<'db> {
         }
         let element = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
         Some(Type::new(self.db, TypeKind::Array { element, rank: 1 }))
+    }
+
+    /// Reports the method `name`, called at `node` on `base`, an array of dates or spans, when it
+    /// needs numbers: `sum`, `prod` and `dot`, and `argmax` or `argmin` of more than one line.
+    /// `None` for any other method and any other array.
+    pub(super) fn dated_method_refused(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        (base, element): (Type<'db>, Type<'db>),
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let class = ColumnClass::of(self.db, element).filter(|class| class.is_plain())?;
+        let hint = match name {
+            "argmax" | "argmin" if self.dated(base).is_none() => {
+                "choose one line first, as in `a[0]` or `a[:, 0]`"
+            }
+            "sum" if class == ColumnClass::Span => {
+                "add the seconds: `timedelta(seconds=gaps.dt.total_seconds().sum())`"
+            }
+            "sum" | "prod" | "dot" => {
+                "take numbers from it first, such as `gaps / timedelta(hours=1)` of spans; `max` \
+                 and `min` give its last and its first element in order"
+            }
+            _ => return None,
+        };
+        self.untyped(arguments);
+        let message = format!("`{}` has no `{name}`", self.show(base));
+        let error = self
+            .lowerer
+            .error(node, &message, "not numbers", Some(hint));
+        Some(error)
     }
 }

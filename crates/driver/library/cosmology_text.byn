@@ -1,5 +1,6 @@
 """The `cosmology_text` library file: the text of the ECSV file `FLRW.write` writes, which AstroPy's
-`Cosmology.write` gives for the same model (roadmap 4.2.8.3). `cosmology_files` reads it back.
+`Cosmology.write` gives for the same model (roadmap 4.2.8.3), and the machine-readable table of the
+AAS journals, `format="ascii.mrt"` (roadmap 4.2.8.6). `cosmology_files` reads both back.
 
 The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program cannot import it.
 
@@ -10,31 +11,38 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from os import ErrorKind
 from pathlib import Path
 
+from astrobaryon_table_cds_write import cds_write
 from astrobaryon_table_ecsv_write import ecsv_text_cells
 from cosmology_flrw import DarkEnergy
 from cosmology_flrw import FLRW as Model
 from cosmology_shown import model_class
 
 
-def cosmology_format(path: str, format: str) -> Raises[None, ValueError]:
-    """Raises `ValueError` unless `format`, or without one the end of the name `path`, says that the
-    file is ECSV, the one format a model is written in here."""
-    if format == "" and not path.lower().endswith(".ecsv"):
+def cosmology_is_mrt(path: str, format: str) -> Raises[bool, ValueError]:
+    """Whether `format`, or without one the end of the name `path`, says that the file is a
+    machine-readable table. Raises `ValueError` unless it says that or ECSV, the two formats a model
+    is written in here."""
+    ending = path.lower()
+    if format == "" and not (ending.endswith(".ecsv") or ending.endswith(".mrt")):
         message = f"{path}: the file's name does not say its format; end it in .ecsv, or give "
         raise ValueError(message + "`format=\"ascii.ecsv\"`")
-    if format != "" and format != "ascii.ecsv":
-        raise ValueError(f"{path}: a cosmology is not written as '{format}' yet, but 'ascii.ecsv'")
+    if format not in ["", "ascii.ecsv", "ascii.mrt"]:
+        message = f"{path}: a cosmology is not written as '{format}' yet, but 'ascii.ecsv' or "
+        raise ValueError(message + "'ascii.mrt'")
+    return format == "ascii.mrt" or (format == "" and ending.endswith(".mrt"))
 
 
 def cosmology_write(
     model: Model, name: str, path: str, format: str, overwrite: bool,
 ) -> Raises[None, OSError | ValueError]:
     """Writes `model`, named `name`, to the file `path`. Raises as `FLRW.write` does."""
-    cosmology_format(path, format)
+    machine = cosmology_is_mrt(path, format)
     if not overwrite and Path(path).exists():
         message = f"File {path} already exists. If you mean to replace it then use the "
         message = message + "argument \"overwrite=True\"."
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
+    if machine:
+        return _write_mrt(model, name, path)
     text = _file_text(model, name)
     with open(path, "w") as out:
         out.write(text)
@@ -47,12 +55,16 @@ class _Table(Struct):
     marked: list[str]  # the lines that say which columns are quantities
     names: list[str]  # the columns' names
     cells: list[str]  # the row
+    units: list[str]  # the columns' units, empty for a plain number
+    abouts: list[str]  # what each column is
 
     def number(self: InOut[Self], name: str, value: f64, about: str) -> None:
         """Adds the column `name` of the plain number `value`, described as `about`."""
         self.header.append(f"# - {{name: {name}, datatype: float64, description: {about}}}")
         self.names.append(name.copy())
         self.cells.append(f"{value}")
+        self.units.append("")
+        self.abouts.append(about.copy())
 
     def quantity(self: InOut[Self], name: str, value: f64, unit: str, about: str) -> None:
         """Adds the column `name` of `value` in `unit`."""
@@ -60,6 +72,8 @@ class _Table(Struct):
         self.header.append(f"# - {{{parts}}}")
         self.names.append(name.copy())
         self.cells.append(f"{value}")
+        self.units.append(unit.copy())
+        self.abouts.append(about.copy())
         self.mark(name, unit)
 
     def mark(self: InOut[Self], name: str, unit: str) -> None:
@@ -70,11 +84,11 @@ class _Table(Struct):
         self.marked.append(f"#       value: !astropy.table.SerializedColumn {{name: {name}}}")
 
 
-def _file_text(model: Model, name: str) -> str:
-    """The file's text. An empty `name` and a model without neutrinos are `null`, as AstroPy writes
-    its None."""
+def _table_of(model: Model, name: str) -> _Table:
+    """The columns of `model`. An empty `name` and a model without neutrinos are `null`, as AstroPy
+    writes its None."""
     shape = model.shape
-    table = _Table([], [], [], [])
+    table = _Table([], [], [], [], [], [])
     if name == "":
         table.header.append("# - {name: name, datatype: string, subtype: json}")
         table.cells.append("null")
@@ -83,6 +97,8 @@ def _file_text(model: Model, name: str) -> str:
         cells = ecsv_text_cells(Array([name.copy()]))
         table.cells.append(cells[0].copy())
     table.names.append("name")
+    table.units.append("")
+    table.abouts.append("Description of name")
     table.quantity("H0", model.H0, "km / (Mpc s)", "Hubble constant at z=0.")
     critical = "density/critical density at z=0."
     table.number("Om0", shape.Om0, f"Omega matter; matter {critical}")
@@ -93,6 +109,41 @@ def _file_text(model: Model, name: str) -> str:
     _add_masses(table, model.m_nu)
     table.number("Ob0", model.Ob0, f"Omega baryon; baryonic matter {critical}")
     _add_dark_energy(table, model)
+    return table
+
+
+def _write_mrt(model: Model, name: str, path: str) -> Raises[None, OSError | ValueError]:
+    """Writes `model` as a machine-readable table, whose first column is its class. A name and
+    masses that are not there have no column, since the format has no way to say None; AstroPy
+    cannot write such a model."""
+    table = _table_of(model, name)
+    names = ["cosmology"]
+    datatypes = ["string"]
+    units = [""]
+    abouts = ["Description of cosmology"]
+    columns = [[model_class(model)]]
+    for k in range(len(table.names)):
+        column = table.names[k].copy()
+        if (column == "name" and name == "") or (column == "m_nu" and len(model.m_nu) == 0):
+            continue
+        words = column == "name" or column == "m_nu"
+        about = table.abouts[k].strip("'").copy()
+        if column == "m_nu":
+            about = f"[{Array(model.m_nu.copy())}] {about}"
+        # The format has no unit for the redshift.
+        plain = words or table.units[k] == "redshift"
+        datatypes.append("string" if words else "float64")
+        units.append("" if plain else table.units[k].copy())
+        abouts.append(about)
+        columns.append([table.cells[k].copy()])
+        names.append(column)
+    quantities = [unit != "" for unit in units]
+    cds_write(path, "ascii.mrt", names, datatypes, quantities, units, columns, 1, abouts)
+
+
+def _file_text(model: Model, name: str) -> str:
+    """The text of the ECSV file."""
+    table = _table_of(model, name)
     lines = ["# %ECSV 1.0", "# ---", "# datatype:"]
     lines.extend(table.header)
     lines.append("# meta: !!omap")
@@ -109,6 +160,8 @@ def _add_masses(table: InOut[_Table], m_nu: list[f64]) -> None:
     """Adds the column of the neutrinos' masses, a list in one cell."""
     about = "description: Mass of neutrino species."
     table.names.append("m_nu")
+    table.units.append("eV")
+    table.abouts.append("Mass of neutrino species.")
     if len(m_nu) == 0:
         table.header.append(f"# - {{name: m_nu, datatype: string, {about}, subtype: json}}")
         table.cells.append("null")

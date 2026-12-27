@@ -1,15 +1,20 @@
 """Internal file of the image library (roadmap 4.8.71): the steps that an `Editor` of
-`images.editing` can take back, how a layer shows, and the line around a selection. A program cannot
-import this file; `images.editing` re-exports `Look`.
+`images.editing` can take back, and how a layer shows. A program cannot import this file;
+`images.editing` re-exports `Look`.
 
 A step keeps what it takes to turn it back, and no more: the parts of a layer that a brush covered,
 the layer that was taken out, how a layer showed, or every layer before the picture was cut or
-turned. Turning a step back gives another step, the one
-that makes it again.
+turned. `turn_back` gives another step, the one that makes it again.
 """
 
 from images import Image
 from images.layers import Blend, Layer, merge_layers
+from images.selections import Selection
+from images_editing_masks import (
+    MaskPart, changed_mask, copied_mask, mask_in, part_of, put_part,
+)
+from images_flat import flatten, is_flat, on_black
+from images_tables import byte_tables
 
 
 class Change(Enum):
@@ -21,6 +26,7 @@ class Change(Enum):
     RAISE = 3  # swapped a layer with the one above it
     LOOK = 4  # changed how a layer shows, not its pixels
     SIZE = 5  # cut, scaled, turned or mirrored every layer
+    MASK = 6  # gave a layer a mask or took it away, and perhaps changed its pixels with it
 
 
 class Look(Struct, Copy):
@@ -47,8 +53,86 @@ class Step(Struct):
     change: Change  # what happened
     layer: int  # to which layer; for `RAISE` the lower one of the two
     look: Look  # for `LOOK`, how the layer showed before
-    patches: list[Patch] = []  # for `PAINT`, what was covered, the oldest first
+    patches: list[Patch] = []  # for `PAINT`, what was covered; the last is put back first
+    parts: list[MaskPart] = []  # for `PAINT`, the same of the layer's mask
+    mask: Selection | None = None  # for `MASK`, the mask before
     held: list[Layer] = []  # for `REMOVE`, the layer itself, and for `SIZE` all of them
+
+
+def turn_back(
+    layers: InOut[list[Layer]], step: Owned[Step]
+) -> Raises[tuple[Step, tuple[int, int, int, int]], ValueError]:
+    """Takes `step` back on `layers`. Gives the step that this was in turn, so that turning that one
+    back makes `step` again, and the part of the picture that changed, four zeros for none."""
+    layer = step.layer
+    change = step.change
+    if change == Change.PAINT or change == Change.MASK:
+        back = Step(change, layer, step.look)
+        if change == Change.MASK:
+            back.mask = copied_mask(layers[layer])
+            match step.mask:
+                case Selection() as mask:
+                    layers[layer].mask = mask.copy()
+                case None:
+                    layers[layer].mask = None
+        box = _turn_back_pixels(layers[layer], step, back)
+        columns, rows = layers[layer].image.size
+        return (back, box if change == Change.PAINT else (0, 0, columns, rows))
+    look = step.look
+    if change == Change.ADD:
+        change = Change.REMOVE
+        step.held.append(layers.pop(layer))
+    elif change == Change.REMOVE:
+        change = Change.ADD
+        layers.insert(layer, step.held.pop())
+    elif change == Change.RAISE:
+        above = layers.pop(layer + 1)
+        layers.insert(layer, above)
+    elif change == Change.SIZE:
+        exchange(layers, step.held)
+    else:
+        look = look_of(layers[layer])
+        show_as(layers[layer], step.look)
+    columns, rows = layers[0].image.size
+    return (Step(change, layer, look, held=step.held), (0, 0, columns, rows))
+
+
+def _turn_back_pixels(
+    layer: InOut[Layer], step: InOut[Step], back: InOut[Step]
+) -> Raises[tuple[int, int, int, int], ValueError]:
+    """What `turn_back` does for a step that changed pixels of a `layer` or its mask: puts the parts
+    back, the newest first, and keeps what they cover in `back`. Gives the part of the picture that
+    changed."""
+    left, top, right, bottom = layer.image.width, layer.image.height, 0, 0
+    while len(step.patches) > 0:
+        patch = step.patches.pop()
+        edges = (
+            patch.left, patch.top, patch.left + patch.before.width, patch.top + patch.before.height,
+        )
+        back.patches.append(Patch(patch.left, patch.top, layer.image.crop(edges)))
+        layer.image.paste(patch.before, (patch.left, patch.top))
+        left, top = min(left, edges[0]), min(top, edges[1])
+        right, bottom = max(right, edges[2]), max(bottom, edges[3])
+    while len(step.parts) > 0:
+        part = step.parts.pop()
+        rows, columns = part.before.shape
+        sides = (part.left, part.top, part.left + columns, part.top + rows)
+        back.parts.append(part_of(layer, sides))
+        put_part(layer, part)
+        left, top = min(left, sides[0]), min(top, sides[1])
+        right, bottom = max(right, sides[2]), max(bottom, sides[3])
+    return (left, top, right, bottom) if left < right else (0, 0, 0, 0)
+
+
+def exchange(layers: InOut[list[Layer]], others: InOut[list[Layer]]) -> None:
+    """Swaps what two lists hold."""
+    before: list[Layer] = []
+    while len(layers) > 0:
+        before.append(layers.pop(0))
+    while len(others) > 0:
+        layers.append(others.pop(0))
+    while len(before) > 0:
+        others.append(before.pop(0))
 
 
 def look_of(layer: Layer) -> Look:
@@ -70,44 +154,71 @@ def clear_layer(size: tuple[int, int], name: str) -> Raises[Layer, ValueError]:
     return Layer(Image.fromarray(clear), name=name)
 
 
-def is_plain(layer: Layer) -> bool:
-    """Whether `layer` is one picture without a mask, so that an editor can show all it holds."""
-    return not layer.is_group and layer.mask is None
+def with_image(layer: Layer, image: Owned[Image]) -> Raises[Layer, ValueError]:
+    """A layer that shows as `layer` does, with `image` itself, not a copy, as its pixels."""
+    made = Layer(
+        Image.new("RGBA", (1, 1)), mask=copied_mask(layer), name=layer.name,
+        composite=layer.composite,
+    )
+    show_as(made, look_of(layer))
+    made.image = image
+    return made
 
 
 def plain_layer(layer: Owned[Layer], size: tuple[int, int]) -> Raises[Layer, ValueError]:
-    """`layer` as one picture of `size`, a width and a height, with its mask applied, at 8 bits for
-    a colour. A group becomes the picture that its layers make. It shows as `layer` did."""
+    """`layer` as one picture of `size`, a width and a height, at 8 bits for a colour, with a mask
+    as large when it had one. A group becomes the picture that its layers make. It shows as `layer`
+    did."""
     look = look_of(layer)
     name = layer.name.copy()
     composite = layer.composite
+    mask = mask_in(layer, size)
     # Alone and seen in full, so that its pixels come out as they are.
     layer.opacity = 1.0
     layer.visible = True
+    layer.mask = None
     alone = [layer]
     image = merge_layers(alone, size).convert("RGBA")
-    made = Layer(image, name=name, composite=composite)
+    made = Layer(image, mask=mask, name=name, composite=composite)
     show_as(made, look)
     return made
 
 
-def draw_outline(
-    shown: InOut[Array[u8, 3]], selected: Array[f32, 2], box: tuple[int, int, int, int]
-) -> None:
-    """Draws a dashed black and white line just inside the edge of what is `selected`, on the part
-    of the picture `shown` inside `box`, its left, top, right and bottom."""
+def changed_layer(
+    layer: Layer, change: Callable[[Image], Raises[Image, ValueError]]
+) -> Raises[Layer, ValueError]:
+    """`layer` after what `change` does to its image and its mask, such as cutting or turning."""
+    made = Layer(
+        Image.new("RGBA", (1, 1)), mask=changed_mask(layer, change), name=layer.name,
+        composite=layer.composite,
+    )
+    show_as(made, look_of(layer))
+    made.image = change(layer.image)
+    return made
+
+
+def put_together(
+    flat: InOut[Array[u8, 3]], layers: list[Layer], box: tuple[int, int, int, int]
+) -> Raises[None, ValueError]:
+    """Writes what `layers`, each as large as the picture, make into the part `box` of `flat`, on
+    black where they are clear."""
+    if all(is_flat(layer) for layer in layers):
+        flatten(flat, layers, box)
+        return
+    # Layers of GIMP 2.8 mix in a way that only `merge_layers` knows.
     left, top, right, bottom = box
-    rows, columns = selected.shape
-    wide = max(columns, rows) // 800 + 1  # still a line when all of a large picture is on a screen
-    for row in range(top, bottom):
+    parts: list[Layer] = []
+    for layer in layers:
+        if layer.visible:
+            mask = Selection(part_of(layer, box).before)
+            part = Layer(layer.image.crop(box), mask=mask, composite=layer.composite)
+            show_as(part, look_of(layer))
+            parts.append(part)
+    merged = merge_layers(parts, (right - left, bottom - top)).to_array(u8)
+    tables = byte_tables()
+    for row in prange(top, bottom):
         for column in range(left, right):
-            if selected[row, column] < 0.5:
-                continue
-            inside = row >= wide and row + wide < rows
-            inside = inside and column >= wide and column + wide < columns
-            if inside and min(
-                selected[row - wide, column], selected[row + wide, column],
-                selected[row, column - wide], selected[row, column + wide],
-            ) >= 0.5:
-                continue
-            shown[row, column, :] = 255 if (row + column) // (4 * wide) % 2 == 0 else 0
+            alpha = merged[row - top, column - left, 3]
+            for channel in range(3):
+                sample = merged[row - top, column - left, channel]
+                flat[row, column, channel] = on_black(sample, alpha, tables)
