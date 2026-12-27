@@ -24,7 +24,7 @@ fn writers(body: &str) -> Result<Vec<&'static str>, String> {
 fn compiled(body: &str) -> Result<String, String> {
     let program = format!(
         "import sys\nfrom io import BytesIO\nfrom pathlib import Path\n\nfrom images import \
-         Image\n\n\ndef main() -> Raises[None, OSError | ValueError]:\n    image = \
+         Image\nfrom images.editing import Editor\n\n\ndef main() -> Raises[None, OSError | ValueError]:\n    image = \
          Image.new(\"RGB\", (2, 2))\n    name = sys.argv[1].copy()\n    {}\n",
         body.replace('\n', "\n    ")
     );
@@ -86,6 +86,33 @@ fn a_name_made_as_the_program_runs_keeps_every_writer() {
     ] {
         assert_eq!(writers(body).as_deref(), Ok(&ALL[..]), "{body}");
     }
+}
+
+/// `Editor.save` gives its name to the library, which saves the picture, so the names of the
+/// program's own calls count, and those of `Image.save` beside them. An `.xcf` file has a writer of
+/// its own.
+#[test]
+fn an_editor_keeps_the_writers_that_its_program_names() -> Result<(), String> {
+    for (body, found, has_layers) in [
+        ("editor.save(\"a.png\")", &[][..], false),
+        ("editor.save(\"a.JPG\", quality=90)", &ALL[1..2], false),
+        ("editor.save(\"a.xcf\")", &[], true),
+        (
+            "editor.save(\"a.png\")\nimage.save(\"b.qoi\")",
+            &ALL[..1],
+            false,
+        ),
+        ("editor.save(name)", &ALL[..], true),
+        ("image.save(name)\neditor.save(\"a.png\")", &ALL[..], true),
+    ] {
+        let body = format!("editor = Editor.from_image(image)\n{body}");
+        assert_eq!(writers(&body)?, found, "{body}");
+        let module = compiled(&body)?;
+        let layers = (module.lines())
+            .any(|line| line.starts_with("define ") && line.contains("xcf_write.written"));
+        assert_eq!(layers, has_layers, "{body}");
+    }
+    Ok(())
 }
 
 /// What was left out panics with a message that asks for a report, should the compiler have missed
