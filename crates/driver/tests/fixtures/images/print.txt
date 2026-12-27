@@ -1,0 +1,40 @@
+print-inch.jpg 300.0000 by 72.0000
+print-notes.jpg 255.2700 by 127.0000
+print-notes.webp 255.2700 by 127.0000
+print-metre.png 300.0000 by 72.0000
+print-metre.bmp 300.0000 by 72.0000
+print-centimetre.tif 299.9994 by 127.0000
+print-gimp.xcf 240.0000 by 118.2500
+print-gimp.psd 240.0000 by 118.2500
+png None | 300.0000 by 72.0000 | 299.7200 by 118.1100
+jpg None | 300.0000 by 72.0000 | 300.0000 by 118.0000
+tif None | 300.0000 by 72.0000 | 299.7200 by 118.1100
+webp None | 300.0000 by 72.0000 | 299.7200 by 118.1100
+bmp None | 300.0000 by 72.0000 | 299.7200 by 118.1100
+xcf None | 300.0000 by 118.2500
+psd None | 300.0000 by 118.2500
+psb None | 300.0000 by 118.2500
+png 299.7200 by 72.0000 {'XResolution': '299.72', 'YResolution': '72', 'ResolutionUnit': '2'}
+jpg 300.0000 by 72.0000 {'XResolution': '299.72', 'YResolution': '72', 'ResolutionUnit': '2'}
+tif 299.7200 by 72.0000 None
+webp 299.7200 by 72.0000 {'XResolution': '299.72', 'YResolution': '72', 'ResolutionUnit': '2'}
+kept in xcf 240.0000 by 118.2500
+kept in psd 240.0000 by 118.2500
+kept in png 240.0000 by 118.2624
+kept in jpg 240.0000 by 118.0000
+kept in tif 240.0000 by 118.2500
+kept in webp 240.0000 by 118.2500
+kept in bmp 240.0000 by 118.2624
+kept in gif None
+changed 150.0000 by 150.0000
+a .gif file has no room for dpi: use PNG, JPEG, TIFF, WebP or BMP
+dpi is 1 to 30000 pixels an inch, not 0.0 by 72.0
+dpi is 1 to 30000 pixels an inch, not 72.0 by 30001.0
+print-inch.jpg damaged: 2400 tried, True
+print-notes.jpg damaged: 2400 tried, True
+print-notes.webp damaged: 624 tried, True
+print-metre.png damaged: 392 tried, True
+print-metre.bmp damaged: 536 tried, True
+print-centimetre.tif damaged: 1056 tried, True
+print-gimp.xcf damaged: 2400 tried, True
+print-gimp.psd damaged: 2400 tried, True

@@ -40,6 +40,7 @@ small pictures of layers in `images_editing_small`, and saving in `images_editin
 from images import Image
 from images.captions import caption_in
 from images.exif import exif_in
+from images.printing import dpi_in
 from images.layers import Layer, LayeredImage, open_layers
 from images.profiles import Profile
 from images.selections import Selection
@@ -174,7 +175,9 @@ class Editor(Struct):
         return editor
 
     def _take_notes(self: InOut[Self], path: str) -> Raises[None, OSError]:
-        """Takes the notes of a camera and the caption from the file at `path`."""
+        """Takes the notes of a camera, the caption and the size in print from the file at
+        `path`."""
+        self._warper._painter._order._whole._stack._colors.dpi = dpi_in(path)
         try:
             self._warper._painter._order._whole._stack._colors.exif = exif_in(path)
         except ValueError as error:

@@ -62,6 +62,7 @@ from images_paste import cut, put, put_channel, put_through, repeated
 from images_places import Transform as Transform
 from images_places import Mapping, mapped, mapping_of
 from images_pillow import byte_as_number, laid_over, mixed, reduced, tallied, word_as_number
+from images_print_files import with_dpi
 from images_resample import Resampling as Resampling
 from images_resample import divided, fitted, multiplied, part_of, resized, whole_of
 from images_shapes import LONGEST, Span, check_box, check_ellipse, check_outline, check_place
@@ -2129,6 +2130,60 @@ class Image(Struct):
         extension = "." + format.lower()
         file = self._file(extension, compress_level, quality, icc_profile, exif, lossless)
         fp.write(with_xmp(file, extension, xmp))
+
+    def save(
+        self, fp: str, format: str | None = None, compress_level: int = 6, quality: int = 75,
+        icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False, *, dpi: tuple[f64, f64], xmp: Array[u8, 1] | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same for a print with `dpi` pixels an inch, across and down, for PNG, JPEG, TIFF,
+        WebP and BMP. The notes `exif` then say the same. A JPEG file holds whole numbers an inch,
+        and PNG and BMP files whole numbers a metre. `dpi_in` of `images.printing` reads them.
+
+        # Errors
+
+        `ValueError` and `OSError` as without, and `ValueError` for another format and for a number
+        outside 1 to 30000.
+        """
+        extension = Path(fp).suffix.lower() if format is None else "." + format.lower()
+        file = self._file(extension, compress_level, quality, icc_profile, None, lossless)
+        file = with_dpi(file, extension, dpi, exif)
+        if xmp is not None:
+            file = with_xmp(file, extension, xmp)
+        file.tofile(fp)
+
+    def save(
+        self, fp: Path, format: str | None = None, compress_level: int = 6, quality: int = 75,
+        icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False, *, dpi: tuple[f64, f64], xmp: Array[u8, 1] | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same for a file named by a `Path`.
+
+        # Errors
+
+        `ValueError` and `OSError` as for the name as text.
+        """
+        self.save(
+            str(fp), format, compress_level, quality, icc_profile, exif, lossless, dpi=dpi, xmp=xmp
+        )
+
+    def save(
+        self, fp: InOut[BytesIO], format: str, compress_level: int = 6, quality: int = 75,
+        icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False, *, dpi: tuple[f64, f64], xmp: Array[u8, 1] | None = None,
+    ) -> Raises[None, OSError | ValueError]:
+        """The same into a file in memory.
+
+        # Errors
+
+        `ValueError` and `OSError` as for a file on disk.
+        """
+        extension = "." + format.lower()
+        file = self._file(extension, compress_level, quality, icc_profile, None, lossless)
+        file = with_dpi(file, extension, dpi, exif)
+        if xmp is not None:
+            file = with_xmp(file, extension, xmp)
+        fp.write(file)
 
     def _file(
         self, extension: str, compress_level: int, quality: int, profile: Array[u8, 1] | None,

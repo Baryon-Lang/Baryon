@@ -9,6 +9,11 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **The size in print stays**: an `Editor` keeps how many pixels of a picture are an inch on paper,
+  which [`dpi_in`](docs/reference/image-printing.md) of the new module `images.printing` reads from
+  JPEG, PNG, TIFF, WebP, BMP, XCF and Photoshop files, and `Image.save` and `save_layers` write with
+  `dpi` (roadmap 4.8.24.3). Until now each saved file lost it, so that a picture of 300 pixels an
+  inch was printed four times as large.
 - **A median blur that stays quick at a large radius** in float pictures and in the filter
   `gegl:median-blur` of layers, in all three shapes: its time grows with the radius, where it grew
   with the square of it (roadmap 4.8.7.11).

@@ -1,0 +1,99 @@
+"""The size in print: what other programs wrote, read; every format written and read back; what a
+file's notes then say; an `Editor` that keeps it; and damaged files, which give a number, none or an
+error. The files `made.*` are those that `print.py` had Pillow and GIMP read.
+"""
+
+from images import Image
+from images.editing import Editor
+from images.exif import exif_in
+from images.layers import Layer, save_layers
+from images.printing import dpi_in
+
+
+def told(path: str) -> Raises[str, OSError]:
+    """What `dpi_in` finds."""
+    found = dpi_in(path)
+    return "None" if found is None else f"{found[0]:.4f} by {found[1]:.4f}"
+
+
+def refused(path: str, dpi: tuple[f64, f64]) -> str:
+    """Why a file is not saved with `dpi`."""
+    try:
+        Image.new("L", (2, 2)).save(path, dpi=dpi)
+    except ValueError as error:
+        return error.message
+    except OSError as error:
+        return "OSError"
+    return "saved"
+
+
+def damaged(name: str) -> Raises[None, OSError]:
+    """Counts what each file gives that has one byte of `name` changed."""
+    data = Array.fromfile(name, u8)
+    numbers, nothing, errors = 0, 0, 0
+    for k in range(min(len(data), 600)):
+        for value in [0, 1, 255]:
+            other = data.copy()
+            other[k] = u8(value)
+            other.tofile("damaged")
+            try:
+                if dpi_in("damaged") is None:
+                    nothing += 1
+                else:
+                    numbers += 1
+            except OSError as error:
+                errors += 1
+        data[:k].copy().tofile("damaged")
+        try:
+            if dpi_in("damaged") is None:
+                nothing += 1
+            else:
+                numbers += 1
+        except OSError as error:
+            errors += 1
+    print(name, "damaged:", numbers + nothing + errors, "tried,", numbers > 0 and nothing > 0)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    others = [
+        "print-inch.jpg", "print-notes.jpg", "print-notes.webp", "print-metre.png",
+        "print-metre.bmp", "print-centimetre.tif", "print-gimp.xcf", "print-gimp.psd",
+    ]
+    for name in others:
+        print(name, told(name))
+    picture = Image.new("RGB", (6, 4), "navy")
+    for ending in ["png", "jpg", "tif", "webp", "bmp"]:
+        name = "made." + ending
+        picture.save(name)
+        plain = told(name)
+        picture.save(name, dpi=(300.0, 72.0))
+        whole = told(name)
+        picture.save(name, dpi=(299.72, 118.11))
+        print(ending, plain, "|", whole, "|", told(name))
+    for ending in ["xcf", "psd", "psb"]:
+        name = "made." + ending
+        save_layers(name, [Layer(picture)], (6, 4))
+        plain = told(name)
+        save_layers(name, [Layer(picture)], (6, 4), dpi=(300.0, 118.25))
+        print(ending, plain, "|", told(name))
+    # The notes of a camera never say another size than the file.
+    notes = exif_in("print-notes.jpg")
+    if notes is not None:
+        for ending in ["png", "jpg", "tif", "webp"]:
+            name = "noted." + ending
+            picture.save(name, exif=notes.data, dpi=(299.72, 72.0))
+            again = exif_in(name)
+            tags = "None" if again is None else f"{again.tags()}"
+            print(ending, told(name), tags)
+    editor = Editor.open("print-gimp.xcf")
+    for ending in ["xcf", "psd", "png", "jpg", "tif", "webp", "bmp", "gif"]:
+        editor.save("kept." + ending)
+        print("kept in", ending, told("kept." + ending))
+    editor.dpi = (150.0, 150.0)
+    editor.save("kept.png")
+    print("changed", told("kept.png"))
+    print(refused("no.gif", (72.0, 72.0)))
+    print(refused("no.png", (0.0, 72.0)))
+    print(refused("no.png", (72.0, 30001.0)))
+    for name in others:
+        damaged(name)
