@@ -22,6 +22,8 @@ class Staying(Struct):
     filters: list[LayerFilter]  # the first to be used first
     row: int  # which one the panel shows
     trial: Trial | OfGimp  # that one, on what those before it make
+    worked: list[LayerFilter]  # the filters as the picture shows them, to go back to
+    said: str  # why it went back to those, or nothing
 
     def begin(editor: InOut[Editor]) -> Raises[Staying, RuntimeError | ValueError]:
         """The filters of the chosen layer of `editor`, the last one shown, and a step in which to
@@ -38,7 +40,7 @@ class Staying(Struct):
         last = len(filters) - 1
         trial = opened_again(filters[last], used(below, filters, 0, last, 1.0))
         editor.change_filters(filters, editor.pixels())
-        return Staying(below, filters, last, trial)
+        return Staying(below, filters, last, trial, filters.copy(), "")
 
     def title(self) -> str:
         """What the panel is called."""
@@ -66,6 +68,27 @@ class Staying(Struct):
 
     def change(
         self: InOut[Self], editor: InOut[Editor]
+    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+        """Puts what the filters make on the chosen layer of `editor`, and gives the part that
+        changed. When one refuses its settings, such as a blur that needs more memory than a
+        picture may take, the filters are again what they were, and `said` tells why."""
+        self.said = ""
+        try:
+            changed = self._put(editor)
+            self.worked = self.filters.copy()
+            return changed
+        except ValueError as error:
+            self._go_back(error.message)
+        return self._put(editor)
+
+    def _go_back(self: InOut[Self], why: str) -> Raises[None, RuntimeError | ValueError]:
+        """Makes the filters what they were when they worked last."""
+        self.said = f"{why.capitalize()}."
+        self.filters = self.worked.copy()
+        self._turn_to(min(self.row, len(self.filters) - 1))
+
+    def _put(
+        self, editor: InOut[Editor]
     ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
         """Puts what the filters make on the chosen layer of `editor`, and gives the part that
         changed."""
@@ -101,11 +124,16 @@ class Staying(Struct):
                 is_whole = is_whole or needs_whole(filter_in(each))
         return StandIn.of(editor, view, self.below, is_whole=is_whole)
 
-    def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
-        """Shows in the small picture what the filters do with their settings as they are now."""
-        small = used(
-            stand_in.before, self.filters, 0, len(self.filters), float(stand_in.step)
-        )
+    def follow(self: InOut[Self], stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
+        """Shows in the small picture what the filters do with their settings as they are now, or
+        what they did before when one refuses its settings."""
+        step, count = float(stand_in.step), len(self.filters)
+        small = stand_in.before.copy()
+        try:
+            small = used(stand_in.before, self.filters, 0, count, step)
+        except ValueError as error:
+            self._go_back(error.message)
+            small = used(stand_in.before, self.filters, 0, len(self.filters), step)
         # A selection does not hold them back, as it would `replace`.
         stand_in.editor.change_filters([LayerFilter("All")], small, same_step=True)
 
@@ -117,6 +145,19 @@ class Staying(Struct):
         self: InOut[Self], ui: InOut[gui.Ui], view: gui.View
     ) -> Raises[bool, RuntimeError | ValueError]:
         """Shows the settings for this turn, and gives whether one of them changed."""
+        try:
+            return self._panel(ui, view)
+        except ValueError as error:
+            self._go_back(error.message)  # those before the chosen one refuse their settings
+        ui.again()
+        return True
+
+    def _panel(
+        self: InOut[Self], ui: InOut[gui.Ui], view: gui.View
+    ) -> Raises[bool, RuntimeError | ValueError]:
+        """`panel`, but for what a filter refuses."""
+        if self.said != "":
+            ui.text(self.said)
         if len(self.filters) == 0:
             ui.text("None is left.")
             return False
