@@ -98,6 +98,13 @@ class Listing(Struct):
         look = editor.look()
         percent = 100.0 * look.opacity
         faded = ui.slider("Opacity", percent, 0.0, 100.0)
+        # Its own pixels without its effects, so it says nothing for a layer that has none.
+        if look.fill < 1.0 or len(editor.layers[editor.chosen].effects) > 0:
+            fill = ui.slider("Fill", 100.0 * look.fill, 0.0, 100.0)
+            if fill != 100.0 * look.fill:
+                look.fill = 0.01 * fill
+                editor.change_look(look)
+                return True
         # A group has one way more: its layers mix with what is below it one by one.
         is_group = editor.layers[editor.chosen].is_group
         ways = self.blends + (["Pass through"] if is_group else [])
