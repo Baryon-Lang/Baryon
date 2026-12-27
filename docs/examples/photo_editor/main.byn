@@ -72,7 +72,7 @@ together only the pixels under it.
 
 import sys
 import gui
-from adjusting import Adjusting, adjustments
+from adjusting import Adjusting, add_table, adjustments
 from arranging import arrange, edit_names, layer_names, refusal, reshape
 from brushes import Brushes
 from colors import choose_colors, palette, seen_at
@@ -118,7 +118,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     pulled = (0, 0)  # how far right and down it has pulled the layer since
     writing = Writing.first()
     filters = [named(Filter(k).name) for k in range(IN_MENU)]
-    adjusted = [named(filter.name) for filter in adjustments()]
+    adjusted = [named(filter.name) for filter in adjustments()] + ["Table from a file"]
     trial: Trial | Handles | Adjusting | Effects | None = None  # what a person tries
     stand_in: StandIn | None = None  # shows while a large picture waits for the filter
     is_behind = False  # whether the picture does not show the filter's settings yet
@@ -499,7 +499,11 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             view.fit()
         ui.beside()
         adjustment = ui.menu("Adjust", adjusted)
-        if adjustment >= 0:
+        if adjustment == len(adjusted) - 1:
+            said = add_table(ui, editor)
+            is_new = True  # for the list of layers
+            ui.again()
+        elif adjustment >= 0:
             trial = Adjusting.begin(adjustments()[adjustment], editor)
             everything = True
             ui.again()

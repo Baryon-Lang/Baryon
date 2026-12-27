@@ -2,7 +2,8 @@
 and leave those pixels as they are.
 
 `Adjusting` shows the same settings as the filter of that name, and lays them on such a layer in
-place of the pixels, so a person can open them again at any time.
+place of the pixels, so a person can open them again at any time. `add_table` lays one there that
+does what a table of colours in a file says.
 """
 
 import gui
@@ -11,6 +12,8 @@ from filters import Filter, Trial, settings_of
 from images import Image
 from images.editing import Editor
 from images.layers import Adjustment, AdjustmentKind
+from images.resources import load_color_lookup
+from pictures import name_in
 from stand_in import StandIn
 
 
@@ -21,6 +24,22 @@ def adjustments() -> list[Filter]:
         Filter.EXPOSURE, Filter.BLACK_AND_WHITE, Filter.ONE_COLOUR, Filter.TWO_SHADES,
         Filter.FEW_SHADES, Filter.NEGATIVE,
     ]
+
+
+def add_table(ui: InOut[gui.Ui], editor: InOut[Editor]) -> Raises[str, ValueError]:
+    """Asks for a `.cube` file, and puts a layer that changes the colours as it says above the
+    chosen one of `editor`. Gives what to say about it, or nothing."""
+    path = gui.open_file(ui, "Open a table of colours", endings=[".cube"])
+    if path is None:
+        return ""
+    try:
+        editor.add_adjustment(load_color_lookup(path), name_in(path))
+        editor.name_step("Table")
+    except OSError as error:
+        return "That file does not open."
+    except ValueError as error:
+        return f"{error.message[0].upper()}{error.message[1:]}."
+    return ""
 
 
 def gamma_of(middle: f64) -> f64:
