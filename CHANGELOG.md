@@ -373,6 +373,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- `H`, `critical_density`, `efunc`, `inv_efunc`, `Om`, `Ob` and `Odm` of a cosmology take an array
+  of redshifts several at a time: `Planck18().H(z)` takes 24 ms for a million on one core and 9 on
+  four, where one redshift after the other took 74 and 18
+  ([Cost](docs/reference/astrobaryon-cosmology.md#cost), roadmap 4.2.8.7).
 - **Histograms are counted on every core**, with the same counts: ten million values in 100 bins
   take 0.02 s on four cores where they took 0.075, and bins given as an array or by a rule are found
   without a sort: `astrobaryon.stats.histogram(x, "scott")` of a million values takes 6 ms on one

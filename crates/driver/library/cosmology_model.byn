@@ -51,6 +51,9 @@ from cosmology_arrays import distances as _distances, distmod_array as _distmod_
 from cosmology_arrays import lookback_time_array as _lookback_time_array
 from cosmology_arrays import luminosity_distance_array as _luminosity_distance_array
 from cosmology_arrays_each import each as _each, each_integral as _each_integral
+from cosmology_arrays_rates import critical_density_array as _critical_density_array
+from cosmology_arrays_rates import efunc_array as _efunc_array, inv_efunc_array as _inv_efunc_array
+from cosmology_arrays_rates import matter_array as _matter_array
 
 
 class Distances(Struct, Copy):
@@ -226,7 +229,7 @@ class FLRW(Struct):
 
     def Om(self, z: Array[f64, 1]) -> Array[f64, 1]:
         """`Om` at each redshift of `z`, in parallel, each element with the scalar's bits."""
-        return _each(self._model, z, _Om)
+        return _matter_array(self._model, z, self._model.shape.Om0)
 
     def Ob(self, z: f64) -> f64:
         """The baryon density parameter at redshift `z`."""
@@ -234,7 +237,7 @@ class FLRW(Struct):
 
     def Ob(self, z: Array[f64, 1]) -> Array[f64, 1]:
         """`Ob` at each redshift of `z`, in parallel, each element with the scalar's bits."""
-        return _each(self._model, z, _Ob)
+        return _matter_array(self._model, z, self._model.Ob0)
 
     def Odm(self, z: f64) -> f64:
         """The dark matter density parameter at redshift `z`."""
@@ -242,7 +245,7 @@ class FLRW(Struct):
 
     def Odm(self, z: Array[f64, 1]) -> Array[f64, 1]:
         """`Odm` at each redshift of `z`, in parallel, each element with the scalar's bits."""
-        return _each(self._model, z, _Odm)
+        return _matter_array(self._model, z, _Odm0(self._model))
 
     def Ok(self, z: f64) -> f64:
         """The curvature density parameter at redshift `z`."""
@@ -290,7 +293,7 @@ class FLRW(Struct):
 
     def efunc(self, z: Array[f64, 1]) -> Array[f64, 1]:
         """`efunc` at each redshift of `z`, in parallel, each element with the scalar's bits."""
-        return _each(self._model, z, _efunc)
+        return _efunc_array(self._model, z)
 
     def inv_efunc(self, z: f64) -> f64:
         """`1 / E(z)`, the integrand of the comoving distance."""
@@ -298,7 +301,7 @@ class FLRW(Struct):
 
     def inv_efunc(self, z: Array[f64, 1]) -> Array[f64, 1]:
         """`inv_efunc` at each redshift of `z`, in parallel, each element with the scalar's bits."""
-        return _each(self._model, z, _inv_efunc)
+        return _inv_efunc_array(self._model, z)
 
     def w(self, z: f64) -> f64:
         """The dark energy equation of state at redshift `z`: its pressure over its density."""
@@ -332,7 +335,7 @@ class FLRW(Struct):
 
     def H(self, z: Array[f64, 1]) -> Quantity[Array[f64, 1], u.km / u.s / u.Mpc]:
         """`H` at each redshift of `z`, in parallel, each element with the scalar's bits."""
-        return _each(self._model, z, _H) * (u.km / u.s / u.Mpc)
+        return _efunc_array(self._model, z, self._model.H0) * (u.km / u.s / u.Mpc)
 
     def critical_density(self, z: f64) -> Quantity[u.g / u.cm ** 3]:
         """The critical density at redshift `z`."""
@@ -341,7 +344,7 @@ class FLRW(Struct):
     def critical_density(self, z: Array[f64, 1]) -> Quantity[Array[f64, 1], u.g / u.cm ** 3]:
         """`critical_density` at each redshift of `z`, in parallel, each element with the
         scalar's bits."""
-        return _each(self._model, z, _critical_density) * (u.g / u.cm ** 3)
+        return _critical_density_array(self._model, z) * (u.g / u.cm ** 3)
 
     def Tcmb(self, z: f64) -> Quantity[u.K]:
         """The CMB temperature at redshift `z`."""

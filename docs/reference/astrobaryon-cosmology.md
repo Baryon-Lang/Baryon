@@ -334,3 +334,8 @@ against AstroPy's 142 µs, and `distances(z)` about 3.5 µs at low redshift. For
 1.1 s on 4 cores, against AstroPy's 13.5 s for the same arrays. A model holds its parameters and
 a list per neutrino species; making one costs a few microseconds. `z_at_value("age", ...)`
 under `Planck18()` takes about 0.75 ms against AstroPy's 4.6 ms.
+
+`efunc`, `inv_efunc`, `H`, `critical_density`, `Om`, `Ob` and `Odm` of an array take each step of
+the calculation for 1,024 redshifts together: `Planck18().H(z)` of 1,000 redshifts takes 19 µs, and
+of a million 24 ms on one core and 9 on four, where AstroPy takes 33 µs and 18 ms on one. Most of it
+is the two powers for each massive kind of neutrino, which Baryon rounds correctly.
