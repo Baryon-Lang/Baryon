@@ -10,7 +10,7 @@ come is in [roadmap](../../ROADMAP.md) 4.8.
 | --- | --- |
 | [Colour adjustments](image-colors.md) | 33 functions, from `levels` and `curves` to `decompose`, which have a page of their own |
 | [Blurs and area filters](image-blurs.md) | 14 functions, from `gaussian_blur` to `focus_blur` and `pixelize`, on a page of their own |
-| [Detail, edges and noise](image-detail.md) | 20 functions, from `unsharp_mask` and `noise_reduction` to `edge` and `distance_map`, on a page of their own |
+| [Detail, edges and noise](image-detail.md) | 25 functions, from `unsharp_mask` and `noise_reduction` to `edge` and `distance_map`, on a page of their own |
 | [Bending](image-distorts.md) | 14 functions, from `ripple` and `lens_distortion` to `page_curl`, on a page of their own |
 | [Relief, prints and tiles](image-prints.md) | 5 functions, `emboss`, `engrave`, `newsprint`, `video_degradation` and `mosaic`, on a page of their own |
 | [Pictures seen through another](image-mapping.md) | 6 functions, from `bump_map` and `displace` to `little_planet` and `fractal_trace`, on a page of their own |
