@@ -1,0 +1,72 @@
+"""Internal file of the image library (roadmap 4.8.98): a table that answers for a function from a
+number to an 8-bit sample. A program cannot import this file.
+
+The last things most filters do to a sample are powers, which take longer than all the rest. But the
+result is one of 256 samples, and between the places where it goes from one to the next, nothing is
+left to work out. So the numbers from 0 to 1 are cut into 65,536 cells, and a cell in which nothing
+changes, nor in its neighbours, holds its sample. Fewer than 800 do not, and there the function
+itself is asked. So the results are those of the function, every one, and a number that is off by
+less than a cell is as good as the exact one wherever a cell answers.
+"""
+
+from images_colors import encoded
+
+_CELLS: Final = 65536
+_PLACES: Final = 16384
+
+
+class Steps(Struct):
+    """The table for one function."""
+
+    samples: Array[i16, 1]  # of each cell, or -1 where the function has to be asked
+
+
+def steps_of[S](change: Callable[[f64, S], u8], settings: S) -> Steps:
+    """The table for `change`, which never falls or never rises from 0 to 1. It is asked some 4,000
+    times: halving a stretch ends where both ends give one sample."""
+    ends = Array.zeros(_CELLS + 1, i16)
+    ends[0] = i16(change(0.0, settings))
+    ends[_CELLS] = i16(change(1.0, settings))
+    width = _CELLS
+    while width > 1:
+        half = width // 2
+        for first in range(0, _CELLS, width):
+            low, high = ends[first], ends[first + width]
+            if low == high:
+                ends[first + half] = low
+            else:
+                ends[first + half] = i16(change((first + half) / _CELLS, settings))
+        width = half
+    samples = Array.zeros(_CELLS, i16)
+    for cell in range(_CELLS):
+        before, after = ends[max(0, cell - 1)], ends[min(_CELLS, cell + 2)]
+        samples[cell] = before if before == after else i16(-1)
+    return Steps(samples)
+
+
+def step_at(number: f64, steps: Steps) -> int:
+    """The sample for `number`, which may be off by less than 1 / 65,536, or -1 where the function
+    has to be asked. Below 0 counts as 0 and above 1 as 1."""
+    kept = max(0.0, min(number, 1.0))
+    # The place is inside, for a NaN too, so its check is left out.
+    with unsafe:
+        return int(steps.samples.unchecked[min(int(kept * _CELLS), _CELLS - 1)])
+
+
+def encoded_places() -> Array[f64, 1]:
+    """The table that `nearly_encoded` reads."""
+    places = Array.zeros(_PLACES + 2, f64)
+    for i in range(_PLACES + 2):
+        places[i] = encoded(i / _PLACES)
+    return places
+
+
+def nearly_encoded(light: f64, places: Array[f64, 1]) -> f64:
+    """The sRGB number for `light` from 0 to 1, off by less than 0.000004: read between two entries
+    of the table, in a tenth of the time of the power."""
+    place = max(0.0, min(light, 1.0)) * _PLACES
+    below = int(place)
+    # Inside, as in `step_at`.
+    with unsafe:
+        low, high = places.unchecked[below], places.unchecked[below + 1]
+        return low + (place - below) * (high - low)
