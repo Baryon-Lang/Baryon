@@ -14,7 +14,7 @@ blue are. A program that passes it over shows such a photograph paler than it is
 | [`profile_in(path)`](#from-a-file) | The `Profile` of a PNG, JPEG, TIFF, WebP or XCF file, or `None` |
 | [`profile.to_srgb(image)`, `profile.from_srgb(image)`](#to-a-screen-and-back) | A picture turned into sRGB, or from it |
 | [`profile.converted(image, target)`](#to-a-screen-and-back) | The same between any two |
-| [`image.save(path, icc_profile=profile.data)`](#into-a-file) | A PNG, JPEG or TIFF file that carries it |
+| [`image.save(path, icc_profile=profile.data)`](#into-a-file) | A PNG, JPEG, TIFF or WebP file that carries it |
 | [`Profile.srgb()`, `Profile.display_p3()`, `Profile.adobe_rgb()`](#profiles-by-name) | The ones that photographs have most often |
 | [`Profile.from_bytes(data)`](#profiles-by-name) | The one whose bytes you have |
 | [`profile.converter(target)`](#many-pictures) | What converts arrays, worked out once |
@@ -70,9 +70,9 @@ and blue at their ends, which is the relative colorimetric intent without black 
 
 ## Into a file
 
-`icc_profile` puts the bytes of a profile into a PNG, JPEG or TIFF file, as Pillow's argument of
-that name does. The samples stay as they are, so convert first, or give the profile they have. Any
-other format raises `ValueError`, since colours without their profile would be wrong: save
+`icc_profile` puts the bytes of a profile into a PNG, JPEG, TIFF or WebP file, as Pillow's argument
+of that name does. The samples stay as they are, so convert first, or give the profile they have.
+Any other format raises `ValueError`, since colours without their profile would be wrong: save
 `profile.to_srgb(image)` there. [`save_layers`](image-layers.md) takes it for an `.xcf` file.
 
 A picture forgets its profile: `Image` holds samples alone, and what a filter gives has the profile

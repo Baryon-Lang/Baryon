@@ -1,0 +1,99 @@
+"""WebP files written without loss (roadmap 4.8.112): every picture of `webp.npy`, and others made to
+use each part of the format, is the same when it is opened again, and so are its profile and notes."""
+
+from images import Image
+from images.exif import exif_in
+from images.profiles import Profile, profile_in
+
+
+def saved(image: Image) -> Raises[int, OSError | ValueError]:
+    """The size of the file of `image`, once it is known that nothing changed on the way."""
+    image.save("saved.webp", lossless=True)
+    again = Image.open("saved.webp")
+    kept = image.convert("RGBA" if image.mode in ["LA", "RGBA"] else "RGB")
+    assert again.format == "WEBP" and again.mode == kept.mode, again.mode
+    assert again.size == image.size, "another size"
+    assert (again.to_array(u8) == kept.to_array(u8)).all(), "a sample changed"
+    return len(Array.fromfile("saved.webp", u8))
+
+
+def made(kind: int, height: int, width: int) -> Array[u8, 3]:
+    """A picture that is plain, in stripes, in few colours, smooth, noisy, or parts of each."""
+    samples: Array[u8, 3] = Array.zeros((height, width, 4), u8)
+    seed = 7 * kind + 1
+    for row in range(height):
+        for column in range(width):
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            noise = seed // 65536
+            here = noise % 6 if kind == 6 else kind
+            for k in range(4):
+                value = 255 if k == 3 else 90 + k
+                if here == 1:
+                    value = (column // 3 * 40 + k * 90) % 256
+                elif here == 2:
+                    value = (row // 5 * 7 + column // 4 * 11) % 23 * 11 % 256
+                elif here == 3:
+                    value = (3 * row + 2 * column + 5 * k) % 256
+                elif here == 4:
+                    value = (noise >> (3 * k)) % 256
+                elif here == 5 and noise % 9 == 0:
+                    value = noise // 9 % 256
+                samples[row, column, k] = u8(value)
+    return samples
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    files: Array[u8, 1] = Array.load("webp.npy")
+    at, count = 0, 0
+    while at < len(files):
+        size = 8 + int(files[at + 4]) + 256 * int(files[at + 5]) + 65536 * int(files[at + 6])
+        files[at : at + size].tofile("one.webp")
+        for frame in Image.open_all("one.webp"):
+            saved(frame)
+            count += 1
+        at += size
+    for kind in range(7):
+        for height, width in [(1, 1), (1, 300), (300, 1), (3, 2), (17, 16), (70, 131)]:
+            samples = made(kind, height, width)
+            colors = Image.fromarray(samples[:, :, :3].copy())
+            saved(colors)
+            saved(Image.fromarray(samples))
+            saved(colors.convert("L"))
+            saved(colors.convert("LA"))
+            count += 4
+    print("the same:", count)
+
+    # More than the pixels that are packed in every way: a band of them says which is best.
+    large = Image.fromarray(made(3, 1100, 1000)[:, :, :3].copy())
+    print("large:", saved(large) < 20_000)
+    ramp = Image.fromarray(made(2, 200, 200)[:, :, :3].copy())
+    ramp.save("ramp.png")
+    print("smaller than PNG:", saved(ramp) < len(Array.fromfile("ramp.png", u8)))
+
+    # A profile, notes, and both, in either order of the chunks' names.
+    notes = exif_in("exif_low.jpg")
+    if notes is not None:
+        upright = notes.for_picture(ramp.size)
+        clear = ramp.convert("RGBA")
+        clear.save(
+            "full.webp", lossless=True, icc_profile=Profile.display_p3().data, exif=upright.data
+        )
+        found = exif_in("full.webp")
+        profile = profile_in("full.webp")
+        print(found is not None and (found.data == upright.data).all(), profile is not None)
+        full = Image.open("full.webp")
+        print(full.mode, (full.to_array(u8) == clear.to_array(u8)).all())
+        ramp.save("notes.webp", lossless=True, exif=upright.data)
+        print(exif_in("notes.webp") is not None, profile_in("notes.webp") is None)
+
+    # What a file has no room for is said, and nothing is written.
+    for name, image, lossless in [
+        ("deep", Image.new("I;16", (2, 2)), True), ("wide", Image.new("L", (16384, 1)), True),
+        ("empty", Image.new("RGB", (0, 3)), True), ("lossy", Image.new("RGB", (2, 2)), False),
+    ]:
+        try:
+            image.save("refused.webp", lossless=lossless)
+        except OSError as error:
+            print(name + ":", error.strerror)
+        except ValueError as error:
+            print(name + ":", error.message)
