@@ -15,6 +15,7 @@ from.
 from math import asin, ceil, cos, floor, hypot, radians, sin, sqrt
 
 from images_blur import unweighed, weighed
+from images_tables import Tables
 from images_tones import luminance
 
 
@@ -53,6 +54,37 @@ def lens_blurred(
             for channel in range(4):
                 result[row, column, channel] /= total
     return unweighed(result)
+
+
+def lens_weights(radius: f64) -> Array[f64, 2]:
+    """The disc of `lens_blurred` for a `radius` of up to some hundred pixels: 1 for each pixel that
+    counts, with the one in question in the middle, and else 0."""
+    reach = int(radius + 0.5)
+    weights = Array.zeros((2 * reach + 1, 2 * reach + 1), f64)
+    for i in range(-reach, reach + 1):
+        half = int(sqrt((radius + 0.5) ** 2 - i**2))
+        for j in range(-half, half + 1):
+            weights[reach + i, reach + j] = 1.0
+    return weights
+
+
+def lens_pixel(
+    samples: Array[u8, 3], tables: Tables, radius: f64, row: int, column: int
+) -> tuple[f64, f64, f64, f64]:
+    """The pixel at `row` and `column` of `lens_blurred` without a boost, to the last digit, for
+    8-bit `samples` with no clear pixels."""
+    rows, columns, channels = samples.shape
+    step_green, step_blue = (1, 2) if channels >= 3 else (0, 0)
+    reach = int(radius + 0.5)
+    red, green, blue, total = 0.0, 0.0, 0.0, 0.0
+    for y in range(max(0, row - reach), min(rows, row + reach + 1)):
+        half = int(sqrt((radius + 0.5) ** 2 - (y - row) ** 2))
+        for x in range(max(0, column - half), min(columns, column + half + 1)):
+            total += 1.0
+            red += tables.light[int(samples[y, x, 0])]
+            green += tables.light[int(samples[y, x, step_green])]
+            blue += tables.light[int(samples[y, x, step_blue])]
+    return red / total, green / total, blue / total, 1.0
 
 
 def zoom_blurred(picture: Array[f64, 3], center: tuple[f64, f64], factor: f64) -> Array[f64, 3]:
