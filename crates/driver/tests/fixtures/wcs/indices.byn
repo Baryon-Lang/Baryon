@@ -1,0 +1,124 @@
+"""What the axes of a world coordinate system are, systems with an axis left out or two in each
+other's place, and array indices to the world and back, against what `indices.py` has AstroPy 8.0.3
+print in `indices.txt` (roadmap 4.2.18.70)."""
+
+import fits
+
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    for kind in [
+        "TIME", "TAI", "TT", "TDT", "ET", "IAT", "UT1", "UTC", "GMT", "GPS", "TCG", "TCB", "TDB",
+        "LOCAL", "UT(NIST)", "UTC(NIST)", "TT-LOG", "UTX", "time", "FREQ", "FREQ-LSR", "WAVE",
+        "VELO", "ZOPT", "BETA", "AWAV", "VRAD", "ENER", "WAVN", "STOKES", "COMPLEX", "",
+    ]:
+        w = WCS(naxis=1)
+        w.wcs.ctype = [kind.copy()]
+        kinds(w)
+    for text in [
+        "RA---TAN DEC--TAN", "DEC--TAN RA---TAN", "RA DEC", "LINEAR RA---TAN DEC--TAN",
+        "FREQ STOKES DEC--SIN RA---SIN", "UTC FREQ GLON-CAR GLAT-CAR", "FREQ STOKES",
+        "FREQ WAVE RA---TAN DEC--TAN", "FREQ RA DEC", "RA---TAN DEC--TAN FREQ STOKES",
+    ]:
+        names = text.split(" ")
+        w = WCS(naxis=len(names))
+        w.wcs.ctype = [name.copy() for name in names]
+        w.wcs.crval = Array([float(10 + 3 * i) for i in range(len(names))])
+        w.wcs.crpix = Array([float(1 + i) for i in range(len(names))])
+        kinds(w)
+        keywords(w.reorient_celestial_first())
+    named = WCS(naxis=2)
+    named.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    named.wcs.cname = ["", "height"]
+    kinds(named)
+    for path in ["cd.fits", "pc.fits", "crota.fits"]:
+        w = WCS(fits.getheader(path))
+        keywords(w.swapaxes(0, 1))
+        keywords(w.swapaxes(-1, 0).swapaxes(0, 1))
+        image(w)
+        image(w.swapaxes(0, 1))
+    image(WCS(fits.getheader("sip.fits")))
+    cube()
+
+
+def kinds(w: WCS):
+    """Prints what the axes of `w` are."""
+    print(
+        w.axis_type_names, w.has_celestial, w.is_celestial, w.has_spectral, w.is_spectral,
+        w.has_temporal, w.is_temporal,
+    )
+
+
+def keywords(w: WCS) -> Raises[None, ValueError]:
+    """Prints the axes of `w`, their reference points and the matrix."""
+    print(" ".join([name.copy() for name in w.wcs.ctype]))
+    scale = w.pixel_scale_matrix
+    for i in range(w.naxis):
+        # Plus 0 for a zero without a sign: the product with a negative scale may give it one.
+        row = " ".join([f"{scale[i, j] + 0.0:.10e}" for j in range(w.naxis)])
+        print(f"{w.wcs.crpix[i]:.6f} {w.wcs.crval[i]:.6f} {row}")
+
+
+def image(w: WCS) -> Raises[None, KeyError | ValueError]:
+    """Prints the places of elements of an image, and the elements at places."""
+    rows, columns = Array([0, 3, 40, 7]), Array([0, 25, 11, 2])
+    first, second = w.array_index_to_world_values(rows, columns)
+    where = w.array_index_to_world(rows, columns)
+    one, other = w.array_index_to_world_values(5, 9)
+    print(f"{one:.10f} {other:.10f}")
+    place = w.array_index_to_world(5, 9)
+    print(place.to_string("decimal", precision=10))
+    for k in range(4):
+        print(f"{first[k]:.10f} {second[k]:.10f}")
+    # Places a little less than half a pixel from the middles of the elements.
+    x = Array([0.4, 24.6, 11.49, 1.51])
+    y = Array([-0.4, 3.3, 39.6, 7.45])
+    first, second = w.pixel_to_world_values(x, y)
+    i, j = w.world_to_array_index_values(first, second)
+    print(i, j)
+    i, j = w.world_to_array_index(w.pixel_to_world(x, y))
+    print(i, j)
+    i, j = w.world_to_array_index(where)
+    print(i, j)
+    row, column = w.world_to_array_index_values(first[1], second[1])
+    print(f"{row} {column}")
+    row, column = w.world_to_array_index(place)
+    print(f"{row} {column}")
+    # The other side of the sky, which some of the projections show.
+    row, column = w.world_to_array_index_values(first[0] + 180.0, -second[0])
+    print(f"{row} {column}")
+
+
+def cube() -> Raises[None, KeyError | ValueError]:
+    """Prints the same for a cube of frequencies and Stokes parameters, and a spectrum."""
+    header = fits.Header()
+    header["NAXIS"] = 3
+    header["NAXIS1"] = 300
+    header["NAXIS2"] = 200
+    header["NAXIS3"] = 64
+    header["CTYPE1"] = "RA---SIN"
+    header["CTYPE2"] = "DEC--SIN"
+    header["CTYPE3"] = "FREQ"
+    header["CRVAL1"] = 180.1
+    header["CRVAL2"] = -30.2
+    header["CRVAL3"] = 1.42e9
+    header["CDELT1"] = -0.001
+    header["CDELT2"] = 0.001
+    header["CDELT3"] = 1.0e5
+    header["CRPIX1"] = 157.0
+    header["CRPIX2"] = 101.0
+    header["CRPIX3"] = 3.0
+    w = WCS(header)
+    keywords(w.dropaxis(2))
+    keywords(w.dropaxis(-1))
+    keywords(w.swapaxes(0, 2))
+    keywords(w.swapaxes(0, 2).reorient_celestial_first())
+    ra, dec, frequency = w.array_index_to_world_values(5, 20, 30)
+    print(f"{ra:.10f} {dec:.10f} {frequency:.4f}")
+    i, j, k = w.world_to_array_index_values(ra, dec, frequency + 0.4e5)
+    print(f"{i} {j} {k}")
+    line = w.sub([3])
+    kinds(line)
+    print(f"{line.array_index_to_world_values(7):.4f}")
+    print(f"{line.world_to_array_index_values(1.4209e9)}")

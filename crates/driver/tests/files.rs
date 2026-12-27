@@ -20,6 +20,36 @@ fn check_one(text: &str) -> String {
         .join("\n\n")
 }
 
+/// `path.open` explains the mode it is given as `open` does, and says how it is called.
+#[test]
+fn arguments_of_open_of_a_path_are_explained() {
+    let program = r#"
+from pathlib import Path
+
+
+def main() -> Raises[None, OSError]:
+    path = Path("data.txt")
+    raw = path.open("rb")
+    both = path.open("r", 1)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `open` has no mode `"rb"`
+ --> main.byn:6:21
+  |
+6 |     raw = path.open("rb")
+  |                     ^^^^ unknown mode
+  = note: binary data is whole arrays: `Array.fromfile(path, f64)` and `a.tofile(path)` (decision 0036)
+
+error: `open` of a `Path` takes an optional mode
+ --> main.byn:7:12
+  |
+7 |     both = path.open("r", 1)
+  |            ^^^^^^^^^^^^^^^^^ wrong arguments
+  = note: for example `path.open()` or `path.open("w")`"#
+    );
+}
+
 /// `open` explains each wrong argument: the modes Python has and Baryon does not, a mode that
 /// is not a literal, an encoding other than UTF-8, no path at all, and an `OSError` nobody
 /// handles.

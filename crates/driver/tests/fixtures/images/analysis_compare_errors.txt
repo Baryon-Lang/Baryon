@@ -1,0 +1,27 @@
+0 ValueError: Input images must have the same dimensions.
+1 ValueError: the image has no pixels
+2 ValueError: the correlation needs at least 2 pixels
+3 ValueError: the mask has no pixels
+4 ValueError: image contains negative values
+5 ValueError: Input images must have the same dimensions.
+6 ValueError: image0 contains negative values
+7 ValueError: image1 contains negative values
+8 ValueError: Input images must have the same dimensions.
+9 ValueError: unrecognized method middle
+10 ValueError: Input images must have the same dimensions.
+11 ValueError: Input images must have the same dimensions.
+12 ValueError: Cannot relabel array that contains negative values.
+13 ValueError: alpha must be between 0 and 1
+14 ValueError: the image has no pixels
+15 ValueError: there must be at least one bin
+16 ValueError: the image must hold finite numbers only
+17 ValueError: the image has no pixels
+18 ValueError: the image has no pixels
+19 ValueError: the base must be above 0 and not 1
+20 ValueError: the picture must be at least 4 pixels high and wide
+21 RuntimeError: incorrect filter size
+even nan nan 0.0 nan
+nowhere 0.0 0.0 inf
+ground (nan, nan, nan) [0. 0.] [nan nan]
+same (0.0, 1.0, 1.0)
+shades nan 0.0 2.0 1.0

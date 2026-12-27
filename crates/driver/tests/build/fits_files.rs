@@ -158,7 +158,7 @@ def main() -> Raises[None, OSError | KeyError | ValueError]:
         "6 66.0 11.0\n\
          HDU 2 of the FITS file holds no image\n\
          HDU 3 of the FITS file is a binary table, not an image; read it into a `DataFrame`\n\
-         HDU 4 of the FITS file is an ASCII table, which is not read yet\n\
+         HDU 4 of the FITS file is an ASCII table, not an image; read it into a `DataFrame`\n\
          HDU 0 of the FITS file holds an image of rank 2, not rank 3 as the program asks\n\
          start.fits: HDU 0 is the primary HDU, an image, not a binary table\n\
          66.0 2\n"

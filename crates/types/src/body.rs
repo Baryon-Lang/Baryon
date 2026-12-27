@@ -8,7 +8,7 @@
 //! Names are not repeated here: what a name refers to is the resolver's answer, through
 //! [`database::Db::resolve`].
 
-use crate::{Item, Type};
+use crate::{Conversion, Item, Type};
 use diagnostics::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet};
 use syntax::NodeId;
@@ -93,6 +93,11 @@ pub struct TypedBody<'db> {
     /// while its items keep their own types: each is only read, and lowering puts its text in the
     /// row, with `None` as an empty cell (roadmap 1.7.110).
     pub cell_rows: BTreeSet<Key>,
+    /// Each list, tuple or dict display written in what `json.dumps` or `json.dump` writes,
+    /// `json.dumps({"name": name, "mag": 1.5})`. Its type is `json.Value` while its items keep
+    /// their own types: each is only read, and lowering makes the value from them (decision
+    /// 0110).
+    pub json_displays: BTreeSet<Key>,
     /// The errors and warnings found in the body, in source order.
     pub diagnostics: Vec<Diagnostic>,
     /// Whether the function takes its caller's place in the source as a hidden argument after
@@ -165,6 +170,13 @@ impl<'db> TypedBody<'db> {
     pub fn is_cell_row(&self, node: NodeId) -> bool {
         self.cell_rows.contains(&Key(node))
     }
+
+    /// Whether `node` is a display that is a `json.Value` (see
+    /// [`json_displays`](Self::json_displays)).
+    #[must_use]
+    pub fn is_json_display(&self, node: NodeId) -> bool {
+        self.json_displays.contains(&Key(node))
+    }
 }
 
 /// A syntax node as a map key in a [`TypedBody`]. It wraps [`NodeId`] because the database
@@ -216,16 +228,17 @@ pub enum Callee<'db> {
 }
 
 /// What a unit of measure adds to the compiled program at one expression (decision 0078,
-/// point 5): which expression's value to read, and the factor to multiply it by.
+/// point 5): which expression's value to read, and the conversion it goes through.
 ///
-/// - `q.value` and `q.to(u.km)` with `q` already in kilometres: `inner` is `q`, no factor.
-/// - `q.to(u.m)` with `q` in kilometres: `inner` is `q`, the factor is `1000.0`.
+/// - `q.value` and `q.to(u.km)` with `q` already in kilometres: `inner` is `q`, no conversion.
+/// - `q.to(u.m)` with `q` in kilometres: `inner` is `q`, and the conversion multiplies by
+///   `1000.0`.
 /// - The `b` of `a + b` with `a` in metres and `b` in kilometres: no `inner`, so the
-///   expression itself is read, and the factor is `1000.0`.
+///   expression itself is read, and multiplied by `1000.0`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, salsa::SalsaValue)]
 pub struct UnitStep {
     /// The expression whose value is read in place of this one's own; `None` reads this one.
     pub inner: Option<Key>,
-    /// The bits of the `f64` the value is multiplied by; `None` leaves it as it is.
-    pub factor: Option<u64>,
+    /// What the value goes through; `None` leaves it as it is.
+    pub conversion: Option<Conversion>,
 }

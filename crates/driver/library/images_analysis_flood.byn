@@ -1,0 +1,181 @@
+"""Areas filled from a point and labels put in order for the `images.analysis` module (roadmap
+4.8.68): scikit-image 0.26.0's `flood`, `flood_fill`, `relabel_sequential` and
+`join_segmentations`.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+def _seed(
+    rows: int, columns: int, seed_point: tuple[int, int],
+) -> Raises[tuple[int, int], ValueError]:
+    """The row and column of `seed_point`, a negative one counted from the end. Raises
+    `ValueError` for a place outside the picture."""
+    row, column = seed_point
+    if row < -rows or row >= rows or column < -columns or column >= columns:
+        raise ValueError(
+            f"seed_point {seed_point} is outside an image of {rows} rows and {columns} columns"
+        )
+    return row + rows if row < 0 else row, column + columns if column < 0 else column
+
+
+def _spread(
+    fits: Array[bool, 2], seed: tuple[int, int], connectivity: int,
+) -> Raises[Array[bool, 2], ValueError]:
+    """The True pixels of `fits` that hang together with the one at `seed`, and that one itself."""
+    if connectivity != 1 and connectivity != 2:
+        raise ValueError(f"connectivity must be 1 or 2, not {connectivity}")
+    rows, columns = fits.shape
+    result: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    result[seed[0], seed[1]] = True
+    waiting = [seed[0] * columns + seed[1]]
+    while len(waiting) > 0:
+        place = waiting.pop()
+        i, j = place // columns, place % columns
+        for row in range(max(i - 1, 0), min(i + 2, rows)):
+            for column in range(max(j - 1, 0), min(j + 2, columns)):
+                if abs(row - i) + abs(column - j) > connectivity or result[row, column]:
+                    continue
+                if fits[row, column]:
+                    result[row, column] = True
+                    waiting.append(row * columns + column)
+    return result
+
+
+def flood(
+    image: Array[f64, 2], seed_point: tuple[int, int], *, connectivity: int = 2,
+    tolerance: f64 | None = None,
+) -> Raises[Array[bool, 2], ValueError]:
+    """The mask of the area a paint bucket fills from the row and column of `seed_point`: the pixels
+    that hang together with it and have its level, or one no further off than `tolerance`. A
+    negative row or column counts from the end. A `connectivity` of 1 goes over the edges of
+    pixels only, and 2 over their corners too. Raises `ValueError` for a place outside the picture
+    and another `connectivity`. Cost: one look at each pixel, and up to eight more at each one in
+    the area."""
+    seed = _seed(image.shape[0], image.shape[1], seed_point)
+    level = image[seed[0], seed[1]]
+    if tolerance is None:
+        return _spread(image == level, seed, connectivity)
+    reach = abs(tolerance)
+    return _spread((image >= level - reach) & (image <= level + reach), seed, connectivity)
+
+
+def flood(
+    image: Array[u8, 2], seed_point: tuple[int, int], *, connectivity: int = 2,
+    tolerance: f64 | None = None,
+) -> Raises[Array[bool, 2], ValueError]:
+    """The same for a picture of bytes, with a `tolerance` in levels from 0 to 255."""
+    return flood(image.astype(f64), seed_point, connectivity=connectivity, tolerance=tolerance)
+
+
+def flood(
+    image: Array[int, 2], seed_point: tuple[int, int], *, connectivity: int = 2,
+) -> Raises[Array[bool, 2], ValueError]:
+    """The same for a labelled picture: the pixels of the same number that hang together."""
+    seed = _seed(image.shape[0], image.shape[1], seed_point)
+    return _spread(image == image[seed[0], seed[1]], seed, connectivity)
+
+
+def flood(
+    image: Array[bool, 2], seed_point: tuple[int, int], *, connectivity: int = 2,
+) -> Raises[Array[bool, 2], ValueError]:
+    """The same for a mask: the object, or the part of the ground, `seed_point` is in."""
+    return flood(image.astype(int), seed_point, connectivity=connectivity)
+
+
+def _painted[T: Copy](image: Array[T, 2], area: Array[bool, 2], new_value: T) -> Array[T, 2]:
+    """A copy of `image` with `new_value` at the pixels of `area`."""
+    result = image.copy()
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            if area[i, j]:
+                result[i, j] = new_value
+    return result
+
+
+def flood_fill(
+    image: Array[f64, 2], seed_point: tuple[int, int], new_value: f64, *, connectivity: int = 2,
+    tolerance: f64 | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The picture with the area `flood` finds from `seed_point` painted in `new_value`. The other
+    settings, the errors and the cost are those of `flood`."""
+    area = flood(image, seed_point, connectivity=connectivity, tolerance=tolerance)
+    return _painted(image, area, new_value)
+
+
+def flood_fill(
+    image: Array[u8, 2], seed_point: tuple[int, int], new_value: u8, *, connectivity: int = 2,
+    tolerance: f64 | None = None,
+) -> Raises[Array[u8, 2], ValueError]:
+    """The same for a picture of bytes, with a `tolerance` in levels from 0 to 255."""
+    area = flood(image, seed_point, connectivity=connectivity, tolerance=tolerance)
+    return _painted(image, area, new_value)
+
+
+def flood_fill(
+    image: Array[int, 2], seed_point: tuple[int, int], new_value: int, *, connectivity: int = 2,
+) -> Raises[Array[int, 2], ValueError]:
+    """The same for a labelled picture, which gives one object another number."""
+    area = flood(image, seed_point, connectivity=connectivity)
+    return _painted(image, area, new_value)
+
+
+def flood_fill(
+    image: Array[bool, 2], seed_point: tuple[int, int], new_value: bool, *, connectivity: int = 2,
+) -> Raises[Array[bool, 2], ValueError]:
+    """The same for a mask, which takes one object away or fills one hole."""
+    area = flood(image, seed_point, connectivity=connectivity)
+    return _painted(image, area, new_value)
+
+
+def relabel_sequential(
+    label_field: Array[int, 2], offset: int = 1,
+) -> Raises[tuple[Array[int, 2], dict[int, int], dict[int, int]], ValueError]:
+    """A labelled picture with the numbers `offset`, `offset + 1` and so on for its own, in their
+    order and without gaps; 0, the ground, stays 0. Gives the picture, the new number of each old
+    one, and the old number of each new one. Raises `ValueError` for a picture without a pixel, a
+    label below 0 and an `offset` below 1. Cost: a sort of the numbers in use."""
+    if label_field.shape[0] == 0 or label_field.shape[1] == 0:
+        raise ValueError("the image has no pixels")
+    if offset <= 0:
+        raise ValueError("Offset must be strictly positive.")
+    if label_field.min() < 0:
+        raise ValueError("Cannot relabel array that contains negative values.")
+    forward: dict[int, int] = {}
+    for i in range(label_field.shape[0]):
+        for j in range(label_field.shape[1]):
+            forward[label_field[i, j]] = 0
+    backward: dict[int, int] = {}
+    following = offset
+    for old in sorted([key for key in forward]):
+        fresh = 0
+        if old != 0:
+            fresh = following
+            following += 1
+        forward[old] = fresh
+        backward[fresh] = old
+    result = label_field.copy()
+    for i in range(result.shape[0]):
+        for j in range(result.shape[1]):
+            result[i, j] = forward[result[i, j]]
+    return result, forward, backward
+
+
+def join_segmentations(
+    s1: Array[int, 2], s2: Array[int, 2],
+) -> Raises[Array[int, 2], ValueError]:
+    """Two labelled pictures laid over each other: two pixels have one number in the result when
+    they have one in `s1` and one in `s2`. The numbers run from 1 without gaps, in the order of the
+    labels of `s1` and then of `s2`, and 0 is where both are 0. Raises `ValueError` for shapes that
+    differ, and as `relabel_sequential` does."""
+    if s1.shape[0] != s2.shape[0] or s1.shape[1] != s2.shape[1]:
+        raise ValueError(
+            "Cannot join segmentations of different shape. "
+            f"s1.shape: {s1.shape}, s2.shape: {s2.shape}"
+        )
+    first, _, _ = relabel_sequential(s1)
+    second, _, _ = relabel_sequential(s2)
+    both, _, _ = relabel_sequential(first * (second.max() + 1) + second)
+    return both

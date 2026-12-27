@@ -54,7 +54,7 @@ def selective_blur(
     check_radius(radius)
     check_share("threshold", threshold)
     numbers = selected(image.to_array(f32), radius, threshold)
-    return Image.fromarray(numbers).convert(solid_mode(image))
+    return Image._of(numbers).convert(solid_mode(image))
 
 
 def mean_curvature_blur(image: Image, steps: int = 20) -> Raises[Image, ValueError]:

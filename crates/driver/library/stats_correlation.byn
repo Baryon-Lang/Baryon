@@ -7,6 +7,7 @@ from math import atanh, inf, isnan, nan, sqrt, tanh
 
 from special import betainc, ndtri
 from stats_kendall import discordant_pairs, exact_pvalue, tie_sums
+from stats_missing import check_axis, kept_pairs
 from stats_results import ConfidenceInterval, SignificanceResult, normal_pvalue, side, t_pvalue
 
 
@@ -141,11 +142,19 @@ def _rank(method: str, start: int, stop: int, different: int, place: int) -> f64
 
 
 def spearmanr(
-    a: Array[f64, 1], b: Array[f64, 1], *, alternative: str = "two-sided"
+    a: Array[f64, 1],
+    b: Array[f64, 1],
+    axis: int | None = 0,
+    nan_policy: str = "propagate",
+    alternative: str = "two-sided",
 ) -> SignificanceResult:
     """Spearman's correlation, that of the ranks of `a` and `b`, which finds any steady rise or
     fall and not only a straight line, as `scipy.stats.spearmanr`. NaN where either is constant
     or holds a NaN. Panics where the lengths differ."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        one, other = kept_pairs(a, b, nan_policy)
+        return spearmanr(one, other, alternative=alternative)
     assert len(a) == len(b), "`a` and `b` must have the same length"
     way = side(alternative)
     if len(a) < 2 or _same(a) or _same(b):
@@ -167,11 +176,20 @@ def _t_of(r: f64, df: f64) -> f64:
 
 
 def linregress(
-    x: Array[f64, 1], y: Array[f64, 1], alternative: str = "two-sided"
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    alternative: str = "two-sided",
+    *,
+    axis: int | None = 0,
+    nan_policy: str = "propagate",
 ) -> LinregressResult:
     """The straight line through `(x, y)` with the least sum of squared distances in `y`, as
     `scipy.stats.linregress`. The slope is NaN where all of `x` are equal. Panics where the
     lengths differ or are 0."""
+    check_axis(axis)
+    if nan_policy != "propagate":
+        one, other = kept_pairs(x, y, nan_policy)
+        return linregress(one, other, alternative)
     assert len(x) == len(y), "`x` and `y` must have the same length"
     assert len(x) > 0, "Inputs must not be empty."
     way = side(alternative)
@@ -202,7 +220,12 @@ def linregress(
 
 
 def kendalltau(
-    x: Array[f64, 1], y: Array[f64, 1], method: str = "auto", alternative: str = "two-sided"
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    method: str = "auto",
+    alternative: str = "two-sided",
+    *,
+    nan_policy: str = "propagate",
 ) -> SignificanceResult:
     """Kendall's tau-b, how much more often two pairs are in the same order than not, as
     `scipy.stats.kendalltau`. The p-value is exact by `method` "exact", which needs values that all
@@ -210,6 +233,9 @@ def kendalltau(
     there are at most 33. NaN for a constant or empty input or one that holds a NaN.
 
     Sorts and merges, so a million pairs take about a second. Panics where the lengths differ."""
+    if nan_policy != "propagate":
+        one, other = kept_pairs(x, y, nan_policy)
+        return kendalltau(one, other, method, alternative)
     assert len(x) == len(y), "`x` and `y` must have the same length"
     way = side(alternative)
     n = len(x)

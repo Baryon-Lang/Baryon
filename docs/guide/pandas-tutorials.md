@@ -143,7 +143,7 @@ how it divides. `titanic["Age"].std(ddof=1)` is the number pandas prints for
 | `no2.sort_index().groupby(["location"]).head(2)` | `no2.sort_values("date").groupby("location").head(2)` | |
 | `no2_subset.pivot(columns="location", values="value")` | | The columns would come from the values, which the compiler cannot know. Keep one row for each value |
 | `air_quality.pivot_table(values="value", index="location", columns="parameter", aggfunc="mean")` | `measured.groupby(["location", "parameter"])["value"].mean()` | The same numbers, a row for each pair |
-| `no2_pivoted.melt(id_vars="date.utc", value_vars=[...], value_name="NO_2", var_name="id_location")` | `air.melt(id_vars="datetime", value_vars=["station_paris", "station_london"], value_name="NO_2", var_name="id_location")` | |
+| `no2_pivoted.melt(id_vars="date.utc", value_vars=[...], value_name="NO_2", var_name="id_location")` | `air.melt(id_vars="when", value_vars=["station_paris", "station_london"], value_name="NO_2", var_name="id_location")` | |
 
 ## How to combine data from multiple tables
 
@@ -157,16 +157,21 @@ how it divides. `titanic["Age"].std(ddof=1)` is the number pandas prints for
 
 ## How to handle time series data with ease
 
-Frames do not hold dates yet. Dates written year first, `2019-05-07 02:00`, sort and compare as text
-in the order of time, so a column of `str` does much of this tutorial.
+A field `when: datetime` in the frame's struct makes `read_csv` read the column as dates
+([Columns of dates](../reference/dataframes.md#columns-of-dates)). A field cannot have the name of
+its type, so `when` holds the file's column `datetime`.
 
 | pandas | Baryon | What differs |
 | --- | --- | --- |
 | `air_quality.city.unique()` | `measured["city"].unique()` | |
-| `air_quality["datetime"].min(), air_quality["datetime"].max()` | `measured["date"].min(), measured["date"].max()` | Text; the difference of two dates needs [`Time`](../reference/astrobaryon-time.md) |
-| `air_quality["datetime"].dt.month` | `[text[:10].copy() for text in air["datetime"]]` | Take the part of the text you need |
-| `no_2.resample("D").max()` | `dated.groupby("day")["station_london"].max()` | `day` is the column made from that part |
-| `no_2["2019-05-20":"2019-05-21"]` | `air[air["datetime"] < "2019-06"]` | A mask |
+| `pd.read_csv("air_quality_no2_long.csv", parse_dates=["datetime"])` | `DataFrame.read_csv("air_quality_no2.csv", columns={"when": "datetime"})` | The type of the field `when` says that it holds dates |
+| `air_quality["datetime"].min(), air_quality["datetime"].max()` | `measured["date"].min(), measured["date"].max()` | |
+| `air_quality["datetime"].max() - air_quality["datetime"].min()` | `measured["date"].max() - measured["date"].min()` | |
+| `air_quality["month"] = air_quality["datetime"].dt.month` | `monthly = air.copy().assign(month=air["when"].dt.month)` | |
+| `air_quality.groupby([air_quality["datetime"].dt.weekday, "location"])["value"].mean()` | `monthly.groupby("month")["station_london"].mean()` | Make the part a column first, then group by its name |
+| `no_2.index.weekday` | `air["when"].dt.weekday` | A frame has no index: read the column |
+| `no_2.resample("D").max()` | `dated.groupby("day")["station_london"].max()` | `day` is `air["when"].dt.normalize()`. A day with no rows has no group, where `resample` gives `NaN` |
+| `no_2["2019-05-20":"2019-05-21"]` | `air[(air["when"] >= datetime(2019, 5, 7, 3)) & (air["when"] < datetime(2019, 6, 1))]` | A mask |
 
 ## How to manipulate textual data
 

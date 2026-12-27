@@ -15,23 +15,29 @@ make these two, so a program that calls neither does not pay for them.
 from anchored import Anchored, draw_anchored
 from annotation import Annotation, draw_annotation
 from artist import (
-    Artist, Image, Kind, Text, Ticks, View, is_area, is_line, pixel_or, place_of, scatter_edge,
+    Artist, Image, Kind, Text, Ticks, View, is_area, is_based, is_line, pixel_or, place_of,
+    scatter_edge,
 )
 from axes_base import GridLines
 from axes_extras import Steps, StyledTicks
-from axes_role import First, Second
+from axes_role import First, Inset, Second
 from aspect import widened
 from axis import XAxis, YAxis, is_shown, names_of
 from backend_bases import RendererBase
+from bars import draw_bars
 from byplot import Axes
 from colorbar import draw_colorbar
+from contour_labels import LevelLabels, draw_broken_lines, draw_level_labels
 from image import draw_image, point_colors
+from insets import zoom_frame
 from legend import draw_legend
 from math import isfinite, log10
 from mesh import draw_mesh, draw_warped
+from oval import Oval, draw_oval
 from points import Points, draw_points
 from quiver import Arrows, draw_arrows
 from steps import draw_steps
+from streamplot import Streams, draw_streams
 from text_box import draw_lines, text_box
 from tick_marks import draw_tick_marks
 from transforms import autoscale
@@ -109,7 +115,7 @@ def _gather(
     for image in ax.images:
         images.append(image.copy())
     for twin in ax._twins:
-        if _keeps(twin, not along_x):
+        if _shares(twin, along_x):
             for artist in twin.artists:
                 artists.append(artist.copy())
             for image in twin.images:
@@ -124,6 +130,15 @@ def _keeps(ax: Axes, along_x: bool) -> bool:
             return second.on_top == along_x
         case _:
             return True
+
+
+def _shares(twin: Axes, along_x: bool) -> bool:
+    """Whether the attached axes `twin` share this axis of those they are attached to."""
+    match twin._role:
+        case Second() as second:
+            return second.on_top != along_x
+        case _:
+            return False
 
 
 def _holding(shown: tuple[f64, f64], ticks: Ticks | None, log: bool) -> tuple[f64, f64]:
@@ -181,24 +196,57 @@ def draw_axes[R: RendererBase](
     """Draws `ax` in its `cell` of the figure, from `subplot_box`, then the axes attached to it by
     `twinx` and `twiny` over it, in the order attached. Costs a few operations a point of each
     artist and a byte or so of the file for each."""
+    view = _view_of(ax, cell)
+    above = _draw_one(ax, view, cell, renderer)
+    match ax._role:
+        case First():
+            for twin in ax._twins:
+                if _shares(twin, True) or _shares(twin, False):
+                    above = min(above, _draw_one(twin, _twin_view(twin, view), cell, renderer))
+            # The titles go over an axis along the top, so they waited for it.
+            _draw_title(ax, view, above, renderer)
+            for twin in ax._twins:
+                match twin._role:
+                    case Inset() as inset:
+                        _draw_inset(twin, inset, view, renderer)
+                    case _:
+                        _draw_title(twin, view, above, renderer)
+        case _:
+            pass
+
+
+def _view_of(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> View:
+    """How `ax` in its `cell` of the figure lay their data on the page."""
     x0, x1 = shown_range(ax, True)
     y0, y1 = shown_range(ax, False)
     left, top, right, bottom = _box(ax, cell, x0, x1, y0, y1)
     if ax._aspect > 0.0 and not ax._fit_box:
         ratio = (bottom - top) / (right - left) / ax._aspect
         x0, x1, y0, y1 = widened(ax, (x0, x1, y0, y1), ratio)
-    view = View(left, top, right, bottom, x0, x1, y0, y1, ax.xlog, ax.ylog)
-    above = _draw_one(ax, view, cell, renderer)
-    match ax._role:
-        case First():
-            for twin in ax._twins:
-                above = min(above, _draw_one(twin, _twin_view(twin, view), cell, renderer))
-            # The titles go over an axis along the top, so they waited for it.
-            _draw_title(ax, view, above, renderer)
-            for twin in ax._twins:
-                _draw_title(twin, view, above, renderer)
-        case _:
-            pass
+    return View(left, top, right, bottom, x0, x1, y0, y1, ax.xlog, ax.ylog)
+
+
+def _draw_inset[R: RendererBase](
+    ax: Axes, inset: Inset, outer: View, renderer: InOut[R]
+) -> None:
+    """Draws `ax` on white in the box `inset` gives them inside the axes of `outer`, and the frame
+    around what they show there, with its two lines, when it has a color."""
+    wide = outer.right - outer.left
+    tall = outer.bottom - outer.top
+    left = outer.left + inset.bounds[0] * wide
+    bottom = outer.bottom - inset.bounds[1] * tall
+    cell = (left, bottom - inset.bounds[3] * tall, left + inset.bounds[2] * wide, bottom)
+    view = _view_of(ax, cell)
+    if inset.edge != "":
+        px, py = zoom_frame(view, outer)
+        renderer.draw_path(
+            px, py, inset.edge, inset.linewidth, [], "butt", inset.alpha, False
+        )
+    renderer.draw_rectangle(
+        view.left, view.top, view.right - view.left, view.bottom - view.top, "#ffffff", 1.0,
+        "none", 0.0, False,
+    )
+    _draw_one(ax, view, cell, renderer)
 
 
 def _twin_view(twin: Axes, view: View) -> View:
@@ -231,10 +279,10 @@ def _draw_top[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> f6
     axis = XAxis(view.x0, view.x1, view.left, view.right, view.top, ticks, view.log_x)
     over, above = axis.draw_top(renderer)
     if twin.xlabel != "":
-        _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
+        _, height, descent = renderer.get_text_width_height_descent(twin.xlabel, FONT_SIZE)
         middle = (view.left + view.right) / 2.0
         baseline = over - LABEL_PAD
-        renderer.draw_text(middle, baseline, twin.xlabel, FONT_SIZE, "middle", False, "#000000")
+        renderer.draw_text(middle, baseline, twin.xlabel, FONT_SIZE, "middle", 0.0, "#000000")
         above = min(above, baseline + descent - height)
     return above
 
@@ -246,10 +294,10 @@ def _draw_right[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> 
     axis = YAxis(view.y0, view.y1, view.bottom, view.top, view.right, ticks, view.log_y)
     beside = axis.draw_right(renderer, Array.zeros(0), names_of(twin.yticks))
     if twin.ylabel != "":
-        _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
+        _, height, descent = renderer.get_text_width_height_descent(twin.ylabel, FONT_SIZE)
         across = beside + LABEL_PAD + height - descent
         middle = (view.top + view.bottom) / 2.0
-        renderer.draw_text(across, middle, twin.ylabel, FONT_SIZE, "middle", True, "#000000")
+        renderer.draw_text(across, middle, twin.ylabel, FONT_SIZE, "middle", 90.0, "#000000")
 
 
 def _draw_one[R: RendererBase](
@@ -295,6 +343,8 @@ def _draw_one[R: RendererBase](
             renderer.draw_markers(
                 px, py, marker, size, artist.color, edge, artist.alpha, True, colors
             )
+        elif is_based(artist.kind):
+            draw_bars(artist, view, renderer)
         elif is_area(artist.kind) or artist.kind == Kind.FILLED:
             renderer.draw_polygon(px, py, artist.color, artist.alpha, True)
         elif artist.kind == Kind.PATCH:
@@ -313,11 +363,11 @@ def _draw_one[R: RendererBase](
                 pass
     xaxis = XAxis(
         x0, x1, left, right, bottom, copied_ticks(ax.xticks), view.log_x, ax._bare_x,
-        ax._outward[0],
+        ax._outward[0], ax._slant_x.copy(),
     )
     yaxis = YAxis(
         y0, y1, bottom, top, left, copied_ticks(ax.yticks), view.log_y, ax._bare_y,
-        ax._outward[1],
+        ax._outward[1], ax._slant_y.copy(),
     )
     if _keeps(ax, True) and not ax._hidden:
         for tick in xaxis.get_majorticklocs():
@@ -329,6 +379,14 @@ def _draw_one[R: RendererBase](
             if is_shown(tick, y0, y1, view.log_y):
                 at = view.to_y(Array([tick]))[0]
                 _draw_grid_line(renderer, ax.grid_y, Array([left, right]), Array([at, at]))
+    for extra in ax._extras:
+        match extra:
+            case LevelLabels() as labels:
+                draw_broken_lines(labels, view, renderer)
+            case Streams() as streams:
+                draw_streams(streams, ax.images, view, renderer)
+            case _:
+                pass
     for artist in ax.artists:
         joined = is_line(artist.kind)
         if joined or artist.kind == Kind.ERRORS or artist.kind == Kind.CONTOUR:
@@ -364,6 +422,8 @@ def _draw_one[R: RendererBase](
         match extra:
             case Text() as text:
                 _draw_text(text, view, renderer)
+            case LevelLabels() as labels:
+                draw_level_labels(labels, view, renderer)
             case StyledTicks() as ticks:
                 if not ax._hidden:
                     draw_tick_marks((ticks.x, ticks.y), xaxis, yaxis, view, renderer)
@@ -371,6 +431,8 @@ def _draw_one[R: RendererBase](
                 draw_annotation(note, view, renderer)
             case Anchored() as held:
                 draw_anchored(held, view, renderer)
+            case Oval() as oval:
+                draw_oval(oval, view, renderer)
             case _:
                 pass
     if ax._legend.loc != "":
@@ -413,15 +475,16 @@ def _draw_labelled[R: RendererBase](
         return
     below = xaxis.draw(renderer)
     beside = yaxis.draw(renderer)
-    _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
     if ax.xlabel != "":
+        _, height, descent = renderer.get_text_width_height_descent(ax.xlabel, FONT_SIZE)
         baseline = below + LABEL_PAD + height - descent
         middle = (view.left + view.right) / 2.0
-        renderer.draw_text(middle, baseline, ax.xlabel, FONT_SIZE, "middle", False, "#000000")
+        renderer.draw_text(middle, baseline, ax.xlabel, FONT_SIZE, "middle", 0.0, "#000000")
     if ax.ylabel != "":
+        _, _, descent = renderer.get_text_width_height_descent(ax.ylabel, FONT_SIZE)
         across = beside - LABEL_PAD - descent
         middle = (view.top + view.bottom) / 2.0
-        renderer.draw_text(across, middle, ax.ylabel, FONT_SIZE, "middle", True, "#000000")
+        renderer.draw_text(across, middle, ax.ylabel, FONT_SIZE, "middle", 90.0, "#000000")
 
 
 def draw_heading[R: RendererBase](
@@ -432,7 +495,7 @@ def draw_heading[R: RendererBase](
     lines = text.split("\n")
     for k in range(len(lines)):
         at = baseline - f64(len(lines) - 1 - k) * LINE_SPACING * size
-        renderer.draw_text(middle, at, lines[k], size, "middle", False, "#000000")
+        renderer.draw_text(middle, at, lines[k], size, "middle", 0.0, "#000000")
 
 
 def _draw_text[R: RendererBase](text: Text, view: View, renderer: InOut[R]) -> None:

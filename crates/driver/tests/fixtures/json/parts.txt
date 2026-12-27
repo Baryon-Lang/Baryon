@@ -1,0 +1,10 @@
+3.0 [1] {"points": [{"x": 1.0, "y": 0.0}, {"x": 3.0, "y": 2.0}], "label": [1]}
+expected an object to read 'a' from, found a list
+no [3] in a list of 1
+no [-2] in a list of 1
+no name 'b' in the object, which has 'a'
+expected a number, found a list
+expected a list to read [0] from, found an object; loop over the names of an object with `.keys()`
+True False list int
+More than 1000 lists and objects inside one another: line 1 column 1001 (char 1000)
+The whole number 9223372036854775808 does not fit 64 bits: line 1 column 1 (char 0)

@@ -66,9 +66,10 @@ ellipse, an `EllipseGeometry`; without one, the ellipse about the image's middle
 `mask` marks pixels to leave out.
 
 `ellipse.fit_image(sma_start=None, min_sma=0.0, max_sma=None, step=None, convergence=0.05,
-miniters=10, maxiters=50, min_valid_fraction=0.7, max_gradient_rel_err=0.5, sclip=3.0, n_clip=0,
+miniters=10, maxiters=50, min_valid_fraction=0.7, max_gradient_rel_err=0.5, sclip=None, n_clip=None,
 integration_mode="bilinear", linear_growth=None, max_iterative_sma=None, fix_center=False,
-fix_orientation=False, fix_ellipticity=False)` fits isophotes as Photutils does:
+fix_orientation=False, fix_ellipticity=False, *, max_center_shift=None, sigma_clip=None)` fits
+isophotes as Photutils does:
 
 1. From `sma_start` (the first ellipse's own by default) outward, each `step` farther: a fraction of
    the semimajor axis, or pixels when `linear_growth`. Both are the first ellipse's `step` and
@@ -90,14 +91,27 @@ no first fit means anything, it is empty, with an `AstropyUserWarning`. The `Ell
 first ellipse, so one call's settings do not reach the next. Pixels of NaN or infinity are left out
 like masked ones, with a warning when the `Ellipse` is made.
 
+`sigma_clip`, a `SigmaClip` of `astrobaryon.stats`, leaves out the samples of each ellipse that a
+star, a cosmic ray or a companion spoils; without one nothing is clipped. `sclip` and `n_clip` are
+the older way to ask, which Photutils 3.2.0 deprecates: `n_clip=3, sclip=2.5` is
+`sigma_clip=SigmaClip(2.5, maxiters=3, cenfunc="mean")`. Clipping lowers the number of samples
+kept, so lower `min_valid_fraction` too where it takes many.
+
+`max_center_shift` keeps every isophote's centre within that many pixels of the first ellipse's. A
+neighbour's light pulls the centres of the outer isophotes towards it; `fix_center` would stop
+that by not fitting the centre at all, and this only by stopping it at the limit, where the rest of
+that isophote's fit holds it. The next isophote's centre is free again.
+
 `fit_image` raises `ValueError` for an unknown `integration_mode`, a `maxiters` below 1, a first
-semimajor axis that is not above 0 or is outside `min_sma` to `max_sma`, a limit of NaN, and a
-`step` that does not take the axis outward.
+semimajor axis that is not above 0 or is outside `min_sma` to `max_sma`, a limit of NaN, a
+`step` that does not take the axis outward, a `max_center_shift` that is negative or NaN, and
+`sigma_clip` together with `sclip` or `n_clip`.
 
 `ellipse.fit_isophote(sma, ...)` fits one isophote, with the same keywords, from the first
 ellipse or from the last of `isophote_list`; Baryon does not add it to the list. It has no
 `max_gradient_rel_err`, which only says when `fit_image` stops, and its settings after
-`min_valid_fraction` are passed by name.
+`min_valid_fraction` are passed by name. With none of the three `fix_` settings, what the starting
+ellipse itself holds stays held.
 
 Each isophote's `stop_code` says why its fit stopped:
 
@@ -109,6 +123,58 @@ Each isophote's `stop_code` says why its fit stopped:
 | 3 | Too few samples to fit; the isophote is not valid and is not kept |
 | 4 | Measured without fitting |
 | 5 | The fit diverged: the isophote is measured along the ellipse next to it |
+
+### Measuring along given ellipses
+
+`ellipse.measure_isophotes(isophotes, *, sigma_clip=None, integration_mode="bilinear", step=None,
+linear_growth=None)` measures the image along ellipses that are already known and fits nothing. They
+are an `IsophoteList`, or a `list[EllipseGeometry]` of your own. The usual reason is colour: fit the
+isophotes in the deepest band, measure the others along the same ones, and each band's profile is of
+the same places.
+
+```python
+from math import exp, hypot, log10
+
+from photutils.isophote import Ellipse, EllipseGeometry
+from astrobaryon import units as u
+
+
+def band(brightness: f64, scale: f64) -> Array[f64, 2]:
+    """A galaxy twice as long along x as along y, `scale` pixels to a fall by e."""
+    image: Array[f64, 2] = Array.zeros((101, 101))
+    for y in range(101):
+        for x in range(101):
+            image[y, x] = brightness * exp(-hypot(x - 50.0, 2.0 * (y - 50.0)) / scale)
+    return image
+
+
+def main() -> Raises[None, ValueError]:
+    """The colour of a galaxy that is redder in the middle."""
+    red = Ellipse(band(1000.0, 10.0), EllipseGeometry(50.0, 50.0, 10.0, 0.4, 0.0 * u.deg))
+    blue = Ellipse(band(400.0, 12.0))
+    isolist = red.fit_image(min_sma=5.0, max_sma=40.0, step=0.5)
+    found = blue.measure_isophotes(isolist)
+    for k in range(len(isolist)):
+        colour = -2.5 * log10(found[k].intensity / isolist[k].intensity)
+        print(f"sma {isolist[k].sma:5.2f}: blue - red {colour:.2f} mag")
+```
+
+It prints:
+
+```text
+sma  6.67: blue - red 0.87 mag
+sma 10.00: blue - red 0.81 mag
+sma 15.00: blue - red 0.72 mag
+sma 22.50: blue - red 0.59 mag
+sma 33.75: blue - red 0.38 mag
+```
+
+The result is an `IsophoteList` sorted by semimajor axis, with stop code 4, `n_iter` 0 and NaN for
+the errors of the geometry, which was not fitted. One of semimajor axis 0 is the pixel at its
+centre, code 0; an ellipse without a sample, such as one off the image, has an intensity of NaN and
+code 3. `step` and `linear_growth` set the ring that `"mean"` and `"median"` read, each ellipse's
+own otherwise. `ValueError` for a `step` that is not above 0, an unknown `integration_mode`, or an
+ellipse of your own that cannot be sampled.
 
 ## `Isophote` and `IsophoteList`
 
@@ -127,12 +193,15 @@ An `Isophote` has the ellipse, `.sma`, `.ellipticity`, `.orientation`, `.x_cente
 | `.sector_area`, `.n_data`, `.n_discarded` | The mean sector area, and the samples kept and left out |
 | `.n_iter`, `.stop_code`, `.valid` | The fit's iterations, its stop code and whether it is usable |
 | `.values`, `.sampled_coordinates()`, `.geometry` | The samples, their image coordinates, and a copy of the ellipse |
+| `.step`, `.linear_growth` | The step of the fit, a fraction of the axis or pixels |
 
 A number that was not or could not be measured is NaN, as in Photutils 3.2.0: the central pixel's
 `rms`, areas, fluxes and pixel counts, and the errors and deviations where their fit fails. Test it
 with `isnan(iso.rms)`: 3.1.1 and Baryon 0.5.0 gave None, so a test `iso.rms is None` left from them
 is now always false. The counts of pixels are floats for that reason. `iso.fix_geometry(other)`
-gives an isophote `other`'s ellipse.
+gives an isophote `other`'s ellipse. `iso.to_aperture()` is that ellipse as an
+[`EllipticalAperture`](photutils-aperture.md), to measure or draw it; `ValueError` for the central
+pixel.
 
 ### What the errors mean
 
@@ -162,8 +231,9 @@ An `IsophoteList` is used as a list: `isolist[0]` and `isolist[-1]` are its isop
 `.extend(other)` change it. `.isophotes` is the `list[Isophote]` it holds. Each field above, `sma`
 to `b4_err`, is also a property of the list, an array with one value per isophote: whole numbers for
 `n_data`, `n_discarded`, `n_iter` and `stop_code`, booleans for `valid`, so that
-`isolist.sma[isolist.valid]` chooses the usable ones, and floats for the rest. `.get_names()` lists
-the names of these properties. `.sort()` sorts by semimajor axis, `.append(iso)` adds one and
+`isolist.sma[isolist.valid]` chooses the usable ones, and floats for the rest. `.properties` lists
+the names of these properties, as the older `.get_names()` does, and `.default_columns` those that
+`to_table` writes. `.sort()` sorts by semimajor axis, `.append(iso)` adds one and
 `.get_closest(sma)` gives a copy of the nearest, or raises `ValueError` for an empty list.
 
 `isolist.to_table()` is a `DataFrame[IsophoteRow]`, one row per isophote, and `iso.to_table()` one
@@ -173,22 +243,31 @@ of a single row. The columns are Photutils' main ones: `sma`, `intensity`, `inte
 `n_data`, `n_discarded`, `n_iter` and `stop_code`. The angles are plain numbers, so an aperture
 along an isophote takes `theta=table.orientation[k] * u.deg`.
 
-## `build_ellipse_model`
+`IsophoteList.from_table(table, *, step=0.1, linear_growth=False)` is the way back: the isophotes of
+a `DataFrame[IsophoteRow]`, such as one that `DataFrame.read_csv("isophotes.csv")` reads after
+`isolist.to_table().to_csv("isophotes.csv")` wrote it. They have no samples, `valid` is True and
+what the table does not hold, such as `rms` and the harmonics, is NaN. They serve `make_model_image`
+and `measure_isophotes`. `ValueError` names the column and row of a `sma` below 0, an `ellipticity`
+below 0 or from 1 up, a place or angle that is not finite, or an infinite error of an angle.
 
-`build_ellipse_model(shape, isolist, fill=0.0, high_harmonics=False, sma_interval=0.1)` draws a
-model image of `shape`, a `(rows, columns)` tuple, from the isophotes, as Photutils does. Each of
-intensity, ellipticity, position angle and centre is smoothed along the semimajor axis by a
-least-squares cubic spline, SciPy's `LSQUnivariateSpline`, with knots at the semimajor axes of all
-but the first two and last two isophotes, and evaluated every `sma_interval` pixels and at the last
-isophote. The position angle is followed through half turns, so a galaxy near 0 or 180 degrees does
-not swing round between two isophotes. Each of those ellipses is walked round in steps of about 0.75
-pixels and its intensity spread over the four pixels about each point by bilinear weights; every
-pixel is the weighted mean of what reached it, and `fill` where nothing did. The central pixel is
-the central isophote's. `high_harmonics` adds the third and fourth harmonic deviations. Subtracting
-the model from the image shows what the ellipses do not describe, such as a bar, a dust lane or a
+## `make_model_image` and `build_ellipse_model`
+
+`isolist.make_model_image(shape, *, fill_value=0.0, high_harmonics=False, sma_interval=0.1)` draws a
+model image of `shape`, a `(rows, columns)` tuple, from the isophotes, as Photutils does.
+`build_ellipse_model(shape, isolist, fill=0.0, high_harmonics=False, sma_interval=0.1)` is the same
+function by its older name, which Photutils 3.2.0 deprecates and Baryon keeps. Each of intensity,
+ellipticity, position angle and centre is smoothed along the semimajor axis by a least-squares cubic
+spline, SciPy's `LSQUnivariateSpline`, with knots at the semimajor axes of all but the first two and
+last two isophotes, and evaluated every `sma_interval` pixels and at the last isophote. The position
+angle is followed through half turns, so a galaxy near 0 or 180 degrees does not swing round between
+two isophotes. Each of those ellipses is walked round in steps of about 0.75 pixels and its
+intensity spread over the four pixels about each point by bilinear weights; every pixel is the
+weighted mean of what reached it, and `fill_value` where nothing did. The central pixel is the
+central isophote's. `high_harmonics` adds the third and fourth harmonic deviations. Subtracting the
+model from the image shows what the ellipses do not describe, such as a bar, a dust lane or a
 companion.
 
-Isophotes whose intensity is not finite are left out. `build_ellipse_model` raises `ValueError` for
+Isophotes whose intensity is not finite are left out. Both raise `ValueError` for
 fewer than 4 of the others, for semimajor axes that do not increase, a negative number of rows or
 columns, an `sma_interval` that is not above 0, and `high_harmonics` with a gradient that is not
 finite.
@@ -281,6 +360,7 @@ of `sma` otherwise.
 | `.sector_angular_width`, `.polar_angle_sector_limits()` | The next sector's width, and the first and last polar angle of the last one, in radians from the major axis |
 | `.initial_polar_angle`, `.initial_polar_radius` | Where sampling with an area integrator starts, in radians and pixels |
 | `.centerer_threshold` | The `threshold` that `find_center` was last given |
+| `.to_aperture()` | The ellipse as an [`EllipticalAperture`](photutils-aperture.md); `ValueError` for a `sma` that is not above 0 or an `ellipticity` of 1 or more |
 | `.update_sma(step)`, `.reset_sma(step)` | The next semimajor axis outward, and the first one inward with its step |
 | `.find_center(image, threshold=1.0, verbose=True)` | Moves the centre to the best peak in the 11 by 11 pixels about it, as below |
 
@@ -297,10 +377,11 @@ sector width, and the next sampling starts from it.
 ## `EllipseSample`
 
 `EllipseSample(image, sma, x_center=None, y_center=None, step=0.1, ellipticity=0.2, orientation=0.0
-* u.rad, sclip=3.0, n_clip=0, linear_growth=False, integration_mode="bilinear", geometry=None,
-mask=None)` samples `image` along the ellipse of semimajor axis `sma`. With `geometry` it uses a
-copy of that ellipse with this axis; otherwise the ellipse about (`x_center`, `y_center`), each the
-image's centre when it is not given. `mask` marks pixels to leave out, and so do NaN and infinity.
+* u.rad, sclip=None, n_clip=None, linear_growth=False, integration_mode="bilinear", geometry=None,
+mask=None, *, sigma_clip=None)` samples `image` along the ellipse of semimajor axis `sma`. With
+`geometry` it uses a copy of that ellipse with this axis; otherwise the ellipse about (`x_center`,
+`y_center`), each the image's centre when it is not given. `mask` marks pixels to leave out, and so
+do NaN and infinity.
 
 Samples are taken from a small polar angle round the ellipse, one pixel of arc apart (or one
 sector apart), each read by the integrator `integration_mode`, a string or the constant of
@@ -313,8 +394,9 @@ sector apart), each read by the integrator `integration_mode`, a string or the c
 | `"mean"`, `MEAN` | The mean of the pixels of the ring's sector about the point; a ring narrower than 2 pixels is read bilinearly, a point at a time |
 | `"median"`, `MEDIAN` | The median of those pixels, the same way |
 
-A sample off the image or touching a masked pixel is skipped. `n_clip` passes of sigma
-clipping then keep the samples within `sclip` standard deviations of their mean.
+A sample off the image or touching a masked pixel is skipped. `sigma_clip`, or `sclip`
+and `n_clip`, then leaves out the samples far from the others, as in
+[`fit_image`](#ellipse-and-fit_image).
 
 | Method or property | Gives |
 | --- | --- |
@@ -327,6 +409,7 @@ clipping then keep the samples within `sclip` standard deviations of their mean.
 | `.n_total`, `.n_valid` | How many samples were tried, and kept |
 | `.coordinates()` | The image x and y of each sample |
 | `.geometry` | A copy of the ellipse |
+| `.sigma_clip`, `.sclip`, `.n_clip` | The clipper, or None; its `sigma`, 3 without one; and its `maxiters`, 0 without one |
 
 `EllipseSample` raises `ValueError` for an unknown `integration_mode`, a mask of another shape, an
 `sma` that is not above 0, numbers that are not finite, and an `ellipticity` of 1 or more. An
@@ -440,7 +523,11 @@ Photutils 3.2.0, of December 2026, says that these results of 3.1.1 were wrong. 
 | `isolist += other` | `isolist.extend(other)` | `+=` on the list copies it all again |
 | `iso.sample` | `iso.values`, `iso.geometry`, `iso.sampled_coordinates()` | An isophote keeps its samples, not the image |
 | `isolist.to_table()`, `iso.to_table()` | The same, a `DataFrame[IsophoteRow]` | The main columns only, read as `table.sma`; angles are plain numbers of degrees |
-| `print(iso)` | `print(iso.to_table())` | `print` shows a struct's fields |
+| `print(iso)`, `print(isolist)`, `repr(isolist)` | The same, `f"{isolist!r}"` for `repr` | A table prints as a [`DataFrame`](dataframes.md) does |
+| `fit_image(sigma_clip=clip)`, `measure_isophotes(isolist)` | The same | None |
+| `measure_isophotes([iso, geometry])` | `measure_isophotes([iso.geometry, geometry])` | A list holds one type |
+| `isolist.make_model_image(image.shape)` | The same | None |
+| `IsophoteList.from_table(table)` | The same, of a `DataFrame[IsophoteRow]` | All of the main columns; for the five of the ellipse alone, make a `list[EllipseGeometry]` |
 | `isolist.to_table(columns="all")` | `DataFrame({"sma": isolist.sma, "rms": isolist.rms})`, with the columns wanted | [The columns are named with their values](photutils-catalog.md#choosing-the-tables-columns) |
 | `INTEGRATORS` | Not provided | A dictionary of Photutils' internal classes; `integration_mode` takes their names |
 | `build_ellipse_model(image.shape, isolist)` | The same | None |
@@ -458,6 +545,12 @@ and outer limits and `max_iterative_sma`. Every isophote's quantities agree to 1
 model images to 1 in 10⁸; `find_center` finds Photutils' centre from five starts on each image. It
 also checks 60 samples, every mean, gradient, error and sector area to 1 part in 10¹² and every
 harmonic fit to 1 in 10¹¹, and [each fault in the table above](#what-changed-from-photutils-311).
+
+What Photutils 3.2.0 added is checked in twenty of the same galaxies, recorded by
+`record_options.py`: 660 isophotes fitted with a random clipper (three in four), `grow`, `mad_std`
+and one-sided limits included, and a random limit on the centre (two in three), which holds 247 of
+them, agree to 1 part in 10⁷; 160 ellipses measured without a fit agree to 1 in 10⁹.
+`record_lists.py` records the rest: the model, the table read back, and the printed text.
 
 **Some isophotes have no digits to compare.** A fit samples along the ellipse that the last round
 gave, so in the faint outskirts, or for a nearly round galaxy, the last bit of one pixel can decide

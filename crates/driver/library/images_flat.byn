@@ -1,0 +1,178 @@
+"""Internal file of the image library (roadmap 4.8.95): a part of the picture that plain layers of 8
+bits make, quickly enough for an editor to do it after every change. A program cannot import this
+file.
+
+`layered` of `images_layered` gives the same pixels for any stack. It turns every layer into light,
+16 bytes a pixel, and mixes all of it. In an editor most pixels need none of that: a layer is clear
+there, or covers all that lies below. Here a pixel stays in its own bytes until a layer mixes with
+it, only then becomes light, and one row after another goes through all the layers, so that no copy
+of a layer is made. In a large part a table answers what a blend mode makes of the bytes of a
+channel below and above.
+"""
+
+from images.selections import Selection
+from images_blend import Blend, Composite, blended, is_by_channel, laid_over, shares_of_two
+from images_layered import Layer, composite_of
+from images_tables import Tables, byte_tables, load_byte, store_byte, to_byte
+
+# From how many pixels on the 65,536 answers for a layer are worked out first.
+_MANY: Final = 100_000
+
+
+def is_flat(layer: Layer) -> bool:
+    """Whether `flatten` can lay `layer`: one picture in mode "RGB" or "RGBA", without an older
+    mode."""
+    if layer.is_group or layer.is_older:
+        return False
+    return layer.image.mode == "RGBA" or layer.image.mode == "RGB"
+
+
+def flatten(
+    picture: InOut[Array[u8, 3]], layers: list[Layer], box: tuple[int, int, int, int]
+) -> None:
+    """Writes what `layers` make, the lowest first, into the part `box` of `picture`, which has red,
+    green, blue and perhaps alpha: the left, top, right and bottom, the last two left out, inside
+    it. Without alpha, black shows through where they are clear. Every layer that is visible must be
+    one that `is_flat`, with an opacity from 0 to 1."""
+    left, top, right, bottom = box
+    tables = byte_tables()
+    channels = picture.shape[2]
+    is_large = (right - left) * (bottom - top) >= _MANY
+    answers: list[Array[f64, 2]] = []
+    lowest = -1
+    for k, layer in enumerate(layers):
+        if layer.visible and is_large and lowest >= 0 and is_by_channel(layer.mode):
+            answers.append(_answers(layer.mode, tables))
+        else:
+            answers.append(Array.zeros((0, 0), f64))
+        if layer.visible and lowest < 0:
+            lowest = k
+    unmasked: Array[f32, 2] = Array.zeros((0, 0), f32)
+    for row in prange(top, bottom):
+        # The row so far: `held` as bytes, but as light in `light` where `is_mixed`.
+        held: Array[u8, 2] = Array.zeros((right - left, 4), u8)
+        light: Array[f32, 2] = Array.zeros((right - left, 4), f32)
+        is_mixed: Array[u8, 1] = Array.zeros(right - left, u8)
+        for k, layer in enumerate(layers):
+            if not layer.visible:
+                continue
+            y = row - layer.at[1]
+            mode = Blend.NORMAL if k == lowest else layer.mode
+            composite = Composite.UNION if k == lowest else composite_of(layer)
+            if 0 <= y < layer.image.height:
+                match layer.mask:
+                    case Selection() as mask:
+                        _lay_row(
+                            held, light, is_mixed, layer.image._bytes, mask._mask, y,
+                            left - layer.at[0], mode, layer.opacity, composite, tables, answers[k],
+                        )
+                    case None:
+                        _lay_row(
+                            held, light, is_mixed, layer.image._bytes, unmasked, y,
+                            left - layer.at[0], mode, layer.opacity, composite, tables, answers[k],
+                        )
+            elif composite == Composite.LAYER or composite == Composite.INTERSECTION:
+                held[:, 3] = 0
+                light[:, 3] = 0.0
+        for column in range(right - left):
+            if is_mixed[column] != 0:
+                for channel in range(3):
+                    held[column, channel] = store_byte(f64(light[column, channel]), tables)
+                held[column, 3] = to_byte(255.0 * f64(light[column, 3]))
+            if channels == 3 and held[column, 3] != 255:
+                for channel in range(3):
+                    shown = on_black(held[column, channel], held[column, 3], tables)
+                    picture[row, left + column, channel] = shown
+                continue
+            for channel in range(channels):
+                picture[row, left + column, channel] = held[column, channel]
+
+
+def on_black(sample: u8, alpha: u8, tables: Tables) -> u8:
+    """What one channel of a pixel shows on black, mixed as light."""
+    return store_byte(load_byte(sample, tables) * f64(alpha) / 255.0, tables)
+
+
+def _answers(mode: Blend, tables: Tables) -> Array[f64, 2]:
+    """The light that `mode` makes of each byte of a channel below, the row, and above, the
+    column."""
+    found: Array[f64, 2] = Array.zeros((256, 256), f64)
+    for below in prange(256):
+        old = f64(f32(tables.light[below]))
+        for above in range(256):
+            new = f64(f32(tables.light[above]))
+            made, _, _ = blended(mode, (old, old, old), (new, new, new))
+            found[below, above] = made
+    return found
+
+
+def _lay_row(
+    held: InOut[Array[u8, 2]], light: InOut[Array[f32, 2]], is_mixed: InOut[Array[u8, 1]],
+    samples: Array[u8, 3], shares: Array[f32, 2], y: int, x: int, mode: Blend, opacity: f64,
+    composite: Composite, tables: Tables, answers: Array[f64, 2],
+) -> None:
+    """Lays the row `y` of `samples`, from the column `x` on, on the row that `flatten` holds, each
+    pixel as far as `shares` shows it, a mask as large as `samples` or no rows for no mask.
+    `answers` are those of `_answers`, or none."""
+    # Neither of these two takes away from the picture where the layer is clear.
+    keeps = composite == Composite.UNION or composite == Composite.BACKDROP
+    is_masked = shares.shape[0] > 0
+    has_alpha = samples.shape[2] == 4
+    for column in range(held.shape[0]):
+        at = x + column
+        alpha = u8(0)
+        if 0 <= at < samples.shape[1]:
+            alpha = samples[y, at, 3] if has_alpha else u8(255)
+        if alpha == 0 and keeps:
+            continue
+        if alpha == 0:
+            # What is left of the picture's colour does not show.
+            held[column, 3] = 0
+            light[column, 3] = 0.0
+            continue
+        share = opacity * f64(shares[y, at]) if is_masked else opacity
+        adds = composite == Composite.UNION and share == 1.0
+        covers = adds and mode == Blend.NORMAL
+        below = light[column, 3] if is_mixed[column] != 0 else f32(f64(held[column, 3]) / 255.0)
+        if (covers and alpha == 255) or (adds and below == 0.0):
+            held[column, 0] = samples[y, at, 0]
+            held[column, 1] = samples[y, at, 1]
+            held[column, 2] = samples[y, at, 2]
+            held[column, 3] = alpha
+            is_mixed[column] = 0
+            continue
+        if answers.shape[0] > 0 and is_mixed[column] == 0:
+            new = f64(f32(f64(alpha) / 255.0)) * share
+            whole, layer, picture = shares_of_two(f64(below), new, composite)
+            light[column, 3] = f32(whole)
+            is_mixed[column] = 1
+            for channel in range(3):
+                under, over = int(held[column, channel]), int(samples[y, at, channel])
+                old = f64(f32(tables.light[under]))
+                mixed = layer * f64(f32(tables.light[over])) + picture * old
+                mixed += (1.0 - layer - picture) * answers[under, over]
+                light[column, channel] = f32(mixed if whole != 0.0 else old)
+            continue
+        if is_mixed[column] == 0:
+            light[column, 0] = f32(load_byte(held[column, 0], tables))
+            light[column, 1] = f32(load_byte(held[column, 1], tables))
+            light[column, 2] = f32(load_byte(held[column, 2], tables))
+            light[column, 3] = below
+            is_mixed[column] = 1
+        made = laid_over(
+            (
+                f64(light[column, 0]), f64(light[column, 1]), f64(light[column, 2]),
+                f64(light[column, 3]),
+            ),
+            (
+                f64(f32(load_byte(samples[y, at, 0], tables))),
+                f64(f32(load_byte(samples[y, at, 1], tables))),
+                f64(f32(load_byte(samples[y, at, 2], tables))),
+                f64(f32(f64(alpha) / 255.0)),
+            ),
+            mode, share, composite,
+        )
+        light[column, 0] = f32(made[0])
+        light[column, 1] = f32(made[1])
+        light[column, 2] = f32(made[2])
+        light[column, 3] = f32(made[3])

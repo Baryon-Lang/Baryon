@@ -16,9 +16,11 @@ cell for each level. """
 
 from artist import Artist, Image, Kind, dashes, drawn_size
 from cm import Colormap, get_cmap
-from image import normalize
+from image import end_colors, normalize
 from math import inf, isfinite, nan
 from ticker import MaxNLocator
+
+BEYOND: Final = 1e250  # a level past any value, as matplotlib's
 
 
 def contour_set(
@@ -105,11 +107,36 @@ def band_image(levels: Array[f64, 1], cmap: str, alpha: f64) -> Image:
     return Image(Array.zeros((1, 0)), bar, low, high, place, False, False, alpha, levels.copy())
 
 
-def contour_levels(z: Array[f64, 2], intervals: int = 7) -> list[f64]:
+def extended_bands(
+    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], levels: Array[f64, 1], cmap: str,
+    alpha: f64, extend: str, artists: InOut[list[Artist]],
+) -> Image:
+    """Adds the bands of `contourf(..., extend=extend)`: those `contour_set` adds, then what lies at
+    or below the first level, for `"min"` or `"both"`, in the first color of `cmap`, and what lies
+    above the last, for `"max"` or `"both"`, in its last. Returns their `band_image`, with those two
+    colors for the points of a colorbar."""
+    contour_set(x, y, z, levels, True, "", cmap, 0.0, alpha, artists)
+    box = artists[len(artists) - 1].widths.copy()
+    image = band_image(levels, cmap, alpha)
+    image.under, image.over = end_colors(get_cmap(cmap), extend)
+    for end in range(2):
+        hue = image.under.copy() if end == 0 else image.over.copy()
+        low = -BEYOND if end == 0 else levels[len(levels) - 1]
+        high = levels[0] if end == 0 else BEYOND
+        if hue != "":
+            across, up = contour_bands(x, y, z, low, high, False)
+            artists.append(
+                Artist(Kind.FILLED, across, up, box.copy(), hue, 0.0, [], "", 0.0, "", alpha)
+            )
+    return image
+
+
+def contour_levels(z: Array[f64, 2], intervals: int = 7, extend: str = "neither") -> list[f64]:
     """matplotlib's contour levels for `z`: the ticks `MaxNLocator(intervals + 1)` puts over the
     range of its finite values, with matplotlib's default steps, keeping only the last tick below
     the smallest value and the first above the largest, as `ContourSet._autolev` trims them. Values
-    from 0 to 1 when none is finite."""
+    from 0 to 1 when none is finite. `extend` leaves out the end that `contourf`'s setting of that
+    name colors anyway."""
     low = inf
     high = -inf
     for i in range(z.shape[0]):
@@ -130,6 +157,10 @@ def contour_levels(z: Array[f64, 2], intervals: int = 7) -> list[f64]:
     for k in range(len(ticks) - 1, -1, -1):
         if ticks[k] > high:
             stop = k + 1
+    if extend == "min" or extend == "both":
+        start += 1
+    if extend == "max" or extend == "both":
+        stop -= 1
     if stop - start < 3:
         start = 0
         stop = len(ticks)
@@ -163,10 +194,18 @@ def contour_lines(
 ) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """The lines where `z` crosses `level`, as the x and y of their points, a NaN after each
     line; a closed line ends at its first point. Each cell's crossings are joined into
-    segments, and segments that share an edge of the grid are joined into one line."""
+    segments, and segments that share an edge of the grid are joined into one line.
+
+    Lines run and start as matplotlib's do, which its dashes and `clabel` follow: with the higher
+    values on their left, those with two ends first, row by row from the cell they start in, then
+    the closed ones, each from the right edge of the first cell it goes through."""
     columns = z.shape[1]
-    first: list[int] = []  # the grid edge one end of each segment lies on
-    second: list[int] = []  # the grid edge its other end lies on
+    first: list[int] = []  # the grid edge each segment starts from
+    second: list[int] = []  # the grid edge it ends on
+    slots: list[int] = []  # which of its cell's edges it starts from, as `_cell_edges` lists them
+    count = _edge_count(z.shape[0], columns)
+    leaving: list[int] = [-1 for _ in range(count)]  # the segment that starts from each edge, or -1
+    entered: list[bool] = [False for _ in range(count)]  # whether a segment ends on each edge
     for i in range(z.shape[0] - 1):
         for j in range(columns - 1):
             corners = _corners(z, i, j)
@@ -174,50 +213,36 @@ def contour_lines(
                 continue
             above = [_above(value, level, False) for value in corners]
             middle = 0.25 * (corners[0] + corners[1] + corners[2] + corners[3])
-            slots = _pairs(above, _above(middle, level, False))
+            pairs = _pairs(above, _above(middle, level, False))
             edges = _cell_edges(i, j, z.shape[0], columns)
-            for k in range(0, len(slots), 2):
-                first.append(edges[slots[k]])
-                second.append(edges[slots[k + 1]])
-    count = _edge_count(z.shape[0], columns)
-    touching: list[int] = []  # two segment numbers an edge, -1 for none
-    for _ in range(2 * count):
-        touching.append(-1)
-    for s in range(len(first)):
-        for edge in [first[s], second[s]]:
-            if touching[2 * edge] < 0:
-                touching[2 * edge] = s
-            else:
-                touching[2 * edge + 1] = s
+            for slot in [0, 3, 2, 1]:
+                for k in range(len(pairs)):
+                    if pairs[k] == slot and above[slot]:
+                        end = edges[pairs[k + 1 if k % 2 == 0 else k - 1]]
+                        leaving[edges[slot]] = len(first)
+                        entered[end] = True
+                        first.append(edges[slot])
+                        second.append(end)
+                        slots.append(slot)
     used: list[bool] = [False for _ in first]
     across: list[f64] = []
     up: list[f64] = []
-    for s in range(len(first)):
-        if used[s]:
-            continue
-        current = s
-        edge = first[s]
-        while True:
-            other = _other(touching, edge, current)
-            if other < 0 or other == s:
-                break
-            current = other
-            edge = second[other] if first[other] == edge else first[other]
-        start = current
-        while True:
-            used[current] = True
-            point = _crossing(x, y, z, edge, level)
+    for closed in [False, True]:
+        for s in range(len(first)):
+            if used[s] or (not closed and entered[first[s]]):
+                continue
+            current = leaving[second[s]] if closed and slots[s] != 1 else s
+            point = _crossing(x, y, z, first[current], level)
             across.append(point[0])
             up.append(point[1])
-            edge = second[current] if first[current] == edge else first[current]
-            current = _other(touching, edge, current)
-            if current < 0 or current == start:
-                break
-        point = _crossing(x, y, z, edge, level)
-        across.append(point[0])
-        up.append(point[1])
-        across.append(nan)
-        up.append(nan)
+            while current >= 0 and not used[current]:
+                used[current] = True
+                point = _crossing(x, y, z, second[current], level)
+                across.append(point[0])
+                up.append(point[1])
+                current = leaving[second[current]]
+            across.append(nan)
+            up.append(nan)
     return (Array(across), Array(up))
 
 
@@ -430,12 +455,6 @@ def _cell_edges(i: int, j: int, rows: int, columns: int) -> list[int]:
 def _edge_count(rows: int, columns: int) -> int:
     """How many edges a grid of `rows` by `columns` points has."""
     return rows * (columns - 1) + (rows - 1) * columns
-
-
-def _other(touching: list[int], edge: int, segment: int) -> int:
-    """The segment other than `segment` with an end on `edge`, or -1."""
-    first = touching[2 * edge]
-    return touching[2 * edge + 1] if first == segment else first
 
 
 def _crossing(

@@ -32,7 +32,10 @@ How each is computed:
   relative precision near its zeros at 1 and 2. From there to 160 it is x − 2 or x times a
   number near the middle of the range plus such a ratio, in three pieces, and beyond, Stirling's
   formula, whose remainder is a polynomial of 6 terms in 1/x².
-- **Below 0**, the reflection formula Γ(x) Γ(−x) = −π / (x sin(πx)). The sine is taken of x
+- **From −24 to 0**, 1/Γ(x) is the product x (x + 1) ⋯ z / Γ(1 + z), with z the distance from the
+  nearest whole number. No factor is rounded, so nothing is lost next to a pole, and there is no
+  sine to compute.
+- **Below −24**, the reflection formula Γ(x) Γ(−x) = −π / (x sin(πx)). The sine is taken of x
   reduced modulo 2 first, so it is exact at whole and half numbers and keeps its precision far
   from 0, where `sin(pi * x)` loses every digit.
 - **`psi`** from 1 to 3 is the distance from its zero at 1.4616, carried as two `f64`s, times a
@@ -72,6 +75,10 @@ How each is computed:
   left of Re z = 0.1, plus the multiple of 2πi that keeps the branch; and the recurrence
   elsewhere. On the real axis it is `gammaln`, with −π⌈−x⌉ i on the cut from above and its
   negative from below, by the sign of the zero, as SciPy gives.
+- **`beta`, `betaln` and `poch` below 0** use the reflection formula on the whole quotient of
+  gammas, not on each: what is left is `beta` or `poch` at arguments above 0 times sines of exact
+  arguments. The logarithms of Γ, a million each at −1e5, would cancel and take the digits with
+  them: SciPy's `beta(-5000.5, 5002.25)` is 7e-12 off.
 - **`betaln` and `poch` with large arguments** take the difference of two log-gamma values
   from Stirling's series directly, as a `log1p`, so `betaln(1.0, 1e300)` and `poch(1e10, 0.5)`
   keep their digits instead of subtracting two numbers near 700.

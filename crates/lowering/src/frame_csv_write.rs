@@ -87,6 +87,17 @@ impl<'db> Builder<'db> {
                 (TypeKind::Primitive(Primitive::Float(Float::F32)), true) => {
                     ("csv_optional_single_part", Vec::new())
                 }
+                (TypeKind::Struct(_), _) => {
+                    // How a moment is written depends on every moment of the column.
+                    let whole = given.clone();
+                    let Some(form) =
+                        self.frame_call("csv_moment_form", Vec::new(), whole, int, node)
+                    else {
+                        return;
+                    };
+                    given.push(Place::from(form));
+                    ("csv_moment_part", Vec::new())
+                }
                 (_, false) => ("csv_plain_part", vec![element]),
                 (_, true) => ("csv_optional_plain_part", vec![element]),
             };

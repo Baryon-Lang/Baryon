@@ -1,0 +1,178 @@
+"""Moments of pictures for the `images.analysis` module (roadmap 4.8.67): scikit-image 0.26.0's
+`centroid`, `moments`, `moments_central`, `moments_normalized` and `moments_hu`.
+
+A moment of a picture is the sum of its brightness, each pixel weighed by a power of its row times
+a power of its column. The first few say how bright the picture is, where its middle is and how it
+spreads, and Hu's seven numbers made of them ("Visual pattern recognition by moment invariants",
+IRE Transactions on Information Theory 8, 1962) stay the same when an object is moved, turned or
+resized.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, nan
+
+from images_analysis_levels import checked_pixels
+
+# The highest order taken: far more than any use, and small enough for the table to fit in memory.
+_MOST_ORDER: Final = 1000
+
+
+def _checked(order: int, spacing: tuple[f64, f64]) -> Raises[None, ValueError]:
+    """Raises `ValueError` for an `order` below 0 or past 1000, and a `spacing` that is not
+    finite."""
+    if order < 0 or order > _MOST_ORDER:
+        raise ValueError(f"order must be from 0 to {_MOST_ORDER}, not {order}")
+    if not (abs(spacing[0]) < inf and abs(spacing[1]) < inf):
+        raise ValueError(f"spacing must be finite, not {spacing}")
+
+
+def _powers(size: int, step: f64, center: f64, order: int) -> Array[f64, 2]:
+    """For each place along an axis, a row with the powers 0 to `order` of its distance from
+    `center`."""
+    result: Array[f64, 2] = Array.zeros((size, order + 1))
+    for i in range(size):
+        apart = f64(i) * step - center
+        power = 1.0
+        for k in range(order + 1):
+            result[i, k] = power
+            power *= apart
+    return result
+
+
+def _about(
+    image: Array[f64, 2], center: tuple[f64, f64], order: int, spacing: tuple[f64, f64],
+) -> Array[f64, 2]:
+    """The moments of `image` about `center`."""
+    down = _powers(image.shape[0], spacing[0], center[0], order)
+    along = _powers(image.shape[1], spacing[1], center[1], order)
+    return down.T @ (image @ along)
+
+
+def moments(
+    image: Array[f64, 2], order: int = 3, *, spacing: tuple[f64, f64] = (1.0, 1.0),
+) -> Raises[Array[f64, 2], ValueError]:
+    """The moments of a picture: entry `[p, q]` is the sum over its pixels of brightness times row
+    to the power `p` times column to the power `q`, for `p` and `q` from 0 to `order`. So `[0, 0]`
+    is the brightness in all, and `[1, 0] / [0, 0]` and `[0, 1] / [0, 0]` are the row and column of
+    the middle. `spacing` is the size of a pixel down and across. Raises `ValueError` for a picture
+    without a pixel, an `order` below 0 or past 1000 and a `spacing` that is not finite. Cost:
+    `order + 1` multiply-adds for each pixel."""
+    checked_pixels(image.shape[0], image.shape[1])
+    _checked(order, spacing)
+    return _about(image, (0.0, 0.0), order, spacing)
+
+
+def moments(
+    image: Array[u8, 2], order: int = 3, *, spacing: tuple[f64, f64] = (1.0, 1.0),
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a picture of bytes, whose brightness runs from 0 to 255."""
+    return moments(image.astype(f64), order, spacing=spacing)
+
+
+def moments(
+    image: Array[bool, 2], order: int = 3, *, spacing: tuple[f64, f64] = (1.0, 1.0),
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a mask, each of whose pixels counts 1."""
+    return moments(image.astype(f64), order, spacing=spacing)
+
+
+def centroid(
+    image: Array[f64, 2], *, spacing: tuple[f64, f64] = (1.0, 1.0),
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The row and column where the brightness of a picture balances, NaN for one that is 0
+    everywhere. Raises `ValueError` as `moments` does."""
+    raw = moments(image, 1, spacing=spacing)
+    return raw[1, 0] / raw[0, 0], raw[0, 1] / raw[0, 0]
+
+
+def centroid(
+    image: Array[u8, 2], *, spacing: tuple[f64, f64] = (1.0, 1.0),
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The same for a picture of bytes."""
+    return centroid(image.astype(f64), spacing=spacing)
+
+
+def centroid(
+    image: Array[bool, 2], *, spacing: tuple[f64, f64] = (1.0, 1.0),
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The middle of the pixels of a mask."""
+    return centroid(image.astype(f64), spacing=spacing)
+
+
+def moments_central(
+    image: Array[f64, 2], center: tuple[f64, f64] | None = None, order: int = 3, *,
+    spacing: tuple[f64, f64] = (1.0, 1.0),
+) -> Raises[Array[f64, 2], ValueError]:
+    """The moments of a picture about the row and column of `center`, by default its `centroid`, so
+    that they do not change when the object in it is moved. `[2, 0] / [0, 0]` and
+    `[0, 2] / [0, 0]` are how far it spreads down and across, squared. Without a `center` the
+    entries whose `p + q` is past `order` are left 0, as scikit-image leaves them. Raises
+    `ValueError` as `moments` does."""
+    checked_pixels(image.shape[0], image.shape[1])
+    _checked(order, spacing)
+    if center is not None:
+        return _about(image, center, order, spacing)
+    result = _about(image, centroid(image, spacing=spacing), order, spacing)
+    for p in range(order + 1):
+        for q in range(order + 1 - p, order + 1):
+            result[p, q] = 0.0
+    return result
+
+
+def moments_central(
+    image: Array[u8, 2], center: tuple[f64, f64] | None = None, order: int = 3, *,
+    spacing: tuple[f64, f64] = (1.0, 1.0),
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a picture of bytes, whose brightness runs from 0 to 255."""
+    return moments_central(image.astype(f64), center, order, spacing=spacing)
+
+
+def moments_central(
+    image: Array[bool, 2], center: tuple[f64, f64] | None = None, order: int = 3, *,
+    spacing: tuple[f64, f64] = (1.0, 1.0),
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a mask, each of whose pixels counts 1."""
+    return moments_central(image.astype(f64), center, order, spacing=spacing)
+
+
+def moments_normalized(
+    mu: Array[f64, 2], order: int = 3, spacing: tuple[f64, f64] = (1.0, 1.0),
+) -> Raises[Array[f64, 2], ValueError]:
+    """The moments `mu` of `moments_central` divided by powers of the brightness in all, so that
+    they do not change either when the object is resized. The three of the lowest orders say
+    nothing then, and are NaN. Raises `ValueError` when `mu` does not reach up to `order`, and as
+    `moments` does."""
+    _checked(order, spacing)
+    if mu.shape[0] <= order or mu.shape[1] <= order:
+        raise ValueError("Shape of image moments must be >= `order`")
+    scale = min(spacing[0], spacing[1])
+    result: Array[f64, 2] = Array.zeros((mu.shape[0], mu.shape[1]))
+    for p in range(order + 1):
+        for q in range(order + 1):
+            if p + q < 2:
+                result[p, q] = nan
+                continue
+            size = mu[0, 0] ** (f64(p + q) / 2.0 + 1.0)
+            result[p, q] = mu[p, q] / scale ** f64(p + q) / size
+    return result
+
+
+def moments_hu(nu: Array[f64, 2]) -> Raises[Array[f64, 1], ValueError]:
+    """Hu's seven numbers of the moments `nu` of `moments_normalized`, which stay the same when the
+    object is moved, resized or turned; the last changes its sign for a mirror image. Raises
+    `ValueError` unless `nu` reaches up to order 3."""
+    if nu.shape[0] < 4 or nu.shape[1] < 4:
+        raise ValueError("nu must hold the moments up to order 3, at least 4 by 4 numbers")
+    total = nu[2, 0] + nu[0, 2]
+    apart = nu[2, 0] - nu[0, 2]
+    twice = 2.0 * nu[1, 1]
+    a, b = nu[3, 0] + nu[1, 2], nu[2, 1] + nu[0, 3]
+    c, d = nu[3, 0] - 3.0 * nu[1, 2], 3.0 * nu[2, 1] - nu[0, 3]
+    e, f = a * (a * a - 3.0 * b * b), b * (3.0 * a * a - b * b)
+    return Array([
+        total, apart * apart + twice * twice, c * c + d * d, a * a + b * b, c * e + d * f,
+        apart * (a * a - b * b) + 2.0 * twice * a * b, d * e - c * f,
+    ])

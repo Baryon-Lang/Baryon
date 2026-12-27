@@ -1,0 +1,440 @@
+"""AstroBaryon's `nddata` (roadmap 4.2.15.11): `Covariance`, how the errors of the values of a
+spectrum or an image hang together. Internal to `astrobaryon.nddata`, which re-exports it.
+
+Smoothing, rebinning and resampling mix neighbouring pixels, so their errors are no longer
+independent, and a variance for each pixel is not enough. The covariance matrix has a row and a
+column for each pixel; it is symmetric, and almost all of it is 0. So only the elements of its upper
+triangle that are not 0 are kept, row after row: a spectrum smoothed over 5 pixels needs a few
+numbers for each pixel, not one for each pair of pixels.
+"""
+
+import warnings
+from math import fabs, sqrt
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from astrobaryon_units_text import unit_text
+
+
+class Triangle(Struct):
+    """The upper triangle of a symmetric matrix, without its zeros."""
+
+    size: int  # the side of the matrix
+    rows: list[int]  # the row of each element kept, never falling
+    columns: list[int]  # its column, at least the row and rising along a row
+    values: list[f64]  # its value, not 0
+
+    def __init__(self, size: int):
+        """A matrix of zeros of the side `size`."""
+        self.size = size
+        self.rows = []
+        self.columns = []
+        self.values = []
+
+    def add(self: InOut[Self], row: int, column: int, value: f64):
+        """Keeps `value` at `row` and `column`, after every element added before, unless it is
+        0."""
+        if value != 0.0:
+            self.rows.append(row)
+            self.columns.append(column)
+            self.values.append(value)
+
+    def diagonal(self) -> Array[f64, 1]:
+        """The elements whose row is their column."""
+        found: Array[f64, 1] = Array.zeros(self.size)
+        for k in range(len(self.values)):
+            if self.rows[k] == self.columns[k]:
+                found[self.rows[k]] = self.values[k]
+        return found
+
+    def without(self, threshold: f64) -> Triangle:
+        """The matrix with 0 for each element nearer 0 than `threshold`; NaN stays."""
+        kept = Triangle(self.size)
+        for k in range(len(self.values)):
+            if not fabs(self.values[k]) < threshold:
+                kept.add(self.rows[k], self.columns[k], self.values[k])
+        return kept
+
+    def correlation(self) -> Triangle:
+        """Each element over the square root of the product of its two variances."""
+        variance = self.diagonal()
+        made = Triangle(self.size)
+        for k in range(len(self.values)):
+            i, j = self.rows[k], self.columns[k]
+            made.add(i, j, self.values[k] / sqrt(variance[i] * variance[j]))
+        return made
+
+    def lines(self) -> list[list[tuple[int, f64]]]:
+        """For each row of the whole matrix, the columns and the values of its elements."""
+        found: list[list[tuple[int, f64]]] = [[] for _ in range(self.size)]
+        # The elements left of the diagonal come first, in the order of their columns, which are
+        # the triangle's rows.
+        for k in range(len(self.values)):
+            if self.rows[k] != self.columns[k]:
+                found[self.columns[k]].append((self.rows[k], self.values[k]))
+        for k in range(len(self.values)):
+            found[self.rows[k]].append((self.columns[k], self.values[k]))
+        return found
+
+    def dense(self) -> Array[f64, 2]:
+        """The whole matrix, its zeros and lower triangle too."""
+        whole: Array[f64, 2] = Array.zeros((self.size, self.size))
+        for k in range(len(self.values)):
+            whole[self.rows[k], self.columns[k]] = self.values[k]
+            whole[self.columns[k], self.rows[k]] = self.values[k]
+        return whole
+
+
+class Covariance(Struct):
+    """A covariance matrix, AstroPy's `Covariance`: `Covariance(matrix)` of a square array whose
+    element `[i, j]` is the covariance of the values `i` and `j`. For an image, `data_shape` is its
+    `(rows, columns)`, and value `k` is its pixel `k`, counted row by row. `unit` is the square of
+    the data's.
+
+    ```
+    from astrobaryon.nddata import Covariance
+
+    cov = Covariance(Array([[2.0, 0.5], [0.5, 3.0]]), unit="adu2")
+    print(cov.variance, cov.nnz, cov.unit)  # [2. 3.] 4 adu2
+    ```
+    """
+
+    _triangle: Triangle  # the elements
+    data_shape: tuple[int, int] | None  # the shape of the image; None for values in a line
+    unit: str | None  # the covariances' unit as AstroPy writes it, None without one
+
+    def __init__(
+        self, array: Array[f64, 2], data_shape: tuple[int, int] | None = None,
+        assume_symmetric: bool = False, unit: str | None = None,
+    ) -> Raises[None, ValueError]:
+        """The matrix `array`. One that is not symmetric to within 1e-8 gives an
+        `AstropyUserWarning`, unless `assume_symmetric`, and its upper triangle counts. Raises
+        AstroPy's `ValueError` for a matrix that is not square or not of the image's size, and for
+        a unit AstroPy does not know. Cost: one look at each element."""
+        self._triangle = _ingested(array, assume_symmetric)
+        self.data_shape = _checked_shape(data_shape, len(array))
+        self.unit = None if unit is None else unit_text(unit)
+
+    def __init__(
+        self, triangle: Owned[Triangle], data_shape: tuple[int, int] | None, unit: str | None,
+    ) -> Raises[None, ValueError]:
+        """The elements of `triangle`; for the functions of this file."""
+        self.data_shape = _checked_shape(data_shape, triangle.size)
+        self._triangle = triangle
+        self.unit = None if unit is None else unit_text(unit)
+
+    def from_samples(
+        samples: Array[f64, 2], cov_tol: f64 | None = None, rho_tol: f64 | None = None,
+        data_shape: tuple[int, int] | None = None, unit: str | None = None,
+    ) -> Raises[Covariance, ValueError]:
+        """The covariance of values drawn many times, such as a spectrum with its noise simulated:
+        `samples[i, k]` is value `i` in draw `k`, and the sums are over `n - 1` draws, as
+        `numpy.cov` has it. `cov_tol` and `rho_tol` are as in `from_array`. Raises `ValueError` for
+        fewer than two draws."""
+        count = samples.shape[1]
+        if count < 2:
+            raise ValueError("Fewer than two samples provided!")
+        away = samples.copy()
+        for i in range(len(samples)):
+            away[i, :] = samples[i, :] - samples[i, :].mean()
+        matrix = away @ away.T * (1.0 / (count - 1))
+        return Covariance.from_array(matrix, cov_tol, rho_tol, data_shape, unit)
+
+    def from_array(
+        covar: Array[f64, 2], cov_tol: f64 | None = None, rho_tol: f64 | None = None,
+        data_shape: tuple[int, int] | None = None, unit: str | None = None,
+        assume_symmetric: bool = False,
+    ) -> Raises[Covariance, ValueError]:
+        """The matrix `covar` without its small elements: those whose correlation is nearer 0 than
+        `rho_tol`, and then those nearer 0 than `cov_tol`. Raises as `Covariance(...)` does."""
+        given = _ingested(covar, assume_symmetric)
+        rho = given.correlation()
+        if rho_tol is not None:
+            rho = rho.without(rho_tol)
+        made = _scaled(rho, given.diagonal())
+        if cov_tol is not None:
+            made = made.without(cov_tol)
+        return Covariance(made, data_shape, unit)
+
+    def from_variance(
+        variance: Array[f64, 1], data_shape: tuple[int, int] | None = None,
+        unit: str | None = None,
+    ) -> Raises[Covariance, ValueError]:
+        """The covariance of independent values: `variance` on the diagonal and 0 beside it."""
+        made = Triangle(len(variance))
+        for i in range(len(variance)):
+            made.add(i, i, variance[i])
+        return Covariance(made, data_shape, unit)
+
+    def from_matrix_multiplication(
+        T: Array[f64, 2], covar: Array[f64, 2], data_shape: tuple[int, int] | None = None,
+        unit: str | None = None,
+    ) -> Raises[Covariance, ValueError]:
+        """The covariance of `T @ x` for values `x` whose covariance is `covar`: `T @ covar @ T.T`.
+        Smoothing and rebinning are such products, with a row of weights for each new value. Raises
+        AstroPy's `ValueError` for shapes that don't fit. Cost: a multiply and an add for each
+        pair of weights and covariances that are not 0."""
+        count = T.shape[1]
+        if covar.shape[0] != count or covar.shape[1] != count:
+            raise ValueError(_wrong_shape(count))
+        weights = _filled(T)
+        # `covar @ T.T`, a row for each old value and a column for each new one.
+        half: Array[f64, 2] = Array.zeros((count, len(T)))
+        for new in range(len(T)):
+            for k in range(len(weights[new])):
+                old, weight = weights[new][k]
+                for i in range(count):
+                    half[i, new] += covar[i, old] * weight
+        return Covariance(_product(weights, half), data_shape, unit)
+
+    def from_matrix_multiplication(
+        T: Array[f64, 2], covar: Array[f64, 1], data_shape: tuple[int, int] | None = None,
+        unit: str | None = None,
+    ) -> Raises[Covariance, ValueError]:
+        """The same for independent values, whose variances are `covar`."""
+        count = T.shape[1]
+        if len(covar) != count:
+            raise ValueError(_wrong_shape(count))
+        half: Array[f64, 2] = Array.zeros((count, len(T)))
+        for new in range(len(T)):
+            for i in range(count):
+                half[i, new] = covar[i] * T[new, i]
+        return Covariance(_product(_filled(T), half), data_shape, unit)
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        """The shape of the whole matrix."""
+        return (self._triangle.size, self._triangle.size)
+
+    @property
+    def stored_nnz(self) -> int:
+        """How many elements are kept, those of the upper triangle that are not 0."""
+        return len(self._triangle.values)
+
+    @property
+    def nnz(self) -> int:
+        """How many elements of the whole matrix are not 0, for a matrix without a 0 on its
+        diagonal."""
+        return self.stored_nnz * 2 - self._triangle.size
+
+    @property
+    def variance(self) -> Array[f64, 1]:
+        """The variance of each value, the diagonal."""
+        return self._triangle.diagonal()
+
+    @property
+    def uncertainty_type(self) -> str:
+        """`"cov"`, AstroPy's name for this kind of uncertainty."""
+        return "cov"
+
+    @property
+    def data_index_map(self) -> Raises[Array[i64, 2], ValueError]:
+        """For each pixel of the image, its row and column in the matrix. Raises `ValueError`
+        without a `data_shape`."""
+        rows, columns = _needed(self.data_shape)
+        places: Array[i64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                places[i, j] = i * columns + j
+        return places
+
+    def __repr__(self) -> str:
+        """AstroPy's `<Covariance; shape = (4, 4)>`."""
+        return f"<Covariance; shape = {self.shape}>"
+
+    def to_dense(self, correlation: bool = False) -> Array[f64, 2]:
+        """The whole matrix as an array, or the correlations, each covariance over the square root
+        of the product of its two variances."""
+        if correlation:
+            return self._triangle.correlation().dense()
+        return self._triangle.dense()
+
+    def find(
+        self, correlation: bool = False,
+    ) -> tuple[Array[i64, 1], Array[i64, 1], Array[f64, 1]]:
+        """The row, the column and the value of each element of the whole matrix that is not 0, row
+        after row; or of the correlations."""
+        chosen = self._triangle.correlation() if correlation else self._triangle.copy()
+        by_row = chosen.lines()
+        rows: list[int] = []
+        columns: list[int] = []
+        values: list[f64] = []
+        for i in range(chosen.size):
+            for column, value in by_row[i]:
+                rows.append(i)
+                columns.append(column)
+                values.append(value)
+        return (Array(rows), Array(columns), Array(values))
+
+    def coordinate_data(self) -> tuple[Array[i64, 1], Array[i64, 1], Array[f64, 1]]:
+        """The row, the column and the covariance of each element kept: those of the upper
+        triangle that are not 0, row after row."""
+        kept = self._triangle.copy()
+        return (Array(kept.rows), Array(kept.columns), Array(kept.values))
+
+    def covariance_to_data_indices(self, i: int, j: int) -> Raises[
+        tuple[tuple[int, int], tuple[int, int]], ValueError
+    ]:
+        """The two pixels of the image whose covariance is the element `[i, j]`, each as its row
+        and column. Raises `ValueError` past the matrix, or without a `data_shape`."""
+        columns = _needed(self.data_shape)[1]
+        for place in [i, j]:
+            if place < 0 or place >= self._triangle.size:
+                raise ValueError(
+                    f"index {place} is out of bounds for array with size {self._triangle.size}"
+                )
+        return ((i // columns, i % columns), (j // columns, j % columns))
+
+    def data_to_covariance_indices(
+        self, i: tuple[int, int], j: tuple[int, int],
+    ) -> Raises[tuple[int, int], ValueError]:
+        """The row and the column of the covariance of the pixels `i` and `j`, each a row and a
+        column of the image. Raises `ValueError` past the image, or without a `data_shape`."""
+        rows, columns = _needed(self.data_shape)
+        for row, column in [i, j]:
+            if row < 0 or row >= rows or column < 0 or column >= columns:
+                raise ValueError("invalid entry in coordinates array")
+        return (i[0] * columns + i[1], j[0] * columns + j[1])
+
+    def apply_new_variance(self, var: Array[f64, 1]) -> Raises[Covariance, ValueError]:
+        """The same correlations for values whose variances are `var`. Raises AstroPy's
+        `ValueError` for another number of them."""
+        old = self.variance
+        if len(var) != len(old):
+            raise ValueError(
+                f"Provided variance has incorrect shape.  Expected ({len(old)},), "
+                f"found ({len(var)},)."
+            )
+        made = Triangle(self._triangle.size)
+        for k in range(len(self._triangle.values)):
+            i, j = self._triangle.rows[k], self._triangle.columns[k]
+            grown = sqrt(var[i] / old[i] * var[j] / old[j])
+            made.add(i, j, self._triangle.values[k] * grown)
+        return Covariance(made, self.data_shape, self.unit)
+
+    def match_to_data_slice(self, places: Array[i64, 1]) -> Raises[Covariance, ValueError]:
+        """The covariance of some of the values, `places[k]` the old place of the new value `k`.
+        For a line of an image, take the places from `data_index_map`:
+        `cov.match_to_data_slice(cov.data_index_map[:, 1])`. Raises `ValueError` for a place past
+        the matrix."""
+        return Covariance(_part(self._triangle, places), None, self.unit)
+
+    def match_to_data_slice(self, places: Array[i64, 2]) -> Raises[Covariance, ValueError]:
+        """The covariance of a part of the image, `cov.data_index_map[:2, 1:3]`, which keeps the
+        part's shape."""
+        flat = places.copy().reshape(-1)
+        return Covariance(_part(self._triangle, flat), places.shape, self.unit)
+
+    def to_correlation(
+        cov: Array[f64, 2], assume_symmetric: bool = False,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], ValueError]:
+        """The variances and the correlations of the covariance matrix `cov`. Raises as
+        `Covariance(cov)` does."""
+        given = _ingested(cov, assume_symmetric)
+        return (given.diagonal(), given.correlation().dense())
+
+    def revert_correlation(
+        var: Array[f64, 1], rho: Array[f64, 2], assume_symmetric: bool = False,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The covariance matrix of the variances `var` and the correlations `rho`, the reverse of
+        `to_correlation`. Raises `ValueError` as it does, and for another number of variances."""
+        given = _ingested(rho, assume_symmetric)
+        if len(var) != given.size:
+            raise ValueError("The variances and the correlations must be of the same values.")
+        return _scaled(given, var).dense()
+
+
+def _ingested(array: Array[f64, 2], assume_symmetric: bool) -> Raises[Triangle, ValueError]:
+    """The upper triangle of `array`, with AstroPy's error and warning."""
+    size = len(array)
+    if array.shape[1] != size:
+        raise ValueError("Covariance matrices must be square.")
+    made = Triangle(size)
+    even = True
+    for i in range(size):
+        for j in range(i, size):
+            made.add(i, j, array[i, j])
+            even = even and fabs(array[i, j] - array[j, i]) <= 1.0e-8
+    if not even and not assume_symmetric:
+        warnings.warn(
+            "Asymmetry detected in covariance/correlation matrix.  Matrix will be modified "
+            "to be symmetric using its upper triangle.",
+            AstropyUserWarning,
+        )
+    return made
+
+
+def _checked_shape(
+    data_shape: tuple[int, int] | None, size: int,
+) -> Raises[tuple[int, int] | None, ValueError]:
+    """`data_shape`, which must hold `size` pixels."""
+    if data_shape is not None and data_shape[0] * data_shape[1] != size:
+        raise ValueError("Product of ``data_shape`` must match the covariance axis length.")
+    return data_shape
+
+
+def _needed(data_shape: tuple[int, int] | None) -> Raises[tuple[int, int], ValueError]:
+    """`data_shape`, which must be given."""
+    if data_shape is None:
+        raise ValueError(
+            "the shape of the data before flattening to the covariance array (``data_shape``) "
+            "must be defined."
+        )
+    return data_shape
+
+
+def _wrong_shape(count: int) -> str:
+    """AstroPy's message for a covariance that does not fit a matrix of `count` columns."""
+    return f"Shape of input variance matrix must be either ({count}, {count}) or ({count},)."
+
+
+def _scaled(rho: Triangle, variance: Array[f64, 1]) -> Triangle:
+    """The covariances of the correlations `rho` and the variances `variance`."""
+    made = Triangle(rho.size)
+    for k in range(len(rho.values)):
+        i, j = rho.rows[k], rho.columns[k]
+        made.add(i, j, rho.values[k] * sqrt(variance[i] * variance[j]))
+    return made
+
+
+def _filled(T: Array[f64, 2]) -> list[list[tuple[int, f64]]]:
+    """For each row of `T`, the columns and the values of its elements that are not 0."""
+    found: list[list[tuple[int, f64]]] = []
+    for i in range(len(T)):
+        row: list[tuple[int, f64]] = []
+        for j in range(T.shape[1]):
+            if T[i, j] != 0.0:
+                row.append((j, T[i, j]))
+        found.append(row)
+    return found
+
+
+def _product(weights: list[list[tuple[int, f64]]], half: Array[f64, 2]) -> Triangle:
+    """The upper triangle of the product of the matrix with the rows `weights` and `half`."""
+    made = Triangle(len(weights))
+    for i in range(len(weights)):
+        for j in range(i, len(weights)):
+            total = 0.0
+            for old, weight in weights[i]:
+                total += weight * half[old, j]
+            made.add(i, j, total)
+    return made
+
+
+def _part(whole: Triangle, places: Array[i64, 1]) -> Raises[Triangle, ValueError]:
+    """The matrix of the rows and columns `places` of `whole`."""
+    for k in range(len(places)):
+        if places[k] < 0 or places[k] >= whole.size:
+            raise ValueError(
+                f"index {places[k]} is out of bounds for axis 0 with size {whole.size}"
+            )
+    lines = whole.lines()
+    row: Array[f64, 1] = Array.zeros(whole.size)
+    made = Triangle(len(places))
+    for i in range(len(places)):
+        for column, value in lines[places[i]]:
+            row[column] = value
+        for j in range(i, len(places)):
+            made.add(i, j, row[places[j]])
+        for column, _ in lines[places[i]]:
+            row[column] = 0.0
+    return made

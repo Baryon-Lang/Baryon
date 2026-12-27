@@ -99,7 +99,7 @@ fn small_pages(address: usize, size: usize, asked: bool) -> [Range<usize>; 2] {
 
 /// Whether Linux gives large pages to a program that asks for them, which its settings say. They
 /// are read once.
-fn large_pages() -> bool {
+pub(crate) fn large_pages() -> bool {
     static GIVEN: OnceLock<bool> = OnceLock::new();
     *GIVEN.get_or_init(|| {
         std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled")

@@ -65,7 +65,9 @@ def check[T: Float](a: Array[T, 2], bound: T) -> Raises[bool, LinAlgError]:
         unit[i, i] = 1.0
     overlap = abs(v.T @ v - unit).max()
     back = abs((v * w) @ v.T - a).max()
-    return overlap < bound and back < bound * T(n) and abs(eigvalsh(a) - w).max() == 0.0
+    # Past 96 rows `eigh` divides the matrix and `eigvalsh` does not.
+    alone = bound * T(n) if n > 96 else 0.0 * bound
+    return overlap < bound and back < bound * T(n) and abs(eigvalsh(a) - w).max() <= alone
 
 
 def main() -> Raises[None, LinAlgError]:

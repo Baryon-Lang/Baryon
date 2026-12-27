@@ -348,14 +348,14 @@ impl<'db> Builder<'db> {
                     .map_or(ty, |variable| self.local_type(variable));
                 self.alias(target, place, ty, wanted);
             }
-            (SyntaxKind::Tuple, TypeKind::Tuple(items)) => {
+            (SyntaxKind::Tuple | SyntaxKind::List, TypeKind::Tuple(items)) => {
                 let parts: Vec<NodeId> = self.tree.children_with(target, Role::Item).collect();
                 for ((field, part), &item) in (0u32..).zip(parts).zip(items) {
                     let at = place.clone().project(Projection::Field(field));
                     self.bind_element(part, at, item);
                 }
             }
-            (SyntaxKind::Tuple, _) if self.counted_element(ty).is_some() => {
+            (SyntaxKind::Tuple | SyntaxKind::List, _) if self.counted_element(ty).is_some() => {
                 let element = self.counted_element(ty).unwrap_or(ty);
                 let parts: Vec<NodeId> = self.tree.children_with(target, Role::Item).collect();
                 self.check_unpacked_length(target, &place, ty, parts.len());

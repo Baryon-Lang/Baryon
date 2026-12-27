@@ -1,0 +1,287 @@
+"""The overlap of a pill with a pixel, Photutils' `photutils.geometry` (roadmap 4.7.79). A pill is
+every point within a radius of a straight line, so it is a rectangle with a half disc at each end.
+A pixel beside the straight part is clipped as a rectangle's is, one at an end is cut by a circle,
+and one across the line where they meet adds up its share of the three parts.
+
+Internal to the standard library: `photutils.aperture` calls it through the photometry driver.
+
+Ported line for line from Photutils 3.2.0's `geometry/_pill_overlap.pyx` and
+`geometry/_pill_overlap.pxd`, which are C compiled with no fused multiply-add, so every fraction is
+Photutils' to the last bit. Photutils is copyright (c) 2011-2026, Photutils Developers, under the
+BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, sqrt
+
+from photutils_clipping import polygon_pixel_overlap
+from photutils_geometry import circle_overlap_exact
+from photutils_rectangle import CORNER_X, CORNER_Y, rect_block
+
+# A pill's parameters: half the straight part's length, the cosine and sine of its turn, its
+# radius, then `rect_block`'s for the rectangle between its ends. An annulus adds the inner pill's
+# radius and block; both pills share the straight line.
+HALF_STRAIGHT: Final = 0
+COS_THETA: Final = 1
+SIN_THETA: Final = 2
+OUTER: Final = 3
+INNER: Final = 16
+SIZE: Final = 16
+ANNULUS_SIZE: Final = 29
+
+
+class Clipped(Struct):
+    """The corners of a pixel cut by one straight line: at most 5, as the pixel is convex."""
+
+    x: Fixed[f64, (5,)]  # along the pill, pixels
+    y: Fixed[f64, (5,)]  # across the pill, pixels
+    count: int  # how many corners there are
+
+
+def pill_params(
+    half_straight: f64, radius_in: f64, radius: f64, cos_theta: f64, sin_theta: f64,
+) -> Array[f64, 1]:
+    """The parameters of the pill of `radius` about the line reaching `half_straight` each way at
+    the angle whose cosine and sine are given, and of the pill of `radius_in` to leave out when
+    that is above 0."""
+    size = ANNULUS_SIZE if radius_in > 0.0 else SIZE
+    params: Array[f64, 1] = Array.zeros(size)
+    params[HALF_STRAIGHT] = half_straight
+    params[COS_THETA] = cos_theta
+    params[SIN_THETA] = sin_theta
+    params[OUTER] = radius
+    length = 2.0 * half_straight
+    rect_block(params, OUTER + 1, length, 2.0 * radius, cos_theta, sin_theta)
+    if radius_in > 0.0:
+        params[INNER] = radius_in
+        rect_block(params, INNER + 1, length, 2.0 * radius_in, cos_theta, sin_theta)
+    return params
+
+
+def pill_pixel_frac(
+    p: Array[f64, 1], pxmin: f64, pymin: f64, dx: f64, dy: f64, margin: f64, use_exact: bool,
+    subpixels: int,
+) -> f64:
+    """The fraction of the pixel inside the pill of the parameters `p`, less the inner pill's when
+    they hold one and never below 0, as Photutils' `_pill_pixel_frac` and
+    `_pill_annulus_pixel_frac`. `margin` is half the pixel's diagonal."""
+    outer = _pill_frac(p, OUTER, pxmin, pymin, dx, dy, margin, use_exact, subpixels)
+    if p.shape[0] == SIZE:
+        return outer
+    frac = outer - _pill_frac(p, INNER, pxmin, pymin, dx, dy, margin, use_exact, subpixels)
+    if frac > 0.0:
+        return frac
+    return 0.0
+
+
+def pill_columns(
+    p: Array[f64, 1], left: f64, middle: f64, dx: f64, margin: f64, width: int,
+) -> tuple[int, int]:
+    """The first column and one past the last of a row of `width` pixels that the pill can reach,
+    counted from the row's left edge `left`; `middle` is the height of the row's centres. A turned
+    pill crosses a row in a short stretch: only centres within the radius and `margin` of the line
+    through the pill count. One more column at each end leaves room for rounding, and the columns
+    left out hold fractions of 0, so no sum changes."""
+    sin_theta = p[SIN_THETA]
+    if abs(sin_theta) < 1e-3:
+        return (0, width)
+    crossing = middle * p[COS_THETA] / sin_theta
+    reach = (p[OUTER] + margin) / abs(sin_theta)
+    span = float(width)
+    first = (crossing - reach - left) / dx - 1.5
+    last = (crossing + reach - left) / dx + 1.5
+    return (int(min(max(first, 0.0), span)), int(min(max(last, 0.0), span)))
+
+
+def _pill_frac(
+    p: Array[f64, 1], at: int, pxmin: f64, pymin: f64, dx: f64, dy: f64, margin: f64,
+    use_exact: bool, subpixels: int,
+) -> f64:
+    """The fraction of the pixel inside the pill whose radius and block are stored from `at`, as
+    Photutils' `pill_frac_core`. No point of the pixel is more than `margin` from its centre, so a
+    centre that far outside or inside the pill's edge settles it."""
+    pxmax = pxmin + dx
+    pymax = pymin + dy
+    half_straight = p[HALF_STRAIGHT]
+    cos_theta = p[COS_THETA]
+    sin_theta = p[SIN_THETA]
+    radius = p[at]
+    xcen = 0.5 * (pxmin + pxmax)
+    ycen = 0.5 * (pymin + pymax)
+    xrot = xcen * cos_theta + ycen * sin_theta
+    yrot = -xcen * sin_theta + ycen * cos_theta
+    axrot = abs(xrot)
+    along = max(axrot - half_straight, 0.0)
+    distance2 = along * along + yrot * yrot
+    r_outer = radius + margin
+    r_inner = radius - margin
+    if distance2 >= r_outer * r_outer:
+        return 0.0
+    if r_inner > 0.0 and distance2 <= r_inner * r_inner:
+        return 1.0
+    if not use_exact:
+        return _subpixel(
+            pxmin, pymin, pxmax, pymax, half_straight, radius, cos_theta, sin_theta, subpixels,
+        )
+    if axrot <= half_straight - margin:
+        return _straight(p, at, pxmin, pymin, pxmax, pymax) / (dx * dy)
+    if axrot >= half_straight + margin:
+        side = 1.0 if xrot > 0.0 else -1.0
+        end_x = side * half_straight * cos_theta
+        end_y = side * half_straight * sin_theta
+        return circle_overlap_exact(
+            pxmin - end_x, pymin - end_y, pxmax - end_x, pymax - end_y, radius,
+        ) / (dx * dy)
+    area = _junction(p, at, pxmin, pymin, pxmax, pymax)
+    return min(max(area, 0.0), dx * dy) / (dx * dy)
+
+
+def _straight(
+    p: Array[f64, 1], at: int, pxmin: f64, pymin: f64, pxmax: f64, pymax: f64,
+) -> f64:
+    """The area of the pixel inside the rectangle between the ends of the pill stored from `at`."""
+    corner_x = at + 1 + CORNER_X
+    corner_y = at + 1 + CORNER_Y
+    return polygon_pixel_overlap(
+        pxmin, pymin, pxmax, pymax, p[corner_x:corner_x + 4], p[corner_y:corner_y + 4],
+    )
+
+
+def _subpixel(
+    x0: f64, y0: f64, x1: f64, y1: f64, half_straight: f64, radius: f64, cos_theta: f64,
+    sin_theta: f64, subpixels: int,
+) -> f64:
+    """The share of `subpixels` by `subpixels` points spread over the pixel inside the pill."""
+    radius2 = radius * radius
+    dx = (x1 - x0) / float(subpixels)
+    dy = (y1 - y0) / float(subpixels)
+    count = 0.0
+    x = x0 - 0.5 * dx
+    for _i in range(subpixels):
+        x += dx
+        y = y0 - 0.5 * dy
+        for _j in range(subpixels):
+            y += dy
+            x_turned = x * cos_theta + y * sin_theta
+            y_turned = -x * sin_theta + y * cos_theta
+            along = max(abs(x_turned) - half_straight, 0.0)
+            if along * along + y_turned * y_turned < radius2:
+                count += 1.0
+    return count / float(subpixels * subpixels)
+
+
+def _junction(
+    p: Array[f64, 1], at: int, pxmin: f64, pymin: f64, pxmax: f64, pymax: f64,
+) -> f64:
+    """The area of the pixel inside the pill when it may reach across a line where the straight part
+    meets an end, as Photutils' `pill_junction_overlap_exact`: the rectangle's part, and each half
+    disc's, for which the pixel is turned into the pill's frame and cut along that line."""
+    half_straight = p[HALF_STRAIGHT]
+    cos_theta = p[COS_THETA]
+    sin_theta = p[SIN_THETA]
+    radius = p[at]
+    area = 0.0
+    if half_straight > 0.0:
+        area += _straight(p, at, pxmin, pymin, pxmax, pymax)
+    x: Fixed[f64, (4,)] = Fixed[f64, (4,)].zeros()
+    y: Fixed[f64, (4,)] = Fixed[f64, (4,)].zeros()
+    for k in range(4):
+        corner_x = pxmax if k == 1 or k == 2 else pxmin
+        corner_y = pymax if k >= 2 else pymin
+        x[k] = corner_x * cos_theta + corner_y * sin_theta
+        y[k] = -corner_x * sin_theta + corner_y * cos_theta
+    area += _disc_overlap(_beyond(x, y, half_straight, 1.0), half_straight, radius)
+    area += _disc_overlap(_beyond(x, y, -half_straight, -1.0), -half_straight, radius)
+    return area
+
+
+def _beyond(x: Fixed[f64, (4,)], y: Fixed[f64, (4,)], bound: f64, side: f64) -> Clipped:
+    """The part of the pixel with the corners `x`, `y` that lies past `bound` along the pill: to
+    the right of it when `side` is 1, to the left when it is -1. One step of Sutherland and
+    Hodgman's method, Photutils' `clip_half_plane_x`."""
+    out = Clipped(x=Fixed[f64, (5,)].zeros(), y=Fixed[f64, (5,)].zeros(), count=0)
+    last_x = x[3]
+    last_y = y[3]
+    last_in = side * (last_x - bound) >= 0.0
+    for k in range(4):
+        this_x = x[k]
+        this_y = y[k]
+        this_in = side * (this_x - bound) >= 0.0
+        if this_in != last_in:
+            t = (bound - last_x) / (this_x - last_x)
+            out.x[out.count] = bound
+            out.y[out.count] = last_y + t * (this_y - last_y)
+            out.count += 1
+        if this_in:
+            out.x[out.count] = this_x
+            out.y[out.count] = this_y
+            out.count += 1
+        last_x = this_x
+        last_y = this_y
+        last_in = this_in
+    return out
+
+
+def _disc_overlap(polygon: Clipped, centre: f64, radius: f64) -> f64:
+    """The area of `polygon` inside the disc of `radius` about (`centre`, 0): the sum over its sides
+    of the signed area shared by the disc and the triangle of the side and the centre, Photutils'
+    `disk_convex_polygon_overlap`."""
+    count = polygon.count
+    if count < 3:
+        return 0.0
+    scale = 1.0 / radius
+    area = 0.0
+    x0 = (polygon.x[count - 1] - centre) * scale
+    y0 = polygon.y[count - 1] * scale
+    for k in range(count):
+        x1 = (polygon.x[k] - centre) * scale
+        y1 = polygon.y[k] * scale
+        area += _triangle_in_disc(x0, y0, x1, y1)
+        x0 = x1
+        y0 = y1
+    return abs(area) * radius * radius
+
+
+def _triangle_in_disc(x0: f64, y0: f64, x1: f64, y1: f64) -> f64:
+    """The area shared by the unit disc and the triangle of the origin, (`x0`, `y0`) and
+    (`x1`, `y1`), positive when they run counterclockwise, as Photutils'
+    `unit_disk_triangle_signed_area`: a triangle for the stretch of the side inside the circle,
+    found from its end nearer the origin, and a sector for each stretch outside."""
+    dx = x1 - x0
+    dy = y1 - y0
+    a = dx * dx + dy * dy
+    if a == 0.0:
+        return 0.0
+    near_x = x0
+    near_y = y0
+    u_min = 0.0
+    u_max = 1.0
+    if x1 * x1 + y1 * y1 < x0 * x0 + y0 * y0:
+        near_x = x1
+        near_y = y1
+        u_min = -1.0
+        u_max = 0.0
+    b = near_x * dx + near_y * dy
+    cross = near_x * dy - near_y * dx
+    inside = a - cross * cross
+    u_in = u_max
+    u_out = u_min
+    if inside > 0.0:
+        root = sqrt(inside)
+        u_in = max((-b - root) / a, u_min)
+        u_out = min((-b + root) / a, u_max)
+    if u_in >= u_out:
+        return 0.5 * atan2(x0 * y1 - y0 * x1, x0 * x1 + y0 * y1)
+    xin = x0
+    yin = y0
+    xout = x1
+    yout = y1
+    area = 0.0
+    if u_in > u_min:
+        xin = near_x + u_in * dx
+        yin = near_y + u_in * dy
+        area += 0.5 * atan2(x0 * yin - y0 * xin, x0 * xin + y0 * yin)
+    if u_out < u_max:
+        xout = near_x + u_out * dx
+        yout = near_y + u_out * dy
+        area += 0.5 * atan2(xout * y1 - yout * x1, xout * x1 + yout * y1)
+    return area + 0.5 * (xin * yout - yin * xout)

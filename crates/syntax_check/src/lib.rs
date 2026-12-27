@@ -13,7 +13,7 @@
 //!
 //! # What it rejects
 //!
-//! - Statements: star targets `a, *rest = e`, functions nested in functions, `del` of anything
+//! - Statements: functions nested in functions, `del` of anything
 //!   but one subscript, `global`, `nonlocal`, `async`, the `type` statement, `from m import *`,
 //!   bare `except:`, `except*`, a jump out of `finally`, `raise ... from`, and `with` other than
 //!   `with unsafe:`.

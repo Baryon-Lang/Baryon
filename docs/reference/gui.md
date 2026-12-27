@@ -62,8 +62,11 @@ a turn that computes for a second leaves the buttons dead for a second.
 | `ui.button(label)` | `True` in the turn in which it was pressed |
 | `ui.check_box(label, on)` | Whether it is on now |
 | `ui.slider(label, value, low, high)` | The number it has now, always from `low` to `high` |
+| `ui.spin_box(label, value, low, high, step=1.0)` | The number it has now, typed or changed in steps, always from `low` to `high`. For an `int`, give it `int`s and it gives an `int`, right up to 15 digits |
 | `ui.text_field(label, value)` | The text it holds now |
 | `ui.list_box(label, rows, chosen)` | The place of the chosen row now, -1 for none; `rows` is a `list[str]` |
+| `ui.drop_down(label, rows, chosen)` | The same as `list_box` in one line: the rows open under it to choose another |
+| `ui.menu(label, rows)` | The place of the row in the turn in which it was chosen, -1 in every other; a button that opens rows of things to do |
 | `ui.picture(label, picture)` | The `Box` it was drawn in; `picture` is an `Array[u8, 3]`, and `label` says what it shows for a person who cannot see it |
 | `ui.canvas(label, picture, view)` | Nothing; shows a part of a large picture, which the person [scrolls and zooms](#large-pictures) |
 
@@ -81,13 +84,37 @@ if ui.button("Redo"):
 A button counts as pressed when the mouse is let go over it, so a person who pressed the wrong one
 can slide off it.
 
+### Menus
+
+A menu gives a number once, so what it does stands beside it:
+
+```python
+done = ui.menu("Edit", ["Undo", "Redo", "Clear"])
+if done == 0:
+    undo(history)
+elif done == 1:
+    redo(history)
+elif done == 2:
+    clear(picture)
+```
+
+While rows are open, the mouse and the keyboard are theirs: no other control answers, and
+`ui.events` leaves out what was for them. A press beside them only closes them. Rows that do not fit
+below their control open above it where there is more room, and scroll.
+
 ### The keyboard
 
 Tab goes to the next control and Shift+Tab to the one before; a blue line shows which one has the
 keyboard. Space or Enter presses a button or turns a check box. The arrow keys move a slider by a
-hundredth of its range, Home and End to its ends. In a text field, the arrow keys, Home, End,
-Backspace and Delete do what they do elsewhere. In a list, the arrow keys, Home and End choose a
-row.
+hundredth of its range, Home and End to its ends. In a spin box, up and down go a step, and what is
+typed counts at once: a number outside the range as the nearest one inside, and a text that is no
+number, such as `-`, not at all. In a text field, the arrow keys, Home, End, Backspace and Delete do
+what they do elsewhere. Shift with a key that moves selects, as does pulling the mouse across the
+text, and Control with A selects all of it. Control with C, X and V copies, cuts and pastes, [also
+from and to other programs](window.md#the-clipboard); on a Mac, Command does. A paste becomes one
+line of at most 10,000 characters. In a list, the arrow keys, Home and End choose a row. They do so
+in a drop-down list too, and Space or Enter opens its rows and those of a menu; there the arrow keys
+go to a row, Space or Enter chooses it, and Escape closes the rows.
 
 ### Controls with the same label
 
@@ -121,7 +148,16 @@ A turn can hold several movements of the mouse, and at most one press, release, 
 no click is lost while a program is slow. A turn in which the window loses the keyboard ends there
 too, so what the mouse does later is not taken for a part of a drag before it.
 
-`ui.view` is the `window.Window`, for its `width`, `height`, `scale` and `set_title`.
+`ui.view` is the `window.Window`, for its `width`, `height`, `scale` and `set_title`, and for
+[the clipboard](window.md#the-clipboard).
+
+While a text field or a spin box has the keyboard, Control with A, C, X and V is for its text, and
+`ui.is_typing()` is `True`. A program with shortcuts of its own on these keys asks that first:
+
+```python
+if event.control and event.key == "c" and not ui.is_typing():
+    copy_the_layer()
+```
 
 ## Large pictures
 
@@ -145,6 +181,7 @@ middle button moves the picture. At first the whole picture is shown, not above 
 | `holds(event)` | Whether the mouse was over the picture |
 | `column(event.x)`, `row(event.y)` | Where in the picture the mouse was; `math.floor` gives the pixel |
 | `place` | The `Box` of the window it was last shown in |
+| `lines` | Lines over the picture, such as a frame with handles, each `(column, row, column, row)` from where it starts to where it ends. They stay one pixel of the window wide at any zoom, and the picture is not changed |
 
 The canvas takes the rest of the window, or `width=` by `height=` pixels.
 
@@ -218,21 +255,41 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 `photo` stays sharp and `edited` is made from it each time, so moving the slider back takes the blur
 away again.
 
-[`photo_editor.byn`](../examples/photo_editor.byn) among the example programs is a larger one, for
-pictures in layers:
+[`photo_editor`](../examples/photo_editor/main.byn) among the example programs is a larger one, for
+pictures in layers. What it does to a picture is [`images.editing`](image-editing.md), and the program
+is the window around it:
 
 | Control | What it does |
 | --- | --- |
-| Open, Ctrl+O | Opens a PNG, JPEG or BMP file as the lowest layer with a clear one above it to paint on, or an `.xcf` file, GIMP's own, with its layers |
-| Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP. Any other name saves what the window shows |
-| Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
-| Brush | How far the brush reaches, in pixels of the picture. It paints on the layer chosen in the list |
-| New, Delete, Raise, Lower | Put a clear layer above the chosen one, take that one out, and swap it with the one above or below it. The list has the highest layer first |
-| Show this layer, Opacity, the list below them | Whether and how strongly the chosen layer shows, and which of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) mixes it with what is below |
+| File: Open, Ctrl+O | Opens a PNG, JPEG or BMP file as the lowest layer with a clear one above it to paint on, or an `.xcf` file, GIMP's own, with its layers |
+| File: Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP. Any other name saves what the window shows |
+| Edit: Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
+| Brush, Soft | How far the brush reaches, in pixels of the picture, and how much of that is a soft edge, in percent |
+| Brush does, Strength | In place of the colours while the tool is Retouch: clone, heal, smudge, make lighter or darker, blur or sharpen what is on the layer. Clone and Heal copy from the cross, which a click with Control sets; each stroke begins there again |
+| Threshold, Wherever it is | In place of the brush's two while the tool is Fill: how different from the place of the click a colour may look, 1 being the least an eye can see, and whether to fill it also where it does not hang together with the place |
+| Shape, Fades, Past its end | In place of the brush's two while the tool is Gradient: how the colours run, whether to nothing and not to the second colour, and what comes after the end |
+| Text, Size | In place of the brush's two while the tool is Write: what to write, and how large, in pixels of the picture. The text gets a layer of its own where the button goes down, in the chosen colour, and dragging pulls it into place |
+| The colours | A click chooses one, and a click with the right button the second one, which a gradient ends in. The square beside them shows both |
+| The list of tools | What the left button does in the picture: paint on the chosen layer, erase from it, select a part, pick the colour under the mouse, pull the chosen layer about, write, retouch, fill all that looks like the place of a click, or lay a gradient from where the button goes down to where it comes up. What is pulled over the edge is cut off, and comes back with another pull unless the picture was changed between |
+| Edit: Cut, Copy and Paste, Ctrl+X, Ctrl+C and Ctrl+V | Take what is selected of the chosen layer, or all of it, and put it on a layer of its own, in this picture, in the next one opened, or in another program. Paste also takes a picture that another program copied, of at most 64 million pixels, and puts it in the middle |
+| Edit: Fill, Clear | Lay the colour on the chosen layer, or make it clear, where the picture is selected, or everywhere when nothing is |
+| Shape, Selects | In place of the text while the tool is Select: a box or an ellipse from corner to corner, a free line round what is wanted, or by a click what looks like that place and hangs together with it. That takes the place of what was selected, or with Shift is selected too, with Control is taken from it, and with both keys leaves what lies in both. "Selects" does the same without keys. A pull that begins inside the selection moves it |
+| Change, Width | Select all (Ctrl+A), nothing, or what was not selected (Ctrl+I). Soften the edge of the selection, let it grow or shrink, or select only its border, as far as Width says, in pixels of the picture |
+| Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down, Half size, Double size | Change the whole picture, every layer of it |
+| Layer: New, Copy, Delete, Raise, Lower | Put a clear layer or a copy above the chosen one, take that one out, and swap it with the one above or below it. The list has the highest layer first |
+| Layer: Add mask, Apply mask, Delete mask, Select by mask | Hide what is not selected of the layer without losing it; clear what the mask hides, or show all of it again; select what the mask shows |
+| Layer: Scale and turn | Shows a frame with handles round the layer, or round what is selected of it. Pull a corner or a side to scale, inside to move and outside to turn; Shift gives a corner any shape, and a turn steps of 15 degrees. The panel takes numbers, a slant and mirroring too, until Keep or Drop |
+| Change its mask, for a layer that has one | While it is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer and black hides it |
+| Filter | Twelve filters for the chosen layer: Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges and Tiles. Negative and Grey act at once; the others show their settings |
+| A filter's settings | Take the place of the tools. The picture follows them until Keep, or Enter, makes them a step, or Drop, or Escape, puts the layer back. "Show it on the picture" shows the layer as it was. Levels and Curves, for all colours or one, show how many pixels are dark and light, and Auto sets the levels from that. A press on the curve sets a point, dragging pulls it, and a point pulled past the next one goes. In a picture above 1.5 million pixels the filter works on what the window shows, as small as it is shown, until the mouse lets go: a colour change of 24 million pixels then answers in less than a thirtieth of a second instead of up to half a second |
+| Show this layer, Opacity, Blending | Whether and how strongly the chosen layer shows, and which of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) mixes it with what is below |
 
-An `.xcf` file may hold more than the editor can show. It makes one plain layer of each group,
-applies the masks, has 8 bits for a colour, and leaves out saved channels, paths and guides. It then
-says "Opened as plain layers."; save such a picture under a new name to keep the file as it was.
+Once a part of the picture is selected, a dashed line runs around it, and the brush, the eraser, Fill,
+Clear and the filters change that part alone. A click with Select ends the selection. The
+line is not saved, and selecting is not a step that Undo takes back.
+
+An `.xcf` file may hold more than the editor can show. It makes one plain layer of each group, has 8
+bits for a colour, and leaves out saved channels, paths and guides. It then says "Opened as plain layers."; save such a picture under a new name to keep the file as it was.
 [`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
 ([its page](../guide/astronomy-viewer.md)).
 
@@ -241,8 +298,7 @@ says "Opened as plain layers."; save such a picture under a new name to keep the
 - Letters are those of the languages of Europe written in Latin script, Greek and common signs. Any
   other character, such as Cyrillic or Chinese, shows as an empty box, though a text field holds it
   correctly.
-- A text field has no selection, copying or pasting yet.
-- No menus, spin boxes, colours of the program's own or controls that scroll apart from lists and
+- No menus inside menus, colours of the program's own or controls that scroll apart from lists and
   canvases yet.
 - A screen reader is not told about the controls yet. What it needs, each control's role, label,
   value, place and whether it has the keyboard, is in `ui.controls` after the controls were named.

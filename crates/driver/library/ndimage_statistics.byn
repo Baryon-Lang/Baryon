@@ -1,0 +1,165 @@
+"""The mean and the spread of the labelled patches of an image (roadmap 3.22.11): `mean`, `variance`
+and `standard_deviation` of the `ndimage` module, SciPy 1.18's to the last bit.
+
+One label is measured on its own pixels, added in NumPy's pairwise order. A list of labels takes two
+passes over the image, however many labels there are, and adds each label's pixels one after
+another, as NumPy's `bincount` does.
+
+Internal to the standard library: `ndimage` re-exports the public names. SciPy is copyright (c)
+2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan, sqrt
+
+from ndimage_measure import check_shapes, label_span, pixels_of, renumbered
+
+
+def _mean_of(values: Array[f64, 1]) -> f64:
+    """The mean of `values`, NaN where there are none."""
+    return values.sum() / f64(len(values))
+
+
+def _variance_of(values: Array[f64, 1]) -> f64:
+    """The mean of the squared distances from the mean, NaN where there are no values."""
+    apart = values - _mean_of(values)
+    return (apart * apart).sum() / f64(len(values))
+
+
+def _moments(
+    input: Array[f64, 2], labels: Array[int, 2], index: Array[int, 1], squared: bool,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The mean of the pixels of each label in `index`, or their variance where `squared`. NaN for
+    a label no pixel has."""
+    check_shapes(input, labels)
+    smallest, span = label_span(labels)
+    if span == 0:
+        numbers, places = renumbered(labels, index)
+        return _moments(input, numbers, places, squared)
+    counts = Array.zeros(span)
+    means = Array.zeros(span)
+    for i in range(labels.shape[0]):
+        for j in range(labels.shape[1]):
+            at = labels[i, j] - smallest
+            counts[at] += 1.0
+            means[at] += input[i, j]
+    means /= counts
+    found = means.copy()
+    if squared:
+        found = Array.zeros(span)
+        for i in range(labels.shape[0]):
+            for j in range(labels.shape[1]):
+                at = labels[i, j] - smallest
+                apart = input[i, j] - means[at]
+                found[at] += apart * apart
+        found /= counts
+    result = Array.fill(len(index), nan)
+    for k in range(len(index)):
+        at = index[k] - smallest
+        if at >= 0 and at < span:
+            result[k] = found[at]
+    return result
+
+
+def mean(input: Array[f64, 2]) -> f64:
+    """The mean of the pixels of `input`, as SciPy's `mean(input)`."""
+    return _mean_of(input.flatten())
+
+
+def mean(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[f64, ValueError]:
+    """The mean of the pixels with a label above 0. NaN where there are none."""
+    check_shapes(input, labels)
+    return _mean_of(pixels_of(input, labels, None))
+
+
+def mean(
+    input: Array[f64, 2], labels: Array[int, 2], index: int,
+) -> Raises[f64, ValueError]:
+    """The mean of the pixels labelled `index`. NaN where there are none."""
+    check_shapes(input, labels)
+    return _mean_of(pixels_of(input, labels, index))
+
+
+def mean(
+    input: Array[f64, 2], labels: Array[int, 2], index: Array[int, 1],
+) -> Raises[Array[f64, 1], ValueError]:
+    """The mean of the pixels of each label in `index`, in its order. NaN for a label no pixel
+    has."""
+    return _moments(input, labels, index, False)
+
+
+def mean(
+    input: Array[f64, 2], labels: Array[int, 2], index: list[int],
+) -> Raises[Array[f64, 1], ValueError]:
+    """The mean of the pixels of each label in a list."""
+    return mean(input, labels, Array(index))
+
+
+def variance(input: Array[f64, 2]) -> f64:
+    """The variance of the pixels of `input`, as SciPy's `variance(input)`. It is the mean of the
+    squared distances from the mean, `a.var()`."""
+    return _variance_of(input.flatten())
+
+
+def variance(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[f64, ValueError]:
+    """The variance of the pixels with a label above 0. NaN where there are none."""
+    check_shapes(input, labels)
+    return _variance_of(pixels_of(input, labels, None))
+
+
+def variance(
+    input: Array[f64, 2], labels: Array[int, 2], index: int,
+) -> Raises[f64, ValueError]:
+    """The variance of the pixels labelled `index`. NaN where there are none."""
+    check_shapes(input, labels)
+    return _variance_of(pixels_of(input, labels, index))
+
+
+def variance(
+    input: Array[f64, 2], labels: Array[int, 2], index: Array[int, 1],
+) -> Raises[Array[f64, 1], ValueError]:
+    """The variance of the pixels of each label in `index`, in its order. NaN for a label no pixel
+    has."""
+    return _moments(input, labels, index, True)
+
+
+def variance(
+    input: Array[f64, 2], labels: Array[int, 2], index: list[int],
+) -> Raises[Array[f64, 1], ValueError]:
+    """The variance of the pixels of each label in a list."""
+    return variance(input, labels, Array(index))
+
+
+def standard_deviation(input: Array[f64, 2]) -> f64:
+    """The standard deviation of the pixels of `input`, as SciPy's `standard_deviation(input)`. It
+    is the square root of `variance`."""
+    return sqrt(variance(input))
+
+
+def standard_deviation(input: Array[f64, 2], labels: Array[int, 2]) -> Raises[f64, ValueError]:
+    """The standard deviation of the pixels with a label above 0. NaN where there are none."""
+    check_shapes(input, labels)
+    return sqrt(_variance_of(pixels_of(input, labels, None)))
+
+
+def standard_deviation(
+    input: Array[f64, 2], labels: Array[int, 2], index: int,
+) -> Raises[f64, ValueError]:
+    """The standard deviation of the pixels labelled `index`. NaN where there are none."""
+    check_shapes(input, labels)
+    return sqrt(_variance_of(pixels_of(input, labels, index)))
+
+
+def standard_deviation(
+    input: Array[f64, 2], labels: Array[int, 2], index: Array[int, 1],
+) -> Raises[Array[f64, 1], ValueError]:
+    """The standard deviation of the pixels of each label in `index`, in its order. NaN for a label
+    no pixel has."""
+    return sqrt(_moments(input, labels, index, True))
+
+
+def standard_deviation(
+    input: Array[f64, 2], labels: Array[int, 2], index: list[int],
+) -> Raises[Array[f64, 1], ValueError]:
+    """The standard deviation of the pixels of each label in a list."""
+    return standard_deviation(input, labels, Array(index))

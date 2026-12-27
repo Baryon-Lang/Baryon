@@ -43,13 +43,14 @@ The [light curves example](../examples/light_curves.byn) uses all of this page.
 | `x[i] += v` | `__getitem__`, then `+`, then `__setitem__` | `x` and `i` are computed once |
 | `v in x`, `v not in x` | `x.__contains__(v)` | returns `bool` |
 | `len(x)` | `x.__len__()` | returns `int`; a negative length panics |
+| `float(x)`, `int(x)`, `bool(x)` | `x.__float__()`, `x.__int__()`, `x.__bool__()` | returns `float`, `int` or `bool` |
 
 A method may raise: `x["name"]` whose `__getitem__` returns `Raises[f64, KeyError]` is handled as
 any call that raises ([errors](errors.md)).
 
 A method is looked for on the class itself. One that only an [`Embed`](structs.md) field's class
-defines is not used. A class has no truth value: `if x:` is an error, and `if len(x) > 0:` says
-what is meant.
+defines is not used. A class has no truth value: `if x:` is an error, and `if len(x) > 0:` or
+`if bool(x):` says what is meant.
 
 ## The index
 
@@ -135,6 +136,9 @@ def main():
 - `Borrow` is written there and nowhere else. A parameter is borrowed without a word
   ([values and references](values-and-references.md)).
 - With errors, the method returns `Raises[Borrow[T], KeyError]`.
+- The element may be in a field that may be `None`, taken apart by `match self.parts:` with
+  `case None:` first. `case parts:` then names the field's value, and the method may return
+  `parts.items[i]`.
 
 The bounds check is made inside the method, so an index out of range panics there.
 

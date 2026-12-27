@@ -15,7 +15,7 @@ from astrobaryon_wcs_shapes import to_native, to_plane
 from astrobaryon_wcs_sip import Sip
 from astrobaryon_wcs_sphere import Pole, beside, celestial, native_of, wrapped
 from astrobaryon_wcs_steps import Setup, to_offsets, to_world
-from astrobaryon_wcs_tables import Tables, moved
+from astrobaryon_wcs_tables import Tables, has_tables, moved
 from astrobaryon_wcs_tpv import bent, unbent
 from astrobaryon_wcs_trig import R2D, atan2d, cosd, sind
 
@@ -243,7 +243,7 @@ def _joined(blocks: Owned[Array[f64, 2]], count: int) -> Array[f64, 1]:
 def _world_block(
     ready: Setup,
     sip: Sip | None,
-    tables: Tables | None,
+    tables: Tables,
     x: Array[f64, 1],
     y: Array[f64, 1],
     shift: f64,
@@ -252,10 +252,11 @@ def _world_block(
     second: InOut[Array[f64, 1]],
 ):
     """`worlds_of` for as many of the points from `start` on as `first` and `second` hold."""
+    moves = sip is not None or has_tables(tables)
     for k in range(first.shape[0]):
         u = x[start + k] + shift
         v = y[start + k] + shift
-        if sip is not None or tables is not None:
+        if moves:
             u, v = moved(sip, tables, u, v)
         first[k] = u
         second[k] = v
@@ -263,7 +264,7 @@ def _world_block(
 
 
 def worlds_of(
-    ready: Setup, sip: Sip | None, tables: Tables | None, x: Array[f64, 1], y: Array[f64, 1],
+    ready: Setup, sip: Sip | None, tables: Tables, x: Array[f64, 1], y: Array[f64, 1],
     shift: f64,
 ) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """The world coordinates in axis order of the pixels `(x, y)`, which `shift` turns 1-based,

@@ -250,3 +250,78 @@ fn a_class_may_have_methods_of_the_same_names() {
         "12.0\n6\n-6\nsum of 6\n8\n[ True False] [False  True]\n"
     );
 }
+
+/// `transform` by keys of every kind, close together, far apart and missing, of a few rows and of
+/// enough for several cores, against a dictionary filled row by row. The floats are halves, so that
+/// a loop adds them exactly.
+const TRANSFORMED: &str = r#"
+from math import nan
+
+
+class Row(Struct):
+    near: i32
+    far: i64
+    level: f64
+    gap: i64 | None
+    name: str
+    own: i64
+    value: f64
+    count: i64 | None
+
+
+def table(rows: int) -> DataFrame[Row]:
+    made: list[Row] = []
+    for row in range(rows):
+        group = row * 7919 % 13
+        level = nan if group == 4 else f64(group - 5) / 4.0
+        if group == 5 and row % 2 == 0:
+            level = -0.0
+        made.append(Row(
+            i32(group - 6), group * 77_000_000_003, level, None if group == 2 else group,
+            f"g{group}", row * 7919 % 1_000_003 * 9_000_000_019, f64(row % 101) / 2.0,
+            None if row % 3 == 0 else row % 7,
+        ))
+    return DataFrame(made)
+
+
+def check(name: str, keys: list[str], values: Array[f64, 1], found: Array[f64, 1]):
+    """Whether `found` is, in each row, the sum of `values` over the rows with its key; an empty key
+    is a missing one, whose rows get NaN."""
+    totals: dict[str, f64] = {}
+    for row in range(len(keys)):
+        totals[keys[row]] = totals.get(keys[row], 0.0) + values[row]
+    for row in range(len(keys)):
+        if keys[row] == "":
+            assert found[row] != found[row], name
+        else:
+            assert found[row] == totals[keys[row]], name
+
+
+def main():
+    for rows in [0, 1, 40, 60000]:
+        df = table(rows)
+        names = [name.copy() for name in df.name]
+        check("near", names, df.value, df.groupby("near")["value"].transform("sum"))
+        check("far", names, df.value, df.groupby("far")["value"].transform("sum"))
+        check("name", names, df.value, df.groupby("name")["value"].transform("sum"))
+        check("two", names, df.value, df.groupby(["name", "far"])["value"].transform("sum"))
+        levels = ["" if name == "g4" else name.copy() for name in names]
+        check("level", levels, df.value, df.groupby("level")["value"].transform("sum"))
+        gaps = ["" if name == "g2" else name.copy() for name in names]
+        check("gap", gaps, df.value, df.groupby("gap")["value"].transform("sum"))
+        assert (df.groupby("own")["value"].transform("max") == df.value).all()
+        filled = df["count"].fillna(0).astype(f64)
+        check("count", names, filled, df.groupby("near")["count"].transform("sum").astype(f64))
+        print(rows)
+    one = DataFrame({"k": Array([1, 2, 2]), "v": Array([1.7e308, 1.0, 2.0])})
+    print(one.groupby("k").median().v, one.groupby("k")["v"].transform("median"))
+"#;
+
+#[test]
+fn transform_gives_each_row_its_groups_reduction() {
+    let (printed, _) = run("column_transformed", TRANSFORMED, &[], &[]).unwrap();
+    assert_eq!(
+        printed,
+        "0\n1\n40\n60000\n[1.7e+308 1.5e+000] [1.7e+308 1.5e+000 1.5e+000]\n"
+    );
+}

@@ -38,7 +38,7 @@ use crate::parallel_chunk::{self, Passed, chunk_function};
 use crate::ty::{Number, Repr};
 use mir::ReductionOperator;
 use mir::{Argument, BinaryOperator, BlockId, Body, Check, LocalKind, Operand, Place, Reduction};
-use types::{Layout, Mode, Type};
+use types::{Float, Layout, Mode, Type};
 
 /// The runtime functions a `prange` loop calls, as the runtime exports them (decision 0021).
 const CHUNK_COUNT: &str = "declare i64 @baryon_rt_chunk_count(i64) nounwind";
@@ -54,14 +54,23 @@ pub(crate) struct Reduced<'db> {
     address: String,
     /// The reduced value's type.
     ty: Type<'db>,
-    /// Its kind of number.
+    /// Its kind of number, a complex number's being that of its two parts.
     number: Number,
+    /// The type of its parts, when it is a complex number.
+    pub(crate) part: Option<Float>,
     /// Its LLVM type.
-    llvm: String,
+    pub(crate) llvm: String,
     /// The operator's identity for that type, which each chunk's copy starts at.
     identity: String,
     /// The value's layout, which sizes the partials' heap memory.
     layout: Layout,
+}
+
+impl Reduced<'_> {
+    /// How many numbers it is: a complex number is two, its parts.
+    pub(crate) fn numbers(&self) -> usize {
+        if self.part.is_some() { 2 } else { 1 }
+    }
 }
 
 impl<'db> Function<'_, '_, 'db> {
@@ -74,14 +83,23 @@ impl<'db> Function<'_, '_, 'db> {
         let mut reduced = Vec::new();
         for reduction in reductions {
             let (address, ty) = self.place(&reduction.place)?;
-            // A complex number is a pair, which no reduction here combines yet.
-            let (number, llvm) = self.scalar(ty).map_err(|_| {
-                Unsupported::new(format!(
-                    "a `prange` reduction on `{}`",
-                    ty.display(self.types.db)
-                ))
-            })?;
-            let identity = identity(reduction.operator, number, &llvm)?;
+            let part = self.complex_part(ty);
+            let (number, llvm, identity) = if let Some(part) = part {
+                // `1 * z` is not always `z`, as `(1 + 0j) * inf` has a NaN part, so a product
+                // has no identity for a chunk that runs nothing to give.
+                if reduction.operator != ReductionOperator::Add {
+                    return Err(Unsupported::new(format!(
+                        "a `prange` reduction with `*=` on `{}`",
+                        ty.display(self.types.db)
+                    )));
+                }
+                let identity = Self::complex_constant(part, -0.0, -0.0);
+                (Number::Float(part.bits()), self.types.value(ty)?, identity)
+            } else {
+                let (number, llvm) = self.scalar(ty)?;
+                let identity = identity(reduction.operator, number, &llvm)?;
+                (number, llvm, identity)
+            };
             let layout = types::layout(self.types.db, ty, self.types.declared)
                 .map_err(|_| self.types.unsupported(ty))?;
             reduced.push(Reduced {
@@ -89,6 +107,7 @@ impl<'db> Function<'_, '_, 'db> {
                 address,
                 ty,
                 number,
+                part,
                 llvm,
                 identity,
                 layout,
@@ -294,13 +313,7 @@ impl<'db> Function<'_, '_, 'db> {
         partial: &str,
         chunks: &str,
     ) -> Result<(), Unsupported> {
-        let Reduced {
-            operator,
-            number,
-            llvm,
-            ..
-        } = reduction;
-        let (operator, number) = (*operator, *number);
+        let llvm = &reduction.llvm;
         let stride_slot = self.slot("i64");
         let index_slot = self.slot("i64");
         self.line(&format!("store i64 1, ptr {stride_slot}"));
@@ -331,7 +344,7 @@ impl<'db> Function<'_, '_, 'db> {
         ));
         let a = self.emit(&format!("load {llvm}, ptr {left_address}"));
         let b = self.emit(&format!("load {llvm}, ptr {right_address}"));
-        let combined = self.combine(operator, number, llvm, &a, &b)?;
+        let combined = self.combine(reduction, &a, &b)?;
         self.line(&format!("store {llvm} {combined}, ptr {left_address}"));
         let following = self.emit(&format!("add i64 {left}, {twice}"));
         self.line(&format!("store i64 {following}, ptr {index_slot}"));
@@ -340,44 +353,41 @@ impl<'db> Function<'_, '_, 'db> {
         self.line(&format!("store i64 {twice}, ptr {stride_slot}"));
         self.line(&format!("br label %{level}"));
         self.line_label(&done);
-        self.combine_result(reduction, partial)
+        let result = self.emit(&format!("load {llvm}, ptr {partial}"));
+        self.combine_result(reduction, &result)
     }
 
-    /// Combines the number at `result`, what a whole loop gave, into the place of `reduction`.
+    /// Combines the number `result`, what a whole loop gave, into the place of `reduction`.
     pub(crate) fn combine_result(
         &mut self,
         reduction: &Reduced<'db>,
         result: &str,
     ) -> Result<(), Unsupported> {
         let Reduced {
-            operator,
-            address,
-            ty,
-            number,
-            llvm,
-            ..
+            address, ty, llvm, ..
         } = reduction;
-        let (operator, number, ty) = (*operator, *number, *ty);
-        let reduced = self.emit(&format!("load {llvm}, ptr {result}"));
+        let ty = *ty;
         let before = self
             .load(address, ty)?
             .ok_or_else(|| self.types.unsupported(ty))?;
-        let after = self.combine(operator, number, llvm, &before, &reduced)?;
+        let after = self.combine(reduction, &before, result)?;
         self.line(&format!("store {llvm} {after}, ptr {address}"));
         Ok(())
     }
 
-    /// `a` combined with `b` by `operator`. An integer sum or product that overflows panics, as
-    /// the same arithmetic in the loop body does; `min` and `max` follow Python, taking `b`
-    /// only when it is strictly smaller or larger.
+    /// `a` combined with `b` as `reduction` combines them. An integer sum or product that
+    /// overflows panics, as the same arithmetic in the loop body does; `min` and `max` follow
+    /// Python, taking `b` only when it is strictly smaller or larger.
     fn combine(
         &mut self,
-        operator: ReductionOperator,
-        number: Number,
-        llvm: &str,
+        reduction: &Reduced<'db>,
         a: &str,
         b: &str,
     ) -> Result<String, Unsupported> {
+        if let Some(part) = reduction.part {
+            return self.complex_binary(BinaryOperator::Add, part, a, b);
+        }
+        let (operator, number, llvm) = (reduction.operator, reduction.number, &reduction.llvm);
         let pick = |comparison: &str| format!("{comparison} {llvm} {b}, {a}");
         Ok(match (operator, number) {
             (ReductionOperator::Add, Number::Float(_)) => {

@@ -4,12 +4,24 @@
 # value of it. See crates/driver/tests/build/ownership.rs.
 
 import gpu
+import json
 from gpu import DeviceArray, DeviceError
 
 
 class Rec(Struct):
     name: str
     tags: list[str]
+
+
+# A struct that owns so much that one function drops it, wherever it is dropped (roadmap 2.62).
+class Large(Struct):
+    name: str
+    tags: list[str]
+    pair: tuple[str, str]
+    table: dict[str, str]
+    maybe: str | None
+    deep: list[list[str]]
+    parts: list[Rec]
 
 
 # A struct whose drop runs code of its own first (decision 0063). Its `__del__` grows the list it
@@ -68,6 +80,12 @@ def make_shape(k: int) -> Shape:
     return Square(k, [f"q{k}"])
 
 
+def make_large(k: int) -> Large:
+    table = {f"d{k}": f"e{k}"}
+    parts = [Rec(f"h{k}", [f"i{k}"])]
+    return Large(f"n{k}", [f"a{k}"], (f"b{k}", f"c{k}"), table, f"f{k}", [[f"g{k}"]], parts)
+
+
 # The kind `device-array`: an array in a GPU's memory (decision 0093). Making one can raise, and
 # the sweep's `make` cannot, so a machine with no GPU stops here with words the test knows.
 def on_device(k: int) -> DeviceArray[f64, 1]:
@@ -78,6 +96,14 @@ def on_device(k: int) -> DeviceArray[f64, 1]:
         print(error.message)
     assert made is not None, "this machine has no GPU"
     return made
+
+
+# An object that owns a list, a text and a name too long to be kept beside others.
+def from_json(k: int) -> json.Value:
+    try:
+        return json.loads(f'{{"name": ["t{k}", {k}], "{"n" * 300}": "long"}}')
+    except ValueError:
+        return from_json(k + 1)
 
 
 def flag(k: int) -> bool:

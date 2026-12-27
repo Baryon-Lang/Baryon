@@ -1,0 +1,115 @@
+"""`axis`, `s`, `axes` and `norm` of the transforms of a matrix (roadmap 3.10.25): each row or each
+column transformed alone, and the options of the two-dimensional transforms. `fft.byn` has the
+public functions; this file is internal.
+"""
+
+from fft_lines import (
+    LINES, grouped_rows, transform_2d, transform_columns, transform_rows,
+)
+from fft_real import scale_of
+
+
+def check_axis(axis: int):
+    """Panics when `axis` is not the one axis a vector has."""
+    assert axis == -1 or axis == 0, "`axis` is 0 or -1 for the transform of a vector"
+
+
+def _by_rows(axis: int) -> bool:
+    """Whether `axis` of a matrix transforms each row, not each column."""
+    assert -2 <= axis and axis < 2, "`axis` is 0 for columns or 1 for rows"
+    return axis % 2 == 1
+
+
+def turned_over(axes: tuple[int, int]) -> bool:
+    """Whether `axes` of a two-dimensional transform name the columns first: `(1, 0)`."""
+    first, last = axes
+    down = _by_rows(first)
+    assert down != _by_rows(last), "all axes must be unique"
+    return down
+
+
+def resized(x: Array[complex128, 2], shape: tuple[int, int]) -> Array[complex128, 2]:
+    """`x` cut to `shape`, or made that large with zeros."""
+    rows, columns = shape
+    assert rows >= 1 and columns >= 1, "an FFT needs at least one point"
+    result = Array.zeros(shape, complex128)
+    for i in range(min(rows, x.shape[0])):
+        for j in range(min(columns, x.shape[1])):
+            result[i, j] = x[i, j]
+    return result
+
+
+def resized(x: Array[f64, 2], shape: tuple[int, int]) -> Array[f64, 2]:
+    """`resized` of a real matrix."""
+    rows, columns = shape
+    assert rows >= 1 and columns >= 1, "an FFT needs at least one point"
+    result = Array.zeros(shape)
+    for i in range(min(rows, x.shape[0])):
+        for j in range(min(columns, x.shape[1])):
+            result[i, j] = x[i, j]
+    return result
+
+
+def _scaled(x: Owned[Array[complex128, 2]], scale: f64) -> Array[complex128, 2]:
+    """`x` times `scale`, on every core."""
+    rows, columns = x.shape
+    if scale != 1.0:
+        for i in prange(rows):
+            for j in range(columns):
+                x[i, j] = x[i, j] * scale
+    return x
+
+
+def transformed_2d(
+    x: Array[complex128, 2], s: tuple[int, int] | None, axes: tuple[int, int], norm: str | None,
+    inverse: bool,
+) -> Array[complex128, 2]:
+    """`fft2` or `ifft2` with a shape, an order of axes and a scale. The order only says which
+    length of `s` is whose, since the two passes give the same sums either way."""
+    turned = turned_over(axes)
+    shape = x.shape
+    if s is not None:
+        shape = (s[1], s[0]) if turned else s
+    sign = 1.0 if inverse else -1.0
+    scale = scale_of(norm, shape[0] * shape[1], inverse)
+    if shape == x.shape:
+        return _scaled(transform_2d(x, sign), scale)
+    return _scaled(transform_2d(resized(x, shape), sign), scale)
+
+
+def _ungrouped(lines: Array[complex128, 3], rows: int, columns: int) -> Array[complex128, 2]:
+    """The first `columns` columns of the matrix `lines` holds as `grouped_rows` says."""
+    result = Array.zeros((rows, columns), complex128)
+    for i in prange(rows):
+        for j in range(columns):
+            result[i, j] = lines[i // LINES, j, i % LINES]
+    return result
+
+
+def _columns(x: Array[complex128, 2], sign: f64) -> Array[complex128, 2]:
+    """The unscaled transform of each column of `x`."""
+    rows, columns = x.shape
+    lines = grouped_rows(rows, columns)
+    for group in prange(lines.shape[0]):
+        first = group * LINES
+        for j in range(columns):
+            for m in range(min(LINES, rows - first)):
+                lines[group, j, m] = x[first + m, j]
+    return transform_columns(lines, rows, columns, sign)
+
+
+def transformed_lines(
+    x: Array[complex128, 2], n: int | None, axis: int, norm: str | None, inverse: bool
+) -> Array[complex128, 2]:
+    """`fft` or `ifft` of every row of `x`, or of every column with `axis` 0."""
+    by_rows = _by_rows(axis)
+    rows, columns = x.shape
+    length = columns if by_rows else rows
+    if n is not None and n != length:
+        used = resized(x, (rows, n) if by_rows else (n, columns))
+        return transformed_lines(used, None, axis, norm, inverse)
+    sign = 1.0 if inverse else -1.0
+    scale = scale_of(norm, length, inverse)
+    if by_rows:
+        return _scaled(_ungrouped(transform_rows(x, sign), rows, columns), scale)
+    return _scaled(_columns(x, sign), scale)

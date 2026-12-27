@@ -5,8 +5,8 @@ Internal to `photutils.segmentation`.
 
 They are measured once, when the catalog is made, and kept in a `CatalogSky`; each property of
 the catalog reads one part. A centroid's pixel error covariance goes to the tangent plane with
-the system's Jacobian at the centroid, and its errors are the square roots of the east and
-north variances there, as Photutils' `_sky_err_from_cov`.
+the system's Jacobian at the centroid, and is kept; its errors are the square roots of the east
+and north variances there, as Photutils' `_sky_err_from_cov`.
 """
 
 from math import sqrt
@@ -17,6 +17,7 @@ from coordinates_sky import SkyCoord
 
 from astrobaryon_table_positions import gathered
 from astrobaryon_wcs_wcs import WCS
+from photutils_catview import matrix_entry
 from photutils_catwin import Centred
 from photutils_to_sky import sky_positions
 from photutils_skystats import orientations, sky_covariance
@@ -28,9 +29,9 @@ class CatalogSky(Struct):
     centroid: list[SkyCoord]  # the centroid's position, in the system's frame
     centroid_win: list[SkyCoord]  # the windowed centroid's position
     centroid_quad: list[SkyCoord]  # the quadratic centroid's position
-    centroid_err: Array[f64, 2]  # the centroid's errors `(east, north)`, arcseconds
-    centroid_win_err: Array[f64, 2]  # the windowed centroid's errors
-    centroid_quad_err: Array[f64, 2]  # the quadratic centroid's errors
+    centroid_cov: Array[f64, 3]  # the centroid's error covariance `(east, north)`, arcseconds²
+    centroid_win_cov: Array[f64, 3]  # the windowed centroid's error covariance
+    centroid_quad_cov: Array[f64, 3]  # the quadratic centroid's error covariance
     bbox_ll: list[SkyCoord]  # the bounding box's lower-left outer corner
     bbox_ul: list[SkyCoord]  # its upper-left outer corner
     bbox_lr: list[SkyCoord]  # its lower-right outer corner
@@ -51,9 +52,9 @@ def catalog_sky(
     return CatalogSky(
         centroid=sky_positions(centroid, wcs), centroid_win=sky_positions(win, wcs),
         centroid_quad=sky_positions(quad, wcs),
-        centroid_err=_errors(sky_covariance(wcs, centroid, centroid_cov)),
-        centroid_win_err=_errors(sky_covariance(wcs, win, _matrices(win_centred))),
-        centroid_quad_err=_errors(sky_covariance(wcs, quad, _matrices(quad_centred))),
+        centroid_cov=sky_covariance(wcs, centroid, centroid_cov),
+        centroid_win_cov=sky_covariance(wcs, win, matrices(win_centred)),
+        centroid_quad_cov=sky_covariance(wcs, quad, matrices(quad_centred)),
         bbox_ll=sky_positions(_corners(boxes, 2, 0), wcs),
         bbox_ul=sky_positions(_corners(boxes, 2, 1), wcs),
         bbox_lr=sky_positions(_corners(boxes, 3, 0), wcs),
@@ -68,9 +69,9 @@ def copied_sky(sky: CatalogSky | None) -> CatalogSky | None:
         return None
     return CatalogSky(
         centroid=sky.centroid.copy(), centroid_win=sky.centroid_win.copy(),
-        centroid_quad=sky.centroid_quad.copy(), centroid_err=sky.centroid_err.copy(),
-        centroid_win_err=sky.centroid_win_err.copy(),
-        centroid_quad_err=sky.centroid_quad_err.copy(), bbox_ll=sky.bbox_ll.copy(),
+        centroid_quad=sky.centroid_quad.copy(), centroid_cov=sky.centroid_cov.copy(),
+        centroid_win_cov=sky.centroid_win_cov.copy(),
+        centroid_quad_cov=sky.centroid_quad_cov.copy(), bbox_ll=sky.bbox_ll.copy(),
         bbox_ul=sky.bbox_ul.copy(), bbox_lr=sky.bbox_lr.copy(), bbox_ur=sky.bbox_ur.copy(),
         orientation=sky.orientation.copy(),
     )
@@ -103,15 +104,31 @@ def sky_icrs(sky: CatalogSky | None) -> SkyCoord[Array[f64, 1]] | None:
     return gathered(sky.centroid).transform_to(ICRS())
 
 
-def sky_error_pairs(sky: CatalogSky | None, which: int) -> Array[f64, 2] | None:
-    """The errors `(east, north)` of centroid `which` (0 to 2, as `sky_part`), or `None`."""
+def sky_error_matrices(sky: CatalogSky | None, which: int) -> Array[f64, 3] | None:
+    """The error covariance of centroid `which` (0 to 2, as `sky_part`), or `None`."""
     if sky is None:
         return None
     if which == 0:
-        return sky.centroid_err.copy()
+        return sky.centroid_cov.copy()
     if which == 1:
-        return sky.centroid_win_err.copy()
-    return sky.centroid_quad_err.copy()
+        return sky.centroid_win_cov.copy()
+    return sky.centroid_quad_cov.copy()
+
+
+def sky_error_product(sky: CatalogSky | None, which: int) -> Array[f64, 1] | None:
+    """The covariance between east and north of centroid `which`, or `None`."""
+    found = sky_error_matrices(sky, which)
+    if found is None:
+        return None
+    return matrix_entry(found, 0, 1)
+
+
+def sky_error_pairs(sky: CatalogSky | None, which: int) -> Array[f64, 2] | None:
+    """The errors `(east, north)` of centroid `which` (0 to 2, as `sky_part`), or `None`."""
+    found = sky_error_matrices(sky, which)
+    if found is None:
+        return None
+    return _errors(found)
 
 
 def sky_error_column(sky: CatalogSky | None, which: int, axis: int) -> Array[f64, 1] | None:
@@ -141,7 +158,7 @@ def _errors(sky: Array[f64, 3]) -> Array[f64, 2]:
     return found
 
 
-def _matrices(centred: Centred) -> Array[f64, 3]:
+def matrices(centred: Centred) -> Array[f64, 3]:
     """The error covariance of each centroid of `centred`, `[[xx, xy], [xy, yy]]`."""
     count = centred.x.shape[0]
     found: Array[f64, 3] = Array.zeros((count, 2, 2))

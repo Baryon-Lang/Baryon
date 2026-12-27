@@ -1,0 +1,99 @@
+"""Draws every shape of `rounded.txt`, which `record_rounded.py` made with Pillow's
+`ImageDraw.rounded_rectangle`, and compares the pixels; then the colours, the corners that Pillow
+refuses and the errors.
+"""
+
+from math import nan
+from zlib import crc32
+
+from images import Image
+
+
+def shapes() -> Raises[None, OSError | ValueError]:
+    """Checks every shape of the list."""
+    same = 0
+    with open("rounded.txt") as file:
+        for line in file:
+            words = line.split()
+            box = (int(words[0]), int(words[1]), int(words[2]), int(words[3]))
+            radius, width = float(words[4]), int(words[5])
+            corners: tuple[bool, bool, bool, bool] | None = None
+            if words[6] != "-":
+                digits = [digit == "1" for digit in words[6]]
+                corners = (digits[0], digits[1], digits[2], digits[3])
+            image = Image.new("L", (61, 47))
+            if words[7] == "-":
+                outline = int(words[8])
+                image.rounded_rectangle(
+                    box, radius, outline=outline, width=width, corners=corners
+                )
+            elif words[8] == "-":
+                image.rounded_rectangle(box, radius, int(words[7]), width=width, corners=corners)
+            else:
+                image.rounded_rectangle(
+                    box, radius, int(words[7]), int(words[8]), width, corners=corners
+                )
+            if crc32(image.to_array(u8).tobytes()) == int(words[len(words) - 1]):
+                same += 1
+            else:
+                print("differs:", line.strip())
+    print(f"{same} shapes cover Pillow's pixels")
+
+
+def shown(image: Image) -> Raises[None, ValueError]:
+    """Prints a corner, the upper edge and the middle of a picture 12 pixels wide and high."""
+    print(image.getpixel((0, 0)), image.getpixel((6, 0)), image.getpixel((6, 6)))
+
+
+def colors() -> Raises[None, ValueError]:
+    """Each kind of colour, filled with an outline and as an outline alone."""
+    box = (0, 0, 11, 11)
+    grey = Image.new("L", (12, 12))
+    grey.rounded_rectangle(box, 4)
+    shown(grey)
+    color = Image.new("RGB", (12, 12))
+    color.rounded_rectangle(box, 4, "navy", "orange", 2)
+    shown(color)
+    color.rounded_rectangle(box, 4, (1, 2, 3), (4, 5, 6))
+    shown(color)
+    color.rounded_rectangle(box, 4, outline=(7, 8, 9))
+    shown(color)
+    clear = Image.new("RGBA", (12, 12))
+    clear.rounded_rectangle(box, 4, (1, 2, 3, 4), (5, 6, 7, 8))
+    shown(clear)
+    clear.rounded_rectangle(box, 4, outline=(9, 9, 9, 9))
+    shown(clear)
+
+
+def straight() -> Raises[None, ValueError]:
+    """Two round corners on the left that fill the height, which Pillow refuses."""
+    image = Image.new("L", (9, 7))
+    image.rounded_rectangle((0, 0, 8, 6), 50, fill=1, corners=(True, False, False, True))
+    pixels = image.to_array(u8)
+    print(pixels[:, :, 0])
+
+
+def refused(
+    xy: tuple[int, int, int, int], radius: f64, fill: str, width: int
+) -> Raises[None, ValueError]:
+    """Prints the error of a call that cannot be made."""
+    image = Image.new("L", (9, 9))
+    try:
+        image.rounded_rectangle(xy, radius, fill, width=width)
+    except ValueError as error:
+        print(error)
+    if image.getbbox() is not None:
+        print("the picture has changed")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    shapes()
+    colors()
+    straight()
+    refused((5, 0, 0, 5), 2.0, "red", 1)
+    refused((0, 5, 5, 0), 2.0, "red", 1)
+    refused((0, 0, 5, 5), -1.0, "red", 1)
+    refused((0, 0, 5, 5), nan, "red", 1)
+    refused((0, 0, 5, 5), 2.0, "red", -1)
+    refused((0, 0, 5, 5), 2.0, "nocolor", 1)
+    refused((0, 0, 100000, 100000), 1e9, "red", 1)

@@ -6,7 +6,8 @@
 //! Each gives a new array, or one number for `median` and `quantile`. pandas has one missing value
 //! for numbers, NaN, and the column a method gives may have one where the column it read had none,
 //! as `shift` leaves in the first row. So the result holds `f64`s, NaN where nothing is there, also
-//! for a column of whole numbers, as in pandas, or one that may hold `None`.
+//! for a column of whole numbers, as in pandas, or one that may hold `None`. Text has no NaN: `shift`,
+//! `ffill` and `bfill` of a column of text give one that may hold `None` (roadmap 3.13.67).
 
 use super::Body;
 use super::calls::Arguments;
@@ -127,6 +128,8 @@ impl<'db> Body<'db> {
             "tolist" | "to_list" => !optional && (text || self.holds_numbers(element) || flags),
             "between" => self.holds_numbers(element) || (text && !optional),
             "abs" => !optional && self.holds_numbers(element),
+            "shift" => self.holds_numbers(element) || text,
+            "ffill" | "bfill" => self.holds_numbers(element) || (text && optional),
             // The rest of these are methods of every array.
             "argmax" | "argmin" => optional && self.holds_numbers(element),
             "mean" => !optional && flags,
@@ -150,6 +153,9 @@ impl<'db> Body<'db> {
             "idxmax" | "idxmin" | "argmax" | "argmin" => self.int_type(),
             "between" => self.line_of(boolean),
             "abs" | "cummax" | "cummin" if same => self.line_of(element),
+            "shift" | "ffill" | "bfill" if text => {
+                Type::new(self.db, TypeKind::OptionalArray(element))
+            }
             _ => self.line_of(float),
         })
     }
@@ -261,6 +267,15 @@ impl<'db> Body<'db> {
             let message = format!("`{}` is a key of the grouping", column.name);
             let hint = "choose another column: every row of a group has the same key";
             return Some(self.lowerer.error(node, &message, "a key", Some(hint)));
+        }
+        if name == "transform"
+            && let Some(element) = self.transformed_by(&column, loose, arguments)
+        {
+            if relations::is_unknown(self.db, element) {
+                return Some(element);
+            }
+            self.walk_recorded(node, "DataFrame.group_transform", frame);
+            return Some(self.line_of(element));
         }
         let taken: &[Taken] = match name.as_str() {
             "transform" => &[("func", Takes::Word(&REDUCTIONS), true)],
@@ -539,7 +554,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `ty` is a whole number of any width.
-    fn is_whole(&self, ty: Type<'db>) -> bool {
+    pub(super) fn is_whole(&self, ty: Type<'db>) -> bool {
         matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Integer(_)))
     }
 

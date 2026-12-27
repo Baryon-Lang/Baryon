@@ -8,7 +8,7 @@ program cannot, so a program's own `transforms.byn` is never hidden by it.
 others from the data with `autoscale` when a figure is drawn.
 """
 
-from artist import Artist, Image, Kind
+from artist import Artist, Image, Kind, is_based
 from math import ceil, floor, inf, isfinite, isnan, log10
 
 LARGEST: Final = 1.7976931348623157e308  # the largest f64, which a logarithmic margin may pass
@@ -77,7 +77,11 @@ def autoscale(
         if not along_x and (artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN):
             continue
         drawn = True
+        if artist.kind == Kind.STREAMS:
+            sticky.append(artist.widths[0 if along_x else 2])
+            sticky.append(artist.widths[1 if along_x else 3])
         bars = artist.kind == Kind.BARS or artist.kind == Kind.STEPS
+        based = is_based(artist.kind)
         for i in range(len(artist.x)):
             if isfinite(artist.x[i]) and isfinite(artist.y[i]):
                 if bars and not isfinite(artist.widths[i]):
@@ -90,6 +94,14 @@ def autoscale(
                     first = min(0.0, artist.y[i])
                     last = max(0.0, artist.y[i])
                     sticky.append(0.0)
+                if based:
+                    size = artist.widths[i if along_x else len(artist.x) + i]
+                    if not isfinite(size):
+                        continue
+                    first = min(first, first + size)
+                    last = max(last, last + size)
+                    if along_x == (artist.kind == Kind.LEVEL):
+                        sticky.append(artist.x[i] if along_x else artist.y[i])
                 if log and first <= 0.0:
                     first = last
                 if not log or first > 0.0:

@@ -6,26 +6,48 @@ so a program's own `text_box.byn` is never hidden by it.
 """
 
 from artist import Text
-from backend_bases import RendererBase
+from backend_bases import RendererBase, Turn, turned
 
 LINE_HEIGHT: Final = 1.2  # from one line of several to the next, in font sizes: DejaVu Sans's own
 
 
 class TextBox(Struct):
-    """The rectangle a text takes on the page, in points, and the baseline of its first line: how
-    far down it is, or how far across for a text turned to read upwards."""
+    """The room a text takes on the page, in points: the upright rectangle around it, and the
+    rectangle its lines fill, which is turned with them about its first corner."""
 
-    left: f64  # its left edge
+    left: f64  # the left edge of the upright rectangle
     top: f64  # its top edge
     right: f64  # its right edge
     bottom: f64  # its bottom edge
-    baseline: f64  # the first line's baseline
+    x: f64  # where the lines' rectangle has the corner that is at the lower left when not turned
+    y: f64
+    wide: f64  # how far that rectangle goes along the lines
+    high: f64  # and across them
+    baseline: f64  # how far the first line's baseline is above its lower side
+    turn: Turn  # how it is turned
+
+    def place(self: Self, along: f64, up: f64) -> tuple[f64, f64]:
+        """Where on the page what is `along` the lines and `up` from that corner is."""
+        return (self.x + self.turn.across(along, up), self.y + self.turn.down(along, up))
+
+    def within(self: Self, x: f64, y: f64) -> tuple[f64, f64]:
+        """How far along and up from that corner the place `(x, y)` on the page is."""
+        right = x - self.x
+        down = y - self.y
+        cosine = self.turn.cosine
+        sine = self.turn.sine
+        return (right * cosine - down * sine, -right * sine - down * cosine)
 
 
 def text_box[R: RendererBase](text: Text, x: f64, y: f64, renderer: InOut[R]) -> TextBox:
     """The box of `text` when its anchor is at `(x, y)` on the page. A text of several lines, which
-    `"\\n"` parts, has a tenth of a font size more above and below, as matplotlib leaves."""
+    `"\\n"` parts, has a tenth of a font size more above and below, as matplotlib leaves. `ha` and
+    `va` align the upright rectangle around a turned text, as matplotlib's default
+    `rotation_mode` does."""
     lines = text.text.split("\n")
+    turn = turned(text.angle)
+    if text.text == "":
+        return TextBox(x, y, x, y, x, y, 0.0, 0.0, 0.0, turn)
     width = 0.0
     tall = 0.0
     below = 0.0
@@ -34,43 +56,45 @@ def text_box[R: RendererBase](text: Text, x: f64, y: f64, renderer: InOut[R]) ->
         width = max(width, wide)
         tall = max(tall, height)
         below = max(below, descent)
-    if text.text == "":
-        return TextBox(x, y, x, y, y)
     count = len(lines)
     lead = 0.5 * (LINE_HEIGHT * text.size - tall) if count > 1 else 0.0
     whole = f64(count) * (tall + 2.0 * lead)
-    if text.upright:
-        width, whole = (whole, width)
-    top = y - whole + below + lead  # the last line's baseline is at y
+    # The upright rectangle, from the corner the text is turned about.
+    left = min(turn.across(width, 0.0), turn.across(0.0, whole), turn.across(width, whole), 0.0)
+    right = max(turn.across(width, 0.0), turn.across(0.0, whole), turn.across(width, whole), 0.0)
+    top = min(turn.down(width, 0.0), turn.down(0.0, whole), turn.down(width, whole), 0.0)
+    bottom = max(turn.down(width, 0.0), turn.down(0.0, whole), turn.down(width, whole), 0.0)
+    down = y - bottom + below + lead  # the last line's baseline is at y
     if text.va == "bottom":
-        top = y - whole
+        down = y - bottom
     elif text.va == "top":
-        top = y
+        down = y - top
     elif text.va == "center":
-        top = y - 0.5 * whole
-    left = x
+        down = y - 0.5 * (top + bottom)
+    across = x - left
     if text.ha == "center":
-        left = x - 0.5 * width
+        across = x - 0.5 * (left + right)
     elif text.ha == "right":
-        left = x - width
-    first = (left if text.upright else top) + lead + tall - below
-    return TextBox(left, top, left + width, top + whole, first)
+        across = x - right
+    return TextBox(
+        across + left, down + top, across + right, down + bottom, across, down, width, whole,
+        whole - lead - tall + below, turn,
+    )
 
 
 def draw_lines[R: RendererBase](text: Text, box: TextBox, renderer: InOut[R]) -> None:
-    """Writes `text` in its `box`, each line on the side of it that `ha` names, where a text turned
-    upwards has its left side at the bottom."""
+    """Writes `text` in its `box`, each line on the side of it that `ha` names, as if it were not
+    turned."""
     anchor = "start"
-    along = box.bottom if text.upright else box.left
+    along = 0.0
     if text.ha == "center":
         anchor = "middle"
-        along = 0.5 * (box.top + box.bottom if text.upright else box.left + box.right)
+        along = 0.5 * box.wide
     elif text.ha == "right":
         anchor = "end"
-        along = box.top if text.upright else box.right
+        along = box.wide
     lines = text.text.split("\n")
     for k in range(len(lines)):
         if lines[k] != "":
-            line = box.baseline + f64(k) * LINE_HEIGHT * text.size
-            x, y = (line, along) if text.upright else (along, line)
-            renderer.draw_text(x, y, lines[k], text.size, anchor, text.upright, text.color)
+            x, y = box.place(along, box.baseline - f64(k) * LINE_HEIGHT * text.size)
+            renderer.draw_text(x, y, lines[k], text.size, anchor, text.angle, text.color)

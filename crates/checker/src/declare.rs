@@ -213,6 +213,7 @@ impl<'db> Lowerer<'db> {
             .collect();
         let mut fields = Vec::new();
         let mut methods = self.fields_methods(class, &traits);
+        methods.extend(self.record_methods(class, &traits));
         let statements: Vec<NodeId> = self.tree.children_with(class, Role::Body).collect();
         let initializer = self.initializer(class).is_some();
         // The first field with a default, once there is one: every later field needs one too.

@@ -33,7 +33,7 @@ impl Body<'_> {
             let sequences = self.arguments(sequence).positional;
             let targets: Vec<NodeId> = if calls("reversed") {
                 vec![target]
-            } else if self.tree.kind(target) != SyntaxKind::Tuple {
+            } else if !matches!(self.tree.kind(target), SyntaxKind::Tuple | SyntaxKind::List) {
                 return;
             } else {
                 let items = self.tree.children_with(target, Role::Item);

@@ -47,10 +47,10 @@ def gaussian_blur(
     cut = 5.0 if exact else 0.0
     depth = depth_in(solid_mode(image))
     if depth == 8:
-        return Image.fromarray(blurred_bytes(image.to_array(u8), radius, radius, cut))
+        return Image._of(blurred_bytes(image.to_array(u8), radius, radius, cut))
     if depth == 16:
-        return Image.fromarray(blurred_words(image.to_array(u16), radius, radius, cut))
-    return Image.fromarray(blurred_floats(image.to_array(f32), radius, radius, cut))
+        return Image._of(blurred_words(image.to_array(u16), radius, radius, cut))
+    return Image._of(blurred_floats(image.to_array(f32), radius, radius, cut))
 
 
 def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
@@ -74,13 +74,13 @@ def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
         return image.convert(solid_mode(image))
     depth = depth_in(solid_mode(image))
     if depth == 8:
-        return Image.fromarray(median_bytes(image.to_array(u8), radius))
+        return Image._of(median_bytes(image.to_array(u8), radius))
     if depth == 16:
-        return Image.fromarray(median_words(image.to_array(u16), radius))
+        return Image._of(median_words(image.to_array(u16), radius))
     # The order of sRGB numbers is that of their light.
     pixels = image.convert("RGBA;F").to_array(f32).astype(f64)
     middle = median_blurred(pixels, radius, Neighborhood.CIRCLE, 0.5, 0.5)
-    return Image.fromarray(middle.astype(f32)).convert(solid_mode(image))
+    return Image._of(middle.astype(f32)).convert(solid_mode(image))
 
 
 def unsharp_mask(

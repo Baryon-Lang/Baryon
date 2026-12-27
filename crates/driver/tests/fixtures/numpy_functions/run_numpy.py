@@ -20,7 +20,7 @@ def plain(value):
     return value.item() if isinstance(value, np.generic) else value
 
 
-names = {"np": np, "pi": np.pi, "f32": np.float32, "f64": float, "complex128": complex}
+names = {"np": np, "pi": np.pi, "inf": np.inf, "nan": np.nan, "f32": np.float32, "f64": float, "complex128": complex}
 names |= {f"{kind}{bits}": getattr(np, f"{name}{bits}")
           for kind, name in (("i", "int"), ("u", "uint")) for bits in (8, 16, 32, 64)}
 exec(body, names | {"print": lambda *values: print(*map(plain, values))})

@@ -53,6 +53,16 @@ impl<'db> Builder<'db> {
                 searched
             }
         };
+        if rank == 1
+            && let Some(dated) = self.dated(self.element(ty))
+        {
+            let source = self.borrow(array);
+            if let Some(row) = self.dated_extreme_row(method == "argmin", (source, ty, dated), node)
+            {
+                self.assign(place, Rvalue::Use(Operand::Copy(Place::from(row))), node);
+            }
+            return;
+        }
         if axes.len() == 1 && rank == 1 {
             return self.array_walk(place, method, array, node);
         }

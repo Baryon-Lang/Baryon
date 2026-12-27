@@ -74,12 +74,45 @@ Each of these is a `ValueError` that names the file, since going on would lose s
 
 | The file | The message |
 | --- | --- |
-| holds several tables | `x.vot: the file holds 2 tables, and Table reads one` |
+| holds several tables, and [`table_id=`](#files-of-several-tables) is not given | `x.vot: the file holds 2 tables; choose one with table_id=: 0 to 1, or 'stars', 'far'` |
+| has no table that `table_id=` names | `x.vot: no table is table_id='moons'; choose 0 to 1, or 'stars', 'far'` |
 | gives a unit Baryon does not know | `x.vot: the column 'x' has the unit 'log(cm.s**-2)', which Baryon does not know; give it a meaning with def_unit, and declare the field as a Quantity in that` |
 | keeps its rows in FITS | `x.vot: the table's rows are in FITS, which Table does not read in a VOTable` |
 | keeps its rows in another file | `x.vot: the table's rows are in another file, which is not read` |
 | is an archive's answer that the query failed | `x.vot: No table found: `, then what the archive says |
 | is cut short | `x.vot: row 1 is cut short`, or the line and column where the XML stops being well formed |
+
+## Files of several tables
+
+A catalog of VizieR may come as one file with several tables. `table_id=` of `Table.read` and
+`Table.info` chooses one, as in AstroPy (roadmap 4.2.6.24): by its number, the first being 0 whatever
+`RESOURCE` it stands in, or by its `ID`, in the same letters. A table without an `ID` is chosen by its
+`name`. The number or the name may be one that the program works out.
+
+```python
+from astrobaryon import units as u
+from astrobaryon.table import Table
+
+
+class Source(Struct):
+    id: int
+    wide: Quantity[u.arcmin]
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    print(Table.info("several.vot", table_id="far"))
+    far: DataFrame[Source] = Table.read("several.vot", table_id="far")
+    first: DataFrame[Source] = Table.read("several.vot", table_id=0)
+    print(len(far), len(first))
+```
+
+Without `table_id=` such a file is an error that lists its tables, which is also the way to see what a
+file holds. A number below 0 is an error. So is `table_id=` for a file that is not a VOTable, and
+together with `hdu=`, which chooses a table of a [FITS
+file](astrobaryon-table-fits.md#files-of-several-tables).
+
+The tables that were not chosen are passed over, not kept, and the reading stops at the end of the
+chosen one. The file is still read into memory whole.
 
 ## Times and positions
 
@@ -226,7 +259,7 @@ reads in 0.52 seconds from text and 0.70 from `BINARY2`, and writes in 0.83 to 0
 | `t.write("shots.vot")` with a `Time` or a `SkyCoord` column | `Table.write(shots, "shots.vot")` | AstroPy raises; the file here has [`TIMESYS` and `COOSYS`](#times-and-positions) |
 | `Time(t["time"], format="jd", scale="tcb")` after reading | `time: Time` in the struct | The file gives the scale and the date the numbers count from |
 | `t.write(path, tabledata_format="binary2")` | Not built | The rows are written as text |
-| `Table.read(path, table_id=1)` | Not built | A file of several tables is an error, as it is in AstroPy without `table_id` |
+| `Table.read(path, table_id=1)`, `table_id="far"` | The same | -1 is an error; AstroPy reads the last table. Of two tables with one name the first is read, AstroPy's the last. The numbers follow the file, where AstroPy counts a `RESOURCE`'s own tables before those of a `RESOURCE` inside it. A space in a name stays a space, which AstroPy makes `_` |
 | `votable.parse(path)`, its resources, groups and links | Not built | `Table.info(path).meta` has the notes above |
 
 ## Validation

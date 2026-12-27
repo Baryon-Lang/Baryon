@@ -143,16 +143,17 @@ A `prange` loop runs on the GPU when its body uses a device array. It keeps [eve
 1. **Every array in the body is a device array.** An `Array` there is a compile error that
    suggests `gpu.to_device`. All of them must be on one device; two devices in one loop raise
    `DeviceError` with kind `NOT_SUPPORTED`.
-2. **The body computes.** It holds numbers, `bool`, `Fixed` arrays, enums, and tuples and structs
-   of those, and it reads device arrays that are fields of a struct. Text, lists, dicts, making an
-   array, `print`, files and `try` are compile errors.
+2. **The body computes.** It holds numbers, [with units](#numbers-with-units) or without, `bool`,
+   `Fixed` arrays, enums, and tuples and structs of those, and it uses device arrays that are
+   fields of a struct. Text, lists, dicts, making an array, `print`, files and `try` are compile
+   errors. A struct may hold text or lists beside what the loop uses, as long as the loop leaves
+   those alone; a tuple may not, so take what the loop needs out of it first.
 3. **It may call functions** that keep the same rules, but not ones that call themselves or that
    can raise, nor a function held in a variable.
 4. **Numbers from before the loop are copied in** when it starts.
-5. **Reductions work**: `+=`, `-=`, `*=`, `min` and `max`, as on the host, where one of complex
-   numbers is not built either: reduce the two parts. `accumulate=` is not built:
-   compute each element's whole sum in its own iteration, as below, reading what it needs from the
-   others.
+5. **Reductions work**: `+=`, `-=`, `*=`, `min` and `max`, and of complex numbers `+=` and `-=`, as
+   on the host. `accumulate=` is not built: compute each element's whole sum in its own iteration,
+   as below, reading what it needs from the others.
 
 ```python
 for i in prange(n):
@@ -184,6 +185,44 @@ def main() -> Raises[None, DeviceError]:
                 steps[i, j] += 1
     print(steps.to_host()[20, ::10])
 ```
+
+### Numbers with units
+
+A [quantity](units.md) is its number once the program is built, so a loop on the GPU computes with
+units as one on the host does: at the cost of plain numbers, and as [exactly](#exactness). A
+quantity can be a variable, an argument, a field of a struct that a device array holds, or a
+reduction:
+
+```python
+import gpu
+from astrobaryon import units as u
+from gpu import DeviceArray, DeviceError
+
+
+class Body(Struct, Copy):
+    height: Quantity[u.km]
+    mass: Quantity[u.kg]
+
+
+def energy(bodies: DeviceArray[Body, 1]) -> Raises[Quantity[u.MJ], DeviceError]:
+    g = 9.81 * u.m / u.s**2
+    total = 0.0 * u.MJ
+    for i in prange(len(bodies)):
+        total += bodies[i].mass * g * bodies[i].height
+    return total
+
+
+def main() -> Raises[None, DeviceError]:
+    bodies = Array.zeros(3, dtype=Body)
+    for i in range(3):
+        bodies[i] = Body(100.0 * u.m, f64(i + 1) * u.kg)
+    print(energy(gpu.to_device(bodies)))    # 0.005886000000000001 MJ
+```
+
+The elements of an array are plain numbers, on the GPU as on the host. For an array with a unit,
+`Quantity[Array[f64, 1], u.km]`, copy its numbers with `gpu.to_device(a.value)` and give each one
+its unit in the loop, `d[i] * u.km`. To store a quantity, say which unit the numbers are in:
+`d[i] = distance.to_value(u.km)`.
 
 A loop on the GPU can fail with the device, so it can raise `DeviceError`, as a call can. The
 function around it declares `Raises[..., DeviceError]` or puts the loop in a `try`.
@@ -256,7 +295,9 @@ which costs more than the card's own: where a loop divides many times by one num
 `math.exp` and `math.sin` of an `f64` give the host's result on every card too, from code of
 Baryon's own ([decision 0103](../decisions/0103-maths-functions-for-gpu-loops.md)). The other
 functions of `math` that a card may round its own way, such as `math.log`, and `**` of floats are
-not built yet: the build stops at the call.
+not built yet: the build stops at the call. A driver compiles that code when the loop first runs. For
+`math.sin` this takes Mesa's driver for the processor about two seconds, and half a second when the
+same loop ran before, since the driver keeps part of what it compiled.
 
 ```python
 import gpu

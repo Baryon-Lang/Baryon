@@ -108,7 +108,7 @@ def add_scalebar(
     corners = Array([[0.0, 0.0], [long, 0.0], [long, size_vertical], [0.0, size_vertical]])
     filled = size_vertical > 0.0
     shape = painted(corners, filled, color, "", "", 1.0, 1.0)
-    text = Text(0.0, 0.0, label.copy(), LABEL_SIZE, "center", "top", to_hex(color), False)
+    text = Text(0.0, 0.0, label.copy(), LABEL_SIZE, "center", "top", to_hex(color), 0.0)
     held = Anchored(shape, text, _location(corner), borderpad, pad, label_top, frame)
     ax.axes._extras.append(held)
 

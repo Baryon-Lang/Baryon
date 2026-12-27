@@ -1,0 +1,227 @@
+"""A sample measured in one number, in ways an outlier or a wide range does not spoil (roadmap
+3.23.9): `median_abs_deviation`, `variation`, `gstd`, `entropy`, `percentileofscore`,
+`sigmaclip` and `wasserstein_distance` of the `stats` module, as `scipy.stats` has them. An internal
+file: a program imports from `stats`.
+"""
+
+from math import copysign, exp, inf, isnan, log, nan, sqrt
+
+from special import entr, rel_entr
+from stats_select import unmoved_median
+
+_NORMAL: Final = 0.6744897501960817  # ndtri(0.75), as SciPy rounds it
+
+
+def median_abs_deviation(x: Array[f64, 1], *, scale: f64 = 1.0) -> f64:
+    """The median distance of the values of `x` from their median, over `scale`, as
+    `scipy.stats.median_abs_deviation`: a spread that a few wild values do not change. NaN for an
+    empty array and one that holds a NaN. Copies `x` once and selects twice."""
+    middle = unmoved_median(x, len(x))
+    return unmoved_median(abs(x - middle), len(x)) / scale
+
+
+def median_abs_deviation(x: Array[f64, 1], *, scale: str) -> f64:
+    """`median_abs_deviation` with `scale="normal"`: over 0.6745, which makes it the standard
+    deviation of normally distributed values. Panics for another text."""
+    assert scale.lower() == "normal", f"{scale} is not a valid scale value."
+    return median_abs_deviation(x, scale=_NORMAL)
+
+
+def variation(a: Array[f64, 1], *, ddof: int = 0) -> f64:
+    """The coefficient of variation of `a`, its standard deviation over its mean, as
+    `scipy.stats.variation`. `ddof` is taken from the number of values the variance is divided by.
+    Where nothing is left to divide by, it is infinite with the sign of the mean, and NaN where all
+    values are equal. NaN for an empty array."""
+    n = len(a)
+    if n == 0 or ddof > n:
+        return nan
+    mean = a.mean()
+    spread = a.std()
+    if ddof == n:
+        return copysign(inf, mean) if spread > 0.0 else nan
+    return spread * sqrt(f64(n) / f64(n - ddof)) / mean
+
+
+def gstd(a: Array[f64, 1], *, ddof: int = 1) -> f64:
+    """The geometric standard deviation of `a`, as `scipy.stats.gstd`: `exp` of the standard
+    deviation of the logarithms, the factor by which values spread around `gmean(a)`. NaN where a
+    value is negative or 0, or where there are no more values than `ddof`."""
+    if len(a) <= ddof:
+        return nan
+    logarithms = Array.zeros(len(a))
+    for i in range(len(a)):
+        if not a[i] > 0.0:
+            return nan
+        logarithms[i] = log(a[i])
+    return exp(logarithms.std(ddof=ddof))
+
+
+def entropy(pk: Array[f64, 1], *, base: f64 | None = None) -> f64:
+    """The Shannon entropy of the probabilities `pk`, `-sum(p * log(p))`, as `scipy.stats.entropy`:
+    how unsure the outcome is. `pk` is divided by its sum first, so counts do. It is in nats, or in
+    bits for `base=2.0`. Negative infinity where a value is negative. Panics for a `base` that is
+    not above 0."""
+    shares = pk / pk.sum()
+    total = entr(shares).sum()
+    return _in_base(total, base)
+
+
+def entropy(pk: Array[f64, 1], qk: Array[f64, 1], *, base: f64 | None = None) -> f64:
+    """The relative entropy of `pk` and `qk`, `sum(p * log(p / q))`, also called the
+    Kullback-Leibler divergence: how far the probabilities `pk` are from `qk`. Infinite where a
+    `q` is 0 and its `p` is not. Panics where the lengths differ."""
+    assert len(pk) == len(qk), "Array shapes are incompatible for broadcasting."
+    total = rel_entr(pk / pk.sum(), qk / qk.sum()).sum()
+    return _in_base(total, base)
+
+
+def _in_base(nats: f64, base: f64 | None) -> f64:
+    """An entropy in nats in units of `log(base)`. Panics for a `base` that is not above 0."""
+    if base is None:
+        return nats
+    assert base > 0.0, "`base` must be a positive number or `None`."
+    return nats / log(base)
+
+
+def percentileofscore(a: Array[f64, 1], score: f64, kind: str = "rank") -> f64:
+    """How many percent of the values of `a` are at or below `score`, as
+    `scipy.stats.percentileofscore`. Values equal to `score` count by `kind`: "weak" counts them,
+    "strict" does not, "mean" is half way between the two, and "rank" gives the mean of the
+    percentages of the equal values. NaN for an empty array and where any value is NaN. Panics
+    for another `kind`."""
+    below = 0
+    equal = 0
+    missing = isnan(score) or len(a) == 0
+    for value in a:
+        if value < score:
+            below += 1
+        elif value == score:
+            equal += 1
+        elif isnan(value):
+            missing = True
+    each = 100.0 / f64(len(a))
+    half = 50.0 / f64(len(a))
+    result = 0.0
+    if kind == "rank":
+        result = f64(2 * below + equal + (1 if equal > 0 else 0)) * half
+    elif kind == "strict":
+        result = f64(below) * each
+    elif kind == "weak":
+        result = f64(below + equal) * each
+    else:
+        assert kind == "mean", "kind can only be 'rank', 'strict', 'weak' or 'mean'"
+        result = f64(2 * below + equal) * half
+    return nan if missing else result
+
+
+def percentileofscore(
+    a: Array[f64, 1], score: Array[f64, 1], kind: str = "rank"
+) -> Array[f64, 1]:
+    """`percentileofscore` for each of several scores. Reads `a` once for each."""
+    return Array([percentileofscore(a, one, kind) for one in score])
+
+
+class SigmaclipResult(Struct):
+    """What `sigmaclip` gives."""
+
+    clipped: Array[f64, 1]
+    """The values that were kept, in their order."""
+    lower: f64
+    """The lowest value that was kept room for."""
+    upper: f64
+    """The highest one."""
+
+
+def sigmaclip(a: Array[f64, 1], low: f64 = 4.0, high: f64 = 4.0) -> SigmaclipResult:
+    """`a` without its outliers, as `scipy.stats.sigmaclip`: values more than `low` standard
+    deviations below the mean or `high` above it go, again and again until none does. Nothing is
+    kept, between two NaNs, where a value is NaN or infinite. Each round reads the values left."""
+    left = a.copy()
+    while True:
+        spread = left.std()
+        mean = left.mean()
+        lower = mean - spread * low
+        upper = mean + spread * high
+        kept = left[(left >= lower) & (left <= upper)]
+        if len(kept) == len(left):
+            return SigmaclipResult(kept, lower, upper)
+        if len(kept) == 0:
+            return SigmaclipResult(kept, nan, nan)
+        left = kept
+
+
+def wasserstein_distance(u_values: Array[f64, 1], v_values: Array[f64, 1]) -> f64:
+    """The earth mover's distance of two samples, as `scipy.stats.wasserstein_distance`: how far
+    the values of one must move, on average, to become the other. Sorts a copy of each. Panics where
+    one is empty or holds a NaN."""
+    return _distance(u_values, None, v_values, None)
+
+
+def wasserstein_distance(
+    u_values: Array[f64, 1],
+    v_values: Array[f64, 1],
+    u_weights: Array[f64, 1],
+    v_weights: Array[f64, 1],
+) -> f64:
+    """`wasserstein_distance` where each value has a weight, which needs not sum to 1: the values
+    may be the middles of bins, and the weights their counts. Panics too where a weight is negative
+    or their sum is not finite and above 0."""
+    return _distance(u_values, u_weights, v_values, v_weights)
+
+
+def _shares(values: Array[f64, 1], weights: Array[f64, 1] | None) -> Array[f64, 1]:
+    """The weight of the values up to each one, sorted, from 0 to the whole. Panics for what
+    `wasserstein_distance` does not take."""
+    n = len(values)
+    assert n > 0, "Distribution can't be empty."
+    if weights is None:
+        return Array([f64(i) for i in range(n + 1)])
+    assert (
+        len(weights) == n
+    ), "Value and weight array-likes for the same empirical distribution must be of the same size."
+    order = values.argsort()
+    sums = Array.zeros(n + 1)
+    for i in range(n):
+        assert not weights[order[i]] < 0.0, "All weights must be non-negative."
+        sums[i + 1] = sums[i] + weights[order[i]]
+    assert sums[n] > 0.0 and sums[n] < inf, _WEIGHTS
+    return sums
+
+
+_WEIGHTS: Final = (
+    "Weight array-like sum must be positive and finite. Set as None for an equal distribution of "
+    "weight."
+)
+
+
+def _distance(
+    u_values: Array[f64, 1],
+    u_weights: Array[f64, 1] | None,
+    v_values: Array[f64, 1],
+    v_weights: Array[f64, 1] | None,
+) -> f64:
+    """The area between the two cumulative distributions."""
+    u_sums = _shares(u_values, u_weights)
+    v_sums = _shares(v_values, v_weights)
+    u = u_values[u_values.argsort()]
+    v = v_values[v_values.argsort()]
+    assert not isnan(u[len(u) - 1]) and not isnan(v[len(v) - 1]), "the values must not be NaN"
+    i = 0
+    j = 0
+    at = min(u[0], v[0])
+    area = 0.0
+    while i < len(u) or j < len(v):
+        while i < len(u) and u[i] <= at:
+            i += 1
+        while j < len(v) and v[j] <= at:
+            j += 1
+        if i == len(u) and j == len(v):
+            break
+        following = inf
+        if i < len(u):
+            following = u[i]
+        if j < len(v):
+            following = min(following, v[j])
+        area += abs(u_sums[i] / u_sums[len(u)] - v_sums[j] / v_sums[len(v)]) * (following - at)
+        at = following
+    return area

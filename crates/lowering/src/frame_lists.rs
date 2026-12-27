@@ -139,9 +139,11 @@ impl<'db> Builder<'db> {
             let ty = erase(self.db, ty);
             match ty.kind(self.db) {
                 TypeKind::Primitive(_) | TypeKind::Str => true,
-                // One time holds a number, a column of times an array.
-                TypeKind::Struct(class) => matches!(class.arguments.as_slice(), [argument]
-                    if matches!(argument.kind(self.db), TypeKind::Primitive(_))),
+                // One time holds a number, a column of times an array, and one of dates is one.
+                TypeKind::Struct(class) => class
+                    .arguments
+                    .iter()
+                    .all(|argument| matches!(argument.kind(self.db), TypeKind::Primitive(_))),
                 _ => false,
             }
         })

@@ -68,6 +68,10 @@ impl<'db> Body<'db> {
                 let value = self.short_source(node).unwrap_or("n");
                 format!("{value} {} {zero}", if holds { "!=" } else { "==" })
             }
+            TypeKind::Struct(_) if self.dunder_method(ty, "__bool__").is_some() => {
+                let value = self.short_source(node).unwrap_or("x");
+                format!("{}bool({value})", if holds { "" } else { "not " })
+            }
             TypeKind::Struct(_) if self.dunder_method(ty, "__len__").is_some() => {
                 let value = self.short_source(node).unwrap_or("xs");
                 format!("len({value}) {} 0", if holds { ">" } else { "==" })

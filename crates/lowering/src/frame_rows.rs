@@ -88,7 +88,7 @@ impl<'db> Builder<'db> {
             return self.frame_agg(place, frame, node);
         }
         if method == "sort_values" {
-            return self.frame_sort(place, frame, node);
+            return self.frame_sort(place, frame, node, node);
         }
         let function = match (method, rest.len()) {
             ("copy", 0) | ("reset_index", _) => return self.frame_copy(place, frame, node),
@@ -251,6 +251,9 @@ impl<'db> Builder<'db> {
     /// mask, or `taken` with positions. A column of `str` goes through `text_masked` or
     /// `text_taken`, which give a text array, and a column that may hold `None` has its
     /// values and its validity bitmap chosen apart ([`Builder::chosen_column`]).
+    ///
+    /// When `node` is `df[mask][["a", "b"]]` and has fewer columns than `value`, only those are
+    /// chosen, in its order, and the others are never copied (roadmap 3.13.48).
     pub(crate) fn each_column(
         &mut self,
         place: Place,
@@ -262,9 +265,13 @@ impl<'db> Builder<'db> {
         let (ty, Some(columns)) = (self.ty(node), self.frame_columns(value)) else {
             return;
         };
+        let kept = self.frame_columns(node).unwrap_or(columns);
         let choose = |builder: &mut Self| {
-            let mut chosen = Vec::with_capacity(columns.len());
-            for (position, column) in (0_u32..).zip(columns) {
+            let mut chosen = Vec::with_capacity(kept.len());
+            for name in kept.iter().map(|column| &column.name) {
+                let (position, column) = (0_u32..)
+                    .zip(columns)
+                    .find(|(_, from)| from.name == *name)?;
                 let from = source.clone().project(Projection::Field(position));
                 chosen.push(builder.chosen_column(from, column, (function, by), node)?);
             }

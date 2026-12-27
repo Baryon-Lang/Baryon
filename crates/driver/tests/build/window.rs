@@ -125,7 +125,12 @@ fn missing(program: &str) -> Option<Screen> {
 /// Builds `main` as the package `name` and checks that without a screen it raises
 /// `WindowError`, except on a Mac. Gives the package and the program.
 pub(super) fn build(name: &str, main: &str) -> io::Result<(Scratch, PathBuf)> {
-    let directory = package(name, &[("main.byn", main)])?;
+    build_files(name, &[("main.byn", main)])
+}
+
+/// [`build`] for a program of several `files`, each a name and its text.
+pub(super) fn build_files(name: &str, files: &[(&str, &str)]) -> io::Result<(Scratch, PathBuf)> {
+    let directory = package(name, files)?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     // A Mac always has a screen, on which the program would wait for a person.

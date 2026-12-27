@@ -1,4 +1,4 @@
-"""Photutils-Baryon's `SourceCatalog` quadratic centroids (roadmap 4.7.10), as Photutils 3.1.1's
+"""Photutils-Baryon's `SourceCatalog` quadratic centroids (roadmap 4.7.10), as Photutils 3.2.0's
 `batch_quad_boxes` and `_centroid_quad_results` compute them. Internal to
 `photutils.segmentation`.
 
@@ -96,8 +96,7 @@ def quadratic(
 ) -> Centred:
     """Each source's quadratic centroid from its box's first pixel, and its variances, from
     the source's unmasked pixels in its bounding box; a source whose fit fails takes its
-    isophotal `cutout_centroid` and `centroid_cov`, except one whose peak is on the box's edge,
-    which takes the peak and NaN variances. Cost: one pass over each bounding box."""
+    isophotal `cutout_centroid` and `centroid_cov`. Cost: one pass over each bounding box."""
     count = cutout_centroid.shape[0]
     found = Centred(
         x=Array.zeros(count) + nan, y=Array.zeros(count) + nan,
@@ -109,9 +108,6 @@ def quadratic(
     for k in prange(count):
         box = _box(inputs, k)
         fit = box.status == 0
-        if box.status == PEAK_ON_EDGE:
-            found.x[k] = float(box.peak_x)
-            found.y[k] = float(box.peak_y)
         if fit:
             inverse = full.copy()
             if not box.fitted.all():

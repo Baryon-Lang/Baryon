@@ -1,15 +1,17 @@
-"""Internal file of `images` (roadmap 4.8.62): which pixels an arc, a chord, a slice of a pie and a
-polygon cover. A program cannot import this file.
+"""Internal file of `images` (roadmap 4.8.62): which pixels an arc, a chord, a slice of a pie, a
+polygon and a rectangle with round corners cover. A program cannot import this file.
 
-The first three are an ellipse cut by straight lines. The rules are those of Pillow's `Draw.c`: the
+The first three are an ellipse cut by straight lines, and the last is made of slices and rectangles.
+The rules are those of Pillow's `Draw.c` and `ImageDraw.py`: the
 ellipse is a list of level pieces, on a grid of half pixels centred on it, and each piece is cut by
 the lines that bound the shape. `images_shapes` says what a span is, and
 `THIRD-PARTY-NOTICES.md` has Pillow's license.
 """
 
-from math import cos, floor, fmod, isfinite, pi, sin, sqrt
+from math import cos, floor, fmod, isfinite, pi, radians, sin, sqrt
 
-from images_shapes import Span, add_span, ellipse_spans, polygon_spans, ring, thin_line, wide_line
+from images_shapes import Span, add_span, ellipse_spans, polygon_spans, rectangle_spans, ring
+from images_shapes import thin_line, wide_line
 
 
 class Side(Struct, Copy):
@@ -154,6 +156,118 @@ def outlined_polygon(
                     kept.append((row, begin, column - 1))
                 begin = column + 1
     return kept
+
+
+def rounded_spans(
+    box: tuple[int, int, int, int], radius: f64, corners: tuple[bool, bool, bool, bool],
+    width: int | None, size: tuple[int, int],
+) -> list[Span]:
+    """The pixels of the rectangle `box` whose `corners`, from the upper left one clockwise, are
+    quarters of a circle of `radius` pixels where they are true, in a picture of `size`, its height
+    and width: the whole of it, or an outline `width` pixels wide. A radius of more than half a side
+    counts as half of it."""
+    left, top, right, bottom = box
+    wide, high = float(right - left), float(bottom - top)
+    across = min(wide, high, radius * 2.0)
+    rounds = [corners[0], corners[1], corners[2], corners[3]]
+    every = all(rounds)
+    # Two round corners that fill a side, or all but a pixel of it, are drawn as one half circle.
+    level = every and across >= wide - 1.0
+    if level:
+        across = wide
+    upright = every and across >= high - 1.0
+    if upright:
+        across = high
+    if level and upright:
+        return ellipse_spans(box, width, size)
+    if across == 0.0 or not any(rounds):
+        return rectangle_spans(box, width, size)
+    near = int(float(left) + across), int(float(top) + across)
+    far = int(float(right) - across), int(float(bottom) - across)
+    circles = [
+        (left, top, near[0], near[1]), (far[0], top, right, near[1]),
+        (far[0], far[1], right, bottom), (left, far[1], near[0], bottom),
+    ]
+    spans: list[Span] = []
+    for i in range(4):
+        if rounds[i]:
+            start = (180.0 + 90.0 * float(i)) % 360.0
+            angles = (start, start + 90.0)
+            if level:
+                # The upper two corners are one half, and the lower two the other.
+                angles = (180.0, 360.0) if i < 2 else (0.0, 180.0)
+            elif upright:
+                angles = (90.0, 270.0) if i == 0 or i == 3 else (270.0, 90.0)
+            if width is None:
+                spans += pie_spans(circles[i], angles, None, size)
+            else:
+                spans += arc_spans(circles[i], angles, width, size)
+    # A straight side begins and ends next to its round corners.
+    step = int(across / 2.0) + 1
+    ends = [step if corner else 0 for corner in rounds]
+    if width is not None:
+        thick = width - 1
+        if not level:
+            spans += _filled((left + ends[0], top, right - ends[1], top + thick), size)
+            spans += _filled((left + ends[3], bottom - thick, right - ends[2], bottom), size)
+        if not upright:
+            spans += _filled((left, top + ends[0], left + thick, bottom - ends[3]), size)
+            spans += _filled((right - thick, top + ends[1], right, bottom - ends[2]), size)
+        return spans
+    if level:
+        return spans + _filled((left, top + step, right, bottom - step), size)
+    spans += _filled((left + step, top, right - step, bottom), size)
+    if not upright:
+        spans += _filled((left, top + ends[0], left + step - 1, bottom - ends[3]), size)
+        spans += _filled((right - step + 1, top + ends[1], right, bottom - ends[2]), size)
+    return spans
+
+
+def _filled(box: tuple[int, int, int, int], size: tuple[int, int]) -> list[Span]:
+    """The pixels of the rectangle `box`, none when its edges are the wrong way round."""
+    return rectangle_spans(box, None, size) if box[0] <= box[2] else []
+
+
+def regular_corners(
+    circle: tuple[f64, f64, f64], sides: int, rotation: f64
+) -> Raises[list[tuple[int, int]], ValueError]:
+    """The corners of a polygon of so many equal `sides` on a `circle`, the column and the row of
+    its centre and its radius. The first is the lower left one, turned `rotation` degrees
+    counterclockwise, and the others follow counterclockwise. A place is rounded to two decimals and
+    then cut to a whole number.
+
+    # Errors
+
+    `ValueError` for fewer than three sides, a radius that is not above 0, a rotation that is not
+    finite, and a corner more than 2147483647 pixels away.
+    """
+    column, row, radius = circle
+    if sides < 3:
+        raise ValueError("n_sides should be an int > 2")
+    if not radius > 0.0:
+        raise ValueError("bounding_circle radius should be > 0")
+    if not isfinite(rotation):
+        raise ValueError("an angle must be finite")
+    if not abs(column) + abs(row) + radius <= 2147483647.0:
+        raise ValueError("a place or a width is at most 2147483647")
+    step = 360.0 / float(sides)
+    angle = (270.0 - 0.5 * step) + rotation
+    corners: list[tuple[int, int]] = []
+    for _ in range(sides):
+        turn = radians(360.0 - angle)
+        corners.append(
+            (int(round(radius * cos(turn) + column, 2)), int(round(radius * sin(turn) + row, 2)))
+        )
+        angle += step
+        if angle > 360.0:
+            angle -= 360.0
+    return corners
+
+
+def check_radius(radius: f64) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a radius below 0 or one that is no number."""
+    if not radius >= 0.0:
+        raise ValueError("radius must be >= 0")
 
 
 def check_angles(start: f64, end: f64) -> Raises[None, ValueError]:

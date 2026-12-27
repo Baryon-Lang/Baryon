@@ -1,0 +1,224 @@
+"""`fits.TableHDU.from_columns` (roadmap 4.2.5.12), which makes an ASCII table of a list of
+`fits.Column`s: each number written as text at a fixed place of its row, as AstroPy 8.0.3's
+`astropy/io/fits/column.py` and `fitsrec.py` write it. The compiler turns the call into
+`ascii_from_columns` below (the checker's `fits_make` module). A program cannot import this file.
+
+The cells are first laid out as a binary table's, by `<std>/fits_columns_table.byn`, then each
+column is written out of them. A column of a binary format gets the ASCII one that holds its values,
+the one AstroPy chooses for the type: `I10`, `I11` or `I21`, `E15.7` or `D25.17`.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from fits import Header
+from fits_card_format import py_repr
+from fits_column_cells import first_letter
+from fits_columns import ColDefs, Column
+from fits_columns_table import columns_checked, table_rows
+from fits_make import int_of, stored, table_header
+from fits_open import HDU, hdu_made
+from frame_fits_write import fits_card, fits_text, fits_whole
+
+
+class _Field(Struct):
+    """How a column is written in a row."""
+
+    form: str  # its `TFORM`, `"F8.3"`
+    start: int  # the character it starts at, from 0
+    width: int  # how many it takes
+    code: str  # the letter of the binary cells it is written out of
+    size: int  # the bytes of one
+    cell: int  # where they start in a binary row
+
+
+def ascii_from_columns(
+    columns: list[Column], header: Header | None = None, name: str | None = None, *,
+    ver: int | None = None,
+) -> Raises[HDU, OSError | ValueError]:
+    """`fits.TableHDU.from_columns` of a list of columns: an ASCII table of them, in order. Its
+    header has their cards, then those of `header` that do not say how a table is laid out, then
+    `name` in capitals as `EXTNAME`, and `ver` as `EXTVER`.
+
+    A column without a `start` follows the one before it. One shorter than the longest is filled up
+    with zeros, or with spaces, as in AstroPy. Raises `ValueError` for a number that is wider than
+    its format, with AstroPy's message, for a column that starts before the end of the one before
+    it, that holds more than one value in a row or complex numbers, and for what
+    `fits.BinTableHDU.from_columns` refuses. Cost: a copy of the cells, and each number is written
+    as text, in about 0.2 microseconds."""
+    columns_checked(columns)
+    fields: list[_Field] = []
+    rows = 0
+    cell = 0
+    width = 0
+    for column in columns:
+        field = _field(column, len(fields) + 1, width, cell)
+        rows = max(rows, column._cells.rows)
+        cell += column._cells.width
+        width = field.start + field.width
+        fields.append(field)
+    cards = [
+        fits_card("XTENSION", fits_text("TABLE"), "ASCII table extension"),
+        fits_card("BITPIX", fits_whole(8), "array data type"),
+        fits_card("NAXIS", fits_whole(2), "number of array dimensions"),
+        fits_card("NAXIS1", fits_whole(width), "length of dimension 1"),
+        fits_card("NAXIS2", fits_whole(rows), "length of dimension 2"),
+        fits_card("PCOUNT", fits_whole(0), "number of group parameters"),
+        fits_card("GCOUNT", fits_whole(1), "number of groups"),
+        fits_card("TFIELDS", fits_whole(len(columns)), "number of table fields"),
+    ]
+    out: Array[u8, 1] = Array.zeros(rows * width, u8) + u8(32)
+    cells = table_rows(columns, rows, cell)
+    for at in range(len(columns)):
+        _describe(cards, columns[at], fields[at], at + 1)
+        _write(out, width, fields[at], columns[at]._cells.zero.strip(), cells, cell)
+    version: list[int] = []
+    if ver is not None:
+        version.append(ver)
+    title = "" if name is None else name.copy()
+    given: list[str] | None = None
+    if header is not None:
+        given = header._cards.copy()
+    return hdu_made(table_header(cards, given, (title, version)), out, False, "")
+
+
+def ascii_from_columns(
+    columns: ColDefs, header: Header | None = None, name: str | None = None, *,
+    ver: int | None = None,
+) -> Raises[HDU, OSError | ValueError]:
+    """`fits.TableHDU.from_columns` of the columns of a `fits.ColDefs`, as of a list."""
+    return ascii_from_columns(columns._columns, header, name, ver=ver)
+
+
+def _field(column: Column, number: int, end: int, cell: int) -> Raises[_Field, ValueError]:
+    """How the column `column`, the table's `number`th, is written: the one before it ends at the
+    character `end`, and its binary cells start at the byte `cell` of a row."""
+    binary = column._cells.format.strip().upper()
+    code = first_letter(binary.lstrip("0123456789"))
+    count = int_of(binary[: len(binary) - len(code)]) if len(binary) > len(code) else 1
+    forms = {
+        "L": "A1", "B": "I10", "I": "I10", "J": "I11", "K": "I21", "E": "E15.7", "D": "D25.17",
+    }
+    form = column._cells.ascii.copy()
+    if code == "A":
+        form = f"A{count}"
+    elif form == "" and count == 1 and code in forms and column._cells.scale == "":
+        form = forms[code].copy()
+    if form == "":
+        raise ValueError(
+            f"the column {py_repr(column.name)} of the format {py_repr(column.format)} cannot be "
+            + "put in an ASCII table, which holds one number that is not complex, or one text, in "
+            + "each row"
+        )
+    given = column.start
+    start = end if given is None else given - 1
+    if start < end:
+        raise ValueError(f"Column {number} starting point overlaps the previous column.")
+    width = int_of(form[1:].split(".")[0])
+    return _Field(form, start, width, code, column._cells.width, cell)
+
+
+def _describe(cards: InOut[list[str]], column: Column, field: _Field, number: int):
+    """Adds the cards of the column `column`, the table's `number`th, in AstroPy's order."""
+    cards.append(fits_card(f"TTYPE{number}", fits_text(column.name), ""))
+    cards.append(fits_card(f"TFORM{number}", fits_text(field.form), ""))
+    if column.unit != "":
+        cards.append(fits_card(f"TUNIT{number}", fits_text(column.unit), ""))
+    missing = column.null
+    if missing is not None:
+        cards.append(fits_card(f"TNULL{number}", fits_text(f"{missing}"), ""))
+    if column.disp != "":
+        cards.append(fits_card(f"TDISP{number}", fits_text(column.disp), ""))
+    cards.append(fits_card(f"TBCOL{number}", fits_whole(field.start + 1), ""))
+
+
+def _write(
+    out: InOut[Array[u8, 1]], width: int, field: _Field, zero: str, cells: Array[u8, 1],
+    stride: int,
+) -> Raises[None, ValueError]:
+    """Writes the column `field` in every row of `out`, `width` characters each, from the binary
+    rows `cells` of `stride` bytes. `zero` is what is added to its whole numbers, or `""`."""
+    rows = len(cells) // stride if stride > 0 else 0
+    if field.code == "A" or field.code == "L":
+        for row in range(rows):
+            for at in range(field.size):
+                byte = cells[row * stride + field.cell + at]
+                if byte != u8(0):
+                    out[row * width + field.start + at] = byte
+        return
+    own: Array[u8, 1] = Array.zeros(rows * field.size, u8)
+    for row in range(rows):
+        for at in range(field.size):
+            own[row * field.size + at] = cells[row * stride + field.cell + at]
+    kinds = {"B": "u8", "I": "i16", "J": "i32", "K": "i64", "E": "f32", "D": "f64"}
+    raw = stored(own, kinds[field.code])
+    if field.code == "E" or field.code == "D":
+        letter = field.form[:1].copy()
+        spec = ">" + field.form[1:] + ("F" if letter == "F" else "E")
+        if field.code == "E":
+            _floats(out, (width, field.start, field.width), spec, letter == "D", _wide(raw))
+        else:
+            values = Array.frombuffer(raw, f64)
+            _floats(out, (width, field.start, field.width), spec, letter == "D", values)
+        return
+    place = (width, field.start, field.width)
+    if field.code == "B":
+        _wholes(out, place, zero, raw.astype(i64))
+    elif field.code == "I":
+        _wholes(out, place, zero, Array.frombuffer(raw, i16).astype(i64))
+    elif field.code == "J":
+        _wholes(out, place, zero, Array.frombuffer(raw, i32).astype(i64))
+    else:
+        _wholes(out, place, zero, Array.frombuffer(raw, i64))
+
+
+def _wide(raw: Array[u8, 1]) -> Array[f64, 1]:
+    """The `f32`s whose bytes are `raw`, as `f64`s."""
+    return Array.frombuffer(raw, f32).astype(f64)
+
+
+def _floats(
+    out: InOut[Array[u8, 1]], place: tuple[int, int, int], spec: str, double: bool,
+    values: Array[f64, 1],
+) -> Raises[None, ValueError]:
+    """Writes `values` under Python's format `spec`, each in its row, with a `D` for the `E` of
+    the exponent when `double`."""
+    for row in range(len(values)):
+        written = f"{values[row]:{spec}}"
+        _put(out, place, row, written.replace("E", "D") if double else written)
+
+
+def _wholes(
+    out: InOut[Array[u8, 1]], place: tuple[int, int, int], zero: str, values: Array[i64, 1]
+) -> Raises[None, ValueError]:
+    """Writes the whole numbers `values`, each with `zero` added, in their rows."""
+    if zero == "9223372036854775808":
+        for row in range(len(values)):
+            _put(out, place, row, f"{_unsigned(values[row])}")
+        return
+    shift = int_of(zero)
+    for row in range(len(values)):
+        _put(out, place, row, f"{values[row] + shift}")
+
+
+def _unsigned(value: i64) -> u64:
+    """The `u64` that a `K` column stores as `value`, 2**63 less."""
+    if value < 0:
+        return u64(value + 9223372036854775807 + 1)
+    return u64(value) + u64(9223372036854775807) + u64(1)
+
+
+def _put(
+    out: InOut[Array[u8, 1]], place: tuple[int, int, int], row: int, written: str
+) -> Raises[None, ValueError]:
+    """Writes `written` at the right end of its place in the row `row`; `place` holds the
+    characters of a row, where the column starts and how many it takes."""
+    width, start, span = place
+    if len(written) > span:
+        raise ValueError(
+            f"Value {py_repr(written)} does not fit into the output's itemsize of {span}."
+        )
+    letters = written.encode()
+    to = row * width + start + span - len(letters)
+    for at in range(len(letters)):
+        out[to + at] = letters[at]

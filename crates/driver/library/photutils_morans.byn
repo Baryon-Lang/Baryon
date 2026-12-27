@@ -1,0 +1,374 @@
+"""`make_morans_i_map` (roadmap 4.7.78): how alike neighbouring pixels are about each pixel of an
+image, Moran's I of the patch around it, from Photutils 3.2.0's `background/morans_i.py`.
+
+The statistic is made of five sums over each patch: of the weights, the weighted values, their
+squares, and the weights and weighted values times the mean of the neighbours. Each is a running
+sum down the columns and then along the rows, so a pixel costs the same whatever the patch. The
+steps, their order and the strips of rows are Photutils', because the rounding of a running sum
+depends on where it started.
+
+Internal to the standard library: `photutils.background` re-exports the public names (decision
+0062). Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, inf, isfinite, nan, sqrt
+
+from photutils_nddata import AnyImage, image_parts
+from stats import median
+
+_MIN_PATCH_FRACTION: Final = 0.25  # the least part of a patch that must be usable pixels
+_SAMPLES: Final = 1000000.0  # about how many pixels are sampled for the image's own statistics
+_MIN_SAMPLES: Final = 1000  # fewer than this on the grid, and every pixel is a candidate
+_VARIANCE_FLOOR: Final = 1e-10  # a variance below this part of the mean square is a constant's
+_MAX_MEAN_SQUARE_RATIO: Final = 1e6  # the most the mean square may be, in robust variances
+_MAX_VALUE_RATIO: Final = 1e6  # the most a value may lie from the median, in robust deviations
+_MAX_WEIGHT_RATIO: Final = 1e6  # the most a weight may differ from the median weight, a factor
+MAD_TO_STD: Final = 1.482602218505602  # a normal curve's deviation over its median deviation
+_MIN_ROW_SUM_WIDTH: Final = 256  # from this width on, columns are summed without dividing
+_STRIP_PIXELS: Final = 1048576  # about how many pixels a strip of rows holds
+_BLOCK: Final = 256  # how many columns are summed at a time
+
+# Which sum over the patch a plane of `_Strip.terms` is for.
+_WEIGHT: Final = 0
+_VALUE: Final = 1
+_SQUARE: Final = 2
+_PRODUCT: Final = 3
+_NEIGHBOUR: Final = 4
+_COUNT: Final = 5
+
+
+class MoransMap(Struct):
+    """Moran's I of the patch about each pixel, and how many pixels of the patch were usable."""
+
+    statistic: Array[f32, 2]  # NaN where the patch gives none
+    count: Array[f32, 2]  # whole numbers
+
+
+class _Scales(Struct, Copy):
+    """What is measured once over the whole image."""
+
+    pedestal: f64  # the median, taken off every value to keep the sums' rounding small
+    max_abs: f64  # the largest value kept after that, infinite where all are equal
+    mean_square: f64  # the mean square of the values after that
+    weight: f64  # the median weight
+
+
+def sampled(values: Array[f64, 2], valid: Array[bool, 2]) -> Array[f64, 1]:
+    """The `valid` ones of `values` on a grid of about a million pixels, or, where that finds
+    fewer than 1,000, about a million of all the valid ones in row-by-row order."""
+    rows = values.shape[0]
+    columns = values.shape[1]
+    step = max(1, int(ceil(sqrt(f64(rows * columns) / _SAMPLES))))
+    kept: Array[f64, 1] = Array.zeros(((rows + step - 1) // step) * ((columns + step - 1) // step))
+    count = 0
+    for i in range(0, rows, step):
+        for j in range(0, columns, step):
+            if valid[i, j]:
+                kept[count] = values[i, j]
+                count += 1
+    if count >= _MIN_SAMPLES or step == 1:
+        return kept[:count].copy()
+    total = 0
+    for i in range(rows):
+        for j in range(columns):
+            total += 1 if valid[i, j] else 0
+    every = max(1, int(ceil(f64(total) / _SAMPLES)))
+    chosen: Array[f64, 1] = Array.zeros((total + every - 1) // every)
+    seen = 0
+    for i in range(rows):
+        for j in range(columns):
+            if valid[i, j]:
+                if seen % every == 0:
+                    chosen[seen // every] = values[i, j]
+                seen += 1
+    return chosen
+
+
+def _usable(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, weights: Array[f64, 2] | None,
+) -> Array[bool, 2]:
+    """True where a pixel is finite, not masked, and has a finite weight above 0."""
+    valid: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1])) != 0.0
+    for i in prange(data.shape[0]):
+        for j in range(data.shape[1]):
+            valid[i, j] = data[i, j] - data[i, j] == 0.0
+        if mask is not None:
+            for j in range(data.shape[1]):
+                valid[i, j] = valid[i, j] and not mask[i, j]
+        if weights is not None:
+            for j in range(data.shape[1]):
+                weight = weights[i, j]
+                valid[i, j] = valid[i, j] and weight - weight == 0.0 and weight > 0.0
+    return valid
+
+
+def _scales(
+    data: Array[f64, 2], valid: Array[bool, 2], weights: Array[f64, 2] | None,
+) -> _Scales:
+    """The median, the spread and the median weight of the image."""
+    weight = 1.0
+    if weights is not None:
+        sample = sampled(weights, valid)
+        if len(sample) > 0:
+            weight = median(sample)
+    values = sampled(data, valid)
+    if len(values) == 0:
+        return _Scales(0.0, inf, 0.0, weight)
+    pedestal = median(values)
+    sizes: Array[f64, 1] = Array.zeros(len(values))
+    count = 0
+    for k in range(len(values)):
+        values[k] -= pedestal
+        if values[k] != 0.0:
+            sizes[count] = abs(values[k])
+            count += 1
+    if count == 0:
+        return _Scales(pedestal, inf, 0.0, weight)
+    deviation = MAD_TO_STD * median(sizes[:count])
+    max_abs = _MAX_VALUE_RATIO * deviation
+    for k in range(len(values)):
+        held = min(max(values[k], -max_abs), max_abs)
+        values[k] = held * held
+    mean_square = values.sum() / f64(len(values))
+    most = _MAX_MEAN_SQUARE_RATIO * (deviation * deviation)
+    return _Scales(pedestal, max_abs, min(mean_square, most), weight)
+
+
+def _weight_of(weight: f64, value: f64, scales: _Scales) -> f64:
+    """The weight used for a `value` with the median taken off: within a factor of a million of
+    the median weight, and less for an extreme value, so that weight times square is no larger
+    than that of the largest value kept with the median weight."""
+    low = scales.weight / _MAX_WEIGHT_RATIO
+    kept = min(max(weight, low), scales.weight * _MAX_WEIGHT_RATIO)
+    if isfinite(scales.max_abs) and abs(value) > scales.max_abs / sqrt(_MAX_WEIGHT_RATIO):
+        ratio = scales.max_abs / value
+        return min(kept, scales.weight * (ratio * ratio))
+    return kept
+
+
+def _around(padded: Array[f64, 2], i: int, j: int) -> f64:
+    """The sum of the eight neighbours of pixel `(i, j)`, which `padded` holds one row and column
+    further on, inside a frame of zeros."""
+    above = padded[i, j] + padded[i, j + 1] + padded[i, j + 2]
+    below = padded[i + 2, j] + padded[i + 2, j + 1] + padded[i + 2, j + 2]
+    return above + below + padded[i + 1, j] + padded[i + 1, j + 2]
+
+
+def _terms(
+    data: Array[f64, 2], valid: Array[bool, 2], weights: Array[f64, 2] | None, scales: _Scales,
+    lower: int, upper: int,
+) -> Array[f64, 3]:
+    """What is summed over each patch, for rows `lower` to `upper` of the image: one plane for
+    each sum, 0 at the pixels that are not usable or have no usable neighbour."""
+    rows = upper - lower
+    columns = data.shape[1]
+    weighted = weights is not None
+    padded_weights: Array[f64, 2] = Array.zeros((rows + 2, columns + 2))
+    padded_values: Array[f64, 2] = Array.zeros((rows + 2, columns + 2))
+    terms: Array[f64, 3] = Array.zeros((6 if weighted else 5, rows, columns))
+    pedestal = scales.pedestal
+    most = scales.max_abs
+    for i in prange(1, rows + 1):
+        source = lower + i - 1
+        for j in range(columns):
+            if valid[source, j]:
+                value = min(max(data[source, j] - pedestal, -most), most)
+                weight = 1.0
+                if weights is not None:
+                    weight = _weight_of(weights[source, j], value, scales)
+                padded_weights[i, j + 1] = weight
+                padded_values[i, j + 1] = weight * value
+    for i in prange(rows):
+        for j in range(columns):
+            near = _around(padded_weights, i, j)
+            weight = padded_weights[i + 1, j + 1]
+            if weight > 0.0 and near > 0.0:
+                neighbour = _around(padded_values, i, j) / near
+                scaled = padded_values[i + 1, j + 1]
+                value = min(max(data[lower + i, j] - pedestal, -most), most)
+                terms[_WEIGHT, i, j] = weight
+                terms[_VALUE, i, j] = scaled
+                terms[_SQUARE, i, j] = value * scaled
+                terms[_PRODUCT, i, j] = scaled * neighbour
+                terms[_NEIGHBOUR, i, j] = weight * neighbour
+                if weighted:
+                    terms[_COUNT, i, j] = 1.0
+    return terms
+
+
+def _column_sums(terms: Array[f64, 3], size: int) -> Array[f64, 3]:
+    """The sum of the `size` rows centred on each row, for each plane of `terms`, with zeros
+    outside. The columns are cut into blocks of `_BLOCK`, shared among the cores: entry
+    `plane * blocks + block` of the result holds one block of one plane. A narrow image's sums
+    go through a mean, as SciPy's `uniform_filter1d` takes them; a wide one's take each entering
+    row before the leaving one."""
+    planes = terms.shape[0]
+    rows = terms.shape[1]
+    columns = terms.shape[2]
+    blocks = (columns + _BLOCK - 1) // _BLOCK
+    half = size // 2
+    wide = columns >= _MIN_ROW_SUM_WIDTH
+    width = f64(size)
+    sums: Array[f64, 3] = Array.zeros((planes * blocks, rows, _BLOCK))
+    for part in prange(planes * blocks):
+        k = part // blocks
+        first = part % blocks * _BLOCK
+        count = min(_BLOCK, columns - first)
+        last = first + count
+        running = Array.zeros(count)
+        for i in range(min(half + 1, rows)):
+            running += terms[k, i, first:last]
+        for i in range(rows):
+            enters = i > 0 and i + half < rows
+            leaves = i > half
+            if wide:
+                if enters:
+                    running += terms[k, i + half, first:last]
+                if leaves:
+                    running -= terms[k, i - half - 1, first:last]
+                sums[part, i, :count] = running
+                continue
+            if enters and leaves:
+                running += terms[k, i + half, first:last] - terms[k, i - half - 1, first:last]
+            elif enters:
+                running += terms[k, i + half, first:last]
+            elif leaves:
+                running -= terms[k, i - half - 1, first:last]
+            sums[part, i, :count] = running / width * width
+    return sums
+
+
+def _row_totals(sums: Array[f64, 3], planes: int, columns: int, i: int, size: int) -> Array[f64, 2]:
+    """The sum of the `size` columns centred on each column of row `i`, for each plane of
+    `_column_sums`, before the rounding `_through_mean` adds."""
+    half = size // 2
+    blocks = sums.shape[0] // planes
+    totals: Array[f64, 2] = Array.zeros((planes, columns))
+    line = Array.zeros(columns + size)  # the row between `half + 1` and `half` zeros
+    for k in range(planes):
+        for block in range(blocks):
+            first = block * _BLOCK
+            count = min(_BLOCK, columns - first)
+            line[half + 1 + first:half + 1 + first + count] = sums[k * blocks + block, i, :count]
+        total = 0.0
+        for j in range(half + 1, size + 1):
+            total += line[j]
+        totals[k, 0] = total
+        for j in range(1, columns):
+            total += line[j + size] - line[j]
+            totals[k, j] = total
+    return totals
+
+
+def _through_mean(total: f64, width: f64) -> f64:
+    """A sum that was kept as the mean of `width` values and multiplied out again."""
+    return total / width * width
+
+
+def _statistic_row(
+    terms: Array[f64, 3], sums: Array[f64, 3], i: int, size: int, scales: _Scales,
+    row: InOut[Array[f32, 1]], counts: InOut[Array[f32, 1]],
+) -> None:
+    """Writes Moran's I of the patches centred on row `i` of the strip, and their counts."""
+    totals = _row_totals(sums, terms.shape[0], len(row), i, size)
+    width = f64(size)
+    least = _MIN_PATCH_FRACTION * f64(size * size)
+    counted = _COUNT if terms.shape[0] == 6 else _WEIGHT
+    for j in range(len(row)):
+        weight = _through_mean(totals[_WEIGHT, j], width)
+        count = round(_through_mean(totals[counted, j], width))
+        mean = _through_mean(totals[_VALUE, j], width) / weight
+        square = _through_mean(totals[_SQUARE, j], width) / weight
+        variance = square - mean * mean
+        product = _through_mean(totals[_PRODUCT, j], width) / weight
+        neighbour = _through_mean(totals[_NEIGHBOUR, j], width) / weight
+        statistic = (product - neighbour * mean) / variance
+        floor = (square + scales.mean_square) * _VARIANCE_FLOOR
+        good = terms[_WEIGHT, i, j] > 0.0 and count >= least and variance > floor
+        row[j] = f32(statistic if good else nan)
+        counts[j] = f32(count)
+
+
+def morans_map(
+    data: Array[f64, 2], size: int, mask: Array[bool, 2] | None, weights: Array[f64, 2] | None,
+) -> Raises[MoransMap, ValueError]:
+    """`make_morans_i_map` and the count of usable pixels in each patch. Raises `ValueError` with
+    Photutils' messages."""
+    if size < 1:
+        raise ValueError(f"patch_size must be a positive integer, got {size}")
+    if size <= 3 or size % 2 == 0:
+        raise ValueError("patch_size must be an odd integer larger than 3")
+    if mask is not None:
+        if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
+            raise ValueError("mask must have the same shape as data")
+    if weights is not None:
+        if weights.shape[0] != data.shape[0] or weights.shape[1] != data.shape[1]:
+            raise ValueError("weights must have the same shape as data")
+    rows = data.shape[0]
+    columns = data.shape[1]
+    statistic: Array[f32, 2] = Array.zeros((rows, columns), dtype=f32)
+    count: Array[f32, 2] = Array.zeros((rows, columns), dtype=f32)
+    if rows == 0 or columns == 0:
+        return MoransMap(statistic, count)
+    valid = _usable(data, mask, weights)
+    scales = _scales(data, valid, weights)
+    overlap = size // 2 + 1
+    strip = max(overlap, _STRIP_PIXELS // columns)
+    for start in range(0, rows, strip):
+        stop = min(start + strip, rows)
+        lower = max(start - overlap, 0)
+        terms = _terms(data, valid, weights, scales, lower, min(stop + overlap, rows))
+        sums = _column_sums(terms, size)
+        for i in prange(start, stop):
+            _statistic_row(terms, sums, i - lower, size, scales, statistic[i, :], count[i, :])
+    return MoransMap(statistic, count)
+
+
+def make_morans_i_map(
+    data: Array[f64, 2], *, patch_size: int = 21, mask: Array[bool, 2] | None = None,
+    weights: Array[f64, 2] | None = None,
+) -> Raises[Array[f32, 2], ValueError]:
+    """How alike neighbouring pixels are about each pixel, as Photutils' `make_morans_i_map`:
+    Moran's I of the `patch_size` by `patch_size` pixels centred on it, about 0 for noise alone
+    and up to 1 where a source covers the patch. It needs neither the level of the sky nor its
+    noise, and does not change when a number is added to `data` or multiplies it.
+
+    ```python
+    from photutils.background import make_morans_i_map
+
+    alike = make_morans_i_map(image, patch_size=11)
+    print(alike[50, 50])
+    ```
+
+    NaN and infinite pixels and those `mask` marks are left out, and so, with `weights`, are
+    pixels whose weight is not a number above 0. A pixel's own value is NaN where it is left
+    out, has no usable neighbour, has less than a quarter of its patch usable, or lies in a
+    region of equal values. Raises `ValueError` for a `patch_size` that is even or below 5 and
+    for a `mask` or `weights` of another shape. The cost of a pixel does not depend on
+    `patch_size`; the work takes about 100 bytes for each of a million pixels at a time."""
+    return morans_map(data, patch_size, mask, weights).statistic
+
+
+def make_morans_i_map(
+    data: AnyImage, *, patch_size: int = 21, mask: Array[bool, 2] | None = None,
+    weights: Array[f64, 2] | None = None,
+) -> Raises[Array[f32, 2], ValueError]:
+    """The same for an `NDData` or `CCDData`, whose own mask counts beside `mask`."""
+    parts = image_parts(data, False)
+    left_out = joined_mask(parts.mask, mask)
+    return morans_map(parts.data, patch_size, left_out, weights).statistic
+
+
+def joined_mask(
+    own: Array[bool, 2] | None, given: Array[bool, 2] | None,
+) -> Raises[Array[bool, 2] | None, ValueError]:
+    """Where an image's `own` mask or the `given` one is True, or None without either. Raises
+    `ValueError` where their shapes differ."""
+    if own is None:
+        return None if given is None else given.copy()
+    if given is None:
+        return own.copy()
+    if own.shape[0] != given.shape[0] or own.shape[1] != given.shape[1]:
+        raise ValueError("mask must have the same shape as data")
+    return own | given

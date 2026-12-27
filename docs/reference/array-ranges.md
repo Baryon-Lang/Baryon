@@ -121,7 +121,9 @@ def main() -> None:
   array has no `astype`.
 - **Cost**: one allocation and one pass over the elements, several at a time in a release build,
   its check included ([Conversions](types.md#conversions)): 0.21 nanoseconds an element from `f32`
-  to `u8`.
+  to `u8`. A conversion to a float type that is part of a longer expression, or that is only
+  reduced, stores no array of its own, except from a longer float type to a shorter:
+  `counts.astype(f64).sum()` and `(mask.astype(f64) * weights).sum()` read each element once.
 
 ## Joining arrays
 

@@ -10,6 +10,8 @@ from pathlib import Path
 
 import numpy as np
 from astropy import units as u
+from astropy.io.votable import from_table
+from astropy.io.votable.tree import Resource, VOTableFile
 from astropy.table import MaskedColumn, Table
 
 HERE = Path(__file__).parent
@@ -72,6 +74,29 @@ ARCHIVE = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
+def one_of_several(rows, unit, identity, name):
+    """A table of `several.vot`: `rows` rows, with its angles in `unit`."""
+    numbers = np.arange(rows)
+    table = Table({"id": numbers + 10 * rows, "wide": numbers * 0.5 * unit})
+    element = next(from_table(table).iter_tables())
+    element.ID, element.name = identity, name
+    return element
+
+
+def several():
+    """Write `several.vot`: three tables in two resources, the second without an `ID`."""
+    file, first, second = VOTableFile(), Resource(), Resource()
+    file.resources.extend([first, second])
+    middle = one_of_several(2, u.deg, None, "middle")
+    middle.format = "binary2"
+    first.tables.extend([one_of_several(3, u.arcmin, "stars", "s"), middle])
+    second.tables.append(one_of_several(4, u.arcsec, "far", "f"))
+    file.to_xml(str(HERE / "several.vot"))
+    for table_id in [0, 1, 2, "stars", "middle", "far"]:
+        table = Table.read(HERE / "several.vot", table_id=table_id)
+        print(table_id, list(table["id"]), table["wide"].quantity.to("arcmin"))
+
+
 def main() -> None:
     """Writes every file."""
     warnings.simplefilter("ignore")
@@ -102,6 +127,7 @@ def main() -> None:
     print(Table.read(HERE / "archive.vot", format="votable"))
     for form in ["tabledata", "binary", "binary2"]:
         print(Table.read(HERE / f"{form}.vot", format="votable"))
+    several()
 
 
 main()

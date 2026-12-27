@@ -1,0 +1,231 @@
+"""The ASCII tables of FITS files, whose numbers are written as text (roadmap 4.2.5.11). A program
+cannot import this file.
+
+The oldest FITS tables, `XTENSION = 'TABLE'`, hold each row as a line of characters: `TBCOLn` says
+where a column starts, and `TFORMn` how it is written, as FORTRAN formats say it: `A8`, `I6`,
+`F10.5`, `E15.7` or `D25.17`. This file gives such a table as the binary table with the same values:
+`binary_cards` the header it would have, and `ascii_rows` its rows. So the readers of binary tables,
+in `<std>/frame_fits.byn` and `<std>/frame_fits_columns.byn`, read both.
+
+The columns become those AstroPy 8.0.3 makes of them: `I` up to 4 wide is an `i16`, up to 9 an `i32`
+and wider an `i64`, as is the old `J`; `F`, `E` and `D` are `f64`. A number whose characters are
+blank, or are what `TNULLn` says, is missing: NaN in a float, and in a whole number the least value
+of its type, which `TNULLn` then names. As in AstroPy, a number without a decimal point is read as
+it stands, though the standard lets `F10.5` put a point before its last five digits.
+
+Cost: the rows are read whole, twice their bytes in memory, and each number that the program asks
+for is parsed from its text, in about 0.1 microseconds.
+"""
+
+import os
+
+from fits_gzip import gzip_data, gzip_hdu_at, gzipped
+from fits_tiles_header import damaged, hdu_at, plain, text, value, whole
+from math import nan
+
+# Where the rows of a plan start when they are those of an ASCII table: this less the HDU's number,
+# which counts from the end when it is below 0. No gzipped file's data, whose start is below 0 too,
+# lies so far.
+_ASCII: Final = -4611686018427387904
+_FARTHEST: Final = -4000000000000000000  # every start below this is one of these
+
+
+class _Column(Struct):
+    """A column of an ASCII table, and the binary column it becomes."""
+
+    form: str  # `A`, `I`, `J`, `F`, `E` or `D`
+    start: int  # where it starts in a row, from 0
+    width: int  # how many characters it takes
+    null: str  # what a missing value is written as, `""` for none
+    code: str  # the binary column's type, `A`, `I`, `J`, `K` or `D`
+    size: int  # the bytes of its value
+
+
+def is_ascii(cards: list[str]) -> bool:
+    """Whether `cards` is the header of an ASCII table."""
+    return text(value(cards, "XTENSION")) == "TABLE"
+
+
+def ascii_start(ext: int) -> int:
+    """Where a plan says that the rows of the ASCII table in the HDU `ext` start."""
+    return _ASCII - ext
+
+
+def starts_ascii(start: int) -> bool:
+    """Whether a plan's `start` stands for the rows of an ASCII table."""
+    return start < _FARTHEST
+
+
+def ascii_hdu(start: int) -> int:
+    """The HDU whose ASCII table a plan's `start` stands for."""
+    return _ASCII - start
+
+
+def _least(code: str) -> int:
+    """The least value of a whole number of the binary type `code`, which stands for none."""
+    if code == "I":
+        return -32768
+    return -2147483648 if code == "J" else -9223372036854775807 - 1
+
+
+def _column(cards: list[str], number: int, path: str) -> Raises[_Column, OSError]:
+    """The column `number` of the ASCII table whose header is `cards`. Raises `OSError` for a format
+    or a place the standard does not allow."""
+    form = text(value(cards, f"TFORM{number}")).strip().upper()
+    code = form[:1].copy() if form != "" else ""
+    widths = {"A": 1, "I": 10, "J": 15, "F": 16, "E": 15, "D": 25}
+    if code not in widths:
+        raise damaged(path, f"the card TFORM{number} does not hold a column's type")
+    width = widths[code]
+    if len(form) > 1:
+        try:
+            width = int(form[1:].split(".")[0])
+        except ValueError:
+            width = 0
+    first = whole(cards, f"TBCOL{number}", 0, path)
+    length = whole(cards, "NAXIS1", 0, path)
+    # In this order no difference of the two passes an `i64`'s end, whatever the cards hold.
+    if width < 1 or first < 1 or length < width or first - 1 > length - width:
+        raise damaged(path, f"the cards TFORM{number} and TBCOL{number} leave the table's rows")
+    field = value(cards, f"TNULL{number}")
+    null = text(field) if field.lstrip().startswith("'") else plain(field)
+    kind = code.copy()
+    size = 8
+    if code == "A":
+        size = width
+    elif code == "I" and width <= 4:
+        size = 2
+    elif code == "I" and width <= 9:
+        kind = "J"
+        size = 4
+    elif code == "I" or code == "J":
+        kind = "K"
+    else:
+        kind = "D"
+    # AstroPy cuts text for a missing value to the column's width.
+    missing = null.strip()
+    missing = missing[: min(width, len(missing))].copy()
+    return _Column(code, first - 1, width, missing, kind, size)
+
+
+def _columns(cards: list[str], path: str) -> Raises[list[_Column], OSError]:
+    """Every column of the ASCII table whose header is `cards`."""
+    fields = whole(cards, "TFIELDS", 0, path)
+    if fields < 0 or fields > 999:
+        raise damaged(path, "the card TFIELDS must be between 0 and 999")
+    return [_column(cards, number, path) for number in range(1, fields + 1)]
+
+
+def _card(key: str, field: str) -> str:
+    """The card of the keyword `key` with the value `field`."""
+    return f"{key:<8}= {field:<70}"
+
+
+def binary_cards(cards: list[str], path: str) -> Raises[list[str], OSError]:
+    """The header of the binary table with the values of the ASCII table whose header is `cards`:
+    the columns' names, units, scales and the rest as they are. Raises `OSError` for a header the
+    standard does not allow."""
+    columns = _columns(cards, path)
+    out: list[str] = []
+    for card in cards:
+        key = card[:8].rstrip()
+        if key != "XTENSION" and key != "NAXIS1" and card[:5] not in ["TFORM", "TBCOL", "TNULL"]:
+            out.append(card.copy())
+    row = 0
+    for index in range(len(columns)):
+        code = columns[index].code.copy()
+        row += columns[index].size
+        repeat = str(columns[index].size) if code == "A" else ""
+        out.append(_card(f"TFORM{index + 1}", f"'{repeat}{code}'"))
+        if code != "A" and code != "D":
+            out.append(_card(f"TNULL{index + 1}", str(_least(code))))
+    out.append(_card("XTENSION", "'BINTABLE'"))
+    out.append(_card("NAXIS1", str(row)))
+    return out
+
+
+def ascii_rows(path: str, ext: int, plan: list[int]) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """The rows of the binary table for the ASCII table in the HDU `ext` of the file `path`, with
+    the columns that `plan` reads, as `fits_table_plan` lays them out, and 0 in the others."""
+    if gzipped(path):
+        cards, start, size = gzip_hdu_at(path, ext)
+        return ascii_held(cards, gzip_data(path, start, size), path, plan)
+    cards, start, size = hdu_at(path, ext)
+    return ascii_held(cards, Array.fromfile(path, u8, count=size, offset=start), path, plan)
+
+
+def ascii_held(
+    cards: list[str], held: Array[u8, 1], path: str, plan: list[int]
+) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """`ascii_rows` for the table whose header is `cards` and whose rows are the bytes `held`.
+    Raises `ValueError`, naming the column and the row, for characters that are no number."""
+    columns = _columns(cards, path)
+    rows = plan[0]
+    row = plan[1]
+    length = whole(cards, "NAXIS1", 0, path)
+    if length > 0 and rows > len(held) // length:
+        raise damaged(path, "the file is cut short inside the table")
+    wanted = [plan[4 + 10 * at + 2] for at in range(plan[3])]
+    out: Array[u8, 1] = Array.zeros(rows * row, u8)
+    if len(out) == 0:
+        return out
+    lines = held[: rows * length].copy().reshape(rows, length)
+    place = 0
+    for index in range(len(columns)):
+        column = columns[index].copy()
+        size = column.size
+        if place in wanted:
+            cells = lines[:, column.start : column.start + column.width].copy()
+            if column.code == "A":
+                out.reshape(rows, row)[:, place : place + size] = cells
+            else:
+                name = text(value(cards, f"TTYPE{index + 1}"))
+                stored = _stored(cells, column, path, name).reshape(rows, size)
+                out.reshape(rows, row)[:, place : place + size] = stored[:, ::-1]
+        place += size
+    return out
+
+
+def _stored(
+    cells: Array[u8, 2], column: _Column, path: str, name: str
+) -> Raises[Array[u8, 1], ValueError]:
+    """The numbers written in the rows `cells` of `column`, named `name`, as bytes in memory's
+    order."""
+    rows = cells.shape[0]
+    if column.code == "D":
+        doubles = Array.zeros(rows)
+        for row in range(rows):
+            written = _written(cells, row, column.null)
+            try:
+                doubles[row] = nan if written == "" else float(written.replace("D", "E"))
+            except ValueError:
+                raise _refused(path, name, row, written)
+        return doubles.tobytes()
+    wholes = Array.zeros(rows, i64)
+    for row in range(rows):
+        written = _written(cells, row, column.null)
+        try:
+            wholes[row] = _least(column.code) if written == "" else int(written)
+        except ValueError:
+            raise _refused(path, name, row, written)
+    if column.code == "I":
+        return wholes.astype(i16).tobytes()
+    if column.code == "J":
+        return wholes.astype(i32).tobytes()
+    return wholes.tobytes()
+
+
+def _written(cells: Array[u8, 2], row: int, null: str) -> str:
+    """The characters of the row `row` of `cells` without the spaces around them, `""` when the
+    value is missing: blank, or `null`."""
+    try:
+        written = cells[row].copy().decode().replace("\0", " ").strip()
+        return "" if written == null else written
+    except ValueError:
+        return "?"  # bytes that are not text, so no number
+
+
+def _refused(path: str, name: str, row: int, written: str) -> ValueError:
+    """The error for the text `written` in the row `row` of the column `name`, which is no
+    number."""
+    return ValueError(f"{path}: the column '{name}' holds '{written}' in row {row}, not a number")

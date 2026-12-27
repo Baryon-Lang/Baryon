@@ -1,6 +1,6 @@
 # 0101. How a class defines indexing, membership and length
 
-Status: Accepted
+Status: Accepted, amended by [decision 0110](0110-what-json-loads-gives.md)
 Date: 2026-12-23
 Roadmap: 3.34.3, from idea I.504
 

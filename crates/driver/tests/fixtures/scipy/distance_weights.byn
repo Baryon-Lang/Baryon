@@ -1,0 +1,43 @@
+"""The weights `w=` of `spatial.distance`: two points, tables and pairs, with weights of 0, whole and
+fractional ones, and coordinates that are equal or 0 in both points."""
+from math import inf
+from random import default_rng
+from spatial.distance import braycurtis, canberra, cdist, chebyshev, cityblock, correlation
+from spatial.distance import cosine, euclidean, hamming, minkowski, pdist, sqeuclidean
+
+
+def points(u: Array[f64, 1], v: Array[f64, 1], w: Array[f64, 1]):
+    print(f"{euclidean(u, v, w):.10f} {sqeuclidean(u, v, w):.10f} {cityblock(u, v, w):.10f}")
+    print(f"{chebyshev(u, v, w):.10f} {cosine(u, v, w):.10f} {correlation(u, v, w):.10f}")
+    print(f"{canberra(u, v, w):.10f} {braycurtis(u, v, w):.10f} {hamming(u, v, w):.10f}")
+    print(f"{correlation(u, v, w, False):.10f} {correlation(u, v, centered=False):.10f}")
+    for p in [0.5, 1.0, 1.5, 2.0, 7.0, inf]:
+        print(f"{minkowski(u, v, p, w):.10f}")
+
+
+def show(values: Array[f64, 1]):
+    print(" ".join([f"{value:.10f}" for value in values]))
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(11)
+    for w in [
+        Array([1.0, 1.0, 1.0, 1.0]), Array([2.0, 0.0, 0.25, 3.0]), Array([0.0, 0.0, 1.0, 1.0]),
+    ]:
+        for _ in range(4):
+            u = rng.random(4) - 0.3
+            v = 5.0 * rng.random(4)
+            v[2] = u[2]
+            points(u, v, w)
+        u = Array([1.0, 0.0, -2.0, 3.0])
+        points(u, Array([-1.0, 0.0, 4.0, 3.0]), w)
+        a = rng.random((3, 4))
+        b = rng.random((2, 4))
+        for name in [
+            "euclidean", "sqeuclidean", "cityblock", "chebyshev", "cosine", "correlation",
+            "canberra", "braycurtis", "hamming",
+        ]:
+            show(cdist(a, b, name, w=w).reshape(6))
+            show(pdist(a, name, w=w))
+        show(cdist(a, b, "minkowski", p=3.0, w=w).reshape(6))
+        show(pdist(a, "minkowski", p=3.0, w=w))

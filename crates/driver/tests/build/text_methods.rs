@@ -199,3 +199,15 @@ def main() -> Raises[None, ValueError]:
         "error: ValueError: int() result out of range: '99999999999999999999'\n"
     );
 }
+
+/// `istitle`, `isascii`, `isprintable`, `expandtabs`, `translate`, `str.maketrans`, and
+/// `startswith` and `endswith` between two positions (roadmap 1.7.156).
+#[test]
+fn the_rarer_methods_answer_as_pythons() {
+    prints(
+        "text-library",
+        include_str!("../fixtures/text_library/methods.byn"),
+        include_str!("../fixtures/text_library/methods.txt"),
+    )
+    .unwrap();
+}

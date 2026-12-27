@@ -2,19 +2,19 @@
 //! `df.groupby(keys).agg(name=("column", "reduction"), ...)`, a new frame with one row for
 //! each group: the key columns, then one column for each argument of `agg`.
 //!
-//! The work is Baryon code in the standard library's `<std>/frames.byn` (decision 0038).
-//! The keys, whatever their types and however many, become one column of whole numbers
+//! The work is Baryon code in the standard library's `<std>/frames.byn` (decision 0038). The keys,
+//! whatever their types and however many, become one column of whole numbers
 //! ([`Builder::group_key`], roadmap 3.13.45), and each reduction is one pass over one column that
 //! takes each row to its key's place, on every core. Only when a reduction needs the rows of a
 //! group next to each other ([`Builder::needs_no_sort`], roadmap 3.13.28, 3.13.31, 3.13.33 and
 //! 3.13.44) are the rows sorted by those numbers first. The groups come out in the keys' order. The
 //! library reduces `f64` and `i64` columns only, so a column of another number type is converted
 //! here first, and the result converted back where pandas keeps the column's type. Cost for `n`
-//! rows: a few passes for the keys, a sort of the different keys when they are texts, floats or
-//! far apart, and one pass for each new column. A column of `str` reduced by `agg` is read as the
-//! integers the library's `text_numbers` gives for its text. A row whose
-//! key is `None` is in no group, and a column that may hold `None` is reduced by the values that are
-//! there ([`Builder::group_optional`]).
+//! rows: a few passes for the keys, a sort of the different keys when they are texts, floats or far
+//! apart, and one pass for each new column. A column of `str` reduced by `agg` is read as the
+//! integers the library's `text_numbers` gives for its text. A row whose key is `None` is in no
+//! group, and a column that may hold `None` is reduced by the values that are there
+//! ([`Builder::group_optional`]).
 
 use crate::builder::Builder;
 use crate::optional_arrays::{VALIDITY, VALUES};
@@ -30,6 +30,10 @@ pub(crate) const REDUCTIONS: [&str; 14] = [
     "sum", "min", "max", "first", "last", "count", "mean", "var", "std", "median", "size",
     "nunique", "prod", "quantile",
 ];
+
+/// The number that stands for a function of the program among the numbers of [`REDUCTIONS`]
+/// (roadmap 3.13.75).
+pub(crate) const BY_FUNCTION: i128 = 100;
 
 /// The rows of a frame sorted into groups: what each reduction reads.
 pub(crate) struct Groups {
@@ -79,7 +83,8 @@ impl<'db> Builder<'db> {
         let Some(reductions) = self.group_reductions(node, &result[keys.len()..]) else {
             return self.unsupported(node, "this reduction of a grouping");
         };
-        let unsorted = self.needs_no_sort(columns, &reductions);
+        let by_function = reductions.iter().any(|(.., how)| *how == BY_FUNCTION);
+        let unsorted = !by_function && self.needs_no_sort(columns, &reductions);
         let share = self.quantile_share(&reductions, node);
         let Some(mut groups) = self.groups(count, &keys, unsorted, node) else {
             return;
@@ -115,6 +120,7 @@ impl<'db> Builder<'db> {
                 (10, _) => self.group_sizes(&groups, argument),
                 (_, None) => return self.unsupported(argument, "this column of a grouping"),
                 (11, Some(read)) => self.group_distinct(&groups, read, argument),
+                (BY_FUNCTION, Some(read)) => self.group_called(&groups, read, argument),
                 (_, Some(read)) => match read.1.element.kind(self.db) {
                     TypeKind::Str | TypeKind::Struct(_) => {
                         self.group_text(&groups, read, how, argument)
@@ -381,6 +387,9 @@ impl<'db> Builder<'db> {
                 self.drop_later(ranks);
                 Place::from(ranks)
             }
+            1 | 2 if let Some(dated) = self.dated(column.element) => {
+                self.dated_ranks(values.clone(), dated, node)?
+            }
             1 | 2 => self.text_codes(values.clone(), node)?,
             5 => {
                 let count = vec![Place::from(groups.count)];
@@ -426,7 +435,8 @@ impl<'db> Builder<'db> {
 
     /// The place of the array `array`, whose elements are `from`, with its elements as `to`:
     /// `array` itself when the two are one type, and otherwise a new array, dropped when the
-    /// statement ends. Cost: one pass, and the new array.
+    /// statement ends. Dates and spans become the whole numbers that order them. Cost: one pass, and
+    /// the new array.
     pub(crate) fn converted(
         &mut self,
         array: Place,
@@ -436,6 +446,11 @@ impl<'db> Builder<'db> {
     ) -> Place {
         if from == to {
             return array;
+        }
+        if let Some(dated) = self.dated(from) {
+            return self
+                .dated_ranks(array.clone(), dated, node)
+                .unwrap_or(array);
         }
         let new = self.converted_new(&array, to, node);
         self.drop_later(new);

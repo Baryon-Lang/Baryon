@@ -65,6 +65,21 @@ def roll_stack[T: Copy](a: Array[T, 3], shift: int, axis: int) -> Array[T, 3]:
     return result
 
 
+def roll_matrix_axes[T: Copy](
+    a: Array[T, 2], shift: tuple[int, int], axis: tuple[int, int]
+) -> Array[T, 2]:
+    """`Array.roll(m, (down, along), axis=(0, 1))`: each shift along the axis in its place, as
+    `numpy.roll`, such as the step that lays one image of the sky on another."""
+    return roll_matrix(roll_matrix(a, shift[0], axis[0]), shift[1], axis[1])
+
+
+def roll_stack_axes[T: Copy](
+    a: Array[T, 3], shift: tuple[int, int], axis: tuple[int, int]
+) -> Array[T, 3]:
+    """`roll` of an array of three dimensions along two of its axes."""
+    return roll_stack(roll_stack(a, shift[0], axis[0]), shift[1], axis[1])
+
+
 def bincount(x: Array[int, 1], *, minlength: int = 0) -> Array[int, 1]:
     """`Array.bincount(x)`: how often each whole number from 0 to the largest in `x` occurs, as
     `numpy.bincount`, with zeros up to `minlength` counts when there are fewer. A negative number

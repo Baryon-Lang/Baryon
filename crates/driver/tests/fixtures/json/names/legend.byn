@@ -1,0 +1,13 @@
+import json
+
+
+class Star(Struct, json.Record):
+    size: int
+
+
+class _Kept(Struct, json.Record):
+    stars: list[Star] | None = None
+
+
+def shown() -> Raises[str, ValueError]:
+    return json.dumps(json.loads('{"stars": [{"size": 2}]}', _Kept))

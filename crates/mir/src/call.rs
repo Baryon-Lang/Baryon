@@ -275,6 +275,12 @@ pub enum Builtin {
     /// one argument, an `i64` of seconds since 1970 began in UTC, passed `Owned`; the destination
     /// is an `i64`. The standard `datetime` module reads it.
     LocalOffset,
+    /// A number the operating system knows (roadmap 1.7.155): one argument, an `i64` passed `Owned`
+    /// that chooses it; the destination is an `i64`. 0 and 1 are nanoseconds, on the clock of
+    /// [`MonotonicClock`](Self::MonotonicClock) and since 1970 on the system's; 2 is the process id
+    /// and 3 how many threads the machine runs at once. The standard `time` and `os` modules read
+    /// them. The call cannot fail.
+    SystemNumber,
     /// `time.sleep(seconds)` (roadmap 1.7.92): one argument, an `f64` passed `Owned`; the
     /// destination has type `None`. The thread that calls it waits that long, or a little longer,
     /// and uses no processor time. A negative number of seconds, a NaN and one too large for the
@@ -473,6 +479,7 @@ impl Builtin {
             Self::MonotonicClock => "time.monotonic",
             Self::WallClock => "time.time",
             Self::LocalOffset => "time._local_offset",
+            Self::SystemNumber => "time._system_number",
             Self::Sleep => "time.sleep",
             Self::Sort => "sorted",
             Self::Copy => "copy through a type parameter",

@@ -463,3 +463,82 @@ fn equal_cosmologies_are_astropy_s() -> io::Result<()> {
          e..........E\n",
     )
 }
+
+/// Little h in distances, masses, densities and spectra, and redshifts to and from the cosmic
+/// background's temperature, print what `AstroPy` 8.0.3 prints (roadmap 4.2.18.68).
+#[test]
+fn units_of_cosmology_convert_as_astropy() -> io::Result<()> {
+    prints(
+        "cosmology-units",
+        include_str!("../fixtures/cosmology/cosmology_units.byn"),
+        include_str!("../fixtures/cosmology/cosmology_units.expected"),
+    )
+}
+
+/// The reference page's example of little h runs and prints the output the page shows.
+#[test]
+fn the_reference_s_example_of_little_h_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-cosmology.md");
+    let section = page
+        .split("\n## Little h, and redshift as a unit\n")
+        .nth(1)
+        .unwrap_or_default();
+    let program = section.split("```python\n").nth(1).unwrap_or_default();
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    prints(
+        "cosmology-units-page",
+        &program[..program.find("```").unwrap_or_default()],
+        &shown[..shown.find("```").unwrap_or_default()],
+    )
+}
+
+/// Every method of one redshift takes an array of them with the scalar's bits, for a flat model
+/// with massive neutrinos, a curved one and one without radiation, and gives `AstroPy`'s numbers.
+#[test]
+fn every_method_takes_an_array_of_redshifts() -> io::Result<()> {
+    prints(
+        "cosmology-each",
+        include_str!("../fixtures/cosmology/each.byn"),
+        "[ 67.66        89.22719344 120.63059001] km / (Mpc s)
+[8.59881426e-30 1.49544018e-29 2.73331374e-29] g / cm3
+[  0.          30.88844405 164.00285577] Gpc3
+[0.30966    0.60093626 0.779335  ] [1.         0.66666667 0.5       ]
+(0,)
+True
+",
+    )
+}
+
+/// `default_cosmology` gives `Planck18` and each built-in set by its name, and refuses another name
+/// in `AstroPy`'s words.
+#[test]
+fn a_built_in_set_is_found_by_its_name() -> io::Result<()> {
+    prints(
+        "cosmology-default",
+        r#"
+from astrobaryon.cosmology import default_cosmology
+
+
+def main() -> Raises[None, ValueError]:
+    print(default_cosmology.get())
+    for name in ["WMAP1", "WMAP3", "WMAP5", "WMAP7", "WMAP9", "Planck13", "Planck15", "Planck18"]:
+        print(default_cosmology.validate(name).H0)
+    try:
+        print(default_cosmology.validate("WMAP2").H0)
+    except ValueError as error:
+        print(error.message)
+"#,
+        "FlatLambdaCDM(name=\"Planck18\", H0=67.66 km / (Mpc s), Om0=0.30966, Tcmb0=2.7255 K, Neff=3.046, m_nu=[0.   0.   0.06] eV, Ob0=0.04897)
+72.0 km / (Mpc s)
+70.1 km / (Mpc s)
+70.2 km / (Mpc s)
+70.4 km / (Mpc s)
+69.32 km / (Mpc s)
+67.77 km / (Mpc s)
+67.74 km / (Mpc s)
+67.66 km / (Mpc s)
+Unknown cosmology 'WMAP2'. Valid cosmologies:
+('WMAP1', 'WMAP3', 'WMAP5', 'WMAP7', 'WMAP9', 'Planck13', 'Planck15', 'Planck18')
+",
+    )
+}

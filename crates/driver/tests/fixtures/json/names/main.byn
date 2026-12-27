@@ -1,0 +1,42 @@
+# Records whose names a program, the library and the code the compiler writes could mix up: classes
+# called `Reader`, `Value`, `Built` and `Record`, a module of the program with the name of one of the
+# library's files, `json` and its names under other names, and a private record.
+import deep.sky
+import deep.sky as items
+import json as js
+import legend
+import value
+from json import Record as Rec
+from json import Value as V
+
+
+class Reader(Struct, Rec):
+    x: int
+
+
+class Value(Struct, js.Record):
+    reader: Reader
+
+
+class Built(Struct, js.Record):
+    one: Value
+    many: list[Value]
+    any: V
+    some: js.Value | None
+    named: dict[str, items.Star]
+    full: deep.sky.Star
+    near: value.Thing
+    drawn: legend.Star
+
+
+class Record(Struct, Rec):
+    built: Built
+
+
+def main() -> Raises[None, ValueError]:
+    one = '{"reader": {"x": 1}}'
+    skies = '"named": {"s": {"mag": 1.5}}, "full": {"mag": 2.5}, "near": {"k": 1}, "drawn": {"size": 3}'
+    text = f'{{"built": {{"one": {one}, "many": [{one}], "any": [1, 2], "some": null, {skies}}}}}'
+    print(js.dumps(js.loads(text, Record)) == text)
+    print(js.dumps(js.loads(f"[{text}, {text}]", list[Record])) == f"[{text}, {text}]")
+    print(legend.shown())

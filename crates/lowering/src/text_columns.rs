@@ -94,7 +94,7 @@ impl<'db> Builder<'db> {
 
     /// The place of the values of the array `array` and, when it may hold `None`, that of its
     /// validity bitmap. The array is borrowed.
-    fn column_parts(&mut self, array: NodeId) -> Option<(Place, Option<Place>)> {
+    pub(crate) fn column_parts(&mut self, array: NodeId) -> Option<(Place, Option<Place>)> {
         self.typed.expression(array)?;
         let source = self.borrow(array);
         if self.optional_array_element(array).is_none() {
@@ -105,7 +105,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The type of the elements that are there of the array the call `node` gives.
-    fn elements_of(&self, node: NodeId) -> Type<'db> {
+    pub(crate) fn elements_of(&self, node: NodeId) -> Type<'db> {
         if let Some(element) = self.optional_array_element(node) {
             element
         } else if self.is_text_array(node) {

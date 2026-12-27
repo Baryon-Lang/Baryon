@@ -1,0 +1,125 @@
+True 9223372036854775807 True little
+posix / / True . .. .
+: /dev/null True True True
+/ / . /
+/
+/ /a .. /
+/
+/ /a/b ../.. /
+/
+/ /a/bc ../.. /
+/
+/ /a/../b .. /
+/
+/a / a /
+/
+/a /a . /a
+/a
+/a /a/b .. /a
+/a
+/a /a/bc .. /a
+/a
+/a /a/../b ../a /a
+/a
+/a/b / a/b /
+/
+/a/b /a b /a
+/a
+/a/b /a/b . /a/b
+/a/b
+/a/b /a/bc ../b /a/b
+/a
+/a/b /a/../b ../a/b /a/
+/a
+/a/bc / a/bc /
+/
+/a/bc /a bc /a
+/a
+/a/bc /a/b ../bc /a/b
+/a
+/a/bc /a/bc . /a/bc
+/a/bc
+/a/bc /a/../b ../a/bc /a/
+/a
+/a/../b / b /
+/
+/a/../b /a ../b /a
+/a
+/a/../b /a/b ../../b /a/
+/a
+/a/../b /a/bc ../../b /a/
+/a
+/a/../b /a/../b . /a/../b
+/a/../b
+a a . a
+a
+a a/b/c ../.. a
+a
+a . a 
+
+a a//b/ .. a
+a
+a ./a . 
+a
+a/b/c a b/c a
+a
+a/b/c a/b/c . a/b/c
+a/b/c
+a/b/c . a/b/c 
+
+a/b/c a//b/ c a/
+a/b
+a/b/c ./a b/c 
+a
+. a .. 
+
+. a/b/c ../../.. 
+
+. . . .
+
+. a//b/ ../.. 
+
+. ./a .. .
+
+a//b/ a b a
+a
+a//b/ a/b/c .. a/
+a/b
+a//b/ . a/b 
+
+a//b/ a//b/ . a//b/
+a/b
+a//b/ ./a b 
+a
+./a a . 
+a
+./a a/b/c ../.. 
+a
+./a . a .
+
+./a a//b/ .. 
+a
+./a ./a . ./a
+a
+../b b
+a/b a/b
+/data/a True
+no path specified
+commonpath() arg is an empty sequence
+Can't mix absolute and relative paths
+f.txt False False
+1709210096.7890124 1709210096.7890124
+True True
+True True
+l True True
+1709210096.7890124 1709210096.7890124
+True True
+True True
+dead True True
+[Errno 2] No such file or directory: 'dead'
+nothing False False
+[Errno 2] No such file or directory: 'nothing'
+True
+True True
+24 24 4
+True True

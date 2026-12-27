@@ -1,0 +1,147 @@
+"""Scales, turns, slants and mirrors a layer of an `Editor`: by itself, with its mask, only what is
+selected of it, tried again and again in one step, and taken back (roadmap 4.8.84)."""
+
+from images import Image, Transpose
+from images.brushes import Brush
+from images.editing import Editor
+from images.selections import Selection
+from images.transforms import Transform
+
+# The middle of a picture of 120 by 80 pixels, where the middle of a pixel is a whole number.
+_X: Final = 59.5
+_Y: Final = 39.5
+
+
+def shows(editor: Editor) -> Raises[bool, ValueError]:
+    """Whether the picture is what its layers make on black."""
+    return farthest(Image.fromarray(editor.flat), flattened(editor)) <= 1
+
+
+def flattened(editor: Editor) -> Raises[Image, ValueError]:
+    """The picture that a new editor makes of the layers."""
+    layers = [layer.copy() for layer in editor.layers]
+    return Image.fromarray(Editor.from_layers(layers, editor.size).flat)
+
+
+def farthest(one: Image, other: Image) -> int:
+    """How far apart the two are where they differ most."""
+    a, b = one.to_array(u8), other.to_array(u8)
+    most = 0
+    for row in range(a.shape[0]):
+        for column in range(a.shape[1]):
+            for channel in range(a.shape[2]):
+                most = max(most, abs(int(a[row, column, channel]) - int(b[row, column, channel])))
+    return most
+
+
+def with_square() -> Raises[Editor, ValueError]:
+    """A dark picture of 120 by 80, and a layer above it with a yellow box, 40 by 20, off centre."""
+    editor = Editor.from_image(Image.new("RGB", (120, 80), "#203040"))
+    editor.select(Selection.rectangle(editor.size, (30, 20, 70, 40)))
+    editor.fill("#ffd060")
+    editor.select(None)
+    return editor
+
+
+def main() -> Raises[None, ValueError]:
+    editor = with_square()
+    start = editor.layers[1].image.copy()
+
+    # Half a turn and a mirror land on whole pixels: exactly what `transpose` makes.
+    turned = Transform.rotation(180.0, center=(_X, _Y))
+    box = editor.transform_layer(turned)
+    print(box, editor.layers[1].image.getbbox())
+    print("half a turn:", farthest(editor.layers[1].image, start.transpose(Transpose.ROTATE_180)))
+    editor.undo()
+    print("back:", farthest(editor.layers[1].image, start), editor.can_undo)
+    editor.redo()
+    print("again:", farthest(editor.layers[1].image, start.transpose(Transpose.ROTATE_180)))
+    editor.undo()
+    editor.transform_layer(Transform.scaling(-1.0, 1.0, center=(_X, _Y)))
+    mirrored = start.transpose(Transpose.FLIP_LEFT_RIGHT)
+    print("mirror:", farthest(editor.layers[1].image, mirrored))
+    editor.undo()
+
+    # Twice as large about its corner, then beyond the edges and back: one step, always from the
+    # layer as it was.
+    editor.transform_layer(Transform.scaling(2.0, center=(29.5, 19.5)), same_step=True)
+    print("twice:", editor.layers[1].image.getbbox(), shows(editor))
+    away = Transform.shift(500.0, 0.0)
+    editor.transform_layer(away, same_step=True)
+    print("gone:", editor.layers[1].image.getbbox() is None, shows(editor))
+    editor.transform_layer(Transform.shift(0.0, 0.0), same_step=True)
+    print("nothing:", farthest(editor.layers[1].image, start))
+    editor.transform_layer(Transform.rotation(30.0, center=(49.5, 29.5)), same_step=True)
+    print("turned:", editor.layers[1].image.getbbox(), shows(editor))
+    # The sides of the turned box are soft, and its middle is whole.
+    middle = editor.layers[1].image.to_array(u8)[30, 50, :].copy()
+    alphas = editor.layers[1].image.getchannel("A").to_array(u8)
+    soft = 0
+    for row in range(80):
+        for column in range(120):
+            soft += 1 if 0 < alphas[row, column, 0] < 255 else 0
+    print("soft:", middle, soft)
+    editor.undo()
+    print("one step:", farthest(editor.layers[1].image, start))
+    # A new selection ends the step, and so does anything else.
+    editor.transform_layer(turned, same_step=True)
+    editor.select(None)
+    editor.transform_layer(turned, same_step=True)
+    print("two steps:", farthest(editor.layers[1].image, start))
+    editor.undo()
+    editor.undo()
+
+    # Only what is selected goes, over what stays.
+    editor.select(Selection.rectangle(editor.size, (30, 20, 50, 40)))
+    editor.transform_layer(Transform.shift(0.0, 30.0))
+    pixels = editor.layers[1].image.to_array(u8)
+    print("selected:", pixels[30, 40, 3], pixels[30, 60, 3], pixels[60, 40, 3], shows(editor))
+    editor.undo()
+    editor.select(Selection.rectangle(editor.size, (80, 50, 100, 70)))
+    box = editor.transform_layer(turned)
+    print("nothing there:", box, farthest(editor.layers[1].image, start))
+    editor.select(None)
+
+    # The mask goes along, and beyond its edge it is as the edge was.
+    editor.select(Selection.rectangle(editor.size, (0, 0, 50, 80)))
+    editor.add_mask()
+    editor.select(None)
+    editor.transform_layer(Transform.scaling(0.5, center=(29.5, 19.5)))
+    match editor.mask():
+        case Selection() as mask:
+            shares = mask.to_array()
+            print("mask:", shares[25, 38], shares[25, 41], shares[79, 0], shares[79, 119])
+        case None:
+            print("no mask")
+    print("hidden:", editor.layers[1].image.getbbox(), shows(editor))
+    editor.undo()
+    match editor.mask():
+        case Selection() as mask:
+            shares = mask.to_array()
+            print("mask back:", shares[25, 48], shares[25, 51], shows(editor))
+        case None:
+            print("no mask")
+
+    # A stroke and a try of `replace` are steps of their own after it.
+    editor.edit_mask(False)
+    editor.remove_mask()
+    editor.transform_layer(turned, same_step=True)
+    editor.replace(start, same_step=True)
+    editor.undo()
+    print("after it:", farthest(editor.layers[1].image, start.transpose(Transpose.ROTATE_180)))
+    editor.begin()
+    editor.paint((10.0, 10.0), (100.0, 70.0), Brush(9.0), "#ff0000")
+    editor.transform_layer(Transform.shear(0.5, center=(_X, _Y)), same_step=True)
+    print("slanted:", shows(editor), editor.layers[1].image.getbbox())
+
+    # A perspective whose horizon crosses the picture.
+    far = Array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-0.02, 0.0, 1.0]])
+    editor.transform_layer(Transform.from_matrix(far))
+    print("horizon:", shows(editor))
+    while editor.can_undo:
+        editor.undo()
+    print("all back:", editor.layers[1].image.getbbox() is None)
+    editor.select(None)
+    box = editor.transform_layer(turned)
+    print("empty:", box, editor.can_undo)
+

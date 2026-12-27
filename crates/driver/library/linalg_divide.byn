@@ -1,0 +1,181 @@
+"""Internal file of `linalg` (decision 0040): the singular value decomposition of a bidiagonal
+matrix by divide and conquer (roadmap 3.10.22). A program cannot import this file.
+
+M. Gu and S. C. Eisenstat, "A Divide-and-Conquer Algorithm for the Bidiagonal SVD" (SIAM J.
+Matrix Anal. Appl. 16, 1995). The matrix without its middle row falls into two halves, each of
+them decomposed the same way. The row that joins them gives a matrix with one full row and a
+diagonal, whose singular values are the roots of a secular equation. The vectors of the whole are
+those of the halves times those of that matrix: matrix products, where nearly all the work is.
+
+Singular vectors lie in rows here, `a == left.T @ diag(s) @ right`, so that taking, ordering and
+turning them runs along memory.
+"""
+
+from math import fabs, hypot, sqrt
+from linalg_common import LinAlgError, epsilon, split_exponent, times_power_of_two
+from linalg_jacobi import jacobi
+from linalg_join import falling, in_order, product, rising, settled, turn
+from linalg_secular import Solved, solved
+
+# The most rows of a matrix that is decomposed by rotations instead of being divided.
+LEAF: Final = 12
+
+
+class Decomposed[T: Float](Struct):
+    """The singular value decomposition of an n × (n + extra) upper bidiagonal matrix, where
+    `extra` is 0 or 1."""
+
+    # The n singular values, falling.
+    values: Array[T, 1]
+    # The n left vectors, one in each row. Without vectors it holds nothing.
+    left: Array[T, 2]
+    # The n + extra right vectors, one in each row, the last of them one that the matrix takes to
+    # 0 when `extra` is 1. Without vectors it holds their first and last entries, two columns.
+    right: Array[T, 2]
+
+
+def bidiagonal_svd[T: Float](
+    diagonal: Array[T, 1], above: Array[T, 1], first: int, stop: int, extra: int, vectors: bool,
+) -> Raises[Decomposed[T], LinAlgError]:
+    """Decomposes rows `first` to `stop` of the bidiagonal matrix with this `diagonal` and the
+    entries `above` it, up to column `stop + extra`. Only the first and last entries of the right
+    vectors go into the values, so without `vectors` the work is about n² instead of n³."""
+    count = stop - first
+    if count <= LEAF:
+        return _leaf(diagonal, above, first, stop, extra, vectors)
+    middle = first + count // 2
+    top = bidiagonal_svd(diagonal, above, first, middle, 1, vectors)
+    bottom = bidiagonal_svd(diagonal, above, middle + 1, stop, extra, vectors)
+    return _joined(top, bottom, diagonal[middle], above[middle], extra, vectors)
+
+
+def _leaf[T: Float](
+    diagonal: Array[T, 1], above: Array[T, 1], first: int, stop: int, extra: int, vectors: bool,
+) -> Raises[Decomposed[T], LinAlgError]:
+    """`bidiagonal_svd` of a few rows, by rotations."""
+    count = stop - first
+    width = count + extra
+    a = Array.zeros((count, width), T)
+    for i in range(count):
+        a[i, i] = diagonal[first + i]
+        if i + 1 < width:
+            a[i, i + 1] = above[first + i]
+    u, s, vh = jacobi(a, True)
+    if vectors:
+        return Decomposed(s, u.T.copy(), vh)
+    ends = Array.zeros((width, 2), T)
+    for i in range(width):
+        ends[i, 0] = vh[i, 0]
+        ends[i, 1] = vh[i, width - 1]
+    return Decomposed(s, Array.zeros((0, 0), T), ends)
+
+
+def _joined[T: Float](
+    top: Owned[Decomposed[T]], bottom: Owned[Decomposed[T]], alpha: T, beta: T, extra: int,
+    vectors: bool,
+) -> Decomposed[T]:
+    """The decomposition of the matrix whose upper rows are `top`, whose lower rows are `bottom`,
+    and whose row between them has the two entries `alpha`, below the last column of `top`, and
+    `beta`, above the first column of `bottom`."""
+    upper = len(top.values)
+    lower = len(bottom.values)
+    count = upper + lower + 1
+    width = top.right.shape[1] + bottom.right.shape[1] if vectors else 2
+    last = top.right.shape[1] - 1
+    # All numbers are divided by a power of two that brings the largest near 1, where the squares of
+    # the equation neither overflow nor vanish.
+    size = max(fabs(alpha), fabs(beta), max(top.values[0], bottom.values[0]))
+    _, power = split_exponent(size)
+    tolerance = 16.0 * epsilon(size)
+    # In terms of the halves' vectors the joining row is `row`, and the others are diagonal. The
+    # two vectors that the halves take to 0 are turned so that the row meets only the first. Where
+    # it meets neither there is nothing to turn, and an angle of two numbers with few digits left
+    # would not be one.
+    across = times_power_of_two(alpha, -power) * top.right[upper, last]
+    down: T = 0.0
+    if extra == 1:
+        down = times_power_of_two(beta, -power) * bottom.right[lower, 0]
+    length = hypot(across, down)
+    cosine: T = 1.0
+    sine: T = 0.0
+    if length > tolerance:
+        cosine = across / length
+        sine = down / length
+    # Where the vector with each value lies. The joining row's own comes first, with a value of 0.
+    places = rising(top.values, bottom.values)
+    values = Array.zeros(count, T)
+    row = Array.zeros(count, T)
+    row[0] = max(length, tolerance)
+    # The first `split` columns are `top`'s, the others `bottom`'s, of which the first `skipped`
+    # are not wanted when only the two ends are.
+    split = last + 1 if vectors else 1
+    skipped = 0 if vectors else 1
+    left = Array.zeros((count if vectors else 0, count), T)
+    right = Array.zeros((count + extra, width), T)
+    if vectors:
+        left[0, upper] = 1.0
+    for c in range(split):
+        right[0, c] = cosine * top.right[upper, c]
+    if extra == 1:
+        for c in range(split):
+            right[count, c] = -sine * top.right[upper, c]
+        for c in range(split, width):
+            right[0, c] = sine * bottom.right[lower, c - split + skipped]
+            right[count, c] = cosine * bottom.right[lower, c - split + skipped]
+    for k in range(1, count):
+        place = places[k - 1]
+        if place < upper:
+            values[k] = times_power_of_two(top.values[place], -power)
+            row[k] = times_power_of_two(alpha, -power) * top.right[place, last]
+            right[k, :split] = top.right[place, :split]
+            if vectors:
+                left[k, :upper] = top.left[place, :]
+        else:
+            place -= upper
+            values[k] = times_power_of_two(bottom.values[place], -power)
+            row[k] = times_power_of_two(beta, -power) * bottom.right[place, 0]
+            right[k, split:] = bottom.right[place, skipped:]
+            if vectors:
+                left[k, upper + 1 :] = bottom.left[place, :]
+    if size == 0.0:
+        return Decomposed(values, left, right)
+    first = 1
+    while first < count and values[first] <= tolerance:
+        # Nothing beside the joining row, which takes over its entry. Its left vector stays.
+        length = hypot(row[0], row[first])
+        turn(right, first, 0, row[0] / length, row[first] / length)
+        row[0] = length
+        values[first] = 0.0
+        first += 1
+    kept = [0]
+    kept.extend(settled(values, row, left, right, first, tolerance))
+    parts = solved(Array([values[k] for k in kept]), Array([row[k] for k in kept]), True)
+    outer = _outer(parts, values, kept)
+    order = falling(values, parts.roots, kept)
+    joined = Array.zeros(count, T)
+    for k in range(count):
+        value = parts.roots[order[k]] if order[k] >= 0 else values[-1 - order[k]]
+        joined[k] = times_power_of_two(value, power)
+    return Decomposed(
+        joined,
+        in_order(order, product(outer, left, kept, upper), left),
+        in_order(order, product(parts.vectors, right, kept, split), right),
+    )
+
+
+def _outer[T: Float](parts: Solved[T], values: Array[T, 1], kept: list[int]) -> Array[T, 2]:
+    """The left vectors of the matrix with one full row and a diagonal, from the right ones: each
+    entry times its diagonal value, and -1 for the joining row, brought to length 1."""
+    size = len(kept)
+    outer = Array.zeros((size, size), T)
+    for i in range(size):
+        square: T = 0.0
+        for j in range(size):
+            outer[i, j] = values[kept[j]] * parts.vectors[i, j]
+            square += outer[i, j] * outer[i, j]
+        # The right vector was divided by its length.
+        outer[i, 0] = -1.0 / parts.lengths[i]
+        length = sqrt(square + outer[i, 0] * outer[i, 0])
+        for j in range(size):
+            outer[i, j] /= length
+    return outer

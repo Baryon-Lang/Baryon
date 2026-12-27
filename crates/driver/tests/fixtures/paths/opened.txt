@@ -1,0 +1,10 @@
+one
+one
+two
+'one\ntwo\n' ['one\n', 'two\n']
+notes.txt 8
+one
+
+['one\n', 'one\n']
+[Errno 2] No such file or directory: 'notes/none'
+File exists

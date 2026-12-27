@@ -47,7 +47,7 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// The parts, `bits` wide, of the complex number `value`.
-    fn complex_parts(&mut self, bits: u32, value: Id) -> Parts {
+    pub(crate) fn complex_parts(&mut self, bits: u32, value: Id) -> Parts {
         let part = self.kernel.module.float(bits);
         [0, 1].map(|index| {
             self.code

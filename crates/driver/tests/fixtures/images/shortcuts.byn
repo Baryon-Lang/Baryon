@@ -1,0 +1,77 @@
+"""The shorter ways that the filters, layers and brushes take for the commonest pictures, beside
+the general ones (roadmap 4.8.66). Both must give the same."""
+
+from images import Image
+from images.brushes import Brush
+from images.filters import threshold
+from images.layers import Blend, with_layer
+from images.paths import Path
+from images.selections import Selection
+from images.transforms import Kernel, Transform, resample
+
+
+def picture(seed: int) -> Raises[Image, ValueError]:
+    """A picture of 40 by 30 pixels whose samples differ, some of them clear."""
+    pixels: Array[u8, 3] = Array.zeros((30, 40, 4), u8)
+    number = seed
+    for row in range(30):
+        for column in range(40):
+            for channel in range(4):
+                number = (number * 1103515245 + 12345) % 2147483648
+                pixels[row, column, channel] = u8(number // 65536 % 256)
+            if (row + column) % 5 == 0:
+                pixels[row, column, 3] = u8(255 * (row % 2))
+    return Image.fromarray(pixels)
+
+
+def same(one: Image, other: Image) -> bool:
+    """Whether two pictures have one mode and the same samples."""
+    return one.mode == other.mode and bool((one.to_array(f32) == other.to_array(f32)).all())
+
+
+def main() -> Raises[None, ValueError]:
+    below, above = picture(5), picture(77)
+    size = below.size
+    ring = Path.ellipse((4.0, 3.0, 36.0, 27.0))
+    white = Image.new("L", size, 255)
+    chosen = Selection.ellipse(size, (2, 2, 38, 28)).feather(2.0)
+    for mode in ["L", "LA", "RGB", "RGBA"]:
+        image = below.convert(mode)
+        # An 8-bit layer is read as bytes, one of floats as light.
+        right = 0
+        for over in ["L", "LA", "RGB", "RGBA"]:
+            top = above.convert(over)
+            for blend in [Blend.NORMAL, Blend.MULTIPLY, Blend.HSL_COLOR]:
+                fine = top.convert(over + ";F")
+                right += int(
+                    same(with_layer(image, top, blend, 0.6), with_layer(image, fine, blend, 0.6))
+                )
+                right += int(
+                    same(
+                        with_layer(image, top, blend, 1.0, chosen),
+                        with_layer(image, fine, blend, 1.0, chosen),
+                    )
+                )
+        # A picture of the same mode is pasted as it is, one behind a mask is converted.
+        pasted, masked = image.copy(), image.copy()
+        pasted.paste(above.convert(mode), (7, -4))
+        masked.paste(above.convert(mode), (7, -4), white)
+        # A brush paints on a coloured picture in place, and on the same as a layer.
+        brush = Brush(6.0, hardness=0.4)
+        painted = brush.paint(image, ring, "teal")
+        layer = Image.new("RGBA", size, "teal")
+        laid = with_layer(image, layer, selection=brush.stroke(size, ring))
+        print(mode, right, same(pasted, masked), same(painted, laid))
+    # The largest of three bytes is looked up; the rule on 16 bits works each pixel out.
+    for mode in ["L", "LA", "RGB", "RGBA"]:
+        image = below.convert(mode)
+        fine = threshold(image.convert("I;16" if mode == "L" else mode + ";16"), 0.3, 0.7)
+        print(mode, same(threshold(image, 0.3, 0.7), fine.convert(mode)))
+    # The sums that are written out, with and without a wide edge around.
+    for kernel in [Kernel.CUBIC, Kernel.MITCHELL, Kernel.LANCZOS]:
+        moved = resample(below, Transform.shift(5.25, 3.75), kernel=kernel).crop((12, 10, 30, 24))
+        wide = Image.new("RGBA", (60, 50))
+        wide.paste(below, (10, 10))
+        shifted = resample(wide, Transform.shift(5.25, 3.75), kernel=kernel)
+        inner = shifted.crop((22, 20, 40, 34))
+        print(same(moved, inner))

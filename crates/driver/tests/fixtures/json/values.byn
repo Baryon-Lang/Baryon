@@ -1,0 +1,58 @@
+import json
+
+
+def show(text: str) -> None:
+    try:
+        data = json.loads(text)
+        print(data, "|", json.dumps(data))
+    except ValueError as error:
+        print(f"{text!r}: {error}")
+
+
+def main() -> Raises[None, ValueError]:
+    text = """{"name": "Vega", "bands": [{"band": "V", "mag": 0.03}, {"band": "B", "mag": 0.03}],
+        "count": 3, "parallax": 130.23, "period": null, "variable": true, "note": "\\u03b1 Lyr \\ud83d\\ude00"}"""
+    data = json.loads(text)
+    # Parts, read in place and as the types the program expects.
+    print(str(data["name"]), float(data["bands"][0]["mag"]), int(data["count"]) + 1)
+    print(float(data["count"]), int(data["parallax"]), bool(data["variable"]), bool(data["period"]))
+    print(data["bands"][-1]["band"], data["note"], len(data["bands"]), len(data), len(data["name"]))
+    for band in data["bands"]:
+        print(band["band"], float(band["mag"]) + 1.0)
+    # Names.
+    for name in data.keys():
+        print(name, end=" ")
+    print("period" in data, "V" in data, "eg" in data["name"], "x" not in data)
+    for name, value in data["bands"][0].items():
+        print(name, "=", value)
+    print([str(value) for value in data["bands"][0].values()])
+    print(data.get("count"), data.get("absent"), data.get("absent", 5), data.get("absent", []))
+    print(int(data.get("count", 0)) + 1, str(data.get("absent", "none given")))
+    # Comparing with `==`, which never raises.
+    print(data["name"] == "Vega", data["count"] == 3, data["count"] == 3.0, data["count"] == "3")
+    print(data["variable"] == True, data["period"] == 0, data["name"] != "Deneb")
+    same = json.loads('{"b": [1.0, true], "a": 9007199254740993}')
+    other = json.loads('{"a": 9007199254740993, "b": [1, 1]}')
+    print(same == other, same["a"] == 9007199254740992.0, same["b"] == other, same != other)
+    # Every kind of value, and what a number may look like.
+    show("[null, true, false, 0, -0, -0.0, 1.5e3, 1E400, -1e-400, 12345678901234567, 0.1]")
+    show("[9223372036854775807, -9223372036854775808, NaN, Infinity, -Infinity, 1e16, 1e22]")
+    show(' \t\r\n"text" ')
+    show('["\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e9", "é😀", "", "\x7f"]')
+    show('{"a": {}, "b": [], "a": 2, "": {"é": [[[]]]}}')
+    show('[{"a": 1, "b": 2}, {"a": 3, "b": 4}, {"b": 5, "a": 6}, {"a": 7}, {"a": 8, "b": 9, "c": 0}]')
+    # A name is found whole, never across two of them.
+    letters = json.loads('{"a": 1, "b": 2, "": 3, "ab": 4}')
+    print("a\x02b" in letters, "\x02" in letters, "" in letters, "ab" in letters, "ba" in letters)
+    # Texts that are not JSON.
+    for broken in ["", "  ", "{", "[", "[1,", "[1,]", "[1 2]", '{"a"', '{"a":', '{"a": 1,}', "{'a': 1}"]:
+        show(broken)
+    for broken in ['{"a": 1 "b": 2}', "{1: 2}", "tru", "nul", "+1", "01", "1.", ".5", "1e", "-", "1 2"]:
+        show(broken)
+    for broken in ['"a', '"\\x"', '"\\u12"', '"\\u12g4"', '"a\nb"', '[\n  1,\n  oops\n]', '["é", ?]']:
+        show(broken)
+    show("[" * 3 + "]" * 2)
+
+
+if __name__ == "__main__":
+    main()

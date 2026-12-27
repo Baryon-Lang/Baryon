@@ -1,0 +1,42 @@
+"""Internal file of the image library (roadmap 4.8.71): what a stroke covers, for `Editor.paint` of
+`images.editing`. A program cannot import this file.
+"""
+
+import math
+
+from images.brushes import Brush, Touch
+
+# How far from the upper left corner a brush may be, in pixels, as for `Brush.stroke`.
+_FARTHEST: Final = 1.0e9
+
+
+def cover_line(
+    cover: InOut[Array[f32, 2]], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush
+) -> Raises[tuple[int, int, int, int], ValueError]:
+    """Draws `brush` from `start` to `end`, each a column and a row, into `cover`, how much of each
+    pixel the stroke covers so far, 0 to 1. Gives the part it may have changed, as its left, top,
+    right and bottom, or four zeros when the line is outside or too far away.
+
+    A pixel keeps the most that any piece of the stroke covers, so soft edges do not add up."""
+    rows, columns = cover.shape
+    radius = 0.5 * brush.size
+    x0, y0 = start
+    x1, y1 = end
+    is_near = abs(x0) <= _FARTHEST and abs(y0) <= _FARTHEST
+    if not (is_near and abs(x1) <= _FARTHEST and abs(y1) <= _FARTHEST):
+        return (0, 0, 0, 0)
+    left = max(math.floor(max(min(x0, x1) - radius, -1.0)) - 1, 0)
+    top = max(math.floor(max(min(y0, y1) - radius, -1.0)) - 1, 0)
+    right = math.ceil(min(max(x0, x1) + radius, float(columns))) + 2
+    bottom = math.ceil(min(max(y0, y1) + radius, float(rows))) + 2
+    right, bottom = min(right, columns), min(bottom, rows)
+    if left >= right or top >= bottom:
+        return (0, 0, 0, 0)
+    x, y = float(left), float(top)
+    touches = [Touch(x0 - x, y0 - y), Touch(x1 - x, y1 - y)]
+    marks = brush.stroke((right - left, bottom - top), touches).to_array()
+    for row in range(bottom - top):
+        for column in range(right - left):
+            now = cover[top + row, left + column]
+            cover[top + row, left + column] = max(now, marks[row, column])
+    return (left, top, right, bottom)

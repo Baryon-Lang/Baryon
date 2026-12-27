@@ -310,13 +310,13 @@ impl<'db> Body<'db> {
                     borrowed.push((binding, target));
                 }
             }
-            (SyntaxKind::Tuple, TypeKind::Tuple(items)) => {
+            (SyntaxKind::Tuple | SyntaxKind::List, TypeKind::Tuple(items)) => {
                 let parts: Vec<NodeId> = self.tree.children_with(target, Role::Item).collect();
                 for (part, &item) in parts.into_iter().zip(items) {
                     self.borrowed_parts(part, item, borrowed);
                 }
             }
-            (SyntaxKind::Tuple, &TypeKind::List(element)) => {
+            (SyntaxKind::Tuple | SyntaxKind::List, &TypeKind::List(element)) => {
                 for part in self.tree.children_with(target, Role::Item) {
                     self.borrowed_parts(part, element, borrowed);
                 }
@@ -459,7 +459,7 @@ impl<'db> Body<'db> {
     pub(super) fn stores_into_place(&self, target: NodeId) -> bool {
         match self.tree.kind(target) {
             SyntaxKind::Name => false,
-            SyntaxKind::Tuple => self
+            SyntaxKind::Tuple | SyntaxKind::List => self
                 .tree
                 .children_with(target, Role::Item)
                 .any(|item| self.stores_into_place(item)),

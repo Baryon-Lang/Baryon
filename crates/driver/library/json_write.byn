@@ -1,0 +1,110 @@
+"""Internal file of `json` (roadmap 3.29.4): writing a `Value` as JSON text, byte for byte as
+Python's `json.dumps` writes it. A program cannot import this file.
+"""
+
+from json_value import Kind, Value, names_of
+
+
+class Layout(Struct):
+    """How the text is laid out."""
+
+    indent: str | None  # what starts a line for each level, or `None` for one line
+    between: str  # what stands between two values
+    after_name: str  # what stands between a name and its value
+    sorted_names: bool
+    ascii_only: bool
+
+
+def write_value(out: InOut[str], value: Value, layout: Layout, line: str):
+    """Adds `value` to `out`. `line` is the line end and the indent of the list or the object it
+    is in."""
+    match value._kind:
+        case Kind.NULL:
+            out += "null"
+        case Kind.FALSE:
+            out += "false"
+        case Kind.TRUE:
+            out += "true"
+        case Kind.WHOLE:
+            out += f"{value._whole()}"
+        case Kind.REAL:
+            write_float(out, value._number)
+        case Kind.TEXT:
+            write_text(out, value._text, layout.ascii_only)
+        case _:
+            _write_parts(out, value, layout, line)
+
+
+def write_float(out: InOut[str], number: float):
+    """Adds `number` as Python writes it, with the names JavaScript has for the three that JSON
+    has no form for."""
+    if number != number:
+        out += "NaN"
+    elif number - number != 0.0:
+        out += "Infinity" if number > 0.0 else "-Infinity"
+    else:
+        out += f"{number}"
+
+
+def write_text(out: InOut[str], text: str, ascii_only: bool):
+    """Adds `text` in quotes, with an escape for each letter JSON cannot hold, and for each one
+    outside ASCII when `ascii_only`."""
+    out += "\""
+    start = 0
+    for k in range(len(text)):
+        letter = text[k]
+        if " " <= letter <= "~" and letter != "\"" and letter != "\\":
+            continue
+        if letter >= "\x7f" and not ascii_only:
+            continue
+        out += text[start:k]
+        out += _escaped(letter)
+        start = k + 1
+    out += text[start:] if start > 0 else text
+    out += "\""
+
+
+def _escaped(letter: str) -> str:
+    """The escape for `letter`."""
+    place = "\"\\\n\r\t\x08\x0c".find(letter)
+    if place >= 0:
+        return "\\" + "\"\\nrtbf"[place]
+    code = ord(letter)
+    if code < 0x10000:
+        return f"\\u{code:04x}"
+    pair = code - 0x10000
+    return f"\\u{0xd800 | pair >> 10:04x}\\u{0xdc00 | pair & 1023:04x}"
+
+
+def _write_parts(out: InOut[str], value: Value, layout: Layout, line: str):
+    """Adds the list or the object `value` to `out`."""
+    match value._parts:
+        case None:
+            pass
+        case parts:
+            named = value._kind == Kind.OBJECT
+            if len(parts.items) == 0:
+                out += "{}" if named else "[]"
+                return
+            inner = ""
+            match layout.indent:
+                case None:
+                    pass
+                case indent:
+                    inner = line + indent
+            names = names_of(parts) if named else []
+            order = [at for at in range(len(parts.items))]
+            if named and layout.sorted_names:
+                order.sort(key=lambda at: names[at].copy())
+            out += "{" if named else "["
+            for turn, at in enumerate(order):
+                if turn > 0:
+                    out += layout.between
+                out += inner
+                if named:
+                    write_text(out, names[at], layout.ascii_only)
+                    out += layout.after_name
+                write_value(out, parts.items[at], layout, inner)
+            if inner != "":
+                out += line
+            out += "}" if named else "]"

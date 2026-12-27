@@ -1,0 +1,42 @@
+class Reading(Struct):
+    text: str
+
+    def __float__(self) -> Raises[float, ValueError]:
+        return float(self.text)
+
+    def __int__(self) -> int:
+        return len(self.text)
+
+    def __bool__(self) -> bool:
+        return self.text != ""
+
+
+class Parts(Struct):
+    names: list[str]
+
+
+class Tree(Struct):
+    parts: Parts | None
+
+    def __getitem__(self, index: int) -> Raises[Borrow[str], ValueError]:
+        match self.parts:
+            case None:
+                raise ValueError("a tree without names")
+            case parts:
+                return parts.names[index]
+
+
+def main() -> Raises[None, ValueError]:
+    reading = Reading("2.5")
+    print(float(reading) * 2.0, int(reading), bool(reading), bool(Reading("")))
+    print([float(item) for item in [Reading("1"), Reading("2")]])
+    try:
+        print(float(Reading("x")))
+    except ValueError as error:
+        print(error)
+    tree = Tree(Parts(["oak", "elm"]))
+    print(tree[1], len(tree[0]), tree[0].upper())
+    try:
+        print(Tree(None)[0])
+    except ValueError as error:
+        print(error)

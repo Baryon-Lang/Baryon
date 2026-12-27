@@ -1,0 +1,389 @@
+"""Internal file of `json` (roadmap 3.29.4): reading JSON text into a `Value`. A program cannot
+import this file.
+
+The text is read once, over its UTF-8 bytes. The values of a list or an object wait on one stack
+until it closes, and then move into a list of exactly their number, so no list keeps room it does
+not use. Text that is not JSON raises `ValueError` with the message, line and column of Python's
+`json.JSONDecodeError`.
+"""
+
+from json_value import Kind, Parts, Value, joined_names, named_values, names_of, real_value, whole_value
+
+DEEPEST: Final = 1000  # the most lists and objects inside one another
+
+_TAB: Final = 9
+_NEWLINE: Final = 10
+_RETURN: Final = 13
+_SPACE: Final = 32
+_QUOTE: Final = 34
+_PLUS: Final = 43
+_COMMA: Final = 44
+_MINUS: Final = 45
+_DOT: Final = 46
+_ZERO: Final = 48
+_COLON: Final = 58
+_OPEN_LIST: Final = 91
+_BACKSLASH: Final = 92
+_CLOSE_LIST: Final = 93
+_OPEN_OBJECT: Final = 123
+_CLOSE_OBJECT: Final = 125
+
+
+class Shape(Struct):
+    """The names of an object that `Parts` joins in one text."""
+
+    names: str
+    bytes: Array[u8, 1]
+
+
+class Reader(Struct):
+    """JSON text, and how far it has been read."""
+
+    data: Array[u8, 1]  # the text's bytes
+    at: int
+    depth: int  # how many lists and objects are open
+    waiting: list[Value]  # the values read so far in each open list and object
+    shapes: list[Shape]  # for each depth, the names of the last object there
+    start: int = 0  # where the last name read for a struct starts
+    end: int = 0  # and ends, or -1 when it is in `spelled`
+    spelled: str = ""
+
+    def byte(self, at: int) -> int:
+        """The byte at `at`, or 0 after the last."""
+        return int(self.data[at]) if at < len(self.data) else 0
+
+    def failed(self, message: str, at: int) -> ValueError:
+        """The error for `message` at the byte `at`, placed as Python places it: by line, column
+        and character."""
+        line = 1
+        column = 1
+        character = 0
+        for k in range(min(at, len(self.data))):
+            byte = self.byte(k)
+            if byte & 192 != 128:
+                character += 1
+                column += 1
+            if byte == _NEWLINE:
+                line += 1
+                column = 1
+        return ValueError(f"{message}: line {line} column {column} (char {character})")
+
+    def finish(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Raises when anything but spaces is left."""
+        self.skip_spaces()
+        if self.at < len(self.data):
+            raise self.failed("Extra data", self.at)
+
+    def skip_spaces(self: InOut[Self]) -> int:
+        """Moves past spaces and line ends, and gives the byte there, 0 at the end."""
+        while True:
+            byte = self.byte(self.at)
+            if byte > _SPACE or not (
+                byte == _SPACE or byte == _NEWLINE or byte == _RETURN or byte == _TAB
+            ):
+                return byte
+            self.at += 1
+
+    def value(self: InOut[Self]) -> Raises[Value, ValueError]:
+        """The value that starts at `at`, after any spaces."""
+        byte = self.skip_spaces()
+        if byte == _QUOTE:
+            return Value(Kind.TEXT, 0.0, self.text(), None)
+        if byte == _MINUS or _ZERO <= byte <= _ZERO + 9:
+            return self.number()
+        if byte == _OPEN_OBJECT:
+            return self.object()
+        if byte == _OPEN_LIST:
+            return self.array()
+        return self.word()
+
+    def word(self: InOut[Self]) -> Raises[Value, ValueError]:
+        """`null`, `true`, `false`, or `NaN`, `Infinity` and `-Infinity`, which Python reads too."""
+        if self.takes("null"):
+            return Value(Kind.NULL, 0.0, "", None)
+        if self.takes("true"):
+            return Value(Kind.TRUE, 0.0, "", None)
+        if self.takes("false"):
+            return Value(Kind.FALSE, 0.0, "", None)
+        if self.takes("NaN"):
+            return real_value(float("nan"))
+        if self.takes("Infinity"):
+            return real_value(float("inf"))
+        if self.takes("-Infinity"):
+            return real_value(-float("inf"))
+        raise self.failed("Expecting value", self.at)
+
+    def takes(self: InOut[Self], word: str) -> bool:
+        """Moves past `word` when it is next, and says whether it was."""
+        letters = word.encode()
+        if self.at + len(letters) > len(self.data):
+            return False
+        for k in range(len(letters)):
+            if self.data[self.at + k] != letters[k]:
+                return False
+        self.at += len(letters)
+        return True
+
+    def digits(self, start: int) -> int:
+        """The place of the first byte from `start` on that is no digit."""
+        at = start
+        while _ZERO <= self.byte(at) <= _ZERO + 9:
+            at += 1
+        return at
+
+    def number_ends(self) -> tuple[int, int]:
+        """The byte after the digits of the number at `at`, and the one after its fraction and its
+        exponent, the same without them; `at` when no digit is there."""
+        start = self.at
+        first = start + 1 if self.byte(start) == _MINUS else start
+        whole = first + 1 if self.byte(first) == _ZERO else self.digits(first)
+        if whole == first:
+            return (start, start)
+        end = whole
+        if self.byte(end) == _DOT:
+            fraction = self.digits(end + 1)
+            if fraction > end + 1:
+                end = fraction
+        if self.byte(end) | 32 == 101:
+            sign = self.byte(end + 1)
+            power = end + 2 if sign == _MINUS or sign == _PLUS else end + 1
+            last = self.digits(power)
+            if last > power:
+                end = last
+        return (whole, end)
+
+    def number(self: InOut[Self]) -> Raises[Value, ValueError]:
+        """The number that starts at `at`: whole without a fraction and an exponent."""
+        start = self.at
+        whole, end = self.number_ends()
+        if end == start:
+            return self.word()
+        self.at = end
+        if end > whole:
+            return real_value(float(self.data[start:end].decode()))
+        negative = self.byte(start) == _MINUS
+        first = start + 1 if negative else start
+        if end - first <= 18:
+            number = 0
+            for k in range(first, end):
+                number = number * 10 + self.byte(k) - _ZERO
+            return whole_value(-number if negative else number)
+        written = self.data[start:end].decode()
+        try:
+            return whole_value(int(written))
+        except ValueError:
+            raise self.failed(f"The whole number {written} does not fit 64 bits", start)
+
+    def text(self: InOut[Self]) -> Raises[str, ValueError]:
+        """The text whose opening quote is at `at`."""
+        start = self.at + 1
+        at = start
+        while True:
+            byte = self.byte(at)
+            if byte == _QUOTE:
+                self.at = at + 1
+                return self.data[start:at].decode()
+            if byte == _BACKSLASH:
+                return self.escaped_text(start, at)
+            if byte < _SPACE:
+                raise self.unclosed(start, at)
+            at += 1
+
+    def unclosed(self, start: int, at: int) -> ValueError:
+        """The error for the control character at `at`, or for the end of the data there, in the
+        text that starts at `start`."""
+        if at >= len(self.data):
+            return self.failed("Unterminated string starting at", start - 1)
+        return self.failed("Invalid control character at", at)
+
+    def escaped_text(self: InOut[Self], start: int, first: int) -> Raises[str, ValueError]:
+        """The text that starts at `start`, whose first backslash is at `first`."""
+        out = self.data[start:first].decode()
+        at = first
+        while True:
+            if self.byte(at) == _QUOTE:
+                self.at = at + 1
+                return out
+            if self.byte(at) == _BACKSLASH:
+                self.at = at
+                out += self.escape(start)
+                at = self.at
+                continue
+            end = at
+            while self.byte(end) != _QUOTE and self.byte(end) != _BACKSLASH:
+                if self.byte(end) < _SPACE:
+                    raise self.unclosed(start, end)
+                end += 1
+            out += self.data[at:end].decode()
+            at = end
+
+    def escape(self: InOut[Self], start: int) -> Raises[str, ValueError]:
+        """The character that the escape at `at` stands for, in the text that starts at `start`."""
+        at = self.at
+        if at + 2 > len(self.data):
+            raise self.failed("Unterminated string starting at", start - 1)
+        letter = self.byte(at + 1)
+        self.at = at + 2
+        if letter == 117:
+            return self.point(at)
+        place = "\"\\/bfnrt".find(chr(letter)) if letter < 128 else -1
+        if place < 0:
+            raise self.failed("Invalid \\escape", at)
+        return "\"\\/\x08\x0c\n\r\t"[place]
+
+    def point(self: InOut[Self], at: int) -> Raises[str, ValueError]:
+        """The character of the escape `\\uXXXX` at `at`, or of two that make one between them."""
+        code = self.four_digits(at + 2)
+        self.at = at + 6
+        if code & 0xfc00 == 0xd800 and self.takes("\\u"):
+            second = self.four_digits(self.at)
+            if second & 0xfc00 == 0xdc00:
+                self.at += 4
+                return chr(0x10000 + ((code & 1023) << 10 | second & 1023))
+        if 0xd800 <= code <= 0xdfff:
+            raise self.failed("Half of a pair of \\uXXXX escapes, which is no character", at)
+        return chr(code)
+
+    def four_digits(self, start: int) -> Raises[int, ValueError]:
+        """The number that the four hexadecimal digits from `start` on write."""
+        if start + 4 >= len(self.data):
+            raise self.failed("Invalid \\uXXXX escape", start - 1)
+        code = 0
+        for k in range(start, start + 4):
+            byte = self.byte(k)
+            letter = byte | 32
+            if _ZERO <= byte <= _ZERO + 9:
+                code = code * 16 + byte - _ZERO
+            elif 97 <= letter <= 102:
+                code = code * 16 + letter - 87
+            else:
+                raise self.failed("Invalid \\uXXXX escape", start - 1)
+        return code
+
+    def enter(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Moves past the bracket at `at` into one more list or object."""
+        if self.depth == DEEPEST:
+            raise self.failed(f"More than {DEEPEST} lists and objects inside one another", self.at)
+        self.depth += 1
+        self.at += 1
+
+    def leave(self: InOut[Self], held: int) -> list[Value]:
+        """Moves past the closing bracket at `at`, and takes the values that came after the first
+        `held` that wait."""
+        self.depth -= 1
+        self.at += 1
+        count = len(self.waiting) - held
+        items = [self.waiting.pop() for _ in range(count)]
+        items.reverse()
+        return items
+
+    def array(self: InOut[Self]) -> Raises[Value, ValueError]:
+        """The list whose bracket is at `at`."""
+        self.enter()
+        held = len(self.waiting)
+        if self.skip_spaces() != _CLOSE_LIST:
+            while True:
+                value = self.value()
+                self.waiting.append(value)
+                byte = self.skip_spaces()
+                if byte == _CLOSE_LIST:
+                    break
+                if byte != _COMMA:
+                    raise self.failed("Expecting ',' delimiter", self.at)
+                comma = self.at
+                self.at += 1
+                if self.skip_spaces() == _CLOSE_LIST:
+                    raise self.failed("Illegal trailing comma before end of array", comma)
+        return Value(Kind.LIST, 0.0, "", Parts(self.leave(held), "", {}))
+
+    def object(self: InOut[Self]) -> Raises[Value, ValueError]:
+        """The object whose brace is at `at`. A name written twice keeps its first place and its
+        last value, as in Python.
+
+        Most files repeat one kind of object, so as long as the names are those of the last object
+        this deep, no text is made for each: the object takes a copy of all of them at the end.
+        """
+        self.enter()
+        while len(self.shapes) < self.depth:
+            self.shapes.append(Shape("", "".encode()))
+        level = self.depth - 1
+        held = len(self.waiting)
+        names: list[str] = []
+        same = 0  # how far the names are those of the last object, or -1
+        byte = self.skip_spaces()
+        while byte != _CLOSE_OBJECT:
+            if same >= 0:
+                after = self.same_name(level, same)
+                if after < 0:
+                    names = self.first_names(level, same)
+                same = after
+            if same < 0:
+                names.append(self.name())
+            value = self.value()
+            self.waiting.append(value)
+            byte = self.skip_spaces()
+            if byte == _CLOSE_OBJECT:
+                break
+            if byte != _COMMA:
+                raise self.failed("Expecting ',' delimiter", self.at)
+            comma = self.at
+            self.at += 1
+            byte = self.skip_spaces()
+            if byte == _CLOSE_OBJECT:
+                raise self.failed("Illegal trailing comma before end of object", comma)
+        items = self.leave(held)
+        if 0 < same == len(self.shapes[level].bytes) - 1:
+            parts = Parts(items, self.shapes[level].names.copy(), {})
+            return Value(Kind.OBJECT, 0.0, "", parts)
+        if same >= 0:
+            names = self.first_names(level, same)
+        made = named_values(items, names)
+        joined = joined_names(made)
+        if joined != "":
+            self.shapes[level] = Shape(joined, joined.encode())
+        return made
+
+    def first_names(self, level: int, end: int) -> list[str]:
+        """The names before the byte `end` in those of the last object at `level`."""
+        if end == 0:
+            return []
+        return names_of(Parts([], self.shapes[level].names[: end + 1], {}))
+
+    def same_name(self: InOut[Self], level: int, before: int) -> int:
+        """Moves past the name at `at` and its colon when it is the one that the last object at
+        `level` has after the byte `before` of its names, and gives the byte after that name;
+        -1 otherwise, or when an escape writes a letter of it."""
+        if before + 1 >= len(self.shapes[level].bytes) or self.byte(self.at) != _QUOTE:
+            return -1
+        k = 1
+        while True:
+            letter = int(self.shapes[level].bytes[before + k])
+            if letter < _SPACE:
+                break
+            if letter != self.byte(self.at + k) or letter == _BACKSLASH or letter == _QUOTE:
+                return -1
+            k += 1
+        if self.byte(self.at + k) != _QUOTE or self.byte(self.at + k + 1) != _COLON:
+            return -1
+        self.at += k + 2
+        return before + k
+
+    def name(self: InOut[Self]) -> Raises[str, ValueError]:
+        """The name at `at` in an object, and the colon after it."""
+        if self.byte(self.at) != _QUOTE:
+            raise self.failed("Expecting property name enclosed in double quotes", self.at)
+        name = self.text()
+        if self.skip_spaces() != _COLON:
+            raise self.failed("Expecting ':' delimiter", self.at)
+        self.at += 1
+        return name
+
+
+def read(text: str) -> Raises[Value, ValueError]:
+    """The value that `text` holds, and nothing after it."""
+    reader = Reader(text.encode(), 0, 0, [], [])
+    if text.startswith("\ufeff"):
+        raise reader.failed("Unexpected UTF-8 BOM (decode using utf-8-sig)", 0)
+    value = reader.value()
+    reader.finish()
+    return value

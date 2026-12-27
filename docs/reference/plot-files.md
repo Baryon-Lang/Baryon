@@ -67,7 +67,7 @@ A PNG or PDF file has these characters, and draws any other as the font's empty 
 | `→ ← ↔ ↑ ↓ – — …` | Arrows and dashes |
 | `Å å Ä ä Ö ö Ü ü ß É é è ç Ø ø ñ` | Names and units: `"λ (Å)"`, `"Schrödinger"` |
 
-matplotlib's `$...$` formulas are not laid out: write `"m⁻²"` for `r"m$^{-2}$"`.
+A [formula](plot-formulas.md), such as `r"m$^{-2}$"`, also has slanted letters and more signs.
 
 The pixels are compressed with `zlib`, so a typical plot makes a file of about 50 kB. Drawing
 costs about one step a pixel of the box around each piece of a line or shape, and a marker is

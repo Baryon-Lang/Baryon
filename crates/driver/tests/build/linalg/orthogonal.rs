@@ -59,9 +59,11 @@ def check_eigh[T: Float](a: Array[T, 2], epsilon: T) -> Raises[bool, LinAlgError
     n = a.shape[0]
     w, v = eigh(a)
     values = eigvalsh(a)
+    # Past 96 rows `eigh` divides the matrix and `eigvalsh` does not.
+    apart_by = 32.0 * epsilon * max(abs(w[0]), abs(w[n - 1])) if n > 96 else 0.0 * epsilon
     fine = True
     for i in range(n):
-        fine = fine and w[i] == values[i] and (i == 0 or w[i - 1] <= w[i])
+        fine = fine and abs(w[i] - values[i]) <= apart_by and (i == 0 or w[i - 1] <= w[i])
     scaled = v.copy()
     for i in range(n):
         for j in range(n):

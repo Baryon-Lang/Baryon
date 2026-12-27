@@ -46,7 +46,7 @@ impl Body<'_> {
         let [count, _] = parts.as_slice() else {
             return None;
         };
-        if self.tree.kind(target) != SyntaxKind::Tuple
+        if !matches!(self.tree.kind(target), SyntaxKind::Tuple | SyntaxKind::List)
             || self.tree.kind(*count) != SyntaxKind::Name
             || self.stores_into_place(target)
         {

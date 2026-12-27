@@ -194,7 +194,9 @@ impl<'db> Body<'db> {
         {
             let label = match column.element.kind(self.db) {
                 TypeKind::Primitive(Primitive::Complex(_)) => Some("complex numbers"),
-                _ => ColumnClass::of(self.db, column.element).map(ColumnClass::values),
+                _ => ColumnClass::of(self.db, column.element)
+                    .filter(|class| !class.is_plain())
+                    .map(ColumnClass::values),
             };
             if let Some(label) = label {
                 let message = format!(

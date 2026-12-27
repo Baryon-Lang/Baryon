@@ -55,7 +55,7 @@ impl<'db> Body<'db> {
                 self.place_assignment(target, value);
                 self.raise_again(target);
             }
-            SyntaxKind::Tuple => {
+            SyntaxKind::Tuple | SyntaxKind::List => {
                 self.lowerer.error(
                     target,
                     "names in a tuple cannot be one of several targets",
