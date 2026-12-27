@@ -98,9 +98,9 @@ def laid_over(
     if alpha == 0.0:
         return (below[0], below[1], below[2], 0.0)
     both = 1.0 - layer - picture
-    red, green, blue = blended(
-        mode, (below[0], below[1], below[2]), (above[0], above[1], above[2])
-    )
+    red, green, blue = above[0], above[1], above[2]
+    if mode != Blend.NORMAL:
+        red, green, blue = blended(mode, (below[0], below[1], below[2]), (red, green, blue))
     return (
         layer * above[0] + picture * below[0] + both * red,
         layer * above[1] + picture * below[1] + both * green,
@@ -158,13 +158,13 @@ def laid_over_older(
     if whole == 0.0 or new == 0.0:
         return below
     share = new / whole
-    first = (_number(below[0]), _number(below[1]), _number(below[2]))
-    second = (_number(above[0]), _number(above[1]), _number(above[2]))
+    first = (number_of(below[0]), number_of(below[1]), number_of(below[2]))
+    second = (number_of(above[0]), number_of(above[1]), number_of(above[2]))
     red, green, blue = _blended_older(mode, first, second)
     return (
-        _light(first[0] + (red - first[0]) * share),
-        _light(first[1] + (green - first[1]) * share),
-        _light(first[2] + (blue - first[2]) * share),
+        light_of(first[0] + (red - first[0]) * share),
+        light_of(first[1] + (green - first[1]) * share),
+        light_of(first[2] + (blue - first[2]) * share),
         alpha,
     )
 
@@ -188,10 +188,10 @@ def blended(
     if mode == Blend.LCH_COLOR or mode == Blend.LCH_LIGHTNESS:
         return _lch_mixed(mode, below, above)
     if is_hsv(mode):
-        first = (_number(below[0]), _number(below[1]), _number(below[2]))
-        second = (_number(above[0]), _number(above[1]), _number(above[2]))
+        first = (number_of(below[0]), number_of(below[1]), number_of(below[2]))
+        second = (number_of(above[0]), number_of(above[1]), number_of(above[2]))
         red, green, blue = hsv_mixed(mode, first, second)
-        return (_light(red), _light(green), _light(blue))
+        return (light_of(red), light_of(green), light_of(blue))
     return (
         channel_of(mode, below[0], above[0]),
         channel_of(mode, below[1], above[1]),
@@ -285,17 +285,17 @@ def channel_of(mode: Blend, below: f64, above: f64) -> f64:
         return max(below, above)
     if mode == Blend.DARKEN:
         return min(below, above)
-    return _light(perceptual(mode, _number(below), _number(above)))
+    return light_of(perceptual(mode, number_of(below), number_of(above)))
 
 
-def _number(light: f64) -> f64:
+def number_of(light: f64) -> f64:
     """The sRGB number of `light`. Below 0, where modes such as Linear Burn can go, the straight
     start of the curve goes on, as in GIMP, and not its mirror image as in `encoded`."""
     return encoded(light) if light > 0.0 else light * 12.92
 
 
-def _light(number: f64) -> f64:
-    """The inverse of `_number`."""
+def light_of(number: f64) -> f64:
+    """The inverse of `number_of`."""
     return linear(number) if number > 0.0 else number / 12.92
 
 

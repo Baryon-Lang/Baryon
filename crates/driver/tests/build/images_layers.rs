@@ -92,6 +92,10 @@ Blend.MULTIPLY True
 Blend.SOFT_LIGHT True
 Blend.DIVIDE True
 Blend.LUMINANCE True
+half clear Blend.NORMAL True
+half clear Blend.MULTIPLY True
+half clear Blend.SOFT_LIGHT True
+half clear Blend.HSV_HUE True
 ";
 
 /// Each program of the page on layers prints what the page says.
