@@ -32,43 +32,16 @@ and a sign, 1 for negative, for every number that is not 0, row by row over the 
 **A bit plane** starts with 1111 when it is a tree, or with 0000 when its bits are written as they
 are, four at a time for each block of 2 by 2. A tree says of each quarter of the plane whether it
 holds a 1, then the same of the quarters that do, down to single bits; the four answers make a
-number from 0 to 15, written in the code of `_code`. Within a level the last block comes first.
+number from 0 to 15, written in a code of 3 to 6 bits (`<std>/fits_hcompress_planes.byn`). Within a
+level the last block comes first.
 """
 
+from fits_hcompress_planes import Bits, fill_byte, four_bits, grids_of, parts_of, put
+from fits_hcompress_planes import read_planes, write_planes
 from fits_tiles_header import damaged
 
 START: Final = 25  # the bytes before the first bit plane
 WIDEST: Final = 58  # the bits a number may take, which leaves room for the sums in an `i64`
-
-
-def _codes() -> Array[u8, 1]:
-    """The code of each number from 0 to 15, with a 1 put before its first bit, which says how
-    long it is: 1, then `000`, is the number 1's."""
-    codes = Array([126, 8, 9, 24, 10, 25, 58, 59, 11, 60, 26, 61, 27, 62, 127, 28])
-    return codes.astype(u8)
-
-
-def _code_table() -> Array[u8, 1]:
-    """What the next 6 bits of a tree mean, for each of their 64 values: eight times the number
-    they start with, and the length of its code less 1, so that both fit a byte."""
-    table = Array.fill((64,), u8(0))
-    codes = _codes()
-    for number in range(16):
-        code = int(codes[number])
-        length = 3
-        while code >> (length + 1) > 0:
-            length += 1
-        first = (code - (1 << length)) << (6 - length)
-        for index in range(first, first + (1 << (6 - length))):
-            table[index] = u8(8 * number + length - 1)
-    return table
-
-
-def _bits(data: Array[u8, 1], at: int, count: int) -> int:
-    """The `count` bits of `data` from bit `at` on, up to 8 of them, the first highest."""
-    byte = at >> 3
-    word = (int(data[byte]) << 8) | int(data[byte + 1])
-    return (word >> (16 - (at & 7) - count)) & ((1 << count) - 1)
 
 
 def _whole(data: Array[u8, 1], at: int, count: int) -> int:
@@ -79,101 +52,17 @@ def _whole(data: Array[u8, 1], at: int, count: int) -> int:
     return number
 
 
-def _away(number: int, unit: int) -> int:
+def _away(number: i64, unit: i64) -> i64:
     """The multiple of `unit`, a power of 2, nearest to `number`, a half going away from 0."""
-    if number >= 0:
-        return (number + unit // 2) & -unit
-    return -((unit // 2 - number) & -unit)
+    sign = number >> 63  # 0, or every bit 1 below 0
+    size = (((number ^ sign) - sign) + (unit >> 1)) & -unit
+    return (size ^ sign) - sign
 
 
-def _nearer(number: int, by: int) -> int:
-    """`number` moved `by` toward 0, where 0 counts as above it."""
-    return number - by if number >= 0 else number + by
-
-
-class _Part(Struct, Copy):
-    """A quarter of the tile's numbers."""
-
-    top: int  # its first row in the tile
-    left: int  # its first column in the tile
-    rows: int
-    columns: int
-
-
-def _parts(rows: int, columns: int) -> list[_Part]:
-    """The quarters of a tile of `rows` by `columns`, in the order they are stored."""
-    down = (rows + 1) // 2
-    across = (columns + 1) // 2
-    return [
-        _Part(0, 0, down, across),
-        _Part(0, across, down, columns - across),
-        _Part(down, 0, rows - down, across),
-        _Part(down, across, rows - down, columns - across),
-    ]
-
-
-def _grids(part: _Part) -> list[tuple[int, int]]:
-    """The rows and columns of each level of the tree of a bit plane of `part`: blocks of 2 by 2
-    bits first, one block last."""
-    grids = [((part.rows + 1) // 2, (part.columns + 1) // 2)]
-    while grids[-1][0] > 1 or grids[-1][1] > 1:
-        last = grids[-1]
-        grids.append(((last[0] + 1) // 2, (last[1] + 1) // 2))
-    return grids
-
-
-def _mark(
-    numbers: InOut[Array[i64, 1]], columns: int, part: _Part, row: int, column: int, four: int,
-    bit: int,
-):
-    """Adds `bit` to those numbers of the block at `row` and `column` of `part` that the four bits
-    `four` name; `columns` is the tile's."""
-    at = (part.top + 2 * row) * columns + part.left + 2 * column
-    if four & 8 != 0:
-        numbers[at] |= bit
-    beside = 2 * column + 1 < part.columns
-    if four & 4 != 0 and beside:
-        numbers[at + 1] |= bit
-    if 2 * row + 1 < part.rows:
-        if four & 2 != 0:
-            numbers[at + columns] |= bit
-        if four & 1 != 0 and beside:
-            numbers[at + columns + 1] |= bit
-
-
-def _tree_read(
-    data: Array[u8, 1], start: int, table: Array[u8, 1], grids: list[tuple[int, int]],
-    numbers: InOut[Array[i64, 1]], columns: int, part: _Part, bit: int,
-) -> int:
-    """Adds the bit plane `bit` of `part` from its tree, whose first bit is `start` of `data`, and
-    returns the bit after it."""
-    at = start
-    marked = Array.fill((1,), u8(1))
-    for level in range(len(grids) - 1, -1, -1):
-        down, across = grids[level]
-        below, wide = grids[level - 1] if level > 0 else (0, 0)
-        finer = Array.fill((below * wide,), u8(0))
-        for row in range(down - 1, -1, -1):
-            for column in range(across - 1, -1, -1):
-                if marked[row * across + column] == 0:
-                    continue
-                found = int(table[_bits(data, at, 6)])
-                at += (found & 7) + 1
-                four = found >> 3
-                if level == 0:
-                    _mark(numbers, columns, part, row, column, four, bit)
-                    continue
-                place = 2 * row * wide + 2 * column
-                beside = 2 * column + 1 < wide
-                finer[place] = u8(four >> 3)
-                if beside:
-                    finer[place + 1] = u8((four >> 2) & 1)
-                if 2 * row + 1 < below:
-                    finer[place + wide] = u8((four >> 1) & 1)
-                    if beside:
-                        finer[place + wide + 1] = u8(four & 1)
-        marked = finer
-    return at
+def _toward(number: i64, by: i64) -> i64:
+    """What to take from `number` to move it `by` toward 0, where 0 counts as above it."""
+    sign = number >> 63
+    return (by ^ sign) - sign
 
 
 def _numbers_read(
@@ -182,48 +71,70 @@ def _numbers_read(
     """The transformed numbers of the tile `coded` of `rows` by `columns`, the last sum left 0."""
     # A plane that the file cuts short is found once it is read: the zeros after the tile's own
     # bytes are as many as the longest tree can ask for.
-    data = Array.fill((len(coded) + rows * columns // 2 + 16,), u8(0))
+    data = Array.fill((len(coded) + rows * columns // 2 + 24,), u8(0))
     data[: len(coded)] = coded
     numbers = Array.fill((rows * columns,), i64(0))
-    table = _code_table()
+    stop = 8 * len(coded)
     at = 8 * START
-    parts = _parts(rows, columns)
+    parts = parts_of(rows, columns)
     for index in range(4):
-        part = parts[index]
-        grids = _grids(part)
-        for plane in range(int(coded[22 + (index + 1) // 2]) - 1, -1, -1):
-            kind = _bits(data, at, 4)
-            at += 4
-            if kind == 15:
-                at = _tree_read(data, at, table, grids, numbers, columns, part, 1 << plane)
-            elif kind == 0:
-                down, across = grids[0]
-                for row in range(down):
-                    for column in range(across):
-                        four = _bits(data, at, 4)
-                        at += 4
-                        if four != 0:
-                            _mark(numbers, columns, part, row, column, four, 1 << plane)
-            else:
-                raise damaged(path, "an HCOMPRESS_1 tile holds a bit plane of no known kind")
-            if at > 8 * len(coded):
-                raise damaged(path, "an HCOMPRESS_1 tile ends before its numbers do")
-    if _bits(data, at, 4) != 0:
+        planes = int(coded[22 + (index + 1) // 2])
+        at = read_planes(data, at, stop, numbers, columns, parts[index], planes, path)
+    if four_bits(data, at) != 0:
         raise damaged(path, "an HCOMPRESS_1 tile has no end after its bit planes")
     at = (at + 11) // 8 * 8
     for index in range(len(numbers)):
-        if numbers[index] != 0:
-            if _bits(data, at, 1) == 1:
-                numbers[index] = -numbers[index]
-            at += 1
-    if at > 8 * len(coded):
+        minus = i64((data[at >> 3] >> u8(7 - (at & 7))) & u8(1))
+        minus &= i64(numbers[index] != 0)
+        at += int(numbers[index] != 0)
+        numbers[index] = (numbers[index] ^ -minus) + minus
+    if at > stop:
         raise damaged(path, "an HCOMPRESS_1 tile ends before its signs do")
     return numbers
 
 
+class _Pairs(Struct):
+    """Four numbers of each block of a row of blocks: its pixels, or its sums and differences."""
+
+    first: Array[i64, 1]
+    second: Array[i64, 1]
+    third: Array[i64, 1]
+    fourth: Array[i64, 1]
+
+
+def _pairs(count: int) -> _Pairs:
+    """Room for a row of `count` blocks."""
+    return _Pairs(
+        Array.zeros(count, i64), Array.zeros(count, i64), Array.zeros(count, i64),
+        Array.zeros(count, i64),
+    )
+
+
+def _pixels(row: InOut[_Pairs], level: int):
+    """Turns the sums and differences `h`, `y`, `x`, `c` of each block of `row`, those of `level`
+    counted from 1, into its pixels. The low bits that the rounding took are found first."""
+    unit = i64(1) << (level - 1)
+    share = 2 if level == 1 else 1  # the bits to shift a sum of four by
+    for column in range(len(row.first)):
+        h = row.first[column]
+        y = _away(row.second[column], 2 * unit)
+        x = _away(row.third[column], 2 * unit)
+        c = _away(row.fourth[column], unit)
+        odd = -((c >> (level - 1)) & 1)  # every bit 1 where `c` is an odd number of units
+        y -= _toward(y, unit) & odd
+        x -= _toward(x, unit) & odd
+        lacks = (-(h + x + y + c) >> (level - 1)) & 3
+        # One unit more for 1, one less for 3, and two nearer to 0 for 2.
+        h += ((lacks & 1) * (2 - lacks)) << (level - 1)
+        h -= _toward(h, 2 * unit) & -((lacks >> 1) & ~lacks & 1)
+        row.first[column] = (h - x - y + c) >> share
+        row.second[column] = (h - x + y - c) >> share
+        row.third[column] = (h + x - y - c) >> share
+        row.fourth[column] = (h + x + y + c) >> share
+
+
 def _undone(numbers: InOut[Array[i64, 1]], rows: int, columns: int):
-    """Turns the transformed `numbers` of a tile back into its pixels, the largest blocks first.
-    Each level first gives its numbers the low bits that the rounding took."""
+    """Turns the transformed `numbers` of a tile back into its pixels, the largest blocks first."""
     sizes = [(rows, columns)]
     while sizes[-1][0] > 1 or sizes[-1][1] > 1:
         last = sizes[-1]
@@ -236,36 +147,31 @@ def _undone(numbers: InOut[Array[i64, 1]], rows: int, columns: int):
         for row in range(tall):
             start = row * columns
             old[start : start + wide] = numbers[start : start + wide]
-        unit = 1 << (level - 1)
-        share = 2 if level == 1 else 1  # the bits to shift a sum of four by
+        line = _pairs(across)
+        beside = wide - across
         for row in range(down):
             upper = row * columns
             lower = (down + row) * columns
             under = 2 * row + 1 < tall
-            for column in range(across):
-                beside = 2 * column + 1 < wide
-                h = old[upper + column]
-                y = _away(old[upper + across + column], 2 * unit) if beside else 0
-                x = _away(old[lower + column], 2 * unit) if under else 0
-                c = _away(old[lower + across + column], unit) if beside and under else 0
-                if c & unit != 0:
-                    y = _nearer(y, unit)
-                    x = _nearer(x, unit)
-                lacks = (-(h + x + y + c) >> (level - 1)) & 3
-                if lacks == 1:
-                    h += unit
-                elif lacks == 3:
-                    h -= unit
-                elif lacks == 2:
-                    h = _nearer(h, 2 * unit)
-                place = 2 * upper + 2 * column
-                numbers[place] = (h - x - y + c) >> share
-                if beside:
-                    numbers[place + 1] = (h - x + y - c) >> share
-                if under:
-                    numbers[place + columns] = (h + x - y - c) >> share
-                    if beside:
-                        numbers[place + columns + 1] = (h + x + y + c) >> share
+            # A last row or column without a partner has no differences.
+            line.second[beside:] = 0
+            line.fourth[beside:] = 0
+            line.first[:] = old[upper : upper + across]
+            line.second[:beside] = old[upper + across : upper + wide]
+            if under:
+                line.third[:] = old[lower : lower + across]
+                line.fourth[:beside] = old[lower + across : lower + wide]
+            else:
+                line.third[:] = 0
+                line.fourth[:] = 0
+            _pixels(line, level)
+            place = 2 * upper
+            numbers[place : place + wide : 2] = line.first
+            numbers[place + 1 : place + wide : 2] = line.second[:beside]
+            if under:
+                place += columns
+                numbers[place : place + wide : 2] = line.third
+                numbers[place + 1 : place + wide : 2] = line.fourth[:beside]
 
 
 def hcompress_decoded(
@@ -307,6 +213,21 @@ def hcompress_decoded(
     return numbers
 
 
+def _differences(row: InOut[_Pairs], level: int):
+    """Turns the pixels of each block of `row` into the sums and differences `h`, `y`, `x`, `c` that
+    `level`, counted from 1, keeps."""
+    share = 0 if level == 1 else 1
+    for column in range(len(row.first)):
+        a = row.first[column]
+        b = row.second[column]
+        c = row.third[column]
+        d = row.fourth[column]
+        row.first[column] = _away((a + b + c + d) >> share, i64(2) << level)
+        row.second[column] = _away((b + d - a - c) >> share, i64(1) << level)
+        row.third[column] = _away((c + d - a - b) >> share, i64(1) << level)
+        row.fourth[column] = (a + d - b - c) >> share
+
+
 def _transformed(values: Array[i64, 1], rows: int, columns: int) -> Array[i64, 1]:
     """The transform of a tile's pixels `values`, `rows` by `columns`."""
     numbers = values.copy()
@@ -320,103 +241,30 @@ def _transformed(values: Array[i64, 1], rows: int, columns: int) -> Array[i64, 1
             old[start : start + wide] = numbers[start : start + wide]
         down = (tall + 1) // 2
         across = (wide + 1) // 2
-        share = 0 if level == 1 else 1
+        beside = wide - across
+        line = _pairs(across)
         for row in range(down):
             upper = 2 * row * columns
             lower = min(2 * row + 1, tall - 1) * columns
-            for column in range(across):
-                left = 2 * column
-                right = min(left + 1, wide - 1)
-                a = old[upper + left]
-                b = old[upper + right]
-                c = old[lower + left]
-                d = old[lower + right]
-                place = row * columns + column
-                under = (down + row) * columns + column
-                numbers[place] = _away((a + b + c + d) >> share, 2 << level)
-                if left + 1 < wide:
-                    numbers[place + across] = _away((b + d - a - c) >> share, 1 << level)
-                if 2 * row + 1 < tall:
-                    numbers[under] = _away((c + d - a - b) >> share, 1 << level)
-                    if left + 1 < wide:
-                        numbers[under + across] = (a + d - b - c) >> share
+            line.first[:] = old[upper : upper + wide : 2]
+            line.second[:beside] = old[upper + 1 : upper + wide : 2]
+            line.third[:] = old[lower : lower + wide : 2]
+            line.fourth[:beside] = old[lower + 1 : lower + wide : 2]
+            if beside < across:  # a last column without a partner counts twice
+                line.second[beside] = line.first[beside]
+                line.fourth[beside] = line.third[beside]
+            _differences(line, level)
+            place = row * columns
+            under = (down + row) * columns
+            numbers[place : place + across] = line.first
+            numbers[place + across : place + wide] = line.second[:beside]
+            if 2 * row + 1 < tall:
+                numbers[under : under + across] = line.third
+                numbers[under + across : under + wide] = line.fourth[:beside]
         tall = down
         wide = across
         level += 1
     return numbers
-
-
-def _put(out: InOut[Array[u8, 1]], at: int, value: int, count: int):
-    """Writes the low `count` bits of `value`, up to 8 of them, at bit `at` of `out`, which holds
-    zeros from there on."""
-    byte = at >> 3
-    word = value << (16 - (at & 7) - count)
-    out[byte] |= u8(word >> 8)
-    out[byte + 1] |= u8(word & 255)
-
-
-def _blocks(
-    numbers: Array[i64, 1], columns: int, part: _Part, grid: tuple[int, int], plane: int
-) -> Array[u8, 1]:
-    """The four bits of each block of 2 by 2 numbers of `part` in the bit plane `plane`; `numbers`
-    are magnitudes, and `columns` the tile's."""
-    down, across = grid
-    blocks = Array.fill((down * across,), u8(0))
-    for row in range(part.rows):
-        start = (part.top + row) * columns + part.left
-        line = row // 2 * across
-        high = 3 if row % 2 == 0 else 1
-        for column in range(part.columns):
-            bit = (numbers[start + column] >> plane) & 1
-            blocks[line + column // 2] |= u8(bit << (high - column % 2))
-    return blocks
-
-
-def _tree_written(
-    out: InOut[Array[u8, 1]], start: int, blocks: Array[u8, 1], grids: list[tuple[int, int]],
-    codes: Array[u8, 1],
-) -> int:
-    """Writes at bit `start` of `out` the bit plane whose finest blocks are `blocks`: its tree, or
-    its bits as they are when the tree is not shorter than these, rounded up to full bytes.
-    Returns the bit after it."""
-    levels = [blocks.copy()]
-    for level in range(1, len(grids)):
-        down, across = grids[level - 1]
-        wide = grids[level][1]
-        coarser = Array.fill((grids[level][0] * wide,), u8(0))
-        for row in range(down):
-            high = 3 if row % 2 == 0 else 1
-            for column in range(across):
-                if levels[level - 1][row * across + column] != 0:
-                    coarser[row // 2 * wide + column // 2] |= u8(1 << (high - column % 2))
-        levels.append(coarser)
-    lengths = Array.fill((16,), 6)
-    for number in range(16):
-        if codes[number] < 64:
-            lengths[number] = 3 if codes[number] < 16 else 4 if codes[number] < 32 else 5
-    last = len(grids) - 1
-    bits = 0
-    for level in range(last + 1):
-        for block in levels[level]:
-            if block != 0 or level == last:
-                bits += lengths[int(block)]
-    if bits >= (4 * len(blocks) + 7) // 8 * 8:
-        at = start + 4
-        for block in blocks:
-            _put(out, at, int(block), 4)
-            at += 4
-        return at
-    _put(out, start, 15, 4)
-    at = start + 4
-    for level in range(last, -1, -1):
-        size = len(levels[level])
-        for index in range(size - 1, -1, -1):
-            four = int(levels[level][index])
-            if four != 0 or level == last:
-                length = lengths[four]
-                _put(out, at, int(codes[four]) - (1 << length), length)
-                at += length
-    return at
 
 
 def hcompress_coded(values: Array[i64, 1], rows: int, columns: int) -> Array[u8, 1]:
@@ -426,28 +274,23 @@ def hcompress_coded(values: Array[i64, 1], rows: int, columns: int) -> Array[u8,
     numbers = _transformed(values, rows, columns)
     total = numbers[0]
     numbers[0] = 0
-    negative = Array.fill((len(numbers),), False)
-    for index in range(len(numbers)):
-        if numbers[index] < 0:
-            negative[index] = True
-            numbers[index] = -numbers[index]
-    parts = _parts(rows, columns)
+    parts = parts_of(rows, columns)
     planes = [0, 0, 0]
-    size = START + len(numbers) // 8 + 3
     for index in range(4):
         part = parts[index]
         together = 0
         for row in range(part.rows):
             start = (part.top + row) * columns + part.left
             for column in range(part.columns):
-                together |= numbers[start + column]
+                together |= abs(numbers[start + column])
         count = 0
         while together >> count > 0:
             count += 1
         kind = (index + 1) // 2
         planes[kind] = max(planes[kind], count)
+    size = START + len(numbers) // 8 + 8
     for index in range(4):
-        down, across = _grids(parts[index])[0]
+        down, across = grids_of(parts[index])[0]
         size += planes[(index + 1) // 2] * (down * across // 2 + 2)
     out = Array.fill((size,), u8(0))
     out[0] = 221
@@ -459,17 +302,12 @@ def hcompress_coded(values: Array[i64, 1], rows: int, columns: int) -> Array[u8,
         out[14 + index] = u8((total >> (56 - 8 * index)) & 255)
     for index in range(3):
         out[22 + index] = u8(planes[index])
-    codes = _codes()
-    at = 8 * START
+    bits = Bits(out, START, u64(0), 0)
     for index in range(4):
-        grids = _grids(parts[index])
-        for plane in range(planes[(index + 1) // 2] - 1, -1, -1):
-            blocks = _blocks(numbers, columns, parts[index], grids[0], plane)
-            at = _tree_written(out, at, blocks, grids, codes)
-    at = (at + 11) // 8 * 8
-    for index in range(len(numbers)):
-        if numbers[index] != 0:
-            if negative[index]:
-                _put(out, at, 1, 1)
-            at += 1
-    return out[: (at + 7) // 8].copy()
+        write_planes(bits, numbers, columns, parts[index], planes[(index + 1) // 2])
+    put(bits, 0, 4)
+    fill_byte(bits)
+    for number in numbers:
+        put(bits, int(number < 0), int(number != 0))
+    fill_byte(bits)
+    return bits.out[: bits.size].copy()

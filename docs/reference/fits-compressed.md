@@ -60,8 +60,8 @@ reads HDU 1, as AstroPy does.
   of its pixels: one that holds more raises `OSError`. A 2048 by 2048 image of `f32`s, dithered and
   `RICE_1`-coded, reads in 0.06 s on four cores and 0.09 s on one, where AstroPy takes 0.07 s; one
   of `i16`s coded `GZIP_2` in 0.10 s and 0.17 s, AstroPy's 0.15 s. A 4096 by 4096 one of
-  `i16`s coded `HCOMPRESS_1` reads in 0.36 s on four cores, AstroPy's 0.88 s; stored as one tile,
-  which one core decodes, in 1.6 s, AstroPy's 1.2 s.
+  `i16`s coded `HCOMPRESS_1` reads in 0.13 s on four cores, AstroPy's 0.50 s; stored as one tile,
+  which one core decodes, in 0.62 s, AstroPy's 0.87 s.
 - **`SMOOTH = 1` is not read yet.** A header may ask the reader to smooth an `HCOMPRESS_1` image
   that lost detail, to hide its blocks. The rule for it is not in the convention, so such a tile
   raises `OSError`. A tile that lost nothing reads whatever its header says, as in AstroPy.

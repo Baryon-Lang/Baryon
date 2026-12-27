@@ -376,6 +376,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`HCOMPRESS_1` images are read and written in less than half the time**, with the same bytes: a
+  2048 by 2048 image of `i16`s is written in 65 ms on one core, from 170, and read in 69, from 159,
+  where AstroPy takes 118 and 120
+  ([Compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.18).
 - **AstroBaryon's biweight statistics run on every core**, with the same digits:
   `biweight_midvariance` and `biweight_scale` of 4 million values take 10.5 ms on four cores, from
   95, and 43 on one, from 108; `biweight_location` takes 7 ms, from 21
