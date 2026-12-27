@@ -2,7 +2,8 @@
 layers as an XCF file, the format GIMP saves its work in, from GIMP's published specification
 (https://developer.gimp.org/core/standards/xcf/). A program cannot import this file.
 
-The file is of version 13, which GIMP 2.10 and every later GIMP opens. Its tiles are runs, as GIMP
+The file is of version 13, which GIMP 2.10 and every later GIMP opens, and with filters on a layer
+of version 22, for GIMP 3. Its tiles are runs, as GIMP
 writes them. `images_xcf` reads the same stack back, and `images_layered` says what a stack is.
 """
 
@@ -12,10 +13,12 @@ from images.selections import Selection
 from images_blend import Blend, Composite, is_by_channel, is_hsv, usual_composite
 from images_guides import Guides, check_guides
 from images_knockout import Knockout
+from images_layer_filters import LayerFilter
 from images_layered import Layer, check, composite_of, shares_of
 from images_modes import mode_name
 from images_solid import solid_mode
 from images_xcf import FIRST_MODE, PASSES, PERCEPTUAL, modes, older_modes
+from xcf_filters_write import can_keep, filter_bytes
 from xcf_guides import GUIDES, guides_property
 from xcf_paths import VECTORS, vectors_property
 from xcf_read import (
@@ -47,6 +50,7 @@ class Out(Struct):
     length: int
     depth: int  # bits a sample: 8, 16 or 32 for float
     colors: int  # 1 for a grey picture, else 3
+    has_filters: bool  # whether a layer has filters that the file keeps, which makes it newer
 
 
 class Extent(Struct):
@@ -77,9 +81,9 @@ def written(
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
     count = _check_channels(channels, width, height)
-    out = Out(Array.zeros(65536, u8), 0, 8, 1)
+    out = Out(Array.zeros(65536, u8), 0, 8, 1, False)
     _find_kind(layers, out)
-    start = "gimp xcf v013".encode()
+    start = ("gimp xcf v022" if out.has_filters else "gimp xcf v013").encode()
     _put_bytes(out, start, len(start))
     _put(out, 0, 1)
     _put(out, _side(width), 4)
@@ -115,7 +119,7 @@ def written(
     _put(out, 0, 8)
     at = out.length
     # The places of the layers, then a 0, and those of the channels, then another.
-    _put(out, 0, 8 * (_count(layers) + count + 2))
+    _put(out, 0, 8 * (_count(layers) + count + (3 if out.has_filters else 2)))
     at = _write_all(out, layers, [], at, width, height) + 8
     if channels is not None:
         for name in channels:
@@ -193,6 +197,7 @@ def _find_kind(layers: list[Layer], out: InOut[Out]) -> Raises[None, ValueError]
                 f"an XCF file has no room for the adjustment \"{layer.name}\": merge it down, or "
                 "save a .psd file"
             )
+        out.has_filters = out.has_filters or can_keep(layer)
         mode = solid_mode(layer.image)
         out.depth = max(out.depth, 32 if mode.endswith(";F") else 16 if ";" in mode else 8)
         if mode.startswith("RGB"):
@@ -210,7 +215,10 @@ def _write_all(
         at += 8
         here = path.copy()
         here.append(i)
-        _write(out, layers[len(layers) - 1 - i], here, width, height)
+        if can_keep(layers[len(layers) - 1 - i]):
+            _write(out, _unfiltered(layers[len(layers) - 1 - i]), here, width, height)
+        else:
+            _write(out, layers[len(layers) - 1 - i], here, width, height)
         at = _write_all(out, layers[len(layers) - 1 - i].layers, here, at, width, height)
     return at
 
@@ -234,7 +242,11 @@ def _write(
     has_mask = layer.mask is not None
     _put_settings(out, layer, path, extent, has_mask)
     pointers = out.length
-    _put(out, 0, 16)
+    filters: list[LayerFilter] = []
+    if can_keep(layer):
+        filters = layer.filtered[0].filters.copy()
+    # The places of the pixels and of the mask, and in a newer file those of the filters and a 0.
+    _put(out, 0, 16 + (8 * (len(filters) + 1) if out.has_filters else 0))
     _point_here(out, pointers)
     channels = out.colors + (1 if has_alpha else 0)
     if layer.is_group:
@@ -252,11 +264,36 @@ def _write(
         _put(out, 0, 8)
         _point_here(out, pointer)
         _put_image(out, _mask(layer, extent, width, height), 1)
+    for k in range(len(filters)):
+        # The one that is used last comes first.
+        _point_here(out, pointers + 16 + 8 * k)
+        held = Array(filter_bytes(filters[len(filters) - 1 - k])).astype(u8)
+        _put_bytes(out, held, len(held))
+        _put(out, 0, 8)  # no mask: it changes the whole layer
+
+
+def _unfiltered(layer: Layer) -> Raises[Layer, ValueError]:
+    """`layer` with the pixels before its filters, at the place where they lie, and as much of its
+    mask as lies on them."""
+    made = layer.copy()
+    across, down = layer.filtered[0].at
+    made.image = layer.filtered[0].before.copy()
+    made.at = (layer.at[0] + across, layer.at[1] + down)
+    made.filtered[0].at = (0, 0)
+    if layer.mask is not None and ((across, down) != (0, 0) or made.image.size != layer.image.size):
+        shares = Image.fromarray(shares_of(layer))
+        box = (across, down, across + made.image.width, down + made.image.height)
+        made.mask = Selection.from_image(shares.crop(box))
+    return made
 
 
 def _extent(layer: Layer) -> Extent:
     """The part that `layer` covers: its picture, or all that a group's layers cover, hidden ones
     too, as GIMP has it."""
+    if can_keep(layer):
+        left, top = layer.at[0] + layer.filtered[0].at[0], layer.at[1] + layer.filtered[0].at[1]
+        before = layer.filtered[0].before.size
+        return Extent(left, top, left + before[0], top + before[1])
     if not layer.is_group:
         right, low = layer.at[0] + layer.image.width, layer.at[1] + layer.image.height
         return Extent(layer.at[0], layer.at[1], right, low)
