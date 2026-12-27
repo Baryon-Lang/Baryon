@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Opening PNG files**, with the same samples as before. Photographs of 24 million pixels take
+  0.50 s on four cores where they took 0.80, and Pillow 0.65; a drawn picture takes 0.23 s where it
+  took 0.60 ([Cost](docs/reference/images.md#cost), roadmap 4.8.192).
 - **`zlib`, `gzip` and every file that holds deflate streams**, such as PNG, `.npz`, HDF5 and FITS
   files, are unpacked faster. The rows of a PNG file of photographs, 24 million pixels, take
   0.27 s where they took 0.56, and 43.8 MB of numbers and text 0.16 s where they took 0.24
