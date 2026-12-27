@@ -13,7 +13,7 @@ such order is known.
 
 from frame_keys import (
     close_numbers,
-    few_numbers,
+    group_numbers,
     key_order,
     many_pairs,
     paired_keys,
@@ -184,7 +184,7 @@ def pair_numbers(
     rows = len(known)
     if rows == 0:
         paired = _paired(first, second, first_floats, second_floats, close)
-        return few_numbers(paired, False) if few else paired
+        return group_numbers(paired, False) if few else paired
     result = Array.zeros(rows, dtype=i64)
     step = 1 if close else 2 * rows
     number = -step

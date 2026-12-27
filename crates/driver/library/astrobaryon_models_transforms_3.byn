@@ -1,0 +1,296 @@
+"""Models joined to give three values or four (roadmap 4.2.7.7), as `astrobaryon_models_transforms`
+has them for one and two.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_blocks import at_grids, at_lines, at_numbers
+from astrobaryon_models_network import BESIDE, Network, joined_network
+from astrobaryon_models_operands import Single, single_network
+from astrobaryon_models_transforms import Transform1, Transform2
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, PIPE, POWER, SUBTRACT
+
+
+class Transform3(Struct):
+    """Models joined to give three values, as `Transform2` for two.
+
+    ```
+    from astrobaryon.modeling.models import Mapping, Scale
+
+    def main():
+        x, y, again = (Mapping((0, 1, 0)) | Scale(1.0) & Scale(2.0) & Scale(3.0))(1.0, 2.0)
+        print(x, y, again)
+    ```
+
+    A model is called with a number, a line of points or a grid for each input. How many it takes
+    is checked when the program runs, as in `AstroPy`, since `Mapping((0, 0))` and `Mapping((0, 1))`
+    are one type. No fitter takes a transform."""
+
+    network: Network  # the models and how they are joined
+
+    def __init__(self, *, network: Owned[Network]):
+        """The transform that holds `network`."""
+        self.network = network
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return self.network.text()
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, each followed by `_` and its model's number from 0."""
+        return self.network.names()
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' numbers in the order of `param_names`, a matrix's row after row."""
+        return self.network.values()
+
+    @property
+    def n_inputs(self) -> int:
+        """How many inputs the transform takes."""
+        return self.network.whole().inputs
+
+    @property
+    def n_outputs(self) -> int:
+        """How many values the transform gives: 3."""
+        return 3
+
+    @property
+    def n_submodels(self) -> int:
+        """How many models the transform joins."""
+        return len(self.network.models())
+
+    @property
+    def inverse(self) -> Raises[Transform3, RuntimeError]:
+        """The transform that gives the inputs back from the outputs: `|` the other way round,
+        and `&` each side on its own.
+
+        # Errors
+
+        Raises `RuntimeError` with `AstroPy`'s message, where `AstroPy` raises
+        `NotImplementedError`, for a model without an inverse and for arithmetic, and for a
+        transform whose number of inputs is not 3, whose inverse would be of another type."""
+        if self.n_inputs != 3:
+            raise RuntimeError(f"inverse needs as many inputs as outputs, 3, not {self.n_inputs}")
+        return Transform3(network=self.network.inverse())
+
+    def __call__(
+        self, x: f64, y: f64 | None = None, z: f64 | None = None, w: f64 | None = None,
+    ) -> tuple[f64, f64, f64]:
+        """The transform at one point, a number for each input."""
+        out = at_numbers(self.network, x, y, z, w)
+        return (out[0], out[1], out[2])
+
+    def __call__(
+        self, x: Array[f64, 1], y: Array[f64, 1] | None = None, z: Array[f64, 1] | None = None,
+        w: Array[f64, 1] | None = None,
+    ) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+        """The transform at each point of a line, an array for each input."""
+        out = at_lines(self.network, x, y, z, w)
+        third = out.pop()
+        second = out.pop()
+        first = out.pop()
+        return (first, second, third)
+
+    def __call__(
+        self, x: Array[f64, 2], y: Array[f64, 2] | None = None, z: Array[f64, 2] | None = None,
+        w: Array[f64, 2] | None = None,
+    ) -> tuple[Array[f64, 2], Array[f64, 2], Array[f64, 2]]:
+        """The transform at each point of a grid, an array for each input."""
+        out = at_grids(self.network, x, y, z, w)
+        third = out.pop()
+        second = out.pop()
+        first = out.pop()
+        return (first, second, third)
+
+    def __add__(self, other: Transform3) -> Transform3:
+        """The transform `self + other`, value by value."""
+        return Transform3(network=joined_network(self.network, other.network, ADD))
+
+    def __sub__(self, other: Transform3) -> Transform3:
+        """The transform `self - other`, value by value."""
+        return Transform3(network=joined_network(self.network, other.network, SUBTRACT))
+
+    def __mul__(self, other: Transform3) -> Transform3:
+        """The transform `self * other`, value by value."""
+        return Transform3(network=joined_network(self.network, other.network, MULTIPLY))
+
+    def __truediv__(self, other: Transform3) -> Transform3:
+        """The transform `self / other`, value by value."""
+        return Transform3(network=joined_network(self.network, other.network, DIVIDE))
+
+    def __pow__(self, other: Transform3) -> Transform3:
+        """The transform `self ** other`, value by value."""
+        return Transform3(network=joined_network(self.network, other.network, POWER))
+
+    def __and__(self, other: Single) -> Transform4:
+        """The transform `self & other`: the values of `self`, then those of `other`, each on
+        inputs of its own."""
+        return Transform4(network=joined_network(self.network, single_network(other), BESIDE))
+
+    def __and__(self, other: Transform1) -> Transform4:
+        """The transform `self & other`."""
+        return Transform4(network=joined_network(self.network, other.network, BESIDE))
+
+    def __rand__(self, other: Single) -> Transform4:
+        """The transform `other & self`."""
+        return Transform4(network=joined_network(single_network(other), self.network, BESIDE))
+
+    def __or__(self, other: Transform1) -> Transform1:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform1(network=joined_network(self.network, other.network, PIPE))
+
+    def __or__(self, other: Transform2) -> Transform2:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform2(network=joined_network(self.network, other.network, PIPE))
+
+    def __or__(self, other: Transform3) -> Transform3:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform3(network=joined_network(self.network, other.network, PIPE))
+
+    def __or__(self, other: Transform4) -> Transform4:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform4(network=joined_network(self.network, other.network, PIPE))
+
+    def __ror__(self, other: Single) -> Transform3:
+        """The transform `other | self`: `self` called on the value of `other`."""
+        return Transform3(network=joined_network(single_network(other), self.network, PIPE))
+
+
+class Transform4(Struct):
+    """Models joined to give four values, as `Transform2` for two: the most a transform gives.
+
+    ```
+    from astrobaryon.modeling.models import Mapping, Rotation2D
+
+    def main():
+        a, b, c, d = (Mapping((0, 1, 0, 1)) | Rotation2D(30.0) & Rotation2D(60.0))(1.0, 2.0)
+        print(round(a, 6), round(b, 6), round(c, 6), round(d, 6))
+    ```
+
+    A model is called with a number, a line of points or a grid for each input. How many it takes
+    is checked when the program runs, as in `AstroPy`, since `Mapping((0, 0))` and `Mapping((0, 1))`
+    are one type. No fitter takes a transform."""
+
+    network: Network  # the models and how they are joined
+
+    def __init__(self, *, network: Owned[Network]):
+        """The transform that holds `network`."""
+        self.network = network
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return self.network.text()
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, each followed by `_` and its model's number from 0."""
+        return self.network.names()
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' numbers in the order of `param_names`, a matrix's row after row."""
+        return self.network.values()
+
+    @property
+    def n_inputs(self) -> int:
+        """How many inputs the transform takes."""
+        return self.network.whole().inputs
+
+    @property
+    def n_outputs(self) -> int:
+        """How many values the transform gives: 4."""
+        return 4
+
+    @property
+    def n_submodels(self) -> int:
+        """How many models the transform joins."""
+        return len(self.network.models())
+
+    @property
+    def inverse(self) -> Raises[Transform4, RuntimeError]:
+        """The transform that gives the inputs back from the outputs: `|` the other way round,
+        and `&` each side on its own.
+
+        # Errors
+
+        Raises `RuntimeError` with `AstroPy`'s message, where `AstroPy` raises
+        `NotImplementedError`, for a model without an inverse and for arithmetic, and for a
+        transform whose number of inputs is not 4, whose inverse would be of another type."""
+        if self.n_inputs != 4:
+            raise RuntimeError(f"inverse needs as many inputs as outputs, 4, not {self.n_inputs}")
+        return Transform4(network=self.network.inverse())
+
+    def __call__(
+        self, x: f64, y: f64 | None = None, z: f64 | None = None, w: f64 | None = None,
+    ) -> tuple[f64, f64, f64, f64]:
+        """The transform at one point, a number for each input."""
+        out = at_numbers(self.network, x, y, z, w)
+        return (out[0], out[1], out[2], out[3])
+
+    def __call__(
+        self, x: Array[f64, 1], y: Array[f64, 1] | None = None, z: Array[f64, 1] | None = None,
+        w: Array[f64, 1] | None = None,
+    ) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+        """The transform at each point of a line, an array for each input."""
+        out = at_lines(self.network, x, y, z, w)
+        fourth = out.pop()
+        third = out.pop()
+        second = out.pop()
+        first = out.pop()
+        return (first, second, third, fourth)
+
+    def __call__(
+        self, x: Array[f64, 2], y: Array[f64, 2] | None = None, z: Array[f64, 2] | None = None,
+        w: Array[f64, 2] | None = None,
+    ) -> tuple[Array[f64, 2], Array[f64, 2], Array[f64, 2], Array[f64, 2]]:
+        """The transform at each point of a grid, an array for each input."""
+        out = at_grids(self.network, x, y, z, w)
+        fourth = out.pop()
+        third = out.pop()
+        second = out.pop()
+        first = out.pop()
+        return (first, second, third, fourth)
+
+    def __add__(self, other: Transform4) -> Transform4:
+        """The transform `self + other`, value by value."""
+        return Transform4(network=joined_network(self.network, other.network, ADD))
+
+    def __sub__(self, other: Transform4) -> Transform4:
+        """The transform `self - other`, value by value."""
+        return Transform4(network=joined_network(self.network, other.network, SUBTRACT))
+
+    def __mul__(self, other: Transform4) -> Transform4:
+        """The transform `self * other`, value by value."""
+        return Transform4(network=joined_network(self.network, other.network, MULTIPLY))
+
+    def __truediv__(self, other: Transform4) -> Transform4:
+        """The transform `self / other`, value by value."""
+        return Transform4(network=joined_network(self.network, other.network, DIVIDE))
+
+    def __pow__(self, other: Transform4) -> Transform4:
+        """The transform `self ** other`, value by value."""
+        return Transform4(network=joined_network(self.network, other.network, POWER))
+
+    def __or__(self, other: Transform1) -> Transform1:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform1(network=joined_network(self.network, other.network, PIPE))
+
+    def __or__(self, other: Transform2) -> Transform2:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform2(network=joined_network(self.network, other.network, PIPE))
+
+    def __or__(self, other: Transform3) -> Transform3:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform3(network=joined_network(self.network, other.network, PIPE))
+
+    def __or__(self, other: Transform4) -> Transform4:
+        """The transform `self | other`: `other` called on the values of `self`."""
+        return Transform4(network=joined_network(self.network, other.network, PIPE))
+
+    def __ror__(self, other: Single) -> Transform4:
+        """The transform `other | self`: `self` called on the value of `other`."""
+        return Transform4(network=joined_network(single_network(other), self.network, PIPE))
