@@ -18,6 +18,27 @@ fn filters_and_tools_are_pillows() -> io::Result<()> {
     Ok(())
 }
 
+/// Pasting through a mask, `blend` and `offset` give what they are defined as, in every depth.
+#[test]
+fn mixes_follow_their_definitions() -> io::Result<()> {
+    let found = printed(
+        "images-mixes",
+        include_str!("../fixtures/images/mixes.byn"),
+        &[],
+    )?;
+    let expected = "\
+L True
+RGB True
+RGBA True
+LA;16 True
+RGB;16 True
+RGB;F True
+blend True True True
+";
+    assert_eq!(found, expected);
+    Ok(())
+}
+
 /// The methods that everyday scripts use, `ImageStat` and shapes in colours of numbers give Pillow's
 /// results on pictures of noise.
 #[test]

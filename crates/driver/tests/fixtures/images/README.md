@@ -12,6 +12,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `channels.byn` | The program that takes one channel out of a picture in every mode and puts another alpha in |
 | `numbers.byn` | The program that changes every 8-bit and 16-bit value to the other types and back, and tries each error |
 | `pieces.byn` | The program that saves and opens pictures larger than one piece of the compressor |
+| `mixes.byn` | The program that compares pasting through a mask, `blend` and `offset` with what they are defined as |
 | `turns.txt` | 19 small JPEG and TIFF files with a note that says how the camera was held, a damaged one among them, and what Pillow makes of each |
 | `pages.txt` | A TIFF file of two pages that Pillow wrote |
 | `files.byn` | The program that opens these, saves every mode as TIFF and two as JPEG, and tries the size limit and each error |

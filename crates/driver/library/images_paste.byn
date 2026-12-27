@@ -6,6 +6,8 @@ distance from each other, so the processor moves many at a time, which it does n
 innermost loop goes over the channels.
 """
 
+_NARROW: Final = 24  # pixels in a row, below which a copy of it takes longer than it saves
+
 
 def cut[T: Number](
     samples: Array[T, 3], left: int, top: int, right: int, bottom: int
@@ -68,26 +70,136 @@ def repeated[T: Number](pixel: Array[T, 3], height: int, width: int) -> Array[T,
 
 def put_through[T: Number](
     samples: InOut[Array[T, 3]], added: Array[T, 3], mask: Array[T, 3], left: int, top: int,
-    whole: f64, load: Callable[[T], f64], store: Callable[[f64], T], is_fill: bool = False,
+    mix: Callable[[T, T, T], T], is_fill: bool = False,
 ) -> None:
     """`put` through `mask`, as high and wide as `added`: 0 in its last channel keeps the old
-    pixel, `whole` takes the new one, and between them is a mix of both. With `is_fill`, a pixel
-    that was clear takes the new colour whole, and only the alpha is mixed, as in Pillow."""
+    pixel, white takes the new one, and between them `mix` makes one of the old, the new and the
+    share of the mask. With `is_fill`, a pixel that was clear takes the new colour whole, and only
+    the alpha is mixed, as in Pillow."""
+    held = mask.shape[2] - 1
+    first = max(-left, 0)
+    last = min(added.shape[1], samples.shape[1] - left)
+    channels = added.shape[2]
+    wide = (last - first) * channels
+    if is_fill and channels % 2 == 0 or last - first < _NARROW:
+        _put_each(samples, added, mask, left, top, mix, is_fill and channels % 2 == 0)
+        return
+    for row in prange(max(top, 0), min(top + added.shape[0], samples.shape[0])):
+        lit = _lit(mask[row - top, first:last, held])
+        if lit < (last - first) // 3:
+            # Most of a mask can be empty, as that of a text or a line is.
+            for column in range(first, last if lit > 0 else first):
+                share = mask[row - top, column, held]
+                if share != T(0):
+                    for channel in range(channels):
+                        now = added[row - top, column, channel]
+                        before = samples[row, left + column, channel]
+                        samples[row, left + column, channel] = mix(before, now, share)
+            continue
+        # The samples of a row lie side by side, so the processor mixes many of them at once, once
+        # the mask has one for each of them too.
+        old = samples[row, left + first:left + last, :].copy().reshape(wide).copy()
+        shares = Array.zeros(wide, T)
+        _spread(mask[row - top, first:last, held], shares, channels)
+        _mix_line(old, added[row - top, first:last, :].copy().reshape(wide), shares, mix)
+        if channels == 3:
+            for column in range(last - first):
+                samples[row, left + first + column, 0] = old[3 * column]
+                samples[row, left + first + column, 1] = old[3 * column + 1]
+                samples[row, left + first + column, 2] = old[3 * column + 2]
+        elif channels == 4:
+            for column in range(last - first):
+                samples[row, left + first + column, 0] = old[4 * column]
+                samples[row, left + first + column, 1] = old[4 * column + 1]
+                samples[row, left + first + column, 2] = old[4 * column + 2]
+                samples[row, left + first + column, 3] = old[4 * column + 3]
+        else:
+            for channel in range(channels):
+                for column in range(last - first):
+                    place = channels * column + channel
+                    samples[row, left + first + column, channel] = old[place]
+
+
+def _put_each[T: Number](
+    samples: InOut[Array[T, 3]], added: Array[T, 3], mask: Array[T, 3], left: int, top: int,
+    mix: Callable[[T, T, T], T], is_careful: bool,
+) -> None:
+    """`put_through` a sample at a time. When `is_careful` a clear pixel takes the new colour."""
     held = mask.shape[2] - 1
     first = max(-left, 0)
     last = min(added.shape[1], samples.shape[1] - left)
     channels = added.shape[2]
     for row in prange(max(top, 0), min(top + added.shape[0], samples.shape[0])):
         for column in range(first, last):
-            share = load(mask[row - top, column, held])
-            if share == 0.0:
+            share = mask[row - top, column, held]
+            if share == T(0):
                 continue
-            is_clear = is_fill and channels % 2 == 0
-            is_clear = is_clear and load(samples[row, left + column, channels - 1]) == 0.0
+            is_clear = is_careful and samples[row, left + column, channels - 1] == T(0)
             for channel in range(channels):
-                old = load(samples[row, left + column, channel])
-                new = load(added[row - top, column, channel])
+                new = added[row - top, column, channel]
+                old = samples[row, left + column, channel]
                 if is_clear and channel < channels - 1:
                     old = new
-                mixed = (old * (whole - share) + new * share) / whole
-                samples[row, left + column, channel] = store(mixed)
+                samples[row, left + column, channel] = mix(old, new, share)
+
+
+def _lit[T: Number](plane: Array[T, 1]) -> int:
+    """How many entries of `plane` are not 0."""
+    count = i32(0)
+    for column in range(plane.shape[0]):
+        count += i32(1) if plane[column] != T(0) else i32(0)
+    return int(count)
+
+
+def _spread[T: Number](plane: Array[T, 1], shares: InOut[Array[T, 1]], channels: int) -> None:
+    """Fills `shares` with each entry of `plane` `channels` times."""
+    if channels == 3:
+        for column in range(plane.shape[0]):
+            share = plane[column]
+            shares[3 * column] = share
+            shares[3 * column + 1] = share
+            shares[3 * column + 2] = share
+        return
+    if channels == 4:
+        for column in range(plane.shape[0]):
+            share = plane[column]
+            shares[4 * column] = share
+            shares[4 * column + 1] = share
+            shares[4 * column + 2] = share
+            shares[4 * column + 3] = share
+        return
+    for channel in range(channels):
+        for column in range(plane.shape[0]):
+            shares[channels * column + channel] = plane[column]
+
+
+def _mix_line[T: Number](
+    old: InOut[Array[T, 1]], new: Array[T, 1], shares: Array[T, 1], mix: Callable[[T, T, T], T],
+) -> None:
+    """Makes of each of `old` what `mix` makes of it, of the one of `new` and its share."""
+    # All three have one length.
+    with unsafe:
+        for k in range(old.shape[0]):
+            old.unchecked[k] = mix(old.unchecked[k], new.unchecked[k], shares.unchecked[k])
+
+
+def mixed_byte(old: u8, new: u8, share: u8) -> u8:
+    """The 8-bit sample nearest to `share`, of 255, of `new` and the rest of `old`."""
+    sum = i32(old) * (i32(255) - i32(share)) + i32(new) * i32(share) + i32(128)
+    # Divided by 255 and rounded, which is exact for every sum that there is. A half cannot come
+    # out, as 255 is odd.
+    return u8((sum + (sum >> 8)) >> 8 & 255)
+
+
+def mixed_word(old: u16, new: u16, share: u16) -> u16:
+    """The same for 16-bit samples and a share of 65535."""
+    sum = int(old) * (65535 - int(share)) + int(new) * int(share) + 32768
+    return u16((sum + (sum >> 16)) >> 16 & 65535)
+
+
+def mixed_float(old: f32, new: f32, share: f32) -> f32:
+    """The same for float samples and a share of 1, neither clipped nor rounded to a step."""
+    part = f64(share)
+    made = f32(f64(old) * (1.0 - part) + f64(new) * part)
+    # An infinity and NaN make something of a share of 0.
+    return old if share == f32(0.0) else made

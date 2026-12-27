@@ -5,6 +5,8 @@ The names are Pillow's codes for 8 bits a sample, with a suffix for the deeper o
 settled (decision 0102).
 """
 
+_NARROW: Final = 24  # pixels in a row, below which one channel after another is quicker
+
 
 def mode_name(depth: int, channels: int) -> str:
     """The mode of an image of `channels` channels, 1 to 4, with `depth` bits a sample, 8, 16 or
@@ -83,10 +85,23 @@ def with_alpha[T: Number](samples: Array[T, 3], alpha: Array[T, 3]) -> Array[T, 
     height, width, held = samples.shape
     colors = 1 if held < 3 else 3
     out: Array[T, 3] = Array.zeros((height, width, colors + 1), T)
+    if width < _NARROW or held == 4:
+        for row in prange(height):
+            for channel in range(colors):
+                out[row, :, channel] = samples[row, :, channel]
+            out[row, :, colors] = alpha[row, :, 0]
+        return out
     for row in prange(height):
-        for channel in range(colors):
-            out[row, :, channel] = samples[row, :, channel]
-        out[row, :, colors] = alpha[row, :, 0]
+        if colors == 3:
+            for column in range(width):
+                out[row, column, 0] = samples[row, column, 0]
+                out[row, column, 1] = samples[row, column, 1]
+                out[row, column, 2] = samples[row, column, 2]
+                out[row, column, 3] = alpha[row, column, 0]
+        else:
+            for column in range(width):
+                out[row, column, 0] = samples[row, column, 0]
+                out[row, column, 1] = alpha[row, column, 0]
     return out
 
 
