@@ -20,66 +20,94 @@ from math import isfinite, isnan, nan
 
 from astrobaryon.stats import SigmaClip
 from astrobaryon.utils.exceptions import AstropyUserWarning
-from astrobaryon_stats_bounds import whole_bounds
-from astrobaryon_stats_clip import warn_invalid
+from astrobaryon_stats_clip import finite_values, warn_invalid
 from astrobaryon_stats_grow import grown
+from astrobaryon_stats_rows import finite_rows
+from astrobaryon_stats_whole import SHARED, clip_rows, left_spread, whole_bounds
 from photutils_calc import default_clip, nanmean, nanstd
 from photutils_exceptions import NoDetectionsWarning
 from photutils_labels import LabelStats
 from photutils_segmimage import SegmentationImage
 
 
-def _statistics_values(
+def _statistics(
     data: Array[f64, 2], mask: Array[bool, 2] | None, sigma_clip: SigmaClip | None,
-) -> Raises[Array[f64, 1], ValueError]:
-    """The values Photutils measures the background and noise on. With `sigma_clip`, the
-    finite unmasked pixels left after clipping, in row order: what `AstroPy`'s
-    `sigma_clip(..., masked=False)` returns, the values that survived every pass. That set can
-    be smaller than the values inside the final bounds, which can widen on a later pass, and
-    it is not padded, so NumPy sums it in other pairs than the image. Without, every pixel row
-    by row with NaN for the masked and the non-finite ones, and with `grow` for the clipped ones
-    too. Raises `ValueError` for a mask of another shape."""
-    rows = data.shape[0]
-    columns = data.shape[1]
-    if mask is not None:
-        if mask.shape[0] != rows or mask.shape[1] != columns:
-            raise ValueError("mask must have the same shape as the input image")
-    flat: Array[f64, 1] = Array.zeros(rows * columns)
-    count = 0
-    nonfinite = False
-    placed = sigma_clip is None
-    if sigma_clip is not None:
-        placed = sigma_clip.grow > 0.0
-    for i in range(rows):
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The mean and the standard deviation of the pixels that Photutils measures the background and
+    noise on: with `sigma_clip`, the finite unmasked ones left after clipping, and without, every
+    finite unmasked one. Raises `ValueError` for a mask of another shape."""
+    if mask is None:
+        return _measured(data, not isfinite(data).all(), sigma_clip)
+    rows, columns = data.shape
+    if mask.shape[0] != rows or mask.shape[1] != columns:
+        raise ValueError("mask must have the same shape as the input image")
+    left = data.copy()
+    if data.size < SHARED:
+        invalid = _masked(left, mask)
+        return _measured(left, invalid, sigma_clip)
+    nonfinite: Array[bool, 1] = Array.zeros(rows, dtype=bool)
+    for i in prange(rows):
         for j in range(columns):
-            value = data[i, j]
-            masked = False
-            if mask is not None:
-                masked = mask[i, j]
-            if masked:
-                value = nan
-            elif not isfinite(value):
+            if mask[i, j]:
+                left[i, j] = nan
+            elif not isfinite(data[i, j]):
+                nonfinite[i] = True
+    return _measured(left, nonfinite.any(), sigma_clip)
+
+
+def _masked(left: InOut[Array[f64, 2]], mask: Array[bool, 2]) -> bool:
+    """Puts NaN in the pixels of a small image that `mask` marks, and returns whether another is not
+    finite."""
+    nonfinite = False
+    for i in range(left.shape[0]):
+        for j in range(left.shape[1]):
+            if mask[i, j]:
+                left[i, j] = nan
+            elif not isfinite(left[i, j]):
                 nonfinite = True
-                value = nan
-            if placed or not isnan(value):
-                flat[count] = value
-                count += 1
+    return nonfinite
+
+
+def _measured(
+    left: Array[f64, 2], nonfinite: bool, sigma_clip: SigmaClip | None,
+) -> tuple[f64, f64]:
+    """`_statistics` of `left`, whose masked pixels are NaN, with a warning when `nonfinite` says
+    that others are not finite either.
+
+    What is left after clipping is what survived every pass, as AstroPy's `sigma_clip(...,
+    masked=False)` returns it. That set can be smaller than the values inside the final bounds,
+    which can widen on a later pass, and it is not padded, so NumPy sums it in other pairs than the
+    image. Without clipping, and with `grow`, the pixels left out keep their places as NaN."""
     if sigma_clip is None:
         if nonfinite:
             warnings.warn(
                 "Input data contains nonfinite values (NaN or inf), which were excluded from the "
                 + "background statistics.", AstropyUserWarning,
             )
-        return flat
+        values = _flat(left)
+        return nanmean(values), nanstd(values)
     if nonfinite:
         warn_invalid()
     if sigma_clip.grow > 0.0:
-        return grown(flat, columns, sigma_clip._clipping()).values.copy()
-    finite: Array[f64, 1] = Array.zeros(count)
-    for k in range(count):
-        finite[k] = flat[k]
-    kept = whole_bounds(finite, sigma_clip._clipping())
-    return kept.values
+        kept = grown(_flat(left), left.shape[1], sigma_clip._clipping()).values.copy()
+        return nanmean(kept), nanstd(kept)
+    if left.size < SHARED:
+        few = whole_bounds(finite_values(left), sigma_clip._clipping()).values
+        return nanmean(few), nanstd(few)
+    rows = finite_rows(left)
+    found = clip_rows(rows, sigma_clip._clipping())
+    spread = left_spread(rows, found)
+    return spread.mean, spread.std()
+
+
+def _flat(left: Array[f64, 2]) -> Array[f64, 1]:
+    """The pixels of `left` row after row, those that are not finite as NaN."""
+    rows, columns = left.shape
+    values: Array[f64, 1] = Array.zeros(rows * columns)
+    for i in range(rows):
+        for j in range(columns):
+            values[i * columns + j] = left[i, j] if isfinite(left[i, j]) else nan
+    return values
 
 
 def detect_threshold(
@@ -95,14 +123,12 @@ def detect_threshold(
     level = 0.0
     noise = 0.0
     if background is None or error is None:
-        clipped = _statistics_values(data, mask, sigma_clip)
-        level = nanmean(clipped)
-        noise = nanstd(clipped)
+        level, noise = _statistics(data, mask, sigma_clip)
     if background is not None:
         level = background
     if error is not None:
         noise = error
-    return Array.zeros((data.shape[0], data.shape[1])) + (level + noise * n_sigma)
+    return Array.fill(data.shape, level + noise * n_sigma)
 
 
 def detect_threshold(

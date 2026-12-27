@@ -4,8 +4,12 @@ ones, which are all `optimize_trf` needs of a decomposition.
 
 A Jacobian of many residuals is first brought to a small square one with the same singular values,
 as LAPACK does for a matrix much taller than wide: on an image of 25,000 pixels and 7 parameters
-that takes a tenth of the time of rotating the whole columns. A program cannot import this file
-directly.
+that takes a tenth of the time of rotating the whole columns. One of more than a block of rows is
+reduced a block at a time, on every core, and then the blocks' triangles together, the tall and
+skinny QR of J. Demmel, L. Grigori, M. Hoemmen and J. Langou, "Communication-optimal parallel and
+sequential QR and LU factorizations", SIAM Journal on Scientific Computing 34 (2012): as accurate as
+the reduction of whole columns, and each block stays in a core's own memory. The blocks do not
+depend on the number of cores, so neither do the bits. A program cannot import this file directly.
 """
 
 import math
@@ -19,6 +23,10 @@ TALL: Final = 1000
 # The columns' squared lengths between which a reflection loses no digits.
 _LEAST: Final = 1e-200
 _MOST: Final = 1e200
+_BLOCK: Final = 4096  # the rows of a block: with 7 parameters 256 KB, which a core keeps to itself
+# The least squared length of a whole column that is reduced by blocks. What a block then takes for
+# 0, a column's rest of a squared length below `_LEAST`, is under 1e-40 of the column.
+_LEAST_WHOLE: Final = 1e-120
 
 
 def step_factor(
@@ -30,19 +38,18 @@ def step_factor(
     (roadmap 1.9.1395)."""
     m = jac.shape[0]
     n = jac.shape[1]
-    if not math.isfinite(jac).all() or not math.isfinite(diagonal).all():
+    if not math.isfinite(diagonal).all():
         raise ValueError("array must not contain infs or NaNs")
     if m >= TALL and n > 0:
-        rows = _columns(jac, diagonal, residuals)
-        if _reduced(rows, n):
-            square: Array[f64, 2] = Array.zeros((n, n))
-            along: Array[f64, 1] = Array.zeros(n)
-            for i in range(n):
-                along[i] = rows[n, i]
-                for j in range(i, n):
-                    square[i, j] = rows[j, i]
-            u, s, vt = _decomposed(square)
-            return (mat_t_vec(u, along), s, vt)
+        triangle = _by_blocks(jac, diagonal, residuals)
+        if triangle.shape[0] == 0:
+            triangle = _triangle(jac, residuals, 0, m, diagonal, False)
+        # A column that was reduced holds no infinity and no NaN.
+        if triangle.shape[0] > 0:
+            u, s, vt = _decomposed(triangle[:, :n])
+            return (mat_t_vec(u, triangle[:, n]), s, vt)
+    if not math.isfinite(jac).all():
+        raise ValueError("array must not contain infs or NaNs")
     if len(diagonal) == 0:
         # Without bounds there is nothing to put below `jac`, so it needs no copy (roadmap 4.7.54).
         u, s, vt = _decomposed(jac)
@@ -69,39 +76,81 @@ def _decomposed(
         raise ValueError(error.message)
 
 
-def _columns(
+def _by_blocks(
     jac: Array[f64, 2], diagonal: Array[f64, 1], residuals: Array[f64, 1]
 ) -> Array[f64, 2]:
-    """A row for each column of `step_factor`'s A, and one for its residuals, so that a column lies
-    together in memory."""
-    m = jac.shape[0]
+    """`_triangle` of `step_factor`'s A from the triangles of its blocks of rows, one above the
+    other, and then `diagonal`. No rows where there are not two blocks to share out, or where a
+    column is too short or too long to reduce by blocks."""
+    m, n = jac.shape
+    none: Array[f64, 2] = Array.zeros((0, 0))
+    blocks = m // _BLOCK
+    if blocks < 2 or n > _BLOCK // 8:
+        return none
+    empty: Array[f64, 1] = Array.zeros(0)
+    stacked: Array[f64, 3] = Array.zeros((blocks, n, n))
+    along: Array[f64, 2] = Array.zeros((blocks, n))
+    failed: Array[bool, 1] = Array.zeros(blocks)
+    for b in prange(blocks):
+        first = b * m // blocks
+        block = _triangle(jac, residuals, first, (b + 1) * m // blocks, empty, True)
+        failed[b] = block.shape[0] == 0
+        for k in range(block.shape[0]):
+            for j in range(n):
+                stacked[b, k, j] = block[k, j]
+            along[b, k] = block[k, n]
+    if failed.any():
+        return none
+    # A column of a block's triangle has the length of the block's own column.
+    for j in range(n):
+        total = 0.0
+        for b in range(blocks):
+            for k in range(j + 1):
+                total += stacked[b, k, j] * stacked[b, k, j]
+        if not (total > _LEAST_WHOLE and total < _MOST):
+            return none
+    count = blocks * n
+    return _triangle(stacked.reshape(count, n), along.reshape(count), 0, count, diagonal, False)
+
+
+def _triangle(
+    jac: Array[f64, 2], residuals: Array[f64, 1], first: int, end: int, diagonal: Array[f64, 1],
+    skips: bool,
+) -> Array[f64, 2]:
+    """The upper triangle R of A = QR, one row for each column of A, and in one column more the
+    first entries of Qᵀ times the residuals. A is the rows of `jac` from `first` to before `end`
+    above a diagonal matrix of `diagonal`, and the residuals those of the rows and then zeros.
+    Reflects A's columns in turn, so that column `k` ends at entry `k` (Householder's triangular
+    reduction, as LAPACK's `dgeqr2`).
+
+    A column with no length left to reflect is taken for 0 with `skips`, as a block may hold one, a
+    star's slopes far from the star. Without, the answer has no rows, as for a length that would
+    overflow or a NaN, which the caller leaves to `svd`."""
     n = jac.shape[1]
-    rows: Array[f64, 2] = Array.zeros((n + 1, m + len(diagonal)))
-    for i in range(m):
+    size = end - first
+    length = size + len(diagonal)
+    # A row for each column of A, and one for the residuals, so that a column lies together in
+    # memory.
+    rows: Array[f64, 2] = Array.zeros((n + 1, length))
+    for i in range(size):
         for j in range(n):
-            rows[j, i] = jac[i, j]
-        rows[n, i] = residuals[i]
+            rows[j, i] = jac[first + i, j]
+        rows[n, i] = residuals[first + i]
     for j in range(len(diagonal)):
-        rows[j, m + j] = diagonal[j]
-    return rows
-
-
-def _reduced(rows: InOut[Array[f64, 2]], n: int) -> bool:
-    """Reflects the columns that `rows` holds, the first `n` in turn, so that column `k` ends at
-    entry `k` (Householder's triangular reduction, as LAPACK's `dgeqr2`); the reflected entries
-    past it are left as they fall. False, with `rows` spoiled, when a column's length would
-    overflow, underflow or is 0, which the caller leaves to `svd`."""
-    length = rows.shape[1]
+        rows[j, size + j] = diagonal[j]
     for k in range(n):
         total = 0.0
         for i in simd(range(k, length)):
             total += rows[k, i] * rows[k, i]
         if not (total > _LEAST and total < _MOST):
-            return False
-        first = rows[k, k]
-        end = -math.copysign(math.sqrt(total), first)
-        rows[k, k] = first - end
-        scale = -1.0 / (end * rows[k, k])
+            if not (skips and total <= _LEAST and k < length):
+                return Array.zeros((0, 0))
+            rows[k, k] = 0.0
+            continue
+        head = rows[k, k]
+        last = -math.copysign(math.sqrt(total), head)
+        rows[k, k] = head - last
+        scale = -1.0 / (last * rows[k, k])
         for j in range(k + 1, n + 1):
             along = 0.0
             for i in simd(range(k, length)):
@@ -109,5 +158,9 @@ def _reduced(rows: InOut[Array[f64, 2]], n: int) -> bool:
             along *= scale
             for i in range(k, length):
                 rows[j, i] -= along * rows[k, i]
-        rows[k, k] = end
-    return True
+        rows[k, k] = last
+    triangle: Array[f64, 2] = Array.zeros((n, n + 1))
+    for k in range(n):
+        for j in range(k, n + 1):
+            triangle[k, j] = rows[j, k]
+    return triangle

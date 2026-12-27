@@ -38,6 +38,29 @@ are, and so is **Red Eye Removal**.
 | `temperature_gains` | Published: Krystek (1985). It differs a little from GIMP's |
 | `color_to_alpha` | Published: the manual says what the two thresholds do. Tried: how they act on each channel |
 
+## Empty edges and half clear pixels (`images_filters_clear`)
+
+| Function | Source |
+| --- | --- |
+| `crop_to_content` | Published: the manual says what Crop to Content and Zealous Crop take away. Our own: which corner gives the background, and the tolerance |
+| `threshold_alpha` | Published: the manual |
+| `semi_flatten` | Published: the manual, and the mix of `with_layer` in light |
+
+## Bending (`images_distort`, `images_light_between`, `images_filters_distorts`)
+
+What each filter is for and its settings are in GIMP's manual. The formulas are not from it.
+
+| Function | Source |
+| --- | --- |
+| `moved` | Published: Heckbert (1989), "Fundamentals of texture mapping and image warping", inverse mapping. Our own: the mean of up to 8 by 8 places where a picture shrinks |
+| `ripple`, `waves` | Our own: a wave of the height and the length given, across its way or along it |
+| `whirl_pinch` | Our own: the share (1 - d²)² of the turn, and the distance to the power of 4 to the power of -pinch |
+| `spherize` | Geometry: a cap of a ball seen from above, and its inverse |
+| `apply_lens` | Published: Snell's law, in half an ellipsoid of glass |
+| `lens_distortion` | Published: Brown (1966), "Decentering distortion of lenses", its two radial terms |
+| `polar_coordinates`, `kaleidoscope` | Geometry |
+| `shift` | Our own: a random whole number for each row |
+
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 
 | Function | Source |
@@ -61,6 +84,13 @@ NumPy and SciPy instead.
 | `variably_blurred` | Published: the manual for what the mask does, and Williams (1983) for mixing the two nearest of several blurs and for keeping the wide ones in larger cells. Our own: a mix with the variance asked for, a margin of cells, when the cells are doubled, and blurs that grow by the square root of 2, chosen by measuring how far the mix is from a true Gaussian |
 | `focus_shares` | Published: the manual, and Perlin and Hoffert (1989) for the midpoint. Our own: how the distance is measured in each shape |
 | `seamlessly_blurred` | Published: the manual |
+
+## Photographs (`images_filters_photos`)
+
+| Function | Source |
+| --- | --- |
+| `shadows_highlights` | Published: N. Moroney, "Local Color Correction Using Non-Linear Masking", IS&T/SID Eighth Color Imaging Conference, 2000, as equations 2 to 5 of J. G. Gomila Salas and J. L. Lisani, "Local Color Correction", Image Processing On Line, 2011. A strength for either end is ours. Not compared with GIMP, whose method is another. Within 2 of 255 steps of the formula in NumPy on SciPy's `gaussian_filter` |
+| `remove_red_eye` | Our own rule: the red becomes the mean of green and blue where it stands out by more than a threshold. Not compared with GIMP |
 
 ## Tone mapping and dithering (`images_range`, `images_stress`, `images_dither`)
 
@@ -234,6 +264,7 @@ Not built: gradients that follow an outline, and dithered ones.
 | Function | Source |
 | --- | --- |
 | `load_brush` | Published: the pages gbr and gih there, and GIMP's manual, "Creating animated brushes", for what chooses a picture. Measured: white in a grey brush paints in full. The speed that counts as full is our own |
+| `load_color_lookup` | Published: Adobe, "Cube LUT Specification", version 1.0. What it leaves open, letters beyond ASCII and words of single programs, is our own rule |
 | `load_palette`, `load_gradient`, `load_pattern` | Published: the pages gpl, ggr and pat of GIMP's developer site, https://developer.gimp.org/core/standards/. The order of the bytes in a pattern is not stated there; it is that of the files GIMP 2.10 installs |
 
 Read alike: 40 palettes and 58 patterns by a reader in Python, and 36 gradients by GIMP 2.10 itself,
@@ -262,7 +293,8 @@ GIMP's manual says what each filter of its Render menu is for. The random number
 GIMP's Solid Noise and Plasma have no function of their own: octaves of noise do the same. Not built
 of its Fractal Explorer: Barnsley 1 to 3, Spider and Man-o-War.
 
-## Retouching (`images.retouch`, `images_retouch_move`, `images_retouch_heal`, `images_retouch_light`)
+## Retouching (`images.retouch`, `images_retouch_move`, `images_retouch_heal`, `images_retouch_light`,
+`images_retouch_warp`)
 
 | Function | Source |
 | --- | --- |
@@ -271,6 +303,7 @@ of its Fractal Explorer: Barnsley 1 to 3, Spider and Man-o-War.
 | `healed` | Published: Pérez, Gangnet and Blake (2003), "Poisson image editing", equations 2 to 7, solved as in Tatebe (1993), "The multigrid preconditioned conjugate gradient method". Within 0.000004 of 1 of SciPy's direct solver on 13,984 pixels |
 | `dragged` | Published: the upwind scheme of Courant, Isaacson and Rees (1952), "On the solution of nonlinear hyperbolic differential equations by finite differences". Equal to the same steps in NumPy |
 | `lit` | Published: photographic stops, and the lightness of CIE 15. The three ranges of tones are our own: Bernstein's polynomials (1912). Equal to the formula in NumPy |
+| `warp` | Published: reading a picture back along the inverse of a map, Heckbert (1989), as above; Catmull and Rom (1974), "A class of local interpolating splines". The marks, their fade (1 - t²)² and the length of their steps are our own rule. Equal to the formula for one mark within 0.01 of a pixel |
 
 Not built: GIMP's modes for keeping the strokes of a clone aligned.
 

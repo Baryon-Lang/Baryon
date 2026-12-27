@@ -3,6 +3,10 @@
 //! In a variable or a value, a type is a SPIR-V number, condition, record or array. In device
 //! memory it lies exactly as `types::layout` says, as it does on the host, since a copy between
 //! the two moves bytes unchanged.
+//!
+//! A struct a loop takes as an argument may have fields a kernel cannot hold, such as a text
+//! beside the array the loop fills. An unsigned number that is always 0 stands for such a field,
+//! and the statement that uses the field itself is what is not supported.
 
 use crate::Unsupported;
 use crate::function::Writer;
@@ -32,7 +36,8 @@ pub(crate) enum Form<'db> {
     Nothing,
     /// One number.
     Number(Number),
-    /// A tuple's items, a struct's fields, or a complex number's two parts.
+    /// A tuple's items, a struct's fields, or a complex number's two parts. The form of an item
+    /// or a field may be an error: [`Writer::stand_in`] is held in its place.
     Record(Vec<Type<'db>>),
     /// A `Fixed` array.
     Fixed {
@@ -49,6 +54,12 @@ pub(crate) enum Form<'db> {
         rank: u32,
     },
 }
+
+/// The kind of the number that stands for a field a kernel cannot hold.
+const STAND_IN: Number = Number::Integer {
+    bits: 32,
+    signed: false,
+};
 
 /// Where each word of a device array's handle lies, as `types::layout` lays it out.
 pub(crate) mod header {
@@ -80,12 +91,8 @@ impl<'db> Writer<'_, 'db> {
     /// How a kernel holds `ty`.
     pub(crate) fn form(&self, ty: Type<'db>) -> Result<Form<'db>, Unsupported> {
         let record = |fields: Vec<Type<'db>>| {
-            for &field in &fields {
-                if self.form(field)? == Form::Nothing {
-                    return Err(self.no_type(ty));
-                }
-            }
-            if fields.is_empty() {
+            let nothing = |&field: &Type<'db>| self.form(field) == Ok(Form::Nothing);
+            if fields.is_empty() || fields.iter().any(nothing) {
                 return Err(self.no_type(ty));
             }
             Ok(Form::Record(fields))
@@ -131,7 +138,8 @@ impl<'db> Writer<'_, 'db> {
     }
 
     /// Whether something has to happen when a `ty` goes away: its own `__del__`, one of a part
-    /// of it, or giving back a device array's memory.
+    /// of it, or giving back a device array's memory. A part a kernel cannot hold may own
+    /// anything, so it counts as one that does.
     pub(crate) fn owns(&self, ty: Type<'db>) -> Result<bool, Unsupported> {
         if let TypeKind::Struct(nominal) = ty.kind(self.db)
             && (self.program.destructor)(nominal)
@@ -144,7 +152,7 @@ impl<'db> Writer<'_, 'db> {
             Form::Fixed { element, .. } => self.owns(element),
             Form::Record(fields) => {
                 for field in fields {
-                    if self.owns(field)? {
+                    if self.form(field).is_err() || self.owns(field)? {
                         return Ok(true);
                     }
                 }
@@ -174,7 +182,10 @@ impl<'db> Writer<'_, 'db> {
             Form::Record(fields) => {
                 let members = fields
                     .into_iter()
-                    .map(|field| self.held(field))
+                    .map(|field| match self.form(field) {
+                        Ok(_) => self.held(field),
+                        Err(_) => Ok(self.scalar(STAND_IN)),
+                    })
                     .collect::<Result<Vec<_>, _>>()?;
                 self.module.structure(&members)
             }
@@ -188,6 +199,11 @@ impl<'db> Writer<'_, 'db> {
                     .structure(&vec![word; header::words(rank) as usize])
             }
         })
+    }
+
+    /// What a record holds in the place of a field of a type a kernel cannot hold.
+    pub(crate) fn stand_in(&mut self) -> Id {
+        self.module.constant(32, 0)
     }
 
     /// The SPIR-V type of a scalar in a variable or a value.

@@ -1,0 +1,51 @@
+"""Internal file of the image library (roadmap 4.8.110): between the lightness and the two colours
+of a lossy WebP picture and red, green and blue. A program cannot import this file.
+
+RFC 9649 (2.5) names BT.601, in which lightness goes from 16 to 235. The colours have half as many
+rows and columns, their samples in the middle of 4 pixels, and a pixel gets the straight line
+between the nearest ones.
+"""
+
+from vp8_read import Planes
+
+_POINT: Final = 16  # bits after the point
+
+
+def colors_of(planes: Planes) -> Array[u8, 3]:
+    """The picture in red, green and blue."""
+    height, width = planes.height, planes.width
+    made: Array[u8, 3] = Array.zeros((height, width, 3), u8)
+    for row in prange(height):
+        blues = _between(planes.blue, planes, row)
+        reds = _between(planes.red, planes, row)
+        start = (row + 1) * planes.stride + 1
+        for column in range(width):
+            light = 76309 * (int(planes.light[start + column]) - 16) + 32768
+            blue, red = int(blues[column]) - 128, int(reds[column]) - 128
+            made[row, column, 0] = _level(light + 104597 * red)
+            made[row, column, 1] = _level(light - 25675 * blue - 53279 * red)
+            made[row, column, 2] = _level(light + 132201 * blue)
+    return made
+
+
+def _level(value: int) -> u8:
+    """`value` without its bits after the point, kept from 0 to 255."""
+    return u8(max(0, min(255, value >> _POINT)))
+
+
+def _between(samples: Array[u8, 1], planes: Planes, row: int) -> Array[u8, 1]:
+    """The samples of a colour for each pixel of `row`: 9 parts of the nearest one, 3 of the next
+    ones beside and above or below it, and 1 of the one between those."""
+    width, stride = planes.width, planes.color_stride
+    columns, rows = (width + 1) // 2, (planes.height + 1) // 2
+    other = max(0, min(rows - 1, row // 2 + (1 if row % 2 == 1 else -1)))
+    near, far = (row // 2 + 1) * stride + 1, (other + 1) * stride + 1
+    mixed = Array.zeros(columns, int)
+    for column in range(columns):
+        mixed[column] = 3 * int(samples[near + column]) + int(samples[far + column])
+    made: Array[u8, 1] = Array.zeros(width, u8)
+    for column in range(width):
+        k = column // 2
+        beside = max(0, min(columns - 1, k + (1 if column % 2 == 1 else -1)))
+        made[column] = u8((3 * mixed[k] + mixed[beside] + 8) >> 4)
+    return made

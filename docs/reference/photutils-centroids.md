@@ -161,6 +161,20 @@ through the whole image, then evaluates it at every offset of the disk, about 4 
 of `radius` points, for each of the hundred or so points Nelder-Mead tries: a 50 by 50 image with
 a radius of 15 takes about a hundred thousand spline evaluations.
 
+`centroid_sources` divides the sources among the cores when their boxes hold 32,768 pixels together,
+or from 8 sources on with `error`, and gives the same centroids on any number of them. A
+`centroid_func` of your own then runs for several sources at a time; its warnings still come in the
+order of the sources. A thousand sources, on one core and on four of a 2.3 GHz Xeon, in a
+`--release` build:
+
+| Centroid | Box | One core | Four cores |
+| --- | --- | --- | --- |
+| `centroid_com` | 11 | 0.6 ms | 0.4 ms |
+| `centroid_com` | 25 | 3.1 ms | 1.4 ms |
+| `centroid_quadratic` | 11 | 3.6 ms | 1.5 ms |
+| `centroid_1dg` with `error` | 21 | 32 ms | 11 ms |
+| `centroid_2dg` with `error` | 21 | 390 ms | 120 ms |
+
 ## For Photutils users
 
 | Photutils | Photutils-Baryon | Differences |

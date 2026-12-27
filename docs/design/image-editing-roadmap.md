@@ -29,8 +29,9 @@ GPL or LGPL code. So:
 - **Permissively licensed libraries that GIMP calls may be ported**, with their notices in
   [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md), under
   [CONTRIBUTING rule 6](../../CONTRIBUTING.md#rule-6-few-dependencies): Little CMS (MIT) for
-  colour management, libmypaint (ISC) for the MyPaint brush engine, HarfBuzz (Old MIT) for text
-  shaping, dav1d (BSD-2-Clause) for AV1. Each licence is checked again when its row starts.
+  colour management, dav1d (BSD-2-Clause) for AV1, and, if they are
+  [asked for again](#from-the-example-editor-to-everyday-use), libmypaint (ISC) for MyPaint's brushes
+  and HarfBuzz (Old MIT) for the scripts of India. Each licence is checked again when its row starts.
   Porting them also makes Baryon's numbers match GIMP's, since GIMP calls the same code.
 - **GIMP's artwork is not copied**: icons, brushes, patterns, gradients, palettes and splash
   images are its contributors' work. Baryon draws its own.
@@ -61,13 +62,13 @@ recreate:
 | 4.8.14 | Paths and vector layers, stroking and filling | Paths tool and dialog |
 | 4.8.15 | Font files, shaping and text layout, text layers | Text tool |
 | 4.8.16 | Brush engine, dynamics, paint tools, bucket fill, gradient fill, resource files | Paint tools; Brushes, Patterns, Gradients, Palettes |
-| 4.8.17 | MyPaint engine, clone, heal, perspective clone, smudge, dodge and burn, symmetry | Paint tools |
+| 4.8.17 | Clone, heal, perspective clone, smudge, dodge and burn, symmetry | Paint tools |
 | 4.8.18 | XCF, read and written | Save, Open |
 | 4.8.19 | Classic raster formats: BMP, GIF, PNM, PAM, PFM, TGA, QOI, Farbfeld, ICO, XPM, XBM, SGI, PCX, Sun, Radiance HDR, DDS | Import and Export |
 | 4.8.20 | OpenEXR | Import and Export |
 | 4.8.21 | WebP and JPEG 2000 | Import and Export |
 | 4.8.22 | JPEG XL and AVIF | Import and Export |
-| 4.8.23 | PSD and PSB, OpenRaster, SVG rendering, PDF and PostScript export | Import and Export |
+| 4.8.23 | PSD and PSB (done by 4.8.23.1), OpenRaster, SVG rendering, PDF and PostScript export | Import and Export |
 | 4.8.24 | DNG and demosaicing; Exif, XMP and IPTC metadata | Import; Image > Metadata |
 | 4.8.25 | Command registry, plug-in protocol, batch processing | Procedure browser, plug-ins, batch mode |
 | 4.8.26 | The reference-image suite against GIMP | (validation) |
@@ -117,21 +118,49 @@ not from a count of users: what most photographs need comes first.
 | 6 | 4.8.86 | Select along a free line, or add to a selection |
 | 7 | 4.8.87 | Fill an area with a click, or lay a gradient |
 | 8 | 4.8.88 | Change the words of a text, or its font |
-| 9 | 4.8.89 | Edit for long, or a very large picture: every step stays in memory, 96 MB for a filter on 24 million pixels |
+| 9 | 4.8.89 | Edit for long: every step stays in memory, 96 MB for a filter on 24 million pixels |
 | 10 | 4.8.90 | See the colours that a camera or a wide-gamut screen means |
-| 11 | 4.8.91 | Choose the quality of a JPEG file, keep its Exif notes, or open WebP |
-| 12 | 4.8.92 | Keep groups, or more than 8 bits for a colour |
-| 13 | 4.8.93 | Work with layers as small pictures, single keys for the tools, and several pictures open |
-| 14 | 4.8.94 | Line things up by guides |
+| 11 | 4.8.91 | Choose the quality of a JPEG file, or keep its Exif notes |
+| 12 | 4.8.110, 4.8.112 | Open or save WebP |
+| 13 | 4.8.116, 4.8.92 | Keep groups, or more than 8 bits for a colour |
+| 14 | 4.8.93 | Work with layers as small pictures, single keys for the tools, and several pictures open |
+| 15 | 4.8.94 | Line things up by guides |
+| 16 | 4.8.106 | Merge a layer down onto the one below |
+| 17 | 4.8.131 | Add many layers to a large picture: a clear one takes 96 MB for 24 million pixels |
+| 18 | 4.8.134 | Paint with GIMP's brush files, or any tip but a round one |
+| 19 | 4.8.138 | See how large the brush is, and change it by a key, also on large pictures |
+| 20 | 4.8.140 | Change colours on a layer of their own and come back to the settings, or give a layer a shadow or an outline |
+| 21 | 4.8.144 | Begin with an empty picture, bring one to the size a page asks for, and find what GIMP has |
+| 22 | 4.8.145 | Make a horizon level |
+| 23 | 4.8.148 | Take a tint, noise or a sharp background out of a photograph |
+| 24 | 4.8.152 | Come back to an outline drawn by hand, also one from a file of GIMP's or Photoshop's |
+| 25 | 4.8.153 | Cut a smooth shape out by hand, or draw a smooth line |
+| 26 | 4.8.157 | Keep an outline that took long to draw, also one from a file of GIMP's or Photoshop's |
+| 27 | 4.8.160 | Cut a thing out by its edges: a few points on it, or a rough selection round it |
+| 28 | 4.8.161 | See whether a picture is too dark, or its light parts have burnt out |
+| 29 | 4.8.163 | Make a small PNG file for a page or a letter |
+| 30 | 4.8.167 | Set how a layer of a Photoshop file mixes, or make a hole in the layers below |
+| 31 | 4.8.168 | Give a photograph the look that a `.cube` file holds |
+| 32 | 4.8.136 | Paint with the pen of a tablet, whose pressure counts |
+| 33 | 4.8.170 | Push, grow, shrink or swirl a part of a picture under the brush |
+| 34 | 4.8.174 | Empty edges cut off, also between things, and half clear pixels made clear or solid |
+| 35 | 4.8.10.6, 4.8.10.7 | The filters of the menu Distorts: first those that move pixels, then the rest |
+| 36 | 4.8.5.10, 4.8.165 | Open the dark parts of a photograph, or take red eyes out |
+| 37 | 4.8.105 | Edit a picture larger than memory |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a
 little to `images.editing` and the rest to the example. They take the parts of the larger rows below
 that everyday work needs, and those rows keep the rest. The editor draws with the CPU until 4.6.7
 exists.
 
-Three things that people also ask of an editor wait for a decision about a licence and are in none
-of the rows above: shaping of scripts such as Arabic and Hindi (4.8.15), MyPaint's brushes (4.8.17)
-and Fattal's tone mapping (4.8.6).
+Three things that people also ask of an editor are in none of the rows above:
+
+- **Texts in Arabic, Hebrew and the scripts of India** (4.8.15). Arabic and Hebrew come first, written
+  from Unicode's and OpenType's public specifications. Whether the scripts of India come by a port of
+  HarfBuzz, by HarfRust or not at all is asked when they come up.
+- **MyPaint's brushes** (4.8.17). Nearly all of them need a pen's pressure, so brush files in the
+  editor's window and pressure on Linux and a Mac come first, and the port is asked again then.
+- **Fattal's tone mapping** (4.8.6), which waits for a decision about a licence.
 
 ## Build order
 
@@ -292,7 +321,8 @@ as current limits, worded as the AstroBaryon roadmap words them.
   dialog. The long tail (4.8.10) is plus or minus 50%.
 - **Codecs.** JPEG XL and AV1 decoders are each larger than any format Baryon reads today; 4.8.22
   could grow, and it is last for that reason.
-- **Text.** Shaping complex scripts is the open end of 4.8.15; porting HarfBuzz bounds it.
+- **Text.** The scripts of India are the open end of 4.8.15; Arabic and Hebrew are bounded by their
+  specifications.
 - **Unpublished methods.** A few GIMP operations, such as LoHalo's downsampling, have no published
   description; Baryon documents its own method there, and the reference images show how close
   it is.

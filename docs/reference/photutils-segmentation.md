@@ -379,15 +379,16 @@ def main() -> Raises[None, OSError | ValueError]:
 
 ### Cost
 
-`detect_threshold` sorts the image's finite pixels once per clipping pass when it measures the
-median. `detect_sources` reads the image once to mark the pixels, on every core, and once to gather
-them into sources, measuring each as it grows. Each `SegmentationImage` edit rewrites the image in
-place, on every core, and measures it once more, as making one from an array does: labels no larger
-than the image's pixel count are measured on every core, a run of equal labels at a time, in tables
-indexed by label, larger ones by sorting the labelled pixels. `SegmentationImage(data).areas` of 2048
-by 2048 pixels with 1200 sources takes 18 ms on one core and 5 on four, a copy of `data` included
-(Photutils 19). `make_source_mask`
-with a box or a footprint costs the footprint's size per pixel.
+`detect_threshold` reads the image's finite pixels about four times per clipping pass, on every core
+from 262,144 pixels on: 2048 by 2048 take 60 ms on four cores. `detect_sources` reads the image once
+to mark the pixels, on every core, and once to gather them into sources, measuring each as it grows.
+Each `SegmentationImage` edit rewrites the image in place, on every core, and measures it once more,
+as making one from an array does: labels no larger than the image's pixel count are measured on
+every core, a run of equal labels at a time, in tables indexed by label, larger ones by sorting the
+labelled pixels. `SegmentationImage(data).areas` of 2048 by 2048 pixels with 1200 sources takes 18
+ms on one core and 5 on four, a copy of `data` included (Photutils 19). `make_source_mask` with a
+box or a footprint takes one comparison per pixel for each run of points in the footprint's rows, 11
+for `circular_footprint(5)`, on every core.
 
 `deblend_sources` works on each source's bounding box alone, several sources at once on as many
 cores. Cutting a source of `n` pixels

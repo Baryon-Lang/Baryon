@@ -1,6 +1,6 @@
 """The helpers AstroBaryon's polynomials share (roadmap 4.2.7.3): the map of points from a
 domain to a window, as `AstroPy`'s `poly_map_domain` makes it, the range `LinearLSQFitter`
-gives a polynomial without a domain, and the turns of arrays a polynomial's calls share.
+gives a polynomial without a domain, and the values of a grid as one line.
 
 Internal to the standard library. `AstroPy` is copyright (c) 2011-2026, The Astropy
 Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -66,14 +66,4 @@ def raveled(grid: Array[f64, 2]) -> Array[f64, 1]:
     for i in range(grid.shape[0]):
         for j in range(grid.shape[1]):
             out[i * grid.shape[1] + j] = grid[i, j]
-    return out
-
-
-def turned(rows: Array[f64, 2]) -> Array[f64, 2]:
-    """`rows` transposed: a polynomial's `fit_deriv`, one row per point, turned to one row per
-    coefficient, as a fitter takes it."""
-    out: Array[f64, 2] = Array.zeros((rows.shape[1], rows.shape[0]))
-    for i in range(rows.shape[0]):
-        for j in range(rows.shape[1]):
-            out[j, i] = rows[i, j]
     return out

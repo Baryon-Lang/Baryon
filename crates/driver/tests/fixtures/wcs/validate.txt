@@ -1,0 +1,130 @@
+HDU 1 (PLAIN):
+  WCS key ' ':
+    No issues.
+
+HDU 2 (UNITS):
+  WCS key ' ':
+    - 'unitfix' made the change 'Changed units:
+        'DEGREES' -> 'deg',
+        'degree' -> 'deg'.
+
+HDU 3 (ARCSEC):
+  WCS key ' ':
+    - 'unitfix' made the change 'Changed units:
+        'ARCSEC' -> 'arcsec'.
+
+HDU 4 (SPACE):
+  WCS key ' ':
+    - 'datfix' made the change 'Set MJD-OBS to 55607.430903 from DATE-
+      OBS.
+      Changed DATE-OBS from '2011-02-15 10:20:30' to
+      '2011-02-15T10:20:30''.
+
+HDU 5 (OLD):
+  WCS key ' ':
+    - 'datfix' made the change 'Set MJD-OBS to 50859.000000 from DATE-
+      OBS.
+      Changed DATE-OBS from '15/02/98' to '1998-02-15''.
+
+HDU 6 (BAD):
+  WCS key ' ':
+    - 'datfix' made the change 'Invalid DATE-OBS format 'yesterday''.
+
+HDU 7 (MANY):
+  WCS key ' ':
+    - 'datfix' made the change 'Set MJD-OBS to 55607.000000 from DATE-
+      OBS.
+      Invalid DATE-BEG format 'x' is too short.
+      Set MJD-AVG to 55608.000000 from DATE-AVG.
+      Set DATE-END to '2011-02-15T12:00:00' from MJD-END'.
+
+HDU 8 (APART):
+  WCS key ' ':
+    - 'datfix' made the change 'Invalid parameter values: MJD-OBS and
+      DATE-OBS are inconsistent'.
+
+HDU 9 (SAME):
+  WCS key ' ':
+    No issues.
+
+HDU 10 (ZERO):
+  WCS key ' ':
+    No issues.
+
+HDU 11 (COUNTED):
+  WCS key ' ':
+    - 'datfix' made the change 'Set DATEREF to
+      '1998-01-01T00:01:04.184' from MJDREF'.
+
+HDU 12 (FROM):
+  WCS key ' ':
+    - 'datfix' made the change 'Set MJDREF to 51544.000000 from
+      DATEREF'.
+
+HDU 13 (FRAME):
+  WCS key ' ':
+    - RADECSYS= 'FK5'
+      the RADECSYS keyword is deprecated, use RADESYSa.
+
+HDU 14 (LETTER):
+  WCS key ' ':
+    - 'datfix' made the change 'Set MJD-OBS to 58849.000000 from DATE-
+      OBS'.
+  WCS key 'A':
+    - 'datfix' made the change 'Set MJD-OBS to 58849.000000 from DATE-
+      OBS'.
+    - 'unitfix' made the change 'Changed units:
+        'DEG' -> 'deg'.
+
+HDU 15 (PAIR):
+  WCS key ' ':
+    - 'celfix' made the change 'Inconsistent projection types
+      (expected DEC--TAN, got DEC--SIN in CTYPE2)'.
+
+HDU 16 (ALONE):
+  WCS key ' ':
+    - 'celfix' made the change 'Unmatched celestial axes'.
+
+HDU 17 (GOES ON):
+  WCS key ' ':
+    - 'datfix' made the change 'Invalid parameter values: MJD-OBS and
+      DATE-OBS are inconsistent.
+      Changed DATE-OBS from '15/02/98' to '1998-02-15'.
+      Set MJD-END to 55607.000000 from DATE-END.
+      Changed DATE-END from '2011/02/15' to '2011-02-15''.
+
+HDU 18 (EACH):
+  WCS key ' ':
+    - 'datfix' made the change 'Invalid parameter values: MJDREF and
+      DATEREF are inconsistent.
+      Invalid DATE-BEG format '15/02/98'.
+      Invalid parameter values: MJD-AVG and DATE-AVG are
+      inconsistent'.
+
+HDU 19 (KINDS):
+  WCS key ' ':
+    - MJD-OBS = 'x' / the day
+      a floating-point value was expected.
+    - DATE-BEG= 5
+      a string value was expected.
+    - MJD-END = T
+      a floating-point value was expected.
+
+HDU 20 (OTHER):
+  WCS key ' ':
+    No issues.
+  WCS key 'A':
+    - 'celfix' made the change 'Inconsistent projection types
+      (expected DEC--TAN, got DEC--SIN in CTYPE2A)'.
+21 1 2 1
+HDU 2 (UNITS):
+  WCS key ' ':
+    - 'unitfix' made the change 'Changed units:
+        'DEGREES' -> 'deg',
+        'degree' -> 'deg'.
+  WCS key ' ':
+    - 'datfix' made the change 'Set MJD-OBS to 55607.000000 from DATE-
+      OBS.
+      Invalid DATE-BEG format 'x' is too short.
+      Set MJD-AVG to 55608.000000 from DATE-AVG.
+      Set DATE-END to '2011-02-15T12:00:00' from MJD-END'.
