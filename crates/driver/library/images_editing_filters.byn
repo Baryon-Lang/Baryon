@@ -51,8 +51,9 @@ class Filtering(Struct):
         `is_on_mask`.
 
         They stay for as long as only this, `change_text`, `move_layer`, `crop`, `convert`, a mask
-        or the layer's look changes the layer, and a text stays a text under them. Any other change of its pixels makes what they made the layer's own
-        pixels, and `undo` brings the filters back.
+        or the layer's look changes the layer, and a text stays a text under them. Any other change
+        of its pixels makes what they made the layer's own pixels, and `undo` brings the filters
+        back.
 
         With `same_step`, a call that follows another on the same layer is part of its step, as
         while a person pulls a slider.

@@ -1,5 +1,5 @@
-"""Opens the file with texts that have filters of `record_texts.py`, changes the words, whose filters
-then work on the new letters, goes back and forth through the steps, and saves them as
+"""Opens the file with texts that have filters of `record_texts.py`, changes the words, whose
+filters then work on the new letters, goes back and forth through the steps, and saves them as
 `written-texts-filtered.xcf`, which `record_texts.py` has GIMP change."""
 
 from images import Image

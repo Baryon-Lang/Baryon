@@ -367,17 +367,17 @@ step, as while a person pulls a slider. A selection does not hold it back. To ke
 is selected, mix the two yourself: `selection.apply(editor.unfiltered(), made)`. Each call gives the
 part of the picture that changed.
 
-The filters stay through `change_text`, `move_layer`, `crop`, `convert`, `copy_layer`, a mask, and changes of how
-the layer shows. Anything else that changes its pixels, such as a stroke, `replace`,
+The filters stay through `change_text`, `move_layer`, `crop`, `convert`, `copy_layer`, a mask, and
+changes of how the layer shows. Anything else that changes its pixels, such as a stroke, `replace`,
 `transform_layer` or `resize`, makes what the filters made the layer's own pixels, and `filters()`
 is empty then; `undo` brings them back. `replace(pixels())` does only that. GIMP lets you paint
 below the filters; here you take them away first and put them back after it.
 
 A layer with filters takes twice the memory, 192 MB for 24 million pixels. On 4 cores
-`change_filters` takes about 0.17 seconds for so many, beside the time of the filters. A text
-[stays a text](#a-text-with-filters) under them. `save` keeps filters with GIMP's names in an `.xcf` file, for GIMP 3
-and for [`images.gimp_filters`](image-gimp-filters.md#saving-a-file), which runs them. With any
-other the layer is saved as what they made.
+`change_filters` takes about 0.17 seconds for so many, beside the time of the filters. A text [stays
+a text](#a-text-with-filters) under them. `save` keeps filters with GIMP's names in an `.xcf` file,
+for GIMP 3 and for [`images.gimp_filters`](image-gimp-filters.md#saving-a-file), which runs them.
+With any other the layer is saved as what they made.
 
 ## Layers
 
@@ -846,9 +846,9 @@ takes about 0.06 seconds and each after it less than 0.01, on 4 cores.
 
 The layer stays a text through `move_layer`, `crop`, `copy_layer`, a mask, and changes of how it
 shows, and under filters that stay. Anything else that changes its pixels, such as a stroke,
-`replace`, `transform_layer` or `resize`, makes it a layer like any other, for which `text()` is `None`; `undo` makes it a text
-again. An [`.xcf` file](image-layers.md#the-letters-of-a-text) keeps the words, for GIMP too. In
-one of another format the letters are pixels.
+`replace`, `transform_layer` or `resize`, makes it a layer like any other, for which `text()` is
+`None`; `undo` makes it a text again. An [`.xcf` file](image-layers.md#the-letters-of-a-text) keeps
+the words, for GIMP too. In one of another format the letters are pixels.
 
 ### A text with filters
 
