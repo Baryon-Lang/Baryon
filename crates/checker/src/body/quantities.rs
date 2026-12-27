@@ -12,12 +12,13 @@ pub(super) mod equivalencies;
 mod formats;
 mod functions;
 mod integrals;
+pub(super) mod magnitudes;
 mod members;
 mod methods;
 mod operators;
 mod standing;
 mod systems;
-mod written_calls;
+pub(super) mod written_calls;
 
 use super::Body;
 use super::operator_methods::Operand;
@@ -116,7 +117,12 @@ impl<'db> Body<'db> {
             ("print" | "str" | "repr", _) => None,
             // `abs` of a quantity is a quantity in the same unit, before the check of built-ins
             // given a kind they never take, which knows no units (roadmap 1.9.425).
-            ("abs", &[ty]) => Some(ty),
+            ("abs", &[ty]) => Some(match self.side(ty) {
+                Side::Quantity(_, unit) => self
+                    .magnitude_refused(arguments[0], name, &unit)
+                    .unwrap_or(ty),
+                _ => ty,
+            }),
             ("len", &[ty]) => {
                 let int = Type::new(
                     self.db,
@@ -152,9 +158,11 @@ impl<'db> Body<'db> {
         operand: Type<'db>,
     ) -> Option<Type<'db>> {
         match self.side(operand) {
-            Side::Quantity(..) if matches!(operator, Operator::Negate | Operator::Plus) => {
-                Some(operand)
-            }
+            Side::Quantity(_, unit) if operator == Operator::Negate => Some(
+                self.magnitude_refused(node, operator.symbol(), &unit)
+                    .unwrap_or(operand),
+            ),
+            Side::Quantity(..) if operator == Operator::Plus => Some(operand),
             Side::Quantity(..) | Side::Unit(_) => {
                 let message = format!(
                     "`{}` does not apply to `{}`",
@@ -185,7 +193,7 @@ impl<'db> Body<'db> {
         if unit == other {
             return false;
         }
-        if unit.conversion_factor(&other).is_err() {
+        if crate::units::conversion_unasked(&unit, &other).is_none() {
             self.different_kinds(node, &other, &unit);
             return true;
         }
@@ -226,10 +234,8 @@ impl<'db> Body<'db> {
         };
         // Two spellings of one unit, `u.Hz` and `1.0 / u.s`, need no conversion, and two kinds
         // of unit are another error.
-        let same = 1.0_f64.to_bits();
-        if other
-            .conversion_factor(&unit)
-            .map_or(true, |factor| factor.to_bits() == same)
+        if crate::units::conversion_unasked(&other, &unit)
+            .is_none_or(|conversion| conversion.is_identity())
         {
             return false;
         }
@@ -259,8 +265,8 @@ impl<'db> Body<'db> {
         else {
             return found;
         };
-        match other.conversion_factor(&unit) {
-            Ok(factor) if factor.to_bits() == 1.0_f64.to_bits() => self.quantity(value, unit),
+        match other.conversion(&unit) {
+            Ok(conversion) if conversion.is_identity() => self.quantity(value, unit),
             _ => found,
         }
     }
@@ -280,7 +286,7 @@ impl<'db> Body<'db> {
                     Key(node),
                     UnitStep {
                         inner: Some(Key(value.0)),
-                        factor: None,
+                        conversion: None,
                     },
                 );
                 Some(number)
@@ -320,18 +326,11 @@ impl<'db> Body<'db> {
                     .error(node, &message, "not one unit", Some(&hint)),
             );
         };
-        let Ok(factor) = unit.conversion_factor(&target_unit) else {
+        let Ok(conversion) = unit.conversion(&target_unit) else {
             self.different_kinds(node, &unit, &target_unit);
             return Some(self.lowerer.unknown());
         };
-        let changes = factor.to_bits() != 1.0_f64.to_bits();
-        self.typed.units.insert(
-            Key(node),
-            UnitStep {
-                inner: Some(Key(value.0)),
-                factor: changes.then(|| factor.to_bits()),
-            },
-        );
+        self.unit_read(node, value.0, conversion);
         Some(if name == "to" {
             self.quantity(number, target_unit)
         } else {
