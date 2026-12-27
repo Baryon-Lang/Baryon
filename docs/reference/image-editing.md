@@ -509,6 +509,11 @@ puts together the part that changed and as much around it as the effect reaches:
 An effect with a ramp runs over its whole layer, so every change then puts together the whole
 picture, about 0.5 seconds for 12 million pixels.
 
+In an editor each layer is as large as the picture, so its upper left corner is that of the picture.
+The offset of a [pattern](image-layers.md#layer-effects) that follows its layer counts from there,
+and changes when the layer is moved, scaled or turned, or the picture is cropped, so that the pattern
+goes along. The pattern keeps its own size and angle.
+
 ### A picture as a layer
 
 `add_layer("Notes")` makes a clear layer. Given a picture as well, it puts that on the new layer,

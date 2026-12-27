@@ -248,7 +248,9 @@ def _left_out_of_effects(
 
 def is_overlay(effect: Effect) -> bool:
     """Whether `effect` lies on a layer, and not beside it."""
-    return effect.kind == EffectKind.COLOR_OVERLAY or effect.kind == EffectKind.GRADIENT_OVERLAY
+    return effect.kind in [
+        EffectKind.COLOR_OVERLAY, EffectKind.GRADIENT_OVERLAY, EffectKind.PATTERN_OVERLAY,
+    ]
 
 
 def has_outer(effects: list[Effect]) -> bool:

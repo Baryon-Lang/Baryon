@@ -7,4 +7,5 @@ clipping-mask4.psd: 196 of 201 cut and True changed files refused
 adjustments.psd: 160 of 204 cut and True changed files refused
 clipping-interior-independent.psd: 158 of 201 cut and True changed files refused
 outer-glow-softer-range.psd: 154 of 201 cut and True changed files refused
+patt-scrn-dodge-fill128-lop255.psd: 175 of 201 cut and True changed files refused
 Photoshop file: the file ends too soon

@@ -2,7 +2,7 @@
 
 Files of Photoshop, of GIMP 3.2.2 and of Baryon, and the pictures they make, which
 [`../../build/photoshop.rs`](../../build/photoshop.rs) compares with `open_layers`, `merge_layers`,
-`save_layers` and `Editor` of the image library (roadmap 4.8.23.1 and 4.8.23.3 to 4.8.23.5). The
+`save_layers` and `Editor` of the image library (roadmap 4.8.23.1 and 4.8.23.3 to 4.8.23.6). The
 format is read from Adobe's
 [Photoshop File Formats Specification](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/).
 GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) says, and so is
@@ -14,7 +14,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `vivid-light.psd`, `hard-mix.psd`, `clipping-*.psd`, `mask-density-layervectormask.psd`, `layer_mask_data.psd` | Files that Photoshop saved: two modes that go their own way where a layer is black or white, layers clipped to a group that passes through and to one that lets them mix with what is below, and a painted mask and an outline on one layer. From the tests of psd-tools, under the [MIT License](../../../../../THIRD-PARTY-NOTICES.md#psd-tools) |
 | `adjustment_clipping.psd`, `passthrough_clipping_mask_adjustment.psd`, `selectivecolor_rgb.psd`, `channelmixer_rgb.psd` | Files with adjustment layers that Photoshop saved: clipped ones, groups of them, one with layers clipped to it, and two kinds with their strongest settings. From the same tests |
 | `vivid-flag0-fill128-16bit.psd`, `colorburn-flag1-fill204-16bit.psd`, `linearburn-flag1-fill128-baseclip-ca128-u.psd`, `lineardodge-flag0-fill128-baseclip-ca128-g.psd`, `colordodge-flag1-fill204-clip-a192.psd` | Files with a fill opacity that Photoshop saved: alone, with a layer clipped to them, and clipped themselves. `flag0` is for "Transparency Shapes Layer" off. From the same tests |
-| `drop-shadow-*.psd`, `outer-glow-*.psd`, `center-stroke-sizes.psd`, `gradient-overlay-methods.psd`, `clipping-interior-independent.psd`, `clipping-independent.psd` | Files with layer effects that Photoshop saved: a shadow under a line and under a half clear stroke, both kinds of glow, strokes of five widths, gradients that mix in three ways, and a colour over a layer that another is clipped to, below that and above it. From the same tests |
+| `drop-shadow-*.psd`, `outer-glow-*.psd`, `center-stroke-sizes.psd`, `gradient-overlay-methods.psd`, `clipping-interior-independent.psd`, `clipping-independent.psd`, `pattern-downscale.psd`, `patt-scrn-dodge-fill128-lop255.psd` | Files with layer effects that Photoshop saved: a shadow under a line and under a half clear stroke, both kinds of glow, strokes of five widths, gradients that mix in three ways, patterns made smaller and in a mode of their own, and a colour over a layer that another is clipped to, below that and above it. From the same tests |
 | `adjustments.psd` | Thirteen adjustment layers with the settings that Photoshop wrote, 48 colours for each, and the colours that Photoshop made of them as the flat picture. Put together by `record_adjustments.py` from files of the same tests |
 | `gimp-*.psd`, `gimp-extras.psb` | Files that GIMP saved, from files of [`../gimp_xcf`](../gimp_xcf/README.md) |
 | `gimp.npy` | What GIMP shows for them, one after another, as red, green, blue and alpha in linear light |
@@ -34,7 +34,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 
 A file holds a flat picture beside its layers, so each file of Photoshop says what its layers must
 make. The 16 files of the gem, the 8 of Pillow's tests that can be read and the 679 of the tests of
-psd-tools were compared; twenty-six are kept here.
+psd-tools were compared; twenty-eight are kept here.
 
 | What | Found |
 | --- | --- |
@@ -56,8 +56,8 @@ psd-tools were compared; twenty-six are kept here.
 | The mask of a layer with an outline too | The channel -2 is the painted mask with the outline cut out, and -3 the painted one. The densities of both, and their soft edges, are not in the samples |
 
 Of the 679 files 39 are CMYK, Lab or multichannel, which are not read, and 21 have no flat picture in
-colours to compare. 456 make the flat picture within 2 of 255, and 127 differ and say why in
-`left_out`: most have patterns, a knockout or soft edges of masks. The last 36 have
+colours to compare. 484 make the flat picture within 2 of 255, and 99 differ and say why in
+`left_out`: most have a knockout, soft edges of masks or fills without pixels. The last 36 have
 adjustment layers (17, below), have effects (6, below), are 2.1 of 255 away (3), have texts, whose
 edges are up to 40 away (3), or hold a flat picture that is not one of their layers (7).
 
@@ -81,6 +81,9 @@ Adobe's help says what a setting is for. How the effects are drawn was read off 
 | Gradients | Run over the box of what is solid. A stroke's runs over the box of the stroke | 2; 8 for a diamond over an odd number of pixels |
 | The smoothness of a gradient | Between two stops, t becomes t + s · ((3t² − 2t³) − t) / 2 | 1 |
 | How the colours of a gradient mix | "Classic" mixes sRGB numbers, "Perceptual" Oklab and "Linear" light. "Smooth" is another one, which was not found out | 1 |
+| Where a pattern starts | At the corner that the block `fxrp` names, which moves with the layer, or at that of the picture when it is not linked, and the offset further. When it is not made larger, smaller or turned, all this is rounded to whole pixels, a half up | 0 |
+| How a pattern is scaled | Down to a half or less, each two by two pixels become their mean, again and again, while the scale is a half or less. An odd side goes on in the next copy of the pattern. For the rest of the way four pixels are mixed by their distance, from the corners of the pixels: pixel x shows the place x / scale | 2 |
+| How a pattern is turned | Around the start, against the clock, with the middles of the pixels turned. Four are mixed here; Photoshop mixes them in a way that was not found out | 0 by 90, 180 and 270 degrees at full size, else 17, and 127 for one of noise that is scaled too |
 | Layers clipped to one with effects | Lie under all its effects. With "Blend Interior Effects as Group" on and "Blend Clipped Layers as Group" off they cover its overlays | 1 |
 
 Farther away are four pixels under the corners of a half clear stroke (41), single pixels of a

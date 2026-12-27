@@ -2,7 +2,7 @@
 
 from images import Image, Transpose
 from images.editing import Editor
-from images.layers import Guides
+from images.layers import Effect, Guides, Pattern
 from images.selections import Selection
 from math import cos, inf, nan, radians, sin
 
@@ -105,6 +105,18 @@ def main() -> Raises[None, RuntimeError | ValueError]:
         except ValueError as error:
             print(error.message)
     editor.rotate(1e300)  # as any other angle
+    # A pattern keeps its size and angle, and starts where the corner of the layer goes.
+    editor = Editor.from_image(ramp(120, 80, "RGB"))
+    editor.change_effects([Effect.pattern_overlay(Pattern(Image.new("RGB", (4, 4), "red")))])
+    editor.rotate(30.0, crop=False)
+    columns, rows = editor.size
+    x = 0.5 * float(columns) - 60.0 * cos(radians(30.0)) - 40.0 * sin(radians(30.0))
+    y = 0.5 * float(rows) + 60.0 * sin(radians(30.0)) - 40.0 * cos(radians(30.0))
+    match editor.layers[1].effects[0].pattern:
+        case Pattern() as pattern:
+            print("pattern", abs(pattern.offset[0] - x) + abs(pattern.offset[1] - y) < 1e-9)
+        case None:
+            print("no pattern")
     small = Editor.from_image(ramp(2, 1, "RGB"))
     small.rotate(20.0)
     print("small", small.size)

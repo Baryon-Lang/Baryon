@@ -5,7 +5,7 @@ import random
 from images import Image
 from images.brushes import Brush
 from images.editing import Editor
-from images.layers import Adjustment, Effect, Ramp, StrokeSide
+from images.layers import Adjustment, Effect, Pattern, Ramp, StrokeSide
 
 
 def is_whole(editor: Editor) -> Raises[bool, ValueError]:
@@ -37,6 +37,8 @@ def touched(editor: InOut[Editor], rng: InOut[random.Random]) -> Raises[int, Val
 
 def main() -> Raises[None, ValueError]:
     rng = random.Random(4)
+    dots = Image.new("RGB", (7, 5), "white")
+    dots.putpixel((2, 1), (200, 40, 40))
     tried = [
         [Effect.drop_shadow(distance=9.0, size=8.0), Effect.stroke("white", 3.0)],
         [Effect.drop_shadow(angle=-30.0, distance=20.0, size=5.0, spread=0.5)],
@@ -45,6 +47,8 @@ def main() -> Raises[None, ValueError]:
         [Effect.stroke("red", 6.0, StrokeSide.INSIDE), Effect.color_overlay("blue", opacity=0.3)],
         [Effect.stroke("red", 7.0, StrokeSide.CENTER)],
         [Effect.gradient_overlay(Ramp.through([(0.0, "red"), (1.0, "blue")]))],
+        [Effect.pattern_overlay(Pattern(dots.copy()))],
+        [Effect.pattern_overlay(Pattern(dots.copy(), follows_layer=False))],
     ]
     for effects in tried:
         editor = Editor.from_image(Image.new("RGB", (240, 160), "#304050"))
