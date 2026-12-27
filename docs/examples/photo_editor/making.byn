@@ -77,6 +77,10 @@ def made_by(
             return color_temperature(image, 6500.0, 1e6 / (1e6 / 6500.0 - 0.8 * v[0]))
         case Filter.OLD_PHOTOGRAPH:
             return sepia(image, 0.01 * v[0])
+        case Filter.STRANGE_COLOURS:
+            return alien_map(image, (v[0], v[2], v[4]), (v[1], v[3], v[5]))
+        case Filter.SAFE_FOR_TELEVISION:
+            return broadcast_safe(image)
         case Filter.REDUCE_NOISE:
             return noise_reduction(image, v[0])
         case Filter.SMOOTH_SURFACES:
@@ -132,6 +136,9 @@ def made_by(
             return vignette(image, radius=0.01 * v[0], softness=0.01 * v[1])
         case Filter.SUN_IN_THE_LENS:
             return lens_flare(image, (0.01 * v[0], 0.01 * v[1]), 0.01 * v[2], 0.01 * v[3])
+        case Filter.SUN_WITH_RAYS:
+            place = (0.01 * v[0], 0.01 * v[1])
+            return gradient_flare(image, place, v[2] / step, rotation=v[3], hue=v[4])
         case Filter.EXPLODING_STAR:
             place = (0.01 * v[0], 0.01 * v[1])
             return supernova(image, place, v[2] / step, round(v[3]))
