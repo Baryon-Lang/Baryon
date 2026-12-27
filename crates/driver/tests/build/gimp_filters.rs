@@ -148,7 +148,10 @@ fn filters_are_saved_as_gimp_keeps_them() -> io::Result<()> {
     assert_eq!(stderr(&ran), "");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), WRITTEN);
     let name = "written-filters-stack.xcf";
-    assert!(fs::read(directory.join(name))? == fs::read(fixtures.join(name))?);
+    assert_eq!(
+        fs::read(directory.join(name))?,
+        fs::read(fixtures.join(name))?
+    );
     Ok(())
 }
 
