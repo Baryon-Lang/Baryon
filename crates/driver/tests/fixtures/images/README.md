@@ -84,6 +84,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `record_webp.py` | The script that writes those three with Pillow, NumPy and a small maker of odd lossy pictures |
 | `exr.byn` | The program that opens every OpenEXR file of `exr.npy`, compares its channels with `exr_channels.npy`, and damages it |
 | `exr.npy`, `exr_sizes.npy`, `exr_channels.npy` | The bytes of 34 small OpenEXR files, one after another, how many each has, and the numbers that the official library reads from them |
+| `exr_black.npy` | The bytes of an OpenEXR file of 6000 by 40 black pixels, packed as small as any can be |
 | `exr_saved.byn` | The program that writes OpenEXR files and opens them again |
 | `record_exr.py` | The script that writes those three with NumPy and OpenEXR 3.5.5 |
 | `profiles.byn` | The program that compares `images.profiles` with the `profiles*.npy` files, and checks files, damaged bytes and what is refused |
