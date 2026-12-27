@@ -7,6 +7,24 @@ from images.editing import Editor
 from images.selections import Selection
 
 
+def edit_names(editor: Editor) -> list[str]:
+    """The rows of the Edit menu."""
+    return [
+        "Undo", "Redo", "Cut", "Copy", "Paste", "Fill", "Clear", "Crop to selection", "Turn left",
+        "Turn right", "Mirror", "Upside down", "Scale", "Canvas size", "Straighten",
+        "16 bits a colour" if editor.mode == "RGBA" else "8 bits a colour",
+    ]
+
+
+def layer_names(is_adjustment: bool) -> list[str]:
+    """The rows of the Layer menu, when the chosen layer is an adjustment or another one."""
+    return [
+        "New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
+        "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
+        "Merge group", "Settings" if is_adjustment else "Effects",
+    ]
+
+
 def refusal(editor: Editor) -> str:
     """Why the pixels of the chosen layer cannot be changed, or nothing when they can. A group and
     an adjustment have none, only perhaps a mask."""
