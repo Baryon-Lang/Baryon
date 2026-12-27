@@ -1,0 +1,126 @@
+"""The axes of `Tabular1D` and `Tabular2D` (roadmap 4.2.19.12): what makes one fit to read, which
+cell of the table a point falls in, and the value within a cell.
+
+The steps are those of SciPy 1.18's `_evaluate_linear`, `_evaluate_nearest` and
+`evaluate_linear_2d` in its order, so every value has their bits.
+
+Internal to the standard library: `astrobaryon_models_tabular` holds the models.
+SciPy is copyright (c) 2001-2002 Enthought, Inc., 2003 SciPy Developers, under the BSD 3-clause
+license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+def table_places(count: int) -> Array[f64, 1]:
+    """The points 0, 1, 2, ... of a table of `count` values given none."""
+    out: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        out[k] = float(k)
+    return out
+
+
+def table_backwards(values: Array[f64, 1]) -> Array[f64, 1]:
+    """A copy of `values` from the last to the first."""
+    count = len(values)
+    out: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        out[k] = values[count - 1 - k]
+    return out
+
+
+def table_limits(axis: Array[f64, 1]) -> tuple[f64, f64]:
+    """The least and the greatest of an axis's points, which are its two ends."""
+    first = axis[0]
+    last = axis[len(axis) - 1]
+    return (first, last) if first <= last else (last, first)
+
+
+def check_table_method(method: str) -> Raises[None, ValueError]:
+    """Raises `ValueError` with SciPy's message for a method it does not know, and stops the
+    program at one that is not built yet."""
+    if method == "linear" or method == "nearest":
+        return
+    spline = method == "slinear" or method == "cubic" or method == "quintic" or method == "pchip"
+    assert not (spline or method == "splinef2d"), f"`method='{method}'` is not built yet"
+    raise ValueError(
+        "interpn only understands the methods 'linear', 'nearest', 'slinear', 'cubic', "
+        f"'quintic', 'pchip', and 'splinef2d'. You provided {method}."
+    )
+
+
+def check_table_axis(axis: Array[f64, 1], values: int, dimension: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` with SciPy's message unless the axis is strictly ascending or strictly
+    descending and has as many points as the table has `values` along it."""
+    count = len(axis)
+    if count == 0:
+        raise ValueError(f"There are no points in dimension {dimension}")
+    falling = axis[0] > axis[count - 1]
+    for k in range(count - 1):
+        ordered = axis[k + 1] < axis[k] if falling else axis[k + 1] > axis[k]
+        if not ordered:
+            raise ValueError(
+                f"The points in dimension {dimension} must be strictly ascending or descending"
+            )
+    if count != values:
+        raise ValueError(
+            f"There are {count} points and {values} values in dimension {dimension}"
+        )
+
+
+def check_table_inside(axis: Array[f64, 1], point: f64, dimension: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` with SciPy's message for a `point` outside the axis, or NaN."""
+    low, high = table_limits(axis)
+    if not (low <= point and point <= high):
+        raise ValueError(f"One of the requested xi is out of bounds in dimension {dimension}")
+
+
+def outside_table(axis: Array[f64, 1], point: f64) -> bool:
+    """Whether `point` lies below the least point of the axis or above its greatest."""
+    low, high = table_limits(axis)
+    return point < low or point > high
+
+
+def table_cell(axis: Array[f64, 1], point: f64) -> tuple[int, int, f64]:
+    """The two neighbours on the axis that `point` lies between, the lesser first, and how far
+    from the one to the other it is, from 0 to 1. A point past an end is in the cell at that end,
+    at a distance below 0 or above 1; an axis of one point gives it twice, at distance 0.
+
+    SciPy turns a descending axis round before it searches; here the search counts from the far
+    end instead, so that the arithmetic is the same and the axis stays as given."""
+    last = len(axis) - 1
+    if last == 0:
+        return (0, 0, 0.0)
+    falling = axis[0] > axis[last]
+    first = last if falling else 0
+    step = -1 if falling else 1
+    low = 0
+    width = last
+    while width > 1:
+        half = width // 2
+        low = low + half if point >= axis[first + step * (low + half)] else low
+        width -= half
+    high = low + 1
+    if falling:
+        low = last - low
+        high = last - high
+    return (low, high, (point - axis[low]) / (axis[high] - axis[low]))
+
+
+def table_between(
+    table: Array[f64, 2], nearest: bool, row: tuple[int, int, f64], column: tuple[int, int, f64]
+) -> f64:
+    """The value of `table` within the `_cell` of its rows and that of its columns: the `nearest`
+    corner's, or the four corners' weighted by distance, as SciPy adds them up."""
+    i0, i1, down = row
+    j0, j1, across = column
+    if nearest:
+        return table[i0 if down <= 0.5 else i1, j0 if across <= 0.5 else j1]
+    if i0 == i1 and j0 == j1:
+        return table[i0, j0]
+    if j0 == j1:
+        return table[i0, j0] * (1.0 - down) + table[i1, j0] * down
+    if i0 == i1:
+        return table[i0, j0] * (1.0 - across) + table[i0, j1] * across
+    result = 0.0 + table[i0, j0] * (1.0 - down) * (1.0 - across)
+    result = result + table[i0, j1] * (1.0 - down) * across
+    result = result + table[i1, j0] * down * (1.0 - across)
+    return result + table[i1, j1] * down * across

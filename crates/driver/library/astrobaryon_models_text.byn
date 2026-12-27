@@ -49,6 +49,8 @@ def model_text(
     for setting in settings:
         lines.append(setting.copy())
     lines.append("Parameters:")
+    if len(columns) == 0:
+        return "\n".join(lines)
     fitted = _fitted(columns)
     for row in range(len(fitted[0])):
         cells = [column[row].copy() for column in fitted]

@@ -12,7 +12,7 @@ use std::time::Duration;
 /// all colours has three. The picture in the window stays as it is.
 #[test]
 fn the_example_photo_editor_saves_few_colours() -> io::Result<()> {
-    let (directory, program) = build_files("gui-photo-export", EDITOR)?;
+    let (directory, program) = build_files("gui-photo-few-colours", EDITOR)?;
     let Some(screen) = Screen::start(&directory)? else {
         return Ok(());
     };

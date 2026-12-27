@@ -10,6 +10,7 @@ and exposures come out a little different.
 
 from images_adjustment_tables import curves_table, exposure_table, levels_table
 from images_checks import check_finite, check_share, check_signed
+from images_color_tables import rows_of
 
 Range = tuple[f64, f64, f64, f64, f64]  # the five numbers of `Adjustment.levels`
 Points = list[tuple[f64, f64]]  # those of `Adjustment.curves`
@@ -34,6 +35,7 @@ class AdjustmentKind(Enum):
     CHANNEL_MIXER = 9
     BLACK_AND_WHITE = 10
     SELECTIVE_COLOR = 11
+    COLOR_LOOKUP = 12
 
 
 class HueBand(Struct, Copy):
@@ -70,30 +72,34 @@ class Adjustment(Struct):
 
     kind: AdjustmentKind
     settings: list[f64]
-    _table: Array[f64, 2]  # what becomes of the numbers of each channel, or no rows
+    _table: Array[f64, 2]  # what becomes of the numbers of each channel or of colours, or no rows
 
     def invert() -> Adjustment:
         """Black for white, and each colour for its opposite."""
         return Adjustment(AdjustmentKind.INVERT, [], _no_table())
 
-    def threshold(level: f64 = 0.5) -> Raises[Adjustment, ValueError]:
+    def threshold(level: f64 = 0.5, *, bits: int = 8) -> Raises[Adjustment, ValueError]:
         """White for all that is as bright as `level`, 0 to 1, or brighter, and black for the rest.
+        `bits`, 8 or 16, are those of a sample: how bright a colour is counts in as fine steps.
 
         # Errors
 
-        `ValueError` when `level` is out of range."""
+        `ValueError` when `level` is out of range, or there are other `bits`."""
         check_share("level", level)
-        return Adjustment(AdjustmentKind.THRESHOLD, [level], _no_table())
+        _check_bits(bits)
+        return Adjustment(AdjustmentKind.THRESHOLD, [level, f64(bits)], _no_table())
 
-    def posterize(count: int = 4) -> Raises[Adjustment, ValueError]:
-        """Only `count` values, 2 to 255, for each channel.
+    def posterize(count: int = 4, *, bits: int = 8) -> Raises[Adjustment, ValueError]:
+        """Only `count` values, 2 to 255, for each channel. `bits`, 8 or 16, are those of a sample,
+        which Photoshop shares out among the values a little differently.
 
         # Errors
 
-        `ValueError` when `count` is out of range."""
+        `ValueError` when `count` is out of range, or there are other `bits`."""
+        _check_bits(bits)
         if count < 2 or count > 255:
             raise ValueError(f"count is 2 to 255, not {count}")
-        return Adjustment(AdjustmentKind.POSTERIZE, [f64(count)], _no_table())
+        return Adjustment(AdjustmentKind.POSTERIZE, [f64(count), f64(bits)], _no_table())
 
     def levels(
         low_input: f64 = 0.0, high_input: f64 = 1.0, gamma: f64 = 1.0, low_output: f64 = 0.0,
@@ -223,16 +229,25 @@ class Adjustment(Struct):
 
     def black_and_white(
         red: f64 = 0.4, yellow: f64 = 0.6, green: f64 = 0.4, cyan: f64 = 0.6, blue: f64 = 0.2,
-        magenta: f64 = 0.8,
+        magenta: f64 = 0.8, *, tint: tuple[f64, f64, f64] | None = None,
     ) -> Raises[Adjustment, ValueError]:
-        """A grey picture in which each of six colours is as bright as its number says, -2 to 3.
+        """A grey picture in which each of six colours is as bright as its number says, -5 to 5.
+        A `tint`, red, green and blue from 0 to 1, colours the greys and leaves them as bright.
+        In `settings` it comes last.
 
         # Errors
 
         `ValueError` when a number is out of range."""
         settings = [red, yellow, green, cyan, blue, magenta]
         for share in settings:
-            _check_within(share, 3.0)
+            _check_within(share, 5.0)
+        match tint:
+            case None:
+                pass
+            case color:
+                for part in [color[0], color[1], color[2]]:
+                    check_share("a tint", part)
+                    settings.append(part)
         return Adjustment(AdjustmentKind.BLACK_AND_WHITE, settings, _no_table())
 
     def selective_color(
@@ -255,6 +270,19 @@ class Adjustment(Struct):
                 settings.append(share)
         return Adjustment(AdjustmentKind.SELECTIVE_COLOR, settings, _no_table())
 
+    def color_lookup(table: Array[f64, 4]) -> Raises[Adjustment, ValueError]:
+        """What a `table` says becomes of each colour, which photographers call a LUT. It has the
+        new colour, 0 to 1, for a grid of old ones: `table[i, j, k]` is for the red `i`, the green
+        `j` and the blue `k`, which go from none to full, 2 to 255 of each. What lies between them
+        is mixed. `settings` has how many there are of each.
+
+        # Errors
+
+        `ValueError` when the table has another shape, or a number in it is none."""
+        rows = rows_of(table)
+        sides = [f64(table.shape[0]), f64(table.shape[1]), f64(table.shape[2])]
+        return Adjustment(AdjustmentKind.COLOR_LOOKUP, sides, rows)
+
 
 def exposed(stops: f64, offset: f64, gamma: f64, power: f64) -> Raises[Adjustment, ValueError]:
     """`Adjustment.exposure` for numbers that are light to the 1 / `power`.
@@ -273,6 +301,12 @@ def exposed(stops: f64, offset: f64, gamma: f64, power: f64) -> Raises[Adjustmen
 def _no_table() -> Array[f64, 2]:
     """The table of a kind that needs none."""
     return Array.zeros((0, 0), f64)
+
+
+def _check_bits(bits: int) -> Raises[None, ValueError]:
+    """Raises the error for samples of other than 8 or 16 bits."""
+    if bits != 8 and bits != 16:
+        raise ValueError(f"bits are 8 or 16, not {bits}")
 
 
 def _check_within(value: f64, most: f64) -> Raises[None, ValueError]:

@@ -5,6 +5,7 @@ as AstroPy's `wcs.wcs` holds them, and `setup`, which makes them ready for the s
 
 from math import isfinite, isnan, nan, pi
 
+from astrobaryon_wcs_parts import Auxprm, Celprm, cel_of
 from astrobaryon_wcs_project import projection_code
 from astrobaryon_wcs_shapes import shape_code, shape_of
 from astrobaryon_wcs_sphere import pole, pole_at
@@ -50,6 +51,7 @@ class Wcsprm(Struct):
     name: str  # `WCSNAME`, the system's title; empty when not given
     cname: list[str]  # `CNAMEi`, each axis's name; empty when not given
     pv: list[tuple[int, int, f64]]  # the `PVi_m` projection parameters, `(i, m, value)`
+    aux: Auxprm  # how large the Sun or a planet is, and where it was seen from
     _has_tpv: bool  # whether there is a TPV distortion, taken out of `ctype` and `pv`
     _tpv: list[tuple[int, int, f64]]  # its `PVi_m`, as in `pv`
 
@@ -82,6 +84,7 @@ class Wcsprm(Struct):
         self.name = ""
         self.cname = [""] * naxis
         self.pv = []
+        self.aux = Auxprm()
         self._has_tpv = False
         self._tpv = []
 
@@ -100,6 +103,12 @@ class Wcsprm(Struct):
     def get_pv(self) -> list[tuple[int, int, f64]]:
         """The `PVi_m` parameters, each `(i, m, value)`."""
         return self.pv.copy()
+
+    @property
+    def cel(self) -> Celprm:
+        """The projection of the two axes on the sky and how it is turned, a copy; an empty one for
+        a system without such axes, or whose keywords do not fit together."""
+        return _celprm(self)
 
 
 def copied(prm: Wcsprm) -> Wcsprm:
@@ -125,6 +134,7 @@ def copied(prm: Wcsprm) -> Wcsprm:
     made.name = prm.name.copy()
     made.cname = prm.cname.copy()
     made.pv = prm.pv.copy()
+    made.aux = prm.aux
     made._has_tpv = prm._has_tpv
     made._tpv = prm._tpv.copy()
     return made
@@ -282,6 +292,31 @@ def _check_parameters(prm: Wcsprm) -> Raises[None, ValueError]:
         if number >= 5 and (name == "TAN" or axis_kind(prm.ctype[axis - 1]) == 1):
             message = "Unrecognized coordinate transformation parameter."
             raise ValueError(f"PV{axis}_{number}: {message}")
+
+
+def _celprm(given: Wcsprm) -> Celprm:
+    """`Wcsprm.cel`."""
+    lng, lat = celestial_axes(given)
+    if lng < 0:
+        return Celprm()
+    prm = normalized(given)
+    sky = Wcsprm(2)
+    for k, i in [(0, lng), (1, lat)]:
+        sky.ctype[k] = prm.ctype[i].copy()
+        sky.cunit[k] = prm.cunit[i].copy()
+        sky.crval[k] = prm.crval[i]
+        for axis, number, value in prm.pv:
+            if axis == i + 1:
+                sky.pv.append((k + 1, number, value))
+    sky.lonpole = prm.lonpole
+    sky.latpole = prm.latpole
+    try:
+        ready = _prepared(sky)
+        parameters = [(number, value) for axis, number, value in sky.pv if axis == 2]
+        latpole = _parameter(sky, 1, 4, sky.latpole)
+        return cel_of(ready, projection_of(sky.ctype[0]), parameters, latpole)
+    except ValueError:
+        return Celprm()
 
 
 def is_celestial(prm: Wcsprm) -> bool:

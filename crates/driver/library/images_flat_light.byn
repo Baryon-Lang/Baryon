@@ -27,16 +27,17 @@ _MANY: Final = 24_000
 
 
 class Filling(Struct, Copy):
-    """The fields of a layer that `fills_color`, or 1 and False."""
+    """The fields of a layer that `fills_color`, or 1 and False, and its gamma."""
 
     fill: f64
     alpha_fills: bool
+    gamma: f64
 
 
 class Lights(Struct):
     """What gives the light of a sample."""
 
-    bytes: Tables  # for 8 bits
+    bytes: Tables  # for 8 bits, empty where no layer has them
     words: Tables  # for 16 bits, empty where there are too few pixels to be worth it
     in_numbers: bool  # whether the numbers stay as they are, and no light is made of them
 
@@ -46,7 +47,9 @@ def lights_for(layers: list[Layer], pixels: int, in_numbers: bool) -> Lights:
     `in_numbers`."""
     deep = 0 if in_numbers else sum(int(";16" in layer.image.mode) for layer in layers)
     words = word_tables() if deep * pixels >= _MANY else no_tables()
-    return Lights(byte_tables(), words, in_numbers)
+    # Making this one takes 20 microseconds, longer than all else in a picture of 4 by 4 floats.
+    has_bytes = not in_numbers and any([layer.image._depth == 8 for layer in layers])
+    return Lights(byte_tables() if has_bytes else no_tables(), words, in_numbers)
 
 
 def deep_picture(
@@ -103,19 +106,19 @@ def light_row(
         mode = Blend.NORMAL if task.is_lowest else layers[k].mode
         composite = Composite.UNION if task.is_lowest else composite_of(layers[k])
         opacity = opacity_of(layers[k], task.is_lowest)
-        filling = Filling(1.0, False)
+        filling = Filling(1.0, False, layers[k].gamma)
         if fills_color(layers[k]) and not task.is_lowest:
-            filling = Filling(layers[k].fill, layers[k].alpha_fills)
+            filling = Filling(layers[k].fill, layers[k].alpha_fills, 0.0)
         if layers[k].adjustment is not None:
             _adjust(light, layers[k], (left, row), lights.in_numbers)
             continue
         if task.deed == Deed.LAY:
             x, y = left - layers[k].at[0], row - layers[k].at[1]
             above = _light_of_row(layers[k].image, x, y, right - left, lights)
-            shares = _shares_of_row(layers[k], x, y, right - left)
+            shares = shares_of_row(layers[k], x, y, right - left)
             _lay(light, above, shares, mode, opacity, composite, lights.in_numbers, filling)
             continue
-        shares = _shares_of_row(layers[k], left, row, right - left)
+        shares = shares_of_row(layers[k], left, row, right - left)
         below = outer.pop()
         if task.deed == Deed.CLOSE:
             _lay(below, light, shares, mode, opacity, composite, lights.in_numbers, filling)
@@ -132,7 +135,7 @@ def _adjust(
     picture."""
     match layer.adjustment:
         case Adjustment() as adjustment:
-            shares = _shares_of_row(layer, place[0], place[1], light.shape[0])
+            shares = shares_of_row(layer, place[0], place[1], light.shape[0])
             way = Way(layer.opacity * layer.fill, layer.mode, in_numbers, in_numbers)
             lay_adjustment(light, adjustment, shares, way)
         case None:
@@ -193,8 +196,9 @@ def _lit[T: Number](
     return light
 
 
-def _shares_of_row(layer: Layer, x: int, y: int, width: int) -> Array[f32, 1]:
-    """How much the mask of `layer` shows of the same pixels: all without a mask."""
+def shares_of_row(layer: Layer, x: int, y: int, width: int) -> Array[f32, 1]:
+    """How much the mask of `layer` shows of the `width` pixels of its row `y` from `x` on: all
+    without a mask."""
     match layer.mask:
         case Selection() as mask:
             shares: Array[f32, 1] = Array.zeros(width, f32)
@@ -232,7 +236,8 @@ def _lay(
         if composite != Composite.UNION or not is_shown:
             if in_numbers:
                 made = laid_over_numbers(
-                    old, new, mode, share, composite, filling.fill, filling.alpha_fills
+                    old, new, mode, share, composite, filling.fill, filling.alpha_fills,
+                    filling.gamma,
                 )
             else:
                 made = laid_over(old, new, mode, share, composite)

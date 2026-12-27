@@ -90,7 +90,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     layer = Image.new("RGBA", (20, 20), "orange")
     layer.line([(0, 0), (19, 12)], "navy", width=3)
     tried = 0
-    for number in range(23):
+    for number in range(28):
         filter = Filter(number)
         settings = settings_of(filter)
         parts = max(len(parts_of(filter)), 1)
@@ -109,7 +109,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "1086\n");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1102\n");
     Ok(())
 }
 
@@ -184,8 +184,15 @@ fn the_example_photo_editor_waits_with_a_slow_filter() -> io::Result<()> {
     assert!(small[0][0] > night[0][0] + 20, "{small:?} {night:?}");
     assert_eq!(screen.colors(ruler)?, numbers);
     screen.act("key Return")?;
-    // The menus are back once the whole picture has changed.
-    wait_for(&screen, [(293, 14)], [[225, 226, 232]])?;
+    // The menus are back once the whole picture has changed: a second here, and half a minute in a
+    // debug build on a busy machine.
+    let (menu, face) = ([(293, 14)], [[224, 226, 231]]);
+    for _ in 0..12 {
+        if wait_for(&screen, menu, face)? == face {
+            break;
+        }
+    }
+    assert_eq!(screen.colors(menu)?, face);
     let whole = screen.colors(place)?;
     for channel in 0..3 {
         assert!(

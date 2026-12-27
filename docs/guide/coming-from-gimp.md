@@ -117,6 +117,7 @@ Not here: Distort. Quick Mask and Float belong to an editor.
 | Scale Image, Scale Layer | `image.resize(size)`, or `image.thumbnail(size)` to fit into a size |
 | Canvas Size | `image.crop(box)`, which may reach past the edges |
 | Crop to Selection | `image.crop(selection.bounds())` |
+| Crop to Content, Zealous Crop | [`crop_to_content(image)`](../reference/image-filters.md#empty-edges), `crop_to_content(image, inside=True)` ≠ |
 | Transform > Flip, Rotate 90° | `image.transpose(...)` |
 | Transform > Arbitrary Rotation | `image.rotate(angle)`, or [`editor.rotate(angle)`](../reference/image-editing.md#straightening) of an `Editor`, which cuts the corners off |
 | Transform > Offset | `image.offset(across, down)` |
@@ -126,11 +127,10 @@ Not here: Distort. Quick Mask and Float belong to an editor.
 | Layer groups, several layers | [`merge_layers([Layer(below), Layer(above, opacity=0.5)], size)`](../reference/image-layers.md); `editor.add_group(name)` of an [`Editor`](../reference/image-editing.md#groups) |
 | Transparency > Add, Remove Alpha Channel | `image.convert("RGBA")`, `image.convert("RGB")` |
 | Transparency > Color to Alpha | `color_to_alpha(image, "white")` |
+| Transparency > Semi-Flatten, Threshold Alpha | `semi_flatten(image, "navy")`, `threshold_alpha(image, 0.5)` |
 
 Remove Alpha Channel in GIMP lays the picture on the background colour, and `convert("RGB")` only
 drops the alpha. For the former, lay the picture on a plain one with `with_layer`.
-
-Not here: Zealous Crop, Threshold Alpha and Semi-Flatten.
 
 ## Colors
 
@@ -162,7 +162,8 @@ Exchange.
 
 ## Filters
 
-[Blurs](../reference/image-blurs.md) and [detail, edges and noise](../reference/image-detail.md) are
+[Blurs](../reference/image-blurs.md), [bending](../reference/image-distorts.md) and
+[detail, edges and noise](../reference/image-detail.md) are
 in `images.filters` too.
 
 | GIMP | Write |
@@ -179,12 +180,15 @@ in `images.filters` too.
 | Enhance > Red Eye Removal | [`remove_red_eye`](../reference/image-colors.md#photographs) ≠, on a selection |
 | Edge-Detect > Edge, Laplace | `edge` ≠, `laplace` ≠ |
 | Edge-Detect > Sobel, Difference of Gaussians, Image Gradient | `sobel`, `difference_of_gaussians`, `image_gradient` |
+| Distorts > Ripple, Waves, Shift | `ripple` ≠, `waves` ≠, `shift` ≠ |
+| Distorts > Whirl and Pinch, Spherize, Apply Lens | `whirl_pinch` ≠, `spherize` ≠, `apply_lens` ≠ |
+| Distorts > Lens Distortion, Polar Coordinates, Kaleidoscope | `lens_distortion` ≠, `polar_coordinates` ≠, `kaleidoscope` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
-Not here: Antialias, NL Filter, Neon, HSV Noise and CIE LCh Noise. The menus
-Distorts, Light and Shadow, Map, Artistic, Decor, Combine, Web and Animation are planned.
+Not here: Antialias, NL Filter, Neon, HSV Noise and CIE LCh Noise. The rest of Distorts and the
+menus Light and Shadow, Map, Artistic, Decor, Combine, Web and Animation are planned.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
 [`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours, so
@@ -208,8 +212,9 @@ the same settings give another picture of the same kind.
 | Color Picker | `image.to_array(u8)[row, column, :]` |
 | Paintbrush, Pencil, Airbrush | [`Brush(12.0).paint(image, path, "red")`](../reference/image-brushes.md), with `hard=True` or a `rate` ≠ |
 | Eraser, Smudge | `brush.erase(image, path)`, `brush.smudge(image, path)` ≠ |
-| Paint Dynamics, brushes from files | `Dynamic`, [`load_brush("a.gbr")`](../reference/image-resources.md), also in [`Editor.paint`](../reference/image-editing.md#a-pen-and-brushes-from-files) |
+| Paint Dynamics, brushes from files | `Dynamic`, [`load_brush("a.gbr")`](../reference/image-resources.md), also in [`Editor.paint`](../reference/image-editing.md#a-pen-and-brushes-from-files), and a tablet's [pen](../reference/window.md#a-pen) |
 | Clone, Heal, Dodge / Burn | [`clone`, `heal`, `dodge`](../reference/image-retouch.md) ≠, or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
+| Warp Transform | [`warp(image, places, brush, Warp.GROW, 0.2)`](../reference/image-retouch.md#warp), or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
 | Symmetry Painting | [`mirrored_copies`, `turned_copies`, `tiled_copies`](../reference/image-symmetry.md) |
 | Paths, Edit > Stroke Path | [`Path`](../reference/image-paths.md) and its `stroke`; an `Editor` [keeps them](../reference/image-editing.md#paths) |
 | Bucket Fill | `editor.fill(color, area)` of [an `Editor`](../reference/image-editing.md#a-part-of-the-picture), or `fill` of [`images.fills`](../reference/image-fills.md) ≠ |
@@ -217,7 +222,7 @@ the same settings give another picture of the same kind.
 | Text | [`editor.add_text(Text("Hello"))`](../reference/image-editing.md#texts) of an `Editor`, `image.text(...)` or [`Font.default(24.0).path("Hello")`](../reference/image-text.md) ≠ |
 | Rotate, Scale, Shear, Perspective | [`resample(image, Transform.rotation(5.0))`](../reference/image-transforms.md) ≠, or on a layer of an `Editor` [`editor.transform_layer(...)`](../reference/image-editing.md#scaling-and-turning-a-layer) ≠ |
 
-The Cage, Warp, Ink and MyPaint tools have no counterpart here.
+The Cage, Ink and MyPaint tools have no counterpart here.
 
 ## An editor with a window
 
@@ -244,8 +249,10 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Image > Flatten Image, Layer > Merge Down | Layer: Flatten, Merge down |
 | Layer > New Layer, New Layer Group, Duplicate, Delete, Stack | Layer, or a pull in the list of layers |
 | Layer > Mask | Layer: Add mask, Apply mask, Delete mask, Select by mask; Mask above the list |
-| Mode, opacity | Blending and Opacity above the list of layers |
+| Mode, opacity | Blending and Opacity below the list of layers |
+| Layer mode in perceptual or linear light | More, beside Blending: "Mix as Photoshop does" is perceptual |
 | Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter; most also in Adjust, as a layer that changes no pixel |
+| A look from a `.cube` file, for which GIMP needs a plug-in | Adjust: Table from a file |
 | Colors > Exposure, Mono Mixer, Colorize, Threshold, Posterize | Adjust |
 | Filters > Blur > Gaussian, Median, Pixelize, Selective Gaussian, Linear Motion, Lens | Filter: Blur, Remove specks, Tiles, Smooth surfaces, Motion blur, Lens blur |
 | Filters > Enhance > Sharpen, Noise Reduction, High Pass; Edge-Detect; RGB Noise | Filter: Sharpen, Reduce noise, Fine detail; Edges; Grain |
@@ -253,7 +260,7 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Colors > White Balance, Color Temperature, Sepia | Filter: White balance, Warmth, Old photograph |
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour |
 | Paintbrush, Pencil, Eraser, Bucket Fill, Gradient, Text, Color Picker | Paint, Erase, Fill, Gradient, Write, Pick a colour |
-| Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen | Retouch |
+| Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen, Warp Transform | Retouch |
 | Rectangle, Ellipse, Free and Fuzzy Select | Select, with a choice of the shape |
 | Select > Save to Channel, Channel to Selection | Select: Kept |
 | Scissors Select | Path: a point here and there on the edge, then Along edges |

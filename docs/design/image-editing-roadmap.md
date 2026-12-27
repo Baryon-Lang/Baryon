@@ -139,8 +139,14 @@ not from a count of users: what most photographs need comes first.
 | 27 | 4.8.160 | Cut a thing out by its edges: a few points on it, or a rough selection round it |
 | 28 | 4.8.161 | See whether a picture is too dark, or its light parts have burnt out |
 | 29 | 4.8.163 | Make a small PNG file for a page or a letter |
-| 30 | 4.8.5.10, 4.8.165 | Open the dark parts of a photograph, or take red eyes out |
-| 31 | 4.8.105 | Edit a picture larger than memory |
+| 30 | 4.8.167 | Set how a layer of a Photoshop file mixes, or make a hole in the layers below |
+| 31 | 4.8.168 | Give a photograph the look that a `.cube` file holds |
+| 32 | 4.8.136 | Paint with the pen of a tablet, whose pressure counts |
+| 33 | 4.8.170 | Push, grow, shrink or swirl a part of a picture under the brush |
+| 34 | 4.8.174 | Empty edges cut off, also between things, and half clear pixels made clear or solid |
+| 35 | 4.8.10.6, 4.8.10.7 | The filters of the menu Distorts: first those that move pixels, then the rest |
+| 36 | 4.8.5.10, 4.8.165 | Open the dark parts of a photograph, or take red eyes out |
+| 37 | 4.8.105 | Edit a picture larger than memory |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a
 little to `images.editing` and the rest to the example. They take the parts of the larger rows below
