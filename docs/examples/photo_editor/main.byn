@@ -334,6 +334,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             said = name.copy() if opened is None and name != "" else said
         if opened is not None:
             exchange.turn_to(opened, editor)
+            listing.waiting = None  # a slider that is held is not for this picture
             pictures.rest(editor, view)
             pictures.add(name)
             editor = opened
@@ -498,6 +499,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if closes or picture != pictures.shown:
             turn, seen = pictures.taken(picture, closes)
             exchange.turn_to(turn, editor)
+            listing.waiting = None
             if not closes:
                 pictures.rest(editor, view)
             editor = turn
