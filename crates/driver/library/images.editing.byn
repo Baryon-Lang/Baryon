@@ -27,13 +27,14 @@ pixels says which part it was, so a window can draw just that. The example progr
 
 The layers and the steps are a `Stack`, in `images_editing_stack`, what changes the whole picture a
 `Whole`, in `images_editing_whole`, the list of the layers with its groups an `Order`, in
-`images_editing_order`, and strokes of a brush a `Painter`, in `images_editing_painter`. What it
-takes to turn a step back is in the file `images_editing_steps`, what a finished one keeps in
-`images_editing_tiles`, what is selected in `images_editing_area`, masks in `images_editing_masks`,
-what a stroke covers in `images_editing_strokes`, pulling a layer about in `images_editing_moves`,
-scaling and turning one in `images_editing_turns`, what is cut or copied in
-`images_editing_cutouts`, what the samples mean as colours in `images_editing_colors`, small
-pictures of layers in `images_editing_small`, and saving in `images_editing_files`.
+`images_editing_order`, strokes of a brush a `Painter`, in `images_editing_painter`, and those that
+warp a `Warper`, in `images_editing_warper`. What it takes to turn a step back is in the file
+`images_editing_steps`, what a finished one keeps in `images_editing_tiles`, what is selected in
+`images_editing_area`, masks in `images_editing_masks`, what a stroke covers in
+`images_editing_strokes`, pulling a layer about in `images_editing_moves`, scaling and turning one
+in `images_editing_turns`, what is cut or copied in `images_editing_cutouts`, what the samples mean
+as colours in `images_editing_colors`, small pictures of layers in `images_editing_small`, and
+saving in `images_editing_files`.
 """
 
 from images import Image
@@ -57,6 +58,7 @@ from images_editing_painter import Painter
 from images_editing_stack import Going
 from images_editing_steps import Look as Look
 from images_editing_turns import transformed, transformed_mask
+from images_editing_warper import Warper
 from images_groups import is_whole, listed, pictures_in, start_of
 from images_layered import check, shares_of
 from images_texts import Text as Text
@@ -73,7 +75,7 @@ class Editor(Struct):
     Each step keeps the tiles it changed, 4 bytes for a pixel: 96 MB for a filter on a whole picture
     of 24 million pixels. All together take at most what `limit_steps` says."""
 
-    _painter: Embed[Painter]  # the layers, the picture, the steps, and strokes of a brush
+    _warper: Embed[Warper]  # the layers, the picture, the steps, and strokes of a brush
     _move: Move  # how far the layer lies from its place in `_base`, while it moves
     _starts: list[Start]  # where the patterns of its layer started before those moves
     is_simplified: bool  # whether the file held more than the editor keeps
@@ -83,7 +85,7 @@ class Editor(Struct):
         profile: Profile | None = None,
     ) -> Raises[None, ValueError]:
         """An editor of plain `layers`, at least one. `from_layers` takes any."""
-        self._painter = Painter.of(layers, size, profile)
+        self._warper = Warper(Painter.of(layers, size, profile), Array.zeros((0, 0, 2), f32))
         self._move = Move((0, 0, 0, 0), 0, 0)
         self._starts = []
         self.is_simplified = is_simplified
@@ -165,7 +167,7 @@ class Editor(Struct):
             editor = Editor.from_image(Image.open(path), profile)
             editor.is_simplified = not is_known
             try:
-                editor._painter._order._whole._stack._colors.exif = exif_in(path)
+                editor._warper._painter._order._whole._stack._colors.exif = exif_in(path)
             except ValueError as error:
                 pass  # damaged notes are none
             return editor
@@ -181,9 +183,9 @@ class Editor(Struct):
         paths = copied_paths(opened.paths)
         channels = copied_channels(opened.channels)
         editor = Editor.from_layers(opened.layers, opened.size, profile)
-        editor._painter._order._whole._stack.guides = guides
-        editor._painter._order._whole._stack.paths = paths
-        editor._painter._order._whole._stack.channels = channels
+        editor._warper._painter._order._whole._stack.guides = guides
+        editor._warper._painter._order._whole._stack.paths = paths
+        editor._warper._painter._order._whole._stack.channels = channels
         editor.is_simplified = extras > 0
         return editor
 
@@ -219,7 +221,8 @@ class Editor(Struct):
         says.
         """
         write(
-            path, self.layers, self.flat, self._painter._order._whole._stack._colors, quality,
+            path, self.layers, self.flat,
+            self._warper._painter._order._whole._stack._colors, quality,
             notes, place, lossless, self.guides, self.paths, self.channels,
         )
 

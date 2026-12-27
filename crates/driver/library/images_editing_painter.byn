@@ -56,10 +56,7 @@ class Painter(Struct):
         )
 
     def begin(self: InOut[Self]) -> None:
-        """Begins a stroke on the chosen layer, a new step, which `paint` goes on with, or one of
-        the tools that retouch: `clone`, `heal`, `dodge`, `smudge`, `blur` and `sharpen`. A stroke
-        is for one of them. A group and an adjustment have no pixels to paint on, so
-        that after this the tools do nothing there."""
+        """Begins a stroke, as `begin` of `Warper` says."""
         if not (self.layers[self.chosen].has_pixels() or self.is_on_mask):
             self._going = Going.NOTHING
             return
@@ -278,11 +275,15 @@ class Painter(Struct):
         self._reach = (
             min(left, box[0]), min(top, box[1]), max(right, box[2]), max(bottom, box[3]),
         )
+        self._ready(box)
+        return box
+
+    def _ready(self: InOut[Self], box: tuple[int, int, int, int]) -> Raises[None, ValueError]:
+        """Sees that `_before` can give the part `box`."""
         if not self._has_base:
             self._base = image_from(self._mask_base)
             self._has_base = True
         self._keep(box)
-        return box
 
     def _shares(self, box: tuple[int, int, int, int]) -> Array[f32, 2]:
         """How much of each pixel in the part `box` the stroke covers, as far as it is selected."""

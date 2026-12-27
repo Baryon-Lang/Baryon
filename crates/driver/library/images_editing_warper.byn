@@ -1,0 +1,92 @@
+"""Internal file of the image library (roadmap 4.8.170): strokes of an `Editor` that push, swell and
+swirl a layer or its mask. A program cannot import this file; it reaches this through its `Editor`.
+
+The marks of a stroke change one field, and the layer as it was before the stroke is read through
+it. So a long stroke blurs no more than a short one.
+"""
+
+from images import Image
+from images.brushes import Brush
+from images.retouch import Warp
+from images.selections import Selection
+from images_editing_painter import Painter
+from images_editing_stack import Going
+from images_retouch_warp import box_of_marks, lay_marks, marks_of, seen_through, source_of
+
+
+class Warper(Struct):
+    """Layers with their steps and strokes, and where the pixels of a stroke that warps come
+    from."""
+
+    _painter: Embed[Painter]
+    _field: Array[f32, 3]  # the way right and down to there, no rows until a stroke warps
+
+    def begin(self: InOut[Self]) -> None:
+        """Begins a stroke on the chosen layer, a new step, which `paint` goes on with, or one of
+        the tools that retouch: `clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen` and `warp`. A
+        stroke is for one of them. A group and an adjustment have no pixels to paint on, so that
+        after this the tools do nothing there."""
+        self._painter.begin()
+        self._field = Array.zeros((0, 0, 2), f32)
+
+    def warp(
+        self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush,
+        way: Warp = Warp.PUSH, amount: f64 = 1.0,
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Goes on with the stroke from `start` to `end`, and warps the layer as `warp` of
+        `images.retouch` does, `amount` for each such piece. Gives the part that this concerns. What
+        is not selected stays, though its colours may be pushed into what is.
+
+        # Errors
+
+        `ValueError` when a place is not finite, the brush has no size, or `amount` is out of range
+        for the `way`."""
+        marks = marks_of(start, end, brush.size, brush.hardness, way, amount)
+        box = box_of_marks(marks, self.size)
+        if self._going != Going.PAINT or box[0] >= box[2]:
+            return (0, 0, 0, 0)
+        columns, rows = self.size
+        left, top, last, bottom = self._reach
+        if self._field.shape[0] == 0:
+            self._field = Array.zeros((rows, columns, 2), f32)  # the first piece of its stroke
+        self._reach = (
+            min(left, box[0]), min(top, box[1]), max(last, box[2]), max(bottom, box[3]),
+        )
+        lay_marks(self._field, marks)
+        source = source_of(self._field, box)
+        self._ready(source)
+        made = seen_through(self._before(source), (source[0], source[1]), self._field, box)
+        for row in range(box[1], box[3]):
+            for column in range(box[0], box[2]):
+                right, down = self._field[row, column, 0], self._field[row, column, 1]
+                is_moved = right != f32(0.0) or down != f32(0.0)
+                self._stroke.cover[row, column] = f32(1.0 if is_moved else 0.0)
+        if self._area.is_set:
+            chosen = Selection.from_array(self._shares(box))
+            made = chosen.apply(self._before(box), made)
+        self._put(box, made)
+        self._drop_twice()
+        return box
+
+    def _drop_twice(self: InOut[Self]) -> None:
+        """Lets go of what the newest piece covered, when an earlier one of its stroke covered all
+        of that: to turn the step back takes only the first. A brush that is held in one place would
+        fill the memory."""
+        step = len(self._done) - 1
+        if len(self._done[step].patches) > 0:
+            newest = self._done[step].patches[-1].box()
+            # The newest holds itself.
+            if sum([int(_holds(part.box(), newest)) for part in self._done[step].patches]) > 1:
+                self._done[step].patches.pop()
+        if len(self._done[step].parts) > 0:
+            newest = self._done[step].parts[-1].box()
+            if sum([int(_holds(part.box(), newest)) for part in self._done[step].parts]) > 1:
+                self._done[step].parts.pop()
+
+
+def _holds(outer: tuple[int, int, int, int], inner: tuple[int, int, int, int]) -> bool:
+    """Whether all of the box `inner` lies in the box `outer`."""
+    return (
+        outer[0] <= inner[0] and outer[1] <= inner[1]
+        and outer[2] >= inner[2] and outer[3] >= inner[3]
+    )
