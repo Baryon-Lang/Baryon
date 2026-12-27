@@ -26,7 +26,7 @@ FILES = [  # the name of a file, and which of its adjustment layers
     ("levels_rgb", 2), ("curves_rgb", 1), ("exposure_rgb", 0), ("brightnesscontrast_legacy_rgb", 0),
     ("huesaturation_rgb", 3), ("huesaturation_saturation_rgb", 2),
     ("huesaturation_lightness_rgb", 1), ("huesaturation_colorize_rgb", 0),
-    ("blackandwhite_rgb", 0),
+    ("blackandwhite_rgb", 0), ("blackandwhite_out_of_range_rgb", 0), ("blackandwhite_tint_rgb", 0),
 ]
 
 

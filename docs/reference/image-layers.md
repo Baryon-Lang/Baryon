@@ -87,19 +87,104 @@ where the layer is, and `INTERSECTION` only where both are.
 Two fields are for layers that mix [as in Photoshop](#photoshop-files) and are set after the layer
 is made. `fill`, 1.0 at first, is how much of the layer's own pixels shows. It is one more opacity,
 but in the modes `BURN`, `LINEAR_BURN`, `DODGE`, `ADDITION`, `VIVID_LIGHT`, `LINEAR_LIGHT`,
-`DIFFERENCE` and `HARD_MIX` of a layer that is `in_numbers` it weakens the colour of the layer, and not how much it
-covers. `alpha_fills` says that what is half clear in the layer weakens its colour too in these
-modes, which Photoshop calls "Transparency Shapes Layer" when it is off. A group that passes through
-has no mode, so its `fill` is plain opacity.
+`DIFFERENCE` and `HARD_MIX` of a layer that is `in_numbers` it weakens the colour of the layer, and
+not how much it covers. `alpha_fills` says that what is half clear in the layer weakens its colour
+too in these modes, and that the [effects](#layer-effects) of a layer in any mode follow its mask
+alone. That is Photoshop's "Transparency Shapes Layer" when it is off. A group that passes through
+has no mode, so its `fill` is plain opacity. Two more are [`gamma`](#the-gamma-of-a-layer) and
+[`knockout`](#knockout).
 
 Seven more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
-[`Layer.adjust`](#adjustment-layers), `is_older` by
-`open_layers`, for a layer whose mode mixes as in GIMP 2.8 and before, `in_numbers` for one that
-mixes [as in Photoshop](#photoshop-files), `text` by [`Editor.add_text`](image-editing.md#texts),
-for a layer that is a text, and `depth` in the [list of an `Editor`](image-editing.md#groups), in
-how many groups the layer lies. `merge_layers` and `save_layers` take such a list too, or a part of
-it: `save_layers("a.xcf", editor.layers, editor.size)`. `layer.has_pixels()` says whether a layer
-has a picture of its own, which a group and an adjustment have not.
+[`Layer.adjust`](#adjustment-layers), `is_older` by `open_layers`, for a layer whose mode mixes as
+in GIMP 2.8 and before, `in_numbers` for one that mixes [as in Photoshop](#photoshop-files), `text`
+by [`Editor.add_text`](image-editing.md#texts), for a layer that is a text, and `depth` in the [list
+of an `Editor`](image-editing.md#groups), in how many groups the layer lies. `merge_layers` and
+`save_layers` take such a list too, or a part of it: `save_layers("a.xcf", editor.layers,
+editor.size)`. `layer.has_pixels()` says whether a layer has a picture of its own, which a group and
+an adjustment have not.
+
+### The gamma of a layer
+
+`gamma` says how the edge of a layer that is `in_numbers` mixes with what lies below. At 0, as
+usual, the numbers of the two colours are mixed as they are. Above 0 they are first made light, and
+that a number of a curve of this gamma. So 1.0 mixes light, and a larger one lies between the two.
+Photoshop mixes texts at 1.45 unless its colour settings say another, which keeps thin letters from
+looking too bold. `open_layers` sets that for the texts of a Photoshop file of 8 or 16 bits:
+
+```python
+from images import Image
+from images.layers import Layer, merge_layers
+
+
+def main() -> Raises[None, ValueError]:
+    size = (1, 1)
+    layers = [Layer(Image.new("RGB", size, "white")), Layer(Image.new("RGB", size, "black"))]
+    layers[1].opacity = 0.5
+    for i in range(2):
+        layers[i].in_numbers = True
+    for gamma in [0.0, 1.0, 1.45]:
+        layers[1].gamma = gamma
+        print(gamma, merge_layers(layers, size).to_array(u8)[0, 0, 0])
+```
+
+It prints:
+
+```text
+0.0 128
+1.0 188
+1.45 163
+```
+
+A file has no room for it. The setting that a text was made with is not in the file either: for one
+that was saved with "Blend Text Colors Using Gamma" off, set `gamma` to 0. `save_layers` writes a
+text as pixels, and they mix as numbers when the file is opened again.
+
+### Knockout
+
+A layer with a `knockout` mixes with something further down than what lies right below it, and shows
+that through where its own pixels let it, as a hole punched through the layers between:
+
+| `Knockout` | What the layer lies on |
+| --- | --- |
+| `NONE` | All that lies below it, as usual |
+| `GROUP` | The picture before its group. In a group that does not pass through, and in no group, that is nothing |
+| `LOWEST` | The lowest layer of the picture |
+| `CLEAR` | Nothing |
+
+A group that does not pass through is a picture of its own, so in one all three give a clear hole in
+the group. How much gives way is what the layer covers, its alpha with its mask and its `opacity`,
+whatever its `fill` is. So a `fill` of 0 shows the layer further down alone:
+
+```python
+from images import Image
+from images.layers import Knockout, Layer, merge_layers
+
+
+def main() -> Raises[None, ValueError]:
+    size = (3, 1)
+    layers = [
+        Layer(Image.new("RGBA", size, "#204060"), name="Sky"),
+        Layer(Image.new("RGBA", size, "#c86400"), name="Wall"),
+        Layer(Image.new("RGBA", (1, 1), "white"), at=(1, 0), name="Window"),
+    ]
+    layers[2].fill = 0.0
+    layers[2].knockout = Knockout.LOWEST
+    print(merge_layers(layers, size).to_array(u8)[0, :, :3])
+```
+
+It prints:
+
+```text
+[[200 100   0]
+ [ 32  64  96]
+ [200 100   0]]
+```
+
+A group can knock out too, and is then put together first, even when it passes through. An
+adjustment cannot. In a Photoshop file `GROUP` is a "Shallow" knockout and the others a "Deep" one,
+which goes down to a lowest layer without alpha, Photoshop's Background, and to nothing where that
+has one. `save_layers` gives the lowest layer an alpha or takes it away as the knockouts need it,
+and raises `ValueError` when it cannot, as when some are `LOWEST` and some `CLEAR`.
 
 ## A group
 
@@ -147,8 +232,8 @@ BLACK_AND_WHITE [77, 77, 77, 255]
 | Function of `Adjustment` | What it does |
 | --- | --- |
 | `invert()` | Each colour becomes its opposite |
-| `threshold(level=0.5)` | White for what is as bright as `level` or brighter, black for the rest |
-| `posterize(count=4)` | Only `count` values for each channel, 2 to 255 |
+| `threshold(level=0.5, *, bits=8)` | White for what is as bright as `level` or brighter, black for the rest. `bits`, 8 or 16, are those of a sample, and say how fine the steps are |
+| `posterize(count=4, *, bits=8)` | Only `count` values for each channel, 2 to 255 |
 | `levels(low_input=0.0, high_input=1.0, gamma=1.0, low_output=0.0, high_output=1.0, *, red, green, blue)` | Stretches a range of numbers over another. `red`, `green` and `blue` are the same five for one channel |
 | `curves(points, *, red=[], green=[], blue=[])` | A smooth curve through 2 to 19 points, each a number and what becomes of it |
 | `exposure(stops=0.0, offset=0.0, gamma=1.0)` | More or less light, in stops of a camera |
@@ -156,8 +241,9 @@ BLACK_AND_WHITE [77, 77, 77, 255]
 | `hue_saturation(hue=0.0, saturation=0.0, lightness=0.0, *, bands=[])` | Turns the hues by degrees and makes colours stronger or lighter; up to six `HueBand` values do more to some hues |
 | `colorize(hue, saturation=0.25, lightness=0.0)` | One hue for everything |
 | `channel_mixer(red, green, blue)` | Each channel from shares of all three and a number that is added |
-| `black_and_white(red=0.4, yellow=0.6, green=0.4, cyan=0.6, blue=0.2, magenta=0.8)` | Grey, with a brightness for each of six colours |
+| `black_and_white(red=0.4, yellow=0.6, green=0.4, cyan=0.6, blue=0.2, magenta=0.8, *, tint=None)` | Grey, with a brightness for each of six colours, or the `tint` that is given as red, green and blue |
 | `selective_color(inks, is_absolute=False)` | More or less ink for each of nine ranges of colours |
+| `color_lookup(table)` | What a table says, which is often called a LUT: see [below](#a-table-of-colours) |
 
 Numbers go from 0, black, to 1, white, and changes from -1 to 1. A setting out of range raises
 `ValueError`. An `Adjustment` can be read, in its fields `kind`, an `AdjustmentKind`, and
@@ -168,6 +254,37 @@ colours.
 
 A [Photoshop file](#photoshop-files) keeps adjustment layers. An XCF file has no room for them, and
 `save_layers` raises `ValueError`, which names the layer; merge it down first.
+
+### A table of colours
+
+`Adjustment.color_lookup` takes an array with a new colour for each of a grid of old ones, as the
+"LUTs" that give films and photographs their look are made. `table[i, j, k]` is the red, green and
+blue that become of the colour whose red is the `i`th of evenly spread ones from 0 to 1, whose green
+is the `j`th and whose blue the `k`th. There are 2 to 255 along each side; 17 or 33 are usual. What
+lies between is mixed from the four nearest corners.
+
+```python
+from images import Image
+from images.layers import Adjustment, Layer, merge_layers
+
+
+def main() -> Raises[None, ValueError]:
+    table: Array[f64, 4] = Array.zeros((2, 2, 2, 3), f64)
+    for i in range(2):
+        for j in range(2):
+            for k in range(2):
+                red, green, blue = f64(i), f64(j), f64(k)
+                table[i, j, k, 0] = 0.1 + 0.9 * red  # lifts the red of the shadows
+                table[i, j, k, 1] = green
+                table[i, j, k, 2] = 0.8 * blue
+    photo = Layer(Image.new("RGB", (1, 1), "#204060"))
+    layers = [photo, Layer.adjust(Adjustment.color_lookup(table))]
+    print(merge_layers(layers, (1, 1)).getpixel((0, 0)))
+```
+
+```text
+[54, 64, 77, 255]
+```
 
 ## Layer effects
 
@@ -446,36 +563,41 @@ Glow SCREEN 0.502 True
 The two pictures differ because Photoshop mixes the numbers of a file as they are, and GIMP and
 `Layer` mix light. A layer that `open_layers` read from a Photoshop file has `in_numbers` set, and
 `merge_layers` then shows what Photoshop shows: within about 2 steps of 255 where `left_out` names
-nothing that changes the look, but for the edges of texts. Set `in_numbers` to `True` on each of
-your own layers, the groups too, to see before saving what Photoshop will make of them. In a file of
-32-bit floats Photoshop mixes light, and so does this.
+nothing that changes the look, but for the edges of some texts and outlines. Set `in_numbers` to
+`True` on each of your own layers, the groups too, to see before saving what Photoshop will make of
+them. In a file of 32-bit floats Photoshop mixes light, and so does this.
 
 | In the file | In `Layer` |
 | --- | --- |
 | Layers, groups, opacity, hidden layers, names | The same. A file holds opacity in steps of 1/255. The fill opacity is `fill` |
 | 27 blend modes and Pass Through | The mode with the same formula. Hue, Saturation, Color and Luminosity are `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR` and `LCH_LIGHTNESS`, Lighter Color and Darker Color `LUMA_LIGHTEN` and `LUMA_DARKEN`, Linear Dodge `ADDITION`. Dissolve is read as `NORMAL` |
-| A layer mask, an outline as a mask, or both, each with its density | `mask`, with everything outside the layer cut off |
+| A layer mask, an outline as a mask, or both, each with its density and its soft edge | `mask`, as it shows, with everything outside the layer cut off |
 | A clipping mask, layers clipped to the one below | A group of that layer and the clipped ones, which have `composite=Composite.BACKDROP`. Such a group is written as a clipping mask again |
 | The same on a group that passes through, or with "Blend Clipped Layers as Group" off | A group with `pass_through`, which lets the clipped layers mix with what lies below too. Its mask, or that of a group named `clipped` in it, says where they show |
-| The [adjustment layers](#adjustment-layers) of the twelve kinds above | `adjustment` |
+| The [adjustment layers](#adjustment-layers) of the thirteen kinds above | `adjustment` |
+| Knockout, shallow or deep, but of a clipped layer | [`knockout`](#knockout) |
+| An artboard | A group with a `mask` where a layer goes on beyond its edges, and its background as the lowest layer in it, called `Artboard Background` |
 | Drop shadows, outer glows, strokes, colour, gradient and pattern overlays | [`effects`](#layer-effects) |
 | Alpha channels and paths | `channels` and `paths` |
 | 8, 16 and 32 bits; RGB, grey, a palette, bitmap, duotone | Images of 8 or 16 bits or floats, in colour or grey |
 
-Kept as pixels, and named in `left_out`: texts, shapes, fills, smart objects. Left out, and named
-there too: the other layer effects, which are Inner Shadow, Inner Glow, Bevel & Emboss, Satin
-and gradients of noise, and the noise and the contour of those that are kept; knockout, a range of colours to blend in, the other adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, Color Lookup,
-Brightness/Contrast without "Use Legacy", curves drawn by hand, a tint in Black & White and any in a
-file of 32 bits, the soft edge of a mask, the edges and the background of an artboard, guides, locks
-and colour tags. The fill opacity is named for a group that passes through, and effects where they
-would follow what lies beside the picture. Whatever changes how the
-picture looks says so in `left_out`. The edges of a text can be up to 40 of 255 away from Photoshop,
-which blends them by a rule of its own. An adjustment is within 5 of 255 but in a few pixels: those
-that Threshold or Posterize puts on the other side of a step, those at a steep place of a curve, and
-nearly grey ones whose saturation is raised far. A gradient of the method "Smooth" is read as
-`PERCEPTUAL`, which is near it, and is named, and so is a turned pattern, whose pixels Photoshop
-mixes in a way of its own. CMYK, Lab and multichannel pictures raise an
-`OSError`; change them to RGB in Photoshop first.
+Kept as pixels, and named in `left_out`: texts, shapes, fills, smart objects. Shapes and fills are
+drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too: the other
+layer effects, which are Inner Shadow, Inner Glow, Bevel & Emboss, Satin and gradients of noise, and
+the noise and the contour of those that are kept; a range of colours to blend in, the other
+adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, a Color Lookup
+whose table is not of RGB, Brightness/Contrast without "Use Legacy", curves drawn by hand and any in
+a file of 32 bits, guides, locks and colour tags. The fill opacity is named for a group that passes
+through, the effects of a group that goes on beside the picture, or of a fill whose shadow falls in
+from further away than the picture is large, and the line of a shape that others are clipped to,
+which Photoshop draws over them. Whatever changes how the picture looks says so in `left_out`. The
+edges of a text agree when it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up
+to 40 of 255 away otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of
+any shape. An adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize
+puts on the other side of a step, those at a steep place of a curve, and nearly grey ones whose
+saturation is raised far. A gradient of the method "Smooth" is read as `PERCEPTUAL`, which is near
+it, and is named, and so is a turned pattern, whose pixels Photoshop mixes in a way of its own.
+CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.
 
 A layer in Hue, Saturation, Color, Luminosity, Lighter Color or Darker Color looks different once it
 is saved in an [XCF file](#saving-an-xcf-file). A file whose layers are all left out opens as an

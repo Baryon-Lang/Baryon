@@ -8,6 +8,8 @@ Photoshop saved.
 """
 
 from images_adjustments import Adjustment, AdjustmentKind, HueBand, Points, Range, exposed
+from psd_color_tables import color_table_in, put_color_table
+from psd_descriptors import child, descriptor, put_float, value_of
 from psd_extras import is_on
 from psd_out import Out, begin, end, put, put_bytes, put_letters, put_wide_text
 from psd_parts import letters, number, signed
@@ -21,19 +23,19 @@ _COLORS: Final = "Rd  YllwGrn Cyn Bl  Mgnt"  # the names of the six colours of B
 
 def adjustment_in(file: Psd, given: PsdLayer) -> Raises[Adjustment | None, OSError]:
     """The adjustment that the layer `given` makes, or `None` when it makes none, or one that is not
-    known here: a kind that is not in `AdjustmentKind`, a curve that was drawn by hand, a tint, or
-    any in a picture of floats, where Photoshop works with light."""
+    known here: a kind that is not in `AdjustmentKind`, a curve that was drawn by hand, or any in a
+    picture of floats, where Photoshop works with light."""
     if file.depth == 32:
         return None
     is_grey = file.mode != COLORS
     for key in ["nvrt", "thrs", "post", "levl", "curv", "expA", "brit", "hue2", "mixr", "blwh",
-                "selc"]:
+                "selc", "clrL"]:
         i = find(given.parts, key)
         if i >= 0:
             if key == "brit" and not _is_legacy(file.data, given):
                 return None
             try:
-                return _read(file.data, given.parts[i], key, is_grey)
+                return _read(file.data, given.parts[i], key, is_grey, file.depth)
             except OSError as error:
                 raise error
             except ValueError:
@@ -52,16 +54,17 @@ def _is_legacy(data: Array[u8, 1], given: PsdLayer) -> bool:
 
 
 def _read(
-    data: Array[u8, 1], part: Part, key: str, is_grey: bool
+    data: Array[u8, 1], part: Part, key: str, is_grey: bool, bits: int
 ) -> Raises[Adjustment | None, OSError | ValueError]:
-    """The adjustment in the block `part`, which is called `key`."""
+    """The adjustment in the block `part`, which is called `key`, of a file with so many `bits` a
+    sample."""
     at = part.start
     if key == "nvrt":
         return Adjustment.invert()
     if key == "thrs":
-        return Adjustment.threshold(f64(number(data, at, 2)) / 255.0)
+        return Adjustment.threshold(f64(number(data, at, 2)) / 255.0, bits=bits)
     if key == "post":
-        return Adjustment.posterize(number(data, at, 2))
+        return Adjustment.posterize(number(data, at, 2), bits=bits)
     if key == "levl":
         if is_grey:
             all = _range(data, at + 12)
@@ -93,6 +96,8 @@ def _read(
         return Adjustment.channel_mixer(first, _mix(data, at + 14), _mix(data, at + 24))
     if key == "blwh":
         return _read_greys(data, at, at + part.length)
+    if key == "clrL":
+        return color_table_in(data, at)
     inks: list[tuple[f64, f64, f64, f64]] = []
     for i in range(1, 10):
         ink = at + 4 + 8 * i
@@ -179,8 +184,6 @@ def _read_greys(
     data: Array[u8, 1], start: int, stop: int
 ) -> Raises[Adjustment | None, OSError | ValueError]:
     """Black & White from `start` to `stop`, where each number stands after its name and "long"."""
-    if is_on(data, start, stop, "useTintbool"):
-        return None
     shares = [0.0 for _ in range(6)]
     for color in range(6):
         name = _COLORS[4 * color : 4 * color + 4] + "long"
@@ -190,8 +193,18 @@ def _read_greys(
         if at + 12 > stop:
             return None
         shares[color] = f64(signed(data, at + 8, 4)) / 100.0
+    tint: tuple[f64, f64, f64] | None = None
+    if is_on(data, start, stop, "useTintbool"):
+        nodes = descriptor(data, start + 4)
+        held = child(nodes, 0, "tintColor")
+        if held < 0:
+            return None
+        tint = (
+            value_of(nodes, held, "Rd") / 255.0, value_of(nodes, held, "Grn") / 255.0,
+            value_of(nodes, held, "Bl") / 255.0,
+        )
     return Adjustment.black_and_white(
-        shares[0], shares[1], shares[2], shares[3], shares[4], shares[5]
+        shares[0], shares[1], shares[2], shares[3], shares[4], shares[5], tint=tint
     )
 
 
@@ -277,6 +290,10 @@ def put_adjustment(out: InOut[Out], adjustment: Adjustment) -> None:
     elif kind == AdjustmentKind.BLACK_AND_WHITE:
         at = _start(out, "blwh")
         _put_greys(out, given)
+        end(out, at, 4, 4)
+    elif kind == AdjustmentKind.COLOR_LOOKUP:
+        at = _start(out, "clrL")
+        put_color_table(out, adjustment)
         end(out, at, 4, 4)
     else:
         at = _start(out, "selc")
@@ -364,7 +381,7 @@ def _put_change(out: InOut[Out], given: list[f64], at: int) -> None:
 
 
 def _put_greys(out: InOut[Out], given: list[f64]) -> None:
-    """Writes Black & White, without a tint."""
+    """Writes Black & White, with its tint if it has one."""
     put(out, 16, 4)
     put_wide_text(out, "\0")
     put(out, 0, 4)
@@ -376,20 +393,17 @@ def _put_greys(out: InOut[Out], given: list[f64]) -> None:
         put(out, _whole(given[color], 100.0), 4)
     put(out, 7, 4)
     put_letters(out, "useTintbool")
-    put(out, 0, 1)
+    put(out, int(len(given) > 6), 1)
     put(out, 9, 4)
     put_letters(out, "tintColorObjc")
     put_wide_text(out, "\0")
     put(out, 0, 4)
     put_letters(out, "RGBC")
     put(out, 3, 4)
-    # 225, 211 and 179 as floats of eight bytes, the colour that Photoshop starts with.
-    for name, start in [("Rd  ", 0x406C2000), ("Grn ", 0x406A6000), ("Bl  ", 0x40666000)]:
-        put(out, 0, 4)
-        put_letters(out, name + "doub")
-        put(out, start, 4)
-        put(out, 0, 4)
-    put(out, 15, 4)
+    usual = [225.0, 211.0, 179.0]  # the colour that Photoshop starts with
+    for channel, name in enumerate(["Rd  ", "Grn ", "Bl  "]):
+        put_float(out, name, "", 255.0 * given[6 + channel] if len(given) > 6 else usual[channel])
+    put(out, 12, 4)
     put_letters(out, "bwPresetKindlong")
     put(out, 4, 4)
     put(out, 27, 4)
