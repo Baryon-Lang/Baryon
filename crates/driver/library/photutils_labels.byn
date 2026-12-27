@@ -5,14 +5,18 @@ a segmentation image, each label's area and bounding box, and the relabelling ev
 
 A segmentation image is an image of whole numbers: 0 is the background and every other value
 is the label of one source. Labels need not be consecutive. When the largest label is no more
-than the number of pixels, one pass over the image with a table indexed by label measures every
-label; a larger label falls back to sorting the labelled pixels, then one more pass, each pixel
-finding its label's place by binary search.
+than the number of pixels, bands of rows are read on every core, a run of equal labels at a time,
+each into a table indexed by label, and the tables are joined; a larger label falls back to sorting
+the labelled pixels, then one more pass, each pixel finding its label's place by binary search.
 
 Internal to the standard library: `photutils.segmentation` re-exports the public names.
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
+
+
+_BANDS: Final = 16  # the most bands of rows measured apart
+_SPARSE: Final = 256  # the pixels of a band for each label that its table has room for
 
 
 class LabelStats(Struct):
@@ -63,6 +67,14 @@ def index_of(labels: Array[int, 1], label: int) -> int:
     return low
 
 
+def _every_bit(line: Array[int, 1]) -> int:
+    """The values of `line` or-ed together."""
+    bits = 0
+    for value in line:
+        bits |= value
+    return bits
+
+
 def _extent(data: Array[int, 2]) -> tuple[int, int, int]:
     """The smallest and largest nonzero value of `data` and how many pixels are nonzero; 0 and
     0 for an image that is all background. The rows are shared among every core."""
@@ -102,9 +114,94 @@ def _sorted_labels(data: Array[int, 2], count: int) -> Array[int, 1]:
     return labels
 
 
-def _measured(data: Array[int, 2], n: int, labels: Array[int, 1] | None) -> LabelStats:
-    """The areas and bounds of labels 1 to `n`, or of the `n` sorted `labels`, each of whose
-    pixels finds its place by binary search."""
+def _band(
+    data: Array[int, 2], first: int, stop: int, largest: int, seen: Array[int, 1],
+) -> tuple[Array[int, 1], Array[int, 2]]:
+    """The areas and bounds of the labels 1 to `largest` in the rows from `first` to before `stop`,
+    all 0 for one that is not there, `seen` being 0 for a row without any. The image is read a run
+    of equal labels at a time."""
+    columns = data.shape[1]
+    areas: Array[int, 1] = Array.zeros(largest, dtype=int)
+    bounds: Array[int, 2] = Array.zeros((largest, 4), dtype=int)
+    for i in range(first, stop):
+        if seen[i] == 0:
+            continue
+        j = 0
+        while j < columns:
+            k = data[i, j] - 1
+            start = j
+            j += 1
+            while j < columns and data[i, j] == k + 1:
+                j += 1
+            if k < 0:
+                continue
+            bounds[k, 1] = i + 1
+            if areas[k] == 0:
+                bounds[k, 0] = i
+                bounds[k, 2] = start
+                bounds[k, 3] = j
+            else:
+                bounds[k, 2] = min(bounds[k, 2], start)
+                bounds[k, 3] = max(bounds[k, 3], j)
+            areas[k] += j - start
+    return (areas, bounds)
+
+
+def _tabled(data: Array[int, 2], largest: int, seen: Array[int, 1]) -> LabelStats:
+    """The labels of `data`, all from 0 to `largest`, with their areas and bounds, measured in each
+    band of rows apart and joined from the first rows to the last; `seen` is 0 for a row without a
+    label."""
+    rows = data.shape[0]
+    bands = max(1, min(_BANDS, data.size // (_SPARSE * (largest + 1))))
+    if bands == 1:
+        areas, bounds = _band(data, 0, rows, largest, seen)
+        return _present(areas, bounds)
+    band_areas: Array[int, 2] = Array.zeros((bands, largest), dtype=int)
+    band_bounds: Array[int, 3] = Array.zeros((bands, largest, 4), dtype=int)
+    for b in prange(bands):
+        areas, bounds = _band(data, b * rows // bands, (b + 1) * rows // bands, largest, seen)
+        band_areas[b, :] = areas
+        band_bounds[b, :, :] = bounds
+    areas = band_areas[0, :].copy()
+    bounds = band_bounds[0, :, :].copy()
+    for b in range(1, bands):
+        for k in range(largest):
+            if band_areas[b, k] == 0:
+                continue
+            if areas[k] == 0:
+                bounds[k, 0] = band_bounds[b, k, 0]
+                bounds[k, 2] = band_bounds[b, k, 2]
+            areas[k] += band_areas[b, k]
+            bounds[k, 1] = band_bounds[b, k, 1]
+            bounds[k, 2] = min(bounds[k, 2], band_bounds[b, k, 2])
+            bounds[k, 3] = max(bounds[k, 3], band_bounds[b, k, 3])
+    return _present(areas, bounds)
+
+
+def _present(areas: Owned[Array[int, 1]], bounds: Owned[Array[int, 2]]) -> LabelStats:
+    """The labels from 1 whose `areas` are not 0, with their areas and bounds."""
+    found = 0
+    for area in areas:
+        found += int(area > 0)
+    if found == len(areas):
+        return LabelStats(Array.arange(1, found + 1), areas, bounds)
+    labels: Array[int, 1] = Array.zeros(found, dtype=int)
+    place = 0
+    for k in range(len(areas)):
+        if areas[k] == 0:
+            continue
+        labels[place] = k + 1
+        areas[place] = areas[k]
+        for side in range(4):
+            bounds[place, side] = bounds[k, side]
+        place += 1
+    return LabelStats(labels, areas[:found].copy(), bounds[:found, :].copy())
+
+
+def _searched(data: Array[int, 2], labels: Array[int, 1]) -> LabelStats:
+    """The areas and bounds of the sorted `labels`, each of whose pixels finds its place by binary
+    search."""
+    n = len(labels)
     areas: Array[int, 1] = Array.zeros(n, dtype=int)
     bounds: Array[int, 2] = Array.zeros((n, 4), dtype=int)
     for i in range(data.shape[0]):
@@ -112,9 +209,7 @@ def _measured(data: Array[int, 2], n: int, labels: Array[int, 1] | None) -> Labe
             value = data[i, j]
             if value == 0:
                 continue
-            k = value - 1
-            if labels is not None:
-                k = index_of(labels, value)
+            k = index_of(labels, value)
             if areas[k] == 0:
                 bounds[k, 0] = i
                 bounds[k, 2] = j
@@ -123,31 +218,28 @@ def _measured(data: Array[int, 2], n: int, labels: Array[int, 1] | None) -> Labe
             bounds[k, 1] = i + 1
             bounds[k, 2] = min(bounds[k, 2], j)
             bounds[k, 3] = max(bounds[k, 3], j + 1)
-    numbers = Array([k + 1 for k in range(n)])
-    if labels is not None:
-        numbers = labels.copy()
-    return LabelStats(labels=numbers, areas=areas, bounds=bounds)
+    return LabelStats(labels.copy(), areas, bounds)
 
 
 def label_stats(data: Array[int, 2]) -> LabelStats:
     """The sorted labels of `data`, their areas and their bounds. A negative label is measured
-    like any other; the caller refuses it. Cost: two passes over the image, the first on every
-    core, plus a sort of the labelled pixels when a label is negative or larger than the number
-    of pixels."""
+    like any other; the caller refuses it. Cost: two passes over the image on every core, plus a
+    sort of the labelled pixels when a label is negative or larger than the number of pixels."""
+    # The values of a row or-ed together are no less than its largest, and negative when one is.
+    low = 0
+    high = 0
+    seen: Array[int, 1] = Array.zeros(data.shape[0], dtype=int)
+    for i in prange(data.shape[0]):
+        bits = _every_bit(data[i, :])
+        seen[i] = bits
+        low = min(low, bits)
+        high = max(high, bits)
+    if low == 0 and high <= data.size:
+        return _tabled(data, high, seen)
     smallest, largest, count = _extent(data)
-    if smallest < 0 or largest > data.shape[0] * data.shape[1]:
-        labels = _sorted_labels(data, count)
-        return _measured(data, len(labels), labels)
-    every = _measured(data, largest, None)
-    present = [k for k in range(largest) if every.areas[k] > 0]
-    if len(present) == largest:
-        return every
-    n = len(present)
-    bounds: Array[int, 2] = Array.zeros((n, 4), dtype=int)
-    for k in range(n):
-        bounds[k, :] = every.bounds[present[k], :]
-    labels = Array([k + 1 for k in present])
-    return LabelStats(labels, Array([every.areas[k] for k in present]), bounds)
+    if smallest < 0 or largest > data.size:
+        return _searched(data, _sorted_labels(data, count))
+    return _tabled(data, largest, seen)
 
 
 def apply_numbers(
