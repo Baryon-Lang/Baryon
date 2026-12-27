@@ -87,6 +87,7 @@ def camera():
     notes[0x9C9E] = "red; blue".encode("utf-16-le") + b"\0\0"
     notes[0x9C9D] = "Someone".encode("utf-16-le") + b"\0\0"
     notes.get_ifd(0x8769)[0x829A] = (1, 250)
+    notes.get_ifd(0x8769)[0xA431], notes.get_ifd(0x8769)[0xA435] = "body-77", "lens-88"
     place = notes.get_ifd(0x8825)
     place[1], place[2] = "N", (60.0, 23.0, 1.0)
     return notes

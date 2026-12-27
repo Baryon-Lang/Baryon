@@ -18,6 +18,9 @@ COMMENT: Final = 0x9C9C
 AUTHOR: Final = 0x9C9D
 KEYWORDS: Final = 0x9C9E
 SUBJECT: Final = 0x9C9F
+_CAMERA: Final = 0xA431  # serial numbers: of the camera, of the lens, and of the camera in DNG
+_LENS: Final = 0xA435
+_CAMERA_RAW: Final = 0xC62F
 
 _ACROSS: Final = 0xA005  # where a list for exchange between programs lies
 _LETTERS: Final = 2  # kinds of values
@@ -181,10 +184,14 @@ def exif_in_tiff(data: Array[u8, 1]) -> Array[u8, 1]:
 def exif_with(exif: Array[u8, 1], texts: list[tuple[int, str]]) -> Array[u8, 1]:
     """Exif's bytes with `texts` for the notes with these numbers, or without the note where the
     text is empty. One that says the same already stays as it is. Those of Windows, which say it all
-    again, go."""
+    again, go, and so do the serial numbers, by which all pictures of one camera can be found."""
     lists = notes_in(exif, [])
     if len(lists) == 0:
         return exif.copy()
+    for i in range(len(lists)):
+        for k in range(len(lists[i]) - 1, -1, -1):
+            if lists[i][k].tag in [_CAMERA, _LENS, _CAMERA_RAW]:
+                lists[i].pop(k)
     for k in range(len(lists[0]) - 1, -1, -1):
         if TITLE <= lists[0][k].tag <= SUBJECT:
             lists[0].pop(k)

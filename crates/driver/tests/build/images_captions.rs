@@ -56,18 +56,19 @@ none
 none
 0
 jpg True False False
-{'ImageDescription': 'In the camera', 'Model': 'B1', 'Artist': 'Gus Å; Hal', 'ExposureTime': '1, 250'}
+{'ImageDescription': 'In the camera', 'Model': 'B1', 'Artist': 'Gus Å; Hal', 'ExposureTime': '1, 250'} False
 png True False False
-{'ImageDescription': 'In the camera', 'Model': 'B1', 'Artist': 'Gus Å; Hal', 'ExposureTime': '1, 250'}
+{'ImageDescription': 'In the camera', 'Model': 'B1', 'Artist': 'Gus Å; Hal', 'ExposureTime': '1, 250'} False
 webp True False False
-{'ImageDescription': 'In the camera', 'Model': 'B1', 'Artist': 'Gus Å; Hal', 'ExposureTime': '1, 250'}
+{'ImageDescription': 'In the camera', 'Model': 'B1', 'Artist': 'Gus Å; Hal', 'ExposureTime': '1, 250'} False
 tif True False False
-{'ImageDescription': 'In the camera', 'Model': 'B1', 'Artist': 'Gus Å; Hal', 'ExposureTime': '1, 250'}
+{'ImageDescription': 'In the camera', 'Model': 'B1', 'Artist': 'Gus Å; Hal', 'ExposureTime': '1, 250'} False
 True True
 {'ImageDescription': 'In the camera', 'Model': 'B1', 'Artist': 'Gus Å; Hal', 'ExposureTime': '1, 250', 'GPSLatitudeRef': 'N', 'GPSLatitude': '60, 23, 1'}
 none
 0
 ['Cy', 'Dee'] Cy; Dee
+True True
 True
 damaged: 720
 ";

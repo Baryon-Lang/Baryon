@@ -98,8 +98,9 @@ all of it matters, write `exif.data` as it was read. To be sure that nothing goe
 without `exif`.
 
 An [`Editor`](image-editing.md#files) reads the notes of what it opens, and `editor.save` writes
-them tidied in this way, without the place. `editor.save(path, place=True)` keeps the place too, and
-`editor.save(path, notes=False)` leaves out everything.
+them tidied in this way, without the place and without the serial numbers of the camera and the
+lens, which 1.0.0 kept. `Image.save` writes the notes as they are handed to it. `editor.save(path,
+place=True)` keeps the place too, and `editor.save(path, notes=False)` leaves out everything.
 
 The title, the author, the copyright and the like that a person writes about a photograph are read
 by [`caption_in`](image-captions.md).

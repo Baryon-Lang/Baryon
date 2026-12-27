@@ -1125,6 +1125,8 @@ as it is now and without the camera's small copy of it.
 - what other programs wrote into the text called XMP beside the fields of a `Caption`: what was done
   to the picture and when, numbers of the camera and of the file, small copies of it, and places
   under other names;
+- the serial numbers of the camera and the lens, by which all pictures of one camera can be found.
+  Baryon 1.0.0 kept them;
 - what the camera's maker writes in a form of its own;
 - everything with `notes=False`, and in a JPEG file the notes or the caption when they are longer
   than it has room for, about 65,000 bytes each.

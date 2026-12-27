@@ -97,7 +97,7 @@ def edited(files: Array[u8, 1], sizes: Array[i64, 1]) -> Raises[None, OSError | 
             print(ending, str(kept.caption) == str(before), "secret" in text, "History" in text)
             exif = exif_in(f"kept.{ending}")
             if exif is not None:
-                print(exif.tags())
+                print(exif.tags(), numbered(exif.data))
         editor.save("kept.tif", place=True)
         again = Editor.open("kept.tif")
         again.save("again.jpg", place=True)
@@ -121,8 +121,20 @@ def edited(files: Array[u8, 1], sizes: Array[i64, 1]) -> Raises[None, OSError | 
     exif = exif_in("three.tif")
     if exif is not None:
         print(editor.caption.creators, exif.get("Artist"))
+    given = exif_in("two.jpg")
+    if given is not None:
+        Image.new("RGB", (4, 4)).save("given.tif", exif=given.data)
+        handed = exif_in("given.tif")
+        if handed is not None:
+            print(numbered(given.data), numbered(handed.data))
     fresh = Editor.from_image(Image.new("RGB", (4, 4)))
     print(str(fresh.caption) == str(Caption()))
+
+
+def numbered(data: Array[u8, 1]) -> bool:
+    """Whether the serial number of the camera or of the lens is in `data`."""
+    text = "".join([chr(int(byte)) for byte in data])
+    return "body-77" in text or "lens-88" in text
 
 
 def damaged(files: Array[u8, 1], sizes: Array[i64, 1]) -> Raises[None, OSError | ValueError]:
