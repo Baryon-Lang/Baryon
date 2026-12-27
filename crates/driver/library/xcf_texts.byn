@@ -150,6 +150,8 @@ def _color_in(values: list[_Value]) -> Raises[str, ValueError]:
         elif value.path == "color color" and form == "":
             form = _letters(value.bytes)
         elif value.path == "color color":
+            if len(value.bytes) not in [12, 16]:
+                raise ValueError("a colour that is cut off")
             held = Array(value.bytes).astype(u8)
             parts = [f64(part) for part in Array.frombuffer(held, f32, byteorder="<")]
     if len(parts) == 0 and form == "":
@@ -200,7 +202,7 @@ def _values_in(data: Array[u8, 1], start: int, end: int) -> Raises[list[_Value],
                 raise ValueError("a bracket too many")
             names.pop()
             at += 1
-        elif byte == 32 or 9 <= byte <= 13:
+        elif byte <= 32:  # a space, a new line, or a byte that no text has
             at += 1
         elif byte == 34:  # a quote
             held, at = _quoted(data, at + 1, end)

@@ -77,7 +77,8 @@ def damaged() -> Raises[None, OSError | ValueError]:
     texts = 0
     for at in range(0, len(whole), 5):
         other = whole.copy()
-        other[at] = u8(40 if at % 2 == 0 else 92)
+        # A bracket, a backslash, a byte that no text has, or the other bits.
+        other[at] = [u8(40), u8(92), u8(3), u8(255) - whole[at]][at % 4]
         other.tofile("damaged.xcf")
         try:
             for layer in open_layers("damaged.xcf").layers:
