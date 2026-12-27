@@ -14,7 +14,12 @@ fn exr_files_open_as_in_the_official_library() -> io::Result<()> {
         "images-exr",
         include_str!("../fixtures/images/exr.byn"),
         &[],
-        &["exr.npy", "exr_sizes.npy", "exr_channels.npy"],
+        &[
+            "exr.npy",
+            "exr_sizes.npy",
+            "exr_channels.npy",
+            "exr_black.npy",
+        ],
     )?;
     assert_eq!(found, PRINTED);
     Ok(())
@@ -44,6 +49,7 @@ OpenEXR file: it has 3 pages, counted from 0, and page 3 was asked for
 no channel Z: the part has R
 no channel was asked for
 OpenEXR file: it is 5 by 4, more than the limit of 19 pixels
+black: (40, 6000, 1) 1120 True
 damaged: 816 True True
 ";
 

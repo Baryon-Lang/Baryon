@@ -826,8 +826,8 @@ or capitals, says what kind:
   `f"sky{k}.png"`, or the `format` does: only the writers of those formats are compiled. A name from
   outside, one of a list or a `Path` can ask for any of them, so it keeps them all. The same
   goes for [`Editor.save`](image-editing.md#files).
-- `compress_level` is for PNG, TIFF and OpenEXR: from 0, stored without compression, to 9, the smallest and
-  slowest. The picture is the same at each.
+- `compress_level` is for PNG, TIFF and OpenEXR: from 0, stored without compression, to 9, the smallest
+  and slowest. The picture is the same at each.
 - `quality` is for JPEG and WebP: from 1, small and rough, to 100, large and nearly exact. 75 is
   Pillow's default for JPEG, too, and 80 its default for WebP. Each save loses a little, so keep the
   work in PNG or TIFF and save JPEG or WebP last. At 75 a WebP file is on average half as large as a

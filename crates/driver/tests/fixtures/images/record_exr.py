@@ -1,5 +1,6 @@
 """Writes `exr.npy`, the bytes of OpenEXR files one after another, `exr_sizes.npy`, how many each
-has, and `exr_channels.npy`, the numbers of their channels, for `exr.byn`. Run it here:
+has, `exr_channels.npy`, the numbers of their channels, and `exr_black.npy`, the bytes of a file of
+wide black lines, which packs as small as any can, for `exr.byn`. Run it here:
 `python3 record_exr.py`, with NumPy and OpenEXR 3.5.5, the official library.
 
 That library writes every file, and reads the numbers back. It does not read a file with smaller
@@ -82,7 +83,7 @@ def parts():
 
 
 def record():
-    """Writes the three files."""
+    """Writes the four files."""
     files, samples = [], []
     path = str(Path(tempfile.mkdtemp()) / "one.exr")
     made = list(parts())
@@ -100,6 +101,10 @@ def record():
             given = [{name: each.pixels.astype("float32")
                       for name, each in sorted(part.channels.items())} for part in read]
         samples += [each.ravel() for part in given for each in part.values()]
+    black = np.zeros((40, 6000), "float32")
+    head = {"compression": packing("PXR24"), "type": LINES}
+    OpenEXR.File(head, {"Y": black}).write(path)
+    np.save("exr_black.npy", np.frombuffer(Path(path).read_bytes(), "uint8"))
     np.save("exr.npy", np.concatenate(files))
     np.save("exr_sizes.npy", np.array([len(file) for file in files]))
     np.save("exr_channels.npy", np.concatenate(samples))
