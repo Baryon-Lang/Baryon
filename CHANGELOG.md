@@ -14,6 +14,11 @@ each may carry new features as well as fixes.
 - **`a @ b` where `b` has few columns**, with the same bits: a 2000 × 2000 matrix times one of 4
   columns takes 2.1 ms on one core where it took 10, and 1.3 on four where it took 2.4. `moments`
   of a picture takes about half the time (roadmap 3.10.27).
+- **Sorting a list of `f64`s**, with the same result: `values.sort()` and `sorted(values)` of a
+  thousand numbers in no order take 3.6 microseconds where they took 7.1, of a million 8 ms where
+  they took 14, and on four cores 4. It uses the processor's vector instructions, AVX2 or AVX-512,
+  and every core from 300,000 numbers on ([reference](docs/reference/collection-types.md#lists),
+  roadmap 2.70).
 
 ### Added
 - **Title and author in the example photo editor**: its File menu asks what to write about a
