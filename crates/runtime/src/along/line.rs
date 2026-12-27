@@ -7,7 +7,7 @@ use crate::sum;
 const STRETCH: usize = 64;
 
 /// The running bests of a stretch that holds a better one.
-const LANES: usize = 8;
+const LANES: usize = 4;
 
 /// One line of elements along the innermost axis.
 pub(super) struct Line<T> {
@@ -89,27 +89,29 @@ impl<T: Real> Line<T> {
     /// element is not better, which no NaN is.
     ///
     /// A stretch of elements is searched, several at a time, for one that is not within the best so
-    /// far, and only a stretch that has one is searched for the best.
+    /// far, and only a stretch that has one is searched for the best. A line of one stretch is
+    /// searched for the best at once.
     pub(super) fn extreme(
         &self,
         better: impl Fn(&T, &T) -> bool,
         within: impl Fn(&T, &T) -> bool,
     ) -> T {
-        let mut copied = [T::ZERO; STRETCH];
-        self.read(0, &mut copied[..1]);
-        let mut best = copied[0];
+        let mut first = [T::ZERO];
+        self.read(0, &mut first);
+        let mut best = first[0];
         let whole = self.whole();
         for start in (0..self.axis.length).step_by(STRETCH) {
             let count = STRETCH.min(self.axis.length - start);
+            let mut copied;
             let stretch = if let Some(values) = whole {
                 &values[start..start + count]
             } else {
+                copied = [T::ZERO; STRETCH];
                 self.read(start, &mut copied[..count]);
                 &copied[..count]
             };
-            let beyond = stretch
-                .iter()
-                .fold(false, |beyond, value| beyond | !within(value, &best));
+            let beyond = self.axis.length <= STRETCH
+                || (stretch.iter()).fold(false, |beyond, value| beyond | !within(value, &best));
             if beyond {
                 best = best_of(best, stretch, &better);
             }
