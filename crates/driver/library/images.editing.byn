@@ -170,14 +170,18 @@ class Editor(Struct):
         profile, is_known = profile_of(path)
         editor = Editor.from_image(Image.open(path), profile)
         editor.is_simplified = not is_known
+        editor._take_notes(path)
+        return editor
+
+    def _take_notes(self: InOut[Self], path: str) -> Raises[None, OSError]:
+        """Takes the notes of a camera and the caption from the file at `path`."""
         try:
-            editor._warper._painter._order._whole._stack._colors.exif = exif_in(path)
+            self._warper._painter._order._whole._stack._colors.exif = exif_in(path)
         except ValueError as error:
             pass  # damaged notes are none
         caption = caption_in(path)
         if caption is not None:
-            editor._warper._painter._order._whole._stack._colors.caption = caption
-        return editor
+            self._warper._painter._order._whole._stack._colors.caption = caption
 
     def _opened(path: str, opened: Owned[LayeredImage]) -> Raises[Editor, OSError | ValueError]:
         """An editor of what was read of the file with layers at `path`."""
@@ -187,7 +191,8 @@ class Editor(Struct):
             is_known = False
         extras = 0
         for what in opened.left_out:
-            if not (is_known and what.startswith("the colour profile")):
+            is_kept = what.startswith("the metadata")
+            if not (is_kept or (is_known and what.startswith("the colour profile"))):
                 extras += 1
         guides = opened.guides.copy()
         paths = copied_paths(opened.paths)
@@ -197,6 +202,7 @@ class Editor(Struct):
         editor._warper._painter._order._whole._stack.paths = paths
         editor._warper._painter._order._whole._stack.channels = channels
         editor.is_simplified = extras > 0
+        editor._take_notes(path)
         return editor
 
     def picture(self) -> Raises[Image, ValueError]:

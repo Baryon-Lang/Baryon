@@ -159,9 +159,18 @@ def profile_in_psd(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
     # Errors
 
     `OSError` when the start of the file is damaged."""
+    return resource_in(data, PROFILE)
+
+
+def resource_in(data: Array[u8, 1], wanted: int) -> Raises[Array[u8, 1], OSError]:
+    """The bytes of the first resource with the number `wanted`, in the same way.
+
+    # Errors
+
+    `OSError` when the start of the file is damaged."""
     at = 30 + number(data, 26, 4)
     for item in _resources(data, at + 4, number(data, at, 4)):
-        if item.kind == PROFILE:
+        if item.kind == wanted:
             return data[item.start : item.start + item.length].copy()
     return Array.zeros(0, u8)
 
