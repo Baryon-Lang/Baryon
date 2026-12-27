@@ -373,6 +373,12 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Histograms are counted on every core**, with the same counts: ten million values in 100 bins
+  take 0.02 s on four cores where they took 0.075, and bins given as an array or by a rule are found
+  without a sort: `astrobaryon.stats.histogram(x, "scott")` of a million values takes 6 ms on one
+  core where it took 55, and 3 on four. `HistEqStretch` of an image takes a fifth less time on one
+  core and a third less on four
+  ([Cost](docs/reference/astrobaryon-blocks.md#cost), roadmap 4.2.9.11).
 - `deblend_sources` takes four fifths of the time on one core and three fifths on four, with the same
   labels ([benchmark](bench/photutils/README.md), roadmap 4.7.85).
 - **Photometry in exact rectangles, rectangular rings and polygons takes about half to two thirds of
