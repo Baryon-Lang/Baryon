@@ -114,11 +114,6 @@ def _listed(operation: str) -> Raises[str, ValueError]:
             )
         case "gegl:dropshadow":
             return "x=20 y=20 radius=10 grow-shape=1 grow-radius=0 color=0,0,0,1 opacity=0.5"
-        case "gegl:long-shadow":
-            return (
-                "style=0 angle=45 length=100 midpoint=100 midpoint-rel=0.5 color=0,0,0,1 "
-                "composition=0"
-            )
         case "gegl:image-gradient":
             return "output-mode=0"
         case "gegl:convolution-matrix":
@@ -127,8 +122,6 @@ def _listed(operation: str) -> Raises[str, ValueError]:
                 "d1=0 d2=0 d3=0 d4=0 d5=0 e1=0 e2=0 e3=0 e4=0 e5=0 divisor=1 offset=0 "
                 "red=1 green=1 blue=1 alpha=1 normalize=1 alpha-weight=1 border=1"
             )
-        case "gegl:slic":
-            return "cluster-size=32 compactness=20 iterations=1"
         case "gegl:distance-transform":
             return (
                 "metric=0 edge-handling=1 threshold-lo=0.0001 threshold-hi=1 averaging=0 "
@@ -139,8 +132,8 @@ def _listed(operation: str) -> Raises[str, ValueError]:
                 "scale=10 x-component=0 y-component=1 flip-x=0 flip-y=0 full-z=0 tileable=0"
             )
         case (
-            "gegl:antialias" | "gegl:edge-laplace" | "gegl:invert-gamma" | "gegl:invert-linear"
-            | "gegl:value-invert" | "gegl:stretch-contrast-hsv" | "gegl:color-enhance"
+            "gegl:edge-laplace" | "gegl:invert-gamma" | "gegl:invert-linear" | "gegl:value-invert"
+            | "gegl:stretch-contrast-hsv" | "gegl:color-enhance"
         ):
             return ""
         case _:

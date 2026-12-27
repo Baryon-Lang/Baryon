@@ -1,76 +1,117 @@
-"""Internal file of the image library (roadmap 4.8.10.36): GIMP's shadows, convolution matrix and maps
-with the settings they have in a file. A program cannot import this file.
+"""Internal file of the image library (roadmap 4.8.10.36): GIMP's Drop Shadow, Convolution
+Matrix and maps with the settings they have in a file. A program cannot import this file.
 
-Nothing here works anything out: the functions behind `images.filters` do, whose files name their
-sources. How GIMP turns a distance or a slope into a colour was read off its pictures.
+The functions behind `images.filters` work them out, and their files name their sources. What a
+setting means where those leave it open was read off pictures that GIMP 3.2.2 made.
 """
 
-from math import ceil, cos, inf, radians, sin
+from math import ceil, floor
 
 from images import Image
 from images_blur import Border, balance, convolved
-from images_checks import check_finite, check_share
+from images_checks import check_finite, check_radius, check_share
 from images_colors import linear
-from images_covers import reach_of
+from images_covers import Box, around, cover_of, laid_under, seen_from, softened
 from images_edges import gradient
-from images_filters_shadows import check_place, long_shaded, shaded
+from images_light import light_of
 from images_maps import Metric, distance_map, normal_map, scaled_to
+from images_smooth import Neighborhood, median_blurred
+from images_solid import solid_mode
 from images_whole import closed, opened
 
 
 def room_of_shadow(s: list[f64]) -> Raises[tuple[int, int], ValueError]:
     """How far Drop Shadow with the settings `s` reaches past a layer, across and down."""
-    for setting in s[:3] + s[4:5]:
-        check_finite(setting)
-    if s[0] % 1.0 != 0.0 or s[1] % 1.0 != 0.0:
-        raise ValueError("gegl:dropshadow lies a whole number of pixels away here")
-    if abs(s[0]) > 1.0e6 or abs(s[1]) > 1.0e6 or s[2] < 0.0 or s[2] > 1.0e6:
-        raise ValueError("gegl:dropshadow reaches at most 1000000 pixels here")
-    check_place((int(s[0]), int(s[1])), s[4])
-    reach = reach_of(s[2], s[4])
-    return (reach + abs(int(s[0])), reach + abs(int(s[1])))
+    check_finite(s[0])
+    check_finite(s[1])
+    check_radius(s[2])
+    if not (abs(s[4]) <= 100.0):
+        raise ValueError(f"grow-radius is -100 to 100, not {s[4]}")
+    for k in range(5, 8):
+        check_finite(s[k])
+    check_share("the alpha of color", s[8])
+    check_share("opacity", s[9])
+    if abs(s[0]) > 1.0e6 or abs(s[1]) > 1.0e6:
+        raise ValueError("gegl:dropshadow lies at most 1000000 pixels away")
+    reach = _reach_of(s)
+    return (reach + ceil(abs(s[0])), reach + ceil(abs(s[1])))
 
 
-def shadowed(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
-    """Drop Shadow, on an `image` with room for it."""
-    shapes = [Metric.CHEBYSHEV, Metric.EUCLIDEAN, Metric.MANHATTAN]
+def _reach_of(s: list[f64]) -> int:
+    """How far the shadow goes past the shape that casts it."""
+    return max(int(s[4]), 0) + ceil(3.0 * s[2])
+
+
+def shadowed(image: Image, s: list[f64], room: tuple[int, int]) -> Raises[Image, ValueError]:
+    """Drop Shadow, on `image` with the `room` of `room_of_shadow` on each side.
+
+    Read off GIMP's pictures: the shape grows by whole pixels, each place as solid as the most solid
+    one in reach, which for a circle is less than half a pixel past its radius; it ends three
+    deviations of the blur farther out; and for a part of a pixel it is mixed with its neighbours.
+    """
+    light = light_of(image)
+    whole: Box = (0, 0, image.width, image.height)
+    reach = _reach_of(s)
+    more = abs(int(s[4]))
+    given = seen_from(cover_of(light), (0, 0), around(whole, more), 0.0)
+    shape = _grown(given, int(s[4]), int(s[3]))
+    # A rim of clear pixels, so that the blur does not feel the edges.
+    rim = around(whole, reach + 2)
+    sheet = softened(seen_from(shape, (-more, -more), rim, 0.0), 0.0, Metric.EUCLIDEAN, s[2])
+    cut = seen_from(sheet, (rim[0], rim[1]), around(whole, reach), 0.0)
+    left, top = floor(s[0]), floor(s[1])
+    box: Box = (-room[0], -room[1], image.width + room[0], image.height + room[1])
+    shadow = _nudged(
+        seen_from(cut, (left - reach, top - reach), box, 0.0), s[0] - f64(left), s[1] - f64(top)
+    )
     ink = (linear(s[5]), linear(s[6]), linear(s[7]))
-    place = (int(s[0]), int(s[1]))
-    return shaded(image, place, s[2], ink, s[8] * s[9], s[4], shapes[int(s[3])], False)
+    return laid_under(light, shadow, box, ink, s[8] * s[9], solid_mode(image))
 
 
-def room_of_long(s: list[f64]) -> Raises[tuple[int, int], ValueError]:
-    """How far Long Shadow with the settings `s` reaches past a layer, across and down."""
-    for setting in s[1:5]:
-        check_finite(setting)
-    if not (s[2] >= 0.0 and s[2] <= 1.0e6):
-        raise ValueError(f"length is 0 to 1000000, not {s[2]}")
-    if s[0] == 1.0 or s[0] == 2.0:
-        return (0, 0)
-    way = radians(s[1])
-    return (ceil(abs(cos(way) * s[2])), ceil(abs(sin(way) * s[2])))
+def _grown(cover: Array[f32, 2], by: int, shape: int) -> Raises[Array[f32, 2], ValueError]:
+    """`cover` with the largest number in reach of each pixel, or the smallest for `by` below 0: at
+    most `by` pixels away in a square, a circle or a diamond."""
+    if by == 0:
+        return cover.copy()
+    rows, columns = cover.shape
+    picture = Array.zeros((rows, columns, 4), f64)
+    picture[:, :, 3] = cover.astype(f64)
+    shapes = [Neighborhood.SQUARE, Neighborhood.CIRCLE, Neighborhood.DIAMOND]
+    share = 1.0 if by > 0 else 0.0
+    made = median_blurred(picture, abs(by), shapes[shape], share, share)
+    return made[:, :, 3].astype(f32)
 
 
-def long_shadowed(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
-    """Long Shadow, on an `image` with room for it."""
-    ink = (linear(s[5]), linear(s[6]), linear(s[7]))
-    length = inf if s[0] == 1.0 or s[0] == 2.0 else s[2]
-    midpoint: f64 | None = None
-    if s[0] == 2.0:
-        midpoint = s[3]
-    elif s[0] == 3.0:
-        midpoint = s[4] * s[2]
-    return long_shaded(image, s[1], length, ink, s[8], midpoint, False)
+def _nudged(cover: Array[f32, 2], right: f64, down: f64) -> Array[f32, 2]:
+    """`cover` moved by a part of a pixel, 0 to 1: each pixel mixed with the one to its left and
+    those above them by how much of each comes to lie on it. Past the edges is nothing."""
+    moved = cover.copy()
+    if right == 0.0 and down == 0.0:
+        return moved
+    rows, columns = cover.shape
+    x, y = f32(right), f32(down)
+    for row in prange(rows):
+        for column in range(columns):
+            total = cover[row, column] * (f32(1) - x) * (f32(1) - y)
+            if column > 0:
+                total += cover[row, column - 1] * x * (f32(1) - y)
+            if row > 0:
+                total += cover[row - 1, column] * (f32(1) - x) * y
+            if row > 0 and column > 0:
+                total += cover[row - 1, column - 1] * x * y
+            moved[row, column] = total
+    return moved
 
 
 def convolved_by(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
-    """Convolution Matrix: 25 weights, row by row, and then the divisor, the offset, which of the
-    four channels change, whether the brightness stays, whether the alpha counts and the border."""
+    """Convolution Matrix: 25 weights, column by column, and then the divisor, the offset, which of
+    the four channels change, whether the brightness stays, whether the alpha counts and the border.
+    """
     for setting in s:
         check_finite(setting)
     weights = Array.zeros((5, 5), f64)
     for k in range(25):
-        weights[k // 5, k % 5] = s[k]
+        weights[k % 5, k // 5] = s[k]
     divisor, offset = balance(weights) if s[31] != 0.0 else (s[25], s[26])
     if divisor == 0.0:
         raise ValueError("divisor must not be 0")
@@ -98,31 +139,27 @@ def measured(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
 def _grey(
     image: Image, picture: Array[f64, 3], numbers: Array[f64, 2]
 ) -> Raises[Image, ValueError]:
-    """`image`, whose samples are `picture`, in greys of so much light."""
-    made = picture.copy()
+    """`image`, whose samples are `picture`, in greys of so much light, and nowhere clear."""
+    made = Array.ones(picture.shape, f64)
     for channel in range(3):
         made[:, :, channel] = numbers
     return closed(image, made, True)
 
 
 def steepened(image: Image, output: int) -> Raises[Image, ValueError]:
-    """Image Gradient: how steep it is, which way, or both."""
+    """Image Gradient: how steep it is, or for an `output` of 1 which way. GIMP shows for both at
+    once how steep it is."""
     picture = opened(image, True, 4)
-    slopes = gradient(picture)
-    if output < 2:
-        return _grey(image, picture, slopes[:, :, output].copy())
-    made = picture.copy()
-    made[:, :, 0] = slopes[:, :, 0]
-    made[:, :, 1] = slopes[:, :, 1]
-    made[:, :, 2] = 0.0
-    return closed(image, made, True)
+    return _grey(image, picture, gradient(picture)[:, :, output % 2].copy())
 
 
 def faced(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
     """Normal Map, with the two directions in the channels that the settings name."""
     check_finite(s[0])
     if s[1] == s[2]:
-        raise ValueError("gegl:normal-map has two directions in one channel, which is not done here")
+        raise ValueError(
+            "gegl:normal-map has two directions in one channel, which is not done here"
+        )
     flip = (s[3] != 0.0, s[4] != 0.0)
     normals = normal_map(opened(image, True, 4), s[0], flip, s[5] != 0.0, s[6] != 0.0)
     across, down = int(s[1]), int(s[2])

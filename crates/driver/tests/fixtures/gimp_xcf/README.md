@@ -24,11 +24,12 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `paths.byn`, `written-paths.xcf` | The program that opens those and saves the newer one again (roadmap 4.8.18.6), and the file it writes, in which GIMP finds the same points and by which it selects the same |
 | `record_paths.py`, `inside_gimp_paths.py`, `inside_gimp_2_8_paths.scm` | The scripts that write and check them, the last two run by GIMP |
 | `filters.xcf`, `filters-seen.xcf` | 54 layers of 16 bits, each with a filter that GIMP 3.2.2 keeps (roadmap 4.8.18.5), and what GIMP shows of each |
+| `filters-more.xcf`, `filters-more-seen.xcf` | 26 more of them, with the six filters of roadmap 4.8.10.36 |
 | `filters-stack.xcf`, `filters-stack-seen.xcf` | Filters one after the other, one that is off, one on a masked layer in a group, and what GIMP shows |
 | `filters-group.xcf`, `filters-mask.xcf`, `filters-mode.xcf`, `filters-part.xcf`, `filters-unknown.xcf` | Files whose filters are refused |
 | `filters.byn` | The program that opens those for [`gimp_filters.rs`](../../build/gimp_filters.rs) |
-| `filters_written.byn`, `written-filters-stack.xcf` | The program that saves the first two files again (roadmap 4.8.10.32), and one of the files it writes |
-| `check_filters.py` | Has GIMP open what that program writes and compares: each of the 54 layers, and the stack, looks the same within 2e-5 |
+| `filters_written.byn`, `written-filters-stack.xcf` | The program that saves the first three files again (roadmap 4.8.10.32), and one of the files it writes |
+| `check_filters.py` | Has GIMP open what that program writes and compares: each of the 80 layers, and the stack, looks the same within 2e-5 |
 | `filters_odd.byn` | The program that opens files with filters that GIMP would not write, which it makes from `filters-part.xcf` |
 | `filters.py`, `record_filters.py`, `inside_gimp_filters.py` | The filters with their settings, and the scripts that write the files, the last run by GIMP |
 | `tell.byn` | Prints a stack, for both programs |

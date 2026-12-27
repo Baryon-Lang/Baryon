@@ -10,7 +10,6 @@ from math import ceil, cos, radians, sin, sqrt
 from images import Image
 from images.filters import (
     alien_map,
-    antialias,
     box_blur,
     channel_mixer,
     color_enhance,
@@ -29,7 +28,6 @@ from images.filters import (
     sobel,
     stretch_contrast,
     stretch_contrast_hsv,
-    superpixels,
     unsharp_mask,
     value_invert,
 )
@@ -40,7 +38,7 @@ from images_edges import Edge, edges
 from images_gauss import blurred_bytes, blurred_floats, blurred_words
 from images_gimp_names import settings_of
 from images_gimp_shapes import (
-    convolved_by, faced, long_shadowed, measured, room_of_long, room_of_shadow, shadowed, steepened,
+    convolved_by, faced, measured, room_of_shadow, shadowed, steepened,
 )
 from images_gimp_tones import (
     browned,
@@ -81,7 +79,8 @@ def used(
             _check_room(image, radius, radius, 2, most_pixels)
             return (box_blur(_longer(image, radius, radius), radius), radius, radius)
         case "gegl:motion-blur-linear":
-            check_radius(s[0], "length")
+            if not (s[0] >= 0.0 and s[0] <= 1000.0):  # as in GIMP; the work grows with it
+                raise ValueError(f"length is 0 to 1000, not {s[0]}")
             check_finite(s[1])
             across = ceil(abs(0.5 * s[0] * cos(radians(s[1]))))
             down = ceil(abs(0.5 * s[0] * sin(radians(s[1]))))
@@ -108,17 +107,10 @@ def used(
             _whole(s[3], 0, 2)
             across, down = room_of_shadow(s)
             _check_room(image, across, down, 6, most_pixels)
-            return (shadowed(_wider(image, across, down), s), across, down)
-        case "gegl:long-shadow":
-            _whole(s[0], 0, 3)
-            if s[9] != 0.0:
-                raise ValueError("gegl:long-shadow lies below its layer here")
-            across, down = room_of_long(s)
-            _check_room(image, across, down, 6, most_pixels)
-            return (long_shadowed(_wider(image, across, down), s), across, down)
+            return (shadowed(image, s, (across, down)), across, down)
         case _:
             if filter.name == "gegl:mean-curvature-blur":
-                steps = _whole(s[0], 0, 10000)  # it works on as many pixels more
+                steps = _whole(s[0], 0, 500)  # as in GIMP; it works on as many pixels more
                 _check_room(image, steps, steps, 2, most_pixels)
             return (_changed(image, filter), 0, 0)
 
@@ -155,21 +147,16 @@ def _changed(image: Image, filter: LayerFilter) -> Raises[Image, ValueError]:
         case "gegl:convolution-matrix":
             _whole(s[33], 0, 4)
             return convolved_by(image, s)
-        case "gegl:antialias":
-            return antialias(image)
         case "gegl:image-gradient":
             return steepened(image, _whole(s[0], 0, 2))
         case "gegl:distance-transform":
             _whole(s[0], 0, 2)
-            _whole(s[4], 0, 256)
+            _whole(s[4], 0, 1000)
             return measured(image, s)
         case "gegl:normal-map":
             _whole(s[1], 0, 2)
             _whole(s[2], 0, 2)
             return faced(image, s)
-        case "gegl:slic":
-            size = _whole(s[0], 2, 1000000)
-            return superpixels(image, f64(size), s[1], _whole(s[2], 1, 1000))
         case _:
             return _recolored(image, filter)
 
