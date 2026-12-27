@@ -1,6 +1,7 @@
 """Internal file of the image library (roadmap 4.8.85): strokes of a brush on a layer or its mask,
-for an `Editor` of `images.editing`: laying a colour, and the tools that retouch. A program cannot
-import this file; it reaches all of this through its `Editor`.
+for an `Editor` of `images.editing`: laying a colour, and the tools that retouch. It also puts new
+pixels in place of a layer's or its mask's. A program cannot import this file; it reaches all of
+this through its `Editor`.
 
 A stroke comes a piece at a time, as a mouse moves. Each piece starts from the layer as it was
 before the stroke, by what all of the stroke covers so far, so that nothing counts twice where
@@ -17,8 +18,9 @@ from images.selections import Selection
 from images_editing_masks import (
     MaskPart, image_from, mixed_mask, part_of, put_part, shares_from,
 )
+from images_editing_order import Order
 from images_editing_stack import Going, Stack
-from images_editing_steps import Change, Patch, Step, look_of
+from images_editing_steps import Change, Patch, Step, look_of, with_image
 from images_editing_strokes import cover_line
 from math import ceil, hypot
 
@@ -26,7 +28,7 @@ from math import ceil, hypot
 class Painter(Struct):
     """Layers with their steps, and the stroke that goes on."""
 
-    _stack: Embed[Stack]  # `layers`, `flat`, `shown`, `chosen` and `is_on_mask`, and the steps
+    _order: Embed[Order]  # `layers`, `flat`, `shown`, `chosen` and `is_on_mask`, and the steps
     _base: Image  # a layer as it was before the newest stroke on it, or the moves in a row
     _mask_base: Array[f32, 2]  # the same of the layer's mask, no rows when neither concerns it
     _cover: Array[f32, 2]  # how much of each pixel that stroke covers so far, 0 to 1
@@ -40,14 +42,18 @@ class Painter(Struct):
         """`layers`, at least one, as `Stack.of` takes them, and no stroke yet."""
         nothing: Array[f32, 2] = Array.zeros((0, 0), dtype=f32)
         return Painter(
-            Stack.of(layers, size, profile), Image.new("RGBA", (1, 1)), nothing.copy(), nothing,
-            (0, 0, 0, 0), False, None,
+            Order(Stack.of(layers, size, profile)), Image.new("RGBA", (1, 1)), nothing.copy(),
+            nothing, (0, 0, 0, 0), False, None,
         )
 
     def begin(self: InOut[Self]) -> None:
         """Begins a stroke on the chosen layer, a new step, which `paint` goes on with, or one of
         the tools that retouch: `clone`, `heal`, `dodge`, `smudge`, `blur` and `sharpen`. A stroke
-        is for one of them."""
+        is for one of them. A group has no pixels to paint on, so that after this the tools do
+        nothing there."""
+        if self.layers[self.chosen].is_group and not self.is_on_mask:
+            self._going = Going.NOTHING
+            return
         self._record(Step(Change.PAINT, self.chosen, look_of(self.layers[self.chosen])))
         self._going = Going.PAINT
         columns, rows = self.size
@@ -199,7 +205,12 @@ class Painter(Struct):
 
     def pixels(self) -> Raises[Image, ValueError]:
         """A copy of what the methods change: the chosen layer's image, or its mask as greys, white
-        where the layer shows, when `is_on_mask`."""
+        where the layer shows, when `is_on_mask`.
+
+        # Errors
+
+        `ValueError` for a group, which has none of its own."""
+        self._check_pixels()
         columns, rows = self.size
         if self.is_on_mask:
             return image_from(part_of(self.layers[self.chosen], (0, 0, columns, rows)).before)
@@ -313,4 +324,51 @@ class Painter(Struct):
         mixed = Selection.from_array(shares).apply(self._base.crop(box), ink)
         self.layers[layer].image.paste(mixed, (left, top))
         self._done[-1].patches.append(Patch(left, top, now))
+        return self._refresh(box)
+
+    def _fill_mask(
+        self: InOut[Self], shares: Array[f32, 2], area: Selection
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """What `fill` does to the mask of the chosen layer in an `area`. A mask is finer than the
+        256 greys of a picture, so the rest of it must not go through one."""
+        if area.size != self.size:
+            raise ValueError("images and selection do not match")
+        box = self._area.bounds(self.size)
+        left, top, right, bottom = box
+        chooser = area._mask[top:bottom, left:right].copy()
+        if self._area.is_set:
+            chooser = chooser * self._area.shares[top:bottom, left:right]
+        chosen = self.chosen
+        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
+        self._done[-1].parts.append(part_of(self.layers[chosen], box))
+        new = shares[top:bottom, left:right].copy()
+        made = mixed_mask(self._done[-1].parts[0].before, new, chooser)
+        put_part(self.layers[chosen], MaskPart(left, top, made))
+        return self._refresh(box)
+
+    def _swap_image(
+        self: InOut[Self], image: Owned[Image], keeps: bool
+    ) -> Raises[None, ValueError]:
+        """Puts `image`, as large as the picture, in place of the chosen layer's, which the newest
+        step `keeps` to go back to. No pixel is copied."""
+        before = self.layers.pop(self.chosen)
+        self.layers.insert(self.chosen, with_image(before, image))
+        if keeps:
+            self._done[-1].patches.append(Patch(0, 0, before.image))
+
+    def _replace_mask(
+        self: InOut[Self], image: Image, box: tuple[int, int, int, int], same_step: bool
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """What `replace` does to the mask of the chosen layer, with the part `box` of an image."""
+        chosen = self.chosen
+        if not (same_step and self._going == Going.REPLACE and self._done[-1].layer == chosen):
+            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
+            self._done[-1].parts.append(part_of(self.layers[chosen], box))
+        made = shares_from(image)
+        if self._area.is_set:
+            left, top, right, bottom = box
+            chooser = self._area.shares[top:bottom, left:right].copy()
+            made = mixed_mask(self._done[-1].parts[0].before, made, chooser)
+        put_part(self.layers[chosen], MaskPart(box[0], box[1], made))
+        self._going = Going.REPLACE
         return self._refresh(box)

@@ -118,7 +118,7 @@ Not here: Distort. Quick Mask and Float belong to an editor.
 | Merge Down, Flatten Image | [`editor.merge_down()`, `editor.flatten()`](../reference/image-editing.md#layers) of an `Editor` ≠ |
 | Layer modes, opacity | [`with_layer(image, layer, Blend.SCREEN, opacity=0.4)`](../reference/image-filters.md#laying-one-picture-on-another) |
 | Layer mask | `with_layer(..., selection=mask)`; to paint on one, `editor.add_mask()` of an [`Editor`](../reference/image-editing.md#masks) |
-| Layer groups, several layers | [`merge_layers([Layer(below), Layer(above, opacity=0.5)], size)`](../reference/image-layers.md) |
+| Layer groups, several layers | [`merge_layers([Layer(below), Layer(above, opacity=0.5)], size)`](../reference/image-layers.md); `editor.add_group(name)` of an [`Editor`](../reference/image-editing.md#groups) |
 | Transparency > Add, Remove Alpha Channel | `image.convert("RGBA")`, `image.convert("RGB")` |
 | Transparency > Color to Alpha | `color_to_alpha(image, "white")` |
 

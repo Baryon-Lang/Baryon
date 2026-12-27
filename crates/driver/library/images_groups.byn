@@ -1,0 +1,164 @@
+"""Internal file of the image library (roadmap 4.8.116): groups of layers in the one list that an
+`Editor` of `images.editing` keeps. A program cannot import this file.
+
+In that list, as in the window of an image editor, a group is a line of its own and what it holds
+are the lines right under it. `Layer.depth` says how many groups a layer lies in:
+
+    index  depth
+    3      0      Title
+    2      0      Sky, a group
+    1      1        Clouds
+    0      1        Blue
+
+So every layer has a number, whatever it lies in, and a step on one layer does not concern the
+others. Everywhere else a group holds its layers in `Layer.layers`, which `nested` and `listed` turn
+into each other. A group in the list has no pixels, only a name, a mask and a look.
+"""
+
+from images_layered import Layer
+
+
+class Deed(Enum):
+    """What `flatten` does next with a row of the picture."""
+
+    LAY = 0  # lays a layer on it
+    OPEN = 1  # begins a group, on a clear row of its own
+    CLOSE = 2  # lays the row of a group on the one below
+    COPY = 3  # begins a group that passes through, on a copy of the row
+    MIX = 4  # keeps the part of what such a group changed that its opacity and mask let through
+
+
+class Task(Struct, Copy):
+    """One of these for one layer."""
+
+    layer: int  # its index in the list
+    deed: Deed
+    is_lowest: bool  # whether nothing lies under it, so that it covers, whatever its mode
+
+
+def tasks_of(layers: list[Layer], first: int, last: int) -> list[Task]:
+    """What it takes to put the layers from `first` to `last` together, the lowest first, as
+    `layered` of `images_layered` does it. What is hidden is left out. The last one lies in as few
+    groups as any of them."""
+    tasks: list[Task] = []
+    _plan(tasks, layers, first, last + 1, layers[last].depth, True)
+    return tasks
+
+
+def _plan(
+    tasks: InOut[list[Task]], layers: list[Layer], first: int, last: int, depth: int, is_clear: bool
+) -> None:
+    """Adds what it takes for the layers from `first` up to `last`, that one left out, which lie in
+    `depth` groups. `is_clear` says that nothing lies under them."""
+    is_lowest = is_clear
+    start = first
+    while start < last:
+        top = start
+        while top < last - 1 and layers[top].depth > depth:
+            top += 1
+        if layers[top].visible:
+            if not layers[top].is_group:
+                tasks.append(Task(top, Deed.LAY, is_lowest))
+            elif not layers[top].pass_through:
+                tasks.append(Task(top, Deed.OPEN, True))
+                _plan(tasks, layers, start, top, depth + 1, True)
+                tasks.append(Task(top, Deed.CLOSE, is_lowest))
+            elif layers[top].opacity == 1.0 and layers[top].mask is None:
+                _plan(tasks, layers, start, top, depth + 1, is_lowest)
+            else:
+                tasks.append(Task(top, Deed.COPY, is_lowest))
+                _plan(tasks, layers, start, top, depth + 1, is_lowest)
+                tasks.append(Task(top, Deed.MIX, is_lowest))
+            is_lowest = False
+        start = top + 1
+
+
+def start_of(layers: list[Layer], layer: int) -> int:
+    """The index of the lowest layer of the group `layer`, or `layer` itself when it holds none or
+    is no group."""
+    start = layer
+    if layers[layer].is_group:
+        while start > 0 and layers[start - 1].depth > layers[layer].depth:
+            start -= 1
+    return start
+
+
+def pictures_in(layers: list[Layer], first: int, last: int) -> int:
+    """How many of the layers from `first` to `last` are no groups."""
+    return sum(0 if layers[k].is_group else 1 for k in range(first, last + 1))
+
+
+def size_of(layers: list[Layer]) -> tuple[int, int]:
+    """The width and height of the first layer that is no group, which are those of the picture."""
+    for layer in layers:
+        if not layer.is_group:
+            return layer.image.size
+    return (1, 1)
+
+
+def copied_in_groups(layers: list[Layer]) -> list[Layer]:
+    """Copies of the list of an `Editor`, as `nested` gives them."""
+    copies = [layer.copy() for layer in layers]
+    return nested(copies)
+
+
+def nested(layers: Owned[list[Layer]]) -> list[Layer]:
+    """The list as `merge_layers` and `save_layers` take it, where a group holds its layers."""
+    return _taken(layers, 0)
+
+
+def _taken(rest: InOut[list[Layer]], depth: int) -> list[Layer]:
+    """Takes those that lie in at least `depth` groups off the end of `rest`, and nests them."""
+    found: list[Layer] = []
+    while len(rest) > 0 and rest[-1].depth >= depth:
+        layer = rest.pop()
+        if layer.is_group and len(layer.layers) == 0:
+            layer.layers = _taken(rest, layer.depth + 1)
+        layer.depth = 0
+        found.insert(0, layer)
+    return found
+
+
+def listed(layers: Owned[list[Layer]], depth: int = 0) -> list[Layer]:
+    """The other way: `layers`, which lie in `depth` groups, and what they hold, in one list."""
+    found: list[Layer] = []
+    while len(layers) > 0:
+        layer = layers.pop(0)
+        inside: list[Layer] = []
+        while len(layer.layers) > 0:
+            inside.append(layer.layers.pop(0))
+        found.extend(listed(inside, depth + 1))
+        layer.depth = depth
+        found.append(layer)
+    return found
+
+
+def is_listed(layers: list[Layer]) -> bool:
+    """Whether some lie in groups as the list of an `Editor` has them."""
+    return any(layer.depth != 0 for layer in layers)
+
+
+def is_whole(layers: list[Layer]) -> bool:
+    """Whether each of them lies in no more groups than there are above it, as in all of the list of
+    an `Editor`, but not always in a part of it."""
+    most = 0
+    for k in range(len(layers) - 1, -1, -1):
+        depth = layers[k].depth
+        if depth < 0 or depth > most:
+            return False
+        most = depth + (1 if layers[k].is_group else 0)
+    return True
+
+
+def move(
+    layers: InOut[list[Layer]], start: int, count: int, to: int, deeper: int
+) -> None:
+    """Takes `count` layers from the index `start` on out of the list and puts them in again so that
+    the first is at `to`, in `deeper` groups more, or fewer when it is less than 0."""
+    taken: list[Layer] = []
+    for _ in range(count):
+        taken.append(layers.pop(start))
+    for k in range(count):
+        layer = taken.pop(0)
+        layer.depth += deeper
+        layers.insert(to + k, layer)

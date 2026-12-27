@@ -25,8 +25,9 @@ a small change it puts only that part of the picture together again, and each me
 pixels says which part it was, so a window can draw just that. The example program
 `docs/examples/photo_editor` is such a window.
 
-The layers and the steps are a `Stack`, in `images_editing_stack`, and strokes of a brush a
-`Painter`, in `images_editing_painter`. What it takes to turn a step back is in the file
+The layers and the steps are a `Stack`, in `images_editing_stack`, the list of the layers with its
+groups an `Order`, in `images_editing_order`, and strokes of a brush a `Painter`, in
+`images_editing_painter`. What it takes to turn a step back is in the file
 `images_editing_steps`, what a finished one keeps in `images_editing_tiles`, what is selected in
 `images_editing_area`, masks in `images_editing_masks`, what a stroke covers in
 `images_editing_strokes`, pulling a layer about in `images_editing_moves`, scaling and turning one
@@ -41,19 +42,18 @@ from images.profiles import Profile, profile_in
 from images.selections import Selection
 from images.transforms import Transform
 from images_editing_cutouts import Cutout as Cutout
-from images_editing_files import write
-from images_editing_masks import (
-    MaskPart, applied, image_from, mixed_mask, moved_mask, part_of, put_part, shares_from,
-)
+from images_editing_files import whole_picture, write
+from images_editing_masks import applied, moved_mask, part_of, shares_from
 from images_editing_moves import Move
 from images_editing_steps import (
-    Change, Patch, Step, clear_layer, look_of, plain_layer, with_image,
+    Change, Patch, Step, clear_layer, look_of, picture_of, plain_layer,
 )
 from images_editing_painter import Painter
 from images_editing_stack import Going
 from images_editing_steps import Look as Look
 from images_editing_turns import transformed, transformed_mask
-from images_layered import shares_of
+from images_groups import is_whole, listed, pictures_in, start_of
+from images_layered import check, shares_of
 from images_texts import Text as Text
 from images_texts import around, copied_text, letters_of, moved_text, text_name
 
@@ -100,9 +100,10 @@ class Editor(Struct):
     ) -> Raises[Editor, ValueError]:
         """An editor of `layers`, the lowest first, in a picture of `size`, a width and a height.
 
-        Each becomes as large as the picture, its mask too, with 8 bits for a colour, and a group
-        becomes one layer. `is_simplified` then says whether there was a group.
-        Without a layer it makes a clear one. The highest is chosen. The samples have the colours
+        Each becomes as large as the picture, its mask too, with 8 bits for a colour. The layers of
+        a group come into the list `layers` under the line of their group, and `Layer.depth` says
+        how many groups each lies in. It also takes the layers as such a list holds them. Without a
+        layer it makes a clear one. The highest is chosen. The samples have the colours
         that `profile` says, one of red, green and blue, or sRGB.
 
         # Errors
@@ -111,15 +112,18 @@ class Editor(Struct):
         """
         if size[0] < 1 or size[1] < 1:
             raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
-        is_simplified = False
+        check(layers, size[0], size[1])
+        if any(layer.depth != 0 for layer in layers):
+            if not is_whole(layers):
+                raise ValueError("a layer lies in more groups than there are above it in the list")
+        else:
+            layers = listed(layers)
         plain: list[Layer] = []
         while len(layers) > 0:
-            layer = layers.pop(0)
-            is_simplified = is_simplified or layer.is_group
-            plain.append(plain_layer(layer, size))
-        if len(plain) == 0:
+            plain.append(plain_layer(layers.pop(0), size))
+        if len(plain) == 0 or pictures_in(plain, 0, len(plain) - 1) == 0:
             plain.append(clear_layer(size, "Paint 1"))
-        editor = Editor(plain, size, is_simplified, profile)
+        editor = Editor(plain, size, False, profile)
         editor._refresh_all()
         return editor
 
@@ -131,8 +135,8 @@ class Editor(Struct):
         and `shown` has the colours they mean. The notes of a camera in a PNG or JPEG file become
         `exif`.
 
-        `is_simplified` says whether the file holds more than the editor keeps: the groups, more
-        than 8 bits for a colour, saved channels, paths or guides of an `.xcf` file, or a colour
+        `is_simplified` says whether the file holds more than the editor keeps: more than 8 bits for
+        a colour, saved channels, paths or guides of an `.xcf` file, or a colour
         profile that is not read. Saving over such a file would lose them.
 
         # Errors
@@ -150,7 +154,7 @@ class Editor(Struct):
             editor = Editor.from_image(Image.open(path), profile)
             editor.is_simplified = not is_known
             try:
-                editor._painter._stack._colors.exif = exif_in(path)
+                editor._painter._order._stack._colors.exif = exif_in(path)
             except ValueError as error:
                 pass  # damaged notes are none
             return editor
@@ -164,8 +168,14 @@ class Editor(Struct):
                 extras += 1
         is_deeper = ";" in opened.mode  # such as "RGB;16", for more than 8 bits
         editor = Editor.from_layers(opened.layers, opened.size, profile)
-        editor.is_simplified = editor.is_simplified or extras > 0 or is_deeper
+        editor.is_simplified = extras > 0 or is_deeper
         return editor
+
+    def picture(self) -> Raises[Image, ValueError]:
+        """What all layers make together, in mode `"RGBA"`, clear where they are, or in mode `"RGB"`
+        when nothing is clear. It is what `save` writes into a PNG file. `flat` is the same on
+        black, and costs nothing."""
+        return whole_picture(self.layers, self.flat)
 
     def save(
         self, path: str, quality: int = 75, notes: bool = True, place: bool = False,
@@ -191,8 +201,8 @@ class Editor(Struct):
         or a quality outside 1 to 100.
         """
         write(
-            path, self.layers, self.flat, self._painter._stack._colors, quality, notes, place,
-            lossless,
+            path, self.layers, self.flat, self._painter._order._stack._colors, quality, notes,
+            place, lossless,
         )
 
     def fill(
@@ -207,7 +217,7 @@ class Editor(Struct):
 
         # Errors
 
-        `ValueError` for a colour that cannot be read, or an `area` of another size.
+        `ValueError` for a colour that cannot be read, an `area` of another size, or a group.
         """
         ink = Image.new("RGBA", self.size, color)
         match area:
@@ -231,8 +241,9 @@ class Editor(Struct):
 
         # Errors
 
-        `ValueError` when `image` is not as large as the picture.
+        `ValueError` when `image` is not as large as the picture, or the chosen layer is a group.
         """
+        self._check_pixels()
         if image.size != self.size:
             raise ValueError("images do not match")
         box = self._area.bounds(self.size)
@@ -261,9 +272,9 @@ class Editor(Struct):
     def add_layer(
         self: InOut[Self], name: str, image: Image | None = None, at: tuple[int, int] = (0, 0)
     ) -> Raises[None, ValueError]:
-        """Puts a layer above the chosen one, and chooses it: a clear one, or one with `image` on
-        it, whose upper left corner lies `at` a column and a row. What of `image` lies outside the
-        picture is cut off."""
+        """Puts a layer above the chosen one, or into it when that is a group, and chooses it: a
+        clear one, or one with `image` on it, whose upper left corner lies `at` a column and a row.
+        What of `image` lies outside the picture is cut off."""
         layer = clear_layer(self.size, name)
         match image:
             case Image() as given:
@@ -274,9 +285,15 @@ class Editor(Struct):
 
     def remove_mask(self: InOut[Self], apply: bool = False) -> Raises[None, ValueError]:
         """Takes the mask of the chosen layer away, so that all of the layer shows again. To
-        `apply` it also clears what the mask hid. Without a mask it does nothing."""
+        `apply` it also clears what the mask hid. Without a mask it does nothing.
+
+        # Errors
+
+        `ValueError` to `apply` the mask of a group, which has no pixels: `merge_group` does it."""
         if self.layers[self.chosen].mask is None:
             return
+        if apply and self.layers[self.chosen].is_group:
+            raise ValueError("a group has no pixels of its own: choose one of its layers")
         shares = shares_of(self.layers[self.chosen])
         self._change_mask(None)
         if apply:
@@ -288,10 +305,15 @@ class Editor(Struct):
 
     def copied(self) -> Raises[Cutout, ValueError]:
         """What is selected of the chosen layer, or all of it, to `paste` here or in another
-        editor. It is no step, and what is selected stays so."""
+        editor. It is no step, and what is selected stays so. Of a group it is what its layers make
+        together."""
         box = self._area.bounds(self.size)
         if self.is_on_mask:
             return Cutout.of(self.pixels(), box, self._area.within(box))
+        if self.layers[self.chosen].is_group:
+            first = start_of(self.layers, self.chosen)
+            made = picture_of(self.layers, first, self.chosen)
+            return Cutout.of(made, box, self._area.within(box))
         return Cutout.of(self.layers[self.chosen].image, box, self._area.within(box))
 
     def cut(self: InOut[Self]) -> Raises[Cutout, ValueError]:
@@ -391,10 +413,15 @@ class Editor(Struct):
         Calls that follow each other are one step, as while a mouse pulls the layer, until `settle`
         or another step. What leaves the picture is cut off, but comes back with a later move as
         long as no other change came between, `settle` or not. An empty layer does not move, and
-        that is no step."""
+        that is no step.
+
+        Of a group all its layers move, and what leaves the picture comes back only within one
+        step."""
         chosen = self.chosen
         if by == (0, 0):
             return (0, 0, 0, 0)
+        if self.layers[chosen].is_group:
+            return self._move_group(by)
         if self._going != Going.MOVE:
             move = Move.of(self.layers[chosen].image)
             if move.is_empty:
@@ -436,12 +463,15 @@ class Editor(Struct):
         With `same_step`, a call that follows another takes its place in the same step, as while a
         person pulls a handle: each starts from the layer as it was before the first, so nothing is
         blurred twice and what left the picture comes back. An empty layer stays, and that is no
-        step."""
+        step. Of a group each layer goes."""
+        if self.layers[self.chosen].is_group:
+            return self._transform_group(transform, same_step)
         chosen = self.chosen
         columns, rows = self.size
         whole = (0, 0, columns, rows)
         is_first = not (
             same_step and self._going == Going.TRANSFORM and self._done[-1].layer == chosen
+            and self._done[-1].change == Change.PAINT
         )
         if is_first:
             made = transformed(self.layers[chosen].image, transform, self._area.within(whole))
@@ -463,50 +493,3 @@ class Editor(Struct):
             self.layers[chosen].mask = Selection.from_array(shares)
         self._going = Going.TRANSFORM
         return self._refresh(whole)
-
-    def _fill_mask(
-        self: InOut[Self], shares: Array[f32, 2], area: Selection
-    ) -> Raises[tuple[int, int, int, int], ValueError]:
-        """What `fill` does to the mask of the chosen layer in an `area`. A mask is finer than the
-        256 greys of a picture, so the rest of it must not go through one."""
-        if area.size != self.size:
-            raise ValueError("images and selection do not match")
-        box = self._area.bounds(self.size)
-        left, top, right, bottom = box
-        chooser = area._mask[top:bottom, left:right].copy()
-        if self._area.is_set:
-            chooser = chooser * self._area.shares[top:bottom, left:right]
-        chosen = self.chosen
-        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
-        self._done[-1].parts.append(part_of(self.layers[chosen], box))
-        new = shares[top:bottom, left:right].copy()
-        made = mixed_mask(self._done[-1].parts[0].before, new, chooser)
-        put_part(self.layers[chosen], MaskPart(left, top, made))
-        return self._refresh(box)
-
-    def _swap_image(
-        self: InOut[Self], image: Owned[Image], keeps: bool
-    ) -> Raises[None, ValueError]:
-        """Puts `image`, as large as the picture, in place of the chosen layer's, which the newest
-        step `keeps` to go back to. No pixel is copied."""
-        before = self.layers.pop(self.chosen)
-        self.layers.insert(self.chosen, with_image(before, image))
-        if keeps:
-            self._done[-1].patches.append(Patch(0, 0, before.image))
-
-    def _replace_mask(
-        self: InOut[Self], image: Image, box: tuple[int, int, int, int], same_step: bool
-    ) -> Raises[tuple[int, int, int, int], ValueError]:
-        """What `replace` does to the mask of the chosen layer, with the part `box` of an image."""
-        chosen = self.chosen
-        if not (same_step and self._going == Going.REPLACE and self._done[-1].layer == chosen):
-            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
-            self._done[-1].parts.append(part_of(self.layers[chosen], box))
-        made = shares_from(image)
-        if self._area.is_set:
-            left, top, right, bottom = box
-            chooser = self._area.shares[top:bottom, left:right].copy()
-            made = mixed_mask(self._done[-1].parts[0].before, made, chooser)
-        put_part(self.layers[chosen], MaskPart(box[0], box[1], made))
-        self._going = Going.REPLACE
-        return self._refresh(box)
