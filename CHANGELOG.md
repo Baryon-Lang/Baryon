@@ -376,6 +376,9 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- Changing times between UTC and TAI, TT or UT1, taking times from each other and adding intervals
+  to them take a third of the time: a million times less one in 0.07 s on one core, from 0.19
+  ([Many times](docs/reference/astrobaryon-time.md), roadmap 4.2.18.77).
 - **`cosmo.z_at_value` takes an array** of ages, distances, distance moduli or plain numbers, as
   AstroPy's does, and finds the redshifts on every core: a thousand ages in 0.21 s on four cores,
   where one call for each took 1.04 and AstroPy takes 3.8
