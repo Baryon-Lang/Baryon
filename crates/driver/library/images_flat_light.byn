@@ -1,18 +1,21 @@
 """Internal file of the image library (roadmap 4.8.92): a part of the picture that layers make when
-some have more than 8 bits for a colour or lie in groups, for `flatten` of `images_flat`. A program
-cannot import this file.
+some have more than 8 bits for a colour, lie in groups or mix sRGB numbers as those of a Photoshop
+file, for `flatten` of `images_flat`. A program cannot import this file.
 
 As in `flatten`, one row after another goes through all the layers, so that no copy of a layer is
-made, but each row is light from the start. A group is put together on a row of its own. The pixels
-are those of `layered` in `images_layered`.
+made, but each row is light from the start, or sRGB numbers from 0 to 1 where the layers mix those.
+A group is put together on a row of its own. The pixels are those of `layered` in `images_layered`.
 """
 
 from images import Image
 from images.selections import Selection
+from images_adjusted import Way, lay_adjustment
+from images_adjustments import Adjustment
 from images_blend import Blend, Composite, laid_over
 from images_colors import linear
 from images_groups import Deed, Task, tasks_of
-from images_layered import Layer, composite_of
+from images_layered import Layer, composite_of, fills_color, opacity_of
+from images_numbers import laid_over_numbers
 from images_tables import (
     Tables, byte_tables, from_byte, from_float, from_word, load_byte, load_float, load_word,
     no_tables, store_float, store_word, to_float, to_word, word_tables,
@@ -22,25 +25,35 @@ from images_tables import (
 _MANY: Final = 100_000
 
 
+class Filling(Struct, Copy):
+    """The fields of a layer that `fills_color`, or 1 and False."""
+
+    fill: f64
+    alpha_fills: bool
+
+
 class Lights(Struct):
     """What gives the light of a sample."""
 
     bytes: Tables  # for 8 bits
     words: Tables  # for 16 bits, empty where there are too few pixels to be worth it
+    in_numbers: bool  # whether the numbers stay as they are, and no light is made of them
 
 
-def lights_for(layers: list[Layer], pixels: int) -> Lights:
-    """What a part of so many `pixels` of the `layers` needs."""
-    is_deep = any(";16" in layer.image.mode for layer in layers)
-    return Lights(byte_tables(), word_tables() if is_deep and pixels >= _MANY else no_tables())
+def lights_for(layers: list[Layer], pixels: int, in_numbers: bool) -> Lights:
+    """What a part of so many `pixels` of the `layers` needs, which mix sRGB numbers when they are
+    `in_numbers`."""
+    is_deep = not in_numbers and any(";16" in layer.image.mode for layer in layers)
+    words = word_tables() if is_deep and pixels >= _MANY else no_tables()
+    return Lights(byte_tables(), words, in_numbers)
 
 
 def deep_picture(
     layers: list[Layer], box: tuple[int, int, int, int], first: int, last: int, depth: int
 ) -> Image:
     """What `layers` from `first` to `last`, the lowest first, make in `box`, its left, top, right
-    and bottom, with a `depth` of 16 bits, or 32 for floats, in red, green, blue and alpha. Every
-    layer that is visible must be one that `is_flat` of `images_flat`."""
+    and bottom, with a `depth` of 16 bits, or 32 for floats, in red, green, blue and alpha. The
+    layers must be so that they `are_flat` of `images_flat`."""
     if depth == 16:
         return Image._of(_samples(layers, box, first, last, 65535.0, to_word, store_word))
     return Image._of(_samples(layers, box, first, last, 1.0, to_float, store_float))
@@ -53,13 +66,17 @@ def _samples[T: Number](
     """`deep_picture` for any number type, whose full scale is `white`."""
     left, top, right, bottom = box
     tasks = tasks_of(layers, first, last)
-    lights = lights_for(layers, (right - left) * (bottom - top))
+    lights = lights_for(layers, (right - left) * (bottom - top), layers[last].in_numbers)
     samples = Array.zeros((bottom - top, right - left, 4), T)
     for row in prange(bottom - top):
         light = light_row(layers, tasks, (left, right), top + row, lights)
         for column in range(right - left):
             for channel in range(3):
-                samples[row, column, channel] = store(f64(light[column, channel]), lights.words)
+                value = f64(light[column, channel])
+                if lights.in_numbers:
+                    samples[row, column, channel] = number(white * value)
+                else:
+                    samples[row, column, channel] = store(value, lights.words)
             samples[row, column, 3] = number(white * f64(light[column, 3]))
     return samples
 
@@ -67,8 +84,9 @@ def _samples[T: Number](
 def light_row(
     layers: list[Layer], tasks: list[Task], span: tuple[int, int], row: int, lights: Lights
 ) -> Array[f32, 2]:
-    """What `layers` make in the columns `span` of a `row` of the picture, as light with alpha. The
-    rows of what lies around a group wait until its end."""
+    """What `layers` make in the columns `span` of a `row` of the picture, as light with alpha, or
+    as sRGB numbers when `lights` says so. The rows of what lies around a group wait until its
+    end."""
     left, right = span
     light: Array[f32, 2] = Array.zeros((right - left, 4), f32)
     outer: list[Array[f32, 2]] = []
@@ -83,27 +101,53 @@ def light_row(
             continue
         mode = Blend.NORMAL if task.is_lowest else layers[k].mode
         composite = Composite.UNION if task.is_lowest else composite_of(layers[k])
-        opacity = layers[k].opacity
+        opacity = opacity_of(layers[k], task.is_lowest)
+        filling = Filling(1.0, False)
+        if fills_color(layers[k]) and not task.is_lowest:
+            filling = Filling(layers[k].fill, layers[k].alpha_fills)
+        if layers[k].adjustment is not None:
+            _adjust(light, layers[k], (left, row), lights.in_numbers)
+            continue
         if task.deed == Deed.LAY:
             x, y = left - layers[k].at[0], row - layers[k].at[1]
             above = _light_of_row(layers[k].image, x, y, right - left, lights)
             shares = _shares_of_row(layers[k], x, y, right - left)
-            _lay(light, above, shares, mode, opacity, composite)
+            _lay(light, above, shares, mode, opacity, composite, lights.in_numbers, filling)
             continue
         shares = _shares_of_row(layers[k], left, row, right - left)
         below = outer.pop()
         if task.deed == Deed.CLOSE:
-            _lay(below, light, shares, mode, opacity, composite)
+            _lay(below, light, shares, mode, opacity, composite, lights.in_numbers, filling)
         else:
             _mix(below, light, shares, opacity)
         light = below
     return light
 
 
+def _adjust(
+    light: InOut[Array[f32, 2]], layer: Layer, place: tuple[int, int], in_numbers: bool
+) -> None:
+    """Lays the adjustment of `layer` on the row `light`, whose first pixel is at `place` in the
+    picture."""
+    match layer.adjustment:
+        case Adjustment() as adjustment:
+            shares = _shares_of_row(layer, place[0], place[1], light.shape[0])
+            way = Way(layer.opacity * layer.fill, layer.mode, in_numbers, in_numbers)
+            lay_adjustment(light, adjustment, shares, way)
+        case None:
+            pass
+
+
 def _light_of_row(image: Image, x: int, y: int, width: int, lights: Lights) -> Array[f32, 2]:
     """The row `y` of `image` as light, `width` pixels from the column `x` on, clear outside."""
     if y < 0 or y >= image.height:
         return Array.zeros((width, 4), f32)
+    if lights.in_numbers:
+        if image._depth == 8:
+            return _lit(image._bytes, x, y, width, 255.0, lights.words, from_byte, _byte_as_is)
+        if image._depth == 32:
+            return _lit(image._floats, x, y, width, 1.0, lights.words, from_float, _float_as_is)
+        return _lit(image._words, x, y, width, 65535.0, lights.words, from_word, _word_as_is)
     if image._depth == 8:
         return _lit(image._bytes, x, y, width, 255.0, lights.bytes, from_byte, load_byte)
     if image._depth == 32:
@@ -111,6 +155,21 @@ def _light_of_row(image: Image, x: int, y: int, width: int, lights: Lights) -> A
     if lights.words.light.shape[0] == 0:
         return _lit(image._words, x, y, width, 65535.0, lights.words, from_word, _worked_out)
     return _lit(image._words, x, y, width, 65535.0, lights.words, from_word, load_word)
+
+
+def _byte_as_is(sample: u8, tables: Tables) -> f64:
+    """An 8-bit sample from 0 to 1."""
+    return f64(sample) / 255.0
+
+
+def _word_as_is(sample: u16, tables: Tables) -> f64:
+    """A 16-bit sample from 0 to 1."""
+    return f64(sample) / 65535.0
+
+
+def _float_as_is(sample: f32, tables: Tables) -> f64:
+    """A sample that is a float."""
+    return f64(sample)
 
 
 def _worked_out(sample: u16, tables: Tables) -> f64:
@@ -148,10 +207,11 @@ def _shares_of_row(layer: Layer, x: int, y: int, width: int) -> Array[f32, 1]:
 
 def _lay(
     below: InOut[Array[f32, 2]], above: Array[f32, 2], shares: Array[f32, 1], mode: Blend,
-    opacity: f64, composite: Composite,
+    opacity: f64, composite: Composite, in_numbers: bool, filling: Filling,
 ) -> None:
-    """Lays the row `above`, light with alpha, on the row `below`, as far as `shares` and `opacity`
-    let it. Most pixels of a layer are clear, or cover what lies below."""
+    """Lays the row `above`, light with alpha, or numbers when both are `in_numbers`, on the row
+    `below`, as far as `shares` and `opacity` let it. Most pixels of a layer are clear, or cover
+    what lies below."""
     keeps = composite == Composite.UNION or composite == Composite.BACKDROP
     for column in range(shares.shape[0]):
         old = (
@@ -167,8 +227,14 @@ def _lay(
         share = opacity * f64(shares[column])
         made = new
         is_solid = mode == Blend.NORMAL and new[3] == 1.0
-        if composite != Composite.UNION or share != 1.0 or not (is_solid or old[3] == 0.0):
-            made = laid_over(old, new, mode, share, composite)
+        is_shown = share == 1.0 and (is_solid or (old[3] == 0.0 and filling.fill == 1.0))
+        if composite != Composite.UNION or not is_shown:
+            if in_numbers:
+                made = laid_over_numbers(
+                    old, new, mode, share, composite, filling.fill, filling.alpha_fills
+                )
+            else:
+                made = laid_over(old, new, mode, share, composite)
         below[column, 0] = f32(made[0])
         below[column, 1] = f32(made[1])
         below[column, 2] = f32(made[2])
