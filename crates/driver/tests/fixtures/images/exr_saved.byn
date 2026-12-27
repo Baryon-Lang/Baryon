@@ -1,0 +1,120 @@
+"""OpenEXR files written by `Image.save` and `save_channels` (roadmap 4.8.20): they hold every
+number, in 32 bits or the nearest of 16, and what a file cannot hold is said. The checksums are those
+of files that the official library, OpenEXR 3.5.5, reads as they are meant."""
+
+from images import Image
+from images.exr import load_channels, parts_in, save_channels, to_light, to_screen
+from math import inf, isnan, nan
+from zlib import crc32
+
+
+def light(height: int, width: int, channels: int) -> Array[f32, 3]:
+    """Numbers far beyond 1, and below 0."""
+    made: Array[f32, 3] = Array.zeros((height, width, channels), f32)
+    for row in range(height):
+        for column in range(width):
+            for k in range(channels):
+                step = (row * 37 + column * 11 + k * 5) % 101
+                made[row, column, k] = f32(step * step) / f32(64.0) - f32(3.0)
+    return made
+
+
+def pictures() -> Raises[None, OSError | ValueError]:
+    """Every mode of floats, packed and not, opens again the same, whatever its size."""
+    same = 0
+    for size in [(1, 1), (16, 9), (17, 33), (40, 48)]:
+        for channels in range(1, 5):
+            samples = light(size[1], size[0], channels)
+            if channels % 2 == 0:
+                # Powers of two, by which numbers are multiplied and divided without rounding.
+                for row in range(size[1]):
+                    for column in range(size[0]):
+                        samples[row, column, channels - 1] = [f32(1.0), f32(0.5), f32(0.25)][row % 3]
+            image = Image.fromarray(samples)
+            for level in [0, 1, 6]:
+                image.save("saved.exr", compress_level=level)
+                again = Image.open("saved.exr")
+                assert again.mode == image.mode and again.size == size, again.mode
+                assert (again.to_array(f32) == image.to_array(f32)).all(), f"{size} {channels}"
+                same += 1
+    print("the same:", same)
+    clear = light(2, 2, 4)
+    clear[:, :, 3] = f32(0.0)
+    Image.fromarray(clear).save("saved.exr")
+    print("clear:", Image.open("saved.exr").to_array(f32).max())
+
+
+def channels() -> Raises[None, OSError | ValueError]:
+    """Channels keep their names and numbers, and their place in the picture."""
+    names = ["lamp.G", "Z", "a", "depth"]
+    samples = light(35, 21, 4)
+    samples[0, 0, 0] = f32(nan)
+    samples[0, 1, 0] = f32(inf)
+    samples[0, 2, 0] = -f32(inf)
+    for is_half in [False, True]:
+        for level in [0, 4]:
+            save_channels(
+                "saved.exr", names, samples, half=is_half, corner=(-3, 5), shown_size=(30, 50),
+                compress_level=level,
+            )
+            part = parts_in("saved.exr")[0].copy()
+            print(part.channels, part.corner, part.size, part.shown_size)
+            held = load_channels("saved.exr", names)
+            gap = abs(held[1:] - samples[1:]).max()
+            kept = isnan(held[0, 0, 0]) and held[0, 1, 0] > 1e38 and held[0, 2, 0] < -1e38
+            print(gap <= (0.0625 if is_half else 0.0), kept, crc32(Array.fromfile("saved.exr", u8)))
+    # The nearest of 16 bits, an even one between two, and what is too large or too small for them.
+    values = [1.0, 1.00048828125, 1.00146484375, 65504.0, 65519.0, 65520.0, 6e-8, 2e-8, -0.0]
+    few: Array[f32, 3] = Array.zeros((1, len(values), 1), f32)
+    for k, value in enumerate(values):
+        few[0, k, 0] = f32(value)
+    save_channels("saved.exr", ["Y"], few, half=True)
+    print([float(value) for value in load_channels("saved.exr", ["Y"])[0, :, 0]])
+
+
+def screens() -> Raises[None, OSError | ValueError]:
+    """Light becomes sRGB numbers and back, and stays what it is on the way through a file."""
+    grey = Image.new("RGBA", (2, 1), (128, 0, 255, 64))
+    lit = to_light(grey)
+    print(lit.mode, [round(float(value), 4) for value in lit.to_array(f32)[0, 0]])
+    lit.save("saved.exr")
+    shown = to_screen(Image.open("saved.exr"))
+    print(shown.mode, shown.convert("RGBA").getpixel((0, 0)))
+    brighter = to_screen(lit, stops=1.0).to_array(f32)
+    print([round(float(value), 4) for value in brighter[0, 0]])
+    print(to_light(Image.new("L", (1, 1), 128)).mode, to_light(grey.quantize()).mode)
+    for image, stops in [(grey, 0.0), (lit, inf)]:
+        try:
+            to_screen(image, stops=stops)
+        except ValueError as error:
+            print(error)
+
+
+def refused() -> Raises[None, OSError | ValueError]:
+    """What no file can hold."""
+    samples = light(2, 3, 2)
+    for names in [["R"], ["R", "R"], ["R", ""], ["R", "a b"]]:
+        try:
+            save_channels("no.exr", names, samples)
+        except ValueError as error:
+            print(error)
+    try:
+        save_channels("no.exr", ["R", "G"], samples, shown_size=(0, 4))
+    except ValueError as error:
+        print(error)
+    try:
+        save_channels("no.exr", ["R", "G"], samples, compress_level=10)
+    except ValueError as error:
+        print(error)
+    for mode in ["RGB", "LA", "RGB;16"]:
+        try:
+            Image.new(mode, (2, 2)).save("no.exr")
+        except OSError as error:
+            print(error)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    pictures()
+    channels()
+    screens()
+    refused()

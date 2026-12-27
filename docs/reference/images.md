@@ -154,6 +154,7 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 | ICO, CUR | The largest picture of the icon or cursor |
 | XPM, XBM | X11's icons and bitmaps |
 | Radiance HDR | Red, green and blue in floats, as stored: the file's `EXPOSURE` is not divided out, and is not kept |
+| OpenEXR | The picture in floats, in light: [`to_screen`](image-exr.md#a-picture) turns it into sRGB. Every way of packing but five; `page=1` for a second part. Other channels are read by [`images.exr`](image-exr.md#channels) |
 | DDS | The textures of games: BC1 to BC7 (DXT1 to DXT5, ATI1, ATI2, BC6H), and pixels stored plainly in 8 to 32 bits, 16-bit samples or floats of 16 and 32. The first and largest picture, without its smaller copies or the other sides of a cube |
 
 - 16-bit samples stay 16-bit, in colour too, and floats stay floats. Samples of 1, 2 or 4 bits
@@ -806,6 +807,7 @@ or capitals, says what kind:
 | `.pam` | 8 and 16 bits, with or without alpha | The same |
 | `.pfm` | `"L;F"` and `"RGB;F"` | The same |
 | `.hdr` | `"L;F"` and `"RGB;F"`, none below 0 | As `"RGB;F"`, within 1% of the brightest channel |
+| `.exr` | Floats, which are taken for [light](image-exr.md#a-picture) | The same, but no colour where it is clear |
 | `.tga` | 8 bits | The same |
 | `.qoi` | `"RGB"` and `"RGBA"` | The same |
 | `.ff` | 16 bits | The same colours, as `"RGBA;16"` |
@@ -824,7 +826,7 @@ or capitals, says what kind:
   `f"sky{k}.png"`, or the `format` does: only the writers of those formats are compiled. A name from
   outside, one of a list or a `Path` can ask for any of them, so it keeps them all. The same
   goes for [`Editor.save`](image-editing.md#files).
-- `compress_level` is for PNG and TIFF: from 0, stored without compression, to 9, the smallest and
+- `compress_level` is for PNG, TIFF and OpenEXR: from 0, stored without compression, to 9, the smallest and
   slowest. The picture is the same at each.
 - `quality` is for JPEG and WebP: from 1, small and rough, to 100, large and nearly exact. 75 is
   Pillow's default for JPEG, too, and 80 its default for WebP. Each save loses a little, so keep the

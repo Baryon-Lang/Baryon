@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **OpenEXR files**, in which renderers and film studios keep light: `Image.open` and `Image.save`
+  take them, and the module [`images.exr`](docs/reference/image-exr.md) reads and writes channels
+  such as the depth, and turns light into what a screen shows and back (roadmap 4.8.20).
 - **An uneven outline and the negative of the light**: `distort` of a
   [selection](docs/reference/image-selections.md#changing) makes its edge look torn, and
   `invert(image, as_light=True)` is GIMP's Linear Invert (roadmap 4.8.10.26). The example photo
