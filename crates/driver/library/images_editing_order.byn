@@ -26,7 +26,7 @@ class Order(Struct):
         first = start_of(self.layers, chosen)
         count = chosen - first + 1
         step = Step(Change.MERGE, chosen + 1, self.look(), count=count)
-        self._record(step)
+        self._record(step, "Copy layer")
         for k in range(count):
             self.layers.insert(chosen + 1 + k, self.layers[first + k].copy())
         self.chosen = chosen + count
@@ -51,7 +51,7 @@ class Order(Struct):
         step = Step(Change.MERGE, first, self.look(), count=0)
         for _ in range(chosen - first + 1):
             step.held.append(self.layers.pop(first))
-        self._record(step)
+        self._record(step, "Remove layer")
         self.is_on_mask = False
         self.chosen = max(first - 1, 0)
         self._refresh_all()
@@ -112,7 +112,7 @@ class Order(Struct):
         group.depth = self.layers[self.chosen].depth
         group.pass_through = True
         inside = self.chosen - first + 1
-        self._record(Step(Change.ADD, self.chosen + 1, look_of(group), inside=inside))
+        self._record(Step(Change.ADD, self.chosen + 1, look_of(group), inside=inside), "Group")
         for k in range(first, first + inside):
             self.layers[k].depth += 1
         self.chosen += 1
@@ -136,7 +136,7 @@ class Order(Struct):
         step.held.append(self.layers.pop(chosen))
         for k in range(chosen - inside, chosen):
             self.layers[k].depth -= 1
-        self._record(step)
+        self._record(step, "Remove group")
         self.chosen = max(chosen - 1, 0)
         self.is_on_mask = False
         self._refresh_all()
@@ -184,6 +184,38 @@ class Order(Struct):
         else:
             self._put_at(start, start - 1, 0)
 
+    def put_layer(self: InOut[Self], at: int, depth: int) -> Raises[None, ValueError]:
+        """Puts the chosen layer, a group with all it holds, anywhere in the list, as one step: in
+        between the layers `at - 1` and `at`, as the list `layers` counts them now, so 0 is right at
+        the bottom and `len(layers)` on top. It stays the chosen one.
+
+        `depth` says in how many groups it is to lie. Not every number is possible at each place,
+        and the nearest one that is counts: right under the line of a group it lies in the group or
+        beside it, and between two layers of one group in no other. This is what a window does with
+        a layer that a person pulls to another place in a list.
+
+        # Errors
+
+        `ValueError` for a place that the list does not have.
+        """
+        count = len(self.layers)
+        if at < 0 or at > count:
+            raise ValueError(f"there is no place {at} among {count} layers")
+        chosen = self.chosen
+        start = start_of(self.layers, chosen)
+        # In front of itself and behind itself is where it is.
+        is_there = start <= at <= chosen + 1
+        below = start - 1 if is_there else at - 1
+        above = chosen + 1 if is_there else at
+        least = self.layers[below].depth if below >= 0 else 0
+        most = 0
+        if above < count:
+            most = self.layers[above].depth + (1 if self.layers[above].is_group else 0)
+        deeper = min(max(depth, least), most) - self.layers[chosen].depth
+        to = start if is_there else (at if at < start else at - (chosen - start + 1))
+        if to != start or deeper != 0:
+            self._put_at(start, to, deeper)
+
     def _check_group(self) -> Raises[None, ValueError]:
         """Raises the error for a chosen layer that is no group."""
         if not self.layers[self.chosen].is_group:
@@ -198,7 +230,8 @@ class Order(Struct):
         """Puts the chosen layer, which with all it holds begins at `start`, so that this is at
         `to`, in `deeper` groups more, as a step."""
         count = self.chosen - start + 1
-        self._record(Step(Change.RAISE, start, self.look(), count=count, to=to, deeper=deeper))
+        step = Step(Change.RAISE, start, self.look(), count=count, to=to, deeper=deeper)
+        self._record(step, "Order")
         move(self.layers, start, count, to, deeper)
         self.chosen = to + count - 1
         self._refresh_all()
@@ -212,7 +245,7 @@ class Order(Struct):
         for _ in range(last - first + 1):
             step.held.append(self.layers.pop(first))
         self.layers.insert(first, made)
-        self._record(step)
+        self._record(step, "Merge")
         self.chosen = first
         self.is_on_mask = False
         self._refresh_all()
@@ -227,7 +260,7 @@ class Order(Struct):
         if goes_on:
             right, down = right + self._done[-1].by[0], down + self._done[-1].by[1]
         way = (held_back(right), held_back(down))
-        self._change_group(goes_on, lambda layer: moved_layer(layer, way))
+        self._change_group(goes_on, lambda layer: moved_layer(layer, way), "Move")
         self._done[-1].by = way
         self._going = Going.MOVE
         self._is_settled = False
@@ -246,15 +279,18 @@ class Order(Struct):
         columns, rows = self.size
         whole = (0, 0, columns, rows)
         selected = self._area.within(whole)
-        self._change_group(goes_on, lambda layer: transformed_layer(layer, transform, selected))
+        self._change_group(
+            goes_on, lambda layer: transformed_layer(layer, transform, selected), "Transform"
+        )
         self._going = Going.TRANSFORM
         return whole
 
     def _change_group(
-        self: InOut[Self], goes_on: bool, change: Callable[[Layer], Raises[Layer, ValueError]]
+        self: InOut[Self], goes_on: bool, change: Callable[[Layer], Raises[Layer, ValueError]],
+        title: str
     ) -> Raises[None, ValueError]:
         """Puts what `change` makes of each layer in place of the chosen group and all it holds, as
-        a step, or in the newest one when that `goes_on`."""
+        a step called `title`, or in the newest one when that `goes_on`."""
         first = start_of(self.layers, self.chosen)
         count = self.chosen - first + 1
         made: list[Layer] = []
@@ -271,5 +307,5 @@ class Order(Struct):
         for k in range(count):
             self.layers.insert(first + k, made.pop(0))
         if not goes_on:
-            self._record(step)
+            self._record(step, title)
         self._refresh_all()

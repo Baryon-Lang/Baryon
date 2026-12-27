@@ -54,7 +54,8 @@ class Painter(Struct):
         if self.layers[self.chosen].is_group and not self.is_on_mask:
             self._going = Going.NOTHING
             return
-        self._record(Step(Change.PAINT, self.chosen, look_of(self.layers[self.chosen])))
+        step = Step(Change.PAINT, self.chosen, look_of(self.layers[self.chosen]))
+        self._record(step, "Stroke")
         self._going = Going.PAINT
         columns, rows = self.size
         if self.is_on_mask:
@@ -339,7 +340,7 @@ class Painter(Struct):
         if self._area.is_set:
             chooser = chooser * self._area.shares[top:bottom, left:right]
         chosen = self.chosen
-        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
+        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Fill")
         self._done[-1].parts.append(part_of(self.layers[chosen], box))
         new = shares[top:bottom, left:right].copy()
         made = mixed_mask(self._done[-1].parts[0].before, new, chooser)
@@ -362,7 +363,7 @@ class Painter(Struct):
         """What `replace` does to the mask of the chosen layer, with the part `box` of an image."""
         chosen = self.chosen
         if not (same_step and self._going == Going.REPLACE and self._done[-1].layer == chosen):
-            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
+            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Replace")
             self._done[-1].parts.append(part_of(self.layers[chosen], box))
         made = shares_from(image)
         if self._area.is_set:
