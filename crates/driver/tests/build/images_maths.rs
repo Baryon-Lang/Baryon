@@ -60,7 +60,7 @@ fn counting_ranks_finds_what_sorting_finds() -> io::Result<()> {
     Ok(())
 }
 
-/// What `middles.byn` prints.
+/// What `middle_ranks.byn` prints.
 const MIDDLES: &str = "\
 1 by 1: 1200 samples, 0 differ
 9 by 1: 10800 samples, 0 differ
