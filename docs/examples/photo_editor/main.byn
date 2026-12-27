@@ -488,7 +488,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             retouch.source = None
         view.lines = []
         if tool == Tool.RETOUCH and view.zoom > 0.0:
-            view.lines = retouch.lines(scale / view.zoom)
+            view.lines = retouch.lines(scale / view.zoom) + tips.lines(view, True)
+        elif tool == Tool.PAINT or tool == Tool.ERASE:
+            view.lines = tips.lines(view, False)
         elif tool == Tool.SELECT:
             view.lines = selecting.lines()
         elif tool == Tool.GRADIENT and last is not None:
