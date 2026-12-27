@@ -40,6 +40,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
 | [`transform_layer(transform, same_step=False)`](#scaling-and-turning-a-layer) | Scale, turn, slant or mirror the chosen layer, or what is selected of it |
 | [`put_guides(guides)`](#guides), [`put_paths(paths)`](#paths) | Lines to put things in line by, and curves to select or paint along |
+| [`put_channel(name, selection)`, `remove_channel(name)`](#kept-selections) | Keep a selection with the picture, and drop it |
 | [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all, and for a [group](#groups) whether it passes through |
 
 These fields are there to read. Change them only through the methods, or the change is no step.
@@ -52,7 +53,7 @@ These fields are there to read. Change them only through the methods, or the cha
 | `is_on_mask` | Whether the methods that change pixels change that layer's [mask](#masks) |
 | `flat` | The picture that the layers make, on black where they are clear: `u8`, rows by columns by red, green and blue |
 | `shown` | The same [in the colours of a screen](#colours), with a dashed line around what is selected, for a window |
-| `guides`, `paths` | Its [guides](#guides), and its [paths](#paths) by their names |
+| `guides`, `paths`, `channels` | Its [guides](#guides), and its [paths](#paths) and [kept selections](#kept-selections) by their names |
 | `profile` | What the samples [mean as colours](#colours), or `None` for sRGB |
 | `exif` | The [notes of its camera](image-exif.md), or `None` |
 | `is_simplified` | Whether what was opened held [more than the editor keeps](#files) |
@@ -896,6 +897,41 @@ M 40,90 L 10,50 L 40,10 Z [255   0   0]
 `put_paths` is a step, and calls that follow each other are one, as for guides. A path may reach
 past the edges of the picture. A place that is not finite or past 1e9 pixels is a `ValueError`.
 
+### Kept selections
+
+`editor.put_channel(name, selection)` keeps a [`Selection`](image-selections.md) with the picture,
+for an outline that took long to draw. GIMP and Photoshop call them channels, their files bring them
+along, and `editor.channels` holds them by their names. `crop`, `resize`, `transpose` and `rotate`
+change them as they change a mask:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (100, 80), "white"))
+    editor.put_channel("Sky", Selection.rectangle(editor.size, (0, 0, 100, 30)))
+    editor.crop((0, 10, 100, 80))
+    editor.select(editor.channels["Sky"].copy())
+    editor.fill("blue")
+    print(editor.flat[19, 50, :], editor.flat[20, 50, :])
+    editor.save("sky.xcf")
+    print(list(Editor.open("sky.xcf").channels.keys()))
+```
+
+It prints:
+
+```text
+[  0   0 255] [255 255 255]
+['Sky']
+```
+
+`editor.remove_channel(name)` drops one. Both are steps, and `put_channel` takes the place of one of
+the same name. A selection of another size than the picture's, or a name that is not there, is a
+`ValueError`. Each takes 4 bytes a pixel.
+
 ## More than 8 bits for a colour
 
 An 8-bit picture has 256 shades of a colour. Make it dark and then light again and it has fewer, so
@@ -1084,9 +1120,10 @@ With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) a file with
 file keeps the samples as they are, and a PNG, PAM or SGI file 16 bits. In any other format they
 become 8.
 
-The editor keeps layers and [groups](#groups), with a mask or without, and [paths](#paths). Saved
-channels are left out. `is_simplified` is `True` for a file that has some, and for a colour profile
-that is damaged or not read, so a program can say so before it saves over such a file.
+The editor keeps layers and [groups](#groups), with a mask or without, [paths](#paths) and
+[channels](#kept-selections). `is_simplified` is `True` when it left something out, such as a colour
+profile that is damaged or not read, so a program can say so before it saves over such a file.
+[`open_layers`](image-layers.md#opening-an-xcf-file) lists what is not read of such files.
 
 ## Errors
 

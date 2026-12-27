@@ -135,7 +135,8 @@ not from a count of users: what most photographs need comes first.
 | 23 | 4.8.148 | Take a tint, noise or a sharp background out of a photograph |
 | 24 | 4.8.152 | Come back to an outline drawn by hand, also one from a file of GIMP's or Photoshop's |
 | 25 | 4.8.153 | Cut a smooth shape out by hand, or draw a smooth line |
-| 26 | 4.8.105 | Edit a picture larger than memory |
+| 26 | 4.8.157 | Keep an outline that took long to draw, also one from a file of GIMP's or Photoshop's |
+| 27 | 4.8.105 | Edit a picture larger than memory |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a
 little to `images.editing` and the rest to the example. They take the parts of the larger rows below
