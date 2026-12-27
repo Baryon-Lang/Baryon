@@ -194,7 +194,8 @@ no pixel counts, where Pillow gives a median of 255.
 ## Differences from Pillow
 
 - `ImageFilter.Color3DLUT` and `MultibandFilter` are missing, and so are `ImageOps.deform` and
-  `exif_transpose`. `Image.open` turns a photo upright by itself.
+  `exif_transpose`. `Image.open` turns a photo upright by itself, and
+  [`exif_in`](image-exif.md) reads the notes that `getexif` does.
 - Colours are text in these modules, `"red"` or `"#ff0000"`, never numbers.
 - A size below 1 raises `ValueError`, where some of Pillow's functions give an empty picture. So
   does a `cutoff` outside 0 to 100.

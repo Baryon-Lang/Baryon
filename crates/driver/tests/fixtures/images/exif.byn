@@ -1,0 +1,167 @@
+"""The notes of a camera (roadmap 4.8.91): read in both orders of bytes, tidied, written into files,
+kept by an `Editor`, and damaged."""
+
+from random import default_rng
+
+from images import Image
+from images.editing import Editor
+from images.exif import Exif, exif_in
+
+
+def told(path: str) -> Raises[str, OSError | ValueError]:
+    """Every note of a file on a line."""
+    found = exif_in(path)
+    if found is None:
+        return "none"
+    return "; ".join([f"{name} {value}" for name, value in found.tags().items()])
+
+
+def holds(data: Array[u8, 1], words: list[int]) -> bool:
+    """Whether these bytes stand in `data` one after another."""
+    for at in range(len(data) - len(words) + 1):
+        if all(int(data[at + k]) == words[k] for k in range(len(words))):
+            return True
+    return False
+
+
+def read() -> Raises[None, OSError | ValueError]:
+    """What the two files say, and how it is tidied and written."""
+    print(told("exif_low.jpg"))
+    print("the same:", told("exif_low.jpg") == told("exif_high.jpg"))
+    for name in ["low", "high"]:
+        exif = exif_in(f"exif_{name}.jpg")
+        if exif is not None:
+            image = Image.open(f"exif_{name}.jpg")
+            tidied = exif.for_picture(image.size)
+            shared = tidied.without_place()
+            print(image.size, exif.has_place, tidied.has_place, shared.has_place)
+            print(shared.get("Model"), shared.get("Orientation"), shared.get("GPSLatitude"))
+            # The seconds of the latitude, and the start of the small copy.
+            seconds = [0, 0, 0x0B, 0x88] if name == "high" else [0x88, 0x0B, 0, 0]
+            for each in [exif.copy(), tidied, shared.copy()]:
+                small = holds(each.data, [0xFF, 0xD8, 0xFF])
+                print(len(each.data), "place:", holds(each.data, seconds), "copy:", small)
+            image.save("shared.png", exif=shared.data)
+            image.save("shared.jpg", exif=shared.data)
+            print(told("shared.png") == told("shared.jpg"), told("shared.jpg"))
+    for ending in ["tif", "bmp"]:
+        try:
+            Image.new("RGB", (2, 2)).save(f"a.{ending}", exif=Array.zeros(20, u8))
+        except ValueError as error:
+            print(error)
+
+
+def edited() -> Raises[None, OSError | ValueError]:
+    """An editor keeps the notes, for the size that the picture has then."""
+    editor = Editor.open("exif_low.jpg")
+    editor.crop((0, 0, 10, 12))
+    editor.save("kept.jpg", quality=90, place=True)
+    print(told("kept.jpg"))
+    editor.save("kept.png")
+    print("GPS" in told("kept.jpg"), "GPS" in told("kept.png"))
+    editor.save("kept.png", notes=False)
+    editor.save("kept.tif")
+    print(told("kept.png"))
+
+
+def odd() -> Raises[None, OSError | ValueError]:
+    """The place stays in no file, whatever kind of number says where it lies, and the maker's own
+    notes go. A PNG file with a note to turn it opens upright."""
+    exif = exif_in("exif_low.jpg")
+    if exif is None:
+        return
+    at = 0  # where the note of the place starts
+    while not (exif.data[at] == 0x25 and exif.data[at + 1] == 0x88):
+        at += 1
+    for kind, count in [(4, 1), (13, 1), (9, 1), (99, 1), (4, 2)]:
+        data = exif.data.copy()
+        data[at + 2] = u8(kind)
+        data[at + 4] = u8(count)
+        changed = Exif(data)
+        shared = changed.without_place()
+        seconds = holds(shared.data, [0x88, 0x0B, 0, 0])
+        print(kind, count, changed.has_place, shared.has_place, seconds, shared.get("Model"))
+    secret = [115, 101, 99, 114, 101, 116]
+    parts = [exif.copy(), exif.for_picture((16, 24)), exif.without_place()]
+    print("the maker's:", [holds(part.data, secret) for part in parts])
+    Image.new("RGB", (24, 16), "#ff8000").save("lying.png", exif=exif.data)
+    print(Image.open("lying.png").size, Image.open("lying.png", upright=False).size)
+    editor = Editor.open("lying.png")
+    editor.save("kept.png")
+    print(editor.size, Image.open("kept.png").size, told("kept.png")[:60])
+
+
+def hostile() -> Raises[None, OSError | ValueError]:
+    """Neither stops the program nor holds it up: notes damaged on purpose, whose place lies over
+    the list that names it, and a list that names one note of the maker and one place 5,000
+    times."""
+    digits = (
+        "4d4d002a000000080004010f00020000000900000000011201030000000100060000876900040100"
+        "00010000004888250004000000010000004c000000d0426172796f01205800000004829a00050000"
+        "00010000007e927c00070000001400000086a0020004000000010000002800030004000000010000"
+        "001800000000000000010000000e4d414b4552505245564945ff3132333435363738000200010002"
+        "000000024e0000000002000500000003000000b80000000000000030000000010000003300009101"
+        "00000b880000006400020201000400000001000000ee02020004000000010000000f00000000"
+    )
+    letters = digits.encode()
+    data: Array[u8, 1] = Array.zeros(len(letters) // 2, u8)
+    for at in range(len(letters)):
+        digit = int(letters[at]) - (48 if letters[at] < 58 else 87)
+        data[at // 2] = u8(16 * int(data[at // 2]) + digit)
+    changed = Exif.from_bytes(data).without_place().for_picture((3, 2))
+    print(changed.has_place, len(changed.data))
+    # A PNG file has room for notes that a JPEG file has not, which then goes without.
+    long: Array[u8, 1] = Array.zeros(70000, u8)
+    exif = exif_in("exif_low.jpg")
+    if exif is not None:
+        long[: len(exif.data)] = exif.data
+    Image.new("RGB", (4, 4)).save("long.png", exif=long)
+    editor = Editor.open("long.png")
+    editor.save("long.jpg")
+    editor.save("kept.png")
+    print("long:", told("long.jpg"), told("kept.png")[:18])
+    many: Array[u8, 1] = Array.zeros(14 + 12 * 5001 + 6000, u8)
+    many[:8] = Array([u8(byte) for byte in [73, 73, 42, 0, 8, 0, 0, 0]])
+    many[8], many[9] = u8(5001 & 255), u8(5001 >> 8)
+    notes = [
+        [0x7C, 0x92, 7, 0, 112, 23, 0, 0, 0x7A, 0xEA, 0, 0],
+        [0x25, 0x88, 4, 0, 1, 0, 0, 0, 0x7A, 0xEA, 0, 0],
+    ]
+    for k in range(5001):
+        note = notes[k % 2].copy() if k < 5000 else [16, 1, 2, 0, 3, 0, 0, 0, 66, 49]
+        for place in range(len(note)):
+            many[10 + 12 * k + place] = u8(note[place])
+    many[14 + 12 * 5001 :] = 7
+    shared = Exif.from_bytes(many).without_place()
+    print(shared.tags(), shared.has_place, holds(shared.data, [7, 7]))
+
+
+def damaged() -> Raises[None, OSError | ValueError]:
+    """Bytes changed at random never end the program."""
+    rng = default_rng(13)
+    fine, refused = 0, 0
+    for name in ["low", "high"]:
+        exif = exif_in(f"exif_{name}.jpg")
+        if exif is None:
+            continue
+        for k in range(1000):
+            data = exif.data.copy()
+            for _ in range(1 + k % 6):
+                data[int(rng.integers(0, 500))] = u8(rng.integers(0, 256) if k % 2 == 0 else 255)
+            if k % 7 == 0:
+                data = data[: int(rng.integers(0, len(data)))].copy()
+            try:
+                found = Exif.from_bytes(data)
+                shared = found.without_place().for_picture((100000, 7))
+                fine += 1 if len(shared.tags()) <= 60 and len(found.tags()) <= 60 else 0
+            except ValueError as error:
+                refused += 1
+    print("damaged:", fine + refused, fine > 1000, refused > 50)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    read()
+    edited()
+    odd()
+    hostile()
+    damaged()

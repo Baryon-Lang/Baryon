@@ -1,0 +1,94 @@
+"""What the photo editor asks before it saves a JPEG file, or a photograph with a camera's notes:
+how good the picture is to be, how large the file then is, and what of the notes goes along.
+"""
+
+import gui
+from io import BytesIO
+from images import Image
+from images.editing import Editor
+
+
+class Export(Struct):
+    """The answers, which stay for the next file."""
+
+    quality: f64  # of a JPEG file, from 1 to 100
+    keeps_notes: bool  # whether the notes of the camera go into the file
+    keeps_place: bool  # and with them where the photograph was taken
+
+    def first() -> Export:
+        """A good quality, and the notes without the place, which a person may not think of."""
+        return Export(85.0, True, False)
+
+    def save(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: Editor, path: str
+    ) -> Raises[str, OSError | ValueError]:
+        """Asks what there is to ask about the file at `path`, saves it, and gives what to say about
+        it, or nothing when the person changes their mind."""
+        name = path.lower()
+        is_jpeg = name.endswith(".jpg") or name.endswith(".jpeg")
+        has_notes = editor.exif is not None and (is_jpeg or name.endswith(".png"))
+        if is_jpeg or has_notes:
+            if not self._ask(ui, editor, path, is_jpeg, has_notes):
+                return ""
+        editor.save(path, round(self.quality), self.keeps_notes, self.keeps_place)
+        return "Saved."
+
+    def _ask(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: Editor, path: str, is_jpeg: bool,
+        has_notes: bool,
+    ) -> Raises[bool, OSError | ValueError]:
+        """Shows the questions, and gives whether the person pressed Save. With a JPEG file the
+        middle of the picture shows as the file will have it, each pixel as one of the window."""
+        picture = Image.fromarray(editor.flat)
+        columns, rows = editor.size
+        shown = editor.shown.copy()
+        size = 0  # of the file, in bytes, or 0 while it is not known
+        is_held = False  # whether the left button is down
+        saves = False
+        ui.skip_turn()
+        while ui.frame():
+            leaves = False
+            for event in ui.events:
+                if event.kind == gui.EventKind.PRESS and event.button == 1:
+                    is_held = True
+                elif event.kind == gui.EventKind.RELEASE or event.kind == gui.EventKind.BLUR:
+                    is_held = False
+                elif event.kind == gui.EventKind.KEY_PRESS:
+                    leaves = leaves or event.key == "escape"
+            scale = ui.view.scale
+            wide = min(ui.view.width - int(16.0 * scale), columns)
+            high = min(ui.view.height - int(240.0 * scale), rows)
+            ui.text(f"Save as {path.split("/")[-1]}")
+            if is_jpeg:
+                quality = float(round(ui.slider("Quality", self.quality, 1.0, 100.0)))
+                if quality != self.quality:
+                    self.quality = quality
+                    size = 0
+                if size == 0 and not is_held:
+                    file = BytesIO()
+                    picture.save(file, "JPEG", quality=round(quality))
+                    size = len(file.getvalue())
+                    shown = editor.to_screen(Image.open(file)).to_array(u8)
+                ui.beside()
+                ui.text("..." if size == 0 else _size_text(size))
+            if has_notes:
+                self.keeps_notes = ui.check_box("Keep the camera's notes", self.keeps_notes)
+                if self.keeps_notes:
+                    ui.beside()
+                    self.keeps_place = ui.check_box("and the place", self.keeps_place)
+            saves = ui.button("Save")
+            ui.beside()
+            leaves = ui.button("Cancel") or leaves
+            if wide > 0 and high > 0:
+                left, top = (columns - wide) // 2, (rows - high) // 2
+                part = shown[top : top + high, left : left + wide, :].copy()
+                ui.picture("The middle of the picture", part)
+            if saves or leaves:
+                break
+        ui.skip_turn()
+        return saves
+
+
+def _size_text(size: int) -> str:
+    """`size` bytes as people say it."""
+    return f"{size / 1e6:.1f} MB" if size >= 1000000 else f"{max(size // 1000, 1)} kB"
