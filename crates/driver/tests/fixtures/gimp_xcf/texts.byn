@@ -1,6 +1,6 @@
-"""Opens the files with text layers of `record_texts.py`, and says what each layer says. Writes texts
-anew and compares where their lines lie, saves them with a text of its own as `written-texts.xcf`,
-which `record_texts.py` has GIMP change, and opens damaged files."""
+"""Opens the files with text layers of `record_texts.py`, and says what each layer says. Writes the
+texts anew and compares where their lines lie, saves them with one of its own as
+`written-texts.xcf`, which `record_texts.py` has GIMP change, and opens damaged files."""
 
 from images import Image
 from images.editing import Editor, Text

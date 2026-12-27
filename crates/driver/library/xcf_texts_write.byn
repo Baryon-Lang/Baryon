@@ -1,5 +1,5 @@
 """Internal file of the image library (roadmap 4.8.18.7): writes the letters of a text layer into an
-XCF file, so that GIMP can change them. A program cannot import this file. `xcf_texts` reads the same
+XCF file, so that GIMP can change them. A program cannot import this file. `xcf_texts` reads them
 back, and says where the form comes from.
 """
 

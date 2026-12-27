@@ -87,7 +87,7 @@ def _read(values: list[_Value], density: f64) -> Raises[Text, ValueError]:
             case "font-size-unit":
                 unit = value.word.copy()
             case "font":
-                if value.word == "":  # GIMP 2 has the name here, and GIMP 3 the kind of what follows
+                if value.word == "":  # GIMP 2 has the name here, GIMP 3 the kind of what follows
                     made.font = _file_name(_letters(value.bytes))
             case "font fullname":
                 full = _letters(value.bytes)
