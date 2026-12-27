@@ -444,6 +444,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images.ImageOps",
     "images.ImageStat",
     "images.analysis",
+    "images.animation",
     "images.brushes",
     "images.editing",
     "images.exif",
