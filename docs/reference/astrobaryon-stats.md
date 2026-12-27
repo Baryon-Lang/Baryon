@@ -115,7 +115,8 @@ lines run on every core. A single line of 200,000 values or more is clipped on e
 and that is what Photutils' background estimators do with an image. AstroPy adds such a line up in
 an order that only one core can follow, but its sums do no more than decide which values stay: when
 no value lies within the rounding error of a bound, the order cannot matter, and when one does,
-AstroPy's own steps decide. From 20,000 values on that is faster on one core too. The robust statistics copy the data once or twice and take two medians. The
+AstroPy's own steps decide. From 20,000 values on that is faster on one core too. The robust
+statistics copy the data once or twice and take two medians. The
 biweight statistics then work out their sums 4,096 values at a time, on every core from 32,768
 values on, with the same bits. Nothing is sorted. On a million values, `sigma_clipped_stats` takes
 8 ms on one core, `mad_std` 4, `biweight_location` 4 and `biweight_scale` 7; on four cores the last
