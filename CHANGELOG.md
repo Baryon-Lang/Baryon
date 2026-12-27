@@ -373,6 +373,11 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Colour images and the limits of an image use every core**, with the same pixels:
+  `make_lupton_rgb` of three 2048 by 2048 images takes 0.05 s on four cores where it took 0.20,
+  `make_rgb` 0.03 where it took 0.14, and an `ImageNormalize` from the smallest to the largest value
+  0.012 where it took 0.041 ([Cost](docs/reference/astrobaryon-visualization.md#cost), roadmap
+  4.2.10.10).
 - **Bootstraps and jackknives work their statistics out on every core**, with the same digits:
   `jackknife_stats` of `astrobaryon.stats` takes 19 ms for 10,000 values on four cores where it took
   300, and `bootstrap` of `stats` 0.11 s for a median of as many where it took 0.28
