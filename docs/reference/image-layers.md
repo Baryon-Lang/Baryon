@@ -602,6 +602,15 @@ saturation is raised far. A gradient of the method "Smooth" is read as `PERCEPTU
 it, and is named, and so is a turned pattern, whose pixels Photoshop mixes in a way of its own.
 CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.
 
+A Photoshop file often says how a layer is drawn and does not hold its pixels: a fill of one colour,
+an outline, a soft mask, an artboard. A file of a few hundred bytes can ask for hundreds of those,
+each as large as the picture. `open_layers` makes at most as many bytes of them as `max_pixels`
+pixels of four channels take in the depth of the file, and 1032 more for each byte of the file,
+then raises an `OSError`; give a larger `max_pixels` for a file you trust. A fill whose settings
+cannot be, such as a gradient without colours or a pattern of size 0, is left out and named in
+`left_out`, and so are the effects of a layer that has more than 100. A layer more than 1e9 pixels
+away is an `OSError`.
+
 A layer in Hue, Saturation, Color, Luminosity, Lighter Color or Darker Color looks different once it
 is saved in an [XCF file](#saving-an-xcf-file). A file whose layers are all left out opens as an
 empty list, and a `.psd` file saved from that shows white.
