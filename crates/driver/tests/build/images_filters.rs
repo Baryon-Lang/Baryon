@@ -29,6 +29,53 @@ on its side: equal to 1e-6
 16 bits against floats: at most 1 step True
 ";
 
+/// Empty edges go, in every mode and whatever clear pixels hide, and half clear pixels become
+/// clear, or what `with_layer` makes of them on the colour.
+#[test]
+fn empty_edges_go_and_half_clear_pixels_are_settled() -> io::Result<()> {
+    let found = printed(
+        "images-clear-pixels",
+        include_str!("../fixtures/images/clear_pixels.byn"),
+        &[],
+    )?;
+    assert_eq!(found, CLEARED);
+    Ok(())
+}
+
+/// What `clear_pixels.byn` prints.
+const CLEARED: &str = "\
+half clear pixels
+RGBA 5x1 200,100,0,0 200,100,0,0 200,100,0,0 200,100,0,255 200,100,0,255
+RGBA 5x1 200,100,0,0 200,100,0,255 200,100,0,255 200,100,0,255 200,100,0,255
+RGBA 5x1 200,100,0,0 200,100,0,0 200,100,0,0 200,100,0,0 200,100,0,0
+RGBA 5x1 200,100,0,0 240,223,218,255 230,198,188,255 230,198,187,255 200,100,0,255
+RGBA 5x1 200,100,0,0 115,55,109,255 146,71,93,255 147,72,92,255 200,100,0,255
+RGBA True RGBA [  0   0   0 255 255]
+LA True LA [  0   0   0 255 255]
+RGBA;16 True RGBA;16 [  0   0   0 255 255]
+LA;16 True LA;16 [  0   0   0 255 255]
+RGBA;F True RGBA;F [  0   0   0 255 255]
+True True
+RGB RGB RGB
+empty edges
+RGB (180, 130) (40, 50) True True True
+L (180, 130) (40, 50) True True True
+RGBA (180, 130) (40, 50) True True True
+RGB;16 (180, 130) (40, 50) True True True
+RGBA;F (180, 130) (40, 50) True True True
+(251, 150) (180, 130)
+(300, 200)
+(220, 160) (4, 1)
+(4, 3) RGBA 2x2 43,0,0,255 46,0,0,0 | 83,0,0,0 86,0,0,9
+(7, 5) (7, 5)
+(0, 5) (1, 1)
+refused
+tolerance is 0 to 1, not 1.5
+threshold is 0 to 1, not -0.1
+unknown color specifier: 'whitish'
+unknown color specifier: 'whitish'
+";
+
 /// `median_blur` counts the samples of 8-bit and 16-bit pictures and sorts those of float ones:
 /// both give the same, with every alpha, and where the circle is larger than the picture.
 #[test]
@@ -403,7 +450,7 @@ fn the_page_on_colours_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-colors",
         include_str!("../../../../docs/reference/image-colors.md"),
-        3,
+        4,
     )
 }
 
@@ -433,7 +480,7 @@ fn the_page_on_filters_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-filters",
         include_str!("../../../../docs/reference/image-filters.md"),
-        2,
+        3,
     )
 }
 
