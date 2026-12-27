@@ -79,6 +79,8 @@ class StandIn(Struct):
             made.in_numbers = layer.in_numbers
             made.fill = layer.fill
             made.alpha_fills = layer.alpha_fills
+            made.knockout = layer.knockout
+            made.gamma = layer.gamma
             for effect in layer.effects:
                 made.effects.append(effect.copy())
                 made.effects[-1].size /= float(step)
