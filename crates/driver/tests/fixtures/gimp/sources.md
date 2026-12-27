@@ -104,6 +104,10 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `lift` | What the manual says that the Xach-Effect puts on a picture: a shadow, a rim and a shine. The numbers are our own |
 | `lighting` | Published: Phong, "Illumination for computer generated pictures" (Communications of the ACM 18, 1975); Lambert, *Photometria* (1760); Blinn and Newell, "Texture and reflection in computer generated images" (Communications of the ACM 19, 1976) for the surroundings; the inverse square law. The settings and their numbers are our own |
 | `on_plane`, `on_sphere`, `on_box`, `on_cylinder` | Published: Whitted, "An improved illumination model for shaded display" (Communications of the ACM 23, 1980) for a ray through each pixel; Williams, "Pyramidal parametrics" (Computer Graphics 17, 1983) for the smaller copies of a picture. Where a ray meets a body is geometry, and the light is that of `lighting` |
+| `cartoon`, `photocopy` | Published: Winnemöller, Kyprianidis and Olsen, "XDoG: an eXtended difference-of-Gaussians compendium" (Computers & Graphics 36, 2012), for ink where a fine blur is darker than a wide one. The curve from paper to ink and the settings are our own |
+| `oilify` | Published: Papari, Petkov and Campisi, "Artistic edge and corner enhancing smoothing" (IEEE Transactions on Image Processing 16, 2007), for places around a pixel that count by a power of how even they are. That the places are eight blurred ones beside the pixel, as the four windows of Kuwahara and others (1976), is our choice, and makes the cost independent of the radius |
+| `cubism` | Our own rule, after the strokes of Haeberli, "Paint by numbers" (Computer Graphics 24, 1990): squares in the colour of the picture under their middle |
+| `glass_tile` | Geometry: each brick is a lens that halves what lies behind it |
 
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 
