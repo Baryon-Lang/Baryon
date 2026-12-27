@@ -249,7 +249,7 @@ color_to_alpha RGBA [  0  96 191 204] LA [  0 141]
 [134, 130, 81] I;16 RGB;16 [ 51 128 204]
 [134, 59, 193] I;16 RGB;16 [ 51 128 204]
 parts and colours that differ from those of floats: 0
-True True True True True 1 radius is 0 to 1000, not 1001
+True True True True True True True 1 radius is 0 to 1000, not 1001
 a curve needs a point
 the points of a curve must go from dark to light
 black must be below 2 ** -stops
@@ -519,7 +519,7 @@ fn the_page_on_colours_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-colors",
         include_str!("../../../../docs/reference/image-colors.md"),
-        5,
+        6,
     )
 }
 
