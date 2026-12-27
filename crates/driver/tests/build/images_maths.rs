@@ -38,16 +38,16 @@ pub(crate) fn printed_beside(
 #[test]
 fn counting_ranks_finds_what_sorting_finds() -> io::Result<()> {
     let found = printed_beside(
-        "images-middles",
-        include_str!("../fixtures/images/middles.byn"),
+        "images-middle-ranks",
+        include_str!("../fixtures/images/middle_ranks.byn"),
         &[
             (
                 "images_colors.byn",
                 include_str!("../../library/images_colors.byn"),
             ),
             (
-                "images_middles.byn",
-                include_str!("../../library/images_middles.byn"),
+                "images_middle_ranks.byn",
+                include_str!("../../library/images_middle_ranks.byn"),
             ),
             (
                 "images_smooth.byn",
@@ -60,7 +60,7 @@ fn counting_ranks_finds_what_sorting_finds() -> io::Result<()> {
     Ok(())
 }
 
-/// What `middles.byn` prints.
+/// What `middle_ranks.byn` prints.
 const MIDDLES: &str = "\
 1 by 1: 1200 samples, 0 differ
 9 by 1: 10800 samples, 0 differ
