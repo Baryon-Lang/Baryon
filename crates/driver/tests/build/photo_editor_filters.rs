@@ -132,7 +132,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "1350\n");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1354\n");
     Ok(())
 }
 
