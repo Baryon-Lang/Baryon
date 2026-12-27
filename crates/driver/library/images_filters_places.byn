@@ -5,14 +5,22 @@ The maths is in `images_blur`, `images_lens` and `images_focus`, which name thei
 """
 
 from images import Image
-from images_blur import motion_blurred
+from images_blur import motion_blurred, motion_pixel, motion_weights
 from images_checks import check_center, check_finite, check_radius, check_same_size, check_share
 from images_focus import Focus, Shape, focus_shares, seamlessly_blurred, variably_blurred
-from images_lens import circle_blurred, lens_blurred, zoom_blurred
+from images_lens import circle_blurred, lens_blurred, lens_pixel, lens_weights, zoom_blurred
 from images_light import image_of, light_of
+from images_modes import depth_in
 from images_motion import turned, zoomed
 from images_solid import solid_mode
+from images_tables import byte_tables
+from images_taps import averaged, is_opaque, taps_of
 from images_whole import closed, is_empty, opened
+
+# The longest line and the largest disc, in pixels, that go by taps. In a sum of more of them the
+# rounding grows so large that too many pixels have to be worked out again.
+_MOST_LENGTH: Final = 400.0
+_MOST_RADIUS: Final = 60.0
 
 
 def motion_blur(
@@ -34,6 +42,14 @@ def motion_blur(
     """
     check_radius(length, "length")
     check_finite(angle)
+    # In a picture shorter than the line, some of the line is outside for every pixel.
+    longest = min(_MOST_LENGTH, float(min(image.width, image.height)))
+    if depth_in(solid_mode(image)) == 8 and length <= longest:
+        samples = image.to_array(u8)
+        if is_opaque(samples):
+            taps = taps_of(motion_weights(length, angle))
+            tables = byte_tables()
+            return Image._of(averaged(samples, taps, tables, (length, angle), motion_pixel))
     return closed(image, motion_blurred(opened(image, True, 4), length, angle), True)
 
 
@@ -116,6 +132,11 @@ def lens_blur(
     check_finite(high)
     if low >= high:
         raise ValueError("low must be < high")
+    if boost == 0.0 and depth_in(solid_mode(image)) == 8 and radius <= _MOST_RADIUS:
+        samples = image.to_array(u8)
+        if is_opaque(samples):
+            taps = taps_of(lens_weights(radius))
+            return Image._of(averaged(samples, taps, byte_tables(), radius, lens_pixel))
     return closed(image, lens_blurred(opened(image, True, 4), radius, boost, low, high), True)
 
 
