@@ -1,10 +1,12 @@
-"""The filters of `images_clean.byn` (roadmap 4.8.8.3) against `clean.py`, which works them out by
-NumPy and SciPy, and what must hold whatever the numbers: the planes add up to the picture, a
-picture without strength stays, noise goes and an edge mostly stays, and Deinterlace leaves one half
-of the rows alone.
+"""The filters of `images_clean.byn` and `images_nearer.byn` (roadmap 4.8.8.3) against `clean.py`,
+which works them out by NumPy and SciPy, and what must hold whatever the numbers: the planes add up
+to the picture, a picture without strength stays, noise goes and an edge mostly stays, and
+Deinterlace leaves one half of the rows alone.
 """
 
-from images_clean import deinterlaced, neighbors_mean, quietened, quietened_light, wavelet_planes
+from images_clean import deinterlaced, quietened, quietened_light, wavelet_planes
+from images_nearer import mean_of_nearer
+from images_tables import no_tables, same
 from math import nan
 
 
@@ -28,6 +30,11 @@ def main() -> Raises[None, OSError | ValueError]:
     rows()
     step()
     unfit()
+
+
+def neighbors_mean(picture: Array[f64, 3], radius: int) -> Array[f64, 3]:
+    """Symmetric Nearest Neighbour on numbers that stay as they are."""
+    return mean_of_nearer(picture, radius, no_tables(), same, same, same, same)
 
 
 def say(name: str, most: f64) -> None:
