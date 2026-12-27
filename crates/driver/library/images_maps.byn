@@ -345,7 +345,7 @@ def _stepped(
     rows, columns = light.shape[0], light.shape[1]
     outside = f64(rows + columns) if is_open else 0.0
     # One place more on each side, for what is past the edges.
-    steps = Array.zeros((rows + 2, columns + 2), f64) + outside
+    steps = Array.fill((rows + 2, columns + 2), outside)
     for row in range(1, rows + 1):
         for column in range(1, columns + 1):
             best = 0.0

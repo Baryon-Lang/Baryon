@@ -28,7 +28,7 @@ def _spread(
     if connectivity != 1 and connectivity != 2:
         raise ValueError(f"connectivity must be 1 or 2, not {connectivity}")
     rows, columns = fits.shape
-    result: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    result: Array[bool, 2] = Array.zeros((rows, columns), bool)
     result[seed[0], seed[1]] = True
     waiting = [seed[0] * columns + seed[1]]
     while len(waiting) > 0:

@@ -153,7 +153,7 @@ def _searched(edges: Edges, first: int, last: int) -> Array[i64, 1]:
     rows, columns = edges.crossing.shape[0], edges.crossing.shape[1]
     before: Array[i64, 1] = Array.fill(rows * columns, first)
     costs: Array[i64, 1] = Array.fill(rows * columns, _FAR)
-    done: Array[bool, 1] = Array.zeros(rows * columns) != 0.0
+    done: Array[bool, 1] = Array.zeros(rows * columns, bool)
     piles: Array[i64, 1] = Array.fill(_BUCKETS, -1)  # the top of each, in the two lists
     waiting: list[int] = [first]
     under: list[int] = [-1]  # what lies below each in its pile

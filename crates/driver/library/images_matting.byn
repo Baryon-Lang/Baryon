@@ -180,7 +180,7 @@ def _level(colors: Array[f64, 3], known: Array[f64, 2]) -> _Level:
 def _windows(colors: Array[f64, 3], known: Array[f64, 2]) -> _Windows:
     """The windows of a picture."""
     rows, columns = colors.shape[0], colors.shape[1]
-    is_used: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    is_used: Array[bool, 2] = Array.zeros((rows, columns), bool)
     means = Array.zeros((rows, columns, 3), f64)
     inverses = Array.zeros((rows, columns, 6), f64)
     for row in prange(1, rows - 1):
