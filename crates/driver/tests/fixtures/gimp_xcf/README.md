@@ -71,4 +71,5 @@ The specification leaves these open:
 | The setting `config` of Levels, Curves and Hue-Saturation | A text of names in brackets, each with its values after it. GIMP draws a curve by the 256 `samples`, not by the points |
 | The version of a filter | `1:0` for `gegl:exposure` and `0:0` for the others of the table. GIMP drops a filter with another |
 | The place of a filter's mask | 0 does for the whole layer |
+| Saved channels in a file of version 22 | The pointer to their pixels is enough, with nothing after it for filters: GIMP 3.2.2 opened `filters-stack.xcf`, saved again with a box and an ellipse kept as channels, without a warning, and found all filters and both channels |
 | What a mask or a saved channel holds in a file of linear or sRGB samples | Shares that count as they are, in both |

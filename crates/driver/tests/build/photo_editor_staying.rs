@@ -221,6 +221,8 @@ Over the edge True 1
 True
 changed: True
 taken away: 3 True
+It takes a picture of 4800 by 4800, more than 22369621 pixels. [3.0] True
+True [[], [3.0]]
 ";
 
 /// The panel shows the filters that GIMP kept on a layer of a file, small pictures and large ones.
@@ -230,7 +232,7 @@ fn the_example_photo_editor_changes_the_filters_of_gimp() -> io::Result<()> {
 from filters import Filter
 from gimps import made_as_gimp, label_of, parts_of, rows_of
 from images import Image
-from images.editing import LayerFilter
+from images.editing import Editor, LayerFilter
 from images.gimp_filters import settings_of, with_filters
 from pictures import opened
 from staying import Staying
@@ -287,6 +289,22 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     other.filters.pop()
     other.change(editor)
     print("taken away:", 3 - len(editor.filters()), same(editor.unfiltered(), editor.pixels()))
+
+    # A blur that the small picture of the panel can take, and this one cannot.
+    large = Editor.from_image(Image.new("RGBA", (100, 100), "navy"))
+    large.change_filters(
+        [LayerFilter("gegl:invert-gamma"), LayerFilter("gegl:box-blur", [3.0])],
+        Image.new("RGBA", (100, 100), "yellow"),
+    )
+    blurred = Staying.begin(large)
+    blurred.change(large)
+    was = large.pixels()
+    blurred.filters[1].settings[0] = 2350.0
+    with_filters(Image.new("RGBA", (4, 4), "gray"), [blurred.filters[1].copy()])
+    blurred.change(large)
+    print(blurred.said, blurred.filters[1].settings, same(was, large.pixels()))
+    blurred.change(large)
+    print(blurred.said == "", [each.settings.copy() for each in large.filters()])
 "##;
     let files: Vec<_> = std::iter::once(("main.byn", main))
         .chain(
