@@ -27,6 +27,7 @@ from jpeg_codes import (
 )
 from jpeg_pixels import Component, colored, plane
 
+_MANY: Final = 200  # groups of blocks, for which a larger table pays
 _MOST_SCANS: Final = 100  # encoders write about 10; each costs time however short it is
 
 
@@ -360,17 +361,19 @@ def _keep_divisors(
             frame.parts[part].divisors[order[i]] = tables.divisors[table, i]
 
 
-def _codes(tables: _Tables, places: list[int], is_used: bool) -> Raises[list[Codes], OSError]:
+def _codes(
+    tables: _Tables, places: list[int], is_used: bool, is_direct: bool
+) -> Raises[list[Codes], OSError]:
     """The Huffman codes at `places` of the tables, ready to decode, or empty ones if the scan does
-    not use them."""
+    not use them. `is_direct` is that of `codes_of`."""
     result: list[Codes] = []
     for place in places:
         if not is_used:
-            result.append(codes_of(Array.zeros(17, u8)))
+            result.append(codes_of(Array.zeros(17, u8), False))
             continue
         if len(tables.codes[place]) == 0:
             raise bad_jpeg("a Huffman table is missing")
-        codes = codes_of(tables.codes[place])
+        codes = codes_of(tables.codes[place], is_direct)
         if len(codes.symbols) == 0:
             raise bad_jpeg("a Huffman table is damaged")
         result.append(codes)
@@ -382,8 +385,9 @@ def _read_scan(
 ) -> Raises[int, OSError]:
     """Reads the coded data of `scan`, from byte `start` on, into the frame's coefficients. The
     result is where the marker after it starts."""
-    firsts = _codes(tables, scan.firsts, scan.band[0] == 0 and scan.high == 0)
-    others = _codes(tables, scan.others, scan.band[1] > 0)
+    firsts = _codes(tables, scan.firsts, scan.band[0] == 0 and scan.high == 0, False)
+    is_large = not frame.progressive and frame.across * frame.down >= _MANY
+    others = _codes(tables, scan.others, scan.band[1] > 0, is_large)
     coded, ends, after = _unstuffed(data, start)
     order = zigzag()
     is_alone = len(scan.parts) == 1
