@@ -9,17 +9,19 @@ writes them. `images_xcf` reads the same stack back, and `images_layered` says w
 from images import Image
 from images.paths import Path
 from images.selections import Selection
-from images_blend import Blend, Composite, usual_composite
+from images_blend import Blend, Composite, is_by_channel, is_hsv, usual_composite
 from images_guides import Guides, check_guides
 from images_layered import Layer, check, composite_of, shares_of
 from images_modes import mode_name
 from images_solid import solid_mode
-from images_xcf import FIRST_MODE, PASSES, modes, older_modes
+from images_xcf import FIRST_MODE, PASSES, PERCEPTUAL, modes, older_modes
 from xcf_guides import GUIDES, guides_property
 from xcf_paths import VECTORS, vectors_property
 from xcf_read import (
     APPLY_MASK,
+    BLEND_SPACE,
     COMPOSITE_MODE,
+    COMPOSITE_SPACE,
     COMPRESSION,
     FLOAT_OPACITY,
     GROUP,
@@ -67,9 +69,9 @@ def written(
 
     # Errors
 
-    `ValueError` as for `layered`, when a channel is not as large as the picture, when a place of a
-    path is not finite or past 1e9 pixels, for a guide outside of the picture, or when a side is
-    longer than XCF files are read."""
+    `ValueError` as for `layered`, for a layer with an adjustment or effects, when a channel is
+    not as large as the picture, when a place of a path is not finite or past 1e9 pixels, for a
+    guide outside of the picture, or when a side is longer than XCF files are read."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
@@ -172,12 +174,23 @@ def _count(layers: list[Layer]) -> int:
     return count
 
 
-def _find_kind(layers: list[Layer], out: InOut[Out]) -> None:
-    """Raises the depth and the colours of `out` to what the layers have."""
+def _find_kind(layers: list[Layer], out: InOut[Out]) -> Raises[None, ValueError]:
+    """Raises the depth and the colours of `out` to what the layers have. A layer with an adjustment
+    or effects is refused."""
     for layer in layers:
+        if len(layer.effects) > 0:
+            raise ValueError(
+                f"an XCF file has no room for the effects of \"{layer.name}\": save a .psd file, "
+                "or merge the layers first"
+            )
         if layer.is_group:
             _find_kind(layer.layers, out)
             continue
+        if layer.adjustment is not None:
+            raise ValueError(
+                f"an XCF file has no room for the adjustment \"{layer.name}\": merge it down, or "
+                "save a .psd file"
+            )
         mode = solid_mode(layer.image)
         out.depth = max(out.depth, 32 if mode.endswith(";F") else 16 if ";" in mode else 8)
         if mode.startswith("RGB"):
@@ -262,7 +275,8 @@ def _put_settings(
     out: InOut[Out], layer: Layer, path: list[int], extent: Extent, has_mask: bool
 ) -> None:
     """Writes the properties of a layer. The spaces it is mixed in are left to GIMP, which then
-    takes those that `images_blend` mixes in."""
+    takes those that `images_blend` mixes in, unless the layer is `in_numbers` and of a mode that
+    GIMP can mix that way."""
     if layer.is_group:
         _put_property(out, GROUP, 0)
     if len(path) > 1:
@@ -270,9 +284,9 @@ def _put_settings(
         for place in path:
             _put(out, place, 4)
     _put_property(out, OPACITY, 4)
-    _put(out, int(layer.opacity * 255.0 + 0.5), 4)
+    _put(out, int(layer.opacity * layer.fill * 255.0 + 0.5), 4)
     _put_property(out, FLOAT_OPACITY, 4)
-    _put_reversed(out, Array.fill((1,), f32(layer.opacity)).tobytes())
+    _put_reversed(out, Array.fill((1,), f32(layer.opacity * layer.fill)).tobytes())
     for kind, value in [
         (VISIBLE, int(layer.visible)),
         (APPLY_MASK, int(has_mask)),
@@ -281,6 +295,10 @@ def _put_settings(
     ]:
         _put_property(out, kind, 4)
         _put(out, value, 4)
+    if layer.in_numbers and (is_by_channel(layer.mode) or is_hsv(layer.mode)):
+        for kind in [COMPOSITE_SPACE, BLEND_SPACE]:
+            _put_property(out, kind, 4)
+            _put(out, PERCEPTUAL, 4)
     _put_property(out, OFFSETS, 8)
     _put(out, extent.left, 4)
     _put(out, extent.top, 4)

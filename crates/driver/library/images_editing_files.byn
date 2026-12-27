@@ -4,14 +4,17 @@ import it.
 
 from images import Image
 from images.exif import Exif
-from images.layers import Layer, save_layers
+from images.layers import Layer
 from images.profiles import Profile
 from images_editing_colors import Colors
 from images_editing_steps import picture_of
 from images_endings import written_as
 from images_exif_files import LONGEST
+from images_groups import copied_in_groups
 from images_guides import Guides
 from pathlib import Path
+from psd_write import photoshop_file
+from xcf_write import written
 
 
 def write(
@@ -36,9 +39,15 @@ def write(
         case None:
             pass
     size = (flat.shape[1], flat.shape[0])
-    if name.endswith(".xcf"):
-        written_as(".xcf")
-        save_layers(path, layers, size, icc_profile=data, guides=guides)
+    if has_layers(path):
+        whole = copied_in_groups(layers)
+        if name.endswith(".xcf"):
+            written_as(".xcf")
+            written(whole, size[0], size[1], None, None, data, guides).tofile(path)
+        else:
+            written_as(".psd .psb")
+            is_large = name.endswith(".psb")
+            photoshop_file(whole, size[0], size[1], is_large, None, None, data).tofile(path)
         return
     keeps_clear = _keeps_clear(name)
     picture = _held(whole_picture(layers, flat), name) if keeps_clear else Image.fromarray(flat)
@@ -69,6 +78,12 @@ def _put(
     the calls of `Editor.save`."""
     extension = Path(path).suffix.lower()
     picture._file(extension, 6, quality, profile, exif, lossless).tofile(path)
+
+
+def has_layers(path: str) -> bool:
+    """Whether a file of this name has layers: one of GIMP or of Photoshop."""
+    name = path.lower()
+    return name.endswith(".xcf") or name.endswith(".psd") or name.endswith(".psb")
 
 
 def whole_picture(layers: list[Layer], flat: Array[u8, 3]) -> Raises[Image, ValueError]:

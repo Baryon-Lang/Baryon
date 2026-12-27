@@ -1,0 +1,259 @@
+"""Adjustment layers (roadmap 4.8.23.3): compares what they make with the colours that Photoshop put
+into `adjustments.psd`, writes and reads one of each kind, and uses them in groups, with modes and
+in an editor."""
+
+from images import Image
+from images.editing import Editor
+from images.layers import (
+    Adjustment, AdjustmentKind, Blend, HueBand, Layer, merge_layers, open_layers, save_layers,
+)
+from images.selections import Selection
+from tell import farthest, shown
+
+
+def as_photoshop() -> Raises[None, OSError | ValueError]:
+    """Each row of the file is for one adjustment. The flat picture stands at its end, as bytes."""
+    picture = open_layers("adjustments.psd")
+    ours = shown(picture)
+    data = Array.fromfile("adjustments.psd", u8)
+    rows, columns, _ = ours.shape
+    start = len(data) - 3 * rows * columns
+    for row in range(rows):
+        most, sum = 0.0, 0.0
+        for column in range(columns):
+            for channel in range(3):
+                theirs = f64(data[start + (channel * rows + row) * columns + column])
+                far = abs(255.0 * f64(ours[row, column, channel]) - theirs)
+                most = max(most, far)
+                sum += far
+        mean = sum / f64(3 * columns)
+        print(f"{picture.layers[row + 1].name}: {most < 3.1} {mean < 0.8}")
+    save_layers("again.psd", picture.layers, picture.size)
+    again = open_layers("again.psd")
+    print("saved again:", settings_of(picture.layers) == settings_of(again.layers))
+
+
+def settings_of(layers: list[Layer]) -> list[str]:
+    """The kind and the settings of each adjustment, to four digits."""
+    found: list[str] = []
+    for layer in layers:
+        match layer.adjustment:
+            case None:
+                pass
+            case adjustment:
+                settings = [round(setting, 4) for setting in adjustment.settings]
+                found.append(f"{adjustment.kind.name} {settings}")
+    return found
+
+
+def every_kind() -> Raises[list[Adjustment], ValueError]:
+    """One of each, with settings that a Photoshop file has room for."""
+    inks = [(0.1 * f64(i), -0.05 * f64(i), 0.2, 0.01 * f64(i)) for i in range(9)]
+    bend = [(0.0, 0.2), (0.4, 0.6), (1.0, 1.0)]
+    return [
+        Adjustment.invert(), Adjustment.threshold(0.4), Adjustment.posterize(5),
+        Adjustment.levels(0.2, 0.8, 1.5, 0.0, 0.8, red=(0.0, 1.0, 0.5, 0.2, 1.0)),
+        Adjustment.curves(bend, blue=[(0.2, 1.0), (0.8, 0.0)]),
+        Adjustment.exposure(1.0, -0.25, 1.5), Adjustment.brightness_contrast(0.2, 0.3),
+        Adjustment.hue_saturation(
+            30.0, 0.2, -0.1, bands=[HueBand(-30.0, 0.0, 60.0, 90.0, 180.0, 0.5, 0.25)]
+        ),
+        Adjustment.colorize(200.0, 0.5, 0.1),
+        Adjustment.channel_mixer((0.0, 0.0, 1.0, 0.1), blue=(1.0, -0.5, 0.0, 0.0)),
+        Adjustment.black_and_white(1.0, 0.5), Adjustment.selective_color(inks),
+    ]
+
+
+def picture_of_colors() -> Raises[Image, ValueError]:
+    """Colours of every kind, some of them partly clear."""
+    samples: Array[u8, 3] = Array.zeros((8, 8, 4), u8)
+    for row in range(8):
+        for column in range(8):
+            samples[row, column, 0] = u8(36 * row)
+            samples[row, column, 1] = u8(36 * column)
+            samples[row, column, 2] = u8((50 * row + 80 * column) % 256)
+            samples[row, column, 3] = u8(255 if row < 6 else 90 * (row - 6))
+    return Image.fromarray(samples)
+
+
+def one_of_each() -> Raises[None, OSError | ValueError]:
+    """Each kind as light and as numbers, both ways that layers are put together, and through a
+    file. The colour is that of the third row and the sixth column."""
+    photo = picture_of_colors()
+    half: Array[f32, 2] = Array.fill((8, 8), f32(1.0))
+    half[:, 4:] = 0.5
+    for adjustment in every_kind():
+        name = adjustment.kind.name.copy()
+        layers = [
+            Layer(photo),
+            Layer.adjust(adjustment.copy(), Blend.NORMAL, 0.8, mask=Selection.from_array(half)),
+        ]
+        light = merge_layers(layers, photo.size)
+        layers[0].in_numbers = True
+        layers[1].in_numbers = True
+        fast = merge_layers(layers, photo.size)
+        save_layers("kind.psd", layers, photo.size)
+        opened = open_layers("kind.psd")
+        same = is_near(fast, merge_layers(opened.layers, photo.size), 1)
+        grey = Layer(Image.new("L", photo.size, "#808080"), visible=False)
+        grey.in_numbers = True
+        layers.append(grey)
+        slow = merge_layers(layers, photo.size)
+        clear = fast.to_array(u8)[:, :, 3].copy()
+        same_alpha = (clear == photo.to_array(u8)[:, :, 3]).all()
+        print(name, fast.getpixel((5, 2)), light.getpixel((5, 2)), is_near(fast, slow, 0),
+              same_alpha, same)
+
+
+def is_near(ours: Image, theirs: Image, most: int) -> Raises[bool, ValueError]:
+    """Whether no sample that shows differs by more than `most`."""
+    here, there = ours.to_array(u8), theirs.to_array(u8)
+    for row in range(here.shape[0]):
+        for column in range(here.shape[1]):
+            for channel in range(4):
+                far = abs(int(here[row, column, channel]) - int(there[row, column, channel]))
+                if far > most and here[row, column, 3] > 0:
+                    return False
+    return True
+
+
+def in_groups() -> Raises[None, OSError | ValueError]:
+    """An adjustment in a group changes only that, but for one that passes through. The lowest layer
+    changes nothing, and one with a mode mixes what it makes."""
+    size = (1, 1)
+    below = Layer(Image.new("RGB", size, "#204060"))
+    clear = Layer(Image.new("RGBA", size, "#00000000"))
+    for passes in [False, True]:
+        group = Layer.group(
+            [clear.copy(), Layer.adjust(Adjustment.invert())], pass_through=passes
+        )
+        print("group", merge_layers([below.copy(), group.copy()], size).getpixel((0, 0)))
+        grey = Layer(Image.new("L", size, "#808080"), visible=False)
+        layers = [below.copy(), group.copy(), grey.copy()]
+        print("the slow way", merge_layers(layers, size).getpixel((0, 0)))
+    layers = [Layer.adjust(Adjustment.invert()), below.copy()]
+    print("lowest", merge_layers(layers, size).getpixel((0, 0)))
+    layers = [Layer.adjust(Adjustment.invert())]
+    print("alone", merge_layers(layers, size).getpixel((0, 0)))
+    layers = [below.copy(), Layer.adjust(Adjustment.invert(), Blend.DARKEN)]
+    print("darken", merge_layers(layers, size).getpixel((0, 0)))
+    try:
+        save_layers("no.xcf", layers, size)
+    except ValueError as error:
+        print(error.message)
+
+
+def grey_file() -> Raises[None, OSError | ValueError]:
+    """A grey file has room for some kinds. Others make it one in colour."""
+    size = (2, 1)
+    for adjustment in [
+        Adjustment.levels(0.2, 0.8, 0.8), Adjustment.curves([(0.0, 1.0), (1.0, 0.4)]),
+        Adjustment.colorize(120.0),
+    ]:
+        layers = [Layer(Image.new("L", size, "#606060")), Layer.adjust(adjustment.copy())]
+        for i in range(2):
+            layers[i].in_numbers = True
+        save_layers("grey.psd", layers, size)
+        opened = open_layers("grey.psd")
+        same = is_near(merge_layers(layers, size), merge_layers(opened.layers, size), 1)
+        print("grey", opened.mode, same)
+
+
+def edited() -> Raises[None, OSError | ValueError]:
+    """In an editor an adjustment is a layer like others, but without pixels to paint on."""
+    editor = Editor.from_image(Image.new("RGB", (4, 2), "#204060"))
+    editor.select(Selection.rectangle((4, 2), (0, 0, 2, 2)))
+    editor.add_adjustment(Adjustment.invert(), "Invert")
+    place = editor.chosen
+    editor.select(None)
+    print(red(editor), editor.layers[editor.chosen].mask is not None)
+    for level in [0.2, 0.4, 0.6]:
+        change = Adjustment.levels(high_output=level)
+        editor.change_adjustment(change, same_step=True)
+    print("pulled", red(editor))
+    editor.undo()
+    print("undone", red(editor))
+    editor.redo()
+    print("redone", red(editor))
+    editor.choose(0)
+    editor.fill("#ff0000")
+    print("filled below", red(editor))
+    try:
+        editor.change_adjustment(Adjustment.invert())
+    except ValueError as error:
+        print(error.message)
+    editor.choose(place)
+    for number in range(4):
+        try:
+            if number == 0:
+                editor.fill("#000000")
+            elif number == 1:
+                editor.copied()
+            elif number == 2:
+                editor.remove_mask(apply=True)
+            else:
+                editor.add_adjustment(Adjustment.invert())
+                editor.merge_down()
+        except ValueError as error:
+            print(error.message)
+    editor.remove_layer()
+    editor.move_layer((1, 0))
+    print("moved", red(editor))
+    editor.copy_layer("Copy")
+    editor.remove_layer()
+    editor.convert("RGBA;16")
+    print("16 bits", red(editor))
+    editor.save("edited.psd")
+    print("saved", red(Editor.open("edited.psd")))
+    for _ in range(2):  # the clear layer that a new editor has, and then the adjustment
+        editor.choose(1)
+        editor.merge_down()
+    print("merged", len(editor.layers), red(editor))
+    for _ in range(3):
+        editor.undo()
+    print("undone", len(editor.layers), red(editor))
+
+
+def red(editor: Editor) -> list[int]:
+    """The red of the first row."""
+    return [int(value) for value in editor.flat[0, :, 0]]
+
+
+def refused() -> None:
+    """What is said of settings that are out of range."""
+    say(lambda: Adjustment.threshold(1.5))
+    say(lambda: Adjustment.posterize(1))
+    say(lambda: Adjustment.levels(0.5, 0.5))
+    say(lambda: Adjustment.levels(gamma=0.0))
+    say(lambda: Adjustment.curves([(0.0, 0.0)]))
+    say(lambda: Adjustment.curves([(0.5, 0.0), (0.5, 1.0)]))
+    say(lambda: Adjustment.exposure(gamma=nan()))
+    say(lambda: Adjustment.brightness_contrast(contrast=2.0))
+    say(lambda: Adjustment.hue_saturation(saturation=-2.0))
+    say(lambda: Adjustment.colorize(nan()))
+    say(lambda: Adjustment.channel_mixer((0.0, 0.0, 0.0, 9.0)))
+    say(lambda: Adjustment.black_and_white(red=4.0))
+    say(lambda: Adjustment.selective_color([]))
+
+
+def nan() -> f64:
+    """What is no number."""
+    return float("nan")
+
+
+def say(make: Callable[[], Raises[Adjustment, ValueError]]) -> None:
+    """Prints the error that `make` raises."""
+    try:
+        make()
+        print("made")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    as_photoshop()
+    one_of_each()
+    in_groups()
+    grey_file()
+    edited()
+    refused()

@@ -1,0 +1,419 @@
+"""Internal file of the image library (roadmap 4.8.23.1): reads the parts of a `.psd` or `.psb`
+file, the formats that Photoshop saves its work in, as Adobe's published "Photoshop File Formats
+Specification" lays them out (https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/). A
+program cannot import this file.
+
+`read_psd` gives every layer with its settings as the file's own numbers, and its samples as planes
+of bytes, not yet as colours. `images_psd` makes a stack of layers of them, and says what a stack
+cannot hold. `psd_parts` reads the numbers and unpacks the planes, and trusts nothing.
+
+A file has five parts: a head of 26 bytes, a table of colours, a list of numbered resources such as
+the colour profile, the layers, and one flat picture of all of them, for programs that read no
+layers. A `.psb` file differs in how many bytes say how long some parts are.
+"""
+
+from images_limit import MOST_PIXELS, past_limit
+from psd_parts import Plane, bad_psd, letters, number, row_starts, runs, signed, unpacked, wide_text
+
+GREY: Final = 1  # the kinds of picture, by the numbers of the format
+INDEXED: Final = 2
+COLORS: Final = 3  # red, green and blue
+DUOTONE: Final = 8  # a grey picture that is printed with inks
+
+PROFILE: Final = 1039  # resources, each by its number
+NAMES: Final = 1006  # of the saved channels, in one-byte letters
+WIDE_NAMES: Final = 1045  # the same in UTF-16
+PATHS: Final = 2000  # the first of the paths, and the last
+LAST_PATH: Final = 2997
+WORK_PATH: Final = 1025
+
+OPEN_GROUP: Final = 1  # what `PsdLayer.divider` says: the line of a group
+SHUT_GROUP: Final = 2  # one that is folded in Photoshop's window
+GROUP_END: Final = 3  # the hidden line below the lowest layer of a group
+
+
+class Part(Struct):
+    """A numbered resource, or a block of settings of a layer with a name of four letters."""
+
+    kind: int  # the number, or 0
+    name: str  # the name of a resource, which is often empty, or the four letters
+    start: int  # where its bytes lie
+    length: int
+
+
+class PsdMask(Struct):
+    """The mask of a layer or a group. Photoshop keeps two kinds, one that is painted and one that
+    is an outline, and for a layer with both a third, which hides what either does."""
+
+    left: int
+    top: int
+    right: int
+    bottom: int
+    outside: int  # what it shows where it has no samples, 0 to 255
+    density: int  # how much the painted one hides at most, 255 for all
+    outline_density: int  # the same for the outline
+    is_off: bool
+    is_drawn: bool  # whether Photoshop drew it from an outline, alone or with a painted one
+    feather: bool  # whether the edge of the painted one is softened when it is shown
+    outline_feather: bool  # the same for the outline
+
+
+class PsdLayer(Struct):
+    """A layer, or one of the two lines of a group, with its settings as the file has them."""
+
+    name: str
+    left: int
+    top: int
+    right: int
+    bottom: int
+    ids: list[int]  # what each of `planes` is: 0 and up a colour, -1 the alpha, -2 the mask,
+    # and -3 the painted mask of a layer that has an outline too
+    planes: list[Plane]
+    mode: str  # the four letters of the blend mode
+    opacity: int  # 0 to 255
+    fill: int  # the opacity of the pixels alone, 0 to 255
+    divider: int  # 0 for a layer, else what is said above
+    mask: PsdMask
+    painted: PsdMask  # that of the plane -3, where `has_painted`
+    parts: list[Part]
+    is_clipped: bool  # whether it shows only where the layer below it does
+    is_hidden: bool
+    has_mask: bool
+    has_painted: bool
+    is_ranged: bool  # whether it shows only where a colour lies in some range
+    is_apart: bool  # whether layers clipped to it mix with what is below it, and not with it alone
+    is_whole: bool  # whether these show where it is clear too, as far as its mask lets them
+
+
+class Psd(Struct):
+    """What a file holds."""
+
+    data: Array[u8, 1]  # the whole file, for the parts
+    width: int
+    height: int
+    channels: int  # those of the flat picture: its colours, and what is saved beside them
+    depth: int  # bits a sample: 1, 8, 16 or 32 for float
+    mode: int
+    colors: Part  # the table of colours
+    resources: list[Part]
+    layers: list[PsdLayer]  # the lowest first; the line of a group comes after what it holds
+    flat: int  # where the flat picture starts
+    is_large: bool  # whether it is a `.psb`
+    is_clear: bool  # whether the first channel after the colours is the alpha of the flat picture
+
+
+def is_psd(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as every such file does, with "8BPS" and the version 1 or 2."""
+    if len(data) < 26:
+        return False
+    start = [56, 66, 80, 83, 0]
+    for i in range(5):
+        if int(data[i]) != start[i]:
+            return False
+    return data[5] == 1 or data[5] == 2
+
+
+def read_psd(data: Owned[Array[u8, 1]], most_pixels: int = MOST_PIXELS) -> Raises[Psd, OSError]:
+    """The parts of the file `data`, one that `is_psd`.
+
+    # Errors
+
+    `OSError` when it is damaged, or has more than `most_pixels`."""
+    is_large = data[5] == 2
+    channels, height = number(data, 12, 2), number(data, 14, 4)
+    width, depth, mode = number(data, 18, 4), number(data, 22, 2), number(data, 24, 2)
+    longest = 300000 if is_large else 30000
+    if width < 1 or height < 1 or width > longest or height > longest:
+        raise bad_psd(f"the picture is {width} by {height} pixels")
+    wrong = past_limit(width, height, most_pixels)
+    if wrong != "":
+        raise bad_psd(wrong)
+    if depth != 1 and depth != 8 and depth != 16 and depth != 32:
+        raise bad_psd(f"there are no samples of {depth} bits")
+    if channels < 1 or channels > 56:
+        raise bad_psd(f"it has {channels} channels")
+    colors = Part(0, "", 30, number(data, 26, 4))
+    at = 30 + colors.length
+    resources = _resources(data, at + 4, number(data, at, 4))
+    at += 4 + number(data, at, 4)
+    wide = 8 if is_large else 4
+    size = number(data, at, wide)
+    flat = at + wide + size
+    if flat > len(data):
+        raise bad_psd("the file ends too soon")
+    made = Psd(
+        data, width, height, channels, depth, mode, colors, resources, [], flat, is_large, False
+    )
+    if size > 0:
+        _read_layers(made, at + wide)
+    return made
+
+
+def profile_in_psd(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
+    """The colour profile of the file `data`, one that `is_psd`, without reading its layers; empty
+    without one.
+
+    # Errors
+
+    `OSError` when the start of the file is damaged."""
+    at = 30 + number(data, 26, 4)
+    for item in _resources(data, at + 4, number(data, at, 4)):
+        if item.kind == PROFILE:
+            return data[item.start : item.start + item.length].copy()
+    return Array.zeros(0, u8)
+
+
+def flat_planes(file: Psd, first: int, count: int) -> Raises[list[Plane], OSError]:
+    """The channels of the flat picture from `first` on, `count` of them."""
+    line = (file.width * file.depth + 7) // 8
+    kind, start = number(file.data, file.flat, 2), file.flat + 2
+    size = len(file.data) - start
+    rows = file.height
+    planes: list[Plane] = []
+    if kind == 1:
+        # The lengths of the rows of every channel come first.
+        wide = 4 if file.is_large else 2
+        total = rows * file.channels
+        starts = row_starts(file.data, start, start + total * wide, total, wide)
+        for channel in range(first, first + count):
+            planes.append(runs(file.data, starts, channel * rows, (rows, line)))
+        return planes
+    if kind == 0:
+        for channel in range(first, first + count):
+            at = start + channel * rows * line
+            planes.append(unpacked(file.data, at, rows * line, 0, (rows, line), file.depth, 2))
+        return planes
+    # One stream holds all channels.
+    whole = unpacked(file.data, start, size, kind, (rows * file.channels, line), file.depth, 2)
+    for channel in range(first, first + count):
+        planes.append(Plane(whole.rows[channel * rows : (channel + 1) * rows].copy()))
+    return planes
+
+
+def find(parts: list[Part], name: str) -> int:
+    """Which of `parts` has this `name`, or -1."""
+    for i in range(len(parts)):
+        if parts[i].name == name:
+            return i
+    return -1
+
+
+def _resources(
+    data: Array[u8, 1], start: int, length: int
+) -> Raises[list[Part], OSError]:
+    """The resources in the `length` bytes from `start` on: "8BIM", a number, a name with its length
+    in one byte, and how many bytes follow, the last two each filled up to an even count."""
+    if length > len(data) - start:
+        raise bad_psd("the file ends too soon")
+    found: list[Part] = []
+    at = start
+    while at + 12 <= start + length:
+        kind, count = number(data, at + 4, 2), number(data, at + 6, 1)
+        name = letters(data, at + 7, count)
+        at += 7 + count + (count + 1) % 2
+        size = number(data, at, 4)
+        at += 4
+        if size > start + length - at:
+            raise bad_psd("the file ends too soon")
+        found.append(Part(kind, name, at, size))
+        at += size + size % 2
+    return found
+
+
+def _read_layers(file: InOut[Psd], start: int) -> Raises[None, OSError]:
+    """Reads the layers, whose part of the file starts at `start` and ends where the flat picture
+    starts. Those of 16 and 32 bits a sample lie in a block behind the usual place, which is empty
+    then."""
+    wide = 8 if file.is_large else 4
+    size = number(file.data, start, wide)
+    if size > file.flat - start - wide:
+        raise bad_psd("the file ends too soon")
+    if size > 0:
+        _read_list(file, start + wide)
+        return
+    at = start + wide
+    if at + 4 > file.flat:
+        return
+    at += 4 + number(file.data, at, 4)  # the colour that masks show in
+    for block in _blocks(file.data, at, file.flat, file.is_large):
+        if block.name == "Lr16" or block.name == "Lr32" or block.name == "Layr":
+            if block.length > 0:
+                _read_list(file, block.start)
+                return
+
+
+def _read_list(file: InOut[Psd], start: int) -> Raises[None, OSError]:
+    """Reads the list of layers at `start`: how many, the settings of each, and then the samples of
+    each. A count below 0 says that the flat picture has an alpha."""
+    count = signed(file.data, start, 2)
+    file.is_clear = count < 0
+    at = start + 2
+    sizes: list[int] = []
+    for _ in range(abs(count)):
+        layer, at = _settings(file.data, file.is_large, at, sizes)
+        file.layers.append(layer)
+    next = 0
+    for i in range(len(file.layers)):
+        for id in file.layers[i].ids:
+            size = sizes[next]
+            next += 1
+            made = Plane(Array.zeros((0, 0), u8))
+            if size >= 2 and (id >= -2 or (id == -3 and file.layers[i].has_painted)):
+                shape = _shape(file.layers[i], id, file.depth)
+                wide = 4 if file.is_large else 2
+                kind = number(file.data, at, 2)
+                made = unpacked(file.data, at + 2, size - 2, kind, shape, file.depth, wide)
+            elif size > len(file.data) - at:
+                raise bad_psd("the file ends too soon")
+            file.layers[i].planes.append(made)
+            at += size
+
+
+def _shape(layer: PsdLayer, id: int, depth: int) -> tuple[int, int]:
+    """The rows of the plane `id` of `layer`, and the bytes in one."""
+    high, wide = layer.bottom - layer.top, layer.right - layer.left
+    if id == -2:
+        high, wide = layer.mask.bottom - layer.mask.top, layer.mask.right - layer.mask.left
+    elif id == -3:
+        high = layer.painted.bottom - layer.painted.top
+        wide = layer.painted.right - layer.painted.left
+    return (high, (wide * depth + 7) // 8)
+
+
+def _settings(
+    data: Array[u8, 1], is_large: bool, start: int, sizes: InOut[list[int]]
+) -> Raises[tuple[PsdLayer, int], OSError]:
+    """The settings of the layer at `start`, and where the next ones start. Adds how many bytes each
+    of its planes takes to `sizes`."""
+    top, left, bottom, right = _box(data, start)
+    count = number(data, start + 16, 2)
+    at = start + 18
+    ids: list[int] = []
+    for _ in range(count):
+        ids.append(signed(data, at, 2))
+        sizes.append(number(data, at + 2, 8 if is_large else 4))
+        at += 10 if is_large else 6
+    flags = number(data, at + 10, 1)
+    end = at + 16 + number(data, at + 12, 4)
+    if end > len(data):
+        raise bad_psd("the file ends too soon")
+    layer = PsdLayer(
+        "", left, top, right, bottom, ids, [], letters(data, at + 4, 4), number(data, at + 8, 1),
+        255, 0, _no_mask(), _no_mask(), [], number(data, at + 9, 1) != 0, flags & 2 != 0, False,
+        False, False, False, False,
+    )
+    at += 16
+    length = number(data, at, 4)
+    if length >= 18:
+        layer.has_mask = True
+        _read_masks(data, at + 4, length, layer)
+    at += 4 + length
+    length = number(data, at, 4)
+    # Pairs of ranges, of the layer and of what is below: 0 to 0 for black and 255 to 255 for white.
+    for i in range(length // 2):
+        layer.is_ranged = layer.is_ranged or number(data, at + 4 + 2 * i, 2) != 65535 * (i % 2)
+    at += 4 + length
+    length = number(data, at, 1)
+    layer.name = letters(data, at + 1, length)
+    at += (length + 4) // 4 * 4
+    layer.parts = _blocks(data, at, end, is_large)
+    for block in layer.parts:
+        if block.name == "luni":
+            layer.name = wide_text(data, block.start)[0].copy()
+        elif block.name == "lsct" or block.name == "lsdk":
+            layer.divider = number(data, block.start, 4)
+            if block.length >= 12:
+                layer.mode = letters(data, block.start + 8, 4)
+        elif block.name == "iOpa":
+            layer.fill = number(data, block.start, 1)
+        elif block.name == "clbl":
+            layer.is_apart = number(data, block.start, 1) == 0
+        elif block.name == "tsly":
+            layer.is_whole = number(data, block.start, 1) == 0
+    return (layer, end)
+
+
+def _box(data: Array[u8, 1], at: int) -> Raises[tuple[int, int, int, int], OSError]:
+    """The top, left, bottom and right at `at`, no side longer than a picture can be. An
+    empty layer of Photoshop can have its right side left of its left one."""
+    top, left = signed(data, at, 4), signed(data, at + 4, 4)
+    bottom, right = signed(data, at + 8, 4), signed(data, at + 12, 4)
+    bottom, right = max(bottom, top), max(right, left)
+    if bottom - top > 300000 or right - left > 300000:
+        raise bad_psd(f"a layer is {right - left} by {bottom - top} pixels")
+    return (top, left, bottom, right)
+
+
+def _no_mask() -> PsdMask:
+    """The mask of a layer that has none."""
+    return PsdMask(0, 0, 0, 0, 255, 255, 255, False, False, False, False)
+
+
+def _read_masks(
+    data: Array[u8, 1], start: int, length: int, layer: InOut[PsdLayer]
+) -> Raises[None, OSError]:
+    """Reads the settings of the masks of `layer`, `length` bytes from `start` on."""
+    top, left, bottom, right = _box(data, start)
+    flags = number(data, start + 17, 1)
+    layer.mask = PsdMask(
+        left, top, right, bottom, number(data, start + 16, 1), 255, 255,
+        flags & 2 != 0, flags & 8 != 0, False, False,
+    )
+    at = start + 18
+    layer.has_painted = length >= 36 and -3 in layer.ids
+    if layer.has_painted:
+        top, left, bottom, right = _box(data, at + 2)
+        layer.painted = PsdMask(
+            left, top, right, bottom, number(data, at + 1, 1), 255, 255,
+            number(data, at, 1) & 2 != 0, False, False, False,
+        )
+        at += 18
+    if flags & 16 == 0 or at >= start + length:
+        return
+    # A density is a byte. A softness is a 64-bit float above 0, whose sign and exponent come first.
+    which = number(data, at, 1)
+    at += 1
+    if which & 1 != 0:
+        layer.mask.density = number(data, at, 1)
+        at += 1
+    if which & 2 != 0:
+        layer.mask.feather = number(data, at, 2) != 0
+        at += 8
+    if which & 4 != 0:
+        layer.mask.outline_density = number(data, at, 1)
+        at += 1
+    if which & 8 != 0:
+        layer.mask.outline_feather = number(data, at, 2) != 0
+
+
+def _blocks(
+    data: Array[u8, 1], start: int, stop: int, is_large: bool
+) -> Raises[list[Part], OSError]:
+    """The blocks from `start` to `stop`: "8BIM" or "8B64", four letters, how many bytes follow, and
+    these, filled up to an even count or to a multiple of four."""
+    found: list[Part] = []
+    at = start
+    while at + 12 <= stop:
+        mark = letters(data, at, 4)
+        if mark != "8BIM" and mark != "8B64":
+            if (at - start) % 4 != 0:
+                at += 1
+                continue
+            break
+        name = letters(data, at + 4, 4)
+        wide = 8 if is_large and _is_long(name) else 4
+        size = number(data, at + 8, wide)
+        at += 8 + wide
+        if size > stop - at:
+            raise bad_psd("the file ends too soon")
+        found.append(Part(0, name, at, size))
+        at += size
+    return found
+
+
+def _is_long(name: str) -> bool:
+    """Whether the length of the block `name` takes eight bytes in a `.psb` file."""
+    return name in [
+        "LMsk", "Lr16", "Lr32", "Layr", "Mt16", "Mt32", "Mtrn", "Alph", "FMsk", "lnk2", "FEid",
+        "FXid", "PxSD",
+    ]

@@ -25,9 +25,9 @@ def mode_for_all(layers: list[Layer]) -> str:
 
 
 def mode_of(layers: list[Layer]) -> str:
-    """The mode of the `layers` of an editor, at least one of which is no group."""
+    """The mode of the `layers` of an editor, at least one of which has pixels."""
     for layer in layers:
-        if not layer.is_group:
+        if layer.has_pixels():
             return layer.image.mode
     return "RGBA"
 
