@@ -21,7 +21,7 @@ from images_colors import encoded
 from images_guides import Guides
 from images_layered import Layer
 from images_limit import MOST_PIXELS
-from xcf_guides import guides_of
+from xcf_guides import guides_of, has_outside
 from xcf_paths import own_name, paths_of
 from xcf_read import (
     APPLY_MASK,
@@ -103,8 +103,11 @@ def gimp_picture(
     for channel in file.channels:
         channels[own_name(taken, channel.name)] = _selection(_shares(file, channel.pixels))
     paths = paths_of(file)
+    guides = guides_of(file)
+    if has_outside(file, guides):
+        left_out.append("the guides outside of the picture")
     return GimpPicture(
-        waiting.pop(), channels, paths, guides_of(file), left_out, file.width, file.height, mode
+        waiting.pop(), channels, paths, guides, left_out, file.width, file.height, mode
     )
 
 
