@@ -16,7 +16,15 @@ class MaskPart(Struct):
 
     left: int  # its left column in the picture
     top: int  # its upper row
-    before: Array[f32, 2]  # its numbers
+    before: Array[f32, 2]  # its numbers, or only one of them when all are the same
+    plain: tuple[int, int] = (0, 0)  # then how wide and high the part is
+
+    def box(self) -> tuple[int, int, int, int]:
+        """The part's left, top, right and bottom in the picture."""
+        rows, columns = self.before.shape
+        if self.plain[0] > 0:
+            columns, rows = self.plain
+        return (self.left, self.top, self.left + columns, self.top + rows)
 
 
 def copied_mask(layer: Layer) -> Selection | None:
@@ -42,10 +50,19 @@ def part_of(layer: Layer, box: tuple[int, int, int, int]) -> MaskPart:
 def put_part(layer: InOut[Layer], part: MaskPart) -> Raises[None, ValueError]:
     """Puts `part` into the mask of `layer`, which has one. The mask is copied for it, because one
     inside a layer can only be read: about 30 milliseconds for 24 million pixels."""
-    rows, columns = part.before.shape
     shares = shares_of(layer)
-    shares[part.top:part.top + rows, part.left:part.left + columns] = part.before
+    put_shares(shares, part, (0, 0))
     layer.mask = Selection(shares)
+
+
+def put_shares(shares: InOut[Array[f32, 2]], part: MaskPart, by: tuple[int, int]) -> None:
+    """Puts `part` into `shares`, so many pixels to the right and down from its place."""
+    left, top, right, bottom = part.box()
+    left, top, right, bottom = left + by[0], top + by[1], right + by[0], bottom + by[1]
+    if part.plain[0] > 0:
+        shares[top:bottom, left:right] = part.before[0, 0]
+    else:
+        shares[top:bottom, left:right] = part.before
 
 
 def shares_from(image: Image) -> Raises[Array[f32, 2], ValueError]:

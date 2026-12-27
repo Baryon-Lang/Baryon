@@ -11,9 +11,10 @@ from images import Image
 from images.layers import Blend, Layer, merge_layers
 from images.selections import Selection
 from images_editing_masks import (
-    MaskPart, changed_mask, copied_mask, mask_in, part_of, put_part,
+    MaskPart, changed_mask, copied_mask, mask_in, part_of, put_shares,
 )
 from images_flat import flatten, is_flat, on_black
+from images_layered import shares_of
 from images_tables import byte_tables
 from images_texts import Text, copied_text, text_name
 
@@ -28,6 +29,7 @@ class Change(Enum):
     LOOK = 4  # changed how a layer shows, not its pixels
     SIZE = 5  # cut, scaled, turned or mirrored every layer
     MASK = 6  # gave a layer a mask or took it away, and perhaps changed its pixels with it
+    PAINT_MASK = 7  # as `PAINT`, but of the mask alone, which `finish` finds out
 
 
 class Look(Struct, Copy):
@@ -45,13 +47,13 @@ class Patch(Struct):
 
     left: int  # its left column in the picture
     top: int  # its upper row
-    before: Image  # its pixels
+    before: Image  # its pixels, or only one of them when all are the same
+    plain: tuple[int, int] = (0, 0)  # then how wide and high the part is
 
     def box(self) -> tuple[int, int, int, int]:
         """The part's left, top, right and bottom in the picture."""
-        return (
-            self.left, self.top, self.left + self.before.width, self.top + self.before.height,
-        )
+        columns, rows = self.plain if self.plain[0] > 0 else self.before.size
+        return (self.left, self.top, self.left + columns, self.top + rows)
 
 
 class Step(Struct):
@@ -74,7 +76,7 @@ def turn_back(
     back makes `step` again, and the part of the picture that changed, four zeros for none."""
     layer = step.layer
     change = step.change
-    if change == Change.PAINT or change == Change.MASK:
+    if change == Change.PAINT or change == Change.PAINT_MASK or change == Change.MASK:
         back = Step(change, layer, step.look)
         if change == Change.MASK:
             back.mask = copied_mask(layers[layer])
@@ -87,7 +89,7 @@ def turn_back(
         _say(layers[layer], step.text)
         box = _turn_back_pixels(layers[layer], step, back)
         columns, rows = layers[layer].image.size
-        return (back, box if change == Change.PAINT else (0, 0, columns, rows))
+        return (back, (0, 0, columns, rows) if change == Change.MASK else box)
     look = step.look
     if change == Change.ADD:
         change = Change.REMOVE
@@ -118,17 +120,21 @@ def _turn_back_pixels(
         patch = step.patches.pop()
         edges = patch.box()
         back.patches.append(Patch(patch.left, patch.top, layer.image.crop(edges)))
-        layer.image.paste(patch.before, (patch.left, patch.top))
+        put_patch(layer.image, patch, (0, 0))
         left, top = min(left, edges[0]), min(top, edges[1])
         right, bottom = max(right, edges[2]), max(bottom, edges[3])
-    while len(step.parts) > 0:
-        part = step.parts.pop()
-        rows, columns = part.before.shape
-        sides = (part.left, part.top, part.left + columns, part.top + rows)
-        back.parts.append(part_of(layer, sides))
-        put_part(layer, part)
-        left, top = min(left, sides[0]), min(top, sides[1])
-        right, bottom = max(right, sides[2]), max(bottom, sides[3])
+    if len(step.parts) > 0:
+        # Out of the layer once for all parts, because it can only be read there.
+        shares = shares_of(layer)
+        while len(step.parts) > 0:
+            part = step.parts.pop()
+            sides = part.box()
+            inside = shares[sides[1]:sides[3], sides[0]:sides[2]].copy()
+            back.parts.append(MaskPart(sides[0], sides[1], inside))
+            put_shares(shares, part, (0, 0))
+            left, top = min(left, sides[0]), min(top, sides[1])
+            right, bottom = max(right, sides[2]), max(bottom, sides[3])
+        layer.mask = Selection(shares)
     return (left, top, right, bottom) if left < right else (0, 0, 0, 0)
 
 
@@ -143,6 +149,19 @@ def _say(layer: InOut[Layer], text: Text | None) -> None:
         case None:
             pass
     layer.text = copied_text(text)
+
+
+def put_patch(
+    image: InOut[Image], patch: Patch, by: tuple[int, int]
+) -> Raises[None, ValueError]:
+    """Puts `patch` into `image`, so many pixels to the right and down from its place."""
+    left, top, right, bottom = patch.box()
+    left, top, right, bottom = left + by[0], top + by[1], right + by[0], bottom + by[1]
+    if patch.plain[0] > 0:
+        for channel in range(4):
+            image._bytes[top:bottom, left:right, channel] = patch.before._bytes[0, 0, channel]
+    else:
+        image.paste(patch.before, (left, top))
 
 
 def exchange(layers: InOut[list[Layer]], others: InOut[list[Layer]]) -> None:
