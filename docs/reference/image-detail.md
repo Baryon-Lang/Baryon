@@ -183,19 +183,20 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 | Function | Seconds |
 | --- | --- |
 | `hurl`, `pick`, `slur`, `spread` | 0.2 |
-| `unsharp_mask`, `edge`, `high_pass`, `rgb_noise` | 0.4, 0.5, 0.6, 0.5 |
+| `edge` | 0.1 |
+| `unsharp_mask`, `high_pass`, `rgb_noise` | 0.4, 0.6, 0.5 |
 | `symmetric_nearest_neighbor` | 0.6 |
-| `difference_of_gaussians` | 1.0 |
+| `difference_of_gaussians` | 0.5 |
 | `distance_map` | 1.3 |
 | `sobel`, `normal_map`, `dilate` | 2.1, 2.2, 2.3 |
 | `noise_reduction` | 0.9 |
 | `deinterlace`, `image_gradient`, `laplace` | 3.0, 3.0, 3.3 |
 | `wavelet_decompose` into 3 sizes | 8.0 |
 
-Most hold the picture as 64-bit floats, twice or more, and need about 3 GB. The five filters that add
-or stir noise need no more than one or two copies of the picture, and for pictures of 8 or 16 bits
-`symmetric_nearest_neighbor` one. `wavelet_decompose` into
-3 sizes needs 4.5 GB, and 0.6 GB more for each further size. For pictures of 8 bits four others
-need less: `edge` 0.3 GB beside the picture, `unsharp_mask` and `high_pass` up to 1 GB, and
-`difference_of_gaussians` 2 GB. They work the powers out once for each of the 256 samples and hold
-no copy of the blur. Pictures of 16 bits and of floats take the longer way.
+Most hold the picture as 64-bit floats, twice or more, and need about 3 GB. The five filters that
+add or stir noise need no more than one or two copies of the picture, and for pictures of 8 or 16
+bits `symmetric_nearest_neighbor` one. `wavelet_decompose` into 3 sizes needs 4.5 GB, and 0.6 GB
+more for each further size. For pictures of 8 bits four others need less: `edge` 0.3 GB beside the
+picture, `unsharp_mask` and `high_pass` up to 1 GB, and `difference_of_gaussians` 1.5 GB. They work
+the powers out once for each of the 256 samples and hold no copy of the blur, and `edge` counts in
+whole numbers, for an `amount` up to 1000. Pictures of 16 bits and of floats take the longer way.
