@@ -318,7 +318,7 @@ published source or the measurement behind each.
 
 ## Cost
 
-Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
+Seconds for a drawn picture of 24 million 8-bit pixels on 4 cores:
 
 | | Seconds |
 | --- | --- |

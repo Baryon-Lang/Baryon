@@ -32,7 +32,7 @@ each may carry new features as well as fixes.
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
   ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.22).
 - **Sharpening and finding edges in 8-bit pictures**, with the same samples as before. On one core a
-  photograph of 24 million pixels takes 1.2 s in `edge` where it took 17.6, 1.7 s in `high_pass`
+  drawn picture of 24 million pixels takes 1.2 s in `edge` where it took 17.6, 1.7 s in `high_pass`
   where it took 13.8, 2.3 s in `difference_of_gaussians` where it took 5.0, and 1.0 s in
   `unsharp_mask` where it took 1.7, with half the memory or less (roadmap 4.8.98).
 - **`hue_saturation`, `color_balance`, `hue_chroma`, `gradient_map`, `palette_map` and
@@ -81,12 +81,12 @@ each may carry new features as well as fixes.
   took 0.04, 0.02 s in `paint` where it took 0.07, and 0.04 s in `heal` where it took 0.19. `heal`
   on a disc 1,000 pixels wide takes 0.3 s where it took 1.2, and `erase` from corner to corner 0.06
   s where it took 0.7 ([Cost](docs/reference/image-retouch.md#cost), roadmap 4.8.187).
-- **Saving PNG files, and `zlib.compress`**, with the same bytes as before. On one core a photograph
-  of 24 million pixels is saved as PNG in 2.6 s where it took 13, and as TIFF in 3.9 s where it took
-  4.8. `zlib.compress` takes 47 ms for 1.3 MB of text where it took 72, and so gain `gzip` and the
-  FITS, HDF5 and NetCDF files that are compressed with it. A debug build saves PNG files 3 times as
-  fast, but compresses text up to a sixth slower ([Cost](docs/reference/images.md#cost), roadmap
-  4.8.107).
+- **Saving PNG files, and `zlib.compress`**, with the same bytes as before. On one core a drawn
+  picture of 24 million pixels is saved as PNG in 2.6 s where it took 13, and as TIFF in 3.9 s where
+  it took 4.8. `zlib.compress` takes 47 ms for 1.3 MB of text where it took 72, and so gain `gzip`
+  and the FITS, HDF5 and NetCDF files that are compressed with it. A debug build saves PNG files 3
+  times as fast, but compresses text up to a sixth slower ([Cost](docs/reference/images.md#cost),
+  roadmap 4.8.107).
 - **`white_balance` and `stretch_contrast`** of pictures of 8 bits, and of 16 where they are large,
   with the same samples as before. On one core a picture of 24 million pixels takes 0.13 s where
   they took 1.3 and 1.4, with no more memory than one more copy of it
@@ -203,7 +203,7 @@ each may carry new features as well as fixes.
 - **`convolve`** with 5 by 5 weights takes 0.31 s on four cores for 24 million RGB pixels where it
   took 1.04, and with 3 by 3 weights 0.2 s for 0.56. It needs 0.3 GB for 1.6. The results are the
   same (roadmap 4.8.166).
-- **`images.transforms.resample`** of photographs. 24 million RGB pixels are turned with
+- **`images.transforms.resample`** of large pictures. 24 million RGB pixels are turned with
   `Kernel.CUBIC` in 0.41 s on four cores where it took 0.66, and shifted or scaled in 0.33 s for
   0.76; on one core in 1.4 s for 2.0 and in 0.8 for 1.8. It needs 0.5 GB for 1.5. Frames gain when
   they are shifted or scaled. The results are the same
