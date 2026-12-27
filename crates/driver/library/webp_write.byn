@@ -2,12 +2,16 @@
 (section 2). A program cannot import this file.
 """
 
-from webp_pack import lossless_chunk
+from vp8_samples import planes_of
+from vp8_write import level_of, lossy_chunk
+from webp_pack import alpha_chunk, lossless_chunk
 from webp_read import PROFILE, webp_parts
 
 _SIDE: Final = 16383  # the most pixels a side
 _LOSSLESS: Final = 0x4C385056  # "VP8L", the names of chunks as the number that their bytes make
+_LOSSY: Final = 0x20385056  # "VP8 "
 _MORE: Final = 0x58385056  # "VP8X"
+_ALPHA: Final = 0x48504C41  # "ALPH"
 
 
 def _put_number(file: InOut[Array[u8, 1]], at: int, value: int, size: int):
@@ -35,9 +39,21 @@ def _chunk(name: int, data: Array[u8, 1]) -> Array[u8, 1]:
     return made
 
 
-def write_webp(samples: Array[u8, 3]) -> Raises[Array[u8, 1], ValueError]:
-    """The bytes of a WebP file that keeps every sample of a picture: rows by columns by grey or
-    red, green and blue, and alpha if there is any.
+def _more(width: int, height: int, has_alpha: bool) -> Array[u8, 1]:
+    """The chunk that a file of more than one chunk starts with (2.7)."""
+    head: Array[u8, 1] = Array.zeros(10, u8)
+    head[0] = u8(0x10) if has_alpha else u8(0)
+    _put_number(head, 4, width - 1, 3)
+    _put_number(head, 7, height - 1, 3)
+    return _chunk(_MORE, head)
+
+
+def write_webp(
+    samples: Array[u8, 3], quality: int, lossless: bool
+) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of a WebP file of a picture: rows by columns by grey or red, green and blue, and
+    alpha if there is any. It keeps every sample if it is `lossless`; else all of the alpha, and of
+    the colours what a `quality` of 1 to 100 asks for.
 
     # Errors
 
@@ -56,7 +72,13 @@ def write_webp(samples: Array[u8, 3]) -> Raises[Array[u8, 1], ValueError]:
             pixel = int(samples[row, column, 0]) << 16 | int(samples[row, column, green]) << 8
             alpha = int(samples[row, column, channels - 1]) if has_alpha else 255
             pixels[row, column] = u32(alpha << 24 | pixel | int(samples[row, column, blue]))
-    return _file_of(_chunk(_LOSSLESS, lossless_chunk(pixels, has_alpha)))
+    if lossless:
+        return _file_of(_chunk(_LOSSLESS, lossless_chunk(pixels, has_alpha)))
+    picture = _chunk(_LOSSY, lossy_chunk(planes_of(pixels), level_of(quality)))
+    if not has_alpha:
+        return _file_of(picture)
+    clear = _chunk(_ALPHA, alpha_chunk(pixels))
+    return _file_of(Array.concatenate([_more(width, height, True), clear, picture]))
 
 
 def with_chunk(
@@ -67,11 +89,8 @@ def with_chunk(
     chunks = file[12:].copy()
     if file[15] != 0x58:  # the "X" of "VP8X", what a file of more than one chunk starts with
         held = webp_parts(file)
-        head: Array[u8, 1] = Array.zeros(10, u8)
-        head[0] = u8(0x10) if held.has_alpha else u8(0)
-        _put_number(head, 4, held.width - 1, 3)
-        _put_number(head, 7, held.height - 1, 3)
-        chunks = Array.concatenate([_chunk(_MORE, head), chunks])
+        head = _more(held.width, held.height, held.has_alpha)
+        chunks = Array.concatenate([head, chunks])
     chunks[8] = chunks[8] | (u8(0x20) if name == PROFILE else u8(0x08))
     if name == PROFILE:
         return _file_of(Array.concatenate([chunks[:18], _chunk(name, data), chunks[18:]]))

@@ -68,6 +68,7 @@ False False
 after undo: 1
 1
 png Display P3 0 False
+webp Display P3 0 False
 tif Display P3 0 False
 jpg Display P3 -1 False
 xcf Display P3 0 False

@@ -1,5 +1,5 @@
 //! WebP files (roadmap 4.8.110 and 4.8.112): opened as Pillow opens them, damaged ones refused, and
-//! written without loss.
+//! written with loss and without.
 
 use super::images_maths::printed_beside;
 use std::io;
@@ -68,5 +68,34 @@ True True
 deep: cannot write mode I;16 as WebP: change it first, `image.convert(\"L\")`
 wide: a WebP file is at most 16383 pixels wide and high
 empty: cannot write empty image
-lossy: a WebP file with loss is not written yet: use `lossless=True`
+deep and lossy: cannot write mode I;16 as WebP: change it first, `image.convert(\"L\")`
+";
+
+/// Pictures of every kind and size are written with loss: they open again with the same size, mode
+/// and alpha and small errors, which fall as the quality and the size of the file rise.
+#[test]
+fn webp_files_written_with_loss_are_near_the_picture() -> io::Result<()> {
+    let found = printed_beside(
+        "images-webp-lossy",
+        include_str!("../fixtures/images/webp_lossy.byn"),
+        &[],
+        &["exif_low.jpg"],
+    )?;
+    assert_eq!(found, LOSSY);
+    Ok(())
+}
+
+/// What `webp_lossy.byn` prints.
+const LOSSY: &str = "\
+63 pictures: [True, True, True]
+1 True True True
+2 True True True
+3 True True True
+plain: True
+clear: True
+large: True
+True
+True RGBA
+quality is 1 to 100, not 0
+quality is 1 to 100, not 101
 ";

@@ -18,7 +18,7 @@ def main() -> Raises[None, OSError | ValueError]:
     editor.fill("#ff000080", Selection.rectangle(editor.size, (2, 0, 4, 4)))
     endings = [
         "png", "PNG", "tif", "tiff", "bmp", "tga", "qoi", "pam", "sgi", "ico", "gif", "jpg", "ppm",
-        "xpm",
+        "xpm", "webp",
     ]
     for ending in endings:
         editor.save(f"part.{ending}")

@@ -89,7 +89,8 @@ def main() -> Raises[None, OSError | ValueError]:
     # What a file has no room for is said, and nothing is written.
     for name, image, lossless in [
         ("deep", Image.new("I;16", (2, 2)), True), ("wide", Image.new("L", (16384, 1)), True),
-        ("empty", Image.new("RGB", (0, 3)), True), ("lossy", Image.new("RGB", (2, 2)), False),
+        ("empty", Image.new("RGB", (0, 3)), True),
+        ("deep and lossy", Image.new("I;16", (2, 2)), False),
     ]:
         try:
             image.save("refused.webp", lossless=lossless)
