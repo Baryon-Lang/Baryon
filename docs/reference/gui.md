@@ -326,7 +326,7 @@ is the window around it:
 | File: Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP. Any other name saves what the window shows |
 | File: Close, Picture | Several pictures can be open. The list Picture turns to another, which keeps its layers, steps and place, and Close leaves the one that shows. One with changes since it was saved closes at the second time of asking |
 | Edit: Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
-| Brush, Soft | How far the brush reaches, in pixels of the picture, and how much of that is a soft edge, in percent |
+| Brush, Soft | How far the brush reaches, in pixels of the picture, and how much of that is a soft edge, in percent. The keys `[` and `]` make it a fifth smaller or larger, past the 60 that the slider begins with, up to 500. An outline as large as the brush follows the mouse |
 | Tip | For Paint and Erase: round, square or diamond, or a brush file of GIMP's, `.gbr` or `.gih`, which the last line of the list opens. Its marks are as wide as twice Brush says |
 | Brush does, Strength | In place of the colours while the tool is Retouch: clone, heal, smudge, make lighter or darker, blur or sharpen what is on the layer. Clone and Heal copy from the cross, which a click with Control sets; each stroke begins there again |
 | Threshold, Wherever it is | In place of the brush's two while the tool is Fill: how different from the place of the click a colour may look, 1 being the least an eye can see, and whether to fill it also where it does not hang together with the place |
@@ -362,8 +362,8 @@ The tools have the single keys of GIMP, which count while no line of text has th
 | C, H, S | Clone, heal, smudge | Shift+D, Shift+U | Make lighter or darker, blur or sharpen |
 | Shift+B | Fill | G | Gradient |
 
-X swaps the two colours, D makes them black and white, and Page Up and Page Down choose the layer
-above or below.
+X swaps the two colours, D makes them black and white, `[` and `]` make the brush smaller or larger,
+and Page Up and Page Down choose the layer above or below.
 
 Once a part of the picture is selected, a dashed line runs around it, and the brush, the eraser, Fill,
 Clear and the filters change that part alone. A click with Select ends the selection. The

@@ -1,7 +1,8 @@
 """The brushes of the photo editor: round, square and diamond tips, and brushes from the files of
-GIMP, `.gbr` and `.gih`, whose marks are pictures.
+GIMP, `.gbr` and `.gih`, whose marks are pictures. The outline of the brush follows the mouse.
 """
 
+import math
 import time
 
 import gui
@@ -11,6 +12,10 @@ from images.resources import load_brush
 
 # The last line of the list, which is no brush.
 _OPEN: Final = "Open a brush file..."
+
+# The largest radius on the slider, and on the longer one that the key "]" brings.
+_USUAL: Final = 60.0
+_MOST: Final = 500.0
 
 
 class Brushes(Struct):
@@ -22,10 +27,13 @@ class Brushes(Struct):
     radius: f64  # half its width, in pixels of the picture
     soft: f64  # how much of it is soft edge, in percent
     clock: f64  # when the last piece of the stroke came, in seconds
+    most: f64  # the largest radius on the slider
+    mouse: tuple[f64, f64]  # where it is in the window, or beyond its corner when it is elsewhere
 
     def first() -> Brushes:
         """A round brush with a hard edge."""
-        return Brushes(["Round", "Square", "Diamond", _OPEN], [], 0, 8.0, 0.0, 0.0)
+        names = ["Round", "Square", "Diamond", _OPEN]
+        return Brushes(names, [], 0, 8.0, 0.0, 0.0, _USUAL, (-1.0, -1.0))
 
     def plain(self) -> Brush:
         """A round brush of this size, for Retouch."""
@@ -54,10 +62,55 @@ class Brushes(Struct):
 
     def panel(self: InOut[Self], ui: InOut[gui.Ui], is_plain: bool) -> None:
         """Shows how large the brush is, and how soft, which holds for a tip alone."""
-        self.radius = ui.slider("Brush", self.radius, 1.0, 60.0)
+        for event in ui.events:
+            self._hear(event, ui.is_typing())
+        self.radius = ui.slider("Brush", self.radius, 1.0, self.most)
         soft = ui.slider("Soft", self.soft, 0.0, 100.0)
         if is_plain or self.row < 3:
             self.soft = soft
+
+    def _hear(self: InOut[Self], event: gui.Event, is_typing: bool) -> None:
+        """Follows the mouse, and makes the brush smaller or larger by a fifth for "[" and "]"."""
+        if event.kind == gui.EventKind.LEAVE:
+            self.mouse = (-1.0, -1.0)
+        elif event.kind == gui.EventKind.MOVE or event.kind == gui.EventKind.PRESS:
+            self.mouse = (event.x, event.y)
+        elif event.kind == gui.EventKind.TEXT and not is_typing:
+            if event.text == "[":
+                self.radius = max(self.radius / 1.2, 1.0)
+            elif event.text == "]":
+                self.radius = min(self.radius * 1.2, _MOST)
+            else:
+                return
+            self.most = _MOST if self.radius > _USUAL else _USUAL
+
+    def lines(self, view: gui.View, is_plain: bool) -> list[tuple[f64, f64, f64, f64]]:
+        """The outline of the brush at the mouse, for `gui.View.lines`; of a brush from a file the
+        frame round its marks. One too small to see into has none."""
+        x, y = self.mouse
+        if not view.place.holds(x, y) or self.radius * view.zoom < 4.0:
+            return []
+        across, down = self.radius, self.radius
+        corners = min(max(int(self.radius * view.zoom), 12), 64)
+        turn = 0.0
+        if not is_plain and self.row > 0:
+            corners = 4
+            if self.row != 2:
+                turn = 0.25 * math.pi
+                across, down = across * math.sqrt(2.0), down * math.sqrt(2.0)
+            if self.row > 2:
+                stamp = self.row - 3
+                width, height = self.stamps[stamp].pictures[0].size
+                down *= float(height) / float(width)
+        column, row = view.column(x), view.row(y)
+        made: list[tuple[f64, f64, f64, f64]] = []
+        last = (column + across * math.cos(turn), row + down * math.sin(turn))
+        for k in range(1, corners + 1):
+            angle = turn + 2.0 * math.pi * float(k) / float(corners)
+            now = (column + across * math.cos(angle), row + down * math.sin(angle))
+            made.append((last[0], last[1], now[0], now[1]))
+            last = now
+        return made
 
     def choose(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[str | None, ValueError]:
         """Shows which brush it is, and opens a file when the person asks for one. Gives what they
