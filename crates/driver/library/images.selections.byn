@@ -24,7 +24,7 @@ from math import isfinite
 
 from images import Image
 from images_blend import Blend, Composite
-from images_box import box_of
+from images_box import box_of, holds_shares
 from images_colors import linear
 from images_depth import to_floats
 from images_exchanged import exchanged_greys
@@ -290,10 +290,10 @@ class Selection(Struct):
 
         `ValueError` when a number is not from 0 to 1.
         """
-        for row in range(mask.shape[0]):
-            for column in range(mask.shape[1]):
-                if not (mask[row, column] >= 0.0 and mask[row, column] <= 1.0):
-                    raise ValueError(f"a selection holds 0 to 1, not {mask[row, column]}")
+        if not holds_shares(mask):
+            for share in mask.flatten():
+                if not (share >= 0.0 and share <= 1.0):
+                    raise ValueError(f"a selection holds 0 to 1, not {share}")
         return Selection(mask.copy())
 
     def from_image(image: Image) -> Raises[Selection, ValueError]:
