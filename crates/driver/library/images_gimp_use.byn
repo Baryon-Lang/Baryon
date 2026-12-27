@@ -55,26 +55,31 @@ from images_smooth import Neighborhood, median_blurred
 from images_whole import closed, opened
 
 
-def used(image: Image, filter: LayerFilter) -> Raises[tuple[Image, int, int], ValueError]:
+def used(
+    image: Image, filter: LayerFilter, most_pixels: int
+) -> Raises[tuple[Image, int, int], ValueError]:
     """What `filter` makes of `image`, a picture with alpha, and how many pixels it added on the
     left and the right, and at the top and the bottom: a blur reaches past what it blurs.
 
     # Errors
 
-    `ValueError` for a filter that is not known, and for wrong settings."""
+    `ValueError` for a filter that is not known, for wrong settings, and when it reaches so far past
+    `image` that `_check_room` refuses it."""
     _check(filter)
     s = filter.settings.copy()
     match filter.name:
         case "gegl:gaussian-blur":
-            return _blurred(image, s)
+            return _blurred(image, s, most_pixels)
         case "gegl:box-blur":
             radius = _whole(s[0], 0, 10000)
+            _check_room(image, radius, radius, 2, most_pixels)
             return (box_blur(_longer(image, radius, radius), radius), radius, radius)
         case "gegl:motion-blur-linear":
             check_radius(s[0], "length")
             check_finite(s[1])
             across = ceil(abs(0.5 * s[0] * cos(radians(s[1]))))
             down = ceil(abs(0.5 * s[0] * sin(radians(s[1]))))
+            _check_room(image, across, down, 2, most_pixels)
             return (motion_blur(_wider(image, across, down), s[0], s[1]), across, down)
         case "gegl:edge-sobel":
             # Clear pixels lie around it. GIMP 3.2.2 shows the result one pixel farther to the right
@@ -87,12 +92,16 @@ def used(image: Image, filter: LayerFilter) -> Raises[tuple[Image, int, int], Va
         case "gegl:local-threshold":
             check_radius(s[0])
             reach = ceil(3.0 * s[0])
+            _check_room(image, reach, reach, 2, most_pixels)
             if s[1] != 1.0:
                 raise ValueError("gegl:local-threshold is not smoothed here")
             whole = _wider(image, reach, reach)
             marks = locally_thresholded(opened(whole, True, 4), s[0], s[2], s[3])
             return (closed(whole, marks, True), reach, reach)
         case _:
+            if filter.name == "gegl:mean-curvature-blur":
+                steps = _whole(s[0], 0, 10000)  # it works on as many pixels more
+                _check_room(image, steps, steps, 2, most_pixels)
             return (_changed(image, filter), 0, 0)
 
 
@@ -211,6 +220,18 @@ def _whole(setting: f64, low: int, high: int) -> Raises[int, ValueError]:
     return int(setting)
 
 
+def _check_room(
+    image: Image, across: int, down: int, times: int, most_pixels: int
+) -> Raises[None, ValueError]:
+    """Raises `ValueError` when `image` with so many pixels more on its left and right, and at its
+    top and bottom, is past `most_pixels`, or so much larger that a small file would take gigabytes
+    of memory: more than an eighth of those, and `times` as large as it was."""
+    wide, high = image.width + 2 * across, image.height + 2 * down
+    room = min(most_pixels, max(most_pixels // 8, times * image.width * image.height))
+    if wide * high > room and wide * high > image.width * image.height:
+        raise ValueError(f"it takes a picture of {wide} by {high}, more than {room} pixels")
+
+
 def _wider(image: Image, across: int, down: int) -> Raises[Image, ValueError]:
     """`image` with so many clear pixels more on its left and right, and at its top and bottom."""
     made = Image.new(image.mode, (image.width + 2 * across, image.height + 2 * down))
@@ -231,7 +252,9 @@ def _longer(image: Image, across: int, down: int) -> Raises[Image, ValueError]:
     return made
 
 
-def _blurred(image: Image, s: list[f64]) -> Raises[tuple[Image, int, int], ValueError]:
+def _blurred(
+    image: Image, s: list[f64], most_pixels: int
+) -> Raises[tuple[Image, int, int], ValueError]:
     """The Gaussian blur. Past the edges lie the nearest pixels or clear ones, and it may grow."""
     check_radius(s[0])
     check_radius(s[1])
@@ -244,6 +267,7 @@ def _blurred(image: Image, s: list[f64]) -> Raises[tuple[Image, int, int], Value
     across, down = 0, 0
     if border == 0:
         across, down = ceil(3.25 * s[0]), ceil(3.25 * s[1])
+        _check_room(image, across, down, 6, most_pixels)
     whole = _wider(image, across, down)
     depth = depth_in(image.mode)
     if depth == 8:

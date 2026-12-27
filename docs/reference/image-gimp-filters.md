@@ -43,6 +43,11 @@ filter that is not in the table, one that was used on a selection, one with a bl
 opacity of its own, and filters on a group. Merge those in GIMP. A filter that is turned off is kept
 whatever its opacity.
 
+A blur that reaches far takes memory for all the pixels it reaches. One that would need a picture of
+more than an eighth of `max_pixels`, and more than twice as large as its layer, six times for a
+Gaussian blur, is an error too, and so are blurs by which the layers grow by more than `max_pixels`
+in all. `with_filters` and `use_filters` take 178956970 for it.
+
 Saving the layers keeps what the filters made, not the filters.
 
 ## A filter by its name

@@ -53,13 +53,15 @@ def open_filtered(
 
     `OSError` as for `open_layers`, and for a layer that would look wrong: one with a filter that is
     not known here, one that has a mask, a blend mode or a strength of its own, and for a group
-    with filters. The message names the layer and the filter.
+    with filters. The message names the layer and the filter. Also when blurs reach so far past
+    their layers that these grow by more than `max_pixels` in all.
     """
     data = Array.fromfile(path, u8)
     if not is_xcf(data):
         return open_layers(path, max_pixels)
     opened = LayeredImage._of_gimp(gimp_picture(data, max_pixels, filters_of))
-    _use(opened.layers)
+    left = max_pixels
+    _use(opened.layers, left)
     return opened
 
 
@@ -108,7 +110,7 @@ def use_filters(
     if len(editor.layers[chosen].filtered) > 0:
         sheet = editor.layers[chosen].filtered[0].before.copy()
         at = editor.layers[chosen].filtered[0].at
-    made, across, down = _after(sheet, filters)
+    made, across, down = _after(sheet, filters, MOST_PIXELS)
     if at == (0, 0) and made.size == editor.size:
         return editor.change_filters(filters, made, same_step)
     whole = Image.new(made.mode, editor.size)
@@ -123,27 +125,32 @@ def with_filters(image: Image, filters: list[LayerFilter]) -> Raises[Image, Valu
 
     # Errors
 
-    `ValueError` for a filter that is not known, and for a wrong count of settings or a wrong one.
+    `ValueError` for a filter that is not known, for a wrong count of settings or a wrong one, and
+    for a blur that reaches so far that it would take gigabytes of memory.
     """
-    made, across, down = _after(image, filters)
+    made, across, down = _after(image, filters, MOST_PIXELS)
     if (across, down) == (0, 0):
         return made
     return made.crop((across, down, across + image.width, down + image.height))
 
 
-def _use(layers: InOut[list[Layer]]) -> Raises[None, OSError]:
-    """Uses the filters of `layers` and of those in their groups."""
+def _use(layers: InOut[list[Layer]], left: InOut[int]) -> Raises[None, OSError]:
+    """Uses the filters of `layers` and of those in their groups. All together may grow by `left`
+    pixels."""
     for k in range(len(layers)):
-        _use(layers[k].layers)
+        _use(layers[k].layers, left)
         if len(layers[k].filtered) == 0:
             continue
         try:
             before = layers[k].filtered[0].before.copy()
             filters = layers[k].filtered[0].filters.copy()
+            wide, high = before.size
+            made, across, down = _after(before, filters, wide * high + left)
             if layers[k].mask is not None:
-                layers[k].image = with_filters(before, filters)  # nothing shows past the mask
+                # Nothing shows past the mask.
+                layers[k].image = made.crop((across, down, across + wide, down + high))
                 continue
-            made, across, down = _after(before, filters)
+            left -= made.width * made.height - wide * high
             layers[k].image = made
             layers[k].at = (layers[k].at[0] - across, layers[k].at[1] - down)
             layers[k].filtered[0].at = (across, down)
@@ -152,17 +159,17 @@ def _use(layers: InOut[list[Layer]]) -> Raises[None, OSError]:
 
 
 def _after(
-    image: Image, filters: list[LayerFilter]
+    image: Image, filters: list[LayerFilter], most_pixels: int
 ) -> Raises[tuple[Image, int, int], ValueError]:
     """What `filters` make of `image`, with alpha, and how many pixels that has more on the left and
-    the right, and at the top and the bottom."""
+    the right, and at the top and the bottom. None may make a picture of over `most_pixels`."""
     code = image.mode.split(";")
     alpha = "LA" if code[0] == "L" or code[0] == "LA" or code[0] == "I" else "RGBA"
     made = image.convert(alpha if len(code) == 1 else f"{alpha};{code[1]}")
     across, down = 0, 0
     for filter in filters:
         if filter.visible:
-            made, right, below = used(made, filter)
+            made, right, below = used(made, filter, most_pixels)
             across += right
             down += below
     return (made, across, down)
