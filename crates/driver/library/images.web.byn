@@ -1,0 +1,127 @@
+"""Pictures on a page of the web: an image map, whose parts are links (roadmap 4.8.10.19), as GIMP's
+Image Map makes.
+
+```python
+from images.web import Area, image_map
+
+
+def main() -> Raises[None, ValueError]:
+    rooms = [
+        Area.rectangle((10, 20, 110, 80), "kitchen.html", "Kitchen"),
+        Area.circle((160, 50), 24, "tower.html", "Tower"),
+    ]
+    print(image_map("plan.png", (240, 120), rooms, "plan", "The house from above"))
+```
+
+The rules for the shapes and their numbers are those of the HTML standard, "Image maps".
+"""
+
+from html import escape
+
+
+class Area(Struct):
+    """A part of a picture that is a link. `Area.rectangle`, `Area.circle` and `Area.polygon` make
+    one from pixels, counted from the upper left corner of the picture."""
+
+    shape: str  # as HTML names it: rect, circle or poly
+    coordinates: list[int]  # the edges, the middle and the radius, or the corners
+    link: str  # the address that a click leads to
+    text: str  # what the link is, for who does not see the picture
+
+    def rectangle(
+        box: tuple[int, int, int, int], link: Owned[str], text: Owned[str]
+    ) -> Raises[Area, ValueError]:
+        """The rectangle from the left and upper edge of `box` to its right and lower one.
+
+        # Errors
+
+        `ValueError` when it is not wide and high, or an edge is below 0.
+        """
+        if box[2] <= box[0] or box[3] <= box[1]:
+            raise ValueError("a rectangle needs a width and a height")
+        return _area("rect", [box[0], box[1], box[2], box[3]], link, text)
+
+    def circle(
+        center: tuple[int, int], radius: int, link: Owned[str], text: Owned[str]
+    ) -> Raises[Area, ValueError]:
+        """The circle of `radius` pixels around `center`.
+
+        # Errors
+
+        `ValueError` when `radius` is not above 0 or `center` is below 0.
+        """
+        if radius <= 0:
+            raise ValueError(f"radius must be > 0, not {radius}")
+        return _area("circle", [center[0], center[1], radius], link, text)
+
+    def polygon(
+        points: list[tuple[int, int]], link: Owned[str], text: Owned[str]
+    ) -> Raises[Area, ValueError]:
+        """The shape with corners at the `points`, the last of which is joined to the first.
+
+        # Errors
+
+        `ValueError` for fewer than three points, or one below 0.
+        """
+        if len(points) < 3:
+            raise ValueError(f"a polygon needs at least 3 points, not {len(points)}")
+        numbers: list[int] = []
+        for x, y in points:
+            numbers.append(x)
+            numbers.append(y)
+        return _area("poly", numbers, link, text)
+
+
+def _area(
+    shape: Owned[str], numbers: Owned[list[int]], link: Owned[str], text: Owned[str]
+) -> Raises[Area, ValueError]:
+    """An area that lies in a picture."""
+    for number in numbers:
+        if number < 0:
+            raise ValueError(f"an area begins at 0, not {number}")
+    return Area(shape, numbers, link, text)
+
+
+def image_map(
+    source: str,
+    size: tuple[int, int],
+    areas: list[Area],
+    name: str = "map",
+    text: str = "",
+    link: str | None = None,
+) -> Raises[str, ValueError]:
+    """The HTML that shows the picture at the address `source`, `size` pixels wide and high, with
+    each of the `areas` a link. Where two lie on each other the first counts. Outside all of them a
+    click leads to `link`, or nowhere with None. `name` joins the two parts of the HTML, so each map
+    of a page needs its own, and `text` says what the picture shows, for who does not see it.
+
+    The browser counts the pixels of `size`, so a page may not show the picture larger or smaller.
+    Every text is made safe to stand in HTML, but where a link leads is not looked at.
+
+    # Errors
+
+    `ValueError` when `name` is empty or has a space, a tab or a new line in it, or a side of `size`
+    is below 0.
+    """
+    if len(name) == 0 or len(name.split()) != 1 or name != name.strip():
+        raise ValueError("the name of a map is one word")
+    if size[0] < 0 or size[1] < 0:
+        raise ValueError("a size is at least 0")
+    lines = [
+        f"<img src=\"{escape(source)}\" width=\"{size[0]}\" height=\"{size[1]}\" "
+        + f"alt=\"{escape(text)}\" usemap=\"#{escape(name)}\">",
+        f"<map name=\"{escape(name)}\">",
+    ]
+    for area in areas:
+        numbers = ",".join([str(number) for number in area.coordinates])
+        shape = f"shape=\"{escape(area.shape)}\" coords=\"{numbers}\""
+        lines.append(f"  <area {shape} {_linked(area.link, area.text)}>")
+    if link is not None:
+        lines.append(f"  <area shape=\"default\" {_linked(link, text)}>")
+    lines.append("</map>")
+    return "\n".join(lines) + "\n"
+
+
+def _linked(link: str, text: str) -> str:
+    """The attributes that make an area a link."""
+    return f"href=\"{escape(link)}\" alt=\"{escape(text)}\""
