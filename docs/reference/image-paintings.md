@@ -1,7 +1,8 @@
 # Drawings and paintings from a photograph
 
 `images.filters` turns a picture from [`images`](images.md) into one that looks drawn, copied,
-painted in oil, laid of paper or seen through glass bricks. These are tools of GIMP's Artistic menu.
+painted in oil or with strokes that flow, laid of paper, seen through glass bricks, or printed on
+canvas, cloth or ribbons. These are tools of GIMP's Artistic menu.
 [Image filters and layers](image-filters.md) explains what holds for all filters. It is a
 **preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
 
@@ -12,6 +13,10 @@ painted in oil, laid of paper or seen through glass bricks. These are tools of G
 | [`oilify(image, radius=8.0, sharpness=8.0)`](#oil) | Oil paint, laid on with a round brush |
 | [`cubism(image, size=10.0, opacity=0.8, background="black", seed=0)`](#squares-of-paper) | Squares of thin paper, piled up by chance |
 | [`glass_tile(image, size=(25, 25))`](#glass-bricks) | A wall of glass bricks before the picture |
+| [`van_gogh(image, guide=None, length=10.0, smoothness=4.0, across=False)`](#strokes-that-flow) | Strokes that flow along the edges |
+| [`apply_canvas(image, azimuth=135.0, elevation=45.0, depth=2.0, size=4.0, seed=0)`](#canvas-and-cloth) | The threads of a painter's canvas |
+| [`clothify(image, blur=(9.0, 9.0), azimuth=135.0, elevation=45.0, depth=3.0, seed=0)`](#canvas-and-cloth) | The fibres of coarse cloth |
+| [`weave(image, width=30.0, spacing=10.0, shadow=0.75, depth=0.75, length=200.0, density=0.5, intensity=1.0, seed=0)`](#ribbons) | A print on woven ribbons |
 
 ## A drawing and a painting
 
@@ -40,8 +45,8 @@ sky and edge [255, 255, 255] [229, 229, 229]
 a white speck [176, 81, 51]
 ```
 
-`cartoon`, `oilify` and `cubism` keep what is clear as clear as it was. `photocopy` gives grey in
-the mode of the picture.
+All but `glass_tile` and `van_gogh`, which move colours about, keep what is clear as clear as it
+was. `photocopy` gives grey in the mode of the picture.
 
 ## Ink
 
@@ -77,14 +82,52 @@ says how much a square hides of those below it, and where there is none `backgro
 Each brick of `glass_tile` is a lens. It shows twice as much as it covers, half as large, around its
 own middle, so that neighbours repeat each other. Past an edge the picture goes on as in a mirror.
 
+## Strokes that flow
+
+`van_gogh` gives each pixel the mean colour of a line through it, `length` pixels long both ways,
+that follows the edges of the picture. Hair, waves and wood grain turn into strokes, and an edge
+stays sharp. A blur of `smoothness` pixels carries the direction of an edge into the even places
+beside it: larger gives calmer strokes. With `across` the lines go over the edges, which blurs what
+is sharp and leaves the rest.
+
+The edges can be those of another picture of the same size, the `guide`. A picture of noise with a
+photograph as its guide gives a texture in which the photograph can be seen:
+`van_gogh(noise(photo.size, 2.0), photo, 20.0)`, with [`noise`](image-render.md) of `images.render`.
+It is faint, and `stretch_contrast` makes it clearer.
+
+## Canvas and cloth
+
+Both give the picture a relief, `depth` pixels high, on which light falls as in
+[`bump_map`](image-mapping.md): from `azimuth` degrees against the clock, 135 being the upper left,
+and `elevation` degrees above the picture.
+
+`apply_canvas` weaves round threads, each `size` pixels wide, that go over and under each other. By
+chance they get up to 0.3 thinner on their way. `clothify` draws chance dots out into fibres, by a
+blur of `blur[0]` pixels for those that lie across and `blur[1]` for those that hang down, so
+`(40.0, 5.0)` gives cloth with long threads across. The same `seed` gives the same cloth.
+
+## Ribbons
+
+`weave` prints the picture on ribbons `width` pixels wide and `spacing` apart, and shows black in
+the holes between them. A ribbon gets darker, by `depth`, as it bends down to go under another, and
+that one casts a `shadow` on it. Both go from 0 to 1.
+
+Dark threads, `length` pixels long, run along the ribbons. `density` is the share of a ribbon that
+has them, and `intensity` says how dark they can be. When they are shorter than the ribbons are
+wide, the ribbons look speckled.
+
 ## Errors
 
 | When | What |
 | --- | --- |
-| A `radius` outside 0 to 1000000 | `ValueError` |
-| `black`, `white`, `opacity` or the `sharpness` of `photocopy` outside 0 to 1 | `ValueError` |
+| A `radius`, a `smoothness` or a `spacing` outside 0 to 1000000 | `ValueError` |
+| `black`, `white`, `opacity`, the `sharpness` of `photocopy`, or one of the four shares of `weave` outside 0 to 1 | `ValueError` |
 | A `sharpness` of `oilify` outside 0 to 100 | `ValueError` |
-| A `size` of `cubism` outside 2 to 1000000, or a side of `glass_tile`'s outside 1 to 1000000 | `ValueError` |
+| A `size` of `cubism` or `apply_canvas` outside 2 to 1000000, or a side of `glass_tile`'s outside 1 to 1000000 | `ValueError` |
+| A `width` or `length` of `weave` outside 1 to 1000000, or a `length` of `van_gogh` outside 0 to 10000 | `ValueError` |
+| A `blur` of `clothify` outside 0 to 1000 | `ValueError` |
+| An `azimuth` or a `depth` in pixels that is not finite, or an `elevation` not above 0 and at most 90 | `ValueError` |
+| A `guide` of another size | `ValueError`: `images do not match` |
 | A `background` that is not a colour, or a `seed` below 0 | `ValueError` |
 
 ## Where it differs from GIMP
@@ -93,20 +136,26 @@ The rules are published ones or our own, so the same settings give another pictu
 GIMP's Oilify picks the most frequent brightness under the brush; `oilify` keeps edges with means of
 even places, and so has no number of intensities, but a `sharpness`. `opacity` is what GIMP calls
 Tile saturation, as a share from 0 to 1. GIMP's Softglow is [`bloom`](image-lights.md) with
-`limit=True`. The other tools of the menu are planned.
+`limit=True`. The effects on one channel and the noise of its Van Gogh are not settings here: give
+a channel or a picture of noise. `weave` gives the finished picture, not a layer to multiply. SLIC,
+Waterpixels and GIMPressionist are planned.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 source of each.
 
 ## Cost
 
-Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels. No setting changes them much.
-`oilify` needs 1.8 GB of memory, the others at most 0.9:
+Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels. Only the `length` of
+`van_gogh` changes them much. `oilify` and it need up to 1.9 GB of memory, the others at most 0.9:
 
 | Function | Seconds |
 | --- | --- |
+| `weave` | 0.4 |
+| `apply_canvas` | 0.6 |
 | `cartoon` | 0.6 |
+| `clothify` | 0.7 |
 | `photocopy` | 0.7 |
 | `glass_tile` | 1.2 |
 | `cubism` | 1.4 |
 | `oilify` | 2.9 |
+| `van_gogh` | 4.1 |
