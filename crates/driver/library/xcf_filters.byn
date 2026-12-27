@@ -8,9 +8,12 @@ means, and how Levels, Curves and Hue-Saturation write theirs as text, was read 
 3.2.2 wrote.
 """
 
-from images_colors import encoded, hsl_to_rgb
+from images.selections import Selection
+from images_colors import encoded, hsl_to_rgb, linear
 from images_gimp_names import CHANNELS, HUES, LEVELS, settings_of
-from images_layer_filters import LayerFilter
+from images_layer_filters import LayerFilter, placed, samples_in
+from images_limit import MOST_PIXELS
+from images_xcf import MASKS, shares_in
 from xcf_read import (
     FLOAT_OPACITY,
     MODE,
@@ -19,7 +22,7 @@ from xcf_read import (
     Xcf,
     XcfLayer,
     bad_xcf,
-    has_samples,
+    filter_mask,
     last,
     place_at,
     properties_at,
@@ -40,13 +43,17 @@ def filters_of(file: Xcf, layer: XcfLayer) -> Raises[list[LayerFilter], OSError]
     # Errors
 
     `OSError` when they are damaged, and when the layer would look wrong: for a filter that is not
-    known here, one that changes only a part of the layer, or one that is mixed with what it
-    changes."""
+    known here, or one that is mixed with what it changes."""
     if layer.is_group:
         raise bad_xcf(f"the group \"{layer.name}\" has filters, which are not read")
     if len(layer.effects) > MOST_FILTERS:
         raise bad_xcf(f"layer \"{layer.name}\" has {len(layer.effects)} filters")
-    return [_filter(file, layer, place) for place in reversed(layer.effects)]
+    made: list[LayerFilter] = []
+    for place in reversed(layer.effects):
+        made.append(_filter(file, layer, place))
+        if samples_in(made) > MASKS * MOST_PIXELS:
+            raise bad_xcf(f"the masks of layer \"{layer.name}\" are too large: merge some in GIMP")
+    return made
 
 
 def _filter(file: Xcf, layer: XcfLayer, place: int) -> Raises[LayerFilter, OSError]:
@@ -65,12 +72,36 @@ def _filter(file: Xcf, layer: XcfLayer, place: int) -> Raises[LayerFilter, OSErr
     if is_visible and k >= 0 and _float(file.data, properties[k].start) != 1.0:
         raise bad_xcf(f"{whose} at a part of its strength, which is not read: merge it in GIMP")
     mask = place_at(file.data, at, 8)
-    if is_visible and mask != 0 and has_samples(file, mask):
-        raise bad_xcf(f"{whose} on a part of it, which is not read: merge it in GIMP")
     try:
-        return LayerFilter(operation, _settings(file.data, operation, properties), is_visible)
+        made = LayerFilter(operation, _settings(file.data, operation, properties), is_visible)
+        if mask != 0:
+            made.mask = _mask_at(file, layer, mask)
+        return made
     except ValueError as error:
         raise bad_xcf(f"{whose}, {error.message}")
+
+
+def _mask_at(
+    file: Xcf, layer: XcfLayer, place: int
+) -> Raises[Selection | None, OSError | ValueError]:
+    """The part of `layer` that a filter changes, or `None` for all of it. It lies at `place` as a
+    channel, which begins at the upper left corner of the picture wherever the layer is.
+
+    In a file whose samples are sRGB numbers of 8 bits those of the mask are too: GIMP 3.2.2 works
+    with the light that they stand for once it has opened the file, though not while it makes the
+    mask. In every other file it takes them as they are."""
+    pixels = filter_mask(file, place)
+    if len(pixels.data) == 0:
+        return None
+    shares = shares_in(file, pixels)
+    if file.precision in [150, 175]:
+        rows, columns = shares.shape
+        for row in prange(rows):
+            for column in range(columns):
+                shares[row, column] = f32(linear(f64(shares[row, column])))
+    mask = Selection.from_array(shares)
+    size = (layer.pixels.width, layer.pixels.height)
+    return placed(mask, (-layer.left, -layer.top), size, True)
 
 
 def _settings(

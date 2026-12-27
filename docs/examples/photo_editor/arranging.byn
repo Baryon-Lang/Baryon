@@ -2,6 +2,7 @@
 picture.
 """
 
+from fitting import use_again
 from images import Transpose
 from images.editing import Editor
 from images.selections import Selection
@@ -82,7 +83,7 @@ def _brightness(editor: Editor) -> Raises[Selection, ValueError]:
     return Selection.from_image(editor.layers[editor.chosen].image)
 
 
-def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
+def reshape(editor: InOut[Editor], deed: int) -> Raises[None, RuntimeError | ValueError]:
     """Cuts or turns the whole picture, or changes how many bits its colours have, as the rows of
     the Edit menu from the eighth say, but for the two that `sizing.byn` asks about."""
     if deed == 0:
@@ -96,6 +97,8 @@ def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
             Transpose.ROTATE_90, Transpose.ROTATE_270, Transpose.FLIP_LEFT_RIGHT,
             Transpose.FLIP_TOP_BOTTOM,
         ]
-        editor.transpose(turns[deed - 1])
+        editor.transpose(turns[deed - 1], keep_filters=True)
+        last = len(editor.layers) - 1
+        use_again(editor, 0, last, 1.0)
     else:
         editor.convert("RGBA;16" if editor.mode == "RGBA" else "RGBA")

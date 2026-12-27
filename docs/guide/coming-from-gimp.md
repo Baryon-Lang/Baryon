@@ -314,7 +314,7 @@ photograph.
 | Filters > Artistic, Decor | Filter: Painting, Decoration, with nine and five of them |
 | Colors > White Balance, Color Temperature, Sepia, Threshold Alpha | Filter: Colours |
 | Colors > Map > Alien Map; Hot | Filter: Colours, as Strange colours; Safe for television, which darkens for NTSC |
-| Filters that stay on a layer, and the fx mark in the list of layers | The same mark; Layer: Filters, Merge filters. Those of an XCF file from GIMP 3 are there with their settings, but the points of Curves. A filter on a mask or a selection does not stay |
+| Filters that stay on a layer, and the fx mark in the list of layers | The same mark; Layer: Filters, Merge filters. Those of an XCF file from GIMP 3 are there with their settings, but the points of Curves. They stay on what was selected, and when the picture or the layer is scaled or turned. A blur then becomes as much smaller as the picture; GIMP leaves its number, so it blurs more. A filter on a mask does not stay |
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour |
 | Paintbrush, Pencil, Eraser, Ink, Bucket Fill, Gradient, Text, Color Picker | Paint, where Ink is the tip Nib, Erase, Fill, Gradient, Write, Pick a colour |
 | Locks, colour tags and the data of plug-ins | Kept in an XCF file, and not shown |

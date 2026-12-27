@@ -3011,7 +3011,7 @@ roadmap](docs/design/astrobaryon-roadmap.md); its rows stay here.
 | 4.8.199 | Boxes of a fixed shape for a crop, a threshold for Sharpen, the opened file's name in Save as, and dialogs whose first number can be typed at once in the example [photo editor](docs/examples/photo_editor/main.byn), with `focus_number` of `gui` | 0.02 | 4.8.198 | Done | Claude | [#3725](https://github.com/Baryon-Lang/Baryon/pull/3725) |
 | 4.8.200 | The picture with and without a filter side by side in the example photo editor, and settings of a filter kept by a name, as GIMP's Split view and presets | 0.05 | 4.8.199 | Planned | — | — |
 | 4.8.201 | The grey, the black and the white of a photograph picked in the picture for Levels and White balance in the example photo editor | 0.02 | 4.8.199 | Planned | — | — |
-| 4.8.202 | Filters of a layer that can still be changed after the picture got another size, and those used inside a selection; now both become pixels | 0.1 | 4.8.199 | Planned | — | — |
+| 4.8.202 | Filters of a layer that can still be changed after the picture got another size, and those used inside a selection; now both become pixels | 0.1 | 4.8.199 | In progress | Claude | — |
 | 4.8.203 | Small pictures of the files in the dialogs of `gui` that open one | 0.03 | 4.8.199 | Planned | — | — |
 | 4.8.204 | Bold, italic, centred and justified texts, and typing on the picture itself, in the example photo editor | 0.05 | 4.8.199 | Planned | — | — |
 | 4.8.205 | `.psb` files in the dialog of the example [photo editor](docs/examples/photo_editor/main.byn), opened with their highest layer chosen, and a paste into a mask that leaves the rest of it as fine as it was | 0.01 | 4.8.199 | Done | Claude | [#3727](https://github.com/Baryon-Lang/Baryon/pull/3727) |

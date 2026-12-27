@@ -62,9 +62,14 @@ def made_as_gimp(
     filter: LayerFilter, layer: Image, step: f64
 ) -> Raises[Image, ValueError]:
     """What `filter` makes of `layer`, a pixel of which is `step` pixels of the picture wide."""
-    if step == 1.0:
-        return with_filters(layer, [filter.copy()])
+    return with_filters(layer, [smaller_as_gimp(filter, step)])
+
+
+def smaller_as_gimp(filter: LayerFilter, step: f64) -> Raises[LayerFilter, ValueError]:
+    """`filter` for a picture that shows the same with `step` times fewer pixels along a line."""
     drawn = filter.copy()
+    if step == 1.0:
+        return drawn
     at = 0
     for name, usual in settings_of(filter.name):
         if name in _IN_PIXELS.split() and at < len(drawn.settings):
@@ -76,7 +81,7 @@ def made_as_gimp(
         at += len(usual)
     if filter.name == "gegl:gaussian-blur" and min(drawn.settings[0], drawn.settings[1]) < 1.0:
         drawn.settings[2] = 0.0  # a small one is always the exact one
-    return with_filters(layer, [drawn])
+    return drawn
 
 
 class Row(Struct):
@@ -144,7 +149,7 @@ class OfGimp(Struct):
         return changed
 
     def _shown(self) -> LayerFilter:
-        """The filter as if it was used."""
+        """The filter as if it was used, all over."""
         return LayerFilter(self.filter.name.copy(), self.filter.settings.copy())
 
 

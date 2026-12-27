@@ -448,6 +448,7 @@ mod photo_editor_counting;
 mod photo_editor_export;
 mod photo_editor_filling;
 mod photo_editor_filters;
+mod photo_editor_fitting;
 mod photo_editor_guides;
 mod photo_editor_handles;
 mod photo_editor_joining;
