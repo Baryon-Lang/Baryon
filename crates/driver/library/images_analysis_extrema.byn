@@ -20,7 +20,7 @@ def _tops(
     Without `allow_borders` those at the picture's edge do not count, and with it the ones as dark
     as anything in the picture do not."""
     rows, columns = image.shape
-    result: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    result: Array[bool, 2] = Array.zeros((rows, columns), bool)
     seen = result.copy()
     darkest = image.min()
     for i in range(rows):
@@ -102,7 +102,7 @@ def h_maxima(image: Array[f64, 2], h: f64) -> Raises[Array[bool, 2], ValueError]
     without a pixel, NaN in it, and an `h` that is not above 0. Cost: that of `reconstruction`."""
     _checked_height(image, h)
     if h > image.max() - image.min():
-        return Array.zeros((image.shape[0], image.shape[1])) != 0.0
+        return Array.zeros((image.shape[0], image.shape[1]), bool)
     # A little more than `h`, so that rounding does not lose a peak of just that height.
     lowered = image - h - 2.0e-15 * abs(image)
     return image - reconstruction(lowered, image) >= h
@@ -115,7 +115,7 @@ def h_maxima(image: Array[u8, 2], h: f64) -> Raises[Array[bool, 2], ValueError]:
         return h_maxima(levels, h)
     _checked_height(levels, h)
     if h > levels.max() - levels.min():
-        return Array.zeros((image.shape[0], image.shape[1])) != 0.0
+        return Array.zeros((image.shape[0], image.shape[1]), bool)
     lowered = (levels - h).clip(min=0.0)
     return levels - reconstruction(lowered, levels) >= h
 
