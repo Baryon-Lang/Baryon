@@ -184,6 +184,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **VOTables are read on every core**, with the same rows and the same errors: 300,000 rows of six
+  columns take 0.10 s on four cores as text, from 0.33, and 0.14 as `BINARY2`, from 0.46, where
+  AstroPy takes 2.1 and 2.7. On one core text takes 0.23, from 0.34
+  ([Cost](docs/reference/votable-files.md#cost), roadmap 4.2.6.30).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
