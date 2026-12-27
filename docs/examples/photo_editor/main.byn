@@ -300,6 +300,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             start = max(start, ui.room().x)  # a narrow panel does not move the picture
             ui.text(f"{100.0 * view.zoom:.0f}%")
             if is_behind and not drops and stand_in is not None:
+                stand_in.mark(lining.marks(editor, view))
                 show(
                     ui, stand_in.editor.shown, stand_in.view, changed, True, start, lining,
                     stand_in.corner, float(stand_in.step),

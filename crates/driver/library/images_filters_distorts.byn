@@ -15,7 +15,6 @@ from math import asin, atan2, cos, floor, hypot, inf, pi, radians, sin, sqrt
 from random import Philox
 
 
-
 class Wave(Enum):
     """The shape of the waves of `ripple`."""
 

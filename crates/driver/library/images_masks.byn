@@ -15,6 +15,8 @@ at soft and round edges.
 
 from math import exp, floor, inf, sqrt
 
+from random import Philox
+
 
 class Join(Enum):
     """How two masks become one."""
@@ -53,6 +55,58 @@ def sharpened_mask(mask: Array[f32, 2]) -> Array[f32, 2]:
         for column in range(mask.shape[1]):
             result[row, column] = 1.0 if mask[row, column] >= 0.5 else 0.0
     return result
+
+
+def distorted(
+    mask: Array[f32, 2], distance: f64, size: f64, seed: int, goes_on: bool
+) -> Array[f32, 2]:
+    """Distort, by a rule of our own: each pixel reads the mask at a place up to `distance` pixels
+    away in each direction. How far is value noise, a random number at each corner of a grid whose
+    cells are `size` pixels wide, joined smoothly, so that an outline bends and does not tear while
+    `distance` is small beside `size`. Past the edges nothing is selected, or if it `goes_on` what
+    the nearest pixel holds."""
+    rows, columns = mask.shape
+    draws = Philox(seed)
+    ways: Array[f64, 3] = Array.zeros(
+        (int(floor(rows / size)) + 2, int(floor(columns / size)) + 2, 2), f64
+    )
+    for i in range(ways.shape[0]):
+        for j in range(ways.shape[1]):
+            for axis in range(2):
+                ways[i, j, axis] = distance * (2.0 * draws.uniform() - 1.0)
+    made: Array[f32, 2] = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            down = f64(row) + _way(ways, row / size, column / size, 0)
+            across = f64(column) + _way(ways, row / size, column / size, 1)
+            top, left = int(floor(down)), int(floor(across))
+            low, right = down - f64(top), across - f64(left)
+            upper = _held(mask, top, left, goes_on) * (1.0 - right)
+            upper += _held(mask, top, left + 1, goes_on) * right
+            lower = _held(mask, top + 1, left, goes_on) * (1.0 - right)
+            lower += _held(mask, top + 1, left + 1, goes_on) * right
+            made[row, column] = f32(min(upper * (1.0 - low) + lower * low, 1.0))
+    return made
+
+
+def _way(ways: Array[f64, 3], down: f64, across: f64, axis: int) -> f64:
+    """What the grid `ways` holds for `axis` at a place counted in its cells."""
+    i, j = int(floor(down)), int(floor(across))
+    a, b = down - f64(i), across - f64(j)
+    a, b = a * a * (3.0 - 2.0 * a), b * b * (3.0 - 2.0 * b)
+    upper = ways[i, j, axis] * (1.0 - b) + ways[i, j + 1, axis] * b
+    lower = ways[i + 1, j, axis] * (1.0 - b) + ways[i + 1, j + 1, axis] * b
+    return upper * (1.0 - a) + lower * a
+
+
+def _held(mask: Array[f32, 2], row: int, column: int, goes_on: bool) -> f64:
+    """The number of `mask` at a pixel. Past its edges that is 0, or if it `goes_on` the nearest."""
+    rows, columns = mask.shape
+    if row >= 0 and row < rows and column >= 0 and column < columns:
+        return f64(mask[row, column])
+    if not goes_on:
+        return 0.0
+    return f64(mask[min(max(row, 0), rows - 1), min(max(column, 0), columns - 1)])
 
 
 def feathered(mask: Array[f32, 2], radius: f64, goes_on: bool) -> Array[f32, 2]:

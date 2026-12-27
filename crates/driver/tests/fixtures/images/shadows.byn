@@ -148,7 +148,7 @@ def others() -> Raises[None, ValueError]:
 def refused() -> Raises[None, ValueError]:
     """Every setting that a filter cannot take."""
     small = Image.new("RGB", (8, 6), "white")
-    for case in range(24):
+    for case in range(27):
         try:
             if case == 0:
                 drop_shadow(small, radius=-1.0)
@@ -196,8 +196,14 @@ def refused() -> Raises[None, ValueError]:
                 lift(small, edge=-1)
             elif case == 22:
                 lift(small, highlight="")
-            else:
+            elif case == 23:
                 lift(small, opacity=nan)
+            elif case == 24:
+                inner_glow(small, 1000000.0, offset=(1000000, 1000000))
+            elif case == 25:
+                drop_shadow(small, (-1000000, 1000000), 1000000.0, expand=False)
+            else:
+                long_shadow(small, 45.0, 1000000.0)
             print("taken", case)
         except ValueError as error:
             print(error)

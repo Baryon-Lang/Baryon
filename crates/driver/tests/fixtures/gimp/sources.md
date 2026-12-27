@@ -272,6 +272,7 @@ than GIMP.
 | `grown`, `shrunk` | Published: Sternberg (1986). The disc of the pixels within the radius is our choice. GIMP's is another |
 | `border` | Published: the gradient of Rivest, Soille and Beucher (1993), and the manual's half inside, half outside |
 | `without_holes` | Published: Vincent (1993) |
+| `distorted` | Our own: each pixel reads the mask some way off, by value noise on a grid with the smooth step 3t² - 2t³. GIMP's Distort has other settings, which the manual calls hard to predict |
 | `traced` in `images_scissors` | Published: Mortensen and Barrett (1995) for the weights, and (1998) for the costs and the search. How far a way may leave its ends is our choice |
 | `cut_out` in `images_matting` | Published: Levin, Lischinski and Weiss (2006), solved as Hestenes and Stiefel (1952) and Tatebe (1993) describe. |
 | What is past the picture's edges, in all of them | Published: the manual's "Selected areas continue outside the image" |
