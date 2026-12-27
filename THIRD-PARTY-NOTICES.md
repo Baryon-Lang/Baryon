@@ -530,6 +530,8 @@ part of SciPy, under the BSD 3-clause license whose text is given under
 | [`crates/driver/library/signal_lombscargle.byn`](crates/driver/library/signal_lombscargle.byn) | `lombscargle` with weights and a floating mean, from `_spectral_py.py` |
 | [`crates/driver/library/signal_resampling.byn`](crates/driver/library/signal_resampling.byn) | `resample`, `resample_poly`, `decimate` and `hilbert`, from `_signaltools.py` |
 | [`crates/driver/library/signal_systems.byn`](crates/driver/library/signal_systems.byn) | `TransferFunction`, `step`, `impulse` and `lsim`, from `_ltisys.py` and `_lti_conversion.py` |
+| [`crates/driver/library/signal_measures.byn`](crates/driver/library/signal_measures.byn) | `envelope`, `argrelextrema`, `vectorstrength`, `unique_roots` and `max_len_seq` with its table of taps, from `_signaltools.py`, `_peak_finding.py` and `_max_len_seq.py` |
+| [`crates/driver/library/signal_zoom.byn`](crates/driver/library/signal_zoom.byn) | `czt`, `czt_points` and `zoom_fft`, from `_czt.py` |
 | [`crates/driver/library/signal_waves.byn`](crates/driver/library/signal_waves.byn) | The test waves, from `_waveforms.py` |
 
 ## SciPy's integrate (solve_ivp)
@@ -947,7 +949,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_models_lines.byn`](crates/driver/library/astrobaryon_models_lines.byn) | `Const1D` and `Linear1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_powerlaws.byn`](crates/driver/library/astrobaryon_models_powerlaws.byn) | `PowerLaw1D` and `BrokenPowerLaw1D` of `astropy/modeling/powerlaws.py` |
 | [`crates/driver/library/astrobaryon_models_curved_powerlaws.byn`](crates/driver/library/astrobaryon_models_curved_powerlaws.byn) | `ExponentialCutoffPowerLaw1D` and `LogParabola1D` of `astropy/modeling/powerlaws.py` |
-| [`crates/driver/library/astrobaryon_models_tabular.byn`](crates/driver/library/astrobaryon_models_tabular.byn) | `Tabular1D` and `Tabular2D` of `astropy/modeling/tabular.py`; the interpolation is that of SciPy 1.18.1's `scipy/interpolate/_rgi.py`, under [SciPy's license](#scipys-fitpack-in-c) |
+| [`crates/driver/library/astrobaryon_models_tabular.byn`](crates/driver/library/astrobaryon_models_tabular.byn) | `Tabular1D` and `Tabular2D` of `astropy/modeling/tabular.py`; the values are read as in SciPy 1.18.1's `scipy/interpolate/_rgi.py`, under [SciPy's license](#scipys-fitpack-in-c) |
+| [`crates/driver/library/astrobaryon_models_tabular_axes.byn`](crates/driver/library/astrobaryon_models_tabular_axes.byn) | The interpolation of SciPy 1.18.1's `scipy/interpolate/_rgi.py`, under [SciPy's license](#scipys-fitpack-in-c) |
 | [`crates/driver/library/astrobaryon_models_text.byn`](crates/driver/library/astrobaryon_models_text.byn) | The text of a model, `Model.__str__` and `Model.__repr__` of `astropy/modeling/core.py`, with the table of `astropy/table/pprint.py` |
 | [`crates/driver/library/astrobaryon_models_tree.byn`](crates/driver/library/astrobaryon_models_tree.byn) | The arithmetic, composition and `fix_inputs` of `CompoundModel` and its `fit_deriv` from `astropy/modeling/core.py` |
 | [`crates/driver/library/astrobaryon_models_compound.byn`](crates/driver/library/astrobaryon_models_compound.byn) | `CompoundModel` and `fix_inputs` for models of one input, from `astropy/modeling/core.py` |
@@ -1097,6 +1100,7 @@ tables of 256 colors as bytes.
 | [`crates/driver/library/cm.byn`](crates/driver/library/cm.byn) | The colors of nine colormaps, recorded from matplotlib |
 | [`crates/driver/library/axes_base.byn`](crates/driver/library/axes_base.byn) | What every axes holds, its ranges, scales and ticks, after `axes/_base.py` |
 | [`crates/driver/library/axes_fields.byn`](crates/driver/library/axes_fields.byn) | Images, contours, meshes and arrows, after `axes/_axes.py` |
+| [`crates/driver/library/streamplot.byn`](crates/driver/library/streamplot.byn) | How a flow's lines are followed, spaced and given arrows, from `streamplot.py` |
 | [`crates/driver/library/axes_marks.byn`](crates/driver/library/axes_marks.byn) | Steps, bands, segments and text, after `axes/_axes.py` |
 
 matplotlib's license, and the one its older parts are under:
@@ -1237,6 +1241,7 @@ of 214 more: the letters and signs of Europe's Latin alphabets and quotation mar
 | --- | --- |
 | [`crates/driver/library/dejavu_sans.byn`](crates/driver/library/dejavu_sans.byn) | The outlines and the notice below, written from matplotlib's copy of `DejaVuSans.ttf` by the script in the [plotting fixtures' README](crates/driver/tests/fixtures/plotting/README.md#dejavu-sans) |
 | [`crates/driver/library/dejavu_sans_latin.byn`](crates/driver/library/dejavu_sans_latin.byn) | The outlines of the 214 more and the same notice, written by the [second script there](crates/driver/tests/fixtures/plotting/README.md#dejavu-sans) |
+| [`crates/driver/library/dejavu_sans_math.byn`](crates/driver/library/dejavu_sans_math.byn) | The outlines of 137 characters of formulas and the same notice, which all three fonts state: slanted letters from `DejaVuSans-Oblique.ttf`, signs and accents from `DejaVuSans.ttf`, and `∑`, `∏`, `∫` and `∮` from `DejaVuSansDisplay.ttf`, written by the [third script there](crates/driver/tests/fixtures/plotting/README.md#dejavu-sans) |
 
 Its notice, as the font states it:
 
@@ -2718,23 +2723,25 @@ mechanisms:
 
 `images` follows Pillow 13.0.0's `src/libImaging/Draw.c` step for step to choose the pixels of a
 line, a rectangle and an ellipse (roadmap 4.6.5.4), and of an arc, a chord, a slice of a pie and a
-polygon (roadmap 4.8.62), its `ImageDraw.py` for a rectangle with round corners (roadmap 4.8.72),
+polygon (roadmap 4.8.62), its `ImageDraw.py` for a rectangle with round corners (roadmap 4.8.72)
+and the corners of a regular polygon (roadmap 4.8.77),
 and its `Paste.c`, `Blend.c`, `Filter.c`, `BoxBlur.c`, `UnsharpMask.c`, `ModeFilter.c` and
 `Chops.c`, and `ImageFilter.py`, `ImageOps.py` and `ImageEnhance.py`, for the filters and tools of
 its own names (roadmap 4.8.38 and 4.8.39). The steps in which `Image.reduce` and
 `Image.alpha_composite` round are those of its `Reduce.c` and `AlphaComposite.c` (roadmap 4.8.59).
-The places `Image.transform` reads are those of its `Geometry.c` and `Image.py` (roadmap 4.8.69).
+The places `Image.rotate` and `Image.transform` read are those of
+its `Geometry.c` and `Image.py` (roadmap 4.8.69).
 Pillow is under the MIT-CMU license below.
 
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/images_shapes.byn`](crates/driver/library/images_shapes.byn) | The lines, rectangles, ellipses and the polygon behind a wide line |
-| [`crates/driver/library/images_arcs.byn`](crates/driver/library/images_arcs.byn) | The arcs, chords, slices of a pie, the outline of a polygon and the rectangle with round corners |
+| [`crates/driver/library/images_arcs.byn`](crates/driver/library/images_arcs.byn) | The arcs, chords, slices of a pie, the outline of a polygon, the corners of a regular one and the rectangle with round corners |
 | [`crates/driver/library/images_paste.byn`](crates/driver/library/images_paste.byn) | A colour filled in through a mask |
 | [`crates/driver/library/images_each_sample.byn`](crates/driver/library/images_each_sample.byn) | Two pictures blended, and the sum of `UnsharpMask` |
 | [`crates/driver/library/images_matrices.byn`](crates/driver/library/images_matrices.byn) | The weights of the ready-made filters, and the sums with them |
 | [`crates/driver/library/images_pillow.byn`](crates/driver/library/images_pillow.byn) | The means of `reduce`, and one picture over another by its alpha |
-| [`crates/driver/library/images_places.byn`](crates/driver/library/images_places.byn) | Where each pixel of `transform` comes from |
+| [`crates/driver/library/images_places.byn`](crates/driver/library/images_places.byn) | Where each pixel of `rotate` and `transform` comes from, and the reading between pixels |
 | [`crates/driver/library/images_box_passes.byn`](crates/driver/library/images_box_passes.byn) | The box blur, and the Gaussian blur of three |
 | [`crates/driver/library/images_windows.byn`](crates/driver/library/images_windows.byn) | What `ModeFilter` counts, in `commonest` |
 | [`crates/driver/library/images.ImageFilter.byn`](crates/driver/library/images.ImageFilter.byn) | What each filter does with its settings |
@@ -2778,7 +2785,7 @@ PERFORMANCE OF THIS SOFTWARE.
 ## scikit-image
 
 `images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49 to
-4.8.56): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
+4.8.56, 4.8.67, 4.8.68, 4.8.70, 4.8.73, 4.8.74): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
 whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 
 | File | Holds |
@@ -2817,6 +2824,19 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_texture.byn`](crates/driver/library/images_analysis_texture.byn) | `graycomatrix`, `graycoprops` and `local_binary_pattern` |
 | [`crates/driver/library/images_analysis_warps.byn`](crates/driver/library/images_analysis_warps.byn) | Transforms, `warp`, `rotate`, `resize` and `rescale` |
 | [`crates/driver/library/images_analysis_wavelets.byn`](crates/driver/library/images_analysis_wavelets.byn) | `denoise_wavelet` and `estimate_sigma` |
+| [`crates/driver/library/images_analysis_deblur.byn`](crates/driver/library/images_analysis_deblur.byn) | `richardson_lucy` |
+| [`crates/driver/library/images_analysis_moments.byn`](crates/driver/library/images_analysis_moments.byn) | `centroid` and the moments |
+| [`crates/driver/library/images_analysis_outline.byn`](crates/driver/library/images_analysis_outline.byn) | `perimeter`, `perimeter_crofton`, `euler_number` and `profile_line` |
+| [`crates/driver/library/images_analysis_tomography.byn`](crates/driver/library/images_analysis_tomography.byn) | `radon` and `iradon` |
+| [`crates/driver/library/images_analysis_active.byn`](crates/driver/library/images_analysis_active.byn) | `chan_vese` |
+| [`crates/driver/library/images_analysis_flood.byn`](crates/driver/library/images_analysis_flood.byn) | `flood`, `flood_fill`, `relabel_sequential` and `join_segmentations` |
+| [`crates/driver/library/images_analysis_trees.byn`](crates/driver/library/images_analysis_trees.byn) | `felzenszwalb` |
+| [`crates/driver/library/images_analysis_ridges.byn`](crates/driver/library/images_analysis_ridges.byn) | `sato`, `frangi`, `meijering` and `hessian` |
+| [`crates/driver/library/images_analysis_thinning.byn`](crates/driver/library/images_analysis_thinning.byn) | `thin` and `medial_axis` |
+| [`crates/driver/library/images_analysis_agreement.byn`](crates/driver/library/images_analysis_agreement.byn) | `adapted_rand_error`, `variation_of_information`, `normalized_mutual_information`, `shannon_entropy` and `blur_effect` |
+| [`crates/driver/library/images_analysis_blocks.byn`](crates/driver/library/images_analysis_blocks.byn) | `integral_image` and `downscale_local_mean` |
+| [`crates/driver/library/images_analysis_extrema.byn`](crates/driver/library/images_analysis_extrema.byn) | `local_maxima`, `local_minima`, `h_maxima` and `h_minima` |
+| [`crates/driver/library/images_analysis_overlap.byn`](crates/driver/library/images_analysis_overlap.byn) | `pearson_corr_coeff`, `manders_coloc_coeff`, `manders_overlap_coeff`, `intersection_coeff` and `hausdorff_distance` |
 
 ```text
 Files: *

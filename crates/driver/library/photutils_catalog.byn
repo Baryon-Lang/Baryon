@@ -185,6 +185,46 @@ class SourceCatalog(Struct):
         """The sources at the places `at`, none measured again."""
         return SourceCatalog(chosen(self.values.core, at, everything(self.inputs)))
 
+    def copy(self) -> SourceCatalog:
+        """The same catalog again, which shares nothing with this one. Cost: a copy of its images
+        and measurements; nothing is measured again."""
+        return self._at(Array(list(range(len(self)))))
+
+    @property
+    def properties(self) -> list[str]:
+        """The names of what there is for each source, in the order of the alphabet."""
+        return [
+            "area", "background_centroid", "background_cutout", "background_mean",
+            "background_sum", "bbox", "bbox_xmax", "bbox_xmin", "bbox_ymax", "bbox_ymin",
+            "centroid", "centroid_err", "centroid_err_covariance", "centroid_err_covariance_xy",
+            "centroid_quad", "centroid_quad_err", "centroid_quad_err_covariance",
+            "centroid_quad_err_covariance_xy", "centroid_quad_fallback", "centroid_win",
+            "centroid_win_err", "centroid_win_err_covariance", "centroid_win_err_covariance_xy",
+            "centroid_win_fallback", "conv_data_cutout", "covariance", "covariance_eigvals",
+            "covariance_xx", "covariance_xy", "covariance_yy", "cutout_centroid",
+            "cutout_centroid_quad", "cutout_centroid_win", "cutout_max_value_index",
+            "cutout_min_value_index", "data_cutout", "eccentricity", "ellipse_cxx", "ellipse_cxy",
+            "ellipse_cyy", "ellipticity", "elongation", "equivalent_radius", "error_cutout",
+            "flags", "fwhm", "gini", "kron_aperture", "kron_flux", "kron_flux_err", "kron_radius",
+            "kron_radius_measured", "label", "labels", "local_background",
+            "local_background_aperture", "max_value", "max_value_index", "max_value_xindex",
+            "max_value_yindex", "min_value", "min_value_index", "min_value_xindex",
+            "min_value_yindex", "moments", "moments_central", "orientation", "perimeter",
+            "segment_area", "segment_cutout", "segment_flux", "segment_flux_area",
+            "segment_flux_err", "semimajor_axis", "semiminor_axis", "sky_bbox_ll", "sky_bbox_lr",
+            "sky_bbox_ul", "sky_bbox_ur", "sky_centroid", "sky_centroid_err",
+            "sky_centroid_err_covariance", "sky_centroid_err_covariance_lon_lat",
+            "sky_centroid_icrs", "sky_centroid_lat_err", "sky_centroid_lon_err",
+            "sky_centroid_quad", "sky_centroid_quad_err", "sky_centroid_quad_err_covariance",
+            "sky_centroid_quad_err_covariance_lon_lat", "sky_centroid_quad_lat_err",
+            "sky_centroid_quad_lon_err", "sky_centroid_win", "sky_centroid_win_err",
+            "sky_centroid_win_err_covariance", "sky_centroid_win_err_covariance_lon_lat",
+            "sky_centroid_win_lat_err", "sky_centroid_win_lon_err", "sky_orientation", "slices",
+            "x_centroid", "x_centroid_err", "x_centroid_quad", "x_centroid_quad_err",
+            "x_centroid_win", "x_centroid_win_err", "y_centroid", "y_centroid_err",
+            "y_centroid_quad", "y_centroid_quad_err", "y_centroid_win", "y_centroid_win_err",
+        ]
+
     def select_label(self, label: int) -> Raises[SourceCatalog, ValueError]:
         """The catalog of the source `label` alone, as `select_labels`."""
         return self.select_labels([label])

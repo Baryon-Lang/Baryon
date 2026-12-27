@@ -1,0 +1,36 @@
+Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: table.dat
+--------------------------------------------------------------------------------
+ Bytes Format Units  Label     Explanations
+--------------------------------------------------------------------------------
+ 1-13  A13          ---    cosmology Description of cosmology
+15-18  F4.1   km.Mpc-1.s-1 H0        [70.0/70.0] Hubble constant at z=0.
+20-22  F3.1         ---    Om0       [0.3/0.3] Omega matter; matter
+                              density/critical density at z=0.
+24-26  F3.1         K      Tcmb0     Temperature of the CMB at z=0.
+28-31  F4.2         ---    Neff      [3.04/3.04] Number of effective neutrino
+                              species.
+33-35  F3.1         ---    Ob0       Omega baryon; baryonic matter
+                              density/critical density at z=0.
+--------------------------------------------------------------------------------
+Notes:
+--------------------------------------------------------------------------------
+FlatLambdaCDM 70.0 0.3 0.0 3.04 0.0
+
+True FlatLambdaCDM(H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=0.0 K, Neff=3.04, m_nu=None, Ob0=0.0)
+File given.mrt already exists. If you mean to replace it then use the argument "overwrite=True".
+given.tex: a cosmology is not written as 'ascii.latex' yet, but 'ascii.ecsv' or 'ascii.mrt'
+other.mrt: the column 'name' has a text with the character 10, which a line of a table of text cannot hold
+changed.mrt: H0 is in 'km / s', and is read in 'km / (Mpc s)'
+changed.mrt: H0 is in 'km/q', and is read in 'km / (Mpc s)'
+FlatLambdaCDM(H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=0.0 K, Neff=3.04, m_nu=None, Ob0=0.0)
+changed.mrt: the cosmology has no H0
+changed.mrt: the cosmology has no Ode0
+changed.mrt: the file does not name its cosmology's class
+changed.mrt: the table has no row
+changed.mrt: the table has more than one row, so more than one cosmology
+changed.mrt: H0 is 'many', not a number
+changed.mrt: the file has no line `Byte-by-byte Description of file`; if a ReadMe describes the table, name it as `readme=`

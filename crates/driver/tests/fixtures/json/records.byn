@@ -63,6 +63,11 @@ def main() -> Raises[None, OSError | ValueError]:
             print(json.load(file, Star))
         except ValueError as error:
             print(error)
+    # Joined dicts, whole (roadmap 1.9.2258).
+    with open("joined.json", "w") as file:
+        json.dump({**{"V": 0.03}, "R": 0.07}, file)
+    with open("joined.json") as file:
+        print(json.load(file)["R"])
     # What does not fit, with its place.
     told('{"ra": 1, "name": "x", "name": "y", "period": 2, "n\\u0061me": "z"}')
     told("[]")

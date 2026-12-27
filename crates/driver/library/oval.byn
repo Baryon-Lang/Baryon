@@ -153,7 +153,7 @@ def _draw_label[R: RendererBase](
     out_x, out_y = _outwards(tick, view)
     way_x, way_y = way
     x, y = _place(tick, view)
-    label = Text(0.0, 0.0, tick.text.copy(), FONT_SIZE, "center", "center", "#000000", False)
+    label = Text(0.0, 0.0, tick.text.copy(), FONT_SIZE, "center", "center", "#000000", 0.0)
     size = text_box(label, 0.0, 0.0, renderer)
     width = size.right - size.left
     height = size.bottom - size.top
@@ -184,5 +184,6 @@ def _draw_name[R: RendererBase](
 ) -> None:
     """Writes `name` about the point `(x, y)` of the page."""
     if name != "":
-        text = Text(0.0, 0.0, name.copy(), FONT_SIZE, "center", "center", "#000000", upright)
+        angle = 90.0 if upright else 0.0
+        text = Text(0.0, 0.0, name.copy(), FONT_SIZE, "center", "center", "#000000", angle)
         draw_lines(text, text_box(text, x, y, renderer), renderer)

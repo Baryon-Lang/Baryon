@@ -1,0 +1,47 @@
+"""Objects thinned to lines, and the filters that find thin lines. The expected text is
+scikit-image 0.26.0's, written by `record_analysis_lines.py`."""
+
+from images.analysis import frangi, hessian, medial_axis, meijering, sato, thin
+
+
+def rows(name: str, mask: Array[bool, 2]) -> None:
+    """Prints a mask as rows of dots and hashes."""
+    print(name)
+    for i in range(mask.shape[0]):
+        print("".join(["#" if mask[i, j] else "." for j in range(mask.shape[1])]))
+
+
+def show(name: str, values: Array[f64, 2]) -> None:
+    """Prints a name, the sum of a table and a part of one row, to eight digits."""
+    print(name, f"{values.sum():.8g}", " ".join([f"{values[12, j]:.8g}" for j in range(8, 16)]))
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    # A square with a hole, a slanted bar over it, and dark lines on ground that is not even.
+    shape: Array[bool, 2] = Array.zeros((24, 36)) != 0.0
+    picture: Array[u8, 2] = Array.zeros((24, 36), u8)
+    for i in range(24):
+        for j in range(36):
+            square = 3 <= i < 18 and 4 <= j < 19 and not (8 <= i < 11 and 8 <= j < 12)
+            shape[i, j] = square or 12 <= i + j // 3 < 17 and j >= 12
+            level = 180 + j + (i * 7 + j * 13 + i * j) % 9
+            if abs(i - 12) <= 1 or abs(i - j) <= 2:
+                level -= 90
+            picture[i, j] = u8(level)
+    floats = picture.astype(f64) / 255.0
+
+    rows("thin", thin(shape))
+    rows("twice", thin(shape, 2))
+    rows("axis", medial_axis(shape))
+    left: Array[bool, 2] = Array.zeros((24, 36)) != 0.0
+    left[:, :20] = True
+    print("others", medial_axis(shape, rng=7).sum(), medial_axis(shape, left, rng=3).sum())
+
+    show("sato", sato(picture))
+    show("  two", sato(floats, [1.0, 2.5], black_ridges=False, mode="constant", cval=0.5))
+    show("frangi", frangi(picture))
+    show("  set", frangi(floats, [2.0], beta=1.5, gamma=0.05, mode="nearest"))
+    show("meijering", meijering(picture))
+    show("  bright", meijering(floats, [1.5, 3.0], -0.25, False))
+    show("hessian", hessian(picture, [1.0, 2.0]))
+    show("  floats", hessian(floats, gamma=0.1))

@@ -23,6 +23,12 @@ impl Window {
         }
         // SAFETY: every event starts with these fields.
         let any = unsafe { report.any };
+        match any.kind {
+            // SAFETY: event 28 is a property, of this window or of one that fetches a copy.
+            28 => return self.property_changed(any.window, unsafe { report.property }),
+            17 => self.requester_closed(any.window),
+            _ => {}
+        }
         if any.window != self.window {
             return;
         }
@@ -30,6 +36,7 @@ impl Window {
             2..=8 => {
                 // SAFETY: events 2 to 8 are a key, a button or the mouse.
                 let pointer = unsafe { report.pointer };
+                self.clipboard.time = pointer.time;
                 self.pointer(any.kind, pointer, &mut report);
             }
             9 | 10 => self.focus(any.kind == 9),
@@ -43,6 +50,11 @@ impl Window {
                 let size = unsafe { report.size };
                 self.resize(size.width, size.height);
             }
+            29 => self.lost_clipboard(),
+            // SAFETY: event 30 is a program that wants what was copied.
+            30 => self.requested(unsafe { report.request }),
+            // SAFETY: event 31 is the answer of the program that has what is pasted.
+            31 => self.answered(unsafe { report.answer }),
             33 => {
                 // SAFETY: event 33 is a message.
                 let message = unsafe { report.message };

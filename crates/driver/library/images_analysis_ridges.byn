@@ -1,0 +1,198 @@
+"""Filters for thin lines, such as blood vessels, nerves, cracks and rivers, for the
+`images.analysis` module (roadmap 4.8.70): scikit-image 0.26.0's `sato`, `frangi`, `meijering` and
+`hessian`.
+
+Each blurs the picture to the width it looks for and takes the second derivatives there. Across a
+line the brightness bends sharply and along it hardly, so the two main bends of the surface,
+the eigenvalues of the matrix of second derivatives, tell a line from a spot and from even ground.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import exp, inf, sqrt
+
+from images_analysis_levels import checked_pixels
+from ndimage_gaussian import gaussian_filter
+
+
+def _widths(sigmas: list[f64] | None) -> Raises[list[f64], ValueError]:
+    """The widths to look for, 1, 3, 5, 7 and 9 unless given; raises `ValueError` for one that is
+    not above 0 and finite."""
+    if sigmas is None:
+        return [1.0, 3.0, 5.0, 7.0, 9.0]
+    for sigma in sigmas:
+        if not (sigma > 0.0 and sigma < inf):
+            raise ValueError(f"the sigmas must be above 0 and finite, not {sigma}")
+    return sigmas.copy()
+
+
+def _bends(
+    image: Array[f64, 2], sigma: f64, black_ridges: bool, mode: str, cval: f64,
+) -> Raises[tuple[Array[f64, 2], Array[f64, 2]], RuntimeError | ValueError]:
+    """The larger and the smaller bend of the brightness at each pixel, upwards from a dark line
+    counting above 0, or from a bright one unless `black_ridges`. Two blurs, each `sigma` over the
+    square root of 2 wide and each with a first derivative, together make the second one."""
+    half = sigma * (1.0 / sqrt(2.0))
+    far = 8.0 if sigma > 1.0 else 100.0
+    light = image.copy() if black_ridges else -image
+    down = gaussian_filter(light, half, (1, 0), mode=mode, cval=cval, truncate=far)
+    along = gaussian_filter(light, half, (0, 1), mode=mode, cval=cval, truncate=far)
+    first = gaussian_filter(down, half, (1, 0), mode=mode, cval=cval, truncate=far)
+    both = gaussian_filter(down, half, (0, 1), mode=mode, cval=cval, truncate=far)
+    second = gaussian_filter(along, half, (0, 1), mode=mode, cval=cval, truncate=far)
+    for i in prange(image.shape[0]):
+        for j in range(image.shape[1]):
+            middle = (first[i, j] + second[i, j]) / 2.0
+            apart = (first[i, j] - second[i, j]) / 2.0
+            root = sqrt(both[i, j] * both[i, j] + apart * apart)
+            first[i, j] = middle + root
+            second[i, j] = middle - root
+    return first, second
+
+
+def sato(
+    image: Array[f64, 2], sigmas: list[f64] | None = None, black_ridges: bool = True,
+    mode: str = "reflect", cval: f64 = 0.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """How much each pixel looks like part of a tube (Sato and others, "Three-dimensional
+    multi-scale line filter", Medical Image Analysis 2, 1998): 0 for none, and more for a line that
+    stands out more. Lines are dark on bright ground, or bright with `black_ridges=False`.
+
+    `sigmas` are the widths looked for, about half as wide as the lines, by default 1, 3, 5, 7 and
+    9; the best of them counts. `mode` and `cval` say how the picture goes on past its edges, with
+    the names of `ndimage`. Raises `ValueError` for a picture without a pixel and a width that is
+    not above 0, and `RuntimeError` for another `mode`. Cost: ten blurs along a line for each
+    width, the rows shared among the cores."""
+    checked_pixels(image.shape[0], image.shape[1])
+    result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+    for sigma in _widths(sigmas):
+        larger, _ = _bends(image, sigma, black_ridges, mode, cval)
+        for i in range(image.shape[0]):
+            for j in range(image.shape[1]):
+                result[i, j] = max(result[i, j], sigma * sigma * max(larger[i, j], 0.0))
+    return result
+
+
+def sato(
+    image: Array[u8, 2], sigmas: list[f64] | None = None, black_ridges: bool = True,
+    mode: str = "reflect", cval: f64 = 0.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The same for a picture of bytes, whose brightness runs from 0 to 255."""
+    return sato(image.astype(f64), sigmas, black_ridges, mode, cval)
+
+
+def meijering(
+    image: Array[f64, 2], sigmas: list[f64] | None = None, alpha: f64 | None = None,
+    black_ridges: bool = True, mode: str = "reflect", cval: f64 = 0.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """How much each pixel looks like part of a nerve fibre, from 0 to 1 (Meijering and others,
+    "Design and validation of a tool for neurite tracing", Cytometry 58A, 2004). It finds faint
+    lines that `sato` and `frangi` miss, and more of the noise. `alpha` is the share of the bend
+    along the line that is added to the one across, by default a third. The other arguments, the
+    errors and the cost are those of `sato`."""
+    checked_pixels(image.shape[0], image.shape[1])
+    share = 1.0 / 3.0 if alpha is None else alpha
+    result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+    for sigma in _widths(sigmas):
+        larger, smaller = _bends(image, sigma, black_ridges, mode, cval)
+        for i in range(image.shape[0]):
+            for j in range(image.shape[1]):
+                one = larger[i, j] + share * smaller[i, j]
+                other = share * larger[i, j] + smaller[i, j]
+                larger[i, j] = max(other if abs(other) > abs(one) else one, 0.0)
+        most = larger.max()
+        for i in range(image.shape[0]):
+            for j in range(image.shape[1]):
+                value = larger[i, j] / most if most > 0.0 else larger[i, j]
+                result[i, j] = max(result[i, j], value)
+    return result
+
+
+def meijering(
+    image: Array[u8, 2], sigmas: list[f64] | None = None, alpha: f64 | None = None,
+    black_ridges: bool = True, mode: str = "reflect", cval: f64 = 0.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The same for a picture of bytes."""
+    return meijering(image.astype(f64), sigmas, alpha, black_ridges, mode, cval)
+
+
+def _strongest(larger: Array[f64, 2], smaller: Array[f64, 2]) -> f64:
+    """The largest size of the two bends together."""
+    most = 0.0
+    for i in range(larger.shape[0]):
+        for j in range(larger.shape[1]):
+            most = max(most, sqrt(larger[i, j] ** 2.0 + smaller[i, j] ** 2.0))
+    return most
+
+
+def frangi(
+    image: Array[f64, 2], sigmas: list[f64] | None = None, *, beta: f64 = 0.5,
+    gamma: f64 | None = None, black_ridges: bool = True, mode: str = "reflect", cval: f64 = 0.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """How much each pixel looks like part of a blood vessel, from 0 to 1 (Frangi and others,
+    "Multiscale vessel enhancement filtering", MICCAI 1998). `beta` says how round a spot may be and
+    still count, more for a larger one, and `gamma` how sharp a bend must be to stand out from
+    noise: by default half the sharpest in the picture at the first width. The other arguments, the
+    errors and the cost are those of `sato`; `beta` and `gamma` of 0 raise `ValueError` too."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if beta == 0.0 or gamma is not None and gamma == 0.0:
+        raise ValueError("beta and gamma must not be 0")
+    limit = 0.0 if gamma is None else gamma
+    result: Array[f64, 2] = Array.zeros((image.shape[0], image.shape[1]))
+    for sigma in _widths(sigmas):
+        larger, smaller = _bends(image, sigma, black_ridges, mode, cval)
+        if limit == 0.0:
+            limit = _strongest(larger, smaller) / 2.0
+            limit = 1.0 if limit == 0.0 else limit
+        edge = limit  # a copy that the loop shared among the cores can read
+        for i in prange(image.shape[0]):
+            for j in range(image.shape[1]):
+                across, along = larger[i, j], smaller[i, j]
+                if abs(along) > abs(across):
+                    across, along = along, across
+                roundness = abs(along) / max(across, 1.0e-10)
+                squared = across * across + along * along
+                value = exp(-(roundness * roundness) / (2.0 * beta * beta))
+                value *= 1.0 - exp(-squared / (2.0 * edge * edge))
+                result[i, j] = max(result[i, j], value)
+    return result
+
+
+def frangi(
+    image: Array[u8, 2], sigmas: list[f64] | None = None, *, beta: f64 = 0.5,
+    gamma: f64 | None = None, black_ridges: bool = True, mode: str = "reflect", cval: f64 = 0.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The same for a picture of bytes, whose brightness runs from 0 to 255."""
+    return frangi(
+        image.astype(f64), sigmas, beta=beta, gamma=gamma, black_ridges=black_ridges, mode=mode,
+        cval=cval,
+    )
+
+
+def hessian(
+    image: Array[f64, 2], sigmas: list[f64] | None = None, *, beta: f64 = 0.5, gamma: f64 = 15.0,
+    black_ridges: bool = True, mode: str = "reflect", cval: f64 = 0.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`frangi` with a fixed `gamma`, and with 1 where it gives 0 (Ng and others, "Automatic wrinkle
+    detection using hybrid Hessian filter", ACCV 2014)."""
+    result = frangi(
+        image, sigmas, beta=beta, gamma=gamma, black_ridges=black_ridges, mode=mode, cval=cval,
+    )
+    for i in range(result.shape[0]):
+        for j in range(result.shape[1]):
+            if result[i, j] <= 0.0:
+                result[i, j] = 1.0
+    return result
+
+
+def hessian(
+    image: Array[u8, 2], sigmas: list[f64] | None = None, *, beta: f64 = 0.5, gamma: f64 = 15.0,
+    black_ridges: bool = True, mode: str = "reflect", cval: f64 = 0.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The same for a picture of bytes, whose brightness runs from 0 to 255."""
+    return hessian(
+        image.astype(f64), sigmas, beta=beta, gamma=gamma, black_ridges=black_ridges, mode=mode,
+        cval=cval,
+    )

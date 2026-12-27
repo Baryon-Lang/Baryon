@@ -169,6 +169,16 @@ impl<'db> Function<'_, '_, 'db> {
             TypeKind::Enum(nominal) => self.print_enum(stream, value, ty, nominal)?,
             TypeKind::Union(_) => self.print_union(stream, value, ty, form)?,
             TypeKind::Primitive(_) => self.print_number(stream, value, ty)?,
+            TypeKind::Quantity {
+                value: number,
+                unit,
+            } => {
+                self.print_value(stream, value, *number, form)?;
+                let unit = unit.to_string();
+                if !unit.is_empty() {
+                    self.print_text(stream, format!(" {unit}").as_bytes());
+                }
+            }
             TypeKind::List(element) => self.print_list(stream, value, *element)?,
             TypeKind::Dict { .. } => self.print_dict(stream, value, ty)?,
             TypeKind::Array { .. } | TypeKind::Fixed { .. } => {
@@ -245,7 +255,8 @@ impl<'db> Function<'_, '_, 'db> {
 
     /// Prints the struct `value`, of type `ty`, whose field types are `fields`, as a dataclass
     /// prints: `Point(x=1.0, y=2.0)`, the class's name without its type arguments, then each
-    /// field by name, in declaration order.
+    /// field by name, in declaration order. A quantity is followed by its unit, `3.0 pc`, at any
+    /// depth inside a field ([`ClassNames::written`](crate::ClassNames::written)).
     fn print_struct(
         &mut self,
         stream: u8,
@@ -265,7 +276,8 @@ impl<'db> Function<'_, '_, 'db> {
             let separator = if position == 0 { "" } else { ", " };
             self.print_text(stream, format!("{separator}{field}=").as_bytes());
             let held = self.held_part((value, &llvm), from.as_deref(), position, field_ty)?;
-            self.print_value(stream, &held, field_ty, Form::Repr)?;
+            let written = names.written.get(position).copied().unwrap_or(field_ty);
+            self.print_value(stream, &held, written, Form::Repr)?;
         }
         self.print_text(stream, b")");
         Ok(())

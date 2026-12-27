@@ -1,0 +1,30 @@
+0
+16
+Value '123456.00' does not fit into the output's itemsize of 6.
+Column 2 starting point overlaps the previous column.
+the column 'v' of the format '3J' cannot be put in an ASCII table, which holds one number that is not complex, or one text, in each row
+the column 'c' of the format 'C' cannot be put in an ASCII table, which holds one number that is not complex, or one text, in each row
+The following keyword arguments to Column were invalid:
+    Column format option (TFORMn) failed verification: Illegal format `F8.8`. The invalid value will be ignored for the purpose of formatting the data in this column.
+name = 'x'; format = 'F8'
+The following keyword arguments to Column were invalid:
+    Column format option (TFORMn) failed verification: Illegal format `I6.2`. The invalid value will be ignored for the purpose of formatting the data in this column.
+The following keyword arguments to Column were invalid:
+    Column format option (TFORMn) failed verification: Illegal format `I0`. The invalid value will be ignored for the purpose of formatting the data in this column.
+The following keyword arguments to Column were invalid:
+    Column format option (TFORMn) failed verification: Illegal format `E15`. The invalid value will be ignored for the purpose of formatting the data in this column.
+The following keyword arguments to Column were invalid:
+    Column format option (TFORMn) failed verification: Illegal format `F8.3x`. The invalid value will be ignored for the purpose of formatting the data in this column.
+name = 'x'; format = 'J9'
+name = 'x'; format = 'D25.17'
+The following keyword arguments to Column were invalid:
+    ASCII table null option (TNULLn) is longer than the column's character width and will be truncated (got '-100').
+The following keyword arguments to Column were invalid:
+    Column dim option (TDIMn) is not allowed for ASCII table columns (got '(1)').  The invalid keyword will be ignored for the purpose of formatting this column.
+The following keyword arguments to Column were invalid:
+    Column start option (TBCOLn) must be a positive integer (got 0).  The invalid value will be ignored for the purpose of formatting the data in this column.
+name = 'x'; format = '5A'; start = 4
+The following keyword arguments to Column were invalid:
+    Column start option (TBCOLn) is not allowed for binary table columns (got 4).  The invalid keyword will be ignored for the purpose of formatting the data in this column.
+a column of an ASCII table holds its numbers as they are, without `bzero`
+the column 'u' of the format 'I3' cannot hold 123456

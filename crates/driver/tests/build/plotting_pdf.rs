@@ -89,6 +89,33 @@ def main() -> Raises[None, OSError | ValueError]:
     decompress(Array(stream)).tofile(\"page.txt\")
 ";
 
+/// How many objects the PDF file `file` holds when it is well formed, every entry of its table of
+/// objects giving where that object starts, and its trailer counting them and naming where the
+/// table is; `None` otherwise.
+pub(super) fn well_formed(file: &[u8]) -> Option<usize> {
+    let tail = String::from_utf8_lossy(file.get(file.len().checked_sub(32)?..)?);
+    let start: usize = tail
+        .rsplit("startxref\n")
+        .next()?
+        .lines()
+        .next()?
+        .parse()
+        .ok()?;
+    let table = std::str::from_utf8(file.get(start..)?).ok()?;
+    let mut lines = table.lines();
+    let mut whole = file.starts_with(b"%PDF-1.4\n") && lines.next()? == "xref";
+    let count: usize = lines.next()?.strip_prefix("0 ")?.parse().ok()?;
+    whole &= lines.next()? == "0000000000 65535 f ";
+    for object in 1..count {
+        let offset: usize = lines.next()?.get(..10)?.parse().ok()?;
+        whole &= file
+            .get(offset..)?
+            .starts_with(format!("{object} 0 obj\n").as_bytes());
+    }
+    whole &= table.contains(&format!("trailer\n<< /Size {count} /Root 1 0 R >>"));
+    whole.then_some(count - 1)
+}
+
 /// The figure's page draws as the reference page, its text kerned (`AVA`) and in Greek, and
 /// the file is a well-formed PDF 1.4 file: every entry of its table of objects gives where
 /// that object starts, and its trailer counts them and names where the table is.
@@ -101,32 +128,7 @@ fn figures_are_written_as_pdf_pages() {
     let reference = fs::read_to_string(fixtures().join("grid_page.txt")).unwrap();
     assert_eq!(page, reference, "the page differs from grid_page.txt");
     let file = fs::read(directory.join("grid.pdf")).unwrap();
-    assert!(file.starts_with(b"%PDF-1.4\n"));
-    let tail = String::from_utf8_lossy(&file[file.len() - 32..]);
-    let start: usize = tail
-        .rsplit("startxref\n")
-        .next()
-        .and_then(|tail| tail.lines().next())
-        .and_then(|line| line.parse().ok())
-        .unwrap();
-    let table = std::str::from_utf8(&file[start..]).unwrap();
-    let mut lines = table.lines();
-    assert_eq!(lines.next(), Some("xref"));
-    let count: usize = lines
-        .next()
-        .and_then(|line| line.strip_prefix("0 "))
-        .and_then(|line| line.parse().ok())
-        .unwrap();
-    assert_eq!(lines.next(), Some("0000000000 65535 f "));
-    for object in 1..count {
-        let entry = lines.next().unwrap();
-        let offset: usize = entry[..10].parse().unwrap();
-        assert!(
-            file[offset..].starts_with(format!("{object} 0 obj\n").as_bytes()),
-            "object {object} is not where the table says"
-        );
-    }
-    assert!(table.contains(&format!("trailer\n<< /Size {count} /Root 1 0 R >>")));
+    assert!(well_formed(&file).is_some(), "the file is not well formed");
 }
 
 /// A PDF file holds the outlines of the characters it uses and no others, the signs of formulas

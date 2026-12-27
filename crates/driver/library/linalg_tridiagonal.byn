@@ -66,11 +66,7 @@ def tridiagonalize[T: Float](
             half = f / (h + h)
             for j in range(i):
                 e[j] -= half * d[j]
-            for j in range(i):
-                f = d[j]
-                g = e[j]
-                for k in range(j, i):
-                    v[j, k] -= f * e[k] + g * d[k]
+            _subtract_products(v, d, e, i)
             for j in range(i):
                 d[j] = v[j, i - 1]
                 v[j, i] = 0.0
@@ -141,6 +137,18 @@ def _add_product[T: Float](
             total += u[j, k] * d[k]
             e[k] += u[j, k] * d[j]
         e[j] = total
+
+
+def _subtract_products[T: Float](
+    u: InOut[Array[T, 2]], d: Array[T, 1], e: Array[T, 1], size: int,
+):
+    """Subtracts `d eᵀ + e dᵀ` from the upper triangle of the first `size` rows and columns of
+    `u`."""
+    for j in range(size):
+        f = d[j]
+        g = e[j]
+        for k in range(j, size):
+            u[j, k] -= f * e[k] + g * d[k]
 
 
 def _accumulate_small[T: Float](v: InOut[Array[T, 2]], d: InOut[Array[T, 1]]):

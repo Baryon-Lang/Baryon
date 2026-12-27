@@ -1,0 +1,139 @@
+"""Internal file of the image library (roadmap 4.8.83): the mask of a layer while an `Editor` of
+`images.editing` changes it. A program cannot import this file.
+
+A mask says how much of each pixel shows, 0 to 1, and its numbers are mixed as they are, not as
+light. In a colour that is laid on a mask, white shows, black hides, and so does clear.
+"""
+
+from images import Image
+from images.layers import Layer
+from images.selections import Selection
+from images_layered import shares_of
+
+
+class MaskPart(Struct):
+    """A part of a mask as it was before a step."""
+
+    left: int  # its left column in the picture
+    top: int  # its upper row
+    before: Array[f32, 2]  # its numbers
+
+
+def copied_mask(layer: Layer) -> Selection | None:
+    """A copy of the mask of `layer`, when it has one."""
+    match layer.mask:
+        case Selection() as mask:
+            return mask.copy()
+        case None:
+            return None
+
+
+def part_of(layer: Layer, box: tuple[int, int, int, int]) -> MaskPart:
+    """The part `box` of the mask of `layer`, its left, top, right and bottom. All of it shows when
+    there is no mask."""
+    left, top, right, bottom = box
+    match layer.mask:
+        case Selection() as mask:
+            return MaskPart(left, top, mask._mask[top:bottom, left:right].copy())
+        case None:
+            return MaskPart(left, top, Array.fill((bottom - top, right - left), f32(1.0)))
+
+
+def put_part(layer: InOut[Layer], part: MaskPart) -> Raises[None, ValueError]:
+    """Puts `part` into the mask of `layer`, which has one. The mask is copied for it, because one
+    inside a layer can only be read: about 30 milliseconds for 24 million pixels."""
+    rows, columns = part.before.shape
+    shares = shares_of(layer)
+    shares[part.top:part.top + rows, part.left:part.left + columns] = part.before
+    layer.mask = Selection(shares)
+
+
+def shares_from(image: Image) -> Raises[Array[f32, 2], ValueError]:
+    """How much `image` shows as a mask: white all, black and clear nothing, and a grey, or a colour
+    as bright, a part."""
+    pixels = image.convert("RGBA").to_array(u8)
+    greys = image.convert("L").to_array(u8)
+    rows, columns, _ = pixels.shape
+    shares: Array[f32, 2] = Array.zeros((rows, columns), dtype=f32)
+    for row in prange(rows):
+        for column in range(columns):
+            grey, alpha = f64(greys[row, column, 0]), f64(pixels[row, column, 3])
+            shares[row, column] = f32(grey * alpha / 65025.0)
+    return shares
+
+
+def image_from(shares: Array[f32, 2]) -> Raises[Image, ValueError]:
+    """A mask as an opaque grey picture of mode "RGBA", white where it shows."""
+    rows, columns = shares.shape
+    pixels: Array[u8, 3] = Array.fill((rows, columns, 4), u8(255))
+    for row in prange(rows):
+        for column in range(columns):
+            pixels[row, column, :3] = u8(255.0 * f64(shares[row, column]) + 0.5)
+    return Image.fromarray(pixels)
+
+
+def mixed_mask(
+    before: Array[f32, 2], new: Array[f32, 2], shares: Array[f32, 2]
+) -> Array[f32, 2]:
+    """`before` with `new` in its place by `shares`, all as large."""
+    rows, columns = before.shape
+    made: Array[f32, 2] = Array.zeros((rows, columns), dtype=f32)
+    for row in prange(rows):
+        for column in range(columns):
+            share, old = shares[row, column], before[row, column]
+            mixed = f64(old) + f64(share) * (f64(new[row, column]) - f64(old))
+            made[row, column] = f32(min(max(mixed, 0.0), 1.0))
+    return made
+
+
+def moved_mask(before: Array[f32, 2], right: int, down: int) -> Array[f32, 2]:
+    """`before`, moved so far to the right and down. What comes in is as the nearest edge was."""
+    rows, columns = before.shape
+    made: Array[f32, 2] = Array.zeros((rows, columns), dtype=f32)
+    for row in prange(rows):
+        y = min(max(row - down, 0), rows - 1)
+        for column in range(columns):
+            made[row, column] = before[y, min(max(column - right, 0), columns - 1)]
+    return made
+
+
+def applied(image: Image, shares: Array[f32, 2]) -> Raises[Image, ValueError]:
+    """An "RGBA" `image` whose alpha takes the place of the mask `shares`."""
+    pixels = image.to_array(u8)
+    rows, columns, _ = pixels.shape
+    for row in prange(rows):
+        for column in range(columns):
+            shown = f64(pixels[row, column, 3]) * f64(shares[row, column])
+            pixels[row, column, 3] = u8(shown + 0.5)
+    return Image.fromarray(pixels)
+
+
+def mask_in(layer: Layer, size: tuple[int, int]) -> Raises[Selection | None, ValueError]:
+    """The mask of `layer`, or of a group, as one of a picture of `size`, a width and a height, that
+    the layer lies in. Outside the layer it hides."""
+    match layer.mask:
+        case Selection() as mask:
+            if layer.is_group:
+                return mask.copy()
+            columns, rows = size
+            left, top = layer.at
+            whole: Array[f32, 2] = Array.zeros((rows, columns), dtype=f32)
+            for row in range(max(top, 0), min(top + mask.size[1], rows)):
+                for column in range(max(left, 0), min(left + mask.size[0], columns)):
+                    whole[row, column] = mask._mask[row - top, column - left]
+            return Selection.from_array(whole)
+        case None:
+            return None
+
+
+def changed_mask(
+    layer: Layer, change: Callable[[Image], Raises[Image, ValueError]]
+) -> Raises[Selection | None, ValueError]:
+    """The mask of `layer` after what `change` does to a picture, such as cutting or turning it."""
+    match layer.mask:
+        case Selection() as mask:
+            made = change(Image.fromarray(mask._mask)).to_array(f32)
+            # Scaling can overshoot beside a hard edge.
+            return Selection.from_array(made[:, :, 0].clip(0.0, 1.0))
+        case None:
+            return None

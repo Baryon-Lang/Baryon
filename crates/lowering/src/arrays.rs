@@ -406,13 +406,19 @@ impl<'db> Builder<'db> {
     /// computed from the lengths, or from the type.
     pub(crate) fn is_array_attribute(&self, node: NodeId) -> bool {
         if self.tree.kind(node) == SyntaxKind::Subscript {
-            return self.tree.child(node, Role::Value).is_some_and(|value| {
-                self.is_array_attribute(value)
-                    && self
-                        .tree
-                        .child(value, Role::Attribute)
-                        .is_some_and(|name| self.text_of(name) == "shape")
-            });
+            // `a.shape[i]` and `a.shape[1:]` read the tuple itself (the `items_of_tuples` module).
+            let constant = self
+                .tree
+                .child(node, Role::Index)
+                .is_some_and(|index| self.constant_integer(index).is_some());
+            return constant
+                && self.tree.child(node, Role::Value).is_some_and(|value| {
+                    self.is_array_attribute(value)
+                        && self
+                            .tree
+                            .child(value, Role::Attribute)
+                            .is_some_and(|name| self.text_of(name) == "shape")
+                });
         }
         self.tree.kind(node) == SyntaxKind::Attribute
             && self

@@ -1,0 +1,246 @@
+"""Tricomi's U by the integral it is, for `special.hyperu` (roadmap 3.18.8 and 3.18.24): by
+double-exponential quadrature, or in log t next to x = 0, for a from 1 up, and from two such values
+by recurrences for a below 1. With them is the arithmetic that keeps a value as a fraction times a
+power of 2⁴⁰⁰, so that neither Γ(a) nor a power of the peak overflows before they cancel.
+
+The compiler reads this file for `<std>/special_hyperu.byn`; a program cannot import it.
+"""
+
+from math import exp, fabs, floor, inf, isinf, log, log1p, nan, pi, pow, sqrt
+from special_common import MOST_STEPS
+from special_gamma import rgamma
+
+_EPSILON: Final = 1.0e-17  # where the quadrature stops
+_STEP: Final = 0.0625  # the widest quadrature step
+_NODES: Final = 100000  # the most quadrature nodes on each side of the peak
+_BIG: Final = 2.5822498780869086e120  # 2⁴⁰⁰, the unit of a scaled value's exponent
+SMALL: Final = 3.872591914849318e-121  # 2⁻⁴⁰⁰
+HIGH: Final = 1.6069380442589903e60  # 2²⁰⁰: a scaled fraction is kept below this
+_LOW: Final = 6.223015277861142e-61  # 2⁻²⁰⁰: and above this
+SMALLEST_X: Final = 1.0e-5  # below this, b from 1, `by_logarithms` replaces quadrature (1.9.406)
+_CLOSE: Final = 100.0  # up to this −a/x, `below_one` takes its two values from one run in a
+
+
+def times(result: f64, count: int, factor: f64) -> tuple[f64, int]:
+    """result · factor, the fraction kept between 2⁻²⁰⁰ and 2²⁰⁰ by powers of 2⁴⁰⁰ counted in
+    `count`. A factor is at most 2⁴⁰⁰ in size, so no product overflows on the way."""
+    result *= factor
+    while fabs(result) > HIGH and not isinf(result):
+        result *= SMALL
+        count += 1
+    while result != 0.0 and fabs(result) < _LOW:
+        result *= _BIG
+        count -= 1
+    return result, count
+
+
+def times_power(result: f64, count: int, base: f64, power: f64) -> tuple[f64, int]:
+    """result · base^power, as two half powers wherever one would be beyond 2^±400. A power
+    whose size passes e^1000000 is far past any `f64` either way, so it is taken whole: halving
+    it there would make about 2^(log₂ of its size) calls (roadmap 1.9.181)."""
+    value = pow(base, power)
+    far = fabs(power * log(fabs(base))) > 1.0e6
+    if (fabs(value) > _BIG or fabs(value) < SMALL) and fabs(power) > 1.0 and not far:
+        result, count = times_power(result, count, base, power / 2.0)
+        return times_power(result, count, base, power / 2.0)
+    return times(result, count, value)
+
+
+def unscale(result: f64, count: int) -> f64:
+    """result · 2^(400 count), which may overflow to ∞ or underflow to 0."""
+    for k in range(count):
+        result *= _BIG
+    for k in range(-count):
+        result *= SMALL
+    return result
+
+
+def by_quadrature(a: f64, b: f64, x: f64, lift: f64) -> f64:
+    """x^lift U(a, b, x) for a at least 1 by 1/Γ(a) ∫₀^∞ t^(a−1) (1 + t)^p e^(−xt) dt,
+    p = b − a − 1. With t = t* v, t* the power of two nearest the peak of the integrand, 1 + t*,
+    1/t* and x t* are exact and each node's exponent is small; the substitution
+    v = exp(s − e⁻ˢ) makes the nodes double-exponentially sparse at both ends, and the step is
+    narrowed where the peak is sharp. About 50 to a few thousand nodes."""
+    power = b - a - 1.0
+    linear = a + power - x
+    root = sqrt(linear * linear + 4.0 * a * x)
+    peak = (linear + root) / (2.0 * x)
+    if linear < 0.0:
+        peak = 2.0 * a / (root - linear)
+    if isinf(peak) or peak > 1.0e300 or not peak > 0.0:
+        # Its position is past the `f64` range; `floor` of it does not fit an `int`, which
+        # panicked (roadmap 1.9.260).
+        return nan
+    peak = pow(2.0, floor(log(peak) / log(2.0) + 0.5))
+    rate = x * peak
+    shift = peak / (1.0 + peak)
+    curve = fabs(power * peak / ((1.0 + peak) * (1.0 + peak)) - rate) + a / 16.0
+    width = min(_STEP, 0.2 / sqrt(curve))
+    total = 0.0
+    for direction in range(2):
+        s = 0.0
+        if direction == 1:
+            s = -width
+        for index in range(_NODES):
+            fall = exp(-s)
+            v = exp(s - fall)
+            gap = v - 1.0
+            term = exp(a * log(v) + power * log1p(shift * gap) - rate * gap) * (1.0 + fall)
+            total += term
+            if term <= 0.1 * _EPSILON * total and (direction == 1 or v > 2.0):
+                break
+            if direction == 0:
+                s += width
+            else:
+                s -= width
+    result = total * width
+    count = 0
+    if peak >= 1.0:
+        result, count = times_power(result, count, 1.0 + peak, a + power)
+        result, count = times_power(result, count, 1.0 + 1.0 / peak, -a)
+    else:
+        result, count = times_power(result, count, peak, a)
+        result, count = times_power(result, count, 1.0 + peak, power)
+    result, count = times_power(result, count, exp(-1.0), rate)
+    if a < 150.0:
+        result, count = times(result, count, rgamma(a))
+    else:
+        result, count = times(result, count, sqrt(pi))
+        result, count = times_power(result, count, 2.0, 1.0 - a)
+        result, count = times(result, count, rgamma(a / 2.0))
+        result, count = times(result, count, rgamma((a + 1.0) / 2.0))
+    if lift != 0.0:
+        result, count = times_power(result, count, x, lift)
+    return unscale(result, count)
+
+
+def by_logarithms(a: f64, b: f64, x: f64) -> f64:
+    """U for a at least 1, b at least 1 and x below `SMALLEST_X`, by DLMF 13.4.4 in u = log t:
+    U = 1/Γ(a) ∫ e^(a u) (1 + eᵘ)^(b−a−1) e^(−x eᵘ) du. The integrand is analytic in a strip
+    about the real line and falls as e^(a u) to the left and doubly exponentially to the right,
+    so the trapezoidal rule with a step of 1/32 is exact to far below 1e-17 (Trefethen and
+    Weideman 2014); it is near flat between u = 0 and log(1/x) for b near 1, which is the
+    logarithm U has there, and the nodes cover that span, up to 25,000 at the smallest x.
+
+    Past u = 0 the nodes are taken as w = u + log x, the logarithm of s = x t, and the integrand
+    as x^(1−b) times e^((b−1) w) (1 + x/s)^(b−a−1) e^(−s): its exponent is then small at the
+    peak, s near b − 1, and x^(1−b) comes from `pow`, exact to an ULP. Before u = 0 the exponent
+    a u + (b − a − 1) log1p(eᵘ) − x eᵘ is small itself. Grid nodes are whole multiples of the
+    step from u = 0, so both forms are exact at every node; each part is scaled by its largest
+    exponent, so neither Γ(a) nor x^(1−b) overflows before they cancel."""
+    power = b - a - 1.0
+    step = 0.03125
+    logarithm = log(x)
+    # From s = x to where e^(−s) has made the integrand negligible, and from t = 1 back to
+    # where e^(a u) has.
+    ahead = int(floor((log(b + 60.0) + 1.0 - logarithm) / step)) + 1
+    behind = int(floor(50.0 / (a * step))) + 1
+    top = -inf
+    for k in range(ahead):
+        w = logarithm + k * step
+        top = max(top, (b - 1.0) * w + power * log1p(exp(-k * step)) - exp(w))
+    near = 0.0
+    for k in range(ahead):
+        w = logarithm + k * step
+        near += exp((b - 1.0) * w + power * log1p(exp(-k * step)) - exp(w) - top)
+    lowest = -inf
+    for k in range(1, behind):
+        u = -k * step
+        lowest = max(lowest, a * u + power * log1p(exp(u)) - x * exp(u))
+    far = 0.0
+    for k in range(1, behind):
+        u = -k * step
+        far += exp(a * u + power * log1p(exp(u)) - x * exp(u) - lowest)
+    first, scale = times(near * step, 0, 1.0)
+    if fabs(top) < 700.0:
+        first, scale = times(first, scale, exp(top))
+    else:
+        first, scale = times_power(first, scale, exp(1.0), top)
+    first, scale = times_power(first, scale, x, 1.0 - b)
+    second = 0.0
+    if behind > 1:
+        second = far * step * exp(lowest)
+    first, scale = _gamma_scaled(first, scale, a)
+    second, other = _gamma_scaled(second, 0, a)
+    return unscale(first, scale) + unscale(second, other)
+
+
+def _gamma_scaled(result: f64, count: int, a: f64) -> tuple[f64, int]:
+    """result / Γ(a) as `times` keeps it, in halves of Γ past a = 150."""
+    if a < 150.0:
+        return times(result, count, rgamma(a))
+    result, count = times(result, count, sqrt(pi))
+    result, count = times_power(result, count, 2.0, 1.0 - a)
+    result, count = times(result, count, rgamma(a / 2.0))
+    return times(result, count, rgamma((a + 1.0) / 2.0))
+
+
+def _down(a: f64, b: f64, x: f64) -> tuple[f64, f64, int]:
+    """U(a) and U(a + 1) for a below 1, and a count of powers of 2⁴⁰⁰ they are under, from U at a₀
+    = a − ⌊a⌋ + 1 in [1, 2) and a₀ + 1 by quadrature, or by `by_logarithms` below `SMALLEST_X` from
+    b = 1 up, as `hyperu` takes for a from 1 (the quadrature there lost digits from x = 1e-10 and
+    gave NaN from 1e-20, as at `hyperu(0.7, 1.01, 1e-20)`, 44.9, roadmap 1.9.406), down the
+    recurrence U(a − 1) = (2a − b + x) U(a) − a(a − b + 1) U(a + 1) (DLMF 13.3.7)."""
+    start = a - floor(a) + 1.0
+    if x < SMALLEST_X and b >= 1.0:
+        here = by_logarithms(start, b, x)
+        above = by_logarithms(start + 1.0, b, x)
+    else:
+        here = by_quadrature(start, b, x, 0.0)
+        above = by_quadrature(start + 1.0, b, x, 0.0)
+    count = 0
+    level = start
+    while level > a + 0.5:
+        below = (2.0 * level - b + x) * here - level * (level - b + 1.0) * above
+        above = here
+        here = below
+        level -= 1.0
+        if fabs(here) > HIGH:
+            here *= SMALL
+            above *= SMALL
+            count += 1
+    return here, above, count
+
+
+def below_one(a: f64, b: f64, x: f64) -> f64:
+    """U for a below 1 where no other form keeps its digits: `_down` at b₀ in [−0.5, 0.5) and
+    b₀ + 1, a whole number of steps from b, or at b₀ + 1 alone with
+    U(a, b₀) = U(a, b₀ + 1) − a U(a + 1, b₀ + 1) (DLMF 13.3.9), then the recurrence in b,
+    x U(b + 1) = (b − 1 + x) U(b) − (b − a − 1) U(b − 1) (DLMF 13.3.8), up or down to b.
+
+    The recurrence in a loses digits as long as (b − 1)² is above about 4 |a| x, where U is mostly
+    the solution that falls behind as a goes down: every digit at `hyperu(-58.04, 120.0, 32.6)`.
+    With b₀ this near 1 that stretch is a few steps. From there U is, on both sides, the solution
+    that grows as b moves away from 1, which its recurrence keeps (roadmap 3.18.24). NaN past
+    `MOST_STEPS` steps (roadmap 1.9.181)."""
+    if -a > MOST_STEPS:
+        return nan
+    if x >= fabs(b - 1.0):
+        value, _, scale = _down(a, b, x)
+        return unscale(value, scale)
+    level = b - floor(b + 0.5)
+    here, above, count = _down(a, level + 1.0, x)
+    other = here - a * above
+    if -a > _CLOSE * x:
+        # That difference is about √(−a/x) below its terms, so U(a, b₀) takes a second run.
+        value, _, scale = _down(a, level, x)
+        other = unscale(value, scale - count)
+    if b < level + 0.5:
+        here, other = other, here
+        while level > b + 0.5:
+            here, other = ((level - 1.0 + x) * here - x * other) / (level - a - 1.0), here
+            level -= 1.0
+            if fabs(here) > HIGH:
+                here *= SMALL
+                other *= SMALL
+                count += 1
+        return unscale(here, count)
+    level += 1.0
+    while level < b - 0.5:
+        here, other = ((level - 1.0 + x) * here - (level - a - 1.0) * other) / x, here
+        level += 1.0
+        if fabs(here) > HIGH:
+            here *= SMALL
+            other *= SMALL
+            count += 1
+    return unscale(here, count)

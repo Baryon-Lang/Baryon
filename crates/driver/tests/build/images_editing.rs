@@ -1,0 +1,274 @@
+//! `images.editing` (roadmap 4.8.71): every method of its `Editor` without a window, undo and redo
+//! of random changes, files, what it refuses, and the reference page's programs.
+
+use super::images::{page_holds, printed};
+use std::io;
+
+/// Changes of pixels and of layers do what they say, are taken back and made again to the last
+/// pixel, and come back from a file. After 25 random changes, 40 times, the picture that was put
+/// together a part at a time is what all its layers make.
+#[test]
+fn an_editor_changes_undoes_and_saves() -> io::Result<()> {
+    let found = printed(
+        "images-editing",
+        include_str!("../fixtures/images/editing.byn"),
+        &[],
+    )?;
+    assert_eq!(found, EDITING);
+    Ok(())
+}
+
+/// What `editing.byn` prints.
+const EDITING: &str = "\
+(40, 30) Picture *Paint 1 16,32,48 False False
+no stroke: (0, 0, 0, 0)
+stroke: (1, 11, 25, 20)
+goes on: (16, 11, 40, 20)
+outside: (0, 0, 0, 0)
+far away: (0, 0, 0, 0)
+behind: (0, 0, 0, 0)
+255,255,255 255,255,255 16,32,48
+one step: (1, 11, 40, 20)
+16,32,48 16,32,48 False True
+and again: (1, 11, 40, 20)
+255,255,255 255,255,255 True False
+fill: (0, 0, 20, 30) 255,0,0 16,32,48
+filter: (0, 0, 20, 30) 0,255,255 255,255,255
+erased: 16,32,48 255,255,255
+line: 255 255 [  0 255 255]
+selected: (0, 0, 20, 30)
+the rest: (20, 0, 40, 30) 0,255,255 0,0,255
+nothing: True True
+all: (0, 0, 40, 30) 0,255,0 0,255,0
+steps: 6 16,32,48 16,32,48 True
+Picture Paint 1 *Top 0,0,255
+Picture *Top Paint 1 255,0,0
+Picture Top Paint 1 *Twin 0,0,255
+Picture Top *Paint 1 255,0,0
+faded: 188,0,188
+added: 255,0,255
+one back: 188,0,188
+two back: 255,0,0
+Picture Top *Paint 1 255,0,255 ADDITION False
+no step in a file: False
+Picture *Paint 1 True
+Picture *Paint 1 128,128,128
+*Pair 255,255,255 255,0,0 255,255,255 True
+*Paint 1 (8, 6)
+turned: (4, 6) 0,255,0 255,0,0 0,0,255
+selected still: False
+cut: (2, 3) 0,255,0 0,255,0
+wider: (3, 4) 0,0,0 0,255,0 0,0,0
+scaled: (9, 8) 0,255,0 Picture *Paint 1
+back: (3, 4) (0, 0, 3, 4) True
+back: (2, 3) (0, 0, 2, 3) True
+back: (4, 6) (0, 0, 4, 6) True
+back: (6, 4) (0, 0, 6, 4) True
+True Picture *Paint 1 False
+again: (9, 8) 0,255,0 True
+nothing there: (0, 0, 0, 0) False
+moved: (1, 1, 6, 4) 128,128,128 255,0,0
+farther: (3, 2, 9, 4) 128,128,128 255,0,0
+not at all: (0, 0, 0, 0)
+one step: (1, 1, 9, 4) 255,0,0 128,128,128
+again: (1, 1, 9, 4) 128,128,128 255,0,0 True
+cut: (0, 1, 4, 3) 255,0,0 255,0,0
+gone: (0, 1, 2, 3) 128,128,128
+back: (1, 1, 4, 3) 128,128,128
+three steps: 255,0,0 255,0,0 True
+cut for good: 128,128,128 255,0,0
+a step of its own: 255,0,0 True
+the last try: 0,0,255
+one step: 128,128,128 False
+not after a redo: 0,0,255
+half selected: 188,0,188 188,0,188 True
+another layer: 0,0,255
+another selection: 188,0,188
+copied: (8, 6) (0, 0) False
+cut and pasted: Picture *Pasted Paint 1 255,0,0 True
+pulled: 0,0,0 255,0,0 255,0,0
+one step: Picture *Paint 1 0,0,0
+the other: 255,0,0 False
+half selected: [255   0   0 153]
+elsewhere: Picture Paint 1 *From the first 203,0,170 True
+in the middle: 203,0,170 255,0,0 255,0,0
+nothing there: None
+Picture Paint 1 *Dot 128,128,128 255,0,0 255,0,0
+255,255,255 255,0,0 128,128,128 True
+Picture *Paint 1 128,128,128 128,128,128 False
+0 images do not match
+1 images and selection do not match
+2 there is no layer 1: there are 1
+3 a picture has at least one layer
+4 the highest layer has none above it
+5 the lowest layer has none below it
+6 opacity is 0 to 1, not 1.5
+7 unknown color specifier: 'no colour'
+8 a picture has at least one pixel
+9 height and width must be > 0
+10 a picture has at least one pixel, not 0 by 5
+no step: False * 128,128,128
+missing file
+wrong: 0
+";
+
+/// A layer's mask is made from a selection, painted, filtered, moved, turned, applied, taken away
+/// and saved, and every step of it is taken back. A half clear lowest layer shows black (#3429).
+#[test]
+fn an_editor_changes_masks() -> io::Result<()> {
+    let found = printed(
+        "images-editing-masks",
+        include_str!("../fixtures/images/editing_masks.byn"),
+        &[],
+    )?;
+    assert_eq!(found, MASKS);
+    Ok(())
+}
+
+/// What `editing_masks.byn` prints: the red of four places in a row, and whether the picture is
+/// what its layers make.
+const MASKS: &str = "\
+no mask: False 255 255 255 255 True
+still none: False 255 255 255 255 True
+from a selection: True 255 255 0 0 True
+painted: 0 255 0 255 True
+negative: 255 0 255 0 True [255, 255, 255, 255]
+half: 188 188 188 188 True [255, 0, 0, 255]
+hidden: 0 0 0 0 True
+back: True 255 255 0 0 True
+no mask: False True 255 255 255 255 True
+again: True 0 0 0 0 True
+applied: True (2, 0, 6, 6) 0 255 255 0 True
+taken away: (0, 0, 8, 6) 255 255 255 255 True
+selected: (2, 0, 6, 6)
+the mask copied: (4, 6) [255, 255, 255, 255]
+moved: 0 255 255 0 True
+and back over the edge: 255 255 0 0 True
+one back: False 0 255 255 0 True
+two back: 255 255 0 0 True
+copied: True 255 255 0 0 True
+mirrored: 0 0 255 255 True
+cut: 0 255 255 0 True
+larger: (16, 12) 0 0 250 255 True
+all back: (8, 6) 2 0 0 0 0 True
+half of the lowest: 188 188 188 188 True
+none of it on the left: 0 0 188 188 True
+opened: False True 0 255 0 0 True
+from its file: False True 0 255 0 0 True
+a group: True True 255 255 0 0 True
+";
+
+/// A layer is scaled, turned, slanted and mirrored, whole or as far as it is selected, with its
+/// mask, tried again and again in one step, and taken back.
+#[test]
+fn an_editor_scales_and_turns_a_layer() -> io::Result<()> {
+    let found = printed(
+        "images-editing-turns",
+        include_str!("../fixtures/images/editing_turns.byn"),
+        &[],
+    )?;
+    assert_eq!(found, TURNS);
+    Ok(())
+}
+
+/// What `editing_turns.byn` prints: which part changed, how far a layer is from what it should be
+/// at worst, and whether the picture is what its layers make.
+const TURNS: &str = "\
+(0, 0, 120, 80) (50, 40, 90, 60)
+half a turn: 0
+back: 0 True
+again: 0
+mirror: 0
+twice: (28, 18, 112, 62) True
+gone: True True
+nothing: 0
+turned: (27, 11, 73, 49) True
+soft: [255 208  96 255] 116
+one step: 0
+two steps: 0
+selected: 0 255 255 True
+nothing there: (0, 0, 0, 0) 0
+mask: 1.0 0.0 1.0 0.0
+hidden: (29, 19, 51, 31) True
+mask back: 1.0 0.0 True
+after it: 0
+slanted: True (0, 8, 120, 75)
+horizon: True
+all back: True
+empty: (0, 0, 0, 0) False
+";
+
+/// Each tool that retouches leaves, a piece of the stroke at a time, what the library makes of the
+/// whole stroke, only where it is selected, on a mask too, and can be taken back.
+#[test]
+fn an_editor_retouches() -> io::Result<()> {
+    let found = printed(
+        "images-editing-retouch",
+        include_str!("../fixtures/images/editing_retouch.byn"),
+        &[],
+    )?;
+    assert_eq!(found, RETOUCHES);
+    Ok(())
+}
+
+/// What `editing_retouch.byn` prints: for each tool whether it is near the whole stroke and changed
+/// the layer, how far undo and redo miss, whether anything changed outside the part it gave, and
+/// the same with a selection and on a mask.
+const RETOUCHES: &str = "\
+CLONE True True 0 0 False True 0 True 0 True
+  mask: True
+HEAL True True 0 0 False True 0 True 0 True
+  mask: True
+DODGE True True 0 0 False True 0 True 0 True
+  mask: True
+BURN True True 0 0 False True 0 True 0 True
+  mask: True
+BLUR True True 0 0 False True 0 True 0 True
+  mask: True
+SHARPEN True True 0 0 False True 0 True 0 True
+  mask: True
+SMUDGE True True 0 0 False True 0 True 0 True
+  mask: True
+(0, 0, 0, 0) False
+(0, 0, 0, 0)
+(0, 0, 0, 0) 0
+(42, 42, 59, 59) 0
+stops is -20 to 20, not 21.0
+rate is 0 to 1, not 1.5
+";
+
+/// An area of one colour is filled, only where it is selected, on a mask, and taken back.
+#[test]
+fn an_editor_fills_an_area() -> io::Result<()> {
+    let found = printed(
+        "images-editing-fills",
+        include_str!("../fixtures/images/editing_fills.byn"),
+        &[],
+    )?;
+    assert_eq!(found, FILLS);
+    Ok(())
+}
+
+/// What `editing_fills.byn` prints: the red of a row through two boxes after each step.
+const FILLS: &str = "\
+0 255 255 0 0 255 255 0
+(0, 0, 40, 20) 0 128 128 0 0 255 255 0
+both 0 128 128 0 0 128 128 0
+undo 0 255 255 0 0 255 255 0
+selected 0 255 128 0 0 128 255 0
+cleared 0 255 128 0 0 255 255 0
+half 0 188 128 0 0 188 188 0
+mask 0 255 128 0 0 0 0 0
+ramp 1.0 True
+images and selection do not match
+";
+
+/// Each program of the page on editing prints what the page says.
+#[test]
+fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "image-editing",
+        include_str!("../../../../docs/reference/image-editing.md"),
+        13,
+    )
+}

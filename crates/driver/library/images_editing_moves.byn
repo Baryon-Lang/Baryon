@@ -1,0 +1,100 @@
+"""Internal file of the image library (roadmap 4.8.78): pulling what is on a layer about, for
+`Editor.move_layer` of `images.editing`. A program cannot import this file.
+
+Every pull starts from the layer as it was before the first, so what left the picture comes back.
+"""
+
+from images import Image
+from images_editing_steps import Patch
+
+# How far a layer may be moved from where it was, in pixels.
+_FARTHEST: Final = 1_000_000_000
+
+
+class Move(Struct, Copy):
+    """How far the content of a layer lies from where it was."""
+
+    content: tuple[int, int, int, int]  # the part of the layer that was not clear before the move
+    right: int  # how far it went to the right, less than 0 to the left
+    down: int  # how far it went down, less than 0 up
+
+    def of(image: Image) -> Move:
+        """A move of what is on `image`, of mode "RGBA", that has not begun."""
+        return Move(filled_box(image), 0, 0)
+
+    @property
+    def is_empty(self) -> bool:
+        """Whether there is nothing to move."""
+        return self.content[0] >= self.content[2]
+
+    def pull(
+        self: InOut[Self], image: InOut[Image], by: tuple[int, int], before: Image,
+        patches: InOut[list[Patch]], is_new: bool,
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Moves the content of a layer's `image` on, `by` so far to the right and down, and gives
+        the part of the picture that changed. `before` is the image before the first pull. `patches`
+        belong to the step, which `is_new` says has none yet, and turn all its pulls back at once.
+        """
+        size = image.size
+        old = moved_box(self.content, (self.right, self.down), size)
+        self.right = _held(self.right + _held(by[0]))
+        self.down = _held(self.down + _held(by[1]))
+        new = moved_box(self.content, (self.right, self.down), size)
+        was_there = old[0] < old[2]
+        is_there = new[0] < new[2]
+        if was_there:
+            if is_new:
+                patches.append(Patch(old[0], old[1], image.crop(old)))
+            else:
+                # The clear space that the step's last pull covered: it is clear again.
+                patches.pop()
+            image.paste(_clear(old), (old[0], old[1]))
+        if is_there:
+            # Turning the step back clears this first and then puts what was there before back.
+            patches.append(Patch(new[0], new[1], _clear(new)))
+            x, y = self.right, self.down
+            source = (new[0] - x, new[1] - y, new[2] - x, new[3] - y)
+            image.paste(before.crop(source), (new[0], new[1]))
+        if was_there and is_there:
+            return (
+                min(old[0], new[0]), min(old[1], new[1]), max(old[2], new[2]), max(old[3], new[3]),
+            )
+        return old if was_there else new
+
+
+def _held(way: int) -> int:
+    """`way`, or the farthest that a layer may be moved in that direction."""
+    return max(min(way, _FARTHEST), -_FARTHEST)
+
+
+def _clear(box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
+    """A clear image as large as `box`."""
+    return Image.new("RGBA", (box[2] - box[0], box[3] - box[1]), "#00000000")
+
+
+def filled_box(image: Image) -> tuple[int, int, int, int]:
+    """The left, top, right and bottom of the pixels of an "RGBA" `image` that hold anything, the
+    last two left out, or four zeros for none. A clear pixel that keeps a colour counts, so that
+    nothing is left behind when the box moves."""
+    pixels = image.to_array(u8)
+    rows, columns, _ = pixels.shape
+    left, top, right, bottom = columns, rows, 0, 0
+    for row in range(rows):
+        for column in range(columns):
+            if (
+                pixels[row, column, 3] != 0 or pixels[row, column, 0] != 0
+                or pixels[row, column, 1] != 0 or pixels[row, column, 2] != 0
+            ):
+                left, right = min(left, column), max(right, column + 1)
+                top, bottom = min(top, row), row + 1
+    return (left, top, right, bottom) if right > 0 else (0, 0, 0, 0)
+
+
+def moved_box(
+    box: tuple[int, int, int, int], by: tuple[int, int], size: tuple[int, int]
+) -> tuple[int, int, int, int]:
+    """`box`, moved `by` so far to the right and down, and as much of it as lies in a picture of
+    `size`, or four zeros when nothing does."""
+    left, top = max(box[0] + by[0], 0), max(box[1] + by[1], 0)
+    right, bottom = min(box[2] + by[0], size[0]), min(box[3] + by[1], size[1])
+    return (left, top, right, bottom) if left < right and top < bottom else (0, 0, 0, 0)

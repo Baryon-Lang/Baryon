@@ -32,7 +32,7 @@ from pathlib import Path
 
 from gif_write import GifFrame, gif_file
 from images_arcs import arc_spans, check_angles, check_corners, check_radius, chord_spans
-from images_arcs import outlined_polygon, pie_spans, rounded_spans
+from images_arcs import outlined_polygon, pie_spans, regular_corners, rounded_spans
 from images_counts import box_of, counted
 from images_depth import (
     from_byte,
@@ -57,14 +57,14 @@ from images_named import color_of
 from images_palette import paletted
 from images_paste import cut, put, put_channel, put_through, repeated
 from images_places import Transform as Transform
-from images_places import mapped, mapping_of
+from images_places import Mapping, mapped, mapping_of
 from images_pillow import byte_as_number, laid_over, mixed, reduced, tallied, word_as_number
 from images_resample import Resampling as Resampling
 from images_resample import divided, fitted, multiplied, part_of, resized, whole_of
 from images_shapes import LONGEST, Span, check_box, check_ellipse, check_outline, check_place
 from images_shapes import ellipse_spans, line_spans, paint, rectangle_spans
 from images_turn import Transpose as Transpose
-from images_turn import Pivot, moved, rotated, turned
+from images_turn import Pivot, moved, rotation, turned
 
 
 class Filter(Protocol):
@@ -1019,14 +1019,8 @@ class Image(Struct):
         outside = _black(self._depth, (1, 1, self._shape()[2]))
         if fillcolor is not None:
             outside = self._ink(fillcolor)
-        if self._depth == 8:
-            samples = rotated(self._bytes, turn, resample, expand, pivot, outside._bytes)
-            return self._alike(samples)
-        if self._depth == 16:
-            words = rotated(self._words, turn, resample, expand, pivot, outside._words)
-            return _of_words(words)
-        floats = rotated(self._floats, turn, resample, expand, pivot, outside._floats)
-        return _of_floats(floats)
+        size, mapping = rotation(self.size, turn, expand, pivot)
+        return self._looked_up(size, mapping, resample, outside)
 
     def transform(
         self, size: tuple[int, int], method: Transform, data: Array[f64, 1],
@@ -1066,11 +1060,7 @@ class Image(Struct):
         outside = _black(self._depth, (1, 1, self._shape()[2]))
         if fillcolor is not None:
             outside = self._ink(fillcolor)
-        if self._depth == 8:
-            return self._alike(mapped(self._bytes, size, mapping, resample, outside._bytes))
-        if self._depth == 16:
-            return _of_words(mapped(self._words, size, mapping, resample, outside._words))
-        return _of_floats(mapped(self._floats, size, mapping, resample, outside._floats))
+        return self._looked_up(size, mapping, resample, outside)
 
     def transform(
         self, size: tuple[int, int], method: Transform, data: tuple[f64, f64, f64, f64],
@@ -1788,6 +1778,90 @@ class Image(Struct):
         """Its outline alone, with red, green, blue and alpha."""
         self._draw_polygon(xy, None, self._ink(outline), width)
 
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, fill: str | None = None, outline: str | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Draws the polygon of `n_sides` equal sides whose corners lie on `bounding_circle`: the
+        column and the row of its centre, and its radius. Its lowest side is level, and `rotation`
+        turns it, in degrees counterclockwise. The corners are cut to whole pixels, as Pillow's
+        `ImageDraw` does. `fill`, `outline` and `width` are those of `rectangle`.
+
+        # Errors
+
+        `ValueError` as for `polygon`, for fewer than three sides, a radius that is not above 0, and
+        a rotation that is not finite.
+        """
+        inside: Image | None = None
+        rim: Image | None = None
+        if fill is not None:
+            inside = self._ink(fill)
+        if outline is not None:
+            rim = self._ink(outline)
+        elif fill is None:
+            rim = self._ink("white")
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, inside, rim, width)
+
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, *, fill: int, outline: int | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with the one sample of a grey picture's colour."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, self._ink(fill), rim, width)
+
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, *, outline: int, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with the one sample of a grey picture's colour."""
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, None, self._ink(outline), width)
+
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, *, fill: tuple[int, int, int],
+        outline: tuple[int, int, int] | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green and blue, opaque in a mode with alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, self._ink(fill), rim, width)
+
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, *, outline: tuple[int, int, int], width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green and blue, opaque in a mode with alpha."""
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, None, self._ink(outline), width)
+
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, *, fill: tuple[int, int, int, int],
+        outline: tuple[int, int, int, int] | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """The same with red, green, blue and alpha."""
+        rim: Image | None = None
+        if outline is not None:
+            rim = self._ink(outline)
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, self._ink(fill), rim, width)
+
+    def regular_polygon(
+        self: InOut[Self], bounding_circle: tuple[f64, f64, f64], n_sides: int,
+        rotation: f64 = 0.0, *, outline: tuple[int, int, int, int], width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Its outline alone, with red, green, blue and alpha."""
+        corners = regular_corners(bounding_circle, n_sides, rotation)
+        self._draw_polygon(corners, None, self._ink(outline), width)
+
     def text(
         self: InOut[Self], xy: tuple[int, int], text: str, fill: str | None = None, *,
         anchor: str = "la", spacing: f64 = 4.0, align: str = "left", stroke_width: f64 = 0.0,
@@ -2125,6 +2199,17 @@ class Image(Struct):
     def _alike(self, samples: Owned[Array[u8, 3]]) -> Image:
         """The 8-bit image with other `samples`, and this one's palette if it has one."""
         return _of_indexes(samples, self._palette.copy())
+
+    def _looked_up(
+        self, size: tuple[int, int], mapping: Mapping, resample: Resampling, outside: Image
+    ) -> Image:
+        """The picture of `size` whose pixels lie in this one where `mapping` says. Those that lie
+        outside get the one pixel of `outside`, which has the mode of this image."""
+        if self._depth == 8:
+            return self._alike(mapped(self._bytes, size, mapping, resample, outside._bytes))
+        if self._depth == 16:
+            return _of_words(mapped(self._words, size, mapping, resample, outside._words))
+        return _of_floats(mapped(self._floats, size, mapping, resample, outside._floats))
 
     def _draw_box(
         self: InOut[Self], box: tuple[int, int, int, int], fill: Image | None,

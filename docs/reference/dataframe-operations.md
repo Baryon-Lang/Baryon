@@ -47,7 +47,8 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
 
 - **The sort is stable.** Rows equal in every column sorted by keep the order they had,
   whichever way the sort runs. pandas promises this only when asked, with `kind="stable"`;
-  here it is always so ([decision 0045](../decisions/0045-dataframe.md)).
+  here it is always so ([decision 0045](../decisions/0045-dataframe.md)). `kind=` may be written
+  with any of pandas's four names, and changes nothing.
 - **NaN goes last**, rising or falling, as in pandas. In a `bool` column `False` comes
   before `True`.
 - **`None` goes after everything**, rising or falling, in a
@@ -66,7 +67,8 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
 - **The result is a new frame**, and the frame sorted stays as it was. To keep only the
   sorted rows, assign the result back: `trades = trades.sort_values("price")`.
 - **Rows are numbered again from 0**, since a frame has no row index. pandas would print each
-  row with the number it had before the sort.
+  row with the number it had before the sort, unless asked with `ignore_index=True`, which may be
+  written here and changes nothing.
 - **`ascending` is a `bool`**, which need not be known when compiling, or a list written
   out with one `bool` for each column. The columns are string literals, checked when
   compiling.
@@ -120,6 +122,30 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
 | `"mean"` | The mean | `f64` |
 | `"median"` | The middle value, or the mean of the two middle values | `f64`; `f32` for an `f32` column |
 | `"var"`, `"std"` | The sample variance and standard deviation, dividing by one less than the count | The same as `"median"` |
+
+In place of a reduction's name, the pair may hold a function defined with `def`, which takes the values
+of one group as an array and gives one number or one `bool`:
+
+```python
+def spread(values: Array[f64, 1]) -> f64:
+    return values.max() - values.min()
+
+
+def main() -> None:
+    prices = DataFrame({"symbol": Array([7, 3, 7]), "price": Array([190.0, 410.0, 191.0])})
+    print(prices.groupby("symbol").agg(mean=("price", "mean"), spread=("price", spread)))
+```
+
+This prints:
+
+```text
+   symbol   mean  spread
+0       3  410.0     0.0
+1       7  190.5     1.0
+```
+
+A `lambda` cannot stand in the pair, since one is written only as the argument of a call. For one
+column, [`agg` takes a `lambda`](#reductions-of-one-column), with the same rules and cost.
 
 - **The result's columns** are the key columns, in the order given to `groupby`, then the
   new columns, in the order given to `agg`. The keys are ordinary columns, since a frame has
@@ -233,9 +259,46 @@ trades.groupby("symbol").agg({"price": "mean", "volume": "sum"})
 trades.groupby("symbol").agg("max")  # trades.groupby("symbol").max()
 ```
 
-`agg(["sum", "mean"])` is a compile error: in pandas its result has two levels of column
-names, which a frame here does not have. Name each new column, as the first form of `agg`
-does.
+`agg(["sum", "mean"])` of a whole frame is a compile error: in pandas its result has two levels of
+column names, which a frame here does not have. Name each new column, as the first form of `agg`
+does, or choose one column, as below.
+
+### Reductions of one column
+
+`agg` of one chosen column takes a reduction's name, a list of them, whose columns have the
+reductions' names, or a function for whatever has no name:
+
+```python
+def main() -> None:
+    sales = DataFrame({"shop": Array([1, 2, 1, 1, 2]), "sold": Array([3, 1, 2, 5, 4])})
+    print(sales.groupby("shop")["sold"].agg(["mean", "std", "max"]))
+    print(sales.groupby("shop")["sold"].agg(lambda s: s.max() - s.min()))
+```
+
+This prints:
+
+```text
+   shop      mean       std  max
+0     1  3.333333  1.527525    5
+1     2  2.500000  2.121320    4
+   shop  sold
+0     1     3
+1     2     3
+```
+
+- **The function borrows an array**, the values of one group in the order of their rows, and is called
+  once for each group, in the order of the keys. It gives one number or one `bool`, and its column
+  keeps the name of the one it read. `apply` with such a function is the same.
+- **`s` is an array**, so its `mean` is NaN when one value is NaN, where pandas leaves NaN out: write
+  `s.dropna().mean()`. `s.std()` and `s.var()` name `ddof`. A column that may hold `None` reaches the
+  function as floats with NaN.
+- A function that gives a value for each row belongs to [`transform`](column-methods.md#a-function-of-each-group).
+  One that can raise is refused, and so is a list that holds a function.
+- **Cost:** a name costs what its method does. A function costs a sort of the rows, and a call and a
+  small array for each group: a million rows in
+  1,000 groups take 29 ms and in 100,000 groups 80, where pandas 3.1.2 takes 120 ms and 5.5 s.
+
+### What the result holds
 
 - **A value for every row**, not one for each group, comes from `transform`, `shift`, `rank` and
   the other [methods inside each group](column-methods.md#inside-each-group).
@@ -552,8 +615,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints the first trade of ea
 - **The frame is read, not taken.**
 - **A complex column cannot be compared yet**: leave it out with `subset`.
 - **`keep` is written out**, as `"first"`, `"last"` or `False`; anything else is a compile
-  error, where pandas raises `ValueError`. pandas's `inplace=` and `ignore_index=` are not
-  built.
+  error, where pandas raises `ValueError`. pandas's `inplace=` is not built.
+  `ignore_index=` may be written and changes nothing, since the rows are always numbered anew.
 - **Cost:** for `n` rows, a few passes over each column compared, which number the different rows
   with a hash table, then one pass and one copy of the rows kept. Several columns, or one of numbers
   far apart, cost a sort of the rows when many rows are different: more than about a quarter in a

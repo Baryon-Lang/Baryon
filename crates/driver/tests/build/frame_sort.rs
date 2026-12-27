@@ -167,3 +167,49 @@ def main():
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(stdout, "done\n");
 }
+
+/// What `arguments_that_change_nothing_may_be_written` prints.
+const ARGUMENTS_PRINTED: &str = "  symbol  price
+0      a    1.0
+1      a    3.0
+2      b    2.0
+3      b    2.0
+  symbol  price
+0      a    3.0
+1      b    2.0
+2      b    2.0
+3      a    1.0
+[1. 2. 2. 3.]
+[1. 2. 2. 3.]
+[1. 2. 2. 3.]
+[1. 2. 2. 3.]
+  symbol  price
+0      b    2.0
+1      a    1.0
+2      a    3.0
+  symbol  price
+0      b    2.0
+1      a    3.0
+";
+
+/// pandas's `ignore_index=` and `kind=` build and leave the result as it is without them: pandas
+/// 3.1.2 prints the same rows, numbered from 0, for `ignore_index=True` (roadmap 3.13.76).
+#[test]
+fn arguments_that_change_nothing_may_be_written() {
+    let program = r#"
+def main():
+    symbols, prices = Array(["b", "a", "b", "a"]), Array([2.0, 1.0, 2.0, 3.0])
+    trades = DataFrame({"symbol": symbols, "price": prices})
+    print(trades.sort_values("symbol", ignore_index=True))
+    print(trades.sort_values(["price"], ascending=False, kind="stable", ignore_index=True))
+    for kept in [trades.sort_values("price", kind="mergesort"), trades.sort_values("price")]:
+        print(kept.price)
+    print(trades.sort_values("price", kind="quicksort", ignore_index=False).price)
+    print(trades.sort_values("price", kind="heapsort").price)
+    print(trades.drop_duplicates(ignore_index=True))
+    print(trades.drop_duplicates("symbol", keep="last", ignore_index=True))
+"#;
+    let (code, stdout, report) = run("frames-sorted-arguments", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(stdout, ARGUMENTS_PRINTED);
+}

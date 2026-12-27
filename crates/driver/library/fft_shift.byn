@@ -22,14 +22,20 @@ def fftshift[T: Copy](x: Array[T, 1]) -> Array[T, 1]:
     return Array([x[(k + n - n // 2) % n] for k in range(n)])
 
 
-def fftshift(x: Array[f64, 2]) -> Array[f64, 2]:
-    """`fftshift` along both axes: the middle of the picture is frequency 0."""
-    return _rolled(x, x.shape[0] - x.shape[0] // 2, x.shape[1] - x.shape[1] // 2)
+def fftshift(x: Array[f64, 2], axes: int | None = None) -> Array[f64, 2]:
+    """`fftshift` along both axes, so the middle of the picture is frequency 0, or along `axes`
+    alone: `axes=1` for the rows of a matrix that `fft` transformed."""
+    down = x.shape[0] - x.shape[0] // 2 if _moves(axes, 0) else 0
+    across = x.shape[1] - x.shape[1] // 2 if _moves(axes, 1) else 0
+    return _rolled(x, down, across)
 
 
-def fftshift(x: Array[complex128, 2]) -> Array[complex128, 2]:
-    """`fftshift` along both axes: the middle of the picture is frequency 0."""
-    return _rolled(x, x.shape[0] - x.shape[0] // 2, x.shape[1] - x.shape[1] // 2)
+def fftshift(x: Array[complex128, 2], axes: int | None = None) -> Array[complex128, 2]:
+    """`fftshift` along both axes, so the middle of the picture is frequency 0, or along `axes`
+    alone: `axes=1` for the rows of a matrix that `fft` transformed."""
+    down = x.shape[0] - x.shape[0] // 2 if _moves(axes, 0) else 0
+    across = x.shape[1] - x.shape[1] // 2 if _moves(axes, 1) else 0
+    return _rolled(x, down, across)
 
 
 def ifftshift[T: Copy](x: Array[T, 1]) -> Array[T, 1]:
@@ -38,14 +44,26 @@ def ifftshift[T: Copy](x: Array[T, 1]) -> Array[T, 1]:
     return Array([x[(k + n // 2) % n] for k in range(n)])
 
 
-def ifftshift(x: Array[f64, 2]) -> Array[f64, 2]:
-    """`ifftshift` along both axes."""
-    return _rolled(x, x.shape[0] // 2, x.shape[1] // 2)
+def ifftshift(x: Array[f64, 2], axes: int | None = None) -> Array[f64, 2]:
+    """`ifftshift` along both axes, or along `axes` alone."""
+    down = x.shape[0] // 2 if _moves(axes, 0) else 0
+    across = x.shape[1] // 2 if _moves(axes, 1) else 0
+    return _rolled(x, down, across)
 
 
-def ifftshift(x: Array[complex128, 2]) -> Array[complex128, 2]:
-    """`ifftshift` along both axes."""
-    return _rolled(x, x.shape[0] // 2, x.shape[1] // 2)
+def ifftshift(x: Array[complex128, 2], axes: int | None = None) -> Array[complex128, 2]:
+    """`ifftshift` along both axes, or along `axes` alone."""
+    down = x.shape[0] // 2 if _moves(axes, 0) else 0
+    across = x.shape[1] // 2 if _moves(axes, 1) else 0
+    return _rolled(x, down, across)
+
+
+def _moves(axes: int | None, axis: int) -> bool:
+    """Whether a shift along `axes`, or along both for `None`, moves `axis` of a matrix."""
+    if axes is None:
+        return True
+    assert -2 <= axes and axes < 2, "`axes` is 0 for columns or 1 for rows"
+    return axes % 2 == axis
 
 
 def _rolled[T: Copy](x: Array[T, 2], down: int, across: int) -> Array[T, 2]:

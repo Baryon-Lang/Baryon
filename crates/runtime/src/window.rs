@@ -55,6 +55,31 @@ pub(crate) enum Fault {
     WrongThread = -5,
 }
 
+/// What the clipboard may hold, by the numbers that `window.byn` gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Content {
+    /// Text, in UTF-8.
+    Text,
+    /// A picture, as the bytes of a PNG file.
+    Png,
+}
+
+/// Why nothing could be pasted. `window.byn` says each in words, by its number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(i64)]
+pub(crate) enum NoPaste {
+    /// The clipboard is empty, or holds something of another kind.
+    Nothing = -1,
+    /// There is more than [`MOST_BYTES`].
+    TooLarge = -2,
+    /// The program that has it did not give it in time.
+    #[allow(dead_code, reason = "a Mac does not say so")]
+    Late = -3,
+}
+
+/// The most bytes that are pasted, so that another program cannot fill the memory: 256 MB.
+pub(crate) const MOST_BYTES: usize = 256_000_000;
+
 /// What happened. The numbers are the positions of the members of `EventKind` in
 /// `crates/driver/library/window.byn`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

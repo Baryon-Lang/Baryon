@@ -1,0 +1,133 @@
+"""One coordinate of an AstroBaryon `WCSAxes`: AstroPy's `CoordinateHelper`, how a right ascension,
+a declination or a spectrum's wavelength is ticked, labelled and gridded (roadmap 4.2.10.3 and
+4.2.10.8). Internal to `astrobaryon.visualization.wcsaxes`, which re-exports the class.
+"""
+
+from math import isfinite
+
+from astrobaryon import units as u
+from artist import drawn_size
+from astrobaryon_axes_locator import DEGREE, HOUR, Locator, set_format
+from astrobaryon_axes_plain import PlainAxis, in_format, shown_in
+from colors import to_hex
+
+
+class CoordinateHelper(Struct):
+    """One of the coordinates of a `WCSAxes`, as AstroPy's `CoordinateHelper`: how it is
+    ticked, labelled and gridded. Reach it as `ax.coords[0]`, the system's first axis, usually the
+    right ascension, or `ax.coords[1]`."""
+
+    locator: Locator  # where its ticks go and how they are written
+    label: str  # what its edge is called; "" for none
+    _grid_color: str  # their color, as SVG's `#rrggbb`
+    _grid_linestyle: str  # their style, as `Axes.plot` takes it
+    _grid_linewidth: f64  # their width, in points
+    _plain: PlainAxis | None  # how a spectrum's coordinate is written, None for an angle
+    _grid_on: bool  # whether its grid lines are drawn
+    _named: bool  # whether the program named it
+
+    def set_ticks(self: InOut[Self], *, number: int) -> None:
+        """Puts about `number` ticks on the coordinate, at round steps, 5 unless set; 0 for none.
+        Panics on a negative `number`."""
+        assert number >= 0, "number of ticks must not be negative"
+        self.locator.number = number
+        self.locator.spacing = None
+
+    def set_ticks(self: InOut[Self], *, spacing: Quantity[u.deg]) -> None:
+        """Puts a tick at every whole multiple of `spacing`. Panics unless it is above 0."""
+        step = spacing.value
+        assert step > 0.0 and isfinite(step), "spacing of ticks must be above 0"
+        self.locator.spacing = step
+
+    def set_ticks(self: InOut[Self], *, spacing: Quantity[u.m]) -> None:
+        """The same for a wavelength, `spacing=100 * u.AA`. Panics for a coordinate that is none."""
+        self._set_spacing(spacing.value, "m")
+
+    def set_ticks(self: InOut[Self], *, spacing: Quantity[u.Hz]) -> None:
+        """The same for a frequency. Panics for a coordinate that is none."""
+        self._set_spacing(spacing.value, "Hz")
+
+    def set_ticks(self: InOut[Self], *, spacing: Quantity[u.m / u.s]) -> None:
+        """The same for a velocity. Panics for a coordinate that is none."""
+        self._set_spacing(spacing.value, "m / s")
+
+    def _set_spacing(self: InOut[Self], step: f64, unit: str) -> None:
+        """Puts a tick at every whole multiple of `step`, in `unit`."""
+        match self._plain:
+            case None:
+                assert False, "spacing is not in the coordinate's unit"
+            case plain:
+                assert plain.unit == unit, "spacing is not in the coordinate's unit"
+        assert step > 0.0 and isfinite(step), "spacing of ticks must be above 0"
+        self.locator.spacing = step
+
+    def set_format_unit(self: InOut[Self], unit: str) -> Raises[None, ValueError]:
+        """Writes the labels of a spectrum's axis in `unit`, `"Angstrom"`, `"GHz"` or `"km/s"`,
+        where the system counts metres, hertz or m/s, and those of an angle in `"deg"` or
+        `"hourangle"`. Raises `ValueError` for text that is no unit and for a unit of another
+        kind."""
+        made: PlainAxis | None = None
+        match self._plain:
+            case None:
+                if unit not in ["deg", "hourangle"]:
+                    raise ValueError(f"an angle is written in 'deg' or 'hourangle', not '{unit}'")
+                self.locator.unit = DEGREE if unit == "deg" else HOUR
+            case plain:
+                made = shown_in(plain.copy(), unit)
+        self._plain = made
+
+    def set_major_formatter(self: InOut[Self], formatter: str) -> Raises[None, ValueError]:
+        """Writes the labels as `formatter` shows: `"hh:mm:ss.s"`, `"dd:mm"`, or as a decimal
+        number of degrees, arcminutes or arcseconds, `"d.ddd"`, `"m.m"`, `"s"`; after a `+`,
+        positive ones get their sign. A spectrum's coordinate takes `"x.xx"`, a digit after the
+        point for each `x`. Raises `ValueError` for any other text."""
+        made: PlainAxis | None = None
+        match self._plain:
+            case None:
+                set_format(self.locator, formatter)
+            case plain:
+                made = in_format(plain.copy(), formatter)
+        self._plain = made
+
+    def set_axislabel(self: InOut[Self], text: str) -> None:
+        """Calls the edge that shows this coordinate `text`, `""` for nothing."""
+        self.label = text.copy()
+        self._named = True
+
+    def grid(
+        self: InOut[Self], draw_grid: bool = True, *, color: str = "#b0b0b0",
+        linestyle: str = "-", linewidth: f64 = 0.8,
+    ) -> None:
+        """Draws the lines on which this coordinate takes each tick's value, or stops drawing
+        them. `color`, `linestyle` and `linewidth` are `Axes.plot`'s."""
+        self._grid_on = draw_grid
+        self._grid_color = to_hex(color)
+        self._grid_linestyle = linestyle.copy()
+        self._grid_linewidth = drawn_size(linewidth)
+
+
+def sky_helper(ctype: str) -> CoordinateHelper:
+    """The coordinate of the axis type `ctype`, named and written as AstroPy does by default: a
+    right ascension in hours, any other coordinate in degrees."""
+    name = ctype[:4].rstrip("-")
+    label = ctype.lower()
+    for known, called in [
+        ("RA", "pos.eq.ra"), ("DEC", "pos.eq.dec"), ("GLON", "pos.galactic.lon"),
+        ("GLAT", "pos.galactic.lat"), ("ELON", "pos.ecliptic.lon"), ("ELAT", "pos.ecliptic.lat"),
+        ("SLON", "pos.supergalactic.lon"), ("SLAT", "pos.supergalactic.lat"),
+    ]:
+        if name == known:
+            label = called.copy()
+    unit = HOUR if name == "RA" else DEGREE
+    return CoordinateHelper(
+        Locator(5, None, unit, 0, 0, False, False), label, "#b0b0b0", "-", 0.8, None, False,
+        False,
+    )
+
+
+def spectrum_helper(plain: Owned[PlainAxis]) -> CoordinateHelper:
+    """The coordinate of a system of one axis, which is written as `plain` says."""
+    return CoordinateHelper(
+        Locator(5, None, DEGREE, 0, 0, False, False), plain.name.copy(), "#b0b0b0", "-", 0.8,
+        plain, False, False,
+    )

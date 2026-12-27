@@ -1,13 +1,10 @@
 """The helpers AstroBaryon's polynomials share (roadmap 4.2.7.3): the map of points from a
 domain to a window, as `AstroPy`'s `poly_map_domain` makes it, the range `LinearLSQFitter`
-gives a polynomial without a domain, the list of coefficients a polynomial starts with, and the
-turns of arrays a polynomial's calls share.
+gives a polynomial without a domain, and the turns of arrays a polynomial's calls share.
 
 Internal to the standard library. `AstroPy` is copyright (c) 2011-2026, The Astropy
 Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
-
-from astrobaryon_models_parameter import Parameter
 
 
 class Window(Struct, Copy):
@@ -60,20 +57,6 @@ def mapped_all(window: Window, x: Array[f64, 1]) -> Array[f64, 1]:
     out: Array[f64, 1] = Array.zeros(x.shape[0])
     for k in range(x.shape[0]):
         out[k] = window.mapped(x[k])
-    return out
-
-
-def named_coefficients(names: list[str], values: list[f64] | None) -> list[Parameter]:
-    """The coefficients named `names`, holding `values` or 0. Stops the program where `values`
-    has another length."""
-    out: list[Parameter] = []
-    if values is None:
-        for i in range(len(names)):
-            out.append(Parameter(names[i], 0.0))
-        return out
-    assert len(values) == len(names), "the coefficients must number as the parameter names"
-    for i in range(len(names)):
-        out.append(Parameter(names[i], values[i]))
     return out
 
 

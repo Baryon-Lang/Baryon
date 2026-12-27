@@ -397,3 +397,86 @@ error: `strftime` takes 1 argument, found 2
 fn a_wrong_number_of_arguments_after_dt_is_reported() {
     assert_eq!(check_one(COUNTS), WRONG_COUNTS);
 }
+
+/// Reductions that need numbers, which dates and spans are not (roadmap 3.13.78).
+const NUMBERS: &str = r"
+from datetime import datetime, timedelta
+
+
+def main() -> Raises[None, ValueError]:
+    days = Array([datetime(2026, 3, 1), datetime(2026, 1, 5)])
+    gaps = days - days[0]
+    print(days.sum(), days.prod(), days.dot(days))
+    print(gaps.sum(), gaps.prod(), gaps.dot(gaps))
+    print(days.reshape(2, 1).argmax(), days.reshape(1, 2).argmin(axis=0))
+    print(days.sum(axis=0))
+";
+
+/// The diagnostics of [`NUMBERS`].
+const NO_NUMBERS: &str = r"error: `Array[datetime, 1]` has no `sum`
+ --> main.byn:7:11
+  |
+7 |     print(days.sum(), days.prod(), days.dot(days))
+  |           ^^^^^^^^^^ not numbers
+  = note: take numbers from it first, such as `gaps / timedelta(hours=1)` of spans; `max` and `min` give its last and its first element in order
+
+error: `Array[datetime, 1]` has no `prod`
+ --> main.byn:7:23
+  |
+7 |     print(days.sum(), days.prod(), days.dot(days))
+  |                       ^^^^^^^^^^^ not numbers
+  = note: take numbers from it first, such as `gaps / timedelta(hours=1)` of spans; `max` and `min` give its last and its first element in order
+
+error: `Array[datetime, 1]` has no `dot`
+ --> main.byn:7:36
+  |
+7 |     print(days.sum(), days.prod(), days.dot(days))
+  |                                    ^^^^^^^^^^^^^^ not numbers
+  = note: take numbers from it first, such as `gaps / timedelta(hours=1)` of spans; `max` and `min` give its last and its first element in order
+
+error: `Array[timedelta, 1]` has no `sum`
+ --> main.byn:8:11
+  |
+8 |     print(gaps.sum(), gaps.prod(), gaps.dot(gaps))
+  |           ^^^^^^^^^^ not numbers
+  = note: add the seconds: `timedelta(seconds=gaps.dt.total_seconds().sum())`
+
+error: `Array[timedelta, 1]` has no `prod`
+ --> main.byn:8:23
+  |
+8 |     print(gaps.sum(), gaps.prod(), gaps.dot(gaps))
+  |                       ^^^^^^^^^^^ not numbers
+  = note: take numbers from it first, such as `gaps / timedelta(hours=1)` of spans; `max` and `min` give its last and its first element in order
+
+error: `Array[timedelta, 1]` has no `dot`
+ --> main.byn:8:36
+  |
+8 |     print(gaps.sum(), gaps.prod(), gaps.dot(gaps))
+  |                                    ^^^^^^^^^^^^^^ not numbers
+  = note: take numbers from it first, such as `gaps / timedelta(hours=1)` of spans; `max` and `min` give its last and its first element in order
+
+error: `Array[datetime, 2]` has no `argmax`
+ --> main.byn:9:11
+  |
+9 |     print(days.reshape(2, 1).argmax(), days.reshape(1, 2).argmin(axis=0))
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^ not numbers
+  = note: choose one line first, as in `a[0]` or `a[:, 0]`
+
+error: `Array[datetime, 2]` has no `argmin`
+ --> main.byn:9:40
+  |
+9 |     print(days.reshape(2, 1).argmax(), days.reshape(1, 2).argmin(axis=0))
+  |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not numbers
+  = note: choose one line first, as in `a[0]` or `a[:, 0]`
+
+error: `Array[datetime, 1]` has no `sum`
+  --> main.byn:10:11
+   |
+10 |     print(days.sum(axis=0))
+   |           ^^^^^^^^^^^^^^^^ not numbers
+   = note: take numbers from it first, such as `gaps / timedelta(hours=1)` of spans; `max` and `min` give its last and its first element in order";
+
+#[test]
+fn dates_have_no_sum() {
+    assert_eq!(check_one(NUMBERS), NO_NUMBERS);
+}
