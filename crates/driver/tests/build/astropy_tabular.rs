@@ -162,7 +162,7 @@ Parameters:
 
 /// Tables on even steps, which find their cell by a division, beside the same tables turned round,
 /// which search for it: at each point, between the points and one bit to each side of both.
-const EVEN: &str = r#"
+const EVEN: &str = r"
 from math import inf, isnan, nan, nextafter
 from astrobaryon.modeling.models import Tabular1D, Tabular2D
 
@@ -200,7 +200,7 @@ def main() -> Raises[None, ValueError]:
         for k in range(len(x)):
             apart += int(ups[k] != downs[k] and not (isnan(ups[k]) and isnan(downs[k])))
         print(apart)
-"#;
+";
 
 /// A table on even steps, and one a little uneven, reads as one that searches its points, to the bit
 /// (roadmap 4.2.7.16).
