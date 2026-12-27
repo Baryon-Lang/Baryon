@@ -1,6 +1,6 @@
 """Internal file of the image library (roadmap 4.8.84): scaling, turning, slanting and mirroring
-what is on a layer, for `Editor.transform_layer` of `images.editing`. A program cannot import this
-file.
+what is on a layer, for `Editor.transform_layer` of `images.editing`, and turning the whole picture,
+for `Editor.rotate`. A program cannot import this file.
 """
 
 from images import Image
@@ -12,7 +12,7 @@ from images_editing_masks import moved_mask
 from images_layered import shares_of
 from images_texts import moved_text
 from images_warp import Clamp
-from math import ceil, floor, isfinite
+from math import ceil, cos, floor, isfinite, radians, sin
 
 # How much clear space is kept around what is on a layer, in pixels, so that its edge comes out soft
 # where it does not end on whole pixels.
@@ -29,7 +29,7 @@ def transformed(
     match selected:
         case Selection() as chosen:
             shares = chosen.to_array()
-            taken = _sent(applied(image, shares), transform)
+            taken = _sent(applied(image, shares), transform, image.size)
             if taken is None:
                 return None
             stays = applied(image, f32(1.0) - shares)
@@ -37,7 +37,7 @@ def transformed(
                 return Image.alpha_composite(stays, taken)
             return with_layer(stays, taken)
         case None:
-            return _sent(image, transform)
+            return _sent(image, transform, image.size)
 
 
 def moved_layer(layer: Layer, by: tuple[int, int]) -> Raises[Layer, ValueError]:
@@ -85,22 +85,58 @@ def is_nothing(transform: Transform) -> bool:
     return True
 
 
-def _sent(image: Image, transform: Transform) -> Raises[Image | None, ValueError]:
-    """All of `image` after `transform`, or `None` when it is empty. Only the part that is not clear
-    is read, and only the part it goes to is worked out."""
+def turned_size(size: tuple[int, int], angle: f64, crop: bool) -> tuple[int, int]:
+    """How large a picture of `size` is after a turn by `angle` degrees: large enough for all of it,
+    or with `crop` the largest of the same shape without a clear corner."""
+    along, across = abs(cos(radians(angle))), abs(sin(radians(angle)))
+    wide, high = f64(size[0]), f64(size[1])
+    if not crop:
+        return ceil(wide * along + high * across), ceil(wide * across + high * along)
+    # A pixel is as full as those around it when the two on each side of its place are there.
+    share = min(
+        (wide - 3.0) / (wide * along + high * across), (high - 3.0) / (wide * across + high * along)
+    )
+    return max(floor(share * wide), 1), max(floor(share * high), 1)
+
+
+def turned_way(
+    size: tuple[int, int], angle: f64, now: tuple[int, int]
+) -> Raises[Transform, ValueError]:
+    """The turn by `angle` degrees that takes the middle of a picture of `size` to that of one as
+    large as `now`."""
+    to_middle = Transform.shift(-0.5 * f64(size[0] - 1), -0.5 * f64(size[1] - 1))
+    from_middle = Transform.shift(0.5 * f64(now[0] - 1), 0.5 * f64(now[1] - 1))
+    return to_middle.then(Transform.rotation(angle)).then(from_middle)
+
+
+def turned_whole(
+    image: Image, transform: Transform, size: tuple[int, int]
+) -> Raises[Image, ValueError]:
+    """A layer's `image`, or its mask as a grey one, after `transform` in a picture of `size`."""
+    if "A" not in image.mode:
+        return resample(image, transform, size, clamp=Clamp.BOTH)
+    sent = _sent(image, transform, size)
+    return clear_image(size, image.mode) if sent is None else sent
+
+
+def _sent(
+    image: Image, transform: Transform, size: tuple[int, int]
+) -> Raises[Image | None, ValueError]:
+    """All of `image` after `transform` in a picture of `size`, or `None` when it is empty. Only the
+    part that is not clear is read, and only the part it goes to is worked out."""
     filled = image.getbbox()
     if filled is None:
         return None
     left, top, right, bottom = filled
     left, top, right, bottom = left - _AROUND, top - _AROUND, right + _AROUND, bottom + _AROUND
-    made = clear_image(image.size, image.mode)
-    goal = _goal((left, top, right, bottom), transform, image.size)
+    made = clear_image(size, image.mode)
+    goal = _goal((left, top, right, bottom), transform, size)
     if goal[0] < goal[2]:
         way = Transform.shift(f64(left), f64(top)).then(transform)
         way = way.then(Transform.shift(-f64(goal[0]), -f64(goal[1])))
-        size = (goal[2] - goal[0], goal[3] - goal[1])
+        room = (goal[2] - goal[0], goal[3] - goal[1])
         part = image.crop((left, top, right, bottom))
-        sent = cleaned(resample(part, way, size, clamp=Clamp.BOTH))
+        sent = cleaned(resample(part, way, room, clamp=Clamp.BOTH))
         if sent._depth == 32:
             _keep_colors(sent._floats, part._floats, way.inverse())
         made.paste(sent, (goal[0], goal[1]))
