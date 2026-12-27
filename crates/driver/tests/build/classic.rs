@@ -233,6 +233,10 @@ fn icon_files_hold_what_they_were_made_from() -> io::Result<()> {
                 "zlib_streams.byn",
                 include_str!("../../library/zlib_streams.byn"),
             ),
+            (
+                "zlib_tables.byn",
+                include_str!("../../library/zlib_tables.byn"),
+            ),
         ],
         &[
             ("icons.txt", include_str!("../fixtures/classic/icons.txt")),

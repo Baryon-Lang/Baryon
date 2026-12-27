@@ -1200,6 +1200,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "zlib_inflate",
     "zlib_matches",
     "zlib_streams",
+    "zlib_tables",
     "zstd_decoder",
     "zstd_encoder",
     "zstd_literals",
