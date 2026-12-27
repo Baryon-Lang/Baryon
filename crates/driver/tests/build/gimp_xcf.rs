@@ -109,7 +109,7 @@ fn files_from_gimp_give_the_picture_gimp_shows() -> io::Result<()> {
 const WRITTEN: &str = "\
 layers: RGBA True, left out: 0
   Clipped: 30x20 at 10,25 0.50
-  Mask turned off: 30x20 at 45,50 1.00
+  Mask turned off: 30x20 at 45,50 1.00 masked
   Hidden: 30x20 at 0,0 1.00 hidden
   Empty: group at 0,0 1.00
   Outer: group at 0,0 1.00
