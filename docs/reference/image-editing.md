@@ -277,7 +277,8 @@ def main() -> Raises[None, ValueError]:
 ```
 
 `chosen` counts from the lowest layer, 0. A new layer or a copy goes above the chosen one and is
-chosen then. `change_look` changes the opacity, from 0 to 1, the [blend
+chosen then. A clear layer takes no memory until something is painted there, and then only where
+the paint lies. `change_look` changes the opacity, from 0 to 1, the [blend
 mode](image-filters.md#laying-one-picture-on-another) and whether the layer shows. A slider calls it
 many times while it is pulled; calls that follow each other are one step, until `settle`, which a
 window calls when the mouse button goes down.

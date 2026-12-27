@@ -110,6 +110,29 @@ def same_as_merged() -> Raises[None, ValueError]:
     print(count, "with groups, off by", most, "and at most", slower)
 
 
+def added_at_random() -> Raises[None, ValueError]:
+    """A layer that comes in anywhere, clear or with a picture that may lie partly outside, shows as
+    it does once the whole picture is put together again, by `undo` and `redo`."""
+    draw = Random(9)
+    wrong, seen = 0, 0
+    for _ in range(300):
+        editor = Editor.from_layers(some_layers(draw, 0), (_WIDE, _HIGH))
+        editor.choose(draw.randrange(len(editor.layers)))
+        before = editor.picture()
+        if draw.random() < 0.5:
+            editor.add_layer("New")
+        else:
+            at = (draw.randrange(-_WIDE, 2 * _WIDE), draw.randrange(-_HIGH, 2 * _HIGH))
+            editor.add_layer("New", some_picture(draw), at)
+        after = editor.picture()
+        seen += 1 if farthest(before, after) > 0 else 0
+        editor.undo()
+        wrong += 1 if farthest(before, editor.picture()) > 0 else 0
+        editor.redo()
+        wrong += 1 if farthest(after, editor.picture()) > 0 else 0
+    print("layers added:", seen > 50, wrong)
+
+
 def in_order() -> Raises[None, OSError | ValueError]:
     """The list as layers go into a group and out of it."""
     editor = Editor.from_image(Image.new("RGB", (8, 6), "#406080"))
@@ -449,6 +472,7 @@ def most_off(one: Array[u8, 3], other: Array[u8, 3]) -> int:
 
 def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     same_as_merged()
+    added_at_random()
     outside()
     in_order()
     looks()
