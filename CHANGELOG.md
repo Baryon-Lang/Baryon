@@ -8,6 +8,9 @@ each may carry new features as well as fixes.
 ## Unreleased
 
 ### Added
+- **How a layer mixes, in the window**: the example photo editor sets for each layer what it lies
+  on, which makes holes, whether it mixes as Photoshop does, and the gamma of its edges
+  ([reference](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.167).
 
 - `unit.find_equivalent_units()` lists AstroPy's units of the same kind, as its table, with
   `include_prefix_units=True` those with a prefix too
