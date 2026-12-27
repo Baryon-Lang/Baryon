@@ -1,0 +1,171 @@
+"""Internal file of the image library (roadmap 4.8.20): writes an OpenEXR file of one part with
+lines. A program cannot import this file.
+
+After "OpenEXR File Layout", which the OpenEXR project publishes. How the bytes of a chunk are
+ordered before zlib packs them is ported from the project's library, version 3.4.6
+(`internal_zip.c`), under its BSD 3-clause license: see THIRD-PARTY-NOTICES.md.
+"""
+
+from exr_parts import FLOAT, HALF, NONE, ZIP, lines_in
+from half_floats import to_half
+from zlib import compress
+
+
+class _Header(Struct):
+    """The bytes of the file up to its table of chunks."""
+
+    bytes: list[int]
+
+    def number(self: InOut[Self], value: int):
+        """Adds a number of 32 bits, with a sign or not."""
+        for k in range(4):
+            self.bytes.append(value >> (8 * k) & 255)
+
+    def text(self: InOut[Self], text: str):
+        """Adds a name in ASCII and the 0 that ends it."""
+        for k in range(len(text)):
+            self.bytes.append(ord(text[k : k + 1]))
+        self.bytes.append(0)
+
+    def attribute(self: InOut[Self], name: str, kind: str, size: int):
+        """Adds the start of an attribute, whose `size` bytes follow."""
+        self.text(name)
+        self.text(kind)
+        self.number(size)
+
+
+def write_exr(
+    names: list[str], samples: Array[f32, 3], is_half: bool, level: int, corner: tuple[int, int],
+    size: tuple[int, int],
+) -> Array[u8, 1]:
+    """The bytes of a file whose channels are the `samples`, lines by columns by channel, called
+    `names`, which must be in the order of their letters. With `is_half` they become floats of 16
+    bits. `level` is zlib's, 0 for no packing at all. The first sample lies at `corner` of a picture
+    that is shown with `size`, its width and height.
+
+    Costs one pass over the samples, a chunk on each core at once.
+    """
+    height, width, channels = samples.shape
+    packing = NONE if level == 0 else ZIP
+    header = _header(names, (height, width), HALF if is_half else FLOAT, packing, corner, size)
+    lines = lines_in(packing)
+    count = (height + lines - 1) // lines
+    chunks: list[Array[u8, 1]] = [Array.zeros(0, u8) for _ in range(count)]
+    for i in prange(count):
+        chunks[i] = _chunk(samples, i * lines, min(lines, height - i * lines), is_half, level)
+    total = len(header) + 8 * count
+    for chunk in chunks:
+        total += 8 + len(chunk)
+    out: Array[u8, 1] = Array.zeros(total, u8)
+    for k in range(len(header)):
+        out[k] = u8(header[k])
+    at = len(header) + 8 * count
+    for i in range(count):
+        _put(out, len(header) + 8 * i, at, 8)
+        _put(out, at, corner[1] + i * lines, 4)
+        _put(out, at + 4, len(chunks[i]), 4)
+        out[at + 8:at + 8 + len(chunks[i])] = chunks[i]
+        at += 8 + len(chunks[i])
+    return out
+
+
+def exr_of_picture(samples: Array[f32, 3], level: int) -> Array[u8, 1]:
+    """The bytes of a file with the picture `samples`: grey or red, green and blue, and alpha or
+    not, by which its colours are multiplied, as the format wants it: those of what is clear are
+    lost."""
+    height, width, channels = samples.shape
+    has_alpha = channels % 2 == 0
+    colors = channels - 1 if has_alpha else channels
+    turned: Array[f32, 3] = Array.zeros((height, width, channels), f32)
+    for row in prange(height):
+        for column in range(width):
+            alpha = samples[row, column, channels - 1] if has_alpha else f32(1)
+            if has_alpha:
+                turned[row, column, 0] = alpha
+            for channel in range(colors):
+                # Blue, green, red: the order of their letters.
+                value = samples[row, column, channel]
+                turned[row, column, channels - 1 - channel] = value * alpha if has_alpha else value
+    names = [["Y"], ["A", "Y"], ["B", "G", "R"], ["A", "B", "G", "R"]][channels - 1].copy()
+    return write_exr(names, turned, False, level, (0, 0), (width, height))
+
+
+def _put(out: InOut[Array[u8, 1]], at: int, value: int, size: int):
+    """Puts `value` into the `size` bytes at `at`, the lowest first."""
+    for k in range(size):
+        out[at + k] = u8(value >> (8 * k) & 255)
+
+
+def _header(
+    names: list[str], shape: tuple[int, int], kind: int, packing: int, corner: tuple[int, int],
+    size: tuple[int, int],
+) -> list[int]:
+    """The bytes of the file before its table."""
+    header = _Header([])
+    header.number(20000630)
+    header.number(2 | (0x400 if any(len(name) > 31 for name in names) else 0))
+    header.attribute("channels", "chlist", sum([len(name) + 17 for name in names]) + 1)
+    for name in names:
+        header.text(name)
+        for value in [kind, 0, 1, 1]:
+            header.number(value)
+    header.text("")
+    header.attribute("compression", "compression", 1)
+    header.bytes.append(packing)
+    left, top = corner
+    header.attribute("dataWindow", "box2i", 16)
+    for value in [left, top, left + shape[1] - 1, top + shape[0] - 1]:
+        header.number(value)
+    header.attribute("displayWindow", "box2i", 16)
+    for value in [0, 0, size[0] - 1, size[1] - 1]:
+        header.number(value)
+    header.attribute("lineOrder", "lineOrder", 1)
+    header.bytes.append(0)  # from top to bottom
+    header.attribute("pixelAspectRatio", "float", 4)
+    header.number(0x3F800000)  # 1
+    header.attribute("screenWindowCenter", "v2f", 8)
+    header.number(0)
+    header.number(0)
+    header.attribute("screenWindowWidth", "float", 4)
+    header.number(0x3F800000)
+    header.bytes.append(0)
+    return header.bytes.copy()
+
+
+def _chunk(
+    samples: Array[f32, 3], first: int, lines: int, is_half: bool, level: int
+) -> Array[u8, 1]:
+    """The bytes of the `lines` lines from `first` on, packed when that makes them fewer."""
+    width, channels = samples.shape[1], samples.shape[2]
+    size = 2 if is_half else 4
+    plain: Array[u8, 1] = Array.zeros(lines * width * channels * size, u8)
+    at = 0
+    for y in range(first, first + lines):
+        for channel in range(channels):
+            numbers = Array.frombuffer(samples[y, :, channel].tobytes(), u32)
+            for x in range(width):
+                bits = to_half(int(numbers[x])) if is_half else int(numbers[x])
+                for k in range(size):
+                    plain[at + k] = u8(bits >> (8 * k) & 255)
+                at += size
+    if level == 0:
+        return plain
+    try:
+        packed = compress(_split(plain), level)
+        return packed if len(packed) < len(plain) else plain
+    except OSError as error:
+        return plain
+
+
+def _split(plain: Array[u8, 1]) -> Array[u8, 1]:
+    """The bytes at even places of `plain`, then the others, each as the difference from the one
+    before it in that order, and 128 more. The first stays."""
+    size = len(plain)
+    half = (size + 1) // 2
+    out: Array[u8, 1] = Array.zeros(size, u8)
+    before = 128  # so that the first is as it was
+    for k in range(size):
+        value = int(plain[2 * k if k < half else 2 * (k - half) + 1])
+        out[k] = u8((value - before + 128) & 255)
+        before = value
+    return out
