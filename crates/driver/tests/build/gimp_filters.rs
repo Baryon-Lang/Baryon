@@ -102,6 +102,7 @@ shadow: XCF file: a filter of layer \"Paint\": it takes a picture of 6000056 by 
 shadow far away: XCF file: a filter of layer \"Paint\": it takes a picture of 2000076 by 114, \
     more than 22369649 pixels
 grown: XCF file: a filter of layer \"Paint\": grow-radius is -100 to 100, not 101.0
+grown far: (316, 314)
 clear: XCF file: a filter of layer \"Paint\": opacity is 0 to 1, not -1.0
 no ink: XCF file: a filter of layer \"Paint\": opacity is 0 to 1, not inf
 maps: XCF file: a filter of layer \"Paint\": a setting is 0 to 1000, not 1001.0
