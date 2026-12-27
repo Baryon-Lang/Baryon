@@ -17,57 +17,60 @@ class Filter(Enum):
     NEGATIVE = 7
     GREY = 8
     OLD_PHOTOGRAPH = 9
-    CLEAR_OR_SOLID = 10
-    BLUR = 11
-    SMOOTH_SURFACES = 12
-    MOTION_BLUR = 13
-    LENS_BLUR = 14
-    TILES = 15
-    SHARPEN = 16
-    FINE_DETAIL = 17
-    REDUCE_NOISE = 18
-    REMOVE_SPECKS = 19
-    SMOOTH_STEPS = 20
-    RIPPLES = 21
-    WHIRL_AND_PINCH = 22
-    LENS = 23
-    BALL = 24
-    RELIEF = 25
-    NEWSPRINT = 26
-    MOSAIC = 27
-    WIND = 28
-    PAGE_CURL = 29
-    GLASS_BRICKS = 30
-    GLOW = 31
-    DARK_CORNERS = 32
-    SUN_IN_THE_LENS = 33
-    EXPLODING_STAR = 34
-    STAR_RAYS = 35
-    LONG_SHADOW = 36
-    GRAIN = 37
-    SPECKS = 38
-    FROSTED_GLASS = 39
-    EDGES = 40
-    NEON = 41
-    OIL = 42
-    CARTOON = 43
-    PHOTOCOPY = 44
-    BRUSH_STROKES = 45
-    FLOWING_STROKES = 46
-    PATCHES = 47
-    PAPER_SQUARES = 48
-    CANVAS = 49
-    WOVEN_RIBBONS = 50
-    ROUND_CORNERS = 51
-    TORN_EDGE = 52
-    OLD_PRINT = 53
-    COFFEE_STAINS = 54
-    FOG = 55
-    EXPOSURE = 56
-    BLACK_AND_WHITE = 57
-    ONE_COLOUR = 58
-    TWO_SHADES = 59
-    FEW_SHADES = 60
+    STRANGE_COLOURS = 10
+    SAFE_FOR_TELEVISION = 11
+    CLEAR_OR_SOLID = 12
+    BLUR = 13
+    SMOOTH_SURFACES = 14
+    MOTION_BLUR = 15
+    LENS_BLUR = 16
+    TILES = 17
+    SHARPEN = 18
+    FINE_DETAIL = 19
+    REDUCE_NOISE = 20
+    REMOVE_SPECKS = 21
+    SMOOTH_STEPS = 22
+    RIPPLES = 23
+    WHIRL_AND_PINCH = 24
+    LENS = 25
+    BALL = 26
+    RELIEF = 27
+    NEWSPRINT = 28
+    MOSAIC = 29
+    WIND = 30
+    PAGE_CURL = 31
+    GLASS_BRICKS = 32
+    GLOW = 33
+    DARK_CORNERS = 34
+    SUN_IN_THE_LENS = 35
+    SUN_WITH_RAYS = 36
+    EXPLODING_STAR = 37
+    STAR_RAYS = 38
+    LONG_SHADOW = 39
+    GRAIN = 40
+    SPECKS = 41
+    FROSTED_GLASS = 42
+    EDGES = 43
+    NEON = 44
+    OIL = 45
+    CARTOON = 46
+    PHOTOCOPY = 47
+    BRUSH_STROKES = 48
+    FLOWING_STROKES = 49
+    PATCHES = 50
+    PAPER_SQUARES = 51
+    CANVAS = 52
+    WOVEN_RIBBONS = 53
+    ROUND_CORNERS = 54
+    TORN_EDGE = 55
+    OLD_PRINT = 56
+    COFFEE_STAINS = 57
+    FOG = 58
+    EXPOSURE = 59
+    BLACK_AND_WHITE = 60
+    ONE_COLOUR = 61
+    TWO_SHADES = 62
+    FEW_SHADES = 63
 
 
 class Group(Struct):
@@ -160,6 +163,12 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [Setting("Warmer", -100.0, 100.0, 0.0)]
         case Filter.OLD_PHOTOGRAPH:
             return [Setting("Strength", 0.0, 100.0, 80.0)]
+        case Filter.STRANGE_COLOURS:
+            return [
+                Setting("Red waves", 0.0, 10.0, 1.0), Setting("Red turn", -180.0, 180.0, 0.0),
+                Setting("Green waves", 0.0, 10.0, 1.0), Setting("Green turn", -180.0, 180.0, 0.0),
+                Setting("Blue waves", 0.0, 10.0, 1.0), Setting("Blue turn", -180.0, 180.0, 0.0),
+            ]
         case Filter.REDUCE_NOISE:
             return [Setting("Strength", 0.0, 6.0, 3.0)]
         case Filter.SMOOTH_SURFACES:
@@ -213,6 +222,12 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [
                 Setting("Across", 0.0, 100.0, 25.0), Setting("Down", 0.0, 100.0, 25.0),
                 Setting("Size", 10.0, 300.0, 100.0), Setting("Strength", 0.0, 200.0, 100.0),
+            ]
+        case Filter.SUN_WITH_RAYS:
+            return [
+                Setting("Across", 0.0, 100.0, 25.0), Setting("Down", 0.0, 100.0, 25.0),
+                Setting("Radius", 1.0, 1000.0, 100.0), Setting("Turn", -180.0, 180.0, 0.0),
+                Setting("Hue", -180.0, 180.0, 0.0),
             ]
         case Filter.EXPLODING_STAR:
             return [
