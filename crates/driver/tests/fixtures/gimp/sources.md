@@ -216,7 +216,7 @@ what GIMP's own files hold in [`../gimp_xcf`](../gimp_xcf/README.md).
 | `balance` | Published: GIMP's manual on Convolution Matrix gives the divisor and the offsets of 128 and 255 |
 | `pixelized` | Published: the manual. Read off: where the blocks lie |
 | `images_ranks` | Published: Huang, Yang and Tang (1979). It gives what `median_blurred` gives |
-| `images_middles` | Published: Huang, Yang and Tang (1979), who count the values of samples. Our own: to count the ranks of the values in their place, so that a sample may have any depth, and a second row of sums |
+| `images_middle_ranks` | Published: Huang, Yang and Tang (1979), who count the values of samples. Our own: to count the ranks of the values in their place, so that a sample may have any depth, and a second row of sums |
 | `median_blurred` | Published: the median. Read off: the shape of the area. Tried: 18 numbers of steps for the alpha |
 | `selected` in `images_areas` | Published: the manual. Read off: the deviation, from a single bright pixel. Tried: which pixels are compared |
 | `curvature_blurred` | Published: Osher and Sethian (1988). Read off: the size of a step |
