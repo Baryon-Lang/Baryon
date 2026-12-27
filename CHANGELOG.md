@@ -193,6 +193,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Stars with turned axes take a quarter of the time**: `GaussianPRF` finds each corner its pixels
+  share once, so `PSFPhotometry` with it takes about half as long; and every PSF model on a large
+  grid uses every core, 1024 by 1024 pixels of `GaussianPRF` 0.08 seconds from 1.2, with the same
+  bits ([cost](docs/reference/photutils-psf.md#cost), roadmap 4.7.104).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more

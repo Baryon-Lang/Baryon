@@ -256,3 +256,67 @@ fn the_reference_s_psf_examples_run() -> io::Result<()> {
     let (program, shown) = example_of(sky.unwrap_or_default());
     prints("photutils-psf-photometry-sky-page", program, shown)
 }
+
+/// A star with turned axes has, on a grid and at points in any order, the bits it has at each point
+/// alone, although pixels that touch share their corners; and so have its derivatives (roadmap
+/// 4.7.104).
+#[test]
+fn a_turned_star_has_the_bits_of_each_pixel_alone() -> io::Result<()> {
+    let program = r#"
+from photutils.psf import GaussianPRF
+
+
+def main():
+    rows = 203
+    columns = 211
+    x = Array.zeros((rows, columns))
+    y = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            x[i, j] = f64(j)
+            y[i, j] = f64(i)
+    for x_0, theta in [(100.0, 30.0), (97.3718, -71.0), (0.1, 45.0), (40.2, 90.0)]:
+        star = GaussianPRF(flux=70.0, x_0=x_0, y_0=x_0 / 3.0, x_fwhm=9.0, y_fwhm=4.0, theta=theta)
+        grid = star(x, y)
+        small = star(x[:20, :30].copy(), y[:20, :30].copy())
+        apart = 0
+        for i in range(rows):
+            for j in range(columns):
+                alone = star(x[i, j], y[i, j])
+                apart += int(alone != grid[i, j])
+                if i < 20 and j < 30:
+                    apart += int(alone != small[i, j])
+        # Rows with gaps, as masked pixels leave them, then the same backwards.
+        some_x: list[f64] = []
+        some_y: list[f64] = []
+        for k in range(900):
+            if k * 7919 % 11 > 2:
+                some_x.append(f64(k % 30) + 0.25)
+                some_y.append(f64(k // 30))
+        for k in range(len(some_x)):
+            some_x.append(some_x[len(some_x) - 1 - 2 * k])
+            some_y.append(some_y[len(some_y) - 1 - 2 * k])
+        across = Array(some_x)
+        up = Array(some_y)
+        values = star(across, up)
+        slopes = star.fit_deriv(across, up, 70.0, x_0, x_0 / 3.0, 9.0, 4.0, theta)
+        for k in range(len(across)):
+            one = star.fit_deriv(
+                across[k : k + 1], up[k : k + 1], 70.0, x_0, x_0 / 3.0, 9.0, 4.0, theta,
+            )
+            apart += int(star(across[k], up[k]) != values[k])
+            for row in range(6):
+                apart += int(one[row, 0] != slopes[row, k])
+        print(len(across), apart)
+"#;
+    let directory = package("photutils-psf-turned", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "1312 0\n1312 0\n1312 0\n1312 0\n",
+        "{run:?}"
+    );
+    Ok(())
+}
