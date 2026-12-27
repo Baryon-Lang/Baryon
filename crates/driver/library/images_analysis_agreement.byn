@@ -9,6 +9,7 @@ in `THIRD-PARTY-NOTICES.md`.
 
 from math import inf, log, log2, nan
 
+from images_analysis_counted import counted
 from images_analysis_edges import sobel
 from images_analysis_flood import relabel_sequential
 from images_analysis_levels import checked_pixels, flat, img_as_float, rgb2gray
@@ -183,18 +184,10 @@ def shannon_entropy(image: Array[f64, 2], base: f64 = 2.0) -> Raises[f64, ValueE
     """How much a pixel of a picture tells on average, by how often each level occurs: 0 for an even
     picture, and 8 bits at most for one of bytes. `base` 2 counts bits and `base=e` natural units.
     Raises `ValueError` for a picture without a pixel and a `base` that is not above 0 or is 1.
-    Cost: a sort of the pixels, on one core."""
+    Cost: one pass for a picture of few levels, and else a sort of the pixels, on one core."""
     checked_pixels(image.shape[0], image.shape[1])
     _checked_base(base)
-    values = flat(image)
-    order = values.argsort()
-    counts: list[f64] = []
-    for k in range(len(order)):
-        if k > 0 and values[order[k]] == values[order[k - 1]]:
-            counts[-1] += 1.0
-        else:
-            counts.append(1.0)
-    return _spread(Array(counts)) / log(base)
+    return _spread(counted(flat(image)).counts.astype(f64)) / log(base)
 
 
 def shannon_entropy(image: Array[u8, 2], base: f64 = 2.0) -> Raises[f64, ValueError]:
