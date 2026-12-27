@@ -178,7 +178,8 @@ These are other methods than GIMP's, so they are not compared with it.
 
 ## Adding noise (`images_noise`)
 
-All of these follow what GIMP's manual says in words. Their draws are Baryon's own, so a pattern
+The normal numbers of `noisy` come from `images_grain`, exactly or from tables that round to the same
+sample. All of these follow what GIMP's manual says in words. Their draws are Baryon's own, so a pattern
 cannot be compared with GIMP's. HSV Noise and CIE LCh Noise are left out: the manual
 does not say how their Dulling draws its numbers.
 

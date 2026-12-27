@@ -256,16 +256,23 @@ one colour: equal
 ";
 
 /// The filters that add noise give what `noise.py` worked out with `NumPy` from the same draws,
-/// and are as strong as GIMP's manual says.
+/// and are as strong as GIMP's manual says. The tables that give the noise of 8 and 16 bits change
+/// no sample.
 #[test]
 fn noise_follows_the_manual_and_the_seed() -> io::Result<()> {
     let found = printed_beside(
         "images-noise",
         include_str!("../fixtures/images/noise.byn"),
-        &[(
-            "images_noise.byn",
-            include_str!("../../library/images_noise.byn"),
-        )],
+        &[
+            (
+                "images_noise.byn",
+                include_str!("../../library/images_noise.byn"),
+            ),
+            (
+                "images_grain.byn",
+                include_str!("../../library/images_grain.byn"),
+            ),
+        ],
         &["clean_in.npy", "noise.npy"],
     )?;
     assert_eq!(found, NOISE);
@@ -286,6 +293,14 @@ settings of 0 change 0.0
 normal noise of 0.2: mean 0.50, sd 0.100
 even noise of 0.2: 0.300 to 0.700
 hurled at 0.25: 0.25 of the pixels
+1 channels, multiplied False: 0 differ
+1 channels, multiplied True: 0 differ
+2 channels, multiplied False: 0 differ
+2 channels, multiplied True: 0 differ
+3 channels, multiplied False: 0 differ
+3 channels, multiplied True: 0 differ
+4 channels, multiplied False: 0 differ
+4 channels, multiplied True: 0 differ
 ";
 
 /// The filters that sharpen or find edges give a picture of 8 bits the samples they give it as
