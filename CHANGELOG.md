@@ -9,9 +9,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
-- **`flood`** of `images.analysis` takes a sixth to three fifths of the time, with the same result,
-  as its mask is no longer made from an array of floats. 34 other places of the image library make
-  theirs the same way now (roadmap 4.8.193).
+- **`flood`, `flood_fill` and `local_maxima`** of `images.analysis`, with the same results. On a
+  photograph of a million pixels `flood` takes 0.8 ms where it took 8.5, as it looks at the area
+  alone, and `local_maxima` 17 ms on four cores where it took 50. 34 other places of the image
+  library make their masks without an array of floats (roadmap 4.8.193 and 4.8.194).
 - **Opening PNG files**, with the same samples as before. Photographs of 24 million pixels take
   0.50 s on four cores where they took 0.80, and Pillow 0.65; a drawn picture takes 0.23 s where it
   took 0.60 ([Cost](docs/reference/images.md#cost), roadmap 4.8.192).
