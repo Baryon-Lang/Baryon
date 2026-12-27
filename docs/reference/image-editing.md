@@ -1067,8 +1067,9 @@ beyond, such as a very bright light, stay in the layers.
 
 ## Steps
 
-`undo` takes the last step back and chooses the layer it was on, and `redo` makes it again. A new
-step forgets those that were taken back. Without a step both do nothing.
+`undo` takes the last step back and chooses the layer it was on, or for a layer that the step put in
+the one that was chosen before, and `redo` makes it again. A new step forgets those that were taken
+back. Without a step both do nothing.
 
 A step that changed pixels holds them as they were, 4 bytes for each, in tiles of 128 by 128 pixels.
 Once the next step begins it keeps only the tiles that it changed, and of tiles of one colour that

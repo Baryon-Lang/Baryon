@@ -261,8 +261,8 @@ class Stack(Struct):
             self._end_tries()
 
     def undo(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
-        """Takes the last step back, chooses the layer it was on, and gives the part it changed.
-        Without a step it does nothing."""
+        """Takes the last step back, chooses the layer it was on, or for a new layer the one that
+        was chosen before, and gives the part it changed. Without a step it does nothing."""
         return self.go_to_step(max(len(self._done) - 1, 0))
 
     def redo(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
@@ -404,12 +404,13 @@ class Stack(Struct):
         below = self.layers[self.chosen].visible and not self.layers[self.chosen].is_group
         layer.depth = self.layers[self.chosen].depth
         layer.in_numbers = self.layers[self.chosen].in_numbers
+        before = self.chosen
         if self.layers[self.chosen].is_group:
             layer.depth += 1  # and under the line of the group
         else:
             self.chosen += 1
         self.is_on_mask = False
-        self._record(Step(Change.ADD, self.chosen, look_of(layer)), "Add layer")
+        self._record(Step(Change.ADD, self.chosen, look_of(layer), to=before), "Add layer")
         self.layers.insert(self.chosen, layer)
         # Even a clear layer shows when it is the lowest: the next one then has a layer to mix with.
         if not below or box is None:
@@ -480,6 +481,8 @@ class Stack(Struct):
         back.paths = paths
         if back.change == Change.MERGE or back.change == Change.RAISE:
             self.chosen += back.count - 1  # the highest of those that came back
+        elif back.change == Change.REMOVE:
+            self.chosen = back.to  # the one that was chosen before the layer came
         self.chosen = max(min(self.chosen, len(self.layers) - 1), 0)
         self.is_on_mask = is_of_mask and self.layers[self.chosen].mask is not None
         if is_resized:

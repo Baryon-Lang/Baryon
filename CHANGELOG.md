@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **A photograph is ready to be changed once it is open** in the example photo editor: the layer it
+  is on is chosen, not the clear one above it, so that a filter or a cut works at once. After
+  `Editor.undo` of a new layer, the layer that was chosen before is chosen again (roadmap
+  4.8.196).
 - **GIMP's locks, colour tags and data of plug-ins stay in `.xcf` files**: a layer keeps them as
   [`layer.kept`](docs/reference/image-layers.md#locks-colour-tags-and-data-of-plug-ins), an `Editor`
   also what is attached to the picture, and both are written back (roadmap 4.8.18.8). Until now they

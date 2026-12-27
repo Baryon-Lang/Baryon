@@ -88,7 +88,7 @@ another selection: 188,0,188
 copied: (8, 6) (0, 0) False
 cut and pasted: Picture *Pasted Paint 1 255,0,0 True
 pulled: 0,0,0 255,0,0 255,0,0
-one step: Picture *Paint 1 0,0,0
+one step: *Picture Paint 1 0,0,0
 the other: 255,0,0 False
 half selected: [255   0   0 153]
 elsewhere: Picture Paint 1 *From the first 203,0,170 True

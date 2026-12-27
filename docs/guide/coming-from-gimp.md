@@ -278,7 +278,9 @@ The MyPaint tool has no counterpart here.
 window around `Editor`. Change it to suit you, or run it with a picture from the
 repository's folder: `baryon run --release docs/examples/photo_editor -- holiday.jpg`.
 
-This is where it has what GIMP has. Its single keys are GIMP's.
+This is where it has what GIMP has. Its single keys are GIMP's. A photograph is chosen once it is
+open, as in GIMP, and has a clear layer above it: choose that one to paint without touching the
+photograph.
 
 | GIMP | In the example editor |
 | --- | --- |
