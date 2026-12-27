@@ -10,9 +10,11 @@ from images.profiles import Profile
 from images.selections import Selection
 from images_editing_area import Area
 from images_editing_colors import Colors
+from images_editing_depth import mode_of
 from images_editing_masks import copied_mask
 from images_editing_steps import (
     Change, Look, Step, changed_layer, exchange, look_of, put_together, show_as, turn_back,
+    with_image,
 )
 from images_editing_tiles import finish, keep_changed, memory_of
 from images_groups import size_of
@@ -36,7 +38,7 @@ class Going(Enum):
 class Stack(Struct):
     """Layers of one size, one of them chosen, that can go back to what they were."""
 
-    layers: list[Layer]  # the lowest first, each in mode "RGBA" and as large as the picture, and
+    layers: list[Layer]  # the lowest first, all as large as the picture and in one mode, and
     #                      each group right above what it holds, as `images_groups` says
     flat: Array[u8, 3]  # the layers put together: rows, columns, and red, green and blue
     shown: Array[u8, 3]  # the same in the colours of a screen, with a dashed line around what is
@@ -69,6 +71,12 @@ class Stack(Struct):
     def size(self) -> tuple[int, int]:
         """The picture's width and height."""
         return (self.flat.shape[1], self.flat.shape[0])
+
+    @property
+    def mode(self) -> str:
+        """The mode of the images of all layers: `"RGBA"`, or with more than 8 bits for a colour
+        `"RGBA;16"` or `"RGBA;F"`."""
+        return mode_of(self.layers)
 
     @property
     def can_undo(self) -> bool:
@@ -169,6 +177,33 @@ class Stack(Struct):
     def transpose(self: InOut[Self], method: Transpose) -> Raises[None, ValueError]:
         """Turns the picture by quarters or mirrors it, as `Image.transpose` does, as one step."""
         self._change_all(lambda image: image.transpose(method))
+
+    def convert(self: InOut[Self], mode: str) -> Raises[None, ValueError]:
+        """Gives all layers another `mode`, `"RGBA"`, `"RGBA;16"` or `"RGBA;F"`, as one step. More
+        bits for a colour keep a gradient smooth through many changes, and take twice the memory, or
+        four times with floats.
+
+        # Errors
+
+        `ValueError` for any other mode.
+        """
+        if mode not in ["RGBA", "RGBA;16", "RGBA;F"]:
+            raise ValueError(f"layers have the mode RGBA, RGBA;16 or RGBA;F, not {mode}")
+        if mode == self.mode:
+            return
+        layers: list[Layer] = []
+        for layer in self.layers:
+            if layer.is_group:
+                layers.append(layer.copy())
+                continue
+            layers.append(with_image(layer, layer.image.convert(mode)))
+            layers[-1].text = copied_text(layer.text)
+        self._finish()
+        step = Step(Change.DEPTH, self.chosen, self.look())
+        exchange(self.layers, layers)
+        step.held = layers
+        self._record(step)
+        self._refresh_all()
 
     def add_mask(self: InOut[Self]) -> Raises[None, ValueError]:
         """Gives the chosen layer a mask, which hides what is not selected, or nothing when nothing

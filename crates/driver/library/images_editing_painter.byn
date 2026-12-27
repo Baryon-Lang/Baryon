@@ -313,7 +313,7 @@ class Painter(Struct):
         left, top, right, bottom = box
         layer = self._done[-1].layer
         shares = self._shares(box)
-        ink = Image.new("RGBA", (right - left, bottom - top), color)
+        ink = Image.new(self.mode, (right - left, bottom - top), color)
         if self._mask_base.size > 0:
             self._done[-1].parts.append(part_of(self.layers[layer], box))
             before = self._mask_base[top:bottom, left:right].copy()

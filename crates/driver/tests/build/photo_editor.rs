@@ -109,8 +109,8 @@ fn the_example_photo_editor_survives_interrupted_strokes() -> io::Result<()> {
     Ok(())
 }
 
-/// The example editor paints, takes a stroke back, saves under a name typed in its dialog, and
-/// opens the file again.
+/// The example editor paints, takes a stroke back, saves 16 bits a colour under a name typed in its
+/// dialog, and opens the file again.
 #[test]
 fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-editor", EDITOR)?;
@@ -126,6 +126,8 @@ fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     screen.act("mousemove 400 300 mousedown 1 mousemove 500 300 mouseup 1")?;
     screen.act("mousemove 400 350 mousedown 1 mousemove 500 350 mouseup 1 key ctrl+z")?;
+    // The last row of the Edit menu gives colours 16 bits.
+    screen.act("mousemove 118 22 click 1 mousemove 118 385 click 1")?;
     screen.act("key ctrl+s key Home key 7 key Return")?;
     let saved = directory.join("7picture.png");
     let mut waits = 0;
@@ -142,7 +144,7 @@ fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
     let colors = wait_for(&screen, places, expected)?;
     running.kill()?;
     running.wait()?;
-    assert!(saved.exists());
+    assert_eq!(std::fs::read(saved)?[24], 16, "bits of a sample");
     assert_eq!(colors, expected);
     Ok(())
 }
