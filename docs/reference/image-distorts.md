@@ -1,10 +1,11 @@
 # Bending pictures
 
-`images.filters` bends a picture from [`images`](images.md) as water, a lens or a ball does, with
-the tools of GIMP's Distorts menu that move pixels and change none. [Image filters and
+`images.filters` bends a picture from [`images`](images.md) as water, a lens or a ball does, blows
+its wet paint about, or treats it as cloth and paper. These are the tools of GIMP's Distorts menu
+that move pixels; [Relief, prints and tiles](image-prints.md) has the others. [Image filters and
 layers](image-filters.md) explains what holds for all filters: a picture goes in, and a new one of
-the same mode and size comes out. It is a **preview**:
-[1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
+the same mode and size comes out. It is a **preview**: [1.0.0 does not
+promise](README.md#what-100-promises) to keep it as it is.
 
 | Name | What it does |
 | --- | --- |
@@ -17,6 +18,11 @@ the same mode and size comes out. It is a **preview**:
 | [`polar_coordinates(image, to_circle=True, angle=0.0, depth=1.0, backwards=False, from_top=False, border=Border.NONE)`](#rings) | Bends it into a ring, and lays a ring out straight |
 | [`kaleidoscope(image, mirrors=6, angle=0.0, turn=0.0, zoom=1.0, center=(0.5, 0.5), border=Border.LOOP)`](#mirrors-and-torn-rows) | One wedge of it, again and again between mirrors |
 | [`shift(image, amount=5, down=False, seed=0, border=Border.CLAMP)`](#mirrors-and-torn-rows) | Moves each row to the side at random |
+| [`wind(image, strength=10, threshold=0.05, blast=False, gust=Gust.LIGHT, from_right=False, seed=0)`](#wind) | Blows the paint of edges to the side |
+| [`value_propagate(image, toward=Toward.LIGHT, low=0.0, high=1.0, rate=1.0, sides=(True, True, True, True))`](#wind) | Lets the light, the dark, the solid or the clear grow by a pixel |
+| [`blinds(image, angle=30.0, slats=3, upright=False, border=Border.NONE)`](#cloth-and-paper) | Paints it on the slats of a blind |
+| [`curve_bend(image, upper, lower, border=Border.NONE)`](#cloth-and-paper) | Lays its upper and lower edge along two curves |
+| [`page_curl(image, size=0.5, radius=30.0, corner=Corner.LOWER_RIGHT, angle=45.0, back="white", see_through=0.2, shade=True)`](#cloth-and-paper) | Lifts a corner and rolls it back |
 
 To push parts of a picture about by hand, use [`warp`](image-retouch.md#warp). To turn, scale or
 slant all of it, use [`images.transforms`](image-transforms.md).
@@ -112,6 +118,58 @@ half a turn divided by `mirrors` wide, and repeats it round `center`, every othe
 `turn` turns what comes out. `shift` moves each row by a random whole number of pixels up to
 `amount`, or with `down` each column.
 
+## Wind
+
+`wind` blows from the left, or `from_right`: wherever a light thing ends, thin trails of random
+length up to `strength` run on over the dark behind it and fade. `Gust.DARK` lets dark things trail
+over light ones, and `Gust.BOTH` both. `blast` gives thick trails that do not fade. With more
+`threshold` only strong edges trail. For a wind from above, turn the picture before and after with
+`transpose`.
+
+`value_propagate` lets each pixel take the lightest colour among itself and the pixels beside, above
+and below it, so light things grow. `Toward.DARK` makes letters bolder, and `Toward.SOLID` pushes
+the edge of a cut-out layer outward by a pixel, `Toward.CLEAR` inward. `low` and `high` say which
+differences count, and `sides` which neighbours: left, right, above, below. For more than a pixel,
+call it again, or use [`dilate`](image-detail.md) for a square of light.
+
+## Cloth and paper
+
+`blinds` turns `slats` by `angle` degrees about their middle lines, so that gaps open between them.
+
+`curve_bend` bends a banner. Each curve is a list of points, from left to right: how far along the
+width, and how far down the height, both from 0 to 1. The picture reaches from the upper curve to
+the lower one in each column. A flat edge is one point, `[(0.0, 0.0)]` above and `[(0.0, 1.0)]`
+below.
+
+`page_curl` lifts a `corner` and rolls it over the page. `size` is how much of the way across is
+lifted, `radius` how thick the roll is, and `angle` which way it goes: 0 turns the page from the
+side, as in a book, 90 from below or above. What is uncovered is clear, so what comes back has an
+alpha even where the picture had none; lay it on the next page with
+[`with_layer`](image-filters.md):
+
+```python
+from images import Image
+from images.filters import page_curl
+from images.layers import with_layer
+
+
+def main() -> Raises[None, ValueError]:
+    first = page_curl(Image.new("RGB", (200, 200), "navy"), 0.4, 15.0, see_through=0.0)
+    book = with_layer(Image.new("RGB", (200, 200), "orange"), first)
+    print(first.mode, first.getpixel((195, 195)))
+    print(book.getpixel((20, 20)), book.getpixel((110, 110)), book.getpixel((195, 195)))
+```
+
+It prints the first page, its back and the next page:
+
+```text
+RGBA [0, 0, 0, 0]
+[0, 0, 128] [255, 255, 255] [255, 165, 0]
+```
+
+`blinds` and `curve_bend` keep the mode, so in a picture without alpha the gaps are black, or white
+with `Border.WHITE`. `CLAMP` and `LOOP` make no sense there and are refused.
+
 ## Errors
 
 | When | What |
@@ -120,6 +178,11 @@ half a turn divided by `mirrors` wide, and repeats it round `center`, every othe
 | A `period`, `aspect`, `radius` or `zoom` of 0 or below | `ValueError` |
 | `pinch`, `main`, `edge` or `amount` of `spherize` outside -1 to 1 | `ValueError` |
 | `depth` or `curvature` outside 0 to 1, `refraction` outside 1 to 100, or `mirrors` outside 1 to 1000 | `ValueError` |
+| `strength` of `wind` or `slats` outside 1 to 1,000,000, or `radius` of `page_curl` outside 1 to 1,000,000 | `ValueError` |
+| `threshold`, `low`, `high`, `rate`, `size` or `see_through` outside 0 to 1, or `low` above `high` | `ValueError` |
+| `angle` of `blinds` or `page_curl` outside 0 to 90, or a `back` that is no colour | `ValueError` |
+| A curve without a point, with one outside 0 to 1, or not from left to right | `ValueError` |
+| `Border.CLAMP` or `Border.LOOP` for `blinds` or `curve_bend` | `ValueError` |
 | An `amount` of `shift` outside 0 to 1,000,000, or a `seed` below 0 | `ValueError` |
 
 ## Where it differs from GIMP
@@ -128,8 +191,8 @@ The formulas are geometry or our own, stand with each function, and give another
 same settings: `whirl_pinch` works in a circle and not in an oval, and `lens_distortion` takes k1
 and k2 and not -100 to 100. Ripple's Tileable, Brighten of Lens Distortion, Spherize's Angle of View
 and the Offset, Trim and Expand of Kaleidoscope are not here.
-[Relief, prints and tiles](image-prints.md) has Emboss, Engrave, Mosaic, Newsprint and Video
-Degradation; Value Propagate, Wind, Blinds, Curve Bend and Page Curl are planned.
+Value Propagate has no way towards middle values or towards one colour, Curve Bend does not turn the
+picture, and Page Curl gives the page back and no layer of its own.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 published source of each.
@@ -144,6 +207,8 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 | `lens_distortion`, `kaleidoscope` | 1.4 |
 | `apply_lens`, `ripple`, `spherize` | 1.8, 1.9, 2.0 |
 | `whirl_pinch`, `waves`, `polar_coordinates` | 2.9, 3.0, 3.0 |
+| `wind`, `value_propagate` | 0.4, 0.7 |
+| `blinds`, `curve_bend`, `page_curl` | 1.3, 1.9, 2.1 |
 
 Each holds the picture as 32-bit floats twice, 0.6 GB for such a picture. Strong shrinking takes
 longer, up to 64 places for each pixel.

@@ -60,6 +60,9 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `lens_distortion` | Published: Brown (1966), "Decentering distortion of lenses", its two radial terms |
 | `polar_coordinates`, `kaleidoscope` | Geometry |
 | `shift` | Our own: a random whole number for each row |
+| `wind`, `value_propagate` | Our own, from what the manual says each does |
+| `blinds`, `curve_bend` | Geometry: a slat seen narrower by the cosine of its angle, and the way between two curves; the curves are those of `curves` |
+| `page_curl` | Geometry: a sheet rolled round a cylinder. Its shade and shadow are our choice |
 
 ## Relief, prints and tiles (`images_filters_prints`, `images_filters_mosaic`)
 
