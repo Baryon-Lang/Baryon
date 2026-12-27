@@ -145,7 +145,7 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 | Function | Seconds |
 | --- | --- |
 | `gaussian_blur`, `convolve` with 3 by 3 weights | 0.4, 1.2 |
-| `median_blur`, `tileable_blur`, `pixelize` | 0.2, 1.8, 1.9 |
+| `median_blur`, `pixelize`, `tileable_blur` | 0.2, 0.1, 1.8 |
 | `box_blur` | 1.4 |
 | `focus_blur`, `variable_blur` | 1.2, 1.3 |
 | `selective_blur` | 0.9 |

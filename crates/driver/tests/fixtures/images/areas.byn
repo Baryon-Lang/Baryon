@@ -121,6 +121,10 @@ def placed() -> Raises[None, ValueError]:
     print("focus", focus[4, 9, 0], focus[4, 10, 0], focus[4, 30, 0], focus[4, 31, 0])
     dots = pixelize(flat(), (6, 6), (0, 0), (0.5, 0.5), Block.SQUARE, "black").to_array(u8)
     print("blocks", dots[0, 0, :], dots[3, 3, :])
+    # Round blocks in tiles that start outside, and a grey picture, which weighs the red into grey.
+    grey = flat().convert("LA")
+    dots = pixelize(grey, (6, 5), (-2, 3), (0.5, 0.5), Block.ROUND, "red").to_array(u8)
+    print("round blocks", dots[0, 0, :], dots[5, 6, :], (dots[:, :, 0] == u8(76)).astype(int).sum())
     right = Array([[0.0, 0.0, 1.0]])
     for border in [Border.CLAMP, Border.LOOP, Border.WHITE]:
         print("past the edge", convolve(image, right, border=border).to_array(u8)[4, 39, 0])

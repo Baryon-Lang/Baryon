@@ -354,6 +354,7 @@ tileable_blur RGB [141 136 131] [123 116 110]
 mask 0 255 187 187
 focus 0 255 187 187
 blocks [0 0 0] [200 100  50]
+round blocks [124 255] [124 255] 8
 past the edge 0
 past the edge 255
 past the edge 255
