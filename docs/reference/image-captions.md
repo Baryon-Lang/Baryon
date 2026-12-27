@@ -119,9 +119,10 @@ not fit into the first, which is not read; the fields above stand in the first.
 
 An [`Editor`](image-editing.md#files) reads the caption of what it opens as `editor.caption`, whose
 fields a program can change, and `editor.save` writes it into JPEG, PNG, WebP, TIFF, XCF, PSD and
-PSB files. Of the text that the file had it keeps the fields above and drops everything else, and it drops the
-place too unless you save with `place=True`. `notes=False` leaves out everything. The description,
-the artist and the copyright among the camera's notes are made to say the same as the caption.
+PSB files. Of the text that the file had it keeps the fields above and drops everything else, and it
+drops the place too unless you save with `place=True`. `notes=False` leaves out everything. The
+description, the artist and the copyright among the camera's notes are made to say the same as the
+caption.
 
 ## Not there yet
 

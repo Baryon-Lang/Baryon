@@ -1,5 +1,5 @@
-//! The camera's notes and the caption in files with layers (roadmap 4.8.24.2): a built program reads
-//! those of `tests/fixtures/gimp_xcf` that `record_notes.py` had GIMP 3.2.2 and GIMP 2.8.22 save,
+//! The camera's notes and the caption in files with layers (roadmap 4.8.24.2): a built program
+//! reads those of `tests/fixtures/gimp_xcf` that `record_notes.py` had GIMP 3.2.2 and GIMP 2.8.22 save,
 //! writes them into files for GIMP and for Photoshop, and opens damaged files.
 
 use super::{baryon_build, package, program_command, stderr};
@@ -7,7 +7,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-/// What GIMP 3 made of 100 notes is, byte for byte, what the photograph had, and the files that are
+/// What GIMP 3 made of 135 notes is, byte for byte, what the photograph had, and the files that are
 /// saved are those that GIMP read every note from.
 #[test]
 fn files_with_layers_keep_notes_and_captions() -> io::Result<()> {

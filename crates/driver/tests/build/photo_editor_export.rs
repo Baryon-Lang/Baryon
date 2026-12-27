@@ -64,16 +64,20 @@ RGBA;F [[  0 137 188 225]
  [  0 137 188 255]]
 (2, 4, 3) True
 RGB;F 0.21586053
+Saved. Fog
+Saved, with the place where it was taken. Bergen
 ";
 
 /// Light opened from an `OpenEXR` file and saved again is the same, also what is brighter than
 /// white.
-/// It shows as sRGB in between, and a picture of 8 bits is saved as light too.
+/// It shows as sRGB in between, and a picture of 8 bits is saved as light too. A file with layers
+/// keeps all of the caption, and the editor says when that names a place.
 #[test]
 fn the_example_photo_editor_opens_and_saves_light() -> io::Result<()> {
     let main = r##"
-from export import light_of
+from export import light_of, save_whole
 from images import Image
+from images.captions import Caption
 from images.editing import Editor
 from pictures import opened
 
@@ -91,6 +95,10 @@ def main() -> Raises[None, OSError | ValueError]:
     print(again.shape, abs(again - light).max() < f32(0.00001))
     small = Editor.from_image(Image.new("RGB", (4, 4), "#808080"))
     print(light_of(small).mode, light_of(small).to_array(f32)[0, 0, 0])
+    small.caption = Caption(title="Fog")
+    print(save_whole(small, "fog.xcf"), Editor.open("fog.xcf").caption.title)
+    small.caption.city = "Bergen"
+    print(save_whole(small, "fog.psd"), Editor.open("fog.psd").caption.city)
 "##;
     let files: Vec<_> = std::iter::once(("main.byn", main))
         .chain(

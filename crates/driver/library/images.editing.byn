@@ -153,8 +153,8 @@ class Editor(Struct):
 
         The colour profile of the file becomes `profile`: `flat` and the layers keep their samples,
         and `shown` has the colours they mean. The notes of a camera in a PNG, JPEG,
-        WebP or TIFF file, or one with layers, become `exif`, and what is written about the picture there, its title,
-        author, copyright and the like, `caption`.
+        WebP or TIFF file, or one with layers, become `exif`, and what is written about the picture
+        there, its title, author, copyright and the like, `caption`.
 
         `is_simplified` says whether the file holds more than the editor keeps: guides
         outside of its picture, or a colour profile that is not read. Saving over such a file

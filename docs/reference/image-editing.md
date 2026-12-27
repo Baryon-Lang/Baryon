@@ -1193,11 +1193,12 @@ The layers of a Photoshop file mix as they do there, and a layer or a group that
 the chosen one does. An `.xcf` file keeps that for the modes that GIMP can mix so. `save` raises
 `ValueError` for a layer that a Photoshop file has no room for, such as one in the mode `HSV_HUE`.
 
-The [notes of the camera](image-exif.md) in a PNG, WebP, TIFF or JPEG file or one with layers become
-`exif`, and what is [written about the picture](image-captions.md), such as its title, author and
-copyright, becomes `caption`. `save` writes both into files of these formats, the notes put right for
-the picture as it is now and without the camera's small copy of it. So a photograph that is kept as
-an `.xcf` or `.psd` file while you work on it still says when it was taken once it is a JPEG file.
+The [notes of the camera](image-exif.md) in a PNG, WebP, TIFF or JPEG file or one with layers
+become `exif`, and what is [written about the picture](image-captions.md), such as its title, author
+and copyright, becomes `caption`. `save` writes both into files of these formats, the notes put
+right for the picture as it is now and without the camera's small copy of it. So a photograph that
+is kept as an `.xcf` or `.psd` file while you work on it still says when it was taken once it is a
+JPEG file.
 
 `save` drops the rest of what the opened file said about the picture:
 
