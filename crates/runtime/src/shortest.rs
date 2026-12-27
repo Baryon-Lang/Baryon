@@ -81,6 +81,9 @@ pub(crate) fn decimal<T: Binary>(value: T) -> Option<Decimal> {
     value.parts().map(fewest)
 }
 
+/// The length of the longest text of a float, `-1.2345678901234567e-308`.
+const LONGEST: usize = 24;
+
 /// [`decimal`]'s digits in the form Rust's `{:e}` has, such as `-1.5e-7`, with `inf` and `NaN`
 /// written as `{:e}` writes them.
 pub(crate) fn shortest<T: Binary + LowerExp>(value: T) -> String {
@@ -89,9 +92,20 @@ pub(crate) fn shortest<T: Binary + LowerExp>(value: T) -> String {
     };
     let digits = Digits::of(decimal.digits);
     let (first, rest) = digits.text().split_at(1);
-    let sign = if value.is_negative() { "-" } else { "" };
-    let point = if rest.is_empty() { "" } else { "." };
-    format!("{sign}{first}{point}{rest}e{}", decimal.first_exponent())
+    let exponent = decimal.first_exponent();
+    // Put together by hand: a call of `format!` takes longer than finding the digits.
+    let mut text = String::with_capacity(LONGEST);
+    if value.is_negative() {
+        text.push('-');
+    }
+    text.push_str(first);
+    if !rest.is_empty() {
+        text.push('.');
+        text.push_str(rest);
+    }
+    text.push_str(if exponent < 0 { "e-" } else { "e" });
+    text.push_str(Digits::of(u64::from(exponent.unsigned_abs())).text());
+    text
 }
 
 #[cfg(test)]
