@@ -145,16 +145,28 @@ class Editor(Struct):
         else:
             Image.fromarray(self.flat).save(path)
 
-    def fill(self: InOut[Self], color: str) -> Raises[tuple[int, int, int, int], ValueError]:
+    def fill(
+        self: InOut[Self], color: str, area: Selection | None = None
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Lays `color` on what is selected of the chosen layer, or on all of it, as one step. A
         clear colour, `"#00000000"`, clears it.
 
+        With an `area` it goes there only, and still not beyond what is selected. With
+        `Selection.region(Image.fromarray(editor.flat), place)` this is Bucket Fill: all that looks
+        like a place in the picture and hangs together with it.
+
         # Errors
 
-        `ValueError` for a colour that cannot be read.
+        `ValueError` for a colour that cannot be read, or an `area` of another size.
         """
         ink = Image.new("RGBA", self.size, color)
-        return self.replace(ink)
+        match area:
+            case Selection() as part:
+                if self.is_on_mask:
+                    return self._fill_mask(shares_from(ink), part)
+                return self.replace(part.apply(self.pixels().convert("RGBA"), ink))
+            case None:
+                return self.replace(ink)
 
     def replace(
         self: InOut[Self], image: Image, same_step: bool = False
@@ -324,6 +336,26 @@ class Editor(Struct):
             self.layers[chosen].mask = Selection.from_array(shares)
         self._going = Going.TRANSFORM
         return self._refresh(whole)
+
+    def _fill_mask(
+        self: InOut[Self], shares: Array[f32, 2], area: Selection
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """What `fill` does to the mask of the chosen layer in an `area`. A mask is finer than the
+        256 greys of a picture, so the rest of it must not go through one."""
+        if area.size != self.size:
+            raise ValueError("images and selection do not match")
+        box = self._area.bounds(self.size)
+        left, top, right, bottom = box
+        chooser = area._mask[top:bottom, left:right].copy()
+        if self._area.is_set:
+            chooser = chooser * self._area.shares[top:bottom, left:right]
+        chosen = self.chosen
+        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])))
+        self._done[-1].parts.append(part_of(self.layers[chosen], box))
+        new = shares[top:bottom, left:right].copy()
+        made = mixed_mask(self._done[-1].parts[0].before, new, chooser)
+        put_part(self.layers[chosen], MaskPart(left, top, made))
+        return self._refresh(box)
 
     def _swap_image(
         self: InOut[Self], image: Owned[Image], keeps: bool
