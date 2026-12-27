@@ -10,6 +10,9 @@ use std::io;
 use std::process::Command;
 use std::time::Duration;
 
+/// The colour of an open menu and of an empty list.
+const WHITE: [u8; 3] = [255; 3];
+
 /// A PNG file saved with 16 colours has a palette, one in greys has one channel, and the next with
 /// all colours has three. The picture in the window stays as it is.
 #[test]
@@ -148,15 +151,21 @@ fn the_example_photo_editor_writes_a_title() -> io::Result<()> {
     wait_for(&screen, [(305, 440)], [BACKGROUND])?;
     let place = [(500, 300)];
     let night = screen.colors(place)?;
-    screen.act(
-        "mousemove 36 22 click 1 sleep 0.2 mousemove 60 121 click 1 sleep 0.3 \
-         key Tab type Evening",
-    )?;
+    screen.act("mousemove 36 22 click 1")?;
+    // The menu, then the dialog, before a click or a key is meant for it.
+    assert_eq!(wait_for(&screen, [(130, 75)], [WHITE])?, [WHITE]);
+    screen.act("mousemove 60 121 click 1")?;
+    assert_eq!(wait_for(&screen, place, [BACKGROUND])?, [BACKGROUND]);
+    screen.act("key Tab type Evening")?;
     screen.act("key Tab Tab Tab type Ada")?;
     screen.act("key Tab Tab Tab Tab type Bergen")?;
     screen.act("key Return")?;
     assert_eq!(wait_for(&screen, place, night)?, night);
-    screen.act("key ctrl+s sleep 0.3 key Return sleep 0.5 key Return")?;
+    screen.act("key ctrl+s")?;
+    assert_eq!(wait_for(&screen, [(500, 90)], [WHITE])?, [WHITE]);
+    screen.act("key Return")?;
+    assert_eq!(wait_for(&screen, [(500, 90)], [BACKGROUND])?, [BACKGROUND]);
+    screen.act("key Return")?;
     let saved = directory.join("picture.png");
     let mut waits = 0;
     while !saved.exists() && waits < 500 {
