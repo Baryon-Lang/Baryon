@@ -86,6 +86,10 @@ from images_filters_glows import bloom as bloom
 from images_filters_glows import sparkle as sparkle
 from images_filters_glows import supernova as supernova
 from images_filters_glows import vignette as vignette
+from images_filters_gradient_flares import Glow as Glow
+from images_filters_gradient_flares import Reflections as Reflections
+from images_filters_gradient_flares import Shine as Shine
+from images_filters_gradient_flares import gradient_flare as gradient_flare
 from images_filters_hues import color_balance as color_balance
 from images_filters_hues import color_temperature as color_temperature
 from images_filters_hues import color_to_alpha as color_to_alpha
@@ -163,6 +167,8 @@ from images_filters_sheets import Corner as Corner
 from images_filters_sheets import blinds as blinds
 from images_filters_sheets import curve_bend as curve_bend
 from images_filters_sheets import page_curl as page_curl
+from images_filters_signals import alien_map as alien_map
+from images_filters_signals import broadcast_safe as broadcast_safe
 from images_filters_strokes import van_gogh as van_gogh
 from images_filters_tiles import paper_tile as paper_tile
 from images_filters_tiles import recursive_transform as recursive_transform
@@ -199,3 +205,5 @@ from images_maps import Metric as Metric
 from images_parts import Model as Model
 from images_recolor import Greys as Greys
 from images_recolor import HueRange as HueRange
+from images_signals import Broadcast as Broadcast
+from images_signals import TooHot as TooHot

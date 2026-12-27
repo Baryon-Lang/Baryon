@@ -162,6 +162,8 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 | Tone Mapping > Reinhard, Stress, Retinex | [`tone_map`, `stress`, `retinex`](../reference/image-range.md) ≠ |
 | Desaturate > Color to Gray | [`color_to_grey`](../reference/image-range.md) ≠ |
 | Map > Rotate Colors, Sample Colorize | `rotate_colors` ≠, `match_colors` ≠ |
+| Map > Alien Map | `alien_map` |
+| Hot | [`broadcast_safe`](../reference/image-colors.md#colours-too-strong-for-television) ≠ |
 | Info > Histogram, Border Average | Work on the numbers of `image.to_array(f32)` |
 
 `broadcast_safe` works out the light of a colour first, as the television standards do, where GIMP's
@@ -201,6 +203,7 @@ strong.
 | Map > Tile, Small Tiles, Tile Seamless | [`tile`, `small_tiles`, `tile_seamless` ≠](../reference/image-tiles.md) |
 | Map > Paper Tile, Recursive Transform | `paper_tile` ≠, `recursive_transform` ≠ |
 | Light and Shadow > Bloom, Supernova, Lens Flare | [`bloom`](../reference/image-lights.md) ≠, `supernova` ≠, `lens_flare` ≠ |
+| Light and Shadow > Gradient Flare | [`gradient_flare`](../reference/image-lights.md#a-flare-of-your-own) ≠ |
 | Light and Shadow > Sparkle, Vignette | `sparkle` ≠, `vignette` ≠ |
 | Light and Shadow > Drop Shadow, Long Shadow | [`drop_shadow`, `long_shadow`](../reference/image-shadows.md) |
 | Light and Shadow > Perspective, Inner Glow | `perspective_shadow`, `inner_glow` ≠ |
