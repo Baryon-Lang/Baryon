@@ -49,7 +49,8 @@ def main() -> Raises[None, OSError | ValueError]:
         made = f"written-{name}.xcf"
         save_layers(made, given.layers, given.size, paths={"Round": Path.ellipse((9, 9, 40, 30))})
         back = open_filtered(made)
-        print(name, version(made), len(filters_in(back.layers)), alike(given, back), len(back.paths))
+        count = len(filters_in(back.layers))
+        print(name, version(made), count, alike(given, back), len(back.paths))
         # The layers of an editor are as large as the picture, and those of the file are not.
         editor = open_editor(f"{name}.xcf")
         editor.save("edited.xcf")

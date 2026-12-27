@@ -251,8 +251,8 @@ def save_layers(
     replaced. The `layers` of an `Editor` do as well, and are copied when some lie in groups.
 
     Filters that stay on a layer of an `Editor` go along when GIMP 3 knows them, as
-    `images.gimp_filters` says, which makes it a file for GIMP 3 alone. Of others the file holds what
-    they made.
+    `images.gimp_filters` says, which makes it a file for GIMP 3 alone. Of others the file holds
+    what they made.
 
     For a name that ends in `.psd` or `.psb` it is a file of Photoshop, which mixes the layers as
     sRGB numbers, as `merge_layers` does with those that are `in_numbers`. An XCF file keeps that

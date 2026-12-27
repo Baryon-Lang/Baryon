@@ -53,8 +53,8 @@ in all. `with_filters` and `use_filters` take 178956970 for it.
 
 [`save_layers`](image-layers.md) and [`Editor.save`](image-editing.md#files) write the filters into
 an `.xcf` file, with the pixels before them, when GIMP knows each filter of the layer: by a name of
-the [table](#the-filters) and with all its settings. No import of `images.gimp_filters` is needed for
-that. GIMP 3 then shows and changes them, and such a file is for GIMP 3 alone. A layer with any
+the [table](#the-filters) and with all its settings. No import of `images.gimp_filters` is needed
+for that. GIMP 3 then shows and changes them, and such a file is for GIMP 3 alone. A layer with any
 other filter, such as `LayerFilter("Vignette")` for one of your own, is saved as what its filters
 made of it, and so are all layers in a file of Photoshop.
 
