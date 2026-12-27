@@ -236,8 +236,8 @@ each may carry new features as well as fixes.
   written once for each function, not at every point where the function can end. The example photo
   editor builds in 17.9 s, from 22.7, as a release build (roadmap 2.62).
 - `fft`, `ifft`, `fft2` and `ifft2` of a large matrix take about half the time, with the same
-  results: `fft2` of 2,048 by 2,048 complex numbers takes 78 ms on one core, from 167, and 33 on
-  four, from 62 (roadmap 3.10.28).
+  results: `fft2` of 2,048 by 2,048 complex numbers takes 91 ms on one core, from 157, and 28 on
+  four, from 54 (roadmap 3.10.28).
 
 ### What may need a change in your program
 
