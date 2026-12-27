@@ -25,6 +25,14 @@ fn selections_follow_their_definitions() -> io::Result<()> {
                 "images_colors.byn",
                 include_str!("../../library/images_colors.byn"),
             ),
+            (
+                "images_distinct.byn",
+                include_str!("../../library/images_distinct.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
             ("raster.byn", include_str!("../../library/raster.byn")),
         ],
         &[
@@ -81,6 +89,38 @@ two points: 0.0
 circle: 3.14159
 round corners: 3114.16 of 3114.16
 ";
+
+/// Selecting by colour in a picture of bytes, by a table or not, selects the pixels it selects in
+/// the same picture of floats.
+#[test]
+fn bytes_are_as_alike_as_floats() -> io::Result<()> {
+    let found = printed_beside(
+        "images-alike",
+        include_str!("../fixtures/images/alike.byn"),
+        &[
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_distinct.byn",
+                include_str!("../../library/images_distinct.byn"),
+            ),
+            (
+                "images_select.byn",
+                include_str!("../../library/images_select.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            ("raster.byn", include_str!("../../library/raster.byn")),
+        ],
+        &[],
+    )?;
+    assert_eq!(found, "617738 selected, 0 wrong\n");
+    Ok(())
+}
 
 /// Every way that the scissors find costs what `SciPy`'s `dijkstra` says the cheapest one costs,
 /// and a circle in noise is followed to within a pixel or so.
