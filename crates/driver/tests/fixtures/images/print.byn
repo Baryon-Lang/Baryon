@@ -27,6 +27,24 @@ def refused(path: str, dpi: tuple[f64, f64]) -> str:
     return "saved"
 
 
+def refused_with_notes(ending: str, dpi: tuple[f64, f64]) -> Raises[str, OSError]:
+    """Why a picture with a camera's notes is not saved with `dpi`, by an editor and as layers."""
+    said = ""
+    try:
+        editor = Editor.open("print-notes.jpg")
+        editor.dpi = dpi
+        editor.save("no." + ending)
+    except ValueError as error:
+        said = error.message
+    try:
+        notes = exif_in("print-notes.jpg")
+        if notes is not None:
+            save_layers("no.xcf", [Layer(Image.new("L", (2, 2)))], (2, 2), exif=notes.data, dpi=dpi)
+    except ValueError as error:
+        return f"{said}; {error.message}"
+    return said + "; saved"
+
+
 def damaged(name: str) -> Raises[None, OSError]:
     """Counts what each file gives that has one byte of `name` changed."""
     data = Array.fromfile(name, u8)
@@ -95,5 +113,9 @@ def main() -> Raises[None, OSError | ValueError]:
     print(refused("no.gif", (72.0, 72.0)))
     print(refused("no.png", (0.0, 72.0)))
     print(refused("no.png", (72.0, 30001.0)))
+    nothing = float("nan")
+    for dpi in [(nothing, 72.0), (72.0, float("inf")), (1e300, 72.0), (-1.0, 72.0)]:
+        for ending in ["jpg", "psd"]:
+            print(refused_with_notes(ending, dpi))
     for name in others:
         damaged(name)

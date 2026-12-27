@@ -293,11 +293,11 @@ def _write(
 ) -> Raises[None, OSError | ValueError]:
     """What `save_layers` does, for layers that groups hold."""
     name = path.lower()
+    if dpi is not None:
+        check_dpi(dpi)
     notes: Array[u8, 1] | None = None
     if exif is not None:
         notes = exif.copy() if dpi is None else exif_with_dpi(exif, dpi)
-    if dpi is not None:
-        check_dpi(dpi)
     if name.endswith(".psd") or name.endswith(".psb"):
         written_as(".psd .psb")
         is_large = name.endswith(".psb")
