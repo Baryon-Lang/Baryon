@@ -115,6 +115,14 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `superpixels` | Published: Achanta and others, "SLIC superpixels compared to state-of-the-art superpixel methods" (IEEE Transactions on Pattern Analysis and Machine Intelligence 34, 2012). Ours: each pixel looks at the clusters of its cell and the eight around, and islands stay |
 | `waterpixels` | Published: Machairas and others, "Waterpixels" (IEEE Transactions on Image Processing 24, 2015), and Meyer, "Topographic distance and watershed lines" (Signal Processing 38, 1994). Ours: the grid is of squares, and the water of a cell rises from its lowest pixel near the middle |
 | `brush_strokes` | Published: Litwinowicz, "Processing images and video for an impressionist effect" (SIGGRAPH 1997), and Hertzmann, "Painterly rendering with curved brush strokes of multiple sizes" (SIGGRAPH 1998). The strokes are straight, as in the first; bristles, relief and settings are our own |
+| `add_border` | GIMP's manual, "Add Border", which says how light each side is. That the corners are cut at a slant is our choice |
+| `fuzzy_border` | Our own rule: a square is there with a chance that falls evenly from the border inwards |
+| `round_corners` | Geometry |
+| `slide` | Published: ISO 1007, the sizes of 35 mm film for cameras. Where the letters stand is our choice |
+| `fog`, `old_photo` | Our own rules, from the noise of `images.render` and the filters above |
+| `stains` | Published: Deegan and others, "Capillary flow as the cause of ring stains from dried liquid drops" (Nature 389, 1997), for the dark rim, and Beer's law for how a layer darkens. The outline is our own |
+| `carve` | Lambert's law on the blurred stencil, as in `bump_map`, and a shadow of our own |
+| `chrome` | Published: Blinn and Newell, "Texture and reflection in computer generated images" (Communications of the ACM 19, 1976), for the mirror. The round edge is geometry, and the sky and the land are our own |
 
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 
