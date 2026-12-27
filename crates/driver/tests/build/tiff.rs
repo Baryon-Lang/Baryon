@@ -118,7 +118,7 @@ const READER: [(&str, &str); 7] = [
 ];
 
 /// The files that write one, beyond the reader's.
-const WRITER: [(&str, &str); 4] = [
+const WRITER: [(&str, &str); 5] = [
     (
         "tiff_write.byn",
         include_str!("../../library/tiff_write.byn"),
@@ -134,6 +134,10 @@ const WRITER: [(&str, &str); 4] = [
     (
         "zlib_deflate.byn",
         include_str!("../../library/zlib_deflate.byn"),
+    ),
+    (
+        "zlib_matches.byn",
+        include_str!("../../library/zlib_matches.byn"),
     ),
 ];
 

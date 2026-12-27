@@ -376,6 +376,11 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`zlib` and `gzip` compress in half to four fifths of the time**, with the same bytes at every
+  level, and so do PNG pictures, FITS images coded `GZIP_1` and `GZIP_2` and the other files that
+  hold deflate streams. On one core a 1024 by 1024 color picture is saved as PNG in 208 ms, from
+  421, and a 2048 by 2048 FITS image of `i16`s coded `GZIP_2` in 0.63 s, from 1.30, where AstroPy
+  takes 0.81 ([Compression](docs/reference/compression.md#zlibcompress), roadmap 3.27.15).
 - **`HCOMPRESS_1` images are read and written in less than half the time**, with the same bytes: a
   2048 by 2048 image of `i16`s is written in 65 ms on one core, from 170, and read in 69, from 159,
   where AstroPy takes 118 and 120

@@ -1,0 +1,133 @@
+"""Internal file of `zlib` (decision 0049): how its encoder finds bytes that came before. As in
+zlib, the data moves through a window of 65,536 bytes; every three bytes hash to a number, the
+positions that share one are chained, the newest first, and the search walks the chain for the
+longest match. A program cannot import this file.
+"""
+
+
+class Window(Struct):
+    """The part of the data being looked at, and its positions chained by the hash of the three
+    bytes that start there. Positions are counted from `base`, so that they fit 16 bits and the
+    tables stay in the processor's nearest memory."""
+
+    # The data's bytes from `base`, with room behind them to read eight at a time.
+    bytes: Fixed[u8, (65544,)]
+    heads: Fixed[u16, (32768,)]  # the newest position of each hash plus one, 0 for none
+    # How far back the next of a position's chain is, at the position's lowest 15 bits. The last
+    # of a chain leads to before the window's base, where the search ends.
+    steps: Fixed[u16, (32768,)]
+    base: int  # where in the data the window begins
+    stop: int  # where in the data it ends
+
+
+def load(window: InOut[Window], data: Array[u8, 1], position: int) -> None:
+    """Moves `window` on along `data` until the 262 bytes from `position` are in it, or all there
+    are. The 32,506 bytes before `position`, as far as a match may reach back, stay in it."""
+    n = len(data)
+    while window.stop < min(position + 262, n):
+        if window.stop - window.base == 65536:
+            for i in range(32768):
+                window.bytes[i] = window.bytes[32768 + i]
+            for hash in range(32768):
+                # A position that falls out counts as none.
+                window.heads[hash] = max(window.heads[hash], u16(32768)) - u16(32768)
+            window.base += 32768
+        filled = window.stop - window.base
+        size = min(65536 - filled, n - window.stop)
+        for i in range(size):
+            window.bytes[filled + i] = data[window.stop + i]
+        window.stop += size
+
+
+def enter(window: InOut[Window], first: int, stop: int) -> None:
+    """Adds the positions from `first` to before `stop`, counted from the window's base, to their
+    chains. The two bytes from `stop` are in the window."""
+    hash = (int(window.bytes[first]) << 5) ^ int(window.bytes[first + 1])
+    for position in range(first, stop):
+        # zlib's hash, 15 bits: a byte is shifted out once three have come after it.
+        hash = ((hash << 5) ^ int(window.bytes[position + 2])) & 32767
+        window.steps[position & 32767] = u16(position + 1 - int(window.heads[hash]))
+        window.heads[hash] = u16(position + 1)
+
+
+def enter_one(window: InOut[Window], position: int) -> int:
+    """Adds one position, as `enter` does, and gives the step from it to the one before it in its
+    chain."""
+    first = int(window.bytes[position])
+    second = int(window.bytes[position + 1])
+    hash = ((first << 10) ^ (second << 5) ^ int(window.bytes[position + 2])) & 32767
+    step = position + 1 - int(window.heads[hash])
+    window.heads[hash] = u16(position + 1)
+    window.steps[position & 32767] = u16(step)
+    return step
+
+
+def _eight(window: Window, at: int) -> u64:
+    """The eight bytes from `at`, the first the lowest, as one number: the compiler makes one
+    read of it."""
+    with unsafe:  # `at` is at most 65,535, and `bytes` has eight more
+        return (
+            u64(window.bytes.unchecked[at])
+            | (u64(window.bytes.unchecked[at + 1]) << u64(8))
+            | (u64(window.bytes.unchecked[at + 2]) << u64(16))
+            | (u64(window.bytes.unchecked[at + 3]) << u64(24))
+            | (u64(window.bytes.unchecked[at + 4]) << u64(32))
+            | (u64(window.bytes.unchecked[at + 5]) << u64(40))
+            | (u64(window.bytes.unchecked[at + 6]) << u64(48))
+            | (u64(window.bytes.unchecked[at + 7]) << u64(56))
+        )
+
+
+def _alike(window: Window, start: int, position: int, most: int) -> int:
+    """How many bytes from `start` are the same as those from `position`, at most `most`."""
+    length = 0
+    while length < most:
+        unlike = _eight(window, start + length) ^ _eight(window, position + length)
+        if unlike != u64(0):
+            while unlike & u64(255) == u64(0):
+                unlike = unlike >> u64(8)
+                length += 1
+            break
+        length += 8
+    return min(length, most)
+
+
+def longest(
+    window: Window, position: int, step: int, previous: int, tries: int, nice: int, reach: int
+) -> tuple[int, int]:
+    """The longest match, at most 258 bytes, for the bytes at `position` among the earlier
+    positions of its chain, the first of them `step` bytes back, trying at most `tries` of them,
+    stopping at one of `nice` bytes and looking less than `reach` bytes back, as zlib's
+    `longest_match` does. Positions are counted from the window's base. Gives the length and
+    distance; a match must be longer than `previous`, at least 2, and with none the length is
+    `previous` and the distance 0.
+
+    A candidate's bytes are compared from the start only when the last few of the length to beat
+    agree, so most of a long chain costs two reads each."""
+    best = previous
+    distance = 0
+    most = min(window.stop - window.base - position, 258)
+    if best >= most:
+        return (best, distance)
+    enough = min(nice, most)
+    lowest = max(position - reach + 1, 0)
+    # The last bytes of a match one longer than the best, up to eight, and where they begin.
+    offset = max(best - 7, 0)
+    kept = u64(8 * max(7 - best, 0))
+    wanted = _eight(window, position + offset) << kept
+    start = position - step
+    left = tries
+    while start >= lowest and left > 0:
+        if _eight(window, start + offset) << kept == wanted:
+            length = _alike(window, start, position, most)
+            if length > best:
+                best = length
+                distance = position - start
+                if length >= enough:
+                    break
+                offset = max(best - 7, 0)
+                kept = u64(8 * max(7 - best, 0))
+                wanted = _eight(window, position + offset) << kept
+        start -= int(window.steps[start & 32767])
+        left -= 1
+    return (best, distance)
