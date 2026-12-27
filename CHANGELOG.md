@@ -9,6 +9,8 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Title and author in the example photo editor**: its File menu asks what to write about a picture,
+  which JPEG, PNG, WebP and TIFF files then carry (roadmap 4.8.10.35).
 - **Three more filters in the example photo editor**: Strange colours, Safe for television and Sun
   with rays are GIMP's Alien Map, Hot and Gradient Flare (roadmap 4.8.10.34).
 - **Filters go back into `.xcf` files**: `save_layers` and `Editor.save` keep the filters of a layer

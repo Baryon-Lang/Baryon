@@ -1,5 +1,6 @@
 //! What the example photo editor asks before it saves a PNG file (`docs/examples/photo_editor`,
-//! roadmap 4.8.163), and the `OpenEXR` files that it opens and saves (roadmap 4.8.10.30).
+//! roadmap 4.8.163), the `OpenEXR` files that it opens and saves (roadmap 4.8.10.30), and what a
+//! person writes about a picture (roadmap 4.8.10.35).
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
@@ -105,5 +106,101 @@ def main() -> Raises[None, OSError | ValueError]:
     let output = Command::new(program).current_dir(&*directory).output()?;
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
     assert_eq!(String::from_utf8_lossy(&output.stdout), LIGHT);
+    Ok(())
+}
+
+/// A title and an author typed in the window go into the PNG file saved next, and the city does not
+/// while nobody asks for the place.
+#[test]
+fn the_example_photo_editor_writes_a_title() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-title", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(305, 440)], [BACKGROUND])?;
+    let place = [(500, 300)];
+    let night = screen.colors(place)?;
+    screen.act(
+        "mousemove 36 22 click 1 sleep 0.2 mousemove 60 121 click 1 sleep 0.3 \
+         key Tab type Evening",
+    )?;
+    screen.act("key Tab Tab Tab type Ada")?;
+    screen.act("key Tab Tab Tab Tab type Bergen")?;
+    screen.act("key Return")?;
+    assert_eq!(wait_for(&screen, place, night)?, night);
+    screen.act("key ctrl+s sleep 0.3 key Return sleep 0.5 key Return")?;
+    let saved = directory.join("picture.png");
+    let mut waits = 0;
+    while !saved.exists() && waits < 500 {
+        std::thread::sleep(Duration::from_millis(20));
+        waits += 1;
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    let file = std::fs::read(saved)?;
+    let text = String::from_utf8_lossy(&file);
+    let found = ["Evening", "Ada", "Bergen"].map(|word| text.contains(word));
+    assert_eq!(found, [true, true, false]);
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
+/// What the program below prints: the texts as a person sees them, whether one changed, and the
+/// caption then.
+const CAPTION: &str = "\
+Example, Ada; Bob | fog, sea
+False ['Example, Ada', 'Bob'] ['fog', 'sea'] NO 4
+True ['Bob'] ['fog', 'sea'] NO 4
+True ['Bob'] ['fog', 'harbour'] | Sweden 4
+";
+
+/// The texts of the window go into a caption and leave its other fields alone, but for the letters
+/// of a country that is no longer the one named.
+#[test]
+fn the_example_photo_editor_changes_a_caption() -> io::Result<()> {
+    let main = r##"
+from captions import Captioning
+from images.captions import Caption
+
+
+def main():
+    caption = Caption(
+        creators=["Example, Ada", "Bob"], keywords=["fog", "sea"], country="Norway",
+        country_code="NO", rating=4,
+    )
+    texts = Captioning.of(caption)
+    print(texts.creators, "|", texts.keywords)
+    is_changed = texts.put_into(caption)
+    print(is_changed, caption.creators, caption.keywords, caption.country_code, caption.rating)
+    texts.creators = " Bob ;"
+    is_changed = texts.put_into(caption)
+    print(is_changed, caption.creators, caption.keywords, caption.country_code, caption.rating)
+    texts.keywords = "fog,, harbour"
+    texts.country = "Sweden"
+    is_changed = texts.put_into(caption)
+    print(
+        is_changed, caption.creators, caption.keywords, caption.country_code + "|", caption.country,
+        caption.rating,
+    )
+"##;
+    let files: Vec<_> = std::iter::once(("main.byn", main))
+        .chain(
+            EDITOR
+                .iter()
+                .copied()
+                .filter(|(name, _)| *name == "captions.byn"),
+        )
+        .collect();
+    let directory = package("photo-caption", &files)?;
+    let (built, program) = baryon_build(&directory)?;
+    assert!(built.status.success(), "{}", stderr(&built));
+    let output = Command::new(program).output()?;
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), CAPTION);
     Ok(())
 }

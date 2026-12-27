@@ -127,8 +127,10 @@ class Export(Struct):
                 ui.beside()
                 ui.text("..." if size == 0 else _size_text(size))
             has_all = format != "PNG" or self.colours == Colours.ALL
-            if editor.exif is not None and has_all:
-                self.keeps_notes = ui.check_box("Keep the camera's notes", self.keeps_notes)
+            has_caption = len(editor.caption.to_xmp()) > 0
+            if (editor.exif is not None or has_caption) and has_all:
+                notes = "Keep the title, the author and the camera's notes"
+                self.keeps_notes = ui.check_box(notes, self.keeps_notes)
                 if self.keeps_notes:
                     ui.beside()
                     self.keeps_place = ui.check_box("and the place", self.keeps_place)

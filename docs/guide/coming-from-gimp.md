@@ -273,7 +273,7 @@ The MyPaint tool has no counterpart here.
 
 ## An editor with a window
 
-[`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 5,200 lines, a
+[`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 5,600 lines, a
 window around `Editor`. Change it to suit you, or run it with a picture from the
 repository's folder: `baryon run --release docs/examples/photo_editor -- holiday.jpg`.
 
@@ -282,6 +282,7 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | GIMP | In the example editor |
 | --- | --- |
 | File > New, Open, Export As, Close View | File: New, Open, Save as, Close. A name in `.xcf` or `.psd` keeps the layers, and one in `.exr` light in floats |
+| Image > Metadata > Edit Metadata | File: Title and author, with who made it, whose it is, keywords and the place |
 | Edit > Undo, Redo, Cut, Copy, Paste, Clear, Fill with FG Color | Edit, or the same keys with Control |
 | Edit > Undo History | The list of steps at the lower right |
 | Select > All, None, Invert, Feather, Grow, Shrink, Border, Distort | The tool Select, and its menu Change |
