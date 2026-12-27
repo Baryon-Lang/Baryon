@@ -5,7 +5,7 @@ The functions behind `images.filters` work them out, and their files name their 
 setting means where those leave it open was read off pictures that GIMP 3.2.2 made.
 """
 
-from math import ceil, floor
+from math import ceil, floor, inf
 
 from images import Image
 from images_blur import Border, balance, convolved
@@ -15,7 +15,7 @@ from images_covers import Box, around, cover_of, laid_under, seen_from, softened
 from images_edges import gradient
 from images_light import light_of
 from images_maps import Metric, distance_map, normal_map, scaled_to
-from images_smooth import Neighborhood, median_blurred
+from images_smooth import Neighborhood, is_near
 from images_solid import solid_mode
 from images_whole import closed, opened
 
@@ -74,12 +74,45 @@ def _grown(cover: Array[f32, 2], by: int, shape: int) -> Raises[Array[f32, 2], V
     if by == 0:
         return cover.copy()
     rows, columns = cover.shape
-    picture = Array.zeros((rows, columns, 4), f64)
-    picture[:, :, 3] = cover.astype(f64)
-    shapes = [Neighborhood.SQUARE, Neighborhood.CIRCLE, Neighborhood.DIAMOND]
-    share = 1.0 if by > 0 else 0.0
-    made = median_blurred(picture, abs(by), shapes[shape], share, share)
-    return made[:, :, 3].astype(f32)
+    radius = abs(by)
+    kind = [Neighborhood.SQUARE, Neighborhood.CIRCLE, Neighborhood.DIAMOND][shape]
+    sign = f32(1 if by > 0 else -1)  # the smallest number is the largest of the turned ones
+    sides = [_side(kind, i, radius) for i in range(radius + 1)]
+    made = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        best = Array.fill(columns, -f32(inf))
+        for i in range(-radius, radius + 1):
+            _raise_to(best, cover[max(0, min(rows - 1, row + i)), :], sides[abs(i)], sign)
+        for column in range(columns):
+            made[row, column] = sign * best[column]
+    return made
+
+
+def _side(kind: Neighborhood, i: int, radius: int) -> int:
+    """How far the shape reaches to each side in the row `i` below its middle."""
+    side = 0
+    while side < radius and is_near(kind, i, side + 1, radius):
+        side += 1
+    return side
+
+
+def _raise_to(best: InOut[Array[f32, 1]], line: Array[f32, 1], side: int, sign: f32) -> None:
+    """Raises each number of `best` to the largest of `sign` times those of `line` that are at most
+    `side` away. Three looks at each number do for any `side` (van Herk, Pattern Recognition Letters
+    13, 1992): `line` falls into blocks as long as the reach, and any reach is the end of one block
+    and the start of the next."""
+    count, block = len(line), 2 * side + 1
+    before = Array.fill(count + 2 * side, -f32(inf))  # the largest from the start of the block on
+    after = Array.fill(count + 2 * side, -f32(inf))  # and from here to its end
+    for at in range(count + 2 * side):
+        here = sign * line[at - side] if side <= at < side + count else -f32(inf)
+        before[at] = here if at % block == 0 else max(before[at - 1], here)
+    for at in range(count + 2 * side - 1, -1, -1):
+        here = sign * line[at - side] if side <= at < side + count else -f32(inf)
+        is_last = at % block == block - 1 or at == count + 2 * side - 1
+        after[at] = here if is_last else max(after[at + 1], here)
+    for column in range(count):
+        best[column] = max(best[column], after[column], before[column + 2 * side])
 
 
 def _nudged(cover: Array[f32, 2], right: f64, down: f64) -> Array[f32, 2]:
