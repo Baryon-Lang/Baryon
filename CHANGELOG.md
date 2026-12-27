@@ -15,7 +15,9 @@ each may carry new features as well as fixes.
   [`ui.focus_number`](docs/reference/gui.md) (roadmap 4.8.199).
 - **Two pictures in one** in the example photo editor: Open as layer puts a file above the picture
   that is open, Paste goes into a mask while that is painted, and Mask by brightness lays the bright
-  parts of one exposure on another. `Editor.add_mask` takes the mask to give (roadmap 4.8.198).
+  parts of one exposure on another. `Editor.add_mask` takes the mask to give (roadmap 4.8.198). A
+  paste leaves the rest of a mask as fine as it was, and `.psb` files show in the dialog (roadmap
+  4.8.205).
 - **Squares where a picture is clear** in the window of the example photo editor, which had black
   there, and white in a JPEG file. `Editor.alpha` says where that is, quickly after a small change,
   and `Editor.save` takes a `background` for formats without clear parts (roadmap 4.8.197).

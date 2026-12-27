@@ -66,20 +66,25 @@ RGBA;F [[  0 137 188 225]
 RGB;F 0.21586053
 Saved. Fog
 Saved, with the place where it was taken. Bergen
-['DSC_1.JPG', 'picture.png', 'picture.png']
+['DSC_1.JPG', 'a.psb', 'picture.png']
+2 3
+[1.  0.3]
 ";
 
 /// Light opened from an `OpenEXR` file and saved again is the same, also what is brighter than
 /// white.
 /// It shows as sRGB in between, and a picture of 8 bits is saved as light too. A file with layers
-/// keeps all of the caption, and the editor says when that names a place.
+/// keeps all of the caption, and the editor says when that names a place. One of Photoshop's large
+/// files opens with its highest layer chosen, and a paste into a mask leaves the rest of it alone.
 #[test]
 fn the_example_photo_editor_opens_and_saves_light() -> io::Result<()> {
     let main = r##"
+from exchange import into_mask
 from export import light_of, save_whole
 from images import Image
 from images.captions import Caption
 from images.editing import Editor
+from images.selections import Selection
 from pictures import Pictures, opened
 
 
@@ -100,14 +105,25 @@ def main() -> Raises[None, OSError | ValueError]:
     print(save_whole(small, "fog.xcf"), Editor.open("fog.xcf").caption.title)
     small.caption.city = "Bergen"
     print(save_whole(small, "fog.psd"), Editor.open("fog.psd").caption.city)
-    print([Pictures.first(name).name_to_save() for name in ["DSC_1.JPG", "a.tif", "Night sky"]])
+    print([Pictures.first(name).name_to_save() for name in ["DSC_1.JPG", "a.psb", "Night sky"]])
+    small.add_layer("Upper")
+    small.choose(0)
+    small.save("fog.psb")
+    print(opened("fog.psb").chosen, len(small.layers))
+    small.add_mask(Selection.from_array(Array.fill((4, 4), f32(0.3))))
+    into_mask(small, Image.new("RGBA", (1, 1), "#ffffff"), (0, 0))
+    match small.mask():
+        case Selection() as mask:
+            print(mask.to_array()[0, 0:2])
+        case None:
+            print("no mask")
 "##;
     let files: Vec<_> = std::iter::once(("main.byn", main))
         .chain(
             EDITOR
                 .iter()
                 .copied()
-                .filter(|(name, _)| ["export.byn", "pictures.byn", "squares.byn"].contains(name)),
+                .filter(|(name, _)| ["exchange.byn", "export.byn", "pictures.byn", "squares.byn"].contains(name)),
         )
         .collect();
     let directory = package("photo-light", &files)?;

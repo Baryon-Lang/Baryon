@@ -53,7 +53,7 @@ class Exchange(Struct):
                 (width, height), (columns, rows) = picture.size, editor.size
                 place = ((columns - width) // 2, (rows - height) // 2)
                 if editor.is_on_mask:
-                    _into_mask(editor, picture, place)
+                    into_mask(editor, picture, place)
                 else:
                     editor.add_layer(name, editor.from_screen(picture), place)
                 return "Its edges are cut off." if width > columns or height > rows else ""
@@ -64,7 +64,7 @@ class Exchange(Struct):
         match self.own:
             case Cutout() as cutout:
                 if editor.is_on_mask:
-                    _into_mask(editor, cutout.image, cutout.place_in(editor.size))
+                    into_mask(editor, cutout.image, cutout.place_in(editor.size))
                 else:
                     editor.paste(cutout, name)
                 return ""
@@ -83,14 +83,15 @@ class Exchange(Struct):
         return len(data) == len(self.sent) and (data == self.sent).all()
 
 
-def _into_mask(
+def into_mask(
     editor: InOut[Editor], picture: Image, place: tuple[int, int]
 ) -> Raises[None, ValueError]:
     """Lays `picture` into the mask of the chosen layer with its corner at `place`, as one step: its
-    white shows the layer and its black hides it. Where it is clear the mask stays."""
+    white shows the layer and its black hides it. Where it is clear the mask stays, to the last of
+    its steps between."""
     match editor.mask():
         case Selection() as mask:
-            layers = [Layer(mask.to_image().convert("RGB")), Layer(picture.copy(), at=place)]
+            layers = [Layer(mask.to_image().convert("RGB;F")), Layer(picture.copy(), at=place)]
             editor.replace(merge_layers(layers, editor.size))
             editor.name_step("Paste")
         case None:

@@ -92,14 +92,14 @@ def opened(path: str) -> Raises[Editor, OSError | ValueError]:
     name = path.lower()
     is_light = name.endswith(".exr")
     editor = Editor.from_image(to_screen(Image.open(path))) if is_light else open_editor(path)
-    if not (name.endswith(".xcf") or name.endswith(".psd")):
+    if not any(name.endswith(ending) for ending in [".xcf", ".psd", ".psb"]):
         editor.choose(0)
     return editor
 
 
 def known_endings() -> list[str]:
     """How the names of the files end that open here."""
-    return [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".xcf", ".psd", ".exr"]
+    return [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".xcf", ".psd", ".psb", ".exr"]
 
 
 def open_file(ui: InOut[gui.Ui]) -> Raises[tuple[Editor | None, str], OSError | ValueError]:
