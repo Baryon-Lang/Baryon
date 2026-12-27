@@ -17,6 +17,7 @@ from images_editing_masks import (
 from images_flat import flatten, is_flat, on_black
 from images_flat_light import deep_picture
 from images_groups import move, nested, size_of
+from images_guides import Guides
 from images_layered import deepest, shares_of
 from images_tables import byte_tables
 from images_texts import Text, around, copied_text, text_name
@@ -36,6 +37,7 @@ class Change(Enum):
     MERGE = 8  # put some layers, or none, in place of others that lay on each other
     DEPTH = 9  # gave every layer another mode
     NAME = 10  # gave a layer another name
+    GUIDES = 11  # put guides elsewhere
 
 
 class Look(Struct, Copy):
@@ -81,6 +83,7 @@ class Step(Struct):
     by: tuple[int, int] = (0, 0)  # for `MERGE` while a group is pulled, how far it went
     name: str = ""  # for `NAME`, what the layer was called before
     title: str = ""  # what a person reads of it in a list of the steps
+    guides: Guides | None = None  # for `GUIDES` and `SIZE`, where the guides were before
     inside: int = 0  # for `ADD` and `REMOVE` of a group, how many layers under it are concerned
 
 
@@ -106,6 +109,8 @@ def turn_back(
         columns, rows = size_of(layers)
         return (back, (0, 0, columns, rows) if change == Change.MASK else box)
     look = step.look
+    if change == Change.GUIDES:
+        return (Step(change, layer, look), (0, 0, 0, 0))
     if change == Change.NAME:
         name = layers[layer].name.copy()
         layers[layer].name = step.name.copy()
