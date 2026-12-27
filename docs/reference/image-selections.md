@@ -364,5 +364,5 @@ higher the `threshold` is.
 `scissors` takes 0.6 seconds between two points 800 pixels apart. That grows with the square of the
 distance, so an outline round a whole large photograph is faster with more points.
 
-`foreground` takes 2.3 seconds in a picture of 4 million pixels where 150,000 are to be found, and
-5.2 where 750,000 are. It needs about 200 bytes for each pixel of the box around those.
+`foreground` takes 1.7 seconds in a picture of 4 million pixels where 150,000 are to be found, and
+6.6 where 750,000 are. It needs about 200 bytes for each pixel of the box around those.
