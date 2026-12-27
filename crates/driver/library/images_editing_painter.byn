@@ -457,7 +457,9 @@ class Painter(Struct):
         """Puts `image`, as large as the picture, in place of the chosen layer's, which the newest
         step `keeps` to go back to. No pixel is copied."""
         before = self.layers.pop(self.chosen)
-        self.layers.insert(self.chosen, with_image(before, image))
+        made = with_image(before, image)
+        made.filtered, before.filtered = before.filtered, made.filtered
+        self.layers.insert(self.chosen, made)
         if keeps:
             self._done[-1].patches.append(Patch(0, 0, before.image))
 

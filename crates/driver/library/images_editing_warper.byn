@@ -9,7 +9,7 @@ from images import Image
 from images.brushes import Brush
 from images.retouch import Warp
 from images.selections import Selection
-from images_editing_painter import Painter
+from images_editing_filters import Filtering
 from images_editing_stack import Going
 from images_retouch_warp import box_of_marks, lay_marks, marks_of, seen_through, source_of
 
@@ -18,7 +18,7 @@ class Warper(Struct):
     """Layers with their steps and strokes, and where the pixels of a stroke that warps come
     from."""
 
-    _painter: Embed[Painter]
+    _filtering: Embed[Filtering]
     _field: Array[f32, 3]  # the way right and down to there, no rows until a stroke warps
 
     def warp(
