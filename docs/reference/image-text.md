@@ -180,6 +180,25 @@ The name is that of the file, which is not always that of the font: the file of 
 `DejaVuSans-Bold.ttf`. A program that must run on other computers should bring its font along, since
 no font is on all of them.
 
+`installed_fonts()` gives these names, sorted, for a person to choose from. Any of them is a `path`
+for `truetype`:
+
+```python
+from images.fonts import installed_fonts
+
+
+def main() -> None:
+    names = installed_fonts()
+    print(names == sorted(names))
+```
+
+```text
+True
+```
+
+It looks through the folders each time, a few thousandths of a second for a hundred fonts, and does
+not open the files.
+
 ## Placing text
 
 `getlength` says how much room text takes along its line, and `getmetrics` how much a line of any

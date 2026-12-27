@@ -11,6 +11,7 @@ from images_editing_masks import copied_mask
 from images_editing_steps import (
     Change, Look, Step, changed_layer, exchange, look_of, put_together, show_as, turn_back,
 )
+from images_texts import copied_text, moved_text
 
 
 class Going(Enum):
@@ -21,6 +22,7 @@ class Going(Enum):
     MOVE = 2  # pulling the chosen layer about
     REPLACE = 3  # a try of `replace`, with the same selection
     TRANSFORM = 4  # a try of `transform_layer`, with the same selection
+    TEXT = 5  # a change of a text
 
 
 class Stack(Struct):
@@ -92,7 +94,7 @@ class Stack(Struct):
             raise ValueError(f"there is no layer {layer}: there are {len(self.layers)}")
         if layer != self.chosen:
             self._is_settled = True
-            if self._going == Going.MOVE:
+            if self._going == Going.MOVE or self._going == Going.TEXT:
                 self._going = Going.NOTHING
             self.is_on_mask = False
         self.chosen = layer
@@ -112,7 +114,7 @@ class Stack(Struct):
         if not (look.opacity >= 0.0 and look.opacity <= 1.0):
             raise ValueError(f"opacity is 0 to 1, not {look.opacity}")
         chosen = self.chosen
-        if self._is_settled or self._going == Going.MOVE:
+        if self._is_settled or self._going == Going.MOVE or self._going == Going.TEXT:
             self._record(Step(Change.LOOK, chosen, look_of(self.layers[chosen])))
             self._is_settled = False
         show_as(self.layers[chosen], look)
@@ -130,6 +132,7 @@ class Stack(Struct):
             self.layers[self.chosen].image, mask=copied_mask(self.layers[self.chosen]), name=name,
             composite=self.layers[self.chosen].composite,
         )
+        copied.text = copied_text(self.layers[self.chosen].text)
         show_as(copied, look)
         self._put_in(copied)
 
@@ -187,7 +190,10 @@ class Stack(Struct):
         left, top, right, bottom = box
         if right <= left or bottom <= top:
             raise ValueError("a picture has at least one pixel")
+        texts = [moved_text(layer.text, (-left, -top)) for layer in self.layers]
         self._change_all(lambda image: image.crop(box))
+        for k in range(len(texts)):
+            self.layers[k].text = copied_text(texts[k])
 
     def resize(self: InOut[Self], size: tuple[int, int]) -> Raises[None, ValueError]:
         """Scales the picture to `size`, a width and a height, as `Image.resize` does, as one step.
@@ -246,7 +252,12 @@ class Stack(Struct):
         return box
 
     def _record(self: InOut[Self], step: Owned[Step]) -> None:
-        """Adds a step. What was taken back before it cannot be made again."""
+        """Adds a step. What was taken back before it cannot be made again. A layer whose pixels
+        change is no text any more, unless the caller says so again."""
+        if step.change == Change.PAINT or step.change == Change.MASK:
+            step.text = copied_text(self.layers[step.layer].text)
+            if step.change == Change.PAINT and not self.is_on_mask:
+                self.layers[step.layer].text = None
         self._done.append(step)
         self._undone = []
         self._going = Going.NOTHING

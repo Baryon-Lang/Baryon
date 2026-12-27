@@ -1,0 +1,105 @@
+"""Internal file of the image library (roadmap 4.8.88): what a layer says, for one that is a text,
+and the letters it takes. A program cannot import this file; `images.editing` and `images.layers`
+re-export `Text`.
+"""
+
+from images import Image
+from images.fonts import Font
+
+# How far letters may lean out of the box of their text, in heights of the font's em.
+_LEAN: Final = 0.5
+# How many letters of a text name its layer.
+_NAMED: Final = 40
+
+
+class Text(Struct):
+    """A text that a layer shows, which can still be changed: `Text("Tycho", size=64.0)`."""
+
+    text: str  # what it says; a line break begins a new line
+    size: f64 = 48.0  # the height of the font's em in pixels, as in `images.fonts`
+    color: str = "#ffffff"  # as `Image.new` takes it
+    font: str = ""  # what `Font.truetype` reads, a file or an installed font; "" is `Font.default`
+    at: tuple[int, int] = (0, 0)  # the column and row of its upper left corner in the picture
+    align: str = "left"  # how lines of different lengths lie: "left", "center" or "right"
+    spacing: f64 = 4.0  # pixels between lines
+
+
+class Letters(Struct):
+    """The letters of a text as a part of a picture."""
+
+    image: Image  # the letters, clear around them
+    box: tuple[int, int, int, int]  # the part: left, top, right and bottom; four zeros for none
+
+
+def copied_text(text: Text | None) -> Text | None:
+    """A copy of `text`."""
+    match text:
+        case Text() as given:
+            return Text(
+                given.text.copy(), given.size, given.color.copy(), given.font.copy(), given.at,
+                given.align.copy(), given.spacing,
+            )
+        case None:
+            return None
+
+
+def moved_text(text: Text | None, by: tuple[int, int]) -> Text | None:
+    """A copy of `text`, so many pixels to the right and down."""
+    moved = copied_text(text)
+    if moved is not None:
+        moved.at = (moved.at[0] + by[0], moved.at[1] + by[1])
+    return moved
+
+
+def text_name(text: Text) -> str:
+    """The name of a layer with `text`: its first line, cut short, or "Text" when that is empty."""
+    line = text.text.strip().split("\n")[0].copy()
+    if len(line) > _NAMED:
+        line = line[:_NAMED]
+    return "Text" if line == "" else line
+
+
+def around(
+    box: tuple[int, int, int, int], other: tuple[int, int, int, int]
+) -> tuple[int, int, int, int]:
+    """The smallest part of a picture that holds two others. One without pixels does not count."""
+    if box[0] >= box[2]:
+        return other
+    if other[0] >= other[2]:
+        return box
+    return (
+        min(box[0], other[0]), min(box[1], other[1]), max(box[2], other[2]), max(box[3], other[3]),
+    )
+
+
+def letters_of(text: Text, size: tuple[int, int]) -> Raises[Letters, OSError | ValueError]:
+    """The letters of `text` in a picture of `size`, a width and a height, as far as they are in it.
+
+    # Errors
+
+    `OSError` when the font cannot be read, and `ValueError` for a letter that it does not have, a
+    colour that cannot be read, a size that is not above 0, or another `align`.
+    """
+    font = Font.default(text.size) if text.font == "" else Font.truetype(text.font, text.size)
+    left, top, right, bottom = font.getbbox(text.text, spacing=text.spacing, align=text.align)
+    # No picture is this large, and a font of no use may lean out as far as it likes.
+    lean = int(min(_LEAN * text.size, 100_000.0)) + 2
+    column, row = text.at
+    box = (
+        max(column + left - lean, 0), max(row + top - 2, 0),
+        min(column + right + lean, size[0]), min(row + bottom + 2, size[1]),
+    )
+    if text.text.strip() == "" or box[0] >= box[2] or box[1] >= box[3]:
+        return Letters(Image.new("RGBA", (1, 1), text.color), (0, 0, 0, 0))
+    room = (box[2] - box[0], box[3] - box[1])
+    cover = Image.new("L", room)
+    place = (column - box[0], row - box[1])
+    cover.text(place, text.text, 255, font, spacing=text.spacing, align=text.align)
+    shares = cover.to_array(u8)
+    # The colour everywhere, so that the soft edges of the letters are not dark.
+    made = Image.new("RGBA", room, text.color).to_array(u8)
+    for down in prange(room[1]):
+        for along in range(room[0]):
+            alpha = int(made[down, along, 3]) * int(shares[down, along, 0])
+            made[down, along, 3] = u8((alpha + 127) // 255)
+    return Letters(Image.fromarray(made), box)

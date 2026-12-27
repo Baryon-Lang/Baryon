@@ -15,6 +15,7 @@ from images_editing_masks import (
 )
 from images_flat import flatten, is_flat, on_black
 from images_tables import byte_tables
+from images_texts import Text, copied_text, text_name
 
 
 class Change(Enum):
@@ -46,6 +47,12 @@ class Patch(Struct):
     top: int  # its upper row
     before: Image  # its pixels
 
+    def box(self) -> tuple[int, int, int, int]:
+        """The part's left, top, right and bottom in the picture."""
+        return (
+            self.left, self.top, self.left + self.before.width, self.top + self.before.height,
+        )
+
 
 class Step(Struct):
     """One change of the picture, with what it takes to turn it back."""
@@ -56,6 +63,7 @@ class Step(Struct):
     patches: list[Patch] = []  # for `PAINT`, what was covered; the last is put back first
     parts: list[MaskPart] = []  # for `PAINT`, the same of the layer's mask
     mask: Selection | None = None  # for `MASK`, the mask before
+    text: Text | None = None  # for `PAINT` and `MASK`, what the layer said before
     held: list[Layer] = []  # for `REMOVE`, the layer itself, and for `SIZE` all of them
 
 
@@ -75,6 +83,8 @@ def turn_back(
                     layers[layer].mask = mask.copy()
                 case None:
                     layers[layer].mask = None
+        back.text = copied_text(layers[layer].text)
+        _say(layers[layer], step.text)
         box = _turn_back_pixels(layers[layer], step, back)
         columns, rows = layers[layer].image.size
         return (back, box if change == Change.PAINT else (0, 0, columns, rows))
@@ -106,9 +116,7 @@ def _turn_back_pixels(
     left, top, right, bottom = layer.image.width, layer.image.height, 0, 0
     while len(step.patches) > 0:
         patch = step.patches.pop()
-        edges = (
-            patch.left, patch.top, patch.left + patch.before.width, patch.top + patch.before.height,
-        )
+        edges = patch.box()
         back.patches.append(Patch(patch.left, patch.top, layer.image.crop(edges)))
         layer.image.paste(patch.before, (patch.left, patch.top))
         left, top = min(left, edges[0]), min(top, edges[1])
@@ -122,6 +130,19 @@ def _turn_back_pixels(
         left, top = min(left, sides[0]), min(top, sides[1])
         right, bottom = max(right, sides[2]), max(bottom, sides[3])
     return (left, top, right, bottom) if left < right else (0, 0, 0, 0)
+
+
+def _say(layer: InOut[Layer], text: Text | None) -> None:
+    """Makes `layer` one that says `text`, or no text. Its name follows when it was that of its
+    text."""
+    match text:
+        case Text() as next:
+            now = copied_text(layer.text)
+            if now is not None and layer.name == text_name(now):
+                layer.name = text_name(next)
+        case None:
+            pass
+    layer.text = copied_text(text)
 
 
 def exchange(layers: InOut[list[Layer]], others: InOut[list[Layer]]) -> None:
@@ -171,6 +192,7 @@ def plain_layer(layer: Owned[Layer], size: tuple[int, int]) -> Raises[Layer, Val
     did."""
     look = look_of(layer)
     name = layer.name.copy()
+    text = copied_text(layer.text)
     composite = layer.composite
     mask = mask_in(layer, size)
     # Alone and seen in full, so that its pixels come out as they are.
@@ -180,6 +202,7 @@ def plain_layer(layer: Owned[Layer], size: tuple[int, int]) -> Raises[Layer, Val
     alone = [layer]
     image = merge_layers(alone, size).convert("RGBA")
     made = Layer(image, mask=mask, name=name, composite=composite)
+    made.text = text
     show_as(made, look)
     return made
 
