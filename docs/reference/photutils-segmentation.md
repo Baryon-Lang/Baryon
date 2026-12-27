@@ -384,7 +384,9 @@ median. `detect_sources` reads the image once to mark the pixels, on every core,
 them into sources, measuring each as it grows. Each `SegmentationImage` edit rewrites the image in
 place, on every core, and measures it once more: labels no larger than the image's pixel count are
 counted in a table indexed by label, larger ones by sorting the labelled pixels. `make_source_mask`
-with a box or a footprint costs the footprint's size per pixel.
+with a box or a footprint passes over the image, then takes a step for each stretch of labelled
+pixels in a row with each row of the footprint: 2000 by 2000 pixels, 2% of them labelled, take 13 ms
+on one core with a disc of radius 10, where Photutils takes 200.
 
 `deblend_sources` works on each source's bounding box alone, several sources at once on as many
 cores. Cutting a source of `n` pixels

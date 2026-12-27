@@ -11,7 +11,6 @@ Internal to the standard library: `photutils_segmimage` uses it. Photutils is co
 import warnings
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
-from ndimage_morphology import grey_dilation
 from photutils_labels import LabelStats, index_of, label_stats, labels_where, list_text
 
 
@@ -22,58 +21,76 @@ def warn_no_labels() -> None:
     )
 
 
-def _dilated(mask: Array[bool, 2], footprint: Array[bool, 2]) -> Array[bool, 2]:
-    """`mask` grown by a footprint with False points, placed as Photutils' FFT convolution
-    `fftconvolve(mask, footprint, "same") > 0.5` places it: a pixel is set when the footprint,
-    reflected and centred on it at `(rows - 1) // 2, (columns - 1) // 2`, covers a set pixel.
-    Exact where the FFT rounds, since this counts instead of convolving."""
-    rows = mask.shape[0]
-    columns = mask.shape[1]
-    height = footprint.shape[0]
-    width = footprint.shape[1]
-    shift_rows = (height - 1) // 2
-    shift_columns = (width - 1) // 2
-    result: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
-    for i in range(rows):
-        for j in range(columns):
-            found = False
-            for a in range(height):
-                r = i + shift_rows - a
-                if found or r < 0 or r >= rows:
-                    continue
-                for b in range(width):
-                    c = j + shift_columns - b
-                    if footprint[a, b] and c >= 0 and c < columns and mask[r, c]:
-                        found = True
-            result[i, j] = found
-    return result
+class _Runs(Struct):
+    """Where the points of a two-dimensional array are True: the unbroken stretches of each row."""
+
+    first: list[int]  # the first column of each stretch, row after row
+    last: list[int]  # the column after its last
+    begin: list[int]  # the first stretch of each row, and one entry more: their number
+
+
+def _runs(points: Array[bool, 2]) -> _Runs:
+    """The stretches of True in each row of `points`."""
+    found = _Runs([], [], [0])
+    for i in range(points.shape[0]):
+        inside = False
+        for j in range(points.shape[1]):
+            if points[i, j] != inside:
+                if inside:
+                    found.last.append(j)
+                else:
+                    found.first.append(j)
+                inside = not inside
+        if inside:
+            found.last.append(points.shape[1])
+        found.begin.append(len(found.first))
+    return found
 
 
 def grown_mask(
     mask: Array[bool, 2], footprint: Array[bool, 2],
 ) -> Raises[Array[bool, 2], ValueError]:
-    """`mask` grown by `footprint` as `make_source_mask` grows it: SciPy's `grey_dilation` for a
-    footprint that is all True, the FFT path's placement otherwise. Raises SciPy's `ValueError`
-    for an empty footprint, as Photutils does."""
+    """`mask` grown by `footprint` as `make_source_mask` grows it: a pixel is set when the
+    footprint, reflected and centred on it, covers a set pixel. The centre is at `(size - 1) // 2`
+    along each side, as in Photutils' FFT convolution, but at `size // 2` for a footprint that is
+    all True, as in SciPy's `grey_dilation`, which Photutils uses there: the two differ for an even
+    size. Raises SciPy's `ValueError` for an empty footprint, as Photutils does.
+
+    A stretch of set pixels and a stretch of a footprint's row set one stretch of the result,
+    however long the two are, so only its ends are marked, +1 and -1, and a running sum over each
+    row finds the pixels between. The cost is a pass over the image, and a step for each stretch of
+    the mask with each stretch of the footprint."""
     rows = mask.shape[0]
     columns = mask.shape[1]
-    if footprint.shape[0] < 1 or footprint.shape[1] < 1:
+    height = footprint.shape[0]
+    width = footprint.shape[1]
+    if height < 1 or width < 1:
         raise ValueError("All-zero footprint is not supported.")
-    full = True
-    for a in range(footprint.shape[0]):
-        for b in range(footprint.shape[1]):
-            full = full and footprint[a, b]
-    if not full:
-        return _dilated(mask, footprint)
-    values: Array[f64, 2] = Array.zeros((rows, columns))
+    full = 1 if footprint.all() else 0
+    shift_rows = (height - 1 + full) // 2
+    shift_columns = (width - 1 + full) // 2
+    set_runs = _runs(mask)
+    foot_runs = _runs(footprint)
+    result: Array[bool, 2] = Array.zeros((rows, columns), dtype=bool)
+    ends: Array[int, 1] = Array.zeros(columns + 1, dtype=int)
     for i in range(rows):
+        ends[:] = 0
+        for a in range(max(0, i + shift_rows - rows + 1), min(height, i + shift_rows + 1)):
+            r = i + shift_rows - a
+            for k in range(foot_runs.begin[a], foot_runs.begin[a + 1]):
+                to_first = foot_runs.first[k] - shift_columns
+                to_last = foot_runs.last[k] - 1 - shift_columns
+                for m in range(set_runs.begin[r], set_runs.begin[r + 1]):
+                    first = max(set_runs.first[m] + to_first, 0)
+                    last = min(set_runs.last[m] + to_last, columns)
+                    if first < last:
+                        ends[first] += 1
+                        ends[last] -= 1
+        covered = 0
         for j in range(columns):
-            if mask[i, j]:
-                values[i, j] = 1.0
-    try:
-        return grey_dilation(values, footprint=footprint) > 0.5
-    except RuntimeError:
-        return mask.copy()
+            covered += ends[j]
+            result[i, j] = covered > 0
+    return result
 
 
 def consecutive_numbers(numbers: InOut[Array[int, 1]]) -> None:
