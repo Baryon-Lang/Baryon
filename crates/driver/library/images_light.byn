@@ -100,18 +100,22 @@ def _lit[T: Number](
     has_alpha = channels % 2 == 0
     light = Array.zeros((rows, columns, 4 if has_alpha else 3), f32)
     for row in prange(rows):
-        for column in range(columns):
-            red = f32(load(samples[row, column, 0], tables))
-            light[row, column, 0] = red
-            # A grey is worked out once.
-            if channels < 3:
-                light[row, column, 1] = red
-                light[row, column, 2] = red
-            else:
-                light[row, column, 1] = f32(load(samples[row, column, 1], tables))
-                light[row, column, 2] = f32(load(samples[row, column, 2], tables))
-            if has_alpha:
-                light[row, column, 3] = f32(number(samples[row, column, channels - 1]) / white)
+        with unsafe:  # `light` has 4 channels if `has_alpha`, and else 3
+            for column in range(columns):
+                red = f32(load(samples.unchecked[row, column, 0], tables))
+                light.unchecked[row, column, 0] = red
+                # A grey is worked out once.
+                if channels < 3:
+                    light.unchecked[row, column, 1] = red
+                    light.unchecked[row, column, 2] = red
+                else:
+                    green = load(samples.unchecked[row, column, 1], tables)
+                    light.unchecked[row, column, 1] = f32(green)
+                    blue = load(samples.unchecked[row, column, 2], tables)
+                    light.unchecked[row, column, 2] = f32(blue)
+                if has_alpha:
+                    alpha = number(samples.unchecked[row, column, channels - 1])
+                    light.unchecked[row, column, 3] = f32(alpha / white)
     return light
 
 
@@ -123,12 +127,17 @@ def _numbered[T: Number](
     rows, columns, channels = light.shape
     samples = Array.zeros((rows, columns, channels), T)
     for row in prange(rows):
-        for column in range(columns):
-            samples[row, column, 0] = store(f64(light[row, column, 0]), tables)
-            samples[row, column, 1] = store(f64(light[row, column, 1]), tables)
-            samples[row, column, 2] = store(f64(light[row, column, 2]), tables)
-            if channels == 4:
-                samples[row, column, 3] = number(f64(light[row, column, 3]) * white)
+        with unsafe:  # light has 3 channels or 4
+            for column in range(columns):
+                red = f64(light.unchecked[row, column, 0])
+                samples.unchecked[row, column, 0] = store(red, tables)
+                green = f64(light.unchecked[row, column, 1])
+                samples.unchecked[row, column, 1] = store(green, tables)
+                blue = f64(light.unchecked[row, column, 2])
+                samples.unchecked[row, column, 2] = store(blue, tables)
+                if channels == 4:
+                    alpha = f64(light.unchecked[row, column, 3])
+                    samples.unchecked[row, column, 3] = number(alpha * white)
     return samples
 
 

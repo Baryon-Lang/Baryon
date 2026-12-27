@@ -131,25 +131,28 @@ def multiplied[T: Number](samples: Array[T, 3], times: Callable[[T, T], T]) -> A
     rows, columns, channels = samples.shape
     out: Array[T, 3] = Array.zeros((rows, columns, channels), T)
     for row in prange(rows):
-        if columns < FEW:
-            for column in range(columns):
-                alpha = samples[row, column, channels - 1]
-                for channel in range(channels - 1):
-                    out[row, column, channel] = times(samples[row, column, channel], alpha)
-                out[row, column, channels - 1] = alpha
-        elif channels == 4:
-            # Written out, so that the processor takes several pixels at once.
-            for column in range(columns):
-                alpha = samples[row, column, 3]
-                out[row, column, 0] = times(samples[row, column, 0], alpha)
-                out[row, column, 1] = times(samples[row, column, 1], alpha)
-                out[row, column, 2] = times(samples[row, column, 2], alpha)
-                out[row, column, 3] = alpha
-        else:
-            for column in range(columns):
-                alpha = samples[row, column, 1]
-                out[row, column, 0] = times(samples[row, column, 0], alpha)
-                out[row, column, 1] = alpha
+        with unsafe:  # pictures of 2 or 4 channels alone come here, and `out` is as large
+            if columns < FEW:
+                for column in range(columns):
+                    alpha = samples.unchecked[row, column, channels - 1]
+                    for channel in range(channels - 1):
+                        out.unchecked[row, column, channel] = times(
+                            samples.unchecked[row, column, channel], alpha
+                        )
+                    out.unchecked[row, column, channels - 1] = alpha
+            elif channels == 4:
+                # Written out, so that the processor takes several pixels at once.
+                for column in range(columns):
+                    alpha = samples.unchecked[row, column, 3]
+                    out.unchecked[row, column, 0] = times(samples.unchecked[row, column, 0], alpha)
+                    out.unchecked[row, column, 1] = times(samples.unchecked[row, column, 1], alpha)
+                    out.unchecked[row, column, 2] = times(samples.unchecked[row, column, 2], alpha)
+                    out.unchecked[row, column, 3] = alpha
+            else:
+                for column in range(columns):
+                    alpha = samples.unchecked[row, column, 1]
+                    out.unchecked[row, column, 0] = times(samples.unchecked[row, column, 0], alpha)
+                    out.unchecked[row, column, 1] = alpha
     return out
 
 
@@ -159,24 +162,27 @@ def divided[T: Number](samples: Array[T, 3], parted: Callable[[T, T], T]) -> Arr
     rows, columns, channels = samples.shape
     out: Array[T, 3] = Array.zeros((rows, columns, channels), T)
     for row in prange(rows):
-        if columns < FEW:
-            for column in range(columns):
-                alpha = samples[row, column, channels - 1]
-                for channel in range(channels - 1):
-                    out[row, column, channel] = parted(samples[row, column, channel], alpha)
-                out[row, column, channels - 1] = alpha
-        elif channels == 4:
-            for column in range(columns):
-                alpha = samples[row, column, 3]
-                out[row, column, 0] = parted(samples[row, column, 0], alpha)
-                out[row, column, 1] = parted(samples[row, column, 1], alpha)
-                out[row, column, 2] = parted(samples[row, column, 2], alpha)
-                out[row, column, 3] = alpha
-        else:
-            for column in range(columns):
-                alpha = samples[row, column, 1]
-                out[row, column, 0] = parted(samples[row, column, 0], alpha)
-                out[row, column, 1] = alpha
+        with unsafe:  # as in `multiplied`
+            if columns < FEW:
+                for column in range(columns):
+                    alpha = samples.unchecked[row, column, channels - 1]
+                    for channel in range(channels - 1):
+                        out.unchecked[row, column, channel] = parted(
+                            samples.unchecked[row, column, channel], alpha
+                        )
+                    out.unchecked[row, column, channels - 1] = alpha
+            elif channels == 4:
+                for column in range(columns):
+                    alpha = samples.unchecked[row, column, 3]
+                    out.unchecked[row, column, 0] = parted(samples.unchecked[row, column, 0], alpha)
+                    out.unchecked[row, column, 1] = parted(samples.unchecked[row, column, 1], alpha)
+                    out.unchecked[row, column, 2] = parted(samples.unchecked[row, column, 2], alpha)
+                    out.unchecked[row, column, 3] = alpha
+            else:
+                for column in range(columns):
+                    alpha = samples.unchecked[row, column, 1]
+                    out.unchecked[row, column, 0] = parted(samples.unchecked[row, column, 0], alpha)
+                    out.unchecked[row, column, 1] = alpha
     return out
 
 
@@ -227,9 +233,12 @@ def _picked[T: Number](
     sources = _centres(samples.shape[0], height, part.upper, part.lower)
     places = _centres(samples.shape[1], width, part.left, part.right)
     for row in prange(height):
-        for column in range(width):
-            for channel in range(samples.shape[2]):
-                out[row, column, channel] = samples[sources[row], places[column], channel]
+        with unsafe:  # `_centres` names only pixels that there are
+            for column in range(width):
+                for channel in range(samples.shape[2]):
+                    out.unchecked[row, column, channel] = samples.unchecked[
+                        sources.unchecked[row], places.unchecked[column], channel
+                    ]
     return out
 
 

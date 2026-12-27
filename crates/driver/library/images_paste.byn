@@ -80,6 +80,8 @@ def put_through[T: Number](
     first = max(-left, 0)
     last = min(added.shape[1], samples.shape[1] - left)
     channels = added.shape[2]
+    assert mask.shape[0] == added.shape[0] and mask.shape[1] == added.shape[1]
+    assert held >= 0 and channels > 0 and samples.shape[2] == channels
     wide = (last - first) * channels
     if is_fill and channels % 2 == 0 or last - first < _NARROW:
         _put_each(samples, added, mask, left, top, mix, is_fill and channels % 2 == 0)
@@ -88,13 +90,14 @@ def put_through[T: Number](
         lit = _lit(mask[row - top, first:last, held])
         if lit < (last - first) // 3:
             # Most of a mask can be empty, as that of a text or a line is.
-            for column in range(first, last if lit > 0 else first):
-                share = mask[row - top, column, held]
-                if share != T(0):
-                    for channel in range(channels):
-                        now = added[row - top, column, channel]
-                        before = samples[row, left + column, channel]
-                        samples[row, left + column, channel] = mix(before, now, share)
+            with unsafe:  # the columns from `first` to `last` lie in all three
+                for column in range(first, last if lit > 0 else first):
+                    share = mask.unchecked[row - top, column, held]
+                    if share != T(0):
+                        for channel in range(channels):
+                            now = added.unchecked[row - top, column, channel]
+                            before = samples.unchecked[row, left + column, channel]
+                            samples.unchecked[row, left + column, channel] = mix(before, now, share)
             continue
         # The samples of a row lie side by side, so the processor mixes many of them at once, once
         # the mask has one for each of them too.
@@ -102,22 +105,24 @@ def put_through[T: Number](
         shares = Array.zeros(wide, T)
         _spread(mask[row - top, first:last, held], shares, channels)
         _mix_line(old, added[row - top, first:last, :].copy().reshape(wide), shares, mix)
-        if channels == 3:
-            for column in range(last - first):
-                samples[row, left + first + column, 0] = old[3 * column]
-                samples[row, left + first + column, 1] = old[3 * column + 1]
-                samples[row, left + first + column, 2] = old[3 * column + 2]
-        elif channels == 4:
-            for column in range(last - first):
-                samples[row, left + first + column, 0] = old[4 * column]
-                samples[row, left + first + column, 1] = old[4 * column + 1]
-                samples[row, left + first + column, 2] = old[4 * column + 2]
-                samples[row, left + first + column, 3] = old[4 * column + 3]
-        else:
-            for channel in range(channels):
+        with unsafe:  # `old` has a place for each sample
+            if channels == 3:
                 for column in range(last - first):
-                    place = channels * column + channel
-                    samples[row, left + first + column, channel] = old[place]
+                    samples.unchecked[row, left + first + column, 0] = old.unchecked[3 * column]
+                    samples.unchecked[row, left + first + column, 1] = old.unchecked[3 * column + 1]
+                    samples.unchecked[row, left + first + column, 2] = old.unchecked[3 * column + 2]
+            elif channels == 4:
+                for column in range(last - first):
+                    samples.unchecked[row, left + first + column, 0] = old.unchecked[4 * column]
+                    samples.unchecked[row, left + first + column, 1] = old.unchecked[4 * column + 1]
+                    samples.unchecked[row, left + first + column, 2] = old.unchecked[4 * column + 2]
+                    samples.unchecked[row, left + first + column, 3] = old.unchecked[4 * column + 3]
+            else:
+                for channel in range(channels):
+                    for column in range(last - first):
+                        place = channels * column + channel
+                        sample = old.unchecked[place]
+                        samples.unchecked[row, left + first + column, channel] = sample
 
 
 def _put_each[T: Number](
@@ -130,17 +135,19 @@ def _put_each[T: Number](
     last = min(added.shape[1], samples.shape[1] - left)
     channels = added.shape[2]
     for row in prange(max(top, 0), min(top + added.shape[0], samples.shape[0])):
-        for column in range(first, last):
-            share = mask[row - top, column, held]
-            if share == T(0):
-                continue
-            is_clear = is_careful and samples[row, left + column, channels - 1] == T(0)
-            for channel in range(channels):
-                new = added[row - top, column, channel]
-                old = samples[row, left + column, channel]
-                if is_clear and channel < channels - 1:
-                    old = new
-                samples[row, left + column, channel] = mix(old, new, share)
+        with unsafe:  # the columns from `first` to `last` lie in all three
+            for column in range(first, last):
+                share = mask.unchecked[row - top, column, held]
+                if share == T(0):
+                    continue
+                last_one = samples.unchecked[row, left + column, channels - 1]
+                is_clear = is_careful and last_one == T(0)
+                for channel in range(channels):
+                    new = added.unchecked[row - top, column, channel]
+                    old = samples.unchecked[row, left + column, channel]
+                    if is_clear and channel < channels - 1:
+                        old = new
+                    samples.unchecked[row, left + column, channel] = mix(old, new, share)
 
 
 def _lit[T: Number](plane: Array[T, 1]) -> int:
@@ -153,24 +160,26 @@ def _lit[T: Number](plane: Array[T, 1]) -> int:
 
 def _spread[T: Number](plane: Array[T, 1], shares: InOut[Array[T, 1]], channels: int) -> None:
     """Fills `shares` with each entry of `plane` `channels` times."""
-    if channels == 3:
-        for column in range(plane.shape[0]):
-            share = plane[column]
-            shares[3 * column] = share
-            shares[3 * column + 1] = share
-            shares[3 * column + 2] = share
-        return
-    if channels == 4:
-        for column in range(plane.shape[0]):
-            share = plane[column]
-            shares[4 * column] = share
-            shares[4 * column + 1] = share
-            shares[4 * column + 2] = share
-            shares[4 * column + 3] = share
-        return
-    for channel in range(channels):
-        for column in range(plane.shape[0]):
-            shares[channels * column + channel] = plane[column]
+    assert channels > 0 and shares.shape[0] == plane.shape[0] * channels
+    with unsafe:  # `shares` has `channels` for each entry of `plane`
+        if channels == 3:
+            for column in range(plane.shape[0]):
+                share = plane.unchecked[column]
+                shares.unchecked[3 * column] = share
+                shares.unchecked[3 * column + 1] = share
+                shares.unchecked[3 * column + 2] = share
+            return
+        if channels == 4:
+            for column in range(plane.shape[0]):
+                share = plane.unchecked[column]
+                shares.unchecked[4 * column] = share
+                shares.unchecked[4 * column + 1] = share
+                shares.unchecked[4 * column + 2] = share
+                shares.unchecked[4 * column + 3] = share
+            return
+        for channel in range(channels):
+            for column in range(plane.shape[0]):
+                shares.unchecked[channels * column + channel] = plane.unchecked[column]
 
 
 def _mix_line[T: Number](
