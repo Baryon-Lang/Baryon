@@ -189,6 +189,9 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Many places on Earth convert on every core**: `earth_geocentric_many` and `earth_geodetic_many`
+  take a million places there and back in 28 ms on four cores, from 96, with the same digits
+  ([places](docs/reference/angles-and-locations.md#many-places-in-one-call), roadmap 4.2.4.17).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
