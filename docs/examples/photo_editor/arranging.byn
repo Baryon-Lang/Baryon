@@ -22,6 +22,7 @@ def layer_names(is_adjustment: bool) -> list[str]:
         "New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
         "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
         "Merge group", "Settings" if is_adjustment else "Effects",
+        "Cage",
     ]
 
 

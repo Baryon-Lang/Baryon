@@ -62,6 +62,10 @@ class Retouch(Struct):
         """Whether the brush needs a place to copy from."""
         return self.kind == Kind.CLONE or self.kind == Kind.HEAL
 
+    def is_round(self) -> bool:
+        """Whether it works in a round place, whatever the tip."""
+        return self.kind.value >= Kind.PUSH.value
+
     def goes_on(self) -> bool:
         """Whether the brush does more while it is held in one place."""
         return self.kind.value >= Kind.GROW.value
