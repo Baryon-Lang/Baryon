@@ -384,6 +384,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`nanmin` and `nanmax`** of `stats` in a third to a half of the time on one core, with the same
+  results: of 1,000 numbers 0.3 µs where they took 1.1, of an image of 300 by 300 28 where they took
+  92, and of the columns of a table of 500,000 rows and two columns 0.6 ms where they took 2.0
+  ([Leaving out NaNs](docs/reference/statistics.md#leaving-out-nans), roadmap 4.2.19.42).
 - **`sum`, `mean`, `var`, `std`, `min` and `max` along an axis run on every core** for large float
   arrays, with the same digits: for 15 images of 1024 × 1024, `a.mean(axis=0)` takes 3.6 ms on four
   cores where it took 15, `a.std(axis=0)` 5.6 where it took 32, and `a.max(axis=0)` 3.8 where it took
