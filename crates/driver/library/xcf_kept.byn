@@ -105,6 +105,16 @@ def pieces_of(
     return found
 
 
+def is_whole(data: Array[u8, 1], item: Property) -> Raises[bool, OSError]:
+    """Whether every piece of attached data in the property `item` ends in it.
+
+    # Errors
+
+    `OSError` when a name is damaged."""
+    pieces = pieces_of(data, item)
+    return item.length == 0 or (len(pieces) > 0 and pieces[-1][2] == item.start + item.length)
+
+
 def is_free(name: str) -> bool:
     """Whether attached data of this `name` is kept as it is. The colour profile, the letters of a
     text, the notes of a camera and the caption are read and written in other ways, or left out on
