@@ -1,0 +1,151 @@
+"""Masks that are turned off: a stack shows as it does without them, in each way that layers are put
+together, an `Editor` turns them off and on and takes that back, and the files of GIMP and Photoshop
+keep them. GIMP was given the files `made-off.*`.
+"""
+
+from random import Random
+
+from images import Image, Transpose
+from images.editing import Editor
+from images.layers import Adjustment, Blend, Effect, Layer, merge_layers, open_layers, save_layers
+from images.selections import Selection
+
+WIDE: Final = 24  # pixels
+HIGH: Final = 16
+
+
+def painted(random: InOut[Random], mode: str) -> Raises[Image, ValueError]:
+    """A picture with other samples in every pixel, some of them half clear."""
+    samples: Array[u8, 3] = Array.zeros((HIGH, WIDE, 4), u8)
+    for row in range(HIGH):
+        for column in range(WIDE):
+            for channel in range(4):
+                samples[row, column, channel] = u8(random.randrange(256))
+    return Image.fromarray(samples).convert(mode)
+
+
+def stack(seed: int, mode: str, is_plain: bool) -> Raises[list[Layer], ValueError]:
+    """Layers of each kind, all with a mask that is turned off, or with none when `is_plain`."""
+    random = Random(seed)
+    layers = [
+        Layer(painted(random, mode), name="Ground"),
+        Layer(painted(random, mode), Blend.MULTIPLY, 0.7, name="Dark"),
+        Layer.adjust(Adjustment.invert(), name="Turned"),
+        Layer(painted(random, mode), Blend.SCREEN, name="Light"),
+        Layer.group([Layer(painted(random, mode), opacity=0.5)], opacity=0.8, name="Group"),
+        Layer.group([Layer(painted(random, mode), opacity=0.4)], pass_through=True, name="Open"),
+        Layer(painted(random, mode), opacity=0.9, name="Shadow"),
+    ]
+    if seed % 2 == 1:
+        layers[6].effects = [Effect.drop_shadow(size=3.0)]
+        layers[3].in_numbers = True
+    for k in range(len(layers)):
+        mask = Selection.ellipse((WIDE, HIGH), (k, 1, 12 + k, 14)).feather(2.0)
+        if not is_plain:
+            layers[k].mask = mask
+            layers[k].mask_is_off = True
+    return layers
+
+
+def same(first: Image, second: Image) -> Raises[bool, ValueError]:
+    """Whether two pictures have the same samples."""
+    if first.mode != second.mode or first.size != second.size:
+        return False
+    return (first.to_array(f32) == second.to_array(f32)).all()
+
+
+def bare(layers: list[Layer]) -> list[Layer]:
+    """Copies of `layers` without the masks that are turned off."""
+    copies = [layer.copy() for layer in layers]
+    for k in range(len(copies)):
+        if copies[k].mask_is_off:
+            copies[k].mask = None
+    return copies
+
+
+def files() -> Raises[None, OSError | ValueError]:
+    """What a file with layers says of a mask that is turned off."""
+    random = Random(5)
+    mask = Selection.ellipse((WIDE, HIGH), (3, 2, 20, 14))
+    layers = [Layer(painted(random, "RGB"), name="Ground")]
+    for name in ["On", "Off"]:
+        layers.append(Layer(painted(random, "RGB"), mask=mask.copy(), name=name))
+    inside = [Layer(painted(random, "RGB"), opacity=0.5)]
+    inside[0].in_numbers = True  # as Photoshop mixes, and GIMP can
+    group = Layer.group(inside, mask=mask.copy(), name="Group")
+    layers.append(group)
+    for k in range(4):
+        layers[k].in_numbers = True
+    layers[2].mask_is_off = True
+    layers[3].mask_is_off = True
+    for ending in ["xcf", "psd", "psb"]:
+        path = "made-off." + ending
+        save_layers(path, layers, (WIDE, HIGH))
+        opened = open_layers(path)
+        for k in range(len(opened.layers)):
+            said = "no mask"
+            match opened.layers[k].mask:
+                case Selection() as found:
+                    near = abs(found.to_array() - mask.to_array()).max() < 0.003
+                    said = f"off {opened.layers[k].mask_is_off}, the same {near}"
+                case None:
+                    pass
+            print(ending, opened.layers[k].name, said)
+        # The masks are rounded to the 8 bits of the file.
+        apart = merge_layers(opened.layers, (WIDE, HIGH)).to_array(f32)
+        apart -= merge_layers(layers, (WIDE, HIGH)).to_array(f32)
+        print(ending, abs(apart).max() < 0.02, opened.left_out)
+
+
+def turns() -> Raises[None, ValueError]:
+    """An editor turns masks off and on among other steps, and takes it all back."""
+    random = Random(11)
+    editor = Editor.from_layers(stack(2, "RGBA", False), (WIDE, HIGH))
+    states = [editor.flat.copy()]
+    wrong = 0
+    for _ in range(60):
+        editor.choose(random.randrange(len(editor.layers)))
+        kind = random.randrange(6)
+        editor.settle()
+        if kind < 3:
+            look = editor.look()
+            look.mask_is_off = not look.mask_is_off
+            editor.change_look(look)
+        elif kind == 3:
+            editor.add_mask()
+        elif kind == 4:
+            editor.remove_mask()
+        else:
+            editor.transpose(Transpose.FLIP_LEFT_RIGHT)
+        if editor.steps_made == len(states):
+            states.append(editor.flat.copy())
+        again = Editor.from_layers(bare(editor.layers), (WIDE, HIGH))
+        wrong += int((again.flat != editor.flat).any())
+    print("steps:", len(states), "wrong:", wrong)
+    for _ in range(100):
+        to = random.randrange(len(states))
+        editor.go_to_step(to)
+        wrong += int((editor.flat != states[to]).any())
+    print("taken back, wrong:", wrong)
+    editor = Editor.from_image(Image.new("RGB", (4, 4), "navy"))
+    editor.add_mask()
+    look = editor.look()
+    look.mask_is_off = True
+    editor.change_look(look)
+    editor.add_mask()
+    print("a new mask is on:", not editor.look().mask_is_off)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wrong = 0
+    for seed in range(6):
+        for mode in ["RGBA", "RGBA;16", "RGBA;F"]:
+            hidden = merge_layers(stack(seed, mode, False), (WIDE, HIGH))
+            wrong += int(not same(hidden, merge_layers(stack(seed, mode, True), (WIDE, HIGH))))
+            shown = stack(seed, mode, False)
+            for k in range(len(shown)):
+                shown[k].mask_is_off = False
+            wrong += int(same(hidden, merge_layers(shown, (WIDE, HIGH))))  # the masks matter
+    print("stacks wrong:", wrong)
+    turns()
+    files()

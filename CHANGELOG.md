@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **A layer mask can be turned off**: `layer.mask_is_off`, and `mask_is_off` of an editor's
+  `look()`, show all of the layer and keep the mask, and the files of GIMP and Photoshop hold both
+  (roadmap 4.8.10.40). Until now a mask that was turned off in such a file was lost. The example
+  photo editor has it in its Layer menu.
 - **GIMP's locks, colour tags and data of plug-ins stay in `.xcf` files**: a layer keeps them as
   [`layer.kept`](docs/reference/image-layers.md#locks-colour-tags-and-data-of-plug-ins), an `Editor`
   also what is attached to the picture, and both are written back (roadmap 4.8.18.8). Until now they

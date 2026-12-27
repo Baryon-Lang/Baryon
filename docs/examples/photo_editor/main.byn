@@ -37,7 +37,8 @@ still be changed.
 
 Add mask, in the Layer menu, hides what is not selected of a layer without losing it. While Mask is
 ticked, or after a click on its small picture, the brush, Fill, Clear and the filters change the
-mask: white shows the layer and black hides it.
+mask: white shows the layer and black hides it. Turn mask off shows the whole layer and keeps the
+mask, whose small picture gets a red frame, for later.
 
 Group, in the Layer menu, puts a group around the chosen layer, and Raise and Lower then put others
 into it and out again. The look and the mask of a group hold for all in it, and Move the layer moves
@@ -338,7 +339,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         edit = ui.menu("Edit", edit_names(editor))
         ui.beside()
         is_adjustment = editor.layers[editor.chosen].adjustment is not None
-        change = ui.menu("Layer", layer_names(is_adjustment))
+        change = ui.menu("Layer", layer_names(editor.layers[editor.chosen]))
         ui.beside()
         filter = ui.menu("Filter", grouped)
         fresh: Editor | None = None

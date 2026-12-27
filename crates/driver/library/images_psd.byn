@@ -36,11 +36,12 @@ from psd_extras import (
     is_overlay,
     is_stroked,
     is_text,
+    keeps_off,
     knockout_of,
     left_out_of,
     paths_in,
 )
-from psd_masks import follow_outline, is_too_far, mask_of
+from psd_masks import follow_outline, is_too_far, mask_of, off_mask
 from psd_parts import Plane, bad_psd
 from psd_planes import full_plane, is_soft, joined, selection_of, shares_in
 from psd_read import (
@@ -218,9 +219,11 @@ def _clip(
         match base.mask:
             case Selection() as mask:
                 around.mask = mask.copy()
+                around.mask_is_off = base.mask_is_off
             case None:
                 pass
         base.mask = None
+        base.mask_is_off = False
         base.opacity = 1.0
         base.visible = True
         around.layers.append(base)
@@ -328,6 +331,7 @@ def _clip_apart(file: Psd, given: PsdLayer, base: Owned[Layer]) -> Raises[Layer,
     if shares.shape[0] > 0:
         made.mask = selection_of(shares)
     base.mask = None
+    base.mask_is_off = False
     base.opacity = 1.0
     base.visible = True
     made.layers.append(base)
@@ -375,6 +379,9 @@ def _set_look(file: Psd, given: PsdLayer, made: InOut[Layer]) -> Raises[None, OS
     shares = mask_of(file, given, box, not made.has_pixels())
     if shares.shape[0] > 0:
         made.mask = selection_of(shares)
+    elif keeps_off(given):
+        made.mask = selection_of(off_mask(file, given, box))
+        made.mask_is_off = made.mask is not None
     if made.has_pixels() and has_outer(made.effects) and is_fill(given):
         follow_outline(file, given, made)
 

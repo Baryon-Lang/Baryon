@@ -77,6 +77,7 @@ Every argument of `Layer` is also a field that can be read and changed.
 | `opacity` | From 0, not seen, to 1 |
 | `at` | The column and row of the whole where its left upper corner lies. They may be negative; what lies outside is cut off |
 | `mask` | A [`Selection`](image-selections.md) as large as the layer: the layer shows where it selects. `None` shows all |
+| `mask_is_off` | `True` to show all of the layer and keep the `mask` for later, as Disable Layer Mask does in GIMP. The files of GIMP and Photoshop keep that too |
 | `name` | For people. It changes nothing |
 | `visible` | `False` keeps the layer but does not show it |
 | `composite` | What is kept where the layer or what lies below is clear, a `Composite`. `None` is what GIMP does for the mode: `UNION` for `NORMAL`, `BACKDROP` for the others |

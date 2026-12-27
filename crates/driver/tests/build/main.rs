@@ -304,6 +304,7 @@ mod images_gif;
 mod images_guides;
 mod images_kept;
 mod images_layers;
+mod images_masks_off;
 mod images_maths;
 mod images_nearby;
 mod images_paths;

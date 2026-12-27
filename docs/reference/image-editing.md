@@ -708,6 +708,7 @@ False [255 128  64]
 | `add_mask()` | A mask from what is selected. One that was there goes |
 | `edit_mask(on=True)` | Which of the two the other methods change |
 | `remove_mask()` | Takes the mask away: all of the layer shows |
+| `look.mask_is_off = True` with `look()` and `change_look(look)` | Turns the mask off: all of the layer shows, and the mask waits. `False` turns it on again. It can be painted on meanwhile |
 | `remove_mask(apply=True)` | Takes it away and clears what it hid |
 | `mask()` | A copy of the mask as a [`Selection`](image-selections.md), or `None`. `select(mask())` selects what shows |
 | `pixels()` | A copy of what is being changed, the layer's image or its mask as greys: what to give a filter |

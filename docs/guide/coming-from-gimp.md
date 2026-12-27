@@ -298,7 +298,7 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Image > Mode > Grayscale, Indexed | Save as, for a PNG file: its colours |
 | Image > Flatten Image, Layer > Merge Down | Layer: Flatten, Merge down |
 | Layer > New Layer, New Layer Group, Duplicate, Delete, Stack | Layer, or a pull in the list of layers |
-| Layer > Mask | Layer: Add mask, Apply mask, Delete mask, Select by mask; Mask above the list |
+| Layer > Mask | Layer: Add mask, Apply mask, Delete mask, Select by mask, Turn mask off; Mask above the list |
 | Mode, opacity | Blending and Opacity below the list of layers |
 | Layer mode in perceptual or linear light | More, beside Blending: "Mix as Photoshop does" is perceptual |
 | Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter: Colours; most also in Adjust, as a layer that changes no pixel |
