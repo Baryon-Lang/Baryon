@@ -18,10 +18,12 @@ from images_editing_steps import (
     turn_back, widened, with_image,
 )
 from images_editing_tiles import finish, keep_changed, memory_of
+from images_editing_turns import turned_size, turned_way, turned_whole
 from images_groups import size_of
 from images_guides import Guides, check_guides, cut, scaled, turned
 from images_layered import check_takes_effects
 from images_texts import around, copied_text, moved_text
+from math import isfinite
 
 # How many bytes the steps of an editor may take, if a program does not say.
 _MEMORY: Final = 2_000_000_000
@@ -243,6 +245,27 @@ class Stack(Struct):
         """Turns the picture by quarters or mirrors it, as `Image.transpose` does, as one step."""
         guides = turned(self.guides, self.size, method)
         self._change_all(lambda image: image.transpose(method), "Turn", guides)
+
+    def rotate(self: InOut[Self], angle: f64, crop: bool = True) -> Raises[None, ValueError]:
+        """Turns the picture by `angle` degrees against the clock, as `Image.rotate` does, as one
+        step: 1.5 levels a horizon that falls to the right by so much. With `crop` it keeps the
+        largest upright part of the picture's shape that is full to the corners, and without it all
+        of the picture, with clear corners. Guides are gone after it, and texts are pixels.
+
+        # Errors
+
+        `ValueError` when `angle` is not finite.
+        """
+        if not isfinite(angle):
+            raise ValueError("an angle must be a finite number")
+        if angle % 90.0 == 0.0:
+            quarters = [Transpose.ROTATE_90, Transpose.ROTATE_180, Transpose.ROTATE_270]
+            if angle % 360.0 != 0.0:
+                self.transpose(quarters[int(angle % 360.0 / 90.0) - 1])
+            return
+        size = turned_size(self.size, angle, crop)
+        way = turned_way(self.size, angle, size)
+        self._change_all(lambda image: turned_whole(image, way, size), "Turn", Guides([], []))
 
     def convert(self: InOut[Self], mode: str) -> Raises[None, ValueError]:
         """Gives all layers another `mode`, `"RGBA"`, `"RGBA;16"` or `"RGBA;F"`, as one step. More

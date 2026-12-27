@@ -118,7 +118,7 @@ Not here: Distort. Quick Mask and Float belong to an editor.
 | Canvas Size | `image.crop(box)`, which may reach past the edges |
 | Crop to Selection | `image.crop(selection.bounds())` |
 | Transform > Flip, Rotate 90° | `image.transpose(...)` |
-| Transform > Arbitrary Rotation | `image.rotate(angle)` |
+| Transform > Arbitrary Rotation | `image.rotate(angle)`, or [`editor.rotate(angle)`](../reference/image-editing.md#straightening) of an `Editor`, which cuts the corners off |
 | Transform > Offset | `image.offset(across, down)` |
 | Merge Down, Flatten Image | [`editor.merge_down()`, `editor.flatten()`](../reference/image-editing.md#layers) of an `Editor` ≠ |
 | Layer modes, opacity | [`with_layer(image, layer, Blend.SCREEN, opacity=0.4)`](../reference/image-filters.md#laying-one-picture-on-another) |
@@ -238,6 +238,7 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | View > Show Guides, Show Grid, Snap to Guides | View. A pull out of a ruler makes a guide |
 | Image > Scale Image, Canvas Size | Edit: Scale, Canvas size |
 | Image > Crop to Selection, Transform | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down |
+| Image > Transform > Arbitrary Rotation, the Measure tool's Straighten | Edit: Straighten |
 | Image > Encoding | Edit: 16 bits a colour |
 | Image > Flatten Image, Layer > Merge Down | Layer: Flatten, Merge down |
 | Layer > New Layer, New Layer Group, Duplicate, Delete, Stack | Layer, or a pull in the list of layers |
@@ -252,9 +253,9 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Rectangle, Ellipse, Free and Fuzzy Select | Select, with a choice of the shape |
 | Move, Scale, Rotate, Shear | Move the layer; Layer: Scale and turn |
 
-Not in its window, though a program can do most of them: turning the whole picture by a small angle,
-Perspective, paths, the other selection tools, the histogram of the whole picture, grey and indexed
-pictures, and the other filters. Printing is nowhere.
+Not in its window, though a program can do most of them: Perspective, paths, the other selection
+tools, the histogram of the whole picture, grey and indexed pictures, and the other filters.
+Printing is nowhere.
 
 ## Where to go next
 
