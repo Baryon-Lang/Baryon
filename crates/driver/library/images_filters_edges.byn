@@ -13,12 +13,12 @@ from images_edges import (
 )
 from images_gauss import difference_of_blurs
 from images_maps import Metric, distance_map as distances_in, normal_map as normals_of
-from images_maps import spread_by_one
+from images_maps import spread_by_one, spread_bytes_by_one
 from images_modes import channels_in, depth_in, mode_name
 from images_outlines import MOST_EDGE, edges_of_bytes
 from images_sharpen import LEAST_FOR_HIGH_PASS, high_passed_bytes
 from images_solid import solid_mode
-from images_tables import from_byte, from_float, from_word
+from images_tables import from_float, from_word
 from images_whole import closed, opened
 
 
@@ -194,7 +194,7 @@ def _grown(image: Image, steps: int, light: bool) -> Raises[Image, ValueError]:
     if depth == 8:
         bytes = image.to_array(u8)
         for step in range(steps):
-            bytes = spread_by_one(bytes, light, from_byte)
+            bytes = spread_bytes_by_one(bytes, light)
         return Image._of(bytes)
     if depth == 16:
         words = image.to_array(u16)

@@ -13,7 +13,10 @@ Transactions on Image Processing 2, 1993), for the holes. GIMP 3.2's manual,
 at soft and round edges.
 """
 
-from math import exp, floor, inf, sqrt
+from math import exp, floor, inf, isnan, nan, sqrt
+
+_BLOCK: Final = 128  # columns that are blurred together
+_LEAST_IN_BLOCKS: Final = 262144  # pixels from which looking for even blocks saves time
 
 
 class Join(Enum):
@@ -62,8 +65,9 @@ def feathered(mask: Array[f32, 2], radius: f64, goes_on: bool) -> Array[f32, 2]:
     Past the edges of the picture nothing is selected, so a selection that touches one fades there
     too. If it `goes_on`, the pixels at the edge repeat outwards.
 
-    The cost grows with the radius, 16 products a pixel for each pixel of it. The caller keeps the
-    radius within reason."""
+    The cost grows with the radius, 16 products a pixel for each pixel of it, near the edges of the
+    selection. Farther from them than four times the radius it is next to nothing. The caller keeps
+    the radius within reason."""
     reach = floor(4.0 * radius + 0.5)
     if reach < 1:
         return mask.copy()
@@ -71,9 +75,10 @@ def feathered(mask: Array[f32, 2], radius: f64, goes_on: bool) -> Array[f32, 2]:
     for i in range(2 * reach + 1):
         weights[i] = exp(-0.5 * ((i - reach) / radius) ** 2)
     weights /= weights.sum()
-    down = _blurred_down(mask, weights, goes_on)
-    turned = down.T.copy()
-    return _blurred_down(turned, weights, goes_on).T.copy()
+    if mask.size < _LEAST_IN_BLOCKS:
+        down = _plainly_blurred_down(mask, weights, goes_on)
+        return _plainly_blurred_down(down.T.copy(), weights, goes_on).T.copy()
+    return _blurred_across(_blurred_down(mask, weights, goes_on), weights, goes_on)
 
 
 def grown(mask: Array[f32, 2], radius: f64) -> Array[f32, 2]:
@@ -144,7 +149,9 @@ def without_holes(mask: Array[f32, 2]) -> Array[f32, 2]:
     return result
 
 
-def _blurred_down(plane: Array[f32, 2], weights: Array[f64, 1], goes_on: bool) -> Array[f32, 2]:
+def _plainly_blurred_down(
+    plane: Array[f32, 2], weights: Array[f64, 1], goes_on: bool
+) -> Array[f32, 2]:
     """Each column of `plane` weighed by `weights`, whose middle one is for the pixel itself."""
     rows, columns = plane.shape[0], plane.shape[1]
     reach = len(weights) // 2
@@ -163,6 +170,130 @@ def _blurred_down(plane: Array[f32, 2], weights: Array[f64, 1], goes_on: bool) -
         for column in range(columns):
             result[row, column] = f32(total[column])
     return result
+
+
+def _blurred_down(plane: Array[f32, 2], weights: Array[f64, 1], goes_on: bool) -> Array[f32, 2]:
+    """The same in blocks.
+
+    Most of a selection is all 0 or all 1. So the picture is worked on in blocks some columns wide,
+    and one whose rows all hold one number, as far as the weights reach, gets one sum for all."""
+    rows, columns = plane.shape[0], plane.shape[1]
+    reach = len(weights) // 2
+    evens = _even_numbers(plane)
+    # How many rows up to each hold one number, the same in all of them, in a block.
+    runs = Array.zeros(evens.shape, int)
+    for row in range(rows):
+        for block in range(evens.shape[1]):
+            number = evens[row, block]
+            if row > 0 and number == evens[row - 1, block]:
+                runs[row, block] = runs[row - 1, block] + 1
+            elif not isnan(number):
+                runs[row, block] = 1
+    result = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        # The rows that count and their weights, in the order of the sum.
+        lines, shares = Array.zeros(2 * reach + 1, int), Array.zeros(2 * reach + 1, f64)
+        begins, count = lines.copy(), 0
+        for i in range(2 * reach + 1):
+            other = row + i - reach
+            if goes_on or 0 <= other < rows:
+                lines[count], shares[count] = min(max(other, 0), rows - 1), weights[i]
+                count += 1
+        last = min(row + reach, rows - 1)
+        size = last + 1 - max(row - reach, 0)
+        known, total = f32(0.0), 0.0
+        for block in range(evens.shape[1]):
+            begin, end = block * _BLOCK, min(columns, (block + 1) * _BLOCK)
+            begins.fill(begin)
+            if runs[last, block] < size:
+                _weigh(plane, lines, begins, shares, count, result[row, begin:end])
+                continue
+            if evens[last, block] != known:
+                known, total = evens[last, block], 0.0
+                for k in range(count):
+                    total += shares[k] * f64(known)
+            for column in range(begin, end):
+                result[row, column] = f32(total)
+    return result
+
+
+def _blurred_across(plane: Array[f32, 2], weights: Array[f64, 1], goes_on: bool) -> Array[f32, 2]:
+    """The same along each row."""
+    rows, columns = plane.shape[0], plane.shape[1]
+    reach, blocks = len(weights) // 2, (columns + _BLOCK - 1) // _BLOCK
+    # Whole blocks at either end hold what lies past the edges.
+    more = (reach + _BLOCK - 1) // _BLOCK
+    result = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        line = Array.zeros((1, (blocks + 2 * more) * _BLOCK), f32)
+        start = more * _BLOCK
+        for column in range(columns):
+            line[0, start + column] = plane[row, column]
+        if goes_on:
+            line[0, :start] = plane[row, 0]
+            line[0, start + columns :] = plane[row, columns - 1]
+        evens = _even_numbers(line)
+        lines, places = Array.zeros(len(weights), int), Array.zeros(len(weights), int)
+        known, total = f32(0.0), 0.0
+        for block in range(blocks):
+            begin, end = block * _BLOCK, min(columns, (block + 1) * _BLOCK)
+            number, others = evens[0, block], 0
+            for near in range(block, block + 2 * more + 1):
+                others += int(evens[0, near] != number)
+            if others > 0:  # as also for a NaN, which is not even itself
+                for i in range(len(places)):
+                    places[i] = start + begin + i - reach
+                _weigh(line, lines, places, weights, len(weights), result[row, begin:end])
+                continue
+            if number != known:
+                known, total = number, 0.0
+                for weight in weights:
+                    total += weight * f64(known)
+            for column in range(begin, end):
+                result[row, column] = f32(total)
+    return result
+
+
+def _even_numbers(plane: Array[f32, 2]) -> Array[f32, 2]:
+    """For each row and each block of columns the number that all its pixels have, or a NaN."""
+    rows, columns = plane.shape[0], plane.shape[1]
+    blocks = (columns + _BLOCK - 1) // _BLOCK
+    evens = Array.zeros((rows, blocks), f32)
+    for row in prange(rows):
+        for block in range(blocks):
+            begin = block * _BLOCK
+            first, others = plane[row, begin], 0
+            for column in range(begin, min(columns, begin + _BLOCK)):
+                others += int(plane[row, column] != first)
+            evens[row, block] = first if others == 0 else f32(nan)
+    return evens
+
+
+def _weigh(
+    plane: Array[f32, 2], lines: Array[int, 1], begins: Array[int, 1], shares: Array[f64, 1],
+    count: int, result: InOut[Array[f32, 1]],
+) -> None:
+    """Sets `result`, at most a block, to a sum of `count` stretches of `plane` times their
+    `shares`. Each is in one of the rows `lines` and starts at one of the columns `begins`. Four go
+    in one pass, in their order, on which the last digits depend."""
+    totals = Array.zeros(_BLOCK, f64)
+    # The callers' stretches are blocks inside `plane`, or a part of the last one.
+    with unsafe:
+        for k in range(0, count - 3, 4):
+            a, b, c, d = lines[k], lines[k + 1], lines[k + 2], lines[k + 3]
+            e, f, g, h = begins[k], begins[k + 1], begins[k + 2], begins[k + 3]
+            p, q, r, s = shares[k], shares[k + 1], shares[k + 2], shares[k + 3]
+            for i in range(len(result)):
+                total = totals.unchecked[i] + p * f64(plane.unchecked[a, e + i])
+                total = total + q * f64(plane.unchecked[b, f + i])
+                total = total + r * f64(plane.unchecked[c, g + i])
+                totals.unchecked[i] = total + s * f64(plane.unchecked[d, h + i])
+        for k in range(count // 4 * 4, count):
+            a, e, p = lines[k], begins[k], shares[k]
+            for i in range(len(result)):
+                totals.unchecked[i] += p * f64(plane.unchecked[a, e + i])
+    for i in range(len(result)):
+        result[i] = f32(totals[i])
 
 
 def _spread(plane: Array[f32, 2], radius: f64, outside: f32) -> Array[f32, 2]:
