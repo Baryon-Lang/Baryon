@@ -46,6 +46,7 @@ from images_depth import (
     to_words,
 )
 from images_each_sample import blended, looked_up_each, rounded
+from images_endings import written_as
 from images_exif_files import with_exif
 from images_files import all_samples_in, file_of, format_in, samples_in
 from images_fonts_setting import DefaultFont, Setting, TextFont
@@ -2093,6 +2094,7 @@ class Image(Struct):
                 plain = self._file(extension, compress_level, quality, profile, None, lossless)
                 return with_exif(plain, extension, notes)
         if extension == ".gif" and profile is None:
+            written_as(".gif")
             return gif_file([self._gif_frame(0)], self.size, None)
         return file_of(
             extension, self._bytes, self._words, self._floats, self._palette, self._depth,
