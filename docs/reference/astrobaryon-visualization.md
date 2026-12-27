@@ -211,6 +211,12 @@ digits differ. `HistEqStretch` sorts its data once, on every core, and finds eac
 among the points of one of 65,536 equal spans: making it from a 2048 by 2048 image and stretching
 another takes 0.33 s on one core and 0.13 on four, where AstroPy takes 0.36.
 
+`MinMaxInterval`, `ManualInterval` and `SymmetricInterval` read an image where it lies, and
+`make_rgb` and `make_lupton_rgb` make one row of the colour image at a time, so they need no other
+array of the image's size. The rows run on every core from 4,096 pixels on. Three 2048 by 2048
+images give a Lupton image in 0.16 s on one core and 0.05 on four, and `make_rgb` with its default
+interval takes 0.10 s and 0.03.
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon | Differences |
