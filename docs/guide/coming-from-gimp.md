@@ -266,7 +266,7 @@ The MyPaint tool has no counterpart here.
 
 ## An editor with a window
 
-[`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 5,000 lines, a
+[`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 5,200 lines, a
 window around `Editor`. Change it to suit you, or run it with a picture from the
 repository's folder: `baryon run --release docs/examples/photo_editor -- holiday.jpg`.
 

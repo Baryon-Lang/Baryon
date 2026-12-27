@@ -108,8 +108,16 @@ def main() -> Raises[None, ValueError]:
     small.fill("#e0a040")
     print(Pulling.first().move(small, (10, 20)))
 "##;
-    let pulling = EDITOR[EDITOR.len() - 1];
-    let directory = package("photo-pulling", &[("main.byn", main), EDITOR[8], pulling])?;
+    let needed = ["pulling.byn", "stand_in.byn"];
+    let files: Vec<_> = std::iter::once(("main.byn", main))
+        .chain(
+            EDITOR
+                .iter()
+                .copied()
+                .filter(|(name, _)| needed.contains(name)),
+        )
+        .collect();
+    let directory = package("photo-pulling", &files)?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
