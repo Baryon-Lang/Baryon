@@ -124,18 +124,16 @@ class Staying(Struct):
                 is_whole = is_whole or needs_whole(filter_in(each))
         return StandIn.of(editor, view, self.below, is_whole=is_whole)
 
-    def follow(self: InOut[Self], stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
-        """Shows in the small picture what the filters do with their settings as they are now, or
-        what they did before when one refuses its settings."""
+    def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
+        """Shows in the small picture what the filters do with their settings as they are now.
+        When one refuses them it stays as it is, and `change` tells why."""
         step, count = float(stand_in.step), len(self.filters)
-        small = stand_in.before.copy()
         try:
             small = used(stand_in.before, self.filters, 0, count, step)
-        except ValueError as error:
-            self._go_back(error.message)
-            small = used(stand_in.before, self.filters, 0, len(self.filters), step)
-        # A selection does not hold them back, as it would `replace`.
-        stand_in.editor.change_filters([LayerFilter("All")], small, same_step=True)
+            # A selection does not hold them back, as it would `replace`.
+            stand_in.editor.change_filters([LayerFilter("All")], small, same_step=True)
+        except ValueError:
+            pass
 
     def lines(self) -> Raises[list[tuple[f64, f64, f64, f64]], ValueError]:
         """What to draw over the picture: nothing."""

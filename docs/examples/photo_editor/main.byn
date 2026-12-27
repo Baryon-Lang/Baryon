@@ -294,9 +294,13 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             elif is_behind and (keeps or rests or not is_large(editor)):
                 changed = trial.change(editor)
                 is_behind = False
-                if isinstance(trial, Staying) and trial.said != "":
-                    keeps = False  # a filter was refused, and the panel says why
-                    ui.again()
+                match trial:
+                    case Staying() as staying:
+                        if staying.said != "":
+                            keeps = False  # a filter was refused, and the panel says why
+                            ui.again()
+                    case _:
+                        pass
             if is_behind and not drops:
                 move_view(ui, editor, view)
                 if stand_in is None or not stand_in.fits(view):
