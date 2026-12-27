@@ -140,3 +140,75 @@ fn written_images_read_back_the_same() -> io::Result<()> {
     files.extend(ENCODER);
     check("png-encode", &files, "465 files hold the same image\n")
 }
+
+/// The filters are undone in rows of pixels of 1 to 8 bytes, and the samples of a picture large
+/// enough to be split among the cores are those of its bits, for every depth.
+#[test]
+fn filters_and_large_pictures_of_every_depth_are_undone() -> io::Result<()> {
+    let program = "\
+from png_read import GREY, PngImage
+from png_rows import unfiltered
+from png_samples import samples8, samples16
+
+
+def noise(size: int) -> Array[u8, 1]:
+    out: Array[u8, 1] = Array.zeros(size, u8)
+    state = size
+    for i in range(size):
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        out[i] = u8((state >> 16) & (255 if i % 200 < 100 else 7))
+    return out
+
+
+def predicted(rows: Array[u8, 1], row: int, i: int, size: int, step: int, kind: int) -> int:
+    at = row * size + i
+    left = int(rows[at - step]) if i >= step else 0
+    above = int(rows[at - size]) if row > 0 else 0
+    corner = int(rows[at - size - step]) if row > 0 and i >= step else 0
+    if kind < 3:
+        return [0, left, above][kind]
+    if kind == 3:
+        return (left + above) // 2
+    best = left
+    for other in [above, corner]:
+        if abs(left + above - corner - other) < abs(left + above - corner - best):
+            best = other
+    return best
+
+
+def main():
+    for step in [1, 2, 3, 4, 6, 8]:
+        size = 37 * step
+        rows = noise(45 * size)
+        raw: Array[u8, 1] = Array.zeros(45 * (size + 1), u8)
+        for row in range(45):
+            kind = (row + row // 5) % 5  # each filter below each other one
+            raw[row * (size + 1)] = u8(kind)
+            for i in range(size):
+                byte = int(rows[row * size + i]) - predicted(rows, row, i, size, step, kind)
+                raw[row * (size + 1) + 1 + i] = u8(byte & 255)
+        undone = unfiltered(raw, 0, size, 45, step)
+        wrong = 0
+        for i in range(len(rows)):
+            wrong += int(undone[i] != rows[i])
+        print(wrong, end=\" \")
+    none: Array[u8, 1] = Array.zeros(0, u8)
+    for depth in [1, 2, 4, 8, 16]:
+        size = (501 * depth + 7) // 8
+        rows = noise(220 * size)
+        image = PngImage(rows.copy(), none.copy(), none.copy(), [], 501, 220, depth, GREY)
+        samples = samples16(image) if depth == 16 else samples8(image).astype(u16)
+        wrong = 0
+        for row in range(220):
+            for column in range(501):
+                value = 0
+                for i in range(column * depth, (column + 1) * depth):
+                    value = 2 * value + ((int(rows[row * size + i // 8]) >> (7 - i % 8)) & 1)
+                wrong += int(int(samples[row, column, 0]) != value)
+        print(wrong, end=\" \")
+    print()
+";
+    let mut files = vec![("main.byn", program)];
+    files.extend(DECODER);
+    check("png-large", &files, "0 0 0 0 0 0 0 0 0 0 0 \n")
+}
