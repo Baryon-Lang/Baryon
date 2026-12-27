@@ -9,6 +9,11 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **The last colour and light filters of GIMP**: [`alien_map`](docs/reference/image-colors.md)
+  turns slow changes of brightness into bands of colour, `broadcast_safe` is GIMP's Hot and changes
+  colours that analogue television cannot carry, and
+  [`gradient_flare`](docs/reference/image-lights.md#a-flare-of-your-own) draws a flare with a glow,
+  rays and reflections from a program's own gradients (roadmap 4.8.10.33).
 - **Captions and copyright in photographs**: the module
   [`images.captions`](docs/reference/image-captions.md) reads and changes the title, author,
   copyright, keywords and other fields in JPEG, PNG, WebP and TIFF files, `Image.save` writes them

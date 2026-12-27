@@ -27,11 +27,13 @@ from local import soft_names, softly, spot_names, spotted
 from maps import map_names, mapped
 from images_parts import Model
 from parts import model_names, models, parted, parts_apart, recolored, rotated, whole_again
+from signals import ALIENS, signal_names, signalled
 from smooth import smooth, smooth_names
 from spread import spread, spread_names
 from tones import adjusted, bent, curves, names
 
 POINTWISE: Final = 1e-5  # the mark of an operation on one pixel, on a scale of 1
+STEP: Final = 0.0040  # that of a result GIMP rounds to 8 bits: one step, 1 / 255
 COLORS: Final = 0.01  # that of a conversion to another colour space, in CIEDE2000
 GLOW: Final = 0.5  # that of colour temperature, whose method GIMP does not publish, in CIEDE2000
 
@@ -181,6 +183,25 @@ def hues() -> Raises[None, OSError | ValueError]:
                     if channel == 3 or alpha > 0.0:
                         worst = max(worst, abs(value - f64(clear[case, row, column, channel])))
         judged(f"colour to alpha {case + 1}", worst, POINTWISE)
+
+
+def signals() -> Raises[None, OSError | ValueError]:
+    """Alien Map, and Hot, which GIMP works out in 8 bits, from colours rounded to those."""
+    chart = Image.open("chart.png")
+    fine = chart.to_array(u16).astype(f64) / 65535.0
+    coarse = chart.convert("RGB").to_array(u8).astype(f64) / 255.0
+    given: Array[f32, 4] = Array.load("signals.npy")
+    assert given.shape[0] == len(signal_names()), "every case has a name"
+    for case, name in enumerate(signal_names()):
+        colors = fine.copy() if case < ALIENS else coarse.copy()
+        worst = 0.0
+        for row in range(colors.shape[0]):
+            for column in range(colors.shape[1]):
+                pixel = (colors[row, column, 0], colors[row, column, 1], colors[row, column, 2])
+                ours = signalled(case, pixel)
+                for channel, value in enumerate([ours[0], ours[1], ours[2]]):
+                    worst = max(worst, abs(value - f64(given[case, row, column, channel])))
+        judged(name, worst, POINTWISE if case < ALIENS else STEP)
 
 
 def spreads() -> Raises[None, OSError | ValueError]:
@@ -402,6 +423,7 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     colors()
     tones()
     hues()
+    signals()
     spreads()
     blends()
     blurs()
