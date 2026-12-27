@@ -26,7 +26,7 @@ import warnings
 from math import inf, isnan, nan, pow, sinh
 
 from photutils_exceptions import DeblendWarning
-from photutils_labels import LabelStats, apply_numbers, index_of, label_stats
+from photutils_labels import LabelStats, apply_numbers, index_of, label_stats, numbered
 from photutils_markers import deblend_markers
 from photutils_segmimage import SegmentationImage
 from photutils_segmrecord import (
@@ -189,7 +189,7 @@ def _markers(
 class _Outcome(Struct):
     """What deblending one source gave: its basins and the mode fallbacks it took."""
 
-    basins: Array[int, 1]  # the basins row by row over the box, from 1, or all 0 when whole
+    basins: Array[int, 1]  # the basins row by row over the box, from 1, or empty when whole
     non_positive_min: bool  # whether the exponential mode became the hyperbolic sine
     too_many_markers: bool  # whether over 200 markers made it cut again linearly
     unreached: bool  # whether the watershed missed some of the source's pixels
@@ -209,12 +209,12 @@ class _Settings(Struct):
 def _deblended(
     data: Array[f64, 2], segm: Array[int, 2], source: _Source, settings: _Settings,
 ) -> _Outcome:
-    """The basins of one source, row by row over its box and numbered from 1, or all 0 when it
+    """The basins of one source, row by row over its box and numbered from 1, or none when it
     stays whole, the fallbacks it took, and whether the watershed could not reach every pixel of
     the source, which happens when it was detected with another connectivity."""
     rows = source.row_stop - source.row_start
     columns = source.column_stop - source.column_start
-    nothing: Array[int, 1] = Array.zeros(rows * columns, dtype=int)
+    nothing: Array[int, 1] = Array.zeros(0, dtype=int)
     smallest, largest, total = _stats(data, segm, source)
     if not (smallest < largest):
         return _Outcome(nothing, False, False, False)
@@ -350,6 +350,29 @@ def _split_stats(
     return found
 
 
+def _split(
+    data: InOut[Array[int, 2]], sources: list[_Source], outcomes: list[_Outcome | None],
+    offset: int,
+) -> None:
+    """Writes the basins of every split source over it in `data`, numbered from `offset + 1` on in
+    the order of `sources`."""
+    first = offset
+    for s, outcome in enumerate(outcomes):
+        if outcome is None:
+            continue
+        source = sources[s]
+        columns = source.column_stop - source.column_start
+        count = 0
+        for p in range(len(outcome.basins)):
+            basin = outcome.basins[p]
+            if basin != 0:
+                count = max(count, basin)
+                data[source.row_start + p // columns, source.column_start + p % columns] = (
+                    first + basin
+                )
+        first += count
+
+
 def _recorded(
     record: InOut[DeblendRecord], source: _Source, outcome: _Outcome, count: int, offset: int,
 ) -> None:
@@ -408,7 +431,6 @@ def deblend_sources(
         mode=mode.copy(), eight=connectivity == 8,
     )
     sources = _sources(segmentation_image, labels, n_pixels)
-    result = segmentation_image.data
     record = empty_record()
     offset = segmentation_image.max_label
     # The sources are cut on every core, then numbered in order.
@@ -426,13 +448,9 @@ def deblend_sources(
             raise ValueError(
                 message + " same pixel connectivity in detect_sources and deblend_sources."
             )
-        columns = source.column_stop - source.column_start
         count = 0
         for p in range(len(outcome.basins)):
-            if outcome.basins[p] != 0:
-                count = max(count, outcome.basins[p])
-                row = source.row_start + p // columns
-                result[row, source.column_start + p % columns] = outcome.basins[p] + offset
+            count = max(count, outcome.basins[p])
         _recorded(record, source, outcome, count, offset)
         offset += count
     if len(record.non_positive_min) > 0 or len(record.too_many_markers) > 0:
@@ -442,11 +460,25 @@ def deblend_sources(
             + "returned segmentation image for the affected input labels and the "
             + '"mode" documentation for the fallback rules.', DeblendWarning,
         )
-    # A source named twice in `labels` is split twice, the later basins over the earlier.
-    if labels is None:
-        stats = _split_stats(segmentation_image._stats, sources, outcomes)
-    else:
-        stats = label_stats(result)
-    if relabel:
-        return _consecutive(result, stats, record)
-    return SegmentationImage(result, stats, record)
+    if labels is not None:
+        # A source named twice is split twice, the later basins over the earlier.
+        result = segmentation_image.data
+        _split(result, sources, outcomes, segmentation_image.max_label)
+        measured = label_stats(result)
+        if relabel:
+            return _consecutive(result, measured, record)
+        return SegmentationImage(result, measured, record)
+    stats = _split_stats(segmentation_image._stats, sources, outcomes)
+    if not relabel:
+        result = segmentation_image.data
+        _split(result, sources, outcomes, segmentation_image.max_label)
+        return SegmentationImage(result, stats, record)
+    # The image is written once, with its last numbers.
+    whole = len(stats.labels) - (offset - segmentation_image.max_label)
+    numbers = Array([k + 1 for k in range(len(stats.labels))])
+    result = numbered(segmentation_image._data, stats.labels, numbers)
+    _split(result, sources, outcomes, whole)
+    renumbered = remapped(record, stats.labels, numbers)
+    return SegmentationImage(
+        result, LabelStats(numbers, stats.areas.copy(), stats.bounds.copy()), renumbered,
+    )

@@ -373,6 +373,8 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- `deblend_sources` takes four fifths of the time on one core and three fifths on four, with the same
+  labels ([benchmark](bench/photutils/README.md), roadmap 4.7.85).
 - **Photometry in exact rectangles, rectangular rings and polygons takes about half to two thirds of
   the time**, with the same digits: 100,000 rectangles in 0.35 s on one core where they took 0.58
   ([benchmark](bench/photutils/README.md#rectangles-and-polygons-by-the-column), roadmap 4.7.84).
