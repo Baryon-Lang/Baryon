@@ -8,19 +8,34 @@ Internal to the standard library. Photutils is copyright (c) 2011-2026, Photutil
 under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from functools import cached_property
 from math import sqrt
 
 from astrobaryon.units import deg as _deg
 from coordinates_sky import SkyCoord
 from ndimage_measure import ObjectSlice
-from photutils_catkron import Kron
+from photutils_catflags import catalog_flags
+from photutils_catkron import Kron, kron
 from photutils_catmeasure import Inputs, Measured
+from photutils_catquad import quadratic
+from photutils_catradius import flux_radius
 from photutils_catsky import CatalogSky, matrices, sky_angles, sky_error_column
 from photutils_catsky import sky_error_matrices, sky_error_pairs, sky_error_product
 from photutils_catsky import sky_icrs, sky_part
-from photutils_catview import box_edge, centroids, column, matrix_entry, roots
-from photutils_catwin import Centred, errors, positions
+from photutils_catview import box_edge, centroids, column, ellipses, matrix_entry, roots
+from photutils_catwin import Centred, errors, positions, windowed
+from photutils_catwindow import kron_reach, placed
 from photutils_masks import BoundingBox
+
+
+class Given(Struct):
+    """The measurements a catalog takes from another one, a detection catalog or the catalog its
+    sources were chosen from, rather than making them when they are first read."""
+
+    kron: Kron  # the Kron radii and photometry
+    flagged: Array[int, 1]  # each source's flag bits
+    windowed: Centred  # the windowed centroids, on the image
+    quadratic: Centred  # the quadratic centroids, from each bounding box's first pixel
 
 
 class CatalogCore(Struct):
@@ -31,14 +46,69 @@ class CatalogCore(Struct):
     local_bkg_width: int  # the local background annulus's width, pixels; 0 for none
     aperture_mask_method: str  # how Kron apertures treat other sources' pixels
     kron_params: Array[f64, 1]  # the Kron scale, minimum radius and, optionally, circular radius
+    method: int  # the code of `aperture_mask_method`
+    checked_params: Array[f64, 1]  # `kron_params` as checked, which the measurements use
     inputs: Inputs  # the checked images; read the catalog through its properties
     measured: Measured  # everything measured; read it through the properties
-    kron_measured: Kron  # the Kron radii and photometry
-    flagged: Array[int, 1]  # each source's flag bits
-    windowed: Centred  # the windowed centroids, on the image
-    quadratic: Centred  # the quadratic centroids, from each bounding box's first pixel
+    deblending: Array[int, 1]  # each source's flag bits from the segmentation image
+    given: Given | None  # what another catalog measured; `None` to measure it when first read
     shape_counts: Array[int, 1]  # the unmasked pixels the shapes are of, the detection's
     sky: CatalogSky | None  # the sky properties, given `wcs`
+
+    @cached_property
+    def kron_measured(self) -> Kron:
+        """The Kron radii and photometry."""
+        match self.given:
+            case Given() as given:
+                return given.kron.copy()
+            case None:
+                pass
+        return kron(
+            self.inputs, ellipses(self.measured, self.inputs.boxes), self.measured.local.values,
+            self.checked_params, self.method,
+        )
+
+    @cached_property
+    def flagged(self) -> Array[int, 1]:
+        """Each source's flag bits."""
+        match self.given:
+            case Given() as given:
+                return given.flagged.copy()
+            case None:
+                pass
+        return catalog_flags(
+            self.inputs, self.measured, self.kron_measured, self.local_bkg_width, self.deblending,
+        )
+
+    @cached_property
+    def windowed(self) -> Centred:
+        """The windowed centroids, on the image."""
+        match self.given:
+            case Given() as given:
+                return given.windowed.copy()
+            case None:
+                pass
+        shapes = ellipses(self.measured, self.inputs.boxes)
+        half_light = sized_radius(
+            self.inputs, self.measured, self.kron_measured, self.checked_params, 0.5, self.method,
+        )
+        return windowed(
+            self.inputs, half_light, shapes.xcen, shapes.ycen, (shapes.cxx.copy(),
+            shapes.cxy.copy(), shapes.cyy.copy()), self.measured.centroid_cov, self.method,
+        )
+
+    @cached_property
+    def quadratic(self) -> Centred:
+        """The quadratic centroids, from each bounding box's first pixel."""
+        match self.given:
+            case Given() as given:
+                return given.quadratic.copy()
+            case None:
+                pass
+        return quadratic(
+            self.inputs, centroids(self.measured.moments, self.inputs.boxes, False),
+            self.measured.centroid_cov,
+        )
 
     @property
     def n_labels(self) -> int:
@@ -408,3 +478,19 @@ class CatalogCore(Struct):
         """The major axis's position angle on the sky, degrees from north toward east, -90 to
         90. `None` without `wcs`."""
         return sky_angles(self.sky)
+
+
+def sized_radius(
+    inputs: Inputs, measured: Measured, kron_measured: Kron, kron_params: Array[f64, 1],
+    fraction: f64, method: int,
+) -> Array[f64, 1]:
+    """Each source's flux radius for `fraction`, searched out to its Kron aperture's
+    semimajor axis, or the circular radius where that is 0."""
+    shapes = placed(ellipses(measured, inputs.boxes), inputs)
+    largest: Array[f64, 1] = Array.zeros(inputs.labels.shape[0])
+    for k in range(inputs.labels.shape[0]):
+        largest[k] = kron_reach(shapes, kron_measured.radius, kron_params, k)
+    return flux_radius(
+        inputs, fraction, shapes.xcen, shapes.ycen, measured.local.values, kron_measured.flux,
+        largest, method,
+    )

@@ -10,6 +10,7 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from functools import cached_property
 from math import isfinite, nan, sqrt
 
 from ndimage_interpolation import map_coordinates
@@ -24,7 +25,8 @@ from photutils_segmimage import SegmentationImage
 
 class Inputs(Struct):
     """The images a catalog measures, checked, and how the segmentation image labels them. A
-    source taken from a catalog by its place holds the part of them around it (`catwindow`)."""
+    source taken from a catalog by its place holds the part of them around it (`catwindow`).
+    What only one property needs and what takes long is measured here when it is first read."""
 
     data: Array[f64, 2]  # the image, background already subtracted
     convolved: Array[f64, 2] | None  # the image the centroids and shapes come from, if not `data`
@@ -41,9 +43,39 @@ class Inputs(Struct):
     rows: int  # the whole image's rows
     columns: int  # the whole image's columns
 
+    @cached_property
+    def gini(self) -> Array[f64, 1]:
+        """The Gini coefficient of each source's unmasked values. Cost: a sort of them."""
+        return segment_gini(
+            gather(self.data, self.plane, self.segm, self.labels, boxes_held(self)),
+        )
+
+    @cached_property
+    def perimeter(self) -> Array[f64, 1]:
+        """The perimeter of each source's unmasked pixels, pixels. Cost: the 3 by 3 neighbourhood
+        of each pixel."""
+        return perimeters(self.plane, self.segm, self.labels, boxes_held(self))
+
+    @cached_property
+    def extreme_index(self) -> Array[int, 2]:
+        """The pixels of each source's smallest and largest value in its box, `(ymin, xmin, ymax,
+        xmax)`."""
+        return extreme_indices(self.data, self.plane, self.segm, self.labels, boxes_held(self))
+
+
+def boxes_held(inputs: Inputs) -> Array[int, 2]:
+    """The sources' boxes on the images as `inputs` holds them."""
+    boxes = inputs.boxes.copy()
+    for k in range(boxes.shape[0]):
+        boxes[k, 0] -= inputs.top
+        boxes[k, 1] -= inputs.top
+        boxes[k, 2] -= inputs.left
+        boxes[k, 3] -= inputs.left
+    return boxes
+
 
 class Measured(Struct):
-    """Everything the one pass over the sources measured, one entry per source."""
+    """What the one pass over the sources measured, one entry per source."""
 
     has_error: bool  # whether an error image was given
     has_background: bool  # whether a background image was given
@@ -52,15 +84,13 @@ class Measured(Struct):
     shapes: Shapes  # the regularized covariance, its eigenvalues and orientation
     centroid_cov: Array[f64, 3]  # the centroid's error covariance, square pixels
     extremes: Array[f64, 2]  # the smallest and largest values, before the local background
-    extreme_index: Array[int, 2]  # their pixels in the box, `(ymin, xmin, ymax, xmax)`
     flux: Array[f64, 1]  # the sum of the unmasked values, before the local background
     flux_err: Array[f64, 1]  # the root sum of squares of their errors, NaN without errors
     background_sum: Array[f64, 1]  # the sum of the background there, NaN without one
     background_mean: Array[f64, 1]  # its mean, NaN without one
     background_centroid: Array[f64, 1]  # the background at the centroid, NaN without one
     counts: Array[int, 1]  # the unmasked pixels of each source
-    perimeter: Array[f64, 1]  # the perimeter of the unmasked pixels, pixels
-    gini: Array[f64, 1]  # the Gini coefficient of the unmasked values
+    perimeter: Array[f64, 1] | None  # a detection catalog's perimeters; `None` for `Inputs`' own
     local: LocalBackgrounds  # the local background, 0 with no annulus
 
 
@@ -141,9 +171,8 @@ def _copied(image: Array[f64, 2] | None) -> Array[f64, 2] | None:
 
 
 def measure(inputs: Inputs, local_bkg_width: int) -> Measured:
-    """One pass of every measurement over each source. Cost: each source's bounding box about
-    ten times, the 3 by 3 neighbourhood of each of its pixels for the perimeter, and a sort of
-    its values for the Gini coefficient."""
+    """One pass over each source for what most properties read. Cost: each source's bounding box
+    about five times."""
     labels = inputs.labels.copy()
     boxes = inputs.boxes.copy()
     values = gather(inputs.data, inputs.plane, inputs.segm, labels, boxes)
@@ -177,14 +206,12 @@ def measure(inputs: Inputs, local_bkg_width: int) -> Measured:
         moments=raw, central=central.copy(), shapes=light_shapes(central),
         centroid_cov=_centroid_cov(inputs, raw, xcen, ycen),
         extremes=extremes,
-        extreme_index=extreme_indices(inputs.data, inputs.plane, inputs.segm, labels, boxes),
         flux=segment_sums(values, False), flux_err=_flux_errors(inputs),
         background_sum=_background_sums(inputs, False),
         background_mean=_background_sums(inputs, True),
         background_centroid=background_centroid(inputs, xcen, ycen),
         counts=values.counts.copy(),
-        perimeter=perimeters(inputs.plane, inputs.segm, labels, boxes),
-        gini=segment_gini(values), local=local,
+        perimeter=None, local=local,
     )
 
 

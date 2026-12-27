@@ -329,6 +329,17 @@ impl<'db> Body<'db> {
         if self.change_unlent(node) {
             return;
         }
+        if let Some(kept) = self.kept_within(node) {
+            let name = self.tree.text(kept, self.text);
+            let message = format!("`{name}` is a `@cached_property`, so it cannot be changed");
+            let hint = format!(
+                "change a copy, `{name}.copy()`, or the fields it is computed from; it is then \
+                 computed again"
+            );
+            self.lowerer
+                .error(node, &message, "changed here", Some(&hint));
+            return;
+        }
         let Some(root) = self.place_root(node) else {
             return;
         };

@@ -6,8 +6,10 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from photutils_apselect import positions_at, shapes_at
-from photutils_catalog_core import CatalogCore
+from photutils_apselect import shapes_at
+from photutils_catadaptive import FirstFits, fits_at
+from photutils_catalog_adaptive import CatalogAdaptive
+from photutils_catalog_core import CatalogCore, Given
 from photutils_catkron import Kron
 from photutils_catlocal import LocalBackgrounds
 from photutils_catmeasure import Inputs, Measured
@@ -44,14 +46,25 @@ def places(own: Array[int, 1], labels: list[int]) -> Raises[Array[int, 1], Value
     raise ValueError(f"labels {list_text(bad)} are invalid (not in this catalog)")
 
 
-def chosen(core: CatalogCore, at: Array[int, 1], window: Window) -> CatalogCore:
-    """The measurements `core` of the sources at the places `at`, in that order, with a copy of
-    the part `window` of the images."""
+def chosen(catalog: CatalogAdaptive, at: Array[int, 1], window: Window) -> CatalogAdaptive:
+    """The measurements `catalog` of the sources at the places `at`, in that order, with a copy of
+    the part `window` of the images. The adaptive moments are fitted again when they are read: a
+    fit takes longer than to choose a source."""
+    return _with_fits(catalog, at, _chosen(catalog.core, at, window))
+
+
+def _chosen(core: CatalogCore, at: Array[int, 1], window: Window) -> CatalogCore:
+    """The part of `chosen` that is in `core`."""
     return _with_images(core, at, _inputs(core.inputs, at, window), _measured(core.measured, at))
 
 
-def chosen_near(core: CatalogCore, at: Array[int, 1]) -> CatalogCore:
+def chosen_near(catalog: CatalogAdaptive, at: Array[int, 1]) -> CatalogAdaptive:
     """As `chosen`, for the one source at the place `at[0]`, with the images around it alone."""
+    return _with_fits(catalog, at, _chosen_near(catalog.core, at))
+
+
+def _chosen_near(core: CatalogCore, at: Array[int, 1]) -> CatalogCore:
+    """The part of `chosen_near` that is in `core`."""
     measured = _measured(core.measured, at)
     kron = _kron(core.kron_measured, at)
     window = surroundings(
@@ -60,14 +73,33 @@ def chosen_near(core: CatalogCore, at: Array[int, 1]) -> CatalogCore:
     return _with_images(core, at, _inputs(core.inputs, at, window), measured)
 
 
+def _with_fits(
+    catalog: CatalogAdaptive, at: Array[int, 1], core: Owned[CatalogCore],
+) -> CatalogAdaptive:
+    """`core`, chosen from `catalog` at the places `at`, with what its adaptive moments need."""
+    first: FirstFits | None = None
+    match catalog.first_fits:
+        case FirstFits() as given:
+            first = FirstFits(fits=fits_at(given.fits, at), centre_cov=given.centre_cov[at])
+        case None:
+            pass
+    return CatalogAdaptive(
+        core, catalog.adaptive_max_iter, catalog.adaptive_max_shift, catalog.adaptive_max_moment,
+        first, [one.copy() for one in catalog.system],
+    )
+
+
 def _with_images(
     core: CatalogCore, at: Array[int, 1], inputs: Owned[Inputs], measured: Owned[Measured],
 ) -> CatalogCore:
     """The rest of `core` of the sources at the places `at`, with their images and moments."""
     return CatalogCore(
         core.local_bkg_width, core.aperture_mask_method.copy(), core.kron_params.copy(),
-        inputs, measured, _kron(core.kron_measured, at),
-        core.flagged[at], _centred(core.windowed, at), _centred(core.quadratic, at),
+        core.method, core.checked_params.copy(), inputs, measured, core.deblending[at],
+        Given(
+            _kron(core.kron_measured, at), core.flagged[at], _centred(core.windowed, at),
+            _centred(core.quadratic, at),
+        ),
         core.shape_counts[at], _sky(core.sky, at),
     )
 
@@ -101,13 +133,18 @@ def _measured(measured: Measured, at: Array[int, 1]) -> Measured:
         has_error=measured.has_error, has_background=measured.has_background,
         moments=measured.moments[at], central=measured.central[at],
         shapes=shapes_at(measured.shapes, at), centroid_cov=measured.centroid_cov[at],
-        extremes=measured.extremes[at], extreme_index=measured.extreme_index[at],
+        extremes=measured.extremes[at],
         flux=measured.flux[at], flux_err=measured.flux_err[at],
         background_sum=measured.background_sum[at], background_mean=measured.background_mean[at],
         background_centroid=measured.background_centroid[at], counts=measured.counts[at],
-        perimeter=measured.perimeter[at], gini=measured.gini[at],
+        perimeter=_perimeter(measured.perimeter, at),
         local=LocalBackgrounds(measured.local.values[at], measured.local.pixels[at]),
     )
+
+
+def _perimeter(perimeter: Array[f64, 1] | None, at: Array[int, 1]) -> Array[f64, 1] | None:
+    """The perimeters a detection catalog gave of the sources at `at`, or `None` without one."""
+    return None if perimeter is None else perimeter[at]
 
 
 def _kron(kron: Kron, at: Array[int, 1]) -> Kron:
@@ -135,10 +172,10 @@ def _sky(sky: CatalogSky | None, at: Array[int, 1]) -> CatalogSky | None:
 def _sky_part(sky: CatalogSky, at: Array[int, 1]) -> CatalogSky:
     """The sky properties `sky` of the sources at `at`."""
     return CatalogSky(
-        centroid=positions_at(sky.centroid, at), centroid_win=positions_at(sky.centroid_win, at),
-        centroid_quad=positions_at(sky.centroid_quad, at), centroid_cov=sky.centroid_cov[at],
+        centroid=sky.centroid[at], centroid_win=sky.centroid_win[at],
+        centroid_quad=sky.centroid_quad[at], centroid_cov=sky.centroid_cov[at],
         centroid_win_cov=sky.centroid_win_cov[at], centroid_quad_cov=sky.centroid_quad_cov[at],
-        bbox_ll=positions_at(sky.bbox_ll, at), bbox_ul=positions_at(sky.bbox_ul, at),
-        bbox_lr=positions_at(sky.bbox_lr, at), bbox_ur=positions_at(sky.bbox_ur, at),
+        bbox_ll=sky.bbox_ll[at], bbox_ul=sky.bbox_ul[at],
+        bbox_lr=sky.bbox_lr[at], bbox_ur=sky.bbox_ur[at],
         orientation=sky.orientation[at],
     )

@@ -32,7 +32,8 @@ fn the_example_photo_editor_fills_and_lays_a_gradient() -> io::Result<()> {
     // The palette's lower left corner is black. Fill the stroke with it from its other end.
     screen.act("mousemove 60 389 click 1")?;
     assert_eq!(wait_for(&screen, [(240, 389)], [blue])?, [blue]);
-    screen.act("mousemove 8 162 click 1 mousemove 540 300 click 1")?;
+    // A click beside the picture before that fills nothing.
+    screen.act("mousemove 8 162 click 1 mousemove 450 80 click 1 mousemove 540 300 click 1")?;
     let filled = [black, night[1], night[2]];
     assert_eq!(wait_for(&screen, places, filled)?, filled);
     screen.act("key ctrl+z")?;

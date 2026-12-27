@@ -70,6 +70,10 @@ class Event(Struct):
     control: bool  # whether a Control key was down
     alt: bool  # whether an Alt key was down, or Option on a Mac
     command: bool  # whether the Command key of a Mac was down, or the Windows key
+    pen: bool = False  # whether the pen of a drawing tablet did it, and no mouse
+    time: f64 = 0.0  # when, in seconds from a moment the system chose: for the mouse and keys
+    pressure: f64 = 1.0  # how hard the pen is pressed, from 0 to 1; 1.0 for a mouse
+    tilt: f64 = 0.0  # how far the pen leans, in degrees from upright
 
 
 class Window(Struct):
@@ -210,6 +214,10 @@ class Window(Struct):
             control=modifiers & 2 != 0,
             alt=modifiers & 4 != 0,
             command=modifiers & 8 != 0,
+            time=self._numbers[6],
+            pen=self._numbers[7] != 0.0,
+            pressure=self._numbers[8],
+            tilt=self._numbers[9],
         )
 
 
@@ -236,7 +244,7 @@ def open(title: str, width: int, height: int) -> Raises[Window, WindowError]:
         height=min(max(height, 1), 32767),
         scale=_scale(handle),
         _handle=handle,
-        _numbers=Array.zeros(6),
+        _numbers=Array.zeros(10),
     )
 
 
@@ -342,8 +350,8 @@ def _show(handle: int, picture: Array[u8, 3], left: int, top: int) -> int:
 
 @builtin
 def _next(handle: int, wait: f64, numbers: InOut[Array[f64, 1]]) -> int:
-    """Waits at most `wait` seconds for an event, writes its x, y, across, down, detail and
-    modifiers, and gives its kind, 0 for none."""
+    """Waits at most `wait` seconds for an event, writes its x, y, across, down, detail, modifiers,
+    time, 1 for a pen, pressure and tilt, and gives its kind, 0 for none."""
     ...
 
 

@@ -13,21 +13,31 @@ file that could not hold a column's type or name is refused.
 
 from astrobaryon_table_votable_objects import VotableObjects, VotableSystem
 from astrobaryon_units_votable import votable_unit
+from frame_csv_write import MANY_CELLS
 
 
 def _escaped(text: str, attribute: bool) -> str:
     """`text` as XML writes it, in an `attribute` with its quotes too."""
+    if not ("&" in text or "<" in text or ">" in text or (attribute and "\"" in text)):
+        return text.copy()
     made = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     return made.replace("\"", "&quot;") if attribute else made
 
 
-def _checked(path: str, name: str, text: str) -> Raises[None, ValueError]:
-    """Raises `ValueError` for a `text` of the column `name` with a character that XML cannot
-    hold."""
+def _unfit(text: str) -> int:
+    """The first character of `text` that XML cannot hold, or -1 without one."""
     for byte in text.encode():
         if int(byte) < 32 and int(byte) not in [9, 10, 13]:
-            message = f"{path}: the column '{name}' has a text with the character {int(byte)}"
-            raise ValueError(message + ", which a VOTable cannot hold; an ECSV file can")
+            return int(byte)
+    return -1
+
+
+def _check(path: str, name: str, unfit: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` when a text of the column `name` has the character `unfit`, which is -1
+    where it has none that XML cannot hold."""
+    if unfit >= 0:
+        message = f"{path}: the column '{name}' has a text with the character {unfit}"
+        raise ValueError(message + ", which a VOTable cannot hold; an ECSV file can")
 
 
 def _identity(name: str, used: list[str]) -> str:
@@ -65,13 +75,43 @@ def _number(cell: str, datatype: str) -> str:
         return "+InF"
     if cell == "-inf":
         return "-InF"
-    text = cell.copy()
     if datatype == "float32" and "e" in cell:
         try:
             text = f"{f32(float(cell))}"
+            return text[:-2].copy() if text.endswith(".0") else text
         except ValueError:
-            text = cell.copy()  # a cell of a column of floats is a number
-    return text[:-2].copy() if text.endswith(".0") else text
+            return cell.copy()  # a cell of a column of floats is a number
+    return cell[:-2].copy() if cell.endswith(".0") else cell.copy()
+
+
+def _made(cell: str, datatype: str, stored: str) -> tuple[str, int, int]:
+    """The field `cell` of an ECSV file, of the type `stored` there, as a VOTable has it for its
+    type `datatype`; and for a text, its length and what `_unfit` says of it."""
+    if (datatype == "double" or datatype == "float") and not cell.startswith("\""):
+        return (_number(cell, stored), 1, -1)
+    text = _text_of(cell)
+    if datatype == "unicodeChar" or datatype == "char":
+        return (_escaped(text, False), len(text), _unfit(text))
+    if datatype == "bit" and text != "":
+        text = "1" if text == "True" else "0"
+    return (text, 1, -1)
+
+
+def _cells(
+    column: list[str], datatype: str, stored: str
+) -> tuple[list[str], Array[int, 1], Array[int, 1]]:
+    """What `_made` gives for each cell of `column`, on every core when there are many."""
+    rows = len(column)
+    cells = ["" for cell in column]
+    lengths = Array.zeros(rows, int)
+    unfit = Array.zeros(rows, int)
+    if rows < MANY_CELLS:
+        for row in range(rows):
+            cells[row], lengths[row], unfit[row] = _made(column[row], datatype, stored)
+        return (cells, lengths, unfit)
+    for row in prange(rows):
+        cells[row], lengths[row], unfit[row] = _made(column[row], datatype, stored)
+    return (cells, lengths, unfit)
 
 
 def _datatype(path: str, name: str, datatype: str) -> Raises[str, ValueError]:
@@ -119,22 +159,14 @@ def votable_write(
         if name in names[:at]:
             raise ValueError(f"{path}: two columns would be named '{name}'")
         datatype = _datatype(path, name, table.datatypes[at])
-        _checked(path, name, name)
+        _check(path, name, _unfit(name))
         identity = _identity(name, used)
         used.append(identity.copy())
-        cells: list[str] = []
+        cells, lengths, unfit = _cells(table.columns[at], datatype, table.datatypes[at])
         longest = 1
-        for cell in table.columns[at]:
-            text = _text_of(cell)
-            if datatype == "unicodeChar" or datatype == "char":
-                longest = max(longest, len(text))
-                _checked(path, name, text)
-                text = _escaped(text, False)
-            elif datatype == "bit" and text != "":
-                text = "1" if text == "True" else "0"
-            elif datatype == "double" or datatype == "float":
-                text = _number(text, table.datatypes[at])
-            cells.append(text)
+        for row in range(len(cells)):
+            longest = max(longest, lengths[row])
+            _check(path, name, unfit[row])
         texts.append(cells)
         line = f"   <FIELD ID=\"{identity}\""
         if datatype == "unicodeChar" or datatype == "char":

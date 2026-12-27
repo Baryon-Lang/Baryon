@@ -135,3 +135,47 @@ except ValueError:                             except ValueError:
   first, so if both fail, its error is the one raised. With no call or property in the value,
   `nodes[n.label] = n`, the key is read first, before the value moves; what differs from Python is
   only that a panic in the value, such as `ys[9]`, comes after what the key's property prints.
+
+## Properties that keep their first value
+
+A method decorated `@cached_property` is computed the first time it is read, or never, and the
+struct keeps the value, as in Python
+([decision 0125](../decisions/0125-properties-that-keep-their-first-value.md)):
+
+```python
+from functools import cached_property
+
+
+class Spectrum(Struct):
+    flux: Array[f64, 1]
+
+    @cached_property
+    def cleaned(self) -> Array[f64, 1]:
+        print("cleaning")
+        return self.flux - self.flux.mean()
+
+
+def main():
+    s = Spectrum(Array([1.0, 2.0, 6.0]))
+    print(s.cleaned[0], s.cleaned[2])   # cleaning, then -2.0 3.0
+    s.flux[0] = 4.0
+    print(s.cleaned[0])                 # cleaning, then 0.0
+```
+
+- **Never out of date.** Changing any field of the struct, or part of one, drops what it keeps, and
+  the next read computes it again. In Python the old value stays.
+- **Lent, not given.** A read is a part of the struct, as a field is. It copies nothing, cannot be
+  changed, and is kept elsewhere with `.copy()`. A call or a loop that uses it cannot also change a
+  field of the struct.
+- **In a `prange` loop** any number of threads may read it. Those that read first at the same time
+  may each compute it; one value is kept and the others are dropped. No thread waits for another.
+- **`copy()`** gives a struct that keeps nothing yet. `print` and the constructor leave kept values
+  out.
+- **One that raises** is read as [any property that raises](#properties-that-raise). The error is not
+  kept: the next read tries again.
+- **What it costs.** A read tests one number, about half a nanosecond. A write to a field tests it
+  too, about 2 nanoseconds, so a loop that fills an array is quicker on a variable that then becomes the
+  field. Each kept property adds 24 bytes to the struct and a small allocation when it is made.
+
+A `Copy` struct cannot have one, since its copies would share the value. Not built yet: one that
+gives a data frame, an array of text or an array with gaps.

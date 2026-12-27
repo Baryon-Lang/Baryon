@@ -1,13 +1,13 @@
 # Photutils' source catalog
 
-`SourceCatalog`, in `photutils.segmentation`, is Photutils-Baryon's port of Photutils 3.1.1's
-source catalog (roadmap 4.7.10). Given an image and a *segmentation image*, an image of labels
-that says which pixels belong to which source (as [`detect_sources`](photutils-segmentation.md)
-makes), it measures each source: its centroid, shape, fluxes, background and quality flags. This
-page describes what it measures, how, what it costs, and what differs from Photutils. What it leaves
-out is listed under [Not provided](#not-provided).
-[Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
-what Baryon has for it.
+`SourceCatalog`, in `photutils.segmentation`, is Photutils-Baryon's port of Photutils' source
+catalog (roadmap 4.7.10), with what 3.2.0 adds to it. Given an image and a *segmentation image*, an
+image of labels that says which pixels belong to which source (as
+[`detect_sources`](photutils-segmentation.md) makes), it measures each source: its centroid, shape,
+fluxes, background and quality flags. This page describes what it measures, how, what it costs, and
+what differs from Photutils. What it leaves out is listed under [Not provided](#not-provided).
+[Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and what
+Baryon has for it.
 
 ```python
 from math import exp
@@ -75,9 +75,10 @@ keywords are Photutils':
 | `local_bkg_width` | The width, in pixels, of the rectangular annulus about each source's box where a local background is measured; 0 for none | 0 |
 | `aperture_mask_method` | How Kron and circular apertures treat other sources' pixels: `"correct"` replaces each with its mirror pixel, `"mask"` leaves it out, `"none"` keeps it | `"correct"` |
 | `kron_params` | The Kron scale, the smallest Kron radius, and optionally the radius of the circle used where the Kron radius is undefined | `Array([2.5, 1.4, 0.0])` |
+| `adaptive_max_iter`, `adaptive_max_shift`, `adaptive_max_moment` | When a fit of the [adaptive moments](#adaptive-moments) gives up: its most steps, how far its center may move along `x` or `y` in pixels, and its largest second moment in square pixels. By name only | 400, 15.0, 8000.0 |
 
 NaN and infinite data are left out of every property, as if masked, and flagged. A catalog
-measures everything when it is made, so reading a property again costs only a copy.
+measures each source once, however often a property is read: [Cost](#cost) says when.
 
 `decode_segmentation_flags(flags)` turns a flag value, or a list or an array of them, into Photutils'
 flag names, and `catalog.decode_flags()` decodes the catalog's own flags by label. With
@@ -94,6 +95,7 @@ one source. The names are Photutils':
 | Centroids | `centroid`, `x_centroid`, `y_centroid`, `cutout_centroid`, `centroid_err`, `x_centroid_err`, `y_centroid_err`, `centroid_err_covariance`, `centroid_err_covariance_xy` |
 | Windowed centroids | `centroid_win`, `x_centroid_win`, `y_centroid_win`, `cutout_centroid_win`, `centroid_win_err`, `x_centroid_win_err`, `y_centroid_win_err`, `centroid_win_err_covariance`, `centroid_win_err_covariance_xy`, `centroid_win_fallback` |
 | Quadratic centroids | `centroid_quad`, `x_centroid_quad`, `y_centroid_quad`, `cutout_centroid_quad`, `centroid_quad_err`, `x_centroid_quad_err`, `y_centroid_quad_err`, `centroid_quad_err_covariance`, `centroid_quad_err_covariance_xy`, `centroid_quad_fallback` |
+| [Adaptive moments](#adaptive-moments) | `centroid_adaptive`, `x_centroid_adaptive`, `y_centroid_adaptive`, `cutout_centroid_adaptive`, `covariance_adaptive`, `sigma_adaptive`, `semimajor_axis_adaptive`, `semiminor_axis_adaptive`, `orientation_adaptive`, `e1_adaptive`, `e2_adaptive`, `rho4_adaptive`, `flux_adaptive`, `flux_adaptive_err`, `masked_fraction_adaptive`, `centroid_adaptive_err`, `x_centroid_adaptive_err`, `y_centroid_adaptive_err`, `centroid_adaptive_err_covariance`, `centroid_adaptive_err_covariance_xy`, `adaptive_status`, `n_iter_adaptive` |
 | Moments | `moments`, `moments_central` (4 x 4 per source; NaN without one good pixel) |
 | Values | `min_value`, `max_value`, `min_value_index`, `max_value_index` and their `x`, `y` and `cutout_` forms |
 | Fluxes | `segment_flux`, `segment_flux_err`, `segment_flux_area`, `kron_flux`, `kron_flux_err` |
@@ -104,7 +106,7 @@ one source. The names are Photutils':
 | Quality | `flags` |
 | Apertures | `kron_aperture`, `local_background_aperture`: [one per source](#the-sources-apertures) |
 | Cutouts | `segment_cutout`, `data_cutout`, `conv_data_cutout`, `error_cutout`, `background_cutout`, `cutout_mask` |
-| Sky, with `wcs=` | `sky_centroid`, `sky_centroid_icrs`, `sky_centroid_win`, `sky_centroid_quad`, `sky_centroid_err`, `sky_centroid_lon_err`, `sky_centroid_lat_err`, `sky_centroid_win_err`, `sky_centroid_win_lon_err`, `sky_centroid_win_lat_err`, `sky_centroid_quad_err`, `sky_centroid_quad_lon_err`, `sky_centroid_quad_lat_err`, `sky_centroid_err_covariance`, `sky_centroid_win_err_covariance`, `sky_centroid_quad_err_covariance` and the `_lon_lat` form of each, `sky_bbox_ll`, `sky_bbox_ul`, `sky_bbox_lr`, `sky_bbox_ur`, `sky_orientation` |
+| Sky, with `wcs=` | `sky_centroid`, `sky_centroid_icrs`, `sky_centroid_win`, `sky_centroid_quad`, `sky_centroid_err`, `sky_centroid_lon_err`, `sky_centroid_lat_err`, `sky_centroid_win_err`, `sky_centroid_win_lon_err`, `sky_centroid_win_lat_err`, `sky_centroid_quad_err`, `sky_centroid_quad_lon_err`, `sky_centroid_quad_lat_err`, `sky_centroid_err_covariance`, `sky_centroid_win_err_covariance`, `sky_centroid_quad_err_covariance` and the `_lon_lat` form of each, `sky_centroid_adaptive`, `sky_centroid_adaptive_err`, `sky_centroid_adaptive_lon_err`, `sky_centroid_adaptive_lat_err`, `sky_centroid_adaptive_err_covariance`, `sky_centroid_adaptive_err_covariance_lon_lat`, `sky_orientation_adaptive`, `sky_bbox_ll`, `sky_bbox_ul`, `sky_bbox_lr`, `sky_bbox_ur`, `sky_orientation` |
 
 And these methods:
 
@@ -114,6 +116,7 @@ And these methods:
 | `circular_photometry(radius, *, centroid="isophotal", aperture_mask_method=None)` | Each source's `(flux, flux_err)` in a circle of `radius` pixels about its centroid, or [another one](#photometry-about-another-centroid) |
 | `flux_radius(fraction)` | The radius of the circle about each centroid that holds `fraction` of its Kron flux |
 | `make_kron_apertures(kron_params)`, `make_circular_apertures(radius, *, centroid="isophotal")` | [The apertures](#the-sources-apertures) those photometries measure in |
+| `make_adaptive_apertures(*, scale=1.0)`, `plot_adaptive_apertures(*, ax, scale=1.0)` | The ellipse of each [adaptive fit](#adaptive-moments), `scale` standard deviations large, or its drawing |
 | `plot_kron_apertures(*, ax, kron_params=None)`, `plot_circular_apertures(radius, ax)` | Draws them on a `byplot` axes |
 | `to_table()` | A `DataFrame[CatalogRow]` of Photutils' default columns, one row per source; [other columns](#choosing-the-tables-columns) go in a `DataFrame` of your own |
 | `decode_flags()` | Each label's flag names |
@@ -303,9 +306,11 @@ The isophotal centroid, the default, is the mean position of a source's own pixe
 neighbor takes some of them, the centroid leans away from it. `circular_photometry` and
 `make_circular_apertures` take `centroid="windowed"` for the windowed centroid, which reads the
 light under a Gaussian window instead, or `centroid="quadratic"` for the peak of a paraboloid
-through the brightest pixels, which suits compact sources alone. A source without a finite centroid
-of that kind, or whose centroid fell back (`centroid_win_fallback`, `centroid_quad_fallback`), keeps
-its isophotal one. The Kron aperture and `flux_radius` stay about the isophotal centroid.
+through the brightest pixels, which suits compact sources alone, or `centroid="adaptive"` for the
+center of the [Gaussian that fits the source best](#adaptive-moments). A source without a finite
+centroid of that kind, or whose centroid fell back (`centroid_win_fallback`,
+`centroid_quad_fallback`), keeps its isophotal one. The Kron aperture and `flux_radius` stay about
+the isophotal centroid.
 
 `aperture_mask_method=`, for `circular_photometry` and `kron_photometry`, is how that one
 measurement treats the pixels of other sources, whatever the catalog was made with: `"correct"`
@@ -359,6 +364,95 @@ mean brightness 188.39 and 36.65 per pixel
 The faint star is at (39.3, 28.6): the bright one pushes its isophotal centroid 0.45 pixels away,
 and its windowed centroid 0.15 pixels the other way. Its Kron ellipse reaches far into the bright
 star. `segment_flux_area` counts the pixels that `segment_flux` sums, for the mean brightness.
+
+### Adaptive moments
+
+The moments of a source's own pixels miss the light below the detection threshold, so they come out
+too small. The *adaptive moments* (Bernstein and Jarvis 2002; Hirata and Seljak 2003) do not stop at
+the segment: each source gets the elliptical Gaussian that fits its light best, found by weighting
+the pixels with a Gaussian and moving, turning and stretching it until it matches what it measures.
+The size, shape and flux are then those of the whole source.
+
+```python
+from math import cos, exp, sin
+
+from photutils.segmentation import SourceCatalog, detect_sources
+
+
+def main() -> Raises[None, ValueError]:
+    # A galaxy drawn out along 30 degrees, flux 5000, and a round star, flux 3000.
+    image: Array[f64, 2] = Array.zeros((60, 90))
+    for y in range(60):
+        for x in range(90):
+            dx = float(x) - 28.3
+            dy = float(y) - 30.6
+            along = dx * cos(0.5236) + dy * sin(0.5236)
+            across = dy * cos(0.5236) - dx * sin(0.5236)
+            image[y, x] = 99.47 * exp(-(along ** 2) / 32.0 - across ** 2 / 8.0)
+            away = (float(x) - 66.4) ** 2 + (float(y) - 27.2) ** 2
+            image[y, x] += 119.37 * exp(-away / 8.0)
+    segm = detect_sources(image, 25.0, 5)
+    if segm is None:
+        return
+    catalog = SourceCatalog(image, segm, error=image * 0.0 + 2.0)
+    for k in range(len(catalog)):
+        long, short = catalog.semimajor_axis_adaptive[k], catalog.semiminor_axis_adaptive[k]
+        print(f"source {catalog.label[k]}: status {catalog.adaptive_status[k]}")
+        print(f"  axes {long:.2f} and {short:.2f}, segment's {catalog.semimajor_axis[k]:.2f}")
+        print(f"  angle {catalog.orientation_adaptive.value[k]:.2f} degrees")
+        flux, flux_err = catalog.flux_adaptive[k], catalog.flux_adaptive_err[k]
+        print(f"  flux {flux:.1f} +/- {flux_err:.1f}, segment's {catalog.segment_flux[k]:.1f}")
+        print(f"  centre's error {catalog.x_centroid_adaptive_err[k]:.4f} pixels along x")
+```
+
+It prints, as Photutils 3.2.0 does:
+
+```text
+source 1: status 0
+  axes 2.00 and 2.00, segment's 1.54
+  angle 76.10 degrees
+  flux 3000.1 +/- 20.1, segment's 2363.6
+  centre's error 0.0134 pixels along x
+source 2: status 0
+  axes 4.00 and 2.00, segment's 2.93
+  angle 30.00 degrees
+  flux 4999.9 +/- 28.4, segment's 3734.0
+  centre's error 0.0205 pixels along x
+```
+
+The galaxy was drawn with axes of 4 and 2 pixels at 30 degrees and a flux of 5000, the star with 2
+and 2 and 3000: the fit finds them, and the segment, cut at 25 counts, holds three quarters of the
+light. A round source has no angle, so the star's says nothing.
+
+- **Size and shape.** `covariance_adaptive` is the Gaussian's covariance, `sigma_adaptive` the
+  fourth root of its determinant, and `e1_adaptive` and `e2_adaptive` the two parts of its
+  ellipticity. `rho4_adaptive` is the weighted fourth moment: 2 for a Gaussian, more for a source
+  with a sharper peak and wider wings, such as an elliptical galaxy.
+- **Flux.** `flux_adaptive` is the light of the fitted Gaussian, with the pixels of other sources
+  treated as `aperture_mask_method` says. `masked_fraction_adaptive` is the share of the
+  pixels within 3 standard deviations that did not count: off the image, masked, or another
+  source's that `"mask"` leaves out.
+- **Errors** come from the `error` image through the whole fit, and are NaN without one.
+
+A fit can fail, on faint or crowded sources above all. `adaptive_status` says how each ended, and
+from 2 on every property of the fit but `n_iter_adaptive` is NaN:
+
+| Status | Meaning |
+| --- | --- |
+| 0 | It converged |
+| 1 | It converged, but its window, 5.7 standard deviations wide, runs off the image |
+| 2 | It had not converged after `adaptive_max_iter` steps |
+| 3 | Its center moved further than `adaptive_max_shift` |
+| 4 | A second moment passed `adaptive_max_moment` |
+| 5 | It found no light to fit |
+| 6 | What it fitted is not an ellipse, or is too small |
+| 7 | The source has no centroid to start from |
+| 8 | `catalog[i]` did not keep the pixels it needs: take the source with `select_label` |
+
+Photutils has 0 to 7. Status 8 is Baryon's: [`catalog[i]`](#choosing-sources) keeps only the image
+around the source, and a fit that reaches past it is refused, not made on part of the light. The
+methods that need such a fit raise `ValueError`. With a `detection_catalog` the shapes, centers and
+statuses are the detection catalog's, and the flux and its error are measured on the new image.
 
 ### Sky properties
 
@@ -520,7 +614,8 @@ loop or as `catalog[3]`, keeps the part of the images around it: its bounding bo
 it, and twice its Kron aperture about its centroid. That costs 0.018 ms a source, whatever the size
 of the image; Photutils takes 0.26 ms. Every property and method gives what the whole catalog gives,
 but a method asked to measure past that part, such as `source.circular_photometry(200.0)`, raises
-`ValueError`. `catalog.select_label(label)`, a slice, a list and a mask keep the whole images: one
+`ValueError`. The [adaptive moments](#adaptive-moments) are fitted again for each choice, when they
+are read. `catalog.select_label(label)`, a slice, a list and a mask keep the whole images: one
 copy for each such catalog, 22 ms at 2000 x 2000 pixels.
 
 ### Choosing the table's columns
@@ -594,18 +689,30 @@ It prints:
 
 ### Cost
 
-Making a catalog measures everything at once, the sources shared between the cores; reading a
-property afterwards costs a copy of it. Photutils measures a property when it is first read, so a
-program that reads one or two on one core can be faster there
-([benchmark](../../bench/photutils/README.md)).
+Making a catalog measures the fluxes, centroids, shapes and extreme values, the sources shared
+between the cores. The Kron apertures, the flags, the windowed and quadratic centroids, the Gini
+coefficients, the perimeters and the places of the extremes take longer, and each is measured when
+a property first needs it, as in Photutils, then
+[kept](properties.md#properties-that-keep-their-first-value). Reading a property afterwards costs
+a copy of it. With `wcs` the centroids and what they need are measured at once, for the sky
+positions. On one core the fluxes of 5,560 sources in 4096 × 4096 pixels take 0.19 s, where
+measuring all takes 8. `data_properties` gives the centroid of a cutout of 25 × 25 pixels in 18
+µs, and of 1001 × 1001 in 32 ms.
 
-`select_labels` copies the catalog's images and the chosen sources' measurements, and measures
-nothing again.
+The [adaptive moments](#adaptive-moments) are fitted when one of them is first read, or when the
+catalog becomes a `detection_catalog`, since the second catalog keeps no copy of the first one's
+images. 2,228 stars take 26 ms on four cores and 84 on one, where Photutils takes 114.
 
-A catalog passes over each source's bounding box about ten times; the Kron sums and the local
+`select_labels` copies the catalog's images and the chosen sources' measurements. Only the Gini
+coefficients, perimeters and places of extremes are measured anew from the images, when read.
+
+A catalog passes over each source's bounding box about five times; the Kron sums and the local
 background cover boxes a few times larger. The windowed centroid needs each half-light radius
-first, so a catalog also runs `flux_radius(0.5)`, about ten partial circle sums per source, and
+first, so it also runs `flux_radius(0.5)`, about ten partial circle sums per source, and
 up to 16 passes over a Gaussian window per source.
+The window's radius is 3.4 times the half-light radius, so an image whose background was not
+subtracted, where the sources look far wider than they are, takes many times as long: 5,560
+sources on 4096 by 4096 pixels take 0.2 s on four cores, and 1.2 s with the background left in.
 
 ## For Photutils users
 
@@ -620,7 +727,8 @@ up to 16 passes over a Gaussian window per source.
 | `catalog.sky_centroid`, `sky_bbox_*` and the other sky positions | One `SkyCoord` of every source, or None without `wcs` | Within 1e-11 degrees |
 | `catalog.sky_centroid_err` and the other sky errors | Arrays of arcseconds, or None without `wcs` | Plain numbers, no `Quantity` units; within 1e-8 of themselves |
 | `catalog.centroid_err_covariance`, its `_xy` form and the windowed, quadratic and sky ones | One 2 by 2 matrix, or number, per source | Plain numbers: square pixels, and square arcseconds on the sky; None on the sky without `wcs` |
-| `catalog.circular_photometry(5, centroid="windowed")` | `circular_photometry(5.0, centroid="windowed")` | `"adaptive"` raises `ValueError`: adaptive moments are not built |
+| `catalog.circular_photometry(5, centroid="windowed")` | `circular_photometry(5.0, centroid="windowed")` | None |
+| `catalog.flux_adaptive` and the other [adaptive moments](#adaptive-moments) | The same | `orientation_adaptive` and `sky_orientation_adaptive` are a `Quantity` in `deg`, the rest plain numbers; on the sky None without `wcs`; status 8 |
 | `catalog.sky_orientation` | The same, a `Quantity` in `deg`, or None without `wcs` | Within 1e-6 degrees |
 | `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`, which is None without `wcs`; `w.pixel_to_world` of the centroid columns gives one `SkyCoord` of many, which [a frame can hold](astrobaryon-table.md#columns-of-positions); None is NaN |
 | `catalog.to_table(columns=["label", "kron_flux"])` | `DataFrame({"label": catalog.label, "kron_flux": catalog.kron_flux})` | [The columns are named with their values](#choosing-the-tables-columns), units and names as you like |
@@ -631,7 +739,7 @@ up to 16 passes over a Gaussian window per source.
 | `catalog.make_circular_apertures(radius)`, `local_background_aperture` | The same | Always a list |
 | `catalog.plot_kron_apertures(ax=ax, color="w")`, `plot_circular_apertures(5, ax=ax)` | `plot_kron_apertures(ax=ax, color="w")`, `plot_circular_apertures(5.0, ax)` | As for [an aperture's `plot`](photutils-aperture.md#drawing-apertures) |
 | `catalog.copy()` | The same | None |
-| `catalog.properties` | The same, a list of names | Without the masked cutouts and the adaptive moments, which are not built |
+| `catalog.properties` | The same, a list of names | Without the masked cutouts, which are not built |
 | `catalog.select_label(3)`, `catalog.select_labels([5, 2])` | The same | `select_label` gives a catalog of one source, whose properties are arrays |
 | `catalog[0]`, `catalog[2:5]`, `catalog[[4, 0]]`, `catalog[mask]`, `len(catalog)`, `for source in catalog` | The same | A catalog of one source keeps its arrays and can be indexed, where Photutils raises `TypeError`; `catalog[0]` and a loop keep the image around the source alone, and measuring past it raises `ValueError`; a place past the ends panics |
 | `SourceCatalog(data, segm, detection_catalog=detection)` | The same | A `detection` of some of the sources raises `ValueError`. `gini`, and the apertures and cutouts of a source masked in this image alone, are [as in Photutils 3.2.0](photutils-coverage.md#faults-fixed-in-photutils-320) |
@@ -668,6 +776,12 @@ errors and 2,704 circular and Kron fluxes about each kind of centroid with each 
 `choices.py` recorded them with Photutils 3.2.0: all have its bits, but for what comes from a
 quadratic centroid, within 1e-13. The covariances on the sky are checked through 20 coordinate
 systems, within 1e-8 of the product of the two errors.
+
+They check the adaptive moments too, as `adaptive.py` recorded them with Photutils 3.2.0: the 181
+fits, their fluxes, ellipses and circles have its bits, the errors agree within 1e-12 of themselves,
+because they come from the inverse of a 5 by 5 matrix, which Baryon and LAPACK round differently,
+and places, errors and angles on the sky within 1e-8. Each source taken with `catalog[i]` gives the
+whole catalog's fit.
 
 `crates/driver/tests/build/photutils_indexing.rs` indexes a catalog, and the other lists of sources,
 at a place, a slice, a list, an array and a mask: every number has the ten digits that

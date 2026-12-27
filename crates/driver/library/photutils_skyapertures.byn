@@ -44,7 +44,7 @@ class SkyCircularAperture(Struct, SkyAperture):
     ```
     """
 
-    _places: list[SkyCoord]  # the centres
+    _places: SkyCoord[Array[f64, 1]]  # the centres
     r: Quantity[_arcsec]  # the radius
 
     def __init__(
@@ -52,30 +52,30 @@ class SkyCircularAperture(Struct, SkyAperture):
     ) -> Raises[None, ValueError]:
         """Circles of radius `r` about each of `positions`. Raises Photutils' `ValueError`
         for a radius that is not above zero or no positions."""
-        self._places = some_positions(positions.copy())
+        self._places = some_positions(positions)
         self.r = positive_angle(r, "r")
 
     def __init__(
         self, positions: SkyCoord[Array[f64, 1]], r: Quantity[_arcsec],
     ) -> Raises[None, ValueError]:
         """The same about every position `positions` holds."""
-        self._places = some_positions(positions.each())
+        self._places = some_positions(positions)
         self.r = positive_angle(r, "r")
 
     def __init__(self, positions: SkyCoord, r: Quantity[_arcsec]) -> Raises[None, ValueError]:
         """A circle of radius `r` about the one position `positions`."""
-        self._places = [positions]
+        self._places = gathered([positions])
         self.r = positive_angle(r, "r")
 
     def __init__(self, other: SkyCircularAperture, at: Array[int, 1]):
         """The circles of `other` at the places `at`. Internal: indexing makes one."""
-        self._places = [other._places[k] for k in at]
+        self._places = other._places[at]
         self.r = other.r
 
     @property
     def positions(self) -> SkyCoord[Array[f64, 1]]:
         """The centres, as one `SkyCoord` of them all."""
-        return gathered(self._places)
+        return self._places.copy()
 
     def __len__(self) -> int:
         """How many circles there are."""
@@ -141,22 +141,18 @@ class SkyCircularAperture(Struct, SkyAperture):
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
-        return sky_aperture_text(
-            "SkyCircularAperture", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_text("SkyCircularAperture", self._places, self._words())
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        return sky_aperture_brief(
-            "SkyCircularAperture", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_brief("SkyCircularAperture", self._places, self._words())
 
 
 class SkyCircularAnnulus(Struct, SkyAperture):
     """Rings between two angular radii about positions on the sky, Photutils'
     `SkyCircularAnnulus`."""
 
-    _places: list[SkyCoord]  # the centres
+    _places: SkyCoord[Array[f64, 1]]  # the centres
     r_in: Quantity[_arcsec]  # the inner radius
     r_out: Quantity[_arcsec]  # the outer radius
 
@@ -165,7 +161,7 @@ class SkyCircularAnnulus(Struct, SkyAperture):
     ) -> Raises[None, ValueError]:
         """Rings from `r_in` to `r_out` about each of `positions`. Raises Photutils'
         `ValueError` for a radius not above zero or `r_out` not above `r_in`."""
-        self._places = some_positions(positions.copy())
+        self._places = some_positions(positions)
         self.r_in = positive_angle(r_in, "r_in")
         self.r_out = outer_angle(r_in, positive_angle(r_out, "r_out"), "r_in", "r_out")
 
@@ -173,7 +169,7 @@ class SkyCircularAnnulus(Struct, SkyAperture):
         self, positions: SkyCoord[Array[f64, 1]], r_in: Quantity[_arcsec], r_out: Quantity[_arcsec],
     ) -> Raises[None, ValueError]:
         """The same about every position `positions` holds."""
-        self._places = some_positions(positions.each())
+        self._places = some_positions(positions)
         self.r_in = positive_angle(r_in, "r_in")
         self.r_out = outer_angle(r_in, positive_angle(r_out, "r_out"), "r_in", "r_out")
 
@@ -181,20 +177,20 @@ class SkyCircularAnnulus(Struct, SkyAperture):
         self, positions: SkyCoord, r_in: Quantity[_arcsec], r_out: Quantity[_arcsec],
     ) -> Raises[None, ValueError]:
         """A ring about the one position `positions`."""
-        self._places = [positions]
+        self._places = gathered([positions])
         self.r_in = positive_angle(r_in, "r_in")
         self.r_out = outer_angle(r_in, positive_angle(r_out, "r_out"), "r_in", "r_out")
 
     def __init__(self, other: SkyCircularAnnulus, at: Array[int, 1]):
         """The rings of `other` at the places `at`. Internal: indexing makes one."""
-        self._places = [other._places[k] for k in at]
+        self._places = other._places[at]
         self.r_in = other.r_in
         self.r_out = other.r_out
 
     @property
     def positions(self) -> SkyCoord[Array[f64, 1]]:
         """The centres, as one `SkyCoord` of them all."""
-        return gathered(self._places)
+        return self._places.copy()
 
     def __len__(self) -> int:
         """How many rings there are."""
@@ -254,22 +250,18 @@ class SkyCircularAnnulus(Struct, SkyAperture):
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
-        return sky_aperture_text(
-            "SkyCircularAnnulus", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_text("SkyCircularAnnulus", self._places, self._words())
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        return sky_aperture_brief(
-            "SkyCircularAnnulus", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_brief("SkyCircularAnnulus", self._places, self._words())
 
 
 class SkyEllipticalAperture(Struct, SkyAperture):
     """Ellipses of one angular size and position angle about positions on the sky, Photutils'
     `SkyEllipticalAperture`: `theta` turns the semi-major axis `a` from north toward east."""
 
-    _places: list[SkyCoord]  # the centres
+    _places: SkyCoord[Array[f64, 1]]  # the centres
     a: Quantity[_arcsec]  # the semi-major axis
     b: Quantity[_arcsec]  # the semi-minor axis
     theta: Quantity[_deg]  # the position angle of `a`, east of north
@@ -280,7 +272,7 @@ class SkyEllipticalAperture(Struct, SkyAperture):
     ) -> Raises[None, ValueError]:
         """Ellipses of semi-axes `a` and `b` at position angle `theta` about each of
         `positions`. Raises Photutils' `ValueError` for an axis not above zero."""
-        self._places = some_positions(positions.copy())
+        self._places = some_positions(positions)
         self.a = positive_angle(a, "a")
         self.b = positive_angle(b, "b")
         self.theta = theta
@@ -290,7 +282,7 @@ class SkyEllipticalAperture(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """The same about every position `positions` holds."""
-        self._places = some_positions(positions.each())
+        self._places = some_positions(positions)
         self.a = positive_angle(a, "a")
         self.b = positive_angle(b, "b")
         self.theta = theta
@@ -300,14 +292,14 @@ class SkyEllipticalAperture(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """An ellipse about the one position `positions`."""
-        self._places = [positions]
+        self._places = gathered([positions])
         self.a = positive_angle(a, "a")
         self.b = positive_angle(b, "b")
         self.theta = theta
 
     def __init__(self, other: SkyEllipticalAperture, at: Array[int, 1]):
         """The ellipses of `other` at the places `at`. Internal: indexing makes one."""
-        self._places = [other._places[k] for k in at]
+        self._places = other._places[at]
         self.a = other.a
         self.b = other.b
         self.theta = other.theta
@@ -315,7 +307,7 @@ class SkyEllipticalAperture(Struct, SkyAperture):
     @property
     def positions(self) -> SkyCoord[Array[f64, 1]]:
         """The centres, as one `SkyCoord` of them all."""
-        return gathered(self._places)
+        return self._places.copy()
 
     def __len__(self) -> int:
         """How many ellipses there are."""
@@ -375,22 +367,18 @@ class SkyEllipticalAperture(Struct, SkyAperture):
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
-        return sky_aperture_text(
-            "SkyEllipticalAperture", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_text("SkyEllipticalAperture", self._places, self._words())
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        return sky_aperture_brief(
-            "SkyEllipticalAperture", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_brief("SkyEllipticalAperture", self._places, self._words())
 
 
 class SkyEllipticalAnnulus(Struct, SkyAperture):
     """Rings between two ellipses of one position angle about positions on the sky,
     Photutils' `SkyEllipticalAnnulus`."""
 
-    _places: list[SkyCoord]  # the centres
+    _places: SkyCoord[Array[f64, 1]]  # the centres
     a_in: Quantity[_arcsec]  # the inner semi-major axis
     a_out: Quantity[_arcsec]  # the outer semi-major axis
     b_in: Quantity[_arcsec]  # the inner semi-minor axis
@@ -406,7 +394,7 @@ class SkyEllipticalAnnulus(Struct, SkyAperture):
         `positions`; without `b_in`, the inner ellipse has the outer's shape. Raises
         Photutils' `ValueError` for an axis not above zero or an outer axis not above its
         inner one."""
-        self._places = some_positions(positions.copy())
+        self._places = some_positions(positions)
         self.a_in = positive_angle(a_in, "a_in")
         self.a_out = outer_angle(a_in, positive_angle(a_out, "a_out"), "a_in", "a_out")
         self.b_out = positive_angle(b_out, "b_out")
@@ -419,7 +407,7 @@ class SkyEllipticalAnnulus(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """The same about every position `positions` holds."""
-        self._places = some_positions(positions.each())
+        self._places = some_positions(positions)
         self.a_in = positive_angle(a_in, "a_in")
         self.a_out = outer_angle(a_in, positive_angle(a_out, "a_out"), "a_in", "a_out")
         self.b_out = positive_angle(b_out, "b_out")
@@ -432,7 +420,7 @@ class SkyEllipticalAnnulus(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """A ring about the one position `positions`."""
-        self._places = [positions]
+        self._places = gathered([positions])
         self.a_in = positive_angle(a_in, "a_in")
         self.a_out = outer_angle(a_in, positive_angle(a_out, "a_out"), "a_in", "a_out")
         self.b_out = positive_angle(b_out, "b_out")
@@ -441,7 +429,7 @@ class SkyEllipticalAnnulus(Struct, SkyAperture):
 
     def __init__(self, other: SkyEllipticalAnnulus, at: Array[int, 1]):
         """The rings of `other` at the places `at`. Internal: indexing makes one."""
-        self._places = [other._places[k] for k in at]
+        self._places = other._places[at]
         self.a_in = other.a_in
         self.a_out = other.a_out
         self.b_in = other.b_in
@@ -451,7 +439,7 @@ class SkyEllipticalAnnulus(Struct, SkyAperture):
     @property
     def positions(self) -> SkyCoord[Array[f64, 1]]:
         """The centres, as one `SkyCoord` of them all."""
-        return gathered(self._places)
+        return self._places.copy()
 
     def __len__(self) -> int:
         """How many rings there are."""
@@ -509,12 +497,8 @@ class SkyEllipticalAnnulus(Struct, SkyAperture):
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
-        return sky_aperture_text(
-            "SkyEllipticalAnnulus", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_text("SkyEllipticalAnnulus", self._places, self._words())
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        return sky_aperture_brief(
-            "SkyEllipticalAnnulus", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_brief("SkyEllipticalAnnulus", self._places, self._words())

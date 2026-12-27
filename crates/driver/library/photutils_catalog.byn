@@ -1,15 +1,17 @@
 """Photutils-Baryon's `SourceCatalog` (roadmap 4.7.10), as Photutils 3.1.1's: the properties of
 each source of a segmentation image, measured from the data and, for the centroid and shape,
 from the convolved data, with the covariances and choices of centroid that 3.2.0 adds (roadmap
-4.7.76). Every property agrees with Photutils' to the bit.
+4.7.76) and its adaptive moments (roadmap 4.7.80). Every property agrees with Photutils' to the
+bit, but for the errors of the adaptive moments, which agree to 12 digits.
 
 Each property holds one value per source, in the order of the segmentation image's labels, also
 for a catalog of one source. Units are not attached: fluxes and values are in the data's units,
 positions and lengths in pixels, areas in square pixels and angles in degrees.
 
-The properties are in two embedded structs, `CatalogCore` in `photutils_catalog_core.byn` and
-`CatalogValues` in `photutils_catalog_values.byn`, each read on the catalog itself (roadmap
-1.7.37, card 202); this file holds the constructor and the methods that take arguments.
+The properties are in three embedded structs, `CatalogCore` in `photutils_catalog_core.byn`,
+`CatalogAdaptive` in `photutils_catalog_adaptive.byn` and `CatalogValues` in
+`photutils_catalog_values.byn`, each read on the catalog itself (roadmap 1.7.37, card 202); this
+file holds the constructor and the methods that take arguments.
 
 Internal to the standard library: `photutils.segmentation` re-exports `SourceCatalog`.
 Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
@@ -19,12 +21,15 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import nan
 from astrobaryon_wcs_wcs import WCS
 from byplot import Axes
+from photutils_adaptive import Limits
 from photutils_apsegment import method_code
 from photutils_boxes import RectangularAnnulus
-from photutils_catalog_core import CatalogCore
+from photutils_catadaptive import FirstFits, centres_of, check_fits_held, check_limits
+from photutils_catalog_adaptive import CatalogAdaptive
+from photutils_catalog_core import CatalogCore, Given, sized_radius
 from photutils_catalog_values import CatalogValues
-from photutils_catapertures import background_apertures, circular_apertures, kron_apertures
-from photutils_catapertures import kron_radii, plot_circles, plot_ellipses
+from photutils_catapertures import adaptive_apertures, background_apertures, circular_apertures
+from photutils_catapertures import kron_apertures, kron_radii, plot_circles, plot_ellipses
 from photutils_catcutout import source_cutouts
 from photutils_catdetect import copied_centred, detected, detected_kron
 from photutils_catdetect import same_segmentation, same_sources
@@ -35,10 +40,10 @@ from photutils_catmeasure import checked_inputs, measure
 from photutils_catquad import quadratic
 from photutils_catradius import circular_photometry, flux_radius
 from photutils_catselect import chosen, chosen_near, places
-from photutils_catsky import catalog_sky, copied_sky
+from photutils_catsky import CatalogSky, catalog_sky, copied_sky, kept_system
 from photutils_cattable import CatalogRow, table_rows
 from photutils_catview import centroids, ellipses
-from photutils_catwin import positions, recentred, windowed
+from photutils_catwin import moved, positions, recentred, windowed
 from photutils_catwindow import (
     check_held, everything, kron_reach, placed, whole_image,
 )
@@ -76,22 +81,27 @@ class SourceCatalog(Struct):
         local_bkg_width: int = 0, aperture_mask_method: str = "correct",
         kron_params: Array[f64, 1] | None = None,
         detection_catalog: SourceCatalog | None = None, wcs: WCS | None = None,
+        *, adaptive_max_iter: int = 400, adaptive_max_shift: f64 = 15.0,
+        adaptive_max_moment: f64 = 8000.0,
     ) -> Raises[None, ValueError]:
-        """Measures every source of `segmentation_image` on `data`, the background-subtracted
-        image. `convolved_data` is the smoothed image the centroids and shapes come from,
-        `data` when not given; `error` is each pixel's 1-sigma error; `mask` marks pixels to
-        leave out; `background` is the background that was subtracted, for the background
-        properties; `local_bkg_width` is the width of the rectangular annulus a local
-        background is measured in, none when 0; `aperture_mask_method` (`"correct"`, `"mask"`
-        or `"none"`) says how Kron apertures treat other sources; and `kron_params` is
-        Photutils' `(2.5, 1.4, 0.0)` when not given. A `detection_catalog` of the same
-        segmentation image gives the centroids, shapes and Kron apertures, and its
-        `aperture_mask_method`, `kron_params` and sky properties, and `data` the fluxes
-        measured in them. `wcs`, a world coordinate system, gives the sky properties. Raises
-        `ValueError` with Photutils' messages, in its order, for an image of another shape, a
-        negative `local_bkg_width`, an unknown `aperture_mask_method`, bad `kron_params`, a
-        segmentation image with no source or a detection catalog of another segmentation
-        image. Cost: each source's bounding box about ten times."""
+        """A catalog of the sources of `segmentation_image` on `data`, the background-subtracted
+        image. `convolved_data` is the smoothed image the centroids and shapes come from, `data`
+        when not given; `error` is each pixel's 1-sigma error; `mask` marks pixels to leave out;
+        `background` is the background that was subtracted, for the background properties;
+        `local_bkg_width` is the width of the rectangular annulus a local background is measured in,
+        none when 0; `aperture_mask_method` (`"correct"`, `"mask"` or `"none"`) says how Kron
+        apertures treat other sources; and `kron_params` is Photutils' `(2.5, 1.4, 0.0)` when not
+        given. A `detection_catalog` of the same segmentation image gives the centroids, shapes and
+        Kron apertures, and its `aperture_mask_method`, `kron_params`, adaptive moments and sky
+        properties, and `data` the fluxes measured in them. `wcs`, a world coordinate system, gives
+        the sky properties. The last three say when a fit of the adaptive moments gives up: its
+        steps, how far its centre may move along `x` or `y`, pixels, and its largest second moment,
+        square pixels, both for a very large source to raise. Raises `ValueError` with Photutils'
+        messages, in its order, for an image of another shape, a negative `local_bkg_width`, an
+        unknown `aperture_mask_method`, bad `kron_params`, a limit not above 0, a segmentation image
+        with no source or a detection catalog of another segmentation image. Cost: each source's
+        bounding box about five times, and as much again when a property first needs the Kron
+        apertures or another centroid."""
         params: Array[f64, 1] = Array([2.5, 1.4, 0.0])
         if kron_params is not None:
             params = kron_params.copy()
@@ -99,56 +109,74 @@ class SourceCatalog(Struct):
             data, segmentation_image, convolved_data, error, mask, background, local_bkg_width,
             aperture_mask_method, params,
         )
+        limits = check_limits(adaptive_max_iter, adaptive_max_shift, adaptive_max_moment)
+        first: FirstFits | None = None
+        system = kept_system(wcs)
         mask_method = aperture_mask_method.copy()
         if detection_catalog is not None:
             same_segmentation(segmentation_image.data, detection_catalog.inputs.segm)
             same_sources(inputs.labels, detection_catalog.inputs.labels)
             params = detection_catalog.kron_params.copy()
             mask_method = detection_catalog.aperture_mask_method.copy()
+            limits = Limits(
+                steps=detection_catalog.adaptive_max_iter,
+                drift=detection_catalog.adaptive_max_shift,
+                moment=detection_catalog.adaptive_max_moment,
+            )
+            first = FirstFits(
+                fits=detection_catalog.fits.copy(),
+                centre_cov=detection_catalog.fit_fluxes.centre_cov.copy(),
+            )
+            system = [one.copy() for one in detection_catalog.system]
         method = method_code(mask_method)
         measured = measure(inputs, local_bkg_width)
         if detection_catalog is None:
             shape_counts = measured.counts.copy()
-            shapes = ellipses(measured, inputs.boxes)
-            kron_measured = kron(inputs, shapes, measured.local.values, params, method)
-            half_light = _flux_radius(inputs, measured, kron_measured, params, 0.5, method)
-            centred_win = windowed(
-                inputs, half_light, shapes.xcen, shapes.ycen, (shapes.cxx.copy(),
-                shapes.cxy.copy(), shapes.cyy.copy()), measured.centroid_cov, method,
-            )
-            centred_quad = quadratic(
-                inputs, centroids(measured.moments, inputs.boxes, False), measured.centroid_cov,
-            )
+            given: Given | None = None
         else:
-            measured = detected(inputs, measured, detection_catalog.measured)
+            measured = detected(
+                inputs, measured, detection_catalog.measured, detection_catalog.own_perimeter(),
+            )
             shape_counts = detection_catalog.shape_counts.copy()
             kron_measured = detected_kron(
                 inputs, ellipses(measured, inputs.boxes), detection_catalog.shape_counts,
                 detection_catalog.kron_measured, measured.local.values, params, method,
             )
-            centred_win = copied_centred(detection_catalog.windowed)
-            centred_quad = copied_centred(detection_catalog.quadratic)
-        flagged = catalog_flags(
-            inputs, measured, kron_measured, local_bkg_width, segmentation_image.flags,
-        )
-        if detection_catalog is None:
-            sky = catalog_sky(
-                wcs, centroids(measured.moments, inputs.boxes, True), measured.centroid_cov,
-                positions(centred_win, inputs.boxes, 0), centred_win,
-                positions(centred_quad, inputs.boxes, 1), centred_quad, inputs.boxes,
-                measured.shapes.covariance,
+            flagged = catalog_flags(
+                inputs, measured, kron_measured, local_bkg_width, segmentation_image.flags,
             )
-        else:
+            given = Given(
+                kron_measured, flagged, copied_centred(detection_catalog.windowed),
+                copied_centred(detection_catalog.quadratic),
+            )
+        sky: CatalogSky | None = None
+        if detection_catalog is not None:
             sky = copied_sky(detection_catalog.sky)
         core = CatalogCore(
-            local_bkg_width, mask_method, params, inputs, measured, kron_measured, flagged,
-            centred_win, centred_quad, shape_counts, sky,
+            local_bkg_width, mask_method, params.copy(), method, params, inputs, measured,
+            segmentation_image.flags.copy(), given, shape_counts, sky,
         )
-        self.values = CatalogValues(core)
+        if detection_catalog is None and wcs is not None:
+            sky = catalog_sky(
+                wcs, core.centroid, core.measured.centroid_cov, core.centroid_win, core.windowed,
+                core.centroid_quad, core.quadratic, core.inputs.boxes,
+                core.measured.shapes.covariance,
+            )
+            # A change of a field drops what the properties keep, so what the sky needed is handed
+            # over.
+            given = Given(
+                core.kron_measured.copy(), core.flagged.copy(), core.windowed.copy(),
+                core.quadratic.copy(),
+            )
+            core.given = given
+            core.sky = sky
+        self.values = CatalogValues(CatalogAdaptive(
+            core, limits.steps, limits.drift, limits.moment, first, system,
+        ))
 
-    def __init__(self, core: Owned[CatalogCore]):
+    def __init__(self, adaptive: Owned[CatalogAdaptive]):
         """The catalog of measurements already made. Internal: `select_labels` makes one."""
-        self.values = CatalogValues(core)
+        self.values = CatalogValues(adaptive)
 
     def __len__(self) -> int:
         """How many sources there are."""
@@ -163,7 +191,7 @@ class SourceCatalog(Struct):
         at = chosen_places(len(self), index)
         if len(self) == 1:
             return self._at(at)
-        return SourceCatalog(chosen_near(self.values.core, at))
+        return SourceCatalog(chosen_near(self.values.adaptive, at))
 
     def __getitem__(self, index: slice) -> SourceCatalog:
         """The sources in the slice `index`."""
@@ -183,46 +211,56 @@ class SourceCatalog(Struct):
 
     def _at(self, at: Array[int, 1]) -> SourceCatalog:
         """The sources at the places `at`, none measured again."""
-        return SourceCatalog(chosen(self.values.core, at, everything(self.inputs)))
+        return SourceCatalog(chosen(self.values.adaptive, at, everything(self.inputs)))
 
     def copy(self) -> SourceCatalog:
         """The same catalog again, which shares nothing with this one. Cost: a copy of its images
-        and measurements; nothing is measured again."""
+        and measurements; only the adaptive moments are fitted again, when they are read."""
         return self._at(Array(list(range(len(self)))))
 
     @property
     def properties(self) -> list[str]:
         """The names of what there is for each source, in the order of the alphabet."""
         return [
-            "area", "background_centroid", "background_cutout", "background_mean",
-            "background_sum", "bbox", "bbox_xmax", "bbox_xmin", "bbox_ymax", "bbox_ymin",
-            "centroid", "centroid_err", "centroid_err_covariance", "centroid_err_covariance_xy",
+            "adaptive_status", "area", "background_centroid", "background_cutout",
+            "background_mean", "background_sum", "bbox", "bbox_xmax", "bbox_xmin", "bbox_ymax",
+            "bbox_ymin", "centroid", "centroid_adaptive", "centroid_adaptive_err",
+            "centroid_adaptive_err_covariance", "centroid_adaptive_err_covariance_xy",
+            "centroid_err", "centroid_err_covariance", "centroid_err_covariance_xy",
             "centroid_quad", "centroid_quad_err", "centroid_quad_err_covariance",
             "centroid_quad_err_covariance_xy", "centroid_quad_fallback", "centroid_win",
             "centroid_win_err", "centroid_win_err_covariance", "centroid_win_err_covariance_xy",
-            "centroid_win_fallback", "conv_data_cutout", "covariance", "covariance_eigvals",
-            "covariance_xx", "covariance_xy", "covariance_yy", "cutout_centroid",
-            "cutout_centroid_quad", "cutout_centroid_win", "cutout_max_value_index",
-            "cutout_min_value_index", "data_cutout", "eccentricity", "ellipse_cxx", "ellipse_cxy",
-            "ellipse_cyy", "ellipticity", "elongation", "equivalent_radius", "error_cutout",
-            "flags", "fwhm", "gini", "kron_aperture", "kron_flux", "kron_flux_err", "kron_radius",
-            "kron_radius_measured", "label", "labels", "local_background",
-            "local_background_aperture", "max_value", "max_value_index", "max_value_xindex",
+            "centroid_win_fallback", "conv_data_cutout", "covariance", "covariance_adaptive",
+            "covariance_eigvals", "covariance_xx", "covariance_xy", "covariance_yy",
+            "cutout_centroid", "cutout_centroid_adaptive", "cutout_centroid_quad",
+            "cutout_centroid_win", "cutout_max_value_index", "cutout_min_value_index",
+            "data_cutout", "e1_adaptive", "e2_adaptive", "eccentricity", "ellipse_cxx",
+            "ellipse_cxy", "ellipse_cyy", "ellipticity", "elongation", "equivalent_radius",
+            "error_cutout", "flags", "flux_adaptive", "flux_adaptive_err", "fwhm", "gini",
+            "kron_aperture", "kron_flux", "kron_flux_err", "kron_radius", "kron_radius_measured",
+            "label", "labels", "local_background", "local_background_aperture",
+            "masked_fraction_adaptive", "max_value", "max_value_index", "max_value_xindex",
             "max_value_yindex", "min_value", "min_value_index", "min_value_xindex",
-            "min_value_yindex", "moments", "moments_central", "orientation", "perimeter",
-            "segment_area", "segment_cutout", "segment_flux", "segment_flux_area",
-            "segment_flux_err", "semimajor_axis", "semiminor_axis", "sky_bbox_ll", "sky_bbox_lr",
-            "sky_bbox_ul", "sky_bbox_ur", "sky_centroid", "sky_centroid_err",
+            "min_value_yindex", "moments", "moments_central", "n_iter_adaptive", "orientation",
+            "orientation_adaptive", "perimeter", "rho4_adaptive", "segment_area", "segment_cutout",
+            "segment_flux", "segment_flux_area", "segment_flux_err", "semimajor_axis",
+            "semimajor_axis_adaptive", "semiminor_axis", "semiminor_axis_adaptive",
+            "sigma_adaptive", "sky_bbox_ll", "sky_bbox_lr", "sky_bbox_ul", "sky_bbox_ur",
+            "sky_centroid", "sky_centroid_adaptive", "sky_centroid_adaptive_err",
+            "sky_centroid_adaptive_err_covariance", "sky_centroid_adaptive_err_covariance_lon_lat",
+            "sky_centroid_adaptive_lat_err", "sky_centroid_adaptive_lon_err", "sky_centroid_err",
             "sky_centroid_err_covariance", "sky_centroid_err_covariance_lon_lat",
             "sky_centroid_icrs", "sky_centroid_lat_err", "sky_centroid_lon_err",
             "sky_centroid_quad", "sky_centroid_quad_err", "sky_centroid_quad_err_covariance",
             "sky_centroid_quad_err_covariance_lon_lat", "sky_centroid_quad_lat_err",
             "sky_centroid_quad_lon_err", "sky_centroid_win", "sky_centroid_win_err",
             "sky_centroid_win_err_covariance", "sky_centroid_win_err_covariance_lon_lat",
-            "sky_centroid_win_lat_err", "sky_centroid_win_lon_err", "sky_orientation", "slices",
-            "x_centroid", "x_centroid_err", "x_centroid_quad", "x_centroid_quad_err",
-            "x_centroid_win", "x_centroid_win_err", "y_centroid", "y_centroid_err",
-            "y_centroid_quad", "y_centroid_quad_err", "y_centroid_win", "y_centroid_win_err",
+            "sky_centroid_win_lat_err", "sky_centroid_win_lon_err", "sky_orientation",
+            "sky_orientation_adaptive", "slices", "x_centroid", "x_centroid_adaptive",
+            "x_centroid_adaptive_err", "x_centroid_err", "x_centroid_quad", "x_centroid_quad_err",
+            "x_centroid_win", "x_centroid_win_err", "y_centroid", "y_centroid_adaptive",
+            "y_centroid_adaptive_err", "y_centroid_err", "y_centroid_quad", "y_centroid_quad_err",
+            "y_centroid_win", "y_centroid_win_err",
         ]
 
     def select_label(self, label: int) -> Raises[SourceCatalog, ValueError]:
@@ -317,13 +355,14 @@ class SourceCatalog(Struct):
         self, radius: f64, *, centroid: str = "isophotal",
         aperture_mask_method: str | None = None,
     ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
-        """Each source's flux and error in the circle of `radius` pixels about its centroid,
-        less the local background, exact overlap. `centroid` says which centroid: the
-        `"isophotal"` one, the `"windowed"` one, which is better placed for a small circle on a
-        blended source, or the `"quadratic"` one, for compact sources; a source without the one
-        asked for keeps its isophotal centroid. `aperture_mask_method` is how this one
-        measurement treats other sources, the catalog's way when not given. Raises Photutils'
-        `ValueError` for a radius not above 0, another centroid or another method."""
+        """Each source's flux and error in the circle of `radius` pixels about its centroid, less
+        the local background, exact overlap. `centroid` says which centroid: the `"isophotal"` one,
+        the `"windowed"` one, which is better placed for a small circle on a blended source, or the
+        `"quadratic"` one, for compact sources, or the `"adaptive"` one, of the Gaussian that fits
+        best; a source without the one asked for keeps its isophotal centroid.
+        `aperture_mask_method` is how this one measurement treats other sources, the catalog's way
+        when not given. Raises Photutils' `ValueError` for a radius not above 0, another centroid or
+        another method."""
         if not radius > 0.0:
             raise ValueError("radius must be > 0")
         method = self._method(aperture_mask_method)
@@ -339,6 +378,9 @@ class SourceCatalog(Struct):
 
     def _about(self, shapes: Owned[Ellipses], centroid: str) -> Raises[Ellipses, ValueError]:
         """`shapes` about the sources' centroids called `centroid`."""
+        if centroid == "adaptive":
+            check_fits_held(self.inputs, self.fits)
+            return moved(shapes, centres_of(self.fits))
         return recentred(
             shapes, centroid, self.windowed, self.quadratic, self.inputs.boxes,
         )
@@ -371,6 +413,15 @@ class SourceCatalog(Struct):
         radius = kron_radii(shapes, self.kron_measured.measured, kron_params)
         return kron_apertures(shapes, radius, kron_params, False)
 
+    def make_adaptive_apertures(
+        self, *, scale: f64 = 1.0,
+    ) -> Raises[list[EllipticalAperture | None], ValueError]:
+        """The ellipse of the Gaussian that fits each source best, `scale` standard deviations
+        large, 1.18 for its half maximum; `None` where the fit failed. Raises Photutils'
+        `ValueError` for a `scale` that is not finite and above 0."""
+        check_fits_held(self.inputs, self.fits)
+        return adaptive_apertures(self.fits, self.adaptive_turns(), scale)
+
     def make_circular_apertures(
         self, radius: f64, *, centroid: str = "isophotal",
     ) -> Raises[list[CircularAperture | None], ValueError]:
@@ -399,6 +450,14 @@ class SourceCatalog(Struct):
         apertures = self.make_kron_apertures(kron_params)
         plot_ellipses(apertures, ax, origin, color, lw, fill)
 
+    def plot_adaptive_apertures(
+        self, *, ax: InOut[Axes], scale: f64 = 1.0, origin: tuple[f64, f64] = (0.0, 0.0),
+        color: str = "", lw: f64 = 1.0, fill: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Draws `make_adaptive_apertures(scale=scale)` on `ax`, each as an aperture's `plot`."""
+        apertures = self.make_adaptive_apertures(scale=scale)
+        plot_ellipses(apertures, ax, origin, color, lw, fill)
+
     def plot_circular_apertures(
         self, radius: f64, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0),
         color: str = "", lw: f64 = 1.0, fill: bool = False, *, centroid: str = "isophotal",
@@ -415,7 +474,7 @@ class SourceCatalog(Struct):
         partial circle sums per source."""
         if fraction <= 0.0 or fraction > 1.0:
             raise ValueError("fraction must be > 0 and <= 1")
-        return _flux_radius(
+        return sized_radius(
             self.inputs, self.measured, self.kron_measured, self.kron_params, fraction,
             method_code(self.aperture_mask_method),
         )
@@ -431,19 +490,3 @@ class SourceCatalog(Struct):
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""
         return f"{self}"
-
-
-def _flux_radius(
-    inputs: Inputs, measured: Measured, kron_measured: Kron, kron_params: Array[f64, 1],
-    fraction: f64, method: int,
-) -> Array[f64, 1]:
-    """Each source's flux radius for `fraction`, searched out to its Kron aperture's
-    semimajor axis, or the circular radius where that is 0."""
-    shapes = placed(ellipses(measured, inputs.boxes), inputs)
-    largest: Array[f64, 1] = Array.zeros(inputs.labels.shape[0])
-    for k in range(inputs.labels.shape[0]):
-        largest[k] = kron_reach(shapes, kron_measured.radius, kron_params, k)
-    return flux_radius(
-        inputs, fraction, shapes.xcen, shapes.ycen, measured.local.values, kron_measured.flux,
-        largest, method,
-    )

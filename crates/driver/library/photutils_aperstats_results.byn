@@ -7,6 +7,7 @@ Internal to the standard library. Photutils is copyright (c) 2011-2026, Photutil
 under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from functools import cached_property
 from math import log, nan, pi, sqrt
 
 from astrobaryon.units import deg as _deg
@@ -18,27 +19,60 @@ from astrobaryon_wcs_wcs import WCS
 from photutils_apcutout import DATA, ERROR, Pictures, cutout_masks, cutouts, pictures_at
 from photutils_apflags import flag_names
 from photutils_appixels import MAD_STD_SCALE
-from photutils_apselect import measured_at, sky_at
-from photutils_apshape import Measured, column, ellipse_coefficient, int_column, matrix_entry
-from photutils_apshape import square_roots
+from photutils_apselect import sky_at
+from photutils_apshape import Shapes, column, ellipse_coefficient, int_column, light_shapes
+from photutils_apshape import matrix_entry, quality_flags, square_roots
 from photutils_apstable import ApertureStatsRow, stats_rows
+from photutils_apstats import RankStats, SumStats, ValueStats, rank_stats, sum_stats, value_stats
 from photutils_masks import BoundingBox
-from photutils_skystats import SkyStats, sky_centroid, sky_centroid_icrs, sky_orientation
-from photutils_skystats import sky_stats
+from photutils_skystats import SkyStats, sky_centroid, sky_centroid_icrs, sky_orientation, sky_stats
 
 
 class ApertureResults(Struct):
-    """What `ApertureStats` measured, with every statistic as a property holding one value per
+    """What `ApertureStats` measures, with every statistic as a property holding one value per
     position, in the order of the positions."""
 
     sum_method: str  # `"exact"`, `"center"` or `"subpixel"`, for the sums only
     subpixels: int  # samples a side with `"subpixel"`
     ddof: int  # the delta degrees of freedom of `var` and `std`
     positions: Array[f64, 2]  # the apertures' positions, one row `(x, y)` each
-    measured: Measured  # everything measured; read it through the properties
+    bounds: Array[int, 2]  # each bounding box, `(xmin, xmax, ymin, ymax)`, last pixels in
     ids: Array[int, 1]  # the id of each aperture
-    pictures: Pictures  # the images the cutouts are made from
+    pictures: Pictures  # the parts of the images that everything else is measured from
+    given: ValueStats | None  # `values` when already measured, for the sky properties
     sky: SkyStats | None  # the sky centroids and orientations, given `wcs`
+
+    @cached_property
+    def summed(self) -> SumStats:
+        """The weighted sums."""
+        return sum_stats(self.pictures, self.positions)
+
+    @cached_property
+    def values(self) -> ValueStats:
+        """The statistics of the centre pixels that need no sort."""
+        match self.given:
+            case ValueStats() as given:
+                return given.copy()
+            case None:
+                return value_stats(self.pictures, self.positions)
+
+    @cached_property
+    def ranks(self) -> RankStats:
+        """The statistics of the centre pixels that come from their values sorted."""
+        return rank_stats(self.pictures, self.positions)
+
+    @cached_property
+    def shapes(self) -> Shapes:
+        """The shape of the light."""
+        return light_shapes(self.values.moments_central)
+
+    @cached_property
+    def quality(self) -> Array[int, 1]:
+        """Photutils' quality flag bits."""
+        return quality_flags(
+            self.values, self.shapes, self.bounds, self.summed.flags,
+            self.pictures.clip is not None, self.ddof,
+        )
 
     @property
     def n_positions(self) -> int:
@@ -54,58 +88,58 @@ class ApertureResults(Struct):
     def sum(self) -> Array[f64, 1]:
         """The sum of the data times each pixel's fraction inside the aperture, by
         `sum_method`; NaN where no pixel counted."""
-        return self.measured.summed.sums.copy()
+        return self.summed.sums.copy()
 
     @property
     def sum_err(self) -> Array[f64, 1]:
         """The 1-sigma error of `sum`: the square root of the summed `(error * fraction)**2`.
         NaN without an error image."""
         out: Array[f64, 1] = Array.zeros(self.n_positions) + nan
-        if self.measured.has_error:
+        if self.pictures.error is not None:
             for k in range(self.n_positions):
-                out[k] = sqrt(self.measured.summed.variances[k])
+                out[k] = sqrt(self.summed.variances[k])
         return out
 
     @property
     def sum_aper_area(self) -> Array[f64, 1]:
         """The summed fractions of the pixels that counted in `sum`, square pixels."""
-        return self.measured.summed.areas.copy()
+        return self.summed.areas.copy()
 
     @property
     def center_aper_area(self) -> Array[f64, 1]:
         """The number of centre pixels that counted, square pixels; NaN for none."""
         out: Array[f64, 1] = Array.zeros(self.n_positions) + nan
         for k in range(self.n_positions):
-            if self.measured.values.counts[k] > 0:
-                out[k] = float(self.measured.values.counts[k])
+            if self.values.counts[k] > 0:
+                out[k] = float(self.values.counts[k])
         return out
 
     @property
     def min(self) -> Array[f64, 1]:
         """The smallest value."""
-        return self.measured.values.min.copy()
+        return self.values.min.copy()
 
     @property
     def max(self) -> Array[f64, 1]:
         """The largest value."""
-        return self.measured.values.max.copy()
+        return self.values.max.copy()
 
     @property
     def mean(self) -> Array[f64, 1]:
         """The mean value."""
-        return self.measured.values.mean.copy()
+        return self.values.mean.copy()
 
     @property
     def median(self) -> Array[f64, 1]:
         """The median value."""
-        return self.measured.values.median.copy()
+        return self.ranks.median.copy()
 
     @property
     def mode(self) -> Array[f64, 1]:
         """Pearson's estimate of the mode, `3 * median - 2 * mean`."""
         out: Array[f64, 1] = Array.zeros(self.n_positions)
         for k in range(self.n_positions):
-            out[k] = 3.0 * self.measured.values.median[k] - 2.0 * self.measured.values.mean[k]
+            out[k] = 3.0 * self.ranks.median[k] - 2.0 * self.values.mean[k]
         return out
 
     @property
@@ -114,11 +148,11 @@ class ApertureResults(Struct):
         when `N <= ddof`."""
         out: Array[f64, 1] = Array.zeros(self.n_positions) + nan
         for k in range(self.n_positions):
-            n = float(self.measured.values.counts[k])
+            n = float(self.values.counts[k])
             if self.ddof == 0:
-                out[k] = self.measured.values.var[k]
-            elif self.measured.values.counts[k] > self.ddof:
-                out[k] = self.measured.values.var[k] * n / (n - float(self.ddof))
+                out[k] = self.values.var[k]
+            elif self.values.counts[k] > self.ddof:
+                out[k] = self.values.var[k] * n / (n - float(self.ddof))
         return out
 
     @property
@@ -134,7 +168,7 @@ class ApertureResults(Struct):
         """The median absolute deviation scaled to a standard deviation for normal data."""
         out: Array[f64, 1] = Array.zeros(self.n_positions)
         for k in range(self.n_positions):
-            out[k] = self.measured.values.mad[k] * MAD_STD_SCALE
+            out[k] = self.ranks.mad[k] * MAD_STD_SCALE
         return out
 
     @property
@@ -143,9 +177,9 @@ class ApertureResults(Struct):
         for fewer than two pixels."""
         out: Array[f64, 1] = Array.zeros(self.n_positions) + nan
         for k in range(self.n_positions):
-            n = self.measured.values.counts[k]
+            n = self.values.counts[k]
             if n >= 2:
-                out[k] = sqrt(self.measured.values.var[k] / (float(n) - 1.0))
+                out[k] = sqrt(self.values.var[k] / (float(n) - 1.0))
         return out
 
     @property
@@ -159,25 +193,25 @@ class ApertureResults(Struct):
     @property
     def biweight_location(self) -> Array[f64, 1]:
         """Tukey's biweight location, tuning constant 6, about the median."""
-        return self.measured.values.biweight_location.copy()
+        return self.ranks.biweight_location.copy()
 
     @property
     def biweight_midvariance(self) -> Array[f64, 1]:
         """Tukey's biweight midvariance, tuning constant 9, about the median."""
-        return self.measured.values.biweight_midvariance.copy()
+        return self.ranks.biweight_midvariance.copy()
 
     @property
     def gini(self) -> Array[f64, 1]:
         """The Gini coefficient of the absolute values: 0 when all are equal, near 1 when one
         pixel holds nearly all the flux."""
-        return self.measured.values.gini.copy()
+        return self.ranks.gini.copy()
 
     @property
     def moments(self) -> Array[f64, 3]:
         """The raw image moments to third order, `[k, i, j]` the sum of `y**i * value * x**j`,
         `x` and `y` counted from the first pixel of the bounding box on the image; NaN for an
         aperture with no pixel left."""
-        return self.measured.values.moments.copy()
+        return self.values.moments.copy()
 
     @property
     def cutout_centroid(self) -> Array[f64, 2]:
@@ -185,15 +219,15 @@ class ApertureResults(Struct):
         box on the image."""
         out: Array[f64, 2] = Array.zeros((self.n_positions, 2))
         for k in range(self.n_positions):
-            total = self.measured.values.moments[k, 0, 0]
-            out[k, 0] = self.measured.values.moments[k, 0, 1] / total
-            out[k, 1] = self.measured.values.moments[k, 1, 0] / total
+            total = self.values.moments[k, 0, 0]
+            out[k, 0] = self.values.moments[k, 0, 1] / total
+            out[k, 1] = self.values.moments[k, 1, 0] / total
         return out
 
     @property
     def centroid(self) -> Array[f64, 2]:
         """The centroid `(x, y)` of the values, in the image's pixels."""
-        return _centroid(self.measured)
+        return _centroid(self.values, self.bounds)
 
     @property
     def x_centroid(self) -> Array[f64, 1]:
@@ -219,52 +253,52 @@ class ApertureResults(Struct):
     def moments_central(self) -> Array[f64, 3]:
         """The central image moments to third order about `cutout_centroid`, laid out as
         `moments`; NaN for an aperture with no pixel left."""
-        return self.measured.values.moments_central.copy()
+        return self.values.moments_central.copy()
 
     @property
     def covariance(self) -> Array[f64, 3]:
         """The covariance `[[xx, xy], [xy, yy]]` of the pixel positions weighted by value,
         square pixels, with each eigenvalue raised to at least 1/12, the variance of a uniform
         pixel; NaN where it is not positive semidefinite."""
-        return self.measured.shapes.covariance.copy()
+        return self.shapes.covariance.copy()
 
     @property
     def covariance_xx(self) -> Array[f64, 1]:
         """The `x` variance of `covariance`, square pixels."""
-        return matrix_entry(self.measured.shapes.covariance, 0, 0)
+        return matrix_entry(self.shapes.covariance, 0, 0)
 
     @property
     def covariance_xy(self) -> Array[f64, 1]:
         """The covariance of `x` and `y` in `covariance`, square pixels."""
-        return matrix_entry(self.measured.shapes.covariance, 0, 1)
+        return matrix_entry(self.shapes.covariance, 0, 1)
 
     @property
     def covariance_yy(self) -> Array[f64, 1]:
         """The `y` variance of `covariance`, square pixels."""
-        return matrix_entry(self.measured.shapes.covariance, 1, 1)
+        return matrix_entry(self.shapes.covariance, 1, 1)
 
     @property
     def covariance_eigvals(self) -> Array[f64, 2]:
         """The eigenvalues of `covariance`, largest first, square pixels; both NaN when either
         is not finite or the smaller is negative."""
-        return self.measured.shapes.eigvals.copy()
+        return self.shapes.eigvals.copy()
 
     @property
     def semimajor_axis(self) -> Array[f64, 1]:
         """The 1-sigma semimajor axis, the square root of the larger eigenvalue, pixels."""
-        return square_roots(self.measured.shapes.eigvals, 0)
+        return square_roots(self.shapes.eigvals, 0)
 
     @property
     def semiminor_axis(self) -> Array[f64, 1]:
         """The 1-sigma semiminor axis, the square root of the smaller eigenvalue, pixels."""
-        return square_roots(self.measured.shapes.eigvals, 1)
+        return square_roots(self.shapes.eigvals, 1)
 
     @property
     def fwhm(self) -> Array[f64, 1]:
         """The circularized full width at half maximum, `2 * sqrt(ln 2 * (a**2 + b**2))` for
         semiaxes `a` and `b`, pixels."""
-        a = square_roots(self.measured.shapes.eigvals, 0)
-        b = square_roots(self.measured.shapes.eigvals, 1)
+        a = square_roots(self.shapes.eigvals, 0)
+        b = square_roots(self.shapes.eigvals, 1)
         for k in range(self.n_positions):
             a[k] = 2.0 * sqrt(log(2.0) * (a[k] * a[k] + b[k] * b[k]))
         return a
@@ -274,7 +308,7 @@ class ApertureResults(Struct):
         """The angle of the major axis from the `x` axis, counterclockwise, in (-90, 90] degrees.
         An aperture takes it as it is: `EllipticalAperture(place, a, b, theta=stats.orientation[0])`.
         """
-        return self.measured.shapes.orientation.copy() * _deg
+        return self.shapes.orientation.copy() * _deg
 
     @property
     def sky_orientation(self) -> Quantity[Array[f64, 1], _deg] | None:
@@ -287,7 +321,7 @@ class ApertureResults(Struct):
     def eccentricity(self) -> Array[f64, 1]:
         """The eccentricity, `sqrt(1 - b**2 / a**2)`: 0 for a circle, near 1 for a line."""
         out: Array[f64, 1] = Array.zeros(self.n_positions)
-        eigvals = self.measured.shapes.eigvals.copy()
+        eigvals = self.shapes.eigvals.copy()
         for k in range(self.n_positions):
             out[k] = sqrt(1.0 - eigvals[k, 1] / eigvals[k, 0])
         return out
@@ -295,8 +329,8 @@ class ApertureResults(Struct):
     @property
     def elongation(self) -> Array[f64, 1]:
         """The ratio `a / b` of the semiaxes."""
-        a = square_roots(self.measured.shapes.eigvals, 0)
-        b = square_roots(self.measured.shapes.eigvals, 1)
+        a = square_roots(self.shapes.eigvals, 0)
+        b = square_roots(self.shapes.eigvals, 1)
         for k in range(self.n_positions):
             a[k] = a[k] / b[k]
         return a
@@ -304,8 +338,8 @@ class ApertureResults(Struct):
     @property
     def ellipticity(self) -> Array[f64, 1]:
         """`1 - b / a` for semiaxes `a` and `b`."""
-        a = square_roots(self.measured.shapes.eigvals, 0)
-        b = square_roots(self.measured.shapes.eigvals, 1)
+        a = square_roots(self.shapes.eigvals, 0)
+        b = square_roots(self.shapes.eigvals, 1)
         for k in range(self.n_positions):
             a[k] = 1.0 - b[k] / a[k]
         return a
@@ -314,17 +348,17 @@ class ApertureResults(Struct):
     def ellipse_cxx(self) -> Array[f64, 1]:
         """The `x**2` coefficient of the ellipse `cxx x**2 + cxy x y + cyy y**2 = R**2` of
         the light, 1 / square pixels."""
-        return ellipse_coefficient(self.measured.shapes, 0)
+        return ellipse_coefficient(self.shapes, 0)
 
     @property
     def ellipse_cxy(self) -> Array[f64, 1]:
         """The `x y` coefficient of the ellipse of the light, 1 / square pixels."""
-        return ellipse_coefficient(self.measured.shapes, 1)
+        return ellipse_coefficient(self.shapes, 1)
 
     @property
     def ellipse_cyy(self) -> Array[f64, 1]:
         """The `y**2` coefficient of the ellipse of the light, 1 / square pixels."""
-        return ellipse_coefficient(self.measured.shapes, 2)
+        return ellipse_coefficient(self.shapes, 2)
 
     @property
     def flags(self) -> Array[int, 1]:
@@ -332,13 +366,13 @@ class ApertureResults(Struct):
         partly off it, 4 no pixel weighted, 8 a pixel masked, 16 nonfinite data, 32 nonfinite
         error, 256 every pixel masked, 512 sigma clipped, 1024 all clipped, 2048 too few
         pixels, 4096 undefined shape, 8192 singular covariance, 16384 centroid off the box."""
-        return self.measured.flags.copy()
+        return self.quality.copy()
 
     def decode_flags(self) -> dict[int, list[str]]:
         """The names of each aperture's flags, lowest bit first, by its `id`."""
         decoded: dict[int, list[str]] = {}
         for k in range(self.n_positions):
-            decoded[self.ids[k]] = flag_names(self.measured.flags[k])
+            decoded[self.ids[k]] = flag_names(self.quality[k])
         return decoded
 
     def to_table(self) -> DataFrame[ApertureStatsRow]:
@@ -349,9 +383,9 @@ class ApertureResults(Struct):
             self.center_aper_area, self.min, self.max, self.mean, self.median, self.mode,
             self.std, self.mad_std, self.var, self.biweight_location, self.biweight_midvariance,
             self.fwhm, self.semimajor_axis, self.semiminor_axis,
-            self.measured.shapes.orientation.copy(), self.eccentricity,
+            self.shapes.orientation.copy(), self.eccentricity,
         ]
-        return DataFrame(stats_rows(self.ids, values, self.measured.flags))
+        return DataFrame(stats_rows(self.ids, values, self.quality))
 
     @property
     def data_cutout(self) -> list[Array[f64, 2]]:
@@ -379,7 +413,7 @@ class ApertureResults(Struct):
         """The error of each pixel times its fraction inside the aperture by `sum_method`:
         their quadrature sum is `sum_err`. 0 where `sum_cutout_mask` is True, one NaN pixel for
         an aperture off the image, `None` without an error image."""
-        if not self.measured.has_error:
+        if self.pictures.error is None:
             return None
         return cutouts(self.pictures, self.positions, False, ERROR)
 
@@ -395,68 +429,72 @@ class ApertureResults(Struct):
         found: list[BoundingBox] = []
         for k in range(self.n_positions):
             found.append(BoundingBox((
-                self.measured.bounds[k, 0], self.measured.bounds[k, 1] + 1,
-                self.measured.bounds[k, 2], self.measured.bounds[k, 3] + 1,
+                self.bounds[k, 0], self.bounds[k, 1] + 1,
+                self.bounds[k, 2], self.bounds[k, 3] + 1,
             )))
         return found
 
     @property
     def bbox_xmin(self) -> Array[int, 1]:
         """The first column of each aperture's bounding box, possibly off the image."""
-        return int_column(self.measured.bounds, 0)
+        return int_column(self.bounds, 0)
 
     @property
     def bbox_xmax(self) -> Array[int, 1]:
         """The last column of each aperture's bounding box."""
-        return int_column(self.measured.bounds, 1)
+        return int_column(self.bounds, 1)
 
     @property
     def bbox_ymin(self) -> Array[int, 1]:
         """The first row of each aperture's bounding box."""
-        return int_column(self.measured.bounds, 2)
+        return int_column(self.bounds, 2)
 
     @property
     def bbox_ymax(self) -> Array[int, 1]:
         """The last row of each aperture's bounding box."""
-        return int_column(self.measured.bounds, 3)
+        return int_column(self.bounds, 3)
 
 
 def results(
-    measured: Owned[Measured], pictures: Owned[Pictures], positions: Array[f64, 2],
+    bounds: Owned[Array[int, 2]], pictures: Owned[Pictures], positions: Array[f64, 2],
     sum_method: str, subpixels: int, ddof: int, wcs: WCS | None,
 ) -> Raises[ApertureResults, ValueError]:
-    """The results of `measured` at `positions`, with the settings they were measured with, and
-    the sky centroids and orientations through `wcs`. Raises `ValueError` as `sky_stats` does."""
-    sky = sky_stats(wcs, _centroid(measured), measured.shapes.covariance)
+    """The results at `positions`, with the settings they are measured with, and the sky centroids
+    and orientations through `wcs`. Raises `ValueError` as `sky_stats` does."""
+    given: ValueStats | None = None
+    sky: SkyStats | None = None
+    if wcs is not None:
+        values = value_stats(pictures, positions)
+        covariance = light_shapes(values.moments_central).covariance
+        sky = sky_stats(wcs, _centroid(values, bounds), covariance)
+        given = values
     ids: Array[int, 1] = Array.zeros(positions.shape[0], int)
     for k in range(positions.shape[0]):
         ids[k] = k + 1
     return ApertureResults(
-        sum_method.copy(), subpixels, ddof, positions.copy(), measured, ids, pictures, sky,
+        sum_method.copy(), subpixels, ddof, positions.copy(), bounds, ids, pictures, given, sky,
     )
 
 
-def results_at(
-    found: ApertureResults, at: Array[int, 1],
-) -> ApertureResults:
-    """The results `found` of the apertures at the places `at`, in that order. Raises as
-    `pictures_at` does."""
+def results_at(found: ApertureResults, at: Array[int, 1]) -> ApertureResults:
+    """The results of the apertures at the places `at`, in that order, whose statistics are
+    measured from their parts of the images when they are read."""
     return ApertureResults(
         found.sum_method.copy(), found.subpixels, found.ddof, found.positions[at],
-        measured_at(found.measured, at), found.ids[at], pictures_at(found.pictures, at),
+        found.bounds[at], found.ids[at], pictures_at(found.pictures, at), None,
         sky_at(found.sky, at),
     )
 
 
-def _centroid(measured: Measured) -> Array[f64, 2]:
+def _centroid(values: ValueStats, bounds: Array[int, 2]) -> Array[f64, 2]:
     """The centroid `(x, y)` of the values, in the image's pixels: the first moments over the
     zeroth, from the first pixel of the bounding box on the image."""
-    count = measured.bounds.shape[0]
+    count = bounds.shape[0]
     out: Array[f64, 2] = Array.zeros((count, 2))
     for k in range(count):
-        total = measured.values.moments[k, 0, 0]
-        out[k, 0] = measured.values.moments[k, 0, 1] / total
-        out[k, 1] = measured.values.moments[k, 1, 0] / total
-        out[k, 0] = out[k, 0] + float(max(measured.bounds[k, 0], 0))
-        out[k, 1] = out[k, 1] + float(max(measured.bounds[k, 2], 0))
+        total = values.moments[k, 0, 0]
+        out[k, 0] = values.moments[k, 0, 1] / total
+        out[k, 1] = values.moments[k, 1, 0] / total
+        out[k, 0] = out[k, 0] + float(max(bounds[k, 0], 0))
+        out[k, 1] = out[k, 1] + float(max(bounds[k, 2], 0))
     return out

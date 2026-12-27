@@ -1,6 +1,5 @@
-//! Calls: to functions, struct constructors, aliases of `Fixed` vectors, number conversions
-//! and the language's built-in functions. Method calls are in the `methods` module, and calls
-//! of a value, such as a `Callable` parameter, in `value_calls`.
+//! Calls: to functions, struct constructors, aliases of `Fixed` vectors, number conversions and
+//! built-in functions. Method calls are in `methods`, calls of a value in `value_calls`.
 
 use super::exclusive::Passed;
 use super::quantities::written_calls::makes_unit;
@@ -280,6 +279,7 @@ impl<'db> Body<'db> {
                 };
                 let parameters = fields
                     .into_iter()
+                    .filter(|field| !field.kept)
                     .map(|field| Parameter {
                         name: field.name,
                         ty: field.ty,

@@ -1,0 +1,279 @@
+"""Internal file of `images.captions` and `images.exif` (roadmap 4.8.24.1): lists of notes taken out
+of a TIFF file or Exif's bytes, which are laid out in the same way, and laid out anew. A program
+cannot import it.
+
+Sources: TIFF 6.0, section 2, for the layout, and CIPA DC-008-2023 (Exif 3.0), 4.6, for the lists
+that a note can lead to. The bytes come from strangers: `entries` checks what they say.
+"""
+
+from images_exif_tags import (
+    MAKER, MORE, PACKET, PLACE, UTF_8, entries, first_list, letters_of, linked, word,
+)
+
+DESCRIPTION: Final = 0x010E  # notes in letters, each by its number
+ARTIST: Final = 0x013B
+COPYRIGHT: Final = 0x8298
+TITLE: Final = 0x9C9B  # the first of five that Windows writes, in UTF-16
+COMMENT: Final = 0x9C9C
+AUTHOR: Final = 0x9C9D
+KEYWORDS: Final = 0x9C9E
+SUBJECT: Final = 0x9C9F
+_CAMERA: Final = 0xA431  # serial numbers: of the camera, of the lens, and of the camera in DNG
+_LENS: Final = 0xA435
+_CAMERA_RAW: Final = 0xC62F
+
+_ACROSS: Final = 0xA005  # where a list for exchange between programs lies
+_LETTERS: Final = 2  # kinds of values
+_LONG: Final = 4
+_MOST_NOTES: Final = 1000  # in one list; there are some 200 numbers
+
+
+class Note(Struct):
+    """One note, whose values have their lowest byte first."""
+
+    tag: int
+    kind: int
+    count: int
+    values: Array[u8, 1]
+    link: int  # which list it leads to, by its place among all, or 0 for a note with values
+
+
+def notes_in(data: Array[u8, 1], wanted: list[int]) -> list[list[Note]]:
+    """The first list of `data`, a TIFF file or Exif's bytes, and then those that it leads to: about
+    the photograph, about the place, and for exchange. Of the first only the notes that `wanted`
+    names, or all when it names none. A camera's maker writes a note whose parts cannot be moved,
+    and it is left out. Nothing for a file that is laid out otherwise, as one of more than 4 GB."""
+    lists: list[list[Note]] = []
+    first = first_list(data)
+    if first == 0:
+        return lists
+    room = len(data)  # a damaged file can name the same bytes many times
+    lists.append(_taken(data, first, wanted, room))
+    for tag in [MORE, PLACE]:
+        start = linked(data, tag)
+        if start == 0 or start == first or not (len(wanted) == 0 or tag in wanted):
+            continue
+        lists[0].append(_link(tag, len(lists)))
+        lists.append(_taken(data, start, [], room))
+        if tag == PLACE:
+            continue
+        for entry in entries(data, start):
+            across = word(data, entry.place, 4) if entry.kind == _LONG else 0
+            if entry.tag == _ACROSS and across not in [0, first, start]:
+                if across + 6 <= len(data) and word(data, across, 2) <= 16:
+                    lists[len(lists) - 1].append(_link(_ACROSS, len(lists)))
+                    lists.append(_taken(data, across, [], room))
+                    break
+    return lists
+
+
+def _link(tag: int, link: int) -> Note:
+    """A note that leads to a list."""
+    return Note(tag, _LONG, 1, Array.zeros(4, u8), link)
+
+
+def _taken(
+    data: Array[u8, 1], start: int, wanted: list[int], room: InOut[int]
+) -> list[Note]:
+    """The notes of the list at `start` that have values, as long as these have `room`,
+    and `_MOST_NOTES` at most."""
+    found: list[Note] = []
+    if start + 6 + 12 * word(data, start, 2) > len(data):
+        return found
+    for entry in entries(data, start):
+        if len(found) == _MOST_NOTES:
+            break
+        is_other = entry.tag in [MORE, PLACE, MAKER, _ACROSS]
+        if is_other or not (len(wanted) == 0 or entry.tag in wanted):
+            continue
+        each = _step(entry.kind)
+        size = entry.count * each * (2 if entry.kind in [5, 10] else 1)
+        if size > room:
+            continue
+        room -= size
+        values = data[entry.place : entry.place + size].copy()
+        if data[0] == 0x4D and each > 1:
+            for k in range(size):
+                values[k] = data[entry.place + k // each * each + each - 1 - k % each]
+        found.append(Note(entry.tag, entry.kind, entry.count, values, 0))
+    return found
+
+
+def _step(kind: int) -> int:
+    """How many bytes of a value of `kind` belong together: 4 for each half of a fraction."""
+    return 1 if kind == UTF_8 else [1, 1, 1, 2, 4, 4, 1, 1, 2, 4, 4, 4, 8, 4][kind]
+
+
+def note_of(tag: int, text: str) -> Note:
+    """A note that holds `text`, in UTF-8, as its letters."""
+    values = Array.concatenate([text.encode(), Array.zeros(1, u8)])
+    return Note(tag, _LETTERS, len(values), values, 0)
+
+
+def replaced(notes: InOut[list[Note]], more: list[Note]):
+    """Puts `more` in place of the notes with the same numbers."""
+    for note in more:
+        for k in range(len(notes) - 1, -1, -1):
+            if notes[k].tag == note.tag:
+                notes.pop(k)
+        notes.append(note.copy())
+
+
+def laid_out(lists: list[list[Note]], base: int) -> Array[u8, 1]:
+    """The bytes of `lists`, one after another, for byte `base` of a file, an even one, on. The
+    notes of each are put in the order of their numbers."""
+    starts: list[int] = []
+    size = 0
+    for notes in lists:
+        starts.append(size)
+        size += 6 + 12 * len(notes)
+        for note in notes:
+            size += (len(note.values) + 1) // 2 * 2 if len(note.values) > 4 else 0
+    out: Array[u8, 1] = Array.zeros(size, u8)
+    for k in range(len(lists)):
+        at = starts[k]
+        after = at + 6 + 12 * len(lists[k])
+        _put(out, at, 2, len(lists[k]))
+        at += 2
+        for i in _order(lists[k]):
+            tag, kind, count = lists[k][i].tag, lists[k][i].kind, lists[k][i].count
+            length = len(lists[k][i].values)
+            _put(out, at, 2, tag)
+            _put(out, at + 2, 2, kind)
+            _put(out, at + 4, 4, count)
+            if lists[k][i].link > 0:
+                _put(out, at + 8, 4, base + starts[lists[k][i].link])
+            elif length <= 4:
+                out[at + 8 : at + 8 + length] = lists[k][i].values
+            else:
+                _put(out, at + 8, 4, base + after)
+                out[after : after + length] = lists[k][i].values
+                after += (length + 1) // 2 * 2
+            at += 12
+    return out
+
+
+def _order(notes: list[Note]) -> list[int]:
+    """The places of `notes` in the order of their numbers, in which most stand already. `sorted`
+    would be a third of the code that this file adds to a program."""
+    order = list(range(len(notes)))
+    for k in range(1, len(order)):
+        at = k
+        while at > 0 and notes[order[at - 1]].tag > notes[k].tag:
+            order[at] = order[at - 1]
+            at -= 1
+        order[at] = k
+    return order
+
+
+def exif_from(lists: list[list[Note]]) -> Array[u8, 1]:
+    """Exif's bytes with `lists`."""
+    head = Array([u8(value) for value in [0x49, 0x49, 42, 0, 8, 0, 0, 0]])
+    return Array.concatenate([head, laid_out(lists, 8)])
+
+
+def exif_in_tiff(data: Array[u8, 1]) -> Array[u8, 1]:
+    """The notes about the photograph on the first page of a TIFF file, as Exif's bytes; empty
+    without any."""
+    lists = notes_in(data, _about_photograph())
+    if len(lists) == 0 or len(lists[0]) == 0:
+        return Array.zeros(0, u8)
+    return exif_from(lists)
+
+
+def exif_with(exif: Array[u8, 1], texts: list[tuple[int, str]]) -> Array[u8, 1]:
+    """Exif's bytes with `texts` for the notes with these numbers, or without the note where the
+    text is empty. One that says the same already stays as it is. Those of Windows, which say it all
+    again, go, and so do the serial numbers, by which all pictures of one camera can be found."""
+    lists = notes_in(exif, [])
+    if len(lists) == 0:
+        return exif.copy()
+    for i in range(len(lists)):
+        for k in range(len(lists[i]) - 1, -1, -1):
+            if lists[i][k].tag in [_CAMERA, _LENS, _CAMERA_RAW]:
+                lists[i].pop(k)
+    for k in range(len(lists[0]) - 1, -1, -1):
+        if TITLE <= lists[0][k].tag <= SUBJECT:
+            lists[0].pop(k)
+    for tag, text in texts:
+        is_there = text == ""
+        for k in range(len(lists[0]) - 1, -1, -1):
+            if lists[0][k].tag == tag:
+                if text != "" and said(lists[0][k]) == text:
+                    is_there = True
+                else:
+                    lists[0].pop(k)
+        if not is_there:
+            lists[0].append(note_of(tag, text))
+    return exif_from(lists)
+
+
+def said(note: Note) -> str:
+    """The text of a note in letters, or in one of Windows, in pairs of bytes. Of a copyright with
+    two parts, that of the photographer or else that of the editor."""
+    text = _in_pairs(note.values) if TITLE <= note.tag <= SUBJECT else letters_of(note.values)
+    for part in text.split("\0"):
+        if part.strip() != "":
+            return part.strip()
+    return ""
+
+
+def _in_pairs(values: Array[u8, 1]) -> str:
+    """The text of `values` in UTF-16, the lowest byte first."""
+    made: list[str] = []
+    high = 0
+    for k in range(len(values) // 2):
+        code = int(values[2 * k]) | int(values[2 * k + 1]) << 8
+        if 0xD800 <= code < 0xDC00:
+            high = code
+        elif 0xDC00 <= code < 0xE000:
+            if high > 0:
+                made.append(chr(0x10000 + (high - 0xD800 << 10) + code - 0xDC00))
+            high = 0
+        else:
+            made.append(chr(code))
+    return "".join(made)
+
+
+def with_notes(
+    file: Array[u8, 1], exif: Array[u8, 1] | None, xmp: Array[u8, 1] | None
+) -> Raises[Array[u8, 1], ValueError]:
+    """`file`, a TIFF file of one page that this library wrote, with the notes about the photograph
+    in `exif` and the text `xmp`: a new list for the page goes to the end, and the old one stays
+    unused.
+
+    # Errors
+
+    `ValueError` for a file of more than 4 GB, and for `exif` that is damaged from the start.
+    """
+    lists = notes_in(file, [])
+    if len(lists) == 0:
+        raise ValueError("a TIFF file of more than 4 GB has no room for notes")
+    if exif is not None:
+        page = lists[0].copy()
+        lists = notes_in(exif, _about_photograph())
+        if len(lists) == 0:
+            raise ValueError("these are no notes of a camera, or they are damaged")
+        replaced(lists[0], page)
+    if xmp is not None:
+        replaced(lists[0], [Note(PACKET, 1, len(xmp), xmp.copy(), 0)])
+    base = (len(file) + 1) // 2 * 2
+    made = Array.concatenate([file, Array.zeros(base - len(file), u8)])
+    _put(made, 4, 4, base)
+    return Array.concatenate([made, laid_out(lists, base)])
+
+
+def _about_photograph() -> list[int]:
+    """The notes of a first list that say something about the photograph, and nothing about how the
+    file stores it: its name, what it shows, the maker and model of the camera, the program, the
+    date, who took it, the computer, the copyright, five of Windows, and the two further lists."""
+    return [
+        0x010D, DESCRIPTION, 0x010F, 0x0110, 0x0131, 0x0132, ARTIST, 0x013C, COPYRIGHT, TITLE,
+        COMMENT, AUTHOR, KEYWORDS, SUBJECT, MORE, PLACE,
+    ]
+
+
+def _put(data: InOut[Array[u8, 1]], at: int, size: int, value: int):
+    """Writes `value` in `size` bytes, the lowest first."""
+    for k in range(size):
+        data[at + k] = u8(value >> 8 * k & 255)

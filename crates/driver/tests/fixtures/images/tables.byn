@@ -1,0 +1,67 @@
+"""The way from light to 16-bit samples in `images_tables`, which works most of them out by a
+parabola, against the power itself: every sample has to be the same. So it has to be without tables,
+where each light takes a power. The same goes for float samples and light, both ways.
+"""
+
+from math import inf, isnan, nan
+
+from images_colors import encoded, linear
+from images_tables import (
+    FINE_ERROR, MANY_FLOATS, NUMBER_ERROR, fine_number, float_tables_back, float_tables_there,
+    load_single, no_tables, quick_number, store_float, store_word, to_word, word_tables_back,
+)
+
+
+def main() -> None:
+    """Prints how many samples differ, over all lights."""
+    tables = word_tables_back()
+    seen, apart = 0, 0
+    # On either side of the middle between two samples, nearer and nearer, and at the sample.
+    for sample in range(-3, 65540):
+        for near in [0.0, 1e-13, 1e-9, 1e-7, 1e-4, 9e-4, 0.0011, 0.5]:
+            for side in [-1.0, 1.0]:
+                light = linear((sample + 0.5 + side * near) / 65535.0)
+                seen += 1
+                apart += int(store_word(light, tables) != to_word(encoded(light) * 65535.0))
+    # Where the line and the curve meet, at the ends, and what is no light.
+    for light in [0.0031308, 0.0031308000001, 0.0, -0.0, 1.0, 1.5, 1e300, -1.0, inf, -inf, nan]:
+        seen += 1
+        apart += int(store_word(light, tables) != to_word(encoded(light) * 65535.0))
+    print(seen, "lights, samples that differ:", apart)
+    print("without tables:", differ_without())
+    print("floats:", differ_in_floats())
+
+
+def differ_without() -> int:
+    """How many lights get another sample, or another sRGB number, without tables than with them."""
+    words, none = word_tables_back(), no_tables()
+    apart = 0
+    for i in range(-300, 100300):
+        light = i / 100000.0
+        apart += int(store_word(light, none) != store_word(light, words))
+        apart += int(abs(quick_number(light, none) - quick_number(light, words)) > NUMBER_ERROR)
+    for light in [inf, -inf, nan]:
+        apart += int(store_word(light, none) != store_word(light, words))
+    return apart
+
+
+def differ_in_floats() -> int:
+    """How many floats get another light than by the power, or lights another float, and how many
+    numbers are off by more than a tenth of what they may be."""
+    there, back = float_tables_there(), float_tables_back(MANY_FLOATS)
+    apart = 0
+    # The step has no factor in common with the floats there are, so that all their digits change.
+    for i in range(-1000, 1100000):
+        sample = f32(i * 0.00000100003)
+        light = linear(f64(sample))
+        apart += int(load_single(sample, there) != f64(f32(light)))
+        apart += int(store_float(light, back) != f32(encoded(light)))
+        apart += int(store_float(f64(sample), back) != f32(encoded(f64(sample))))
+        apart += int(abs(fine_number(light, back) - encoded(light)) > 0.1 * FINE_ERROR)
+    for odd in [0.0, 0.0031308, 0.0031308001, 0.04045, 0.0404500001, 1.0, 1.0000002, 1e30, -0.5]:
+        apart += int(load_single(f32(odd), there) != f64(f32(linear(f64(f32(odd))))))
+        apart += int(store_float(odd, back) != f32(encoded(odd)))
+    for odd in [inf, -inf]:
+        apart += int(load_single(f32(odd), there) != odd) + int(store_float(odd, back) != f32(odd))
+    is_kept = isnan(load_single(f32(nan), there)) and isnan(store_float(nan, back))
+    return apart + int(not is_kept)

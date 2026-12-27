@@ -12,6 +12,12 @@ GRADIENT_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [169, 198, 227, 25
 GRADIENT_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [173, 211, 218, 255], [162, 194, 194, 255]] [True, True, True, True]
 GRADIENT_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [64, 128, 239, 255], [200, 208, 176, 255]] [True, True, True, True]
 GRADIENT_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [169, 198, 227, 255], [128, 160, 200, 255]] [True, True, True, True]
+PATTERN_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [13, 122, 242, 255], [171, 205, 171, 255]] [True, True, True, True]
+PATTERN_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [68, 146, 220, 255], [117, 193, 193, 255]] [True, True, True, True]
+PATTERN_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [45, 135, 228, 255], [118, 143, 197, 255]] [True, True, True, True]
+PATTERN_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [151, 26, 242, 255], [102, 205, 201, 255]] [True, True, True, True]
+PATTERN_OVERLAY [[192, 192, 160, 255], [192, 192, 160, 255], [52, 201, 215, 255], [164, 154, 189, 255]] [True, True, True, False]
+STROKE [[136, 136, 126, 255], [123, 123, 123, 255], [64, 128, 192, 255], [70, 102, 135, 255]] [True, True, True, False]
 DROP_SHADOW [[0, 0, 0, 99], [0, 0, 0, 0], [43, 85, 128, 229], [23, 47, 70, 210]] [True, True, True, True]
 DROP_SHADOW [[32, 32, 128, 191], [32, 32, 128, 11], [64, 128, 192, 153], [46, 75, 157, 172]] [True, True, True, True]
 OUTER_GLOW [[255, 255, 224, 6], [255, 255, 224, 96], [64, 128, 192, 255], [127, 170, 203, 192]] [True, True, True, True]
@@ -26,13 +32,22 @@ GRADIENT_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [169, 198, 227, 255], [207, 223, 1
 GRADIENT_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [173, 211, 218, 255], [133, 195, 227, 128]] [True, True, True, True]
 GRADIENT_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [64, 128, 239, 255], [207, 223, 192, 128]] [True, True, True, True]
 GRADIENT_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [169, 198, 227, 255], [64, 128, 239, 128]] [True, True, True, True]
+PATTERN_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [13, 122, 242, 255], [151, 218, 182, 128]] [True, True, True, True]
+PATTERN_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [68, 146, 220, 255], [43, 194, 225, 128]] [True, True, True, True]
+PATTERN_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [45, 135, 228, 255], [44, 95, 234, 128]] [True, True, True, True]
+PATTERN_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [151, 26, 242, 255], [13, 218, 242, 128]] [True, True, True, True]
+PATTERN_OVERLAY [[0, 0, 0, 0], [0, 0, 0, 0], [52, 201, 215, 255], [135, 117, 219, 128]] [True, True, True, False]
+STROKE [[109, 109, 109, 172], [123, 123, 123, 255], [64, 128, 192, 255], [70, 102, 135, 255]] [True, True, True, False]
 group ['ffffff', 'ff0000', 'ff0000', 'ff0000', '0000ff', '0000ff', '0000ff', '0000ff', '0000ff', '000000', 'c0c0a0'] True
 group ['ffffff', 'ff0000', 'ff0000', 'ff0000', '0000ff', '0000ff', '0000ff', '0000ff', '0000ff', '000000', 'c0c0a0'] True
 beside ['9c9c82', '303028', '303028', '303028', '303028', '545446', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0'] True
 beside ['c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0'] True
 mask ['c0c0a0', '000000', 'ffffff', '4080c0', '4080c0', 'ffffff', '000000', 'c0c0a0', 'c0c0a0', 'c0c0a0', 'c0c0a0'] True
 clipped ['c0c0a0', 'c0c0a0', 'c0c0a0', 'ffa500', '00ff00', '00ff00', '00ff00', '00ff00', '000000', 'c0c0a0', 'c0c0a0'] True
+clipped ['c0c0a0', 'c0c0a0', '3b3b3b', '1d1d1d', '00ff00', '00ff00', '00ff00', '00ff00', '3b3b3b', 'c0c0a0', 'c0c0a0'] True
 clipped ['c0c0a0', 'c0c0a0', 'c0c0a0', 'ffa500', 'ffa500', 'ffa500', 'ffa500', 'ffa500', 'c0c0a0', 'c0c0a0', 'c0c0a0'] True
+clipped ['c0c0a0', 'c0c0a0', '3b3b3b', '1d1d1d', '00ff00', '00ff00', '00ff00', '00ff00', '3b3b3b', 'c0c0a0', 'c0c0a0'] True
+grey ['808080', '808080', '808080', '808080', '808080', '808080', '808080', '808080', '808080', '808080', 'ff0000'] True
 stroke [192, 192, 255, 64, 64, 64, 64, 64, 255, 255, 192, 192] 1
 undone True
 painted [64, 64, 64, 64, 64, 64, 64, 64, 255, 255, 192, 192]
@@ -52,6 +67,10 @@ unknown color specifier: 'no colour'
 a ramp needs a stop
 the stops of a ramp must be in order
 the scale of a ramp is 0.01 to 10, not 0.0
+the scale of a pattern is 0.01 to 100, not 0.0
+the offset of a pattern is up to a million pixels, not nan
+an effect has a ramp or a pattern, and not both
 the reach of a glow is above 0 and at most 1, not 0.0
 a layer in a Photoshop file has room for one outer glow
+a layer in a Photoshop file has room for one pattern overlay
 an effect in a Photoshop file has no Blend.GRAIN_MERGE

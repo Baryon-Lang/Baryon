@@ -89,7 +89,7 @@ pub unsafe extern "C" fn baryon_rt_allocate_array(
     align: usize,
     location: *const Location,
 ) -> *mut u8 {
-    match memory::array_layout(count, element_size, align).and_then(memory::allocate) {
+    match memory::array_layout(count, element_size, align).and_then(memory::allocate_array) {
         Ok(pointer) => pointer.as_ptr(),
         // SAFETY: the caller's promise about `location`, passed on.
         Err(failure) => panic(failure, unsafe { self::location(location) }),

@@ -148,8 +148,15 @@ def changed_mask(
     """The mask of `layer` after what `change` does to a picture, such as cutting or turning it."""
     match layer.mask:
         case Selection() as mask:
-            made = change(Image.fromarray(mask._mask)).to_array(f32)
-            # Scaling can overshoot beside a hard edge.
-            return Selection.from_array(made[:, :, 0].clip(0.0, 1.0))
+            return changed_selection(mask, change)
         case None:
             return None
+
+
+def changed_selection(
+    selection: Selection, change: Callable[[Image], Raises[Image, ValueError]]
+) -> Raises[Selection, ValueError]:
+    """`selection` after what `change` does to a picture."""
+    made = change(Image.fromarray(selection._mask)).to_array(f32)
+    # Scaling can overshoot beside a hard edge.
+    return Selection.from_array(made[:, :, 0].clip(0.0, 1.0))

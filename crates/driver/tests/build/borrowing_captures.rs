@@ -138,7 +138,7 @@ def main():
 /// # Errors
 ///
 /// Returns the error of writing the package or of starting a build or a run.
-fn runs_clean(name: &str, program: &str, printed: &str) -> std::io::Result<()> {
+pub(crate) fn runs_clean(name: &str, program: &str, printed: &str) -> std::io::Result<()> {
     build_runtime();
     let directory = package(name, &[("main.byn", program)])?;
     for (mode, build) in [(&[][..], "debug"), (&["--release"][..], "release")] {

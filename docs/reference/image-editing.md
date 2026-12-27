@@ -18,11 +18,13 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`ink(color)`, `to_screen(image)`, `from_screen(image)`](#colours) | Between the colours of a screen and those of a photograph with a colour profile |
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
 | [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time, also [with a pen or a brush file](#a-pen-and-brushes-from-files) |
-| [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
+| [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`, `warp`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
 | [`fill(color, area=None)`](#a-first-edit) | One colour over the layer, or over [an area of it](#a-part-of-the-picture) |
 | [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
+| [`change_filters(filters, image, same_step=False)`, `filters()`, `unfiltered()`, `remove_filters()`](#filters-that-stay) | Filters that can be changed or taken away later |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
+| [`rotate(angle, crop=True)`](#straightening) | Turn every layer by any angle |
 | [`convert(mode)`](#more-than-8-bits-for-a-colour) | More bits for a colour in every layer, or fewer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
 | [`steps()`, `steps_made`, `go_to_step(count)`, `name_step(name)`](#a-list-of-the-steps) | What each step did, in words, and to any of them at once |
@@ -38,6 +40,8 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`add_mask()`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
 | [`transform_layer(transform, same_step=False)`](#scaling-and-turning-a-layer) | Scale, turn, slant or mirror the chosen layer, or what is selected of it |
+| [`put_guides(guides)`](#guides), [`put_paths(paths)`](#paths) | Lines to put things in line by, and curves to select or paint along |
+| [`put_channel(name, selection)`, `remove_channel(name)`](#kept-selections) | Keep a selection with the picture, and drop it |
 | [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all, and for a [group](#groups) whether it passes through |
 
 These fields are there to read. Change them only through the methods, or the change is no step.
@@ -50,8 +54,10 @@ These fields are there to read. Change them only through the methods, or the cha
 | `is_on_mask` | Whether the methods that change pixels change that layer's [mask](#masks) |
 | `flat` | The picture that the layers make, on black where they are clear: `u8`, rows by columns by red, green and blue |
 | `shown` | The same [in the colours of a screen](#colours), with a dashed line around what is selected, for a window |
+| `guides`, `paths`, `channels` | Its [guides](#guides), and its [paths](#paths) and [kept selections](#kept-selections) by their names |
 | `profile` | What the samples [mean as colours](#colours), or `None` for sRGB |
 | `exif` | The [notes of its camera](image-exif.md), or `None` |
+| `caption` | [What is written about it](image-captions.md): title, author, copyright and more, whose fields can be changed |
 | `is_simplified` | Whether what was opened held [more than the editor keeps](#files) |
 
 ## A first edit
@@ -89,7 +95,8 @@ thousandths of a second in a `--release` build.
 ### A pen, and brushes from files
 
 `paint` also takes two [`Touch`es](image-brushes.md#a-pen) in place of the two places: where a pen
-was, how hard it was pressed, how it was tilted and when. Then a brush can follow the hand, by its
+was, how hard it was pressed, how it was tilted and when, which the events of a
+[window](window.md#a-pen) say. Then a brush can follow the hand, by its
 [dynamics](image-brushes.md#dynamics). And in place of a `Brush` it takes a
 [`Stamp`](image-brushes.md#marks-from-pictures), whose marks are pictures, such as
 [`load_brush`](image-resources.md#brushes) reads from GIMP's brush files:
@@ -169,9 +176,11 @@ gives the part that changed:
 | `smudge(start, end, brush, rate=0.5)` | Drags the colours along, as a finger in wet paint. `rate` is how much goes along |
 | `blur(start, end, brush, radius=4.0)` | Makes it softer |
 | `sharpen(start, end, brush, radius=2.0, amount=1.0)` | Makes it crisper |
+| `warp(start, end, brush, way=Warp.PUSH, amount=1.0)` | Pushes it along, or with [`Warp`](image-retouch.md#warp) `GROW` and `TURN` makes it larger or turns it. A second call at one place goes on from the first |
 
-Keep to one of them for a stroke. All but `smudge` start from the layer as it was before the stroke,
-so going twice over a place does no more than going once, and a copy never copies itself. They keep
+Keep to one of them for a stroke. All but `smudge` start from the layer as it was before the stroke.
+Going twice over a place does no more than going once, except with `warp`, and a copy never copies
+itself. They keep
 to what is selected, and change the [mask](#masks) while `is_on_mask`, as `paint` does. The
 functions of [`images.retouch`](image-retouch.md) do the same to a picture without an editor.
 
@@ -293,6 +302,83 @@ def main() -> Raises[None, ValueError]:
 next `replace` is a step of its own. In [`photo_editor`](../examples/photo_editor/main.byn) a slider
 calls it for every movement.
 
+### Filters that stay
+
+A filter that `replace` puts on a layer is there for good. `change_filters` keeps it apart: the
+layer remembers which filters it has, with their numbers, and its pixels before them. So a blur can
+be made weaker tomorrow, or go away, and nothing is blurred twice.
+
+The editor does not run the filters. You make the picture out of `unfiltered()`, and it keeps what
+you say you did: a list of `LayerFilter`, each with a name and numbers that mean what you decide. So
+a filter of your own can stay too:
+
+```python
+from images import Image
+from images.editing import Editor, LayerFilter
+from images.filters import gaussian_blur, vignette
+
+
+def used(image: Image, filters: list[LayerFilter]) -> Raises[Image, ValueError]:
+    """`image` after those of `filters` that are visible, the first one first."""
+    made = image.copy()
+    for each in filters:
+        if not each.visible:
+            continue
+        if each.name == "Blur":
+            made = gaussian_blur(made, each.settings[0])
+        elif each.name == "Vignette":
+            made = vignette(made)
+    return made
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#ffffff"))
+    editor.choose(0)
+    filters = [LayerFilter("Blur", [4.0]), LayerFilter("Vignette")]
+    editor.change_filters(filters, used(editor.unfiltered(), filters))
+    print(editor.flat[0, 0, :], [each.name.copy() for each in editor.filters()])
+
+    # Later: without the vignette for now.
+    filters = editor.filters()
+    filters[1].visible = False
+    editor.change_filters(filters, used(editor.unfiltered(), filters))
+    print(editor.flat[0, 0, :], len(editor.filters()))
+    editor.undo()
+    print(editor.flat[0, 0, :])
+    editor.remove_filters()
+    print(editor.flat[0, 0, :], len(editor.filters()))
+```
+
+```text
+[165 165 165] ['Blur', 'Vignette']
+[255 255 255] 2
+[165 165 165]
+[255 255 255] 0
+```
+
+| Field of `LayerFilter` | What it holds |
+| --- | --- |
+| `name` | Which filter it is, a word of your choice |
+| `settings` | Its numbers, a `list[f64]` in an order of your choice |
+| `visible` | Whether you use it, or pass over it for now |
+
+`change_filters(filters, image, same_step=True)` takes the place of the call before it in the same
+step, as while a person pulls a slider. A selection does not hold it back. To keep a filter to what
+is selected, mix the two yourself: `selection.apply(editor.unfiltered(), made)`. Each call gives the
+part of the picture that changed.
+
+The filters stay through `move_layer`, `crop`, `convert`, `copy_layer`, a mask, and changes of how
+the layer shows. Anything else that changes its pixels, such as a stroke, `replace`,
+`transform_layer` or `resize`, makes what the filters made the layer's own pixels, and `filters()`
+is empty then; `undo` brings them back. `replace(pixels())` does only that. GIMP lets you paint
+below the filters; here you take them away first and put them back after it.
+
+A layer with filters takes twice the memory, 192 MB for 24 million pixels. On 4 cores
+`change_filters` takes about 0.17 seconds for so many, beside the time of the filters. A text
+becomes pixels under a filter. `save` keeps filters with GIMP's names in an `.xcf` file, for GIMP 3
+and for [`images.gimp_filters`](image-gimp-filters.md#saving-a-file), which runs them. With any
+other the layer is saved as what they made.
+
 ## Layers
 
 ```python
@@ -324,7 +410,9 @@ the paint lies. `change_look` changes the opacity, from 0 to 1, the [blend
 mode](image-filters.md#laying-one-picture-on-another) and whether the layer shows. A slider calls it
 many times while it is pulled; calls that follow each other are one step, until `settle`, which a
 window calls when the mouse button goes down. In a picture from a Photoshop file a look also has a
-[`fill`](image-layers.md#a-layer), the opacity of the pixels alone.
+[`fill`](image-layers.md#a-layer), the opacity of the pixels alone, a
+[`gamma`](image-layers.md#the-gamma-of-a-layer), which its texts have, and in any picture a
+[`knockout`](image-layers.md#knockout).
 
 `merge_down()` lays the chosen layer on the one below for good, with its mask and its opacity. The
 layer that comes out has the name and the blend mode of the lower one. When that is `NORMAL` the
@@ -439,7 +527,7 @@ A group has no pixels. On one, a stroke does nothing, and `fill`, `replace` and 
 chosen layer and chooses it. All that lies below shows in changed colours, and no pixel is lost:
 paint on a lower layer, and the new paint is changed too. When something is selected the adjustment
 gets a mask, and works only there. `change_adjustment(adjustment, same_step=True)` is for a slider:
-calls that follow each other are one step.
+calls that follow each other are one step, and one with the `add_adjustment` before them.
 
 ```python
 from images import Image
@@ -502,9 +590,16 @@ def main() -> Raises[None, ValueError]:
 
 `merge_down()` draws them into the layer below for good. `ValueError` for an effect with a setting
 out of range, for an adjustment, which has no shape, and for a layer with an older mode of GIMP or
-one composited by `LAYER` or `INTERSECTION`. While a layer has an effect, every change
-puts the whole picture together, which takes about 0.5 seconds for 12 million pixels, and not only
-the part that changed.
+one composited by `LAYER` or `INTERSECTION`. While a layer has an effect, a change
+puts together the part that changed and as much around it as the effect reaches: a touch of a brush
+20 pixels wide takes about 2 milliseconds in a picture of 24 million pixels, in a `--release` build.
+An effect with a ramp runs over its whole layer, so every change then puts together the whole
+picture, about 0.5 seconds for 12 million pixels.
+
+In an editor each layer is as large as the picture, so its upper left corner is that of the picture.
+The offset of a [pattern](image-layers.md#layer-effects) that follows its layer counts from there,
+and changes when the layer is moved, scaled or turned, or the picture is cropped, so that the pattern
+goes along. The pattern keeps its own size and angle.
 
 ### A picture as a layer
 
@@ -786,6 +881,41 @@ A side of `crop`'s box beyond the picture adds clear space, here 20 columns on t
 end the selection, and so does taking them back. Such a step keeps every layer as it was: 96 MB for
 each layer of 24 million pixels.
 
+### Straightening
+
+`rotate(angle)` turns the picture against the clock by any number of degrees, as one step. The
+result is the largest upright part of the picture's shape that is full to its corners. With
+`crop=False` it is all of the picture, and larger, with clear corners. A horizon that falls 9 pixels
+over 300 to the right needs `degrees(atan2(9.0, 300.0))`:
+
+```python
+from images import Image
+from images.editing import Editor
+from math import atan2, degrees
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    angle = degrees(atan2(9.0, 300.0))
+    print(f"{angle:.2f}")
+    editor.rotate(angle)
+    print(editor.size)
+    editor.undo()
+    editor.rotate(angle, crop=False)
+    print(editor.size)
+```
+
+```text
+1.72
+(611, 458)
+(655, 499)
+```
+
+Every turn reads pixels between pixels, which softens a photograph a little, so undo a turn that was
+not enough and turn once. Whole quarters are what `transpose` makes, exactly. Texts are pixels after
+any other angle, and guides are gone. A layer of 24 million pixels takes about a second and a
+half on four cores, and a clear one next to nothing. The step keeps all as they were.
+
 ### Guides
 
 `editor.guides` are the lines that a person puts things in line by, the
@@ -817,6 +947,74 @@ It prints:
 
 `put_guides` is a step like any other. Calls that follow each other are one, for a guide that the
 mouse pulls, until `settle()`. A guide outside of the picture is a `ValueError`.
+
+### Paths
+
+`editor.paths` holds curves by their names, each a [`Path`](image-paths.md) that lies on no layer:
+to select inside it again, or to paint along it. Files in `.xcf` and `.psd` keep them, GIMP's and
+Photoshop's own too, and `crop`, `resize`, `transpose` and `rotate` take them along:
+
+```python
+from images import Image, Transpose
+from images.editing import Editor
+from images.paths import Path
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (100, 80), "white"))
+    editor.put_paths({"Roof": Path.polygon([(10.0, 40.0), (50.0, 10.0), (90.0, 40.0)])})
+    editor.transpose(Transpose.ROTATE_90)
+    editor.select(editor.paths["Roof"].to_selection(editor.size))
+    editor.fill("red")
+    print(editor.paths["Roof"].to_svg(), editor.flat[50, 30, :])
+    editor.save("roof.xcf")
+    print(list(Editor.open("roof.xcf").paths.keys()))
+```
+
+It prints:
+
+```text
+M 40,90 L 10,50 L 40,10 Z [255   0   0]
+['Roof']
+```
+
+`put_paths` is a step, and calls that follow each other are one, as for guides. A path may reach
+past the edges of the picture. A place that is not finite or past 1e9 pixels is a `ValueError`.
+
+### Kept selections
+
+`editor.put_channel(name, selection)` keeps a [`Selection`](image-selections.md) with the picture,
+for an outline that took long to draw. GIMP and Photoshop call them channels, their files bring them
+along, and `editor.channels` holds them by their names. `crop`, `resize`, `transpose` and `rotate`
+change them as they change a mask:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (100, 80), "white"))
+    editor.put_channel("Sky", Selection.rectangle(editor.size, (0, 0, 100, 30)))
+    editor.crop((0, 10, 100, 80))
+    editor.select(editor.channels["Sky"].copy())
+    editor.fill("blue")
+    print(editor.flat[19, 50, :], editor.flat[20, 50, :])
+    editor.save("sky.xcf")
+    print(list(Editor.open("sky.xcf").channels.keys()))
+```
+
+It prints:
+
+```text
+[  0   0 255] [255 255 255]
+['Sky']
+```
+
+`editor.remove_channel(name)` drops one. Both are steps, and `put_channel` takes the place of one of
+the same name. A selection of another size than the picture's, or a name that is not there, is a
+`ValueError`. Each takes 4 bytes a pixel.
 
 ## More than 8 bits for a colour
 
@@ -990,25 +1188,46 @@ alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of th
 its alpha when nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF
 and JPEG files, and for any other the colours are turned into sRGB. The steps are not saved.
 
+A program builds faster where the names it opens and saves stand in its text, `"photo.png"` or
+`f"photo{k}.png"`: only the writers of those formats are compiled, and the readers of files with
+layers only where a name that `open` gets ends in `.xcf`, `.psd` or `.psb`. A name from outside, such
+as one of a file dialog, keeps them all.
+
 The layers of a Photoshop file mix as they do there, and a layer or a group that is added mixes as
 the chosen one does. An `.xcf` file keeps that for the modes that GIMP can mix so. `save` raises
 `ValueError` for a layer that a Photoshop file has no room for, such as one in the mode `HSV_HUE`.
 
-The [notes of the camera](image-exif.md) in a PNG, WebP or JPEG file become `exif`, and `save`
-writes them into PNG, WebP and JPEG files, put right for the picture as it is now and without the
-camera's small copy of it. Where the photograph was taken goes along only with `place=True`, and
-nothing with `notes=False`, nor in a JPEG file when the notes are longer than it has room for, about
-65,000 bytes. `quality=90` is that of a JPEG or WebP file, 1 to 100, and 75 without it;
-`lossless=True` keeps every pixel in a WebP file as it is. A file with layers does not get the
-notes.
+The [notes of the camera](image-exif.md) in a PNG, WebP, TIFF or JPEG file become `exif`, and what
+is [written about the picture](image-captions.md), such as its title, author and copyright, becomes
+`caption`. `save` writes both into files of these four formats, the notes put right for the picture
+as it is now and without the camera's small copy of it.
+
+`save` drops the rest of what the opened file said about the picture:
+
+- where it was taken, both in the camera's notes and in the caption's city and other fields of the
+  place, unless you save with `place=True`;
+- what other programs wrote into the text called XMP beside the fields of a `Caption`: what was done
+  to the picture and when, numbers of the camera and of the file, small copies of it, and places
+  under other names;
+- the serial numbers of the camera and the lens, by which all pictures of one camera can be found.
+  Baryon 1.0.0 kept them;
+- what the camera's maker writes in a form of its own;
+- everything with `notes=False`, and in a JPEG file the notes or the caption when they are longer
+  than it has room for, about 65,000 bytes each.
+
+`quality=90` is that of a JPEG or WebP file, 1 to 100, and 75 without it;
+`lossless=True` keeps every pixel in a WebP file as it is. A file with layers gets neither
+the notes nor the caption.
 
 With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) a file with layers or a TIFF
 file keeps the samples as they are, and a PNG, PAM or SGI file 16 bits. In any other format they
 become 8.
 
-The editor keeps layers and [groups](#groups), with a mask or without. Saved channels and
-paths are left out. `is_simplified` is `True` for a file that has some, and for a colour profile
-that is damaged or not read, so a program can say so before it saves over such a file.
+The editor keeps layers and [groups](#groups), with a mask or without, [paths](#paths) and
+[channels](#kept-selections). `is_simplified` is `True` when it left something out, such as a colour
+profile that is damaged or not read, so a program can say so before it saves over such a file.
+[`open_layers`](image-layers.md#opening-an-xcf-file) lists what is not read of such files. A file in
+which GIMP 3 keeps filters on layers is for [`open_editor`](image-gimp-filters.md).
 
 ## Errors
 

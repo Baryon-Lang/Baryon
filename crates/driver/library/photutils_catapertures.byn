@@ -11,10 +11,11 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import isfinite, nan
+from math import isfinite, nan, pi
 
 from byplot import Axes
 from photutils_boxes import RectangularAnnulus
+from photutils_catadaptive import AdaptiveFits, axis
 from photutils_catkron import Ellipses, kron_radius
 from photutils_catlocal import LOCAL_BKG_SCALE
 from photutils_ellipticals import EllipticalAperture
@@ -40,6 +41,25 @@ def kron_apertures(
         if ellipses.all_masked[k] and not masked_too:
             a = nan
         found.append(_ellipse(ellipses.xcen[k], ellipses.ycen[k], a, b, theta))
+    return found
+
+
+def adaptive_apertures(
+    fits: AdaptiveFits, turns: Array[f64, 1], scale: f64,
+) -> Raises[list[EllipticalAperture | None], ValueError]:
+    """The ellipse of each Gaussian of `fits`, `scale` standard deviations large and turned by
+    `turns` degrees; `None` where the fit failed. `ValueError` for a `scale` that is not finite and
+    above 0, with Photutils' message."""
+    if not (scale > 0.0 and isfinite(scale)):
+        raise ValueError(f"scale must be a finite positive number, got {scale}")
+    major = axis(fits, 0)
+    minor = axis(fits, 1)
+    found: list[EllipticalAperture | None] = []
+    for k in range(turns.shape[0]):
+        found.append(_ellipse(
+            fits.moments[k, 0], fits.moments[k, 1], major[k] * scale, minor[k] * scale,
+            turns[k] * (pi / 180.0),
+        ))
     return found
 
 

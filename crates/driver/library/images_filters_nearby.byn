@@ -1,0 +1,266 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.22): filters that look at the pixels right
+around each one, GIMP's Antialias, NL Filter and Neon. A program imports them from `images.filters`.
+
+Sources: Mazzoleni's rule Scale3x, as "Pixel-art scaling algorithms" on Wikipedia gives it; Bednar
+and Watt, "Alpha-trimmed means and their relationship to median filters" (1984); Lee, "Digital image
+enhancement and noise filtering by use of local statistics" (1980); Canny, "A computational approach
+to edge detection" (1986), for the slopes of a blurred picture. The manual page of `pnmnlfilt` says
+in words how large its seven hexagons are. `crates/driver/tests/fixtures/gimp/sources.md` says what
+is our own.
+"""
+
+from images import Image
+from images_blur import unweighed, weighed
+from images_checks import check_finite, check_radius, check_share
+from images_gauss import blurred_fine_light
+from images_solid import solid_mode
+from images_whole import closed, opened
+from math import cos, floor, hypot, pi, sin, sqrt
+
+# How many points a side stand for a hexagon when its share of each pixel is counted.
+_POINTS: Final = 64
+
+# How far apart two values may be for noise when `alpha` is 1: a standard deviation.
+_NOISE: Final = 0.1
+
+# How many times the detail is added when `alpha` is 1.
+_SHARP: Final = 4.0
+
+
+class Smoother(Enum):
+    """What `nl_filter` does with the seven values around a pixel."""
+
+    TRIMMED_MEAN = 0  # the mean without the highest and lowest, which takes out single dots
+    OPTIMAL = 1  # smooths even areas and leaves those with detail
+    SHARPEN = 2  # makes the difference from the mean larger
+
+
+def antialias(image: Image) -> Raises[Image, ValueError]:
+    """The picture with its hard, stepped edges made smooth, for one that was drawn without
+    half-covered pixels. Each pixel is enlarged to three by three, in which the lines through its
+    neighbours go on where these have just the same colour, and then shrunk again. An edge that is
+    already soft, as in a photograph, stays as it is.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        antialias(Image.open("old_icon.png")).save("smooth_icon.png")
+    ```
+    """
+    picture = weighed(opened(image, True, 4))
+    rows, columns = picture.shape[0], picture.shape[1]
+    smooth = picture.copy()
+    for row in prange(rows):
+        above, below = max(row - 1, 0), min(row + 1, rows - 1)
+        for column in range(columns):
+            left, right = max(column - 1, 0), min(column + 1, columns - 1)
+            up, down = (above, column), (below, column)
+            before, after = (row, left), (row, right)
+            # Whether the line through two neighbours cuts the corner between them.
+            cuts = (
+                _cuts(picture, before, up, down, after), _cuts(picture, up, after, before, down),
+                _cuts(picture, after, down, up, before), _cuts(picture, down, before, after, up),
+            )
+            if not (cuts[0] or cuts[1] or cuts[2] or cuts[3]):
+                continue
+            here = (row, column)
+            corners = (
+                not _same(picture, here, (above, left)), not _same(picture, here, (above, right)),
+                not _same(picture, here, (below, right)), not _same(picture, here, (below, left)),
+            )
+            for channel in range(4):
+                own = picture[row, column, channel]
+                total = 9.0 * own
+                # A corner takes the colour of the two beside it. So does the middle of a side, when
+                # a line cuts one of its corners and the pixel past the other differs.
+                sides = (
+                    picture[row, left, channel], picture[above, column, channel],
+                    picture[row, right, channel], picture[below, column, channel],
+                )
+                if cuts[0]:
+                    total += sides[0] - own
+                if cuts[1]:
+                    total += sides[1] - own
+                if cuts[2]:
+                    total += sides[2] - own
+                if cuts[3]:
+                    total += sides[3] - own
+                if (cuts[0] and corners[1]) or (cuts[1] and corners[0]):
+                    total += sides[1] - own
+                if (cuts[1] and corners[2]) or (cuts[2] and corners[1]):
+                    total += sides[2] - own
+                if (cuts[2] and corners[3]) or (cuts[3] and corners[2]):
+                    total += sides[3] - own
+                if (cuts[3] and corners[0]) or (cuts[0] and corners[3]):
+                    total += sides[0] - own
+                smooth[row, column, channel] = total / 9.0
+    return closed(image, unweighed(smooth), True)
+
+
+def _same(picture: Array[f64, 3], first: tuple[int, int], second: tuple[int, int]) -> bool:
+    """Whether two pixels have the same colour and alpha."""
+    for channel in range(4):
+        if picture[first[0], first[1], channel] != picture[second[0], second[1], channel]:
+            return False
+    return True
+
+
+def _cuts(
+    picture: Array[f64, 3], first: tuple[int, int], second: tuple[int, int],
+    past_first: tuple[int, int], past_second: tuple[int, int],
+) -> bool:
+    """Whether a line goes from the neighbour `first` to `second`, which are the same, and ends
+    there: the neighbours that follow on both ends, `past_first` and `past_second`, differ."""
+    return (
+        _same(picture, first, second) and not _same(picture, first, past_first)
+        and not _same(picture, second, past_second)
+    )
+
+
+def nl_filter(
+    image: Image,
+    smoother: Smoother = Smoother.TRIMMED_MEAN,
+    alpha: f64 = 0.3,
+    radius: f64 = 1.0,
+) -> Raises[Image, ValueError]:
+    """The picture smoothed or sharpened by the means of seven hexagons, one in the middle of each
+    pixel and six around it. At a `radius` of 0.33 they lie nearly all in the pixel itself, which
+    then has nine tenths of the mean; at 1 they reach over the eight around it.
+
+    - `Smoother.TRIMMED_MEAN` leaves out the highest and the lowest of the seven, more with a higher
+      `alpha`: at 0 it takes the mean of all, and at 1 the one in the middle, which takes out dots.
+    - `Smoother.OPTIMAL` smooths where the seven differ no more than noise does, and leaves the
+      rest. `alpha` says how strong the noise is: at 1 its standard deviation is a tenth of the way
+      from black to white.
+    - `Smoother.SHARPEN` moves each pixel away from the mean of the seven, by `alpha` times four
+      times the difference.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        nl_filter(Image.open("scan.png"), Smoother.OPTIMAL, 0.4, 1.0).save("clean.png")
+    ```
+
+    Works on the sRGB numbers, of each colour by itself.
+
+    # Errors
+
+    `ValueError` when `alpha` is not from 0 to 1 or `radius` is not from 0.33 to 1.
+    """
+    check_share("alpha", alpha)
+    if not (radius >= 0.33 and radius <= 1.0):
+        raise ValueError(f"radius is 0.33 to 1, not {radius}")
+    picture = weighed(opened(image, False, 4))
+    rows, columns = picture.shape[0], picture.shape[1]
+    shares = _hexagons(radius)
+    changed = picture.copy()
+    noise = (alpha * _NOISE) ** 2
+    for row in prange(rows):
+        values = Array.zeros(7, f64)
+        for column in range(columns):
+            for channel in range(4):
+                mean = 0.0
+                for k in range(7):
+                    value = 0.0
+                    for near in range(9):
+                        i = min(max(row + near // 3 - 1, 0), rows - 1)
+                        j = min(max(column + near % 3 - 1, 0), columns - 1)
+                        value += shares[k, near] * picture[i, j, channel]
+                    values[k] = value
+                    mean += value / 7.0
+                own = picture[row, column, channel]
+                if smoother == Smoother.TRIMMED_MEAN:
+                    changed[row, column, channel] = _trimmed(values, 3.0 * alpha)
+                elif smoother == Smoother.OPTIMAL:
+                    spread = 0.0
+                    for k in range(7):
+                        spread += (values[k] - mean) ** 2 / 7.0
+                    # What is more than noise is detail, and as much of the difference stays.
+                    kept = max(spread - noise, 0.0) / spread if spread > 0.0 else 1.0
+                    changed[row, column, channel] = mean + kept * (own - mean)
+                elif channel < 3:
+                    changed[row, column, channel] = own + _SHARP * alpha * (own - mean)
+    return closed(image, unweighed(changed), False)
+
+
+def _trimmed(values: InOut[Array[f64, 1]], cut: f64) -> f64:
+    """The mean of the seven `values` without the `cut` highest and lowest, which need not be
+    a whole number. Sorts them."""
+    for k in range(1, 7):
+        value, place = values[k], k
+        while place > 0 and values[place - 1] > value:
+            values[place] = values[place - 1]
+            place -= 1
+        values[place] = value
+    total = 0.0
+    for k in range(7):
+        # How much of the step from k to k + 1 lies between `cut` and 7 - `cut`.
+        part = min(f64(k + 1), 7.0 - cut) - max(f64(k), cut)
+        if part > 0.0:
+            total += part * values[k]
+    return total / (7.0 - 2.0 * cut)
+
+
+def _hexagons(radius: f64) -> Array[f64, 2]:
+    """How much of each of the seven hexagons lies in each of the nine pixels around the middle, row
+    by row. At a `radius` of 1 the seven are as large as the nine pixels, and at a third as one."""
+    shares = Array.zeros((7, 9), f64)
+    # From the middle of a hexagon to the middle of the next: its area is that times itself times
+    # the square root of 3 through 2, and seven of them are 9 times the square of `radius`.
+    step = radius * sqrt(18.0 / (7.0 * sqrt(3.0)))
+    side = step / sqrt(3.0)
+    for k in range(7):
+        turn = f64(k) * pi / 3.0
+        x = step * cos(turn) if k > 0 else 0.0
+        y = step * sin(turn) if k > 0 else 0.0
+        count = 0
+        for i in range(_POINTS):
+            for j in range(_POINTS):
+                right = (2.0 * (f64(j) + 0.5) / f64(_POINTS) - 1.0) * side
+                low = (2.0 * (f64(i) + 0.5) / f64(_POINTS) - 1.0) * side
+                # Inside when no farther than half a step towards each of the six others.
+                least = max(abs(right), abs(0.5 * right + 0.5 * sqrt(3.0) * low))
+                if max(least, abs(0.5 * right - 0.5 * sqrt(3.0) * low)) > 0.5 * step:
+                    continue
+                column = min(max(int(floor(x + right + 0.5)), -1), 1) + 1
+                row = min(max(int(floor(y + low + 0.5)), -1), 1) + 1
+                shares[k, 3 * row + column] += 1.0
+                count += 1
+        shares[k, :] = shares[k, :] / f64(count)
+    return shares
+
+
+def neon(
+    image: Image, radius: f64 = 5.0, strength: f64 = 2.0
+) -> Raises[Image, ValueError]:
+    """The edges of the picture as glowing tubes on black, each in the colour that changes there. A
+    tube is about `radius` pixels wide to each side. At a `strength` of 1 an edge from black to
+    white is just white, and at 2 one from black to a middling grey.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        neon(Image.open("street.png"), 3.0).save("night.png")
+    ```
+
+    Works on the sRGB numbers. The alpha stays.
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0.5 to 1000000 or `strength` is negative or not finite.
+    """
+    check_radius(radius)
+    if radius < 0.5:
+        raise ValueError(f"radius must be >= 0.5, not {radius}")
+    check_radius(strength, "strength")
+    soft = blurred_fine_light(opened(image, False, 4), radius, radius, 0.0)
+    rows, columns = soft.shape[0], soft.shape[1]
+    glow = Array.zeros((rows, columns, 3), f64)
+    # The steepest place of a step that a Gaussian blurred: 1 / (radius * sqrt(2 pi)).
+    scale = 0.5 * strength * radius * sqrt(2.0 * pi)
+    for row in prange(rows):
+        above, below = max(row - 1, 0), min(row + 1, rows - 1)
+        for column in range(columns):
+            left, right = max(column - 1, 0), min(column + 1, columns - 1)
+            for channel in range(3):
+                across = soft[row, right, channel] - soft[row, left, channel]
+                down = soft[below, column, channel] - soft[above, column, channel]
+                glow[row, column, channel] = scale * hypot(across, down)
+    return closed(image, glow, False)

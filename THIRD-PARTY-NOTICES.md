@@ -380,7 +380,8 @@ license. All are part of SciPy, under the BSD 3-clause license whose text is giv
 | [`crates/driver/library/ndimage_derivatives.byn`](crates/driver/library/ndimage_derivatives.byn) | The edge filters as `_filters.py` builds them on the correlations |
 | [`crates/driver/library/ndimage_order.byn`](crates/driver/library/ndimage_order.byn) | The checks and ranks of `_filters.py`'s rank, median and percentile filters |
 | [`crates/driver/library/ndimage_rank.byn`](crates/driver/library/ndimage_rank.byn) | `NI_MinOrMaxFilter1D`, `NI_MinOrMaxFilter` and `NI_GenericFilter` from `src/ni_filters.c`, and the checks of `_filters.py` |
-| [`crates/driver/library/ndimage_morphology.byn`](crates/driver/library/ndimage_morphology.byn) | The dilations, erosions, openings, closings and `binary_fill_holes` as `_morphology.py` builds them on `NI_BinaryErosion` and `NI_BinaryErosion2` of `src/ni_morphology.c` and on the rank filters |
+| [`crates/driver/library/ndimage_dilate.byn`](crates/driver/library/ndimage_dilate.byn) | The rounds of a dilation, and which pixels a mask, a border and an origin let turn, as `NI_BinaryErosion` and `NI_BinaryErosion2` of `src/ni_morphology.c` have them |
+| [`crates/driver/library/ndimage_morphology.byn`](crates/driver/library/ndimage_morphology.byn) | The dilations, erosions, openings, closings and `binary_fill_holes` as `_morphology.py` builds them on `NI_BinaryErosion`, `NI_BinaryErosion2` and the rank filters |
 | [`crates/driver/library/ndimage_measure.byn`](crates/driver/library/ndimage_measure.byn) | `label`, `find_objects`, `sum_labels`, `center_of_mass` and `generate_binary_structure`, numbered, ordered and checked as `_measurements.py`, `_morphology.py` and `src/ni_measure.c` do |
 | [`crates/driver/library/ndimage_extremes.byn`](crates/driver/library/ndimage_extremes.byn) | `minimum`, `maximum`, their positions, `extrema` and `median`, as `_select` of `_measurements.py` finds them |
 | [`crates/driver/library/ndimage_statistics.byn`](crates/driver/library/ndimage_statistics.byn) | `mean`, `variance` and `standard_deviation`, added in the order of `_stats` of `_measurements.py` |
@@ -895,7 +896,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/astrobaryon_equivalencies/`](crates/driver/tests/fixtures/astrobaryon_equivalencies/) | The scripts that write the physical-type table and the public names, and the programs that check the equivalencies against AstroPy, with AstroPy's results |
 | [`crates/driver/library/astrobaryon.constants.byn`](crates/driver/library/astrobaryon.constants.byn) | Every constant `astropy.constants` gives by default, with AstroPy's names, values, units and sources, generated from AstroPy |
 | [`crates/driver/tests/fixtures/astrobaryon_constants/`](crates/driver/tests/fixtures/astrobaryon_constants/) | The script that generates the constants, and the program that checks them against AstroPy, with its output |
-| [`crates/driver/library/astrobaryon_stats_bounds.byn`](crates/driver/library/astrobaryon_stats_bounds.byn) | The clipping bounds of `astropy/stats/sigma_clipping.py`, with `compute_bounds.c` and `wirth_select.c` of `astropy/stats/src/` translated |
+| [`crates/driver/library/astrobaryon_stats_bounds.byn`](crates/driver/library/astrobaryon_stats_bounds.byn) | The clipping bounds of `astropy/stats/sigma_clipping.py` along an axis, with `compute_bounds.c` and `wirth_select.c` of `astropy/stats/src/` translated |
+| [`crates/driver/library/astrobaryon_stats_whole.byn`](crates/driver/library/astrobaryon_stats_whole.byn) | The loop of `astropy/stats/sigma_clipping.py` that clips data as a whole |
 | [`crates/driver/library/astrobaryon_stats_axis.byn`](crates/driver/library/astrobaryon_stats_axis.byn) | `sigma_clip` of stacks and `sigma_clipped_stats` along an axis, of `astropy/stats/sigma_clipping.py` |
 | [`crates/driver/library/astrobaryon_stats_clip.byn`](crates/driver/library/astrobaryon_stats_clip.byn) | `SigmaClip` and `sigma_clip` of `astropy/stats/sigma_clipping.py` |
 | [`crates/driver/library/astrobaryon_stats_summary.byn`](crates/driver/library/astrobaryon_stats_summary.byn) | `sigma_clipped_stats` of `astropy/stats/sigma_clipping.py` |
@@ -919,6 +921,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_convolution_shapes.byn`](crates/driver/library/astrobaryon_convolution_shapes.byn) | `Ring2DKernel`, `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel`, `RickerWavelet2DKernel`, `AiryDisk2DKernel` and `Moffat2DKernel` of `astropy/convolution/kernels.py` |
 | [`crates/driver/library/astrobaryon_convolution_arithmetic.byn`](crates/driver/library/astrobaryon_convolution_arithmetic.byn) | `add_kernel_arrays_1D` and `add_kernel_arrays_2D` of `astropy/convolution/utils.py` |
 | [`crates/driver/library/astrobaryon_convolution_fft.byn`](crates/driver/library/astrobaryon_convolution_fft.byn) | `convolve_fft` of `astropy/convolution/convolve.py`, with `human_file_size` of `astropy/utils/console.py` |
+| [`crates/driver/library/astrobaryon_convolution_gaps.byn`](crates/driver/library/astrobaryon_convolution_gaps.byn) | `interpolate_replace_nans` of `astropy/convolution/convolve.py`, worked out at the missing pixels alone |
 | [`crates/driver/library/astrobaryon_models_parameter.byn`](crates/driver/library/astrobaryon_models_parameter.byn) | `Parameter` of `astropy/modeling/parameters.py`, and the constants of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_gaussian.byn`](crates/driver/library/astrobaryon_models_gaussian.byn) | `Gaussian1D` and `Gaussian2D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_moffat.byn`](crates/driver/library/astrobaryon_models_moffat.byn) | `Moffat2D` and `Const2D` of `astropy/modeling/functional_models.py` |
@@ -1856,6 +1859,8 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_apcutout.byn`](crates/driver/library/photutils_apcutout.byn) | `ApertureStats`' cutouts and their masks, from `aperture/stats.py` |
 | [`crates/driver/library/photutils_apmeasure.byn`](crates/driver/library/photutils_apmeasure.byn) | `AperturePhotometry`'s measuring, from `aperture/photometry.py`, and the segmentation inputs' checks, from `aperture/_segmentation.py` |
 | [`crates/driver/library/photutils_appixels.byn`](crates/driver/library/photutils_appixels.byn) | Each aperture's pixel gathering and sigma clipping, from `aperture/_batch_stats.pyx` |
+| [`crates/driver/library/photutils_adapterr.byn`](crates/driver/library/photutils_adapterr.byn) | The errors of the adaptive moments, from 3.2.0's `segmentation/_batch_catalog.pyx` and `segmentation/catalog.py` |
+| [`crates/driver/library/photutils_adaptive.byn`](crates/driver/library/photutils_adaptive.byn) | The fit of the adaptive moments, from 3.2.0's `segmentation/_batch_catalog.pyx` |
 | [`crates/driver/library/photutils_apsegment.byn`](crates/driver/library/photutils_apsegment.byn) | The segmentation masking of one aperture pixel, from `aperture/_batch_overlap.pxd`'s `_classify_seg_pixel` |
 | [`crates/driver/library/photutils_apselect.byn`](crates/driver/library/photutils_apselect.byn) | `ApertureStats.select_ids`, from `aperture/stats.py` |
 | [`crates/driver/library/photutils_apshape.byn`](crates/driver/library/photutils_apshape.byn) | `ApertureStats`' checks and quality flags, from `aperture/stats.py`, and the covariance, its floor and eigenvalues, from `utils/_moments.py` |
@@ -1868,6 +1873,8 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_calc.byn`](crates/driver/library/photutils_calc.byn) | The estimators' `_prepare_data`, their `axis` and SExtractor's mix, from `background/core.py`, and NumPy's `nanmean`, `nanmedian` and `nanstd`, which they call |
 | [`crates/driver/library/photutils_catalog.byn`](crates/driver/library/photutils_catalog.byn) | `SourceCatalog` and its properties, from `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catapertures.byn`](crates/driver/library/photutils_catapertures.byn) | The per-source apertures of `SourceCatalog`, from `segmentation/catalog.py` |
+| [`crates/driver/library/photutils_catadaptive.byn`](crates/driver/library/photutils_catadaptive.byn) | The adaptive moments of every source, their fluxes, errors and places on the sky, from 3.2.0's `segmentation/catalog.py` |
+| [`crates/driver/library/photutils_catalog_adaptive.byn`](crates/driver/library/photutils_catalog_adaptive.byn) | `SourceCatalog`'s properties of the adaptive moments, from 3.2.0's `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catcutout.byn`](crates/driver/library/photutils_catcutout.byn) | `SourceCatalog`'s cutouts and `make_cutouts`, from `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catdetect.byn`](crates/driver/library/photutils_catdetect.byn) | `SourceCatalog`'s `detection_catalog`, from `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catflags.byn`](crates/driver/library/photutils_catflags.byn) | The catalog's quality flags and `decode_segmentation_flags`, from `segmentation/catalog.py` and `segmentation/utils.py` |
@@ -1886,6 +1893,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_centroid_sources.byn`](crates/driver/library/photutils_centroid_sources.byn) | `centroid_sources`, from `centroids/core.py` |
 | [`crates/driver/library/photutils_centroids.byn`](crates/driver/library/photutils_centroids.byn) | `centroid_com`, `centroid_quadratic`, `CentroidQuadratic` and `_process_data_mask`, from `centroids/core.py` and `centroids/_utils.py`, and `as_pair`'s checks, from `utils/_parameters.py` |
 | [`crates/driver/library/photutils_colormap.byn`](crates/driver/library/photutils_colormap.byn) | `make_random_cmap`, from `utils/colormaps.py` |
+| [`crates/driver/library/photutils_cornerfracs.byn`](crates/driver/library/photutils_cornerfracs.byn) | The exact fractions of a whole box of pixels inside a rectangle or a polygon, from the per-pixel overlaps of `geometry/` |
 | [`crates/driver/library/photutils_cutout.byn`](crates/driver/library/photutils_cutout.byn) | `CutoutImage`, from `utils/cutouts.py` |
 | [`crates/driver/library/photutils_daofind.byn`](crates/driver/library/photutils_daofind.byn) | `DAOStarFinder` and its catalog's filters, from `detection/daofinder.py` and `core.py` |
 | [`crates/driver/library/photutils_daostats.byn`](crates/driver/library/photutils_daostats.byn) | The DAOFIND measures of `_DAOStarFinderCatalog`, from `detection/daofinder.py` |
@@ -1954,7 +1962,8 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_nddata.byn`](crates/driver/library/photutils_nddata.byn) | `unpack_nddata`, from `aperture/_common.py`, and `_coerce_nddata`, from `psf/photometry.py` |
 | [`crates/driver/library/photutils_outline.byn`](crates/driver/library/photutils_outline.byn) | The outlines of `SegmentationImage.polygons` and `Segment.polygon`, which `segmentation/core.py` takes from rasterio's `shapes` |
 | [`crates/driver/library/photutils_peakcentres.byn`](crates/driver/library/photutils_peakcentres.byn) | `find_peaks`' centroids, from `detection/peakfinder.py` |
-| [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding, plateau collapsing and tie thinning of `detection/peakfinder.py` |
+| [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding of `detection/peakfinder.py` |
+| [`crates/driver/library/photutils_peakties.byn`](crates/driver/library/photutils_peakties.byn) | The plateau collapsing and tie thinning of `detection/peakfinder.py` |
 | [`crates/driver/library/photutils_photometry.byn`](crates/driver/library/photutils_photometry.byn) | The per-source sums, areas and quality flags of the batch photometry driver and `_counts_to_flag_bits` |
 | [`crates/driver/library/photutils_pixelarea.byn`](crates/driver/library/photutils_pixelarea.byn) | `compute_pixel_areas` and `compute_pixel_area_map` of `utils/wcs.py` |
 | [`crates/driver/library/photutils_plot.byn`](crates/driver/library/photutils_plot.byn) | The aperture outlines of each aperture's `_to_patch` and `plot` |
@@ -2010,6 +2019,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_skysizes.byn`](crates/driver/library/photutils_skysizes.byn) | The checks and the pixel sizes the sky apertures share, from `aperture/attributes.py` and `aperture/core.py` |
 | [`crates/driver/library/photutils_watershed.byn`](crates/driver/library/photutils_watershed.byn) | The heap, `_watershed_core` and `_contrast_core`, from `segmentation/_deblend_watershed.pyx` |
 | [`crates/driver/library/photutils_windows.byn`](crates/driver/library/photutils_windows.byn) | The five windows, from `psf_matching/windows.py` |
+| [`crates/driver/tests/fixtures/adaptive_moments/`](crates/driver/tests/fixtures/adaptive_moments/) | The adaptive moments, fluxes and errors recorded from Photutils, and the program that checks against them |
 | [`crates/driver/tests/fixtures/background/`](crates/driver/tests/fixtures/background/) | `Background2D`'s values recorded from Photutils, and the program that checks against them |
 | [`crates/driver/tests/fixtures/catalog/`](crates/driver/tests/fixtures/catalog/) | The source catalogs recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/centroids/`](crates/driver/tests/fixtures/centroids/) | The centroids recorded from Photutils, and the programs that check against them and its messages |
@@ -2755,7 +2765,8 @@ and its `Paste.c`, `Blend.c`, `Filter.c`, `BoxBlur.c`, `UnsharpMask.c`, `ModeFil
 its own names (roadmap 4.8.38 and 4.8.39). The steps in which `Image.reduce` and
 `Image.alpha_composite` round are those of its `Reduce.c` and `AlphaComposite.c` (roadmap 4.8.59).
 The places `Image.rotate` and `Image.transform` read are those of
-its `Geometry.c` and `Image.py` (roadmap 4.8.69).
+its `Geometry.c` and `Image.py` (roadmap 4.8.69). How the fields of the IPTC's older form lie one
+after another is taken from its `IptcImagePlugin.py` (roadmap 4.8.24.1).
 Pillow is under the MIT-CMU license below.
 
 | File | Holds |
@@ -2766,13 +2777,15 @@ Pillow is under the MIT-CMU license below.
 | [`crates/driver/library/images_each_sample.byn`](crates/driver/library/images_each_sample.byn) | Two pictures blended, and the sum of `UnsharpMask` |
 | [`crates/driver/library/images_matrices.byn`](crates/driver/library/images_matrices.byn) | The weights of the ready-made filters, and the sums with them |
 | [`crates/driver/library/images_pillow.byn`](crates/driver/library/images_pillow.byn) | The means of `reduce`, and one picture over another by its alpha |
-| [`crates/driver/library/images_places.byn`](crates/driver/library/images_places.byn) | Where each pixel of `rotate` and `transform` comes from, and the reading between pixels |
+| [`crates/driver/library/images_between.byn`](crates/driver/library/images_between.byn) | The reading between pixels for `rotate` and `transform` |
+| [`crates/driver/library/images_places.byn`](crates/driver/library/images_places.byn) | Where each pixel of `rotate` and `transform` comes from |
 | [`crates/driver/library/images_box_passes.byn`](crates/driver/library/images_box_passes.byn) | The box blur, and the Gaussian blur of three |
 | [`crates/driver/library/images_windows.byn`](crates/driver/library/images_windows.byn) | What `ModeFilter` counts, in `commonest` |
 | [`crates/driver/library/images.ImageFilter.byn`](crates/driver/library/images.ImageFilter.byn) | What each filter does with its settings |
 | [`crates/driver/library/images.ImageOps.byn`](crates/driver/library/images.ImageOps.byn) | Each function |
 | [`crates/driver/library/images.ImageEnhance.byn`](crates/driver/library/images.ImageEnhance.byn) | The picture each slider starts from |
 | [`crates/driver/library/images.ImageChops.byn`](crates/driver/library/images.ImageChops.byn) | Each sum |
+| [`crates/driver/library/images_caption_files.byn`](crates/driver/library/images_caption_files.byn) | The steps of `iptc_fields` |
 
 ```text
 The Python Imaging Library (PIL) is
@@ -3352,7 +3365,8 @@ Copyright notice:
 
 | File | Holds |
 | --- | --- |
-| [`crates/driver/library/zlib_deflate.byn`](crates/driver/library/zlib_deflate.byn) | `longest_match`, `configuration_table`, `scan_tree` and `_tr_flush_block` |
+| [`crates/driver/library/zlib_deflate.byn`](crates/driver/library/zlib_deflate.byn) | `deflate_fast`, `deflate_slow`, `configuration_table`, `scan_tree` and `_tr_flush_block` |
+| [`crates/driver/library/zlib_matches.byn`](crates/driver/library/zlib_matches.byn) | `longest_match`, `fill_window` and `slide_hash` |
 | [`crates/driver/library/zlib_codes.byn`](crates/driver/library/zlib_codes.byn) | The rule that at least two symbols get a code |
 | [`crates/driver/library/zlib_inflate.byn`](crates/driver/library/zlib_inflate.byn) | The check for an incomplete set of codes |
 | [`crates/driver/library/zlib_streams.byn`](crates/driver/library/zlib_streams.byn) | `NMAX`, and the checks and messages of the zlib and gzip containers |
@@ -3596,6 +3610,49 @@ POSSIBILITY OF SUCH DAMAGE.
 | --- | --- |
 | [`crates/driver/library/vp8_tables.byn`](crates/driver/library/vp8_tables.byn) | The tables of sections 11.5, 13.4, 13.5 and 14.1 |
 
+## OpenEXR
+
+How the numbers in an OpenEXR file are packed, translated to Baryon from the official library
+(roadmap 4.8.20), [OpenEXR](https://github.com/AcademySoftwareFoundation/openexr) 3.4.6, commit
+`1abff6d7ca6b79766473efdb389b7a298382e827`: the files `internal_rle.c`, `internal_zip.c`,
+`internal_piz.c`, `internal_huf.c`, `internal_pxr24.c` and `internal_b44.c` of
+`src/lib/OpenEXRCore`. What changed: every length is checked before it is used, a damaged chunk is an
+error, and the table for channels whose equal steps look equal is computed from its formula. How a
+file is laid out follows the project's published "OpenEXR File Layout". The license, from the
+project's `LICENSE.md`, is:
+
+```text
+Copyright (c) Contributors to the OpenEXR Project. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted
+provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions
+and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of
+conditions and the following disclaimer in the documentation and/or other materials provided with
+the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to
+endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/exr_codes.byn`](crates/driver/library/exr_codes.byn) | The unpacking of RLE, ZIP, PXR24 and B44 |
+| [`crates/driver/library/exr_wavelets.byn`](crates/driver/library/exr_wavelets.byn) | The unpacking of PIZ: its codes and its wavelets |
+| [`crates/driver/library/exr_write.byn`](crates/driver/library/exr_write.byn) | How bytes are ordered before zlib packs them |
+
 ## psd.rb
 
 The tests carry two files that Photoshop saved, from the examples of the Ruby gem
@@ -3635,8 +3692,9 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## psd-tools
 
 The tests carry files that Photoshop saved, from the tests of
-[psd-tools](https://github.com/psd-tools/psd-tools): twenty-four unchanged, and one put
-together from parts of others. None of its code is used. It is under the MIT License:
+[psd-tools](https://github.com/psd-tools/psd-tools): thirty-eight unchanged, three
+without the pixels of their layer, and one put together from parts of others.
+None of its code is used. It is under the MIT License:
 
 ```text
 Copyright (c) 2019 Kota Yamaguchi
@@ -3686,4 +3744,9 @@ THE SOFTWARE.
 | [`crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd`](crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd) | Squares with gradients that mix in three ways |
 | [`crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd) | A layer clipped to one with a colour over it, which it covers |
 | [`crates/driver/tests/fixtures/photoshop/clipping-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-independent.psd) | The same with the colour over both |
-| [`crates/driver/tests/fixtures/photoshop/adjustments.psd`](crates/driver/tests/fixtures/photoshop/adjustments.psd) | Settings of 13 adjustments from twelve files, with 48 colours each before and after |
+| [`crates/driver/tests/fixtures/photoshop/pattern-downscale.psd`](crates/driver/tests/fixtures/photoshop/pattern-downscale.psd) | Squares with a pattern over them, around them and in them, made smaller |
+| [`crates/driver/tests/fixtures/photoshop/patt-scrn-dodge-fill128-lop255.psd`](crates/driver/tests/fixtures/photoshop/patt-scrn-dodge-fill128-lop255.psd) | A pattern in Screen over a layer in Color Dodge with a fill opacity |
+| [`crates/driver/tests/fixtures/photoshop/artboard-duplicate.psd`](crates/driver/tests/fixtures/photoshop/artboard-duplicate.psd) | Two artboards with a text, shapes and pictures |
+| [`crates/driver/tests/fixtures/photoshop/shape-stroke-raster-mask-density.psd`](crates/driver/tests/fixtures/photoshop/shape-stroke-raster-mask-density.psd) | A shape with a partly clear gradient, a mask and a stroke |
+| [`crates/driver/tests/fixtures/photoshop/mask-fill-canvas-edge-shadow-45.psd`](crates/driver/tests/fixtures/photoshop/mask-fill-canvas-edge-shadow-45.psd) | A fill whose shadow falls into the picture from beyond its edge |
+| [`crates/driver/tests/fixtures/photoshop/adjustments.psd`](crates/driver/tests/fixtures/photoshop/adjustments.psd) | Settings of 15 adjustments from fourteen files, with 48 colours each before and after |

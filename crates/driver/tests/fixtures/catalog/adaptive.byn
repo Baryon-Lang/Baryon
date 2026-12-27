@@ -1,0 +1,261 @@
+"""The adaptive moments of `SourceCatalog` against the values Photutils 3.2.0 recorded in
+`adaptive.txt` (see `adaptive.py`): every property, `make_adaptive_apertures`, and circles and
+photometry about the fitted centres. The fits and what is measured under them are within the
+relative bound in `tolerance.txt`, their errors within 1e-12, and what is on the sky within 1e-8.
+Prints how many fits were compared, how many of them hold when each source is taken with
+`catalog[i]`, which limits stopped a fit, and the errors of bad arguments; or each quantity that
+differs. Last, a wide source on a narrow segment, whose fit needs pixels that `catalog[i]` does not
+keep: its status, its flux, and the error of a circle about its centre."""
+
+from math import exp, isnan
+
+from astrobaryon.wcs import WCS
+from photutils.aperture import CircularAperture, EllipticalAperture
+from photutils.segmentation import SegmentationImage, SourceCatalog
+
+from cases import LINES, agree, floats, read_catalog, read_image
+
+RECORDED: Final = 33  # the lines of one case in `adaptive.txt`
+ERRORS: Final = 16  # the first line that holds errors
+SKY: Final = 22  # the first line on the sky
+APERTURES: Final = 29  # the line of the ellipses
+
+
+def _system() -> Raises[WCS, ValueError]:
+    """The coordinate system of `adaptive.py`."""
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([30.5, 22.5])
+    w.wcs.crval = Array([150.1, 2.2])
+    w.wcs.cd = Array([[-4e-5, 3e-5], [3.5e-5, 4.5e-5]])
+    return w
+
+
+def _listed(values: Array[f64, 1]) -> list[f64]:
+    """The values as a list."""
+    return [value for value in values]
+
+
+def _pairs(values: Array[f64, 2]) -> list[f64]:
+    """The entries of the rows, one after another."""
+    return _listed(values.flatten())
+
+
+def _matrices(values: Array[f64, 3]) -> list[f64]:
+    """The entries of the matrices, one after another."""
+    return _listed(values.flatten())
+
+
+def _whole(values: Array[int, 1]) -> list[f64]:
+    """The whole numbers as floats."""
+    return [float(value) for value in values]
+
+
+def _fits(catalog: SourceCatalog) -> list[list[f64]]:
+    """What the fits and the pixels under them give, a list for each of the first 16 lines."""
+    return [
+        _whole(catalog.adaptive_status), _whole(catalog.n_iter_adaptive),
+        _pairs(catalog.centroid_adaptive), _listed(catalog.x_centroid_adaptive),
+        _listed(catalog.y_centroid_adaptive), _pairs(catalog.cutout_centroid_adaptive),
+        _matrices(catalog.covariance_adaptive), _listed(catalog.sigma_adaptive),
+        _listed(catalog.semimajor_axis_adaptive), _listed(catalog.semiminor_axis_adaptive),
+        _listed(catalog.orientation_adaptive.value), _listed(catalog.e1_adaptive),
+        _listed(catalog.e2_adaptive), _listed(catalog.rho4_adaptive),
+        _listed(catalog.flux_adaptive), _listed(catalog.masked_fraction_adaptive),
+    ]
+
+
+def _errors(catalog: SourceCatalog) -> list[list[f64]]:
+    """The errors, a list for each of the next 6 lines."""
+    return [
+        _listed(catalog.flux_adaptive_err), _pairs(catalog.centroid_adaptive_err),
+        _listed(catalog.x_centroid_adaptive_err), _listed(catalog.y_centroid_adaptive_err),
+        _matrices(catalog.centroid_adaptive_err_covariance),
+        _listed(catalog.centroid_adaptive_err_covariance_xy),
+    ]
+
+
+def _sky(catalog: SourceCatalog) -> list[list[f64]]:
+    """What is on the sky, a list for each of the next 7 lines, or none without `wcs`."""
+    places = catalog.sky_centroid_adaptive
+    pairs = catalog.sky_centroid_adaptive_err
+    east = catalog.sky_centroid_adaptive_lon_err
+    north = catalog.sky_centroid_adaptive_lat_err
+    matrices = catalog.sky_centroid_adaptive_err_covariance
+    products = catalog.sky_centroid_adaptive_err_covariance_lon_lat
+    angles = catalog.sky_orientation_adaptive
+    if places is None or pairs is None or east is None or north is None:
+        return []
+    if matrices is None or products is None or angles is None:
+        return []
+    degrees: list[f64] = []
+    for k in range(len(catalog)):
+        degrees.append(places.ra.deg[k])
+        degrees.append(places.dec.deg[k])
+    return [
+        degrees, _pairs(pairs), _listed(east), _listed(north), _matrices(matrices),
+        _listed(products), _listed(angles.value),
+    ]
+
+
+def _ellipses(apertures: list[EllipticalAperture | None]) -> list[list[f64]]:
+    """Each ellipse's numbers, none for `None`."""
+    found: list[list[f64]] = []
+    for one in apertures:
+        if one is None:
+            found.append([])
+        else:
+            found.append([
+                one.positions[0, 0], one.positions[0, 1], one.a, one.b, one.theta.to_value("rad"),
+            ])
+    return found
+
+
+def _circles(apertures: list[CircularAperture | None]) -> list[list[f64]]:
+    """Each circle's numbers, none for `None`."""
+    found: list[list[f64]] = []
+    for one in apertures:
+        if one is None:
+            found.append([])
+        else:
+            found.append([one.positions[0, 0], one.positions[0, 1], one.r])
+    return found
+
+
+def _same(got: Array[f64, 1], want: f64) -> bool:
+    """Whether the one number of `got` is `want`, NaN meeting NaN."""
+    return got[0] == want or (isnan(got[0]) and isnan(want))
+
+
+def _alone(catalog: SourceCatalog) -> Raises[tuple[int, int], ValueError]:
+    """How many sources taken with `[i]` keep the pixels of their fit, and how many do not; prints
+    one whose fit is then not the whole catalog's. Every source by its label has that fit."""
+    status = catalog.adaptive_status
+    flux = catalog.flux_adaptive
+    errors = catalog.flux_adaptive_err
+    masked = catalog.masked_fraction_adaptive
+    angles = catalog.sky_orientation_adaptive
+    held = 0
+    for i in range(len(catalog)):
+        named = catalog.select_label(catalog.labels[i])
+        one = catalog[i]
+        same = named.adaptive_status[0] == status[i] and _same(named.flux_adaptive, flux[i])
+        if one.adaptive_status[0] == 8:
+            same = same and isnan(one.flux_adaptive[0]) and isnan(one.sigma_adaptive[0])
+        else:
+            held += 1
+            same = same and one.adaptive_status[0] == status[i]
+            same = same and _same(one.flux_adaptive, flux[i])
+            same = same and _same(one.flux_adaptive_err, errors[i])
+            same = same and _same(one.masked_fraction_adaptive, masked[i])
+            turned = one.sky_orientation_adaptive
+            if angles is None or turned is None:
+                same = False
+            else:
+                same = same and _same(turned.value, angles.value[i])
+        if not same:
+            print(f"source {catalog.labels[i]} differs alone")
+    return (held, len(catalog) - held)
+
+
+def _limits(lines: list[str], recorded: str) -> Raises[None, ValueError]:
+    """Prints whether each limit stops the fits of the first case where Photutils' does."""
+    first = read_catalog(lines, 0)
+    data = read_image(lines[3])
+    segm = SegmentationImage(first.inputs.segm)
+    mask = first.inputs.masked.copy()
+    found = [
+        _whole(SourceCatalog(data, segm, mask=mask, adaptive_max_iter=5).adaptive_status),
+        _whole(SourceCatalog(data, segm, mask=mask, adaptive_max_shift=0.05).adaptive_status),
+        _whole(SourceCatalog(data, segm, mask=mask, adaptive_max_moment=3.0).adaptive_status),
+    ]
+    together: list[f64] = []
+    for one in found:
+        for value in one:
+            together.append(value)
+    print("limits:", agree([together], recorded, 0.0))
+    try:
+        SourceCatalog(data, segm, adaptive_max_iter=0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        SourceCatalog(data, segm, adaptive_max_shift=0.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        SourceCatalog(data, segm, adaptive_max_moment=-1.5)
+    except ValueError as error:
+        print(error.message)
+    try:
+        first.make_adaptive_apertures(scale=-1.5)
+    except ValueError as error:
+        print(error.message)
+
+
+def _too_wide() -> Raises[None, ValueError]:
+    """Prints what a source of 15 pixels standard deviation gives, detected in 25 pixels, in its
+    catalog and taken out of it."""
+    data: Array[f64, 2] = Array.zeros((240, 240))
+    labels: Array[int, 2] = Array.zeros((240, 240), int)
+    for y in range(240):
+        for x in range(240):
+            dx = float(x) - 120.0
+            dy = float(y) - 118.0
+            data[y, x] = 50.0 * exp(-(dx * dx + dy * dy) / 450.0)
+            if abs(dx) <= 2.0 and abs(dy) <= 2.0:
+                labels[y, x] = 7
+            if x < 4 and y < 4:
+                labels[y, x] = 3
+    catalog = SourceCatalog(data, SegmentationImage(labels))
+    print(f"{catalog.adaptive_status[1]} {catalog.sigma_adaptive[1]:.6f}")
+    one = catalog[1]
+    print(one.adaptive_status[0], one.flux_adaptive[0], one.n_iter_adaptive[0])
+    try:
+        one.circular_photometry(3.0, centroid="adaptive")
+    except ValueError as error:
+        print(error.message)
+    try:
+        one.make_adaptive_apertures()
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bound = float(open("tolerance.txt").read().strip())
+    lines = open("apertures.txt").read().strip().split("\n")
+    recorded = open("adaptive.txt").read().strip().split("\n")
+    compared = 0
+    held = 0
+    lost = 0
+    for case in range(len(lines) // LINES):
+        catalog = read_catalog(lines, LINES * case, with_errors=True, wcs=_system())
+        line = RECORDED * case
+        for one in _fits(catalog) + _errors(catalog) + _sky(catalog):
+            place = line - RECORDED * case
+            near = bound if place < ERRORS else (1e-12 if place < SKY else 1e-8)
+            if not agree([one.copy()], recorded[line], near):
+                print(f"case {case}: line {place} differs")
+            line += 1
+        if line != RECORDED * case + APERTURES:
+            print(f"case {case}: nothing on the sky")
+        ellipses = catalog.make_adaptive_apertures(scale=1.5)
+        if not agree(_ellipses(ellipses), recorded[line], bound):
+            print(f"case {case}: the ellipses differ")
+        radius = float(lines[LINES * case].split(" ")[3])
+        circles = catalog.make_circular_apertures(radius, centroid="adaptive")
+        if not agree(_circles(circles), recorded[line + 1], bound):
+            print(f"case {case}: the circles differ")
+        flux, flux_err = catalog.circular_photometry(radius, centroid="adaptive")
+        if not agree([_listed(flux)], recorded[line + 2], bound):
+            print(f"case {case}: the fluxes in circles differ")
+        if not agree([_listed(flux_err)], recorded[line + 3], bound):
+            print(f"case {case}: the errors in circles differ")
+        compared += len(catalog)
+        kept, left = _alone(catalog)
+        held += kept
+        lost += left
+    print(f"{compared} fits compared, {held} alike alone, {lost} not held")
+    if len(_sky(read_catalog(lines, 0))) != 0:
+        print("positions on the sky without wcs")
+    _limits(lines, recorded[len(recorded) - 1])
+    _too_wide()

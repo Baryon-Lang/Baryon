@@ -377,8 +377,9 @@ impl<'db> Builder<'db> {
     }
 
     /// The finished body, or the constructs it could not lower.
-    pub(crate) fn finish(self) -> Result<Body<'db>, Vec<Diagnostic>> {
+    pub(crate) fn finish(mut self) -> Result<Body<'db>, Vec<Diagnostic>> {
         if self.diagnostics.is_empty() {
+            self.empty_changed_slots();
             Ok(self.body)
         } else {
             Err(self.diagnostics)

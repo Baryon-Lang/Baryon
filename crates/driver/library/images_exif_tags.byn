@@ -12,6 +12,7 @@ MORE: Final = 0x8769  # where the list of how the photograph was taken lies
 PLACE: Final = 0x8825  # and that of where
 MAKER: Final = 0x927C  # what a maker writes in a form of its own
 PACKET: Final = 0x02BC  # notes in another form, XMP
+UTF_8: Final = 129  # the kind of values that are letters of any alphabet, new in Exif 3.0
 PREVIEWS: Final = 0x014A  # where lists of other sizes of the picture lie
 WIDTH: Final = 0xA002
 HEIGHT: Final = 0xA003
@@ -73,6 +74,8 @@ def entries(data: Array[u8, 1], start: int) -> list[Entry]:
 
 def _size_of(kind: int) -> int:
     """How many bytes a value of `kind` takes, or 0 for an unknown one."""
+    if kind == UTF_8:
+        return 1
     return [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4][kind] if kind <= 13 else 0
 
 
@@ -90,19 +93,23 @@ def linked(data: Array[u8, 1], tag: int) -> int:
     return 0
 
 
+def letters_of(held: Array[u8, 1]) -> str:
+    """The bytes `held` as text: UTF-8, or Latin-1 when they are none."""
+    try:
+        return held.decode()
+    except ValueError as error:
+        return "".join([chr(int(byte)) for byte in held])
+
+
 def text_of(data: Array[u8, 1], entry: Entry) -> str:
     """The values of `entry` as text, at most 16 of them, or nothing for one that is empty, damaged
-    or not meant to be read. Letters beyond ASCII are left out."""
-    if entry.kind == 2 or entry.tag == 0x9000:
-        ascii = "".join([chr(k) for k in range(32, 127)])
-        letters: list[str] = []
-        for k in range(min(entry.count, 1000)):
-            letter = int(data[entry.place + k])
-            if letter == 0:
-                break
-            if 32 <= letter < 127:
-                letters.append(ascii[letter - 32 : letter - 31])
-        return "".join(letters).strip()
+    or not meant to be read."""
+    if entry.kind == 2 or entry.kind == UTF_8 or entry.tag == 0x9000:
+        end = entry.place
+        while end < entry.place + entry.count and data[end] != 0:
+            end += 1
+        held = letters_of(data[entry.place : end].copy())
+        return "".join([letter.copy() for letter in held if ord(letter) >= 32]).strip()
     size = _size_of(entry.kind)
     parts: list[str] = []
     for k in range(min(entry.count, 16)):

@@ -1,0 +1,244 @@
+"""The adaptive moments of every source of Photutils-Baryon's `SourceCatalog` (roadmap 4.7.80): the
+fits of `photutils_adaptive.byn`, their fluxes and errors, and their places on the sky, as
+Photutils 3.2.0's `_adaptive_moments_batch`, `_adaptive_flux_results` and
+`_adaptive_error_results`. Internal to `photutils.segmentation`; `photutils_catalog_adaptive.byn`
+holds the properties that read them.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, isnan, nan, sqrt
+
+from astrobaryon_wcs_wcs import WCS
+from coordinates_sky import SkyCoord
+from photutils_adapterr import fit_errors
+from photutils_adaptive import AT_THE_EDGE, NOT_HELD, SKIPPED, Fit, Limits, error_sums, fitted
+from photutils_adaptive import held, masked_fraction
+from photutils_apshape import max_eigval, min_eigval
+from photutils_catkron import Ellipses
+from photutils_catmeasure import Inputs
+from photutils_catwindow import not_held_text
+from photutils_skystats import orientations, sky_covariance
+from photutils_to_sky import sky_positions
+
+LARGEST_COUNT: Final = 2147483647  # the most steps Photutils allows, the largest 32-bit integer
+FIRST_SIGMA: Final = 2.0  # where a fit starts without a size of the source, pixels
+
+
+class AdaptiveFits(Struct):
+    """The Gaussian fitted to each source, one row per source; NaN where the fit failed."""
+
+    moments: Array[f64, 2]  # the columns x, y, xx, yy, xy and rho4 of a `Fit`
+    status: Array[int, 1]  # how each fit ended, 0 to 8
+    steps: Array[int, 1]  # how many steps it took
+
+
+class AdaptiveFluxes(Struct):
+    """What is measured under each source's Gaussian, one entry per source."""
+
+    flux: Array[f64, 1]  # the Gaussian's flux
+    flux_err: Array[f64, 1]  # its 1-sigma error; NaN without an error image
+    centre_cov: Array[f64, 3]  # the error covariance of its centre, square pixels
+
+
+class FirstFits(Struct):
+    """The fits of a detection catalog, which its shapes and centres are kept from."""
+
+    fits: AdaptiveFits
+    centre_cov: Array[f64, 3]  # the error covariance of each centre, square pixels
+
+
+class AdaptiveSky(Struct):
+    """The fits on the sky, one entry per source."""
+
+    centroid: list[SkyCoord]  # each centre's position, in the system's frame
+    centroid_cov: Array[f64, 3]  # its error covariance `(east, north)`, square arcseconds
+    orientation: Array[f64, 1]  # the major axis's position angle, degrees, -90 to 90
+
+
+def check_limits(
+    steps: int, drift: f64, moment: f64,
+) -> Raises[Limits, ValueError]:
+    """The limits of a fit, or Photutils' `ValueError` for one that is not above 0."""
+    if not 1 <= steps <= LARGEST_COUNT:
+        raise ValueError(
+            f"adaptive_max_iter must be an integer in the range [1, {LARGEST_COUNT}], got {steps}"
+        )
+    if not drift > 0.0:
+        raise ValueError(f"adaptive_max_shift must be a positive number, got {drift}")
+    if not (moment > 0.0 and isfinite(moment)):
+        raise ValueError(f"adaptive_max_moment must be a finite positive number, got {moment}")
+    return Limits(steps=steps, drift=drift, moment=moment)
+
+
+def adaptive_fits(
+    inputs: Inputs, shapes: Ellipses, local: Array[f64, 1], method: int, limits: Limits,
+) -> AdaptiveFits:
+    """The Gaussian of each source, started at its isophotal centre with the size of its
+    ellipse, less its `local` background. Cost: about 45 microseconds a star, on every core."""
+    count = inputs.labels.shape[0]
+    found = _empty_fits(count)
+    for k in prange(count):
+        sigma = sqrt(shapes.a[k] * shapes.b[k])
+        if not (isfinite(sigma) and sigma > 0.0):
+            sigma = FIRST_SIGMA
+        fit = fitted(
+            inputs, method, inputs.labels[k], local[k], shapes.xcen[k], shapes.ycen[k], sigma,
+            limits,
+        )
+        found.moments[k, 0] = fit.x
+        found.moments[k, 1] = fit.y
+        found.moments[k, 2] = fit.xx
+        found.moments[k, 3] = fit.yy
+        found.moments[k, 4] = fit.xy
+        found.moments[k, 5] = fit.rho4
+        found.status[k] = fit.status
+        found.steps[k] = fit.steps
+    return found
+
+
+def _empty_fits(count: int) -> AdaptiveFits:
+    """Room for the fits of `count` sources, none made."""
+    return AdaptiveFits(
+        moments=Array.zeros((count, 6)) + nan, status=Array.zeros(count, int) + SKIPPED,
+        steps=Array.zeros(count, int),
+    )
+
+
+def fits_held(inputs: Inputs, first: AdaptiveFits) -> AdaptiveFits:
+    """A copy of the fits `first` of a detection catalog, with the status `NOT_HELD` for one whose
+    pixels `inputs` does not hold, so that a flux is never of a part of its Gaussian."""
+    found = first.copy()
+    for k in range(found.status.shape[0]):
+        if found.status[k] <= AT_THE_EDGE and not held(inputs, _shape(_fit(first, k))):
+            found.moments[k, :] = nan
+            found.status[k] = NOT_HELD
+    return found
+
+
+def check_fits_held(inputs: Inputs, fits: AdaptiveFits) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a fit that needs pixels a source taken with `catalog[i]` lacks."""
+    for k in range(fits.status.shape[0]):
+        if fits.status[k] == NOT_HELD:
+            raise ValueError(not_held_text(inputs.labels[k]))
+
+
+def fits_at(fits: AdaptiveFits, at: Array[int, 1]) -> AdaptiveFits:
+    """The fits of the sources at the places `at`."""
+    return AdaptiveFits(
+        moments=fits.moments[at], status=fits.status[at], steps=fits.steps[at],
+    )
+
+
+def adaptive_fluxes(
+    inputs: Inputs, fits: AdaptiveFits, shapes: Ellipses, local: Array[f64, 1], method: int,
+    first: FirstFits | None,
+) -> AdaptiveFluxes:
+    """The flux of each fit on this catalog's image, and the errors. Without `first` they are those
+    of the whole fit, which the noise moves; with the fits of a detection catalog the Gaussian is
+    taken as known, and the centres' errors are that catalog's. Cost: about 12 microseconds a
+    star, on every core."""
+    count = inputs.labels.shape[0]
+    found = AdaptiveFluxes(
+        flux=Array.zeros(count) + nan, flux_err=Array.zeros(count) + nan,
+        centre_cov=Array.zeros((count, 2, 2)) + nan,
+    )
+    given = first is not None
+    has_error = inputs.error is not None
+    for k in prange(count):
+        if fits.status[k] > AT_THE_EDGE:
+            continue
+        fit = _fit(fits, k)
+        sums = error_sums(
+            inputs, method, inputs.labels[k], local[k], fit, shapes.xcen[k], shapes.ycen[k],
+        )
+        if sums.pixels == 0:
+            continue
+        found.flux[k] = 2.0 * sums.values[0]
+        # A source with every pixel masked has no local background, so no flux and no error of it.
+        if isnan(found.flux[k]) or not has_error:
+            continue
+        if given:
+            found.flux_err[k] = 2.0 * sqrt(sums.errors[0])
+            continue
+        errors = fit_errors(sums, fit)
+        found.flux_err[k] = sqrt(errors.flux)
+        for i in range(2):
+            for j in range(2):
+                found.centre_cov[k, i, j] = errors.covariance[i, j]
+    if first is not None:
+        found.centre_cov = first.centre_cov.copy()
+    return found
+
+
+def masked_fractions(
+    inputs: Inputs, fits: AdaptiveFits, shapes: Ellipses, method: int,
+) -> Array[f64, 1]:
+    """The share of the pixels within 3 sigma of each fit that do not count; NaN where it
+    failed."""
+    found: Array[f64, 1] = Array.zeros(fits.status.shape[0])
+    for k in prange(found.shape[0]):
+        found[k] = masked_fraction(
+            inputs, method, inputs.labels[k], _fit(fits, k), shapes.xcen[k], shapes.ycen[k],
+        )
+    return found
+
+
+def adaptive_sky(
+    wcs: WCS, fits: AdaptiveFits, centre_cov: Array[f64, 3],
+) -> Raises[AdaptiveSky, ValueError]:
+    """Each fit on the sky of `wcs`: its centre, the centre's errors from `centre_cov` and the
+    angle of its major axis; NaN where the fit failed."""
+    centres = centres_of(fits)
+    return AdaptiveSky(
+        centroid=sky_positions(centres, wcs).each(),
+        centroid_cov=sky_covariance(wcs, centres, centre_cov),
+        orientation=orientations(sky_covariance(wcs, centres, covariances(fits))),
+    )
+
+
+def centres_of(fits: AdaptiveFits) -> Array[f64, 2]:
+    """Each fit's centre `(x, y)` on the image."""
+    return fits.moments[:, 0:2].copy()
+
+
+def covariances(fits: AdaptiveFits) -> Array[f64, 3]:
+    """Each fit's covariance `[[xx, xy], [xy, yy]]`, square pixels."""
+    count = fits.status.shape[0]
+    found: Array[f64, 3] = Array.zeros((count, 2, 2))
+    for k in range(count):
+        found[k, 0, 0] = fits.moments[k, 2]
+        found[k, 1, 1] = fits.moments[k, 3]
+        found[k, 0, 1] = fits.moments[k, 4]
+        found[k, 1, 0] = fits.moments[k, 4]
+    return found
+
+
+def axis(fits: AdaptiveFits, which: int) -> Array[f64, 1]:
+    """The standard deviation along each fit's major (0) or minor (1) axis, pixels: the root of an
+    eigenvalue of its covariance, as Photutils' `eigvals_from_covariance` finds it."""
+    found: Array[f64, 1] = Array.zeros(fits.status.shape[0])
+    for k in range(found.shape[0]):
+        xx = fits.moments[k, 2]
+        yy = fits.moments[k, 3]
+        xy = fits.moments[k, 4]
+        if which == 0:
+            found[k] = sqrt(max_eigval(xx, xy, yy))
+        else:
+            found[k] = sqrt(min_eigval(xx, xy, yy, xx * yy - xy * xy))
+    return found
+
+
+def _fit(fits: AdaptiveFits, k: int) -> Fit:
+    """The fit of the source at the place `k`."""
+    return Fit(
+        x=fits.moments[k, 0], y=fits.moments[k, 1], xx=fits.moments[k, 2],
+        yy=fits.moments[k, 3], xy=fits.moments[k, 4], rho4=fits.moments[k, 5],
+        status=fits.status[k], steps=fits.steps[k],
+    )
+
+
+def _shape(fit: Fit) -> tuple[f64, f64, f64, f64, f64]:
+    """The centre and covariance of `fit`, `(x, y, xx, xy, yy)`."""
+    return (fit.x, fit.y, fit.xx, fit.xy, fit.yy)

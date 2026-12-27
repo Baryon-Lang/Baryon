@@ -7,6 +7,7 @@
 //! code in the other modules.
 
 mod accumulate;
+mod along;
 mod array_files;
 mod blas;
 mod clock;
@@ -19,6 +20,7 @@ mod formats;
 mod gpu;
 mod hashlib;
 mod hdf5;
+mod kept;
 mod lanes;
 mod matrix;
 mod memory;
@@ -56,6 +58,7 @@ pub use accumulate::{
     baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish, baryon_rt_accumulator_new,
     baryon_rt_accumulator_slot, baryon_rt_accumulator_table,
 };
+pub use along::{baryon_rt_reduce_lines_f32, baryon_rt_reduce_lines_f64};
 pub use array_files::{
     ArrayHeader, ElementLayout, baryon_rt_array_from_file, baryon_rt_array_to_file,
 };
@@ -96,6 +99,7 @@ pub use hdf5::{
     baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
     baryon_rt_hdf5_open, baryon_rt_hdf5_read,
 };
+pub use kept::{KeptList, baryon_rt_kept_exchange, baryon_rt_kept_length};
 pub use lanes::{
     baryon_rt_asin_f64x8, baryon_rt_atan_f64x8, baryon_rt_atan2_f64x8, baryon_rt_cos_f64x8,
     baryon_rt_exp_f64x8, baryon_rt_hypot_f64x8, baryon_rt_log_f64x8, baryon_rt_log2_f64x8,

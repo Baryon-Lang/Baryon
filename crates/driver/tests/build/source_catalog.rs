@@ -62,9 +62,31 @@ fn chosen_centroids_and_mask_methods_match_photutils() -> io::Result<()> {
     assert_eq!(
         checked("photutils-catalog-choices", program, &recorded)?,
         "2704 fluxes compared\n\
-         centroid must be 'isophotal', 'windowed', or 'quadratic', got 'middle'\n\
+         centroid must be 'isophotal', 'windowed', 'quadratic', or 'adaptive', got 'middle'\n\
          Invalid aperture_mask_method value\n\
          Invalid aperture_mask_method value\n"
+    );
+    Ok(())
+}
+
+/// The adaptive moments give Photutils 3.2.0's values in the same 24 catalogs: fits, fluxes and
+/// masked fractions to the last bit, their errors within 1e-12 and places on the sky within 1e-8.
+/// Each limit stops the fits Photutils' stops, and bad limits raise its errors. A source taken with
+/// `catalog[i]` has the whole catalog's fit to the last bit, or says that it lacks the pixels.
+#[test]
+fn adaptive_moments_in_a_catalog_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/catalog/adaptive.byn");
+    let recorded = ["apertures.txt", "adaptive.txt"];
+    assert_eq!(
+        checked("photutils-catalog-adaptive", program, &recorded)?,
+        "181 fits compared, 181 alike alone, 0 not held\nlimits: True\nadaptive_max_iter must be an \
+         integer in the range [1, 2147483647], got 0\nadaptive_max_shift must be a positive \
+         number, got 0.0\nadaptive_max_moment must be a finite positive number, got -1.5\n\
+         scale must be a finite positive number, got -1.5\n0 15.000000\n8 nan 14\n\
+         source 7 was taken from its catalog with [i], which keeps the image around it alone; take it \
+         with select_label to measure further out\n\
+         source 7 was taken from its catalog with [i], which keeps the image around it alone; take it \
+         with select_label to measure further out\n"
     );
     Ok(())
 }

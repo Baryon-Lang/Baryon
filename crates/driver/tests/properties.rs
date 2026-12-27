@@ -542,3 +542,144 @@ error: `b.items` is written element by element in this parallel loop, so the bod
    = note: use single elements at the loop variable's index, or use `range` for this loop"
     );
 }
+
+/// The value a `@cached_property` keeps belongs to its struct (decision 0125): it is lent,
+/// never moved out or changed, and counts as the whole struct where a call or a loop changes a
+/// field.
+#[test]
+fn a_kept_value_is_lent_and_never_changed() {
+    let program = r#"
+from functools import cached_property
+
+
+class Box(Struct):
+    data: list[str]
+
+    @cached_property
+    def loud(self) -> list[str]:
+        return [x + "!" for x in self.data]
+
+
+def change(xs: InOut[list[str]]) -> None:
+    xs.append("")
+
+
+def both(xs: InOut[list[str]], ys: list[str]) -> None:
+    xs.append(ys[0].copy())
+
+
+def main() -> None:
+    box = Box(["a"])
+    kept = box.loud
+    change(box.loud)
+    box.loud = ["x"]
+    box.loud[0] = "x"
+    both(box.data, box.loud)
+    for x in box.loud:
+        box.data.append(x.copy())
+"#;
+    assert_eq!(check(program.strip_prefix('\n').unwrap_or(program)), KEPT);
+}
+
+/// A `Copy` struct cannot keep a value, and a kept property that can raise is not built yet.
+#[test]
+fn a_kept_property_that_does_not_fit_is_an_error() {
+    let program = r"
+from functools import cached_property
+
+
+class Bad(Struct, Copy):
+    x: f64
+
+    @cached_property
+    def twice(self) -> f64:
+        return self.x * 2.0
+
+
+class Late(Struct):
+    names: list[str]
+
+    @cached_property
+    def words(self) -> Raises[Array[str, 1], ValueError]:
+        return Array(self.names)
+
+
+@cached_property
+def alone() -> int:
+    return 1
+";
+    assert_eq!(check(program.strip_prefix('\n').unwrap_or(program)), UNFIT);
+}
+
+/// What [`a_kept_value_is_lent_and_never_changed`] reports.
+const KEPT: &str = r#"error: the value a `@cached_property` keeps cannot be moved out of its struct
+  --> main.byn:22:12
+   |
+22 |     kept = box.loud
+   |            ^^^^^^^^ moved out here
+   = note: take a copy instead: `kept = box.loud.copy()`
+
+error: `box.loud` is a `@cached_property`, so it cannot be changed
+  --> main.byn:23:12
+   |
+23 |     change(box.loud)
+   |            ^^^^^^^^ changed here
+   = note: change a copy, `box.loud.copy()`, or the fields it is computed from; it is then computed again
+
+error: a property cannot be assigned
+  --> main.byn:24:5
+   |
+24 |     box.loud = ["x"]
+   |     ^^^^^^^^ computed at the first read
+   = note: assign the fields it is computed from; a property has no setter
+
+error: `box.loud` is a `@cached_property`, so it cannot be changed
+  --> main.byn:25:5
+   |
+25 |     box.loud[0] = "x"
+   |     ^^^^^^^^^^^ changed here
+   = note: change a copy, `box.loud.copy()`, or the fields it is computed from; it is then computed again
+
+error: `box.data` is changed by this call and also passed to it
+  --> main.byn:26:20
+   |
+26 |     both(box.data, box.loud)
+   |                    ^^^^^^^^ `box.loud` contains `box.data`
+  ::: main.byn:26:10
+   |
+26 |     both(box.data, box.loud)
+   |          -------- `box.data` is passed as `InOut`
+   = note: a value this call changes cannot also be read through another argument; pass a copy: `box.loud.copy()`
+
+error: `box.loud` cannot be changed while a loop goes over it
+  --> main.byn:28:9
+   |
+28 |         box.data.append(x.copy())
+   |         ^^^^^^^^ changed here
+  ::: main.byn:27:14
+   |
+27 |     for x in box.loud:
+   |              -------- the loop goes over `box.loud` here
+   = note: loop over a copy instead: `for x in box.loud.copy():`"#;
+
+/// What [`a_kept_property_that_does_not_fit_is_an_error`] reports.
+const UNFIT: &str = r"error: `@cached_property` is for a method of a struct
+  --> main.byn:20:1
+   |
+20 | @cached_property
+   | ^^^^^^^^^^^^^^^^ not in a class
+   = note: a function outside a class is called with parentheses
+
+error: a `Copy` struct cannot have a `@cached_property`
+ --> main.byn:8:9
+  |
+8 |     def twice(self) -> f64:
+  |         ^^^^^ keeps a value
+  = note: a `Copy` struct is copied by its bits, so two copies would own one kept value; use `@property`, or remove `Copy`
+
+error: a `@cached_property` of this type is not built yet
+  --> main.byn:16:9
+   |
+16 |     def words(self) -> Raises[Array[str, 1], ValueError]:
+   |         ^^^^^ not built yet
+   = note: write `@property`, which computes the value on every read";

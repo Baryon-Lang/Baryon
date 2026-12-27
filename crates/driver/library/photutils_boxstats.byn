@@ -141,7 +141,24 @@ def _std(s: Array[f64, 1], lo: int, hi: int, mean: f64) -> f64:
     return sqrt(squares / float(hi - lo))
 
 
+class Clipped(Struct, Copy):
+    """What sigma clipping found of a box's sorted values, and what its last pass measured."""
+
+    lower: f64  # the last pass's lower bound, NaN for no values
+    upper: f64  # the last pass's upper bound, NaN for no values
+    lo: int  # the first value the last pass measured
+    hi: int  # one past the last value the last pass measured
+    mean: f64  # the mean of those values, NaN when the pass did not need it
+    std: f64  # their standard deviation, NaN when the pass did not need it
+
+
 def clip_bounds(s: Array[f64, 1], n: int, spec: BoxSpec) -> tuple[f64, f64]:
+    """The lower and upper bounds that `clipped` finds."""
+    found = clipped(s, n, spec)
+    return (found.lower, found.upper)
+
+
+def clipped(s: Array[f64, 1], n: int, spec: BoxSpec) -> Clipped:
     """The last pass's lower and upper bounds of sigma clipping the `n` sorted values,
     `_sigma_clip_bounds`: each pass keeps the run inside the centre less `sigma_lower` spreads
     and the centre plus `sigma_upper` spreads, until a pass drops nothing or `maxiters` passes
@@ -150,8 +167,7 @@ def clip_bounds(s: Array[f64, 1], n: int, spec: BoxSpec) -> tuple[f64, f64]:
     hi = n
     passes = 0
     changed = 1
-    lower = nan
-    upper = nan
+    result = Clipped(lower=nan, upper=nan, lo=0, hi=0, mean=nan, std=nan)
     while changed != 0 and (spec.maxiters < 0 or passes < spec.maxiters):
         passes += 1
         count = hi - lo
@@ -164,11 +180,17 @@ def clip_bounds(s: Array[f64, 1], n: int, spec: BoxSpec) -> tuple[f64, f64]:
             centre = _mean(s, lo, hi)
         spread = 0.0
         if spec.spread == SPREAD_STD:
-            spread = _std(s, lo, hi, _mean(s, lo, hi))
+            result.mean = _mean(s, lo, hi)
+            result.std = _std(s, lo, hi, result.mean)
+            spread = result.std
         else:
             spread = mad_sorted(s, lo, count) * MAD_STD_SCALE
         lower = centre - spread * spec.sigma_lower
         upper = centre + spread * spec.sigma_upper
+        result.lower = lower
+        result.upper = upper
+        result.lo = lo
+        result.hi = hi
         new_lo = lo
         while new_lo < hi and s[new_lo] < lower:
             new_lo += 1
@@ -178,34 +200,37 @@ def clip_bounds(s: Array[f64, 1], n: int, spec: BoxSpec) -> tuple[f64, f64]:
         changed = (hi - lo) - (new_hi - new_lo)
         lo = new_lo
         hi = new_hi
-    return (lower, upper)
+    return result
 
 
 def box_stats(s: Array[f64, 1], spec: BoxSpec) -> BoxStats:
-    """The statistics of one box, its values `s` sorted with NaN last, as one row of
-    `batch_sigma_clip_stats`: clipped by `spec`, then measured over the values kept."""
+    """The statistics of one box, its values `s` sorted and none of them NaN, as one
+    row of `batch_sigma_clip_stats`: clipped by `spec`, then measured over the values kept."""
     result = BoxStats(
         mean=nan, median=nan, std=nan, mad_std=nan, location=nan, scale=nan, count=0,
     )
     n = len(s)
-    while n > 0 and isnan(s[n - 1]):
-        n -= 1
     if n == 0:
         return result
     lo = 0
     hi = n
+    last = Clipped(lower=nan, upper=nan, lo=0, hi=0, mean=nan, std=nan)
     if spec.clip:
-        lower, upper = clip_bounds(s, n, spec)
-        while lo < n and s[lo] < lower:
+        last = clipped(s, n, spec)
+        while lo < n and s[lo] < last.lower:
             lo += 1
-        while hi > lo and s[hi - 1] > upper:
+        while hi > lo and s[hi - 1] > last.upper:
             hi -= 1
     count = hi - lo
     if count == 0:
         return result
-    mean = _mean(s, lo, hi)
-    result.mean = mean
-    result.std = _std(s, lo, hi, mean)
+    # The last pass usually drops nothing, and then it has measured these values already.
+    if lo == last.lo and hi == last.hi and not isnan(last.std):
+        result.mean = last.mean
+        result.std = last.std
+    else:
+        result.mean = _mean(s, lo, hi)
+        result.std = _std(s, lo, hi, result.mean)
     median = median_sorted(s, lo, count)
     result.median = median
     result.count = count

@@ -1,0 +1,140 @@
+"""The errors of Photutils-Baryon's adaptive moments (roadmap 4.7.80), as Photutils 3.2.0's
+`adaptive_moments_errors` in `utils/_moments.py`. Internal to `photutils.segmentation`.
+
+A fit solves five equations `sum(W I f) = 0` for its centre and covariance, where W is the Gaussian
+weight, I a pixel's value and f one of `dx`, `dy`, `dx**2 - xx / 2`, `dx dy - xy / 2` and
+`dy**2 - yy / 2`. Noise in the pixels moves the solution by the inverse of the equations' Jacobian
+times the noise of those sums. Every term is a polynomial of degree 4 or less in the offsets, so the
+15 sums of `photutils_adaptive.error_sums` are enough.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from linalg import LinAlgError, det, inv
+from math import isfinite, nan
+
+from photutils_adaptive import MONOMIALS, ErrorSums, Fit
+
+
+class FitErrors(Struct):
+    """The variances of one fit; NaN where they cannot be found."""
+
+    flux: f64  # the variance of the flux, twice the sum of weight times value
+    covariance: Array[f64, 2]  # 5 by 5, in the order x, y, xx, xy, yy
+
+
+def fit_errors(sums: ErrorSums, fit: Fit) -> FitErrors:
+    """The errors of `fit` from its `error_sums`, each pixel's error taken as independent."""
+    failed = FitErrors(flux=nan, covariance=Array.zeros((5, 5)) + nan)
+    determinant = fit.xx * fit.yy - fit.xy * fit.xy
+    if not determinant > 0.0:
+        return failed
+    # The rows are polynomials in the offsets, their coefficients in the order of the sums.
+    equations: Array[f64, 2] = Array.zeros((5, MONOMIALS))
+    equations[0, 1] = 1.0
+    equations[1, 2] = 1.0
+    equations[2, 3] = 1.0
+    equations[2, 0] = -0.5 * fit.xx
+    equations[3, 4] = 1.0
+    equations[3, 0] = -0.5 * fit.xy
+    equations[4, 5] = 1.0
+    equations[4, 0] = -0.5 * fit.yy
+    weights = _weight_slopes(fit, determinant)
+    jacobian: Array[f64, 2] = Array.zeros((5, 5))
+    noise: Array[f64, 2] = Array.zeros((5, 5))
+    crossed: Array[f64, 1] = Array.zeros(5)
+    slope: Array[f64, 1] = Array.zeros(5)
+    finite = True
+    for i in range(5):
+        crossed[i] = _total(equations[i, :], sums.errors)
+        slope[i] = _total(weights[i, :], sums.values)
+        for j in range(5):
+            term = _product(weights[j, :], equations[i, :])
+            _add_equation_slope(term, i, j)
+            jacobian[i, j] = _total(term, sums.values)
+            noise[i, j] = _total(_product(equations[i, :], equations[j, :]), sums.errors)
+            finite = finite and isfinite(jacobian[i, j]) and isfinite(noise[i, j])
+    if not finite:
+        return failed
+    try:
+        if not abs(det(jacobian)) > 0.0:
+            return failed
+        inverse = inv(jacobian)
+        # The flux changes by the noise itself and by what the noise does to the solution.
+        pull = inverse.T @ slope
+        flux = sums.errors[0] - 2.0 * (pull * crossed).sum() + (pull * (noise @ pull)).sum()
+        return FitErrors(flux=4.0 * flux, covariance=inverse @ noise @ inverse.T)
+    except LinAlgError:
+        return failed
+
+
+def _weight_slopes(fit: Fit, determinant: f64) -> Array[f64, 2]:
+    """The derivatives of the weight by x, y, xx, xy and yy, each over the weight, as polynomials
+    in the offsets."""
+    slopes: Array[f64, 2] = Array.zeros((5, MONOMIALS))
+    inverse_xx = fit.yy / determinant
+    inverse_xy = -fit.xy / determinant
+    inverse_yy = fit.xx / determinant
+    slopes[0, 1] = inverse_xx
+    slopes[0, 2] = inverse_xy
+    slopes[1, 1] = inverse_xy
+    slopes[1, 2] = inverse_yy
+    slopes[2, 3] = 0.5 * (inverse_xx * inverse_xx)
+    slopes[2, 4] = inverse_xx * inverse_xy
+    slopes[2, 5] = 0.5 * (inverse_xy * inverse_xy)
+    slopes[3, 3] = inverse_xx * inverse_xy
+    slopes[3, 4] = inverse_xx * inverse_yy + inverse_xy * inverse_xy
+    slopes[3, 5] = inverse_xy * inverse_yy
+    slopes[4, 3] = 0.5 * (inverse_xy * inverse_xy)
+    slopes[4, 4] = inverse_xy * inverse_yy
+    slopes[4, 5] = 0.5 * (inverse_yy * inverse_yy)
+    return slopes
+
+
+def _add_equation_slope(term: InOut[Array[f64, 1]], equation: int, parameter: int):
+    """Adds to `term` the derivative of the polynomial of `equation` by `parameter`, both numbered
+    as in `FitErrors`."""
+    if equation == parameter:
+        term[0] += -1.0 if equation < 2 else -0.5
+    elif equation == 2 and parameter == 0:
+        term[1] -= 2.0
+    elif equation == 3 and parameter == 0:
+        term[2] -= 1.0
+    elif equation == 3 and parameter == 1:
+        term[1] -= 1.0
+    elif equation == 4 and parameter == 1:
+        term[2] -= 2.0
+
+
+def _product(a: Array[f64, 1], b: Array[f64, 1]) -> Array[f64, 1]:
+    """The product of two polynomials of degree 2 or less."""
+    out: Array[f64, 1] = Array.zeros(MONOMIALS)
+    for i in range(6):
+        if a[i] == 0.0:
+            continue
+        for j in range(6):
+            degree = _degree(i) + _degree(j)
+            # Products are numbered by degree, then by the power of y.
+            power = i - _first(_degree(i)) + j - _first(_degree(j))
+            out[_first(degree) + power] += a[i] * b[j]
+    return out
+
+
+def _degree(k: int) -> int:
+    """The degree of product `k` below 6."""
+    return 0 if k == 0 else (1 if k < 3 else 2)
+
+
+def _first(degree: int) -> int:
+    """The place of the first product of `degree`."""
+    return degree * (degree + 1) // 2
+
+
+def _total(polynomial: Array[f64, 1], sums: Array[f64, 1]) -> f64:
+    """The sum over the pixels of `polynomial`, from the sums of its products."""
+    total = 0.0
+    for k in range(MONOMIALS):
+        if polynomial[k] != 0.0:
+            total += polynomial[k] * sums[k]
+    return total

@@ -4,8 +4,8 @@
 //! call computes live in the `math` module.
 
 use crate::{
-    ArrayFile, DeviceMethod, FileMethod, MathFunction, Operand, PathMethod, Place, TextArrayStep,
-    TextMethod, WarningsFunction,
+    ArrayFile, DeviceMethod, FileMethod, LineReduction, MathFunction, Operand, PathMethod, Place,
+    TextArrayStep, TextMethod, WarningsFunction,
 };
 use types::{Item, Type};
 
@@ -111,6 +111,19 @@ pub enum Builtin {
         /// multiplies, and each entry has the bits of adding its products one at a time from
         /// the first, as the loop nest does that lowering writes for a small product.
         blas: bool,
+    },
+    /// One number for each line of floats along an axis of a large array, on every core (roadmap
+    /// 3.10.31): three arguments, the array, an `Array` of rank 2 or more of `f32` or `f64`, passed
+    /// `Borrow`; a divisor of the element type for the sums, passed `Owned`; and the result passed
+    /// `InOut`, a new `Array` of the same element type with the array's lengths less the axis,
+    /// every element of which the call overwrites. The destination has type `None`. Lowering has
+    /// checked that a [`Min`](LineReduction::Min) or a
+    /// [`Max`](LineReduction::Max) has an element along the axis. The call cannot fail.
+    ReduceLines {
+        /// What becomes of each line.
+        reduction: LineReduction,
+        /// The dimension the lines lie along, from 0 and below the array's rank.
+        axis: u32,
     },
     /// How many leaves the pairwise tree of [`Sum`](Self::Sum) has for `count` values (decision
     /// 0041): one argument, `count`, an `i64` passed `Owned`; the destination is an `i64`, 1 for
@@ -303,6 +316,21 @@ pub enum Builtin {
     /// knows how to copy and reports the rest. The call cannot fail; running out of memory
     /// panics.
     Copy,
+    /// Whether the slot of a `@cached_property` holds a value: one argument, the slot's inner
+    /// list passed `Borrow`; the destination is a `bool`. Other threads may fill the slot at the
+    /// same time, so the read is atomic, and once it gives `True` the value stays where it is
+    /// for as long as the struct is borrowed. The call cannot fail.
+    KeptFilled,
+    /// Fills the slot of a `@cached_property`: two arguments, the slot's inner list passed
+    /// `Borrow` and a list of one value passed `Owned`; the destination is a list of the same
+    /// type. When the slot is empty the value moves in and the destination is empty. When another
+    /// thread filled it first, its value stays and the destination gets this one back, to be
+    /// dropped. The call cannot fail.
+    KeptFill,
+    /// Empties the slot of a `@cached_property`, whose struct changed: one argument, the slot's
+    /// inner list passed `Borrow`; the destination is the list that was there, to be dropped.
+    /// The call cannot fail.
+    KeptEmpty,
     /// `Array.frombuffer(data, dtype, count, offset, stride, byteorder)` (decision 0036 as
     /// amended, roadmap 1.14.6 and 1.14.26): five arguments, the bytes, an `Array[u8, 1]`
     /// passed `Borrow`, then the count, the offset and the stride, each an `i64` passed
@@ -426,6 +454,7 @@ impl Builtin {
     /// assert_eq!(mir::Builtin::Sleep.name(), "time.sleep");
     /// assert_eq!(mir::Builtin::Sort.name(), "sorted");
     /// assert_eq!(mir::Builtin::Copy.name(), "copy through a type parameter");
+    /// assert_eq!(mir::Builtin::KeptFill.name(), "kept value");
     /// assert_eq!(mir::Builtin::FromBuffer.name(), "Array.frombuffer");
     /// assert_eq!(mir::Builtin::ToBytes.name(), "Array.tobytes");
     /// assert_eq!(mir::Builtin::File(mir::FileMethod::Write).name(), "File.write");
@@ -452,6 +481,7 @@ impl Builtin {
             Self::Dot => "dot",
             Self::MatrixProduct { blas: true } => "@ through BLAS",
             Self::MatrixProduct { blas: false } => "@",
+            Self::ReduceLines { reduction, .. } => reduction.name(),
             Self::PairwiseLeaves => "pairwise leaves",
             Self::PairwiseLeafEnd => "pairwise leaf end",
             Self::PairwiseCombine => "pairwise combine",
@@ -483,6 +513,9 @@ impl Builtin {
             Self::Sleep => "time.sleep",
             Self::Sort => "sorted",
             Self::Copy => "copy through a type parameter",
+            Self::KeptFilled => "kept value test",
+            Self::KeptFill => "kept value",
+            Self::KeptEmpty => "kept value removal",
             Self::FromBuffer => "Array.frombuffer",
             Self::ToBytes => "Array.tobytes",
             Self::RoundDigits => "round",

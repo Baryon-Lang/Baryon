@@ -10,8 +10,7 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import isfinite
 
 from astrobaryon_nddata_utils import NoOverlapError, PartialOverlapError
-from photutils_catmeasure import Inputs
-from photutils_catwindow import boxes_held
+from photutils_catmeasure import Inputs, boxes_held
 from photutils_cutout import CutoutImage
 
 

@@ -157,7 +157,10 @@ impl<'db> Body<'db> {
         }
         match self.tree.kind(node) {
             SyntaxKind::Name => true,
-            SyntaxKind::Attribute => !self.is_path_part(node) && !self.is_property_read(node),
+            SyntaxKind::Attribute => {
+                !self.is_path_part(node)
+                    && (!self.is_property_read(node) || self.is_kept_read(node))
+            }
             SyntaxKind::Subscript => {
                 let new_slice = self.is_view(node)
                     && self.typed.expressions.get(&Key(node)).is_some_and(|ty| {

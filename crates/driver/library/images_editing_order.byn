@@ -8,9 +8,10 @@ How groups lie in the list is in `images_groups`. What concerns a group concerns
 from images.layers import Adjustment, Effect, Layer
 from images.transforms import Transform
 from images_editing_moves import held_back
-from images_editing_stack import Going, Stack
+from images_editing_stack import Going
 from images_editing_steps import Change, Step, look_of, merged, no_pixels
 from images_editing_turns import moved_layer, transformed_layer, with_adjustment
+from images_editing_whole import Whole
 from images_effects import check_effect
 from images_groups import move, pictures_in, start_of
 from images_layered import check_takes_effects
@@ -19,7 +20,7 @@ from images_layered import check_takes_effects
 class Order(Struct):
     """Layers whose list can change."""
 
-    _stack: Embed[Stack]  # `layers`, `flat`, `shown`, `chosen` and `is_on_mask`, and the steps
+    _whole: Embed[Whole]  # `layers`, `flat`, `shown`, `chosen` and `is_on_mask`, and the steps
 
     def copy_layer(self: InOut[Self], name: str) -> Raises[None, ValueError]:
         """Puts a copy of the chosen layer above it, and chooses the copy. That of a group holds
@@ -116,13 +117,14 @@ class Order(Struct):
         layer = Layer.adjust(adjustment.copy(), name=name)
         layer.mask = self._area.selection()
         self._put_in(layer)
+        self._going = Going.ADJUST
 
     def change_adjustment(
         self: InOut[Self], adjustment: Adjustment, *, same_step: bool = False
     ) -> Raises[None, ValueError]:
         """Gives the chosen layer, one with an adjustment, another one, as one step. With
-        `same_step`, a call that follows another takes its place in the same step, as while a person
-        pulls a slider.
+        `same_step`, a call that follows another or `add_adjustment` changes the layer in that step,
+        as while a person pulls a slider.
 
         # Errors
 
@@ -130,15 +132,21 @@ class Order(Struct):
         if self.layers[self.chosen].adjustment is None:
             raise ValueError("the chosen layer has no adjustment")
         goes_on = same_step and self._going == Going.ADJUST
-        self._change_group(goes_on, lambda layer: with_adjustment(layer, adjustment), "Adjustment")
+        if goes_on and self._done[-1].layer == self.chosen:
+            self.layers[self.chosen].adjustment = adjustment.copy()
+            self._refresh_all()
+        else:
+            self._change_group(
+                False, lambda layer: with_adjustment(layer, adjustment), "Adjustment"
+            )
         self._going = Going.ADJUST
 
     def change_effects(self: InOut[Self], effects: list[Effect]) -> Raises[None, ValueError]:
         """Gives the chosen layer or group these `effects`, and no others. Calls that follow each
         other are one step, as while a slider is pulled, until `settle` or another step.
 
-        The whole picture is put together again after every change while a layer has effects, not
-        only the part that changed, since a shadow reaches out of it.
+        While a layer has effects, a change of the picture puts together the part that changed and
+        as much around it as they reach, or the whole picture when one has a ramp.
 
         # Errors
 

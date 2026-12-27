@@ -1,0 +1,297 @@
+"""Internal file of the image library (roadmap 4.6.4.1): makes a picture of the samples of a JPEG
+file. A program cannot import this file.
+
+`colored` follows JFIF (ITU-T T.871): a colour channel with fewer samples has them in the middle of
+the pixels that each covers. T.81 does not say how to fill in the pixels between; here it is the
+straight line between the nearest samples, as in libjpeg.
+
+The work is in whole numbers, which vector instructions turn into bytes several times as fast as
+floats. `_level` says what the colours of each pixel are. It is exact but for the factors of BT.601,
+which are rounded at the sixth digit. `_photograph` gives the same colours in numbers of 16 bits,
+for the files that cameras and phones write.
+"""
+
+from jpeg_pixels import Component
+
+_POINT: Final = 22  # bits after the point in the colour sums: the largest stay below 2 ** 31
+
+
+class _Factors(Struct, Copy):
+    """How `_photograph` works out a colour's distance from the lightness, for a chroma `c` in the
+    units of `_chroma`: `(c * whole + (c * rest >> 16) + half a unit) >> bits`. The numbers are
+    such that for every chroma the result is that of the 22 bits of `_level`."""
+
+    bits: i16
+    red: i16  # `whole` for red
+    red_rest: i16  # and `rest`
+    blue: i16
+    blue_rest: i16
+    green_blue: i16  # what green loses for each unit of the blue chroma
+    green_blue_rest: i16  # and what it gets back
+    green_red: i16  # the same for the red chroma
+    green_red_rest: i16
+
+
+def colored(
+    samples: Array[u8, 2], parts: list[Component], height: int, width: int, is_ycc: bool
+) -> Array[u8, 3]:
+    """The picture from the `samples` of its one or three channels, as `samples_of` gives them. With
+    `is_ycc` three channels are lightness, blue less lightness and red less lightness, as JFIF
+    defines them from BT.601, and else red, green and blue."""
+    if len(parts) == 1:
+        grey: Array[u8, 3] = Array.zeros((height, width, 1), u8)
+        for row in prange(height):
+            group, start = _place_of(parts[0], row)
+            grey[row, :, 0] = samples[group, start : start + width]
+        return grey
+    if is_ycc and _is_usual(parts):
+        return _photograph(samples, parts, height, width)
+    result: Array[u8, 3] = Array.zeros((height, width, 3), u8)
+    across = max(parts[0].across, parts[1].across, parts[2].across)
+    down = max(parts[0].down, parts[1].down, parts[2].down)
+    unit = float(1 << _POINT) / float(4 * across * down)  # `_row` gives this many parts of a level
+    one, half = i32(round(unit)), i32(1 << (_POINT - 1))
+    red_red, green_blue = i32(round(1.402 * unit)), i32(round(0.344136286201022 * unit))
+    green_red, blue_blue = i32(round(0.714136286201022 * unit)), i32(round(1.772 * unit))
+    middle = i32(128 * 4 * across * down)
+    for row in prange(height):
+        first = _row(samples, parts[0], width, row, across, down)
+        second = _row(samples, parts[1], width, row, across, down)
+        third = _row(samples, parts[2], width, row, across, down)
+        red: Array[u8, 1] = Array.zeros(width, u8)
+        green: Array[u8, 1] = Array.zeros(width, u8)
+        blue: Array[u8, 1] = Array.zeros(width, u8)
+        if is_ycc:  # a loop for each colour, because the compiler makes vector code of those
+            for column in range(width):
+                light, more = one * first[column] + half, third[column] - middle
+                red[column] = _level(light + red_red * more)
+            for column in range(width):
+                light, more = one * first[column] + half, second[column] - middle
+                green[column] = _level(
+                    light - green_blue * more - green_red * (third[column] - middle)
+                )
+            for column in range(width):
+                light, more = one * first[column] + half, second[column] - middle
+                blue[column] = _level(light + blue_blue * more)
+        else:
+            for column in range(width):
+                red[column] = _level(one * first[column] + half)
+                green[column] = _level(one * second[column] + half)
+                blue[column] = _level(one * third[column] + half)
+        for column in range(width):
+            result[row, column, 0] = red[column]
+            result[row, column, 1] = green[column]
+            result[row, column, 2] = blue[column]
+    return result
+
+
+def _level(value: i32) -> u8:
+    """`value` without its `_POINT` lowest bits, as a number of 8 bits."""
+    return u8(max(i32(0), min(i32(255), value >> i32(_POINT))))
+
+
+def _row(
+    samples: Array[u8, 2], part: Component, width: int, row: int, most_across: int, most_down: int
+) -> Array[i32, 1]:
+    """The samples of a channel for the `width` pixels of `row`, times 4 and times both
+    `most_across` and `most_down`, which makes them whole. The channel has `part.across` of them for
+    every `most_across` pixels across, and `part.down` for every `most_down` down."""
+    above, below, share = _between(row, part.down, most_down, part.rows)
+    count = part.columns
+    known = Array.zeros(count, i32)
+    low, high = i32(share), i32(2 * most_down - share)
+    group, upper = _place_of(part, above)
+    next_group, lower = _place_of(part, below)
+    for column in range(count):
+        near = high * i32(samples[group, upper + column])
+        known[column] = near + low * i32(samples[next_group, lower + column])
+    result = Array.zeros(width, i32)
+    if part.across == most_across:
+        whole = i32(2 * most_across)
+        for column in range(width):
+            result[column] = whole * known[column]
+        return result
+    if most_across == 2:  # nearly every photograph: a quarter of the way to one side or the other
+        for place in range(1, count - 1):
+            result[2 * place] = known[place - 1] + i32(3) * known[place]
+            result[2 * place + 1] = i32(3) * known[place] + known[place + 1]
+    done = max(0, 2 * count - 4) if most_across == 2 else 0
+    for place in range(width - done):
+        column = place if place < 2 else place + done
+        left, right, part_right = _between(column, part.across, most_across, count)
+        near = i32(2 * most_across - part_right) * known[left]
+        result[column] = near + i32(part_right) * known[right]
+    return result
+
+
+def _place_of(part: Component, row: int) -> tuple[int, int]:
+    """Where row `row` of the samples of `part` starts, as `samples_of` lays them out."""
+    high = 8 * part.down
+    return row // high, part.start + row % high * 8 * part.blocks_across
+
+
+def _between(pixel: int, count: int, most: int, size: int) -> tuple[int, int, int]:
+    """The two of `size` samples that the middle of `pixel` lies between, when there are `count` of
+    them for every `most` pixels, and how far it is from the first to the second, in parts of which
+    `2 * most` are the whole way."""
+    twice = max(0, (2 * pixel + 1) * count - most)
+    first = twice // (2 * most)
+    return (min(first, size - 1), min(first + 1, size - 1), twice % (2 * most))
+
+
+def _is_usual(parts: list[Component]) -> bool:
+    """Whether every pixel has a lightness of its own, and 1, 2 or 4 pixels share their colour."""
+    across, down = parts[0].across, parts[0].down
+    if max(parts[1].across, parts[2].across) > across or max(parts[1].down, parts[2].down) > down:
+        return False
+    return across * down == 1 or across * down == 2 or across * down == 4
+
+
+def _factors(shared: int) -> _Factors:
+    """The factors for `shared` pixels that have one chroma: 1, 2 or 4."""
+    if shared == 1:
+        return _Factors(
+            i16(7), i16(179), i16(29884), i16(227), i16(-12058), i16(44), i16(-3244), i16(91),
+            i16(-26836),
+        )
+    if shared == 2:
+        return _Factors(
+            i16(6), i16(11), i16(14155), i16(14), i16(11533), i16(3), i16(16181), i16(6),
+            i16(18803),
+        )
+    return _Factors(
+        i16(7), i16(11), i16(14155), i16(14), i16(11533), i16(3), i16(16182), i16(6), i16(18802)
+    )
+
+
+def _photograph(
+    samples: Array[u8, 2], parts: list[Component], height: int, width: int
+) -> Array[u8, 3]:
+    """What `colored` gives for lightness and chromas that `_is_usual` holds for."""
+    result: Array[u8, 3] = Array.zeros((height, width, 3), u8)
+    across, down = parts[0].across, parts[0].down
+    factors = _factors(across * down)
+    for row in prange(height):
+        blues = _chroma(samples, parts[1], width, row, across, down)
+        reds = _chroma(samples, parts[2], width, row, across, down)
+        red: Array[u8, 1] = Array.zeros(width, u8)
+        green: Array[u8, 1] = Array.zeros(width, u8)
+        blue: Array[u8, 1] = Array.zeros(width, u8)
+        group, light = _place_of(parts[0], row)
+        lights = samples[group, light : light + width].copy()
+        _add_one(lights, reds, factors.bits, factors.red, factors.red_rest, red)
+        _take_two(lights, blues, reds, factors, green)
+        _add_one(lights, blues, factors.bits, factors.blue, factors.blue_rest, blue)
+        for column in range(width):
+            result[row, column, 0] = red[column]
+            result[row, column, 1] = green[column]
+            result[row, column, 2] = blue[column]
+    return result
+
+
+def _add_one(
+    lights: Array[u8, 1], more: Array[i16, 1], bits: i16, whole: i16, rest: i16,
+    out: InOut[Array[u8, 1]],
+) -> None:
+    """Fills `out` with red or blue: the lightness and what the chroma `more` adds to it."""
+    if min(len(lights), len(more)) < len(out):
+        return
+    half = i16(1) << (bits - i16(1))
+    with unsafe:
+        for k in range(len(out)):
+            here = more.unchecked[k]
+            part = i16((i32(here) * i32(rest)) >> i32(16))
+            level = i16(lights.unchecked[k]) + ((here * whole + part + half) >> bits)
+            out.unchecked[k] = u8(max(i16(0), min(i16(255), level)))
+
+
+def _take_two(
+    lights: Array[u8, 1], blues: Array[i16, 1], reds: Array[i16, 1], factors: _Factors,
+    out: InOut[Array[u8, 1]],
+) -> None:
+    """Fills `out` with green: the lightness less what both chromas take from it."""
+    if min(len(lights), len(blues), len(reds)) < len(out):
+        return
+    bits, blue, blue_rest = factors.bits, factors.green_blue, factors.green_blue_rest
+    red, red_rest = factors.green_red, factors.green_red_rest
+    half = i16(1) << (bits - i16(1))
+    with unsafe:
+        for k in range(len(out)):
+            here, there = blues.unchecked[k], reds.unchecked[k]
+            both = i32(here) * i32(blue_rest) + i32(there) * i32(red_rest)
+            more = i16(both >> i32(16)) - here * blue - there * red
+            level = i16(lights.unchecked[k]) + ((more + half) >> bits)
+            out.unchecked[k] = u8(max(i16(0), min(i16(255), level)))
+
+
+def _chroma(
+    samples: Array[u8, 2], part: Component, width: int, row: int, most_across: int, most_down: int
+) -> Array[i16, 1]:
+    """The chroma of the `width` pixels of `row` of a channel: its samples less 128. Where pixels
+    share a sample it is times 4, `most_across` and `most_down`, as in `_row`."""
+    above, below, share = _between(row, part.down, most_down, part.rows)
+    count = part.columns
+    known = Array.zeros(count, i16)
+    if most_across * most_down == 1:
+        group, start = _place_of(part, row)
+        _less_middle(samples[group, start : start + count], known)
+        return known
+    low, high = i16(share), i16(2 * most_down - share)
+    middle = i16(256 * most_down)
+    group, upper = _place_of(part, above)
+    next_group, lower = _place_of(part, below)
+    _mix_rows(
+        samples[group, upper : upper + count], samples[next_group, lower : lower + count], high,
+        low, middle, known,
+    )
+    result = Array.zeros(width, i16)
+    if part.across == most_across:
+        whole = i16(2 * most_across)
+        with unsafe:
+            for column in range(min(width, count)):
+                result.unchecked[column] = whole * known.unchecked[column]
+        return result
+    if most_across == 2:
+        _spread(known, result)
+    done = max(0, 2 * count - 4) if most_across == 2 else 0
+    for place in range(width - done):
+        column = place if place < 2 else place + done
+        left, right, part_right = _between(column, part.across, most_across, count)
+        near = i16(2 * most_across - part_right) * known[left]
+        result[column] = near + i16(part_right) * known[right]
+    return result
+
+
+def _mix_rows(
+    above: Array[u8, 1], below: Array[u8, 1], high: i16, low: i16, middle: i16,
+    known: InOut[Array[i16, 1]],
+) -> None:
+    """Fills `known` with `high` times one row and `low` times the other, less `middle`."""
+    if min(len(above), len(below)) < len(known):
+        return
+    with unsafe:
+        for k in range(len(known)):
+            near = high * i16(above.unchecked[k])
+            known.unchecked[k] = near + low * i16(below.unchecked[k]) - middle
+
+
+def _spread(known: Array[i16, 1], result: InOut[Array[i16, 1]]) -> None:
+    """Fills in the pixels between the samples `known`, two for each: a quarter of the way to one
+    side or the other. The first two and the last two of `result` are left out."""
+    count = len(known)
+    if len(result) < 2 * count - 2:
+        return
+    with unsafe:
+        for place in range(1, count - 1):
+            here = i16(3) * known.unchecked[place]
+            result.unchecked[2 * place] = known.unchecked[place - 1] + here
+            result.unchecked[2 * place + 1] = here + known.unchecked[place + 1]
+
+
+def _less_middle(samples: Array[u8, 1], known: InOut[Array[i16, 1]]) -> None:
+    """Fills `known` with the samples less 128."""
+    if len(samples) < len(known):
+        return
+    with unsafe:
+        for k in range(len(known)):
+            known.unchecked[k] = i16(samples.unchecked[k]) - i16(128)

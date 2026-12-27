@@ -161,8 +161,26 @@ One multiply and one add per data value and kernel weight, in AstroPy's order, a
 data padded by half the kernel each way: a 2000 by 2000 image with a 9 by 9 kernel is about 324
 million multiply-adds. Sampling a kernel evaluates its model once per pixel, four times with
 `"linear_interp"`, `factor` squared times with `"oversample"`, or 441 times and more with
-`"integrate"`. The rows of an image, and the
-pieces of a line longer than 4096 values, run on every core.
+`"integrate"`. The rows of an image, the
+pieces of a line longer than 4096 values and the rows of a kernel or a `discretize_model` image of
+8,192 samples or more run on every core. `Gaussian2DKernel(20.0, mode="oversample")`, 161 by 161
+pixels of 100 samples, takes 10 ms on one core and 3 on four, where AstroPy takes 50.
+
+A model of your own, in `Model2DKernel` or `discretize_model`, is given the points of one row of
+pixels at a time, several rows at once: its value at a point must depend on that point alone, and
+what it prints comes in any order.
+
+Missing values interpolated over cost a second add per value and weight in the rows that they
+reach, so `convolve` takes up to about twice as long. `interpolate_replace_nans` works out only the
+missing values while they are less than an eighth of all. An image of 1024 by 1024 with a 9 by 9
+kernel, beside AstroPy, which uses one core:
+
+| Call | Missing | One core | Four cores | AstroPy |
+| --- | --- | ---: | ---: | ---: |
+| `convolve` | none | 15 ms | 8 ms | 63 ms |
+| `convolve` | one in 77 | 26 ms | 12 ms | 90 ms |
+| `interpolate_replace_nans` | one in 77 | 5 ms | 5 ms | 108 ms |
+| `interpolate_replace_nans` | one in 5 | 42 ms | 20 ms | 267 ms |
 
 `convolve_fft` takes five transforms of the padded size n, three with `nan_treatment="fill"`, each
 about 5 n log₂ n operations, and holds three complex arrays of n with two more during a transform.

@@ -94,7 +94,7 @@ fn the_example_photo_editor_holds_several_pictures() -> io::Result<()> {
     let [night] = screen.colors(place)?;
     let (yellow, white) = ([255, 208, 96], [255; 3]);
     let push = "search --name Baryon windowmove --";
-    let close = "mousemove 41 22 click 1 mousemove 41 97 click 1";
+    let close = "mousemove 41 22 click 1 mousemove 41 145 click 1";
     let leave =
         "key ctrl+s sleep 0.3 key ctrl+a key a period j p g key Return sleep 0.5 key Escape";
     let steps = [
@@ -103,7 +103,10 @@ fn the_example_photo_editor_holds_several_pictures() -> io::Result<()> {
             "mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1".to_owned(),
             yellow,
         ),
-        ("key ctrl+s key Return".to_owned(), yellow),
+        (
+            "key ctrl+s key Return sleep 0.5 key Return sleep 0.5".to_owned(),
+            yellow,
+        ),
         (
             "key x mousemove 500 280 mousedown 1 mousemove 500 320 mouseup 1".to_owned(),
             white,

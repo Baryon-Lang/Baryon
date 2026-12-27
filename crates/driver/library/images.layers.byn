@@ -60,6 +60,7 @@ from images_flat import flatten, is_flat
 from images_flat_light import deep_picture
 from images_groups import copied_in_groups, is_listed, is_whole, listed
 from images_guides import Guides as Guides
+from images_knockout import Knockout as Knockout
 from images_layered import Layer as Layer
 from images_layered import check, deepest, layered
 from images_limit import MOST_PIXELS
@@ -67,7 +68,8 @@ from images_mixed import How, mixed
 from images_modes import mode_name
 from images_psd import PhotoshopPicture, photoshop_picture
 from images_texts import Text as Text
-from images_xcf import gimp_picture
+from images_tiles import Pattern as Pattern
+from images_xcf import GimpPicture, gimp_picture, no_filters
 from psd_read import is_psd
 from psd_write import photoshop_file
 from xcf_write import written
@@ -130,9 +132,9 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
     the ones of a Photoshop file are, as sRGB numbers. The lowest layer that shows covers, whatever
     its mode, as nothing lies under it to mix with. Layers of 8 bits in mode `"RGB"` or `"RGBA"`
     take a fraction of the time of `with_layer`, and those in groups are copied for it. Grey ones,
-    those with an older mode or with effects, and a stack where only some are `in_numbers` take 16
-    bytes a pixel, and as much again for each group inside another. The `layers` of an `Editor`,
-    whose groups lie in the list, do as well.
+    those with an older mode, a knockout or effects, and a stack where only some are `in_numbers`
+    take 16 bytes a pixel, and as much again for each group inside another. The `layers` of an
+    `Editor`, whose groups lie in the list, do as well.
 
     # Errors
 
@@ -165,7 +167,8 @@ def _are_flat(layers: list[Layer], in_numbers: bool) -> bool:
         if layer.in_numbers != in_numbers:
             return False
         if len(layer.layers) > 0:
-            is_plain = not layer.is_older and not has_effects(layer.effects)
+            is_plain = not layer.is_older and layer.knockout == Knockout.NONE
+            is_plain = is_plain and not has_effects(layer.effects)
             if not is_plain or not _are_flat(layer.layers, in_numbers):
                 return False
         elif not is_flat(layer):
@@ -183,6 +186,14 @@ class LayeredImage(Struct):
     size: tuple[int, int]  # the width and the height
     mode: str  # that of an image which holds the picture without loss, `"LA"` for a grey one
     left_out: list[str]  # what the file also holds and the layers do not, in words
+
+    def _of_gimp(found: Owned[GimpPicture]) -> LayeredImage:
+        """What was read of an XCF file."""
+        size = (found.width, found.height)
+        mode, left_out = found.mode.copy(), found.left_out.copy()
+        return LayeredImage(
+            found.layers, found.channels, found.paths, found.guides, size, mode, left_out
+        )
 
 
 def open_layers(
@@ -206,18 +217,14 @@ def open_layers(
 
     `OSError` when the file cannot be read, is of neither format, is damaged or has more than
     `max_pixels`, and for a Photoshop file in CMYK, Lab or multichannel colours. Also when an XCF
-    file would look wrong without something that is not read, such as a layer effect or the blend
-    mode Dissolve; the message then names the layer. For a Photoshop file `left_out` says so.
+    file would look wrong without something that is not read, such as the blend mode Dissolve; the
+    message then names the layer. For a Photoshop file `left_out` says so. An XCF file with filters
+    on its layers is for `open_filtered` of `images.gimp_filters`.
     """
     data = Array.fromfile(path, u8)
     if is_psd(data):
         return _from_photoshop(photoshop_picture(data, max_pixels))
-    found = gimp_picture(data, max_pixels)
-    size = (found.width, found.height)
-    mode, left_out = found.mode.copy(), found.left_out.copy()
-    return LayeredImage(
-        found.layers, found.channels, found.paths, found.guides, size, mode, left_out
-    )
+    return LayeredImage._of_gimp(gimp_picture(data, max_pixels, no_filters))
 
 
 def _from_photoshop(found: Owned[PhotoshopPicture]) -> LayeredImage:
@@ -243,12 +250,16 @@ def save_layers(
     profile that the samples have, `Profile.data` of `images.profiles`. A file at `path` is
     replaced. The `layers` of an `Editor` do as well, and are copied when some lie in groups.
 
+    Filters that stay on a layer of an `Editor` go along when GIMP 3 knows them, as
+    `images.gimp_filters` says, which makes it a file for GIMP 3 alone. Of others the file holds
+    what they made.
+
     For a name that ends in `.psd` or `.psb` it is a file of Photoshop, which mixes the layers as
     sRGB numbers, as `merge_layers` does with those that are `in_numbers`. An XCF file keeps that
     too, but not in the modes `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR`, `LCH_LIGHTNESS`, `LUMA_LIGHTEN`
-    and `LUMA_DARKEN`, which GIMP cannot mix so: the picture then changes. It also changes where a `fill`
-    below 1 weakens the colour of a layer, in the seven modes that the page on layers lists: an XCF
-    file has no place for it, and keeps it as plain opacity.
+    and `LUMA_DARKEN`, which GIMP cannot mix so: the picture then changes. It also changes where a
+    `fill` below 1 weakens the colour of a layer, in the seven modes that the page on layers lists:
+    an XCF file has no place for it, and keeps it as plain opacity.
 
     # Errors
 

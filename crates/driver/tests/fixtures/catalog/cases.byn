@@ -1,8 +1,9 @@
 """Reads the catalogs `apertures.py` recorded in `apertures.txt`, for the programs that compare
-`SourceCatalog` with them, `apertures.byn` and `choices.byn`."""
+`SourceCatalog` with them, `apertures.byn`, `choices.byn` and `adaptive.byn`."""
 
 from math import isnan
 
+from astrobaryon.wcs import WCS
 from photutils.segmentation import SegmentationImage, SourceCatalog
 
 LINES: Final = 13  # the lines of one case
@@ -31,10 +32,10 @@ def read_errors(data: Array[f64, 2]) -> Array[f64, 2]:
 
 
 def read_catalog(
-    lines: list[str], at: int, with_errors: bool = False,
+    lines: list[str], at: int, with_errors: bool = False, wcs: WCS | None = None,
 ) -> Raises[SourceCatalog, ValueError]:
     """The catalog of the case whose lines start at `at`, with the images' `read_errors` when
-    asked for."""
+    asked for and the coordinate system `wcs`."""
     words = lines[at].split(" ")
     width = int(words[2])
     params = floats(lines[at + 1])
@@ -52,8 +53,11 @@ def read_catalog(
     if words[1] == "0":
         return SourceCatalog(
             data, segm, error=error, mask=mask, kron_params=params, local_bkg_width=width,
+            wcs=wcs,
         )
-    first = SourceCatalog(data, segm, error=error, kron_params=params, local_bkg_width=width)
+    first = SourceCatalog(
+        data, segm, error=error, kron_params=params, local_bkg_width=width, wcs=wcs,
+    )
     second = read_image(lines[at + 6])
     if with_errors:
         error = read_errors(second)

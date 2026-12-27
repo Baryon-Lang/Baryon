@@ -358,6 +358,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::Attribute | SyntaxKind::Call if self.is_array_view(node) => {
                 self.array_view(node)
             }
+            SyntaxKind::Attribute if self.is_kept_read(node) => self.kept_value(node),
             SyntaxKind::Attribute if self.initializer_field(node).is_some() => {
                 self.initializer_field(node).map(Place::from)
             }

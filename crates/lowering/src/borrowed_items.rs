@@ -37,10 +37,12 @@ enum Step {
 pub(crate) struct Handed(Vec<Step>);
 
 impl<'db> Builder<'db> {
-    /// Whether `node` is `x[i]` on a struct whose `__getitem__` hands out the element itself.
+    /// Whether `node` is `x[i]` on a struct whose `__getitem__` hands out the element itself, or
+    /// reads the value a `@cached_property` keeps, which is found the same way.
     pub(crate) fn is_class_element(&self, node: NodeId) -> bool {
-        self.tree.kind(node) == SyntaxKind::Subscript
-            && matches!(self.typed.call(node).map(|call| &call.callee),
+        self.is_kept_read(node)
+            || self.tree.kind(node) == SyntaxKind::Subscript
+                && matches!(self.typed.call(node).map(|call| &call.callee),
                 Some(&Callee::Method(item)) if hands_out(self.db, item))
     }
 

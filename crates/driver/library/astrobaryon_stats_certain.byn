@@ -1,0 +1,161 @@
+"""Which values AstroPy's compiled sigma clipping keeps, found on every core (roadmap 4.2.9.20).
+
+Along an axis AstroPy clips with C code whose running sums add the values in the order its median
+search left them, one after another, so that code can only run on one core and reads the values
+many times (`buffer_bounds` in `astrobaryon_stats_bounds`). But its sums are used for one thing
+only: to decide which values lie inside the bounds. `clip_certainly` finds the bounds from sums
+taken in another order, together with the most by which the C code's bounds can differ from them.
+When no value lies that close to a bound, both keep the same values, to the last one. When one
+does, it gives up and the C code's steps decide. With the median as the centre, noise of 4 million
+values should come to that about once in a thousand times and of 16 million once in fifty; with the
+mean, or for an image of one value, more often.
+
+How far a bound can be off, for `n` values and `u` the largest rounding error of one operation: a
+running sum of `n` values errs by at most `n u` times the sum of their sizes, so the mean by
+`d = n u (|mean| + std)`; the mean square distance from a mean that is off by `d` grows by `d**2`,
+and its own running sum errs by `n u` of itself, so the standard deviation is off by at most
+`n u std` and the smaller of `d` and `d**2 / std`. `_doubt` doubles all of this.
+
+Internal to the standard library: `SigmaClip` uses it for a long line.
+"""
+
+from math import inf, isfinite, nan
+
+from astrobaryon_stats_bounds import MAD_TO_STD, Clipping, clipped
+from astrobaryon_stats_rows import (
+    ALONE, Rows, Spread, finite_rows, keep_between, median_of_rows, spread_of, surely_apart,
+)
+
+CERTAIN: Final = 20000  # values; below it, the C code's own steps are as fast
+_ROUNDING: Final = 1.1102230246251565e-16  # the largest relative error of one operation
+_VANISHED: Final = 1e-160  # what squares too small for a number can take from a standard deviation
+
+
+class Certain(Struct):
+    """What `clip_certainly` found."""
+
+    values: Array[f64, 1]  # the line, NaN where a value is clipped or not finite
+    invalid: bool  # whether a value was not finite
+
+
+class _Bounds(Struct, Copy):
+    """The bounds of one pass, and by how much the C code's may differ from them."""
+
+    lower: f64
+    upper: f64
+    doubt: f64
+
+
+def clip_certainly(line: Array[f64, 1], clipping: Clipping) -> Certain | None:
+    """`line` clipped as `lane_bounds` has AstroPy's C code clip it, or None when a value lies too
+    close to a bound to be sure. Cost: about three readings of the values for each pass and a
+    table as large as `line`, shared among the cores."""
+    if _is_alike(line):
+        return None  # a value repeated all over always lies on its own bounds
+    rows = finite_rows(line)
+    count = rows.size()
+    invalid = count < len(line)
+    if count == 0:
+        return None
+    bounds = _Bounds(nan, nan, nan)
+    iteration = 0
+    while True:
+        bounds = _pass_bounds(rows, clipping)
+        if not isfinite(bounds.doubt) or not _all_apart(rows, bounds):
+            return None
+        keep_between(rows, bounds.lower, bounds.upper)
+        kept = rows.size()
+        iteration += 1
+        if kept == count or kept == 0:
+            break
+        count = kept
+        # As in `buffer_bounds`: -1 is no limit there, and any other negative one ends the first.
+        limited = not clipping.unlimited and clipping.maxiters != -1
+        if limited and iteration >= clipping.maxiters:
+            break
+    # The last bounds decide about every value, those an earlier pass left out too.
+    return _decided(line, bounds, invalid)
+
+
+def _is_alike(line: Array[f64, 1]) -> bool:
+    """Whether every value of `line`, not empty, is the same number. It stops soon after the first
+    other."""
+    first = line[0]
+    start = 0
+    while start < len(line):
+        stop = min(start + 1024, len(line))
+        others = 0
+        for i in range(start, stop):
+            others += int(line[i] != first)
+        if others > 0:
+            return False
+        start = stop
+    return True
+
+
+def _decided(line: Array[f64, 1], bounds: _Bounds, invalid: bool) -> Certain | None:
+    """`line` clipped to `bounds`, or None when a value lies within the doubt of one."""
+    values: Array[f64, 1] = Array.zeros(len(line))
+    if len(line) < ALONE:
+        if not surely_apart(line, bounds.lower, bounds.upper, bounds.doubt):
+            return None
+        for i in range(len(line)):
+            values[i] = clipped(line[i], bounds.lower, bounds.upper)
+        return Certain(values, invalid)
+    lower = bounds.lower
+    upper = bounds.upper
+    doubt = bounds.doubt
+    close = 0
+    for i in prange(len(line)):
+        value = line[i]
+        close += int(abs(value - lower) <= doubt) | int(abs(value - upper) <= doubt)
+        inside = value >= lower and value <= upper
+        values[i] = value if inside else nan
+    return None if close > 0 else Certain(values, invalid)
+
+
+def _pass_bounds(rows: Rows, clipping: Clipping) -> _Bounds:
+    """The bounds of the values of `rows`, at least one, as one pass of `buffer_bounds` finds
+    them but for the rounding of its sums. The doubt is infinite or NaN when a bound is."""
+    middle = 0.0
+    spread = Spread(1, 0.0, 0.0)
+    if clipping.use_median or clipping.use_mad_std:
+        middle = median_of_rows(rows)
+    if not clipping.use_median or not clipping.use_mad_std:
+        spread = spread_of(rows)
+    centre = middle if clipping.use_median else spread.mean
+    width = spread.std()
+    if clipping.use_mad_std:
+        width = median_of_rows(rows, True, middle) * MAD_TO_STD
+    lower = centre - clipping.sigma_lower * width
+    upper = centre + clipping.sigma_upper * width
+    if not isfinite(lower) or not isfinite(upper):
+        return _Bounds(lower, upper, inf)
+    return _Bounds(lower, upper, _doubt(clipping, spread, centre, width))
+
+
+def _doubt(clipping: Clipping, spread: Spread, centre: f64, width: f64) -> f64:
+    """Twice the most by which a bound of `buffer_bounds` can differ from the one `_pass_bounds`
+    makes of `centre` and `width`: only the operations' own rounding for medians, which no order
+    changes, and that of the running sums beside it for a mean and a standard deviation."""
+    sigma = max(abs(clipping.sigma_lower), abs(clipping.sigma_upper))
+    share = f64(spread.count + 16) * _ROUNDING
+    mean_off = share * (abs(spread.mean) + spread.std())
+    centre_off = 0.0 if clipping.use_median else mean_off
+    width_off = 0.0
+    if not clipping.use_mad_std:
+        shifted = min(mean_off, mean_off * mean_off / width) if width > 0.0 else mean_off
+        width_off = share * width + shifted
+    rounding = 16.0 * _ROUNDING * (abs(centre) + sigma * width)
+    return 2.0 * (centre_off + sigma * (width_off + _VANISHED) + rounding)
+
+
+def _all_apart(rows: Rows, bounds: _Bounds) -> bool:
+    """Whether every value of `rows` is further from both bounds than the doubt."""
+    unsure: Array[bool, 1] = Array.zeros(len(rows.counts), bool)
+    for r in prange(len(rows.counts)):
+        line = rows.counts[r]
+        unsure[r] = not surely_apart(
+            rows.values[r, :line], bounds.lower, bounds.upper, bounds.doubt,
+        )
+    return not unsure.any()

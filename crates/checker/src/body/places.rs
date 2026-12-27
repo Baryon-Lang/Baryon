@@ -88,6 +88,9 @@ impl<'db> Body<'db> {
             // of its own, and its receiver is a use (roadmap 1.9.1101, Neon's issue #1516).
             // As a field step it overlapped nothing, and `d[b.key] = take(b.s)` read `b.s`
             // after the move freed it.
+            // The value a `@cached_property` keeps is part of its struct, and any change of the
+            // struct drops it, so it is the place of the whole struct.
+            SyntaxKind::Attribute if self.is_kept_read(node) => return through(value),
             SyntaxKind::Attribute if self.is_property_read(node) => return Vec::new(),
             SyntaxKind::Attribute | SyntaxKind::Subscript => through(value),
             _ => return Vec::new(),

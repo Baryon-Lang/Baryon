@@ -1,5 +1,6 @@
 """The tool Select of the photo editor: boxes, ellipses, free lines and areas of one colour, joined
-to what is selected already or taken from it, and what can be done to a selection.
+to what is selected already or taken from it, what can be done to a selection, and those that the
+picture keeps by a name.
 
 While the mouse pulls, the shape is only lines over the picture. What it selects is worked out once,
 when the button goes up, so that a large picture does not hold the mouse back.
@@ -40,6 +41,8 @@ class Change(Enum):
     GROW = 4
     SHRINK = 5
     BORDER = 6
+    FINE_EDGES = 7  # find hair and soft edges near the edge of a rough selection
+    UNEVEN = 8  # as if torn
 
 
 class Selecting(Struct):
@@ -47,7 +50,7 @@ class Selecting(Struct):
 
     shape: Shape
     way: Way
-    width: f64  # how far Soften, Grow, Shrink and Border reach, in pixels of the picture
+    width: f64  # how far Soften, Grow, Shrink, Border and Uneven reach, in pixels
     trail: list[tuple[f64, f64]]  # where the mouse was in this pull, one place after another
     joins: Way  # what this pull does, by the keys held when it began
     moves: bool  # whether it moves what is selected in place of selecting more
@@ -63,13 +66,26 @@ class Selecting(Struct):
         shapes = [Shape(k).name.replace("_", " ").capitalize() for k in range(4)]
         self.shape = Shape(max(ui.drop_down("Shape", shapes, self.shape.value), 0))
         ui.beside()
-        changes = [Change(k).name.capitalize() for k in range(7)]
+        changes = [Change(k).name.replace("_", " ").capitalize() for k in range(9)]
         change = ui.menu("Change", changes)
-        ways = ["Alone", "And more", "But less", "Only in both"]
-        self.way = Way(max(ui.drop_down("Selects", ways, self.way.value), 0))
+        self.choose_way(ui)
+        ui.beside()
+        names = list(editor.channels.keys())
+        kept = ui.menu("Kept", ["Keep this"] + names + [f"Drop {name}" for name in names])
         if change >= 0:
             self.change(editor, Change(change))
-        return change >= 0
+        elif kept > len(names):
+            editor.remove_channel(names[kept - len(names) - 1])
+        elif kept > 0:
+            self.join(editor, editor.channels[names[kept - 1]].copy())
+        elif kept == 0:
+            _keep(editor)
+        return change >= 0 or kept > 0
+
+    def choose_way(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[None, ValueError]:
+        """Shows how a new selection joins the one there was."""
+        ways = ["Alone", "And more", "But less", "Only in both"]
+        self.way = Way(max(ui.drop_down("Selects", ways, self.way.value), 0))
 
     def change(
         self, editor: InOut[Editor], change: Change
@@ -92,6 +108,11 @@ class Selecting(Struct):
                         editor.select(now.shrink(self.width, continues=True))
                     case Change.BORDER:
                         editor.select(now.border(0.5 * self.width, continues=True))
+                    case Change.FINE_EDGES:
+                        editor.select(_finer(editor, now, self.width))
+                    case Change.UNEVEN:
+                        wide = max(2.0 * self.width, 1.0)
+                        editor.select(now.distort(self.width, wide, continues=True))
                     case _:
                         editor.select(None)
             case None:
@@ -134,10 +155,19 @@ class Selecting(Struct):
             if self.joins == Way.ALONE:
                 editor.select(None)
             return
-        found = self._found(editor, trail)
-        match before:
+        self._join(editor, self._found(editor, trail), self.joins)
+
+    def join(self, editor: InOut[Editor], found: Selection) -> Raises[None, ValueError]:
+        """Selects `found` in the way that the list says."""
+        self._join(editor, found, self.way)
+
+    def _join(
+        self, editor: InOut[Editor], found: Selection, way: Way
+    ) -> Raises[None, ValueError]:
+        """Joins `found` to what is selected already, in the `way` given."""
+        match editor.selection():
             case Selection() as now:
-                match self.joins:
+                match way:
                     case Way.ALONE:
                         editor.select(found)
                     case Way.MORE:
@@ -148,7 +178,7 @@ class Selecting(Struct):
                         editor.select(now & found)
             case None:
                 # Nothing selected means everything, and less than that is the rest.
-                editor.select(~found if self.joins == Way.LESS else found)
+                editor.select(~found if way == Way.LESS else found)
 
     def _found(
         self, editor: Editor, trail: list[tuple[f64, f64]]
@@ -190,6 +220,29 @@ class Selecting(Struct):
             (corners[k][0], corners[k][1], corners[(k + 1) % count][0], corners[(k + 1) % count][1])
             for k in range(count)
         ]
+
+
+def _keep(editor: InOut[Editor]) -> Raises[None, ValueError]:
+    """Keeps what is selected in the picture, by the first name that is free."""
+    match editor.selection():
+        case Selection() as now:
+            count = 1
+            while f"Selection {count}" in editor.channels:
+                count += 1
+            editor.put_channel(f"Selection {count}", now)
+        case None:
+            pass
+
+
+def _finer(editor: Editor, rough: Selection, width: f64) -> Raises[Selection, ValueError]:
+    """What `rough` goes round, with its edge worked out from the colours up to `width` pixels away
+    from the rough one. `rough` again where that leaves nothing that is surely in it or out of it.
+    """
+    inside = rough.shrink(width, continues=True)
+    outside = ~rough.grow(width)
+    if inside.to_array().max() < 1.0 or outside.to_array().max() < 1.0:
+        return rough.copy()
+    return Selection.foreground(Image.fromarray(editor.flat), inside, outside)
 
 
 def _box(first: tuple[f64, f64], last: tuple[f64, f64]) -> tuple[f64, f64, f64, f64]:

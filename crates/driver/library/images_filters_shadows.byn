@@ -1,0 +1,336 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.12): the shadows of GIMP's menu Light and
+Shadow, which the shape of a picture casts on what lies behind it. A program imports the functions
+from `images.filters`.
+
+What each is for and which settings it has is in GIMP's manual. The rules are geometry. All shadows
+are mixed in light, and lie below the picture as Porter and Duff's "over" lays it ("Compositing
+digital images", 1984).
+"""
+
+from images import Image
+from images_box import box_of
+from images_checks import check_finite, check_radius, check_share
+from images_covers import (
+    Box, FARTHEST, around, both, check_room, cover_of, laid_under, mode_with_alpha, reach_of,
+    room_for, seen_from, shifted, softened,
+)
+from images_filters_glows import light_of_color
+from images_light import light_of
+from images_maps import Metric
+from images_solid import solid_mode
+from math import ceil, cos, floor, inf, isfinite, log, radians, sin
+
+
+def check_opacity(opacity: f64) -> Raises[None, ValueError]:
+    """Refuses a sheet that is less than clear, or more than twice as opaque as can be."""
+    if not (opacity >= 0.0 and opacity <= 2.0):
+        raise ValueError(f"opacity is 0 to 2, not {opacity}")
+
+
+def check_place(offset: tuple[int, int], grow: f64) -> Raises[None, ValueError]:
+    """Refuses a sheet that lies or grows too far to be worked out."""
+    if max(abs(offset[0]), abs(offset[1])) > FARTHEST:
+        raise ValueError("offset is at most 1000000 pixels")
+    if not abs(grow) <= 10000.0:
+        raise ValueError(f"grow is -10000 to 10000, not {grow}")
+
+
+def drop_shadow(
+    image: Image,
+    offset: tuple[int, int] = (20, 20),
+    radius: f64 = 10.0,
+    color: str = "black",
+    opacity: f64 = 0.5,
+    grow: f64 = 0.0,
+    metric: Metric = Metric.EUCLIDEAN,
+    expand: bool = True,
+) -> Raises[Image, ValueError]:
+    """The picture with a soft shadow behind it, as if it hung in front of a wall: a screenshot in a
+    text, or letters on a photograph. The shadow has the shape of what is not clear in the picture,
+    of its whole rectangle when nothing is, and lies `offset` columns to the right and rows down.
+
+    `radius` is how soft it is, as in `gaussian_blur`. It is first made `grow` pixels larger on all
+    sides, or smaller below 0; `metric` says which corners it then has: round, on a point or square.
+    `opacity` goes up to 2, which makes the soft edge more solid too.
+
+    With `expand` the result is larger, so that it holds the whole shadow; without, it has the size
+    of the picture, and the shadow shows only where that is clear. It has an alpha either way.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        drop_shadow(Image.open("window.png"), (0, 12), 16.0, opacity=0.4).save("figure.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000, `opacity` is outside 0 to 2, `grow` or
+    `offset` is too large, or `color` cannot be read.
+    """
+    check_radius(radius)
+    check_opacity(opacity)
+    check_place(offset, grow)
+    ink = light_of_color(color)
+    light = light_of(image)
+    whole: Box = (0, 0, image.width, image.height)
+    if image.width == 0 or image.height == 0:
+        return image.convert(mode_with_alpha(solid_mode(image)))
+    shape = shifted(whole, offset)
+    box = both(whole, around(shape, reach_of(radius, grow))) if expand else whole
+    wide = room_for(box, shape, radius, grow)
+    sheet = softened(seen_from(cover_of(light), offset, wide, 0.0), grow, metric, radius)
+    shadow = seen_from(sheet, (wide[0], wide[1]), box, 0.0)
+    return laid_under(light, shadow, box, ink, opacity, solid_mode(image))
+
+
+def long_shadow(
+    image: Image,
+    angle: f64 = 45.0,
+    length: f64 = 100.0,
+    color: str = "black",
+    opacity: f64 = 1.0,
+    midpoint: f64 | None = None,
+    expand: bool = True,
+) -> Raises[Image, ValueError]:
+    """The picture with a long, hard shadow, as the flat signs on telephones have: the shape drawn
+    along a straight line. It falls to `angle` degrees with the clock from the right, so that 45 is
+    to the lower right, and ends after `length` pixels, or never when that is `inf`.
+
+    With a `midpoint` it fades, and is half as dark that many pixels from the shape: to nothing at
+    its end, or without an end by a half again and again.
+
+    `expand` makes the result large enough for the whole shadow, unless that has no end. It has an
+    alpha either way.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        long_shadow(Image.open("sign.png"), length=300.0, color="#204060").save("icon.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `angle` is not finite, `length` is below 0 or above 1000000 and not `inf`,
+    `midpoint` is not between 0 and `length`, `opacity` is outside 0 to 2, or `color` cannot be
+    read.
+    """
+    check_finite(angle)
+    if not (length >= 0.0 and (length <= f64(FARTHEST) or length == inf)):
+        raise ValueError(f"length is 0 to 1000000 or inf, not {length}")
+    if midpoint is not None and not (midpoint > 0.0 and midpoint < length):
+        raise ValueError(f"midpoint is between 0 and length, not {midpoint}")
+    check_opacity(opacity)
+    ink = light_of_color(color)
+    light = light_of(image)
+    way = (cos(radians(angle)), sin(radians(angle)))
+    box: Box = (0, 0, image.width, image.height)
+    if expand and isfinite(length):
+        # A hair less than the length, so that the shadow to 90 degrees adds no column.
+        far = (_outwards(way[0] * length), _outwards(way[1] * length))
+        box = both(box, shifted(box, far))
+        check_room(box)
+    cover = seen_from(cover_of(light), (0, 0), box, 0.0)
+    if cover.shape[0] > 0 and cover.shape[1] > 0:
+        cover = _drawn(cover, way, length, midpoint)
+    return laid_under(light, cover, box, ink, opacity, solid_mode(image))
+
+
+def _outwards(step: f64) -> int:
+    """`step` away from 0 to the next whole number, but for a rounding error."""
+    return int(ceil(step - 1e-6)) if step > 0.0 else int(floor(step + 1e-6))
+
+
+def _drawn(
+    cover: Array[f32, 2], way: tuple[f64, f64], length: f64, midpoint: f64 | None
+) -> Array[f32, 2]:
+    """`cover` drawn along `way` for `length` pixels: at each place the darkest of what lies on the
+    straight line back towards the light.
+
+    The lines run one pixel apart in the direction the shadow goes less in. Each is a row of its
+    own here, `slope` sidewards for each pixel along, read and written with straight weights. That
+    alone would soften the shape on all sides, the one towards the light too. So a place gets only
+    what is darker than the shape itself after the same way there and back."""
+    is_across = abs(way[0]) >= abs(way[1])
+    along, aside = (way[0], way[1]) if is_across else (way[1], way[0])
+    count = cover.shape[1] if is_across else cover.shape[0]
+    beside = cover.shape[0] if is_across else cover.shape[1]
+    slope = aside / abs(along)
+    step = 1.0 / abs(along)
+    most = count if length == inf else min(int(floor(length / step + 0.5)), count)
+    low = int(floor(min(-slope * f64(count), 0.0))) - 1
+    lines = beside + int(ceil(abs(slope) * f64(count))) + 3
+    sheet: Array[f32, 2] = Array.zeros((lines, count), f32)
+    plain: Array[f32, 2] = Array.zeros((lines, count), f32)
+    for k in prange(lines):
+        line = Array.zeros(count, f64)
+        for i in range(count):
+            # The place counted from where the light comes from.
+            j = i if along > 0.0 else count - 1 - i
+            line[i] = _between(cover, f64(k + low) + slope * f64(i), j, is_across)
+        shade = _along(line, most, step, length, midpoint)
+        for i in range(count):
+            sheet[k, i], plain[k, i] = f32(shade[i]), f32(line[i])
+    rows, columns = cover.shape
+    made: Array[f32, 2] = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            j, side = (column, row) if is_across else (row, column)
+            i = j if along > 0.0 else count - 1 - j
+            place = f64(side) - slope * f64(i) - f64(low)
+            k = min(max(int(floor(place)), 0), lines - 2)
+            part = min(max(place - f64(k), 0.0), 1.0)
+            dark = (1.0 - part) * f64(sheet[k, i]) + part * f64(sheet[k + 1, i])
+            back = (1.0 - part) * f64(plain[k, i]) + part * f64(plain[k + 1, i])
+            here = f64(cover[row, column])
+            more = (dark - back) / (1.0 - back) if back < 1.0 else 0.0
+            made[row, column] = f32(here + (1.0 - here) * min(max(more, 0.0), 1.0))
+    return made
+
+
+def _between(cover: Array[f32, 2], side: f64, j: int, is_across: bool) -> f64:
+    """`cover` at `j` along and `side` beside, between two pixels, and 0 past its edges."""
+    first = int(floor(side))
+    part = side - f64(first)
+    value = 0.0
+    count = cover.shape[0] if is_across else cover.shape[1]
+    for k in range(2):
+        if first + k >= 0 and first + k < count:
+            here = cover[first + k, j] if is_across else cover[j, first + k]
+            value += f64(here) * (part if k == 1 else 1.0 - part)
+    return value
+
+
+def _along(
+    line: Array[f64, 1], most: int, step: f64, length: f64, midpoint: f64 | None
+) -> Array[f64, 1]:
+    """The darkest of each place of `line` and the `most` before it, each faded by how far back it
+    lies, in steps of `step` pixels."""
+    count = len(line)
+    shade = Array.zeros(count, f64)
+    if midpoint is None:
+        # The places that are still the darkest for some place to come, the darkest first.
+        kept = Array.zeros(count, int)
+        first, last = 0, 0
+        for i in range(count):
+            while last > first and line[kept[last - 1]] <= line[i]:
+                last -= 1
+            kept[last] = i
+            last += 1
+            if kept[first] < i - most:
+                first += 1
+            shade[i] = line[kept[first]]
+        return shade
+    if length == inf:
+        left = 0.5 ** (step / midpoint)
+        darkest = 0.0
+        for i in range(count):
+            darkest = max(darkest * left, line[i])
+            shade[i] = darkest
+        return shade
+    power = log(0.5) / log(1.0 - midpoint / length)
+    fades = Array.zeros(most + 1, f64)
+    for k in range(most + 1):
+        fades[k] = max(1.0 - f64(k) * step / length, 0.0) ** power
+    near = -most - 1
+    for i in range(count):
+        if line[i] > 0.0:
+            near = i
+        darkest = 0.0
+        # Nothing further back can be darker than its fade.
+        for back in range(i - near, min(most, i) + 1):
+            if fades[back] <= darkest:
+                break
+            darkest = max(darkest, line[i - back] * fades[back])
+        shade[i] = darkest
+    return shade
+
+
+def perspective_shadow(
+    image: Image,
+    angle: f64 = 45.0,
+    length: f64 = 1.0,
+    horizon: f64 = 5.0,
+    radius: f64 = 3.0,
+    color: str = "black",
+    opacity: f64 = 0.8,
+    expand: bool = True,
+) -> Raises[Image, ValueError]:
+    """The picture with the shadow of something that stands on the ground, with the light in front
+    of it: a person or a tree cut out of a photograph. The shape stands on its lowest line, and its
+    shadow lies on the ground behind it.
+
+    The shadow falls to `angle` degrees against the clock from the right: 90 is straight away from
+    the eye, and 45 to the right. It looks `length` times as long as the shape is high, and all
+    lines on the ground meet at the `horizon`, that many times the height of the shape above its
+    foot, so that the shadow gets narrower on its way. `radius` is how soft it is.
+
+    `expand` makes the result large enough for the whole shadow. It has an alpha either way.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        perspective_shadow(Image.open("tree.png"), 60.0, 0.7).save("standing.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `angle` is not between 0 and 180, `length` is not above 0 and at most 100,
+    `horizon` is not finite and above the tip of the shadow, `radius` is not from 0 to 1000000,
+    `opacity` is outside 0 to 2, or `color` cannot be read.
+    """
+    if not (angle > 0.0 and angle < 180.0):
+        raise ValueError(f"angle is between 0 and 180, not {angle}")
+    if not (length > 0.0 and length <= 100.0):
+        raise ValueError(f"length is above 0 and at most 100, not {length}")
+    rise = length * sin(radians(angle))
+    if not (horizon > rise and isfinite(horizon)):
+        raise ValueError(f"horizon must be above the tip of the shadow, not {horizon}")
+    check_radius(radius)
+    check_opacity(opacity)
+    ink = light_of_color(color)
+    light = light_of(image)
+    cover = cover_of(light)
+    foot = box_of(cover)
+    whole: Box = (0, 0, image.width, image.height)
+    high = f64(foot[3] - foot[1])
+    if high <= 0.0:
+        return image.convert(mode_with_alpha(solid_mode(image)))
+    # The tip, in heights of the shape: how much smaller it is there, and how far aside.
+    small = 1.0 - rise / horizon
+    aside = length * cos(radians(angle)) * high
+    middle, half = 0.5 * f64(foot[0] + foot[2]), 0.5 * f64(foot[2] - foot[0])
+    tip: Box = (
+        int(floor(middle + aside - half * small)), int(floor(f64(foot[3]) - rise * high)),
+        int(ceil(middle + aside + half * small)), foot[3],
+    )
+    box = both(whole, around(both(tip, foot), reach_of(radius, 0.0))) if expand else whole
+    wide = room_for(box, tip, radius, 0.0)
+    rows, columns = wide[3] - wide[1], wide[2] - wide[0]
+    flat: Array[f32, 2] = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        # How high above the foot this row lies, as a share of the horizon.
+        up = (f64(foot[3]) - f64(row + wide[1]) - 0.5) / (horizon * high)
+        if up < 0.0 or up >= 1.0:
+            continue
+        # How high up the shape the light came past, and how much larger all is there.
+        share = up / (1.0 - up) * small * horizon / rise
+        if share > 1.0:
+            continue
+        larger = 1.0 / (1.0 - up)
+        for column in range(columns):
+            x = (f64(column + wide[0]) + 0.5 - middle) * larger - share * aside / small
+            value = _read(cover, middle + x - 0.5, f64(foot[3]) - share * high - 0.5)
+            flat[row, column] = f32(value)
+    sheet = softened(flat, 0.0, Metric.EUCLIDEAN, radius)
+    shadow = seen_from(sheet, (wide[0], wide[1]), box, 0.0)
+    return laid_under(light, shadow, box, ink, opacity, solid_mode(image))
+
+
+def _read(cover: Array[f32, 2], x: f64, y: f64) -> f64:
+    """`cover` between its four pixels around column `x` and row `y`, and 0 past its edges."""
+    if not (y > -1.0 and y < f64(cover.shape[0]) and x > -1.0 and x < f64(cover.shape[1])):
+        return 0.0
+    top = int(floor(y))
+    part = y - f64(top)
+    value = 0.0
+    for k in range(2):
+        if top + k >= 0 and top + k < cover.shape[0]:
+            value += (part if k == 1 else 1.0 - part) * _between(cover, x, top + k, False)
+    return value
