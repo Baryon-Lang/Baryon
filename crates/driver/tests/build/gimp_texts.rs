@@ -12,24 +12,51 @@ use std::path::Path;
 /// them.
 #[test]
 fn text_layers_of_gimp_stay_texts() -> io::Result<()> {
-    let main = include_str!("../fixtures/gimp_xcf/texts.byn");
-    let directory = package("gimp-texts", &[("main.byn", main)])?;
+    let found = printed(
+        "gimp-texts",
+        include_str!("../fixtures/gimp_xcf/texts.byn"),
+        &["texts-newer.xcf", "texts-older.xcf"],
+        "written-texts.xcf",
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/gimp_xcf/texts-printed.txt")
+    );
+    Ok(())
+}
+
+/// Texts under filters of GIMP stay texts: their words change and the filters work on the new
+/// letters, back and forth through the steps, and in the file that is saved GIMP finds both.
+#[test]
+fn texts_with_filters_stay_texts() -> io::Result<()> {
+    let found = printed(
+        "gimp-texts-filtered",
+        include_str!("../fixtures/gimp_xcf/texts_filtered.byn"),
+        &["texts-filtered.xcf"],
+        "written-texts-filtered.xcf",
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/gimp_xcf/texts-filtered-printed.txt")
+    );
+    Ok(())
+}
+
+/// What the program `main`, in a package of the `name` with `files` of GIMP beside it, prints. The
+/// file `written` that it saves must be the recorded one.
+fn printed(name: &str, main: &str, files: &[&str], written: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", main)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp_xcf");
-    for name in ["texts-newer.xcf", "texts-older.xcf"] {
-        fs::copy(fixtures.join(name), directory.join(name))?;
+    for file in files {
+        fs::copy(fixtures.join(file), directory.join(file))?;
     }
     let (output, program) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = program_command(&program).current_dir(&directory).output()?;
     assert_eq!(stderr(&ran), "");
     assert_eq!(
-        String::from_utf8_lossy(&ran.stdout),
-        include_str!("../fixtures/gimp_xcf/texts-printed.txt")
+        fs::read(directory.join(written))?,
+        fs::read(fixtures.join(written))?
     );
-    let name = "written-texts.xcf";
-    assert_eq!(
-        fs::read(directory.join(name))?,
-        fs::read(fixtures.join(name))?
-    );
-    Ok(())
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
 }

@@ -7,6 +7,7 @@ from images import Image
 from images.selections import Selection
 from images_layered import Layer, shares_of
 from images_texts import Text
+from xcf_filters_write import can_keep
 from xcf_texts import MARK, NAME
 
 _OWN: Final = "DejaVuSans"  # whose letters Baryon's own font has, and so what GIMP takes for it
@@ -14,14 +15,17 @@ _LOW: Final = 0.236  # how far the letters of that font hang below the baseline,
 
 
 def says(layer: Layer) -> bool:
-    """Whether a file is to say what `layer` does. The filters of a layer work on its pixels, so one
-    with filters is no text here."""
-    return layer.text is not None and layer.image.getbbox() is not None and len(layer.filtered) == 0
+    """Whether a file is to say what `layer` does. With filters that the file cannot hold it is no
+    text there, since its pixels are what they made of the letters."""
+    if layer.text is None or len(layer.filtered) > 0 and not can_keep(layer):
+        return False
+    return layer.image.getbbox() is not None
 
 
 def cornered(layer: Layer) -> Raises[Layer, ValueError]:
     """`layer`, a text, cut to its letters, with its upper left corner where the text has its own:
-    there GIMP writes the letters when a person changes them."""
+    there GIMP writes the letters when a person changes them. One with filters has the pixels
+    before them as its image."""
     made = layer.copy()
     box = layer.image.getbbox()
     match layer.text:
@@ -37,6 +41,8 @@ def cornered(layer: Layer) -> Raises[Layer, ValueError]:
             made.at = (layer.at[0] + left, layer.at[1] + top)
             if layer.mask is not None:
                 made.mask = Selection.from_image(Image.fromarray(shares_of(layer)).crop(whole))
+            if len(made.filtered) > 0:
+                made.filtered[0].before = made.image.copy()
         case None:
             pass
     return made

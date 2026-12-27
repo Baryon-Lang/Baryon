@@ -445,8 +445,8 @@ the computer picks, and no file has.
 
 Some texts have more to them than a `Text` can say: several fonts or colours, space between
 letters, an indent, a box of a fixed size, an outline or a turn. Those stay pixels, `text` is
-`None`, and `left_out` names the layer. So do texts that a person painted on, and those with
-[filters](image-gimp-filters.md).
+`None`, and `left_out` names the layer. So do texts that a person painted on. One with
+[filters](image-gimp-filters.md) is a text that [keeps them](image-editing.md#a-text-with-filters).
 
 `save_layers` and `Editor.save` write the letters back with the pixels, so that GIMP 3 opens the
 layer as a text. When its words change there, GIMP draws it anew in the font of that name, or in one

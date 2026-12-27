@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Texts keep their filters, and filters their texts**: a title with a shadow from GIMP opens as a
+  text whose words can be changed, in the example photo editor too, and `.xcf` files keep both.
+  `Editor.change_text` takes what the filters make of the new letters, `Editor.written`. A text no
+  longer turns into pixels when a filter that stays is put on it.
 - **Cutting out soft edges in about half the time**: `Selection.foreground` keeps to the box around
   the pixels in question and does less work for each. The example photo editor says "Finding the
   edges ..." while its Fine edges are at work.

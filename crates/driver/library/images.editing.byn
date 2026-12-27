@@ -431,7 +431,7 @@ class Editor(Struct):
         return copied_text(self.layers[self.chosen].text)
 
     def change_text(
-        self: InOut[Self], text: Text
+        self: InOut[Self], text: Text, image: Image | None = None
     ) -> Raises[tuple[int, int, int, int], OSError | ValueError]:
         """Writes `text` in place of what the chosen layer says, and gives the part of the picture
         that changed. Take `text()`, change what should be different, and give it back. A selection
@@ -440,16 +440,30 @@ class Editor(Struct):
         Calls that follow each other are one step, as while a person types, until `settle` or
         another step.
 
+        A text with `filters()` also needs the `image` that they make of `written(text)`, and keeps
+        them. For one without, leave it out.
+
         # Errors
 
-        `ValueError` when the chosen layer is no text, and as for `add_text`. Nothing changes then.
+        `ValueError` when the chosen layer is no text, when there are filters and no `image` as
+        large as the picture, or an `image` and no filters, and as for `add_text`. Nothing changes
+        then.
         """
         chosen = self.chosen
         before = copied_text(self.layers[chosen].text)
         if before is None:
             raise ValueError("the chosen layer is no text")
+        if (image is None) != (len(self.layers[chosen].filtered) == 0):
+            kind = "has no filters" if image is not None else "has filters: give what they make"
+            raise ValueError(f"the text {kind}")
         letters = letters_of(text, self.size)
         is_first = self._is_settled or self._going != Going.TEXT
+        match image:
+            case Image() as shown:
+                self._change_filtered(text, shown, self._lettered(letters), is_first)
+                return self._refresh((0, 0, self.size[0], self.size[1]))
+            case None:
+                pass
         # The part that the step keeps: where letters were or are. Before it, the rest was clear.
         box = letters.box
         if is_first:
@@ -471,11 +485,7 @@ class Editor(Struct):
             self.layers[chosen].image.paste("#00000000", box)
             if letters.box[0] < letters.box[2]:
                 self.layers[chosen].image.paste(letters.image, letters.box)
-        self._going = Going.TEXT
-        self._is_settled = False
-        if self.layers[chosen].name == text_name(before):
-            self.layers[chosen].name = text_name(text)
-        self.layers[chosen].text = copied_text(text)
+        self._say(text, before)
         return box if box[0] >= box[2] else self._refresh(box)
 
     def move_layer(

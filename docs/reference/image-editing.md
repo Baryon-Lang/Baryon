@@ -35,7 +35,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`picture()`](#files) | What all layers make, with what is clear |
 | [`add_adjustment(adjustment, name)`, `change_adjustment(adjustment, *, same_step=False)`](#adjustment-layers) | A layer that changes the colours of those below it, and other settings for it |
 | [`change_effects(effects)`](#layer-effects) | The shadow, stroke, glow or colours that follow the shape of a layer or a group |
-| [`add_text(text)`, `text()`, `change_text(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
+| [`add_text(text)`, `text()`, `change_text(text)`, `written(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
 | [`add_mask()`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
@@ -367,7 +367,7 @@ step, as while a person pulls a slider. A selection does not hold it back. To ke
 is selected, mix the two yourself: `selection.apply(editor.unfiltered(), made)`. Each call gives the
 part of the picture that changed.
 
-The filters stay through `move_layer`, `crop`, `convert`, `copy_layer`, a mask, and changes of how
+The filters stay through `change_text`, `move_layer`, `crop`, `convert`, `copy_layer`, a mask, and changes of how
 the layer shows. Anything else that changes its pixels, such as a stroke, `replace`,
 `transform_layer` or `resize`, makes what the filters made the layer's own pixels, and `filters()`
 is empty then; `undo` brings them back. `replace(pixels())` does only that. GIMP lets you paint
@@ -375,7 +375,7 @@ below the filters; here you take them away first and put them back after it.
 
 A layer with filters takes twice the memory, 192 MB for 24 million pixels. On 4 cores
 `change_filters` takes about 0.17 seconds for so many, beside the time of the filters. A text
-becomes pixels under a filter. `save` keeps filters with GIMP's names in an `.xcf` file, for GIMP 3
+[stays a text](#a-text-with-filters) under them. `save` keeps filters with GIMP's names in an `.xcf` file, for GIMP 3
 and for [`images.gimp_filters`](image-gimp-filters.md#saving-a-file), which runs them. With any
 other the layer is saved as what they made.
 
@@ -845,10 +845,47 @@ another step. It gives the part that changed. In a picture of 24 million pixels 
 takes about 0.06 seconds and each after it less than 0.01, on 4 cores.
 
 The layer stays a text through `move_layer`, `crop`, `copy_layer`, a mask, and changes of how it
-shows. Anything else that changes its pixels, such as a stroke, a filter, `transform_layer` or
-`resize`, makes it a layer like any other, for which `text()` is `None`; `undo` makes it a text
+shows, and under filters that stay. Anything else that changes its pixels, such as a stroke,
+`replace`, `transform_layer` or `resize`, makes it a layer like any other, for which `text()` is `None`; `undo` makes it a text
 again. An [`.xcf` file](image-layers.md#the-letters-of-a-text) keeps the words, for GIMP too. In
 one of another format the letters are pixels.
+
+### A text with filters
+
+A text can have [filters that stay](#filters-that-stay), such as the shadow that a title from GIMP
+has. They work on its letters, so new words need new pixels from them. `written(text)` gives the
+letters alone, and `change_text` takes what your filters make of those as its second argument:
+
+```python
+from images import Image
+from images.editing import Editor, LayerFilter, Text
+from images.gimp_filters import use_filters, with_filters
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#ffffff"))
+    editor.add_text(Text("Moon", size=64.0, color="#203040", at=(60, 40)))
+    # Two columns to the right, three rows down, two pixels soft, in black at half strength.
+    shadow = LayerFilter(
+        "gegl:dropshadow", [2.0, 3.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.5]
+    )
+    use_filters(editor, [shadow])
+
+    text = editor.text()
+    if text is not None:
+        text.text = "Full moon"
+        editor.change_text(text, with_filters(editor.written(text), editor.filters()))
+    print(editor.layers[editor.chosen].name, [each.name.copy() for each in editor.filters()])
+    editor.save("card.xcf")
+```
+
+```text
+Full moon ['gegl:dropshadow']
+```
+
+Without that second argument `change_text` raises a `ValueError` for such a text and changes
+nothing, so the letters and what you see cannot come apart. In `card.xcf` GIMP finds the words and
+the shadow, and can change both.
 
 ## The whole picture
 
