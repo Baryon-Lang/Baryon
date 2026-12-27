@@ -68,9 +68,9 @@ def hue_saturation(
     check_share("overlap", overlap)
     change = (hue / 180.0, saturation, lightness)
     if around is None:
-        return numbers_changed(image, change, _turn)
+        return numbers_changed(image, change, _turn, least=3000000)
     check_finite(around)
-    return numbers_changed(image, (change, around, overlap), _turn_some)
+    return numbers_changed(image, (change, around, overlap), _turn_some, least=3000000)
 
 
 def hue_chroma(
@@ -91,7 +91,7 @@ def hue_chroma(
     `ValueError` when a setting is not finite.
     """
     check_three((hue, chroma, lightness))
-    return light_changed(image, (hue, chroma, lightness), _move)
+    return light_changed(image, (hue, chroma, lightness), _move, least=1000000)
 
 
 def color_balance(
@@ -123,7 +123,8 @@ def color_balance(
         check_signed(name, amount[0])
         check_signed(name, amount[1])
         check_signed(name, amount[2])
-    return numbers_changed(image, (shadows, midtones, highlights, preserve_luminosity), _balance)
+    settings = (shadows, midtones, highlights, preserve_luminosity)
+    return numbers_changed(image, settings, _balance, least=3000000)
 
 
 def color_temperature(
@@ -229,7 +230,7 @@ def gradient_map(image: Image, colors: list[str]) -> Raises[Image, ValueError]:
 
     `ValueError` when there is no colour, or one is not a colour that `Image.rectangle` takes.
     """
-    return numbers_changed(image, _listed(colors), _on_gradient)
+    return numbers_changed(image, _listed(colors), _on_gradient, least=3000000)
 
 
 def palette_map(image: Image, colors: list[str]) -> Raises[Image, ValueError]:
@@ -245,7 +246,7 @@ def palette_map(image: Image, colors: list[str]) -> Raises[Image, ValueError]:
 
     `ValueError` when there is no colour, or one is not a colour that `Image.rectangle` takes.
     """
-    return numbers_changed(image, _listed(colors), _on_palette)
+    return numbers_changed(image, _listed(colors), _on_palette, least=3000000)
 
 
 def rotate_colors(
@@ -278,7 +279,7 @@ def rotate_colors(
     check_finite(kept.hue)
     check_share("below", kept.below)
     check_share("saturation", kept.saturation)
-    return numbers_changed(image, (source, destination, kept), _rotate)
+    return numbers_changed(image, (source, destination, kept), _rotate, least=3000000)
 
 
 def decompose(image: Image, model: Model) -> Raises[list[Image], ValueError]:
