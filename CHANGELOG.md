@@ -7,6 +7,11 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+### Fixed
+
+- `median_blur` of a picture with an alpha channel ended the program at a radius from 817 to 1000
+  ([#3705](https://github.com/Baryon-Lang/Baryon/issues/3705), found by Claude).
+
 ### Speed
 
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as

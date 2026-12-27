@@ -59,15 +59,16 @@ def _medians[T: Number](
     reaches = Array.zeros(2 * radius + 1, int)
     for i in range(len(reaches)):
         reaches[i] = _reach(radius, i - radius)
-    weights = Array.ones(group * group, i32)
+    # A circle of radius 1000 weighs 3.2 thousand million, which `u32` holds and `i32` does not.
+    weights = Array.ones(group * group, u32)
     if colors < channels:
         for i in range(len(weights)):
-            weights[i] = i32(floor(i / (group * group - 1) * _STEPS + 0.5))
+            weights[i] = u32(floor(i / (group * group - 1) * _STEPS + 0.5))
     for row in prange(rows):
         # What the circle can meet on its way along the row. The number at `[column + radius, i]` is
         # that of the row `i - radius` below and the column before `column`, where it starts.
         near = Array.zeros((columns + 2 * radius + 1, len(reaches)), i32)
-        shares = Array.ones((columns + 2 * radius + 1, len(reaches)), i32)
+        shares = Array.ones((columns + 2 * radius + 1, len(reaches)), u32)
         for channel in range(channels):
             is_weighed = channel < colors and colors < channels
             for i in range(len(reaches)):
@@ -78,8 +79,8 @@ def _medians[T: Number](
                     if is_weighed:
                         shares[x, i] = weights[number(samples[y, column, colors])]
             if colors < channels and not is_weighed:
-                shares.fill(i32(1))
-            counts, sums = Array.zeros(group * group, i32), Array.zeros(group, i32)
+                shares.fill(u32(1))
+            counts, sums = Array.zeros(group * group, u32), Array.zeros(group, u32)
             total = 0
             for i in range(len(reaches)):
                 for x in range(radius - reaches[i], radius + reaches[i] + 1):
