@@ -17,7 +17,7 @@ measuring what GIMP 3.2.2 gives for small pictures, which `crates/driver/tests/f
 
 from math import atan2, hypot, sqrt
 
-from images_blur import Border, around, gaussian_blurred
+from images_blur import Border, gaussian_blurred
 from images_colors import encoded, linear
 from images_gauss import blurred_light
 from images_tones import luminance
@@ -95,9 +95,13 @@ def high_passed(
                     continue
                 negative = 1.0 - encoded(blurred[row, column, channel])
                 both = cover * negative + under * encoded(picture[row, column, channel])
-                number = _raised(linear(both / alpha), _TO_NUMBER)
-                result[row, column, channel] = _raised((number - 0.5) * contrast + 0.5, 2.2)
+                result[row, column, channel] = stressed(both / alpha, contrast)
     return result
+
+
+def stressed(number: f64, contrast: f64) -> f64:
+    """The light of the sRGB `number`, `contrast` times as far from the middle, as in High Pass."""
+    return _raised((_raised(linear(number), _TO_NUMBER) - 0.5) * contrast + 0.5, 2.2)
 
 
 def edges(picture: Array[f64, 3], edge: Edge, amount: f64, border: Border) -> Array[f64, 3]:
@@ -108,20 +112,70 @@ def edges(picture: Array[f64, 3], edge: Edge, amount: f64, border: Border) -> Ar
     strongest of eight directions. GRADIENT compares a pixel with the next, ROBERTS along the
     diagonals, and DIFFERENTIAL in blocks of four: these three are sensitive to noise and lie half a
     pixel off. LAPLACE, the difference from the eight around, is negative on the bright side."""
-    result = picture.copy()
-    for row in prange(picture.shape[0]):
-        for column in range(picture.shape[1]):
-            near = Array.zeros((3, 3, 3), f64)
-            for place in range(9):
-                i, j = place // 3, place % 3
-                color = around(picture, row + i - 1, column + j - 1, border)
-                near[0, i, j] = encoded(color[0])
-                near[1, i, j] = encoded(color[1])
-                near[2, i, j] = encoded(color[2])
-            for channel in range(3):
-                change = _edge(near[channel, :, :].copy(), edge, amount)
-                result[row, column, channel] = linear(change)
+    return edges_among(picture, edge, amount, border, False, _number_of_light, _light_of_change)
+
+
+def edges_among[T: Number, S](
+    samples: Array[T, 3], edge: Edge, amount: f64, border: Border, settings: S,
+    number: Callable[[T, S], f64], store: Callable[[f64, S], T],
+) -> Array[T, 3]:
+    """`edges` for any number type and any count of channels, the last of an even one being the
+    alpha. `number` gives the sRGB number of a sample and `store` the sample for a change of them,
+    both with the `settings`."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    result = samples.copy()
+    for row in prange(rows):
+        # The numbers of the row above, the row itself and the one below, with a pixel more at
+        # either end, all channels of a pixel together.
+        near = Array.zeros((3, (columns + 2) * colors), f64)
+        for i in range(3):
+            y = _inside(row + i - 1, rows, border)
+            if y < 0:
+                near[i, :] = _outside(border)
+                continue
+            for column in range(columns):
+                for channel in range(colors):
+                    place = (column + 1) * colors + channel
+                    near[i, place] = number(samples[y, column, channel], settings)
+            for end in range(2):
+                x = _inside(-1 if end == 0 else columns, columns, border)
+                for channel in range(colors):
+                    past = _outside(border) if x < 0 else near[i, (x + 1) * colors + channel]
+                    near[i, end * (columns + 1) * colors + channel] = past
+        block = Array.zeros((3, 3), f64)
+        for column in range(columns):
+            for channel in range(colors):
+                for i in range(3):
+                    for j in range(3):
+                        block[i, j] = near[i, (column + j) * colors + channel]
+                result[row, column, channel] = store(_edge(block, edge, amount), settings)
     return result
+
+
+def _inside(place: int, size: int, border: Border) -> int:
+    """The row or column, of `size`, that `border` shows at `place`, at most one past an end; -1 for
+    none."""
+    if 0 <= place < size:
+        return place
+    if border == Border.LOOP:
+        return place % size
+    return max(0, min(size - 1, place)) if border == Border.CLAMP else -1
+
+
+def _outside(border: Border) -> f64:
+    """The sRGB number that `border` puts past the ends, where it shows no pixel."""
+    return encoded(1.0) if border == Border.WHITE else 0.0
+
+
+def _number_of_light(light: f64, unused: bool) -> f64:
+    """The sRGB number for `light`."""
+    return encoded(light)
+
+
+def _light_of_change(change: f64, unused: bool) -> f64:
+    """The light of a `change` of sRGB numbers."""
+    return linear(change)
 
 
 def sobel(picture: Array[f64, 3], across: bool, down: bool, signed: bool) -> Array[f64, 3]:

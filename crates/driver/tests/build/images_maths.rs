@@ -246,6 +246,62 @@ even noise of 0.2: 0.300 to 0.700
 hurled at 0.25: 0.25 of the pixels
 ";
 
+/// The filters that sharpen or find edges give a picture of 8 bits the samples they give it as
+/// light, though they take most of them from tables.
+#[test]
+fn sharpening_with_tables_changes_no_sample() -> io::Result<()> {
+    let found = printed_beside(
+        "images-sharpen",
+        include_str!("../fixtures/images/sharpen.byn"),
+        &[
+            (
+                "images_blur.byn",
+                include_str!("../../library/images_blur.byn"),
+            ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_edges.byn",
+                include_str!("../../library/images_edges.byn"),
+            ),
+            (
+                "images_gauss.byn",
+                include_str!("../../library/images_gauss.byn"),
+            ),
+            (
+                "images_sharpen.byn",
+                include_str!("../../library/images_sharpen.byn"),
+            ),
+            (
+                "images_steps.byn",
+                include_str!("../../library/images_steps.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_tones.byn",
+                include_str!("../../library/images_tones.byn"),
+            ),
+        ],
+        &[],
+    )?;
+    assert_eq!(found, SHARPEN);
+    Ok(())
+}
+
+/// What `sharpen.byn` prints.
+const SHARPEN: &str = "\
+34600 samples in 16 pictures
+unsharp mask 0
+high pass 0
+difference 0
+edge 0
+";
+
 /// The filters that follow published rules or our own, not GIMP's, give what those rules say.
 #[test]
 fn own_rules_give_the_numbers_worked_out() -> io::Result<()> {
