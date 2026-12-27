@@ -199,7 +199,13 @@ def _above(
 ) -> Array[bool, 2]:
     """The unmasked pixels of `data` above `level`, or above their own of `levels` when given,
     the rows shared among every core. NaN is never above a threshold."""
-    above: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1])) != 0.0
+    above: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1]), bool)
+    if levels is None and mask is None:
+        # Several pixels at once, which the questions below would prevent.
+        for i in prange(data.shape[0]):
+            for j in range(data.shape[1]):
+                above[i, j] = data[i, j] > level
+        return above
     for i in prange(data.shape[0]):
         for j in range(data.shape[1]):
             threshold = level
