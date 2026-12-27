@@ -373,6 +373,11 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Kernels are sampled faster, on every core**, with the same bits:
+  `Gaussian2DKernel(20.0, mode="oversample")` takes 10 ms on one core and 2.6 on four where it took
+  37, a tilted one 17 and 5 where it took 125, and `discretize_model` and `Model2DKernel` of many
+  samples a third of the time or less on four cores
+  ([Cost](docs/reference/astrobaryon-convolution.md#cost), roadmap 4.2.9.14).
 - **CCD images are made and divided faster.** `CCDData(image, unit="adu")` takes 2.4 µs more than
   its copies where it took 50, as do other small jobs that read a unit from text, and dividing a
   512 by 512 image by a flat, both with uncertainties, takes 2.2 ms on one core where it took 4.4;
@@ -499,6 +504,9 @@ each may carry new features as well as fixes.
   took 0.69, and making a `WCS` from a header takes a fifth of the time.
 
 ### What may need a change in your program
+- `Model2DKernel` and `discretize_model` give a model of your own the points of one row of pixels at
+  a time, several rows at once, where it was given all of them together: its value at a point must
+  depend on that point alone, and what it prints comes in any order (roadmap 4.2.9.14).
 - A statistic given to `bootstrap` or `jackknife_stats`, and the `bootfunc` of `astrobaryon.stats`'s
   `bootstrap`, run for several samples at a time once there are 8,192 values in all, so what the
   function prints comes in any order (roadmap 4.2.9.13).
