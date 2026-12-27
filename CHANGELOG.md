@@ -376,6 +376,12 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Photometry through sky apertures** holds the positions of its apertures as columns, not as one
+  `SkyCoord` each: on one core, `aperture_photometry` of 2,000 stars takes 3.1 ms where 1.0.0 took
+  5.7, and of 100,000 stars 180 ms where it took 530 (Photutils: 4.8 and 290 ms), with the same
+  digits. A `SkyPolygonAperture` from a list of positions in two frames now raises the `ValueError`
+  of the other sky apertures; its `positions` stopped the program before
+  ([sky apertures](docs/reference/photutils-sky-apertures.md)).
 - **`a.max(axis=k)`, `a.min(axis=k)`, `a.std(axis=k)` and `a.var(axis=k)` along the axes before the
   last**, on one core: the largest of 15 images of 1024 by 1024 pixels takes 20 ms where it took 38,
   and 2 ms where it took 22 for 8-bit pixels, whose last axis gains as much. `std` and `var` store
