@@ -278,6 +278,7 @@ is the window around it:
 | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down, Half size, Double size | Change the whole picture, every layer of it |
 | Layer: New, Copy, Delete, Raise, Lower | Put a clear layer or a copy above the chosen one, take that one out, and swap it with the one above or below it. The list has the highest layer first |
 | Layer: Add mask, Apply mask, Delete mask, Select by mask | Hide what is not selected of the layer without losing it; clear what the mask hides, or show all of it again; select what the mask shows |
+| Layer: Merge down, Flatten | Lay the chosen layer on the one below for good, or make one layer of all |
 | Layer: Scale and turn | Shows a frame with handles round the layer, or round what is selected of it. Pull a corner or a side to scale, inside to move and outside to turn; Shift gives a corner any shape, and a turn steps of 15 degrees. The panel takes numbers, a slant and mirroring too, until Keep or Drop |
 | Change its mask, for a layer that has one | While it is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer and black hides it |
 | Filter | Twelve filters for the chosen layer: Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges and Tiles. Negative and Grey act at once; the others show their settings |

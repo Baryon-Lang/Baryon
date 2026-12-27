@@ -24,7 +24,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
 | [`limit_steps(memory)`, `steps_memory`](#steps) | How many bytes the steps may take, and how many they do |
-| [`choose(layer)`, `add_layer(name, image, at)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`](#layers) | Which layer the rest changes, and the list of layers |
+| [`choose(layer)`, `add_layer(name, image, at)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`, `merge_down()`, `flatten()`](#layers) | Which layer the rest changes, and the list of layers |
 | [`add_text(text)`, `text()`, `change_text(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
 | [`add_mask()`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
@@ -272,6 +272,12 @@ chosen then. `change_look` changes the opacity, from 0 to 1, the [blend
 mode](image-filters.md#laying-one-picture-on-another) and whether the layer shows. A slider calls it
 many times while it is pulled; calls that follow each other are one step, until `settle`, which a
 window calls when the mouse button goes down.
+
+`merge_down()` lays the chosen layer on the one below for good, with its mask and its opacity. The
+layer that comes out has the name and the blend mode of the lower one. When that is `NORMAL` the
+picture stays as it was, but for rounding: by a few of 255 where both layers let something through.
+`flatten()` makes one layer of all, and hidden ones go. Each is one step, so `undo` brings the
+layers back.
 
 ### A picture as a layer
 
