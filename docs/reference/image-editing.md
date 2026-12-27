@@ -373,9 +373,9 @@ below the filters; here you take them away first and put them back after it.
 
 A layer with filters takes twice the memory, 192 MB for 24 million pixels. On 4 cores
 `change_filters` takes about 0.17 seconds for so many, beside the time of the filters. A text
-becomes pixels under a filter. `save` does not keep the filters yet: opened again, the layer holds
-what they made. Those that GIMP 3 keeps in its files are read by
-[`images.gimp_filters`](image-gimp-filters.md), which runs filters by GIMP's names as well.
+becomes pixels under a filter. `save` keeps filters with GIMP's names in an `.xcf` file, for GIMP 3 and for
+[`images.gimp_filters`](image-gimp-filters.md#saving-a-file), which runs them. With any other the
+layer is saved as what they made.
 
 ## Layers
 

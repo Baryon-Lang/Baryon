@@ -205,7 +205,8 @@ class Editor(Struct):
         lossless: bool = False,
     ) -> Raises[None, OSError | ValueError]:
         """Saves the layers for a name that `Editor.open` takes them from, and otherwise the
-        picture they make, in the format that the ending names, as `Image.save` does.
+        picture they make, in the format that the ending names, as `Image.save` does. An `.xcf` file
+        keeps the filters of a layer too, when they are GIMP's (`images.gimp_filters`).
 
         PNG, WebP, TIFF, BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only
         what is clear all through. The others have no room for that and get `flat`, on black.

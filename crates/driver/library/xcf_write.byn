@@ -20,7 +20,7 @@ from images_solid import solid_mode
 from images_xcf import FIRST_MODE, PASSES, PERCEPTUAL, modes, older_modes
 from xcf_filters_write import can_keep, filter_bytes
 from xcf_guides import GUIDES, guides_property
-from xcf_paths import VECTORS, vectors_property
+from xcf_paths import VECTORS, path_part, vectors_property
 from xcf_read import (
     APPLY_MASK,
     BLEND_SPACE,
@@ -94,7 +94,7 @@ def written(
     _put(out, COMPRESSION, 4)
     _put(out, 1, 4)
     _put(out, 1, 1)
-    if paths is not None and len(paths) > 0:
+    if paths is not None and len(paths) > 0 and not out.has_filters:
         kept = vectors_property(paths)
         _put_property(out, VECTORS, len(kept))
         _put_bytes(out, kept, len(kept))
@@ -118,14 +118,23 @@ def written(
             _put_bytes(out, held, len(held))
     _put(out, 0, 8)
     at = out.length
-    # The places of the layers, then a 0, and those of the channels, then another.
-    _put(out, 0, 8 * (_count(layers) + count + (3 if out.has_filters else 2)))
+    # The places of the layers, then a 0, and those of the channels, then another. In a newer file
+    # those of the paths follow in the same way.
+    more = len(paths) if paths is not None else 0
+    _put(out, 0, 8 * (_count(layers) + count + (3 + more if out.has_filters else 2)))
     at = _write_all(out, layers, [], at, width, height) + 8
     if channels is not None:
         for name in channels:
             _point_here(out, at)
             at += 8
             _write_channel(out, name, channels[name])
+    if paths is not None and out.has_filters:
+        at += 8
+        for name in paths:
+            _point_here(out, at)
+            at += 8
+            part = path_part(name, paths[name])
+            _put_bytes(out, part, len(part))
     return out.data[0:out.length].copy()
 
 

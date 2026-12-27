@@ -120,6 +120,38 @@ fn odd_filters_of_gimp_are_errors() -> io::Result<()> {
     Ok(())
 }
 
+/// What the program that saves files with filters prints.
+const WRITTEN: &str = "\
+filters 022 54 True 1
+  edited: True
+filters-stack 022 6 True 1
+  edited: True
+changed: [2.0] True
+Vignette: 0 True
+gegl:box-blur: 0 True
+without: 013
+";
+
+/// Filters go into a file and come back, and the file is, byte for byte, the one that GIMP opened
+/// and showed the same picture for.
+#[test]
+fn filters_are_saved_as_gimp_keeps_them() -> io::Result<()> {
+    let main = include_str!("../fixtures/gimp_xcf/filters_written.byn");
+    let directory = package("gimp-filters-written", &[("main.byn", main)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp_xcf");
+    for name in ["filters.xcf", "filters-stack.xcf"] {
+        fs::copy(fixtures.join(name), directory.join(name))?;
+    }
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), WRITTEN);
+    let name = "written-filters-stack.xcf";
+    assert!(fs::read(directory.join(name))? == fs::read(fixtures.join(name))?);
+    Ok(())
+}
+
 /// The page of the reference holds what its program prints.
 #[test]
 fn the_page_about_filters_of_gimp_holds() -> io::Result<()> {

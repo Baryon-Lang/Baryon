@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Filters go back into `.xcf` files**: `save_layers` and `Editor.save` keep the filters of a layer
+  that GIMP 3 knows, with its pixels before them, so that GIMP shows and changes them (roadmap
+  4.8.10.32).
 - **The filters of a GIMP 3 file in the photo editor example**: Filters, in the Layer menu, shows
   those that the file keeps on a layer, to change, hide, move or take away (roadmap 4.8.10.31).
 - **Files in which GIMP 3 keeps filters on layers**: `open_filtered` and `open_editor` of

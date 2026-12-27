@@ -1,5 +1,5 @@
 """Internal file of the image library (roadmap 4.8.18.6): the paths of XCF files, read in the three
-ways GIMP has written them and written in one. A program cannot import this file.
+ways GIMP has written them, and written in the last two. A program cannot import this file.
 
 - `PATHS`, from GIMP 2.8 and before, for paths it could write as one row of points.
 - `VECTORS`, for all others, until version 18 of the format.
@@ -12,7 +12,7 @@ They are laid out as GIMP's published specification says
 """
 
 from images.paths import Curve, Node, Path
-from xcf_read import Xcf, bad_xcf, last, text, word
+from xcf_read import VISIBLE, Xcf, bad_xcf, last, text, word
 
 PATHS: Final = 23  # the property of the first way
 VECTORS: Final = 25  # that of the second
@@ -200,14 +200,45 @@ def vectors_property(paths: dict[str, Path]) -> Raises[Array[u8, 1], ValueError]
         # GIMP numbers the path itself. It is shown, not chained, and has no data attached.
         for value in [0, 1, 0, 0, len(paths[name].curves)]:
             at = _put(out, at, value)
-        for curve in paths[name].curves:
-            for value in [1, int(curve.closed), 2, 3 * len(curve.nodes)]:
-                at = _put(out, at, value)
-            for node in curve.nodes:
-                at = _put_point(out, at, 1, node.before)
-                at = _put_point(out, at, 0, node.point)
-                at = _put_point(out, at, 1, node.after)
+        at = _put_curves(out, at, paths[name])
     return out
+
+
+def path_part(name: str, path: Path) -> Raises[Array[u8, 1], ValueError]:
+    """The part of the file that holds `path` from version 18 of the format on: its name, how many
+    bytes follow, its properties, a version, and its strokes.
+
+    # Errors
+
+    `ValueError` as for `vectors_property`."""
+    if len(path.curves) > 0:
+        path.bounds()
+    letters = name.encode()
+    size = 28
+    for curve in path.curves:
+        size += 16 + 36 * len(curve.nodes)
+    out: Array[u8, 1] = Array.zeros(4 + len(letters) + 1 + 4 + size, u8)
+    at = _put(out, 0, len(letters) + 1)
+    out[at:at + len(letters)] = letters
+    at += len(letters) + 1
+    # It is shown, which is its one property.
+    for value in [size, VISIBLE, 4, 1, 0, 0, 1, len(path.curves)]:
+        at = _put(out, at, value)
+    _put_curves(out, at, path)
+    return out
+
+
+def _put_curves(out: InOut[Array[u8, 1]], start: int, path: Path) -> int:
+    """Writes the strokes of `path` from `start` on, and gives where they end."""
+    at = start
+    for curve in path.curves:
+        for value in [1, int(curve.closed), 2, 3 * len(curve.nodes)]:
+            at = _put(out, at, value)
+        for node in curve.nodes:
+            at = _put_point(out, at, 1, node.before)
+            at = _put_point(out, at, 0, node.point)
+            at = _put_point(out, at, 1, node.after)
+    return at
 
 
 def _put(out: InOut[Array[u8, 1]], at: int, value: int) -> int:

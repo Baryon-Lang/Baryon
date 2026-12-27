@@ -10,6 +10,7 @@ GIMP 3.2.2 wrote. `xcf_filters` reads the same back.
 from images_gimp_names import CHANNELS, HUES, LEVELS, settings_of
 from images_layer_filters import LayerFilter
 from images_layered import Layer
+from images_tones import Curve, curve_through
 from xcf_filters import ARGUMENT, REPLACE
 from xcf_read import FLOAT_OPACITY, MODE, VISIBLE
 
@@ -49,7 +50,7 @@ def filter_bytes(filter: LayerFilter) -> Raises[list[int], ValueError]:
     """The bytes of one filter up to the place of its mask: its names, the version of the filter,
     and its properties."""
     made: list[int] = []
-    for name in [filter.name.copy(), "gimp-image", filter.name.copy(), "0:0"]:
+    for name in [filter.name.copy(), "gimp-image", filter.name.copy(), _version_of(filter.name)]:
         _add_text(made, name)
     _add_property(made, VISIBLE, _number(int(filter.visible)))
     _add_property(made, FLOAT_OPACITY, _float(1.0))
@@ -80,6 +81,11 @@ def filter_bytes(filter: LayerFilter) -> Raises[list[int], ValueError]:
     return made
 
 
+def _version_of(operation: str) -> str:
+    """The version that GIMP 3.2.2 writes with a filter. It drops one that has another."""
+    return "1:0" if operation == "gegl:exposure" else "0:0"
+
+
 def _kept(operation: str, name: str, setting: f64) -> list[int]:
     """The kind and the bytes of one number."""
     is_whole = name == "radius" and operation != "gegl:local-threshold"
@@ -94,12 +100,18 @@ def _kept(operation: str, name: str, setting: f64) -> list[int]:
 
 def _has_curves(settings: list[f64]) -> bool:
     """Whether `settings` are those of Curves: how it reads the samples, and then for each channel
-    how many points there are and two numbers for each."""
+    how many points there are and two numbers for each, those of a point farther right last."""
     at = 1
     for _ in range(5):
         if at >= len(settings) or not (settings[at] >= 0.0 and settings[at] <= 1000.0):
             return False
-        at += 1 + 2 * int(settings[at])
+        count = int(settings[at])
+        if at + 2 * count >= len(settings):
+            return False
+        for k in range(1, count):
+            if settings[at + 1 + 2 * k] <= settings[at - 1 + 2 * k]:
+                return False
+        at += 1 + 2 * count
     return at == len(settings)
 
 
@@ -129,7 +141,17 @@ def _config(filter: LayerFilter) -> Raises[str, ValueError]:
         points = [f"{number}" for number in s[at + 1:at + 1 + 2 * count]]
         kinds = " smooth" * count
         made += f" (channel {channel}) (curve (curve-type smooth)"
-        made += f" (points {2 * count} {" ".join(points)}) (point-types {count}{kinds}))"
+        made += f" (points {2 * count} {" ".join(points)}) (point-types {count}{kinds})"
+        # GIMP draws the curve from these numbers, and works them out only when a point is moved.
+        bend: list[Curve] = []
+        if count > 0:
+            places = [(s[k], s[k + 1]) for k in range(at + 1, at + 1 + 2 * count, 2)]
+            bend.append(curve_through(places))
+        made += " (n-samples 256) (samples 256"
+        for k in range(256):
+            share = float(k) / 255.0
+            made += f" {(share if count == 0 else bend[0].at(share)):.7f}"
+        made += "))"
         at += 1 + 2 * count
     return made
 
