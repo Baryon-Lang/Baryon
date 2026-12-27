@@ -56,6 +56,15 @@ fn the_example_photo_editor_saves_few_colours() -> io::Result<()> {
     Ok(())
 }
 
+/// What the program below prints: how a picture of light is opened, its red on the screen, and that
+/// it is saved as it was.
+const LIGHT: &str = "\
+RGBA;F [[  0 137 188 225]
+ [  0 137 188 255]]
+(2, 4, 3) True
+RGB;F 0.21586053
+";
+
 /// Light opened from an OpenEXR file and saved again is the same, also what is brighter than white.
 /// It shows as sRGB in between, and a picture of 8 bits is saved as light too.
 #[test]
