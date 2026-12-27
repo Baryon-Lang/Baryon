@@ -328,7 +328,7 @@ is the window around it:
 | --- | --- |
 | File: New, Ctrl+N | A new picture beside the others, white, black or clear, of up to 100 million pixels |
 | File: Open, Ctrl+O | Opens a PNG, JPEG or BMP file as the lowest layer with a clear one above it to paint on, or an `.xcf` file, GIMP's own, or a `.psd` or `.psb` file, Photoshop's, with its layers |
-| File: Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP, and one in `.psd` or `.psb` for Photoshop. Any other name saves what the window shows |
+| File: Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP, and one in `.psd` or `.psb` for Photoshop. Any other name saves what the window shows. A PNG file keeps all colours, or only greys, or 256, 64 or 16 colours, in which case it has 8 bits a sample and no notes of a camera; the size of the smaller file and its look show before Save, which Enter presses too |
 | File: Close, Picture | Several pictures can be open. The list Picture turns to another, which keeps its layers, steps and place, and Close leaves the one that shows. One with changes since it was saved closes at the second time of asking |
 | Edit: Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
 | Brush, Soft | How far the brush reaches, in pixels of the picture, and how much of that is a soft edge, in percent. The keys `[` and `]` make it a fifth smaller or larger, past the 60 that the slider begins with, up to 500. An outline as large as the brush follows the mouse |

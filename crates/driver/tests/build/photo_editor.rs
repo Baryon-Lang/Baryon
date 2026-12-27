@@ -145,7 +145,7 @@ fn the_example_photo_editor_survives_interrupted_strokes() -> io::Result<()> {
     wait_for(&screen, [(620, 300), places[0]], [stroke; 2])?;
     let after = screen.colors(places)?;
     // The same with the picture saved and opened again.
-    screen.act("key ctrl+s key Return")?;
+    screen.act("key ctrl+s key Return sleep 0.5 key Return sleep 0.5")?;
     screen.act("mousemove 500 400 mousedown 1 key ctrl+o mouseup 1 type picture.png")?;
     screen.act("key Return mousemove 520 400 sleep 0.5")?;
     let ended = running.try_wait()?;
@@ -178,7 +178,7 @@ fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
     screen.act("mousemove 400 350 mousedown 1 mousemove 500 350 mouseup 1 key ctrl+z")?;
     // The last row of the Edit menu gives colours 16 bits.
     screen.act("mousemove 118 22 click 1 mousemove 118 409 click 1")?;
-    screen.act("key ctrl+s key Home key 7 key Return")?;
+    screen.act("key ctrl+s key Home key 7 key Return sleep 0.5 key Return")?;
     let saved = directory.join("7picture.png");
     let mut waits = 0;
     while !saved.exists() && waits < 500 {

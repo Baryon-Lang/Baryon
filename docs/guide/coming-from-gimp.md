@@ -241,6 +241,7 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Image > Crop to Selection, Transform | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down |
 | Image > Transform > Arbitrary Rotation, the Measure tool's Straighten | Edit: Straighten |
 | Image > Encoding | Edit: 16 bits a colour |
+| Image > Mode > Grayscale, Indexed | Save as, for a PNG file: its colours |
 | Image > Flatten Image, Layer > Merge Down | Layer: Flatten, Merge down |
 | Layer > New Layer, New Layer Group, Duplicate, Delete, Stack | Layer, or a pull in the list of layers |
 | Layer > Mask | Layer: Add mask, Apply mask, Delete mask, Select by mask; Mask above the list |
@@ -260,8 +261,8 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Paths, Edit > Stroke Path, Select > From Path, To Path | Path: Select inside, Paint along, From selection |
 | Move, Scale, Rotate, Shear, Perspective | Move the layer; Layer: Scale and turn, where Shift lets a corner go anywhere |
 
-Not in its window, though a program can do most of them: grey and indexed pictures, and the other
-filters. Printing is nowhere.
+Not in its window, though a program can do most of them: the other filters. The window works in
+colours throughout, and only a file is grey or has a palette. Printing is nowhere.
 
 ## Where to go next
 
