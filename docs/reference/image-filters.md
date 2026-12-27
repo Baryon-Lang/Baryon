@@ -14,6 +14,7 @@ come is in [roadmap](../../ROADMAP.md) 4.8.
 | [Bending](image-distorts.md) | 14 functions, from `ripple` and `lens_distortion` to `page_curl`, on a page of their own |
 | [Relief, prints and tiles](image-prints.md) | 5 functions, `emboss`, `engrave`, `newsprint`, `video_degradation` and `mosaic`, on a page of their own |
 | [Pictures seen through another](image-mapping.md) | 6 functions, from `bump_map` and `displace` to `little_planet` and `fractal_trace`, on a page of their own |
+| [Pictures laid in pieces](image-tiles.md) | 5 functions, from `tile` and `tile_seamless` to `paper_tile` and `recursive_transform`, on a page of their own |
 | [Tone mapping and dithering](image-range.md) | 5 functions, `tone_map`, `stress`, `retinex`, `color_to_grey` and `dither`, on a page of their own |
 | [`crop_to_content(image, inside=False, tolerance=0.0)`](#empty-edges) | The picture without its empty edges |
 | [`with_layer(image, layer, mode=Blend.NORMAL, opacity=1.0, selection=None)`](#laying-one-picture-on-another) | The picture with another on top |
@@ -181,5 +182,5 @@ It prints:
 On 4 cores, a photograph of 24 million 8-bit pixels takes 0.15 seconds for `with_layer`
 with 0.6 GB of memory, and 0.1 with a small selection. A 16-bit picture takes somewhat longer.
 The pages on [colours](image-colors.md#cost), [blurs](image-blurs.md#cost) and
-[detail](image-detail.md#cost), [bending](image-distorts.md#cost), [prints](image-prints.md#cost)
-and [mapping](image-mapping.md#cost) have the others.
+[detail](image-detail.md#cost), [bending](image-distorts.md#cost), [prints](image-prints.md#cost),
+[mapping](image-mapping.md#cost) and [tiles](image-tiles.md#cost) have the others.

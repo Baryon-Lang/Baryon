@@ -190,6 +190,8 @@ Exchange.
 | Map > Bump Map, Displace | `bump_map` ≠, `displace` |
 | Map > Little Planet, Panorama Projection | [`little_planet`, `panorama_view`](../reference/image-mapping.md) ≠ |
 | Map > Fractal Trace, Illusion | `fractal_trace` ≠, `illusion` ≠ |
+| Map > Tile, Small Tiles, Tile Seamless | [`tile`, `small_tiles`, `tile_seamless` ≠](../reference/image-tiles.md) |
+| Map > Paper Tile, Recursive Transform | `paper_tile` ≠, `recursive_transform` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
