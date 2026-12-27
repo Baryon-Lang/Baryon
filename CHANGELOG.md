@@ -376,6 +376,11 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`sum`, `mean`, `var`, `std`, `min` and `max` along an axis run on every core** for large float
+  arrays, with the same digits: for 15 images of 1024 × 1024, `a.mean(axis=0)` takes 3.6 ms on four
+  cores where it took 15, `a.std(axis=0)` 5.6 where it took 32, and `a.max(axis=0)` 3.8 where it took
+  18; on one core 1.1 to 2.5 times as fast
+  ([reductions along an axis](docs/reference/array-methods.md#reductions-along-an-axis)).
 - **`a.sum()`, `a.mean()` and `a.dot(b)` of large arrays run on every core**, with the same bits:
   16 million `f64` take 2.3 ms on four cores where they took 7.5. Those of a view, such as a column,
   a transpose or `image[::2, ::2]`, no longer copy it whole first: 2 to 7 times as fast on one core,
