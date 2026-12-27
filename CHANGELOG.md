@@ -272,6 +272,8 @@ each may carry new features as well as fixes.
 - **Programs that save pictures build faster**: the compiler leaves out the writers of the formats
   that a program never saves. One that opens a file and saves a PNG builds with `--release` in
   4.9 s where it took 5.9 ([Saving](docs/reference/images.md#saving), roadmap 2.61).
+- FITS headers with many cards: writing 2,000 cards and reading them back takes 0.12 s where 1.0.0
+  took 0.69, and making a `WCS` from a header takes a fifth of the time.
 
 ### What may need a change in your program
 
