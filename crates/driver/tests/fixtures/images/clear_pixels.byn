@@ -1,0 +1,96 @@
+"""`crop_to_content`, `threshold_alpha` and `semi_flatten` of `images.filters` (roadmap 4.8.174)."""
+
+from images import Image
+from images.filters import crop_to_content, semi_flatten, threshold_alpha
+from images.layers import with_layer
+
+
+def flat(image: Image) -> Raises[str, ValueError]:
+    """The mode, the size and the samples of a small picture of up to 8 bits, row by row."""
+    pixels = image.convert("RGBA").to_array(u8)
+    rows: list[str] = []
+    for row in range(image.height):
+        found = ""
+        for column in range(image.width):
+            r, g, b = pixels[row, column, 0], pixels[row, column, 1], pixels[row, column, 2]
+            found += f" {r},{g},{b},{pixels[row, column, 3]}"
+        rows.append(found)
+    return f"{image.mode} {image.width}x{image.height}" + " |".join(rows)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    print("half clear pixels")
+    soft: Array[u8, 3] = Array.zeros((1, 5, 4), u8)
+    for column in range(5):
+        for channel, sample in enumerate([200, 100, 0, [0, 76, 127, 128, 255][column]]):
+            soft[0, column, channel] = u8(sample)
+    leaf = Image.fromarray(soft)
+    print(flat(threshold_alpha(leaf)))
+    print(flat(threshold_alpha(leaf, 0.0)))
+    print(flat(threshold_alpha(leaf, 1.0)))
+    print(flat(semi_flatten(leaf)))
+    print(flat(semi_flatten(leaf, "navy")))
+    # The half clear ones are what `with_layer` makes of them, whatever the mode.
+    for mode in ["RGBA", "LA", "RGBA;16", "LA;16", "RGBA;F"]:
+        there = leaf.convert(mode)
+        made = semi_flatten(there, "#204060")
+        page = Image.new(mode, there.size, "#204060")
+        laid = with_layer(page, there).convert("RGBA;16").to_array(f32)
+        ours = made.convert("RGBA;16").to_array(f32)
+        most = abs(ours[:, 1:] - laid[:, 1:]).max()
+        cut = threshold_alpha(there)
+        print(made.mode, most <= (f32(1e-4) if ";" in mode else f32(0.006)), end=" ")
+        print(cut.mode, cut.convert("RGBA").to_array(u8)[0, :, 3])
+    solid = leaf.convert("RGB")
+    print(flat(threshold_alpha(solid)) == flat(solid), flat(semi_flatten(solid)) == flat(solid))
+    few = leaf.convert("RGB").quantize(4)
+    print(threshold_alpha(few).mode, semi_flatten(few).mode, crop_to_content(few).mode)
+
+    print("empty edges")
+    sheet = Image.new("RGB", (300, 200), "white")
+    sheet.rectangle((40, 30, 59, 49), fill="red")
+    sheet.rectangle((200, 130, 219, 159), fill="blue")
+    for mode in ["RGB", "L", "RGBA", "RGB;16", "RGBA;F"]:
+        there = sheet.convert(mode)
+        trimmed, close = crop_to_content(there), crop_to_content(there, inside=True)
+        print(trimmed.mode, trimmed.size, close.size, end=" ")
+        same = trimmed.to_array(f32) == there.crop((40, 30, 220, 160)).to_array(f32)
+        first = close.crop((0, 0, 20, 20)).to_array(f32)
+        last = close.crop((20, 20, 40, 50)).to_array(f32)
+        print(bool(same.all()), bool((first == there.crop((40, 30, 60, 50)).to_array(f32)).all()),
+              bool((last == there.crop((200, 130, 220, 160)).to_array(f32)).all()))
+    # One spot of dirt on the paper, a corner of another colour, and one that is not empty at all.
+    sheet.putpixel((290, 10), (250, 250, 250))
+    print(crop_to_content(sheet).size, crop_to_content(sheet, tolerance=0.05).size)
+    print(crop_to_content(sheet, tolerance=1.0).size)
+    sheet.rectangle((0, 0, 3, 3), fill="black")
+    print(crop_to_content(sheet, tolerance=0.05).size, crop_to_content(leaf).size)
+    # Clear pixels are alike whatever colour they hide.
+    hidden: Array[u8, 3] = Array.zeros((9, 9, 4), u8)
+    for row in range(9):
+        for column in range(9):
+            hidden[row, column, 0] = u8(20 * row + column)
+    hidden[4, 6, 3] = u8(9)
+    hidden[2, 3, 3] = u8(255)
+    picture = Image.fromarray(hidden)
+    print(crop_to_content(picture).size, flat(crop_to_content(picture, inside=True)))
+    empty = Image.new("RGBA", (7, 5))
+    print(crop_to_content(empty).size, crop_to_content(empty, inside=True).size)
+    print(crop_to_content(Image.new("RGB", (0, 5))).size, end=" ")
+    print(crop_to_content(Image.new("L", (1, 1))).size)
+
+    print("refused")
+    for wrong in range(4):
+        try:
+            match wrong:
+                case 0:
+                    crop_to_content(leaf, tolerance=1.5)
+                case 1:
+                    threshold_alpha(leaf, -0.1)
+                case 2:
+                    semi_flatten(leaf, "whitish")
+                case _:
+                    semi_flatten(solid, "whitish")
+            print("taken")
+        except ValueError as error:
+            print(error.message)

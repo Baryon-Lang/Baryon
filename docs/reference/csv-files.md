@@ -345,9 +345,9 @@ cells of each column of numbers, on every core. A file of a million rows with al
 0.12 s on the same 4 cores and 0.24 s on one of them, where pandas takes 0.16 s. A file read
 without them costs what it did before they were there.
 
-`to_csv` builds the text of every cell before it writes the first, and frees it all before
-it returns. Writing the same million rows
-took 2.5 s, where pandas took 2.0 s.
+`to_csv` makes the text of every cell, on every core, before it writes the first, and frees it all
+before it returns. Writing a million rows of an `i64` and two `f64` takes 0.24 s on 4 cores and
+0.49 s on one, where pandas 3.1.2 takes 2.0 s.
 
 ## Differences from pandas
 

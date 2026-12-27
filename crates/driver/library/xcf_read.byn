@@ -216,6 +216,28 @@ def read_xcf(
     return Xcf(data, layers, channels, properties, palette, paths, width, height, base, precision)
 
 
+def profile_in_xcf(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
+    """The colour profile of the file `data`, one that `is_xcf`, without reading its layers; empty
+    without one.
+
+    # Errors
+
+    `OSError` when the start of the file is damaged."""
+    version = _version(data)
+    properties, _ = _properties(data, 30 if version >= 4 else 26, version)
+    for item in properties:
+        at = item.start
+        while item.kind == PARASITES and at < item.start + item.length:
+            name, after = text(data, at)
+            size = word(data, after + 4)
+            if name == "icc-profile":
+                if after + 8 + size > item.start + item.length:
+                    raise _short()
+                return data[after + 8 : after + 8 + size].copy()
+            at = after + 8 + size
+    return Array.zeros(0, u8)
+
+
 def _short() -> OSError:
     """The error for a file that stops before something it must hold."""
     return bad_xcf("the file ends too soon")

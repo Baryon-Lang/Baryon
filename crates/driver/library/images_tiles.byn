@@ -1,0 +1,182 @@
+"""Internal file of the image library (roadmap 4.8.23.6): a small picture that is repeated over a
+layer, for the effects of `images_effects`. A program cannot import this file; `images.layers`
+re-exports `Pattern`.
+
+Where Photoshop starts a pattern, and how it scales and turns one, was read off pictures that it
+saved: `tests/fixtures/photoshop/README.md` of the driver has the measurements. The mean of two by
+two pixels, again and again, is the pyramid of L. Williams, "Pyramidal parametrics", 1983.
+"""
+
+from math import cos, floor, radians, sin
+
+from images import Image
+from images_checks import check_finite
+from images_colors import linear
+from images_light import numbers_of
+
+Box = tuple[int, int, int, int]  # left, top, right and bottom, the last two left out
+
+MOST_SCALE: Final = 100.0  # how many times as large a pattern gets at most
+LEAST_SCALE: Final = 0.01  # as small as Photoshop makes one
+
+
+class Pattern(Struct):
+    """A small picture that is repeated over a layer without a gap, for `Effect.pattern_overlay` and
+    `Effect.stroke`. Its fields can be set.
+
+    ```python
+    from images import Image
+    from images.layers import Effect, Layer, Pattern, merge_layers
+
+
+    def main() -> Raises[None, OSError | ValueError]:
+        paper = Pattern(Image.open("paper.png"), scale=0.5)
+        title = Layer(Image.open("title.png"))
+        title.effects = [Effect.pattern_overlay(paper, opacity=0.6)]
+        merge_layers([title], title.image.size).save("card.png")
+    ```
+    """
+
+    tile: Image
+    scale: f64  # 2 for twice as large, 0.01 to 100
+    angle: f64  # how far it is turned, in degrees against the clock
+    offset: tuple[f64, f64]  # how far right and down its corner lies from that of the layer, or of
+    # the picture when it does not follow the layer
+    follows_layer: bool  # whether it moves when the layer does
+
+    def __init__(
+        self, tile: Image, *, scale: f64 = 1.0, angle: f64 = 0.0,
+        offset: tuple[f64, f64] = (0.0, 0.0), follows_layer: bool = True,
+    ):
+        """A pattern of copies of `tile`. The other arguments are the fields of the same names. What
+        is out of range is refused where the pattern is used."""
+        self.tile = tile.copy()
+        self.scale = scale
+        self.angle = angle
+        self.offset = offset
+        self.follows_layer = follows_layer
+
+
+def check_pattern(pattern: Pattern) -> Raises[None, ValueError]:
+    """Raises `ValueError` when a setting of `pattern` is out of range."""
+    if pattern.tile.width < 1 or pattern.tile.height < 1:
+        raise ValueError("the tile of a pattern has no pixels")
+    if not (pattern.scale >= LEAST_SCALE and pattern.scale <= MOST_SCALE):
+        raise ValueError(f"the scale of a pattern is 0.01 to 100, not {pattern.scale}")
+    check_finite(pattern.angle)
+    for shift in [pattern.offset[0], pattern.offset[1]]:
+        if not (abs(shift) <= 1e6):
+            raise ValueError(f"the offset of a pattern is up to a million pixels, not {shift}")
+
+
+def pattern_colors(
+    pattern: Pattern, corner: tuple[int, int], region: Box, as_light: bool
+) -> Array[f32, 3]:
+    """Red, green, blue and alpha of `pattern` in each pixel of `region`, as sRGB numbers or
+    `as_light`. `corner` is the upper left one of the layer, in the same picture."""
+    left, top, right, bottom = region
+    high, wide = max(bottom - top, 0), max(right - left, 0)
+    scale = pattern.scale
+    tile = _faded(numbers_of(pattern.tile))
+    # A mean of too few pixels would flicker, so the tile is halved while that is not too small.
+    while scale <= 0.5:
+        tile = _halved(tile)
+        scale *= 2.0
+    x, y = pattern.offset
+    if pattern.follows_layer:
+        x, y = x + f64(corner[0]), y + f64(corner[1])
+    turn = radians(pattern.angle % 360.0)
+    along, down = _tidy(cos(turn)), _tidy(sin(turn))
+    is_turned = along != 1.0
+    if scale == 1.0 and not is_turned:
+        x, y = f64(floor(x + 0.5)), f64(floor(y + 0.5))  # whole pixels stay sharp
+    # A turn goes around the middles of the pixels, and scaling starts from their corners.
+    half = 0.5 if is_turned else 0.0
+    made: Array[f32, 3] = Array.zeros((high, wide, 4), f32)
+    for row in prange(high):
+        for column in range(wide):
+            ahead = f64(left + column) + half - x
+            below = f64(top + row) + half - y
+            across = along * ahead - down * below - half
+            aside = down * ahead + along * below - half
+            color = _between(tile, across / scale, aside / scale)
+            whole = color[3] if color[3] > 0.0 else 1.0
+            red, green, blue = color[0] / whole, color[1] / whole, color[2] / whole
+            if as_light:
+                red, green, blue = linear(red), linear(green), linear(blue)
+            made[row, column, 0] = f32(red)
+            made[row, column, 1] = f32(green)
+            made[row, column, 2] = f32(blue)
+            made[row, column, 3] = f32(color[3])
+    return made
+
+
+def _tidy(share: f64) -> f64:
+    """`share`, but -1, 0 and 1 for what is only a rounding away from them."""
+    nearest = f64(floor(share + 0.5))
+    return nearest if abs(share - nearest) < 1e-12 else share
+
+
+def _faded(samples: Array[f32, 3]) -> Array[f32, 3]:
+    """`samples` with an alpha, by which the colours are multiplied, so that what is clear does not
+    count where pixels are mixed."""
+    rows, columns, channels = samples.shape
+    made: Array[f32, 3] = Array.zeros((rows, columns, 4), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            alpha = samples[row, column, 3] if channels == 4 else f32(1.0)
+            for channel in range(3):
+                made[row, column, channel] = alpha * samples[row, column, channel]
+            made[row, column, 3] = alpha
+    return made
+
+
+def _halved(tile: Array[f32, 3]) -> Array[f32, 3]:
+    """The mean of each two by two pixels of `tile`. A side of an odd length goes on in the next
+    copy of the tile, so it stays as long, and holds two copies."""
+    rows, columns, _ = tile.shape
+    high = rows if rows % 2 == 1 else rows // 2
+    wide = columns if columns % 2 == 1 else columns // 2
+    made: Array[f32, 3] = Array.zeros((high, wide, 4), f32)
+    for row in prange(high):
+        first, second = 2 * row % rows, (2 * row + 1) % rows
+        for column in range(wide):
+            left, right = 2 * column % columns, (2 * column + 1) % columns
+            for channel in range(4):
+                made[row, column, channel] = f32(0.25) * (
+                    tile[first, left, channel] + tile[first, right, channel]
+                    + tile[second, left, channel] + tile[second, right, channel]
+                )
+    return made
+
+
+def _between(tile: Array[f32, 3], x: f64, y: f64) -> tuple[f64, f64, f64, f64]:
+    """The colour at `x` to the right and `y` down in the repeated `tile`, mixed from the four
+    pixels around it."""
+    rows, columns, _ = tile.shape
+    first, above = int(floor(x)), int(floor(y))
+    ahead, below = x - f64(first), y - f64(above)
+    left, top = first % columns, above % rows
+    right = left + 1 if left + 1 < columns else 0
+    bottom = top + 1 if top + 1 < rows else 0
+    shares = ((1.0 - ahead) * (1.0 - below), ahead * (1.0 - below), (1.0 - ahead) * below,
+              ahead * below)
+    return (
+        _mean(tile, 0, (top, bottom, left, right), shares),
+        _mean(tile, 1, (top, bottom, left, right), shares),
+        _mean(tile, 2, (top, bottom, left, right), shares),
+        _mean(tile, 3, (top, bottom, left, right), shares),
+    )
+
+
+def _mean(
+    tile: Array[f32, 3], channel: int, at: tuple[int, int, int, int],
+    shares: tuple[f64, f64, f64, f64],
+) -> f64:
+    """A channel of the pixels in the rows and columns `at`, each as much as `shares` says."""
+    top, bottom, left, right = at
+    return (
+        shares[0] * f64(tile[top, left, channel]) + shares[1] * f64(tile[top, right, channel])
+        + shares[2] * f64(tile[bottom, left, channel])
+        + shares[3] * f64(tile[bottom, right, channel])
+    )

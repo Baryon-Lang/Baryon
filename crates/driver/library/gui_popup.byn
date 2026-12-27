@@ -14,6 +14,7 @@ INK: Final = 0x1C1E22  # text
 FACE: Final = 0xE0E2E7  # a button, and the track of a slider
 HOVER: Final = 0xD2D5DC  # a button under the mouse
 PRESSED: Final = 0xBCC0CA  # a button held down
+SELECTED: Final = 0xB5D0F6  # behind what is selected of a text
 ACCENT: Final = 0x2666CC  # what is on, and what has the keyboard
 FIELD: Final = 0xFFFFFF  # inside a text field
 EDGE: Final = 0x9EA3AD  # around a text field or an empty check box

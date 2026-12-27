@@ -1,11 +1,12 @@
 """Sorting many numbers by their bits instead of by comparing them (roadmap 1.14.45).
 
-`ordered_floats`, `ordered_integers` and `sorted_floats` of `<std>/frame_order.byn` call this
-module; a program cannot import it. Each number gives a key, a `u64` that is smaller for a number
-that comes earlier, and the same for numbers that are equal: `-0.0` has the key of `0.0`, and every
-NaN the largest key of all. The keys are sorted, with the numbers' positions where those are
-wanted, and the sort is stable: equal keys keep the order they came in. Only one order is stable,
-so the result does not depend on how the work is divided among the cores.
+`ordered_floats`, `ordered_integers`, `sorted_floats` and `sorted_integers` of
+`<std>/frame_order.byn` call this module; a program cannot import it. Each number gives a key, a
+`u64` that is smaller for a number that comes earlier, and the same for numbers that are equal:
+`-0.0` has the key of `0.0`, and every NaN the largest key of all. The keys are sorted, with the
+numbers' positions where those are wanted, and the sort is stable: equal keys keep the order they
+came in. Only one order is stable, so the result does not depend on how the work is divided among
+the cores.
 
 A pass of a radix sort deals the keys into 256 piles by 8 of their bits. Passes for all 64 would
 sort them; a few passes for the highest bits that differ leave almost every key in its place,
@@ -54,6 +55,15 @@ def float_values(keys: Array[u64, 1]) -> Array[f64, 1]:
         key = bits[at]
         bits[at] = key ^ sign if key >= sign else ~key
     return Array.frombuffer(bits.tobytes(), f64)
+
+
+def integer_values(keys: Array[u64, 1]) -> Array[i64, 1]:
+    """The integers whose keys for a rising order are `keys`: `integer_keys` undone."""
+    sign = u64(1) << u64(63)
+    bits = keys.copy()
+    for at in range(len(bits)):
+        bits[at] ^= sign
+    return Array.frombuffer(bits.tobytes(), i64)
 
 
 def integer_keys(values: Array[i64, 1], ascending: bool) -> Array[u64, 1]:
@@ -438,23 +448,31 @@ def ordered_by_bits[T: Number](
     return _joined(parts[1], count)
 
 
-def sorted_by_bits(values: Array[f64, 1]) -> Array[f64, 1] | None:
-    """A new array of `values` in rising order, or `None` where one of them is `-0.0` or a NaN,
-    which their keys do not tell from `0.0` or another NaN. Without the positions to move it takes
-    half the time of `ordered_by_bits`."""
-    count = len(values)
+def told_by_bits(values: Array[f64, 1]) -> bool:
+    """Whether no key of `values` stands for two numbers: none is `-0.0`, whose key is that of
+    `0.0`, or a NaN."""
     lost = 0
     for value in values:
         lost += 1 if value != value or (value == 0.0 and copysign(1.0, value) < 0.0) else 0
-    if lost > 0:
-        return None
+    return lost == 0
+
+
+def sorted_by_bits[T: Number](
+    values: Array[T, 1],
+    keys_of: Callable[[Array[T, 1], bool], Array[u64, 1]],
+    values_of: Callable[[Array[u64, 1]], Array[T, 1]],
+) -> Array[T, 1]:
+    """A new array of `values` in rising order, where `values_of` gives each number for the key
+    `keys_of` gives it. Without the positions to move it takes half the time of
+    `ordered_by_bits`."""
+    count = len(values)
     nothing: Array[i64, 1] = Array.zeros(0, i64)
     if count <= _AT_ONCE:
-        keys = float_keys(values, True)
+        keys = keys_of(values, True)
         _sorted(keys, nothing)
-        return float_values(keys)
-    parts = _in_parts(values, nothing, True, float_keys)
-    sorted_values = [Array.zeros(0) for part in parts[0]]
+        return values_of(keys)
+    parts = _in_parts(values, nothing, True, keys_of)
+    sorted_values = [Array.zeros(0, T) for part in parts[0]]
     for part in prange(len(sorted_values)):
-        sorted_values[part] = float_values(parts[0][part])
+        sorted_values[part] = values_of(parts[0][part])
     return _joined(sorted_values, count)

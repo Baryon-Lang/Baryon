@@ -18,10 +18,8 @@ from astrobaryon_stats_exposure import IntervalsCDF
 
 def _sorted(data: Array[f64, 1]) -> Array[f64, 1]:
     """The elements of `data` rising, NaNs last, as `numpy.sort` orders them."""
-    order = data.argsort()
-    ordered = Array.zeros(len(data))
-    for i in range(len(data)):
-        ordered[i] = data[order[i]]
+    ordered = data.copy()
+    ordered.sort()
     return ordered
 
 

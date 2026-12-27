@@ -10,7 +10,7 @@
 
 #![allow(unsafe_code, reason = "moves windows between threads under a lock")]
 
-use super::{Fault, Window};
+use super::{Content, Fault, MOST_BYTES, NoPaste, Window};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -29,7 +29,12 @@ struct Windows {
 }
 
 /// A window that one thread at a time uses, through the lock around it.
-struct Held(Window);
+struct Held {
+    /// The window.
+    window: Window,
+    /// What was pasted last, until [`take`] hands it over.
+    pasted: Vec<u8>,
+}
 
 // SAFETY: a window holds the only copies of the addresses in it, and a system's functions take
 // them from any thread as long as two do not use a window at once, which the lock around every
@@ -48,12 +53,14 @@ fn locked<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 /// The [`Fault`] of [`Window::open`].
 pub(crate) fn open(title: &str, width: u32, height: u32) -> Result<i64, Fault> {
     let window = Window::open(title, width, height)?;
+    let held = Held {
+        window,
+        pasted: Vec::new(),
+    };
     let mut windows = locked(&WINDOWS);
     windows.last += 1;
     let number = windows.last;
-    windows
-        .open
-        .insert(number, Arc::new(Mutex::new(Held(window))));
+    windows.open.insert(number, Arc::new(Mutex::new(held)));
     Ok(number)
 }
 
@@ -78,12 +85,47 @@ pub(crate) fn close(number: i64) {
 /// What `use_window` gives for the window `number`, or `None` when it is not open
 /// or this thread may not use windows.
 pub(crate) fn with<T>(number: i64, use_window: impl FnOnce(&mut Window) -> T) -> Option<T> {
+    with_held(number, |held| use_window(&mut held.window))
+}
+
+/// [`with`] for a window and what was pasted in it.
+fn with_held<T>(number: i64, use_held: impl FnOnce(&mut Held) -> T) -> Option<T> {
     if !may_use() {
         return None;
     }
     let window = locked(&WINDOWS).open.get(&number).map(Arc::clone)?;
     let mut held = locked(&window);
-    Some(use_window(&mut held.0))
+    Some(use_held(&mut held))
+}
+
+/// Pastes `content` in the window `number`, keeps it for [`take`] and gives how many bytes it is.
+///
+/// # Errors
+///
+/// The [`NoPaste`] of [`Window::paste`], and [`NoPaste::Nothing`] for a window that is not open.
+pub(crate) fn paste(number: i64, content: Content) -> Result<usize, NoPaste> {
+    with_held(number, |held| held.pasted = Vec::new()).ok_or(NoPaste::Nothing)?;
+    // A window of this program answers others only while it reads its events, which it does not do
+    // now, so what it copied is taken from it. One that another thread waits on does answer.
+    let windows: Vec<_> = locked(&WINDOWS).open.values().map(Arc::clone).collect();
+    let own = windows
+        .iter()
+        .find_map(|window| window.try_lock().ok()?.window.copied(content));
+    with_held(number, |held| {
+        let bytes = match own {
+            Some(Ok(bytes)) if bytes.len() > MOST_BYTES => Err(NoPaste::TooLarge),
+            Some(own) => own,
+            None => held.window.paste(content),
+        }?;
+        held.pasted = bytes;
+        Ok(held.pasted.len())
+    })
+    .unwrap_or(Err(NoPaste::Nothing))
+}
+
+/// Hands over what [`paste`] kept for the window `number`, once.
+pub(crate) fn take(number: i64) -> Vec<u8> {
+    with_held(number, |held| std::mem::take(&mut held.pasted)).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -96,6 +138,8 @@ mod tests {
         for number in [i64::MIN, -1, 0, 4096, i64::MAX] {
             close(number);
             assert_eq!(with(number, |window| window.scale()), None);
+            assert_eq!(paste(number, Content::Text), Err(NoPaste::Nothing));
+            assert!(take(number).is_empty());
         }
     }
 

@@ -8,6 +8,7 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from coordinates_angle_many import MANY_TEXTS
 from coordinates_angle_parts import made_angle
 
 
@@ -58,11 +59,25 @@ def sky_text(lon: f64, lat: f64, how: SkyText) -> Raises[str, ValueError]:
     return f"{first} {second}"
 
 
+def _text_or_empty(lon: f64, lat: f64, how: SkyText) -> str:
+    """`sky_text`, or an empty text, which no position has, where that raises."""
+    try:
+        return sky_text(lon, lat, how)
+    except ValueError:
+        return ""
+
+
 def sky_texts(
     lon: Array[f64, 1], lat: Array[f64, 1], how: SkyText,
 ) -> Raises[list[str], ValueError]:
-    """`sky_text` of each longitude and latitude."""
-    out: list[str] = []
-    for i in range(len(lon)):
-        out.append(sky_text(lon[i], lat[i], how))
-    return out
+    """`sky_text` of each longitude and latitude, on every core when there are many."""
+    count = len(lon)
+    if count < MANY_TEXTS:
+        return [sky_text(lon[i], lat[i], how) for i in range(count)]
+    texts = ["" for i in range(count)]
+    for i in prange(count):
+        texts[i] = _text_or_empty(lon[i], lat[i], how)
+    for i in range(count):
+        if len(texts[i]) == 0:
+            texts[i] = sky_text(lon[i], lat[i], how)  # raises, as it did in the loop above
+    return texts

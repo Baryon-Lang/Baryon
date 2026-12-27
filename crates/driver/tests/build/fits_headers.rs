@@ -125,6 +125,58 @@ fn a_keyword_after_spaces_reads_as_in_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// The program of `keywords_are_found_among_odd_cards`: where each keyword is among the cards.
+const ODD_CARDS: &str = r#"import fits
+
+
+def main():
+    cards = [
+        "KEY1    = 1", "key2    = 2", " KEY3   = 3", "KEY4= 4", "KEY10   = 10", "KEY1X",
+        "HIERARCH ESO DET = 5", "Hierarch eso gain = 6", "HISTORY KEY5 = 7", "A-B_C   = 8", "H",
+    ]
+    header = fits.Header(cards)
+    wanted = [
+        "KEY1", "key1", "KEY2", "KEY3", "KEY4", "KEY10", "KEY1X", "KEY", "KEY5", "ESO DET",
+        "eso gain", "HIERARCH ESO DET", "HISTORY", "A-B_C", "A", "H", "HIERARCH",
+    ]
+    for keyword in wanted:
+        try:
+            print(keyword, header.index(keyword))
+        except ValueError:
+            print(keyword, "none")
+"#;
+
+/// Keywords are found where `AstroPy` 8.0.3 finds them among cards that start with a space, are
+/// in lower case, end their keyword early, need HIERARCH or are shorter than a keyword, though
+/// most cards are told apart by their first letters alone (roadmap 4.2.14.18).
+#[test]
+fn keywords_are_found_among_odd_cards() -> io::Result<()> {
+    let places = [
+        "KEY1 0",
+        "key1 0",
+        "KEY2 1",
+        "KEY3 2",
+        "KEY4 3",
+        "KEY10 4",
+        "KEY1X 5",
+        "KEY none",
+        "KEY5 none",
+        "ESO DET 6",
+        "eso gain 7",
+        "HIERARCH ESO DET 6",
+        "HISTORY 8",
+        "A-B_C 9",
+        "A none",
+        "H 10",
+        "HIERARCH none",
+    ];
+    prints(
+        "fits-odd-cards",
+        ODD_CARDS,
+        &format!("{}\n", places.join("\n")),
+    )
+}
+
 /// The program of `a_value_no_card_can_hold_panics`: each case, named by the first argument,
 /// writes one value, keyword or comment that no FITS card can hold.
 const BAD_VALUES: &str = r#"import sys

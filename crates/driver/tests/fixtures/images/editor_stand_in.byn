@@ -1,0 +1,95 @@
+"""How far the photo editor's small stand-in is from the whole picture drawn as small."""
+
+import gui
+from filters import Filter, Trial
+from images import Image
+from images.editing import Editor
+from images.layers import Blend, Effect, Pattern
+from images.selections import Selection
+from stand_in import StandIn, is_large
+
+
+def farthest(editor: Editor, zoom: f64, x: f64, y: f64, trial: Trial) -> Raises[
+    int, RuntimeError | ValueError
+]:
+    """The most that a colour of the stand-in differs from that of the whole picture drawn as small,
+    64 pixels or more from the edge of the stand-in."""
+    view = gui.view()
+    view.zoom = zoom
+    view.x = x
+    view.y = y
+    view.place = gui.Box(340.0, 8.0, 400.0, 250.0)
+    stand = StandIn.of(editor, view, trial.before)
+    trial.follow(stand)
+    whole = Editor.from_layers([layer.copy() for layer in editor.layers], editor.size)
+    whole.choose(editor.chosen)
+    whole.edit_mask(editor.is_on_mask)
+    whole.select(editor.selection())
+    whole.replace(trial.made())
+    left = round(x - stand.view.x * float(stand.step))
+    top = round(y - stand.view.y * float(stand.step))
+    columns, rows = stand.editor.size
+    box = (left, top, left + columns * stand.step, top + rows * stand.step)
+    small = Image.fromarray(whole.flat).crop(box).reduce(stand.step).to_array(u8)
+    most = 0
+    for row in range(64, rows - 64):
+        for column in range(64, columns - 64):
+            for channel in range(3):
+                difference = int(small[row, column, channel])
+                difference -= int(stand.editor.flat[row, column, channel])
+                most = max(most, abs(difference))
+    return most
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    pixels: Array[u8, 3] = Array.zeros((1000, 1600, 3), dtype=u8)
+    for row in range(1000):
+        for column in range(1600):
+            pixels[row, column, 0] = u8(row // 4)
+            pixels[row, column, 1] = u8(column // 7)
+            pixels[row, column, 2] = u8(255 - (row + column) // 11)
+    editor = Editor.from_image(Image.fromarray(pixels))
+    editor.fill("#40a0e080")
+    editor.select(Selection.ellipse(editor.size, (200, 100, 1400, 900)).feather(20.0))
+    editor.add_mask()
+    editor.select(None)
+    editor.choose(0)
+    print(is_large(editor))
+    for filter in [Filter.LEVELS, Filter.HUE_AND_SATURATION, Filter.BLUR]:
+        trial = Trial.begin(filter, editor.layers[0].image)
+        trial.values[1 % len(trial.values)] = 30.0
+        for selected in range(3):
+            if selected == 1:
+                editor.select(Selection.ellipse(editor.size, (500, 300, 1100, 800)))
+            elif selected == 2:
+                editor.select(Selection.rectangle(editor.size, (10, 10, 40, 40)))
+            fitted = farthest(editor, 0.25, 0.0, 0.0, trial)
+            near = farthest(editor, 1.0, 703.5, 407.25, trial)
+            print(filter.name, selected, fitted <= 2, near <= 1)
+        editor.select(None)
+    # A pattern above keeps its place, wherever the stand-in begins. Its colours run evenly.
+    tile: Array[u8, 3] = Array.zeros((64, 64, 3), dtype=u8)
+    for row in range(64):
+        for column in range(64):
+            tile[row, column, 0] = u8(3 * abs(32 - row))
+            tile[row, column, 1] = u8(3 * abs(32 - column))
+            tile[row, column, 2] = 90
+    for follows in [True, False]:
+        pattern = Pattern(Image.fromarray(tile), offset=(9.0, 21.0), follows_layer=follows)
+        editor.choose(1)
+        editor.change_effects([Effect.pattern_overlay(pattern)])
+        editor.choose(0)
+        trial = Trial.begin(Filter.WARMTH, editor.layers[0].image)
+        trial.values[0] = 60.0
+        fitted = farthest(editor, 0.25, 0.0, 0.0, trial)
+        half = farthest(editor, 0.5, 210.0, 330.0, trial)
+        near = farthest(editor, 1.0, 703.5, 407.25, trial)
+        print("pattern", follows, fitted <= 4, half <= 4, near <= 1)
+    editor.choose(1)
+    editor.change_effects([])
+    # A filter on the mask of the upper layer.
+    editor.choose(1)
+    editor.edit_mask()
+    trial = Trial.begin(Filter.BLUR, editor.pixels())
+    fitted = farthest(editor, 0.25, 0.0, 0.0, trial)
+    print("mask", fitted <= 2, farthest(editor, 1.0, 703.5, 407.25, trial) <= 1)

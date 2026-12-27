@@ -18,6 +18,7 @@ mod dependencies;
 mod examples;
 mod learn_site;
 mod links;
+mod notices;
 mod roadmap;
 mod shards;
 
@@ -33,7 +34,7 @@ Usage: cargo xtask <command>
 
 Commands:
   ci                   Run every check CI runs: conflicts, format, roadmap, architecture, links,
-                       examples, dependencies, lint, test, docs
+                       notices, examples, dependencies, lint, test, docs
   ci --shard K/N       Run part K of N: part 1 runs every check with its share of the tests,
                        the others only their share; CI runs the parts on N machines at once
   bug-notes [--list] <version> <after> <issues.json>...
@@ -46,6 +47,8 @@ Commands:
                        in deny.toml (needs cargo-deny)
   check-examples       Verify every example program is valid Python 3.12 syntax
   check-links          Verify every relative link in the Markdown documentation resolves
+  check-notices        Verify THIRD-PARTY-NOTICES.md names every file that points to it, and
+                       no file that is gone
   check-roadmap        Verify ROADMAP.md is well formed and updated by the current change
   crate-licenses <out> Write the licenses of every external crate linked into baryon and
                        libruntime.a to <out>, for the release archives
@@ -71,6 +74,7 @@ fn main() -> ExitCode {
         Some("check-dependencies") => dependencies::check(),
         Some("check-examples") => examples::check(),
         Some("check-links") => links::check(),
+        Some("check-notices") => notices::check(),
         Some("check-roadmap") => roadmap::check(),
         Some("crate-licenses") => {
             crate_licenses::write(&std::env::args().skip(2).collect::<Vec<_>>())

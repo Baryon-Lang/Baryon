@@ -237,16 +237,19 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [HDF5 files](hdf5-files.md) | `h5by.File`: an HDF5 file read and written with h5py's names, byte for byte as h5py writes it, with the errors, the cost and the differences from h5py |
 | [Image blurs](image-blurs.md) | The blurs of `images.filters`, from a Gaussian to a lens, a moving camera and a mask, and the filters that work on an area: tiles of one colour, and weights of your own |
 | [Image colours](image-colors.md) | The colour adjustments of `images.filters`: levels, curves, greys, hues, tints, colour maps, and colours taken apart into another model |
+| [Bending pictures](image-distorts.md) | The filters of `images.filters` that move pixels: waves, whirls, balls and glass, the bend of a lens taken back, rings and mirrors |
 | [Image detail, edges and noise](image-detail.md) | The filters of `images.filters` that sharpen, take noise away or add it, split detail by size, and find edges, shapes and distances |
 | [Image tone mapping and dithering](image-range.md) | More of `images.filters`: a wide range of brightness brought onto a screen, contrast in dark and bright parts at once, greys that tell colours apart, and few colours that look like many |
 | [Image filters and layers](image-filters.md) | The `images.filters` and `images.layers` modules: how filters treat a picture's mode, and one picture on another through 33 blend modes |
-| [Image layers and GIMP files](image-layers.md) | The rest of `images.layers`: pictures kept apart as layers and groups, put together, and read from and written to XCF files |
+| [Image layers, GIMP and Photoshop files](image-layers.md) | The rest of `images.layers`: pictures kept apart as layers and groups, with effects such as shadows, put together, and read from and written to XCF, PSD and PSB files |
+| [Camera notes (Exif)](image-exif.md) | The `images.exif` module: when, how and where a photograph was taken, read, written, and the place left out |
+| [Colour profiles](image-profiles.md) | The `images.profiles` module: what the numbers of a photograph mean as colours, turned into those of a screen and kept in files |
 | [Image editing](image-editing.md) | The `images.editing` module: a picture in layers with strokes, fills, filters, selections, undo and redo, for an image editor of your own |
 | [Image selections](image-selections.md) | The `images.selections` module: a part of a picture by shape or by colour, soft edges, and filters and layers limited to it |
 | [Image paths](image-paths.md) | The `images.paths` and `images.vectors` modules: curves through nodes, what they fill, pens with caps, joins and dashes, and the outline of a selection as a path, paths as SVG text, and layers of a path with colours |
 | [Image text](image-text.md) | The `images.fonts` module: a font file read, and text in it as a path to fill, stroke or lay on a picture |
 | [Image brushes](image-brushes.md) | The `images.brushes` module: pencil, paintbrush and eraser along a path or as a pen moves, and what pressure, speed and chance change |
-| [Image retouching](image-retouch.md) | The `images.retouch` module: a part of a picture copied over another, also along a wall or a floor, blemishes healed without a seam, colour smudged, and light added or taken away |
+| [Image retouching](image-retouch.md) | The `images.retouch` module: a part of a picture copied over another, also along a wall or a floor, blemishes healed without a seam, colour smudged, light added or taken away, and parts pushed, grown and turned |
 | [Image symmetry](image-symmetry.md) | The `images.symmetry` module: a path mirrored, turned around a place, or side by side, for patterns |
 | [Image fills](image-fills.md) | The `images.fills` module: gradients in five shapes, patterns, and filling a selection or a stroke with one or with a colour |
 | [Image render](image-render.md) | The `images.render`, `images.flames` and `images.figures` modules: Perlin and simplex noise, cells around random points, checkerboards, grids, ripples, the Mandelbrot and Julia sets, flames and ferns, spirograph curves and mazes |

@@ -101,6 +101,7 @@ Besides [those that keep the unit](units.md#members-of-a-quantity):
 | `u.pc.to(u.m)`, `u.h.to(u.s, 2.0)`, `u.h.to(u.s, [1, 2])` | The number a unit is worth in another, times a value, an array or a list, which gives an array |
 | `u.m.is_equivalent(u.pc)` | Whether the two are of one kind |
 | `u.J == u.N * u.m`, `q.unit != u.m` | Whether one of each is the same amount, as AstroPy compares units |
+| `u.m.find_equivalent_units()` | The [units of its kind](#the-units-of-one-kind), as a table |
 | `u.m.physical_type` | The [kind](#the-kind-of-a-unit) of thing it measures: `length` |
 
 Each of `bases` is a unit of one base kind, such as `u.cm` or `u.pc`, and `u.si.bases` and
@@ -126,6 +127,41 @@ A `for` loop over it gives each name. A kind AstroPy has no name for is `unknown
 those are equal when their units are of one kind. `str(energy)`, or an f-string, makes it a
 `str`. `u.get_physical_type(x)` is the same for a unit, or for the unit of a quantity. AstroPy's
 function also takes a plain number and the name of a kind; compare with the name instead.
+
+### The units of one kind
+
+`unit.find_equivalent_units()` lists AstroPy's units of the same kind, each with its size and its
+other names, and prints as AstroPy's table:
+
+```python
+from astrobaryon import units as u
+
+
+def main():
+    print(u.K.find_equivalent_units())
+    for unit in u.J.find_equivalent_units():
+        print(unit)
+```
+
+```text
+  Primary name | Unit definition | Aliases
+[
+  K            | irreducible     | Kelvin  ,
+]
+J
+Ry
+eV
+erg
+foe
+```
+
+Units with a prefix, such as `km`, are left out unless you ask for them with
+`include_prefix_units=True`, written out. A loop or an index gives a unit's name as a `str`, where
+AstroPy gives the unit: a unit is part of a type here, so none can be picked while the program
+runs. `len` counts them, and `"pc" in lengths` looks for one by the name in the first column.
+AstroPy lists `barn` as another name of itself, which Baryon leaves out. A magnitude of a
+flux, such as `u.ABmag`, has no such list, as in AstroPy. A call takes about 6 milliseconds, and 19
+with the prefixes.
 
 ## Units and quantities as text
 
@@ -191,8 +227,9 @@ of `precision=`.
 ## Coming
 
 - `prod`: its unit depends on how many elements the array holds when the program runs.
-- `find_equivalent_units`, `compose`, `to_system`, `get_converter`, arithmetic on a `physical_type`,
-  and `<` between two units.
+- `equivalencies=` and `units=` of `find_equivalent_units`.
+- `compose`, `to_system`, `get_converter`, arithmetic on a `physical_type`, and `<` between two
+  units.
 - `represents`, and `repr(q)` in AstroPy's form.
 - `q << u.km`, and comparing or adding a plain zero, `q > 0`, which AstroPy allows for 0, infinity
   and NaN alone: write `q > 0.0 * u.km`, or `q.value > 0`.

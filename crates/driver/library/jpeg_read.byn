@@ -173,6 +173,24 @@ def exif_in(data: Array[u8, 1]) -> Array[u8, 1]:
         at += size
 
 
+def pieces_in(data: Array[u8, 1]) -> list[tuple[int, int]]:
+    """Where each piece of the colour profile of `data`, the bytes of a JPEG file, starts and ends:
+    12 bytes that say `ICC_PROFILE`, its number, their count, and what it holds."""
+    label = "ICC_PROFILE".encode()
+    pieces: list[tuple[int, int]] = []
+    at = 2
+    while True:
+        at = _marker(data, at)
+        if at < 0 or at + 2 > len(data) or data[at - 1] == 0xDA:
+            return pieces
+        size = _word(data, at)
+        if size < 2 or at + size > len(data):
+            return pieces
+        if data[at - 1] == 0xE2 and size > 16 and bool((data[at + 2 : at + 13] == label).all()):
+            pieces.append((at + 2, at + size))
+        at += size
+
+
 def _marker(data: Array[u8, 1], start: int) -> int:
     """Where the byte after the next marker from `start` on is, or -1 if there is no more. Bytes
     that belong to nothing are passed over, as libjpeg does."""

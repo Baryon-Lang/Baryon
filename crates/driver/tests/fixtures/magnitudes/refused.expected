@@ -208,3 +208,10 @@ error: `mag(AB)` and `Jy` are different kinds of unit
    |                            ^^^^ cannot be converted
    = note: one is the logarithm of the other: `.to(...)` converts them, at the cost of a logarithm or a power, which never happens on its own
 
+error: `Unit[mag(AB)]` has no method `find_equivalent_units`
+  --> main.byn:42:11
+   |
+42 |     print(u.ABmag.find_equivalent_units())
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not defined on this type
+   = note: a unit multiplies, divides and takes a power; it has no members
+

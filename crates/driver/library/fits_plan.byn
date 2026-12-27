@@ -75,6 +75,11 @@ def after(held: Array[u8, 1], name: str) -> Raises[None, OSError]:
     held.tofile(f"\0after\0{name}")
 
 
+def whole_blocks(size: int) -> int:
+    """The bytes of the blocks of 2,880 that `size` bytes take in a file."""
+    return (size + 2879) // 2880 * 2880
+
+
 def joined(parts: list[Array[u8, 1]]) -> Array[u8, 1]:
     """The bytes `parts`, one after the other."""
     size = 0

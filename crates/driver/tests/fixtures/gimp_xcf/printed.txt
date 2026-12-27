@@ -16,7 +16,7 @@ layers: RGBA True
 zlib: RGBA True
 plain: RGBA True
 extras: RGBA True
-  left out: the guides
+  guides: [] [3]
   left out: the sample points
   left out: the attached data "gimp-comment"
   left out: the metadata, such as Exif

@@ -1,0 +1,224 @@
+"""Internal file of the image library (roadmap 4.8.23.1): the numbers, texts and packed samples in
+the files of Photoshop. A program cannot import this file.
+
+Everything is laid out as Adobe's published "Photoshop File Formats Specification" says
+(https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/). Numbers have their highest byte
+first. Samples lie in planes: all of the red, row after row, then all of the green, and so on.
+
+Nothing in a file is trusted. Every place is checked before it is read, and a plane that claims
+more samples than its bytes can hold is refused before memory is taken for it.
+"""
+
+from os import ErrorKind
+
+from zlib_streams import first_bytes
+
+DENSEST: Final = 1032  # how many bytes one byte of a file can stand for at most: DEFLATE's limit
+
+
+class Plane(Struct):
+    """The samples of one channel, a row of the array for each of the picture, as bytes."""
+
+    rows: Array[u8, 2]
+
+
+def bad_psd(message: str) -> OSError:
+    """The error for a file that is damaged or holds what is not read, as `message` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "Photoshop file: " + message, "")
+
+
+def number(data: Array[u8, 1], at: int, size: int) -> Raises[int, OSError]:
+    """The `size` bytes at `at` as a number, the highest first. One of eight bytes that no file is
+    long enough for is refused, as every such number here is a length."""
+    if at < 0 or at > len(data) - size:
+        raise bad_psd("the file ends too soon")
+    value = 0
+    for i in range(size):
+        if value >= 1 << 48:
+            raise bad_psd("a part lies outside the file")
+        value = (value << 8) | int(data[at + i])
+    return value
+
+
+def signed(data: Array[u8, 1], at: int, size: int) -> Raises[int, OSError]:
+    """The two or four bytes at `at` as a number that can be negative."""
+    value = number(data, at, size)
+    return value - (1 << (8 * size)) if value >= 1 << (8 * size - 1) else value
+
+
+def letters(data: Array[u8, 1], at: int, count: int) -> Raises[str, OSError]:
+    """The `count` bytes at `at` as ASCII, with a question mark for what is none."""
+    if at < 0 or at > len(data) - count:
+        raise bad_psd("the file ends too soon")
+    kept: Array[u8, 1] = Array.zeros(count, u8)
+    for i in range(count):
+        byte = data[at + i]
+        kept[i] = byte if byte >= 32 and byte < 127 else u8(63)
+    return _decoded(kept)
+
+
+def wide_text(data: Array[u8, 1], at: int) -> Raises[tuple[str, int], OSError]:
+    """The text at `at`, how many UTF-16 numbers it has and then these, and where what follows it
+    starts. The zeros that some programs end it with are left out."""
+    count = number(data, at, 4)
+    start = at + 4
+    if count > (len(data) - start) // 2:
+        raise bad_psd("the file ends too soon")
+    kept: Array[u8, 1] = Array.zeros(3 * count, u8)
+    length = 0
+    i = 0
+    while i < count:
+        code = number(data, start + 2 * i, 2)
+        i += 1
+        if code >= 0xD800 and code < 0xDC00 and i < count:
+            second = number(data, start + 2 * i, 2)
+            if second >= 0xDC00 and second < 0xE000:
+                code = 0x10000 + ((code - 0xD800) << 10) + second - 0xDC00
+                i += 1
+        if code >= 0xD800 and code < 0xE000:
+            code = 0xFFFD  # half a pair alone stands for nothing
+        if code != 0:
+            length = _put_letter(kept, length, code)
+    return (_decoded(kept[0:length].copy()), start + 2 * count)
+
+
+def _put_letter(kept: InOut[Array[u8, 1]], at: int, code: int) -> int:
+    """Writes the letter of number `code` as UTF-8 at `at`, and gives where it ends."""
+    if code < 0x80:
+        kept[at] = u8(code)
+        return at + 1
+    size = 2 if code < 0x800 else 3 if code < 0x10000 else 4
+    for i in range(size - 1, 0, -1):
+        kept[at + i] = u8(0x80 | ((code >> (6 * (size - 1 - i))) & 63))
+    first = 0xC0 if size == 2 else 0xE0 if size == 3 else 0xF0
+    kept[at] = u8(first | (code >> (6 * (size - 1))))
+    return at + size
+
+
+def _decoded(bytes: Array[u8, 1]) -> str:
+    """UTF-8 as a text; nothing for what is none, which these functions never make."""
+    try:
+        return bytes.decode()
+    except ValueError:
+        return ""
+
+
+def unpacked(
+    data: Array[u8, 1], start: int, size: int, kind: int, shape: tuple[int, int], depth: int,
+    wide: int,
+) -> Raises[Plane, OSError]:
+    """The plane whose `size` bytes start at `start`, packed in the way `kind`: 0 for as they are,
+    1 for runs, 2 for zlib, and 3 for zlib over the differences between neighbours. `shape` is its
+    rows and the bytes in one, `depth` its bits a sample, and `wide` how many bytes say how long a
+    row of runs is, 2, or 4 in the large format."""
+    rows, line = shape
+    if start < 0 or size < 0 or size > len(data) - start:
+        raise bad_psd("the file ends too soon")
+    if rows == 0 or line == 0:
+        return Plane(Array.zeros((0, 0), u8))
+    if rows > (DENSEST * size + 64) // line:
+        raise bad_psd("it claims more pixels than its bytes can hold")
+    if kind == 1:
+        starts = row_starts(data, start, start + rows * wide, rows, wide)
+        if starts[rows] > start + size:
+            raise bad_psd("the pixels are damaged")
+        return runs(data, starts, 0, (rows, line))
+    if kind == 0:
+        if size < rows * line:
+            raise bad_psd("the pixels are damaged")
+        made: Array[u8, 2] = Array.zeros((rows, line), u8)
+        for row in prange(rows):
+            made[row] = data[start + row * line : start + (row + 1) * line]
+        return Plane(made)
+    if kind > 3:
+        raise bad_psd(f"there is no compression {kind}")
+    flat, error = first_bytes(data[start:start + size], rows * line)
+    if error != 0 or len(flat) != rows * line:
+        raise bad_psd("the pixels are damaged")
+    whole: Array[u8, 2] = Array.zeros((rows, line), u8)
+    for row in prange(rows):
+        whole[row] = flat[row * line : (row + 1) * line]
+        if kind == 3:
+            _add_up(whole[row], depth)
+    return Plane(whole)
+
+
+def row_starts(
+    data: Array[u8, 1], at: int, start: int, rows: int, wide: int
+) -> Raises[Array[int, 1], OSError]:
+    """Where each of the `rows` of runs starts, and where the last ends. Their lengths lie at `at`,
+    `wide` bytes each, and the first row at `start`."""
+    if at > len(data) or rows > (len(data) - at) // wide:
+        raise bad_psd("the file ends too soon")
+    starts: Array[int, 1] = Array.zeros(rows + 1, int)
+    starts[0] = start
+    for row in range(rows):
+        starts[row + 1] = starts[row] + number(data, at + row * wide, wide)
+    if starts[rows] > len(data):
+        raise bad_psd("the file ends too soon")
+    return starts
+
+
+def runs(
+    data: Array[u8, 1], starts: Array[int, 1], first: int, shape: tuple[int, int]
+) -> Raises[Plane, OSError]:
+    """The plane of `shape` whose rows are runs, from the one numbered `first` in `starts` on."""
+    rows, line = shape
+    made: Array[u8, 2] = Array.zeros((rows, line), u8)
+    failed: Array[bool, 1] = Array.zeros(rows, bool)
+    for row in prange(rows):
+        failed[row] = not _run_row(made[row], data, starts[first + row], starts[first + row + 1])
+    for row in range(rows):
+        if failed[row]:
+            raise bad_psd("the pixels are damaged")
+    return Plane(made)
+
+
+def _run_row(made: InOut[Array[u8, 1]], data: Array[u8, 1], start: int, stop: int) -> bool:
+    """Fills a row with the runs from `start` to `stop`, and says whether they fit. Each starts with
+    a byte: up to 127 for one more plain bytes than it says, above 128 for one byte to repeat 257
+    times less it, and 128 for nothing. This is the packing that TIFF calls PackBits."""
+    at, to = start, 0
+    line = len(made)
+    while to < line:
+        if at >= stop:
+            return False
+        code = int(data[at])
+        at += 1
+        if code == 128:
+            continue
+        length = code + 1 if code < 128 else 257 - code
+        held = length if code < 128 else 1
+        if length > line - to or held > stop - at:
+            return False
+        if code < 128:
+            for i in range(length):
+                made[to + i] = data[at + i]
+        else:
+            for i in range(length):
+                made[to + i] = data[at]
+        at += held
+        to += length
+    return True
+
+
+def _add_up(row: InOut[Array[u8, 1]], depth: int) -> None:
+    """Turns the differences in `row` back into samples of `depth` bits. Those of 32 bits lie as the
+    first bytes of all, then the second ones, and so on, with differences between single bytes."""
+    line = len(row)
+    if depth == 16:
+        for i in range(1, line // 2):
+            before = 256 * int(row[2 * i - 2]) + int(row[2 * i - 1])
+            here = 256 * int(row[2 * i]) + int(row[2 * i + 1])
+            both = (before + here) & 65535
+            row[2 * i] = u8(both >> 8)
+            row[2 * i + 1] = u8(both & 255)
+        return
+    for i in range(1, line):
+        row[i] = u8((int(row[i]) + int(row[i - 1])) & 255)
+    if depth == 32:
+        mixed = row.copy()
+        count = line // 4
+        for i in range(count):
+            for byte in range(4):
+                row[4 * i + byte] = mixed[byte * count + i]

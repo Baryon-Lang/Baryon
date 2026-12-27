@@ -249,8 +249,13 @@ One of the requested xi is out of bounds in dimension 0
 - **A bad table** raises `ValueError` when the model is made: no table, points out of order or of
   another count than the values, or a method SciPy does not know. The points are checked only then;
   a program that writes into `points` afterwards keeps them in order itself.
-- **A table joins no compound and no fit.** It has no parameters to fit, and a compound's call does not
-  raise. Multiply the values instead: `transmission(x) * line(x)`.
+- **A table joins other models** with `&`, `|` and arithmetic, before them or after, as in AstroPy:
+  `Tabular1D(...) & Shift(1.0)`, `Scale(0.5) | transmission`. That makes a
+  [transform](astrobaryon-transforms.md), which holds a copy of the table as it is then. A
+  transform's call does not raise: outside the points it stops the program with the same message,
+  so give a table that may be asked there `bounds_error=False` first. A `Tabular2D` joins nothing.
+- **A table takes no part in a fit**, since it has no parameters, and neither does a transform:
+  divide the data by the table's values first.
 
 ## Splines
 
@@ -651,6 +656,10 @@ about 32 complex terms; and one term per coefficient per point for a polynomial;
 derivatives a row per parameter per operator. `fit_deriv` makes one array of one row per parameter
 and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 by 625 numbers.
 
+`Chebyshev2D` and `Legendre2D` take 256 points through each step together, and all seven polynomials
+share 16,384 points or more out between the cores, with the bits of one point alone. A
+`Chebyshev2D(2, 1)` image of a million pixels takes 19 ms on one core and 14 on four, where AstroPy
+takes 35, and a `Polynomial1D(5)` along a million points 5 and 2.5, where it takes 11.
 A functional model called at many points works them out on every core: a grid from 32,768 points on,
 about 181 by 181 pixels, and a line from 131,072 on, or from 4,000 for `Sersic2D`. The bits are
 those of one core. Smaller grids and lines, as a fit of one star has, stay on one core, where
@@ -681,7 +690,7 @@ into `pow`, which Baryon rounds [correctly](array-functions.md#correct-rounding)
 | `g.amplitude * 2`, `g.amplitude = 3.0` | `g.amplitude.value * 2`, `g.amplitude.value = 3.0` | A parameter is not a number: read and set its `value` |
 | `g.param_names` | The same | A list rather than a tuple |
 | `print(g)`, `print(g1 + g2)` | The same | The same text ([printing](#printing-a-model)); `f"{g!r}"` and a list of models show the fields of the struct |
-| `Tabular1D(...) * Const1D(2.0)`, `Tabular1D(...) + Gaussian1D()` | `table(x) * 2.0`, `table(x) + line(x)` | A table joins no compound ([tables as models](#tables-as-models)) |
+| `(Tabular1D(...) & Shift(1.0))(9.0, 1.0)`, outside the points | The same | Stops the program with the message AstroPy raises; `Tabular2D` joins no other model ([tables as models](#tables-as-models)) |
 | `Tabular1D(points, table)` with a fault in it | The same | Raises `ValueError` when made, where AstroPy raises it on the first call; `t.inverse` raises `RuntimeError` for `NotImplementedError`; the spline methods, such as `method="cubic"`, are not built yet and stop the program |
 | `print(Tabular1D(...))` | The same | The points as `([0. 1. 2.],)`, where AstroPy writes `(array([0., 1., 2.]),)` |
 | `Spline1D(knots=5)`, `spline(x)` after `evaluate(nu=1)` | `Spline1D(degree=3)`, `spline(x, nu=1)` | A number of knots spread evenly is not taken: give a list, or let a fitter find them; `x` past the ends goes on with the outermost pieces, as in AstroPy |
