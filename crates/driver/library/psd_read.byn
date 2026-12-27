@@ -96,6 +96,7 @@ class Psd(Struct):
     mode: int
     colors: Part  # the table of colours
     resources: list[Part]
+    patterns: list[Part]  # the blocks with patterns
     layers: list[PsdLayer]  # the lowest first; the line of a group comes after what it holds
     flat: int  # where the flat picture starts
     is_large: bool  # whether it is a `.psb`
@@ -142,7 +143,7 @@ def read_psd(data: Owned[Array[u8, 1]], most_pixels: int = MOST_PIXELS) -> Raise
     if flat > len(data):
         raise bad_psd("the file ends too soon")
     made = Psd(
-        data, width, height, channels, depth, mode, colors, resources, [], flat, is_large, False
+        data, width, height, channels, depth, mode, colors, resources, [], [], flat, is_large, False
     )
     if size > 0:
         _read_layers(made, at + wide)
@@ -230,16 +231,16 @@ def _read_layers(file: InOut[Psd], start: int) -> Raises[None, OSError]:
         raise bad_psd("the file ends too soon")
     if size > 0:
         _read_list(file, start + wide)
-        return
-    at = start + wide
+    at = start + wide + size
     if at + 4 > file.flat:
         return
     at += 4 + number(file.data, at, 4)  # the colour that masks show in
     for block in _blocks(file.data, at, file.flat, file.is_large):
-        if block.name == "Lr16" or block.name == "Lr32" or block.name == "Layr":
-            if block.length > 0:
+        if block.name == "Patt" or block.name == "Pat2" or block.name == "Pat3":
+            file.patterns.append(block.copy())
+        elif block.name == "Lr16" or block.name == "Lr32" or block.name == "Layr":
+            if block.length > 0 and len(file.layers) == 0:
                 _read_list(file, block.start)
-                return
 
 
 def _read_list(file: InOut[Psd], start: int) -> Raises[None, OSError]:

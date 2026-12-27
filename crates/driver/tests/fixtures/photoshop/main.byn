@@ -55,7 +55,8 @@ def from_photoshop() -> Raises[None, OSError | ValueError]:
         "colordodge-flag1-fill204-clip-a192", "drop-shadow-stroke-center",
         "drop-shadow-stroke-effect-knockout", "outer-glow-softer-range",
         "outer-glow-precise-feathered", "center-stroke-sizes", "gradient-overlay-methods",
-        "clipping-interior-independent", "clipping-independent",
+        "clipping-interior-independent", "clipping-independent", "pattern-downscale",
+        "patt-scrn-dodge-fill128-lop255",
     ]:
         picture = open_layers(name + ".psd")
         flat_alone(Array.fromfile(name + ".psd", u8)).tofile("flat.psd")

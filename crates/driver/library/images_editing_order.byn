@@ -8,9 +8,10 @@ How groups lie in the list is in `images_groups`. What concerns a group concerns
 from images.layers import Adjustment, Effect, Layer
 from images.transforms import Transform
 from images_editing_moves import held_back
-from images_editing_stack import Going, Stack
+from images_editing_stack import Going
 from images_editing_steps import Change, Step, look_of, merged, no_pixels
 from images_editing_turns import moved_layer, transformed_layer, with_adjustment
+from images_editing_whole import Whole
 from images_effects import check_effect
 from images_groups import move, pictures_in, start_of
 from images_layered import check_takes_effects
@@ -19,7 +20,7 @@ from images_layered import check_takes_effects
 class Order(Struct):
     """Layers whose list can change."""
 
-    _stack: Embed[Stack]  # `layers`, `flat`, `shown`, `chosen` and `is_on_mask`, and the steps
+    _whole: Embed[Whole]  # `layers`, `flat`, `shown`, `chosen` and `is_on_mask`, and the steps
 
     def copy_layer(self: InOut[Self], name: str) -> Raises[None, ValueError]:
         """Puts a copy of the chosen layer above it, and chooses the copy. That of a group holds

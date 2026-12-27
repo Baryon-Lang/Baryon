@@ -12,6 +12,7 @@ from images.paths import Path
 from images.selections import Selection
 from images_blend import Blend, Composite
 from images_adjustments import Adjustment
+from images_effects import is_colored, moved
 from images_layered import Layer, check, layered_in_numbers, shares_of
 from images_modes import mode_name
 from images_psd import modes
@@ -34,6 +35,7 @@ from psd_out import (
     put_wide_text,
     shares_plane,
 )
+from psd_patterns_out import put_reference, put_tiles
 from psd_read import GROUP_END, LAST_PATH, NAMES, OPEN_GROUP, PATHS, PROFILE, WIDE_NAMES
 
 VERSION: Final = 1057  # the resource that says that the flat picture is there
@@ -112,6 +114,8 @@ def photoshop_file(
 def _find_kind(layers: list[Layer], out: InOut[Out]) -> None:
     """Raises the depth and the colours of `out` to what the layers have."""
     for layer in layers:
+        if any(is_colored(effect) for effect in layer.effects):
+            out.colors = 3
         if layer.is_group:
             _find_kind(layer.layers, out)
             continue
@@ -243,6 +247,7 @@ def _put_layers(
     end(out, inside, wide, 4)
     if out.depth == 8:
         put(out, 0, 4)
+    put_tiles(out, layers)
     end(out, whole, wide, 2)
 
 
@@ -402,7 +407,9 @@ def _put_layer(
             put_adjustment(out, adjustment)
         case None:
             pass
-    effects = [effect.copy() for effect in look.effects]
+    effects = look.effects.copy()
+    if role == Role.BASE and layer.has_pixels():
+        effects = moved(effects, (-left, -top))  # the patterns of a group start at the picture's
     if role == Role.BASE and len(layer.effects) > 0:
         # Its overlays lie under what is clipped to it: the two "as Group" switches say so.
         effects.extend(layer.effects.copy())
@@ -411,6 +418,7 @@ def _put_layer(
             put(out, 4, 4)
             put(out, value << 24, 4)
     put_effects(out, effects)
+    put_reference(out, effects, (left, top))
     put_letters(out, "8BIMluni")
     at = begin(out, 4)
     put_wide_text(out, look.name)
