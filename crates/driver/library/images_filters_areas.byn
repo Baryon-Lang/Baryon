@@ -25,12 +25,12 @@ from images_tables import (
     byte_tables,
     byte_tables_there,
     float_for_number,
+    float_tables_back,
     in_numbers,
     in_singles,
     load_byte,
     load_float,
     load_word,
-    no_tables,
     number_in_byte,
     number_in_float,
     number_in_word,
@@ -143,9 +143,11 @@ def mean_curvature_blur(image: Image, steps: int = 20) -> Raises[Image, ValueErr
                 words, steps, tables, load_word, unchanged, unchanged, _word_within
             )
         )
+    floats = image.to_array(f32)
+    back = float_tables_back(floats.size)
     return Image._of(
         curvature_blurred(
-            image.to_array(f32), steps, no_tables(), load_float, encoded, linear, store_float
+            floats, steps, back, load_float, encoded, linear, store_float
         )
     )
 
@@ -212,9 +214,11 @@ def pixelize(
             number_in_word, store_word, word_for_number,
         )
         return Image._of(words)
+    floats = image.to_array(f32)
+    back = float_tables_back(floats.size)
     floats = pixelized(
-        image.to_array(f32), size, offset, ratio, block, around, no_tables(), load_float,
-        number_in_float, store_float, float_for_number,
+        floats, size, offset, ratio, block, around, back, load_float, number_in_float,
+        store_float, float_for_number,
     )
     return Image._of(floats)
 
@@ -277,9 +281,11 @@ def convolve(
                 number_in_word, store_word, word_for_number,
             )
         )
+    floats = image.to_array(f32)
+    back = float_tables_back(floats.size)
     return Image._of(
         convolved(
-            image.to_array(f32), weights, share, base, border, True, no_tables(), load_float,
+            floats, weights, share, base, border, True, back, load_float,
             number_in_float, store_float, float_for_number,
         )
     )

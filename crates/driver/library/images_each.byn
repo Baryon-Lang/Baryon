@@ -17,6 +17,7 @@ from images_tables import (
     byte_for_number,
     byte_tables,
     float_for_number,
+    float_tables_back,
     load_byte,
     load_float,
     load_word,
@@ -153,7 +154,8 @@ def light_changed[S](
         tables = word_tables_for(words)
         _change(words, settings, change, tables, load_word, store_word, encoded, linear)
         return Image._of(words)
-    floats, tables = image.to_array(f32), no_tables()
+    floats = image.to_array(f32)
+    tables = float_tables_back(floats.size)
     _change(floats, settings, change, tables, load_float, store_float, encoded, linear)
     return Image._of(floats)
 

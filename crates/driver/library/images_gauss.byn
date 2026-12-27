@@ -15,10 +15,11 @@ Sources: Young and van Vliet, "Recursive implementation of the Gaussian filter" 
 from math import ceil, exp, sqrt
 
 from images_tables import (
-    Tables, byte_for_share, byte_share, byte_tables, from_byte, from_float, from_word,
-    in_singles, load_byte, load_float, load_word, no_tables, same, same_float, store_byte,
-    store_float, store_single_byte, store_single_grey, store_single_word, store_word, to_byte,
-    to_float, to_float_light, to_word, unchanged, word_for_share, word_share, word_tables_for
+    Tables, byte_for_share, byte_share, byte_tables, float_tables_back, from_byte, from_float,
+    from_word, in_singles, load_byte, load_float, load_word, no_tables, same, same_float,
+    store_byte, store_float, store_single_byte, store_single_grey, store_single_word,
+    store_word, to_byte, to_float, to_float_light, to_word, unchanged, word_for_share,
+    word_share, word_tables_for,
 )
 
 # How many pixels wide a strip is. Wider ones no longer fit into the second level of memory.
@@ -70,8 +71,8 @@ def blurred_floats(samples: Array[f32, 3], across: f64, down: f64, cut: f64) -> 
     """The same for float `samples`, which are neither rounded nor clipped."""
     kernels = (_kernel(across, cut), _kernel(down, cut))
     return _blurred(
-        samples, kernels, no_tables(), 1.0, from_float, load_float, store_float, to_float,
-        to_float, from_float,
+        samples, kernels, float_tables_back(samples.size), 1.0, from_float, load_float, store_float,
+        to_float, to_float, from_float,
     )
 
 
@@ -188,7 +189,8 @@ def difference_of_words(samples: Array[u16, 3], narrow: f64, wide: f64) -> Array
 def difference_of_floats(samples: Array[f32, 3], narrow: f64, wide: f64) -> Array[f32, 3]:
     """The same for float `samples`, which are neither rounded nor clipped."""
     return _difference(
-        samples, narrow, wide, no_tables(), 1.0, from_float, load_float, store_float, to_float
+        samples, narrow, wide, float_tables_back(samples.size), 1.0, from_float, load_float,
+        store_float, to_float,
     )
 
 
