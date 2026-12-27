@@ -38,8 +38,8 @@ pub(crate) fn printed_beside(
 #[test]
 fn counting_ranks_finds_what_sorting_finds() -> io::Result<()> {
     let found = printed_beside(
-        "images-middles",
-        include_str!("../fixtures/images/middles.byn"),
+        "images-middle-ranks",
+        include_str!("../fixtures/images/middle_ranks.byn"),
         &[
             (
                 "images_colors.byn",
