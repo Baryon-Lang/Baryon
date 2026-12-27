@@ -215,6 +215,9 @@ each may carry new features as well as fixes.
 - `gzip.decompress` and `gzip.open` read a file of many small members in one pass: 420 kB of 20,000
   members take 5 ms where they took 14 seconds
   ([#3703](https://github.com/Baryon-Lang/Baryon/issues/3703), roadmap 1.9.2267).
+- A damaged HDF5 or NetCDF-4 file whose chunk index, datatype, dataspace or shuffle filter says
+  what the format does not allow raises an `OSError`, as in h5py, where some gave wrong numbers
+  ([#3707](https://github.com/Baryon-Lang/Baryon/issues/3707), roadmap 1.9.2268).
 
 ### Speed
 
