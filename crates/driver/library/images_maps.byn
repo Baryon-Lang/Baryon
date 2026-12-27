@@ -285,6 +285,14 @@ def _beside(place: int, count: int, tiled: bool) -> tuple[int, int]:
     return (max(0, place - 1), min(count - 1, place + 1))
 
 
+def distances_to(free: Array[f64, 2], metric: Metric, is_open: bool) -> Array[f64, 2]:
+    """How many pixels it is from each place to the nearest one where `free` is at most 0.5. With
+    `is_open` there is none past the edges, else it lies all around."""
+    if metric == Metric.EUCLIDEAN:
+        return _straight(free, 0.5, is_open)
+    return _stepped(free, 0.5, is_open, metric == Metric.CHEBYSHEV)
+
+
 def _straight(light: Array[f64, 2], threshold: f64, is_open: bool) -> Array[f64, 2]:
     """The straight distance to the nearest place of `light` that is not above `threshold`: down
     each column first, and then along each row the lowest of the parabolas that stand on the squares
