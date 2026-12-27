@@ -49,7 +49,20 @@ more than an eighth of `max_pixels`, and more than twice as large as its layer, 
 Gaussian blur, is an error too, and so are blurs by which the layers grow by more than `max_pixels`
 in all. `with_filters` and `use_filters` take 178956970 for it.
 
-Saving the layers keeps what the filters made, not the filters.
+## Saving a file
+
+[`save_layers`](image-layers.md) and [`Editor.save`](image-editing.md#files) write the filters into
+an `.xcf` file, with the pixels before them, when GIMP knows each filter of the layer: by a name of
+the [table](#the-filters) and with all its settings. No import of `images.gimp_filters` is needed
+for that. GIMP 3 then shows and changes them, and such a file is for GIMP 3 alone. A layer with any
+other filter, such as `LayerFilter("Vignette")` for one of your own, is saved as what its filters
+made of it, and so are all layers in a file of Photoshop.
+
+Only the number of settings is looked at, so one that the filter refuses, such as a radius below 0,
+goes into the file, and `open_editor` then refuses the file. Put filters on with
+[`use_filters`](#opening-a-file), which tries them first.
+
+GIMP 3.2.2 shows for each filter of a file saved here what it shows for its own file.
 
 ## A filter by its name
 
