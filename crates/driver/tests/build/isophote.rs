@@ -1,6 +1,6 @@
 //! Photutils-Baryon's isophotes, `photutils.isophote` (roadmap 4.7.13), against the samples,
 //! harmonic fits and image fits Photutils 3.2.0 recorded in `tests/fixtures/isophote/`, the faults
-//! of 3.1.1 that 3.2.0 fixed (roadmap 4.7.65), and the module's errors.
+//! of 3.1.1 that 3.2.0 fixed (roadmap 4.7.65), what 3.2.0 added (4.7.75), and the module's errors.
 
 use super::examples::prints;
 use super::library_warnings::prints_and_warns;
@@ -20,6 +20,11 @@ const SAMPLE_TOLERANCE: &str = "1e-12 1e-11";
 /// further; an isophote that they would steer elsewhere is marked `unsteady` by the recorder and
 /// not compared.
 const FIT_TOLERANCE: &str = "1e-6 1e-8";
+
+/// The two bounds `options.byn` reads: the fits', against a quantity's size or its own stated
+/// error, and the measurements', the same way. Nothing iterates in a measurement, so it is as close
+/// as the harmonic fits; a fit whose clipping a last bit could change is marked `unsteady`.
+const OPTIONS_TOLERANCE: &str = "1e-7 1e-9";
 
 /// `EllipseSample` and the harmonic fits give Photutils' values in 60 recorded cases: every
 /// integrator, mask or none, ellipses on, partly off and wholly off the image, linear and geometric
@@ -47,7 +52,11 @@ fn samples_and_harmonics_match_photutils() -> io::Result<()> {
 #[test]
 fn image_fits_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/isophote/fit.byn");
-    let directory = package("photutils-isophote-fit", &[("main.byn", program)])?;
+    let shared = include_str!("../fixtures/isophote/fit_cases.byn");
+    let directory = package(
+        "photutils-isophote-fit",
+        &[("main.byn", program), ("fit_cases.byn", shared)],
+    )?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/isophote");
     fs::copy(fixtures.join("fit.txt"), directory.join("fit.txt"))?;
     fs::copy(fixtures.join("model.txt"), directory.join("model.txt"))?;
@@ -165,11 +174,70 @@ fn isophotes_at_the_edges_of_their_arguments_end_or_raise() -> io::Result<()> {
     )
 }
 
-/// The reference page's two examples run and print the output the page shows.
+/// `sigma_clip` and `max_center_shift` of `fit_image`, and `measure_isophotes`, give the isophotes
+/// Photutils 3.2.0 recorded from twenty of the galaxies above: 660 fitted, 247 of them with the
+/// centre at its limit, and 160 measured (roadmap 4.7.75).
+#[test]
+fn clipped_limited_and_measured_isophotes_match_photutils() -> io::Result<()> {
+    let directory = package(
+        "photutils-isophote-options",
+        &[
+            ("main.byn", include_str!("../fixtures/isophote/options.byn")),
+            (
+                "fit_cases.byn",
+                include_str!("../fixtures/isophote/fit_cases.byn"),
+            ),
+        ],
+    )?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/isophote");
+    fs::copy(fixtures.join("fit.txt"), directory.join("fit.txt"))?;
+    fs::copy(fixtures.join("options.txt"), directory.join("options.txt"))?;
+    fs::write(directory.join("tolerance.txt"), OPTIONS_TOLERANCE)?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
+/// A list's model image, its table read back into a list, an image measured along either, an
+/// ellipse as an aperture and how the classes print are Photutils 3.2.0's, line for line, and
+/// every argument these refuse raises with its message (roadmap 4.7.75).
+#[test]
+fn isophote_lists_draw_read_back_and_print_as_photutils() -> io::Result<()> {
+    let refused = "\
+        max_center_shift must be 0 or more, got -1.0\n\
+        max_center_shift must be 0 or more, got nan\n\
+        sigma_clip cannot be used with sclip or n_clip\n\
+        sigma_clip cannot be used with sclip or n_clip\n\
+        step must be above 0, got 0.0\n\
+        ellipticity must be below 1, got 1.0\n\
+        An aperture can be made only for an ellipse with a positive semimajor axis length and an \
+        ellipticity smaller than 1\n\
+        step must be a positive finite number, got 0.0\n\
+        step must be a positive finite number, got inf\n\
+        The 'sma' column must contain finite, nonnegative values. The value in row 1 is -1.0.\n\
+        The 'ellipticity' column must contain finite values that are at least 0 and less than 1. \
+        The value in row 1 is 1.0.\n\
+        The 'orientation' column must contain finite values. The value in row 1 is nan.\n\
+        The 'orientation_err' column must contain finite or NaN values. The value in row 1 is \
+        inf.\n\
+        The 'x_center' column must contain finite values. The value in row 1 is inf.\n\
+        The 'y_center' column must contain finite values. The value in row 1 is nan.\n";
+    let expected = include_str!("../fixtures/isophote/lists.txt").to_owned() + refused;
+    prints(
+        "photutils-isophote-lists",
+        include_str!("../fixtures/isophote/lists.byn"),
+        &expected,
+    )
+}
+
+/// The reference page's three examples run and print the output the page shows.
 #[test]
 fn the_reference_s_isophote_examples_run() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/photutils-isophote.md");
-    for example in 1..=2 {
+    for example in 1..=3 {
         let block = page.split("```python\n").nth(example).unwrap_or_default();
         let program = &block[..block.find("```").unwrap_or_default()];
         let shown = page.split("```text\n").nth(example).unwrap_or_default();

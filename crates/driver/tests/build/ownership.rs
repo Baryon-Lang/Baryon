@@ -202,6 +202,23 @@ pub(super) const KINDS: &[Kind] = &[
         show: &["print(len(v))"],
         size: "len(v)",
     },
+    Kind {
+        name: "json-value",
+        annotation: "json.Value",
+        new: "from_json(@)",
+        show: &["print(v)", "print(\"name\" in v)"],
+        size: "len(v)",
+    },
+    Kind {
+        name: "large-struct",
+        annotation: "Large",
+        new: "make_large(@)",
+        show: &[
+            "print(v.name, v.tags[0], v.pair[1], len(v.table), v.maybe)",
+            "print(v.deep[0][0], v.parts[0].tags[0])",
+        ],
+        size: "len(v.tags)",
+    },
 ];
 
 /// The sites, one file per theme.
@@ -319,12 +336,14 @@ sweeps! {
     ownership_of_copy_struct_of_list => 17,
     ownership_of_set => 18,
     ownership_of_device_array => 19,
+    ownership_of_json_value => 20,
+    ownership_of_large_struct => 21,
 }
 
 /// The kinds and the test functions agree: one test per kind.
 #[test]
 fn every_kind_has_a_test() {
-    assert_eq!(KINDS.len(), 20);
+    assert_eq!(KINDS.len(), 22);
     assert!(sites().len() > 100);
     assert!(
         KNOWN

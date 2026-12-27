@@ -1,0 +1,34 @@
+"""Formulas in every place a plot writes text: a title, axis labels, a legend, names of ticks, text
+and an arrow's text. `plotting_formulas.rs` compares the SVG and PNG files with the stored ones."""
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Draws the figure in the three formats `savefig` writes."""
+    x = Array.linspace(0.0, 8.0, 33)
+    fig = plt.subplots(1, 2, figsize=(8.0, 4.0))
+    left = fig.axes[0].copy()
+    left.plot(x, x * x / 8.0, label=r"$\alpha_{\rm CO} = 4.3$")
+    left.plot(x, x, "--", label=r"$\frac{L}{L_\odot}$ (model)")
+    left.plot(x, 8.0 - x, label="plain")
+    left.set_title(r"$\sigma_v = \sqrt{\frac{G M}{R}}$ against $R_{\rm eff}$")
+    left.set_xlabel(r"$\lambda$ [$\mu$m]")
+    left.set_ylabel(r"$F_\lambda$ [erg s$^{-1}$ cm$^{-2}$ $\mathrm{\AA}^{-1}$]")
+    left.legend()
+    fig.axes[0] = left
+    right = fig.axes[1].copy()
+    right.plot(x, x / 8.0)
+    right.set_xticks(Array([0.0, 4.0, 8.0]), labels=["0", r"$\pi$", r"$2\pi$"])
+    right.text(0.5, 0.8, r"$\sum_{i=0}^{N} \left(\frac{x_i}{2}\right)^2 \pm \Delta\chi^2$")
+    right.text(5.0, 0.2, r"$\int_0^\infty e^{-x^2}\,dx$", rotation=90.0)
+    right.annotate(
+        r"H$\alpha$ $\bar{x}$", xy=(4.0, 0.5), xytext=(1.0, 0.6),
+        arrowprops=plt.FancyArrowPatch("->"),
+    )
+    right.set_xlabel(r"costs \$5, 100% & <$x$>")
+    fig.axes[1] = right
+    fig.tight_layout()
+    fig.savefig("plot.svg")
+    fig.savefig("plot.png")
+    fig.savefig("plot.pdf")

@@ -1,0 +1,62 @@
+error: JSON cannot hold the field `plain` of type `list[Plain]`
+  --> main.byn:13:12
+   |
+13 |     plain: list[Plain]
+   |            ^^^^^^^^^^^ `Plain` is not a record
+   = note: name it there too: `class Plain(Struct, json.Record)`
+
+error: JSON cannot hold the field `side` of type `Side`
+  --> main.byn:14:11
+   |
+14 |     side: Side
+   |           ^^^^ `Side` is not a record
+   = note: a record holds `str`, `bool`, integers up to 64 bits with a sign, floats, `json.Value`, classes that name `json.Record`, and `list[T]`, `dict[str, T]` or `T | None` of these
+
+error: JSON cannot hold the field `values` of type `Array[f64, 1]`
+  --> main.byn:15:13
+   |
+15 |     values: Array[f64, 1]
+   |             ^^^^^^^^^^^^^ `Array[f64, 1]` is not a record
+   = note: a record holds `str`, `bool`, integers up to 64 bits with a sign, floats, `json.Value`, classes that name `json.Record`, and `list[T]`, `dict[str, T]` or `T | None` of these
+
+error: JSON cannot hold the field `big` of type `u64`
+  --> main.byn:16:10
+   |
+16 |     big: u64
+   |          ^^^ `u64` is not a record
+   = note: a record holds `str`, `bool`, integers up to 64 bits with a sign, floats, `json.Value`, classes that name `json.Record`, and `list[T]`, `dict[str, T]` or `T | None` of these
+
+error: a generic struct cannot name `json.Record` yet
+  --> main.byn:20:10
+   |
+20 | class Box[T](Struct, json.Record):
+   |          ^^^ type parameters
+   = note: give each field a type of its own, such as `f64`
+
+error: a struct with `__init__` cannot name `json.Record` yet
+  --> main.byn:27:9
+   |
+27 |     def __init__(self, y: int):
+   |         ^^^^^^^^ its own constructor
+   = note: `json.loads` builds the struct from its fields; leave `__init__` out
+
+error: a struct that names `json.Record` cannot define `to_json`
+  --> main.byn:34:9
+   |
+34 |     def to_json(self) -> int:
+   |         ^^^^^^^ the compiler writes this method
+   = note: give this one another name
+
+error: a struct that names `json.Record` cannot define `from_json`
+  --> main.byn:37:9
+   |
+37 |     def from_json(self) -> int:
+   |         ^^^^^^^^^ the compiler writes this method
+   = note: give this one another name
+
+error: a struct that names `json.Record` cannot define `to_json`
+  --> main.byn:46:5
+   |
+46 |     to_json: str
+   |     ^^^^^^^ the compiler writes this method
+   = note: give this one another name

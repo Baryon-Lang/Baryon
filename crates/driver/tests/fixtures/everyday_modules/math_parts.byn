@@ -1,0 +1,27 @@
+import math
+from math import dist, frexp, hypot, ldexp, modf, nextafter, remainder, sumprod, ulp
+
+
+def main():
+    small = 5e-324
+    large = 1.7976931348623157e308
+    print([frexp(x) for x in [1.0, -10.0, 0.1, 0.0, -0.0, small, large, math.inf]], frexp(math.nan))
+    print([ldexp(x, i) for x, i in [(0.625, 4), (1.0, -1074), (3.0, -1075), (1.0, -1075), (small, 2097)]])
+    print(ldexp(1.0, 1024), ldexp(-1.0, 1000000), ldexp(large, -5000), ldexp(-0.0, 3), ldexp(-math.inf, 2))
+    print([modf(x) for x in [3.75, -3.75, 1e300, -0.0, -7.0, -math.inf]])
+    print([ulp(x) for x in [1.0, -1.0, 0.0, small, large, 1e-310, 2.2250738585072014e-308, math.inf]])
+    print(nextafter(1.0, 2.0), nextafter(1.0, 0.0), nextafter(0.0, -1.0), nextafter(large, math.inf))
+    print(nextafter(0.0, 1.0, steps=3), nextafter(-small, 1.0, steps=1), nextafter(-small, 1.0, steps=2))
+    print(nextafter(-large, large, steps=9223372036854775807), nextafter(2.0, 2.0), nextafter(1.0, 5.0, steps=0))
+    print([remainder(x, 2.0) for x in [3.0, 5.0, -3.0, 4.0, -4.0, 0.5]], remainder(1e300, 0.7))
+    print(remainder(5.0, math.inf), remainder(5.0, 0.0), remainder(math.inf, 2.0))
+    print(hypot(1.0, 2.0, 2.0), hypot(1, 1, 1, 1), hypot(1e200, 1e200, 1e200), hypot(small, small, small))
+    print(hypot(math.nan, 1.0, -math.inf), hypot(math.nan, 1.0, 2.0), hypot(0.0, -0.0, 0.0))
+    print(dist((1.0, 1.0), (4.0, 5.0)), dist([0.0, 0.0, 0.0], [2.0, 3.0, 6.0]), dist([large], [-large]))
+    print(math.dist([0.1, 0.2, 0.3], [0.7, 0.8, 0.9]))
+    print(sumprod([1, 2, 3], [4, 5, 6]), sumprod([0.1] * 10, [1.0] * 10), sumprod([1e16, 1.0, -1e16], [1.0, 1.0, 1.0]))
+    print(math.sumprod([10.0, 20.0], [0.5, 0.25]), sumprod([math.inf, 1.0], [1.0, 2.0]))
+    print(nextafter(-small, 0.0), nextafter(small, -0.0), nextafter(-small, 0.0, steps=1), nextafter(-2.5e-323, 0.0, steps=5), nextafter(-small, 0.0, steps=9))
+    print(dist((0, 0), (3, 4)), dist([1, 2, 3], [4, 5, 6]), dist([-2], [7]))
+    print(sumprod([4611686018427387903, 1], [2, 1]), sumprod([-4611686018427387903, 5], [2, 1]))
+    print(sumprod([3037000500, -3037000500], [3037000499, 3037000499]))

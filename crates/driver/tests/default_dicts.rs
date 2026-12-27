@@ -216,3 +216,41 @@ error: iterations of this parallel loop may write the same element of `several`
    |              --------- iterations run in parallel
    = note: each element of a shared array may be written only at the loop variable's index
    = note: or compute each element's total in its own iteration, or use `range` for this loop";
+
+/// Each new key gets a copy of what the factory gave, so a value with no copy is refused where the
+/// factory is given (issue #2936).
+#[test]
+fn a_value_with_no_copy_is_refused_at_the_factory() {
+    let program = r"
+from collections import defaultdict
+
+
+class Handle(Struct):
+    n: int
+
+    def __del__(self: InOut[Self]):
+        print(self.n)
+
+
+def main():
+    d: defaultdict[int, list[Handle]] = defaultdict(list)
+    e: defaultdict[int, Handle] = defaultdict(lambda: Handle(3))
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: a `defaultdict` copies the value a new key starts with, and `list[Handle]` has no copy
+  --> main.byn:12:53
+   |
+12 |     d: defaultdict[int, list[Handle]] = defaultdict(list)
+   |                                                     ^^^^ a value with no copy
+   = note: `Handle` has a `__del__`, which would run once for each copy; give `Handle` a method `def copy(self) -> Handle` that says what a copy is; or use a `dict`, and `if key not in d:` before `d[key] = ...`
+
+error: a `defaultdict` copies the value a new key starts with, and `Handle` has no copy
+  --> main.byn:13:47
+   |
+13 |     e: defaultdict[int, Handle] = defaultdict(lambda: Handle(3))
+   |                                               ^^^^^^^^^^^^^^^^^ a value with no copy
+   = note: `Handle` has a `__del__`, which would run once for each copy; give `Handle` a method `def copy(self) -> Handle` that says what a copy is; or use a `dict`, and `if key not in d:` before `d[key] = ...`"
+    );
+}

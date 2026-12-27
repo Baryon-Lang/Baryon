@@ -1,0 +1,79 @@
+"""What a plot over one axis keeps, writes in other units and refuses (roadmap 4.2.10.8)."""
+
+from astrobaryon import units as u
+from astrobaryon.visualization.wcsaxes import WCSAxes
+from astrobaryon.visualization.wcsaxes.frame import EllipticalFrame, RectangularFrame1D
+from astrobaryon.wcs import WCS
+
+
+def line(kind: str, start: f64, step: f64) -> WCS:
+    """The system of a spectrum from `start` in steps of `step`."""
+    w = WCS(naxis=1)
+    w.wcs.ctype = ["" + kind]
+    w.wcs.crval = Array([start])
+    w.wcs.cdelt = Array([step])
+    return w
+
+
+def told(ax: Owned[WCSAxes]) -> Raises[None, ValueError]:
+    """Prints the name, the number of artists and the labels of `ax`."""
+    ax.set_xlim(0.0, 100.0)
+    plot = ax.finished()
+    print(plot.xlabel, len(plot.artists))
+    marks = plot.xticks
+    if marks is not None:
+        print(" ".join(marks.labels))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = WCSAxes(line("FREQ", 1.42e9, 1.0e5))
+    ax.coords[0].set_format_unit("GHz")
+    ax.plot(Array([0.0, 50.0, 100.0]), Array([1.0, 3.0, 2.0]))
+    ax.grid(color="r")
+    ax.savefig("line.svg")
+    ax.savefig("line.svg")
+    print(len(ax.artists), ax.xlabel == "", ax.xticks is None)
+    told(ax)
+    ax = WCSAxes(line("ENER", 1.0e-16, 1.0e-17))
+    ax.coords[0].set_format_unit("keV")
+    told(ax)
+    ax = WCSAxes(line("WAVE", 5.0e-7, 1.0e-10))
+    ax.coords[0].set_format_unit("Angstrom")
+    ax.coords[0].set_ticks(spacing=25.0 * u.AA)
+    ax.coords[0].set_axislabel("")
+    told(ax)
+    for unit in ["GHz", "furlong"]:
+        ax = WCSAxes(line("WAVE", 5.0e-7, 1.0e-10))
+        try:
+            ax.coords[0].set_format_unit(unit)
+        except ValueError as error:
+            print(error)
+    for format in ["dd:mm", "x.", "x.xy", "d.d", ""]:
+        ax = WCSAxes(line("WAVE", 5.0e-7, 1.0e-10))
+        try:
+            ax.coords[0].set_major_formatter(format)
+        except ValueError as error:
+            print(error)
+    try:
+        ax = WCSAxes(line("WAVE", 5.0e-7, 1.0e-10), frame_class=EllipticalFrame)
+    except ValueError as error:
+        print(error)
+    sky = WCS(naxis=2)
+    sky.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    try:
+        ax = WCSAxes(sky.copy(), frame_class=RectangularFrame1D)
+    except ValueError as error:
+        print(error)
+    ax = WCSAxes(sky.copy())
+    ax.coords[0].set_format_unit("deg")
+    ax.coords[1].set_format_unit("deg")
+    try:
+        ax.coords[1].set_format_unit("m")
+    except ValueError as error:
+        print(error)
+    ax.set_xlim(0.0, 10.0)
+    ax.set_ylim(0.0, 10.0)
+    plot = ax.finished()
+    marks = plot.xticks
+    if marks is not None:
+        print(" ".join(marks.labels))

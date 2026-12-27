@@ -105,7 +105,16 @@ impl<'db> Body<'db> {
                 TypeKind::DeviceArray { .. } => {
                     "it is on a GPU already; `d.copy()` makes a second one there"
                 }
-                TypeKind::Fixed { .. } | TypeKind::Primitive(_) | TypeKind::Struct(_) => {
+                TypeKind::Quantity { value, .. }
+                    if matches!(value.kind(self.db), TypeKind::Array { .. }) =>
+                {
+                    "copy its numbers, `gpu.to_device(a.value)`, and give each one its unit in \
+                     the loop, `d[i] * u.km`"
+                }
+                TypeKind::Fixed { .. }
+                | TypeKind::Primitive(_)
+                | TypeKind::Quantity { .. }
+                | TypeKind::Struct(_) => {
                     "a loop on the GPU reads a value like this one as it is: only an `Array` \
                      needs a copy first"
                 }

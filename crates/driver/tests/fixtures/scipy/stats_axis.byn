@@ -1,0 +1,129 @@
+"""Samples with missing values, and samples as the columns or rows of a matrix: `nan_policy=` and
+`axis=` of the `stats` module, with weighted means and other statistics of a table."""
+
+from math import nan
+from random import default_rng
+from stats import (
+    chi2_contingency, describe, gmean, hmean, iqr, jarque_bera, kendalltau, kurtosis, kurtosistest,
+    linregress, mode, moment, normaltest, sem, shapiro, skew, skewtest, spearmanr, trim_mean,
+    ttest_1samp, ttest_ind, ttest_rel, zscore,
+)
+
+
+def show(name: str, values: list[f64]):
+    """Numbers to 11 digits."""
+    print(name, " ".join([f"{value:.11g}" for value in values]))
+
+
+def show_all(name: str, values: Array[f64, 1]):
+    """The numbers of an array."""
+    show(name, [value for value in values])
+
+
+def one_sample(x: Array[f64, 1], policy: str):
+    """Every function of one sample, with the axis in its place and by name."""
+    show("sem", [sem(x, 0, 1, policy), sem(x, axis=-1, ddof=0, nan_policy=policy)])
+    show("skew", [skew(x, 0, True, policy), skew(x, axis=0, bias=False, nan_policy=policy)])
+    show("kurtosis", [kurtosis(x, 0, True, True, policy)])
+    show("kurtosis", [kurtosis(x, 0, False, False, policy)])
+    found = describe(x, 0, 1, True, policy)
+    show("describe", [found.mean, found.variance, found.skewness, found.kurtosis])
+    show_all("zscore", zscore(x, 0, 1, policy))
+    show("iqr", [iqr(x, None, (10.0, 80.0), 2.0, policy), iqr(x, nan_policy=policy)])
+    show("moment", [moment(x, 2, 0, policy), moment(x, 3, 0, policy, center=1.5)])
+    show("trimmed", [trim_mean(x, 0.1, 0, nan_policy=policy)])
+    show("means", [gmean(x, 0, nan_policy=policy), hmean(x, 0, nan_policy=policy)])
+    tested = ttest_1samp(x, 3.0, 0, policy, "less")
+    show("ttest", [tested.statistic, tested.pvalue, tested.df])
+    lean = skewtest(x, 0, policy, "greater")
+    tails = kurtosistest(x, 0, policy, "less")
+    show("tests", [lean.statistic, lean.pvalue, tails.statistic, tails.pvalue])
+    both = normaltest(x, 0, policy)
+    large = jarque_bera(x, axis=0, nan_policy=policy)
+    show("tests", [both.statistic, both.pvalue, large.statistic, large.pvalue])
+
+
+def two_samples(x: Array[f64, 1], y: Array[f64, 1], policy: str):
+    """Every function of two samples."""
+    tested = ttest_ind(x, y, axis=0, nan_policy=policy)
+    show("apart", [tested.statistic, tested.pvalue, tested.df])
+    tested = ttest_ind(x, y, equal_var=False, nan_policy=policy, alternative="greater")
+    show("welch", [tested.statistic, tested.pvalue, tested.df])
+    tested = ttest_rel(x, y, 0, policy, "less")
+    show("pairs", [tested.statistic, tested.pvalue, tested.df])
+    ranked = spearmanr(x, y, 0, policy, "greater")
+    ordered = kendalltau(x, y, nan_policy=policy)
+    show("ranks", [ranked.statistic, ranked.pvalue, ordered.statistic, ordered.pvalue])
+
+
+def matrices(z: Array[f64, 2], w: Array[f64, 2], policy: str):
+    """Samples in the columns and in the rows."""
+    show_all("sem", sem(z, nan_policy=policy))
+    show_all("sem", sem(z, 1, 0, policy))
+    down = zscore(z, 0, 1, policy)
+    across = zscore(z, axis=-1, nan_policy=policy)
+    for i in range(z.shape[0]):
+        show_all("zscore", down[i, :].copy())
+        show_all("zscore", across[i, :].copy())
+    for axis in [0, 1, -1]:
+        one = ttest_1samp(z, 0.4, axis, policy, "greater")
+        show_all("one", one.statistic)
+        show_all("one", one.pvalue)
+        show_all("one", one.confidence_interval(0.9).low)
+        two = ttest_ind(z, w, axis=axis, equal_var=False, nan_policy=policy)
+        show_all("two", two.statistic)
+        show_all("two", two.pvalue)
+        show_all("two", two.confidence_interval().high)
+        pairs = ttest_rel(z, w, axis, policy)
+        show_all("pairs", pairs.statistic)
+        show_all("pairs", pairs.pvalue)
+        show_all("pairs", pairs.confidence_interval().low)
+
+
+def tables():
+    """Weighted means and the other statistics of a table of counts."""
+    x = Array([1.5, 2.0, 7.0, 4.0])
+    weights = Array([1.0, 3.0, 0.5, 2.0])
+    show("weighted", [gmean(x, weights=weights), hmean(x, weights=weights)])
+    counts = Array([[10.0, 0.0, 5.0], [3.0, 12.0, 9.0]])
+    small = Array([[7.0, 17.0], [15.0, 5.0]])
+    names = ["pearson", "log-likelihood", "freeman-tukey", "mod-log-likelihood", "neyman",
+             "cressie-read"]
+    for name in names:
+        found = chi2_contingency(small, True, name)
+        plain = chi2_contingency(small, correction=False, lambda_=name)
+        show(name, [found.statistic, found.pvalue, plain.statistic, plain.pvalue])
+    for name in ["log-likelihood", "cressie-read"]:
+        found = chi2_contingency(counts, lambda_=name)
+        show(name, [found.statistic, found.pvalue])
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(4)
+    x = rng.random(24) * 6.0 + 0.5
+    y = x * 0.5 + rng.random(24) * 3.0
+    z = rng.random((9, 10))
+    w = rng.random((9, 10)) + 0.1
+    one_sample(x, "propagate")
+    one_sample(x, "raise")
+    two_samples(x, y, "propagate")
+    matrices(z, w, "propagate")
+    x[3] = nan
+    x[17] = nan
+    y[8] = nan
+    z[2, 1] = nan
+    z[5, 5] = nan
+    w[2, 7] = nan
+    one_sample(x, "omit")
+    one_sample(x, "propagate")
+    two_samples(x, y, "omit")
+    two_samples(x, y, "propagate")
+    matrices(z, w, "omit")
+    matrices(z, w, "propagate")
+    found = shapiro(x, nan_policy="omit")
+    print("shapiro", f"{found.statistic:.6f} {found.pvalue:.5f}")
+    line = linregress(x, y, nan_policy="omit")
+    show("line", [line.slope, line.intercept, line.rvalue, line.pvalue, line.stderr])
+    often = mode((x * 0.5).round(0), 0, "omit")
+    print("mode", often.mode, often.count)
+    tables()

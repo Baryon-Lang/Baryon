@@ -1,0 +1,62 @@
+"""Lookup-table distortions made by hand (roadmap 3.32.3), for `lookups.py` to run with AstroPy."""
+
+from astrobaryon.wcs import WCS, DistortionLookupTable, NoConvergence
+
+
+def show(what: str, x: Array[f64, 1], y: Array[f64, 1]):
+    print(what)
+    for k in range(len(x)):
+        print(repr(float(x[k])), repr(float(y[k])))
+
+
+def table(scale: f64) -> DistortionLookupTable:
+    shifts: Array[f32, 2] = Array.zeros((3, 4), dtype=f32)
+    for row in range(3):
+        for column in range(4):
+            shifts[row, column] = f32(scale * float((row * 7 + column * 3) % 5 - 2))
+    return DistortionLookupTable(shifts, (2.0, 1.5), (30.0, 20.0), (16.0, 24.0))
+
+
+def mapped(w: WCS, what: str) -> Raises[None, ValueError | NoConvergence]:
+    x = Array([1.0, 14.0, 30.0, 41.25, 77.5, 500.0, -20.0])
+    y = Array([1.0, 8.0, 20.0, 33.5, 60.75, 70.0, 12.0])
+    print(what, w.has_distortion)
+    first, second = w.pix2foc(x, y, 1)
+    show("foc", first, second)
+    lng, lat = w.all_pix2world(x, y, 1)
+    for k in range(len(x)):
+        print(f"{lng[k]:.10f} {lat[k]:.10f}")
+    back_x, back_y = w.all_world2pix(lng, lat, 1)
+    for k in range(len(x)):
+        print(f"{back_x[k]:.4f} {back_y[k]:.4f}")
+
+
+def main() -> Raises[None, ValueError | NoConvergence]:
+    alone = table(0.125)
+    print(alone.data.shape, alone.crpix[0], alone.crval[1], alone.cdelt[0])
+    for x, y in [(30.0, 20.0), (0.0, 0.0), (39.3, 31.7), (62.0, 44.0), (1.0e4, 1.0e4)]:
+        print(repr(alone.get_offset(x, y)))
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([40.0, 50.0])
+    w.wcs.crval = Array([150.1, 2.2])
+    w.wcs.cdelt = Array([-0.0002, 0.0002])
+    print(w.has_distortion, w.cpdis1 is None, w.det2im2 is None)
+    w.cpdis1 = table(0.125)
+    mapped(w, "optics x")
+    w.cpdis2 = table(-0.0625)
+    mapped(w, "optics")
+    w.det2im2 = table(0.03125)
+    mapped(w, "optics and detector y")
+    w.det2im1 = table(0.1)
+    mapped(w, "all")
+    match w.cpdis1:
+        case None:
+            print("none")
+        case made:
+            print(repr(made.get_offset(41.0, 20.0)), made.crpix[1])
+    w.cpdis1 = None
+    w.cpdis2 = None
+    w.det2im1 = None
+    w.det2im2 = None
+    mapped(w, "none")

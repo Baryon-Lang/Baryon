@@ -1,0 +1,65 @@
+"""Cut, copy and paste of the photo editor, within it and with other programs.
+
+What is copied is kept as it is, with its place, and goes to the system's clipboard as a PNG file
+too. Paste takes what was copied last, here or elsewhere. A picture from elsewhere is untrusted: the
+window reads at most 256 MB and waits at most a second for it, and here it has at most 64 million
+pixels.
+"""
+
+import gui
+from io import BytesIO
+from images import Image
+from images.editing import Cutout, Editor
+
+MOST_PIXELS: Final = 64_000_000  # in a picture from another program
+
+
+class Exchange(Struct):
+    """What was copied last in this program."""
+
+    own: Cutout | None  # with its place, for this picture or the next one opened
+    sent: Array[u8, 1]  # the same as other programs get it
+
+    def first() -> Exchange:
+        """Nothing yet."""
+        return Exchange(None, Array.zeros(0, dtype=u8))
+
+    def copy(
+        self: InOut[Self], ui: InOut[gui.Ui], cutout: Owned[Cutout]
+    ) -> Raises[str, OSError | ValueError]:
+        """Keeps `cutout` and offers it to other programs, and gives what to say about it."""
+        file = BytesIO()
+        # Quick to write, and hardly larger: a second for 24 million pixels.
+        cutout.image.save(file, "PNG", compress_level=1)
+        self.own = cutout
+        self.sent = file.getvalue()
+        try:
+            ui.view.copy_png(self.sent)
+        except gui.WindowError as error:
+            return "Copied for this program only."
+        return "Copied."
+
+    def paste(self, ui: InOut[gui.Ui], editor: InOut[Editor]) -> Raises[str, ValueError]:
+        """Puts what was copied last on a layer of its own, and gives what to say about it."""
+        name = f"Pasted {len(editor.layers)}"
+        try:
+            data = ui.view.pasted_png()
+            if data is not None and not self._is_own(data):
+                picture = Image.open(BytesIO(data), max_pixels=MOST_PIXELS)
+                (width, height), (columns, rows) = picture.size, editor.size
+                editor.add_layer(name, picture, ((columns - width) // 2, (rows - height) // 2))
+                return "Its edges are cut off." if width > columns or height > rows else ""
+        except gui.WindowError as error:
+            return "The other program does not answer."
+        except (OSError, ValueError) as error:
+            return "That picture does not open."
+        match self.own:
+            case Cutout() as cutout:
+                editor.paste(cutout, name)
+                return ""
+            case None:
+                return "No picture is copied yet."
+
+    def _is_own(self, data: Array[u8, 1]) -> bool:
+        """Whether the clipboard's `data` is what this program put there."""
+        return len(data) == len(self.sent) and (data == self.sent).all()

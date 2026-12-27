@@ -28,5 +28,9 @@ carries and a slice of the file for the build tests in [`../../build/iers.rs`](.
   MJD 61371, and the last three lines of the file, which hold only dates. The tests read it as a
   user's file.
 
-The data is USNO's, marked "Distribution Statement A: Approved for public release; distribution
+- [`make_eopc04.py`](make_eopc04.py) writes `eopc04-made.txt`, twelve days of invented numbers in the
+  format of the IERS's `eopc04.1962-now`, and `eopc04-made.expected`, what AstroPy's `IERS_B` reads
+  from it (roadmap 4.2.2.6).
+
+The data of the first two is USNO's, marked "Distribution Statement A: Approved for public release; distribution
 unlimited", and listed in [`THIRD-PARTY-NOTICES.md`](../../../../../THIRD-PARTY-NOTICES.md).

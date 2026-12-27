@@ -85,39 +85,42 @@ with open("matplotlib_colormaps.txt", "w") as f:
 `polynomials.svg`, `offset.svg`, `shapes.svg`, `markers.svg`, `histogram.svg`, `grid.svg`,
 `saddle.svg`, `auto.svg`, `logaxes.svg`, `lognarrow.svg`, `figures.svg`, `contours.svg`,
 `saddles.svg`, `patches.svg`, `ticks.svg`, `twins.svg`, `annotations.svg`, `touches.svg`,
-`norms.svg` and `logdata.svg` are Baryon's own output, checked by eye against matplotlib's drawing
-of the same data and stored so any change to how a plot is drawn shows up as a difference. When a
-change to drawing is intended, write them again from the programs in `plotting.rs`,
-`plotting_images.rs`, which draws `grid.svg`, `saddle.svg` and `auto.svg`, `plotting_log.rs`, which
-draws `logaxes.svg` and `lognarrow.svg`, `plotting_figures.rs`, which draws `figures.svg` and
-`ticks.svg`, `plotting_contour.rs`, which draws `contours.svg` and `saddles.svg`, and
-`plotting_patches.rs`, which draws `patches.svg`, and from `twins.byn`, `annotations.byn`,
-`touches.byn`, `norms.byn` and `logdata.byn`, which write their SVG file as `plot.svg`, and look at
-them before committing. `figures.svg` was also compared with matplotlib 3.11.2's SVG of the same
-figure, drawn with `font.family` set to DejaVu Sans: its text is placed within a thousandth of a
-point of matplotlib's, apart from labels whose width is estimated. `contours.svg` and `saddles.svg`
-were compared with matplotlib's drawings of the same grids: the lines and bands fall in the same
-places, the colors are the same bytes, and only where a dash starts differs. `polynomials.svg` and
-`shapes.svg` were written again when dashed lines took matplotlib's `"butt"` dash cap.
-`patches.svg` was compared with matplotlib's drawing of the same patches: the shapes, colors,
-opacity and axis ranges agree; matplotlib draws the circle and the ellipse as Bézier curves, Baryon
-as 128 sides. `ticks.svg` was compared with matplotlib's drawing of the same figure: the ticks,
-their labels and the ranges agree. `twins.svg` was compared with matplotlib's drawing of the same
-six plots, made with `twiny()` and `twinx()`: the shared ranges, the ticks and labels on the far
-sides, the grids, the legend and the titles agree, and a few y axes have fewer or more ticks, since
-matplotlib measures its own text for how many fit. `annotations.svg` was compared with matplotlib's
-drawing of the same twelve plots, whose program differs in `dict(` for the two structs: the arrows,
-heads, bends, boxes and lines of text agree, apart from the side of a box or the start of an arrow
-that depends on an estimated width. `touches.svg` was compared with matplotlib's drawing of the
-same six plots: ticks, turned text, stars, legends and histograms agree. Bars and outlines of one
-plot lie in another order, and matplotlib's `alpha` fades an edge too. `norms.svg` was compared
-with matplotlib's drawing of the same six plots, with `LogNorm` for `norm="log"`, `fig.colorbar`
-and AstroPy's `imshow_norm`: colors, the ticks of the colorbars, sizes, edges and the legend agree.
-`shapes.svg`, `markers.svg`, `waves.png` and two files of `tutorial` were written again when
-`scatter`'s edges became 1 point wide, as matplotlib 3.11 draws them, where they were 1.5.
-The diamond in `markers.svg` was written again as matplotlib's square on a corner.
-`logdata.svg` was compared with matplotlib's drawing of the same eight plots, made by the same
-calls: bars, outlines, error bars, bands, cells and limits agree.
+`norms.svg`, `logdata.svg`, `formulas.svg`, `slanted.svg`, `clabel.svg` and
+`bars.svg` are Baryon's own output, checked by eye
+against matplotlib's drawing of the same data and stored so any change to how a plot is drawn shows
+up as a difference. When a change to drawing is intended, write them again from the programs in
+`plotting.rs`, `plotting_images.rs`, which draws `grid.svg`, `saddle.svg` and `auto.svg`,
+`plotting_log.rs`, which draws `logaxes.svg` and `lognarrow.svg`, `plotting_figures.rs`, which
+draws `figures.svg` and `ticks.svg`, `plotting_contour.rs`, which draws `contours.svg` and
+`saddles.svg`, and `plotting_patches.rs`, which draws `patches.svg`, and from `twins.byn`,
+`annotations.byn`, `touches.byn`, `norms.byn`, `logdata.byn`, `formulas.byn`, `slanted.byn`, `clabel.byn` and
+`bars.byn`, which
+write their SVG file as `plot.svg`, and look at them before committing. `figures.svg` was also
+compared with matplotlib 3.11.2's SVG of the same figure, drawn with `font.family` set to DejaVu
+Sans: its text is placed within a thousandth of a point of matplotlib's, apart from labels whose
+width is estimated. `contours.svg` and `saddles.svg` were compared with matplotlib's drawings of
+the same grids: the lines and bands fall in the same places, the colors are the same bytes, and
+only where a dash starts differs. `polynomials.svg` and `shapes.svg` were written again when dashed
+lines took matplotlib's `"butt"` dash cap. `patches.svg` was compared with matplotlib's drawing of
+the same patches: the shapes, colors, opacity and axis ranges agree; matplotlib draws the circle
+and the ellipse as Bézier curves, Baryon as 128 sides. `ticks.svg` was compared with matplotlib's
+drawing of the same figure: the ticks, their labels and the ranges agree. `twins.svg` was compared
+with matplotlib's drawing of the same six plots, made with `twiny()` and `twinx()`: the shared
+ranges, the ticks and labels on the far sides, the grids, the legend and the titles agree, and a
+few y axes have fewer or more ticks, since matplotlib measures its own text for how many fit.
+`annotations.svg` was compared with matplotlib's drawing of the same twelve plots, whose program
+differs in `dict(` for the two structs: the arrows, heads, bends, boxes and lines of text agree,
+apart from the side of a box or the start of an arrow that depends on an estimated width.
+`touches.svg` was compared with matplotlib's drawing of the same six plots: ticks, turned text,
+stars, legends and histograms agree. Bars and outlines of one plot lie in another order, and
+matplotlib's `alpha` fades an edge too. `norms.svg` was compared with matplotlib's drawing of the
+same six plots, with `LogNorm` for `norm="log"`, `fig.colorbar` and AstroPy's `imshow_norm`:
+colors, the ticks of the colorbars, sizes, edges and the legend agree. `shapes.svg`, `markers.svg`,
+`waves.png` and two files of `tutorial` were written again when `scatter`'s edges became 1 point
+wide, as matplotlib 3.11 draws them, where they were 1.5. The diamond in `markers.svg` was written
+again as matplotlib's square on a corner. `logdata.svg` was compared with matplotlib's drawing of
+the same eight plots, made by the same calls: bars, outlines, error bars, bands, cells and limits
+agree.
 
 `tutorial` holds ten programs of the kinds matplotlib's beginner tutorials draw, `simple.byn` to
 `scatter.byn`, each with the SVG file it writes, for
@@ -151,6 +154,41 @@ the same places, with text in DejaVu Sans where matplotlib 3.11 draws its newer 
 tests read both files back and allow a color value to differ by one level, so the last bit of
 `sin` and `cos` may differ between platforms. When a change to drawing is intended, write them
 again from those programs and look at them before committing.
+
+`formulas.png` is `formulas.byn`'s, byte for byte: the figure holds nothing that differs between
+platforms.
+
+## Formulas
+
+`matplotlib_formulas.txt` holds 80 labels of astronomy and physics plots, each on a line of its own
+and followed by its letters, as `letter x y size`, and its rules, as `rule x y width height`, for a
+font size of 100, then an empty line. The build tests in
+[`../../build/plotting_formulas.rs`](../../build/plotting_formulas.rs) compare what Baryon draws
+with them, to half a point. matplotlib 3.11.2 wrote it, with the labels in `formulas.txt`, a line
+each:
+
+```text
+from math import ceil
+
+import matplotlib
+from matplotlib.font_manager import FontProperties
+from matplotlib.mathtext import MathTextParser
+
+matplotlib.rcdefaults()
+parser = MathTextParser("path")
+lines = []
+for label in open("formulas.txt", encoding="utf-8").read().splitlines():
+    _, height, _, letters, rules = parser.parse(label, 72, FontProperties(size=100))
+    lines.append(label)
+    lines += [f"{chr(code)} {x:.2f} {y:.2f} {size:.1f}" for _, size, code, _, x, y in letters]
+    lines += [f"rule {x:.2f} {y:.2f} {w:.2f} {h:.2f}" for x, y, w, h in rules]
+    lines.append("")
+open("matplotlib_formulas.txt", "w", encoding="utf-8").write("\n".join(lines))
+```
+
+Labels with a root or a tall bracket are not in the file: matplotlib draws those from another font.
+`formulas.svg` and `formulas.png` were compared with matplotlib's drawing of the same two plots:
+every text stands within 0.15 points of matplotlib's.
 
 ## PDF pages
 
@@ -236,6 +274,34 @@ data = ",".join(glyph(cmap[ord(c)]) for c in latin)
 
 `glyphs` holds `data` and `characters` holds `latin`, joined, cut into lines in the same way.
 
+`crates/driver/library/dejavu_sans_math.byn`, which only formulas read, holds the slanted letters,
+the signs that `dejavu_sans.byn` leaves out and four large signs. After the first script, with its
+`two` and with `glyph` taking the font as its first argument, where `plain`, `oblique` and `display`
+are matplotlib's `DejaVuSans.ttf`, `DejaVuSans-Oblique.ttf` and `DejaVuSansDisplay.ttf`:
+
+```text
+from string import ascii_letters
+
+slanted = (
+    sorted(ascii_letters) + [chr(c) for c in range(0x3B1, 0x3CA)] + list("ϕϵϑϖϱÅħℓ")
+)
+upright = (
+    list("Υ⊙⊕⊗⊖⋆∗≃≅≲≳∓÷∘∙⋅⋯∣‖∅∀∃∉⊂⊃⊆⊇∪∩∧∨⇒⇐⇔↦⌊⌋⌈⌉")
+    + [chr(c) for c in (0x300, 0x301, 0x302, 0x303, 0x304, 0x306, 0x307, 0x308, 0x20D7)]
+)
+sources = [(slanted, oblique), (upright, plain), (list("∑∏∫∮"), display)]
+glyphs = [glyph(font, font.getBestCmap()[ord(c)]) for chars, font in sources for c in chars]
+index = {oblique.getBestCmap()[ord(c)]: k + 1 for k, c in enumerate(slanted)}
+kerning = "".join(
+    two(index[a], 0) + two(index[b], 0) + two(v, 2048)
+    for (a, b), v in sorted(oblique["kern"].kernTables[0].kernTable.items())
+    if a in index and b in index
+)
+data = ",".join(["AA"] + glyphs)
+```
+
+The empty outline `AA` comes first, for a character the font lacks.
+
 `matplotlib_arrows.txt` holds the corners of the arrows of four `quiver` calls, a line an arrow: the
 name of the picture, then across and down for each of eight corners, in points from the figure's top
 left. The build tests in [`../../build/plotting_fields.rs`](../../build/plotting_fields.rs) draw the
@@ -292,4 +358,31 @@ for name,fig in [("tight",tight),("ratios",ratios),("scales",scales)]:
             if ax.get_legend(): words+=[w.get_text() for w in ax.get_legend().get_texts()]
             out.append("  "+" ".join(words))
 open("matplotlib_layouts.txt","w").write("\n".join(out)+"\n")
+```
+
+`matplotlib_streams.txt` holds the lines matplotlib 3.11.2's `streamplot` finds for the five flows
+of `streams.byn`: a line each, the name of the flow, how many points the line has, and its first,
+middle and last point on the page, in points from the figure's top left. The build test in
+[`../../build/plotting_streams.rs`](../../build/plotting_streams.rs) draws the same five and
+compares. It was written with:
+
+```text
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt, numpy as np
+matplotlib.rcdefaults()
+x=np.linspace(-3,3,100);y=np.linspace(-3,3,80);X,Y=np.meshgrid(x,y);U=-1-X*X+Y;V=1+X-Y*Y
+hole=U.copy();hole[35:45,40:60]=np.nan
+calls=[("plain",U,{}),("spread",U,dict(density=(.5,1),num_arrows=2,arrowsize=2)),
+("seeds",U,dict(start_points=[[-2,-2],[0,0],[1,1],[3,2.5]],num_arrows=0)),
+("forward",U,dict(density=.5,broken_streamlines=False,integration_direction="forward",maxlength=.5,minlength=.2,arrowstyle="->")),
+("hole",hole,dict(density=2,integration_direction="backward"))]
+out=[]
+for name,u,kw in calls:
+    fig,ax=plt.subplots();s=ax.streamplot(X,Y,u,V,**kw);fig.canvas.draw()
+    for line in s.lines.get_segments():
+        p=ax.transData.transform(line)*.72;p[:,1]=345.6-p[:,1]
+        ends=" ".join(f"{v:.3f}" for q in (p[0],p[len(p)//2],p[-1]) for v in q)
+        out.append(f"{name} {len(p)} {ends}")
+open("matplotlib_streams.txt","w").write("\n".join(out)+"\n")
 ```

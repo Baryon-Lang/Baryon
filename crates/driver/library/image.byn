@@ -194,6 +194,17 @@ def faded(alpha: u8, opacity: f64) -> u8:
     return u8(int(f32(alpha) * f32(opacity)))
 
 
+def end_colors(cmap: Colormap, extend: str) -> tuple[str, str]:
+    """The colors of values below and above a range that `extend` names, `"min"`, `"max"`, `"both"`
+    or `"neither"`: the first and the last of `cmap`, and `""` for an end that is not extended.
+    Panics on any other text, where matplotlib raises `ValueError`."""
+    known = extend == "neither" or extend == "min" or extend == "max" or extend == "both"
+    assert known, f"extend must be 'neither', 'both', 'min' or 'max', not {extend!r}"
+    under = cmap.to_hex(0.0) if extend == "min" or extend == "both" else ""
+    over = cmap.to_hex(1.0) if extend == "max" or extend == "both" else ""
+    return (under, over)
+
+
 def colormap_strip(cmap: Colormap, alpha: f64) -> Array[u8, 3]:
     """The colors of `cmap` at opacity `alpha` as an image one pixel wide, its last color at
     the top, as a colorbar shows them.

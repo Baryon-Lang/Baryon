@@ -181,7 +181,9 @@ def expected(name: str, column: str, recorded: Array[f64, 1]) -> Array[f64, 1]:
     `without_error`."""
     out = recorded.copy()
     star = without_error(name)
-    if star >= 0 and column in ["x_err", "y_err", "flux_err"]:
+    if star >= 0 and column in [
+        "x_err", "y_err", "flux_err", "position_err_covariance_xy",
+    ]:
         out[star] = nan
     if star >= 0 and column == "flags":
         out[star] += NO_COVARIANCE
@@ -252,6 +254,10 @@ def rows_agree(
         ("x_err", Array([row.x_err for row in rows])),
         ("y_err", Array([row.y_err for row in rows])),
         ("flux_err", Array([row.flux_err for row in rows])),
+        (
+            "position_err_covariance_xy",
+            Array([row.position_err_covariance_xy for row in rows]),
+        ),
         ("n_pixels_fit", Array([f64(row.n_pixels_fit) for row in rows])),
         ("qfit", Array([row.qfit for row in rows])),
         ("cfit", Array([row.cfit for row in rows])),

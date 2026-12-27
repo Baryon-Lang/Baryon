@@ -75,6 +75,15 @@ def outer_angle(
     return outer
 
 
+def narrow_angle(
+    width: Quantity[_arcsec], length: Quantity[_arcsec], width_name: str, length_name: str,
+) -> Raises[Quantity[_arcsec], ValueError]:
+    """`width`, which must not be above `length`, in Photutils' words."""
+    if not length.value >= width.value:
+        raise ValueError(f"'{length_name}' must be greater than or equal to '{width_name}'")
+    return width
+
+
 def inner_angle(
     given: Quantity[_arcsec] | None, default: Quantity[_arcsec], outer: Quantity[_arcsec],
     inner_name: str, outer_name: str,

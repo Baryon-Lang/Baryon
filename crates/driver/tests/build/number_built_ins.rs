@@ -208,3 +208,16 @@ def main():
     )
     .unwrap();
 }
+
+/// `hex`, `bin` and `oct` of integers of every size, and `int(text, base)` of 34 texts in six
+/// bases: the expected text is what CPython prints, with a `ValueError` where a number passes 64
+/// bits (roadmap 1.7.154).
+#[test]
+fn numbers_in_other_bases_are_pythons() {
+    prints(
+        "built-ins-bases",
+        include_str!("../fixtures/number_bases/main.byn"),
+        include_str!("../fixtures/number_bases/expected.txt"),
+    )
+    .unwrap();
+}

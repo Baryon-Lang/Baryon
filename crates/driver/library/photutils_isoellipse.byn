@@ -12,12 +12,14 @@ from math import isfinite, isnan
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon.units import deg as _deg
+from astrobaryon_stats_bounds import Clipping
+from astrobaryon_stats_clip import SigmaClip
 from photutils_isofit import Settings, fit, fit_central, unfitted
 from photutils_isogeometry import EllipseGeometry, check_usable, duplicate
 from photutils_isolist import IsophoteList
 from photutils_isomeasure import clear_geometry_errors, measure
 from photutils_isoresult import Isophote
-from photutils_isosample import sampling, update
+from photutils_isosample import clipper, clipping_of, sampling, update
 
 _LIMIT: Final = 1.0e-9  # how far past a limit, relative, rounding may take a semimajor axis
 
@@ -79,10 +81,13 @@ class Ellipse(Struct):
 
     def fit_isophote(
         self, sma: f64, step: f64 | None = None, convergence: f64 = 0.05, miniters: int = 10,
-        maxiters: int = 50, min_valid_fraction: f64 = 0.7, *, sclip: f64 = 3.0, n_clip: int = 0,
+        maxiters: int = 50, min_valid_fraction: f64 = 0.7, *, sclip: f64 | None = None,
+        n_clip: int | None = None,
         integration_mode: str = "bilinear", linear_growth: bool | None = None,
         max_iterative_sma: f64 | None = None, noniterate: bool = False,
-        isophote_list: IsophoteList | None = None,
+        isophote_list: IsophoteList | None = None, max_center_shift: f64 | None = None,
+        fix_center: bool = False, fix_orientation: bool = False, fix_ellipticity: bool = False,
+        sigma_clip: SigmaClip | None = None,
     ) -> Raises[Isophote, ValueError]:
         """One isophote of semimajor axis `sma`, from the last of `isophote_list` when it has
         any, else from this fit's ellipse, as Photutils' `fit_isophote`; the isophote is not
@@ -91,8 +96,12 @@ class Ellipse(Struct):
         that is masked; `noniterate`, or `sma` above `max_iterative_sma`, measures without fitting
         (code 4, or 1 where fewer than `min_valid_fraction` of the samples were kept). `ValueError`
         for an unknown `integration_mode`, `maxiters` below 1, a `sma` that is negative or not
-        finite, or a `step` that is not above 0."""
-        _check(integration_mode, maxiters)
+        finite, a `step` that is not above 0, or a limit or clipping that `fit_image` refuses.
+
+        `fix_center`, `fix_orientation` and `fix_ellipticity` hold what they name; with none of
+        them, the starting ellipse's own `fix` applies. `max_center_shift` and `sigma_clip` are as
+        in `fit_image`."""
+        _check(integration_mode, maxiters, max_center_shift)
         if not (sma >= 0.0 and isfinite(sma)):
             raise ValueError(f"sma must be finite and nonnegative, got {sma}")
         start = duplicate(self.geometry)
@@ -104,14 +113,18 @@ class Ellipse(Struct):
             start.step = step
         if linear_growth is not None:
             start.linear_growth = linear_growth
+        if fix_center or fix_orientation or fix_ellipticity:
+            start.fix = [fix_center, fix_center, fix_orientation, fix_ellipticity]
         if not start.step > 0.0:
             raise ValueError(f"step must be above 0, got {start.step}")
         settings = Settings(
             convergence=convergence, min_valid_fraction=min_valid_fraction, miniters=miniters,
-            maxiters=maxiters,
+            maxiters=maxiters, max_center_shift=max_center_shift,
+            x_reference=self.geometry.x_center, y_reference=self.geometry.y_center,
         )
         how = _Reading(
-            sclip=sclip, n_clip=n_clip, integration_mode=integration_mode.copy(),
+            clipping=clipping_of(clipper(sigma_clip, sclip, n_clip)),
+            integration_mode=integration_mode.copy(),
             max_iterative_sma=max_iterative_sma,
         )
         return _fit_one(self, start, sma, settings, how, noniterate)
@@ -119,10 +132,11 @@ class Ellipse(Struct):
     def fit_image(
         self, sma_start: f64 | None = None, min_sma: f64 = 0.0, max_sma: f64 | None = None,
         step: f64 | None = None, convergence: f64 = 0.05, miniters: int = 10, maxiters: int = 50,
-        min_valid_fraction: f64 = 0.7, max_gradient_rel_err: f64 = 0.5, sclip: f64 = 3.0,
-        n_clip: int = 0, integration_mode: str = "bilinear", linear_growth: bool | None = None,
-        max_iterative_sma: f64 | None = None, fix_center: bool = False,
-        fix_orientation: bool = False, fix_ellipticity: bool = False,
+        min_valid_fraction: f64 = 0.7, max_gradient_rel_err: f64 = 0.5, sclip: f64 | None = None,
+        n_clip: int | None = None, integration_mode: str = "bilinear",
+        linear_growth: bool | None = None, max_iterative_sma: f64 | None = None,
+        fix_center: bool = False, fix_orientation: bool = False, fix_ellipticity: bool = False, *,
+        max_center_shift: f64 | None = None, sigma_clip: SigmaClip | None = None,
     ) -> Raises[IsophoteList, ValueError]:
         """The isophotes of the image sorted by semimajor axis, as Photutils' `fit_image`:
         outward from `sma_start` (the ellipse's own by default) by `step`, a fraction of the axis or
@@ -137,8 +151,15 @@ class Ellipse(Struct):
 
         `ValueError` for an unknown `integration_mode`, `maxiters` below 1, a first axis that is not
         above 0 or not between `min_sma` and `max_sma`, a limit of NaN, or a `step` that does not
-        take the axis outward."""
-        _check(integration_mode, maxiters)
+        take the axis outward.
+
+        `max_center_shift` keeps every centre within that many pixels of this fit's own first
+        centre: a correction that would take it farther puts it at that distance, where it stays
+        until the next isophote. `sigma_clip` clips each ellipse's samples; `sclip` and `n_clip`,
+        which Photutils 3.2.0 deprecates, ask for `n_clip` passes about the mean at `sclip`
+        standard deviations, 3 by default. `ValueError` for a negative or NaN `max_center_shift`,
+        or for `sigma_clip` together with either of those."""
+        _check(integration_mode, maxiters, max_center_shift)
         geometry = duplicate(self.geometry)
         sma = geometry.sma if sma_start is None else sma_start
         _check_range(sma, min_sma, max_sma)
@@ -158,10 +179,12 @@ class Ellipse(Struct):
             return IsophoteList(found)
         settings = Settings(
             convergence=convergence, min_valid_fraction=min_valid_fraction, miniters=2 * miniters,
-            maxiters=maxiters,
+            maxiters=maxiters, max_center_shift=max_center_shift,
+            x_reference=self.geometry.x_center, y_reference=self.geometry.y_center,
         )
         how = _Reading(
-            sclip=sclip, n_clip=n_clip, integration_mode=integration_mode.copy(),
+            clipping=clipping_of(clipper(sigma_clip, sclip, n_clip)),
+            integration_mode=integration_mode.copy(),
             max_iterative_sma=max_iterative_sma,
         )
         first = _fit_one(self, geometry, sma, settings, how, False)
@@ -176,14 +199,78 @@ class Ellipse(Struct):
         result.sort()
         return result
 
+    def measure_isophotes(
+        self, isophotes: IsophoteList, *, sigma_clip: SigmaClip | None = None,
+        integration_mode: str = "bilinear", step: f64 | None = None,
+        linear_growth: bool | None = None,
+    ) -> Raises[IsophoteList, ValueError]:
+        """The image measured along the ellipses of `isophotes` without fitting, as Photutils'
+        `measure_isophotes` and the `ellipse` task's `inellip`: measure a second band along the
+        isophotes fitted to the first, and their two profiles make a colour profile.
+
+        The result is sorted by semimajor axis, each isophote with `n_iter` 0, code 4 and NaN for
+        the errors of its geometry. One of semimajor axis 0 is the pixel at its centre (code 0), and
+        one without a sample, such as an ellipse off the image, has a NaN intensity and code 3.
+        `step` and `linear_growth` set the ring the gradient and the area integrators read, each
+        isophote's own by default. `ValueError` for an unknown `integration_mode` or a `step` that
+        is not above 0."""
+        geometries: list[EllipseGeometry] = []
+        for isophote in isophotes.isophotes:
+            geometries.append(duplicate(isophote.state.geometry))
+        return _along(
+            self, geometries, sigma_clip, integration_mode, step, linear_growth,
+        )
+
+    def measure_isophotes(
+        self, isophotes: list[EllipseGeometry], *, sigma_clip: SigmaClip | None = None,
+        integration_mode: str = "bilinear", step: f64 | None = None,
+        linear_growth: bool | None = None,
+    ) -> Raises[IsophoteList, ValueError]:
+        """The same along ellipses of your own. `ValueError` also for an ellipse that cannot be
+        sampled: one whose numbers are not finite, or whose `ellipticity` is 1 or more."""
+        geometries: list[EllipseGeometry] = []
+        for geometry in isophotes:
+            check_usable(geometry)
+            geometries.append(duplicate(geometry))
+        return _along(
+            self, geometries, sigma_clip, integration_mode, step, linear_growth,
+        )
+
 
 class _Reading(Struct):
     """How every isophote of a fit reads the image."""
 
-    sclip: f64  # the clipping limit, in standard deviations
-    n_clip: int  # how many passes of sigma clipping
+    clipping: Clipping | None  # the sigma clipping of the samples, None for none
     integration_mode: str  # the integrator's name
     max_iterative_sma: f64 | None  # past it, isophotes are measured, not fitted
+
+
+def _along(
+    ellipse: Ellipse, geometries: list[EllipseGeometry], sigma_clip: SigmaClip | None,
+    integration_mode: str, step: f64 | None, linear_growth: bool | None,
+) -> Raises[IsophoteList, ValueError]:
+    """`Ellipse.measure_isophotes` along `geometries`."""
+    _check(integration_mode, 1, None)
+    how = _Reading(
+        clipping=clipping_of(clipper(sigma_clip, None, None)),
+        integration_mode=integration_mode.copy(), max_iterative_sma=None,
+    )
+    # No share of the samples is too small here, and nothing is iterated.
+    settings = Settings(convergence=0.05, min_valid_fraction=0.0, miniters=1, maxiters=1)
+    if step is not None and not step > 0.0:
+        raise ValueError(f"step must be above 0, got {step}")
+    found: list[Isophote] = []
+    for geometry in geometries:
+        path = duplicate(geometry)
+        if step is not None:
+            path.step = step
+        if linear_growth is not None:
+            path.linear_growth = linear_growth
+        sma = path.sma
+        found.append(_fit_one(ellipse, path, sma, settings, how, True))
+    result = IsophoteList(found)
+    result.sort()
+    return result
 
 
 def _any_nonfinite(image: Array[f64, 2], mask: Array[bool, 2]) -> bool:
@@ -195,8 +282,12 @@ def _any_nonfinite(image: Array[f64, 2], mask: Array[bool, 2]) -> bool:
     return False
 
 
-def _check(integration_mode: str, maxiters: int) -> Raises[None, ValueError]:
-    """`ValueError` for an unknown integrator or no iterations."""
+def _check(
+    integration_mode: str, maxiters: int, max_center_shift: f64 | None,
+) -> Raises[None, ValueError]:
+    """`ValueError` for an unknown integrator, no iterations, or a negative or NaN shift."""
+    if max_center_shift is not None and not max_center_shift >= 0.0:
+        raise ValueError(f"max_center_shift must be 0 or more, got {max_center_shift}")
     known = integration_mode == "bilinear" or integration_mode == "nearest_neighbor"
     if not known and integration_mode != "mean" and integration_mode != "median":
         raise ValueError(
@@ -323,9 +414,9 @@ def _fit_one(
         only = only or sma > limit
     fixed = geometry.fix.copy()
     if sma == 0.0:
-        pixel = sampling(geometry, 3.0, 0, "bilinear")
+        pixel = sampling(geometry, None, "bilinear")
         return fit_central(pixel, ellipse.image, ellipse.mask if ellipse.masked else None)
-    state = sampling(geometry, how.sclip, how.n_clip, how.integration_mode)
+    state = sampling(geometry, how.clipping, how.integration_mode)
     if not only:
         return fit(state, ellipse.image, ellipse.mask if ellipse.masked else None, settings)
     iso = unfitted(state, ellipse.image, ellipse.mask if ellipse.masked else None, fixed)

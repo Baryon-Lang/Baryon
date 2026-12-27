@@ -196,6 +196,7 @@ mod pillow_names;
 mod properties;
 mod quantity_constants;
 mod receivers;
+mod records;
 mod scipy_names;
 mod shown;
 mod standard_members;
@@ -210,6 +211,7 @@ pub use builtin_functions::is_builtin;
 pub use copies::copier;
 pub use destructors::destructor;
 pub use fields::{FieldReading, FieldShape, field_reading, fields_file};
+pub use records::{RecordType, record_file, record_type, stops_record};
 pub use shown::{message_of, shown_by};
 
 use database::{File, Package};
@@ -329,6 +331,23 @@ pub fn declared<'db>(
     padding::declared(db, package, nominal)
 }
 
+/// The types of the fields of the struct `nominal`, a class of `package`, as the text of one
+/// writes them: those [`declared()`] gives, with each quantity still a quantity, so that a value
+/// is followed by its unit, `Star(distance=3.0 pc)`. A quantity that is a member of a union or a
+/// type argument of a generic struct is its number here too. Empty for an enum. The application
+/// passes it to the backend, which writes a struct where the type is known only in one instance
+/// of a generic function.
+///
+/// Cost: that of [`declared()`]. See the crate example.
+#[must_use]
+pub fn written_fields<'db>(
+    db: &'db dyn TypeDb,
+    package: Package,
+    nominal: &Nominal<'db>,
+) -> Vec<Type<'db>> {
+    padding::written_fields(db, package, nominal)
+}
+
 /// The method that implements the trait method `method` for the type `implementor`, as each
 /// instance of a generic function calls it (decision 0031): the method itself, the positions of
 /// the embedded fields its receiver is reached through, outermost first, and the type arguments
@@ -370,6 +389,12 @@ pub fn implementation<'db>(
             let required =
                 body::relations::substitute_signature(db, required, file, &[class], &[implementor]);
             let (item, _) = embed::matching_overload(db, package, &owner, item, &required);
+            // A class function takes no receiver, so its first argument steps into no field.
+            let receives = required
+                .parameters
+                .first()
+                .is_some_and(|first| first.ty == implementor);
+            let path = if receives { path } else { Vec::new() };
             Some((item, path, owner.arguments))
         }
         _ => None,

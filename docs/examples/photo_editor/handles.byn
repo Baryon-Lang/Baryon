@@ -1,0 +1,301 @@
+"""Scaling, turning, slanting and mirroring a layer by handles in the picture, and by numbers.
+
+`Handles` holds a frame round what is on the layer, and how it is pulled so far. `change` works from
+the layer as it was, so a person can pull back and forth without blurring it.
+"""
+
+import gui
+import math
+from images.editing import Editor
+from images.transforms import Transform
+from stand_in import StandIn
+
+# How near the mouse has to be to a handle to take it, and how large a handle is, both from its
+# middle, in units of the desktop.
+_NEAR: Final = 10.0
+_HALF: Final = 5.0
+
+
+class Grip(Enum):
+    """What the mouse holds."""
+
+    NOTHING = 0
+    HANDLE = 1  # a corner or the middle of a side: scale
+    INSIDE = 2  # the layer itself: move
+    OUTSIDE = 3  # the picture beside it: turn
+
+
+class Pose(Struct, Copy):
+    """How far a layer is scaled, slanted, turned and moved, in this order, all but the last about
+    the middle of its frame."""
+
+    wide: f64  # its width in percent of what it was, below 0 when it is mirrored
+    high: f64  # its height in percent
+    slant: f64  # how many pixels farther right a place 100 pixels higher goes
+    angle: f64  # in degrees, counterclockwise
+    right: f64  # in pixels
+    down: f64
+
+
+class Handles(Struct):
+    """The frame round what is on a layer, and what a person has done to it so far.
+
+    Places here are counted from the picture's upper left corner, so the middle of its first pixel
+    is at (0.5, 0.5), as `gui.View` gives them."""
+
+    frame: tuple[f64, f64, f64, f64]  # the left, top, right and bottom of what is on the layer
+    pose: Pose
+    began: Pose  # the pose when the button went down
+    grip: Grip
+    across: f64  # which handle is held: -1 for the left side, 0 for the middle, 1 for the right
+    along: f64  # the same from the top down
+    start: tuple[f64, f64]  # where in the picture the button went down
+    unit: f64  # how many pixels of the picture a unit of the desktop is, as it is shown
+
+    def around(editor: Editor) -> Raises[Handles | None, ValueError]:
+        """Handles round what is selected of the chosen layer, or all of it, or `None` when there is
+        nothing. The editor changes the layer and not its mask."""
+        taken = editor.copied()
+        box = taken.image.getbbox()
+        if box is None:
+            return None
+        left, top = taken.at
+        frame = (
+            float(left + box[0]), float(top + box[1]), float(left + box[2]), float(top + box[3]),
+        )
+        still = Pose(100.0, 100.0, 0.0, 0.0, 0.0, 0.0)
+        return Handles(frame, still, still, Grip.NOTHING, 0.0, 0.0, (0.0, 0.0), 1.0)
+
+    def title(self) -> str:
+        """What the panel is called."""
+        return "Scale and turn"
+
+    def keep(self: InOut[Self]) -> bool:
+        """Makes ready to keep the layer as it is pulled. Gives whether the picture changes by
+        that."""
+        return False
+
+    def change(
+        self, editor: InOut[Editor]
+    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+        """Pulls the chosen layer of `editor`, and gives the part that changed."""
+        return editor.transform_layer(self._transform(1.0), same_step=True)
+
+    def small(
+        self, editor: InOut[Editor], view: gui.View
+    ) -> Raises[StandIn, RuntimeError | ValueError]:
+        """A stand-in for the whole picture, since a part that `view` does not show may come in."""
+        editor.transform_layer(Transform.shift(0.0, 0.0), same_step=True)  # as it was
+        return StandIn.of(editor, view, editor.pixels(), is_whole=True)
+
+    def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
+        """Pulls the layer of the small picture, and draws the frame there."""
+        step = float(stand_in.step)
+        if not stand_in.is_still:
+            stand_in.editor.transform_layer(self._transform(step), same_step=True)
+        stand_in.view.lines = [
+            (x0 / step, y0 / step, x1 / step, y1 / step) for x0, y0, x1, y1 in self.lines()
+        ]
+
+    def _transform(self, step: f64) -> Raises[Transform, ValueError]:
+        """What the pose does to a picture whose pixels are `step` pixels wide."""
+        if not self._is_pulled():
+            return Transform.shift(0.0, 0.0)
+        # `Transform` counts from the middle of the first pixel.
+        way = Transform.shift(0.5, 0.5).then(Transform.scaling(step)).then(self._whole())
+        return way.then(Transform.scaling(1.0 / step)).then(Transform.shift(-0.5, -0.5))
+
+    def _is_pulled(self) -> bool:
+        """Whether the layer is anywhere but where it was."""
+        p = self.pose
+        is_scaled = p.wide != 100.0 or p.high != 100.0 or p.slant != 0.0
+        return is_scaled or p.angle != 0.0 or p.right != 0.0 or p.down != 0.0
+
+    def _middle(self) -> tuple[f64, f64]:
+        """The middle of the frame as it was."""
+        left, top, right, bottom = self.frame
+        return (0.5 * (left + right), 0.5 * (top + bottom))
+
+    def _whole(self) -> Raises[Transform, ValueError]:
+        """What the pose does, in the places of this struct."""
+        p = self.pose
+        middle = self._middle()
+        # A person who types 0.5 types 0 first, which leaves nothing to scale back.
+        wide, high = 0.01 * _at_least(p.wide, 0.01), 0.01 * _at_least(p.high, 0.01)
+        scaled = Transform.scaling(wide, high, center=middle)
+        slanted = scaled.then(Transform.shear(-0.01 * p.slant, center=middle))
+        turned = slanted.then(Transform.rotation(p.angle, center=middle))
+        return turned.then(Transform.shift(p.right, p.down))
+
+    def _handle(self, across: f64, along: f64) -> Raises[tuple[f64, f64], ValueError]:
+        """Where a handle lies now: -1, 0 or 1 `across` and `along` the frame."""
+        left, top, right, bottom = self.frame
+        x, y = self._middle()
+        way = self._whole()
+        return way.apply(x + 0.5 * across * (right - left), y + 0.5 * along * (bottom - top))
+
+    def _shown(self) -> Raises[tuple[f64, f64], ValueError]:
+        """How wide and how high the frame is as it is shown, in units of the desktop."""
+        x0, y0 = self._handle(-1.0, -1.0)
+        x1, y1 = self._handle(1.0, -1.0)
+        x2, y2 = self._handle(-1.0, 1.0)
+        return (math.hypot(x1 - x0, y1 - y0) / self.unit, math.hypot(x2 - x0, y2 - y0) / self.unit)
+
+    def _has_handle(self, across: f64, along: f64) -> Raises[bool, ValueError]:
+        """Whether there is a handle there: at each corner, and in the middle of a side that is long
+        enough to tell it from the corners."""
+        if across != 0.0 and along != 0.0:
+            return True
+        wide, high = self._shown()
+        enough = 4.0 * _NEAR
+        return across != 0.0 and high >= enough or along != 0.0 and wide >= enough
+
+    def lines(self) -> Raises[list[tuple[f64, f64, f64, f64]], ValueError]:
+        """The frame and its handles, for `gui.View.lines`."""
+        found: list[tuple[f64, f64, f64, f64]] = []
+        corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+        for k in range(4):
+            x0, y0 = self._handle(corners[k][0], corners[k][1])
+            x1, y1 = self._handle(corners[(k + 1) % 4][0], corners[(k + 1) % 4][1])
+            found.append((x0, y0, x1, y1))
+        half = _HALF * self.unit
+        for across in [-1.0, 0.0, 1.0]:
+            for along in [-1.0, 0.0, 1.0]:
+                if self._has_handle(across, along):
+                    x, y = self._handle(across, along)
+                    found.append((x - half, y - half, x + half, y - half))
+                    found.append((x + half, y - half, x + half, y + half))
+                    found.append((x + half, y + half, x - half, y + half))
+                    found.append((x - half, y + half, x - half, y - half))
+        return found
+
+    def panel(
+        self: InOut[Self], ui: InOut[gui.Ui], view: gui.View
+    ) -> Raises[bool, RuntimeError | ValueError]:
+        """Shows the numbers for this turn, takes what the mouse did in the picture, which `view`
+        shows, and gives whether the layer is to change."""
+        self.unit = ui.view.scale / view.zoom
+        changed = self._pull(ui.events, view)
+        was = self.pose
+        self.pose.wide = ui.spin_box("Width %", was.wide, -10000.0, 10000.0)
+        self.pose.high = ui.spin_box("Height %", was.high, -10000.0, 10000.0)
+        self.pose.angle = ui.spin_box("Turn", was.angle, -360.0, 360.0)
+        self.pose.slant = ui.spin_box("Slant %", was.slant, -1000.0, 1000.0, 5.0)
+        if ui.button("Mirror"):
+            self.pose.wide = -self.pose.wide
+        ui.beside()
+        if ui.button("Upside down"):
+            self.pose.high = -self.pose.high
+        ui.text("Pull a corner or a side to scale,")
+        ui.text("inside to move, outside to turn.")
+        ui.text("Shift: any shape, or steps of 15 degrees.")
+        now = self.pose
+        is_scaled = now.wide != was.wide or now.high != was.high or now.slant != was.slant
+        if is_scaled or now.angle != was.angle:
+            changed = True
+            ui.again()  # the numbers and the frame were drawn before this
+        return changed
+
+    def _pull(
+        self: InOut[Self], events: list[gui.Event], view: gui.View
+    ) -> Raises[bool, ValueError]:
+        """Lets the mouse take hold of the frame and pull it. Gives whether the pose changed."""
+        changed = False
+        for event in events:
+            place = (view.column(event.x), view.row(event.y))
+            if event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
+                self._take(place)
+            elif event.kind == gui.EventKind.MOVE and self.grip != Grip.NOTHING:
+                changed = self._follow(place, event.shift) or changed
+            elif event.kind == gui.EventKind.RELEASE and event.button == 1:
+                if self.grip != Grip.NOTHING:
+                    changed = self._follow(place, event.shift) or changed
+                self.grip = Grip.NOTHING
+            elif event.kind == gui.EventKind.BLUR:
+                self.grip = Grip.NOTHING
+        return changed
+
+    def _take(self: InOut[Self], place: tuple[f64, f64]) -> Raises[None, ValueError]:
+        """Takes hold of what is at `place`: the nearest handle, if one is near."""
+        self.start = place
+        self.began = self.pose
+        wide, high = self._shown()
+        # Room is left inside a small frame to move it by.
+        nearest = min(_NEAR, max(0.25 * min(wide, high), 0.4 * _NEAR)) * self.unit
+        self.grip = Grip.NOTHING
+        for across in [-1.0, 0.0, 1.0]:
+            for along in [-1.0, 0.0, 1.0]:
+                x, y = self._handle(across, along)
+                away = math.hypot(place[0] - x, place[1] - y)
+                if self._has_handle(across, along) and away <= nearest:
+                    nearest = away
+                    self.grip = Grip.HANDLE
+                    self.across = across
+                    self.along = along
+        if self.grip == Grip.NOTHING:
+            left, top, right, bottom = self.frame
+            x, y = self._whole().inverse().apply(place[0], place[1])
+            is_inside = left <= x <= right and top <= y <= bottom
+            self.grip = Grip.INSIDE if is_inside else Grip.OUTSIDE
+
+    def _follow(
+        self: InOut[Self], place: tuple[f64, f64], shift: bool
+    ) -> Raises[bool, ValueError]:
+        """Pulls what is held to `place`. Gives whether the pose changed."""
+        before = self.pose
+        self.pose = self.began
+        right, down = place[0] - self.start[0], place[1] - self.start[1]
+        if self.grip == Grip.INSIDE:
+            # By whole pixels, which keep every detail.
+            self.pose.right += float(round(right))
+            self.pose.down += float(round(down))
+        elif self.grip == Grip.OUTSIDE:
+            x, y = self._handle(0.0, 0.0)
+            old = math.atan2(self.start[1] - y, self.start[0] - x)
+            new = math.atan2(place[1] - y, place[0] - x)
+            angle = self.began.angle - math.degrees(new - old)
+            if shift:
+                angle = 15.0 * float(round(angle / 15.0))
+            self.pose.angle = round(angle - 360.0 * float(round(angle / 360.0)), 2)
+        else:
+            self._scale(right, down, shift)
+        now = self.pose
+        is_scaled = now.wide != before.wide or now.high != before.high
+        is_moved = now.right != before.right or now.down != before.down
+        return is_scaled or is_moved or now.angle != before.angle
+
+    def _scale(
+        self: InOut[Self], right: f64, down: f64, is_free: bool
+    ) -> Raises[None, ValueError]:
+        """Pulls the held handle so far `right` and `down` from where it was, while the one across
+        from it stays. A corner keeps the shape unless it `is_free`."""
+        left, top, end, bottom = self.frame
+        width, height = end - left, bottom - top
+        was = self.began
+        fixed = self._handle(-self.across, -self.along)
+        x, y = self._handle(self.across, self.along)
+        x, y = x + right - fixed[0], y + down - fixed[1]
+        # Back to what the turn and the slant were given: how far the two are apart when upright.
+        turn = math.radians(was.angle)
+        tall = x * math.sin(turn) + y * math.cos(turn)
+        long = x * math.cos(turn) - y * math.sin(turn) + 0.01 * was.slant * tall
+        if self.across != 0.0 and self.along != 0.0 and not is_free:
+            old_long = 0.01 * self.across * width * was.wide
+            old_tall = 0.01 * self.along * height * was.high
+            share = (long * old_long + tall * old_tall) / (old_long**2 + old_tall**2)
+            long, tall = share * old_long, share * old_tall
+        if self.across != 0.0:
+            self.pose.wide = round(100.0 * _at_least(long * self.across, 1.0) / width, 2)
+        if self.along != 0.0:
+            self.pose.high = round(100.0 * _at_least(tall * self.along, 1.0) / height, 2)
+        now = self._handle(-self.across, -self.along)
+        self.pose.right += fixed[0] - now[0]
+        self.pose.down += fixed[1] - now[1]
+
+
+def _at_least(length: f64, least: f64) -> f64:
+    """`length`, or `least` in its direction when it is shorter: a layer without any width could not
+    be scaled back."""
+    if abs(length) >= least:
+        return length
+    return -least if length < 0.0 else least

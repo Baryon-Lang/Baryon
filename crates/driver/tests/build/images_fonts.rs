@@ -24,6 +24,10 @@ fn font_files_give_outlines_and_never_panic() -> io::Result<()> {
                 "images_paths_curves.byn",
                 include_str!("../../library/images_paths_curves.byn"),
             ),
+            (
+                "backend_bases.byn",
+                include_str!("../../library/backend_bases.byn"),
+            ),
             ("font.byn", include_str!("../../library/font.byn")),
             (
                 "dejavu_sans.byn",
@@ -32,6 +36,10 @@ fn font_files_give_outlines_and_never_panic() -> io::Result<()> {
             (
                 "dejavu_sans_latin.byn",
                 include_str!("../../library/dejavu_sans_latin.byn"),
+            ),
+            (
+                "dejavu_sans_math.byn",
+                include_str!("../../library/dejavu_sans_math.byn"),
             ),
         ],
         &["baryon-test.ttf"],

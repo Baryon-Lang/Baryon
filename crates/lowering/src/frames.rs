@@ -239,22 +239,36 @@ impl<'db> Builder<'db> {
 
     /// `df["price"] = values` or `df.price = values`: the new array replaces the column, after
     /// a check that it has the frame's number of rows, so the columns keep one length. The
-    /// value is computed first and the old column is dropped, as in any assignment.
+    /// value is computed first, before a call in the target, `frames[at()]["price"]`, and the old
+    /// column is dropped, as in any assignment.
     pub(crate) fn column_store(&mut self, target: NodeId, value: NodeId) {
         let ty = self.ty(target);
+        let new = self.temporary(ty, value);
+        // Dropped if finding the frame raises; moved into the frame otherwise.
+        let guarded = self.runs_code(target);
+        if guarded {
+            self.drop_later(new);
+        }
+        self.write(Place::from(new), ty, value);
         let Some(column) = self.column(target) else {
             return;
         };
-        let new = self.temporary(ty, value);
-        self.write(Place::from(new), ty, value);
+        if guarded {
+            self.forget_temporary(new);
+        }
         let expected = self.column_length(column.clone(), Some(ty), target);
         let found = self.column_length(Place::from(new), Some(ty), target);
         self.same_length(0, expected, found, target);
         self.replace(column, Operand::Move(Place::from(new)), target);
     }
 
-    /// `df.copy()` into `place`: a new frame holding a copy of each column of `frame`.
+    /// `df.copy()` or `df.reset_index()` into `place`: a new frame holding a copy of each column
+    /// of `frame`, or `frame` itself when nothing else holds it, as in `df[mask].copy()`.
     pub(crate) fn frame_copy(&mut self, place: Place, frame: NodeId, node: NodeId) {
+        if self.is_made_here(frame) {
+            let moved = self.operand(frame);
+            return self.assign(place, Rvalue::Use(moved), node);
+        }
         let ty = self.ty(node);
         let TypeKind::Tuple(arrays) = ty.kind(self.db) else {
             return self.unsupported(node, "`copy` of this value");
@@ -427,7 +441,9 @@ impl<'db> Builder<'db> {
                         let field = (&list, Some(position));
                         self.text_array_of(&Place::from(local), field, length.clone(), array, node);
                     }
-                    TypeKind::Optional(_) | TypeKind::Struct(_) => {
+                    _ if matches!(column.element.kind(self.db), TypeKind::Optional(_))
+                        || self.is_object(column.element) =>
+                    {
                         let gathered = Type::new(self.db, TypeKind::List(column.element));
                         let fields = self.temporary(gathered, node);
                         let empty = Rvalue::Aggregate(gathered, Vec::new());

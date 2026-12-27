@@ -1,0 +1,31 @@
+def hexadecimal(n: int) -> str:
+    return hex(n)
+
+
+def shown(text: str, base: int) -> str:
+    try:
+        return f"{int(text, base)}"
+    except ValueError as error:
+        return f"ValueError: {error}"
+
+
+def main() -> Raises[None, ValueError]:
+    print(hex(255), bin(10), oct(8), hex(0), hex(-255), bin(-1), oct(-64))
+    print(hex(9223372036854775807), hex(-9223372036854775807 - 1))
+    small: u8 = 200
+    word = u64(1) << 63
+    byte: i8 = -128
+    print(hex(small), bin(small), oct(small), hex(word), bin(byte), hexadecimal(3054))
+    print([hex(n)[2:] for n in range(14, 18)], bin(37).count("1"), hex(255).upper())
+    print(int("ff", 16), int("0xff", 16), int("-0b101", base=2), int("777", 8), int("z", 36))
+    print(int(hex(48879), 16), int(bin(-1000), 2), int(oct(511), 0))
+    texts = [
+        "ff", " FF ", "0xFf", "+1f", "-0x1F", "0x_1f", "1_f", "1__f", "_1f", "1f_", "", " ", "-", "0x",
+        "g", "0b11", "0B1_0", "0o17", "12", "012", "00", "0_0", "7fffffffffffffff", "8000000000000000",
+        "-8000000000000000", "-8000000000000001", "é", "1 2", "--1", "0x-1", "0x0x1", "-0", "x", "0b",
+    ]
+    for text in texts:
+        for base in [16, 2, 0, 36, 10, 8]:
+            print(repr(text), base, shown(text, base))
+    print(shown("1", 1), shown("1", 37), shown("1", -2), shown("9223372036854775808", 10))
+    print(shown("1y2p0ij32e8e7", 36), shown("-1y2p0ij32e8e8", 36), shown("1y2p0ij32e8e8", 36))

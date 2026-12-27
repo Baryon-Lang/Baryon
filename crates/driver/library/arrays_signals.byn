@@ -1,0 +1,71 @@
+"""NumPy's functions that slide one array along another: `Array.convolve` and `Array.correlate`
+(roadmap 1.14.63).
+
+Programs call them through `Array` (decision 0043), and none can import this file. The checker picks
+`correlate_complex` for complex numbers, whose second array is conjugated.
+"""
+
+# The elements of the longer array that are multiplied by the whole shorter one before the next
+# are read, so that a long array is not read from memory once for each element of the other.
+_PIECE: Final = 2048
+
+
+def _full[T: Number](long: Array[T, 1], short: Array[T, 1]) -> Array[T, 1]:
+    """Every sum of `long[i] * short[k - i]`, one for each `k` at which the arrays overlap."""
+    count = len(long)
+    result = Array.zeros(count + len(short) - 1, T)
+    for first in range(0, count, _PIECE):
+        stop = min(count, first + _PIECE)
+        for j in range(len(short)):
+            weight = short[j]
+            for i in range(first, stop):
+                result[i + j] += long[i] * weight
+    return result
+
+
+def _part[T: Number](long: Array[T, 1], short: Array[T, 1], mode: str, first: int) -> Array[T, 1]:
+    """The sums of `_full` that `mode` asks for: all of them, as many as `long` has elements from
+    the one at `first`, or those at which the arrays overlap completely. Panics on another `mode`,
+    where NumPy raises `ValueError`."""
+    assert mode in ("full", "same", "valid"), (
+        f"mode must be one of 'valid', 'same', or 'full' (got '{mode}')"
+    )
+    full = _full(long, short)
+    if mode == "same":
+        return full[first:first + len(long)].copy()
+    if mode == "valid":
+        return full[len(short) - 1:len(long)].copy()
+    return full
+
+
+def convolve[T: Number](a: Array[T, 1], v: Array[T, 1], mode: str = "full") -> Array[T, 1]:
+    """`Array.convolve(a, v)`: the sum of `a[i] * v[k - i]` for each `k`, as `numpy.convolve`: `a`
+    smoothed or shifted by the weights `v`, or the product of two polynomials. `mode="same"` gives
+    as many sums as the longer array has elements, and `"valid"` those that no edge touches. Panics
+    on an empty array, where NumPy raises `ValueError`. Cost: `len(a) * len(v)` products;
+    for two long arrays
+    `fftconvolve` of `signal` costs far less."""
+    assert len(a) > 0, "a cannot be empty"
+    assert len(v) > 0, "v cannot be empty"
+    if len(v) > len(a):
+        return _part(v, a, mode, (len(a) - 1) // 2)
+    return _part(a, v, mode, (len(v) - 1) // 2)
+
+
+def correlate[T: Number](a: Array[T, 1], v: Array[T, 1], mode: str = "valid") -> Array[T, 1]:
+    """`Array.correlate(a, v)`: the sum of `a[k + i] * v[i]` for each shift `k`, as
+    `numpy.correlate`: how alike `a` and the shifted `v` are. The modes are those of `convolve`,
+    and `"valid"` is the one when none is given. Panics on an empty array."""
+    assert len(a) > 0, "first array argument cannot be empty"
+    assert len(v) > 0, "second array argument cannot be empty"
+    turned = v[::-1].copy()
+    if len(v) > len(a):
+        return _part(turned, a, mode, len(a) // 2)
+    return _part(a, turned, mode, (len(v) - 1) // 2)
+
+
+def correlate_complex(
+    a: Array[complex128, 1], v: Array[complex128, 1], mode: str = "valid"
+) -> Array[complex128, 1]:
+    """`correlate` of complex numbers: the sum of `a[k + i]` times the conjugate of `v[i]`."""
+    return correlate(a, v.conj(), mode)

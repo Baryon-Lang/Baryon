@@ -24,7 +24,8 @@ and write them again with `Table.write` (roadmap 4.2.6.2 and 4.2.6.3).
 - `times-expected.txt`: for each of those columns its scale and precision, then the two parts of each
   Julian date, as AstroPy reads the file.
 - `times-lost.ecsv`: times that say more than a `Time` holds: one missing, some taken at a place on
-  Earth, some in the format `plot_date`, and some with their own UT1 offsets; and plain numbers.
+  Earth, and some with their own UT1 offsets; some in the format `plot_date`, which a `Time` has
+  since roadmap 4.2.2.7; and plain numbers.
 - `catalog.ecsv`: a table for `Table.info`, with notes, two descriptions, five column names that
   are not Baryon names, two of which give one field name, and units that `astrobaryon.units` spells
   another way or that have a number in front.

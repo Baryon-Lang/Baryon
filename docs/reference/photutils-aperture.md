@@ -3,7 +3,7 @@
 `photutils.aperture` measures the light inside apertures, shapes laid over an image at the
 positions of sources. It is Photutils-Baryon's port of Photutils 3.1.1's module of the same name
 (roadmap 4.7.4). So far it has circular, elliptical and rectangular apertures and annuli,
-polygon apertures, their masks and bounding boxes, `aperture_photometry`, and
+polygon and pill apertures, their masks and bounding boxes, `aperture_photometry`, and
 `AperturePhotometry` with its quality flags, `plot` to draw them over an image, and sky
 apertures, placed on the sky and carried to pixels through a world coordinate system.
 [`ApertureStats`](photutils-aperture-stats.md), the statistics of each aperture's pixels, has a
@@ -36,7 +36,7 @@ An aperture of many positions is indexed as they are: `apertures[0]` is the aper
 `apertures[-1]` at the last, `apertures[2:5]` those of a slice, `apertures[[4, 0]]` those of a list
 or array of places, and `apertures[mask]` those where a mask is True, such as `apertures[flux >
 100.0]`. `len(apertures)` counts them and `for one in apertures:` goes through them. This holds for
-all fourteen shapes, on pixels and on the sky. A place past the ends panics, as an array's does.
+all eighteen shapes, on pixels and on the sky. A place past the ends panics, as an array's does.
 
 ## `CircularAperture`
 
@@ -128,6 +128,11 @@ clipping the rectangle to each pixel's four sides in turn and measuring what is 
 An aperture of any shape, given by its corners, has a page of its own,
 [Photutils' polygon apertures](photutils-polygon-apertures.md).
 
+## `PillAperture` and `PillAnnulus`
+
+Rectangles with round ends, for the trails of satellites, asteroids and badly tracked stars, have a
+page of their own, [Photutils' pill apertures](photutils-pill-apertures.md).
+
 ## Masks and bounding boxes
 
 Every aperture has `bbox`, the `BoundingBox` of each of its apertures, and `to_mask(method="exact",
@@ -212,7 +217,7 @@ carried to pixels through a world coordinate system. They have a page of their o
 
 `aperture_photometry(data, apertures, error=None, mask=None, method="exact", subpixels=5,
 *, wcs=None)` sums `data`, an `Array[f64, 2]` with its background already subtracted, inside
-each aperture. `apertures` is any of the seven apertures above, or a
+each aperture. `apertures` is any of the nine apertures above, or a
 [sky aperture](#sky-apertures) with `wcs=`, the system that carries it into the image. Each
 pixel counts by the fraction of it the aperture covers, found by `method`:
 
@@ -313,7 +318,8 @@ its NaN centre pixel, and the second aperture runs off the image's right edge.
 `decode_aperture_flags(flags)` names the bits of one flag value, lowest first, or of each value
 of a list or an `Array[int, 1]`, and raises `ValueError` for a negative value. The other bits of
 Photutils' flag table, 512 to 16384, belong to
-[`ApertureStats`](photutils-aperture-stats.md); it names them too.
+[`ApertureStats`](photutils-aperture-stats.md); it names them too. With `return_bit_values=True` it
+gives the bits as numbers: `decode_aperture_flags(10, return_bit_values=True)` is `[2, 8]`.
 
 ### Images that carry their own mask and errors
 
@@ -489,7 +495,8 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `AperturePhotometry(..., segmentation_image=segm, labels=labels, mask_method="mask")` | The same, with `labels` a `list[int]` | `labels` is always a list, even for one position; `.segmentation_image` and `.labels` are not kept on the result |
 | `AperturePhotometry(data, [a1, a2])` | The same; a list of different shapes is declared `list[AnyPixelAperture]` | None: the same shape of result, to the bit |
 | `AperturePhotometry(..., n_threads=4)` | Nothing to pass | Every core is used, with the same bits |
-| `decode_aperture_flags(flags, return_bit_values=True)` | Coming | Test the bits with `&` |
+| `decode_aperture_flags(flags, return_bit_values=True)` | The same | `return_bit_values` is written out as `True` or `False`, since the type of the result depends on it |
+| `phot.decode_flags(return_bit_values=True)` | `decode_aperture_flags(phot.flags, return_bit_values=True)` | A list for each aperture, not a `dict` |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
 what Baryon has for it.

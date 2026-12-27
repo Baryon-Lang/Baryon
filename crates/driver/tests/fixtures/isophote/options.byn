@@ -1,0 +1,99 @@
+"""`sigma_clip` and `max_center_shift` of `Ellipse.fit_image`, and `Ellipse.measure_isophotes`,
+against the 20 cases Photutils 3.2.0 recorded in `options.txt` (see `record_options.py`), on the
+images of `fit.txt`: every isophote's 34 quantities, NaN meeting NaN. The two numbers in
+`tolerance.txt` bound the fits and the measurements. Prints `done`, or each quantity that
+differs."""
+
+from astrobaryon import units as u
+from astrobaryon.stats import SigmaClip
+from fit_cases import close, flag, marked, number, picture, read, tolerance
+from fit_cases import values as quantities
+from photutils.isophote import Ellipse, EllipseGeometry, IsophoteList
+
+
+def clipper(words: list[str]) -> Raises[SigmaClip | None, ValueError]:
+    """The recorded clipper, or None for a case without one."""
+    if words[0] == "None":
+        return None
+    passes: int | None = None
+    if words[3] != "None":
+        passes = int(words[3])
+    return SigmaClip(
+        float(words[0]), number(words[1]), number(words[2]), passes, words[4], words[5],
+        number(words[6]),
+    )
+
+
+def compare(
+    label: str, found: IsophoteList, lines: list[str], at: int, bound: f64,
+) -> Raises[int, ValueError]:
+    """How many quantities of `found` differ from the lines from `at` on, each printed."""
+    wrong = 0
+    for k in range(len(found.isophotes)):
+        if lines[at + k] == "unsteady":
+            continue
+        want = lines[at + k].split(" ")
+        got = quantities(found.isophotes[k])
+        for q in range(34):
+            if not close(got, want, q, bound):
+                print(f"{label}: isophote {k} quantity {q} {got[q]}, want {want[q]}")
+                wrong += 1
+    return wrong
+
+
+def following(lines: list[str], at: int) -> Raises[int, ValueError]:
+    """The line after the case of `fit.txt` that starts at line `at`."""
+    if lines[at + 4].startswith("error"):
+        return at + 5
+    return at + 5 + int(lines[at + 4])
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bounds = tolerance()
+    images = read("fit.txt")
+    lines = read("options.txt")
+    wrong = 0
+    cases = 0
+    image_at = 0
+    at = 0
+    while at < len(lines):
+        label = lines[at].copy()
+        s = images[image_at + 3].split(" ")
+        first = EllipseGeometry(
+            float(s[0]), float(s[1]), float(s[2]), float(s[3]), float(s[4]) * u.rad,
+        )
+        ellipse = Ellipse(picture(images, image_at), first, mask=marked(images, image_at))
+        options = lines[at + 1].split(" ")
+        found = ellipse.fit_image(
+            max_sma=20.0, min_valid_fraction=0.4, integration_mode=s[13],
+            sigma_clip=clipper(options), max_center_shift=number(options[7]),
+        )
+        count = int(lines[at + 2])
+        if len(found.isophotes) != count:
+            print(f"{label}: {len(found.isophotes)} isophotes, want {count}")
+            wrong += 1
+        else:
+            wrong += compare(label, found, lines, at + 3, bounds[0])
+        at += 3 + count
+
+        settings = lines[at].split(" ")
+        count = int(lines[at + 1])
+        paths: list[EllipseGeometry] = []
+        for k in range(count):
+            e = lines[at + 2 + k].split(" ")
+            paths.append(EllipseGeometry(
+                float(e[0]), float(e[1]), float(e[2]), float(e[3]), float(e[4]) * u.rad,
+                step=float(e[5]), linear_growth=e[6] == "True",
+            ))
+        measured = ellipse.measure_isophotes(
+            paths, sigma_clip=clipper(settings), integration_mode=settings[7],
+            step=number(settings[8]), linear_growth=flag(settings[9]),
+        )
+        wrong += compare(f"{label} measured", measured, lines, at + 2 + count, bounds[1])
+        at += 2 + 2 * count
+        image_at = following(images, following(images, image_at))
+        cases += 1
+    if cases != 20:
+        print(f"{cases} cases, want 20")
+    elif wrong == 0:
+        print("done")

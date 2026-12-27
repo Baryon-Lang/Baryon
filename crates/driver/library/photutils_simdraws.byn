@@ -1,0 +1,370 @@
+"""The distributions that simulated sources draw their parameters from (roadmap 4.7.81): Photutils
+3.2.0's `Uniform`, `LogUniform`, `PowerLaw`, `Normal` and `LogNormal`, with its order of draws from
+NumPy's generator, so a seed gives Photutils' values.
+
+Internal to the standard library: `photutils.simulation` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import exp, expm1, inf, isfinite, log, log1p
+from random import Generator, default_rng
+
+from photutils_shown import brief_text, long_text
+from stats_truncnorm import truncnorm
+
+
+def finite_number(value: f64, name: str) -> Raises[f64, ValueError]:
+    """`value`. Raises `ValueError` with Photutils' message when it is not finite."""
+    if not isfinite(value):
+        raise ValueError(f"{name} must be a finite number, got {value}")
+    return value
+
+
+def positive_number(value: f64, name: str) -> Raises[f64, ValueError]:
+    """`value`. Raises `ValueError` with Photutils' message unless it is finite and above 0."""
+    if not (isfinite(value) and value > 0.0):
+        raise ValueError(f"{name} must be a finite positive number, got {value}")
+    return value
+
+
+def positive_or_zero(value: f64, name: str) -> Raises[f64, ValueError]:
+    """`value`. Raises `ValueError` with Photutils' message unless it is finite and 0 or more."""
+    if not (isfinite(value) and value >= 0.0):
+        raise ValueError(f"{name} must be a finite nonnegative number, got {value}")
+    return value
+
+
+def _check_order(lower: f64, upper: f64) -> Raises[None, ValueError]:
+    """Raises `ValueError` with Photutils' message for bounds the wrong way round."""
+    if lower > upper:
+        raise ValueError("lower must not be larger than upper")
+
+
+def _shown(bound: f64 | None) -> str:
+    """The text of a bound that may be missing."""
+    return "None" if bound is None else f"{bound}"
+
+
+class Uniform(Struct, Copy):
+    """Values from `lower` up to but not `upper`, each as likely as another, as Photutils'
+    `Uniform`; all `lower` when the two are equal.
+
+    ```
+    from photutils.simulation import Uniform
+
+
+    def main() -> Raises[None, ValueError]:
+        angles = Uniform(0.0, 180.0)
+        print(angles.sample(shape=3, rng=0))
+    ```
+    """
+
+    lower: f64  # the smallest value
+    upper: f64  # the largest
+
+    def __init__(self, lower: f64, upper: f64) -> Raises[None, ValueError]:
+        """The distribution between two numbers. Raises `ValueError` for one that is not finite, or
+        a `lower` above `upper`."""
+        self.lower = finite_number(lower, "lower")
+        self.upper = finite_number(upper, "upper")
+        _check_order(lower, upper)
+
+
+    def _words(self) -> list[tuple[str, str]]:
+        """Each parameter's name and text."""
+        return [
+            ("lower", f"{self.lower}"),
+            ("upper", f"{self.upper}"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` shows, Photutils' text."""
+        return long_text("photutils.simulation.Uniform", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("Uniform", self._words())
+
+    def sample(self, *, shape: int, rng: InOut[Generator]) -> Raises[Array[f64, 1], ValueError]:
+        """The next `shape` values drawn from the generator `rng`."""
+        return rng.uniform(self.lower, self.upper, shape)
+
+    def sample(self, *, shape: int, rng: int | None = None) -> Raises[Array[f64, 1], ValueError]:
+        """`shape` values drawn from `default_rng(rng)`: a seed gives the same ones each time, and
+        None others."""
+        generator = default_rng(rng)
+        return self.sample(shape=shape, rng=generator)
+
+    def sample(self, *, rng: int | None = None) -> Raises[f64, ValueError]:
+        """One value."""
+        return self.sample(shape=1, rng=rng)[0]
+
+
+class LogUniform(Struct, Copy):
+    """Values whose logarithms are spread evenly, as Photutils' `LogUniform`: as many between 10 and
+    100 as between 100 and 1000. Fluxes drawn so are magnitudes spread evenly.
+
+    ```
+    from photutils.simulation import LogUniform
+
+
+    def main() -> Raises[None, ValueError]:
+        fluxes = LogUniform(10.0, 1e5)
+        print(fluxes.sample(shape=3, rng=0))
+    ```
+    """
+
+    lower: f64  # the smallest value
+    upper: f64  # the largest
+
+    def __init__(self, lower: f64, upper: f64) -> Raises[None, ValueError]:
+        """The distribution between two positive numbers. Raises `ValueError` for one that is not
+        finite and above 0, or a `lower` above `upper`."""
+        self.lower = positive_number(lower, "lower")
+        self.upper = positive_number(upper, "upper")
+        _check_order(lower, upper)
+
+
+    def _words(self) -> list[tuple[str, str]]:
+        """Each parameter's name and text."""
+        return [
+            ("lower", f"{self.lower}"),
+            ("upper", f"{self.upper}"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` shows, Photutils' text."""
+        return long_text("photutils.simulation.LogUniform", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("LogUniform", self._words())
+
+    def sample(self, *, shape: int, rng: InOut[Generator]) -> Raises[Array[f64, 1], ValueError]:
+        """The next `shape` values drawn from the generator `rng`."""
+        values = rng.uniform(log(self.lower), log(self.upper), shape)
+        for k in range(shape):
+            values[k] = min(max(exp(values[k]), self.lower), self.upper)
+        return values
+
+    def sample(self, *, shape: int, rng: int | None = None) -> Raises[Array[f64, 1], ValueError]:
+        """`shape` values drawn from `default_rng(rng)`: a seed gives the same ones each time, and
+        None others."""
+        generator = default_rng(rng)
+        return self.sample(shape=shape, rng=generator)
+
+    def sample(self, *, rng: int | None = None) -> Raises[f64, ValueError]:
+        """One value."""
+        return self.sample(shape=1, rng=rng)[0]
+
+
+class PowerLaw(Struct, Copy):
+    """Values with a density proportional to `x**index`, as Photutils' `PowerLaw`. Sources spread
+    evenly through space have fluxes of `index=-2.5`; -1 is `LogUniform`, and 0 is `Uniform`.
+
+    ```
+    from photutils.simulation import PowerLaw
+
+
+    def main() -> Raises[None, ValueError]:
+        fluxes = PowerLaw(100.0, 1e5, index=-2.5)
+        print(fluxes.sample(shape=3, rng=0))
+    ```
+    """
+
+    lower: f64  # the smallest value
+    upper: f64  # the largest
+    index: f64  # the power
+
+    def __init__(self, lower: f64, upper: f64, index: f64) -> Raises[None, ValueError]:
+        """The distribution between two positive numbers. Raises `ValueError` for one that is not
+        finite and above 0, a `lower` above `upper`, or an `index` that is not finite."""
+        self.lower = positive_number(lower, "lower")
+        self.upper = positive_number(upper, "upper")
+        _check_order(lower, upper)
+        self.index = finite_number(index, "index")
+
+
+    def _words(self) -> list[tuple[str, str]]:
+        """Each parameter's name and text."""
+        return [
+            ("lower", f"{self.lower}"),
+            ("upper", f"{self.upper}"),
+            ("index", f"{self.index}"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` shows, Photutils' text."""
+        return long_text("photutils.simulation.PowerLaw", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("PowerLaw", self._words())
+
+    def sample(self, *, shape: int, rng: InOut[Generator]) -> Raises[Array[f64, 1], ValueError]:
+        """The next `shape` values drawn from the generator `rng`."""
+        values = rng.random(shape)
+        ratio = log(self.upper / self.lower)
+        exponent = self.index + 1.0
+        for k in range(shape):
+            value = 0.0
+            if exponent == 0.0:
+                value = self.lower * exp(values[k] * ratio)
+            elif exponent < 0.0:
+                value = self.lower * exp(log1p(values[k] * expm1(exponent * ratio)) / exponent)
+            else:
+                # Measured down from `upper`, where the values are, so that none is lost.
+                rest = (1.0 - values[k]) * expm1(-exponent * ratio)
+                value = self.upper * exp(log1p(rest) / exponent)
+            values[k] = min(max(value, self.lower), self.upper)
+        return values
+
+    def sample(self, *, shape: int, rng: int | None = None) -> Raises[Array[f64, 1], ValueError]:
+        """`shape` values drawn from `default_rng(rng)`: a seed gives the same ones each time, and
+        None others."""
+        generator = default_rng(rng)
+        return self.sample(shape=shape, rng=generator)
+
+    def sample(self, *, rng: int | None = None) -> Raises[f64, ValueError]:
+        """One value."""
+        return self.sample(shape=1, rng=rng)[0]
+
+
+class Normal(Struct, Copy):
+    """Normal values, as Photutils' `Normal`, cut at `lower` and `upper` where they are given: none
+    falls outside, and the shape between them is that of the whole distribution.
+
+    ```
+    from photutils.simulation import Normal
+
+
+    def main() -> Raises[None, ValueError]:
+        widths = Normal(3.0, 0.5, lower=2.0)
+        print(widths.sample(shape=3, rng=0))
+    ```
+    """
+
+    mean: f64  # the mean before any cut
+    sigma: f64  # the standard deviation before any cut
+    lower: f64 | None  # the smallest value, or None for no cut
+    upper: f64 | None  # the largest, or None for no cut
+
+    def __init__(
+        self, mean: f64, sigma: f64, *, lower: f64 | None = None, upper: f64 | None = None,
+    ) -> Raises[None, ValueError]:
+        """The distribution with its cuts. Raises `ValueError` for a number that is not finite, a
+        negative `sigma`, a `lower` that is not below `upper`, or a `sigma` of 0 with a `mean`
+        outside the cuts."""
+        self.mean = finite_number(mean, "mean")
+        self.sigma = positive_or_zero(sigma, "sigma")
+        self.lower = lower
+        self.upper = upper
+        low = -inf if lower is None else finite_number(lower, "lower")
+        high = inf if upper is None else finite_number(upper, "upper")
+        if low >= high:
+            raise ValueError("lower must be smaller than upper")
+        if sigma == 0.0 and not low <= mean <= high:
+            raise ValueError("mean must be within the bounds if sigma is zero")
+
+
+    def _words(self) -> list[tuple[str, str]]:
+        """Each parameter's name and text."""
+        return [
+            ("mean", f"{self.mean}"),
+            ("sigma", f"{self.sigma}"),
+            ("lower", _shown(self.lower)),
+            ("upper", _shown(self.upper)),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` shows, Photutils' text."""
+        return long_text("photutils.simulation.Normal", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("Normal", self._words())
+
+    def sample(self, *, shape: int, rng: InOut[Generator]) -> Raises[Array[f64, 1], ValueError]:
+        """The next `shape` values drawn from the generator `rng`."""
+        lower = self.lower
+        upper = self.upper
+        if (lower is None and upper is None) or self.sigma == 0.0:
+            return rng.normal(self.mean, self.sigma, shape)
+        low = -inf if lower is None else lower
+        high = inf if upper is None else upper
+        return truncnorm.rvs(
+            (low - self.mean) / self.sigma, (high - self.mean) / self.sigma, self.mean, self.sigma,
+            size=shape, random_state=rng,
+        )
+
+    def sample(self, *, shape: int, rng: int | None = None) -> Raises[Array[f64, 1], ValueError]:
+        """`shape` values drawn from `default_rng(rng)`: a seed gives the same ones each time, and
+        None others."""
+        generator = default_rng(rng)
+        return self.sample(shape=shape, rng=generator)
+
+    def sample(self, *, rng: int | None = None) -> Raises[f64, ValueError]:
+        """One value."""
+        return self.sample(shape=1, rng=rng)[0]
+
+
+class LogNormal(Struct, Copy):
+    """Values whose natural logarithms are normal, as Photutils' `LogNormal`: they scatter about
+    `median` by a factor, about `exp(sigma)` at one standard deviation.
+
+    ```
+    from photutils.simulation import LogNormal
+
+
+    def main() -> Raises[None, ValueError]:
+        sizes = LogNormal(1.2, 0.3)
+        print(sizes.sample(shape=3, rng=0))
+    ```
+    """
+
+    median: f64  # the middle value
+    sigma: f64  # the standard deviation of the logarithms
+
+    def __init__(self, median: f64, sigma: f64) -> Raises[None, ValueError]:
+        """The distribution about `median`. Raises `ValueError` for a `median` that is not finite
+        and above 0, or a `sigma` that is negative or not finite."""
+        self.median = positive_number(median, "median")
+        self.sigma = positive_or_zero(sigma, "sigma")
+
+
+    def _words(self) -> list[tuple[str, str]]:
+        """Each parameter's name and text."""
+        return [
+            ("median", f"{self.median}"),
+            ("sigma", f"{self.sigma}"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` shows, Photutils' text."""
+        return long_text("photutils.simulation.LogNormal", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("LogNormal", self._words())
+
+    def sample(self, *, shape: int, rng: InOut[Generator]) -> Raises[Array[f64, 1], ValueError]:
+        """The next `shape` values drawn from the generator `rng`."""
+        values = rng.normal(log(self.median), self.sigma, shape)
+        for k in range(shape):
+            values[k] = exp(values[k])
+        return values
+
+    def sample(self, *, shape: int, rng: int | None = None) -> Raises[Array[f64, 1], ValueError]:
+        """`shape` values drawn from `default_rng(rng)`: a seed gives the same ones each time, and
+        None others."""
+        generator = default_rng(rng)
+        return self.sample(shape=shape, rng=generator)
+
+    def sample(self, *, rng: int | None = None) -> Raises[f64, ValueError]:
+        """One value."""
+        return self.sample(shape=1, rng=rng)[0]
+
+
+# What a parameter of simulated sources is drawn from.
+Distribution = Uniform | LogUniform | PowerLaw | Normal | LogNormal

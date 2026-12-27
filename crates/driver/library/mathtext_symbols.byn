@@ -1,0 +1,125 @@
+"""The `mathtext_symbols` library file: the signs that TeX's commands name, such as `\\alpha` and
+`\\times`, which of them stand apart from their neighbours in a formula, and the commands for
+styles, spaces and accents (roadmap 3.15.23).
+
+It is internal to the standard library: `mathtext` reads formulas with it.
+"""
+
+from mathtext_layout import THIN, is_latin
+
+
+def symbol(name: str) -> str:
+    """The sign the command `name` stands for, or `""` for a command that names none."""
+    symbols = _symbols()
+    at = symbols.find(" " + name + " ")
+    if name == "" or at < 0 or not (is_latin(name[0]) or "|{}%$_&".find(name) >= 0):
+        return ""
+    at += len(name) + 2
+    return symbols[at].copy()
+
+
+def _symbols() -> str:
+    """Each command and its sign, with a space on either side."""
+    return (
+        " alpha α beta β gamma γ delta δ epsilon ε varepsilon ε zeta ζ eta η theta θ iota ι"
+        + " kappa κ lambda λ mu μ nu ν xi ξ omicron ο pi π rho ρ sigma σ tau τ upsilon υ phi ϕ"
+        + " chi χ psi ψ omega ω vartheta ϑ varpi ϖ varrho ϱ varsigma ς varphi φ Gamma Γ Delta Δ"
+        + " Theta Θ Lambda Λ Xi Ξ Pi Π Sigma Σ Upsilon Υ Phi Φ Psi Ψ Omega Ω AA Å degree °"
+        + " hbar ħ ell ℓ partial ∂ nabla ∇ infty ∞ pm ± mp ∓ times × div ÷ ast ∗ star ⋆ circ ∘"
+        + " bullet ∙ cdot ⋅ odot ⊙ oplus ⊕ otimes ⊗ ominus ⊖ cap ∩ cup ∪ wedge ∧ vee ∨ dagger †"
+        + " leq ≤ le ≤ geq ≥ ge ≥ neq ≠ ne ≠ ll ≪ gg ≫ equiv ≡ approx ≈ sim ∼ simeq ≃ cong ≅"
+        + " propto ∝ lesssim ≲ gtrsim ≳ in ∈ notin ∉ subset ⊂ supset ⊃ subseteq ⊆ supseteq ⊇"
+        + " perp ⊥ bot ⊥ parallel ∥ mid ∣ to → rightarrow → leftarrow ← uparrow ↑ downarrow ↓"
+        + " leftrightarrow ↔ Rightarrow ⇒ Leftarrow ⇐ Leftrightarrow ⇔ mapsto ↦ sum ∑ prod ∏"
+        + " int ∫ oint ∮ forall ∀ exists ∃ emptyset ∅ prime ′ dots … ldots … cdots ⋯ langle ⟨"
+        + " rangle ⟩ lfloor ⌊ rfloor ⌋ lceil ⌈ rceil ⌉ vert | ‖ Vert ‖ backslash \\ { { }"
+        + " } lbrace { rbrace } % % $ $ _ _ & & "
+    )
+
+
+def is_function(name: str) -> bool:
+    """Whether the command `name` writes a function's name."""
+    names = (
+        " arccos csc ker min arcsin deg lg Pr arctan det lim sec arg dim sin cos exp sinh cosh gcd"
+        + " ln sup cot hom log tan coth inf max tanh "
+    )
+    return names.find(" " + name + " ") >= 0
+
+
+def is_relation(sign: str) -> bool:
+    """Whether `sign` relates two sides, such as `=` or an arrow: it always stands apart."""
+    return "=<>:≤≥≠≪≫≡≈∼≃≅∝≲≳∈∉⊂⊃⊆⊇⊥∥∣…→←↑↓↔⇒⇐⇔↦".find(sign) >= 0
+
+
+def is_spaced(sign: str) -> bool:
+    """Whether `sign` stands apart from its neighbours: a relation, or an operator such as `+`
+    between two terms."""
+    return is_relation(sign) or "+*−±∓×÷∗⋆∘∙⋅⊙⊕⊗⊖∩∪∧∨†".find(sign) >= 0
+
+
+def is_open(sign: str) -> bool:
+    """Whether `sign` opens a bracket, so an operator after it stands before one term."""
+    return sign == "(" or sign == "[" or sign == "<"
+
+
+def is_digit(letter: str) -> bool:
+    """Whether `letter` is `0` to `9`."""
+    return "0" <= letter and letter <= "9"
+
+
+def letter_style(name: str) -> str:
+    """The style the command `name` sets, or the end of a `\\math...` command's name: `"rm"`,
+    `"it"` or `"normal"`, and `""` for any other."""
+    if name == "rm" or name == "default" or name == "regular" or name == "sf":
+        return "rm"
+    if name == "it" or name == "normal":
+        return name.copy()
+    return ""
+
+
+def space_width(name: str) -> f64:
+    """How wide a gap the command `name` leaves, in quads: 0 for a command that is no space."""
+    match name:
+        case "," | "thinspace" | "/":
+            return THIN
+        case ">" | ":":
+            return 0.22222
+        case ";":
+            return 0.27778
+        case " ":
+            return 0.33333
+        case "enspace":
+            return 0.5
+        case "quad":
+            return 1.0
+        case "qquad":
+            return 2.0
+        case "!":
+            return -THIN
+        case _:
+            return 0.0
+
+
+def accent_mark(name: str) -> str:
+    """The accent the command `name` puts over what follows it, or `""`."""
+    match name:
+        case "hat" | "^":
+            return "\u0302"
+        case "bar":
+            return "\u0304"
+        case "tilde" | "~":
+            return "\u0303"
+        case "dot" | ".":
+            return "\u0307"
+        case "ddot" | "\"":
+            return "\u0308"
+        case "vec":
+            return "\u20d7"
+        case "acute" | "'":
+            return "\u0301"
+        case "grave" | "`":
+            return "\u0300"
+        case "breve":
+            return "\u0306"
+        case _:
+            return ""

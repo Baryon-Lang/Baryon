@@ -23,9 +23,10 @@ use super::calls::Arguments;
 use super::literal_overloads::{all_nearest, nearest, picked_by_literal};
 use super::relations::compatible;
 use crate::literals::Value;
+use crate::passing::one_way;
 use database::{File, library_module};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Declaration, Item, Primitive, Signature, Type, TypeKind};
+use types::{Declaration, Item, Mode, Primitive, Signature, Type, TypeKind};
 
 /// What a call's argument is, for choosing an overload: its type, and whether it is a number
 /// literal, which fits wider number types.
@@ -166,7 +167,7 @@ impl<'db> Body<'db> {
                 })
                 .map(|(((overload, _), _), _)| *overload)
                 .collect();
-            if let [chosen] = generic[..] {
+            if let [chosen] = self.kept_for_classes(generic, &signatures, &given)[..] {
                 return Ok(chosen);
             }
             fitting = fit(&Given::climbing(&given));
@@ -237,8 +238,10 @@ impl<'db> Body<'db> {
 
     /// The definition the function name `node`, read as a value, stands for: `name` itself when
     /// it has no overloads, and otherwise the one overload whose signature is the `Callable`
-    /// the context expects (point 5 of decision 0067). Anywhere else, or when no overload or
-    /// more than one has that signature, it is an error.
+    /// the context expects (point 5 of decision 0067), or, when none is, the one overload that
+    /// has further parameters with defaults alone, as a function without overloads fits a shorter
+    /// `Callable` (decision 0026). Anywhere else, or when none or more than one fits, it is an
+    /// error.
     pub(super) fn overload_value(
         &mut self,
         node: NodeId,
@@ -258,25 +261,46 @@ impl<'db> Body<'db> {
             } => Some((parameters.clone(), modes.clone(), *returns)),
             _ => None,
         });
-        let matching: Vec<NodeId> = match &wanted {
-            Some((parameters, modes, returns)) => overloads
+        // Whether `overload` takes what the `Callable` passes and returns what it returns. With
+        // `shorter` it may have further parameters, when each has a default, and none that the
+        // `Callable` passes is taken by name only.
+        let has = |overload: NodeId, shorter: bool| {
+            let item = Item::new(self.db, self.lowerer.package, file, overload);
+            let Some((parameters, modes, returns)) = &wanted else {
+                return false;
+            };
+            let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
+                return false;
+            };
+            let left_out = signature.parameters.get(parameters.len()..);
+            // The parameters after `*` stand last, and a call of a value cannot name them.
+            let by_position = signature.parameters.len() - one_way(self.db, item).count_by_name();
+            signature.type_parameters.is_empty()
+                && signature.returns == *returns
+                && left_out.is_some_and(|left_out| {
+                    (left_out.is_empty() || shorter && parameters.len() <= by_position)
+                        && left_out
+                            .iter()
+                            .all(|parameter| parameter.default && parameter.mode != Mode::InOut)
+                })
+                && signature
+                    .parameters
+                    .iter()
+                    .zip(parameters)
+                    .zip(modes)
+                    .all(|((parameter, ty), mode)| parameter.ty == *ty && parameter.mode == *mode)
+        };
+        let fitting = |shorter: bool| -> Vec<NodeId> {
+            overloads
                 .iter()
                 .copied()
-                .filter(|&overload| {
-                    let item = Item::new(self.db, self.lowerer.package, file, overload);
-                    matches!(&self.db.declaration(item).declaration,
-                    Declaration::Function(signature)
-                        if signature.type_parameters.is_empty()
-                            && signature.returns == *returns
-                            && signature.parameters.len() == parameters.len()
-                            && signature.parameters.iter().zip(parameters).zip(modes)
-                                .all(|((parameter, ty), mode)| {
-                                    parameter.ty == *ty && parameter.mode == *mode
-                                }))
-                })
-                .collect(),
-            None => Vec::new(),
+                .filter(|&overload| has(overload, shorter))
+                .collect()
         };
+        let mut matching = fitting(false);
+        if matching.is_empty() {
+            matching = fitting(true);
+        }
         if let [chosen] = matching[..] {
             return Ok(chosen);
         }
@@ -285,7 +309,9 @@ impl<'db> Body<'db> {
             .iter()
             .map(|&overload| format!("`{}`", self.header(file, overload)))
             .collect();
-        let message = if wanted.is_some() {
+        let message = if matching.len() > 1 {
+            format!("more than one overload of `{shown}` fits this `Callable`")
+        } else if wanted.is_some() {
             format!("no overload of `{shown}` has the signature this `Callable` needs")
         } else {
             format!("`{shown}` has overloads, so it is a value only where a `Callable` is expected")
@@ -300,7 +326,7 @@ impl<'db> Body<'db> {
     /// one also takes: a generic overload's bound must exclude every concrete overload's types
     /// (point 6 of decision 0067), so that no call fits both. A second generic overload of the
     /// name is reported too, at the later one, since the rule allows one generic among concrete
-    /// overloads and a call could not choose between two.
+    /// overloads and a call could not choose between two, unless they take different classes.
     pub(super) fn overlapping_overloads(&mut self, name: NodeId) {
         if self.signature.type_parameters.is_empty() {
             return;
@@ -314,6 +340,7 @@ impl<'db> Body<'db> {
                 && !first.type_parameters.is_empty()
                 && !self.separated_by_required_keywords(name, overload, first)
                 && !self.separated_by_literals(name, overload, first)
+                && !self.separated_by_classes(first)
             {
                 let message = format!(
                     "`{}` already has a generic overload, `{}`",
@@ -390,6 +417,17 @@ impl<'db> Body<'db> {
                     value: their_value,
                 },
             ) => self.unifies(*key, *their_key) && self.unifies(*value, *their_value),
+            // A unit takes those of its kind.
+            (
+                TypeKind::Quantity { value, unit },
+                TypeKind::Quantity {
+                    value: theirs,
+                    unit: found,
+                },
+            ) => {
+                self.unifies(*value, *theirs)
+                    && crate::units::conversion_unasked(found, unit).is_some()
+            }
             _ => generic == concrete,
         }
     }
@@ -427,7 +465,7 @@ impl<'db> Body<'db> {
 
     /// The type of the argument `node`, checked without an expected type: `type[T]` for the name
     /// of a type, which is an error anywhere but at a parameter that takes one. A list written
-    /// out in whole numbers and floats is one of floats in any order, `[2, 50, 97.5]`, since no
+    /// out in whole numbers and floats is one of floats in any order, `[2, 50, x / 2]`, since no
     /// overload can take it as anything else.
     fn given_type(&mut self, node: NodeId) -> Type<'db> {
         if self.tree.kind(node) == SyntaxKind::Lambda {

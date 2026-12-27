@@ -7,9 +7,12 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, nan, sin, sqrt
+from math import cos, isfinite, nan, sin, sqrt
 
 from astrobaryon.units import rad as _rad
+from astrobaryon_stats_bounds import Clipping, whole_bounds
+from astrobaryon_stats_clip import SigmaClip
+from astrobaryon_stats_grow import grown
 from photutils_isogeometry import EllipseGeometry, duplicate, misses, ring, usable
 from photutils_isointegrate import MEDIAN, NEAREST_NEIGHBOR, Points, is_area, no_points
 from photutils_isointegrate import walk, walk_sectors
@@ -28,7 +31,7 @@ class Sampling(Struct):
 
     geometry: EllipseGeometry  # the ellipse, its sector state included
     points: Points  # the samples, once `extracted`
-    sclip: f64  # the clipping limit, in standard deviations
+    clipping: Clipping | None  # the sigma clipping of the samples, None for none
     sector_area: f64  # the mean area one sample stands for, square pixels
     intensity: f64  # the samples' mean, once updated; NaN with no samples
     gradient: f64 | None  # the intensity's change per pixel of semimajor axis
@@ -37,7 +40,6 @@ class Sampling(Struct):
     reference: f64 | None  # the gradient to judge the next one by, a fit's last one
     outer: Points  # the samples of the ellipse farther out that gave the gradient
     outer_sma: f64  # its semimajor axis, pixels
-    n_clip: int  # how many passes of sigma clipping
     n_total: int  # how many samples were tried
     n_valid: int  # how many are kept
     integration_mode: str  # the integrator's name, such as `"bilinear"`
@@ -46,27 +48,27 @@ class Sampling(Struct):
 
 
 def sampling(
-    geometry: Owned[EllipseGeometry], sclip: f64, n_clip: int, integration_mode: str,
+    geometry: Owned[EllipseGeometry], clipping: Clipping | None, integration_mode: str,
 ) -> Sampling:
     """A sampling of `geometry`, nothing taken yet."""
     return Sampling(
-        geometry=geometry, points=no_points(), sclip=sclip, sector_area=0.0, intensity=nan,
+        geometry=geometry, points=no_points(), clipping=clipping, sector_area=0.0, intensity=nan,
         gradient=None, gradient_err=None, gradient_rel_err=None, reference=None, outer=no_points(),
-        outer_sma=nan, n_clip=n_clip, n_total=0, n_valid=0,
+        outer_sma=nan, n_total=0, n_valid=0,
         integration_mode=integration_mode.copy(), extracted=False, updated=False,
     )
 
 
 def fresh(
     x_center: f64, y_center: f64, sma: f64, ellipticity: f64, pa: f64, step: f64,
-    linear_growth: bool, sclip: f64, n_clip: int, integration_mode: str,
+    linear_growth: bool, clipping: Clipping | None, integration_mode: str,
 ) -> Sampling:
     """A sampling of a new geometry, as Photutils' `EllipseSample` makes one from its
     parameters."""
     geometry = EllipseGeometry(
         x_center, y_center, sma, ellipticity, pa * _rad, step=step, linear_growth=linear_growth,
     )
-    return sampling(geometry, sclip, n_clip, integration_mode)
+    return sampling(geometry, clipping, integration_mode)
 
 
 def reads_points(state: Sampling, sma: f64) -> bool:
@@ -80,8 +82,8 @@ def reads_points(state: Sampling, sma: f64) -> bool:
 
 def extract(state: InOut[Sampling], image: Array[f64, 2], mask: Array[bool, 2] | None) -> None:
     """Takes the samples once, as Photutils' `extract`: round the ellipse from half a sector's
-    angle, then clipped at `sclip` standard deviations up to `n_clip` times. An ellipse that is
-    not `usable` or that `misses` the image gives no samples and tries none."""
+    angle, then sigma clipped. An ellipse that is not `usable` or that `misses` the image gives no
+    samples and tries none."""
     if state.extracted:
         return
     state.extracted = True
@@ -102,39 +104,57 @@ def extract(state: InOut[Sampling], image: Array[f64, 2], mask: Array[bool, 2] |
         )
         state.n_total = tried
         state.sector_area = area
-    if state.n_clip > 0 and len(state.points.angles) > 0:
-        state.points = _clipped(state.points, state.sclip, state.n_clip)
+    clipping = state.clipping
+    if clipping is not None and len(state.points.angles) > 0:
+        state.points = _clipped(state.points, clipping)
     state.n_valid = len(state.points.angles)
 
 
-def _clipped(points: Points, sclip: f64, passes: int) -> Points:
-    """The samples whose intensity is within `sclip` standard deviations of the mean of those
-    left by the pass before, limits included, after at most `passes` passes, as AstroPy's
-    `SigmaClip` with the mean and standard deviation."""
-    left = points.intensities.copy()
-    lower = nan
-    upper = nan
-    for _ in range(passes):
-        mean = _mean(left)
-        limit = sclip * std(left, 0)
-        lower = mean - limit
-        upper = mean + limit
-        kept: list[f64] = []
-        for value in left:
-            if value >= lower and value <= upper:
-                kept.append(value)
-        if len(kept) == len(left) or len(kept) == 0:
-            break
-        left = kept
+def _clipped(points: Points, clipping: Clipping) -> Points:
+    """The samples whose intensity sigma clipping keeps, as AstroPy's `SigmaClip` called without
+    an axis. With `grow`, those within that many places round the ellipse of a clipped one go
+    with it, the last and the first not counted as neighbours, as in Photutils."""
+    intensities = _array(points.intensities)
+    if clipping.grow > 0.0:
+        intensities = grown(intensities, len(intensities), clipping).values.copy()
+    else:
+        kept = whole_bounds(intensities.copy(), clipping)
+        for k in range(len(intensities)):
+            if intensities[k] < kept.lower or intensities[k] > kept.upper:
+                intensities[k] = nan
     found = no_points()
-    for k in range(len(points.intensities)):
-        value = points.intensities[k]
-        if not (value < lower or value > upper):
+    for k in range(len(intensities)):
+        if isfinite(intensities[k]):
             found.angles.append(points.angles[k])
             found.radii.append(points.radii[k])
-            found.intensities.append(value)
+            found.intensities.append(points.intensities[k])
     return found
 
+
+def clipper(
+    sigma_clip: SigmaClip | None, sclip: f64 | None, n_clip: int | None,
+) -> Raises[SigmaClip | None, ValueError]:
+    """The clipping that the arguments ask for, Photutils' `_legacy_sigma_clip`: a copy of
+    `sigma_clip`, or `n_clip` passes about the mean at `sclip` standard deviations, 3 by default,
+    or None. `ValueError` for both at once, or a `sigma_clip` set to a name it does not know."""
+    if sclip is None and n_clip is None:
+        if sigma_clip is None:
+            return None
+        return SigmaClip(
+            sigma_clip.sigma, sigma_clip.sigma_lower, sigma_clip.sigma_upper, sigma_clip.maxiters,
+            sigma_clip.cenfunc.copy(), sigma_clip.stdfunc.copy(), sigma_clip.grow,
+        )
+    if sigma_clip is not None:
+        raise ValueError("sigma_clip cannot be used with sclip or n_clip")
+    passes = 0 if n_clip is None else n_clip
+    if passes <= 0:
+        return None
+    return SigmaClip(3.0 if sclip is None else sclip, maxiters=passes, cenfunc="mean")
+
+
+def clipping_of(sigma_clip: SigmaClip | None) -> Clipping | None:
+    """The settings of `sigma_clip` that sampling reads."""
+    return None if sigma_clip is None else sigma_clip._clipping()
 
 def update(
     state: InOut[Sampling], image: Array[f64, 2], mask: Array[bool, 2] | None,
@@ -198,7 +218,7 @@ def _gradient(
     outer = fresh(
         state.geometry.x_center, state.geometry.y_center, (1.0 + radius) * sma,
         state.geometry.ellipticity, state.geometry._angle, state.geometry.step,
-        state.geometry.linear_growth, state.sclip, state.n_clip, state.integration_mode,
+        state.geometry.linear_growth, state.clipping, state.integration_mode,
     )
     extract(outer, image, mask)
     state.outer_sma = outer.geometry.sma
@@ -258,11 +278,12 @@ def as_array(values: list[f64]) -> Array[f64, 1]:
 def copied(state: Sampling) -> Sampling:
     """A copy of `state`, its geometry and samples included, as Python's `copy.deepcopy`."""
     return Sampling(
-        geometry=duplicate(state.geometry), points=_same_points(state.points), sclip=state.sclip,
-        sector_area=state.sector_area, intensity=state.intensity, gradient=state.gradient,
-        gradient_err=state.gradient_err, gradient_rel_err=state.gradient_rel_err,
+        geometry=duplicate(state.geometry), points=_same_points(state.points),
+        clipping=state.clipping, sector_area=state.sector_area, intensity=state.intensity,
+        gradient=state.gradient, gradient_err=state.gradient_err,
+        gradient_rel_err=state.gradient_rel_err,
         reference=state.reference, outer=_same_points(state.outer), outer_sma=state.outer_sma,
-        n_clip=state.n_clip, n_total=state.n_total, n_valid=state.n_valid,
+        n_total=state.n_total, n_valid=state.n_valid,
         integration_mode=state.integration_mode.copy(), extracted=state.extracted,
         updated=state.updated,
     )

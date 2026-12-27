@@ -3,8 +3,9 @@
 //! `time.sleep(seconds)` (roadmap 1.7.92).
 //!
 //! The compiler builds them in, as it builds in `sys.exit` and `os.getenv`, so they are checked
-//! here rather than against declared signatures. Any other member of `time`, such as
-//! `time.strftime`, is reported as not in Baryon yet.
+//! here rather than against declared signatures. The rest of the module is `time.byn` in the
+//! standard library (roadmap 1.7.155). A member in neither, such as `time.process_time`, is reported
+//! as not in Baryon yet.
 
 use super::Body;
 use super::calls::Arguments;
@@ -38,10 +39,12 @@ impl<'db> Body<'db> {
     }
 
     /// `time._local_offset(seconds)`, which only the standard library may call: how many seconds
-    /// the computer's own clock is ahead of UTC that long after 1970 began, an `int`.
-    pub(super) fn local_offset_call(&mut self, arguments: &Arguments) -> Type<'db> {
-        for &seconds in &arguments.positional {
-            self.expression(seconds, Some(self.int_type()));
+    /// the computer's own clock is ahead of UTC that long after 1970 began, an `int`. So is
+    /// `time._system_number(what)`, a clock in nanoseconds, the process id or the number of
+    /// processors (roadmap 1.7.155).
+    pub(super) fn number_of_number_call(&mut self, arguments: &Arguments) -> Type<'db> {
+        for &given in &arguments.positional {
+            self.expression(given, Some(self.int_type()));
         }
         self.int_type()
     }

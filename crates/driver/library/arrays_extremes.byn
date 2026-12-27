@@ -1,0 +1,203 @@
+"""NumPy's functions of the two numbers at each place of a pair of arrays: `Array.maximum`,
+`Array.minimum`, `Array.fmax` and `Array.fmin`, and `Array.nan_to_num`, which replaces what is no
+finite number (roadmap 1.14.63).
+
+Programs call them through `Array` (decision 0043), and none can import this file. The first four
+are applied to every element (decision 0073), so two arrays broadcast and either argument can be
+one number, and such functions have no overloads: the checker picks `maximum_single` for `f32`,
+`maximum_whole` for `int` and `maximum_u8` and its neighbours for the other whole numbers, which
+hold no NaN, so `fmax` is `maximum` there. `nan_to_num_matrix` is for a matrix. Of two zeros
+`maximum` and `minimum` give the second, whatever their signs, as NumPy does.
+"""
+
+_LARGEST: Final = 1.7976931348623157e308  # the largest `f64`
+_LARGEST_SINGLE: Final = 3.4028234663852886e38  # the largest `f32`
+
+
+@elementwise
+def maximum(x1: f64, x2: f64) -> f64:
+    """`Array.maximum(x1, x2)`: the larger of two numbers, and NaN when either is NaN, as
+    `numpy.maximum`. `Array.maximum(a, 0.0)` cuts off what is below zero."""
+    return x1 if x1 > x2 or x1 != x1 else x2
+
+
+@elementwise
+def maximum_single(x1: f32, x2: f32) -> f32:
+    """`maximum` of two `f32`s."""
+    return x1 if x1 > x2 or x1 != x1 else x2
+
+
+@elementwise
+def maximum_whole(x1: int, x2: int) -> int:
+    """`maximum` of two `int`s."""
+    return x1 if x1 >= x2 else x2
+
+
+@elementwise
+def maximum_i8(x1: i8, x2: i8) -> i8:
+    """`maximum` of two `i8`s."""
+    return x1 if x1 >= x2 else x2
+
+
+@elementwise
+def maximum_i16(x1: i16, x2: i16) -> i16:
+    """`maximum` of two `i16`s."""
+    return x1 if x1 >= x2 else x2
+
+
+@elementwise
+def maximum_i32(x1: i32, x2: i32) -> i32:
+    """`maximum` of two `i32`s."""
+    return x1 if x1 >= x2 else x2
+
+
+@elementwise
+def maximum_u8(x1: u8, x2: u8) -> u8:
+    """`maximum` of two `u8`s."""
+    return x1 if x1 >= x2 else x2
+
+
+@elementwise
+def maximum_u16(x1: u16, x2: u16) -> u16:
+    """`maximum` of two `u16`s."""
+    return x1 if x1 >= x2 else x2
+
+
+@elementwise
+def maximum_u32(x1: u32, x2: u32) -> u32:
+    """`maximum` of two `u32`s."""
+    return x1 if x1 >= x2 else x2
+
+
+@elementwise
+def maximum_u64(x1: u64, x2: u64) -> u64:
+    """`maximum` of two `u64`s."""
+    return x1 if x1 >= x2 else x2
+
+
+@elementwise
+def minimum(x1: f64, x2: f64) -> f64:
+    """`Array.minimum(x1, x2)`: the smaller of two numbers, and NaN when either is NaN, as
+    `numpy.minimum`."""
+    return x1 if x1 < x2 or x1 != x1 else x2
+
+
+@elementwise
+def minimum_single(x1: f32, x2: f32) -> f32:
+    """`minimum` of two `f32`s."""
+    return x1 if x1 < x2 or x1 != x1 else x2
+
+
+@elementwise
+def minimum_whole(x1: int, x2: int) -> int:
+    """`minimum` of two `int`s."""
+    return x1 if x1 <= x2 else x2
+
+
+@elementwise
+def minimum_i8(x1: i8, x2: i8) -> i8:
+    """`minimum` of two `i8`s."""
+    return x1 if x1 <= x2 else x2
+
+
+@elementwise
+def minimum_i16(x1: i16, x2: i16) -> i16:
+    """`minimum` of two `i16`s."""
+    return x1 if x1 <= x2 else x2
+
+
+@elementwise
+def minimum_i32(x1: i32, x2: i32) -> i32:
+    """`minimum` of two `i32`s."""
+    return x1 if x1 <= x2 else x2
+
+
+@elementwise
+def minimum_u8(x1: u8, x2: u8) -> u8:
+    """`minimum` of two `u8`s."""
+    return x1 if x1 <= x2 else x2
+
+
+@elementwise
+def minimum_u16(x1: u16, x2: u16) -> u16:
+    """`minimum` of two `u16`s."""
+    return x1 if x1 <= x2 else x2
+
+
+@elementwise
+def minimum_u32(x1: u32, x2: u32) -> u32:
+    """`minimum` of two `u32`s."""
+    return x1 if x1 <= x2 else x2
+
+
+@elementwise
+def minimum_u64(x1: u64, x2: u64) -> u64:
+    """`minimum` of two `u64`s."""
+    return x1 if x1 <= x2 else x2
+
+
+@elementwise
+def fmax(x1: f64, x2: f64) -> f64:
+    """`Array.fmax(x1, x2)`: `maximum`, except that a NaN gives way to the other number, as
+    `numpy.fmax`."""
+    return x1 if x1 >= x2 or x2 != x2 else x2
+
+
+@elementwise
+def fmax_single(x1: f32, x2: f32) -> f32:
+    """`fmax` of two `f32`s."""
+    return x1 if x1 >= x2 or x2 != x2 else x2
+
+
+@elementwise
+def fmin(x1: f64, x2: f64) -> f64:
+    """`Array.fmin(x1, x2)`: `minimum`, except that a NaN gives way to the other number, as
+    `numpy.fmin`."""
+    return x1 if x1 <= x2 or x2 != x2 else x2
+
+
+@elementwise
+def fmin_single(x1: f32, x2: f32) -> f32:
+    """`fmin` of two `f32`s."""
+    return x1 if x1 <= x2 or x2 != x2 else x2
+
+
+def _finite[F: Float](x: F, nan: F, posinf: F, neginf: F) -> F:
+    """`x`, or the number that stands for it when it is NaN or an infinity."""
+    if x != x:
+        return nan
+    if x - x == F(0.0):
+        return x
+    return posinf if x > F(0.0) else neginf
+
+
+def _largest[F: Float](given: f64 | None, unit: F) -> F:
+    """The number that stands for an infinity with the sign of `unit`: the one `given`, or the
+    finite number of its type that is farthest from 0."""
+    if given is not None:
+        return F(given)
+    whole = F(_LARGEST)
+    return unit * (whole if whole - whole == F(0.0) else F(_LARGEST_SINGLE))
+
+
+def nan_to_num[F: Float](
+    x: Array[F, 1], nan: f64 = 0.0, posinf: f64 | None = None, neginf: f64 | None = None
+) -> Array[F, 1]:
+    """`Array.nan_to_num(x)`: a copy of `x` with `nan` in place of every NaN, and the largest and
+    the smallest finite numbers of its type, or `posinf` and `neginf`, in place of the infinities,
+    as `numpy.nan_to_num`. Cost: one pass."""
+    most, least = _largest(posinf, F(1.0)), _largest(neginf, F(-1.0))
+    result = x.copy()
+    for i in range(len(x)):
+        result[i] = _finite(x[i], F(nan), most, least)
+    return result
+
+
+def nan_to_num_matrix[F: Float](
+    x: Array[F, 2], nan: f64 = 0.0, posinf: f64 | None = None, neginf: f64 | None = None
+) -> Array[F, 2]:
+    """`nan_to_num` of a matrix, such as an image with dead pixels."""
+    result = x.copy()
+    for i in range(x.shape[0]):
+        result[i, :] = nan_to_num(x[i, :], nan, posinf, neginf)
+    return result

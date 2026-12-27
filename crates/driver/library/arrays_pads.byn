@@ -1,0 +1,105 @@
+"""`Array.pad`, which puts a border around an array (roadmap 1.14.64).
+
+Programs call it through `Array` (decision 0043), and none can import this file. The checker picks
+the function by the rank of the array, and by whether the width of the border is one number, a pair,
+`_pair`, or a pair for each axis of a matrix, `_pairs`.
+"""
+
+
+def _source(size: int, width: tuple[int, int], mode: str, axis: int = 0) -> Array[int, 1]:
+    """For each position along the padded `axis`, the position of the element it is copied from
+    among the `size` there were, or -1 where the border holds a constant. `width` is how many
+    positions come before them and after them. Panics on a negative width, an unknown `mode`, and an
+    empty axis with nothing to copy, where NumPy raises `ValueError`."""
+    before, after = width
+    assert before >= 0 and after >= 0, "index can't contain negative values"
+    assert mode in ("constant", "edge", "reflect", "symmetric", "wrap"), (
+        f"mode '{mode}' is not supported"
+    )
+    result: Array[int, 1] = Array.fill(before + size + after, -1)
+    for i in range(size):
+        result[before + i] = i
+    if mode == "constant":
+        return result
+    assert size > 0 or before + after == 0, (
+        f"can't extend empty axis {axis} using modes other than 'constant' or 'empty'"
+    )
+    for k in range(len(result)):
+        i = k - before
+        if 0 <= i and i < size:
+            continue
+        if mode == "edge" or size == 1:
+            result[k] = 0 if i < 0 else size - 1
+        elif mode == "wrap":
+            result[k] = i % size
+        elif mode == "symmetric":
+            place = i % (2 * size)
+            result[k] = place if place < size else 2 * size - 1 - place
+        else:
+            place = i % (2 * size - 2)
+            result[k] = place if place < size else 2 * size - 2 - place
+    return result
+
+
+def pad[T: Number](
+    array: Array[T, 1], pad_width: int, mode: str = "constant", *, constant_values: T | None = None
+) -> Array[T, 1]:
+    """`Array.pad(a, n)`: `a` with `n` elements more at each end, as `numpy.pad`: zeros, or
+    `constant_values`; with `mode="edge"` the element at the end over again, with `"reflect"` and
+    `"symmetric"` the elements before it in reverse, the last left out or not, and with `"wrap"`
+    those of the other end. Cost: one pass."""
+    return pad_pair(array, (pad_width, pad_width), mode, constant_values=constant_values)
+
+
+def pad_pair[T: Number](
+    array: Array[T, 1],
+    pad_width: tuple[int, int],
+    mode: str = "constant",
+    *,
+    constant_values: T | None = None,
+) -> Array[T, 1]:
+    """`Array.pad(a, (before, after))`: `pad` with a width of its own at each end."""
+    places = _source(len(array), pad_width, mode)
+    border = T(0) if constant_values is None else constant_values
+    result: Array[T, 1] = Array.zeros(len(places), T)
+    for i in range(len(places)):
+        result[i] = array[places[i]] if places[i] >= 0 else border
+    return result
+
+
+def pad_matrix[T: Number](
+    array: Array[T, 2], pad_width: int, mode: str = "constant", *, constant_values: T | None = None
+) -> Array[T, 2]:
+    """`Array.pad(m, n)` of a matrix: a border `n` wide all around, such as the cells around a grid
+    that a boundary condition fills."""
+    return pad_matrix_pair(array, (pad_width, pad_width), mode, constant_values=constant_values)
+
+
+def pad_matrix_pair[T: Number](
+    array: Array[T, 2],
+    pad_width: tuple[int, int],
+    mode: str = "constant",
+    *,
+    constant_values: T | None = None,
+) -> Array[T, 2]:
+    """`Array.pad(m, (before, after))` of a matrix: those widths along both axes."""
+    return pad_matrix_pairs(array, (pad_width, pad_width), mode, constant_values=constant_values)
+
+
+def pad_matrix_pairs[T: Number](
+    array: Array[T, 2],
+    pad_width: tuple[tuple[int, int], tuple[int, int]],
+    mode: str = "constant",
+    *,
+    constant_values: T | None = None,
+) -> Array[T, 2]:
+    """`Array.pad(m, ((top, bottom), (left, right)))`: a width of its own on every side."""
+    rows = _source(array.shape[0], pad_width[0], mode, 0)
+    columns = _source(array.shape[1], pad_width[1], mode, 1)
+    border = T(0) if constant_values is None else constant_values
+    result: Array[T, 2] = Array.zeros((len(rows), len(columns)), T)
+    for i in range(len(rows)):
+        for j in range(len(columns)):
+            inside = rows[i] >= 0 and columns[j] >= 0
+            result[i, j] = array[rows[i], columns[j]] if inside else border
+    return result

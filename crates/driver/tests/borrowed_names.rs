@@ -29,7 +29,7 @@ fn numpy_functions_say_where_they_are() {
 def main() -> None:
     a = Array([1.0, 2.0])
     print(Array.sum(a), Array.exp(a), Array.square(a), Array.median(a))
-    print(Array.empty(3), Array.hsplit(a, 2), Array.velocity(a))
+    print(Array.empty(3), Array.flipud(a, 2), Array.velocity(a))
 ";
     assert_eq!(
         check_one(program),
@@ -64,23 +64,43 @@ error: `Array` has no function `median`
 error: `Array` has no function `empty`
  --> main.byn:4:11
   |
-4 |     print(Array.empty(3), Array.hsplit(a, 2), Array.velocity(a))
+4 |     print(Array.empty(3), Array.flipud(a, 2), Array.velocity(a))
   |           ^^^^^^^^^^^^^^ not defined
   = note: every new array is filled: `Array.zeros(3)`, or `Array.zeros(a.shape)` for one of another's shape
 
-error: `Array` has no function `hsplit`
+error: `Array` has no function `flipud`
  --> main.byn:4:27
   |
-4 |     print(Array.empty(3), Array.hsplit(a, 2), Array.velocity(a))
+4 |     print(Array.empty(3), Array.flipud(a, 2), Array.velocity(a))
   |                           ^^^^^^^^^^^^^^^^^^ not defined
-  = note: take each part with a slice: `m[:, :2]` for columns and `m[:2, :]` for rows
+  = note: write `m[::-1, :]`
 
 error: `Array` has no function `velocity`
  --> main.byn:4:47
   |
-4 |     print(Array.empty(3), Array.hsplit(a, 2), Array.velocity(a))
+4 |     print(Array.empty(3), Array.flipud(a, 2), Array.velocity(a))
   |                                               ^^^^^^^^^^^^^^^^^ not defined
   = note: arrays are created with `Array.zeros`, `Array.ones`, `Array.fill`, `Array(values)`, `Array.fromfile`, `Array.loadtxt` or `Array.load`"
+    );
+}
+
+/// `Array.append` lengthens a line; `NumPy` makes a line of two matrices unless `axis` is given, so
+/// for a matrix the note shows how to join them.
+#[test]
+fn a_matrix_is_joined_and_not_appended_to() {
+    let program = r"
+def main() -> None:
+    m = Array.zeros((2, 2))
+    print(Array.append(m, m))
+";
+    assert_eq!(
+        check_one(program),
+        r"error: `Array.append` takes a line, found `Array[f64, 2]`
+ --> main.byn:3:11
+  |
+3 |     print(Array.append(m, m))
+  |           ^^^^^^^^^^^^^^^^^^ more than one dimension
+  = note: join matrices with `Array.concatenate([a, b])`, or with `axis=1` side by side"
     );
 }
 
@@ -306,8 +326,8 @@ error: undefined name `read_csv`
     );
 }
 
-/// What a pandas program does to a column first: dates, bins, the larger of two columns, a column
-/// mapped through a dict, and masks joined with `and`.
+/// What a pandas program does to a column first: dates, bins, the angle of two columns, a column
+/// of floats mapped through a dict, and masks joined with `and`.
 #[test]
 fn pandas_columns_get_their_own_notes() {
     let program = r#"
@@ -315,8 +335,8 @@ def main() -> None:
     df = DataFrame({"a": Array([1.0, 2.0]), "b": Array(["x", "y"]), "n": Array([1, 2])})
     a = df["a"].copy()
     df["d"] = to_datetime(df["b"])
-    print(cut(a, [0.0, 1.0]), Array.maximum(a, a), a.cov(a), a.where(a > 1.0, 0.0))
-    print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+    print(cut(a, [0.0, 1.0]), Array.arctan2(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+    print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
 "#;
     assert_eq!(
         check_one(program),
@@ -325,14 +345,7 @@ def main() -> None:
   |
 4 |     df["d"] = to_datetime(df["b"])
   |               ^^^^^^^^^^^ not defined in this scope
-  = note: dates are not built yet: keep ISO dates as `str`, which sort by time, and take the month with `Array([day[:7] for day in days])`
-
-error: undefined name `cut`
- --> main.byn:5:11
-  |
-5 |     print(cut(a, [0.0, 1.0]), Array.maximum(a, a), a.cov(a), a.where(a > 1.0, 0.0))
-  |           ^^^ not defined in this scope
-  = note: not built yet: write a function that names the bin of one value, then `Array([bin(x) for x in a])`
+  = note: a date is a `datetime` of the module `datetime`: `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the struct that `read_csv` reads
 
 error: `DataFrame[a: f64, b: str, n: i64]` has no column `d`
  --> main.byn:4:8
@@ -342,73 +355,80 @@ error: `DataFrame[a: f64, b: str, n: i64]` has no column `d`
   = note: its columns are `a`, `b`, `n`
   = note: a new column makes a new frame: `with_d = df.assign(d=...)`
 
-error: `Array` has no function `maximum`
+error: `cut` without `labels=False` is not built yet
+ --> main.byn:5:11
+  |
+5 |     print(cut(a, [0.0, 1.0]), Array.arctan2(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+  |           ^^^^^^^^^^^^^^^^^^ its intervals have no names
+  = note: `labels=False` gives the number of each value's interval, and `map` names them: `cut(df["age"], [0, 18, 120], labels=False).map({0: "child", 1: "adult"})`
+
+error: `Array` has no function `arctan2`
  --> main.byn:5:31
   |
-5 |     print(cut(a, [0.0, 1.0]), Array.maximum(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+5 |     print(cut(a, [0.0, 1.0]), Array.arctan2(a, a), a.cov(a), a.where(a > 1.0, 0.0))
   |                               ^^^^^^^^^^^^^^^^^^^ not defined
-  = note: choose between them: `Array.where(a > b, a, b)`, or `a.clip(min=0.0)` for a number
+  = note: it is `atan2` of `math`: `from math import atan2`, then `atan2(y, x)`
 
 error: `Array[f64, 1]` has no method `cov` taking these arguments
  --> main.byn:5:52
   |
-5 |     print(cut(a, [0.0, 1.0]), Array.maximum(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+5 |     print(cut(a, [0.0, 1.0]), Array.arctan2(a, a), a.cov(a), a.where(a > 1.0, 0.0))
   |                                                    ^^^^^^^^ not defined
   = note: it is in `stats`: `from stats import cov`, then `cov(a, b)`
 
 error: `Array[f64, 1]` has no method `where` taking these arguments
  --> main.byn:5:62
   |
-5 |     print(cut(a, [0.0, 1.0]), Array.maximum(a, a), a.cov(a), a.where(a > 1.0, 0.0))
+5 |     print(cut(a, [0.0, 1.0]), Array.arctan2(a, a), a.cov(a), a.where(a > 1.0, 0.0))
   |                                                              ^^^^^^^^^^^^^^^^^^^^^ not defined
   = note: write `Array.where(a > 1.0, a, 0.0)`: `a` where the mask is true, `0.0` elsewhere
 
-error: the method `map` is not built for an array of `str` yet
+error: `Array[f64, 1]` has no method `map` taking these arguments
  --> main.byn:6:11
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
-  |           ^^^^^^^^^^^^^^^^^^^^^ an array of `str`
-  = note: go through the elements: `Array([codes[name] for name in names])` for a dict of numbers, and `Array([full[name].copy() for name in names])` for one of text
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+  |           ^^^^^^^^^^^^^^^^^^^^^ not defined
+  = note: call the function on the array, `sqrt(a)`, or on each element: `Array([f(x) for x in a])`; `map` takes a dict for an array of whole numbers, `bool`s or `str`
 
 error: `and` needs `bool` operands, found `Array[bool, 1]`
  --> main.byn:6:37
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
   |                                     ^^^^^^^^^^ not a `bool`
   = note: join masks with `&`, each in brackets: `(a > 1.0) & (a < 2.0)`
 
 error: `and` needs `bool` operands, found `Array[bool, 1]`
  --> main.byn:6:52
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
   |                                                    ^^^^^^^^ not a `bool`
   = note: join masks with `&`, each in brackets: `(a > 1.0) & (a < 2.0)`
 
 error: a `DataFrame` is indexed by a column's name, a row's number, a mask or a slice, found `bool`
  --> main.byn:6:37
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
   |                                     ^^^^^^^^^^^^^^^^^^^^^^^ does not choose a column or rows
   = note: write a column's name as a string literal, `df["price"]`, a row's number, `df[0]`, a mask, an `Array[bool, 1]` such as `df[df.price > 100.0]`, or a slice, `df[1:3]`
 
 error: `or` needs `bool` operands, found `Array[bool, 1]`
  --> main.byn:6:66
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
   |                                                                  ^^^^^^^^^^ not a `bool`
   = note: join masks with `|`, each in brackets: `(a < 1.0) | (a > 2.0)`
 
 error: `or` needs `bool` operands, found `Array[bool, 1]`
  --> main.byn:6:80
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
   |                                                                                ^^^^^^^^ not a `bool`
   = note: join masks with `|`, each in brackets: `(a < 1.0) | (a > 2.0)`
 
 error: a `DataFrame` is indexed by a column's name, a row's number, a mask or a slice, found `bool`
  --> main.byn:6:66
   |
-6 |     print(df["b"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
+6 |     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
   |                                                                  ^^^^^^^^^^^^^^^^^^^^^^ does not choose a column or rows
   = note: write a column's name as a string literal, `df["price"]`, a row's number, `df[0]`, a mask, an `Array[bool, 1]` such as `df[df.price > 100.0]`, or a slice, `df[1:3]`"#
     );
@@ -437,7 +457,7 @@ error: `rolling` of the groups of a `DataFrame` is not built yet
   |
 3 |     print(df.groupby("b").apply(len), df.groupby("b")["a"].rolling(3).mean())
   |                                                            ^^^^^^^ not a reduction
-  = note: not built for groups yet: loop over them, `for key, rows in df.groupby("b"):`, and work on a column of each, `rows["a"].quantile(0.9)`
+  = note: work on the values of each group by a function: `df.groupby("b")["a"].transform(lambda s: s.rolling(3).mean())`
 
 error: a reduction of `agg` is written as a string literal
  --> main.byn:4:37

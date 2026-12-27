@@ -1,0 +1,82 @@
+"""Known slopes and one polynomial through every point (roadmap 3.21.14)."""
+
+from math import cos, pi, sin
+
+from interpolate import BarycentricInterpolator, CubicHermiteSpline, KroghInterpolator
+from interpolate import barycentric_interpolate, krogh_interpolate, pchip_interpolate
+
+
+def numbers(values: Array[f64, 1]):
+    """Prints each number."""
+    for value in values:
+        print(value)
+
+
+def rows(values: Array[f64, 2]):
+    """Prints each number, a row after the other."""
+    for row in range(values.shape[0]):
+        for column in range(values.shape[1]):
+            print(values[row, column])
+
+
+def main():
+    x = Array([0.0, 0.7, 1.1, 2.5, 3.0, 4.2])
+    y = Array([1.0, -0.5, 2.25, 2.0, 7.5, 3.0])
+    slopes = Array([0.5, 1.0, -2.0, 0.0, 3.5, -1.0])
+    between = Array.linspace(-0.5, 4.7, 27)
+    many = Array.linspace(0.0, 4.2, 3000)
+
+    hermite = CubicHermiteSpline(x, y, slopes)
+    numbers(hermite(between))
+    numbers(hermite(between, 1))
+    numbers(hermite(between, 2))
+    numbers(hermite(many)[::101])
+    print(hermite(1.7), hermite(1.7, 1), hermite(9.0, extrapolate=False))
+    print(hermite.integrate(0.3, 4.0))
+    numbers(CubicHermiteSpline(x, y, slopes, extrapolate=False)(between))
+    numbers(CubicHermiteSpline(x[:2], y[:2], slopes[:2])(between))
+
+    krogh = KroghInterpolator(x, y)
+    numbers(krogh(between))
+    print(krogh(1.7), krogh.derivative(1.7), krogh.derivative(1.7, 3), krogh.derivative(1.7, 9))
+    numbers(krogh.derivative(between, 2))
+    numbers(krogh.derivatives(1.7))
+    numbers(krogh.derivatives(1.7, 3))
+    rows(krogh.derivatives(between, 9))
+    rows(krogh.derivatives(between))
+    # Values, slopes and a second derivative at repeated points.
+    repeated = KroghInterpolator(Array([0.0, 0.0, 1.0, 2.0, 2.0, 2.0]), y)
+    numbers(repeated(between))
+    rows(repeated.derivatives(Array([0.0, 1.0, 2.0])))
+    numbers(KroghInterpolator(x[:1], y[:1])(between))
+
+    barycentric = BarycentricInterpolator(x, y)
+    numbers(barycentric.wi)
+    numbers(barycentric(between))
+    numbers(barycentric(x))
+    print(barycentric(1.7), barycentric.derivative(1.7), barycentric.derivative(1.7, 6))
+    numbers(barycentric.derivative(between))
+    numbers(barycentric.derivative(x, 2))
+    rows(barycentric.derivatives(between, 4))
+    barycentric.set_yi(slopes)
+    numbers(barycentric(between))
+    barycentric.add_xi(Array([5.0, 1.8]), Array([0.25, -3.0]))
+    numbers(barycentric.wi)
+    numbers(barycentric(between))
+    later = BarycentricInterpolator(x)
+    later.add_xi(Array([-1.0]))
+    later.set_yi(Array([1.0, 2.0, 0.0, 1.0, 5.0, 2.0, 3.0]))
+    numbers(later(between))
+    numbers(BarycentricInterpolator(x, y, wi=barycentric.wi[:6])(between))
+    # Four hundred of Chebyshev's points, whose differences multiply to less than an `f64` holds.
+    crowded = Array([1000.0 * cos((2.0 * i + 1.0) * pi / 800.0) for i in range(400)])
+    waves = Array([sin(0.01 * place) for place in crowded])
+    # Two is added so that the zero in the middle has digits to compare.
+    numbers(2.0 + BarycentricInterpolator(crowded, waves)(Array.linspace(-1000.0, 1000.0, 41)))
+
+    print(krogh_interpolate(x, y, 1.7), krogh_interpolate(x, y, 1.7, 2))
+    numbers(krogh_interpolate(x, y, between, der=1))
+    print(barycentric_interpolate(x, y, 1.7), barycentric_interpolate(x, y, 1.7, der=2))
+    numbers(barycentric_interpolate(x, y, between, der=1))
+    print(pchip_interpolate(x, y, 1.7), pchip_interpolate(x, y, 1.7, 2))
+    numbers(pchip_interpolate(x, y, between, der=1))

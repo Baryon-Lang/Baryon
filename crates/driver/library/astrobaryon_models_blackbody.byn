@@ -18,12 +18,13 @@ public names. `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, unde
 
 import warnings
 
-from math import expm1, isfinite, pi, pow
+from math import expm1, inf, isfinite, pi, pow
 
 from astrobaryon import units as u
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_points import at_points, at_points_2d
 from astrobaryon_models_text import text_black_body
 from astrobaryon_units_equivalencies import C, C_AA_S, H, K_B
 
@@ -45,25 +46,35 @@ TO_PER_FREQUENCY: Final = 1000.0
 FROM_PER_FREQUENCY: Final = 0.001
 
 
-def planck(frequency: f64, temperature: f64) -> f64:
+def planck(frequency: f64, cube: f64, temperature: f64) -> f64:
     """`AstroPy`'s `bb_nu` before its unit is converted: `2 h nu**3 / (c**2 (exp(h nu / k T) -
     1))` in `J s3 Hz3 / (m2 sr)` at `frequency` in Hz and `temperature` in kelvins, in
-    `AstroPy`'s order of operations, `nu**3` being `pow` as NumPy's power of a float is."""
+    `AstroPy`'s order of operations. `cube` is `nu**3`, by `pow` as NumPy's power of a float is."""
     boltzm1 = expm1(H * frequency / (K_B * temperature))
-    return 2.0 * H * pow(frequency, 3.0) / (C * C * boltzm1)
+    return 2.0 * H * cube / (C * C * boltzm1)
 
 
 def per_frequency(frequency: f64, temperature: f64, scale: f64) -> f64:
     """The black body at `frequency` in Hz in `erg / (cm2 Hz s sr)`, times `scale`."""
-    return scale * (planck(frequency, temperature) * TO_PER_FREQUENCY)
+    return per_frequency_cubed(frequency, pow(frequency, 3.0), temperature, scale)
+
+
+def per_frequency_cubed(frequency: f64, cube: f64, temperature: f64, scale: f64) -> f64:
+    """`per_frequency` where `cube`, `frequency**3`, is known."""
+    return scale * (planck(frequency, cube, temperature) * TO_PER_FREQUENCY)
 
 
 def per_wavelength(frequency: f64, temperature: f64, scale: f64) -> f64:
     """The black body at `frequency` in Hz in `erg / (cm2 AA s sr)`, times `scale`: the value
     per unit frequency divided by `w**2 / c` at the wavelength `w` in ångströms, as `AstroPy`'s
     `spectral_density` converts it."""
+    return per_wavelength_cubed(frequency, pow(frequency, 3.0), temperature, scale)
+
+
+def per_wavelength_cubed(frequency: f64, cube: f64, temperature: f64, scale: f64) -> f64:
+    """`per_wavelength` where `cube`, `frequency**3`, is known."""
     w = (C / frequency) * METRE_IN_ANGSTROMS
-    return scale * ((planck(frequency, temperature) / FROM_PER_FREQUENCY) / (w * w / C_AA_S))
+    return scale * ((planck(frequency, cube, temperature) / FROM_PER_FREQUENCY) / (w * w / C_AA_S))
 
 
 def from_length(wavelength: f64, metre_in_unit: f64) -> f64:
@@ -77,6 +88,11 @@ def from_energy(energy: f64, joule_in_unit: f64) -> f64:
     """The frequency in Hz of a photon of `energy`, in a unit of which a joule holds
     `joule_in_unit`, as `AstroPy`'s spectral equivalency gives it."""
     return (energy / joule_in_unit) / H
+
+
+def cube(x: f64) -> f64:
+    """`x**3`, as NumPy's power gives it. Kept in a loop of its own it runs eight at a time."""
+    return pow(x, 3.0)
 
 
 def lengths_in_hz(wavelengths: Array[f64, 1], metre_in_unit: f64) -> Array[f64, 1]:
@@ -98,6 +114,15 @@ def energies_in_hz(energies: Array[f64, 1], joule_in_unit: f64) -> Array[f64, 1]
 def usable(frequency: f64) -> bool:
     """Whether light can have `frequency`, in Hz: above 0 and finite."""
     return isfinite(frequency) and frequency > 0.0
+
+
+def all_usable(frequencies: Array[f64, 1]) -> bool:
+    """Whether light can have every one of `frequencies`, in Hz. Counts them all, eight at a time,
+    since one that is not usable is rare."""
+    unusable = 0
+    for k in range(frequencies.shape[0]):
+        unusable += 0 if frequencies[k] > 0.0 and frequencies[k] < inf else 1
+    return unusable == 0
 
 
 def warn_invalid_light() -> None:
@@ -266,14 +291,10 @@ class BlackBodyNu(Struct, Fittable1DModel):
         Hz, in `erg / (cm2 Hz s sr)` as plain numbers, as `AstroPy`'s `evaluate` gives them
         during a fit. Gives an `AstropyUserWarning` for a frequency that is not above 0 and
         finite."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        whole = True
-        for k in range(x.shape[0]):
-            whole = whole and usable(x[k])
-            out[k] = per_frequency(x[k], temperature, scale)
-        if not whole:
+        if not all_usable(x):
             warn_invalid_light()
-        return out
+        cubes = at_points(x, cube, ())
+        return at_points_2d(x, cubes, per_frequency_cubed, (temperature, scale))
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,

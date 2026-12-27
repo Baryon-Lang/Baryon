@@ -1,0 +1,145 @@
+"""Intervals written as `"1d 3hr"` and as a `timedelta`, for `TimeDelta` (roadmap 4.2.18.67):
+AstroPy 8's `TimeDeltaQuantityString` and `TimeDeltaDatetime`, step for step.
+
+The compiler reads this file for `<std>/astrobaryon.time.byn`; a program cannot import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import floor, isfinite
+
+from astrobaryon_time_arithmetic import day_frac, two_sum
+from datetime import timedelta
+
+_DIGITS: Final = 1000.0  # the seconds are written to the thousandth, AstroPy's precision of 3
+
+
+def _letter(text: str, at: int) -> str:
+    """The character of `text` at `at`, or no text past its end."""
+    return text[at : at + 1] if at < len(text) else ""
+
+
+def _past_spaces(text: str, start: int) -> int:
+    """The first place from `start` on that is not a space."""
+    at = start
+    while at < len(text) and _letter(text, at).isspace():
+        at += 1
+    return at
+
+
+def _past_digits(text: str, start: int) -> int:
+    """The first place from `start` on that is not a digit from 0 to 9."""
+    at = start
+    while "0" <= _letter(text, at) <= "9":
+        at += 1
+    return at
+
+
+def _past_number(text: str, start: int) -> int:
+    """The place after the number that starts at `start`, `2`, `2.5`, `.5` or `1e3` without a sign,
+    or `start` when there is none."""
+    at = _past_digits(text, start)
+    digits = at - start
+    if _letter(text, at) == ".":
+        after = _past_digits(text, at + 1)
+        digits += after - at - 1
+        at = after
+    if digits == 0:
+        return start
+    if _letter(text, at) == "e" or _letter(text, at) == "E":
+        power = at + 1
+        if _letter(text, power) == "+" or _letter(text, power) == "-":
+            power += 1
+        after = _past_digits(text, power)
+        if after > power:
+            return after
+    return at
+
+
+def _refused(text: str) -> ValueError:
+    """AstroPy's error for text that is no interval."""
+    return ValueError(
+        "Input values did not match the format class quantity_str:\n"
+        + f"ValueError: Time delta '{text}' does not match quantity_str format"
+    )
+
+
+def from_quantity_text(text: str) -> Raises[tuple[f64, f64], ValueError]:
+    """The two-part length in days of `text`, `"1yr 2.5d 3hr 4min 5.6s"`: any of the five in that
+    order, spaces or none between them, a sign before the first for all. A year is 365.25 days.
+    Raises `ValueError` for other text and for more days than an `f64` holds."""
+    names = ["yr", "d", "hr", "min", "s"]
+    amounts = [0.0, 0.0, 0.0, 0.0, 0.0]
+    at = _past_spaces(text, 0)
+    sign = 1.0
+    if _letter(text, at) == "-" or _letter(text, at) == "+":
+        if _letter(text, at) == "-":
+            sign = -1.0
+        at = _past_spaces(text, at + 1)
+    if at == len(text):
+        raise _refused(text)
+    for i in range(5):
+        end = _past_number(text, at)
+        name = _past_spaces(text, end)
+        if end == at or not text[name:].startswith(names[i]):
+            continue
+        amounts[i] = float(text[at:end])
+        at = _past_spaces(text, name + len(names[i]))
+    if at < len(text):
+        raise _refused(text)
+    years, days, hours = sign * amounts[0], sign * amounts[1], sign * amounts[2]
+    minutes, seconds = sign * amounts[3], sign * amounts[4]
+    whole, part = years * 365.25 + days, hours / 24.0 + minutes / 1440.0 + seconds / 86400.0
+    if not isfinite(whole + part):
+        raise _refused(text)
+    return day_frac(whole, part)
+
+
+def to_quantity_text(jd1: f64, jd2: f64) -> str:
+    """The interval `jd1 + jd2` days as AstroPy writes it, `"3d 14hr 24min 5.6s"`, without the parts
+    that are 0 and with the seconds to the thousandth."""
+    if not abs(jd1 + jd2) < 1e15:
+        return f"{jd1 + jd2}d"  # more days than `f64` counts one by one, or NaN: no parts to tell
+    if jd1 + jd2 < 0.0:
+        return "-" + to_quantity_text(-jd1, -jd2)
+    whole, rest = two_sum(jd1, jd2)
+    days = int(floor(whole))
+    left = whole - float(days) + rest
+    hours = int(floor(left * 24.0))
+    left -= float(hours) / 24.0
+    minutes = int(floor(left * 1440.0))
+    left -= float(minutes) / 1440.0
+    seconds = float(round(left * 86400.0 * _DIGITS)) / _DIGITS
+    if seconds >= 60.0:
+        seconds -= 60.0
+        minutes += 1
+        if minutes >= 60:
+            minutes -= 60
+            hours += 1
+        if hours >= 24:
+            hours -= 24
+            days += 1
+    parts: list[str] = []
+    if days != 0:
+        parts.append(f"{days}d")
+    if hours != 0:
+        parts.append(f"{hours}hr")
+    if minutes != 0:
+        parts.append(f"{minutes}min")
+    if seconds != 0.0:
+        parts.append(f"{seconds}s")
+    return " ".join(parts) if len(parts) > 0 else "0.0s"
+
+
+def from_span(span: timedelta) -> tuple[f64, f64]:
+    """The two-part length in days of `span`."""
+    micro = float(span.seconds * 1000000 + span.microseconds)
+    return day_frac(float(span.days), micro / 86400000000.0)
+
+
+def to_span(jd1: f64, jd2: f64) -> timedelta:
+    """The interval `jd1 + jd2` days to the nearest microsecond. Panics past 999,999,999 days, where
+    Python raises `OverflowError`, and for NaN."""
+    days, rest = day_frac(jd1, jd2)
+    return timedelta(days=days, microseconds=rest * 86400.0 * 1e6)

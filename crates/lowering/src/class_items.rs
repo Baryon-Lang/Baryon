@@ -24,11 +24,23 @@ impl<'db> Builder<'db> {
     /// Whether `node` is `len(x)` on a struct, which calls its `__len__`. Calling the method by
     /// name, `x.__len__()`, is an ordinary call.
     pub(crate) fn is_class_length(&self, node: NodeId) -> bool {
-        self.operator_method(node) == Some("__len__")
-            && self
-                .tree
-                .child(node, Role::Function)
-                .is_some_and(|function| self.tree.kind(function) == SyntaxKind::Name)
+        self.operator_method(node) == Some("__len__") && self.calls_by_name(node)
+    }
+
+    /// Whether `node` is `float(x)`, `int(x)` or `bool(x)` on a struct, which calls its
+    /// `__float__`, `__int__` or `__bool__`.
+    pub(crate) fn is_class_conversion(&self, node: NodeId) -> bool {
+        matches!(
+            self.operator_method(node),
+            Some("__float__" | "__int__" | "__bool__")
+        ) && self.calls_by_name(node)
+    }
+
+    /// Whether the call `node` is of a function by its plain name, not of a method.
+    fn calls_by_name(&self, node: NodeId) -> bool {
+        self.tree
+            .child(node, Role::Function)
+            .is_some_and(|function| self.tree.kind(function) == SyntaxKind::Name)
     }
 
     /// `len(x)` on a struct into `place`: what `__len__` gives, after a check that it is not

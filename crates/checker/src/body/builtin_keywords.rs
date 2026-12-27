@@ -294,7 +294,7 @@ fn dtype_position(name: &str) -> usize {
 }
 
 /// Python's names of the parameters of the built-in `name`, in order, that a call may give by
-/// keyword: none for a conversion such as `float(x)` or for `len`, `abs`, `chr` and `ord`, whose
+/// keyword: none for a conversion such as `float(x)` or for `len`, `abs`, `chr`, `ord`, `hex`, `bin` and `oct`, whose
 /// argument Python takes only by position; none too for `Array`, `Fixed`, `list`, `dict`, `tuple`,
 /// `str`, `repr` and `Exception`, which build from their positions alone. `None` for a built-in that
 /// checks its own keywords.
@@ -303,7 +303,7 @@ fn keyword_parameters(name: &str) -> Option<&'static [&'static str]> {
         "complex" | "complex64" | "complex128" => Some(&["real", "imag"]),
         "round" => Some(&["number", "ndigits"]),
         "len" | "abs" | "chr" | "ord" | "Array" | "Fixed" | "list" | "dict" | "tuple" | "str"
-        | "repr" | "Exception" => Some(&[]),
+        | "repr" | "hex" | "bin" | "oct" | "Exception" => Some(&[]),
         _ if Primitive::from_name(name).is_some() => Some(&[]),
         _ => None,
     }

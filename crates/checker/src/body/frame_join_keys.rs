@@ -1,9 +1,10 @@
 //! The keys and the suffixes of a `merge` (decision 0045, roadmap 3.13.15): `on=`, or
 //! `left_on=` with `right_on=` for a key whose column has another name in each frame, and
-//! `suffixes=`, the endings that tell apart two columns the frames both have.
+//! `suffixes=`, the endings that tell apart two columns the frames both have; and `indicator=`,
+//! the column that says where each row came from (roadmap 3.13.66).
 //!
 //! All of them are literals, since the joined frame's type lists its columns: which columns
-//! it has depends on the keys, and their names on the suffixes.
+//! it has depends on the keys and the indicator, and their names on the suffixes.
 
 use super::Body;
 use syntax::{NodeId, Role, SyntaxKind};
@@ -96,6 +97,62 @@ impl<'db> Body<'db> {
             ),
         );
         None
+    }
+
+    /// The name of the column that `indicator=` adds to a `merge`, as in pandas: `_merge` for
+    /// `True`, and the text for a string literal. Empty for `False` and when it is left out,
+    /// and `None` after reporting anything else.
+    pub(super) fn join_indicator(&mut self, indicator: Option<NodeId>) -> Option<String> {
+        let Some(indicator) = indicator else {
+            return Some(String::new());
+        };
+        match self.tree.kind(indicator) {
+            SyntaxKind::True => return Some("_merge".to_owned()),
+            SyntaxKind::False => return Some(String::new()),
+            _ => {}
+        }
+        if let Some(name) = self.literal_text(indicator).filter(|name| !name.is_empty()) {
+            return Some(name.to_owned());
+        }
+        self.expression(indicator, None);
+        self.lowerer.error(
+            indicator,
+            "`indicator` is `True`, `False` or the new column's name, a string literal",
+            "not known when compiling",
+            Some("the joined frame's columns depend on it, so it must be known when compiling"),
+        );
+        None
+    }
+
+    /// Whether `validate`, the `validate=` of a `merge`, which has a key when `keyed`, asks that a
+    /// key does not repeat, as in pandas: `one_to_one` in either frame, `one_to_many` in the left
+    /// one and `many_to_one` in the right one, or `1:1`, `1:m` and `m:1`. `many_to_many` asks for
+    /// nothing. `None` after a report.
+    pub(super) fn join_validate(&mut self, validate: Option<NodeId>, keyed: bool) -> Option<bool> {
+        let Some(validate) = validate else {
+            return Some(false);
+        };
+        let checked = match self.literal_text(validate) {
+            Some("one_to_one" | "1:1" | "one_to_many" | "1:m" | "many_to_one" | "m:1") => true,
+            Some("many_to_many" | "m:m") => false,
+            _ => {
+                self.expression(validate, None);
+                self.lowerer.error(
+                    validate,
+                    "`validate` is `\"one_to_one\"`, `\"one_to_many\"`, `\"many_to_one\"` or \
+                     `\"many_to_many\"`, written as a string literal",
+                    "not a rule for the keys",
+                    Some("or in short `\"1:1\"`, `\"1:m\"`, `\"m:1\"` or `\"m:m\"`"),
+                );
+                return None;
+            }
+        };
+        if !keyed {
+            let message = "`validate` is about the keys, and `how=\"cross\"` has none";
+            self.lowerer.error(validate, message, "no keys", None);
+            return None;
+        }
+        Some(checked)
     }
 }
 

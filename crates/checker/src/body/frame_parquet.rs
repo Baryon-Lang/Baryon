@@ -77,7 +77,7 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         };
         for column in columns {
-            if !self.is_csv_element(column.element) {
+            if !self.is_plain_element(column.element) {
                 let message = format!(
                     "`DataFrame.read_parquet` cannot read the column `{}` of type `{}` yet",
                     column.name,
@@ -150,7 +150,7 @@ impl<'db> Body<'db> {
         let found = self.expression(path, Some(str));
         self.expect(path, str, found, "a path is");
         for column in columns {
-            if !self.is_csv_element(column.element) {
+            if !self.is_plain_element(column.element) {
                 let message = format!(
                     "`to_parquet` cannot write the column `{}` of type `{}` yet",
                     column.name,

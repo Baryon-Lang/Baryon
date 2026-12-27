@@ -2,8 +2,8 @@
 pixel's total error from the background error and the source's counts, a circular footprint,
 a cutout of an image, inverse-distance-weighted interpolation of scattered values, an image's
 limiting depth from random apertures, a table of random colours for labels, the areas of pixels
-on the sky through a world coordinate system (roadmap 4.7.6), and Photutils-Baryon's warning
-categories.
+on the sky through a world coordinate system (roadmap 4.7.6), the errors of positions there, and
+Photutils-Baryon's warning categories.
 
 ```
 from photutils.utils import calc_total_error, circular_footprint
@@ -22,4 +22,5 @@ from photutils_exceptions import DeblendWarning as DeblendWarning
 from photutils_exceptions import NoDetectionsWarning as NoDetectionsWarning
 from photutils_pixelarea import compute_pixel_area_map as compute_pixel_area_map
 from photutils_pixelarea import compute_pixel_areas as compute_pixel_areas
+from photutils_pixelcov import pixel_to_sky_covariance as pixel_to_sky_covariance
 from photutils_shepard import ShepardIDWInterpolator as ShepardIDWInterpolator

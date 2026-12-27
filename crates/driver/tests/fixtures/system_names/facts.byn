@@ -1,0 +1,60 @@
+"""`os`, `os.path`, `sys` and `time`'s small names, run in a folder that holds `f.txt`, last written
+to at a known moment, `l`, a link to it, and `dead`, a link to nothing. The same lines run in
+Python."""
+
+import os
+import sys
+import time
+from os import cpu_count, getpid
+from pathlib import Path
+from sys import maxsize
+
+
+def shared(a: str, b: str) -> Raises[None, OSError | ValueError]:
+    print(a, b, os.path.relpath(a, b), os.path.commonprefix([str(a), str(b)]))
+    try:
+        print(os.path.commonpath([str(a), str(b)]))
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    print(sys.platform in ["linux", "darwin"], sys.maxsize, maxsize == sys.maxsize, sys.byteorder)
+    print(os.name, os.sep, os.path.sep, os.linesep == "\n", os.curdir, os.pardir, os.extsep)
+    print(os.pathsep, os.devnull, cpu_count() >= 1, getpid() == os.getpid(), os.getpid() > 0)
+    # From the root to a relative path, `relpath` depends on where the program runs.
+    for paths in [["/", "/a", "/a/b", "/a/bc", "/a/../b"], ["a", "a/b/c", ".", "a//b/", "./a"]]:
+        for a in paths:
+            for b in paths:
+                shared(a, b)
+    print(os.path.relpath(Path("/a/b"), "/a/c"), os.path.relpath(Path("/a/b"), Path("/a")))
+    print(os.path.relpath("/a/b", Path("/")), os.path.relpath("a/b"))
+    print(os.path.commonpath(["/data/a/x", "/data/a/y", "/data/a"]), os.path.commonprefix([]) == "")
+    try:
+        print(os.path.relpath(""))
+    except ValueError as error:
+        print(error)
+    try:
+        print(os.path.commonpath([]))
+    except ValueError as error:
+        print(error)
+    try:
+        print(os.path.commonpath(["/a", "a"]))
+    except ValueError as error:
+        print(error)
+    for name in ["f.txt", "l", "dead", "nothing"]:
+        print(name, os.path.islink(name), os.path.islink(Path(name)))
+        try:
+            print(os.path.getmtime(name), os.path.getmtime(Path(name)))
+            print(os.path.getatime(name) > 1.7e9, os.path.getctime(name) > 1.7e9)
+            print(os.path.getatime(Path(name)) > 1.7e9, os.path.getctime(Path(name)) > 1.7e9)
+        except OSError as error:
+            print(error)
+    now = time.time_ns()
+    print(abs(f64(now) * 1e-9 - time.time()) < 5.0)
+    start = time.perf_counter_ns()
+    waited = time.monotonic_ns()
+    time.sleep(0.01)
+    print(time.perf_counter_ns() - start >= 10000000, time.monotonic_ns() - waited >= 10000000)
+    print(len(time.ctime()), len(time.asctime()), len(time.strftime("%Y")))
+    print(time.localtime().tm_year >= 2026, time.gmtime().tm_year >= 2026)

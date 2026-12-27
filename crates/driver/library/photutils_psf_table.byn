@@ -34,6 +34,7 @@ class PSFSource(Struct):
     x_err: f64  # the 1-sigma errors, NaN for a fixed parameter or when none is known
     y_err: f64
     flux_err: f64
+    position_err_covariance_xy: f64  # how far `x_err` and `y_err` go together, square pixels
     n_pixels_fit: int  # the pixels fitted
     qfit: f64  # the sum of the residuals' sizes over the flux: 0 for a perfect fit
     cfit: f64  # the central pixel's residual over the flux: large for a star too sharp
@@ -69,7 +70,9 @@ def _row(
         y_init=starts.values[k, places[1]], flux_init=starts.values[k, places[2]],
         x_fit=fit.values[places[0]], y_fit=fit.values[places[1]], flux_fit=flux,
         x_err=error_of(fit, free, places[0]), y_err=error_of(fit, free, places[1]),
-        flux_err=error_of(fit, free, places[2]), n_pixels_fit=fit.n_pixels,
+        flux_err=error_of(fit, free, places[2]),
+        position_err_covariance_xy=shared_error(fit, free, places[0], places[1]),
+        n_pixels_fit=fit.n_pixels,
         qfit=_over(fit.absolute_residuals, flux), cfit=_over(fit.central_residual, flux),
         reduced_chi2=fit.reduced_chi2, flags=counted[1],
     )
@@ -80,7 +83,8 @@ def copied_row(row: PSFSource) -> PSFSource:
     return PSFSource(
         row.id, row.group_id, row.group_size, row.local_bkg, row.x_init, row.y_init,
         row.flux_init, row.x_fit, row.y_fit, row.flux_fit, row.x_err, row.y_err, row.flux_err,
-        row.n_pixels_fit, row.qfit, row.cfit, row.reduced_chi2, row.flags,
+        row.position_err_covariance_xy, row.n_pixels_fit, row.qfit, row.cfit,
+        row.reduced_chi2, row.flags,
     )
 
 
@@ -90,6 +94,18 @@ def error_of(fit: StarFit, free: list[int], parameter: int) -> f64:
         if free[k] == parameter:
             return fit.errors[k]
     return nan
+
+
+def shared_error(fit: StarFit, free: list[int], one: int, other: int) -> f64:
+    """The covariance between the errors of two parameters, NaN when either is fixed or the fit
+    gave no covariance."""
+    if one not in free or other not in free:
+        return nan
+    match fit.info.param_cov:
+        case None:
+            return nan
+        case covariance:
+            return covariance[free.index(one), free.index(other)]
 
 
 def _over(residual: f64, flux: f64) -> f64:

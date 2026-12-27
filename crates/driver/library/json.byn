@@ -1,0 +1,112 @@
+"""JSON as Python's `json` reads and writes it (roadmap 3.29.4, decision 0110)."""
+
+from json_read import Reader, read
+from json_records import Record as Record
+from json_records import name_read, next_item, next_name, open_list, open_object
+from json_value import Value as Value
+from json_write import Layout, write_value
+
+
+def loads(text: str) -> Raises[Value, ValueError]:
+    """The value that `text` holds."""
+    return read(text)
+
+
+def loads[S: Record](text: str, kind: type[S]) -> Raises[S, ValueError]:
+    """The record that `text` holds."""
+    reader = Reader(text.encode(), 0, 0, [], [])
+    built = S.from_json(reader)
+    reader.finish()
+    return built
+
+
+def loads[S: Record](text: str, kind: type[list[S]]) -> Raises[list[S], ValueError]:
+    """The records in the list that `text` holds."""
+    reader = Reader(text.encode(), 0, 0, [], [])
+    items: list[S] = []
+    open_list(reader)
+    while next_item(reader, len(items)):
+        items.append(S.from_json(reader))
+    reader.finish()
+    return items
+
+
+def loads[S: Record](text: str, kind: type[dict[str, S]]) -> Raises[dict[str, S], ValueError]:
+    """The records by name in the object that `text` holds."""
+    reader = Reader(text.encode(), 0, 0, [], [])
+    items: dict[str, S] = {}
+    open_object(reader)
+    turn = 0
+    while next_name(reader, turn):
+        name = name_read(reader)
+        items[name] = S.from_json(reader)
+        turn += 1
+    reader.finish()
+    return items
+
+
+def load(fp: InOut[File]) -> Raises[Value, OSError | ValueError]:
+    """The value that the rest of the open file `fp` holds."""
+    return read(fp.read())
+
+
+def load[S: Record](fp: InOut[File], kind: type[S]) -> Raises[S, OSError | ValueError]:
+    """The record that the rest of the open file `fp` holds."""
+    # The steps of `loads`: a call cannot pass on the type `S` by itself yet.
+    reader = Reader(fp.read().encode(), 0, 0, [], [])
+    built = S.from_json(reader)
+    reader.finish()
+    return built
+
+
+def load[S: Record](fp: InOut[File], kind: type[list[S]]) -> Raises[list[S], OSError | ValueError]:
+    """The records in the list that the rest of the open file `fp` holds."""
+    return loads(fp.read(), list[S])
+
+
+def load[S: Record](
+    fp: InOut[File], kind: type[dict[str, S]]
+) -> Raises[dict[str, S], OSError | ValueError]:
+    """The records by name in the object that the rest of the open file `fp` holds."""
+    return loads(fp.read(), dict[str, S])
+
+
+def dump(
+    value: Value,
+    fp: InOut[File],
+    *,
+    ensure_ascii: bool = True,
+    indent: int | None = None,
+    separators: tuple[str, str] | None = None,
+    sort_keys: bool = False,
+) -> Raises[None, OSError]:
+    """Writes `value` as JSON text into the open file `fp`."""
+    fp.write(
+        dumps(
+            value,
+            ensure_ascii=ensure_ascii,
+            indent=indent,
+            separators=separators,
+            sort_keys=sort_keys,
+        )
+    )
+
+
+def dumps(
+    value: Value,
+    *,
+    ensure_ascii: bool = True,
+    indent: int | None = None,
+    separators: tuple[str, str] | None = None,
+    sort_keys: bool = False,
+) -> str:
+    """`value` as JSON text."""
+    out = ""
+    between = ", " if indent is None else ","
+    after_name = ": "
+    if separators is not None:
+        between = separators[0].copy()
+        after_name = separators[1].copy()
+    margin: str | None = None if indent is None else " " * indent
+    write_value(out, value, Layout(margin, between, after_name, sort_keys, ensure_ascii), "\n")
+    return out

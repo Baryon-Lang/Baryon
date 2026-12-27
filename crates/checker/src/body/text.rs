@@ -28,8 +28,8 @@ const METHODS: &str = "`split`, `rsplit`, `splitlines`, `partition`, `rpartition
                        `startswith`, `endswith`, `find`, `rfind`, `index`, `rindex`, `count`, \
                        `replace`, `lower`, `upper`, `title`, `capitalize`, `swapcase`, \
                        `ljust`, `rjust`, `center`, `zfill`, `isalpha`, `isalnum`, `isdigit`, \
-                       `isdecimal`, `isnumeric`, `isspace`, `islower`, `isupper`, `encode` \
-                       and `copy`";
+                       `isdecimal`, `isnumeric`, `isspace`, `islower`, `isupper`, `istitle`, \
+                       `isascii`, `isprintable`, `expandtabs`, `translate`, `encode` and `copy`";
 
 impl<'db> Body<'db> {
     /// The call `text.name(arguments)` on a `str`, `function` being `text.name` and `receiver`
@@ -42,6 +42,9 @@ impl<'db> Body<'db> {
         name: &str,
         arguments: &Arguments,
     ) -> Type<'db> {
+        if let Some(result) = self.library_text_method(node, receiver, name, arguments) {
+            return result;
+        }
         let text = receiver.ty;
         let given = arguments.positional.len() + arguments.keywords.len();
         let int = Type::new(
@@ -172,6 +175,27 @@ impl<'db> Body<'db> {
             }
             _ => text,
         }
+    }
+
+    /// Reports the bytes literal `node`, `b"abc"`: there is no `bytes` type yet, and bytes are an
+    /// `Array[u8, 1]` (decision 0036).
+    pub(super) fn bytes_literal(&mut self, node: NodeId) -> Type<'db> {
+        let written = self.tree.text(node, self.text);
+        let text = written.trim_start_matches(['b', 'B']);
+        let plain = text.starts_with(['"', '\'']) && !text.contains(['\\', '\n']);
+        let hint = if plain {
+            format!("bytes are an `Array[u8, 1]`: write `{text}.encode()`")
+        } else {
+            "bytes are an `Array[u8, 1]`: write a text's as `text.encode()`, and any others as \
+             numbers, `Array([137, 80]).astype(u8)`"
+                .to_owned()
+        };
+        self.lowerer.error(
+            node,
+            "there is no type `bytes` yet",
+            "a bytes literal",
+            Some(&hint),
+        )
     }
 
     /// `text.encode()` (decision 0064): an `Array[u8, 1]` of the text's UTF-8 bytes. The one

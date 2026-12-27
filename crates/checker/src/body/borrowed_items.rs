@@ -4,8 +4,8 @@
 //! The compiled method gives back where the element is, never a reference to it: the indices in
 //! `return self.children[i]`. The caller knows the fields and goes there as it goes to a list's
 //! element, so every `return` must name the same part of `self`, by the same fields and any
-//! indices. A part is reached through fields, elements of a list, an array or a `dict`, and items
-//! of a tuple at a constant index:
+//! indices. A part is reached through fields, elements of a list, an array or a `dict`, items of a
+//! tuple at a constant index, and the value of an optional field that a `match` found present:
 //!
 //! ```text
 //! error: `Borrow[T]` returns a part of `self`
@@ -13,6 +13,7 @@
 
 use super::{Body, relations};
 use crate::embed::{self, Lookup, Own};
+use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Callee, Declaration, Key, Type, TypeKind, Value};
 
@@ -156,13 +157,41 @@ impl<'db> Body<'db> {
         found
     }
 
+    /// The steps from `self` to the value inside an optional field, for the capture `name` of
+    /// `match self.table:`, `case None:`, `case name:`. `None` for any other name, and for a
+    /// `match` on an element: its index would not be among those the method gives back.
+    fn captured_path(&mut self, name: NodeId) -> Option<Vec<String>> {
+        let Some(&Definition::Local(binding)) = self.lowerer.definition(name) else {
+            return None;
+        };
+        self.captures.get(&binding)?;
+        let subject = self.tree.captured_whole(name, |other| {
+            matches!(self.lowerer.definition(other), Some(&Definition::Local(found)) if found == binding)
+        })?;
+        let held = self.typed.expressions.get(&Key(name)).copied()?;
+        let whole = self.typed.expressions.get(&Key(subject)).copied()?;
+        if !matches!(whole.kind(self.db), TypeKind::Optional(inside) if *inside == held) {
+            return None;
+        }
+        let mut path = self.borrowed_path(subject)?;
+        if path.iter().any(|step| step == "[]") {
+            return None;
+        }
+        path.push("value".to_owned());
+        Some(path)
+    }
+
     /// The steps from `self` to the part `node` names, a field's name, `[]` for an element or
     /// `[k]` for a tuple's item, outermost first; `None` when `node` names no part of `self`, or
     /// `self` whole.
     fn borrowed_path(&mut self, node: NodeId) -> Option<Vec<String>> {
         let base = self.tree.child(node, Role::Value)?;
         let mut path = if self.tree.kind(base) == SyntaxKind::Name {
-            (self.tree.text(base, self.text) == "self").then(Vec::new)?
+            if self.tree.text(base, self.text) == "self" {
+                Vec::new()
+            } else {
+                self.captured_path(base)?
+            }
         } else {
             self.borrowed_path(base)?
         };

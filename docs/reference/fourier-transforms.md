@@ -47,6 +47,38 @@ def main():
 `next_fast_len(n)` is the next length whose transform is quick, and `prev_fast_len(n)` the last one
 before; a length with a large prime factor takes about six times as long.
 
+## The transforms of a matrix
+
+`fft(a)` and `ifft(a)` of a matrix transform each row, and `axis=0` each column, which suits many
+signals of one length. A matrix of 1,024 rows of 1,024 takes 7 ms on four cores, where a call for
+each row takes 11. `fft2` and its relations transform both ways, and take `s`, the shape to cut the
+matrix to or fill with zeros, and `norm`:
+
+```python
+from fft import fft, fft2, fftshift, ifft2
+
+
+def main():
+    signals = Array([[1.0, 2.0, 1.0, 0.0], [0.0, 1.0, 0.0, -1.0]])
+    print(abs(fft(signals)))
+    print(fft(signals, axis=0)[1, :])
+    spectrum = fft2(signals, s=(4, 4), norm="ortho")
+    print(f"{spectrum[0, 0]:.2f}", ifft2(spectrum, norm="ortho").shape)
+    print(fftshift(signals, axes=1))
+```
+
+```text
+[[4. 2. 0. 2.]
+ [0. 2. 0. 2.]]
+[1.+0.j 1.+0.j 1.+0.j 1.+0.j]
+1.00+0.00j (4, 4)
+[[ 1.  0.  1.  2.]
+ [ 0. -1.  0.  1.]]
+```
+
+`axes` of the two-dimensional transforms is `(-2, -1)`; `(1, 0)` gives the lengths of `s` in the
+other order, and makes `rfft2` keep half of the rows, not of the columns.
+
 ## Cosine and sine transforms
 
 `dct(x)` writes a signal as a sum of cosines and `dst(x)` as a sum of sines, with real numbers
@@ -71,17 +103,18 @@ Fourier transform of `2 * n` points does.
 
 A transform gives the frequencies from 0 up, then the negative ones. `fftshift` puts 0 in the
 middle, for a plot or a picture, and `ifftshift` puts it back; the two differ for an odd length.
-Both take a vector or a matrix.
+Both take a vector or a matrix, and `axes=` moves one axis of a matrix alone, as after an `fft` of
+each row.
 
 ## Accuracy
 
 The tests compare 465 transforms with SciPy 1.18.1, of every type, scale and length from 2 to 30, to
-11 decimals.
+11 decimals, and 2,200 numbers from transforms of matrices, along each axis and both.
 
 ## Differences from SciPy
 
-- `axis` and `norm` are for the calls above: `fft` of a matrix is `fft2`, and `fft2` and `fftn` have
-  the default scale alone.
+- `rfft` and `irfft` take a vector, and `fftn` and `ifftn` have the default scale and every axis
+  alone. `axes=` of a shift is one axis, not a tuple.
 - `dct` and the rest have no `axes=`, `overwrite_x=`, `workers=` or `orthogonalize=`.
 - Not built: `rfftn`, `irfftn`, `hfft`, `ihfft`, `fht`, and `set_workers`; long transforms use every
   core by themselves.

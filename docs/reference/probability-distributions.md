@@ -1,7 +1,7 @@
 # Probability distributions
 
 The `stats` module has the common probability distributions under `scipy.stats`' names and with its
-arguments ([decision 0042](../decisions/0042-statistics.md), roadmap 3.23.1 and 3.23.4), so
+arguments ([decision 0042](../decisions/0042-statistics.md), roadmap 3.23.1, 3.23.4 and 3.23.10), so
 `from scipy.stats import norm` becomes `from stats import norm` and the calls stay as they are:
 
 ```python
@@ -36,6 +36,17 @@ def main():
 | `lognorm` | Log-normal: the logarithm is normal with standard deviation `s` | `s` |
 | `weibull_min` | Weibull | `c` |
 | `truncnorm` | Normal, cut off at `a` and `b` standard deviations from `loc` | `a, b` |
+| `cauchy` | Cauchy, or Lorentz: a peak at `loc`, `2 * scale` wide at half its height, with no mean | |
+| `laplace` | Laplace: exponential on both sides of `loc` | |
+| `logistic` | Logistic: like the normal distribution, with heavier tails | |
+| `gumbel_r` | Gumbel, of the largest of many values, with its peak at `loc` | |
+| `rayleigh` | Rayleigh: the length of a vector of two normal parts | |
+| `maxwell` | Maxwell: the length of a vector of three normal parts, as a molecule's speed | |
+| `halfnorm` | The size of a normal value of mean 0 | |
+| `pareto` | Pareto: a power law from `loc + scale` up, `sf` falling as `x**-b` | `b` |
+| `powerlaw` | A power law from `loc` to `loc + scale`, the density rising as `x**(a - 1)` | `a` |
+| `triang` | Triangular, with its peak a share `c` of the way from `loc` to `loc + scale` | `c` |
+| `loguniform` | Log-uniform from `a` to `b`: each factor of ten as likely as the next | `a, b` |
 | `binom` | Binomial: successes in `n` tries of probability `p` | `n, p` |
 | `poisson` | Poisson: events where `mu` are expected | `mu` |
 | `hypergeom` | Hypergeometric: marked things among `N` drawn at once from `M`, of which `n` are marked | `M, n, N` |
@@ -63,6 +74,29 @@ def main():
 ```text
 [ 9.         10.77692952 15.        ]
 10.97639010960271 1.3279007512718917
+```
+
+The speeds of the molecules of a gas follow `maxwell`, whose `scale` is the square root of `k T / m`.
+For nitrogen at 300 K:
+
+```python
+from constants import atomic_mass, k
+from math import sqrt
+from stats import gumbel_r, maxwell
+
+
+def main():
+    speeds = maxwell(scale=sqrt(k * 300.0 / (28.0134 * atomic_mass)))
+    print(f"mean {speeds.mean():.1f} m/s, median {speeds.median():.1f} m/s")
+    print(f"faster than 1 km/s: {speeds.sf(1000.0):.4%}")
+    floods = gumbel_r(loc=4.2, scale=0.6)       # the highest water of a year, in metres
+    print(f"the flood of 100 years: {floods.isf(0.01):.2f} m")
+```
+
+```text
+mean 476.2 m/s, median 459.0 m/s
+faster than 1 km/s: 1.0541%
+the flood of 100 years: 6.96 m
 ```
 
 ## The two ways to call
@@ -116,8 +150,8 @@ def main() -> Raises[None, ValueError]:
 [10.60943416  7.92003179 11.50090239]
 ```
 
-`norm`, `uniform`, `expon`, `lognorm` and `poisson` draw the numbers SciPy draws from the same
-generator. The others give `ppf` of the generator's next numbers, where NumPy has a method of its
+`norm`, `uniform`, `expon`, `lognorm`, `halfnorm`, `gumbel_r`, `pareto`, `powerlaw`, `cauchy`,
+`loguniform` and `poisson` draw the numbers SciPy draws from the same generator. The others give `ppf` of the generator's next numbers, where NumPy has a method of its
 own for each, so their numbers have the right distribution but are not SciPy's. `size` and
 `random_state` are always given by name in the first form: SciPy's `random_state=42` is
 `random_state=default_rng(42)` held in a variable, and there is no hidden generator to draw from
@@ -131,7 +165,10 @@ Catherine Loader's formulas, which keep their digits for large parameters: `pois
 where SciPy 1.18's `f.isf(1e-20, 3, 10)` is infinite. `truncnorm` works with logarithms, so a cut
 30 standard deviations out keeps its digits, and so do `mean` and `var` on an interval however
 narrow, where SciPy 1.18's can lose them all. For `t` with a million degrees of freedom
-`cdf` is right to about 11 digits.
+`cdf` is right to about 11 digits. The eleven from `cauchy` to `loguniform` agree to 12 digits, and
+`logcdf` and `logsf` of `laplace`, `logistic`, `maxwell`, `halfnorm`, `rayleigh` and `gumbel_r` stay
+finite where SciPy's logarithm of a probability of 0 is minus infinity. At its left end, with `a`
+below 1, `powerlaw.pdf` is infinite, the limit there, where SciPy gives 0.
 
 Each method costs what its special function costs, from a few nanoseconds for `expon` and `norm` to
 about a microsecond for `ppf` of `beta`, `gamma` or `f`; `ppf` of `binom`, `poisson` and `hypergeom`

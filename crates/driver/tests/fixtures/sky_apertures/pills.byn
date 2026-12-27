@@ -1,0 +1,132 @@
+"""`photutils.aperture`'s pills on the sky against the 40 systems that Photutils 3.2.0 measured in
+`pills.txt` (see `pills.py`): `to_pixel` and photometry with `wcs=` of `SkyPillAperture` and
+`SkyPillAnnulus`, and `to_sky` of `PillAperture` and `PillAnnulus`, each within the bounds below.
+Prints what is out of bounds, then `done`.
+
+The bounds are those of `apertures.byn` and `polygons.byn`: positions within 1e-8 pixels, sizes and
+sums within 1e-8 of themselves, angles within 1e-6 degrees. A circle's angle turns nothing, so it is
+not compared. Seen on Linux: 4e-10 pixels, 5e-10 of the sizes, 7e-10 of the sums and 3e-8
+degrees."""
+
+import fits
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from math import degrees
+from photutils.aperture import (
+    PillAnnulus, PillAperture, SkyPillAnnulus, SkyPillAperture, aperture_photometry,
+)
+
+
+class Worst(Struct):
+    """The largest difference of each kind so far."""
+
+    pixels: f64  # positions, pixels
+    sizes: f64  # sizes, relative
+    angles: f64  # turns, degrees
+    sums: f64  # sums, relative
+
+
+def _floats(text: str) -> Raises[list[f64], ValueError]:
+    """The floats of one line."""
+    return [float(part) for part in text.split(" ")]
+
+
+def _places(w: WCS, numbers: list[f64]) -> Raises[list[SkyCoord], ValueError]:
+    """The two sky positions, in the system's frame."""
+    frame = w.pixel_to_world(0.0, 0.0).frame_name
+    places: list[SkyCoord] = []
+    for k in range(2):
+        lon = numbers[2 * k] * u.deg
+        lat = numbers[2 * k + 1] * u.deg
+        if frame == "fk5":
+            places.append(SkyCoord(ra=lon, dec=lat, frame=frame, equinox="J2000"))
+        elif frame == "galactic":
+            places.append(SkyCoord(l=lon, b=lat, frame=frame))
+        else:
+            places.append(SkyCoord(ra=lon, dec=lat, frame=frame))
+    return places
+
+
+def _turn(got: f64, want: f64) -> f64:
+    """How far apart two angles in degrees are, whole turns aside."""
+    apart = abs(got - want) % 360.0
+    return min(apart, 360.0 - apart)
+
+
+def _to_pixel(
+    worst: InOut[Worst], data: Array[f64, 2], w: WCS, lines: list[str], first: int,
+) -> Raises[None, ValueError]:
+    """Carries the sky apertures of one system to pixels, and measures them."""
+    given = _floats(lines[first])
+    turn = given[9] * u.deg
+    pill = SkyPillAperture(_places(w, given), given[4] * u.arcsec, given[5] * u.arcsec, theta=turn)
+    ring = SkyPillAnnulus(
+        _places(w, given), given[6] * u.arcsec, given[7] * u.arcsec, given[8] * u.arcsec,
+        theta=turn,
+    )
+    a = pill.to_pixel(w)
+    b = ring.to_pixel(w)
+    want = _floats(lines[first + 1])
+    sizes = [a.length, a.width, b.length_in, b.length_out, b.width_in]
+    places = [4, 5, 7, 8, 9]
+    for k in range(5):
+        worst.sizes = max(worst.sizes, abs(sizes[k] / want[places[k]] - 1.0))
+    for k in range(4):
+        worst.pixels = max(worst.pixels, abs(a.positions[k // 2, k % 2] - want[k]))
+    if a.length > a.width:
+        worst.angles = max(worst.angles, _turn(degrees(a.theta.value), want[6]))
+    if b.length_in > b.width_in:
+        worst.angles = max(worst.angles, _turn(degrees(b.theta.value), want[10]))
+    sums = _floats(lines[first + 2])
+    inside = aperture_photometry(data, pill, wcs=w)
+    around = aperture_photometry(data, ring, wcs=w)
+    for k in range(2):
+        worst.sums = max(worst.sums, abs(inside.aperture_sum[k] / sums[k] - 1.0))
+        worst.sums = max(worst.sums, abs(around.aperture_sum[k] / sums[2 + k] - 1.0))
+
+
+def _to_sky(
+    worst: InOut[Worst], w: WCS, lines: list[str], first: int,
+) -> Raises[None, ValueError]:
+    """Carries the pixel apertures of one system to the sky."""
+    given = _floats(lines[first + 3])
+    positions = [(given[0], given[1]), (given[2], given[3])]
+    a = PillAperture(positions, given[4], given[5], theta=given[9]).to_sky(w)
+    b = PillAnnulus(positions, given[6], given[7], given[8], theta=given[9]).to_sky(w)
+    want = _floats(lines[first + 4])
+    sizes = [
+        a.length.value, a.width.value, b.length_in.value, b.length_out.value, b.width_in.value,
+    ]
+    places = [0, 1, 3, 4, 5]
+    for k in range(5):
+        worst.sizes = max(worst.sizes, abs(sizes[k] / want[places[k]] - 1.0))
+    if a.length > a.width:
+        worst.angles = max(worst.angles, _turn(a.theta.value, want[2]))
+    if b.length_in > b.width_in:
+        worst.angles = max(worst.angles, _turn(b.theta.value, want[6]))
+
+
+def main() -> Raises[None, ValueError | KeyError | OSError]:
+    """Measures every system."""
+    with open("pills.txt") as file:
+        lines = file.read().splitlines()
+    data: Array[f64, 2] = Array.zeros((1000, 1000))
+    for y in range(1000):
+        for x in range(1000):
+            data[y, x] = float((37 * x + 11 * y) % 101)
+    worst = Worst(pixels=0.0, sizes=0.0, angles=0.0, sums=0.0)
+    for number in range(len(lines) // 5):
+        w = WCS(fits.getheader("systems.fits", number))
+        _to_pixel(worst, data, w, lines, 5 * number)
+        _to_sky(worst, w, lines, 5 * number)
+    if worst.pixels > 1e-8:
+        print(f"pixels differ by {worst.pixels}")
+    if worst.sizes > 1e-8:
+        print(f"sizes differ by {worst.sizes} of themselves")
+    if worst.angles > 1e-6:
+        print(f"angles differ by {worst.angles} degrees")
+    if worst.sums > 1e-8:
+        print(f"sums differ by {worst.sums} of themselves")
+    print("done")

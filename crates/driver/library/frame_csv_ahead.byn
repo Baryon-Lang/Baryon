@@ -1,0 +1,187 @@
+"""Plain numbers of a CSV file read while their cells are found, in Baryon for
+`<std>/frame_csv_parts.byn` (roadmap 3.14.11, decision 0045). A program cannot import this file.
+
+`csv_ahead` reads the number that starts at a byte, such as `-12.345`, and says how many bytes it
+takes, so the end of the cell needs no search of its own and the bytes are passed over once. It
+looks at eight bytes at a time, held in one `u64` whose lowest byte is the first of them:
+
+1. The top bit of each byte is set where the byte is not a digit, so the lowest bit set says how
+   many digits the eight bytes start with.
+2. The digits' values are joined in pairs, the pairs in fours and the fours in one number of eight
+   digits, three steps for what digit by digit takes eight.
+
+It gives up on anything else, by a length of 0: an exponent, a space, `nan`, eight digits before
+the point, more than eighteen digits after the leading zeros. The cell is then found and read as
+before by `csv_behind`, with the readers of `<std>/frame_csv_numbers.byn`. Both give the float
+nearest the text, so which of them reads a cell changes no bit.
+
+No sum here passes 2 to the 64, so a debug build checks each and none fails.
+"""
+
+from frame_csv_numbers import csv_float_cell, csv_nearest, csv_tens, csv_whole_cell
+
+# How many bytes `csv_ahead` looks at: three times eight.
+CSV_AHEAD_BYTES: Final = 24
+
+# The low seven bits of each of eight bytes.
+_LOW_BITS: Final = 0x7F7F7F7F7F7F7F7F
+
+# Eight digits `0`.
+_ZEROS: Final = 0x3030303030303030
+
+
+class CsvAhead(Struct):
+    """What `csv_ahead` needs to know, made once for each part of a file."""
+
+    kinds: Array[i64, 1]
+    """For each field of a row, 1 when it is a column of `f64` to read ahead, 2 for one of `i64`,
+    and 0 for a field whose cells are only found. Empty when no column is read ahead."""
+    places: Array[i64, 1]
+    """For each field read ahead, where the numbers of its column start in a part's row of the table
+    they go to: the floats' for an `f64`, the bounds' for an `i64`."""
+    tens: Array[f64, 1]
+    """The powers of ten from 1 to 10 to the 22, as `csv_tens` gives them."""
+    wholes: Array[i64, 1]
+    """The powers of ten from 1 to 10 to the 8."""
+
+
+def csv_ahead_with(kinds: Array[i64, 1], places: Array[i64, 1]) -> CsvAhead:
+    """What `csv_ahead` needs for fields of these `kinds`, whose numbers go to `places`."""
+    wholes: Array[i64, 1] = Array.fill((9,), 1)
+    for power in range(1, 9):
+        wholes[power] = wholes[power - 1] * 10
+    return CsvAhead(kinds.copy(), places.copy(), csv_tens(), wholes)
+
+
+def _words(data: Array[u8, 1], start: int) -> tuple[u64, u64, u64]:
+    """The 24 bytes of `data` from `start`, as three numbers of eight bytes, the first byte of each
+    lowest. The caller makes sure that they are there."""
+    # The loop is what lets the compiler load eight bytes at once: it makes a copy of a counted loop
+    # for an array whose elements lie side by side, and `data` might be a view with gaps.
+    words = Fixed[u64, (3,)].zeros()
+    with unsafe:
+        for word in range(3):
+            at = start + 8 * word
+            words[word] = (
+                u64(data.unchecked[at])
+                | (u64(data.unchecked[at + 1]) << u64(8))
+                | (u64(data.unchecked[at + 2]) << u64(16))
+                | (u64(data.unchecked[at + 3]) << u64(24))
+                | (u64(data.unchecked[at + 4]) << u64(32))
+                | (u64(data.unchecked[at + 5]) << u64(40))
+                | (u64(data.unchecked[at + 6]) << u64(48))
+                | (u64(data.unchecked[at + 7]) << u64(56))
+            )
+    return words[0], words[1], words[2]
+
+
+def _others(word: u64) -> u64:
+    """The top bit of each byte of `word` that is not a digit, and nothing else."""
+    # A digit is `0` with a value of 0 to 9 in its low bits, and 9 + 118 is the largest sum that
+    # leaves the top bit of a byte clear.
+    values = word ^ u64(_ZEROS)
+    sums = (values & u64(_LOW_BITS)) + u64(0x7676767676767676)
+    return (sums | values) & ~u64(_LOW_BITS)
+
+
+def _bytes_before(marks: u64) -> int:
+    """How many bytes stand before the lowest one that `marks`, as `_others` gives it and not 0,
+    has a bit for."""
+    # One bit for each byte up to and with that one, then their count.
+    ones = (marks - u64(1)) & ~marks & u64(0x0101010101010101)
+    ones += ones >> u64(32)
+    ones += ones >> u64(16)
+    ones += ones >> u64(8)
+    return int(ones & u64(15)) - 1
+
+
+def _value(word: u64, count: int) -> int:
+    """The number that the first `count` bytes of `word`, all digits, write; 0 when `count` is."""
+    # The digits move to the end of the word, after zeros. A shift by 64 is not one, so it is made
+    # in two halves.
+    half = u64(32 - 4 * count)
+    ones = ((word << half) << half) & u64(0x0F0F0F0F0F0F0F0F)
+    pairs = (ones & u64(0x000F000F000F000F)) * u64(10) + (
+        (ones >> u64(8)) & u64(0x000F000F000F000F)
+    )
+    fours = (pairs & u64(0x0000FFFF0000FFFF)) * u64(100) + (
+        (pairs >> u64(16)) & u64(0x0000FFFF0000FFFF)
+    )
+    return int((fours & u64(0xFFFFFFFF)) * u64(10000) + (fours >> u64(32)))
+
+
+def csv_ahead(
+    data: Array[u8, 1], start: int, real: bool, ahead: CsvAhead
+) -> tuple[int, int, f64]:
+    """The number written from byte `start` of `data`, which has 24 bytes from there: an optional
+    `-` and digits, with at most one point among them when `real`. Gives how many bytes it takes,
+    0 when it is not read here, then its value, as an `int` or, when `real`, as an `f64`.
+
+    What follows the number is for the caller to look at: `12abc` gives 2 bytes and 12."""
+    first, second, third = _words(data, start)
+    minus = int((first & u64(255)) == u64(45))
+    if minus == 1:
+        first = (first >> u64(8)) | (second << u64(56))
+        second = (second >> u64(8)) | (third << u64(56))
+        third = third >> u64(8)
+    others = _others(first)
+    point = 0
+    before = 0
+    words = (first, second, third)
+    if real and others != u64(0):
+        before = _bytes_before(others)
+        if ((first >> u64(8 * before)) & u64(255)) == u64(46):
+            # The point is taken out, and what follows it moves up. The next mark is the end.
+            point = 1
+            others = others & (others - u64(1))
+            whole = (u64(1) << u64(8 * before)) - u64(1)
+            words = (
+                (first & whole) | ((first >> u64(8)) & ~whole) | (second << u64(56)),
+                (second >> u64(8)) | (third << u64(56)),
+                third >> u64(8),
+            )
+    count = -point
+    if others == u64(0):
+        others = _others(second)
+        count += 8
+        if others == u64(0):
+            others = _others(third)
+            count += 8
+            if others == u64(0):
+                return 0, 0, 0.0
+    count += _bytes_before(others)
+    if count == 0:
+        return 0, 0, 0.0
+    digits = _value(words[0], min(count, 8))
+    if count > 8:
+        if count > 18:
+            # Leading zeros add nothing, so with them there may be two more digits.
+            zeros = (u64(1) << u64(8 * min(count - 18, 7))) - u64(1)
+            if count > 20 or ((words[0] ^ u64(_ZEROS)) & zeros) != u64(0):
+                return 0, 0, 0.0
+        more = min(count - 8, 8)
+        last = count - 8 - more
+        digits = digits * ahead.wholes[more] + _value(words[1], more)
+        digits = digits * ahead.wholes[last] + _value(words[2], last)
+    length = minus + count + point
+    if not real:
+        return length, -digits if minus == 1 else digits, 0.0
+    value = csv_nearest(digits, ahead.tens[(count - before) * point])
+    if value != value:
+        return 0, 0, 0.0
+    return length, 0, -value if minus == 1 else value
+
+
+def csv_behind(
+    data: Array[u8, 1], start: int, end: int, real: bool, ahead: CsvAhead
+) -> tuple[bool, int, f64]:
+    """The cell of `data` from `start` to `end`, read as the readers of whole columns read one: as
+    an `f64` when `real`, where an empty cell is NaN, and as an `i64` otherwise. Gives first
+    whether it is such a number, then its value, as `csv_ahead` does."""
+    try:
+        if real:
+            return True, 0, csv_float_cell(data, start, end, False, ahead.tens)
+        limits = (-9223372036854775807 - 1, 9223372036854775807)
+        return True, csv_whole_cell(data, start, end, False, limits), 0.0
+    except ValueError:
+        return False, 0, 0.0

@@ -64,6 +64,9 @@ impl<'db> Body<'db> {
         {
             return refused;
         }
+        if let Some(refused) = self.not_a_record(callee, file, given, arguments) {
+            return refused;
+        }
         let candidates: Vec<Candidate<'db>> = signatures
             .iter()
             .map(|(overload, signature)| Candidate {

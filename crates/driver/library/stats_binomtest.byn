@@ -1,0 +1,130 @@
+"""The exact test of a share (roadmap 3.23.9): `binomtest` of the `stats` module, as `scipy.stats`
+has it. An internal file: a program imports from `stats`.
+"""
+
+from math import ceil, floor, sqrt
+
+from special import betaincinv, ndtri
+from stats_binom import binom
+from stats_results import ConfidenceInterval, side
+
+
+class BinomTestResult(Struct, Copy):
+    """What `binomtest` gives."""
+
+    k: int
+    """How many tries succeeded."""
+    n: int
+    """How many tries there were."""
+    statistic: f64
+    """The share that succeeded, `k / n`."""
+    pvalue: f64
+    """The probability of a count at least as extreme where the true share is `p`."""
+    _alternative: int
+    """The alternative as `side` gives it."""
+
+    def __str__(self) -> str:
+        """The four public fields and the alternative, as SciPy prints them."""
+        way = "two-sided"
+        if self._alternative != 0:
+            way = "less" if self._alternative < 0 else "greater"
+        shown = f"k={self.k}, n={self.n}, alternative='{way}', statistic={self.statistic}"
+        return f"BinomTestResult({shown}, pvalue={self.pvalue})"
+
+    def proportion_ci(
+        self, confidence_level: f64 = 0.95, method: str = "exact"
+    ) -> ConfidenceInterval:
+        """The range that holds the true share with probability `confidence_level`: by `method`
+        "exact", that of Clopper and Pearson, "wilson", Wilson's score, or "wilsoncc", the same
+        with a correction for whole counts. Panics for a level outside 0 to 1 and for another
+        `method`."""
+        assert (
+            confidence_level >= 0.0 and confidence_level <= 1.0
+        ), "confidence_level must be in the interval [0, 1]."
+        if method == "exact":
+            return self._exact(confidence_level)
+        assert method == "wilson" or method == "wilsoncc", _CI_METHOD
+        return self._wilson(confidence_level, method == "wilsoncc")
+
+    def _exact(self, level: f64) -> ConfidenceInterval:
+        """The interval of Clopper and Pearson, whose ends are quantiles of beta distributions."""
+        tail = 1.0 - level if self._alternative != 0 else (1.0 - level) / 2.0
+        k = f64(self.k)
+        n = f64(self.n)
+        low = 0.0
+        high = 1.0
+        if self._alternative >= 0 and self.k > 0:
+            low = betaincinv(k, n - k + 1.0, tail)
+        if self._alternative <= 0 and self.k < self.n:
+            high = betaincinv(k + 1.0, n - k, 1.0 - tail)
+        return ConfidenceInterval(low, high)
+
+    def _wilson(self, level: f64, corrected: bool) -> ConfidenceInterval:
+        """The interval of Wilson, as Newcombe (Statistics in Medicine, 1998) writes it."""
+        n = f64(self.n)
+        p = self.statistic
+        q = 1.0 - p
+        z = ndtri(level if self._alternative != 0 else 0.5 + 0.5 * level)
+        scale = 2.0 * (n + z**2)
+        center = (2.0 * n * p + z**2) / scale
+        below = z / scale * sqrt(4.0 * n * p * q + z**2)
+        above = below
+        if corrected:
+            # The roots are of numbers below 0 only at the ends, which 0 and 1 replace.
+            under = z**2 - 2.0 - 1.0 / n + 4.0 * p * (n * q + 1.0)
+            over = z**2 + 2.0 - 1.0 / n + 4.0 * p * (n * q - 1.0)
+            below = (1.0 + z * sqrt(max(under, 0.0))) / scale
+            above = (1.0 + z * sqrt(max(over, 0.0))) / scale
+        low = 0.0 if self.k == 0 or self._alternative < 0 else center - below
+        high = 1.0 if self.k == self.n or self._alternative > 0 else center + above
+        return ConfidenceInterval(low, high)
+
+
+_CI_METHOD: Final = "method must be one of 'exact', 'wilson' or 'wilsoncc'."
+
+
+def binomtest(
+    k: int, n: int, p: f64 = 0.5, alternative: str = "two-sided"
+) -> BinomTestResult:
+    """Whether `k` successes in `n` tries fit a true share of `p`, as `scipy.stats.binomtest`:
+    `binomtest(3, 15, 0.1, alternative="greater").pvalue`. The two-sided p-value adds the
+    probabilities of every count no likelier than `k`. Panics unless `k` is from 0 to `n`, `n` at
+    least 1 and `p` from 0 to 1, where SciPy gives NaN."""
+    way = side(alternative)
+    assert n >= 1, "n must be at least 1"
+    assert k >= 0 and k <= n, "k must be from 0 to n"
+    assert p >= 0.0 and p <= 1.0, "p must be from 0 to 1"
+    pvalue = 0.0
+    if way < 0:
+        pvalue = binom.cdf(k, n, p)
+    elif way > 0:
+        pvalue = binom.sf(k - 1, n, p)
+    else:
+        pvalue = min(1.0, _two_sided(k, n, p))
+    return BinomTestResult(k, n, f64(k) / f64(n), pvalue, way)
+
+
+def _two_sided(k: int, n: int, p: f64) -> f64:
+    """The probability of every count no likelier than `k`, up to rounding. The counts on the other
+    side of the mean are found by halving, for they grow likelier up to it."""
+    limit = binom.pmf(k, n, p) * (1.0 + 1.0e-7)
+    mean = p * f64(n)
+    if f64(k) < mean:
+        low = int(ceil(mean))
+        high = n + 1  # the first count above the mean that is no likelier is in low to high
+        while low < high:
+            middle = low + (high - low) // 2
+            if binom.pmf(middle, n, p) <= limit:
+                high = middle
+            else:
+                low = middle + 1
+        return binom.cdf(k, n, p) + binom.sf(low - 1, n, p)
+    low = -1
+    high = int(floor(mean))
+    while low < high:
+        middle = low + (high - low + 1) // 2
+        if binom.pmf(middle, n, p) <= limit:
+            low = middle
+        else:
+            high = middle - 1
+    return binom.cdf(low, n, p) + binom.sf(k - 1, n, p)

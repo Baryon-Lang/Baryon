@@ -1,0 +1,154 @@
+"""The `photutils.simulation` module of Photutils-Baryon (roadmap 4.7.81): simple simulated images,
+as Photutils 3.2.0's subpackage of that name makes them.
+
+    from photutils.simulation import make_gaussian_noise
+
+    sky = make_gaussian_noise((300, 500), sigma=2.0, mean=5.0, rng=1)
+
+Random numbers come from NumPy's `default_rng(rng)` in Photutils' order, so a seed gives
+Photutils' images. The simulations are idealized: they stand for no telescope or detector.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.units import arcsec as _arcsec, deg as _deg
+from astrobaryon_wcs_wcs import WCS
+from coordinates_sky import SkyCoord
+from math import cos, isfinite, sin
+from photutils.datasets import apply_poisson_noise as _poisson_noise
+from photutils_psf_profile import DEGREE
+from photutils_simdraws import Distribution as Distribution, LogNormal as LogNormal
+from photutils_simdraws import LogUniform as LogUniform, Normal as Normal, PowerLaw as PowerLaw
+from photutils_simdraws import Uniform as Uniform, finite_number, positive_number
+from photutils_simdraws import positive_or_zero
+from photutils_simimage import make_galaxy_image as make_galaxy_image, make_image as make_image
+from photutils_simimage import make_random_image as make_random_image
+from photutils_simsersic import SersicSource as SersicSource
+from photutils_simsources import make_galaxy_sources as make_galaxy_sources
+from photutils_simsources import make_source_models as make_source_models
+from photutils_simsources import make_sources as make_sources
+from random import default_rng
+
+
+def _check_shape(shape: tuple[int, int]) -> Raises[None, ValueError]:
+    """Raises `ValueError` with Photutils' message for a side under 1."""
+    if shape[0] < 1 or shape[1] < 1:
+        raise ValueError(f"shape must be >= 1, got ({shape[0]}, {shape[1]})")
+
+
+def apply_poisson_noise(
+    data: Array[f64, 2], *, rng: int | None = None
+) -> Raises[Array[f64, 2], ValueError]:
+    """A copy of `data` with each pixel replaced by a Poisson number whose mean is the pixel, as
+    Photutils' `apply_poisson_noise`. The seed `rng` gives the same image each time, None another.
+    Raises `ValueError` with Photutils' message for a pixel that is negative or not finite."""
+    return _poisson_noise(data, rng)
+
+
+def make_gaussian_noise(
+    shape: tuple[int, int], *, sigma: f64, mean: f64 = 0.0, rng: int | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """An image of `shape`, `(rows, columns)`, of normal noise about `mean` with the standard
+    deviation `sigma`, as Photutils' `make_gaussian_noise`.
+
+    ```
+    from photutils.simulation import make_gaussian_noise
+
+
+    def main() -> Raises[None, ValueError]:
+        noise = make_gaussian_noise((300, 500), sigma=2.0, rng=1)
+        print(f"{noise.mean():.3f} {noise.std():.3f}")
+    ```
+
+    `sigma` may be an image too, for noise that differs between pixels, such as the errors of an
+    image. The seed `rng` gives the same noise each time, None another. Raises `ValueError` with
+    Photutils' messages for a side under 1, a `mean` that is not finite, or a `sigma` that is
+    negative or not finite."""
+    _check_shape(shape)
+    spread = positive_or_zero(sigma, "sigma")
+    return default_rng(rng).normal(finite_number(mean, "mean"), spread, size=shape)
+
+
+def make_gaussian_noise(
+    shape: tuple[int, int], *, sigma: Array[f64, 2], mean: f64 = 0.0, rng: int | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_gaussian_noise` with a standard deviation for each pixel, an image of the same
+    `shape`."""
+    _check_shape(shape)
+    rows, columns = shape
+    if sigma.shape[0] != rows or sigma.shape[1] != columns:
+        raise ValueError(
+            f"sigma must be a number or a 2D array with the input shape ({rows}, {columns}), but "
+            + f"it has shape ({sigma.shape[0]}, {sigma.shape[1]})"
+        )
+    middle = finite_number(mean, "mean")
+    for i in range(rows):
+        for j in range(columns):
+            if not (isfinite(sigma[i, j]) and sigma[i, j] >= 0.0):
+                raise ValueError("sigma must contain only finite nonnegative values")
+    noise = default_rng(rng).standard_normal(shape)
+    for i in range(rows):
+        for j in range(columns):
+            noise[i, j] = middle + sigma[i, j] * noise[i, j]
+    return noise
+
+
+def make_wcs(
+    shape: tuple[int, int], *, sky_center: SkyCoord | None = None,
+    pixel_scale: Quantity[_arcsec] = 0.1 * _arcsec, position_angle: Quantity[_deg] = 0.0 * _deg,
+) -> Raises[WCS, ValueError]:
+    """A simple celestial world coordinate system for an image of `shape`, `(rows, columns)`, as
+    Photutils' `make_wcs`: a gnomonic (`TAN`) projection with `sky_center` at the middle of the
+    image, `pixel_scale` a pixel, and y turned `position_angle` from north through east.
+
+    ```
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import SkyCoord
+    from photutils.simulation import make_wcs
+
+
+    def main() -> Raises[None, ValueError]:
+        center = SkyCoord(ra=150.0 * u.deg, dec=2.0 * u.deg)
+        wcs = make_wcs((101, 201), sky_center=center, pixel_scale=0.2 * u.arcsec)
+        print(wcs.pixel_to_world(100.0, 50.0))
+    ```
+
+    A `sky_center` in Galactic coordinates gives a Galactic system; any other is taken to ICRS, and
+    None is right ascension and declination 0. `photutils.datasets.make_wcs` is another function: it
+    has a fixed centre, and puts it half a pixel from the middle. Raises `ValueError` with
+    Photutils' messages for a side under 1, a `pixel_scale` that is not finite and above 0, or a
+    `position_angle` that is not finite."""
+    _check_shape(shape)
+    galactic = False
+    longitude = 0.0
+    latitude = 0.0
+    if sky_center is not None:
+        galactic = sky_center.frame_name == "galactic"
+        if galactic:
+            longitude = sky_center.l.degree
+            latitude = sky_center.b.degree
+        else:
+            place = sky_center.icrs
+            longitude = place.ra.degree
+            latitude = place.dec.degree
+    if not (isfinite(pixel_scale.value) and isfinite(position_angle.value)):
+        name = "position_angle" if isfinite(pixel_scale.value) else "pixel_scale"
+        raise ValueError(f"{name} must be a finite scalar")
+    scale = positive_number(pixel_scale.value / 3600.0, "pixel_scale")
+    turn = position_angle.value * DEGREE
+    along = scale * cos(turn)
+    across = scale * sin(turn)
+    w = WCS(naxis=2)
+    w.pixel_shape = (shape[1], shape[0])
+    w.wcs.crpix = Array([f64(shape[1] + 1) / 2.0, f64(shape[0] + 1) / 2.0])
+    w.wcs.crval = Array([longitude, latitude])
+    w.wcs.cunit = ["deg", "deg"]
+    w.wcs.cd = Array([[-along, across], [across, along]])
+    w.wcs.lonpole = 180.0
+    if galactic:
+        w.wcs.ctype = ["GLON-TAN", "GLAT-TAN"]
+    else:
+        w.wcs.radesys = "ICRS"
+        w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    return w

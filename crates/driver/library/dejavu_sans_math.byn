@@ -1,0 +1,320 @@
+"""The `dejavu_sans_math` library file: the outlines a formula in a plot's label needs beside
+`dejavu_sans`: the slanted letters of its variables and more mathematical signs (roadmap 3.15.23).
+
+It is internal to the standard library: `font` decodes it, and a program cannot import it.
+
+The file is written by a script, from matplotlib's own copies of three fonts of one family; the
+plotting fixtures' README holds the script. The letters, Latin and Greek, are DejaVu Sans Oblique's
+with its kerning, the signs and accents DejaVu Sans's, and `∑`, `∏`, `∫` and `∮` DejaVu Sans
+Display's, which draws them larger: 137 in all. The encoding is `dejavu_sans`'s.
+
+The fonts' license permits embedding them in other software. Their copyright and license notice, as
+each states it, follows and is compiled in with the outlines.
+
+Fonts are (c) Bitstream (see below). DejaVu changes are in public domain. Glyphs imported from
+Arev fonts are (c) Tavmjung Bah (see below)
+
+Bitstream Vera Fonts Copyright
+------------------------------
+
+Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved. Bitstream Vera is
+a trademark of Bitstream, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of the fonts accompanying this license ("Fonts") and associated
+documentation files (the "Font Software"), to reproduce and distribute the
+Font Software, including without limitation the rights to use, copy, merge,
+publish, distribute, and/or sell copies of the Font Software, and to permit
+persons to whom the Font Software is furnished to do so, subject to the
+following conditions:
+
+The above copyright and trademark notices and this permission notice shall
+be included in all copies of one or more of the Font Software typefaces.
+
+The Font Software may be modified, altered, or added to, and in particular
+the designs of glyphs or characters in the Fonts may be modified and
+additional glyphs or characters may be added to the Fonts, only if the fonts
+are renamed to names not containing either the words "Bitstream" or the word
+"Vera".
+
+This License becomes null and void to the extent applicable to Fonts or Font
+Software that has been modified and is distributed under the "Bitstream
+Vera" names.
+
+The Font Software may be sold as part of a larger software package but no
+copy of one or more of the Font Software typefaces may be sold by itself.
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT,
+TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL BITSTREAM OR THE GNOME
+FOUNDATION BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING
+ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE
+FONT SOFTWARE.
+
+Except as contained in this notice, the names of Gnome, the Gnome
+Foundation, and Bitstream Inc., shall not be used in advertising or
+otherwise to promote the sale, use or other dealings in this Font Software
+without prior written authorization from the Gnome Foundation or Bitstream
+Inc., respectively. For further information, contact: fonts at gnome dot
+org.
+
+Arev Fonts Copyright
+------------------------------
+
+Copyright (c) 2006 by Tavmjong Bah. All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the fonts accompanying this license ("Fonts") and
+associated documentation files (the "Font Software"), to reproduce
+and distribute the modifications to the Bitstream Vera Font Software,
+including without limitation the rights to use, copy, merge, publish,
+distribute, and/or sell copies of the Font Software, and to permit
+persons to whom the Font Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright and trademark notices and this permission notice
+shall be included in all copies of one or more of the Font Software
+typefaces.
+
+The Font Software may be modified, altered, or added to, and in
+particular the designs of glyphs or characters in the Fonts may be
+modified and additional glyphs or characters may be added to the
+Fonts, only if the fonts are renamed to names not containing either
+the words "Tavmjong Bah" or the word "Arev".
+
+This License becomes null and void to the extent applicable to Fonts
+or Font Software that has been modified and is distributed under the
+"Tavmjong Bah Arev" names.
+
+The Font Software may be sold as part of a larger software package but
+no copy of one or more of the Font Software typefaces may be sold by
+itself.
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL
+TAVMJONG BAH BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Except as contained in this notice, the name of Tavmjong Bah shall not
+be used in advertising or otherwise to promote the sale, use or other
+dealings in this Font Software without prior written authorization
+from Tavmjong Bah. For further information, contact: tavmjong @ free
+. fr.
+"""
+
+
+def characters() -> str:
+    """The characters this file has outlines for, in the order of `glyphs`, after the empty
+    one. A letter stands for its slanted form."""
+    return (
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzαβγδεζηθικλμνξοπρς"
+        + "στυφχψωϕϵϑϖϱÅħℓΥ⊙⊕⊗⊖⋆∗≃≅≲≳∓÷∘∙⋅⋯∣‖∅∀∃∉⊂⊃⊆⊇∪∩∧∨⇒⇐⇔↦⌊⌋⌈⌉\u0300\u0301\u0302\u0303\u0304\u0306\u0307\u0308\u20d7∑∏∫∮"
+    )
+
+
+def glyphs() -> str:
+    """An empty outline, then each of `characters`' in order, separated by commas, as `font` reads
+    them."""
+    return (
+        "AA,V5bynVfXnVjsQAgZQAfbV/U7V/RoQAOTQA.c7kOWYYne8Yn,V9VanVdenV~gwnV~kAk5kAic~kAgM~hNc7e8c"
+        + "l~g4cJ~i0Zri0Xn~i0UG~dnQAZGQAQ3QA.WLbJUhSmZmSm~cdSm~fjVOfjXn~fjZd~dgbJbPbJ.YCkvWqdtbXdt~"
+        + "d4dt~gtf5gth1~gtjW~ezkvctkv,WWmPlilmiN~kGju~gvlMeylM~cHlM~YEioWmgA~VqeU~UrajUrYp~UrVd~X+"
+        + "SHbHSH~dSSH~hSTgjLU5icRK~glQX~cyPja4Pj~WZPj~RWUbRWYx~RWbj~TRg7VEjJ~W+lg~b3nwfHnw~hHnw~ks"
+        + "mp,YpVanVcMnV~hmnV~nHiwnHeP~nHbQ~lBVvjLT2~hUR6~bmQAXsQAQ3QA.YEkvUjSmYrSm~d+Sm~jyYsjyeP~j"
+        + "yhm~gCkvcCkv,UOVanVkKnVjpkrYCkrWsdxh1dxhUbHWLbHUjSqgbSqf6QAQ3QA,SaVanViynViRkrYCkrWsdzf8"
+        + "dzfbbJWLbJUAQAQ3QA,YzheTfisZmdgZmd/cMmRcMkQR7~iLQy~dRPjayPj~WZPj~RcUbRcYx~RccY~Udi5XHlE~"
+        + "Yymb~cwnwfLnw~hXnw~lYmpnNlimkiL~lKjp~hYlMfPlM~cwlM~Y+jTXfhU~WOfo~UxbDUxYr~UxVa~YHSHbbSH~"
+        + "dFSH~gLS0,YEVanVYlnVWudxiLdxkCnVnNnViqQAffQAhqbHWNbHUCQAQ3QA,JcVanVYlnVUCQAQ3QA,JcVWnVYh"
+        + "nVUSRo~TdNZ~PiJmMAJmKwJmLRMQMQMQ~OXMQ~QjOqRIRo,U/VanVYlnVWqdgi6nVnHnVZQcMjZQAfjQAWPbXUCQ"
+        + "AQ3QA,R1VYnVYjnVUjSof6SofZQAQ3QA,bnVanVaJnVc3Xnl5nVqwnVmNQAjJQAnHkdd9Ufa4UfX6khT8QAQ3QA,"
+        + "X8VanVZqnVgGTVkAnVnFnViiQAeRQAX2kIT8QAQ3QA,ZMemlM~cAlM~YCirWkgG~Voed~UpaxUpY5~UpVp~XwSHa"
+        + "mSH~dKSH~hLUqimXL~jjY3~kjckkjea~kjhp~hblM.agPj~WNPj~RSUpRSZE~RSbm~TNg4U5i8~W4lX~bwnwesnw"
+        + "~i+nw~n6itn6eW~n6bq~mCWekSUX~iSR7~ddPj,TTVanVctnV~f5nV~jPkXjPhg~jPdq~eTZYZ1ZYV3ZYUCQAQ3Q"
+        + "A.YEkvWYb+aWb+~dCb+~f6euf6hS~f6i7~d9kvcMkv,ZMbjPl~bYPk~bAPjaoPj~WQPj~RUUkRUY/~RUbm~TNg2U"
+        + "5i8~W2lW~bvnwesnw~i+nw~n6itn6eW~n6Zp~iwR1emQOhxL4ePL4.emlM~cAlM~YCirWkgG~Voed~UpaxUpY5~U"
+        + "pVp~XwSHamSH~dKSH~hLUqimXL~jjY3~kjckkjea~kjhp~hblM,WPYEkvWecdaicd~c7cd~f4fGf4hO~f4i7~d5k"
+        + "vcCkv.d3bN~e3a+~gMZIhEWYjDQAfuQAd5V/~dMYT~bWZ3ZcZ3V9Z3UCQAQ3QAVanVchnV~fwnV~jNkajNhq~jNf"
+        + "O~gRbq,UUjTmkisjf~hHkV~eAlMcjlM~ZulM~WYiuWYgr~WYfj~XneWaLdqcEdM~fRcX~hxZ0hxXh~hxT/~cOPjX"
+        + "sPj~V1Pj~SFQSQMRCQ1US~SkTN~WDSHXySH~avSH~eTUveTW2~eTYQ~c4ZtaiaTYpay~Vabo~TDd1TDf0~TDjT~Y"
+        + "anwctnw~eYnw~hqnK,TjR5nVlonVlIkrczkrYzQAVoQAZokrRYkr,XbU9nVYInVVYZK~VNYN~VEW+VEWg~VEUW~X"
+        + "eSHZzSH~c0SH~gLVbg5ZKjpnVm0nVkAYx~jFUD~d7PjZcPj~V8Pj~R3TER3WF~R3Wo~SBX/SLYx,V5WmQASgnVVm"
+        + "nVY/TRkUnVnwnVaRQA,fpTFnVWJnVXRTfgEnVjlnVkvTftcnVwpnVmRQAiTQAhOjdYfQAUhQA,V7UZnVXlnVble6"
+        + "i0nVmgnVc5cMisQAfhQAa0Z1STQAOoQAZicj,TjSBnVVanVZxdviFnVlonVbDbHY5QAVvQAX4bH,V7UMnVmgnVmD"
+        + "k7T+Sqi2SqiWQAPTQAPwSah1krTskr,TnhMZ/fPQAcXQAc5Sq~boRG~YZPjWaPj~ULPj~RUSSRUUb~RUXf~WNbDa"
+        + "gbDegbDeqb0~esb8~eucPeucj~eud8~cdffaaff~ZAff~WDexUfeDU/gt~WnhU~Zuh7bLh7~eRh7~hgfPhgcr~hg"
+        + "cK~hWax.eFYzbNYz~XrYz~USW6USU7~USTj~WBR/XjR/~Z5R/~dZVWd9YK,UUf2as~f2c9~dxfhb8fh~anfh~YSe"
+        + "OXbc/~Whbs~VeYRVeWk~VeUa~XhR9ZUR9~arR9~c/TOd3Ud~ewVv~f2ZJ.W6e2~X+gS~bLh7c7h7~fnh7~iyeTiy"
+        + "bN~iyYr~g7T7fNSF~eFQ3~bJPjZiPj~X1Pj~VVRHUjSqUCQARKQAV5oUYxoU,RmhKg1gld/~fjev~dOffb+ff~am"
+        + "ff~YHehXRdo~V7cR~UdYnUdWq~UdUT~W0R/ZOR/~aaR/~dFSteiTbd/Ql~cvQE~aGPjYtPj~VOPj~ReTCReWR~Re"
+        + "Y/~TbdkVWfZ~Wqgp~aMh7cSh7~dgh7~f6hY,UUdYSo~cORH~ZEPjXJPj~UhPj~ReTIReWP~ReY1~TUdiVEfZ~WOg"
+        + "o~ZIh7auh7~cah7~e/gTfseyhkoUkdoUfuQAc1QA.UdWw~UdUf~WgR9YUR9~ZqR9~b9TQc1Uh~dwV1~e0ZRe0a8~"
+        + "e0dH~cxfja+fj~Znfj~XReRWcdE~Vibx~UdYV,TsfZaU~fcak~ffbGffbX~ffdR~dQffbVff~ZMff~V6cyVEaT.h"
+        + "5YEUhYE~UbXe~UXWyUXWi~UXUX~XCR/ZeR/~bWR/~esS1gITpflQz~eCQL~avPjZCPj~VZPj~ReTCReWP~ReY+~T"
+        + "bdrVUfh~Wigr~Z5h7byh7~ewh7~iReXiRbX~iRap~iFZA,LRfToUe2l7cGl7~ail7~ZHksYxjDYdhgdMhgcxfRYC"
+        + "fRVEQASLQAVKfRSafRS0hgVkhgVziu~WZl0~ZYoUcloU,UUjFhggGSL~fPNu~aYJWWRJW~UwJW~SKJzRCKRRkNE~"
+        + "SoMY~VALuWWLu~ZFLu~cmOtdKRgdaS0~cNRc~ZBQAXLQA~UhQA~ReThReWm~ReZB~TUdqU/fd~WGgp~ZDh7aqh7~"
+        + "cbh7~fDgSfseygMhg.ewbF~ewdN~cwfha6fh~Zxfh~XtenW+dz~Vycd~UdY0UdW4~UdUu~WeSaYXSa~bGSa~ewXX"
+        + ",USh1akfyQAc5QAe8ad~fFbM~fPcUfPcp~fPd9~dlfbcGfb~Zyfb~WZcTV5ZtUAQARIQAV3oUYvoUW4ew~X+gO~b"
+        + "Yh7dQh7~fkh7~iHfbiHdK~iHcm~h+bU,I5V3oUYvoUYCkrVKkr.UjhgXbhgUAQARIQA,I5UphgXhhgUEPsUDPn~T"
+        + "eMoSuLh~SBKe~PUJWNeJWMZJWM3LyNmLy~PSLy~QtNMRMPs.V/oUY3oUYKkrVSkr,SiV3oUYvoUV/aJf2hgjlhgY"
+        + "lZIgnQAdIQAVqYjUAQARIQA,I5V3oUYvoUUAQARIQA,fLsvakqsQAn0QAp1ae~p9bJ~qFcHqFcd~qFd3~ohfbnHf"
+        + "b~lBfb~hvcShQZxfVQAcdQAegae~eobD~ewcCewcb~ewd2~dMfbb0fb~Zsfb~WacSV7ZxUAQARIQAUjhgXbhgW4e"
+        + "y~YDgU~bMh7c/h7~e5h7~hWf7hmeJ~i6f/~mXh7oSh7~qih7~s/fVs/c9~s/cc~s3bN,USh1akfyQAc5QAe8ad~f"
+        + "FbM~fPcUfPcp~fPd9~dlfbcGfb~Zyfb~WccWV7ZtUAQARIQAUhhgXZhgW0ew~YBgR~bZh7dQh7~fkh7~iHfbiHdK"
+        + "~iHcm~h+bU,TlYIPj~VDPj~ReTWReWo~ReYi~StcfTsd1~VPf7~ZDh7bdh7~ech7~iHeNiHbN~iHZI~g5VAf6Tp~"
+        + "eYRj~akPj.UdWu~UdUW~WcR/YdR/~bWR/~fJXCfJa6~fJdL~dHffbJff~Zhff~W/d+V/cb~VQbR~UdYT,UUf4ay~"
+        + "f4dF~d4fhcAfh~aufh~YZeNXfc9~Wmbu~ViYOViWg~ViUU~XiR9ZYR9~avR9~dETPd5Ud~eyVv~f4ZN.W+e2~YIg"
+        + "X~bRh7dMh7~f4h7~i2eai2bP~i2Yp~hAT8fRSF~eHQ2~bNPjZmPj~XvPj~VNRGUlSoSyJWP6JWUnhgXfhg,UUdWS"
+        + "o~cMRH~ZDPjXJPj~UfPj~ReTIReWR~ReYz~TVdhVEfZ~WMgn~ZHh7auh7~cqh7~fKgZfue2gOhejHheecJabjJa."
+        + "UdWs~UdUY~WZR9YOR9~a8R9~eyXKeya4~eydI~czfha8fh~Zlfh~XReQWadC~Vgbw~UdYU,NKeRe2~d1fF~ctfVc"
+        + "EfV~ZxfV~WVb2VxY7UAQARIQAUjhgXbhgW4ey~YBgT~bMh7c/h7~ddh7~eXh0e0hs,QrgAg/fdeR~eUe5~byfhac"
+        + "fh~YLfh~Vkd+Vkcp~VkbGYmaR~Y1aNY8aLZ3Z5~cvZG~eqXWeqV1~eqTD~aPPjWqPj~VRPj~SNQFQXQpQ7Tn~SgS"
+        + "z~VkR9W+R9~ZFR9~buTxbuVK~buWqYQXlX9XqW+X6~UyYf~SwaYSwb2~Swep~W9h7akh7~b/h7~eshd,MjdihgdG"
+        + "fRXXfRVgVx~VaVP~VUUhVUUU~VUTU~WhSaX2SaawSaaRQAXhQA~U9QA~ScSAScUC~ScUZ~SiVQSoVxUffRSDfRSg"
+        + "hgU5hgV3meYvmeXyhg,USSJW8UMhgXFhgVCXD~U4WS~UvVMUvU1~UvTg~WXSDX2SD~aKSD~diVLeDX0f+hgi2hgf"
+        + "dQAclQAdKSw~b8RO~YlPjWsPj~UZPj~R1SER1UU~R1Uy~R/WM,S8SThgVWhgX6SogShgjVhgZYQAVgQA,aLSuhgV"
+        + "khgWTTbc1hggKhghITbnVhgqNhgiNQAe2QAd/egXTQAT6QA,S8jNhgbLY7gGQAczQAZGW8SqQAPLQAXyZOTNhgWg"
+        + "hgZ3bLfuhg,S8X8OY~V8LB~TbJWReJWPNJWPsLwRWLw~SjLw~UPNEVSO+WLQpSThgVWhgYQUGgShgjThg,QzTuhg"
+        + "hYhgg3e4TsSTekSTeHQAP6QAQbSodmfNTRfN,VGdGYJdHbw~dIfcaWfd~YRfeW+dv~VWbmUzYv~UIVTU+Tq~V2R/"
+        + "XvR/~Z1R/bmVU.~fth+fpc7~fpc7iFhgkphgfmYBfjUm~fjT1f+TM~gdScg9SciWSch4QAgJQA~erQAdnRU~dHR+"
+        + "dGTW~cFRraVQQ~ZgPmXRPn~TnPpSSR/~Q7UbRxYv~SrdYVDff~Xuh2a1h5,UbUXRFS3JWP+JWUphZ~WCohcsoh~j"
+        + "cohiTig~hheOeecq~ikbQhxXF~gXPqYzPr~VfPs.VGU1~WTSHZYSI~d4SIe1XC~fsbcYYbGY5dw~ejdqfiiw~gNm"
+        + "McjmL~YdmLXhhT,S8XdewZMT8hShgkVhgZ3QAYkJWVsJWW/QAU8dE~UofCTJfCSYfCS2hgT8hg~XBhg,TlhXkR~f"
+        + "/lXcQlX~YTlXX8ji~XqiGbphW~exgxgRfB~iFc6hPYl~gbUcd0SA~bMPjXcPj~TtPjSCSA~QXUcRNYv~R0b7Udeg"
+        + "~VffgWxgE~UkhTVAjg~V1nwcunw~gLnwh1mq.YxfS~Xoe1Wids~U2b7UPYv~TnVkUmTy~VmR/X7R/~aOR/b6Tz~d"
+        + "nVneMYl~eybsdqdM~cdezahe+~ZifE,RTWUZc~UoZ0T5a1~TWbjTWch~TWfLV4gu~X4h8a8h8~cIh8~euhkgLhMf"
+        + "rel~ePfCdCfP~bzfcasfc~Y1fcXneu~WJd3WJcn~WJbyW6bN~X0ahZoahcDahbmYJZSYJ~XIYJV3XW~UJWRUJUl~"
+        + "UJThVES0~WOR8YlR8~aCR8bbSO~c0SheCTGdgQb~cBP/aqPx~ZTPjYDPj~UVPjSlQ+~RQSERQT6~RQWZTAX7~UTZ"
+        + "E,RaZ1R/~b5R+c5Qz~d+PkdnNs~dQL5b3Kp~aWJSXzJS~YCKdYQLp~ZULkaHMQ~auMza1NY~a/ONaoO5~aQPjZXP"
+        + "j~P5PjRlYW~TFgCdDlbUvlbVToUi5oUiVlb~V6fvUeYW~TPR/,USihakfLJWcTJWfoae~gHc9fYeM~eqfbcufb~a"
+        + "ZfbYwd8~XIcdWoZ5UtQAR0QAVOhgYHhgXley~Y6gXaehJ~cBh7d2h7~g3h7iDgE~jOeM,TlekbGUobG~T9WbUpUc"
+        + "~VgSAX1SA~aLSAb9Ud~dhWn.fDdw~feiMe7jw~eEmObxmO~ZYmOXojy~WQh0VLdw.cOok~f+okhelQ~i+h9h1cH~"
+        + "gtWSd6S+~bIPpXYPp~TnPpSIS+~QpWSRxcH~S6h9VrlQ~Ydok,K1XQhgVDWL~UnT6VATM~VaScXGScYfScYBQAWS"
+        + "QA~TeQASfRg~RgTCSJWWUThg,S3UshgXqhgWPaPfNhgithgaia6gYQAc3QAYJZCVnXBUQQARSQA,S8bwllfoQAcl"
+        + "QAaMc8RpQAOmQAZhgyY+j4~Yol2W9l2Vdl2V7oUXwoS~bRoP,UXPlJWUShgXLhgVDWn~U/WS~U5VeU5VE~U5Tn~W"
+        + "uSDYbSD~avSD~dlUreFXTgEhgi8hggVUD~gRTw~gOTUgOTJ~gOSq~gnSNhCSN~hMSN~hvSXiPSkhzQQ~hHP6~f3P"
+        + "jfRPj~ePPj~dEQ3dESB~cMQx~ZxPjYIPj~WrPj~UgQ5UKR/SeJW,R4UzQAS3hgV9hgXnS0~Z3Uwb9Xc~diZdd8bN"
+        + "~eIcCeDdm~d+fdcuhgfohgfohg~gcgHgxeL~hFcZg2bL~gQYHdmVY~aIR0X3QA,R2aFR/~cJR+dJQz~eOPkd3Ns~"
+        + "dgL5cHKp~amJSYDJS~YSKdYgLp~ZkLkaXMQ~a+MzbFNY~bPONa4O5~agPjZnPj~P4PjRNWY~SHbEXlcc~TUdAUHh"
+        + "E~UtkJYZlbVJlbVtoUiCoUhelb~XplbWwg4~WLd5eadwd5bG~VDbcUGWY~TTSJ,TlYIPj~VDPj~ReTWReWo~ReYi"
+        + "~StcfTsd1~VPf7~ZDh7bdh7~ech7~iHeNiHbN~iHZI~g5VAf6Tp~eYRj~akPj.UdWu~UdUW~WcR/YdR/~bWR/~fJ"
+        + "XCfJa6~fJdL~dHffbJff~Zhff~W/d+V/cb~VQbR~UdYT,TRS7hgjshgjIeog7eoe1T4~enSwe6SQ~fMRxgDRx~gS"
+        + "RxgoR0~g/R2hGR3gsPy~gHPlfhPf~e6PZeVPZ~cdPZb8Qa~bbRcb9UMd/eoXieoUsQARwQAUmeoSXeo,UUWBeY~X"
+        + "Rf+Z6hY~a8h7dyh7~g+h7~j+c3jLYv~iXUn~dZPjaNPj~YSPjXDQU~V0REVOSoTaJWQhJWTfYl~UMcM.gMYv~gzb"
+        + "6f2du~e5fh~aVfhYrdu~XBb6WaYv~VyVkWvTw~XsR9~cQR9d6Tw~fkVk,SyZdPj~VQPjTaSC~RjUhSYYv~TNdB~Y"
+        + "3h7c9h7~eSh7fghq~gthYhzg1hReJ~gMe0fBfK~d3ffcnff~Z0ffX7du~WCb8~UyViV/Tw~XMR/Z7R/~b+R/c/Qz"
+        + "~eEPkdtNs~dWL5b9Kp~abJSX5JS~YHKdYWLp~ZaLkaNMQ~azMza7NY~bFONauO5~aWPj,USbGfO~YufOXHdg~Vab"
+        + "tU2Yv~UOVmVOTy~WNR/YiR/~a1R/chTz~eOVne1Yv~fYbmeadg~dgfO.bjhhlGhgkieohUeo~iicMh4Yv~hCUceb"
+        + "SA~bzPjYDPj~USPjSoSA~Q+UcR0Yv~SpdDVQff~Xbhh,TRahTM~a8SccoSceAScdiQAb0QA~ZAQAYARg~XBTCXrW"
+        + "WZSeoSteoTRhgjahgi2eocOeoakWL~aIT6,ShW+hgUxWL~UXUFU/TM~VhScXXSc~Z8Scb5VP~dLXFd/aA~eabmeV"
+        + "dm~eQfddAhgf6hgf6hg~gugGhDeL~hXcYg5Z+~gNWddmTS~a4P/WjQA~TeQASeRg~RSTWR4WWUChg,VHe2fL~d1f"
+        + "LdYc6bTSM~cxSMelT0~gOVRg4Yw~hfcAggdw~fsfL.fUho~hkhojGfk~kvdXj6Yw~jJUhgdSA~d7PoazPoZlJWWu"
+        + "JWX8Pn~U0PnTNSA~RjUcSYYv~TPdNV1ff~XyhMabhoZ7fF~Y1euXsdg~V+btVaYv~U0VlVyTy~WrSLYcSLahc6~b"
+        + "cho,S8ZnMGYdSFR+JVOlJVXxVtWWdE~V+fCTkfCSzfCTRhgUXhe~YYhXY4ewaCYxghhhj6hhauVJcJNy~chL0e7L"
+        + "0fsL0fOJWeIJY~aHJf,VHX9Pn~UdQMTFRt~RZTkSIXXUGhgXAhgVDXe~UgUnVmTb~WkSZYdSLbbhgeShgbUSM~da"
+        + "SaepTc~gPUwgxXfithglnhgjpXY~i4TcggRu~eXQLa0PoZmJWWvJW,azW2Pj~QXPjSLY1~S4cgWShgZYhg~WKcgV"
+        + "cYw~UGR/XmR/~a1R/cZaZfDaZ~dWR8glR/~kESBlYYw~mGcgk2hgn8hg~pYcgorY1~m5PigZPj~cJPkchUO~a+Pj"
+        + ",VHe9oUdsh3~g0h3ibfe~kFdCjQYv~iaUcfzSA~dRPnaJPnY7JWWEJWXSPn~ULPnSjSA~Q5UcRvYv~SkdCVLfe~X"
+        + "uh3a1h3cGoU.apSL~caSLd7Ty~flVlgOYv~g2b3f2ds~e9fTdMfT.XySLaVfT~YlfTXEds~VXb3UxYv~ULVlVJTy"
+        + "~WBSL,Tsgieu~gAe7fdfF~d/ffcVff~ZeffXld8~V0cgVBZ3fmZ3fKXnUlXn~UWU+VjTi~W2R/ZtR/~btR/c/SZe"
+        + "OSydtQLcbP5~avPjZEPj~U4PjS6R/~Q7Ub~SndDViff~Ych7coh7~eNh7f3hl~gdhdhChR,T0fDdw~f5hmfajk~e"
+        + "wmOckmO~bRmOaDlH~Y+kFYtir~YPgSZzen~awdm.ekbG~Zua9X6cH~U+d/V4im~WXlGYUm0~aSokdBok~gSokhwl"
+        + "Q~jJiIh1cH~ghWEd6S+~bIPpXYPp~TrPpSIS+~QfWfSGdxVJdw~TeXyUpUb~VgSAX1SA~aFSAb9Uc~d8XC,azSNe"
+        + "oSxhgrdhgq5eoomeo~pLbZorY1~m3PigZPj~cJPkchUO~a+PjW2Pj~QXPjSLY1~SrbZUgeo.laeoXseo~V8bXVcY"
+        + "w~UIR/XmR/~a1R/cZaZfDaZ~dWR8glR/~kESClYYw~l4bX,UUTfYl~UIbxWBeY~XRf+Z6hY~a8h7dyh7~g+h7~j+"
+        + "c3jLYv~iXUn~dZPjaNPj~YSPjXDQU~V0REVOSo~UAMAYgMAgUMAfzJWYPJW~QZJWStUw.gMYv~gzb6f2du~e5fh~"
+        + "aVfhYrdu~XBb6WaYv~VyVkWvTw~XsR9~cQR9d6Tw~fkVk,V5f8pa~f8qZ~ejrydkry~ckry~bNqbbNpa~bNob~ck"
+        + "nDdknD~ejnD~f8ob.bBl/~aLmk~ZSoVZSpa~ZSrM~byttdktt~fWtt~h3rMh3pa~h3oL~gumRfpltjsQAgZQAfbV"
+        + "/U7V/RoQAOTQA.c7kOWYYne8Yn,WPiLakgIQAdQQAfSae~febdfecQ~fedcfCeM~eUfbcYfb~aDfbYad8~WycdWS"
+        + "Z5UXQAReQAVVj2TYj2T4maV1maWMoUZFoUYumaeOmaduj2YOj2XPey~YkgXaIhJ~bqh7dgh7~ggh7hsgE~ice4ic"
+        + "dC~icb6,NOUwUM~VZREWwRE~XqREY1S3a6S3~Z+RRY4Qc~XsPjWmPj~UKPjTLRuSAQAPkQA~RQSTSgUc~SWVqSWW"
+        + "/~SWZXS1bv~UqkqWSmf~XanwZVnw~bSnwbSlD~bRj1a/iY~Z3cb.UvYS~XqduYjiE~ZBkXZBk9~ZBmCYomC~W7kr"
+        + "Vacl~U/aU,TjP8nVTVnVZzdvgOnVjnnVbXbHbXQAYMQAYMbH,a0bwcBfEcBfEYDbwYD.~fFiO~bviOaShn~Y2hAX"
+        + "qf0~Wden~VRbvVRaC~VRYY~WdVgXqUT~Y2THaSSg~bvR5~fFR5giSg~h+THjKUT~kXVg~ljYYljaC~ljbv~kXenj"
+        + "Kf0~h+hAgihn.~bQkk~fkkk~jSjAk0he~mXf7nIeE~n5cOn5aC~n5X5nIWC~mXUMk0Sp~jSRH~fkPj~bQPj~XiRH"
+        + "WASp~UdUMTsWC~S7X5S7aC~S7cOTseE~Udf7WAhe~XijA,a0~fFiO~bviOaShn~Y2hAXqf0~Wden~VRbvVRaC~VR"
+        + "YY~WdVgXqUT~Y2THaSSg~bvR5~fFR5giSg~h+THjKUT~kXVg~ljYYljaC~ljbv~kXenjKf0~h+hAgihn.~bQkk~f"
+        + "kkk~jSjAk0he~mXf7nIeE~n5cOn5aC~n5X5nIWC~mXUMk0Sp~jSRH~fkPj~bQPj~XiRHWASp~UdUMTsWC~S7X5S7"
+        + "aC~S7cOTseE~Udf7WAhe~XijA.evg8evbXkTbXkTYtevYtevTIcFTIcFYtWhYtWhbXcFbXcFg8,a0~fFiO~bviOa"
+        + "Shn~Y2hAXqf0~Wden~VRbvVRaC~VRYY~WdVgXqUT~Y2THaSSg~bvR5~fFR5giSg~h+THjKUT~kXVg~ljYYljaC~l"
+        + "jbv~kXenjKf0~h+hAgihn.~bQkk~fkkk~jSjAk0he~mXf7nIeE~n5cOn5aC~n5X5nIWC~mXUMk0Sp~jSRH~fkPj~"
+        + "bQPj~XiRHWASp~UdUMTsWC~S7X5S7aC~S7cOTseE~Udf7WAhe~XijA.jPd+fSaCjOWGhWUOdaYKZeUNXlWGbiaCX"
+        + "md+Zef2dab6hWf3,a0WhbXkTbXkTYtWhYt.~fFiO~bviOaShn~Y2hAXqf0~Wden~VRbvVRaC~VRYY~WdVgXqUT~Y"
+        + "2THaSSg~bvR5~fFR5giSg~h+THjKUT~kXVg~ljYYljaC~ljbv~kXenjKf0~h+hAgihn.~bQkk~fkkk~jSjAk0he~"
+        + "mXf7nIeE~n5cOn5aC~n5X5nIWC~mXUMk0Sp~jSRH~fkPj~bQPj~XiRHWASp~UdUMTsWC~S7X5S7aC~S7cOTseE~U"
+        + "df7WAhe~XijA,UCT5b9Ykb9aBgZbfb9gJb9cXZNd1UxaBXhWOUxXrZN,a0axaCUFd5VagMcGcVcGkEeukEeucVla"
+        + "gMmvd5gDaCmvWLlaT4euXveuQAcGQAcGXvVaT4UFWL,a0nbf0nbdC~lybz~i/auheau~fwaudebpdNbw~dHbyc4b"
+        + "4~adc1Y/c1~Xnc1~U7bpTZaWTZdI~VCeW~X1fbZWfb~bEfbdXegdmead8eR~gXdUh1dU~jLdU~l0ef.TZYKnbYKn"
+        + "bVgTZVg,a0nbjBnbgP~lyfA~i/d7hed7~fwd7dee2dNe9~dHe/c4fF~adgCY/gC~XngC~U7e2TZdjTZgV~VChj~X"
+        + "1ioZWio~bEiodXhtdmhnd8hg~gXghh1gh~jLgh~l0hs.TZbXnbbXnbYtTZYt.TZVinbVinbS4TZS4,a0ncTwncQ8"
+        + "~lyPu~jAOqheOq~fwOqdePk~dUPodOPs~dIPuc4P0~aeQwZAQw~XoQw~U8PkTaOQTaRE~VCSS~X2TWZWTW~bETWd"
+        + "YSc~diSWdoSU~duSSd8SM~gYRQh2RQ~jMRQ~l0Sa.nbf4YbbjnbXRnbUfTZaPTZc5nbio,a0ncUOncRc~lyQO~jA"
+        + "PIhePI~fwPIdeQE~dUQI~dIQMc4QS~aeRQZARQ~XoRQ~U8QETaOwTaRi~VCSw~X2T2ZWT2~bET2dYS6~diS2~duS"
+        + "yd8Ss~gYRuh2Ru~jMRu~l0S6.Taf4Taioncc5ncaPTaUfTaXRibbj,a0euQAcGQAcGWDTZWDTZYtcGYtcGeweuew"
+        + "euYtnbYtnbWDeuWD.TZhaTZkEnbkEnbha,a0bfhvfVhvfVd5bfd5.bfWLfVWLfVSWbfSW.TZbXnbbXnbYtTZYt,U"
+        + "CaBdB~YxdB~XDbSXDaC~XDYz~YxXGaBXG~bRXG~c/Yzc/aC~c/bR~bQdB.aBfC~bBfC~c3eRdidj~eQc2~e+bEe+"
+        + "aC~e+X+~cFVHZ/VH~X4VH~VEX7VEaC~VEcI~X8fC,UCVYaC~VYb+~YFepaDep~b/ep~eqb+eqaC~eqYF~b+VZaBV"
+        + "Z~YEVZ~VYYF,KLTbdGWudGWuZITbZI,gATsb8W/b8W/X+TsX+.eWb8hpb8hpX+eWX+.pAb8sTb8sTX+pAX+,QAWw"
+        + "orZQorZQJKWwJK,QAWuodWuIdUEIdUEod.b4odb4IdZOIdZOod,b4kIk7lhmpnLmplLkM~m0i5n5g/~pdeN~pdYN"
+        + "~mVSq~g1Psd8Ps~bBPsYRRL~XZRpWpSQUrP0TCP0VsTG~UtUIT+Vc~SbYN~SbeN~Vhjw~bBmud8mu~g1mujllP~j"
+        + "3lF.XAUui0jTimjb~gVkpd8kp~bikp~W/iMVtf5~UcdoUbbN~UcYyVtWh~WRVh.j4ilX9T3~YkTYZRTA~biRxd8R"
+        + "x~gVRx~k3UOmKWh~ncYyndbN~ncdomKf5~lQhg,V5a8THfPeuWqeu.ZKQAQQnVTlnVVthWgOhWiWnVlonVcvQA,U"
+        + "OiLnViLQATJQATJSqfBSqfBaWTJaWTJdAfBdAfBkrTJkrTJnV,b4jYqvlup4klmupJmupJkPjrkPgycTpJcTpJZz"
+        + "f4ZzdISQ~dsSLeQSLpJSLpJPseQPs~dPPscQP3asLlYWMcZ2Qk~ZKQ3YeRP~VtSy~SvYSSvbN~SveG~Vtjm~bQmu"
+        + "eQmuh6mu.VXZz~VXYpWdWx~XyUgZzTY~aQTIatS7dNZz.eIcThAkPeQkP~b9kPZzjB~X2h6Wdfo~VUdwVUcT,a0n"
+        + "oSjaqSj~XgSj~TMW5TMaB~TMdHVWfU~XghfaohfnohfnofJaofJ~YgfJ~VicJViaB~ViX3XAWZ~YgU5aoU5noU5,"
+        + "a0TMSjTMU5gMU5~iUU5j0WZ~lSX3lSaB~lScJ~iUfJgMfJTMfJTMhfgMhf~jUhflefU~nodHnoaB~noW5~jUSjgK"
+        + "Sj,a0TySWnbSWnbQATyQA.nbUsacUs~XTUsVJW3~S+ZCS+cK~S+fQVJhd~XTjoabjonbjonbhSabhS~YShS~VUeS"
+        + "VUcK~VUaAWzYi~YTXCabXCnbXC,a0TZSWnCSWnCQATZQA.TZUsTZXCgZXC~ihXCkBYi~lgaAlgcK~lgeS~iihSgZ"
+        + "hSTZhSTZjogZjo~jhjolrhd~n2fQn2cK~n2ZClrW3~jhUsgYUs,XbUIZSUIiiW0iiW0Zr~W0V3~ZISkbuSk~eTSk"
+        + "~gnV3gnZrgniijTiijTZS~jTUq~feQAbuQA~X9QA~UIUq,XbUIZQ~UId4~X9iibuii~feii~jTd4jTZQjTQAgnQA"
+        + "gnY3~gncr~eTf+buf+~ZIf+~W0crW0Y3W0QAUIQA,XbUIQAZxiidriijTQAgQQAbuesXLQA,XbUIiiXLiibuT2gQ"
+        + "iijTiidrQAZxQA,a0kkYZmNaCkkbrR1brR1djisdjhPfAjHg4pQavpQZVjHTMhPVEisWhR1WhR1YZ,a0WQYZo/YZ"
+        + "o/WhYIWhZlVEXtTMRkZVRkavXtg4ZlfAYIdjo/djo/brWQbrUnaC,a0WQYZkkYZmNaCkkbrWQbrUnaC.isWhYIWh"
+        + "ZlVEXtTMRkZVRkavXtg4ZlfAYIdjisdjhPfAjHg4pQavpQZVjHTMhPVE,a0k4YtUfYtUfTUR1TUR1gwUfgwUfbXk"
+        + "4bXhPfAjHg4pQavpQZVjHTMhPVE,MfSwLySwoUVooUVoOBZYOBZYLy,MfZvLyTHLyTHOBW3OBW3oUZvoU,MfSwoU"
+        + "ZYoUZYmFVomFVoLySwLy,MfZvoUZvLyW3LyW3mFTHmFTHoU,AAFtpmKHjwHujwCopm.IAh7,AAKJpmNQpmIKjuFx"
+        + "ju.IAh7,AAG2pmJKpmM/juK0juIAnjFMjuDBju.IAh7,AAH6laHBmR~Grml~GKm4F9m4~FXm4~EzlvExkdC0kd~C"
+        + "2mk~Eco3F3o3~Gdo3~HdobICn6I7nD~JRmv~JymcJ/mc~Klmc~LJnlLLo3NIo3~NGmw~LgkdKFkd~Jfkd~Ifk5,A"
+        + "ADZn2Mvn2MvliDZli,AAC/pIE1pI~FAn9~GhmyH4my~JOmy~Kun8K7pIMxpI~Mnm5~KJkpH4kp~Fnkp~DJm5,AAG"
+        + "ioUJaoUJakrGikr.IAh7,AAJeoQMpoQMplGJelG.DXoQGioQGilGDXlG.IAh7,AAA9kVA9l5Mil5KeoUMcoUPLlH"
+        + "Mch6Keh6MikV,efROwjtBwjtBsSX1sSmrccXWLktmLktmHUQjHUQjKnglcUROsp,iQTdwjuywjuyHUpfHUpfsBYv"
+        + "sBYvHUTdHU,Xkarro~a3vU~ebyQ~hxyQ~kkvglAsZhusE~hWu8gGu8~eiu8eWrEc6NB~cvJV~ZJGZXfGZ~V0GZ~T"
+        + "BJJSlMQV3Ml~WPJtXfJt~ZDJtZPNk,Xkarro~a3vUcsw0~ecyQgEyQ~hxyQjVwt~kjvglAsZhusE~hWu8gGu8~ei"
+        + "u8eWrEeCkf~gOj9hriT~kHfkkHcV~kHY4hrWc~fxUkdPUIc6NB~cvJVa5H1~ZJGZXhGZ~V0GZUQH8~TCJJSlMQV3"
+        + "Ml~WPJtXfJt~ZDJtZPNkZkUU~XgU2V6Wd~TeY6TecV~TefyV7iU~XwkOaWkp.dZXG~evXdfuYf~hQaFhPcX~hPet"
+        + "frgR~e3hEd4hd.ZtXTaMhr~Y2hTX3gS~WRepWScX~WSaFX8Yf~YwXs"
+    )
+
+
+def unicodes() -> str:
+    """Each of `characters`' Unicode code point, in order, as four hexadecimal digits, for the
+    map a PDF file keeps from its codes to the characters. A slanted letter has the upright one's,
+    so a copied formula reads as it was written."""
+    return (
+        "004100420043004400450046004700480049004A004B004C004D004E004F0050005100520053005400550056"
+        + "005700580059005A006100620063006400650066006700680069006A006B006C006D006E006F007000710072"
+        + "0073007400750076007700780079007A03B103B203B303B403B503B603B703B803B903BA03BB03BC03BD03BE"
+        + "03BF03C003C103C203C303C403C503C603C703C803C903D503F503D103D603F100C50127211303A522992295"
+        + "2297229622C622172243224522722273221300F72218221922C522EF22232016220522002203220922822283"
+        + "22862287222A22292227222821D221D021D421A6230A230B2308230903000301030203030304030603070308"
+        + "20D72211220F222B222E"
+    )
+
+
+def kerning() -> str:
+    """The slanted letters' kerning pairs: six letters each, as `dejavu_sans.kerning` has them."""
+    return (
+        "ABAUdrABAWeaABAXfcACAZfcADATgmAGABeIAGAvetALADfJALAPfJALAVfcALAbe3ALAfe3ALApe3ALAvfJALAz"
+        + "fJAMAPfBAMAUd1AMAWdrAMAXetAMAZc8AMAze3APAYfJAQABeaATATe3AUABdEAUAbcpAUAdcDAUAfcDAUApcDAU"
+        + "AsdhAUAtcNAUAvcyAUAxdZAUAzdOAWABd1AWAbd9AWAfeIAWApeIAWAvfcAXABeaAXAbeQAXAsfcAYADfcAYAPe3"
+        + "AZABdhAZADfcAZAPfcAZAbdEAZAfcfAZAjfcAZApcfAZAvdE"
+    )

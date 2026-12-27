@@ -205,6 +205,14 @@ uncertainty without one takes the unit the image gives it: the same unit, its sq
 its square, `adu`, `adu2` or `1 / adu2`. One with a unit must have that one, or the container
 raises AstroPy's `ValueError`, `Unit s of uncertainty incompatible with unit adu of data`.
 
+`uncertainty.represent_as(VarianceUncertainty)` gives the same uncertainty as another of the three
+kinds, its unit with it: a standard deviation in `adu` becomes a variance in `adu2`.
+
+`UnknownUncertainty(array, unit=None)`, of the type `"unknown"`, holds numbers whose meaning
+AstroBaryon does not know, such as a quality from 0 to 1. An image carries it and a slice cuts it,
+but arithmetic, `represent_as` and writing a file raise `ValueError`, since there is no rule for
+it; `propagate_uncertainties=False` keeps it as it is and `None` leaves it out.
+
 ### Arithmetic
 
 `ccd.add(operand)`, `subtract`, `multiply` and `divide` are AstroPy's: each makes a new `CCDData`
@@ -274,6 +282,43 @@ unless `uncertainty_correlation=1.0` says otherwise.
 `propagate_uncertainties=False` keeps the first uncertainty found as it is, and `None` leaves it
 out. Two images in different units, with different kinds of uncertainty or of shapes that do not
 broadcast raise `ValueError`.
+
+### Images without a unit
+
+`NDDataRef(data, uncertainty=None, mask=None, wcs=None, meta=None, unit=None)` does the arithmetic
+and the slices of a `CCDData` for an image that may have no unit (roadmap 4.2.15.9). An image
+without one counts as plain numbers: a product with one in `adu` is in `adu`, and a sum with it
+raises `ValueError`.
+
+```python
+from astrobaryon.nddata import NDDataRef, StdDevUncertainty, VarianceUncertainty
+
+
+def main() -> Raises[None, ValueError]:
+    counts: Array[f64, 2] = Array([[900.0, 400.0], [100.0, 2500.0]])
+    image = NDDataRef(counts, StdDevUncertainty(Array([[30.0, 20.0], [10.0, 50.0]])))
+    ratio = image.divide(100.0)
+    print(ratio.data)
+    print(ratio.unit is None, ratio.shape)
+    rate = image.divide(NDDataRef(Array([[50.0]]), unit="s"))
+    print(rate.unit)
+    spread = rate.uncertainty
+    if spread is not None:
+        variance = spread.represent_as(VarianceUncertainty)
+        print(variance.uncertainty_type, variance.array)
+```
+
+```text
+[[ 9.  4.]
+ [ 1. 25.]]
+True (2, 2)
+1 / s
+var [[0.36 0.16]
+ [0.04 1.  ]]
+```
+
+It has no `read` or `write`, as AstroPy's has none: make a `CCDData` of its parts for a file.
+Photometry takes an `NDData` or a `CCDData`.
 
 ### Slices
 
@@ -457,6 +502,98 @@ image, a small array larger than the large one, a flag that is not a power of tw
 text that is not a list of flags. A name the map does not hold raises `KeyError`. A flag given
 twice counts once, with AstroPy's warning. A small array off the large one is `NoOverlapError`. Each function makes one pass over its image.
 
+### Flags by name
+
+`FlagCollection` keeps an array for each kind of flag instead, each under its name and all of the
+image's shape (roadmap 4.2.15.10):
+
+```python
+from astrobaryon.nddata import FlagCollection
+
+
+def main() -> Raises[None, ValueError]:
+    flags = FlagCollection(shape=(2, 3))
+    flags["saturated"] = Array([[False, True, False], [False, False, False]])
+    flags["cosmic"] = Array([[True, True, False], [False, False, True]])
+    print(len(flags), "cosmic" in flags, flags.shape)
+    print(flags["saturated"] | flags["cosmic"])
+    for name in flags.keys():
+        print(name, flags[name].sum())
+    try:
+        flags["line"] = Array([[False, True]])
+    except ValueError as error:
+        print(error)
+```
+
+```text
+2 True (2, 3)
+[[ True  True False]
+ [False False  True]]
+saturated 1
+cosmic 3
+flags array shape (1, 2) does not match data shape (2, 3)
+```
+
+The arrays are true or false, or of the type the collection is declared with:
+`grades: FlagCollection[i64] = FlagCollection(shape=(2, 3))`. It copies each array it is given.
+`flags["cosmic"]` can be changed in place, `flags.get(name)` gives a copy or `None`, and
+`del flags[name]` removes one. An array of another shape is AstroPy's `ValueError`.
+
+## Covariance
+
+Smoothing or rebinning mixes neighbouring pixels, so their errors go up and down together, and a
+variance for each pixel no longer says how sure a sum of them is. `Covariance` holds the covariance
+of each pair of values (roadmap 4.2.15.11):
+
+```python
+from astrobaryon.nddata import Covariance
+
+
+def main() -> Raises[None, ValueError]:
+    # Six pixels with independent errors, each new value the mean of three neighbours.
+    weights: Array[f64, 2] = Array.zeros((4, 6))
+    for i in range(4):
+        weights[i, i : i + 3] = 1.0 / 3.0
+    cov = Covariance.from_matrix_multiplication(weights, Array.ones(6), unit="adu2")
+    print(cov.to_dense(correlation=True))
+    print(cov.variance.sum(), cov.to_dense().sum())
+    print(cov.nnz, cov.stored_nnz, cov.unit)
+```
+
+```text
+[[1.         0.66666667 0.33333333 0.        ]
+ [0.66666667 1.         0.66666667 0.33333333]
+ [0.33333333 0.66666667 1.         0.66666667]
+ [0.         0.33333333 0.66666667 1.        ]]
+1.3333333333333333 3.1111111111111107
+14 9 adu2
+```
+
+The variances alone would give the sum of the four new values a variance of 1.33; with the
+covariances it is 3.11, so its error is 1.5 times as large.
+
+| Name | What it does |
+| --- | --- |
+| `Covariance(array, data_shape=None, assume_symmetric=False, unit=None)` | The square matrix `array`. For an image, `data_shape` is its shape, and value `k` its pixel `k`, counted row by row |
+| `Covariance.from_matrix_multiplication(T, covar)` | The covariance of `T @ x`, for values `x` with the covariance matrix `covar`, or with the variances `covar` and independent |
+| `Covariance.from_variance(variance)` | Independent values |
+| `Covariance.from_samples(samples)` | From many draws, `samples[i, k]` the value `i` of draw `k` |
+| `Covariance.from_array(covar, cov_tol=None, rho_tol=None)` | `covar` without its small covariances, or small correlations |
+| `cov.variance`, `cov.shape`, `cov.unit`, `cov.data_shape` | The diagonal, the matrix's shape, the unit and the image's shape |
+| `cov.nnz`, `cov.stored_nnz` | How many elements are not 0, and how many of them are kept |
+| `cov.to_dense(correlation=False)` | The whole matrix, or the correlations |
+| `cov.find(correlation=False)`, `cov.coordinate_data()` | The rows, columns and values of the elements that are not 0: all, or the upper triangle's |
+| `cov.apply_new_variance(var)` | The same correlations with other variances |
+| `cov.data_index_map`, `cov.match_to_data_slice(places)` | The place of each pixel in the matrix, and the covariance of a part: `cov.match_to_data_slice(cov.data_index_map[:, 1])` |
+| `cov.covariance_to_data_indices(i, j)`, `cov.data_to_covariance_indices(i, j)` | From an element to its two pixels, and back |
+| `Covariance.to_correlation(cov)`, `Covariance.revert_correlation(var, rho)` | From a matrix to its variances and correlations, and back |
+
+Every `from_` function takes `data_shape=` and `unit=` too. Only the elements of the upper triangle
+that are not 0 are kept, so the memory grows with those; `to_dense` makes the whole matrix, and
+`from_matrix_multiplication` an array of the old values by the new ones on the way. A matrix that
+is not symmetric gives an `AstropyUserWarning` and its upper triangle counts, unless
+`assume_symmetric=True`.
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon | Differences |
@@ -478,7 +615,7 @@ twice counts once, with AstroPy's warning. A small array off the large one is `N
 | `StdDevUncertainty` and the others as classes | Functions that make one `Uncertainty` | No `isinstance`; `uncertainty_type` tells them apart |
 | An uncertainty in a unit convertible to the image's, `km` on `m` | `ValueError` | Its unit must be the one the image gives it (card 204) |
 | An uncertainty of another shape | `ValueError`, `dimensions of uncertainty ... do not match` | AstroPy lets it through |
-| `Unit(text)` suggesting a near name | Never suggests | The rest of the message is AstroPy's; functions such as `sqrt(m)` are not read |
+| `Unit(text)` suggesting a near name | Never suggests | The rest of the message is AstroPy's; `mag(AB)` is read, `sqrt(m)` is not |
 | `m**2147483648`, `m(0.123456)` | `ValueError` | A power's parts are at most 2,147,483,647, and a decimal power is a fraction with a denominator up to 100 |
 | `ccd.header["FILTER"] = "r"` | `ccd.meta["FILTER"] = "r"` | `ccd.header` is to read; the compiler names the line |
 | `CCDData.read(name, hdu=("SCI", 2))` | Not built | Give the HDU's number, or its name for the first of a name |
@@ -489,7 +626,10 @@ twice counts once, with AstroPy's warning. A small array off the large one is `N
 | `CCDData.read` takes a whole `MJDREF` out of `meta`, and `write` writes the reference time its `wcs` holds | An `MJDREF` other than 0, or a 0 beside `MJDREFI`, `MJDREFF` or `DATEREF`, stays in `meta`, and `write` writes `meta`'s cards | A `WCS` does not hold the reference time; `write` adds AstroPy's `MJDREF` of 0 only when `meta` has no `MJDREF`, `MJDREFI`, `MJDREFF` or `DATEREF` |
 | `CCDData.read` takes `BSCALE`, `BZERO` and `BLANK` out of `meta` when the image is scaled, holds signed bytes, or holds unsigned integers with a `BLANK`; it keeps them for other unsigned integers, and `BLANK` for an integer image without `BSCALE` and `BZERO` | They stay in `meta` whenever the file has them | They say how the file stored the pixels, which are scaled already, with NaN for a missing one; `write` leaves them out, so the values are the same after another read. AstroPy's `write` puts a `BLANK` it kept in an image of floats, where the FITS standard forbids it |
 | `ccd.add(other)` of `Jy` and `mJy` | `ValueError` | Units are compared as text, so AstroPy's conversion is not made: give both images one unit first |
-| `IncompatibleUncertaintiesException` | `ValueError` | For two kinds of uncertainty; AstroPy's has no message |
+| `IncompatibleUncertaintiesException` | `ValueError` | For two kinds of uncertainty, whose message AstroPy leaves empty, and for an unknown one |
+| `uncertainty.represent_as(StdDevUncertainty)` | The same | `ValueError` for an `UnknownUncertainty`, where AstroPy raises `TypeError` |
+| `NDDataRef(NDData(...))`, `NDDataRef.add(a, b)` | `NDDataRef(data, ...)`, `a.add(b)` | An array goes in, and the operations are methods of an image |
+| `NDData(data, uncertainty=array)` | `NDData(data, UnknownUncertainty(array))` | AstroPy makes the unknown uncertainty of a plain array itself |
 | `multiply` or `divide` with a correlation when one image has no uncertainty | The correlation changes nothing | AstroPy stops with `UnboundLocalError` |
 | A smaller image's mask or uncertainty in a sum with a larger one | Repeated with its pixels | AstroPy raises for the mask, and keeps the uncertainty in the smaller shape |
 | `handle_mask`, `compare_wcs`, a function as `handle_meta`, an array as `uncertainty_correlation`, a `Quantity` or an `NDData` operand | Not built | The masks are joined and the first `wcs` kept, AstroPy's defaults |
@@ -498,6 +638,12 @@ twice counts once, with AstroPy's warning. A small array off the large one is `N
 | `reshape_as_blocks(data, 2)` is a view | A copy | Writing to it does not change the image |
 | `new = add_array(large, small, (1, 2))` | `add_array(large, small, (1.0, 2.0))` | It changes `large`, as AstroPy's does, and returns nothing |
 | The block functions on an `NDData`, or on more than two dimensions | Not built | Give them `ccd.data` |
+| `FlagCollection({"cosmic": array}, shape=(2, 3))`, arrays of different types in one | `flags["cosmic"] = array`, one type of array for each collection | Images have two dimensions |
+| `cov.match_to_data_slice(np.s_[:, 1])` | `cov.match_to_data_slice(cov.data_index_map[:, 1])` | The part's places; it keeps the unit, which AstroPy drops, as `apply_new_variance` does |
+| `cov.to_sparse()`, a sparse matrix in `Covariance(...)`, `to_table`, `from_table`, `quantity` | Not built | `to_dense`, and `coordinate_data` for the three columns of the table |
+| `cov.data_shape` of values in a line is `(n,)` | `None` | Images have two dimensions |
+| `coordinate_data(reshape=True)`, arrays in `covariance_to_data_indices` | One pair at a time | |
+| `ccd.uncertainty = cov` | Not built | Keep the covariance beside the image: AstroPy's arithmetic does not carry it on either |
 | `extend_bit_flag_map("ST", CR=1)`, a `BitFlagNameMap` | `{"CR": 1}` | A `dict[str, int]`, which AstroPy's functions take too |
 | `bitfield_to_boolean_mask(dq, dtype=np.uint8)`, a `dq` of any integer type | An `Array[i64, 1]` or `Array[i64, 2]`; the mask is always `bool` | Convert before or after with `.astype` |
 | `interpret_bit_flags(None)` | Does not compile | AstroPy returns None; `bitfield_to_boolean_mask` takes None |

@@ -13,6 +13,7 @@ from astrobaryon_wcs_wcs import WCS
 from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
 from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
 from photutils_skyboxes import SkyRectangularAnnulus, SkyRectangularAperture
+from photutils_skypills import SkyPillAnnulus, SkyPillAperture
 from photutils_skywcs import mean_scale, pixel_shape_to_sky, pixel_to_sky_jacobian, principal_axes
 
 def circle_to_sky(
@@ -111,6 +112,32 @@ def rectangular_annulus_to_sky(
         sky_positions(positions, wcs), shape.width * (w_in / w_out) * _arcsec,
         shape.width * _arcsec, shape.height * _arcsec, shape.height * (h_in / h_out) * _arcsec,
         shape.angle * _deg,
+    )
+
+
+def pill_to_sky(
+    positions: Array[f64, 2], length: f64, width: f64, theta: f64, wcs: WCS,
+) -> Raises[SkyPillAperture, ValueError]:
+    """`PillAperture.to_sky`: the length and width turned `theta` radians, carried to the sky at
+    the first centre; a pill that comes out wider than long becomes a circle."""
+    shape = pixel_shape_to_sky(wcs, positions[0, 0], positions[0, 1], length, width, theta)
+    return SkyPillAperture(
+        sky_positions(positions, wcs), max(shape.width, shape.height) * _arcsec,
+        shape.height * _arcsec, theta=shape.angle * _deg,
+    )
+
+
+def pill_annulus_to_sky(
+    positions: Array[f64, 2], length_in: f64, length_out: f64, width_in: f64, theta: f64,
+    wcs: WCS,
+) -> Raises[SkyPillAnnulus, ValueError]:
+    """`PillAnnulus.to_sky`: the inner pill carried, the thickness scaled as its width is."""
+    shape = pixel_shape_to_sky(wcs, positions[0, 0], positions[0, 1], length_in, width_in, theta)
+    sky_in = max(shape.width, shape.height)
+    thicker = (length_out - length_in) * (shape.height / width_in)
+    return SkyPillAnnulus(
+        sky_positions(positions, wcs), sky_in * _arcsec, (sky_in + thicker) * _arcsec,
+        shape.height * _arcsec, theta=shape.angle * _deg,
     )
 
 

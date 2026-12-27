@@ -1,0 +1,68 @@
+"""What the functions that fill, relabel, join and part pictures refuse, and settings at the ends of
+their range."""
+
+from math import inf, nan
+
+from images.analysis import (
+    chan_vese, felzenszwalb, flood, flood_fill, join_segmentations, relabel_sequential,
+)
+
+
+def refused(case: int, image: Array[f64, 2]) -> Raises[None, RuntimeError | ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    empty: Array[f64, 2] = Array.zeros((0, 3))
+    labels = image.astype(int)
+    match case:
+        case 0:
+            flood(image, (9, 0))
+        case 1:
+            flood(image, (0, -13))
+        case 2:
+            flood(empty, (0, 0))
+        case 3:
+            flood(labels, (0, 0), connectivity=3)
+        case 4:
+            flood_fill(image, (0, 12), 1.0)
+        case 5:
+            relabel_sequential(labels, 0)
+        case 6:
+            relabel_sequential(labels - 1)
+        case 7:
+            relabel_sequential(empty.astype(int))
+        case 8:
+            join_segmentations(labels, labels[1:, :].copy())
+        case 9:
+            felzenszwalb(empty)
+        case 10:
+            felzenszwalb(image, -1.0)
+        case 11:
+            felzenszwalb(image, sigma=nan)
+        case 12:
+            felzenszwalb(image, inf)
+        case 13:
+            chan_vese(empty)
+        case 14:
+            chan_vese(image, init_level_set="square")
+        case _:
+            chan_vese(image, init_level_set=empty)
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    image: Array[f64, 2] = Array.zeros((9, 12))
+    image[4, 5] = 2.0
+    for case in range(16):
+        try:
+            refused(case, image)
+            print(case, "passed")
+        except ValueError as error:
+            print(case, error)
+        except RuntimeError as error:
+            print(case, error)
+
+    # The seed is always filled, even ground stays whole, and one pixel is a picture.
+    print(flood(image * nan, (0, 0)).sum(), flood(image, (4, 5), tolerance=inf).sum())
+    print(felzenszwalb(image * 0.0).max(), felzenszwalb(image * nan, 1.0, 0.0, 1).max())
+    one: Array[f64, 2] = Array.ones((1, 1))
+    print(felzenszwalb(one), chan_vese(one), flood_fill(one, (-1, -1), 3.0))
+    print(chan_vese(image, max_num_iter=0).sum(), chan_vese(image, max_num_iter=-1).sum())
+    print(relabel_sequential(image.astype(int) + 4)[0][4, :].copy())

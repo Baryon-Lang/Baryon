@@ -1,0 +1,5 @@
+"""Internal file of the `sys` module (decision 0062), on Linux: the compiler reads it as
+`<std>/sys_platform.byn`, and `sys_platform_darwin.byn` in its place on a Mac.
+"""
+
+platform: Final = "linux"  # the operating system, by Python's name

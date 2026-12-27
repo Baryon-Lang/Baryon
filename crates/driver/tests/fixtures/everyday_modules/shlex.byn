@@ -1,0 +1,23 @@
+import shlex
+from random import Random
+
+
+def shown(text: str, comments: bool) -> str:
+    try:
+        return f"{shlex.split(text, comments=comments)}"
+    except ValueError as error:
+        return f"{error}"
+
+
+def main() -> Raises[None, ValueError]:
+    print(shlex.split("cp -r 'my notes' \"$HOME/a \\\"b\\\"\" out\\ put ''"))
+    print(shlex.quote("plain-1.fits"), shlex.quote("two words"), shlex.quote("it's"), shlex.quote(""))
+    print(shlex.quote("é"), shlex.quote("a\nb"), shlex.join(["echo", "a b", "$x", "é'"]))
+    letters = list("ab '\"\\#\n\té")
+    r = Random(7)
+    for i in range(300):
+        text = "".join([f"{letters[r.randrange(10)]}" for _ in range(r.randrange(12))])
+        words = shown(text, i % 2 == 0)
+        print(words, shlex.quote(text))
+        again = [f"{text}", "x", f"{text}"]
+        print(shlex.split(shlex.join(again)) == again)

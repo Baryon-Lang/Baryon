@@ -9,10 +9,10 @@ is in `THIRD-PARTY-NOTICES.md`.
 from math import pow, sqrt
 
 from astrobaryon_models_fittable import copied, holding
-from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter
+from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter, over_pixels
 from photutils_psf_profile import (
-    BoundingRectangle, PixelNodes, PSFModel, at_point, on_grid, pixel_nodes, pixel_slopes,
-    pixel_values, point_slopes, point_values, square,
+    BoundingRectangle, PixelNodes, PSFModel, at_point, on_grid, pixel_nodes,
+    pixel_slopes, pixel_values, point_slopes, point_values, square,
 )
 from photutils_psf_shapes import JUST_ABOVE_ONE, MoffatProfile
 from photutils_shown import model_brief
@@ -243,10 +243,10 @@ class MoffatPRF(Struct, PSFModel):
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
-        return [
+        return over_pixels([
             copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.alpha),
             copied(self.beta),
-        ]
+        ])
 
     def with_parameters(self, values: Array[f64, 1]) -> MoffatPRF:
         """A copy holding `values`, in the order of `param_names`, with the same constraints,

@@ -1,15 +1,16 @@
 """Power spectra: `periodogram`, `welch`, `csd`, `coherence` and `spectrogram` (roadmap 3.36.3). An
 internal file: a program imports from `signal`.
 
-Each has three short definitions: for a window by name, by name and parameter, and as an array.
+Each has short definitions for a window by name, by name and parameter, and as an array, and `welch`
+and `periodogram` one for the rows or columns of a matrix.
 `signal_segments.byn` does the work.
 """
 
 from math import atan2
+from signal_lines import along_rows, check_axis, each_line
 from signal_segments import (
     averaged, cut, frequencies, named, power_scale, rooted, segment_length, spectra,
 )
-
 
 
 def _real(values: Array[complex128, 1]) -> Array[f64, 1]:
@@ -37,7 +38,7 @@ def welch(
     detrend: str | None = "constant",
     return_onesided: bool = True,
     scaling: str = "density",
-    *,
+    axis: int = -1,
     average: str = "mean",
 ) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """The frequencies and the power spectrum of `x`, sampled at the rate `fs`, as
@@ -50,10 +51,39 @@ def welch(
     None. `average` "median" is not moved by a segment with a burst in it. `nfft` pads each segment
     with zeros to that length.
     """
+    check_axis(axis)
     weights = named(window, segment_length(len(x), nperseg))
     segments = cut(weights, noverlap, len(weights) // 2, nfft, detrend)
     power = averaged(x, x, fs, segments, return_onesided, scaling, average)
     return frequencies(segments.transform, fs, return_onesided), _real(power)
+
+
+def welch(
+    x: Array[f64, 2],
+    fs: f64 = 1.0,
+    window: str = "hann",
+    nperseg: int | None = None,
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+    axis: int = -1,
+    average: str = "mean",
+) -> tuple[Array[f64, 1], Array[f64, 2]]:
+    """`welch` of each row of `x`, with its power in the same row, or with `axis=0` of each
+    column."""
+    size = x.shape[1] if along_rows(axis) else x.shape[0]
+    weights = named(window, segment_length(size, nperseg))
+    segments = cut(weights, noverlap, len(weights) // 2, nfft, detrend)
+    power = each_line(
+        x,
+        axis,
+        lambda line: _real(
+            averaged(line, line, fs, segments, return_onesided, scaling, average)
+        ),
+    )
+    return frequencies(segments.transform, fs, return_onesided), power
 
 
 def welch(
@@ -103,17 +133,44 @@ def periodogram(
     detrend: str | None = "constant",
     return_onesided: bool = True,
     scaling: str = "density",
+    axis: int = -1,
 ) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """The frequencies and the power spectrum of the whole of `x`, sampled at the rate `fs`, as
     `scipy.signal.periodogram`. It has the finest frequencies and does not settle however long `x`
     is; `welch` averages. The other parameters are those of `welch`.
     """
+    check_axis(axis)
     size = _whole(len(x), nfft)
     weights = named(window, size)
     assert len(weights) == size, "the window must be as long as the signal"
     segments = cut(weights, 0, 0, nfft, detrend)
     power = averaged(x[0:size], x[0:size], fs, segments, return_onesided, scaling, "mean")
     return frequencies(segments.transform, fs, return_onesided), _real(power)
+
+
+def periodogram(
+    x: Array[f64, 2],
+    fs: f64 = 1.0,
+    window: str = "boxcar",
+    nfft: int | None = None,
+    detrend: str | None = "constant",
+    return_onesided: bool = True,
+    scaling: str = "density",
+    axis: int = -1,
+) -> tuple[Array[f64, 1], Array[f64, 2]]:
+    """`periodogram` of each row of `x`, with its power in the same row, or with `axis=0` of each
+    column."""
+    size = _whole(x.shape[1] if along_rows(axis) else x.shape[0], nfft)
+    weights = named(window, size)
+    segments = cut(weights, 0, 0, nfft, detrend)
+    power = each_line(
+        x,
+        axis,
+        lambda line: _real(
+            averaged(line[0:size], line[0:size], fs, segments, return_onesided, scaling, "mean")
+        ),
+    )
+    return frequencies(segments.transform, fs, return_onesided), power
 
 
 def periodogram(

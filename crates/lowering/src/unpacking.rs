@@ -113,6 +113,15 @@ impl<'db> Builder<'db> {
     /// in turn, so `a, (b, c) = e` takes `b` and `c` from the second part of `e`.
     fn unpack_place(&mut self, targets: NodeId, source: &Place, ty: Type<'db>) {
         let names: Vec<NodeId> = self.tree.children_with(targets, Role::Item).collect();
+        if let Some(star) = self.star_among(&names) {
+            // The new tuple's scope ends with the assignment, as below.
+            self.enter();
+            if let Some((taken, ty)) = self.around_star(targets, source, ty, (star, names.len())) {
+                let taken = Place::from(taken);
+                self.assign_fields(&names, &taken, ty);
+            }
+            return self.leave(targets);
+        }
         if let Some(element) = self.counted_element(ty) {
             // The tuple's scope ends with the assignment, so a target that raises drops the
             // elements not yet taken, on every pass of a loop too.
@@ -283,7 +292,7 @@ impl<'db> Builder<'db> {
     /// Assigns the part of the unpacked value at `source`, of type `from`, to `target`, which
     /// may itself be a tuple of targets. A `for` loop assigns each element this way too.
     pub(crate) fn assign_part(&mut self, target: NodeId, source: Place, from: Type<'db>) {
-        if self.tree.kind(target) == SyntaxKind::Tuple {
+        if matches!(self.tree.kind(target), SyntaxKind::Tuple | SyntaxKind::List) {
             return self.unpack_place(target, &source, from);
         }
         if self.is_dict_subscript(target) {

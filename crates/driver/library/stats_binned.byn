@@ -1,0 +1,185 @@
+"""One series summed up in bins of another (roadmap 3.23.9): `binned_statistic` of the `stats`
+module, as `scipy.stats` has it. An internal file: a program imports from `stats`.
+"""
+
+from math import isinf, isnan, log10, nan, sqrt
+
+
+class BinnedStatisticResult(Struct):
+    """What `binned_statistic` gives."""
+
+    statistic: Array[f64, 1]
+    """The statistic of the values in each bin."""
+    bin_edges: Array[f64, 1]
+    """The edges of the bins, one more than there are bins."""
+    binnumber: Array[int, 1]
+    """The bin of each element, from 1; 0 before the first and one more than the last after it."""
+
+
+def binned_statistic(
+    x: Array[f64, 1],
+    values: Array[f64, 1],
+    statistic: str = "mean",
+    bins: int = 10,
+    range: tuple[f64, f64] | None = None,
+) -> BinnedStatisticResult:
+    """A statistic of the `values` whose `x` falls in each of `bins` equal bins, as
+    `scipy.stats.binned_statistic`: the mean brightness in each step of phase, say. `statistic` is
+    "mean", "std", "median", "min", "max", "sum" or "count". The bins span `x`, or `range`, and
+    each holds the elements from its left edge up to its right one, the last its right edge too. An
+    empty bin gives NaN, or 0 for "sum" and "count".
+
+    Panics where the lengths differ, where `x` holds a NaN, for fewer than one bin, for a `range`
+    that falls and for another statistic. "median" sorts `values` once; the others read them once
+    or twice."""
+    assert bins > 0, "`bins` must be positive"
+    low, high = _span(x) if range is None else range
+    assert low <= high, "In range, start must be <= stop"
+    if low == high:
+        low -= 0.5
+        high += 0.5
+    return binned_statistic(x, values, statistic, Array.linspace(low, high, bins + 1))
+
+
+def binned_statistic(
+    x: Array[f64, 1], values: Array[f64, 1], statistic: str, bins: Array[f64, 1]
+) -> BinnedStatisticResult:
+    """`binned_statistic` with the edges of the bins given, which need not be evenly spaced.
+    Panics too for fewer than two edges and where they do not rise."""
+    assert len(values) == len(x), _LENGTHS
+    numbers = _numbers(x, bins)
+    found = _summed(statistic, values, numbers, len(bins))
+    return BinnedStatisticResult(found, bins.copy(), numbers)
+
+
+def binned_statistic(
+    x: Array[f64, 1], values: Array[f64, 1], *, bins: Array[f64, 1]
+) -> BinnedStatisticResult:
+    """The mean in each bin, `binned_statistic(x, values, "mean", bins)`."""
+    return binned_statistic(x, values, "mean", bins)
+
+
+_LENGTHS: Final = (
+    "The number of `values` elements must match the length of each `sample` dimension."
+)
+
+
+def _span(x: Array[f64, 1]) -> tuple[f64, f64]:
+    """The smallest and the largest finite element of `x`. Panics where there is none."""
+    low = nan
+    high = nan
+    for value in x:
+        if isnan(value) or isinf(value):
+            continue
+        if not low <= value:
+            low = value
+        if not high >= value:
+            high = value
+    assert not isnan(low), "x must hold a finite number, or range be given"
+    return (low, high)
+
+
+def _numbers(x: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
+    """The bin of each of `x`, as `BinnedStatisticResult.binnumber`. An element that equals the last
+    edge once both are rounded, six digits finer than the narrowest bin, is in the last bin."""
+    last = len(edges) - 1
+    assert last > 0, "bins must have at least two edges"
+    narrowest = edges[1] - edges[0]
+    for i in range(last):
+        narrowest = min(narrowest, edges[i + 1] - edges[i])
+    assert narrowest > 0.0, "the edges of the bins must rise"
+    scale = 10.0 ** f64(int(-log10(narrowest)) + 6)
+    end = _whole(edges[last] * scale)
+    numbers = Array.zeros(len(x), dtype=int)
+    for i in range(len(x)):
+        value = x[i]
+        assert not isnan(value), "x must not hold a NaN"
+        low = 0
+        high = last + 1
+        while low < high:
+            middle = (low + high) // 2
+            if edges[middle] <= value:
+                low = middle + 1
+            else:
+                high = middle
+        if low == last + 1 and _whole(value * scale) == end:
+            low = last
+        numbers[i] = low
+    return numbers
+
+
+def _whole(value: f64) -> f64:
+    """The whole number nearest to `value`, which is its own from 2**52 on, where every `f64` is
+    whole. An infinity stays one."""
+    return value if abs(value) >= 4503599627370496.0 else f64(round(value))
+
+
+def _summed(
+    statistic: str, values: Array[f64, 1], numbers: Array[int, 1], places: int
+) -> Array[f64, 1]:
+    """The statistic of the values of each bin from 1 up to but not including `places`."""
+    counts = Array.zeros(places + 1)
+    sums = Array.zeros(places + 1)
+    for i in range(len(values)):
+        counts[numbers[i]] += 1.0
+        sums[numbers[i]] += values[i]
+    if statistic == "count":
+        return counts[1:places].copy()
+    if statistic == "sum":
+        return sums[1:places].copy()
+    means = sums / counts
+    if statistic == "mean":
+        return means[1:places].copy()
+    if statistic == "std":
+        squares = Array.zeros(places + 1)
+        for i in range(len(values)):
+            apart = values[i] - means[numbers[i]]
+            squares[numbers[i]] += apart * apart
+        return Array([sqrt(squares[k] / counts[k]) for k in range(1, places)])
+    if statistic == "median":
+        return _medians(values, numbers, counts)[1:places].copy()
+    assert statistic == "min" or statistic == "max", f"invalid statistic '{statistic}'"
+    return _ends(values, numbers, places + 1, statistic == "min")[1:places].copy()
+
+
+def _ends(
+    values: Array[f64, 1], numbers: Array[int, 1], places: int, lowest: bool
+) -> Array[f64, 1]:
+    """The lowest value of each bin, or the highest, which a NaN counts as."""
+    found = Array.fill(places, nan)
+    seen = Array.zeros(places) != 0.0
+    for i in range(len(values)):
+        value = values[i]
+        k = numbers[i]
+        if not seen[k]:
+            found[k] = value
+            seen[k] = True
+        elif lowest:
+            if value < found[k] or isnan(found[k]):
+                found[k] = value
+        elif value > found[k] or isnan(value):
+            found[k] = value
+    return found
+
+
+def _medians(
+    values: Array[f64, 1], numbers: Array[int, 1], counts: Array[f64, 1]
+) -> Array[f64, 1]:
+    """The median of each bin, a NaN counting as the highest value."""
+    starts = Array.zeros(len(counts) + 1, dtype=int)
+    for k in range(len(counts)):
+        starts[k + 1] = starts[k] + int(counts[k])
+    # The values one after another by size, each put behind the earlier ones of its bin.
+    ends = starts.copy()
+    ordered = Array.zeros(len(values))
+    for i in values.argsort():
+        k = numbers[i]
+        ordered[ends[k]] = values[i]
+        ends[k] += 1
+    found = Array.fill(len(counts), nan)
+    for k in range(len(counts)):
+        size = ends[k] - starts[k]
+        if size > 0:
+            low = ordered[starts[k] + (size - 1) // 2]
+            found[k] = (low + ordered[starts[k] + size // 2]) / 2.0
+    return found

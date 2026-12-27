@@ -1,0 +1,97 @@
+"""The distributions, noise, galaxy profile and coordinate systems of `photutils.simulation`, one
+line for each of the values in `draws.txt` that Photutils 3.2.0 gave (see `record.py`)."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from photutils.simulation import (
+    LogNormal, LogUniform, Normal, PowerLaw, SersicSource, Uniform, apply_poisson_noise,
+    make_gaussian_noise, make_wcs,
+)
+from random import Generator, default_rng
+
+
+def _written(values: Array[f64, 1]):
+    """Prints `values` on a line."""
+    print(" ".join([f"{value}" for value in values]))
+
+
+def _draws() -> Raises[None, ValueError]:
+    """Values of each distribution, and one of them drawn alone."""
+    _written(Uniform(0.0, 180.0).sample(shape=50, rng=7))
+    _written(Uniform(2.0, 2.0).sample(shape=2, rng=7))
+    _written(LogUniform(10.0, 1e5).sample(shape=50, rng=7))
+    _written(PowerLaw(100.0, 1e5, index=-2.5).sample(shape=50, rng=7))
+    _written(PowerLaw(100.0, 1e5, index=-1.0).sample(shape=50, rng=7))
+    _written(PowerLaw(100.0, 1e5, index=1.5).sample(shape=50, rng=7))
+    _written(PowerLaw(1.0, 1e300, index=40.0).sample(shape=50, rng=7))
+    _written(PowerLaw(1.0, 1e300, index=-40.0).sample(shape=50, rng=7))
+    _written(Normal(3.0, 0.5).sample(shape=50, rng=7))
+    _written(Normal(3.0, 0.0, lower=1.0).sample(shape=2, rng=7))
+    _written(Normal(3.0, 0.5, lower=2.0).sample(shape=50, rng=7))
+    _written(Normal(3.0, 0.5, upper=1.0).sample(shape=50, rng=7))
+    _written(Normal(3.0, 0.5, lower=3.5, upper=4.0).sample(shape=50, rng=7))
+    _written(LogNormal(1.2, 0.3).sample(shape=50, rng=7))
+    print(LogNormal(1.2, 0.3).sample(rng=7))
+    shared = default_rng(11)
+    _written(Uniform(0.0, 1.0).sample(shape=3, rng=shared))
+    _written(Uniform(0.0, 1.0).sample(shape=3, rng=shared))
+
+
+def _noise() -> Raises[None, ValueError]:
+    """Noise of one spread and of one for each pixel, and Poisson counts."""
+    even = make_gaussian_noise((3, 4), sigma=2.0, mean=5.0, rng=1)
+    spreads: Array[f64, 2] = Array.zeros((3, 4))
+    for i in range(3):
+        for j in range(4):
+            spreads[i, j] = f64(i * j)
+    uneven = make_gaussian_noise((3, 4), sigma=spreads, mean=5.0, rng=1)
+    counts = apply_poisson_noise(10.0 * spreads, rng=1)
+    for i in range(3):
+        _written(even[i, :].copy())
+        _written(uneven[i, :].copy())
+        _written(counts[i, :].copy())
+
+
+def _galaxies():
+    """A galaxy's brightness for each of four indices."""
+    for n in [0.5, 1.0, 2.5, 4.0]:
+        galaxy = SersicSource(flux=100.0, x_0=5.2, y_0=4.7, r_eff=2.5, n=n, ellip=0.4, theta=30.0)
+        x = Array([5.2, 5.0, 6.0, 1.0, 12.0])
+        y = Array([4.7, 5.0, 4.0, 9.0, 4.0])
+        _written(galaxy(x, y))
+    galaxy = SersicSource(r_eff=2.0, x_0=1.0, theta=0.5 * u.rad)
+    low, high = galaxy.bounding_box
+    print(low, high, galaxy.param_names)
+    print(repr(galaxy))
+    print(galaxy)
+
+
+def _systems() -> Raises[None, ValueError]:
+    """The sky under three pixels of four systems."""
+    center = SkyCoord(ra=150.0 * u.deg, dec=2.0 * u.deg)
+    systems = [
+        make_wcs((101, 200)),
+        make_wcs((101, 200), sky_center=center, pixel_scale=0.2 * u.arcsec),
+        make_wcs((101, 200), sky_center=center.fk5, position_angle=30.0 * u.deg),
+        make_wcs((101, 200), sky_center=center.galactic, position_angle=0.5 * u.rad),
+    ]
+    for wcs in systems:
+        for at in [(99.5, 50.0), (0.0, 0.0), (150.0, 20.0)]:
+            sky = wcs.pixel_to_world(at[0], at[1])
+            if sky.frame_name == "galactic":
+                print("galactic", f"{sky.l.degree:.11f}", f"{sky.b.degree:.11f}")
+            else:
+                place = (round(sky.ra.degree, 11), round(sky.dec.degree, 11))
+                print(sky.frame_name, f"{place[0]:.11f}", f"{place[1]:.11f}")
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints every part."""
+    _draws()
+    print([Uniform(0.5, 2.0)], [LogUniform(0.5, 2.0)], [PowerLaw(1.0, 10.0, index=-2.0)])
+    print([Normal(1.0, 2.0, lower=0.0)], [LogNormal(1.2, 0.3)])
+    print(Normal(1.0, 2.0, lower=0.0))
+    print(PowerLaw(1.0, 10.0, index=-2.0))
+    _noise()
+    _galaxies()
+    _systems()

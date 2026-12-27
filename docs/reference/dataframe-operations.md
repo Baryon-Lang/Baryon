@@ -47,7 +47,8 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
 
 - **The sort is stable.** Rows equal in every column sorted by keep the order they had,
   whichever way the sort runs. pandas promises this only when asked, with `kind="stable"`;
-  here it is always so ([decision 0045](../decisions/0045-dataframe.md)).
+  here it is always so ([decision 0045](../decisions/0045-dataframe.md)). `kind=` may be written
+  with any of pandas's four names, and changes nothing.
 - **NaN goes last**, rising or falling, as in pandas. In a `bool` column `False` comes
   before `True`.
 - **`None` goes after everything**, rising or falling, in a
@@ -60,11 +61,14 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
   pandas: `"Zed"` comes before `"apple"`, and the empty text comes first. The text is
   turned into whole numbers in that order first: a few passes over the column, most of them on
   every core, find the distinct texts with a hash table, and only those are sorted. It makes two
-  arrays of `n` integers and the table.
+  arrays of `n` integers and the table. What a group of texts begins with together, as file paths
+  and addresses do, is read once, eight bytes at a time: a table of 100,000 paths sorts in 18 ms
+  on one core.
 - **The result is a new frame**, and the frame sorted stays as it was. To keep only the
   sorted rows, assign the result back: `trades = trades.sort_values("price")`.
 - **Rows are numbered again from 0**, since a frame has no row index. pandas would print each
-  row with the number it had before the sort.
+  row with the number it had before the sort, unless asked with `ignore_index=True`, which may be
+  written here and changes nothing.
 - **`ascending` is a `bool`**, which need not be known when compiling, or a list written
   out with one `bool` for each column. The columns are string literals, checked when
   compiling.
@@ -119,6 +123,30 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
 | `"median"` | The middle value, or the mean of the two middle values | `f64`; `f32` for an `f32` column |
 | `"var"`, `"std"` | The sample variance and standard deviation, dividing by one less than the count | The same as `"median"` |
 
+In place of a reduction's name, the pair may hold a function defined with `def`, which takes the values
+of one group as an array and gives one number or one `bool`:
+
+```python
+def spread(values: Array[f64, 1]) -> f64:
+    return values.max() - values.min()
+
+
+def main() -> None:
+    prices = DataFrame({"symbol": Array([7, 3, 7]), "price": Array([190.0, 410.0, 191.0])})
+    print(prices.groupby("symbol").agg(mean=("price", "mean"), spread=("price", spread)))
+```
+
+This prints:
+
+```text
+   symbol   mean  spread
+0       3  410.0     0.0
+1       7  190.5     1.0
+```
+
+A `lambda` cannot stand in the pair, since one is written only as the argument of a call. For one
+column, [`agg` takes a `lambda`](#reductions-of-one-column), with the same rules and cost.
+
 - **The result's columns** are the key columns, in the order given to `groupby`, then the
   new columns, in the order given to `agg`. The keys are ordinary columns, since a frame has
   no row index; pandas makes them the index, and shows this frame after `reset_index()`.
@@ -165,11 +193,11 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   things cost a sort of the `n` rows more: the `min`, `max`, `first` or `last` of a column of text,
   the `nunique` of a column of whole numbers, `bool`s or text that may hold `None`, and one key of
   whole numbers that lie far apart, such as long identifiers, when more than one row in 64 brings a
-  new one. A column that is not `f64` or `i64` is converted to one of them first, which copies it,
-  and one that may hold `None` is copied once more. A `prod` sorts the rows by the
-  numbers of their keys. A `median`, a `quantile` or a `nunique` also copies its column,
-  to put the values of each group side by side. The digits do not depend on how many cores there
-  are.
+  new one and the rows are not in the order of the key. A column that is not `f64` or `i64` is
+  converted to one of them first, which copies it, and one that may hold `None` is copied once more.
+  A `prod` sorts the rows by the
+  numbers of their keys. A `median`, a `quantile` or a `nunique` also copies its column, to put the values of each group side by side.
+  The digits do not depend on how many cores there are.
 - **The types are pandas'**, with one exception. The `median` of an `f32` column is always an `f32`
   here; pandas gives a `float64` when the mean of two middle values needs more digits.
 - **The sum of an unsigned column is a `u64`**, as in pandas, right up to 2⁶⁴, about 1.8 × 10¹⁹.
@@ -231,9 +259,46 @@ trades.groupby("symbol").agg({"price": "mean", "volume": "sum"})
 trades.groupby("symbol").agg("max")  # trades.groupby("symbol").max()
 ```
 
-`agg(["sum", "mean"])` is a compile error: in pandas its result has two levels of column
-names, which a frame here does not have. Name each new column, as the first form of `agg`
-does.
+`agg(["sum", "mean"])` of a whole frame is a compile error: in pandas its result has two levels of
+column names, which a frame here does not have. Name each new column, as the first form of `agg`
+does, or choose one column, as below.
+
+### Reductions of one column
+
+`agg` of one chosen column takes a reduction's name, a list of them, whose columns have the
+reductions' names, or a function for whatever has no name:
+
+```python
+def main() -> None:
+    sales = DataFrame({"shop": Array([1, 2, 1, 1, 2]), "sold": Array([3, 1, 2, 5, 4])})
+    print(sales.groupby("shop")["sold"].agg(["mean", "std", "max"]))
+    print(sales.groupby("shop")["sold"].agg(lambda s: s.max() - s.min()))
+```
+
+This prints:
+
+```text
+   shop      mean       std  max
+0     1  3.333333  1.527525    5
+1     2  2.500000  2.121320    4
+   shop  sold
+0     1     3
+1     2     3
+```
+
+- **The function borrows an array**, the values of one group in the order of their rows, and is called
+  once for each group, in the order of the keys. It gives one number or one `bool`, and its column
+  keeps the name of the one it read. `apply` with such a function is the same.
+- **`s` is an array**, so its `mean` is NaN when one value is NaN, where pandas leaves NaN out: write
+  `s.dropna().mean()`. `s.std()` and `s.var()` name `ddof`. A column that may hold `None` reaches the
+  function as floats with NaN.
+- A function that gives a value for each row belongs to [`transform`](column-methods.md#a-function-of-each-group).
+  One that can raise is refused, and so is a list that holds a function.
+- **Cost:** a name costs what its method does. A function costs a sort of the rows, and a call and a
+  small array for each group: a million rows in
+  1,000 groups take 29 ms and in 100,000 groups 80, where pandas 3.1.2 takes 120 ms and 5.5 s.
+
+### What the result holds
 
 - **A value for every row**, not one for each group, comes from `transform`, `shift`, `rank` and
   the other [methods inside each group](column-methods.md#inside-each-group).
@@ -308,10 +373,12 @@ print(df.mean()["b"][0], df["b"].mean())
   pandas. Its `min` and `max` have no value to give and panic, where pandas gives NaN.
 - **To reduce each row**, pandas's `df.mean(axis=1)`, make a matrix of the columns:
   `Array.stack([df["a"], df["b"]], axis=1).mean(axis=1)`.
-- **Cost:** one or two passes over each column, a copy of it for `median`, and a sort of it for
-  `nunique`. A sum, mean, spread or median of a column that may hold `None` copies the values that
-  are there, and from 262,144 rows on every core adds a part: the sum of 8 million `f64 | None`
-  takes 30 ms on four cores and 57 on one, where pandas takes 28.
+- **Cost:** a pass over each column, two for `var` and `std`, a copy of it for `median` and for a
+  sum of floats that hold a NaN, and a sort of it for `nunique`; `count` of whole numbers reads
+  nothing. On one core, 8 million rows of `i32` add up in 2 ms, where pandas takes 4.5, and
+  their `std` takes 9, where pandas takes 40. A sum, mean, spread or median of a column that may
+  hold `None` copies the values that are there, and from 262,144 rows on every core adds a part:
+  the sum of 8 million `f64 | None` takes 30 ms on four cores and 57 on one, where pandas takes 28.
 
 ## Joining
 
@@ -369,8 +436,7 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
   its rows until it meets one.
 - **This is the inner join**, which `how="inner"` also names: a row with no partner is
   left out. [The other joins](#left-right-and-outer-joins) keep such rows.
-- **pandas's other arguments**, such as `sort=`, `indicator=` and `validate=`, and `how="cross"`, are
-  not built.
+- **pandas's other arguments**, such as `sort=`, are not built.
 - **Cost:** for `n` rows in the two frames together and `k` pairs, about `n + k` steps, on every
   core for the lookups, and one copy of each column of the result. One key of numbers is looked
   up as it is, straight by value when the keys are whole numbers in a range not much wider than
@@ -445,6 +511,77 @@ also joins frames with columns of times or positions, which cannot hold `None`. 
 as often as it was: `drop_duplicates` after the join gives the difference of two sets, AstroPy's
 `setdiff`. The rows keep their order.
 
+### Every row with every row
+
+`how="cross"` gives each row of the left frame with every row of the right one, as in pandas (roadmap
+3.13.73). It takes no key, and is how a table of all combinations is made:
+
+```python
+def main() -> None:
+    lenses = DataFrame({"focal": Array([200.0, 400.0])})
+    cameras = DataFrame({"camera": ["A", "B"], "pixel": Array([3.8, 5.4])})
+    pairs = lenses.merge(cameras, how="cross")
+    print(pairs.assign(scale=206.265 * pairs.pixel / pairs.focal))
+```
+
+```text
+   focal camera  pixel     scale
+0  200.0      A    3.8  3.919035
+1  200.0      B    5.4  5.569155
+2  400.0      A    3.8  1.959517
+3  400.0      B    5.4  2.784577
+```
+
+The rows follow the left frame, and for one row of it the right frame. A name that both frames have gets
+the two `suffixes=`. **Cost:** the result has as many rows as the product of the two numbers of rows, so
+two frames of 10,000 rows give 100 million.
+
+### Where each row came from
+
+`indicator=True` adds a last column, `_merge`, which says of each row whether both frames had it: `both`,
+`left_only` or `right_only`, as in pandas (roadmap 3.13.66). `indicator="source"` names the column
+`source`:
+
+```python
+listed = trades.merge(listings, on="symbol", how="outer", indicator=True)
+print(listed)
+print(len(listed[listed._merge == "right_only"]), "listed, never traded")
+```
+
+```text
+   symbol  price   lot      _merge
+0       3  410.0    10        both
+1       5  12.25  <NA>   left_only
+2       7  189.5   100        both
+3       8   <NA>     1  right_only
+1 listed, never traded
+```
+
+The column holds texts, where pandas's is a categorical, and works with every `how`. What `indicator=` is
+given is a literal, since the result's type lists its columns.
+
+### Keys that must not repeat
+
+A key that repeats by mistake makes a join longer than the program expects. `validate=` makes that a
+`ValueError`, with pandas's words (roadmap 3.13.74):
+
+```python
+def prices(trades: DataFrame[Trade], listings: DataFrame[Listing]) -> Raises[None, ValueError]:
+    print(trades.merge(listings, on="symbol", validate="many_to_one"))
+```
+
+| `validate=` | In short | What must not repeat |
+| --- | --- | --- |
+| `"one_to_one"` | `"1:1"` | A key in either frame |
+| `"one_to_many"` | `"1:m"` | A key in the left frame |
+| `"many_to_one"` | `"m:1"` | A key in the right frame |
+| `"many_to_many"` | `"m:m"` | Nothing |
+
+With a listing twice the error is `Merge keys are not unique in right dataset; not a many-to-one merge`.
+Keys that no row of the other frame has count too, and two NaN or two `None` are one key. The rule is a
+string literal, since a call with one can fail and a call without cannot. **Cost:** the different keys of
+the frame are counted before the join.
+
 ## Rows that repeat
 
 `df.drop_duplicates()` gives a new frame without the rows that repeat: of the rows that
@@ -478,12 +615,13 @@ With four trades of the symbols 7, 3, 7 and 5, this prints the first trade of ea
 - **The frame is read, not taken.**
 - **A complex column cannot be compared yet**: leave it out with `subset`.
 - **`keep` is written out**, as `"first"`, `"last"` or `False`; anything else is a compile
-  error, where pandas raises `ValueError`. pandas's `inplace=` and `ignore_index=` are not
-  built.
+  error, where pandas raises `ValueError`. pandas's `inplace=` is not built.
+  `ignore_index=` may be written and changes nothing, since the rows are always numbered anew.
 - **Cost:** for `n` rows, a few passes over each column compared, which number the different rows
   with a hash table, then one pass and one copy of the rows kept. Several columns, or one of numbers
   far apart, cost a sort of the rows when many rows are different: more than about a quarter in a
-  frame of up to 100,000 rows, and a twelfth in a large one.
+  frame of up to 400,000 rows, and a twelfth in a large one. Rows that are in order already need
+  neither.
 
 ## Counting values
 

@@ -1,0 +1,25 @@
+"""Internal file of the `os` module (decision 0062): facts of the operating system and the running
+program (roadmap 1.7.155). `os` exports what is in it.
+"""
+
+import time as _time
+
+name: Final = "posix"  # the kind of operating system: Linux and macOS are both of this one
+sep: Final = "/"  # what separates the parts of a path
+extsep: Final = "."  # what comes before the suffix of a file's name
+pathsep: Final = ":"  # what separates the paths in an environment variable such as `PATH`
+curdir: Final = "."  # the directory the program runs in, in a path
+pardir: Final = ".."  # the directory above, in a path
+linesep: Final = "\n"  # what ends a line of a text file
+devnull: Final = "/dev/null"  # a file that is always empty and forgets what is written to it
+
+
+def getpid() -> int:
+    """The number the operating system knows the running program by."""
+    return _time._system_number(2)
+
+
+def cpu_count() -> int:
+    """How many threads the machine runs at once, or fewer where the system lets the program use
+    fewer, as in a container. It is never `None`."""
+    return _time._system_number(3)
