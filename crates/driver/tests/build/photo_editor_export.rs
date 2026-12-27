@@ -119,12 +119,9 @@ def main() -> Raises[None, OSError | ValueError]:
             print("no mask")
 "##;
     let files: Vec<_> = std::iter::once(("main.byn", main))
-        .chain(
-            EDITOR
-                .iter()
-                .copied()
-                .filter(|(name, _)| ["exchange.byn", "export.byn", "pictures.byn", "squares.byn"].contains(name)),
-        )
+        .chain(EDITOR.iter().copied().filter(|(name, _)| {
+            ["exchange.byn", "export.byn", "pictures.byn", "squares.byn"].contains(name)
+        }))
         .collect();
     let directory = package("photo-light", &files)?;
     let (built, program) = baryon_build(&directory)?;
