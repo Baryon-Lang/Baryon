@@ -55,13 +55,15 @@ through points, to select inside them or to paint along them.
 
 The Filter menu has nine groups. One shows its first filter in place of the tools, a list to turn to
 its others, their settings, and what they do on the picture, until Keep or Drop, which Enter and
-Escape press too. The Adjust menu lays such settings on a layer of their
-own, which changes the colours of all below it and no pixel: Settings, in the Layer menu, opens them
-again. Effects, there too, gives a layer a shadow, a glow, an outline or one colour, and Scale and
-turn has handles to pull in the picture, and Cage corners that a person sets around a part to bend
-it. These are in `filters.byn`, `making.byn`, `trial.byn`,
-`adjusting.byn`, `effects.byn`, `handles.byn` and `cage.byn`, and `stand_in.byn` keeps a large
-picture quick meanwhile.
+Escape press too. A filter stays on its layer unless Can be changed later is off: Filters, in the
+Layer menu, opens those of the layer again, to change their settings and their order, hide them or
+take them away, and Merge filters makes what they did the layer's own pixels, as does a brush. The
+Adjust menu lays such settings on a layer of their own, which changes the colours of all below it
+and no pixel: Settings, in the Layer menu, opens them again. Effects, there too, gives a layer a
+shadow, a glow, an outline or one colour, and Scale and turn has handles to pull in the picture, and
+Cage corners that a person sets around a part to bend it. These are in `filters.byn`, `making.byn`,
+`trial.byn`, `adjusting.byn`, `effects.byn`, `staying.byn`, `handles.byn` and `cage.byn`, and
+`stand_in.byn` keeps a large picture quick meanwhile.
 
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
 Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers, guides
@@ -98,6 +100,7 @@ from pulling import Pulling
 from retouch import Retouch
 from selecting import Change, Selecting
 from sizing import Ask, Sizing
+from staying import Staying
 from stand_in import StandIn, is_large, move_view
 from straighten import Straighten
 from tools import Tool, taken_up, tool_names
@@ -128,7 +131,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     filters = groups()
     grouped = [group.label.copy() for group in filters]
     adjusted = [named(filter.name) for filter in adjustments()] + ["Table from a file"]
-    trial: Trial | Handles | Cage | Adjusting | Effects | None = None  # what a person tries
+    # What a person tries.
+    trial: Trial | Handles | Cage | Adjusting | Effects | Staying | None = None
     stand_in: StandIn | None = None  # shows while a large picture waits for a filter or a pull
     is_behind = False  # whether the picture does not show the filter's settings yet
     is_held = False  # whether the left button is down
@@ -409,9 +413,11 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             editor.name_step(caged.title())
             trial = caged
             ui.again()
-        elif change == 15:
+        elif change == 15 or change == 17:
             try:
-                if is_adjustment:
+                if change == 17:
+                    trial = Staying.begin(editor)
+                elif is_adjustment:
                     trial = Adjusting.again(editor)
                 else:
                     trial = Effects.begin(editor, scale)
@@ -431,8 +437,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 said = "The chosen layer is empty."
             else:
                 # A step that changes nothing yet: Drop takes it back.
-                changed = editor.replace(tried.before)
-                editor.name_step(tried.title())
+                changed = tried.start(editor)
                 is_behind = True
                 trial = tried
                 ui.again()

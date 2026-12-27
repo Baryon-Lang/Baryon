@@ -260,7 +260,7 @@ The MyPaint tool has no counterpart here.
 
 ## An editor with a window
 
-[`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 5,000 lines, a
+[`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 5,200 lines, a
 window around `Editor`. Change it to suit you, or run it with a picture from the
 repository's folder: `baryon run --release docs/examples/photo_editor -- holiday.jpg`.
 
@@ -294,6 +294,7 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Filters > Noise > RGB Noise, Hurl, Spread; Edge-Detect > Edge, Neon | Filter: Noise, Edges |
 | Filters > Artistic, Decor | Filter: Painting, Decoration, with nine and five of them |
 | Colors > White Balance, Color Temperature, Sepia, Threshold Alpha | Filter: Colours |
+| Filters that stay on a layer, and the fx mark in the list of layers | The same mark; Layer: Filters, Merge filters. A filter on a mask or a selection does not stay |
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour |
 | Paintbrush, Pencil, Eraser, Ink, Bucket Fill, Gradient, Text, Color Picker | Paint, where Ink is the tip Nib, Erase, Fill, Gradient, Write, Pick a colour |
 | Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen, Warp Transform | Retouch |

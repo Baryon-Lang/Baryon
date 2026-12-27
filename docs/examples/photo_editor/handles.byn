@@ -80,7 +80,7 @@ class Handles(Struct):
         return False
 
     def change(
-        self, editor: InOut[Editor]
+        self: InOut[Self], editor: InOut[Editor]
     ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
         """Pulls the chosen layer of `editor`, and gives the part that changed."""
         return editor.transform_layer(self._transform(1.0), same_step=True)

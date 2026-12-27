@@ -12,7 +12,8 @@ each may carry new features as well as fixes.
 - **Filters that stay on a layer**: `change_filters` of an `Editor` keeps a layer's filters apart
   from its pixels, so that their settings
   [can be changed later](docs/reference/image-editing.md#filters-that-stay), or the filters taken
-  away (roadmap 4.8.12.6).
+  away (roadmap 4.8.12.6). In the example photo editor every filter stays on its layer unless a
+  person says otherwise, and Filters in its Layer menu opens them again (roadmap 4.8.10.29).
 - **An uneven outline and the negative of the light**: `distort` of a
   [selection](docs/reference/image-selections.md#changing) makes its edge look torn, and
   `invert(image, as_light=True)` is GIMP's Linear Invert (roadmap 4.8.10.26). The example photo
