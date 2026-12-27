@@ -376,6 +376,11 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Confidence intervals of many counts**: `poisson_conf_interval` works each different count out
+  once, so the `"frequentist-confidence"` intervals of 200,000 counts below 1,000 take 2 ms where
+  they took 179, and AstroPy takes 211; those of `binom_conf_interval` run on every core for
+  `"jeffreys"` and `"flat"` and take a quarter of the time for `"wilson"`. The digits stay the same
+  ([Cost](docs/reference/astrobaryon-stats-tests.md#what-it-holds), roadmap 4.2.9.18).
 - **`HCOMPRESS_1` images are read and written in less than half the time**, with the same bytes: a
   2048 by 2048 image of `i16`s is written in 65 ms on one core, from 170, and read in 69, from 159,
   where AstroPy takes 118 and 120
