@@ -195,7 +195,7 @@ the same settings give another picture of the same kind.
 | Paintbrush, Pencil, Airbrush | [`Brush(12.0).paint(image, path, "red")`](../reference/image-brushes.md), with `hard=True` or a `rate` ≠ |
 | Eraser, Smudge | `brush.erase(image, path)`, `brush.smudge(image, path)` ≠ |
 | Paint Dynamics, brushes from files | `Dynamic`, [`load_brush("a.gbr")`](../reference/image-resources.md) |
-| Clone, Heal, Dodge / Burn | [`clone`, `heal`, `dodge`](../reference/image-retouch.md) ≠ |
+| Clone, Heal, Dodge / Burn | [`clone`, `heal`, `dodge`](../reference/image-retouch.md) ≠, or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
 | Symmetry Painting | [`mirrored_copies`, `turned_copies`, `tiled_copies`](../reference/image-symmetry.md) |
 | Paths, Edit > Stroke Path | [`Path`](../reference/image-paths.md) and its `stroke` |
 | Gradient | [`Gradient(stops, start, end)`](../reference/image-fills.md) ≠ |
