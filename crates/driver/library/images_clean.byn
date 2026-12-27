@@ -16,11 +16,10 @@ papers' methods and not GIMP's, so its filters of like names give other results.
 """
 
 from images_blur import unweighed, weighed
-from math import inf, nan, sqrt
-from stats_select import selected
+from images_middles import middle_changes
+from math import sqrt
 
 _TO_DEVIATION: Final = 1.482602218505602  # a normal deviation over its median absolute deviation
-_BINS: Final = 65536  # in the count of sizes that finds a median
 
 
 def wavelet_planes(picture: Array[f64, 3], levels: int) -> Array[f64, 4]:
@@ -131,22 +130,26 @@ def _quietened[T: Number](
             for channel in range(channels):
                 now[row, column * channels + channel] = picture[row, column, channel]
     result = Array.zeros((rows, width), T)
+    if levels == 0:
+        return now.reshape((rows, columns, channels)).copy()
     smooth = Array.zeros((rows, width), T)
     shares = _noise_shares(levels)
-    noise = [0.0 for _ in range(channels)]
+    _smooth(now, smooth, channels, 1, spline)
+    noise = [
+        _TO_DEVIATION * middle / shares[0]
+        for middle in middle_changes(now, smooth, channels, wide)
+    ]
     for level in range(levels):
-        _smooth(now, smooth, channels, 1 << level, spline)
-        if level == 0:
-            for channel in range(channels):
-                middle = _middle_change(now, smooth, channel, channels, wide)
-                noise[channel] = _TO_DEVIATION * middle / shares[0]
         most = Array.zeros(width, T)
         for place in range(width):
             most[place] = narrow(strength * noise[place % channels] * shares[level])
-        for row in prange(rows):
-            for place in range(width):
-                result[row, place] += softened(now[row, place], smooth[row, place], most[place])
         now, smooth = smooth, now
+        # `smooth` still holds the picture before this level. A row of it is read for the last time
+        # just before the next level's takes its place, so memory is gone through only once.
+        for row in prange(rows):
+            _add_softened(result[row, :], smooth[row, :], now[row, :], most, softened)
+            if level + 1 < levels:
+                _smooth_row(now, smooth[row, :], row, channels, 2 << level, spline)
     smooth = Array.zeros((1, 1), T)  # gives its memory back before the last picture takes some
     quiet = Array.zeros((rows, columns, channels), T)
     for row in prange(rows):
@@ -157,67 +160,13 @@ def _quietened[T: Number](
     return quiet
 
 
-def _middle_change[T: Number](
-    now: Array[T, 2], smooth: Array[T, 2], channel: int, channels: int, wide: Callable[[T], f64]
-) -> f64:
-    """The median of how far `smooth` is from `now` in one channel, whichever way; NaN when a
-    difference is NaN or infinite. The sizes are counted in bins, and only those of the bins about
-    the middle are written down and searched, so that it takes little memory."""
-    rows, columns = now.shape[0], now.shape[1] // channels
-    tops, unfit = Array.zeros(rows, f64), Array.zeros(rows, f64)
-    for row in prange(rows):
-        top, zero = 0.0, 0.0
-        for column in range(columns):
-            place = column * channels + channel
-            size = abs(wide(now[row, place]) - wide(smooth[row, place]))
-            top = max(top, size)
-            zero += 0.0 * size  # NaN from the first size that is not finite
-        tops[row], unfit[row] = top, zero
-    top = tops.max()
-    if not unfit.sum() == 0.0:
-        return nan
-    if top < 1e-300:  # as good as none, and too small to divide by
-        return 0.0
-    scale = float(_BINS - 1) / top
-    parts = min(rows, 16)
-    counts = Array.zeros((parts, _BINS), int)
-    for part in prange(parts):
-        for row in range(rows * part // parts, rows * (part + 1) // parts):
-            for column in range(columns):
-                place = column * channels + channel
-                size = abs(wide(now[row, place]) - wide(smooth[row, place]))
-                counts[part, int(size * scale)] += 1
-    total = rows * columns
-    bins = counts.sum(axis=0)
-    first, below = _bin_of(bins, (total - 1) // 2)
-    last, _ = _bin_of(bins, total // 2)
-    found = counts[:, first : last + 1].sum(axis=1)
-    most = found.max()
-    near = Array.zeros((parts, most), f64)
-    for part in prange(parts):
-        kept = Array.fill(most, inf)
-        at = 0
-        for row in range(rows * part // parts, rows * (part + 1) // parts):
-            for column in range(columns):
-                place = column * channels + channel
-                size = abs(wide(now[row, place]) - wide(smooth[row, place]))
-                bin = int(size * scale)
-                if first <= bin and bin <= last:
-                    kept[at] = size
-                    at += 1
-        near[part, :] = kept
-    sizes = near.reshape((parts * most,)).copy()
-    lower = selected(sizes, (total - 1) // 2 - below)
-    return 0.5 * (lower + selected(sizes, total // 2 - below))
-
-
-def _bin_of(bins: Array[int, 1], rank: int) -> tuple[int, int]:
-    """The bin that holds the size with `rank` smaller ones, and how many lie in bins before it."""
-    below, bin = 0, 0
-    while below + bins[bin] <= rank:
-        below += bins[bin]
-        bin += 1
-    return bin, below
+def _add_softened[T: Number](
+    result: InOut[Array[T, 1]], before: Array[T, 1], after: Array[T, 1], most: Array[T, 1],
+    softened: Callable[[T, T, T], T],
+) -> None:
+    """Adds to `result` what one smoothing took from a row, softened."""
+    for place in range(result.shape[0]):
+        result[place] += softened(before[place], after[place], most[place])
 
 
 def _smooth[T: Number](
@@ -226,31 +175,38 @@ def _smooth[T: Number](
 ) -> None:
     """Makes `result` the picture smoothed with the B3 spline along rows and columns, its numbers
     `apart`. The `channels` of a pixel lie beside each other in a row."""
+    for row in prange(picture.shape[0]):
+        _smooth_row(picture, result[row, :], row, channels, apart, spline)
+
+
+def _smooth_row[T: Number](
+    picture: Array[T, 2], result: InOut[Array[T, 1]], row: int, channels: int, apart: int,
+    spline: Callable[[T, T, T, T, T], T],
+) -> None:
+    """One row of `_smooth`."""
     rows, width = picture.shape
+    down = Array.zeros(width, T)
     columns, step = width // channels, apart * channels
-    for row in prange(rows):
-        a, b = _mirrored(row - 2 * apart, rows), _mirrored(row - apart, rows)
-        d, e = _mirrored(row + apart, rows), _mirrored(row + 2 * apart, rows)
-        down = Array.zeros(width, T)
-        for i in range(width):
-            down[i] = spline(
-                picture[a, i], picture[b, i], picture[row, i], picture[d, i], picture[e, i]
-            )
-        for i in range(2 * step, width - 2 * step):
-            result[row, i] = spline(
-                down[i - 2 * step], down[i - step], down[i], down[i + step], down[i + 2 * step]
-            )
-        for column in range(columns):
-            if column < 2 * apart or column >= columns - 2 * apart:
-                f = channels * _mirrored(column - 2 * apart, columns)
-                g = channels * _mirrored(column - apart, columns)
-                k = channels * _mirrored(column + apart, columns)
-                l = channels * _mirrored(column + 2 * apart, columns)
-                i = channels * column
-                for j in range(channels):
-                    result[row, i + j] = spline(
-                        down[f + j], down[g + j], down[i + j], down[k + j], down[l + j]
-                    )
+    a, b = _mirrored(row - 2 * apart, rows), _mirrored(row - apart, rows)
+    d, e = _mirrored(row + apart, rows), _mirrored(row + 2 * apart, rows)
+    for i in range(width):
+        down[i] = spline(
+            picture[a, i], picture[b, i], picture[row, i], picture[d, i], picture[e, i]
+        )
+    for i in range(2 * step, width - 2 * step):
+        result[i] = spline(
+            down[i - 2 * step], down[i - step], down[i], down[i + step], down[i + 2 * step]
+        )
+    for near in range(min(columns, 4 * apart)):
+        # The first columns and the last, whose neighbours are mirrored.
+        column = near if near < 2 * apart or columns < 4 * apart else columns - 4 * apart + near
+        f = channels * _mirrored(column - 2 * apart, columns)
+        g = channels * _mirrored(column - apart, columns)
+        k = channels * _mirrored(column + apart, columns)
+        l = channels * _mirrored(column + 2 * apart, columns)
+        i = channels * column
+        for j in range(channels):
+            result[i + j] = spline(down[f + j], down[g + j], down[i + j], down[k + j], down[l + j])
 
 
 def _spline(a: f64, b: f64, c: f64, d: f64, e: f64) -> f64:

@@ -16,6 +16,7 @@ from images_gauss import blurred_light
 from math import ceil, cos, exp, log, radians, sin, sqrt
 
 _SMALLEST: Final = 0.5  # the least of the blurs that are mixed, in pixels
+_PIECE: Final = 2048  # numbers of a row that are blurred at once
 _FINENESS: Final = 1.4  # how many of the wider cells a blur must span before cells are doubled
 _REACH: Final = 4.0  # how many deviations a Gaussian reaches when the caller does not say
 
@@ -71,6 +72,8 @@ def variably_blurred(
     since a wide blur leaves nothing finer. With a `cut` above 0 all blurs keep every pixel, and
     each Gaussian reaches `cut` deviations. That takes far longer, and grows with `radius`
     itself."""
+    levels = _levels(shares, radius)
+    level = 0
     result = _weighed(picture)
     now = _Blurred(result.copy(), picture.shape[2], 1, 0, 0.0)
     reach = cut if cut > 0.0 else _REACH
@@ -83,9 +86,10 @@ def variably_blurred(
             wider = _softened(_halved(now), high, reach)
         else:
             wider = _softened(now, high, reach)
-        _mix(result, shares, radius, now, low, wider, high)
+        level += 1
+        _mix(result, shares, levels, level, radius, now, low, wider, high)
         now = wider
-        low, high = high, min(radius, high * sqrt(2.0))
+        low, high = high, _next(high, radius)
     return _unweighed(result, picture, shares)
 
 
@@ -210,30 +214,77 @@ def _softened(source: _Blurred, target: f64, reach: f64) -> _Blurred:
     for row in prange(rows + 2 * grown):
         line = Array.zeros(wide + 2 * room, f32)
         first = room + grown * channels
-        for k in range(len(weights)):
-            weight = weights[k] if k > 0 else f32(0.5) * weights[0]
-            above = max(0, min(rows - 1, row - grown - k))
-            below = max(0, min(rows - 1, row - grown + k))
-            for i in range(width):
-                line[first + i] += weight * (source.numbers[above, i] + source.numbers[below, i])
+        # A piece of the row at a time, for all it needs to stay in the fastest memory.
+        for begin in range(0, width, _PIECE):
+            end = min(width, begin + _PIECE)
+            _add_rows(
+                line[first + begin : first + end], source.numbers, row - grown, begin, weights
+            )
         for i in range(first):
             line[i] = line[first + i % channels]
             line[first + width + i] = line[first + width - channels + i % channels]
-        for k in range(len(weights)):
-            weight = weights[k] if k > 0 else f32(0.5) * weights[0]
-            before, after = room - k * channels, room + k * channels
-            for i in range(wide):
-                soft[row, i] += weight * (line[before + i] + line[after + i])
+        for begin in range(0, wide, _PIECE):
+            end = min(wide, begin + _PIECE)
+            _add_along(soft[row, begin:end], line[begin : end + 2 * room], channels, weights)
     return _Blurred(soft, channels, source.cell, margin, held)
 
 
+def _add_rows(
+    line: InOut[Array[f32, 1]], numbers: Array[f32, 2], row: int, begin: int,
+    weights: Array[f32, 1],
+) -> None:
+    """Adds to `line` the numbers from `begin` on of the rows around `row`, each two that are
+    equally far from it by the weight for that. Past the edges the outermost row repeats. Two pairs
+    go in one pass, in the order of `weights`, on which the last digits depend."""
+    last = numbers.shape[0] - 1
+    # `line` reaches from `begin` to the end of a row at most.
+    with unsafe:
+        for k in range(0, len(weights) - 1, 2):
+            a, b = max(0, min(last, row - k)), max(0, min(last, row + k))
+            c, d = max(0, min(last, row - k - 1)), max(0, min(last, row + k + 1))
+            first, second = weights[k], weights[k + 1]
+            for i in range(len(line)):
+                near = numbers.unchecked[a, begin + i] + numbers.unchecked[b, begin + i]
+                next = numbers.unchecked[c, begin + i] + numbers.unchecked[d, begin + i]
+                line.unchecked[i] = line.unchecked[i] + first * near + second * next
+    if len(weights) % 2 == 1:
+        k = len(weights) - 1
+        a, b = max(0, min(last, row - k)), max(0, min(last, row + k))
+        weight = weights[k]
+        for i in range(len(line)):
+            line[i] += weight * (numbers[a, begin + i] + numbers[b, begin + i])
+
+
+def _add_along(
+    soft: InOut[Array[f32, 1]], line: Array[f32, 1], channels: int, weights: Array[f32, 1]
+) -> None:
+    """The same along a row: adds to `soft` the numbers of `line`, which is longer by what the
+    weights reach on both sides."""
+    middle = (len(weights) - 1) * channels
+    with unsafe:
+        for k in range(0, len(weights) - 1, 2):
+            a, b = middle - k * channels, middle + k * channels
+            c, d = a - channels, b + channels
+            first, second = weights[k], weights[k + 1]
+            for i in range(len(soft)):
+                near = line.unchecked[a + i] + line.unchecked[b + i]
+                next = line.unchecked[c + i] + line.unchecked[d + i]
+                soft.unchecked[i] = soft.unchecked[i] + first * near + second * next
+    if len(weights) % 2 == 1:
+        weight = weights[len(weights) - 1]
+        for i in range(len(soft)):
+            soft[i] += weight * (line[i] + line[2 * middle + i])
+
+
 def _weights(deviation: f64, reach: int) -> Array[f32, 1]:
-    """A Gaussian's weights of the place itself and of the `reach` places on either side."""
+    """A Gaussian's weights of the place itself, halved because it is added twice, and of the
+    `reach` places on either side."""
     fine = [exp(-0.5 * (f64(k) / deviation) ** 2) for k in range(reach + 1)]
     total = 2.0 * sum(fine) - 1.0
     weights = Array.zeros(reach + 1, f32)
     for k in range(reach + 1):
         weights[k] = f32(fine[k] / total)
+    weights[0] *= f32(0.5)
     return weights
 
 
@@ -256,56 +307,103 @@ def _halved(source: _Blurred) -> _Blurred:
     return _Blurred(half, channels, 2 * source.cell, source.margin // 2, held)
 
 
+def _next(blur: f64, radius: f64) -> f64:
+    """The blur that is made after `blur`, on the way to `radius`."""
+    return min(radius, blur * sqrt(2.0))
+
+
+def _levels(shares: Array[f32, 2], radius: f64) -> Array[u8, 2]:
+    """Between which two of the blurs each pixel's own lies: 1 for none and the first, 2 for the
+    first and the second, and so on, or 0 where the pixel stays as it is."""
+    bounds = [0.0]
+    high = min(radius, _SMALLEST)
+    while high > bounds[len(bounds) - 1]:
+        bounds.append(high)
+        high = _next(high, radius)
+    rows, columns = shares.shape
+    levels = Array.zeros((rows, columns), u8)
+    for row in prange(rows):
+        for column in range(columns):
+            size, level = _own_blur(shares[row, column], radius), 0
+            while level < len(bounds) and size > bounds[level]:
+                level += 1
+            levels[row, column] = u8(level)
+    return levels
+
+
+def _own_blur(share: f32, radius: f64) -> f64:
+    """The deviation of the blur of a pixel, in pixels."""
+    return radius * max(0.0, min(1.0, f64(share)))
+
+
 def _mix(
-    result: InOut[Array[f32, 2]], shares: Array[f32, 2], radius: f64, near: _Blurred, low: f64,
-    far: _Blurred, high: f64,
+    result: InOut[Array[f32, 2]], shares: Array[f32, 2], levels: Array[u8, 2], level: int,
+    radius: f64, near: _Blurred, low: f64, far: _Blurred, high: f64,
 ) -> None:
-    """Fills in the pixels of `result` whose own blur is above `low` and up to `high`, from `near`,
-    the picture blurred by `low`, and `far`, blurred by `high`."""
+    """Fills in the pixels of `result` that `levels` has at `level`, whose own blur is above `low`
+    and up to `high`, from `near`, the picture blurred by `low`, and `far`, blurred by `high`."""
     rows, columns = shares.shape
     channels = near.channels
     for row in prange(rows):
-        needed = False
-        for column in range(columns):
-            size = radius * max(0.0, min(1.0, f64(shares[row, column])))
-            needed = needed or (size > low and size <= high)
-        if not needed:
+        if not _has(levels[row, :], u8(level)):
             continue
-        less, more = Array.zeros(columns * channels, f32), Array.zeros(columns * channels, f32)
-        _read_row(less, near, row)
-        _read_row(more, far, row)
+        less, more = _row_of(near, row), _row_of(far, row)
+        shift, further = _doublings(near.cell), _doublings(far.cell)
         for column in range(columns):
-            size = radius * max(0.0, min(1.0, f64(shares[row, column])))
-            if size <= low or size > high:
+            if levels[row, column] != u8(level):
                 continue
+            size = _own_blur(shares[row, column], radius)
             share = f32((size * size - low * low) / (high * high - low * low))
-            for i in range(column * channels, (column + 1) * channels):
-                result[row, i] = less[i] + share * (more[i] - less[i])
+            start, across = _place(near, shift, column)
+            other, along = _place(far, further, column)
+            for i in range(channels):
+                number, blurred = less[start + i], more[other + i]
+                # In cells of one pixel there is nothing between, and no next one at the edge.
+                if shift > 0:
+                    number += across * (less[start + channels + i] - number)
+                if further > 0:
+                    blurred += along * (more[other + channels + i] - blurred)
+                result[row, column * channels + i] = number + share * (blurred - number)
 
 
-def _read_row(line: InOut[Array[f32, 1]], source: _Blurred, row: int) -> None:
-    """Fills `line` with the pixels of `row` of the picture, along straight lines between the
-    middles of the cells of `source`, whose margin holds the cells needed past the edges."""
-    cell, margin, channels = source.cell, source.margin, source.channels
-    width = source.numbers.shape[1]
+def _has(levels: Array[u8, 1], level: u8) -> bool:
+    """Whether `level` is among `levels`."""
+    found = 0
+    for i in range(len(levels)):
+        found += int(levels[i] == level)
+    return found > 0
+
+
+def _row_of(source: _Blurred, row: int) -> Array[f32, 1]:
+    """The cells of `source` for `row` of the picture, along straight lines between the middles of
+    those above and below. Its margin holds the cells needed past the edges."""
+    cell, margin = source.cell, source.margin
     if cell == 1:
-        for i in range(line.shape[0]):
-            line[i] = source.numbers[margin + row, margin * channels + i]
-        return
+        return source.numbers[margin + row, :].copy()
     half = cell // 2
     above = margin + (row + half) // cell - 1
     down = (f32((row + half) % cell) + f32(0.5)) / f32(cell)
-    between = Array.zeros(width, f32)
-    for i in range(width):
+    between = Array.zeros(source.numbers.shape[1], f32)
+    for i in range(len(between)):
         number = source.numbers[above, i]
         between[i] = number + down * (source.numbers[above + 1, i] - number)
-    columns = line.shape[0] // channels
-    for left in range(-1, (columns - 1 + half) // cell):
-        start, first = (margin + left) * channels, left * cell + half
-        for step in range(max(0, -first), min(cell, columns - first)):
-            across = (f32(step) + f32(0.5)) / f32(cell)
-            for i in range(channels):
-                number = between[start + i]
-                line[(first + step) * channels + i] = number + across * (
-                    between[start + channels + i] - number
-                )
+    return between
+
+
+def _doublings(cell: int) -> int:
+    """How many times a pixel was doubled to give a cell so wide."""
+    count = 0
+    while 1 << count < cell:
+        count += 1
+    return count
+
+
+def _place(source: _Blurred, doublings: int, column: int) -> tuple[int, f32]:
+    """Where in what `_row_of` gives the cell lies whose middle is the last before the pixel at
+    `column`, and how far the pixel is on the way from there to the next, 0 to 1."""
+    cell = source.cell
+    if doublings == 0:
+        return (source.margin + column) * source.channels, f32(0.0)
+    place = column + cell // 2
+    start = (source.margin + (place >> doublings) - 1) * source.channels
+    return start, (f32(place & (cell - 1)) + f32(0.5)) / f32(cell)

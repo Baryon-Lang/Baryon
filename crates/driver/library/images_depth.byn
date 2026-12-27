@@ -79,11 +79,8 @@ def _stepped(sample: f32, top: int) -> int:
     """`sample` as a whole number from 0 to `top`, which stands for 1: the nearest, with 0 for a
     sample below 0 and for NaN, and `top` for one above 1."""
     # A comparison with NaN is false, so NaN takes the last branch.
-    if sample >= 1:
-        return top
-    if sample > 0:
-        return int(floor(f64(sample) * f64(top) + 0.5))
-    return 0
+    above = f64(sample) if sample > 0 else 0.0
+    return int((above if above < 1.0 else 1.0) * f64(top) + 0.5)
 
 
 def from_byte(sample: u8) -> f64:
