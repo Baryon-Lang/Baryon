@@ -48,11 +48,16 @@ impl<'db> Builder<'db> {
         } else {
             let int = self.int_type();
             // A count reads no value, so a text is counted by the key's numbers.
+            let through = if how == 5 {
+                int
+            } else {
+                self.whole_through(element)
+            };
             let values = if how == 5 {
                 key.clone()
             } else {
                 let values = stored.project(Projection::Field(VALUES));
-                self.converted(values, element, int, node)
+                self.converted(values, element, through, node)
             };
             let code = Operand::Constant(Constant::integer(int, how));
             let code = self.held(int, code, node);
@@ -64,10 +69,10 @@ impl<'db> Builder<'db> {
                 Place::from(groups.starts),
                 Place::from(code),
             ];
-            let positions = self.positions_type();
+            let array = self.array_of(through);
             let function = "keyed_present_integers";
-            let reduced = self.frame_call(function, Vec::new(), arguments, positions, node)?;
-            if given == int {
+            let reduced = self.frame_call(function, vec![through], arguments, array, node)?;
+            if given == through {
                 Place::from(reduced)
             } else {
                 self.drop_later(reduced);

@@ -35,6 +35,8 @@ def main():
     print(percentile(Array([3.0, nan]), 0.0))
     print(percentile(Array([1.0, inf]), 100.0))
     print(quantile(Array([-inf, 1.0, 2.0]), 0.25))
+    for value in percentile(Array([1.0, 2.0, 4.0, 8.5]), [2, 50, 97.5]):
+        print(value)
 ";
 
 /// What `NumPy` 2.5 prints for the same arrays.
@@ -137,6 +139,9 @@ nan\n\
 nan\n\
 nan\n\
 -inf\n\
+1.06\n\
+3.0\n\
+8.1625\n\
 ";
 
 /// Medians and nine percentiles of every length from 1 to 9, so each interpolation weight and

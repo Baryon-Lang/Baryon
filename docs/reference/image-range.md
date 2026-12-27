@@ -196,6 +196,6 @@ numbers than GIMP:
 - `dither` keeps the mean of the light, not that of the sRGB numbers.
 - `stress` and `color_to_grey` draw other pixels.
 
-## Not built yet
+## Coming
 
 Fattal 2002 and Mantiuk 2006, two more ways to bring in a wide range, and Destripe (roadmap 4.8.6).

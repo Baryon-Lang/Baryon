@@ -104,6 +104,7 @@ class ScalarFormatter(Struct):
 
     vmin: f64  # the low end of the range the axis shows
     vmax: f64  # the high end of the range the axis shows
+    use_offset: bool = True  # whether ticks may share leading digits, matplotlib's `useOffset`
 
     def format_ticks(self, values: list[f64]) -> list[str]:
         """The label of each tick in `values`, as matplotlib's `format_ticks`."""
@@ -134,7 +135,7 @@ class ScalarFormatter(Struct):
         low = min(self.vmin, self.vmax)
         high = max(self.vmin, self.vmax)
         shown = [value for value in values if low <= value and value <= high]
-        offset = _offset(shown)
+        offset = _offset(shown) if self.use_offset else 0.0
         power = 0
         if len(shown) > 0:
             magnitude = 0
@@ -163,13 +164,18 @@ class LogLocator(Struct):
     from ticker import LogLocator
 
     def main():
-        print(LogLocator([1.0], 9).tick_values(0.5, 2000.0))
+        print(LogLocator(subs=[1.0], numticks=9).tick_values(0.5, 2000.0))
         # [0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]
     ```
     """
 
     subs: list[f64]  # the multiples of each power of ten; empty for matplotlib's "auto"
     numticks: int  # the most whole-decade ticks inside the range
+
+    def __init__(self, *, subs: Owned[list[f64]], numticks: int) -> None:
+        """The locator with these fields, given by name: matplotlib's first is `base`."""
+        self.subs = subs
+        self.numticks = numticks
 
     def tick_values(self, vmin: f64, vmax: f64) -> list[f64]:
         """The tick positions for the range `vmin` to `vmax`, as matplotlib's `tick_values`.

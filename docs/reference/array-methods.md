@@ -50,7 +50,8 @@ gives. Python's `min(x, y)` of two numbers keeps its own rule instead: it return
 their axis forms, return the one met first. NumPy's choice depends on which SIMD path it runs
 and is often the last one, so the sign of a zero result can differ from NumPy's; the two zeros
 compare equal (roadmap 1.9.186), as in [`quantile` and `percentile`](statistics.md). Each makes
-one pass: four million `f64`s take 1.3 ms, and 2 ms when they are sorted. Of a whole-array
+one pass, which ends at the first NaN: four million `f64`s take 1.3 ms, and 2 ms when they are
+sorted. Of a whole-array
 expression, such as `abs(a - b).max()`, they give the same result without storing the
 expression ([decision 0041](../decisions/0041-one-pass-reductions.md)); one of `bool`s, and
 `e.max(axis=k)`, store it first.
@@ -113,7 +114,7 @@ def main() -> None:
 - **For now** `diff` takes rank-1 arrays only and has no `axis=`. A view, such as one column
   `grid[:, 0]`, is a rank-1 array.
 - **Cost**: one pass each; `cumsum`, `cumprod` and `diff` allocate their result, and an array
-  of `bool`s or of integers narrower than 64 bits is first copied in 64 bits.
+  of `bool`s is first copied in 64 bits.
 
 ### Running totals along an axis
 
@@ -299,7 +300,7 @@ This prints `[3 1 2] 3`.
   sorting them.
 - `a` is read, not changed. Arrays of higher rank and pandas's `dropna=` are not built.
 - **Cost:** two passes for integers in a range not much wider than `n`, with a table of the
-  range, and one with a hash table for numbers of which about a twelfth or fewer are distinct, or
+  range, and one with a hash table for numbers of which about a quarter or fewer are distinct, or
   for text. Otherwise that of a sort, as [`argsort`](#sorting-positions) has, and four arrays of
   `n` integers while it runs.
 
@@ -375,8 +376,9 @@ def main():
   for narrow integers; it adds in a loop, `total += value`.
 - **`dot` and `@` keep the element type**, as in NumPy, and so does `a + b`. The dot product of
   16-bit counts overflows; write `(a.astype(int) * b.astype(int)).sum()`.
-- **Cost**: one pass on one core. Fewer 64-bit numbers fit a vector register, so a 4-megapixel image
-  of `u16` takes 0.8 ms to sum, where NumPy takes 1.5 ms.
+- **Cost**: one pass on one core. Elements of 8 and 16 bits are added 32,768 at a time in 32 bits,
+  which cannot overflow, and only those sums in 64, so a 4-megapixel image of `u16` takes 0.3 ms to
+  sum, where NumPy takes 1.5 ms.
 
 A sum of a whole-array expression, such as `(a * b).sum()` or `((u - v) * (u - v)).sum()`,
 adds in the same tree, so it has the same bits as storing the expression and summing it, and as

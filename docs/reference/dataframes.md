@@ -74,6 +74,9 @@ operation does to the unit, and reads and writes such frames. A field `seen: Tim
 [column of times](astrobaryon-table.md#columns-of-times), read as one `Time` of many, and a field
 `place: SkyCoord` is a [column of positions](astrobaryon-table.md#columns-of-positions).
 
+A field `when: datetime` is a [column of dates](#columns-of-dates), and `gap: timedelta` a column of
+the spans between them.
+
 Two frame types are the same when their columns have the same names and types in the same
 order. The struct only names them: a frame built from the columns `price: f64` and
 `volume: i64` can be passed where a `DataFrame[Trade]` is expected, whether or not it was
@@ -86,6 +89,127 @@ container for a simulation: one array per field.
 
 A frame can be a variable, a parameter, a return value, and an item of a list, tuple or
 `T | None`. It cannot be a struct field yet.
+
+## Columns of dates
+
+A field `when: datetime` of the [`datetime` module](datetime.md) is a column of calendar dates and
+times, and `gap: timedelta` one of the spans between them (roadmap 3.13.60). They print, compare and
+sort as pandas' `datetime64` and `timedelta64` columns do:
+
+```python
+from datetime import datetime, timedelta
+
+
+class Visit(Struct):
+    who: str
+    when: datetime
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open("visits.csv", "w") as file:
+        file.write("who,when\nAda,2026-03-01 09:30\nMax,2026-01-15 14:00\nAda,2026-01-15 08:00\n")
+    visits: DataFrame[Visit] = DataFrame.read_csv("visits.csv")
+    print(visits.sort_values("when"))
+    print(visits[visits.when >= datetime(2026, 2, 1)])
+    print(visits.when.min(), visits.when.max() - visits.when.min())
+    print(visits.groupby("who").agg(first=("when", "min"), n=("when", "count")))
+    since = visits.assign(gap=visits.when - visits.when.min())
+    print(since[since.gap < timedelta(days=1)])
+    print(since.gap / timedelta(hours=1))
+```
+
+```text
+   who                when
+0  Ada 2026-01-15 08:00:00
+1  Max 2026-01-15 14:00:00
+2  Ada 2026-03-01 09:30:00
+   who                when
+0  Ada 2026-03-01 09:30:00
+2026-01-15 08:00:00 45 days, 1:30:00
+   who               first  n
+0  Ada 2026-01-15 08:00:00  2
+1  Max 2026-01-15 14:00:00  1
+   who                when             gap
+0  Max 2026-01-15 14:00:00 0 days 06:00:00
+1  Ada 2026-01-15 08:00:00 0 days 00:00:00
+[1081.5    6.     0. ]
+```
+
+- **A column is an array.** `df.when` is an `Array[datetime, 1]`, so `df.when[0].year` reads one
+  date and `for when in df.when:` walks them. A frame is built from a list of dates,
+  `DataFrame({"when": [first, second]})`, or one date for every row.
+- **Arithmetic** is between a column and one value or two columns of one length: dates minus dates
+  give spans, dates plus or minus spans give dates, spans add and subtract, and a span over a span is
+  a number, `df.gap / timedelta(hours=1)`. The six comparisons give an array of `bool`s.
+- **`min`, `max`, `argmin`, `argmax` and `argsort`** work on both, and so do `sort_values`,
+  `groupby` and `merge` by such a column, `drop_duplicates`, `value_counts`, `unique` and
+  `nunique`. A grouping reduces one with `count`, `size`, `first`, `last`, `min`, `max` and
+  `nunique`.
+- **A part of each date** is read after `.dt`, as in pandas: `df.when.dt.month`
+  ([The parts of a date](#the-parts-of-a-date)).
+- **Every row prints to one precision**, as in pandas: the day alone when each time is midnight,
+  otherwise seconds, or 3, 6 digits after them when a row needs them.
+- **Dates with and without a distance from UTC** may stand in one column, but have no order.
+  `sort_values`, `min`, `max`, `groupby`, `merge`, `drop_duplicates`, `nunique` and `-` then stop
+  the program with Python's message, and `==` is `False`. When a file may mix them, check first: with
+  `aware = [t.tzinfo is not None for t in df.when]`, they are of one kind when
+  `any(aware) == all(aware)`. Two dates with different distances compare as the moments they are,
+  and each keeps its own.
+- **Not built:** `datetime | None`, so `merge` with `how="left"` is a compile error when it would leave
+  a date missing; `describe`; the mean of dates; `to_parquet` and FITS tables; columns of `date` or
+  `time`. [CSV files](csv-files.md) hold dates but not spans.
+- **Cost:** a date takes 96 bytes and a span 24, where pandas takes 8. In a million rows, with
+  `--release`, a filter takes about 0.03 s, `sort_values` 0.1 s and `min` 0.04 s.
+
+### The parts of a date
+
+`df.when.dt` stands before the name of a part, and gives a new array with that part of each element
+(roadmap 3.13.68). To group by one, make it a column:
+
+```python
+from datetime import datetime
+
+
+class Visit(Struct):
+    who: str
+    when: datetime
+
+
+def main() -> Raises[None, ValueError]:
+    visits: DataFrame[Visit] = DataFrame([
+        Visit("Ada", datetime(2026, 1, 15, 8)), Visit("Max", datetime(2026, 1, 31, 14)),
+        Visit("Ada", datetime(2026, 3, 2, 9, 30)),
+    ])
+    print(visits.when.dt.month, visits.when.dt.day_name())
+    print(visits[visits.when.dt.hour < 12])
+    by_month = visits.assign(month=visits.when.dt.month)
+    print(by_month.groupby("month").agg(visits=("who", "count"), last=("when", "max")))
+```
+
+```text
+[1 1 3] ['Thursday' 'Saturday' 'Monday']
+   who                when
+0  Ada 2026-01-15 08:00:00
+1  Ada 2026-03-02 09:30:00
+   month  visits                last
+0      1       2 2026-01-31 14:00:00
+1      3       1 2026-03-02 09:30:00
+```
+
+| After `.dt` | Gives |
+| --- | --- |
+| `year`, `month`, `day`, `hour`, `minute`, `second`, `microsecond` | That part, an `i64` |
+| `weekday`, `dayofweek`, `day_of_week` | The day of the week, 0 for Monday |
+| `dayofyear`, `day_of_year`; `quarter`; `days_in_month`, `daysinmonth` | The day of the year from 1, the quarter from 1, the length of the month |
+| `is_leap_year`, `is_month_start`, `is_month_end`, `is_quarter_start`, `is_quarter_end`, `is_year_start`, `is_year_end` | A `bool` |
+| `day_name()`, `month_name()` | `"Monday"`, `"January"`, in English |
+| `strftime(date_format)` | Text in the letters of [`datetime.strftime`](datetime.md), such as `"%Y-%m"` for a year and its month |
+| `normalize()` | The same days at midnight, to group by day |
+| `days`, `seconds`, `microseconds`, `total_seconds()` of a column of `timedelta` | Its three parts, and the whole span in seconds |
+
+A date with a distance from UTC gives what its own clock shows. The numbers are `i64`, where pandas
+has `int32`. The rest of pandas' `.dt`, such as `floor`, `to_period` and `isocalendar`, is a compile
+error that says what to write.
 
 ## Building a frame
 
@@ -461,7 +585,9 @@ print(value)
   A frame borrowed from a caller cannot be taken, so a function that changes the columns of
   its parameter copies it, or takes it as `Owned[DataFrame[Trade]]`.
 - **`df[["a", "b"]]` reads the frame and copies** the columns it names, at the cost of one
-  pass over each, so the frame stays as it was.
+  pass over each, so the frame stays as it was. After a call or another choice nothing is copied
+  twice: `trades[trades.volume > 0][["symbol", "price"]]` and
+  `trades.sort_values("price")[["symbol", "price"]]` copy the rows of those two columns alone.
 - **Column names are string literals**, checked when compiling: a name the frame does not
   have is a compile error in all four, also in `rename`, where pandas ignores it. Naming one
   column twice, leaving no columns, and giving two columns one name are compile errors too.
@@ -548,8 +674,9 @@ dtypes: f64(1), f64 | None(1), str(1), str | None(1)
 ## `copy`
 
 `df.copy()` is a new frame with a copy of every column. It costs one pass over the frame's
-memory. Assigning a frame, `other = trades`, moves it instead and copies nothing; `trades` is
-then no longer usable.
+memory. After a call or a choice of rows, `trades[trades.volume > 0].copy()`, it costs nothing more,
+since nothing else holds that frame. Assigning a frame, `other = trades`, moves it instead and copies
+nothing; `trades` is then no longer usable.
 
 ## `round` and `equals`
 

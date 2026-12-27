@@ -10,7 +10,7 @@
 //! arguments of any such call.
 
 use crate::builder::Builder;
-use crate::frame_groups::REDUCTIONS;
+use crate::frame_groups::{BY_FUNCTION, REDUCTIONS};
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -98,6 +98,9 @@ impl<'db> Builder<'db> {
         let function = self.tree.child(node, Role::Function)?;
         let method = self.tree.child(function, Role::Attribute)?;
         let method = self.text_of(method);
+        if let Some(reductions) = self.column_reductions(node) {
+            return Some(reductions);
+        }
         if method != "agg" {
             let how = numbered(method)?;
             let read = made.iter().map(|new| (node, new.name.clone(), how));
@@ -132,8 +135,13 @@ impl<'db> Builder<'db> {
                 .children_with(self.keyword_value(argument), Role::Item)
                 .collect();
             let (&read, &how) = (pair.first()?, pair.get(1)?);
-            let how = numbered(self.written_text(how))?;
-            reductions.push((argument, self.written_text(read).to_owned(), how));
+            let read = self.written_text(read).to_owned();
+            // A function of the program is worked out for the values of each group.
+            if self.transforming(how).is_some() {
+                reductions.push((how, read, BY_FUNCTION));
+                continue;
+            }
+            reductions.push((argument, read, numbered(self.written_text(how))?));
         }
         Some(reductions)
     }
@@ -151,6 +159,8 @@ impl<'db> Builder<'db> {
             let read = columns.iter().find(|column| column.name == *read);
             match read.map(|read| read.element.kind(self.db)) {
                 _ if *how == 10 => true,
+                // The product of a group is worked out from its rows in their order.
+                _ if *how == 12 => false,
                 Some(TypeKind::Primitive(_)) => true,
                 Some(TypeKind::Str) => matches!(*how, 5 | 11),
                 Some(TypeKind::Optional(element)) => match element.kind(self.db) {
@@ -167,15 +177,21 @@ impl<'db> Builder<'db> {
     /// The key of each row of a grouping by `keys`, each a key column's place and its column, as
     /// one column of whole numbers, equal for two rows exactly when their keys are and in the
     /// order of the keys ([`Builder::whole_key`]). Several columns are folded into one by the
-    /// library's `paired_keys`. `unsorted` says that no reduction needs the rows sorted. The second
-    /// result is what [`Builder::paired_columns`] knows of the rows' order. The new arrays are
-    /// dropped when the statement ends. `None` after a report.
+    /// library's `paired_keys`. `unsorted` says that no reduction needs the rows sorted, for which
+    /// the library's `group_numbers` numbers more keys than its `few_numbers`. The second result is
+    /// what [`Builder::paired_columns`] knows of the rows' order. The new arrays are dropped when
+    /// the statement ends. `None` after a report.
     pub(crate) fn group_key(
         &mut self,
         keys: &[(Place, &Column<'db>)],
         unsorted: bool,
         node: NodeId,
     ) -> Option<(Place, Option<Place>)> {
+        let function = if unsorted {
+            "group_numbers"
+        } else {
+            "few_numbers"
+        };
         if let [(key, column)] = keys {
             let numbers = self.whole_key(key, column, node)?;
             // Floats, as whole numbers, lie far apart, and so may numbers.
@@ -183,7 +199,7 @@ impl<'db> Builder<'db> {
                 return Some((numbers, None));
             }
             let floats = self.is_float_key(column.element);
-            let numbers = self.numbered_keys("few_numbers", (numbers, floats), node)?;
+            let numbers = self.numbered_keys(function, (numbers, floats), node)?;
             return Some((numbers, None));
         }
         let mut whole = Vec::with_capacity(keys.len());
@@ -200,7 +216,7 @@ impl<'db> Builder<'db> {
         if known.is_some() {
             return Some((folded, known));
         }
-        let numbers = self.numbered_keys("few_numbers", (folded, false), node)?;
+        let numbers = self.numbered_keys(function, (folded, false), node)?;
         Some((numbers, None))
     }
 
@@ -277,9 +293,9 @@ impl<'db> Builder<'db> {
         Some(Place::from(empty))
     }
 
-    /// What the library's `function`, `close_numbers` or `few_numbers`, gives for the column `keys`
-    /// of whole numbers, which stand for floats when the flag beside them is set. The new array is
-    /// dropped when the statement ends. `None` after a report.
+    /// What the library's `function`, `close_numbers`, `few_numbers` or `group_numbers`, gives for
+    /// the column `keys` of whole numbers, which stand for floats when the flag beside them is
+    /// set. The new array is dropped when the statement ends. `None` after a report.
     pub(crate) fn numbered_keys(
         &mut self,
         function: &str,
@@ -377,6 +393,9 @@ impl<'db> Builder<'db> {
             TypeKind::Primitive(Primitive::Bool | Primitive::Integer(_)) => {
                 return Some(self.converted(values, element, self.int_type(), node));
             }
+            _ if let Some(dated) = self.dated(element) => {
+                return self.dated_ranks(values, dated, node);
+            }
             _ => {
                 self.unsupported(node, "a key of this type");
                 return None;
@@ -444,13 +463,17 @@ impl<'db> Builder<'db> {
             .unwrap_or(argument)
     }
 
-    /// The text the string literal `node` writes, without its quotes.
+    /// The name or the choice `node` writes: the text of a string literal without its quotes, and
+    /// that of a name as it stands, `price` in `df.price.value_counts()`.
     pub(crate) fn written_text(&self, node: NodeId) -> &'db str {
         let text = self.text_of(node);
+        if self.tree.kind(node) != SyntaxKind::StringLiteral {
+            return text;
+        }
         text.get(1..text.len().saturating_sub(1)).unwrap_or(text)
     }
 
-    /// The column of `columns` that the string literal `node` names, with its position in
+    /// The column of `columns` that `node`, a string literal or a name, gives, with its position in
     /// the tuple that stores the frame.
     pub(crate) fn named_column(
         &self,

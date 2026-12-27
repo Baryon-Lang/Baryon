@@ -1,0 +1,2 @@
+&lt;a href=&quot;x?a=1&amp;amp;b=2&quot;&gt;Barnard&#x27;s star&lt;/a&gt; é
+&lt;a href="x?a=1&amp;amp;b=2"&gt;Barnard's star&lt;/a&gt; é True

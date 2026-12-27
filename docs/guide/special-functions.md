@@ -195,7 +195,7 @@ argument, to the accuracy the reference states. The differences:
 | Values off by more than 64 ULP in some cases | Within the stated accuracy everywhere it is tested | Each function is checked against values recorded with mpmath; the [accuracy table](../reference/special-functions.md#accuracy) gives SciPy's worst error beside Baryon's |
 | `airy(x)` returns four arrays | Returns a `tuple[f64, f64, f64, f64]` | Ai, Ai′, Bi and Bi′, in SciPy's order |
 
-The reference's [Not built yet](../reference/special-functions.md#not-built-yet) section lists
+The reference's [Coming](../reference/special-functions.md#coming) section lists
 the functions still to come.
 
 ## 6. How fast

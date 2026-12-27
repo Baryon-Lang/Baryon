@@ -7,7 +7,8 @@ each is compressed by the codec named:
 - `NOCOMPRESS` stores the tile's numbers big-endian; `GZIP_1` gzips them, and `GZIP_2` gzips
   them with their bytes shuffled, every number's first byte, then every second byte, and so on.
   Gzip runs at level 9 and records the time of writing, as Python's `gzip.compress` does.
-- `RICE_1` and `PLIO_1` are `<std>/fits_rice.byn`'s and `<std>/fits_plio.byn`'s coders.
+- `RICE_1`, `PLIO_1` and `HCOMPRESS_1` are the coders of `<std>/fits_rice.byn`,
+  `<std>/fits_plio.byn` and `<std>/fits_hcompress.byn`.
 
 Floats are quantized by `<std>/fits_quantize.byn` unless `quantize_level` is 0; a tile that does
 not quantize is gzipped whole in `GZIP_COMPRESSED_DATA`, as AstroPy does.
@@ -18,6 +19,7 @@ every core (roadmap 4.2.5.6); the bytes do not depend on the number of cores.
 
 import gzip
 from time import time
+from fits_hcompress import hcompress_coded
 from fits_plio import plio_coded
 from fits_quantize import quantized, random_values
 from fits_rice import rice_coded
@@ -177,10 +179,10 @@ def _corners(pixels: Pixels, tile: tuple[int, int, int]) -> list[tuple[int, int,
 
 
 def _coded(
-    values: Array[i64, 1], width: int, codec: str, stamp: int
+    values: Array[i64, 1], columns: int, width: int, codec: str, stamp: int
 ) -> Raises[Array[u8, 1], OSError | ValueError]:
-    """The whole numbers `values`, `width` bytes each, compressed by `codec`; `stamp` is the time
-    gzip records."""
+    """The whole numbers `values`, rows of `columns`, `width` bytes each, compressed by `codec`;
+    `stamp` is the time gzip records."""
     bytepix = 1 if width == 1 else 2 if width == 2 else 4
     if codec == "RICE_1":
         return rice_coded(values, 32, bytepix)
@@ -189,6 +191,8 @@ def _coded(
             if values[index] < 0 or values[index] >= 16777216:
                 raise ValueError("data out of range for PLIO compression (0 - 2**24)")
         return plio_coded(values)
+    if codec == "HCOMPRESS_1":
+        return hcompress_coded(values, len(values) // columns, columns)
     data = _big(values, width)
     if codec == "GZIP_1":
         return _gzipped(data, stamp)
@@ -197,10 +201,15 @@ def _coded(
     return data
 
 
+def _narrow(codec: str) -> bool:
+    """Whether `codec` codes whole numbers only, of 32 bits at most."""
+    return codec in ["RICE_1", "PLIO_1", "HCOMPRESS_1"]
+
+
 def _narrowed(pixels: Pixels, codec: str) -> Raises[tuple[Array[i64, 1], str], ValueError]:
-    """The 64-bit whole numbers of `pixels` as `RICE_1` and `PLIO_1` take them, in 32 bits, and
-    the `BZERO` they then need, as AstroPy narrows them. Raises AstroPy's `ValueError` when a
-    number does not fit."""
+    """The 64-bit whole numbers of `pixels` as `RICE_1`, `PLIO_1` and `HCOMPRESS_1` take them,
+    in 32 bits, and the `BZERO` they then need, as AstroPy narrows them. Raises AstroPy's
+    `ValueError` when a number does not fit."""
     unsigned = pixels.zero != ""
     count = len(pixels.wholes)
     out = Array.fill((count,), i64(0))
@@ -225,14 +234,12 @@ def _checked(
     pixels: Pixels, codec: str, tile: tuple[int, int, int], level: f64, method: int
 ) -> Raises[None, ValueError]:
     """Raises `ValueError` for what AstroPy refuses or writes wrongly: a codec it does not know,
-    `HCOMPRESS_1`, which is not written yet, a tile that is not positive, a dither method other
-    than -1, 1 or 2, a level that is NaN or past an `f32`, `PLIO_1` of unsigned numbers wider
-    than 8 bits, and floats kept whole by `RICE_1` or `PLIO_1`, which code whole numbers only."""
+    a tile that is not positive, a dither method other than -1, 1 or 2, a level that is NaN or past
+    an `f32`, `PLIO_1` of unsigned numbers wider than 8 bits, and floats kept whole by a codec that
+    codes whole numbers only."""
     if codec not in _codecs():
         message = "Unknown compression type provided (supported are 'NOCOMPRESS', 'RICE_1', "
         raise ValueError(message + "'GZIP_1', 'GZIP_2', 'PLIO_1', 'HCOMPRESS_1')")
-    if codec == "HCOMPRESS_1":
-        raise ValueError("HCOMPRESS_1 tiles are not written yet (roadmap 4.2.5.4)")
     if tile[0] < 1 or tile[1] < 1 or tile[2] < 1:
         raise ValueError("tile_shape must be positive")
     if method != -1 and method != 1 and method != 2:
@@ -242,9 +249,43 @@ def _checked(
     if codec == "PLIO_1" and pixels.zero != "" and pixels.bitpix > 8:
         message = "PLIO_1 compression does not support unsigned integers larger than 8 bits"
         raise ValueError(message)
-    if pixels.bitpix < 0 and level == 0.0 and (codec == "RICE_1" or codec == "PLIO_1"):
+    if pixels.bitpix < 0 and level == 0.0 and _narrow(codec):
         message = f"{codec} compresses whole numbers: floats kept whole need GZIP_1, GZIP_2 "
         raise ValueError(message + "or NOCOMPRESS")
+
+
+def fitted_tile(pixels: Pixels, settings: Settings) -> Raises[tuple[int, int, int], ValueError]:
+    """The planes, rows and columns of the tiles of `pixels`: those `settings` ask for, but for
+    `HCOMPRESS_1`, which codes rows together, AstroPy's own choice in place of tiles of one row.
+
+    That choice is tiles of 16 rows, or of another height from 14 to 30 when the last tile would
+    have fewer than 4, and of the whole image up to 30 rows, for which AstroPy writes the number of
+    columns as the height. Raises AstroPy's `ValueError` when a side of the image or of a tile is
+    shorter than 4 pixels, or a tile holds more than one plane.
+    """
+    tile = settings.tile
+    if settings.codec != "HCOMPRESS_1":
+        return tile
+    rows = pixels.rows
+    columns = pixels.columns
+    if rows < 4 or columns < 4:
+        raise ValueError("Hcompress minimum image dimension is 4 pixels")
+    if tile[0] == 1 and tile[1] == 1 and tile[2] == columns:
+        tall = columns if rows <= 30 else 0
+        for height in [16, 24, 20, 30, 28, 26, 22, 18, 14, 17]:
+            if tall == 0 and (rows % height == 0 or rows % height > 3 or height == 17):
+                tall = height
+        tile = (1, tall, columns)
+    if tile[1] < 4 or tile[2] < 4:
+        raise ValueError("Hcompress minimum tile dimension is 4 pixels")
+    if tile[0] > 1:
+        message = "HCOMPRESS can only support 2-dimensional tile sizes.All but two of the "
+        raise ValueError(message + "tile_shape dimensions must be set to 1.")
+    if 0 < columns % tile[2] < 4:
+        raise ValueError("Last tile along 1st dimension has less than 4 pixels")
+    if 0 < rows % tile[1] < 4:
+        raise ValueError("Last tile along 2nd dimension has less than 4 pixels")
+    return tile
 
 
 def _whole_tile(
@@ -253,7 +294,8 @@ def _whole_tile(
     """The tile at `corner` of an image of whole numbers, compressed; `stamp` is the time gzip
     records."""
     values = _cut(pixels, corner, settings.tile)
-    data = _coded(values, pixels.bitpix // 8, settings.codec, stamp)
+    columns = min(settings.tile[2], pixels.columns - corner[2])
+    data = _coded(values, columns, pixels.bitpix // 8, settings.codec, stamp)
     return Tile(data, 0.0, 0.0, False, False, False)
 
 
@@ -276,7 +318,8 @@ def _float_tile(
             values, settings.level, settings.method, start, width == 4, randoms
         )
         if done:
-            data = _coded(wholes, 4, settings.codec, stamp)
+            columns = min(settings.tile[2], pixels.columns - corner[2])
+            data = _coded(wholes, columns, 4, settings.codec, stamp)
             return Tile(data, scale, offset, False, blanked, False)
     data = _big_floats(values, width)
     if settings.codec == "GZIP_2" and not quantize:
@@ -329,7 +372,7 @@ def compressed(pixels: Pixels, settings: Settings) -> Raises[Coded, OSError | Va
         seed = _seed(pixels, settings.tile, settings.seed)
     zero = pixels.zero.copy()
     bitpix = pixels.bitpix
-    if bitpix == 64 and (codec == "RICE_1" or codec == "PLIO_1"):
+    if bitpix == 64 and _narrow(codec):
         wholes, zero = _narrowed(pixels, codec)
         bitpix = 32
         narrowed = Pixels(

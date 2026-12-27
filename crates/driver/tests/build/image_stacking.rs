@@ -59,6 +59,7 @@ no weight: weights must be >= 0, and one of them > 0
 a weight that is no number: weights must be finite
 three scales: scales must have one number for each of the 2 frames
 an infinite offset: offsets must be finite
+a clip that grows: a stack takes no grow: the frames before and after are not near
 (0, 3) (0, 3)
 nan 0 6.0 1
 ";
@@ -88,7 +89,6 @@ columns.npy: an array stored by columns cannot be read in rows
 one_axis.npy: a frame has 2 axes, and this array has not
 complex.npy: a frame holds whole numbers or floats, and this file <c16
 cube.fits: a frame has 2 axes, and this image has 3
-hcompress.fits: HCOMPRESS_1 tiles are not read yet (roadmap 4.2.5.4)
 cut_f64.fits: the file is cut short inside its pixels
 cut_big_f8.npy: the file is cut short inside its pixels
 damaged_rice.fits: a RICE_1 tile has unused bytes at its end

@@ -9,7 +9,9 @@ both (roadmap 3.20.7) are here. `minimize` by BFGS, conjugate gradients and Newt
 systems of equations and `linear_sum_assignment` are on
 [Gradients, equations and assignment](optimize-methods.md), `linprog` and `milp` on
 [Linear programs](optimize-programs.md), and `differential_evolution` and its like on
-[Searches of a whole box](optimize-global.md).
+[Searches of a whole box](optimize-global.md). `fixed_point`, `approx_fprime`, `check_grad`
+and `isotonic_regression` are on
+[Fixed points, slopes by differences and rising fits](optimize-tools.md).
 
 | Name | Method | SciPy |
 | --- | --- | --- |
@@ -113,10 +115,11 @@ def main() -> Raises[None, RuntimeError]:
 ```
 
 The search starts from 1 for each parameter unless `p0` gives a first guess, which a model with
-exponentials or sines usually needs: `p0=Array([1.0, 2.5])`. A model may be a `lambda`,
-`curve_fit(lambda x, a, b: a * x + b, x, y, p0=first)`. For a model of a single parameter `p0` is a
-number, as SciPy allows, `curve_fit(lambda x, a: a * x, x, y, p0=2.0)`; an array there says that the
-model takes an array.
+exponentials or sines usually needs: `p0=[2.5, 1]`, a list as in SciPy, or an array. A list that a
+variable holds must be of floats. A model may be a `lambda`,
+`curve_fit(lambda x, a, b: a * x + b, x, y, p0=[2.5, 1])`. For a model of a single parameter `p0` is
+a number, as SciPy allows, `curve_fit(lambda x, a: a * x, x, y, p0=2.0)`; an array there says that
+the model takes an array.
 
 This form is for one to six parameters. A model with more, or one whose number of parameters is
 not fixed, takes them all as one array, and then `p0` must be given, since it says how many there
@@ -133,7 +136,7 @@ popt, pcov = curve_fit(line, x, y, Array([1.0, 1.0]))
 
 | Argument | Meaning | Default |
 | --- | --- | --- |
-| `p0` | The first guess, one value for each parameter; needed when the model takes one array | 1 for each |
+| `p0` | The first guess, one value for each parameter, a list or an array; needed, as an array, when the model takes one | 1 for each |
 | `sigma` | The uncertainty of each `ydata` value: each residual is divided by it | `None` |
 | `absolute_sigma` | `True` leaves `pcov` as it comes from `sigma`; `False` scales it by the reduced chi-square, the sum of squared residuals over `len(ydata) - len(p0)` | `False` |
 | `method` | Only `"lm"` is built | `"lm"` |
@@ -294,7 +297,7 @@ estimate. `tol <= 0`, `maxiter < 1` and an `x1` equal to `x0` panic with SciPy's
 
 ## One entry for every method
 
-`root_scalar(f, args=(), method=...)` reaches each root finder above through one name, as SciPy's
+`root_scalar(f, args=(), *, method=...)` reaches each root finder above through one name, as SciPy's
 `scipy.optimize.root_scalar` does, and always gives a `RootResults`. The method is written as a
 literal, and it decides which other arguments the call takes; each method's options are keyword
 arguments with that method's defaults ([decision 0071](../decisions/0071-optimize-api.md),

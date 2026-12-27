@@ -1,0 +1,188 @@
+"""NumPy's functions that read an array as a set of numbers: `Array.isin`, `Array.intersect1d`,
+`Array.union1d`, `Array.setdiff1d` and `Array.setxor1d`, and `Array.digitize`, which finds the bin
+of each number (roadmap 1.14.63).
+
+Programs call them through `Array` (decision 0043), and none can import this file. The checker picks
+`isin_matrix` for a matrix, `isin_whole` and `isin_whole_matrix` for `int`s, and `isin_one` and
+`digitize_one` for one number. A NaN equals nothing, not even a NaN, as in NumPy.
+"""
+
+from arrays_order import searchsorted, searchsorted_many, unique
+from frame_order import sorted_values
+
+# The most numbers `isin_whole` marks in its table for each element of the two arrays.
+_SPAN: Final = 6
+# Between this and its negative the difference of two numbers is an `int`.
+_FAR: Final = 4611686018427387904
+
+
+def _holds[T: Number](ordered: Array[T, 1], value: T) -> bool:
+    """Whether `value` is in the array `ordered`, whose elements rise."""
+    place = searchsorted(ordered, value)
+    return place < len(ordered) and ordered[place] == value
+
+
+def isin_one[T: Number](
+    element: T, test_elements: Array[T, 1], assume_unique: bool = False, invert: bool = False
+) -> bool:
+    """`Array.isin(x, test_elements)` of one number: whether it is among them."""
+    for value in test_elements:
+        if value == element:
+            return not invert
+    return invert
+
+
+def isin[T: Number](
+    element: Array[T, 1],
+    test_elements: Array[T, 1],
+    assume_unique: bool = False,
+    invert: bool = False,
+) -> Array[bool, 1]:
+    """`Array.isin(element, test_elements)`: for each number of `element` whether it is among
+    `test_elements`, or with `invert` whether it is not, as `numpy.isin`. `assume_unique` is taken
+    as NumPy takes it and changes nothing. Cost: a sort of `test_elements`, and about
+    `log2(len(test_elements))` comparisons for each number."""
+    ordered = sorted_values(test_elements)
+    result: Array[bool, 1] = Array.fill(len(element), invert)
+    for i in range(len(element)):
+        if _holds(ordered, element[i]):
+            result[i] = not invert
+    return result
+
+
+def isin_matrix[T: Number](
+    element: Array[T, 2],
+    test_elements: Array[T, 1],
+    assume_unique: bool = False,
+    invert: bool = False,
+) -> Array[bool, 2]:
+    """`isin` of each element of a matrix."""
+    lined = isin(element.flatten(), test_elements, assume_unique, invert)
+    return lined.reshape(element.shape).copy()
+
+
+def isin_whole(
+    element: Array[int, 1],
+    test_elements: Array[int, 1],
+    assume_unique: bool = False,
+    invert: bool = False,
+) -> Array[bool, 1]:
+    """`isin` of `int`s. When `test_elements` span few numbers, such as labels, they are marked in a
+    table and each element costs one look; the table is as long as the span, at most
+    `_SPAN` times the number of elements of both arrays."""
+    if len(test_elements) == 0:
+        return Array.fill(len(element), invert)
+    low, high = test_elements.min(), test_elements.max()
+    small = low > -_FAR and high < _FAR
+    if not small or high - low > _SPAN * (len(element) + len(test_elements)):
+        return isin(element, test_elements, assume_unique, invert)
+    held: Array[bool, 1] = Array.fill(high - low + 1, invert)
+    for value in test_elements:
+        held[value - low] = not invert
+    result: Array[bool, 1] = Array.fill(len(element), invert)
+    for i in range(len(element)):
+        if low <= element[i] and element[i] <= high:
+            result[i] = held[element[i] - low]
+    return result
+
+
+def isin_whole_matrix(
+    element: Array[int, 2],
+    test_elements: Array[int, 1],
+    assume_unique: bool = False,
+    invert: bool = False,
+) -> Array[bool, 2]:
+    """`isin_whole` of each element of a matrix, such as the labels of an image."""
+    lined = isin_whole(element.flatten(), test_elements, assume_unique, invert)
+    return lined.reshape(element.shape).copy()
+
+
+def _joined[T: Number](ar1: Array[T, 1], ar2: Array[T, 1]) -> Array[T, 1]:
+    """The numbers of `ar1` and then those of `ar2` in one array."""
+    result = Array.zeros(len(ar1) + len(ar2), T)
+    result[:len(ar1)] = ar1
+    result[len(ar1):] = ar2
+    return result
+
+
+def _together[T: Number](
+    ar1: Array[T, 1], ar2: Array[T, 1], assume_unique: bool
+) -> Array[T, 1]:
+    """The distinct numbers of `ar1` and those of `ar2` in one rising array, which holds a number
+    that both have twice."""
+    if assume_unique:
+        return sorted_values(_joined(ar1, ar2))
+    return sorted_values(_joined(unique(ar1), unique(ar2)))
+
+
+def intersect1d[T: Number](
+    ar1: Array[T, 1], ar2: Array[T, 1], assume_unique: bool = False
+) -> Array[T, 1]:
+    """`Array.intersect1d(ar1, ar2)`: the distinct numbers that both arrays hold, in rising order,
+    as `numpy.intersect1d`. With `assume_unique` neither may hold a number twice, which saves two
+    of the three sorts and is not checked."""
+    both = _together(ar1, ar2, assume_unique)
+    if len(both) == 0:
+        return both
+    return both[:-1][both[1:] == both[:-1]]
+
+
+def union1d[T: Number](ar1: Array[T, 1], ar2: Array[T, 1]) -> Array[T, 1]:
+    """`Array.union1d(ar1, ar2)`: the distinct numbers that either array holds, in rising order, as
+    `numpy.union1d`. Cost: one sort of both."""
+    return unique(_joined(ar1, ar2))
+
+
+def setdiff1d[T: Number](
+    ar1: Array[T, 1], ar2: Array[T, 1], assume_unique: bool = False
+) -> Array[T, 1]:
+    """`Array.setdiff1d(ar1, ar2)`: the distinct numbers of `ar1` that `ar2` does not hold, in
+    rising order, as `numpy.setdiff1d`. With `assume_unique` they keep the order of `ar1`, and one
+    that `ar1` holds twice stays twice."""
+    if assume_unique:
+        return ar1[isin(ar1, ar2, invert=True)]
+    own = unique(ar1)
+    return own[isin(own, ar2, invert=True)]
+
+
+def setxor1d[T: Number](
+    ar1: Array[T, 1], ar2: Array[T, 1], assume_unique: bool = False
+) -> Array[T, 1]:
+    """`Array.setxor1d(ar1, ar2)`: the distinct numbers that only one of the arrays holds, in rising
+    order, as `numpy.setxor1d`."""
+    both = _together(ar1, ar2, assume_unique)
+    alone: Array[bool, 1] = Array.fill(len(both), True)
+    for i in range(1, len(both)):
+        if both[i] == both[i - 1]:
+            alone[i - 1] = False
+            alone[i] = False
+    return both[alone]
+
+
+def _falling[T: Number](bins: Array[T, 1]) -> bool:
+    """Whether `bins` falls from its first number to its last. Panics when it neither rises nor
+    falls all the way, where NumPy raises `ValueError`."""
+    down = len(bins) > 0 and bins[0] > bins[len(bins) - 1]
+    for i in range(1, len(bins)):
+        in_order = bins[i - 1] >= bins[i] if down else bins[i - 1] <= bins[i]
+        assert in_order, "bins must be monotonically increasing or decreasing"
+    return down
+
+
+def digitize_one[T: Number](x: T, bins: Array[T, 1], right: bool = False) -> int:
+    """`Array.digitize(x, bins)` of one number: the bin it falls in."""
+    side = "left" if right else "right"
+    if _falling(bins):
+        return len(bins) - searchsorted(bins[::-1], x, side)
+    return searchsorted(bins, x, side)
+
+
+def digitize[T: Number](x: Array[T, 1], bins: Array[T, 1], right: bool = False) -> Array[int, 1]:
+    """`Array.digitize(x, bins)`: for each number of `x` the position `i` of the bin it falls in,
+    `bins[i - 1] <= x < bins[i]`, as `numpy.digitize`: 0 below the first edge and `len(bins)` past
+    the last. With `right` a bin holds its right edge and not its left. The edges may also fall.
+    Cost: a pass over `bins` and about `log2(len(bins))` comparisons for each number."""
+    side = "left" if right else "right"
+    if _falling(bins):
+        return len(bins) - searchsorted_many(bins[::-1], x, side)
+    return searchsorted_many(bins, x, side)

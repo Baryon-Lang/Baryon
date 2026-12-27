@@ -405,6 +405,23 @@ FILES["rice_split_30"] = tile([
     "TFORM1  = '1PB'",
 ], "0000001e0000000000000001f8000000000000000001ffffffffffffffffffffffffffffffff")
 
+# A blank HCOMPRESS_1 tile, whose 25 bytes may claim any size (pull request #3148).
+FILES["blank_and_huge"] = tile([
+    "NAXIS1  =                    8",
+    "NAXIS2  =                    1",
+    "PCOUNT  =                   26",
+    "TFIELDS =                    1",
+    "ZCMPTYPE= 'HCOMPRESS_1'",
+    "ZBITPIX =                   16",
+    "ZNAXIS  =                    2",
+    "ZNAXIS1 =                60000",
+    "ZNAXIS2 =                60000",
+    "ZTILE1  =                60000",
+    "ZTILE2  =                60000",
+    "TTYPE1  = 'COMPRESSED_DATA'",
+    "TFORM1  = '1PB'",
+], "0000001a00000000" + "dd990000ea600000ea60" + "00" * 16)
+
 
 for name, data in FILES.items():
     with open(os.path.join(HERE, f"{name}.fits"), "wb") as f:

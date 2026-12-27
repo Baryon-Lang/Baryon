@@ -18,7 +18,15 @@ from fits import Header
 from fits_image_header import compressed, header_cards, image_cards
 from fits_make import layout_of
 from fits_open import HDU, Place
-from fits_tiles_header import cards_added, damaged, data_bytes, packed_twice, text, value
+from fits_tiles_header import (
+    cards_added,
+    damaged,
+    data_bytes,
+    hdu_name,
+    packed_twice,
+    text,
+    value,
+)
 from frame_fits_write import fits_card, fits_header
 from gzip_reader import Reader, reader
 
@@ -147,17 +155,29 @@ def gzip_hdu_at(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSErr
 
 
 def gzip_table(path: str) -> Raises[int, OSError]:
-    """The first HDU of the gzipped file `path` that is a binary table, 0 when none is."""
+    """The first HDU of the gzipped file `path` that is a table, 0 when none is."""
     file = _unzipped(path)
     number = 0
     while True:
         cards, size = file.header(number)
-        if number > 0 and text(value(cards, "XTENSION")) in ["BINTABLE", "A3DTABLE"]:
+        if number > 0 and text(value(cards, "XTENSION")) in ["BINTABLE", "A3DTABLE", "TABLE"]:
             return number
         if len(cards) == 0:
             return 0
         file.skip(size + _filled(size))
         number += 1
+
+
+def gzip_names(path: str) -> Raises[list[str], OSError]:
+    """The name of each HDU of the gzipped file `path`, `""` for one without."""
+    file = _unzipped(path)
+    names: list[str] = []
+    while True:
+        cards, size = file.header(len(names))
+        if len(cards) == 0:
+            return names
+        names.append(hdu_name(cards))
+        file.skip(size + _filled(size))
 
 
 def cards_read(path: str, ext: int, cards: Owned[list[str]]) -> Raises[list[str], OSError]:

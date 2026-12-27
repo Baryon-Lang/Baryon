@@ -11,6 +11,7 @@ The files here are FITS files crafted to break a reader, one for each of Neon's 
 | --- | --- | --- |
 | `slash_in_extname.fits` | A primary image whose `EXTNAME` is `'A/B'` and whose `CHECKSUM` and `DATASUM` are wrong | #1733 |
 | `too_many_pixels.fits` | A compressed image of 10^12 pixels in 8 bytes of tiles | #1734 |
+| `blank_and_huge.fits` | A blank `HCOMPRESS_1` tile that claims 60,000 by 60,000 pixels in 26 bytes | #3148 |
 | `too_many_axes.fits` | A table with `NAXIS = 999999999` | #1735 |
 | `short_row.fits` | A compressed image whose rows are 4 bytes, too short for a descriptor | #1736 |
 | `huge_descriptor.fits` | A `Q` descriptor whose count is 2^62 | #1737 |

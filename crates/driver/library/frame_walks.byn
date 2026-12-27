@@ -152,6 +152,29 @@ def summed_whole_rows(values: Array[i64, 1], starts: Array[i64, 1]) -> Array[i64
     return result
 
 
+def products_so_far(values: Array[f64, 1], starts: Array[i64, 1]) -> Array[f64, 1]:
+    """`cumprod()` of each group: the product of its values so far. A missing value stays missing
+    and is left out of the products after it."""
+    result = Array.fill((len(values),), nan)
+    for group in range(len(starts) - 1):
+        product = 1.0
+        for at in range(starts[group], starts[group + 1]):
+            value = values[at]
+            if value == value:
+                product *= value
+                result[at] = product
+    return result
+
+
+def whole_products_so_far(values: Array[i64, 1], starts: Array[i64, 1]) -> Array[i64, 1]:
+    """`products_so_far` of whole numbers. A product past an `i64` panics in a debug build."""
+    result = values.copy()
+    for group in range(len(starts) - 1):
+        for at in range(starts[group] + 1, starts[group + 1]):
+            result[at] *= result[at - 1]
+    return result
+
+
 def furthest_rows[T: Number](
     values: Array[T, 1], starts: Array[i64, 1], largest: bool
 ) -> Array[T, 1]:

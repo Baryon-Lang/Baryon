@@ -110,7 +110,7 @@ class Combiner(Struct):
         set_sigma(rejection, low_thresh, high_thresh, func, dev_func, maxiters)
         reject_cube(self.data_arr.data, self.data_arr.mask, rejection)
 
-    def average_combine(self, scale_to: f64 | None = None) -> Raises[CCDData, ValueError]:
+    def average_combine(self, *, scale_to: f64 | None = None) -> Raises[CCDData, ValueError]:
         """The average of the values left at each pixel, by `weights` when they are set. Its
         uncertainty is their standard deviation over the root of how many there are, without the
         weights, as in ccdproc. Its mask is true where none is left, and `NCOMBINE` in its `meta` is
@@ -119,13 +119,13 @@ class Combiner(Struct):
         Raises `ValueError` when `weights` or `scaling` is not one finite number for each frame."""
         return self._combined(Method.AVERAGE, scale_to)
 
-    def median_combine(self, scale_to: f64 | None = None) -> Raises[CCDData, ValueError]:
+    def median_combine(self, *, scale_to: f64 | None = None) -> Raises[CCDData, ValueError]:
         """The median of the values left at each pixel, which `weights` do not change. Its
         uncertainty is 1.4826 times their median absolute deviation, over the root of how many there
         are. The rest is as for `average_combine`."""
         return self._combined(Method.MEDIAN, scale_to)
 
-    def sum_combine(self, scale_to: f64 | None = None) -> Raises[CCDData, ValueError]:
+    def sum_combine(self, *, scale_to: f64 | None = None) -> Raises[CCDData, ValueError]:
         """The sum of the values left at each pixel. **A pixel with a value thrown out has a smaller
         sum**: multiply an average by the number of frames where that matters. The rest is as for
         `average_combine`."""

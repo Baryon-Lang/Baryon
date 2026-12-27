@@ -166,7 +166,10 @@ impl<'db> Builder<'db> {
         let values: Vec<(Option<Argument<'db>>, Option<Argument<'db>>)> = values
             .iter()
             .map(|&argument| match self.unit_text(argument) {
-                Some((name, true)) => (None, Some(self.text(&name))),
+                Some((name, true)) => {
+                    self.unit_calls(argument);
+                    (None, Some(self.text(&name)))
+                }
                 Some((suffix, false)) => {
                     let value = self.print_argument(argument);
                     (Some(value), Some(self.text(&suffix)))

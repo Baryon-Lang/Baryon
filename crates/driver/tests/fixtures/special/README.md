@@ -3734,3 +3734,87 @@ show("log1pmx", polynomial(atanh_rest, 0, mp.mpf(1) / 9, 9, 0))
 lifted = lambda x: mp.root((mp.zeta(x) - 1) * (x - 1), 4)
 show("_zetac_near", polynomial(lifted, 2, 5, 12), polynomial(lifted, 5, 12, 16))
 ```
+
+## Series for large shapes
+
+`beta_both_large` in `special_beta_large.byn` and `_temme_coefficients` in
+`special_incomplete_gamma.byn` hold the coefficients of one series, which this script works out in
+fractions and prints as the library holds them, rounded once. It needs nothing but Python.
+
+**The series.** With N = a + b, p = a/N, q = b/N, m = ab/N and t = p + pq τ, the density
+tᵃ (1 − t)ᵇ/(t (1 − t)) of a beta variable is, but for a constant, e^(−m v²/2) dt/(t (1 − t)), where
+½ v² = −(ln(1 + qτ)/q + ln(1 − pτ)/p) and v has the sign of τ. From v dv = τ dτ/((1 + qτ)(1 − pτ)),
+which is τ dt/(t (1 − t)), what is left to integrate is e^(−m v²/2) g(v) dv with g = v/τ, and g
+solves
+
+v g′ = g − g³ − d v g² + pq v² g, with d = q − p and pq = (1 − d²)/4.
+
+So its coefficients gₙ are polynomials in d with rational coefficients: even powers for an even n,
+odd ones for an odd n, and the library holds them as polynomials in s = d². Integrating by parts
+turns vⁿ into −vⁿ⁻¹/m plus (n − 1)/m of the integral of vⁿ⁻², which gives the sums in `_slopes`, and
+the even ones that reach v⁰ add to the constant 1 + g₂/m + 3 g₄/m² + ⋯.
+
+The change of variable and the integration by parts are Temme's (N. M. Temme, *Special Functions*,
+1996; DLMF 8.12 and 8.18(ii)). As b grows without end, d becomes 1 and the variable a gamma
+variable, so the same numbers at d = 1 are the coefficients of c₀ and c₁ in DLMF 8.12.8.
+DiDonato and Morris published those to 15 digits (Algorithm 654), and these agree with theirs to
+their last digit or so. The library held theirs until 1.0.0, one of them with a wrong sign, too
+small to change a result.
+
+```python
+from fractions import Fraction
+
+
+def product(first, second):
+    """The product of two polynomials, lowest power first."""
+    result = [Fraction(0)] * (len(first) + len(second) - 1)
+    for i, one in enumerate(first):
+        for j, other in enumerate(second):
+            result[i + j] += one * other
+    return result
+
+
+def total(*parts):
+    """The sum of polynomials."""
+    size = max(map(len, parts))
+    return [sum((part[i] for part in parts if i < len(part)), Fraction(0)) for i in range(size)]
+
+
+def times(first, second, n):
+    """The coefficient of v^n in the product of two series whose coefficients are polynomials."""
+    return total([Fraction(0)], *(product(first[i], second[n - i]) for i in range(n + 1)))
+
+
+def ratio_series(terms):
+    """g₀ to g_terms of v/τ, each a polynomial in d, lowest power first."""
+    g = [[Fraction(1)]]
+    for n in range(1, terms + 1):
+        g.append([Fraction(0)])
+        square = [times(g, g, m) for m in range(n + 1)]
+        right = [-value for value in times(g, square, n)]
+        right = total(right, product([0, Fraction(-1)], square[n - 1]))
+        if n > 1:
+            right = total(right, product([Fraction(1, 4), 0, Fraction(-1, 4)], g[n - 2]))
+        g[n] = [value / (n + 2) for value in right][: n + 1]
+    return g
+
+
+def horner(name, variable, numbers):
+    """Prints the lines that sum `numbers`, lowest power first, by Horner's rule."""
+    value = float(numbers[-1])
+    print(f"    {name} = {value!r}")
+    for number in reversed(numbers[:-1]):
+        value = float(number)
+        print(f"    {name} = {name} * {variable} {'-' if value < 0 else '+'} {abs(value)!r}")
+
+
+g = ratio_series(15)
+for n in range(1, 13):
+    horner(f"g{n}", "s", g[n][n % 2 :: 2])
+
+# d = 1 is the incomplete gamma function's.
+at_one = [sum(polynomial) for polynomial in g]
+horner("c0", "eta", at_one[1:15])
+second = [(i + 2) * at_one[i + 3] - at_one[2] * at_one[i + 1] for i in range(13)]
+horner("c1", "eta", second)
+```

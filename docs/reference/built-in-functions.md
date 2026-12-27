@@ -125,6 +125,28 @@ Write a loop with `append`.
 To take the largest or smallest of many values with no list, keep the best so far in a loop of your
 own.
 
+## `hex`, `bin` and `oct`
+
+`hex(n)`, `bin(n)` and `oct(n)` write an integer of any type in base 16, 2 or 8, with Python's
+prefix, and `int(text, base)` reads such text back (roadmap 1.7.154):
+
+```python
+def main() -> Raises[None, ValueError]:
+    print(hex(255), bin(10), oct(8), hex(-255))     # 0xff 0b1010 0o10 -0xff
+    print(int("ff", 16), int("0xff", 16))           # 255 255
+    print(int("0b1010", 0), int("zz", 36))          # 10 1295
+    print(bin(37).count("1"), f"{255:x} {5:08b}")   # 3 ff 00000101
+```
+
+- **`base`** is 2 to 36, by position or as `base=16`. The text may have spaces around it, a sign, the
+  prefix of its base and single underscores between digits. Base 0 reads what a program would
+  write: `0x1f`, `0b11` or `31`.
+- **Text that is no such number** raises `ValueError`, so the call is
+  [handled or passed on](errors.md) as `int(text)` is. So does a number past 64 bits, which
+  Python's unbounded `int` would hold.
+- **A format specification** writes the digits without the prefix, `f"{n:x}"`, or to a width with
+  zeros, `f"{n:08b}"`.
+
 ## `divmod`
 
 `divmod(a, b)` is the whole quotient and what is left over, the tuple `(a // b, a % b)`:

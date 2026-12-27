@@ -40,7 +40,7 @@ def groups() -> Raises[None, OSError | ValueError]:
     y = Array([10.0, 12.0, 30.0, 33.0, 10.0])
     ax = plt.axes()
     found = SourceGroups(x, y, SourceGrouper(6.0)(x, y))
-    found.plot(ax, 3.0, cmap="viridis", label_groups=True, label_offset=(0.0, 6.0))
+    found.plot(radius=3.0, ax=ax, cmap="viridis", label_groups=True, label_offset=(0.0, 6.0))
     texts("groups", drawn(ax))
 
 

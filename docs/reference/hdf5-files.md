@@ -195,7 +195,7 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
 - **Groups nest up to 512 deep.** A file that nests them deeper raises `OSError`, where HDF5 sets
   no limit.
 
-## Not built yet
+## Coming
 
 The mode `"a"`, which decision 0052 does not offer yet, comes later. The files external links name
 come later too, as [the differences from h5py](#differences-from-h5py) say. Datasets of strings,

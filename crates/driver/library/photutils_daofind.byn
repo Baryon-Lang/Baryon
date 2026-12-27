@@ -215,7 +215,7 @@ class DAOStarFinder(Struct):
         found or passes the filters.
         Cost: one convolution of the image with the kernel, then a few sums over a cutout the
         kernel's size for each candidate."""
-        convolved = convolve(data, self.kernel.data, "constant", 0.0)
+        convolved = convolve(data, self.kernel.data, mode="constant", cval=0.0)
         scale = 1.0
         if self.scale_threshold:
             scale = self.kernel.rel_err

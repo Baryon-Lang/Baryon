@@ -1,0 +1,97 @@
+"""The `anchored` library file: a shape measured in data units that keeps to a corner of its axes,
+as matplotlib's `AnchoredOffsetbox` holds an `Ellipse` or an `AnchoredSizeBar` its bar (decision
+0046). AstroBaryon's `add_beam` and `add_scalebar` make them.
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot,
+so a program's own `anchored.byn` is never hidden by it.
+
+How large the shape is on the page, and so where it goes, is known only when the figure is drawn;
+`draw_anchored` works it out then, by the steps of matplotlib's `AnchoredOffsetbox` and `VPacker`.
+"""
+
+from artist import Text, View, drawn_size
+from backend_bases import RendererBase
+from legend import corner_of
+from math import inf, isfinite
+from patches import Patch
+from text_box import draw_lines, text_box
+
+SEPARATION: Final = 5.0  # between the shape and its label, in points, as `add_scalebar` leaves
+
+
+class Anchored(Struct):
+    """A shape and its label in a corner of an axes. The spaces are in font sizes, those of the
+    label."""
+
+    shape: Patch  # what is drawn, in data units from any point
+    label: Text | None  # what stands under or over it, its place not used; None for a bare shape
+    corner: int  # where it goes, one of matplotlib's location codes
+    borderpad: f64  # the space between the axes' edge and the box
+    pad: f64  # the space between the box and what it holds
+    label_top: bool  # whether the label stands over the shape
+    framed: bool  # whether a white box with a black edge is behind it
+
+
+def draw_anchored[R: RendererBase](held: Anchored, view: View, renderer: InOut[R]) -> None:
+    """Draws `held` on the axes `view` shows. A shape without a finite point draws nothing."""
+    across = view.to_x(held.shape.x)
+    down = view.to_y(held.shape.y)
+    left, right = _extent(across)
+    top, bottom = _extent(down)
+    if not (isfinite(right - left) and isfinite(bottom - top)):
+        return
+    size = 10.0
+    width = right - left
+    height = bottom - top
+    text_width = 0.0
+    text_height = 0.0
+    match held.label:
+        case None:
+            pass
+        case label:
+            size = label.size
+            # matplotlib's text has the height of "lp" at least, an empty one too.
+            _, text_height, _ = renderer.get_text_width_height_descent("lp", size)
+            if label.text != "":
+                box = text_box(label, 0.0, 0.0, renderer)
+                text_width = box.right - box.left
+                text_height = box.bottom - box.top
+            width = max(width, text_width)
+            height += SEPARATION + text_height
+    pad = held.pad * size
+    whole = (width + 2.0 * pad, height + 2.0 * pad)
+    x, y = corner_of(held.corner, view, whole[0], whole[1], held.borderpad * size)
+    if held.framed:
+        renderer.draw_rectangle(x, y, whole[0], whole[1], "#ffffff", 1.0, "#000000", 1.0, False)
+    middle = x + 0.5 * whole[0]
+    above = y + pad  # where the shape's top goes
+    if held.label_top and held.label is not None:
+        above += text_height + SEPARATION
+    across = across + (middle - 0.5 * (left + right))
+    down = down + (above - top)
+    if held.shape.facecolor != "":
+        renderer.draw_polygon(across, down, held.shape.facecolor, held.shape.alpha, False)
+    edge = drawn_size(held.shape.linewidth)
+    if held.shape.edgecolor != "" and edge > 0.0:
+        renderer.draw_path(
+            across, down, held.shape.edgecolor, edge, [], "butt", held.shape.alpha, False,
+        )
+    match held.label:
+        case None:
+            pass
+        case label:
+            if label.text != "":
+                under = y + pad if held.label_top else y + whole[1] - pad - text_height
+                box = text_box(label, middle, under, renderer)
+                draw_lines(label, box, renderer)
+
+
+def _extent(places: Array[f64, 1]) -> tuple[f64, f64]:
+    """The least and the greatest of the finite `places`, or infinities without one."""
+    low = inf
+    high = -inf
+    for place in places:
+        if isfinite(place):
+            low = min(low, place)
+            high = max(high, place)
+    return (low, high)

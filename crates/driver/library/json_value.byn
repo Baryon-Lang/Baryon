@@ -1,0 +1,484 @@
+"""Internal file of `json` (roadmap 3.29.4): `Value`, which holds any JSON value, and how it reads.
+A program cannot import this file; it uses the names `json.byn` gives.
+
+A value takes 40 bytes, and a list or an object one block more for its parts. An object keeps its
+values in a list beside its names, and joins the names in one text: a file of many small records
+then takes about the memory of Python's, which shares its names between records. Finding a name
+there costs time in step with the number of names, so an object of more than `_FEW` names, or with
+a letter outside ASCII in one, keeps a `dict` from each name to its place instead.
+"""
+
+from argparse_text import quoted
+
+_FEW: Final = 24  # the most names an object keeps in one text
+
+
+class Kind(Enum):
+    """What a `Value` holds."""
+
+    NULL = 0
+    FALSE = 1
+    TRUE = 2
+    WHOLE = 3
+    REAL = 4
+    TEXT = 5
+    LIST = 6
+    OBJECT = 7
+
+
+class Parts(Struct):
+    """The values in a list or an object, in the order they were written."""
+
+    items: list[Value]
+    names: str  # up to `_FEW` plain names, each after the letter whose code is its place plus one
+    places: dict[str, int]  # otherwise the place in `items` of each name
+
+
+class Value(Struct):
+    """One JSON value: `null`, a `bool`, a number, a text, a list or an object.
+
+    `v["name"]` and `v[0]` read a part without copying it, and `len(v)`, `"name" in v` and
+    `for part in v` work as on the `dict` or the `list` it holds. `print(v)` writes what Python
+    writes for the same value.
+    """
+
+    _kind: Kind
+    _number: f64  # the number, unless it is a whole one that only `_text` holds exactly
+    _text: str
+    _parts: Parts | None
+
+    def __getitem__(self, index: int) -> Raises[Borrow[Value], ValueError]:
+        """The value at `index` of a list, counted from the end when negative. Raises when there
+        is none, or when this is no list."""
+        match self._parts:
+            case None:
+                raise ValueError(f"expected a list to read [{index}] from, found {self._said()}")
+            case parts:
+                if self._kind != Kind.LIST:
+                    raise ValueError(
+                        f"expected a list to read [{index}] from, found an object; "
+                        "loop over the names of an object with `.keys()`"
+                    )
+                size = len(parts.items)
+                at = index + size if index < 0 else index
+                if at < 0 or at >= size:
+                    raise ValueError(f"no [{index}] in a list of {size}")
+                return parts.items[at]
+
+    def __getitem__(self, name: str) -> Raises[Borrow[Value], ValueError]:
+        """The value of `name` in an object. Raises when it has no such name, or when this is no
+        object."""
+        match self._parts:
+            case None:
+                raise ValueError(f"expected an object to read {quoted(name)} from, found {self._said()}")
+            case parts:
+                if self._kind != Kind.OBJECT:
+                    raise ValueError(f"expected an object to read {quoted(name)} from, found a list")
+                at = place_of(parts, name)
+                if at < 0:
+                    raise ValueError(f"no name {quoted(name)} in the object{_listed(parts)}")
+                return parts.items[at]
+
+    def __len__(self) -> int:
+        """How many values a list or an object holds, or how many characters a text has; 0 for
+        any other value, which Python has no length for."""
+        match self._parts:
+            case None:
+                return len(self._text) if self._kind == Kind.TEXT else 0
+            case parts:
+                return len(parts.items)
+
+    def __contains__(self, name: str) -> bool:
+        """Whether an object has `name`, a list holds the text `name`, or a text has it inside."""
+        match self._parts:
+            case None:
+                return self._kind == Kind.TEXT and name in self._text
+            case parts:
+                if self._kind == Kind.OBJECT:
+                    return place_of(parts, name) >= 0
+                for item in parts.items:
+                    if item._kind == Kind.TEXT and item._text == name:
+                        return True
+                return False
+
+    def __eq__(self, other: Value) -> bool:
+        """Whether both hold the same, as Python compares them: `1` equals `1.0` and `true`, and two
+        objects are equal whatever the order of their names."""
+        return _equal(self, other)
+
+    def __eq__(self, other: str) -> bool:
+        """Whether this is the text `other`."""
+        return self._kind == Kind.TEXT and self._text == other
+
+    def __eq__(self, other: int) -> bool:
+        """Whether this is the number `other`; `true` is 1 and `false` is 0, as in Python."""
+        return _equal(self, whole_value(other))
+
+    def __eq__(self, other: float) -> bool:
+        """Whether this is the number `other`."""
+        return _equal(self, real_value(other))
+
+    def __eq__(self, other: bool) -> bool:
+        """Whether this is `other`, or the number 1 or 0 that Python takes it for."""
+        return _equal(self, whole_value(1 if other else 0))
+
+    def __bool__(self) -> bool:
+        """Python's `bool` of the value: `False` for `null`, `false`, zero and whatever is empty."""
+        if self._kind == Kind.REAL:
+            return self._number != 0.0
+        if self._kind == Kind.WHOLE:
+            return self._whole() != 0
+        return self._kind == Kind.TRUE or len(self) > 0
+
+    def __float__(self) -> Raises[float, ValueError]:
+        """The number, as `float` gives it: also of a `bool` and of a text that writes one."""
+        if self._kind == Kind.REAL:
+            return self._number
+        if self._kind == Kind.WHOLE:
+            return float(self._whole())
+        if self._kind == Kind.TEXT:
+            return float(self._text)
+        if self._kind == Kind.TRUE or self._kind == Kind.FALSE:
+            return 1.0 if self._kind == Kind.TRUE else 0.0
+        raise ValueError(f"expected a number, found {self._said()}")
+
+    def __int__(self) -> Raises[int, ValueError]:
+        """The number without its fraction, as `int` gives it: also of a `bool` and of a text that
+        writes a whole number."""
+        if self._kind == Kind.WHOLE:
+            return self._whole()
+        if self._kind == Kind.REAL:
+            number = self._number
+            if not -9223372036854775808.0 <= number < 9223372036854775808.0:
+                raise ValueError(f"cannot turn {self} into an `int` of 64 bits")
+            return int(number)
+        if self._kind == Kind.TEXT:
+            return int(self._text)
+        if self._kind == Kind.TRUE or self._kind == Kind.FALSE:
+            return 1 if self._kind == Kind.TRUE else 0
+        raise ValueError(f"expected a number, found {self._said()}")
+
+    def __str__(self) -> str:
+        """The text itself, or what Python prints for any other value."""
+        if self._kind == Kind.TEXT:
+            return self._text.copy()
+        return repr(self)
+
+    def __repr__(self) -> str:
+        """The value as Python writes it inside another."""
+        out = ""
+        _show(out, self)
+        return out
+
+    @property
+    def kind(self) -> str:
+        """The name of the Python type that holds the same value: `"dict"`, `"list"`, `"str"`,
+        `"int"`, `"float"`, `"bool"` or `"NoneType"`."""
+        match self._kind:
+            case Kind.NULL:
+                return "NoneType"
+            case Kind.FALSE | Kind.TRUE:
+                return "bool"
+            case Kind.WHOLE:
+                return "int"
+            case Kind.REAL:
+                return "float"
+            case Kind.TEXT:
+                return "str"
+            case Kind.LIST:
+                return "list"
+            case Kind.OBJECT:
+                return "dict"
+
+    def is_null(self) -> bool:
+        """Whether this is JSON's `null`, Python's `None`."""
+        return self._kind == Kind.NULL
+
+    def get(self, name: str, default: Value) -> Value:
+        """A copy of the value of `name`, or `default` when this has no such name."""
+        match self._parts:
+            case None:
+                return default.copy()
+            case parts:
+                at = place_of(parts, name) if self._kind == Kind.OBJECT else -1
+                return default.copy() if at < 0 else parts.items[at].copy()
+
+    def get(self, name: str) -> Value | None:
+        """A copy of the value of `name`, or `None` when this has no such name."""
+        match self._parts:
+            case None:
+                return None
+            case parts:
+                at = place_of(parts, name) if self._kind == Kind.OBJECT else -1
+                if at < 0:
+                    return None
+                return parts.items[at].copy()
+
+    def keys(self) -> list[str]:
+        """The names of an object, in the order they were written; none for any other value."""
+        match self._parts:
+            case None:
+                return []
+            case parts:
+                return names_of(parts)
+
+    def values(self) -> list[Value]:
+        """Copies of the values in an object or a list, in order; none for any other value."""
+        match self._parts:
+            case None:
+                return []
+            case parts:
+                return parts.items.copy()
+
+    def items(self) -> list[tuple[str, Value]]:
+        """Each name of an object with a copy of its value; none for any other value."""
+        names = self.keys()
+        match self._parts:
+            case None:
+                return []
+            case parts:
+                return [(name.copy(), parts.items[at].copy()) for at, name in enumerate(names)]
+
+    def _whole(self) -> int:
+        """The number of a value of the kind `WHOLE`."""
+        if self._text == "":
+            return int(self._number)
+        try:
+            return int(self._text)
+        except ValueError:
+            return 0  # never: `whole_value` wrote the text
+
+    def _as_whole(self) -> int:
+        """The number of a value of the kind `WHOLE`, and 1 or 0 for a `bool`."""
+        return self._whole() if self._kind == Kind.WHOLE else int(self._kind == Kind.TRUE)
+
+    def _said(self) -> str:
+        """What the value is, for an error message."""
+        match self._kind:
+            case Kind.NULL:
+                return "null"
+            case Kind.LIST:
+                return "a list"
+            case Kind.OBJECT:
+                return "an object"
+            case Kind.TEXT:
+                if len(self._text) > 40:
+                    return "the text " + quoted(self._text[:40]) + "..."
+                return "the text " + quoted(self._text)
+            case _:
+                return "the value " + repr(self)
+
+
+def _equal(left: Value, right: Value) -> bool:
+    """Whether `left` and `right` hold the same."""
+    if left._kind == Kind.WHOLE and right._kind == Kind.WHOLE:
+        return left._whole() == right._whole()
+    if _is_number(left) and _is_number(right):
+        # A whole number and one with a fraction are compared exactly, as Python does.
+        if left._kind == Kind.REAL and right._kind == Kind.REAL:
+            return left._number == right._number
+        if left._kind == Kind.REAL:
+            return _same_number(left._number, right._as_whole())
+        if right._kind == Kind.REAL:
+            return _same_number(right._number, left._as_whole())
+        return left._as_whole() == right._as_whole()
+    if left._kind != right._kind:
+        return False
+    match left._parts:
+        case None:
+            return left._text == right._text
+        case parts:
+            match right._parts:
+                case None:
+                    return False
+                case others:
+                    return _equal_parts(left._kind, parts, others)
+
+
+def _equal_parts(kind: Kind, left: Parts, right: Parts) -> bool:
+    """Whether two lists, or two objects by `kind`, hold the same."""
+    if len(left.items) != len(right.items):
+        return False
+    if kind == Kind.LIST:
+        return all(_equal(item, right.items[at]) for at, item in enumerate(left.items))
+    for at, name in enumerate(names_of(left)):
+        other = place_of(right, name)
+        if other < 0 or not _equal(left.items[at], right.items[other]):
+            return False
+    return True
+
+
+def _is_number(value: Value) -> bool:
+    """Whether `value` is a number, or a `bool`, which Python compares as one."""
+    return value._kind in (Kind.WHOLE, Kind.REAL, Kind.TRUE, Kind.FALSE)
+
+
+def _same_number(real: float, whole: int) -> bool:
+    """Whether `real` is exactly `whole`."""
+    return -9223372036854775808.0 <= real < 9223372036854775808.0 and (
+        real == float(whole) and int(real) == whole
+    )
+
+
+def whole_value(number: int) -> Value:
+    """The value of a whole number. One past 2 to the power 53, where a float skips some, is kept
+    as text."""
+    if -9007199254740992 <= number <= 9007199254740992:
+        return Value(Kind.WHOLE, float(number), "", None)
+    return Value(Kind.WHOLE, 0.0, f"{number}", None)
+
+
+def null_value() -> Value:
+    """The value `null`."""
+    return Value(Kind.NULL, 0.0, "", None)
+
+
+def truth_value(truth: bool) -> Value:
+    """The value `true` or `false`."""
+    return Value(Kind.TRUE if truth else Kind.FALSE, 0.0, "", None)
+
+
+def real_value(number: float) -> Value:
+    """The value of a number with a fraction or an exponent."""
+    return Value(Kind.REAL, number, "", None)
+
+
+def text_value(text: str) -> Value:
+    """The value of a text."""
+    return Value(Kind.TEXT, 0.0, text.copy(), None)
+
+
+def list_value(items: Owned[list[Value]]) -> Value:
+    """The list of `items`."""
+    return Value(Kind.LIST, 0.0, "", Parts(items, "", {}))
+
+
+def place_of(parts: Parts, name: str) -> int:
+    """The place in `parts.items` of the value of `name`, or -1. The marks around a name are one
+    apart, so a `name` that holds a mark itself is not found across two names."""
+    if parts.names == "":
+        at = parts.places.get(name)
+        return -1 if at is None else at
+    wanted = len(name)
+    start = parts.names.find(name, 1)
+    while 0 < start < len(parts.names) - wanted:
+        before = ord(parts.names[start - 1])
+        if before < 32 and ord(parts.names[start + wanted]) == before + 1:
+            return before - 1
+        start = parts.names.find(name, start + 1)
+    return -1
+
+
+def names_of(parts: Parts) -> list[str]:
+    """The names of an object, in the order of `parts.items`."""
+    if parts.names == "":
+        return [name.copy() for name in parts.places]
+    names: list[str] = []
+    start = 1
+    for k in range(1, len(parts.names)):
+        if parts.names[k] < " ":
+            names.append(parts.names[start:k])
+            start = k + 1
+    return names
+
+
+def joined_names(value: Value) -> str:
+    """The names of an object in one text as `Parts` joins them, or `""` when it does not."""
+    match value._parts:
+        case None:
+            return ""
+        case parts:
+            return parts.names.copy()
+
+
+def object_value(items: Owned[list[Value]], names: list[str]) -> Value:
+    """The object whose value at each place of `items` has the name there in `names`, which are
+    all different."""
+    if 0 < len(names) <= _FEW and _plain(names):
+        joined = "\x01"
+        for at, name in enumerate(names):
+            joined += name + chr(at + 2)
+        return Value(Kind.OBJECT, 0.0, "", Parts(items, joined.copy(), {}))
+    places: dict[str, int] = {}
+    for at, name in enumerate(names):
+        places[name.copy()] = at
+    return Value(Kind.OBJECT, 0.0, "", Parts(items, "", places))
+
+
+def named_values(items: Owned[list[Value]], names: list[str]) -> Value:
+    """The object of `names` and `items`. A name that comes more than once keeps its first place and
+    its last value, as in Python."""
+    seen: dict[str, int] = {}
+    if len(names) <= 16:
+        twice = False
+        for k in range(1, len(names)):
+            for j in range(k):
+                twice = twice or names[j] == names[k]
+        if not twice:
+            return object_value(items, names)
+    kept: list[Value] = []
+    first: list[str] = []
+    for name, item in zip(names, items):
+        at = seen.get(name)
+        if at is None:
+            seen[name.copy()] = len(kept)
+            first.append(name.copy())
+            kept.append(item.copy())
+        else:
+            kept[at] = item.copy()
+    return object_value(kept, first)
+
+
+def _plain(names: list[str]) -> bool:
+    """Whether every letter of `names` is one of ASCII and no control."""
+    for name in names:
+        for k in range(len(name)):
+            if name[k] < " " or name[k] > "\x7f":
+                return False
+    return True
+
+
+def _listed(parts: Parts) -> str:
+    """The first names of an object, for an error message."""
+    names = names_of(parts)
+    if len(names) == 0:
+        return ", which is empty"
+    shown = ", ".join([quoted(name) for name in names[: min(8, len(names))]])
+    return ", which has " + shown + (", ..." if len(names) > 8 else "")
+
+
+def _show(out: InOut[str], value: Value):
+    """Adds `value` to `out` as Python's `repr` writes it."""
+    match value._kind:
+        case Kind.NULL:
+            out += "None"
+        case Kind.FALSE:
+            out += "False"
+        case Kind.TRUE:
+            out += "True"
+        case Kind.WHOLE:
+            out += f"{value._whole()}"
+        case Kind.REAL:
+            out += f"{value._number}"
+        case Kind.TEXT:
+            out += repr(value._text)
+        case _:
+            _show_parts(out, value)
+
+
+def _show_parts(out: InOut[str], value: Value):
+    """Adds the list or the object `value` to `out` as Python's `repr` writes it."""
+    match value._parts:
+        case None:
+            pass
+        case parts:
+            named = value._kind == Kind.OBJECT
+            names = names_of(parts) if named else []
+            out += "{" if named else "["
+            for at in range(len(parts.items)):
+                if at > 0:
+                    out += ", "
+                if named:
+                    out += repr(names[at]) + ": "
+                _show(out, parts.items[at])
+            out += "}" if named else "]"

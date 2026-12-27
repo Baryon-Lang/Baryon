@@ -211,6 +211,6 @@ and 24 million pixels, for a stroke 500 pixels long: 0.2 seconds for `clone`, `d
 and 0.3 for `heal`. With the whole picture selected `clone` and `dodge` take 3 seconds. `heal` takes
 1.4 seconds for a disc 1,000 pixels wide.
 
-## Not built yet
+## Coming
 
 The brushes of MyPaint (roadmap 4.8.17).

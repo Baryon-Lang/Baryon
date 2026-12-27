@@ -187,6 +187,14 @@ error: `q.value[0]` is changed by this call and also passed to it
 13 |     print(alias(q.value[0], q))
    |                 ---------- `q.value[0]` is passed as `InOut`
    = note: a value this call changes cannot also be read through another argument; pass a \
-copy: `q.copy()`"
+copy: `q.copy()`
+
+error: `q.value` is a copy, so a change to it would be lost
+  --> main.byn:13:17
+   |
+13 |     print(alias(q.value[0], q))
+   |                 ^^^^^^^^^^ a new value on every read
+   = note: change `q` itself, with a value that has a unit, as in `q[0] = 9.0 * u.m`, or name the \
+copy first, `value = q.value`"
     );
 }

@@ -1,0 +1,32 @@
+# A later part of what `json.dumps` writes raises: the parts already made are freed.
+import json
+
+
+def named(k: int) -> Raises[str, ValueError]:
+    if k > 2:
+        raise ValueError(f"no name {k}")
+    return f"star {k}"
+
+
+def written(k: int) -> Raises[str, ValueError]:
+    whole = json.dumps({f"a{k}": named(k), "b": [named(0), named(k + 1)], "c": named(k + 2)})
+    print(json.dumps([named(k), {"x": (named(k), named(k + 1))}, named(k + 1)]))
+    return whole
+
+
+def chosen(k: int) -> Raises[None, ValueError]:
+    print(json.dumps({"few": [named(0), named(k)] if k > 1 else [named(k)]}))
+    for i in range(3):
+        print(json.dumps((named(i), {"next": named(i + k)})))
+
+
+def main():
+    for k in range(4):
+        try:
+            print(written(k))
+        except ValueError as error:
+            print(error)
+        try:
+            chosen(k)
+        except ValueError as error:
+            print(error)

@@ -1,15 +1,16 @@
 """Reading and writing a two-part date as a count of seconds from an epoch or as a year, for
 AstroBaryon's `Time` (roadmap 4.2.2.3): AstroPy 8's `TimeUnix`, `TimeUnixTai`, `TimeGPS`,
-`TimeCxcSec`, `TimeGalexSec`, `TimeStardate`, `TimeJulianEpoch`, `TimeBesselianEpoch`, their text
-forms `TimeJulianEpochString` and `TimeBesselianEpochString`, and `TimeDecimalYear`, step for step.
+`TimeCxcSec`, `TimeGalexSec`, `TimeStardate`, `TimePlotDate`, `TimeJulianEpoch`,
+`TimeBesselianEpoch`, their text forms `TimeJulianEpochString` and `TimeBesselianEpochString`, and
+`TimeDecimalYear`, step for step.
 
 A count of seconds is measured from its format's epoch in the epoch's own scale: Unix time from
 1970-01-01 00:00:00 UTC, `unix_tai` from the same moment in TAI, GPS time from 1980-01-06 00:00:19
 TAI, Chandra's `cxcsec` from 1998-01-01 00:00:00 TT and GALEX's `galexsec` from 1980-01-06 00:00:00
 UTC. A stardate's unit is 0.397766856 days, counted from 2318-07-05 11:00:00 TAI (roadmap
-4.2.18.45). A day of a count of seconds is always 86,400 seconds, so Unix time skips the leap
-seconds that `unix_tai` and GPS time count. A time in another scale changes to the epoch's scale
-first, as AstroPy changes it.
+4.2.18.45), and `plot_date` counts days from Unix time's epoch (roadmap 4.2.2.7). A day of a count
+of seconds is always 86,400 seconds, so Unix time skips the leap seconds that `unix_tai` and GPS
+time count. A time in another scale changes to the epoch's scale first, as AstroPy changes it.
 
 A Julian year, `jyear`, and a Besselian year, `byear`, go through `erfa`'s `epj` and `epb`; a
 decimal year places the time between the starts of its calendar year and the next, so a leap
@@ -31,8 +32,8 @@ from astrobaryon_time_arithmetic import (
     day_frac, day_frac_over, day_frac_times, round_half_even, two_sum,
 )
 from astrobaryon_time_rules import (
-    UNIX, UNIX_TAI, GPS, JYEAR, BYEAR, JYEAR_STR, GALEXSEC, STARDATE, at_geocentre, format_name,
-    scale_name, with_table,
+    UNIX, UNIX_TAI, GPS, JYEAR, BYEAR, JYEAR_STR, GALEXSEC, STARDATE, PLOT_DATE, at_geocentre,
+    format_name, scale_name, with_table,
 )
 from astrobaryon_time_scales import (
     convert_marked, notices, passes_ut1, tai_to_utc, utc_to_tai,
@@ -57,7 +58,7 @@ class Epoch(Struct, Copy):
 def epoch(format: int) -> Epoch:
     """The epoch of the count `format`, one that `per_day` knows: the parts
     AstroPy's `Time(epoch_val, scale=epoch_scale, format="iso")` holds."""
-    if format == UNIX:
+    if format == UNIX or format == PLOT_DATE:
         return Epoch(2440588.0, -0.5, UTC)
     if format == UNIX_TAI:
         return Epoch(2440588.0, -0.5, TAI)
@@ -72,7 +73,9 @@ def epoch(format: int) -> Epoch:
 
 def per_day(format: int) -> f64:
     """How much the count `format` grows in a day, AstroPy's `1.0 / unit`: about 2.514 for a
-    stardate, and the seconds in a day for every other."""
+    stardate, 1 for `plot_date`, and the seconds in a day for every other."""
+    if format == PLOT_DATE:
+        return 1.0
     return STARDATE_DAY if format == STARDATE else DAY_SECONDS
 
 

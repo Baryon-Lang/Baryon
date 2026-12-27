@@ -12,8 +12,11 @@ from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Bounded2DModel, Linear2DModel, copied, holding
-from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_operands import Single
+from astrobaryon_models_parameter import Bounds, Parameter, hold_five, hold_three
+from astrobaryon_models_points import at_grid_2d, at_points_2d
 from astrobaryon_models_text import text_2d
+from astrobaryon_models_transforms import Transform2, beside
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
@@ -38,7 +41,7 @@ class Box2D(Struct, Bounded2DModel):
 
     def __init__(
         self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, x_width: f64 = 1.0,
-        y_width: f64 = 1.0,
+        y_width: f64 = 1.0, fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
     ):
         """A box with `AstroPy`'s defaults: height 1, a unit square about the origin."""
         self.amplitude = Parameter("amplitude", amplitude)
@@ -46,6 +49,11 @@ class Box2D(Struct, Bounded2DModel):
         self.y_0 = Parameter("y_0", y_0)
         self.x_width = Parameter("x_width", x_width)
         self.y_width = Parameter("y_width", y_width)
+        if fixed is not None or bounds is not None:
+            hold_five(
+                "Box2D", fixed, bounds, self.amplitude, self.x_0, self.y_0, self.x_width,
+                self.y_width,
+            )
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -80,14 +88,13 @@ class Box2D(Struct, Bounded2DModel):
 
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
         """The box at each point of a grid, such as the `x` and `y` of `mgrid`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _box2d(
-                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
-                    self.x_width.value, self.y_width.value,
-                )
-        return out
+        return at_grid_2d(
+            x, y, _box2d,
+            (
+                self.amplitude.value, self.x_0.value, self.y_0.value, self.x_width.value,
+                self.y_width.value,
+            ),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, x_width: f64,
@@ -95,10 +102,7 @@ class Box2D(Struct, Bounded2DModel):
     ) -> Array[f64, 1]:
         """The box of the parameters given, not the model's, at each point, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _box2d(x[k], y[k], amplitude, x_0, y_0, x_width, y_width)
-        return out
+        return at_points_2d(x, y, _box2d, (amplitude, x_0, y_0, x_width, y_width))
 
     def __add__(self, other: Operand2D) -> CompoundModel2D:
         """The compound model `self + other`, as `AstroPy`'s."""
@@ -124,6 +128,10 @@ class Box2D(Struct, Bounded2DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped_2d(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
@@ -186,11 +194,16 @@ class Planar2D(Struct, Linear2DModel):
     slope_y: Parameter  # the slope along y
     intercept: Parameter  # the value at the origin
 
-    def __init__(self, slope_x: f64 = 1.0, slope_y: f64 = 1.0, intercept: f64 = 0.0):
+    def __init__(
+        self, slope_x: f64 = 1.0, slope_y: f64 = 1.0, intercept: f64 = 0.0,
+        fixed: dict[str, bool] | None = None, bounds: Bounds | None = None,
+    ):
         """A plane with `AstroPy`'s defaults: slopes 1, through the origin."""
         self.slope_x = Parameter("slope_x", slope_x)
         self.slope_y = Parameter("slope_y", slope_y)
         self.intercept = Parameter("intercept", intercept)
+        if fixed is not None or bounds is not None:
+            hold_three("Planar2D", fixed, bounds, self.slope_x, self.slope_y, self.intercept)
 
     def __str__(self) -> str:
         """What `print` shows, `AstroPy`'s text."""
@@ -216,23 +229,16 @@ class Planar2D(Struct, Linear2DModel):
 
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
         """The plane at each point of a grid, such as the `x` and `y` of `mgrid`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _planar2d(
-                    x[i, j], y[i, j], self.slope_x.value, self.slope_y.value, self.intercept.value,
-                )
-        return out
+        return at_grid_2d(
+            x, y, _planar2d, (self.slope_x.value, self.slope_y.value, self.intercept.value),
+        )
 
     def evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], slope_x: f64, slope_y: f64, intercept: f64,
     ) -> Array[f64, 1]:
         """The plane of the parameters given, not the model's, at each point, as
         `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _planar2d(x[k], y[k], slope_x, slope_y, intercept)
-        return out
+        return at_points_2d(x, y, _planar2d, (slope_x, slope_y, intercept))
 
     def fit_deriv(
         self, x: Array[f64, 1], y: Array[f64, 1], slope_x: f64, slope_y: f64, intercept: f64,
@@ -271,6 +277,10 @@ class Planar2D(Struct, Linear2DModel):
         """The compound model `self | other`, `other` called on the values of `self`, as
         `AstroPy`'s."""
         return piped_2d(self, other)
+
+    def __and__(self, other: Single) -> Transform2:
+        """The transform `self & other`: the value of each, on inputs of its own, as `AstroPy`'s."""
+        return beside(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,

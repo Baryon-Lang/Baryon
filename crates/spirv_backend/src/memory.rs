@@ -81,6 +81,10 @@ impl<'db> Function<'_, '_, 'db> {
             }
             Form::Record(_) | Form::Fixed { .. } => {
                 for (part, offset) in self.parts(&form)? {
+                    if self.kernel.form(part).is_err() {
+                        parts.push(self.kernel.stand_in());
+                        continue;
+                    }
                     let address = self.offset(address, offset);
                     parts.extend(self.load(address, part)?);
                 }

@@ -1,0 +1,64 @@
+'raw/night1/m31.fits.gz' ['raw', 'night1', 'm31.fits.gz'] ['raw/night1', 'raw', '.'] ['.fits', '.gz'] raw/night1/m31.fits.gz
+True False True
+raw/night1/m31.fits.gz True
+'/raw/x' ['/', 'raw', 'x'] ['/raw', '/'] [] /raw/x
+False True False
+/raw/x True
+'/' ['/'] [] [] /
+False True False
+/ True
+'.' [] [] [] .
+False False True
+. True
+'' [] [] [] .
+False False True
+. True
+'..' ['..'] ['.'] [] ..
+False False True
+.. True
+'../a' ['..', 'a'] ['..', '.'] [] ../a
+False False True
+../a True
+'a//b/' ['a', 'b'] ['a', '.'] [] a/b
+False False True
+a/b True
+'./a.b.c' ['a.b.c'] ['.'] ['.b', '.c'] a.b.c
+False False True
+a.b.c True
+'.bashrc' ['.bashrc'] ['.'] [] .bashrc
+False False True
+.bashrc True
+'.a.b' ['.a.b'] ['.'] ['.b'] .a.b
+False False True
+.a.b True
+'a.' ['a.'] ['.'] ['.'] a.
+False False True
+a. True
+'a..b' ['a..b'] ['.'] ['.', '.b'] a..b
+False False True
+a..b True
+'x/.tar.gz/y' ['x', '.tar.gz', 'y'] ['x/.tar.gz', 'x', '.'] [] x/.tar.gz/y
+False False True
+x/.tar.gz/y True
+'~/data' ['~', 'data'] ['~', '.'] [] ~/data
+False False True
+/home/x/data True
+'~' ['~'] ['.'] [] ~
+False False True
+/home/x True
+'a/~' ['a', '~'] ['a', '.'] [] a/~
+False False True
+a/~ True
+'é/ü.ñ' ['é', 'ü.ñ'] ['é', '.'] ['.ñ'] é/ü.ñ
+False False True
+é/ü.ñ True
+True /raw/x
+tree ['tree'] ['a', 'c'] ['one.txt']
+a ['tree', 'a'] ['b'] ['two.txt']
+b ['tree', 'a', 'b'] [] ['three.txt']
+c ['tree', 'c'] [] []
+['tree/a/b', 'tree/a', 'tree/c', 'tree']
+0 . tree
+Directory not empty True
+No such file or directory False
+Not a directory True

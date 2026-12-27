@@ -13,23 +13,107 @@ use crate::math::float_constant;
 use crate::unit_text::written;
 use mir::TerminatorKind;
 use mir::{
-    BinaryOperator, Constant, ConstantValue, Elementwise, Operand, Piece, Place, Projection, Rvalue,
+    BinaryOperator, Constant, ConstantValue, Elementwise, MathFunction, Operand, Piece, Place,
+    Projection, Rvalue,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{FormatSpec, Type, TypeKind, UnitStep};
+use types::{Callee, Conversion, Curve, FormatSpec, Type, TypeKind, UnitStep};
 
 /// The most numbers of a list beside a unit that are stored one by one, `[1, 2] * u.deg`.
 const WRITTEN_NUMBERS: usize = 32;
 
+/// One operation of a conversion on the value so far.
+enum Step {
+    /// An operation with a number on its right.
+    Binary(BinaryOperator, f64),
+    /// The base-10 logarithm.
+    Logarithm,
+    /// Ten to the value.
+    Power,
+}
+
+/// The operations that `conversion` is, in order, those that change nothing left out. One is
+/// always left, a multiplication by one if need be, which makes a whole number a float.
+fn conversion_steps(conversion: Conversion) -> Vec<Step> {
+    let changes = |number: f64, nothing: f64| number.to_bits() != nothing.to_bits();
+    let mut steps = Vec::new();
+    if changes(conversion.before(), 1.0) {
+        steps.push(Step::Binary(BinaryOperator::Multiply, conversion.before()));
+    }
+    match conversion.curve() {
+        Curve::Straight => {}
+        Curve::Logarithm => steps.push(Step::Logarithm),
+        Curve::Power => steps.push(Step::Power),
+    }
+    let offset = conversion.offset();
+    if changes(conversion.factor(), 1.0) || (steps.is_empty() && !changes(offset, 0.0)) {
+        steps.push(Step::Binary(BinaryOperator::Multiply, conversion.factor()));
+    }
+    if changes(offset, 0.0) {
+        steps.push(Step::Binary(BinaryOperator::Add, offset));
+    }
+    steps
+}
+
 impl<'db> Builder<'db> {
     /// The number a unit read as a value is in the compiled program, when `node` is one: the
     /// constant one, whatever the expression, `u.km`, `u.km / u.s` or `distance.unit`. The
-    /// unit is known from the type alone, so nothing of the expression is computed.
-    pub(crate) fn unit_constant(&self, node: NodeId) -> Option<Operand<'db>> {
+    /// unit is known from the type alone, so only the [calls](Self::unit_calls) in the
+    /// expression are computed.
+    pub(crate) fn unit_constant(&mut self, node: NodeId) -> Option<Operand<'db>> {
         match self.typed.expression(node)?.kind(self.db) {
-            TypeKind::Unit(_) => Some(Operand::Constant(float_constant(self.ty(node), 1.0))),
+            TypeKind::Unit(_) => {
+                self.unit_calls(node);
+                Some(Operand::Constant(float_constant(self.ty(node), 1.0)))
+            }
             _ => None,
         }
+    }
+
+    /// Runs the calls in `node`, a unit whose type already tells what it is, where they have not
+    /// run yet: `items.pop().unit` still takes the last item, and `read(path).unit` may raise
+    /// (issue #3184). Their values are dropped at the end of the statement. A unit with no call
+    /// in it, such as `u.km` or `distance.unit`, costs nothing.
+    ///
+    /// A call that gives the unit itself, `units.pop()`, runs whole (issue #3190). A conditional,
+    /// `a().unit if near else b().unit`, is computed whole, so only the branch taken runs, and a
+    /// unit computed early already is not computed again.
+    pub(crate) fn unit_calls(&mut self, node: NodeId) {
+        if self.is_evaluated(node) {
+            return;
+        }
+        if self.tree.kind(node) == SyntaxKind::Conditional {
+            let ty = self.ty(node);
+            let whole = self.temporary(ty, node);
+            return self.conditional(&Place::from(whole), ty, node);
+        }
+        if self.gives_unit(node) {
+            let whole = self.temporary(self.ty(node), node);
+            return self.call(Place::from(whole), node);
+        }
+        // Of a method's name, `u.Unit("km").decompose`, only what is before the dot is computed.
+        let parts: Vec<NodeId> = (self.tree.children(node))
+            .map(|part| {
+                let named = self.tree.kind(node) == SyntaxKind::Call
+                    && self.tree.kind(part) == SyntaxKind::Attribute;
+                let object = named.then(|| self.tree.children(part).next());
+                object.flatten().unwrap_or(part)
+            })
+            .collect();
+        let evaluated = self.evaluate_in_order(&parts);
+        self.forget_evaluated(&evaluated);
+    }
+
+    /// Whether the unit `node` is a call of a function or of a method of a list or a dict, which
+    /// may do more than give its result. `Unit("km")` does no more.
+    fn gives_unit(&self, node: NodeId) -> bool {
+        self.typed
+            .call(node)
+            .is_some_and(|call| match &call.callee {
+                Callee::Function(_) | Callee::Method(_) | Callee::Value => true,
+                Callee::Builtin(name) => name.starts_with("list.") || name.starts_with("dict."),
+                _ => false,
+            })
     }
 
     /// The list of `node` when it is a list times or divided by a unit, `[1, 2] * u.deg`, which
@@ -57,7 +141,9 @@ impl<'db> Builder<'db> {
     /// Cost: one allocation and one store for each number, and the list when it is a long one.
     pub(crate) fn quantity_from_list(&mut self, place: &Place, list: NodeId, node: NodeId) {
         let rank = self.rank(self.ty(node));
-        if self.written_out(list, rank) && self.numbers_written(list) <= WRITTEN_NUMBERS {
+        // A list computed early, to keep the source's order, is read from there.
+        let written = self.written_out(list, rank) && !self.is_evaluated(list);
+        if written && self.numbers_written(list) <= WRITTEN_NUMBERS {
             self.array_from_nested_lists(place, list, node);
         } else {
             self.array_from_held_lists(place, list, node);
@@ -210,6 +296,11 @@ impl<'db> Builder<'db> {
         }
         let ty = self.ty(node);
         if self.is_array(ty) {
+            if let (Some(list), None) = (self.read_list(step), step.conversion) {
+                let evaluated = self.unit_argument_calls(node, list);
+                self.quantity_from_list(&place, list, node);
+                return self.forget_evaluated(&evaluated);
+            }
             let element = self.element(ty);
             if let Some(tree) = self.unit_tree(node, element, step) {
                 self.assign(place, Rvalue::Elementwise(Box::new(tree)), node);
@@ -217,13 +308,14 @@ impl<'db> Builder<'db> {
             return;
         }
         let source = step.inner.map_or(node, |key| key.0);
-        let Some(factor) = step.factor else {
-            return self.unit_source(source, node, |builder| builder.write(place, to, source));
+        let evaluated = self.unit_argument_calls(node, source);
+        let Some(conversion) = step.conversion else {
+            self.unit_source(source, node, |builder| builder.write(place, to, source));
+            return self.forget_evaluated(&evaluated);
         };
         let value = self.unit_source(source, node, |builder| builder.operand_as(source, to));
-        let factor = Operand::Constant(float_constant(to, f64::from_bits(factor)));
-        let product = Rvalue::Binary(BinaryOperator::Multiply, value, factor);
-        self.assign(place, product, node);
+        self.forget_evaluated(&evaluated);
+        self.change_unit(&place, value, conversion, to, node);
     }
 
     /// The [`Elementwise`] tree of the array `node`, which has the unit step `step`: the tree
@@ -235,16 +327,140 @@ impl<'db> Builder<'db> {
         step: UnitStep,
     ) -> Option<Elementwise<'db>> {
         let source = step.inner.map_or(node, |key| key.0);
-        let tree = self.unit_source(source, node, |builder| builder.tree_of(source, element))?;
-        let Some(factor) = step.factor else {
+        let evaluated = self.unit_argument_calls(node, source);
+        let tree = if let Some(list) = self.read_list(step) {
+            let array = self.temporary(self.ty(node), node);
+            // Marked first when an item can raise, so the error drops what was built, as
+            // `build_temporary` does.
+            let raises = self.raises_while_built(list);
+            if raises {
+                self.drop_later(array);
+            }
+            self.quantity_from_list(&Place::from(array), list, node);
+            if !raises {
+                self.drop_later(array);
+            }
+            Some(Elementwise::Leaf(Operand::Copy(Place::from(array))))
+        } else {
+            self.unit_source(source, node, |builder| builder.tree_of(source, element))
+        };
+        self.forget_evaluated(&evaluated);
+        let tree = tree?;
+        let Some(conversion) = step.conversion else {
             return Some(tree);
         };
-        let factor = Operand::Constant(float_constant(element, f64::from_bits(factor)));
-        Some(Elementwise::Binary(
-            BinaryOperator::Multiply,
-            Box::new(tree),
-            Box::new(Elementwise::Leaf(factor)),
-        ))
+        Some(Self::tree_in_unit(tree, conversion, element))
+    }
+
+    /// The elements of `tree`, numbers of type `element`, through `conversion`, as
+    /// [`change_unit`](Self::change_unit) takes one number through it.
+    pub(crate) fn tree_in_unit(
+        tree: Elementwise<'db>,
+        conversion: Conversion,
+        element: Type<'db>,
+    ) -> Elementwise<'db> {
+        conversion_steps(conversion)
+            .into_iter()
+            .fold(tree, |tree, step| {
+                let leaf = |number| {
+                    let constant = Operand::Constant(float_constant(element, number));
+                    Box::new(Elementwise::Leaf(constant))
+                };
+                match step {
+                    Step::Binary(operator, number) => {
+                        Elementwise::Binary(operator, Box::new(tree), leaf(number))
+                    }
+                    Step::Logarithm => {
+                        crate::array_math::call(MathFunction::Log10, vec![tree], element, element)
+                    }
+                    Step::Power => crate::array_math::call(
+                        MathFunction::Power,
+                        vec![*leaf(10.0), tree],
+                        element,
+                        element,
+                    ),
+                }
+            })
+    }
+
+    /// `value`, a number of type `ty`, through `conversion` into `place`: one multiplication
+    /// between units of one kind, one addition more between two magnitudes, and one logarithm or
+    /// power more between a flux and a magnitude (decision 0119).
+    pub(crate) fn change_unit(
+        &mut self,
+        place: &Place,
+        mut value: Operand<'db>,
+        conversion: Conversion,
+        ty: Type<'db>,
+        node: NodeId,
+    ) {
+        let steps = conversion_steps(conversion);
+        let last = steps.len() - 1;
+        for (at, step) in steps.into_iter().enumerate() {
+            let target = if at == last {
+                place.clone()
+            } else {
+                Place::from(self.temporary(ty, node))
+            };
+            let constant = |number| Operand::Constant(float_constant(ty, number));
+            match step {
+                Step::Binary(operator, number) => {
+                    let result = Rvalue::Binary(operator, value, constant(number));
+                    self.assign(target.clone(), result, node);
+                }
+                Step::Logarithm => {
+                    self.math_call(target.clone(), MathFunction::Log10, vec![value], node);
+                }
+                Step::Power => {
+                    let operands = vec![constant(10.0), value];
+                    self.math_call(target.clone(), MathFunction::Power, operands, node);
+                }
+            }
+            value = Operand::Copy(target);
+        }
+    }
+
+    /// The list that the unit step `step` reads, as those of `Quantity([1, 2], u.m)` and
+    /// `u.h.to(u.s, [1, 2])` do: its numbers are written into a new array (roadmap 3.35.14).
+    fn read_list(&self, step: UnitStep) -> Option<NodeId> {
+        let source = step.inner?.0;
+        let ty = self.typed.expression(source)?;
+        matches!(ty.kind(self.db), TypeKind::List(_)).then_some(source)
+    }
+
+    /// Computes the parts of the conversion `node`, `q.to(unit)`, `Quantity(value, unit)` or
+    /// `unit.to(other, value)`, in source order when a part besides `source`, the number the
+    /// step reads, calls something: `q.to(items.pop().unit)` still takes the last item, though
+    /// the type alone tells the unit (issue #3194). Gives the nodes computed, for
+    /// [`forget_evaluated`](Self::forget_evaluated). A conversion to a unit with no call in it
+    /// computes nothing here, so arrays still fuse.
+    fn unit_argument_calls(&mut self, node: NodeId, source: NodeId) -> Vec<NodeId> {
+        let Some(arguments) = self.tree.child(node, Role::Arguments) else {
+            return Vec::new();
+        };
+        let receiver = self.tree.child(node, Role::Function).map(|function| {
+            // The property `x.quantity` that `x.to(unit)` reads on a library's class is recorded
+            // at `x.to`, which is then the source itself.
+            let value = self.tree.child(function, Role::Value);
+            value.filter(|_| function != source).unwrap_or(function)
+        });
+        let parts: Vec<NodeId> = receiver
+            .into_iter()
+            .chain(self.tree.children(arguments))
+            .collect();
+        let read = self.tree.span(source);
+        let unread = |&part: &NodeId| {
+            let span = self.tree.span(part);
+            span.start() > read.start() || read.end() > span.end()
+        };
+        if parts
+            .iter()
+            .filter(|part| unread(part))
+            .any(|&part| self.runs_code(part))
+        {
+            return self.evaluate_in_order(&parts);
+        }
+        Vec::new()
     }
 
     /// Runs `build` on `source`, the expression the step at `node` reads. When the step reads

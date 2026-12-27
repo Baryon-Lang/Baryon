@@ -75,7 +75,7 @@ serves the same uses and is three times as fast.
 | --- | --- | --- |
 | `sha256(b"abc")` | `sha256("abc".encode())` | Baryon has no `bytes` type yet |
 | `sha256(data, usedforsecurity=False)` | `sha256(data)` | There is no mode in which an algorithm is blocked |
-| `sha224`, `sha384`, `sha3_256`, `blake2b` and the rest, `new(name)`, `file_digest`, `pbkdf2_hmac`, `scrypt` | Not built yet | Roadmap 1.13.22 and 1.7.138 cover what XISF files and scripts that look for equal files use |
+| `sha224`, `sha384`, `sha3_256`, `blake2b` and the rest, `new(name)`, `file_digest`, `pbkdf2_hmac`, `scrypt` | Coming | Roadmap 1.13.22 and 1.7.138 cover what XISF files and scripts that look for equal files use |
 
 ## Validation
 

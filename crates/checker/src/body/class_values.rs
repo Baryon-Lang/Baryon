@@ -17,7 +17,7 @@ use super::{Body, numpy_names, relations};
 use crate::outline::{Base, Kind, outline};
 use crate::traits::{self, UserTrait};
 use database::{Definition, library_module};
-use syntax::{NodeId, Role};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Declaration, Item, Key, Nominal, Primitive, Type, TypeKind};
 
 /// The fixed values of the `datetime` module's classes, such as `timezone.utc`.
@@ -404,11 +404,47 @@ impl<'db> Body<'db> {
         ))
     }
 
+    /// `type[list[Star]]` or `type[dict[str, Star]]` for `node`, such a type named where a
+    /// `type[...]` is expected (decision 0110): `json.loads(text, list[Star])`. `None` for
+    /// anything else.
+    pub(super) fn holder_class_value(
+        &mut self,
+        node: NodeId,
+        expected: Option<Type<'db>>,
+    ) -> Option<Type<'db>> {
+        let expected = expected?;
+        let TypeKind::Struct(wanted) = expected.kind(self.db) else {
+            return None;
+        };
+        let holder = self.tree.child(node, Role::Value)?;
+        if !crate::fields::is_class_type(self.db, expected)
+            || self.tree.kind(holder) != SyntaxKind::Name
+            || !matches!(
+                self.lowerer.definition(holder),
+                Some(Definition::Builtin("list" | "dict"))
+            )
+        {
+            return None;
+        }
+        let wanted = wanted.clone();
+        let named = self.lowerer.lower(node);
+        Some(Type::new(
+            self.db,
+            TypeKind::Struct(Nominal {
+                arguments: vec![named],
+                ..wanted
+            }),
+        ))
+    }
+
     /// `type[T]` for an argument `node` that is only the name of a number type or of a struct,
     /// so that a call of an overloaded function can be matched to `type[...]` parameters before
     /// one is chosen; `None` for any other argument.
-    pub(super) fn named_class(&self, node: NodeId) -> Option<Type<'db>> {
+    pub(super) fn named_class(&mut self, node: NodeId) -> Option<Type<'db>> {
         let expected = self.library_class("type");
+        if self.tree.kind(node) == SyntaxKind::Subscript {
+            return self.holder_class_value(node, expected);
+        }
         match self.lowerer.definition(node) {
             Some(Definition::Builtin(name)) => self.number_class_value(name, expected),
             Some(&Definition::Item(file, name)) => self.class_value(file, name, expected),

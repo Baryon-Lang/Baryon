@@ -1,0 +1,48 @@
+"""`statistics.NormalDist`: its numbers to 13 digits, since the functions behind them round better
+than Python's, and `cdf` to 13 decimals: it is `0.5 * (1.0 + erf(...))`, so a small share keeps the
+last place of the `1.0`, and `erf`'s last bit differs between Linux and macOS. The same lines run in
+Python."""
+
+from statistics import NormalDist
+
+
+def show(d: NormalDist) -> None:
+    print(d, d.mean, d.median, d.mode, d.stdev, f"{d.variance:.13g}")
+
+
+def curve(d: NormalDist) -> None:
+    for k in range(-8, 9):
+        x = d.mean + 0.75 * float(k) * d.stdev
+        print(f"{d.pdf(x):.13g} {d.cdf(x):.13f} {d.zscore(x):.13g}")
+    for p in [1e-300, 1e-20, 0.001, 0.025, 0.31, 0.5, 0.8, 0.975, 1.0 - 1e-15]:
+        print(f"{d.inv_cdf(p):.13g}")
+
+
+def main():
+    plain = NormalDist()
+    heights = NormalDist(1.8, 0.2)
+    for d in [plain, heights, NormalDist(-250.0, 1e-3), NormalDist(sigma=3.0), NormalDist(mu=3.0)]:
+        show(d)
+        curve(d)
+        print([f"{q:.13g}" for q in d.quantiles()], len(d.quantiles(100)), d.quantiles(1) == [])
+    others = [plain, heights, NormalDist(2.4, 1.6), NormalDist(3.2, 2.0), NormalDist(2.4, 2.0)]
+    for a in others:
+        for b in others:
+            print(f"{a.overlap(b):.12f}", a == b, a != b)
+            total = a + b
+            less = a - b
+            print(total.mean, f"{total.stdev:.15g}", f"{less.mean:.15g}", f"{less.stdev:.15g}")
+    show(heights + 1.0)
+    show(1.0 + heights)
+    show(heights - 0.5)
+    show(0.5 - heights)
+    show(heights * -2.0)
+    show(-2.0 * heights)
+    show(heights / 4.0)
+    show(-heights)
+    print([heights])
+    fitted = NormalDist.from_samples([2.5, 3.1, 2.1, 2.4, 2.7, 3.5])
+    show(fitted)
+    show(NormalDist.from_samples([1, 2, 4]))
+    drawn = heights.samples(5, seed=42)
+    print([f"{x:.12f}" for x in drawn])

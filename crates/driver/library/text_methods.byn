@@ -1,0 +1,167 @@
+"""The rarer methods of `str` (roadmap 1.7.156). The compiler sends `text.expandtabs(4)` to the function
+of that name here, with the text as its first argument, and `str.maketrans` to `maketrans`. The
+everyday methods, such as `strip`, are the runtime's.
+
+The compiler reads this file; a program cannot import it.
+"""
+
+
+def isascii(self: str) -> bool:
+    """Whether every character is one of the 128 of ASCII; `True` for an empty text."""
+    return len(self.encode()) == len(self)
+
+
+def isprintable(self: str) -> bool:
+    """Whether `repr` would show every character as it is: no line end, tab or other character
+    without a shape. `True` for an empty text."""
+    # `repr` adds two quotes, and a `\\` before each `\\` and each quote of the kind it adds.
+    added = 2 + self.count("\\")
+    if "'" in self and '"' in self:
+        added += self.count("'")
+    return len(f"{self!r}") == len(self) + added
+
+
+def istitle(self: str) -> bool:
+    """Whether each run of letters starts with a capital and goes on in small letters, and there is
+    at least one, as `title` writes them."""
+    after_letter = False
+    found = False
+    for character in self:
+        if character.islower():
+            if not after_letter:
+                return False
+            after_letter = True
+        elif character.isupper() or _is_title_letter(character):
+            if after_letter:
+                return False
+            after_letter = True
+            found = True
+        else:
+            after_letter = False
+    return found
+
+
+def _is_title_letter(character: str) -> bool:
+    """Whether `character` is one of the few letters that are two in one, a capital and a small one,
+    such as `ǅ`: neither lower nor upper case, and changed by both."""
+    if character < "ǅ":
+        return False
+    return character.lower() != character and character.upper() != character
+
+
+def _text_of(data: Array[u8, 1]) -> str:
+    """The text that the bytes `data` write in UTF-8. They come from a text, so they always do."""
+    try:
+        return data.decode()
+    except ValueError:
+        return ""
+
+
+def expandtabs(self: str, tabsize: int = 8) -> str:
+    """The text with each tab replaced by the spaces that reach the next column that `tabsize`
+    divides. A line end starts the columns again. With a `tabsize` of 0 or less, tabs go."""
+    data = self.encode()
+    width = max(tabsize, 0)
+    # A tab, a line end and a space are one byte each; the bytes of a longer character after its
+    # first are 128 to 191, and add no column. First how many bytes the text takes, then the bytes.
+    size = 0
+    column = 0
+    for byte in data:
+        if byte == 9:
+            spaces = width - column % width if width > 0 else 0
+            size += spaces
+            column += spaces
+        else:
+            size += 1
+            column = 0 if byte == 10 or byte == 13 else column + int(byte < 128 or byte > 191)
+    made: Array[u8, 1] = Array.ones(size, dtype=u8) * u8(32)
+    at = 0
+    column = 0
+    for byte in data:
+        if byte == 9:
+            spaces = width - column % width if width > 0 else 0
+            at += spaces
+            column += spaces
+        else:
+            made[at] = byte
+            at += 1
+            column = 0 if byte == 10 or byte == 13 else column + int(byte < 128 or byte > 191)
+    return _text_of(made)
+
+
+def _between(text: str, start: int, end: int) -> str | None:
+    """`text[start:end]`, or `None` when `start` lies after the end or after `end`."""
+    length = len(text)
+    first = max(start + length, 0) if start < 0 else start
+    last = max(end + length, 0) if end < 0 else min(end, length)
+    return None if first > last else text[first:last]
+
+
+def startswith(self: str, prefix: str, start: int, end: int = 9223372036854775807) -> bool:
+    """Whether the part of the text from `start` to `end` starts with `prefix`."""
+    part = _between(self, start, end)
+    return part is not None and part.startswith(prefix)
+
+
+def endswith(self: str, suffix: str, start: int, end: int = 9223372036854775807) -> bool:
+    """Whether the part of the text from `start` to `end` ends with `suffix`."""
+    part = _between(self, start, end)
+    return part is not None and part.endswith(suffix)
+
+
+def translate(self: str, table: dict[int, str]) -> str:
+    """The text with each character whose `ord` is in `table` replaced by the text there."""
+    # What each ASCII character becomes: itself, another one, 128 for none, or 255 for a text that
+    # only the slow way below can write.
+    turned: Array[u8, 1] = Array.zeros(256, dtype=u8) + u8(255)
+    for code in range(128):
+        turned[code] = u8(code)
+    for code, new in table.items():
+        if 0 <= code < 128:
+            size = len(new)
+            turned[code] = 128 if size == 0 else 255
+            if size == 1 and new < "\x80":
+                turned[code] = u8(ord(new))
+    data = self.encode()
+    count = 0
+    for k in range(len(data)):
+        now = turned[int(data[k])]
+        if now == 255:
+            return _translate_any(self, table)
+        data[count] = now
+        count += int(now != 128)
+    return _text_of(data[:count])
+
+
+def _translate_any(text: str, table: dict[int, str]) -> str:
+    """`translate` for a text or a table with characters beyond ASCII, or a table that writes more
+    than one character for another."""
+    pieces: list[str] = []
+    for character in text:
+        code = ord(character)
+        pieces.append(table[code].copy() if code in table else character)
+    return "".join(pieces)
+
+
+def maketrans(x: str, y: str, z: str = "") -> Raises[dict[int, str], ValueError]:
+    """The table for `translate` that replaces each character of `x` by the one of `y` in its place
+    and takes out those of `z`. Raises `ValueError` when `x` and `y` differ in length."""
+    if len(x) != len(y):
+        raise ValueError("the first two maketrans arguments must have equal length")
+    table: dict[int, str] = {}
+    for old, new in zip(x, y):
+        table[ord(old)] = new
+    for character in z:
+        table[ord(character)] = ""
+    return table
+
+
+def maketrans(x: dict[str, str]) -> Raises[dict[int, str], ValueError]:
+    """The table for `translate` that replaces each character that is a key of `x` by its value.
+    Raises `ValueError` for a key that is not one character."""
+    table: dict[int, str] = {}
+    for old, new in x.items():
+        if len(old) != 1:
+            raise ValueError("string keys in translate table must be of length 1")
+        table[ord(old)] = new.copy()
+    return table

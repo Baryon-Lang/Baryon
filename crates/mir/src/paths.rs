@@ -101,10 +101,14 @@ pub enum PathMethod {
     /// `os.getcwd()`: no arguments; the destination is a new `str`, the directory the program
     /// runs in. One that is not UTF-8 fails with the kind `INVALID_DATA`.
     CurrentDirectory,
-    /// `os.path.getsize(path)`: one argument; the destination is an `int`, the size of what
-    /// the path names in bytes, following symbolic links. It costs one system call and reads
-    /// nothing of the file. A path that names nothing fails with the kind `FILE_NOT_FOUND`.
-    FileSize,
+    /// `os.path.getsize(path)` and the other facts of a file: two arguments, the path and an `i64`
+    /// constant passed `Owned` that chooses the fact; the destination is an `int`. 0 is the size of
+    /// what the path names in bytes; 1 to 3 are when it was changed, last read, and had its
+    /// permissions or contents changed, in nanoseconds since 1970 (roadmap 1.7.155), all
+    /// following symbolic links; 4 is 1 for a path that is a symbolic link itself and 0 for
+    /// another. It costs one system call and reads nothing of the file. A path that names nothing
+    /// fails with the kind `FILE_NOT_FOUND`.
+    FileFact,
     /// `paths.sort()`: two arguments, a `list` of paths passed `InOut` and a `bool` passed
     /// `Owned`, true to sort from the largest; the destination has type `None`. Paths are
     /// ordered part by part, as Python orders them. It cannot fail.
@@ -118,7 +122,7 @@ impl PathMethod {
     /// assert_eq!(mir::PathMethod::Join.name(), "Path /");
     /// assert_eq!(mir::PathMethod::IterateDirectory.name(), "Path.iterdir");
     /// assert_eq!(mir::PathMethod::MakeDirectories.name(), "os.makedirs");
-    /// assert_eq!(mir::PathMethod::FileSize.name(), "os.path.getsize");
+    /// assert_eq!(mir::PathMethod::FileFact.name(), "os.path.getsize");
     /// ```
     #[must_use]
     pub fn name(self) -> &'static str {
@@ -145,7 +149,7 @@ impl PathMethod {
             Self::RemoveTree => "shutil.rmtree",
             Self::Copy => "shutil.copy",
             Self::CurrentDirectory => "os.getcwd",
-            Self::FileSize => "os.path.getsize",
+            Self::FileFact => "os.path.getsize",
             Self::Sort => "sorted",
         }
     }
@@ -154,7 +158,7 @@ impl PathMethod {
     ///
     /// ```
     /// assert!(mir::PathMethod::ListDirectory.can_fail());
-    /// assert!(mir::PathMethod::FileSize.can_fail());
+    /// assert!(mir::PathMethod::FileFact.can_fail());
     /// assert!(mir::PathMethod::Glob.can_fail());
     /// assert!(!mir::PathMethod::Exists.can_fail());
     /// assert!(!mir::PathMethod::Sort.can_fail());
@@ -176,7 +180,7 @@ impl PathMethod {
                 | Self::RemoveTree
                 | Self::Copy
                 | Self::CurrentDirectory
-                | Self::FileSize
+                | Self::FileFact
         )
     }
 }

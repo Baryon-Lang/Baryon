@@ -14,7 +14,7 @@ Cost: the file is built in memory, the size of the compressed image, then writte
 from os import ErrorKind
 from pathlib import Path
 from fits_tiles import swapped
-from fits_tiles_code import Coded, Pixels, Settings, compressed
+from fits_tiles_code import Coded, Pixels, Settings, compressed, fitted_tile
 from fits_plan import whole
 from fits_checksum import fits_checksummed, fits_stamp, fits_sum, fits_sum_cards
 from frame_fits_write import fits_card, fits_header, fits_text, fits_whole
@@ -89,6 +89,12 @@ def _cards(
         cards.append(fits_card("ZNAME2", fits_text("BYTEPIX"), "bytes per pixel (1, 2, 4, or 8)"))
         cards.append(fits_card("ZVAL2", fits_whole(bytepix), "bytes per pixel (1, 2, 4, or 8)"))
         setting = 3
+    if codec == "HCOMPRESS_1":
+        cards.append(fits_card("ZNAME1", fits_text("SCALE"), "HCOMPRESS scale factor"))
+        cards.append(fits_card("ZVAL1", fits_whole(0), "HCOMPRESS scale factor"))
+        cards.append(fits_card("ZNAME2", fits_text("SMOOTH"), "HCOMPRESS smooth option"))
+        cards.append(fits_card("ZVAL2", fits_whole(0), "HCOMPRESS smooth option"))
+        setting = 3
     if pixels.bitpix < 0:
         comment = "floating point quantization level"
         cards.append(fits_card(f"ZNAME{setting}", fits_text("NOISEBIT"), comment))
@@ -122,7 +128,7 @@ def fits_tiles_write(
 
     Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false,
     and as the operating system does when it cannot be written; `ValueError` as
-    `compressed` says.
+    `fitted_tile` and `compressed` say.
     """
     overwrite, checksum = flags
     if not overwrite and Path(path).exists():
@@ -130,10 +136,10 @@ def fits_tiles_write(
         message = message + 'argument "overwrite=True".'
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
     codec = settings.codec.copy()
-    tile = settings.tile
+    tile = fitted_tile(pixels, settings)
     level = settings.level
     method = settings.method
-    coded = compressed(pixels, settings)
+    coded = compressed(pixels, Settings(codec.copy(), level, tile, method, settings.seed))
     quantize = pixels.bitpix < 0 and level != 0.0
     primary = [
         fits_card("SIMPLE", f"{'T':>20}", "conforms to FITS standard"),

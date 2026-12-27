@@ -4,6 +4,8 @@
 use super::*;
 use crate::BuildOptions;
 use driver::Profile;
+use std::collections::HashSet;
+use std::thread;
 
 /// An empty cache folder for the test `name`.
 fn cache(name: &str) -> PathBuf {
@@ -26,11 +28,12 @@ fn options(profile: Profile) -> BuildOptions {
 /// What a debug build of a package whose `main.byn` holds `text` depends on.
 fn inputs(text: &str) -> Inputs {
     let files = [("main.byn".to_owned(), text.to_owned())];
-    // A test has no runtime beside it, so its stamp is that of a file made here.
+    // A test has no runtime beside it, so its stamp is that of a file made here. Only one of the
+    // tests that run at once makes it: a second would change the stamp under the first.
     let compiler = env::current_exe().unwrap();
     let runtime = compiler.with_file_name("libruntime.a");
-    if !runtime.exists() {
-        fs::write(&runtime, "").unwrap();
+    if let Err(error) = File::create_new(&runtime) {
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
     }
     Inputs::gather(Path::new("/work/sim"), &files, options(Profile::Debug)).unwrap()
 }
@@ -216,6 +219,29 @@ fn nothing_is_written_where_others_can_write() {
     assert_eq!(fs::read_dir(&cache).unwrap().count(), 0);
 }
 
+/// Whoever may rename the cache folder can put one of their own in its place after it was checked.
+/// In a folder like `/tmp` only its owner may.
+#[test]
+fn nothing_is_kept_below_a_folder_others_can_write() {
+    let above = cache("above");
+    let cache = above.join("one/cache");
+    assert!(Programs::within(&cache, 1 << 20).is_some());
+    for (mode, kept) in [
+        (0o777, false),
+        (0o770, false),
+        (0o1777, true),
+        (0o755, true),
+    ] {
+        fs::set_permissions(&above, Permissions::from_mode(mode)).unwrap();
+        let programs = Programs::within(&cache, 1 << 20);
+        assert_eq!(programs.is_some(), kept, "{mode:o}");
+    }
+    // Only root can give a folder away.
+    if std::os::unix::fs::chown(&above, Some(12345), None).is_ok() {
+        assert!(Programs::within(&cache, 1 << 20).is_none());
+    }
+}
+
 /// As when `sudo baryon run` keeps the home of the user who called it.
 #[test]
 fn nothing_is_created_in_a_folder_of_another_user() {
@@ -273,4 +299,16 @@ fn a_program_with_blas_is_always_built() {
         ..options(Profile::Debug)
     };
     assert!(Inputs::gather(Path::new("/sim"), &[], blas).is_none());
+}
+
+/// Tests run at once in one process, and a Mac's clock counts microseconds.
+#[test]
+fn threads_give_different_names_at_the_same_time() {
+    let names = || -> HashSet<String> { (0..20_000).map(|_| new_name("probe")).collect() };
+    let made: Vec<HashSet<String>> = thread::scope(|scope| {
+        let threads = [names; 4].map(|names| scope.spawn(names));
+        threads.map(|thread| thread.join().unwrap()).into()
+    });
+    let all: HashSet<&String> = made.iter().flatten().collect();
+    assert_eq!(all.len(), made.iter().map(HashSet::len).sum::<usize>());
 }

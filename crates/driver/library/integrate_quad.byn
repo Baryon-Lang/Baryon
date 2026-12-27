@@ -433,6 +433,7 @@ def quad[*Ts](
     a: f64,
     b: f64,
     args: tuple[*Ts] = (),
+    *,
     epsabs: f64 = 1.49e-8,
     epsrel: f64 = 1.49e-8,
     limit: int = 50,

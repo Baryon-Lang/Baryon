@@ -12,7 +12,7 @@ photometry](photutils-aperture.md).
 | --- | --- |
 | `PolygonAperture(positions, vertex_offsets)` | Polygons whose corners lie `vertex_offsets` from each position: a list of `(dx, dy)`, or an `n` by 2 array of such rows. `positions` is `(x, y)` for one, a list of them or an array |
 | `PolygonAperture.from_vertices(vertices)` | One polygon with its corners at the pixels `vertices`, a list of `(x, y)` or an array: the way to use an outline drawn on an image. Its position is the centroid of its area |
-| `PolygonAperture.from_regular_polygon(positions, n_vertices, radius, theta=0.0)` | Regular polygons, their corners `radius` pixels from each position, the first straight up, turned `theta` radians counterclockwise |
+| `PolygonAperture.from_regular_polygon(positions, n_vertices, radius, *, theta=0.0)` | Regular polygons, their corners `radius` pixels from each position, the first straight up, turned `theta` radians counterclockwise |
 | `circle.to_polygon(n_vertices=100)`, `ellipse.to_polygon(n_vertices=100)` | The aperture as a polygon with corners on its edge, so a little smaller than it |
 | `rectangle.to_polygon()` | The rectangle, exactly, as a polygon |
 

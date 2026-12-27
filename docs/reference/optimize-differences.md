@@ -11,11 +11,11 @@ Signature, error-handling, and measured numerical accuracy differences between B
   gives whatever its C left in an unset variable.
 - `curve_fit` takes a model of separate parameters, `f(x, a, b)`, for up to six of them, each an
   `f64`. One with more takes them as one array, `f(x, p)`, and then needs `p0`, since the array does
-  not say how many there are, unless `bounds` have an element for each. `p0` is an array:
-  `Array([1.0, 2.0])`, not a list. One of the wrong length panics, where SciPy raises `TypeError`
-  when it calls the model. For a model of one parameter, `f(x, a)`, `p0` is a number, and so are
-  the two `bounds`: `p0=1.0`, where SciPy also takes `p0=[1.0]`. The error for a list or an array
-  there shows the number to write.
+  not say how many there are, unless `bounds` have an element for each. `p0` is a list,
+  `p0=[10, 2, 0]`, or an array; for a model of one array, and for the two `bounds`, only an array.
+  One of the wrong length panics, where SciPy raises `TypeError` when it calls the model. For a
+  model of one parameter, `f(x, a)`, `p0` is a number, and so are the two `bounds`: `p0=1.0`, where
+  SciPy also takes `p0=[1.0]`. The error for a list or an array there shows the number to write.
 - `curve_fit` takes `xdata`, `ydata` and `sigma` as one-dimensional `f64` arrays: no
   two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `jac`,
   `check_finite`, `nan_policy`, `full_output` or `diag`. `method` is `"lm"` without `bounds` and

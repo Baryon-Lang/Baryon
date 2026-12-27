@@ -1,0 +1,22 @@
+from urllib.parse import parse_qs, parse_qsl, quote, quote_plus, unquote, unquote_plus, urlencode
+from random import Random
+
+
+def main() -> Raises[None, ValueError]:
+    print(quote("a b/ü~é?=&%", safe=""), quote("ngc 224/B−V"), quote("a:b/ü", safe=":ü"))
+    print(quote_plus("a+b c/d"), quote_plus(" x ", safe="/"), unquote_plus("a%2Bb+c%2Fd"))
+    print(urlencode({"RA": 10.684, "DEC": 41.269, "SR": 0.1}), urlencode({"n": 3}))
+    print(urlencode([("name", "M 31"), ("name", "NGC/224"), ("é", "ü&=")], safe="/"))
+    print(parse_qsl("a=1&b=2&a=%C3%BC+x&c&d=&=e&&f=g=h"), parse_qs("a=1&b=2&a=3"))
+    print(parse_qsl("c&d=&a=1", True), parse_qsl("a=1;b=2&3", separator=";"), parse_qsl(""))
+    for bad in ["a=1&b", "a=1&&b=2", "it's"]:
+        try:
+            print(parse_qsl(bad, strict_parsing=True))
+        except ValueError as error:
+            print(error)
+    parts = ["%", "%4", "%41", "%zz", "%C3", "%bc", "%E2%82%AC", "%F0%9F%98", "%80", "é", "x", " ", "+", "/", "€", "%ED%A0", "%f4%90"]
+    r = Random(11)
+    for _ in range(400):
+        text = "".join([f"{parts[r.randrange(17)]}" for _ in range(r.randrange(9))])
+        print(unquote(text), unquote_plus(text), quote(text), quote_plus(text, safe="%é"))
+        assert unquote(quote(text)) == text and unquote_plus(quote_plus(text)) == text

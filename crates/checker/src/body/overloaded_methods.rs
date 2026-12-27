@@ -44,6 +44,9 @@ impl<'db> Body<'db> {
         skip: usize,
         arguments: &Arguments,
     ) -> Result<Method<'db>, Type<'db>> {
+        if let Some(chosen) = self.json_method(candidates, skip, arguments) {
+            return Ok(chosen);
+        }
         let (given, failed) = self.given(arguments);
         let unknown = given
             .iter()
@@ -117,7 +120,7 @@ impl<'db> Body<'db> {
                     }
                 })
                 .collect();
-            let hint = self.refused_note(&shown, &given, arguments, |index, place, given| {
+            let hint = self.refused_note(node, &shown, &given, arguments, |index, place, given| {
                 let parameter = shown[index].parameters[place].ty;
                 self.parameter_ranks(candidates[index].0, skip + place, parameter, given)
                     .is_some()
@@ -263,7 +266,9 @@ impl<'db> Body<'db> {
         };
         match (self.quantity_parts(parameter), self.quantity_parts(found)) {
             (Some((value, target)), Some((found_value, unit))) => {
-                value == found_value && unit != target && unit.conversion_factor(&target).is_ok()
+                value == found_value
+                    && unit != target
+                    && crate::units::conversion_unasked(&unit, &target).is_some()
             }
             _ => false,
         }

@@ -1,0 +1,314 @@
+"""A `DataFrame`'s columns of Python's dates, `when: datetime` and `gap: timedelta` (roadmap
+3.13.60): what the operations that need more than copying an element do to them.
+
+Such a column is a plain array, `Array[datetime, 1]`, so choosing rows, copying and grouping are
+those of any other column. The compiler calls these functions by name for the rest: comparing,
+subtracting and adding, the earliest and the latest, sorting, stacking, and the text `print` and
+`to_csv` write, which is pandas's. A program cannot import this file.
+
+Where a function takes two columns, either may hold one element, which goes with every row: the
+compiler puts a single value beside a column that way, and has checked that two columns are as long.
+Each reads the rows on every core.
+
+A naive and an aware moment, one without and one with a `tzinfo`, have no order. As for two single
+moments, comparing or sorting them together stops the program with Python's message.
+"""
+
+from datetime import datetime, timedelta
+from datetime_calendar import SECOND, Fields, clock_seconds
+from datetime_writing import iso_date, offset_text
+from frame_csv import csv_refused
+from frame_csv_parts import csv_cell, csv_column, csv_rows
+from frame_joins import wrapped
+from frames import shown
+
+_MIXED: Final[str] = "TypeError: can't compare offset-naive and offset-aware datetimes"
+
+
+def _count(moment: datetime) -> int:
+    """The microseconds from the start of year 1 to `moment`, in UTC when it is aware: equal for
+    equal moments, and smaller for an earlier one."""
+    fields = moment._fields()
+    return clock_seconds(fields) * SECOND + fields.microsecond - fields.offset
+
+
+def _holds(one: int, other: int, how: int) -> bool:
+    """Whether the comparison numbered `how`, `==`, `!=`, `<`, `<=`, `>` or `>=` from 0 on, holds
+    of the two."""
+    if how < 2:
+        return (one == other) == (how == 0)
+    if how < 4:
+        return one < other if how == 2 else one <= other
+    return one > other if how == 4 else one >= other
+
+
+def _rows(column: int, others: int) -> int:
+    """How many rows the result of a column of `column` elements and one of `others` has."""
+    return others if column == 1 else column
+
+
+def moments_compared(
+    column: Array[datetime, 1], others: Array[datetime, 1], how: int,
+) -> Array[bool, 1]:
+    """The comparison `how` of each moment of `column` with that of `others`."""
+    rows = _rows(len(column), len(others))
+    result: Array[bool, 1] = Array.fill((rows,), False)
+    single, same = len(column) == 1, len(others) == 1
+    # The one moment beside a column is counted once.
+    count = _count(others[0]) if same else 0
+    mixed = 0
+    for row in prange(rows):
+        one, other = column[0 if single else row], others[0 if same else row]
+        if (one.tzinfo is None) == (other.tzinfo is None):
+            result[row] = _holds(_count(one), count if same else _count(other), how)
+        elif how < 2:
+            result[row] = how == 1
+        else:
+            mixed += 1
+    assert mixed == 0, _MIXED
+    return result
+
+
+def spans_compared(
+    column: Array[timedelta, 1], others: Array[timedelta, 1], how: int,
+) -> Array[bool, 1]:
+    """The comparison `how` of each span of `column` with that of `others`."""
+    rows = _rows(len(column), len(others))
+    result: Array[bool, 1] = Array.fill((rows,), False)
+    single, same = len(column) == 1, len(others) == 1
+    for row in prange(rows):
+        one, other = column[0 if single else row], others[0 if same else row]
+        result[row] = _holds(0 if one == other else (-1 if one < other else 1), 0, how)
+    return result
+
+
+def moments_apart(
+    column: Array[datetime, 1], others: Array[datetime, 1],
+) -> Array[timedelta, 1]:
+    """The span from each moment of `others` to that of `column`."""
+    rows = _rows(len(column), len(others))
+    result = Array.fill((rows,), timedelta(0))
+    single, same = len(column) == 1, len(others) == 1
+    for row in prange(rows):
+        result[row] = column[0 if single else row] - others[0 if same else row]
+    return result
+
+
+def moments_moved(
+    column: Array[datetime, 1], spans: Array[timedelta, 1], back: bool,
+) -> Array[datetime, 1]:
+    """Each moment of `column` later by that of `spans`, or earlier when `back`."""
+    rows = _rows(len(column), len(spans))
+    result = Array.fill((rows,), datetime.min())
+    single, same = len(column) == 1, len(spans) == 1
+    for row in prange(rows):
+        moment, span = column[0 if single else row], spans[0 if same else row]
+        result[row] = moment - span if back else moment + span
+    return result
+
+
+def spans_added(
+    column: Array[timedelta, 1], others: Array[timedelta, 1], back: bool,
+) -> Array[timedelta, 1]:
+    """Each span of `column` and that of `others` together, or without it when `back`."""
+    rows = _rows(len(column), len(others))
+    result = Array.fill((rows,), timedelta(0))
+    single, same = len(column) == 1, len(others) == 1
+    for row in prange(rows):
+        span, other = column[0 if single else row], others[0 if same else row]
+        result[row] = span - other if back else span + other
+    return result
+
+
+def spans_divided(column: Array[timedelta, 1], others: Array[timedelta, 1]) -> Array[f64, 1]:
+    """How many times each span of `others` fits in that of `column`, with a fraction. A division
+    by no time at all gives an infinity or NaN, as pandas gives for a column."""
+    rows = _rows(len(column), len(others))
+    result: Array[f64, 1] = Array.zeros(rows)
+    single, same = len(column) == 1, len(others) == 1
+    for row in prange(rows):
+        span, other = column[0 if single else row], others[0 if same else row]
+        result[row] = span / other
+    return result
+
+
+def moments_ranked(column: Array[datetime, 1]) -> Array[i64, 1]:
+    """A whole number for each moment, in their order, by which a column is sorted."""
+    rows = len(column)
+    counts: Array[i64, 1] = Array.zeros(rows, dtype=i64)
+    if rows == 0:
+        return counts
+    aware = column[0].tzinfo is not None
+    mixed = 0
+    for row in prange(rows):
+        moment = column[row]
+        counts[row] = _count(moment)
+        if (moment.tzinfo is not None) != aware:
+            mixed += 1
+    assert mixed == 0, _MIXED
+    return counts
+
+
+def spans_ranked(column: Array[timedelta, 1]) -> Array[i64, 1]:
+    """A whole number for each span, in their order: its microseconds. Panics for one of more than
+    about 292,000 years."""
+    return Array([span._total() for span in column])
+
+
+def extreme_row(counts: Array[i64, 1], largest: bool) -> int:
+    """The first row that holds the smallest of `counts`, or the largest. There is at least one."""
+    return counts.argmax() if largest else counts.argmin()
+
+
+def dates_joined[T: Copy](first: Array[T, 1], second: Array[T, 1]) -> Array[T, 1]:
+    """The rows of `first`, then those of `second`."""
+    if len(first) == 0:
+        return second.copy()
+    result = Array.fill((len(first) + len(second),), first[0])
+    result[:len(first)] = first
+    result[len(first):] = second
+    return result
+
+
+def _moment_texts(column: Array[datetime, 1], rows: list[int]) -> list[str]:
+    """The moments at `rows` as pandas writes a column of them: the days alone when no moment has
+    a time of day or a distance from UTC, and otherwise all to the second, the millisecond or the
+    microsecond, whichever the finest needs. Moments at different distances from UTC are each
+    written as `str` writes one."""
+    if len(rows) == 0:
+        return []
+    first = column[rows[0]]._fields()
+    days, alike, unit = True, True, SECOND
+    for row in rows:
+        fields = column[row]._fields()
+        alike = alike and fields.aware == first.aware and fields.offset == first.offset
+        micro = fields.microsecond
+        days = days and fields.hour + fields.minute + fields.second + micro == 0
+        if micro % 1000 != 0:
+            unit = 1
+        elif micro != 0:
+            unit = min(unit, 1000)
+    if not alike:
+        return [str(column[row]) for row in rows]
+    if days and not first.aware:
+        return [iso_date(column[row]._fields()) for row in rows]
+    return [_to(column[row]._fields(), unit) for row in rows]
+
+
+def _to(fields: Fields, unit: int) -> str:
+    """The moment of `fields` as `2026-12-24 05:06:07`, with a fraction down to `unit` microseconds
+    when that is less than a second, and its distance from UTC when it has one."""
+    text = (
+        f"{fields.year:04d}-{fields.month:02d}-{fields.day:02d} "
+        + f"{fields.hour:02d}:{fields.minute:02d}:{fields.second:02d}"
+    )
+    if unit == 1:
+        text += f".{fields.microsecond:06d}"
+    elif unit == 1000:
+        text += f".{fields.microsecond // 1000:03d}"
+    return text + offset_text(fields, ":") if fields.aware else text
+
+
+def _span_texts(column: Array[timedelta, 1], rows: list[int]) -> list[str]:
+    """The spans at `rows` as pandas writes a column of them: whole days alone, `2 days`, when
+    every span is some, and otherwise all as `0 days 02:03:04`, to the microsecond when any needs
+    it."""
+    whole, micro = True, False
+    for row in rows:
+        span = column[row]
+        whole = whole and span.seconds + span.microseconds == 0
+        micro = micro or span.microseconds != 0
+    texts: list[str] = []
+    for row in rows:
+        span = column[row]
+        text = f"{span.days} days"
+        if not whole:
+            minutes, second = divmod(span.seconds, 60)
+            sign = "+" if span.days < 0 else ""
+            text += f" {sign}{minutes // 60:02d}:{minutes % 60:02d}:{second:02d}"
+            if micro:
+                text += f".{span.microseconds:06d}"
+        texts.append(text)
+    return texts
+
+
+def moment_cells(column: Array[datetime, 1], whole: bool) -> list[str]:
+    """The moments of the rows `print` writes, every one when `whole`."""
+    return _moment_texts(column, shown(len(column), whole))
+
+
+def span_cells(column: Array[timedelta, 1], whole: bool) -> list[str]:
+    """The spans of the rows `print` writes, every one when `whole`."""
+    return _span_texts(column, shown(len(column), whole))
+
+
+def _listed(count: int) -> list[int]:
+    """The rows of an array of `count` elements that NumPy shows: all of up to 1000, and otherwise
+    the first and the last three."""
+    if count <= 1000:
+        return list(range(count))
+    return [0, 1, 2, count - 3, count - 2, count - 1]
+
+
+def _in_brackets(texts: list[str], count: int) -> str:
+    """The `texts` of an array of `count` elements, those `_listed` chooses, as NumPy shows an array
+    of texts: each in quotes, a space between two, the whole in brackets, with `...` for those left
+    out. A line holds at most 75 characters."""
+    words = [f"'{text}'" for text in texts]
+    if len(texts) < count:
+        words.insert(3, "...")
+    return wrapped(words)
+
+
+def moments_shown(column: Array[datetime, 1]) -> str:
+    """The array as `print` shows it, `['2026-01-01' '2026-01-02']`."""
+    return _in_brackets(_moment_texts(column, _listed(len(column))), len(column))
+
+
+def spans_shown(column: Array[timedelta, 1]) -> str:
+    """The array as `print` shows it, `['0 days 02:00:00' '1 days 00:00:00']`."""
+    return _in_brackets(_span_texts(column, _listed(len(column))), len(column))
+
+
+def csv_moment_cells(column: Array[datetime, 1]) -> list[str]:
+    """Every moment as `to_csv` writes it, which `csv_moments` reads back as the same one."""
+    return _moment_texts(column, list(range(len(column))))
+
+
+def csv_span_cells(column: Array[timedelta, 1]) -> list[str]:
+    """Every span as `to_csv` writes it, `0 days 02:03:04`."""
+    return _span_texts(column, list(range(len(column))))
+
+
+def _read(data: Array[u8, 1], start: int, end: int) -> Raises[datetime, ValueError]:
+    """The cell from `start` to `end` as a moment, in any form of ISO 8601 that Python reads. A
+    `ValueError`, whose message nobody sees, when it is not one."""
+    return datetime.fromisoformat(data[start:end].decode().strip())
+
+
+def csv_moments(
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
+) -> Raises[Array[datetime, 1], OSError | ValueError]:
+    """Column `column` of the `columns` that `bounds` holds, named `name`, read as `datetime`s:
+    `2026-12-24`, `2026-12-24 05:06:07`, or any other form that `datetime.fromisoformat` reads. A
+    distance from UTC is kept. Anything else, an empty cell included, is a `ValueError`. The rows
+    are read on every core."""
+    rows = csv_rows(bounds)
+    cells = csv_column(bounds, columns, column)
+    result = Array.fill((rows,), datetime.min())
+    failed = 0
+    for row in prange(rows):
+        start, end = csv_cell(bounds, cells, row)
+        try:
+            result[row] = _read(data, start, end)
+        except ValueError:
+            failed += 1
+    if failed == 0:
+        return result
+    for row in range(rows):
+        start, end = csv_cell(bounds, cells, row)
+        try:
+            result[row] = _read(data, start, end)
+        except ValueError:
+            raise ValueError(csv_refused(data, start, end, name, row, "datetime"))
+    return result

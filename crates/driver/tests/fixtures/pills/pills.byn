@@ -1,0 +1,128 @@
+"""`PillAperture` and `PillAnnulus` against the 300 cases that Photutils 3.2.0 recorded in
+`pills.txt` and the 40 masks in `weights.txt` (see `record.py`): the area, the first position's
+bounding box, the sums and their errors, and the weights, all to the last bit. Prints each case
+that differs, then how many agree."""
+
+from math import isnan
+
+from photutils.aperture import (
+    AnyPixelAperture, AperturePhotometry, ApertureMask, BoundingBox, CircularAperture, PillAnnulus,
+    PillAperture,
+)
+
+
+class Images(Struct):
+    """The image, its errors and its mask."""
+
+    data: Array[f64, 2]
+    error: Array[f64, 2]
+    mask: Array[bool, 2]
+
+
+def _images() -> Images:
+    """The 37 by 53 images of `record.py`, from whole-number formulas, so exact."""
+    data: Array[f64, 2] = Array.zeros((37, 53))
+    error: Array[f64, 2] = Array.zeros((37, 53))
+    mask: Array[bool, 2] = Array.zeros((37, 53)) != 0.0
+    for i in range(37):
+        for j in range(53):
+            data[i, j] = float((31 * i + 17 * j) % 101) / 4.0
+            error[i, j] = 0.5 + float((7 * i + 3 * j) % 13) / 8.0
+            mask[i, j] = (5 * i + 11 * j) % 23 == 0
+    return Images(data=data, error=error, mask=mask)
+
+
+def _numbers(words: list[str], first: int) -> Raises[list[f64], ValueError]:
+    """`words[first:]` as floats."""
+    out: list[f64] = []
+    for k in range(first, len(words)):
+        out.append(float(words[k]))
+    return out
+
+
+def _same(got: f64, want: f64) -> bool:
+    """Whether the two are one number, or both NaN."""
+    return got == want or (isnan(got) and isnan(want))
+
+
+def _boxed(box: BoundingBox, want: list[f64], at: int) -> bool:
+    """Whether `box` is the one recorded from `want[at]`."""
+    return (
+        float(box.ixmin) == want[at] and float(box.ixmax) == want[at + 1]
+        and float(box.iymin) == want[at + 2] and float(box.iymax) == want[at + 3]
+    )
+
+
+def _weighed(mask: ApertureMask, line: str) -> Raises[bool, ValueError]:
+    """Whether the weights of `mask` are those of `line`."""
+    want = _numbers(line.split(" "), 0)
+    columns = mask.data.shape[1]
+    if mask.data.shape[0] * columns != len(want):
+        return False
+    same = True
+    for k in range(len(want)):
+        same = same and mask.data[k // columns, k % columns] == want[k]
+    return same
+
+
+def _agrees(
+    images: Images, words: list[str], ring: bool, weights: str | None,
+) -> Raises[bool, ValueError]:
+    """Whether one line of `pills.txt`, already split, agrees, and `weights` when given."""
+    method = words[0].copy()
+    subpixels = int(words[1])
+    given = _numbers(words, 2)
+    error: Array[f64, 2] | None = None
+    if given[0] == 1.0:
+        error = images.error.copy()
+    mask: Array[bool, 2] | None = None
+    if given[1] == 1.0:
+        mask = images.mask.copy()
+    positions = [(given[2], given[3]), (given[4], given[5])]
+    at = 9
+    area = 0.0
+    same = True
+    shape: AnyPixelAperture = CircularAperture((0.0, 0.0), 1.0)
+    if ring:
+        at = 10
+        annulus = PillAnnulus(positions, given[6], given[7], given[8], theta=given[9])
+        area = annulus.area
+        same = _boxed(annulus.bbox[0], given, at + 1)
+        if weights is not None:
+            masks = annulus.to_mask(method, subpixels)
+            same = same and _weighed(masks[0], weights)
+        shape = annulus
+    else:
+        pill = PillAperture(positions, given[6], given[7], theta=given[8])
+        area = pill.area
+        same = _boxed(pill.bbox[0], given, at + 1)
+        if weights is not None:
+            masks = pill.to_mask(method, subpixels)
+            same = same and _weighed(masks[0], weights)
+        shape = pill
+    same = same and area == given[at]
+    apertures: list[AnyPixelAperture] = [shape]
+    measured = AperturePhotometry(images.data, apertures, error, mask, method, subpixels)
+    for k in range(2):
+        same = same and _same(measured.flux[k, 0], given[at + 5 + 2 * k])
+        same = same and _same(measured.flux_err[k, 0], given[at + 6 + 2 * k])
+    return same
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    """Compares every case."""
+    images = _images()
+    with open("pills.txt") as file:
+        lines = file.read().splitlines()
+    with open("weights.txt") as file:
+        weights = file.read().splitlines()
+    agree = 0
+    for number in range(len(lines)):
+        line_weights: str | None = None
+        if number < len(weights):
+            line_weights = weights[number].copy()
+        if _agrees(images, lines[number].split(" "), number % 2 == 1, line_weights):
+            agree += 1
+        else:
+            print(f"case {number} differs")
+    print(f"{agree} of {len(lines)}")

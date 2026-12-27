@@ -54,18 +54,22 @@ def _estimate(name: str, clip_text: str, data: Array[f64, 1]) -> Raises[f64, Val
     if kind == "median":
         return MedianBackground(clip)(data)
     if kind == "mode":
-        return ModeEstimatorBackground(clip, float(parts[1]), float(parts[2]))(data)
+        return ModeEstimatorBackground(
+            sigma_clip=clip, median_factor=float(parts[1]), mean_factor=float(parts[2]),
+        )(data)
     if kind == "mmm":
         return MMMBackground(clip).calc_background(data)
     if kind == "sextractor":
         return SExtractorBackground(clip).calc_background(data)
     if kind == "biweight":
-        return BiweightLocationBackground(clip, float(parts[1]), _centre(parts[2]))(data)
+        return BiweightLocationBackground(
+            sigma_clip=clip, c=float(parts[1]), M=_centre(parts[2]),
+        )(data)
     if kind == "std":
         return StdBackgroundRMS(clip)(data)
     if kind == "mad_std":
         return MADStdBackgroundRMS(clip).calc_background_rms(data)
-    scale = BiweightScaleBackgroundRMS(clip, float(parts[1]), _centre(parts[2]))
+    scale = BiweightScaleBackgroundRMS(sigma_clip=clip, c=float(parts[1]), M=_centre(parts[2]))
     return scale.calc_background_rms(data)
 
 
@@ -87,7 +91,9 @@ def _image(
     if parts[0] == "sextractor":
         return SExtractorBackground(clip)(image)
     if parts[0] == "biweight_scale":
-        return BiweightScaleBackgroundRMS(clip, float(parts[1]), _centre(parts[2]))(image)
+        return BiweightScaleBackgroundRMS(
+            sigma_clip=clip, c=float(parts[1]), M=_centre(parts[2]),
+        )(image)
     return _estimate(name, clip_text, values)
 
 

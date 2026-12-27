@@ -1,7 +1,7 @@
 //! `str` values built and run (decision 0022): literals and their escapes, f-strings, `copy()`,
 //! `+`, comparisons, `in` and `len`.
 
-use super::{baryon_build, package, stderr};
+use super::{baryon_build, error_report, package, stderr};
 use std::process::Command;
 
 /// `str` values end to end (decision 0022): literals held in variables and fields, returned,
@@ -42,7 +42,7 @@ def main() -> Raises[None, MissingError]:
         String::from_utf8_lossy(&ran.stdout),
         "heat big small\nenergy 2.5\n"
     );
-    assert_eq!(stderr(&ran), "error: MissingError(name='pressure')\n");
+    assert_eq!(error_report(&ran), "error: MissingError(name='pressure')\n");
     assert_eq!(ran.status.code(), Some(1));
 }
 

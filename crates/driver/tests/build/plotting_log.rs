@@ -63,10 +63,11 @@ def main() -> Raises[None, OSError | ValueError]:
                 subs: list[f64] = []
                 if not auto:
                     subs.append(1.0)
-                ticks = LogLocator(subs, 9).tick_values(low, high)
+                ticks = LogLocator(subs=subs, numticks=9).tick_values(low, high)
                 print(\" \".join([f\"{t}\" for t in ticks]))
                 print(\"|\".join(formatter.format_ticks(ticks)))
-            print(\" \".join([f\"{t}\" for t in LogLocator([1.0], 3).tick_values(low, high)]))
+            ticks = LogLocator(subs=[1.0], numticks=3).tick_values(low, high)
+            print(\" \".join([f\"{t}\" for t in ticks]))
 ";
     let (ran, _directory) = run("plotting-log-ticks", program).unwrap();
     assert_eq!(stderr(&ran), "");
@@ -167,7 +168,7 @@ def main():
     print(LogFormatterSciNotation(5.0, 8.0).format_ticks([-6.0, 6.0]))
     print(LogFormatterSciNotation(1.0, inf).format_ticks([1.0, 2.0]))
     print(LogFormatterSciNotation(nan, nan).format_ticks([1.0, nan]))
-    print(LogLocator([1.0], 9).tick_values(1.0, inf))
+    print(LogLocator(subs=[1.0], numticks=9).tick_values(1.0, inf))
 ";
     let (ran, _directory) = run("plotting-log-past-zero", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));

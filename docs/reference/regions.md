@@ -60,8 +60,8 @@ and warns that the line was left out. DS9 counts pixels from 1 and Baryon from 0
 | --- | --- |
 | `Regions.read(path)` | The regions of a file. Raises `OSError` when it cannot be read |
 | `Regions.parse(text)` | The regions of a file's contents |
-| `regions.write(path, precision=8, overwrite=False)` | Writes the file. Raises `OSError` when it is there already, unless `overwrite` |
-| `regions.serialize(precision=8)` | The contents that `write` writes |
+| `regions.write(path, *, precision=8, overwrite=False)` | Writes the file. Raises `OSError` when it is there already, unless `overwrite` |
+| `regions.serialize(*, precision=8)` | The contents that `write` writes |
 | `Regions(list)`, `regions.append(region)` | A list of one's own, and one more in it |
 | `len(regions)`, `regions[0]`, `regions[-1]`, `for region in regions` | As a list. An index gives the region itself, not a copy |
 | `regions.regions`, `regions.skipped` | The list of regions, and the list of what no aperture can hold |
@@ -86,7 +86,7 @@ leaves it out: the pixels inside are clear.
 
 ## A region
 
-`Region(aperture, include=True, text="", tags=[], settings={})` is an aperture and what the file
+`Region(aperture, *, include=True, text="", tags=[], settings={})` is an aperture and what the file
 says about it.
 
 | Field or method | Gives |

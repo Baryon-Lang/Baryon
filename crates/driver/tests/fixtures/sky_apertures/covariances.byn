@@ -1,0 +1,88 @@
+"""`SourceCatalog`'s covariances of the centroids' errors on the sky against those Photutils
+3.2.0 recorded in `covariances.txt` (see `covariances.py`), each entry within 1e-8 of the product
+of its two errors, the bound of the errors in `catalog.byn`. Also checks that `select_labels`
+gives each source its own, and that a catalog without `wcs` has none. Prints how many matrices
+were compared, or each that is out of bounds."""
+
+from math import isnan, sqrt
+
+import fits
+
+from astrobaryon.wcs import WCS
+from photutils.segmentation import SegmentationImage, SourceCatalog
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    return Array([float(word) for word in text.split(" ")])
+
+
+def _matrices(cat: SourceCatalog, kind: int) -> Raises[Array[f64, 3], ValueError]:
+    """The covariances of centroid `kind`: 0 isophotal, 1 windowed, 2 quadratic."""
+    found = cat.sky_centroid_err_covariance
+    if kind == 1:
+        found = cat.sky_centroid_win_err_covariance
+    elif kind == 2:
+        found = cat.sky_centroid_quad_err_covariance
+    if found is None:
+        raise ValueError("no covariance")
+    return found
+
+
+def _products(cat: SourceCatalog, kind: int) -> Raises[Array[f64, 1], ValueError]:
+    """The covariances of east with north of centroid `kind`."""
+    found = cat.sky_centroid_err_covariance_lon_lat
+    if kind == 1:
+        found = cat.sky_centroid_win_err_covariance_lon_lat
+    elif kind == 2:
+        found = cat.sky_centroid_quad_err_covariance_lon_lat
+    if found is None:
+        raise ValueError("no covariance of east with north")
+    return found
+
+
+def _near(got: f64, want: f64, scale: f64) -> bool:
+    """Whether `got` is within 1e-8 of `scale` from `want`, NaN meeting NaN."""
+    return abs(got - want) <= 1e-8 * scale or (isnan(got) and isnan(want))
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    lines = open("catalog.txt").read().strip().split("\n")
+    recorded = open("covariances.txt").read().strip().split("\n")
+    compared = 0
+    for case in range(20):
+        values = _floats(lines[15 * case + 1])
+        words = lines[15 * case + 2].split(" ")
+        data: Array[f64, 2] = Array.zeros((40, 40))
+        labels: Array[int, 2] = Array.zeros((40, 40), int)
+        for y in range(40):
+            for x in range(40):
+                data[y, x] = values[40 * y + x]
+                labels[y, x] = int(words[40 * y + x])
+        error: Array[f64, 2] = Array.zeros((40, 40)) + 0.5
+        w = WCS(fits.getheader("systems.fits", ext=case))
+        cat = SourceCatalog(data, SegmentationImage(labels), error=error, wcs=w)
+        last = len(cat) - 1
+        turned = cat.select_labels([cat.labels[last - k] for k in range(len(cat))])
+        for kind in range(3):
+            got = _matrices(cat, kind)
+            other = _matrices(turned, kind)
+            products = _products(cat, kind)
+            want = _floats(recorded[6 * case + 2 * kind])
+            want_products = _floats(recorded[6 * case + 2 * kind + 1])
+            for k in range(len(cat)):
+                same = True
+                for i in range(2):
+                    for j in range(2):
+                        scale = sqrt(want[4 * k + 3 * i] * want[4 * k + 3 * j])
+                        same = same and _near(got[k, i, j], want[4 * k + 2 * i + j], scale)
+                        same = same and _near(other[last - k, i, j], got[k, i, j], 0.0)
+                scale = sqrt(want[4 * k] * want[4 * k + 3])
+                same = same and _near(products[k], want_products[k], scale)
+                if not same:
+                    print(f"system {case}: source {k}, centroid {kind}, differs")
+                compared += 1
+        plain = SourceCatalog(data, SegmentationImage(labels), error=error)
+        if plain.sky_centroid_err_covariance is not None:
+            print(f"system {case}: a covariance on the sky without `wcs`")
+    print(f"{compared} covariances compared")

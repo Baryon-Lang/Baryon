@@ -2,8 +2,8 @@
 //!
 //! `Photutils` 3 renamed many members, columns and parameters, and still takes the old names with a
 //! warning, so most programs and tutorials have those. `Photutils-Baryon` has the new ones, those of
-//! 3.2.0 for isophotes too (roadmap 1.14.56). A note names another spelling only where the class,
-//! the table or the call at hand has it, so no list of classes is kept here.
+//! 3.2.0 for isophotes and sky errors too (roadmap 1.14.56, 1.14.62). A note names another spelling
+//! only where the class, the table or the call at hand has it, so no list of classes is kept here.
 
 /// Names that a name of `Photutils`' may have in Baryon, the likeliest first.
 fn other_names(wanted: &str) -> &'static [&'static str] {
@@ -63,6 +63,12 @@ fn other_names(wanted: &str) -> &'static [&'static str] {
         "get_ids" => &["select_ids"],
         "get_label" => &["select_label"],
         "get_labels" => &["select_labels"],
+        "sky_centroid_ra_err" => &["sky_centroid_lon_err"],
+        "sky_centroid_dec_err" => &["sky_centroid_lat_err"],
+        "sky_centroid_win_ra_err" => &["sky_centroid_win_lon_err"],
+        "sky_centroid_win_dec_err" => &["sky_centroid_win_lat_err"],
+        "sky_centroid_quad_ra_err" => &["sky_centroid_quad_lon_err"],
+        "sky_centroid_quad_dec_err" => &["sky_centroid_quad_lat_err"],
         "seed" => &["rng"],
         _ => isophote_names(wanted),
     }

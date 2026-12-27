@@ -415,7 +415,7 @@ checked 2 file(s): 4 error(s)
 | `from physics import _drag` | Import a public name, here `force`, or rename the function without the `_` |
 | `from . import physics` | `import physics`, or the full name from the package root, such as `from physics import force` |
 
-## 6. Not built yet
+## 6. Coming
 
 Some Python features are not in version 0 of the language: nested functions, `yield`,
 `global` and `nonlocal`, `:=`, and the rest listed in

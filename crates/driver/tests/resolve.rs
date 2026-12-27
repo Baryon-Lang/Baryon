@@ -155,6 +155,23 @@ fn a_member_read_through_a_module_is_checked() {
 
 #[test]
 fn a_name_imported_twice_over_resolves_to_its_definition() {
+    let values = "C: Final = 299792458.0\n";
+    let units = "from values import C\n";
+    let main = "from units import C\n\n\ndef main():\n    print(C)\n";
+    assert_eq!(
+        check(&[
+            ("values.byn", values),
+            ("units.byn", units),
+            ("main.byn", main)
+        ]),
+        ""
+    );
+}
+
+/// The same through a file named `constants.byn`, as many physics programs have: that file
+/// is read, and the only thing said is that the standard library has such a module too.
+#[test]
+fn a_name_imported_twice_over_from_the_programs_constants_brings_a_note() {
     let constants = "C: Final = 299792458.0\n";
     let units = "from constants import C\n";
     let main = "from units import C\n\n\ndef main():\n    print(C)\n";
@@ -164,7 +181,7 @@ fn a_name_imported_twice_over_resolves_to_its_definition() {
             ("units.byn", units),
             ("main.byn", main)
         ]),
-        ""
+        "note: the standard library has a module `constants` too\n --> units.byn:1:6\n  |\n1 | from constants import C\n  |      ^^^^^^^^^ the program's own\n  = note: to use the library's, give `constants.byn` another name"
     );
 }
 
@@ -299,6 +316,63 @@ fn a_program_module_named_as_a_standard_module_is_reported() {
         check(&[("stats.byn", stats), ("main.byn", program)]),
         "error: `stats.byn` has the name of the standard library module `stats`\n --> main.byn:1:6\n  |\n1 | from stats import spread\n  |      ^^^^^ imports the standard module\n  = note: an import of `stats` always finds the standard module; rename the file"
     );
+}
+
+/// `constants` came with 1.0.0, when many programs had a `constants.byn`, so it gives way to one
+/// (decision 0105, amended 2026-12-24): the program's file is imported, by every form of import,
+/// and one note for each file that imports it says that the library has a module of that name.
+#[test]
+fn a_programs_own_constants_win_over_the_standard_module() {
+    let own = "C: Final = 3.0\n\n\ndef twice(x: f64) -> f64:\n    return 2.0 * x\n";
+    let program = "import constants\nfrom constants import C, twice\n\n\ndef main():\n    print(twice(C), constants.C)\n";
+    assert_eq!(
+        check(&[("constants.byn", own), ("main.byn", program)]),
+        "note: the standard library has a module `constants` too\n --> main.byn:1:8\n  |\n1 | import constants\n  |        ^^^^^^^^^ the program's own\n  = note: to use the library's, give `constants.byn` another name"
+    );
+    let program = "from constants import h\n\n\ndef main():\n    print(h)\n";
+    let errors = check(&[("constants.byn", own), ("main.byn", program)]);
+    assert!(
+        errors.ends_with("error: module `constants` has no `h`\n --> main.byn:1:23\n  |\n1 | from constants import h\n  |                       ^ not defined there\n  = note: the standard library's `constants` has `h`, but this program has `constants.byn`, which is imported instead; give it another name to use the library's"),
+        "{errors}"
+    );
+    assert_eq!(check_one(program), "");
+}
+
+/// A folder `constants` of the program's modules wins as a file does. An import of one of its
+/// modules brings no note, since the standard module has none inside it.
+#[test]
+fn a_programs_own_folder_of_constants_wins_over_the_standard_module() {
+    let solar = "MASS: Final = 1.5\n";
+    let program = "import constants.solar\nfrom constants.solar import MASS\n\n\ndef main():\n    print(MASS, constants.solar.MASS)\n";
+    assert_eq!(
+        check(&[("constants/solar.byn", solar), ("main.byn", program)]),
+        ""
+    );
+    let program = "from constants import h, solar\n\n\ndef main():\n    print(h, solar.MASS)\n";
+    let errors = check(&[("constants/solar.byn", solar), ("main.byn", program)]);
+    assert!(
+        errors.ends_with("has `h`, but this program has the folder `constants`, which is imported instead; give it another name to use the library's"),
+        "{errors}"
+    );
+}
+
+/// A library file that imports `constants` gets the standard module, whatever files the program
+/// has.
+#[test]
+fn the_librarys_imports_of_constants_find_the_standard_module() {
+    let own = "h: Final = \"mine\"\n";
+    let library = "from constants import h\n\n\ndef photon(frequency: f64) -> f64:\n    return h * frequency\n";
+    let program = "from constants import h\n\n\ndef main():\n    print(h.upper())\n";
+    let rendered = check(&[
+        ("constants.byn", own),
+        ("<std>/scratch.byn", library),
+        ("main.byn", program),
+    ]);
+    assert!(
+        rendered.starts_with("note: the standard library has a module `constants` too"),
+        "{rendered}"
+    );
+    assert!(!rendered.contains("error"), "{rendered}");
 }
 
 #[test]

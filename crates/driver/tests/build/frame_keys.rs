@@ -254,6 +254,84 @@ const MANY_KEYS_PRINTED: &str = r"
 29700 29701 27000 27001 29700
 ";
 
+/// Groups tables by a float that is often missing and another, and compares each group's first,
+/// last, sum and count with those a dictionary gathers row by row, and prints the tables that
+/// differ. Some keys are zeros of both signs, which are one key, and NaN, which is in no group.
+const MISSING: &str = r#"
+from math import inf, nan
+from random import Random
+
+
+class Row(Struct):
+    a: f64 | None
+    b: f64
+    v: i64
+
+
+def key(i: int, odd: bool) -> f64:
+    """The key numbered `i`: an uncommon one for the first few when `odd`."""
+    uncommon = [0.0, -0.0, nan, inf, -inf, 5e-324]
+    return uncommon[i] if odd and i < 6 else f64(i + 1) / 7.0
+
+
+def name(a: f64, b: f64) -> str:
+    """The text of a pair of keys, the same for both zeros."""
+    return f"{a + 0.0} {b + 0.0}"
+
+
+def differs(rows: int, keys: int, gap: int, odd: bool) -> bool:
+    """Whether a group of a table of `rows` rows is wrong, with `gap` of 9 first keys missing."""
+    random = Random(rows + keys + gap)
+    a: list[f64 | None] = []
+    b: list[f64] = []
+    first: dict[str, int] = {}
+    last: dict[str, int] = {}
+    total: dict[str, int] = {}
+    count: dict[str, int] = {}
+    for i in range(rows):
+        left = key(random.randrange(keys), odd)
+        right = key(random.randrange(keys), odd)
+        missing = random.randrange(9) < gap
+        a.append(None if missing else left)
+        b.append(right)
+        if missing or left != left or right != right:
+            continue
+        pair = name(left, right)
+        if pair not in first:
+            first[pair] = i
+            total[pair] = 0
+            count[pair] = 0
+        last[pair] = i
+        total[pair] += i
+        count[pair] += 1
+    table: DataFrame[Row] = DataFrame({"a": a, "b": b, "v": Array.arange(rows)})
+    found = table.groupby(["a", "b"]).agg(
+        first=("v", "first"), last=("v", "last"), total=("v", "sum"), count=("v", "count")
+    )
+    if len(found) != len(first):
+        return True
+    for i in range(len(found)):
+        kept = found.a[i]
+        if kept is None:
+            return True
+        pair = name(kept, found.b[i])
+        if (
+            pair not in first or found["first"][i] != first[pair] or found["last"][i] != last[pair]
+            or found.total[i] != total[pair] or found["count"][i] != count[pair]
+        ):
+            return True
+    return False
+
+
+def main():
+    for rows, keys in [(1900, 12), (1900, 40), (3000, 30), (4100, 60)]:
+        for gap in [0, 4, 5, 6, 7]:
+            for odd in [False, True]:
+                if differs(rows, keys, gap, odd):
+                    print(rows, keys, gap, odd)
+    print("done")
+"#;
+
 /// Builds and runs `program` in a package named `name`, and gives what it prints.
 fn printed(name: &str, program: &str) -> io::Result<String> {
     let directory = package(name, &[("main.byn", program)])?;
@@ -287,6 +365,156 @@ fn keys_of_many_different_values_group_in_order() -> io::Result<()> {
     assert_eq!(
         printed("frame_keys_many", MANY_KEYS)?,
         MANY_KEYS_PRINTED.trim_start_matches('\n')
+    );
+    Ok(())
+}
+
+/// Tables of about 2,000 to 4,000 rows whose first key is often missing give each group its own
+/// first, last, sum and count. Before #3086, 1,900 rows with 12 keys gave nearly every group a wrong
+/// first.
+#[test]
+fn two_float_keys_with_many_missing_group_right() -> io::Result<()> {
+    assert_eq!(printed("frame_keys_missing", MISSING)?, "done\n");
+    Ok(())
+}
+
+/// Tables of which a fifth of the rows bring a new key, which a hash table numbers up to about
+/// 100,000 keys. Every group by a float, with zeros of both signs and NaN, and by two whole numbers
+/// gives the sum, count, first, largest and middle value that a dictionary gathers row by row.
+const FIFTH: &str = r#"
+from collections import defaultdict
+from math import nan
+
+
+class Row(Struct):
+    level: f64
+    near: i64
+    far: i64
+    name: str
+    value: f64
+
+
+def table(rows: int, uneven: bool) -> DataFrame[Row]:
+    made: list[Row] = []
+    for row in range(rows):
+        group = row * 7919 % 1_000_003 % (rows // 5)
+        if uneven:
+            group = group % 100 if group % 2 == 0 else rows + row
+        level = nan if group == 4 else f64(group - 5) / 4.0
+        if group == 5 and row % 2 == 0:
+            level = -0.0
+        value = f64(row * 31 % 1009) / 2.0
+        made.append(Row(level, group % 7, group * 77_000_000_003, f"g{group}", value))
+    return DataFrame(made)
+
+
+def check(
+    df: DataFrame[Row], names: Array[str, 1], total: Array[f64, 1], count: Array[f64, 1],
+    first: Array[f64, 1], largest: Array[f64, 1], middle: Array[f64, 1],
+):
+    """Whether each named group has its own sum, count, first, largest and middle value."""
+    members: defaultdict[str, list[f64]] = defaultdict(list)
+    for row in range(len(df)):
+        members[df.name[row].copy()].append(df.value[row])
+    for at in range(len(names)):
+        values = Array(members[names[at]])
+        assert total[at] == values.sum(), "sum"
+        assert count[at] == f64(len(values)), "count"
+        assert first[at] == values[0], "first"
+        assert largest[at] == values.max(), "max"
+        assert middle[at] == values.median(), "median"
+
+
+def main():
+    for (uneven, in_order) in [(False, False), (True, False), (False, True), (True, True)]:
+        for rows in [900, 6000, 60000]:
+            df = table(rows, uneven)
+            if in_order:
+                df = df.sort_values("level")
+            one = df.groupby("level").agg(
+                name=("name", "first"), total=("value", "sum"), count=("value", "count"),
+                first=("value", "first"), largest=("value", "max"), middle=("value", "median"),
+            )
+            counts = one["count"].astype(f64)
+            check(df, one.name, one.total, counts, one.first, one.largest, one.middle)
+            two = df.groupby(["near", "far"]).agg(
+                name=("name", "first"), total=("value", "sum"), count=("value", "count"),
+                first=("value", "first"), largest=("value", "max"), middle=("value", "median"),
+            )
+            counts = two["count"].astype(f64)
+            check(df, two.name, two.total, counts, two.first, two.largest, two.middle)
+            for at in range(1, len(one)):
+                assert one.level[at - 1] < one.level[at], "order"
+            kept = df.drop_duplicates(subset=["level"])
+            if in_order:
+                assert (kept.value[:len(one)] == one.first).all(), "kept in order"
+            else:
+                assert (kept.value[:3] == df.value[:3]).all(), "kept"
+            print(rows, len(one), len(two), len(kept), len(df.level.unique()), len(df.far.unique()))
+"#;
+
+/// The tables of [`FIFTH`] give every group its own values, in the order of the keys, also where
+/// half the rows share 50 keys and the others have one each, and where the rows are in order.
+#[test]
+fn keys_that_a_fifth_of_the_rows_bring_group_right() -> io::Result<()> {
+    assert_eq!(
+        printed("frame_keys_fifth", FIFTH)?,
+        "900 179 180 180 180 180\n\
+         6000 1199 1200 1200 1200 1200\n\
+         60000 11999 12000 12000 12000 12000\n\
+         900 498 499 499 499 499\n\
+         6000 3049 3050 3050 3050 3050\n\
+         60000 30048 30049 30049 30049 30049\n\
+         900 179 180 180 180 180\n\
+         6000 1199 1200 1200 1200 1200\n\
+         60000 11999 12000 12000 12000 12000\n\
+         900 498 499 499 499 499\n\
+         6000 3049 3050 3050 3050 3050\n\
+         60000 30048 30049 30049 30049 30049\n"
+    );
+    Ok(())
+}
+
+/// Groups by whole numbers of which most are different and `f64` holds few exactly: at both ends of
+/// `i64`, and neighbours past `2 ** 53`. The keys come out in order, each with the rows it had.
+const FAR_APART: &str = r#"
+class Row(Struct):
+    source: i64
+    value: f64
+
+
+def source_of(group: int) -> int:
+    if group % 3 == 0:
+        return 9223372036854775807 - group
+    if group % 3 == 1:
+        return group - 9223372036854775807 - 1
+    return 9007199254740992 + group
+
+
+def main():
+    for rows in [500, 40000, 130000]:
+        rows_of: dict[int, float] = {}
+        made: list[Row] = []
+        for row in range(rows):
+            source = source_of(row * 7919 % rows // 2 * 3 % rows)
+            rows_of[source] = rows_of.get(source, 0.0) + f64(row)
+            made.append(Row(source, f64(row)))
+        df = DataFrame(made)
+        groups = df.groupby("source").agg(total=("value", "sum"), middle=("value", "median"))
+        for at in range(len(groups)):
+            assert groups.total[at] == rows_of[groups.source[at]], "sum"
+            assert at == 0 or groups.source[at - 1] < groups.source[at], "order"
+        distinct = df.source.unique()
+        assert len(distinct) == len(groups) and distinct[0] == df.source[0], "unique"
+        print(rows, len(groups) == len(rows_of), len(df.drop_duplicates(subset=["source"])))
+"#;
+
+/// The groups of [`FAR_APART`] stand in the order of their keys, each with its own rows.
+#[test]
+fn keys_that_no_float_holds_group_in_order() -> io::Result<()> {
+    assert_eq!(
+        printed("frame_keys_far", FAR_APART)?,
+        "500 True 250\n40000 True 20000\n130000 True 65000\n"
     );
     Ok(())
 }

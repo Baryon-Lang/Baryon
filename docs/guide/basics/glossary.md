@@ -57,6 +57,8 @@ themselves; for the rest you write `.copy()`. (11)
 
 **integer.** A whole number. Its type is written `int` or `i64`. (3)
 
+**lambda.** A short function without a name, written where it is needed: `lambda x: x * x`. (7)
+
 **list.** Many values of one type in a row, which can grow. (8)
 
 **loop.** Steps that are repeated. (6)
@@ -89,6 +91,8 @@ value's memory is given back. (11)
 **scope.** The part of a program in which a name can be used. (7)
 
 **seed.** The number a random generator starts from. The same seed gives the same numbers. (17)
+
+**set.** Values without repeats and without an order. (9)
 
 **slice.** A part of a string, list or array: `items[2:5]`. (4, 8)
 

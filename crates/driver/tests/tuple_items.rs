@@ -1,5 +1,6 @@
-//! Changing one item of a tuple is an error, as in Python (roadmap 1.7.121.10). Each error is
-//! tested by its full text, which shows the form that builds.
+//! Changing one item of a tuple is an error, as in Python (roadmap 1.7.121.10), and so are the
+//! parts of one that cannot be read (roadmap 1.9.2257). Each error is tested by its full text,
+//! which shows the form that builds.
 
 use driver::Session;
 
@@ -231,4 +232,86 @@ def main():
     print(pair, named, rows)
 "#;
     assert_eq!(check_one(program), "");
+}
+
+/// A position known only when the program runs needs items of one type that copy unasked, and the
+/// numbers of a slice are constants within the tuple; a bytes literal says what stands in for it
+/// (roadmap 1.9.2257).
+#[test]
+fn what_reading_a_part_of_a_tuple_refuses_says_what_to_write() {
+    let program = r#"
+def f(i: int):
+    t = (1, "a")
+    print(t[i])
+    print(t[i:])
+    u = ([1], [2])
+    print(u[i], u[1:])
+    v = (1, 2, 3)
+    print(v[5:], v[:-4], v[::0])
+    w = b"abc"
+    x = b"\x89PNG"
+    print(w, x)
+"#;
+    let expected = r#"
+error: an item of a tuple of several types needs a position written out
+ --> main.byn:3:13
+  |
+3 |     print(t[i])
+  |             ^ known only when the program runs
+  = note: write the number, `t[0]`, or unpack the tuple: `a, b = t`
+
+error: a slice of a tuple takes numbers known when the program is built
+ --> main.byn:4:13
+  |
+4 |     print(t[i:])
+  |             ^ the number of items is part of the type
+  = note: write the number, `t[1:]`, or use a list, whose length may change
+
+error: `u[i]` would copy an item of type `list[i64]`, which owns memory
+ --> main.byn:6:11
+  |
+6 |     print(u[i], u[1:])
+  |           ^^^^ not copied unasked
+  = note: keep the items in a list, whose items are read in place: `[a, b]`
+
+error: a slice of a tuple would copy an item of type `list[i64]`, which owns memory
+ --> main.byn:6:17
+  |
+6 |     print(u[i], u[1:])
+  |                 ^^^^^ not copied unasked
+  = note: unpack the tuple, and write the new one out: `a, b, c = t`, then `(b, c)`
+
+error: a slice of a tuple reaches past its end
+ --> main.byn:8:13
+  |
+8 |     print(v[5:], v[:-4], v[::0])
+  |             ^ the tuple holds 3 items
+
+error: a slice of a tuple reaches past its end
+ --> main.byn:8:21
+  |
+8 |     print(v[5:], v[:-4], v[::0])
+  |                     ^^ the tuple holds 3 items
+
+error: the step of a slice cannot be 0
+ --> main.byn:8:28
+  |
+8 |     print(v[5:], v[:-4], v[::0])
+  |                            ^^^ a step of 0
+
+error: there is no type `bytes` yet
+ --> main.byn:9:9
+  |
+9 |     w = b"abc"
+  |         ^^^^^^ a bytes literal
+  = note: bytes are an `Array[u8, 1]`: write `"abc".encode()`
+
+error: there is no type `bytes` yet
+  --> main.byn:10:9
+   |
+10 |     x = b"\x89PNG"
+   |         ^^^^^^^^^^ a bytes literal
+   = note: bytes are an `Array[u8, 1]`: write a text's as `text.encode()`, and any others as numbers, `Array([137, 80]).astype(u8)`
+"#;
+    assert_eq!(check_one(program), expected.trim());
 }

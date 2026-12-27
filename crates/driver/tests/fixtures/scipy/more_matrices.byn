@@ -1,0 +1,132 @@
+"""The matrices and factors of `linalg` with SciPy's names (roadmap 3.10.26): triangular systems of
+every kind, Cholesky and LU factors, null spaces and matrices that a few numbers spell out."""
+
+from linalg import LinAlgError, block_diag, cho_factor, cho_solve, circulant, companion, hadamard
+from linalg import hankel, hilbert, lu, null_space, orth, polar, solve_triangular, toeplitz
+from random import default_rng
+
+
+def show(name: str, a: Array[f64, 2]) -> None:
+    """The shape and every element, with small rounding taken away."""
+    rows, columns = a.shape
+    print(name, rows, columns)
+    for i in range(rows):
+        print(" ".join([str(round(float(a[i, j]) + 0.0, 9) + 0.0) for j in range(columns)]))
+
+
+def show_exactly(name: str, a: Array[f64, 2]) -> None:
+    """The shape and every element with all its digits."""
+    rows, columns = a.shape
+    print(name, rows, columns)
+    for i in range(rows):
+        print(" ".join([str(float(a[i, j]) + 0.0) for j in range(columns)]))
+
+
+def show_triangular(n: int, columns: int) -> Raises[None, LinAlgError | ValueError]:
+    """Each way to solve with a triangle, for one and for several right-hand sides."""
+    rng = default_rng(n)
+    a = rng.uniform(-1.0, 1.0, size=(n, n)) / float(n)
+    for i in range(n):
+        a[i, i] = 1.0 + 0.5 * float(i % 3)
+    one = rng.uniform(-1.0, 1.0, size=n)
+    many = rng.uniform(-1.0, 1.0, size=(n, columns))
+    for trans in [0, 1, 2]:
+        for lower in [False, True]:
+            for unit in [False, True]:
+                x = solve_triangular(a, one, trans, lower, unit)
+                print("triangular", n, trans, lower, unit)
+                print(float(x[0]), float(x[n - 1]), float(x.sum()))
+                y = solve_triangular(a, many, trans=trans, lower=lower, unit_diagonal=unit)
+                print(float(y[0, 0]), float(y[n - 1, columns - 1]), float(y.sum()))
+    print(float(solve_triangular(a, one, "T").sum()))
+    print(float(solve_triangular(a, one, "N", True).sum()))
+    print(float(solve_triangular(a, many, trans="C", lower=True).sum()))
+
+
+def show_cholesky(n: int) -> Raises[None, LinAlgError | ValueError]:
+    """Both triangles, and what stands in the other one."""
+    rng = default_rng(100 + n)
+    half = rng.uniform(-1.0, 1.0, size=(n, n))
+    a = half.T @ half / float(n)
+    for i in range(n):
+        a[i, i] += 1.0
+    b = rng.uniform(-1.0, 1.0, size=n)
+    many = rng.uniform(-1.0, 1.0, size=(n, 3))
+    c, lower = cho_factor(a)
+    print("cholesky", n, lower, float(c[0, n - 1]), float(c[n - 1, 0]), float(c[n - 1, n - 1]))
+    print(float(c.sum()), float(cho_solve((c.copy(), lower), b).sum()))
+    print(float(cho_solve((c, lower), many).sum()))
+    c, lower = cho_factor(a, lower=True)
+    print(lower, float(c[0, n - 1]), float(c[n - 1, 0]), float(c.sum()))
+    print(float(cho_solve((c.copy(), lower), b).sum()))
+    print(float(cho_solve((c, lower), many)[n - 1, 2]))
+    print(float(cho_solve(cho_factor(a), b)[0]))
+
+
+def show_lu(name: str, a: Array[f64, 2]) -> None:
+    """The three factors."""
+    p, l, u = lu(a)
+    show(name + ".p", p)
+    show(name + ".l", l)
+    show(name + ".u", u)
+
+
+def show_spaces(name: str, a: Array[f64, 2]) -> Raises[None, LinAlgError]:
+    """The projections onto the two spaces, which do not depend on the choice of vectors."""
+    reached = orth(a)
+    lost = null_space(a)
+    print(reached.shape, lost.shape)
+    show(name + ".orth", reached @ reached.T)
+    show(name + ".null", lost @ lost.T)
+
+
+def main() -> Raises[None, LinAlgError | ValueError]:
+    rng = default_rng(3)
+    a = Array([[1.0, 2.0], [3.0, 4.0]])
+    row = Array([[5.0, 6.0, 7.0]])
+    show_exactly("blocks", block_diag(a, row))
+    show_exactly("blocks", block_diag(a))
+    show_exactly("blocks", block_diag(row, a, a, row, a, row))
+    c = Array([1.0, 2.5, -3.0, 4.0])
+    r = Array([9.0, 0.5, 7.0])
+    show_exactly("toeplitz", toeplitz(c))
+    show_exactly("toeplitz", toeplitz(c, r))
+    show_exactly("toeplitz", toeplitz(r, r=c))
+    show_exactly("hankel", hankel(c))
+    show_exactly("hankel", hankel(c, r))
+    show_exactly("hankel", hankel(r, r=c))
+    show_exactly("circulant", circulant(c))
+    show_exactly("companion", companion(c))
+    show_exactly("companion", companion(Array([3.0, 1.0])))
+    show_exactly("hilbert", hilbert(5))
+    for n in [1, 2, 8]:
+        signs = hadamard(n)
+        for i in range(n):
+            print("hadamard", n, [int(signs[i, j]) for j in range(n)])
+    show_triangular(1, 1)
+    show_triangular(5, 2)
+    show_triangular(130, 3)
+    show_cholesky(1)
+    show_cholesky(4)
+    show_cholesky(150)
+    square = rng.uniform(-1.0, 1.0, size=(5, 5))
+    tall = rng.uniform(-1.0, 1.0, size=(5, 3))
+    wide = rng.uniform(-1.0, 1.0, size=(3, 5))
+    show_lu("square", square)
+    show_lu("tall", tall)
+    show_lu("wide", wide)
+    show_lu("singular", Array([[0.0, 2.0, 1.0], [0.0, 4.0, 3.0], [0.0, 1.0, 5.0]]))
+    show_lu("zeros", Array.zeros((2, 3)))
+    show_spaces("wide", wide)
+    show_spaces("tall", tall)
+    show_spaces("shared", tall @ wide)
+    show_spaces("none", Array.zeros((2, 3)))
+    narrow = Array([[1.0, 0.0], [0.0, 1.0e-3]])
+    print(orth(narrow, rcond=0.01).shape, null_space(narrow, rcond=0.01).shape, orth(narrow).shape)
+    for side in ["right", "left"]:
+        for matrix in [square.copy(), tall.copy(), wide.copy()]:
+            u, p = polar(matrix, side)
+            show("polar.u", u)
+            show("polar.p", p)
+    u, p = polar(a)
+    show("polar.u", u)

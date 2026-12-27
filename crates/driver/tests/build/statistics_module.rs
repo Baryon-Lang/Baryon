@@ -14,3 +14,15 @@ fn every_name_gives_pythons_digits() {
     )
     .unwrap();
 }
+
+/// `NormalDist` (roadmap 1.7.153): its numbers to 13 digits, for five distributions, 25 pairs of
+/// them, the arithmetic and a sample.
+#[test]
+fn the_normal_distribution_is_pythons() {
+    prints(
+        "statistics-normal-dist",
+        include_str!("../fixtures/statistics_module/normal_dist.byn"),
+        include_str!("../fixtures/statistics_module/normal_dist.txt"),
+    )
+    .unwrap();
+}

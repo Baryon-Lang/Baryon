@@ -40,8 +40,9 @@ from images_blend import Blend as Blend
 from images_blend import Composite as Composite
 from images_blend import usual_composite
 from images_box import box_of, part_of, put_back
+from images_flat import flatten, is_flat
 from images_layered import Layer as Layer
-from images_layered import layered
+from images_layered import check, layered
 from images_limit import MOST_PIXELS
 from images_mixed import How, mixed
 from images_xcf import gimp_picture
@@ -111,6 +112,11 @@ def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, Va
     than 2147483647 pixels away, or a mask is not as large as its layer, or for a group as the
     picture.
     """
+    if all(is_flat(layer) for layer in layers) and size[0] > 0 and size[1] > 0:
+        check(layers, size[0], size[1])
+        made: Array[u8, 3] = Array.zeros((size[1], size[0], 4), u8)
+        flatten(made, layers, (0, 0, size[0], size[1]))
+        return Image._of(made)
     deepest = _deepest(layers)
     mode = "RGBA" if deepest == 8 else "RGBA;16" if deepest == 16 else "RGBA;F"
     return layered(layers, size[0], size[1], mode)

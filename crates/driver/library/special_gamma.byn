@@ -69,13 +69,34 @@ def _gamma_large(x: f64) -> f64:
     return SQRT_TWO_PI * half * (exp(-x) * half) * (1.0 + s * inverse)
 
 
+def _rgamma_below(x: f64) -> f64:
+    """1/Γ(x) for `x` from −24 to −0.5: the product x (x + 1) ⋯ z / Γ(1 + z), with z the distance
+    from the nearest whole number. Each factor is exact, z too, since none is larger than `x` in
+    size, so no digit is lost next to a pole of Γ. Four at a time in two products, as in `gamma`
+    above 2.5: half the time of the reflection formula, which needs a sine."""
+    y = x
+    first = 1.0
+    second = 1.0
+    while y < -3.5:
+        first *= y * (y + 1.0)
+        second *= (y + 2.0) * (y + 3.0)
+        y += 4.0
+    if y < -1.5:
+        first *= y * (y + 1.0)
+        y += 2.0
+    if y < -0.5:
+        first *= y
+        y += 1.0
+    return first * second * (y * (1.0 + rgamma_near_one(y)))
+
+
 @elementwise
 def gamma(x: f64) -> f64:
     """The gamma function Γ(x), as `scipy.special.gamma`: (x − 1)! at whole numbers.
 
     Infinity at 0 with the sign of the zero, NaN at the negative whole numbers and at −∞, and
     infinity above about 171.62, where Γ overflows. Whole numbers up to 23 give the exact
-    factorial. Accurate to a few ULP elsewhere. Below 0 the reflection formula
+    factorial. Accurate to a few ULP elsewhere. Below −24 the reflection formula
     Γ(x) = −π / (x sin(πx) Γ(−x)) is used, with Γ(−x) rather than Γ(1 − x) so that no argument
     is rounded; the result is 0 below about −171.
 
@@ -113,6 +134,8 @@ def gamma(x: f64) -> f64:
         return nan
     if abs(x) < 0.5:
         return 1.0 / (x * (1.0 + _rgamma_minus_one(x)))
+    if x > -24.0 and x < 0.0:
+        return 1.0 / _rgamma_below(x)
     if x < 0.0:
         return -pi / (x * sinpi(x) * gamma(-x))
     if x < 2.5:
@@ -156,6 +179,8 @@ def rgamma(x: f64) -> f64:
         return 0.0
     if abs(x) < 0.5:
         return x * (1.0 + _rgamma_minus_one(x))
+    if x > -24.0 and x < 0.0:
+        return _rgamma_below(x)
     if x < 0.0:
         # −x sin(πx)/π first; Γ(−x) is ∞ past 171.62 where 1/Γ(x) is not (roadmap 1.9.342).
         if -x < LARGEST_GAMMA:
@@ -209,8 +234,8 @@ def gammaln(x: f64) -> f64:
 
     Infinity at 0, at the negative whole numbers and at ∞, and −∞ at −∞ as SciPy gives, though
     log|Γ| has no limit there. Near the zeros at 1 and 2 the
-    result keeps its relative precision. Below 0 the reflection formula is used, which loses
-    relative precision near the zeros of log|Γ| between −3 and −2 and further left.
+    result keeps its relative precision. Below 0 it loses relative precision near the other zeros of
+    log|Γ|, between −3 and −2 and further left: the error is at most about 4e-15 down to −24.
 
     ```python
     from special import gammaln
@@ -227,6 +252,8 @@ def gammaln(x: f64) -> f64:
         return inf
     if abs(x) < 0.5:
         return -log(abs(x)) - log1p(_rgamma_minus_one(x))
+    if x > -24.0 and x < 0.0:
+        return -log(abs(_rgamma_below(x)))
     if x < 0.0:
         return log(pi / abs(x * sinpi(x))) - gammaln(-x)
     if x < 2.5:

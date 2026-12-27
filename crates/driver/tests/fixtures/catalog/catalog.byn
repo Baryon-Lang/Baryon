@@ -1,4 +1,4 @@
-"""`SourceCatalog` against the 60 catalogs Photutils 3.1.1 recorded in `catalog.txt` (see
+"""`SourceCatalog` against the 60 catalogs Photutils 3.2.0 recorded in `catalog.txt` (see
 `record.py`): every quantity of every source within the relative bound in `tolerance.txt`, 0, the
 last bit, NaN meeting NaN, the flags of deblended sources included, the cutouts, and the 35
 catalogs of a second image measured with a detection catalog. A choice of each catalog's sources,

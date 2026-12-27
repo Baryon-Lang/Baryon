@@ -1,0 +1,81 @@
+"""Shapes on the sky and in the corners of a `WCSAxes`: the outlines `record_shapes.py` recorded
+with AstroPy, and `shapes.svg`, whose white boxes are to stand where matplotlib puts them."""
+
+import fits
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.visualization.wcsaxes import (
+    Quadrangle, SphericalCircle, WCSAxes, WCSWorld2PixelTransform, add_beam, add_scalebar,
+)
+from astrobaryon.wcs import WCS
+
+
+def show(name: str, x: Array[f64, 1], y: Array[f64, 1]) -> None:
+    """Prints the pixels of an outline, a line each."""
+    for k in range(len(x)):
+        print(f"{name} {x[k]:.12f} {y[k]:.12f}")
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    wcs.wcs.crval = Array([266.4, -28.9])
+    wcs.wcs.crpix = Array([150.5, 100.5])
+    wcs.wcs.cdelt = Array([-0.01, 0.01])
+    wcs.wcs.pc = Array([[0.966, -0.259], [0.259, 0.966]])
+    ax = WCSAxes(wcs.copy())
+    ax.imshow(Array.zeros((200, 300)))
+    fk5 = SphericalCircle(
+        (266.4 * u.deg, -29.1 * u.deg), 9.0 * u.arcmin, resolution=12, edgecolor="yellow",
+        facecolor="none", transform=ax.get_transform("fk5"),
+    )
+    show("fk5", fk5.x, fk5.y)
+    ax.add_patch(fk5)
+    galactic = SphericalCircle(
+        SkyCoord(l=0.1 * u.deg, b=-0.2 * u.deg, frame="galactic"), 0.5 * u.deg, 9, color="r",
+        transform=ax.get_transform("galactic"),
+    )
+    show("galactic", galactic.x, galactic.y)
+    ax.add_patch(galactic)
+    world = SphericalCircle(
+        (266.0 * u.deg, -29.0 * u.deg), 0.25 * u.deg, 5, fill=False,
+        transform=ax.get_transform("world"),
+    )
+    show("world", world.x, world.y)
+    ax.add_patch(world)
+    field = Quadrangle(
+        (266.0 * u.deg, -28.9 * u.deg), 0.3 * u.deg, 15.0 * u.arcmin, 4, edgecolor="none",
+        facecolor="green", transform=ax.get_transform("icrs"),
+    )
+    show("field", field.x, field.y)
+    ax.add_patch(field)
+    plain = WCSWorld2PixelTransform(wcs)
+    back = plain.inverted().transform(plain.transform(Array([[266.1, -28.5], [266.7, -29.2]])))
+    print("back", abs(back[0, 0] - 266.1) + abs(back[1, 1] + 29.2) < 1e-11)
+    print("edges", galactic.edgecolor, repr(field.edgecolor), repr(fk5.facecolor), world.edgecolor)
+
+    add_beam(ax, major=0.3 * u.deg, minor=6.0 * u.arcmin, angle=30.0 * u.deg, frame=True)
+    header = fits.Header()
+    header["BMAJ"] = 0.2
+    header["BMIN"] = 0.1
+    header["BPA"] = 0.0
+    add_beam(ax, header, corner="top right", frame=True, facecolor="none", edgecolor="k")
+    add_beam(ax, major=0.1, minor=0.1, angle=0.0, corner="right", frame=True, pad=1.0)
+    add_scalebar(ax, 0.5 * u.deg, label="30'", frame=True)
+    add_scalebar(ax, 0.3, "18 arcmin", "top", True, size_vertical=3.0, borderpad=2.0)
+    add_scalebar(ax, 0.2, corner="left", frame=True, color="r")
+    add_scalebar(ax, 0.2, "12", "top left", True, label_top=True)
+    ax.savefig("shapes.svg")
+    try:
+        _ = ax.get_transform("nowhere")
+    except ValueError as error:
+        print("ValueError:", error)
+    try:
+        _ = plain.transform(Array.zeros((2, 3)))
+    except ValueError as error:
+        print("ValueError:", error)
+    del header["BPA"]
+    try:
+        add_beam(ax, header)
+    except KeyError:
+        print("KeyError")

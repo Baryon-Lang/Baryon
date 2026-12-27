@@ -150,7 +150,7 @@ class StarFinder(Struct):
         Cost: one convolution of the image with the kernel, then the moments of a cutout the
         kernel's size for each candidate."""
         prepared = _prepared(self.kernel)
-        convolved = convolve(data, prepared, "constant", 0.0)
+        convolved = convolve(data, prepared, mode="constant", cval=0.0)
         rows = self.kernel.shape[0]
         columns = self.kernel.shape[1]
         footprint: Array[bool, 2] = prepared == prepared

@@ -1,0 +1,60 @@
+Star(name='Vega', ra=279.2, count=3, small=7, good=True, period=None, bands=[Band(name='V', mag=0.0)], tags={'a': [1, 2]}, notes=None, extra={'x': [1]}) False
+{"name": "Vega", "ra": 279.2, "count": 3, "small": 7, "good": true, "period": null, "bands": [{"name": "V", "mag": 0.0}], "tags": {"a": [1, 2]}, "notes": null, "extra": {"x": [1]}}
+{
+ "star": {
+  "name": "Vega",
+  "ra": 279.2,
+  "count": 3,
+  "small": 7,
+  "good": true,
+  "period": null,
+  "bands": [
+   {
+    "name": "V",
+    "mag": 0.0
+   }
+  ],
+  "tags": {
+   "a": [
+    1,
+    2
+   ]
+  },
+  "notes": null,
+  "extra": {
+   "x": [
+    1
+   ]
+  }
+ },
+ "bands": [
+  {
+   "name": "V",
+   "mag": 0.0
+  }
+ ]
+}
+[Band(name='V', mag=1.0), Band(name='B', mag=2.5)]
+{'x': Band(name='V', mag=1.0), 'y\n': Band(name='B', mag=2.0)}
+[] {}
+[{'name': 'V', 'mag': 0.0}]
+[Band(name='V', mag=0.0)]
+Star(name='Vega', ra=279.2, count=3, small=7, good=True, period=None, bands=[Band(name='V', mag=0.0)], tags={'a': [1, 2]}, notes=None, extra={'x': [1]})
+{'V': Band(name='V', mag=0.0)}
+no 'name', which `Star` needs: line 1 column 1 (char 0)
+0.07
+Star(name='z', ra=1.0, count=3, small=7, good=True, period=2.0, bands=[], tags={}, notes=None, extra=None)
+expected an object, found a list: line 1 column 1 (char 0)
+Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+no 'name', which `Star` needs: line 1 column 1 (char 0)
+name: expected a text, found a number: line 1 column 19 (char 18)
+ra: expected a number, found null: line 1 column 8 (char 7)
+bands[1].mag: expected a number, found a text: line 1 column 45 (char 44)
+bands[0]: no 'name', which `Band` needs: line 1 column 12 (char 11)
+small: 256 does not fit `u8`: line 1 column 11 (char 10)
+count: expected a whole number, found 1.5: line 1 column 11 (char 10)
+good: expected `true` or `false`, found a number: line 1 column 10 (char 9)
+Expecting value: line 1 column 25 (char 24)
+tags['a b'][2]: expected a whole number, found a `bool`: line 1 column 25 (char 24)
+Extra data: line 1 column 24 (char 23)
+[1]: no 'mag', which `Band` needs: line 1 column 27 (char 26)

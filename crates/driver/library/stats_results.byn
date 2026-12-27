@@ -51,6 +51,45 @@ class TtestResult(Struct, Copy):
         return ConfidenceInterval(low, high)
 
 
+class TtestResults(Struct):
+    """The results of a t-test of each row or column of a matrix."""
+
+    statistic: Array[f64, 1]
+    """Each test's difference of the means over its standard error."""
+    pvalue: Array[f64, 1]
+    """Each test's probability of a statistic at least as extreme where the means are equal."""
+    df: Array[f64, 1]
+    """Each test's degrees of freedom."""
+    _tests: list[TtestResult]
+    """The tests one by one."""
+
+    def confidence_interval(self, confidence_level: f64 = 0.95) -> ConfidenceIntervals:
+        """`TtestResult.confidence_interval` of each test."""
+        ranges = [test.confidence_interval(confidence_level) for test in self._tests]
+        return ConfidenceIntervals(
+            Array([found.low for found in ranges]), Array([found.high for found in ranges])
+        )
+
+
+def together(tests: list[TtestResult]) -> TtestResults:
+    """The numbers of many t-tests, an array of each."""
+    return TtestResults(
+        Array([test.statistic for test in tests]),
+        Array([test.pvalue for test in tests]),
+        Array([test.df for test in tests]),
+        tests.copy(),
+    )
+
+
+class ConfidenceIntervals(Struct):
+    """A range for each of many tests."""
+
+    low: Array[f64, 1]
+    """The lower ends."""
+    high: Array[f64, 1]
+    """The upper ends."""
+
+
 class ConfidenceInterval(Struct, Copy):
     """A range that holds a value with a chosen probability."""
 

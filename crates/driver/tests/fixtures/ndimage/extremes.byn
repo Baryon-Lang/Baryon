@@ -40,20 +40,28 @@ def main() -> Raises[None, RuntimeError | ValueError]:
         for size in [2, 3, 4, 7, 12, 32, 33, 50]:
             for mode in ["reflect", "constant", "nearest", "mirror", "wrap"]:
                 for origin in [0, 1 - size // 2, (size - 1) // 2]:
-                    rows_most = maximum_filter1d(image, size, 1, mode, -0.0, origin)
-                    rows_least = minimum_filter1d(image, size, 1, mode, -0.0, origin)
+                    rows_most = maximum_filter1d(
+                        image, size, 1, mode=mode, cval=-0.0, origin=origin,
+                    )
+                    rows_least = minimum_filter1d(
+                        image, size, 1, mode=mode, cval=-0.0, origin=origin,
+                    )
                     for i in range(170):
                         line = image[i, :].copy()
-                        most = maximum_filter1d(line, size, 0, mode, -0.0, origin)
-                        least = minimum_filter1d(line, size, 0, mode, -0.0, origin)
+                        most = maximum_filter1d(line, size, 0, mode=mode, cval=-0.0, origin=origin)
+                        least = minimum_filter1d(line, size, 0, mode=mode, cval=-0.0, origin=origin)
                         wrong += differences(rows_most[i, :], most)
                         wrong += differences(rows_least[i, :], least)
-                    columns_most = maximum_filter1d(image, size, 0, mode, -0.0, origin)
-                    columns_least = minimum_filter1d(image, size, 0, mode, -0.0, origin)
+                    columns_most = maximum_filter1d(
+                        image, size, 0, mode=mode, cval=-0.0, origin=origin,
+                    )
+                    columns_least = minimum_filter1d(
+                        image, size, 0, mode=mode, cval=-0.0, origin=origin,
+                    )
                     for j in range(95):
                         line = image[:, j].copy()
-                        most = maximum_filter1d(line, size, 0, mode, -0.0, origin)
-                        least = minimum_filter1d(line, size, 0, mode, -0.0, origin)
+                        most = maximum_filter1d(line, size, 0, mode=mode, cval=-0.0, origin=origin)
+                        least = minimum_filter1d(line, size, 0, mode=mode, cval=-0.0, origin=origin)
                         wrong += differences(columns_most[:, j], most)
                         wrong += differences(columns_least[:, j], least)
                     compared += 4 * 170 * 95

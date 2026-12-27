@@ -132,11 +132,6 @@ error: `Array` has no `mgrid` to read
             "print(a.ravel())",
             "write `a.flatten()`, a copy of `a` as one row of numbers",
         ),
-        (
-            "x, y = Array.loadtxt(\"x.txt\", unpack=True)",
-            "take each column from the table: `x = data[:, 0].copy()` after \
-             `data = Array.loadtxt(path)`",
-        ),
     ];
     for (line, expected) in pairs {
         assert_eq!(note(line), expected, "{line}");

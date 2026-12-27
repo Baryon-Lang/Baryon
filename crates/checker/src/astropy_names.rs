@@ -69,6 +69,10 @@ pub(crate) fn module_note(module: &str, member: &str) -> Option<&'static str> {
         ("astrobaryon.table", "vstack") => "write `concat([a, b])`, which is built in",
         ("astrobaryon.table", "hstack") => "write `concat([a, b], axis=1)`, which is built in",
         ("astrobaryon.table", "join") => "write `a.merge(b, on=\"name\")`",
+        ("astrobaryon.table", "setdiff") => {
+            "write `a.merge(b[[\"name\"]], on=\"name\", how=\"left_anti\")`, the rows of `a` that \
+             `b` lacks"
+        }
         ("astrobaryon.table", "unique") => "write `t.drop_duplicates(subset=\"name\")`",
         ("astrobaryon.units", "ly") => "the unit is `u.lyr`",
         ("astrobaryon.timeseries", "BinnedTimeSeries") => {

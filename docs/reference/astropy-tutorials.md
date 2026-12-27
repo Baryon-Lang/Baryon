@@ -294,7 +294,7 @@ def main() -> Raises[
     show(fitted.param_names, fitted.parameters)
 
     # The same line by `curve_fit`, without the continuum.
-    best, covariance = curve_fit(bell, wavelength, flux - 3.1, p0=Array([10.0, 6563.0, 10.0]))
+    best, covariance = curve_fit(bell, wavelength, flux - 3.1, p0=[10.0, 6563.0, 10.0])
     print(f"curve_fit {best[0]:.4f} {best[1]:.4f} {best[2]:.4f} +- {sqrt(covariance[1, 1]):.4f}")
 
     # A model of the program's own.
@@ -339,7 +339,6 @@ own
 - A compound model's parameter is taken out by name, changed and put back:
   `held.parameter("mean_0")`, then `held.set_parameter("mean_0", mean)`. A single model's is changed
   where it is, `line.slope.fixed = True`, as in AstroPy.
-- `curve_fit` takes its first guess as an array, `p0=Array([10.0, 6563.0, 10.0])`.
 - A model of the program's own names its trait and has four methods
   ([a model of your own](astrobaryon-fitting.md#a-model-of-your-own)). `@custom_model` is not built.
 - `show` takes the names and values, since the models it is given are of two types.

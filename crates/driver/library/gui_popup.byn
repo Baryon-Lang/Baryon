@@ -1,0 +1,159 @@
+"""The `gui_popup` library file: the rows that open under a menu's button or a drop-down list, over
+the rest of the window (roadmap 4.6.10.8), and the colours and sizes that all controls share.
+
+It is internal to the standard library: `gui` imports it and a program cannot, so a program's own
+`gui_popup.byn` is never hidden by it.
+"""
+
+import math
+from gui_canvas import Box, Canvas
+from window import Event, EventKind
+
+BACKGROUND: Final = 0xF6F6F8  # behind the controls
+INK: Final = 0x1C1E22  # text
+FACE: Final = 0xE0E2E7  # a button, and the track of a slider
+HOVER: Final = 0xD2D5DC  # a button under the mouse
+PRESSED: Final = 0xBCC0CA  # a button held down
+ACCENT: Final = 0x2666CC  # what is on, and what has the keyboard
+FIELD: Final = 0xFFFFFF  # inside a text field
+EDGE: Final = 0x9EA3AD  # around a text field or an empty check box
+
+LINE: Final = 28.0  # how high a control is
+GAP: Final = 8.0  # between controls, and between them and the window's edge
+TEXT: Final = 14.0  # how high text is
+TRACK: Final = 180.0  # how wide a slider, a text field and a spin box are
+ROW: Final = 24.0  # how high a row of a list is
+
+
+class Popup(Struct):
+    """The rows that are open over the window, of one menu or drop-down list at most. While they
+    are open, the mouse and the keyboard are theirs and no other control or program sees them."""
+
+    owner: str  # the control they belong to, by name, or empty when nothing is open
+    rows: list[str]  # what there is to choose from
+    box: Box  # where they are, in pixels
+    lit: int  # the row under the mouse or reached by the arrow keys, -1 for none
+    scroll: f64  # how many pixels the rows are scrolled down
+    picked: int  # the row chosen in this turn, -1 for none
+    chooser: str  # the control whose row was chosen in this turn, by name, or empty
+    kept: bool  # whether the control was named in this turn
+
+    def open(
+        self: InOut[Self], owner: str, rows: list[str], under: Box, lit: int, width: f64,
+        window: Box, scale: f64
+    ) -> None:
+        """Opens `rows`, `width` pixels wide, below the control `owner` at `under`, or above it
+        where there is more room in `window`. What does not fit scrolls."""
+        high = ROW * scale * float(len(rows)) + 2.0 * scale
+        below = window.height - (under.y + under.height)
+        top = under.y + under.height
+        room = below
+        if high > below and under.y > below:
+            room = under.y
+            top = under.y - min(high, room)
+        left = max(min(under.x, window.width - width), 0.0)
+        self.owner = owner.copy()
+        self.rows = rows.copy()
+        self.box = Box(left, top, width, min(high, max(room, 0.0)))
+        self.scroll = 0.0
+        self.lit = lit
+        self.kept = True
+        self._show_lit(scale)
+
+    def close(self: InOut[Self]) -> None:
+        """Closes the rows, if any are open."""
+        self.owner = ""
+        self.lit = -1
+
+    def take(self: InOut[Self], event: Event, scale: f64) -> bool:
+        """Gives the rows an `event`, and says whether it was theirs."""
+        kind = event.kind
+        if self.owner == "":
+            return False
+        if kind == EventKind.RESIZE or kind == EventKind.BLUR:
+            self.close()
+            return False
+        if kind == EventKind.MOVE or kind == EventKind.PRESS or kind == EventKind.RELEASE:
+            self.lit = self._row_at(event, scale)
+            if kind == EventKind.RELEASE and event.button == 1:
+                self._choose()
+            return True
+        if kind == EventKind.SCROLL:
+            self.scroll += 3.0 * ROW * scale * event.down
+            self._keep_in(scale)
+            self.lit = self._row_at(event, scale)
+            return True
+        if kind == EventKind.KEY_PRESS:
+            last = len(self.rows) - 1
+            if event.key == "enter" or event.key == "space":
+                self._choose()
+            elif event.key == "escape" or event.key == "tab":
+                self.close()
+            elif event.key == "down":
+                self.lit = min(self.lit + 1, last)
+            elif event.key == "up":
+                self.lit = max(self.lit - 1, 0) if self.lit >= 0 else last
+            elif event.key == "home":
+                self.lit = 0
+            elif event.key == "end":
+                self.lit = last
+            self._show_lit(scale)
+            return True
+        return kind == EventKind.KEY_RELEASE or kind == EventKind.TEXT
+
+    def draw(self, canvas: InOut[Canvas], scale: f64) -> None:
+        """Draws the open rows over what `canvas` holds."""
+        if self.owner == "":
+            return
+        box = self.box
+        inside = Box(
+            box.x + scale, box.y + scale, box.width - 2.0 * scale, box.height - 2.0 * scale
+        )
+        canvas.rectangle(box, 0.0, EDGE)
+        canvas.rectangle(inside, 0.0, FIELD)
+        canvas.clip = inside
+        for row in range(len(self.rows)):
+            top = inside.y + ROW * scale * float(row) - self.scroll
+            if top + ROW * scale > inside.y and top < inside.y + inside.height:
+                place = Box(inside.x, top, inside.width, ROW * scale)
+                if row == self.lit:
+                    canvas.rectangle(place, 0.0, ACCENT)
+                ink = FIELD if row == self.lit else INK
+                line = top + 0.5 * ROW * scale + 0.36 * TEXT * scale
+                canvas.text(self.rows[row], inside.x + 11.0 * scale, line, TEXT * scale, ink)
+        canvas.clip_nothing()
+
+    def _row_at(self, event: Event, scale: f64) -> int:
+        """The row under the mouse, or -1."""
+        if not self.box.holds(event.x, event.y):
+            return -1
+        row = math.floor((event.y - self.box.y - scale + self.scroll) / (ROW * scale))
+        return row if 0 <= row < len(self.rows) else -1
+
+    def _choose(self: InOut[Self]) -> None:
+        """Chooses the lit row, if there is one, and closes the rows."""
+        if self.lit >= 0:
+            self.picked = self.lit
+            self.chooser = self.owner.copy()
+        self.close()
+
+    def _show_lit(self: InOut[Self], scale: f64) -> None:
+        """Scrolls as little as shows the lit row whole."""
+        if self.lit >= 0:
+            top = ROW * scale * float(self.lit)
+            bottom = top + (ROW + 2.0) * scale - self.box.height
+            self.scroll = max(min(self.scroll, top), bottom)
+        self._keep_in(scale)
+
+    def _keep_in(self: InOut[Self], scale: f64) -> None:
+        """Scrolls no further than the first and the last row."""
+        end = ROW * scale * float(len(self.rows)) + 2.0 * scale - self.box.height
+        self.scroll = min(max(self.scroll, 0.0), max(end, 0.0))
+
+
+def no_popup() -> Popup:
+    """No open rows."""
+    nowhere = Box(0.0, 0.0, 0.0, 0.0)
+    return Popup(
+        owner="", rows=[], box=nowhere, lit=-1, scroll=0.0, picked=-1, chooser="", kept=False
+    )

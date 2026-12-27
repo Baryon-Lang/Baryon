@@ -1,91 +1,109 @@
-"""The incomplete beta function where both shapes are large, for `special`: `beta_both_large`,
-DiDonato and Morris's asymptotic expansion (Algorithm 708, BASYM; roadmap 1.9.287). Near the
-mean of a beta variable with shapes from 100 up, the continued fraction's prefix
-xᵃ yᵇ/B(a, b) is formed from logarithms that each lose about 1e-16 times a shape, which left
-`betainc(2.1e12, 1e15, x)` 3.7e-8 off. The expansion works from how far x is below the mean
-instead, a difference found exactly, and is good to a few ULP from shapes of 100.
+"""The incomplete beta function where both shapes are large, for `special`: `beta_both_large`, an
+expansion around the mean (roadmap 1.9.287). Near the mean of a beta variable with shapes from
+100 up, the continued fraction's prefix xᵃ yᵇ/B(a, b) is formed from logarithms that each lose
+about 1e-16 times a shape, which left `betainc(2.1e12, 1e15, x)` 3.7e-8 off. The expansion works
+from how far x is below the mean instead, a difference found exactly, and is good to a few ULP
+from shapes of 100.
+
+**Where it comes from.** The method is N. M. Temme's: a change of variable that makes the
+integrand a normal density times a slowly changing function, and an integration by parts (DLMF
+8.18(ii)). The variable here is scaled by the shapes, so that one table serves all of them, and
+the table is worked out in fractions by a script of ours, "Series for large shapes" in
+`crates/driver/tests/fixtures/special/README.md`, which also derives it. Until 1.0.0 this file
+followed Algorithm 708's BASYM, by DiDonato and Morris, whose method of the same kind sums other
+polynomials.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
 from math import exp, pi, sqrt
 from special_error import erfcx
-from special_gamma import stirling
 from special_incomplete_gamma import log1pmx
 
-_TERMS: Final = 20  # the most terms of the expansion, an even number
-_ROOT_EIGHTH: Final = 0.35355339059327373  # 2^(−3/2)
-_EPSILON: Final = 1.0e-17  # where the expansion stops
+
+def _slopes(d: f64, w: f64, v: f64) -> tuple[f64, f64]:
+    """Σ rₙ vⁿ⁻¹ for n from 1 to 12, and r₂, with rₙ = gₙ + (n + 1) w rₙ₊₂ and gₙ the coefficients
+    of v/τ as a series in v, polynomials in `d`, the difference of the shapes over their sum."""
+    s = d * d
+    g1 = -0.3333333333333333
+    g2 = 0.020833333333333332
+    g2 = g2 * s + 0.0625
+    g3 = 0.001851851851851852
+    g3 = g3 * s - 0.016666666666666666
+    g4 = 7.233796296296296e-05
+    g4 = g4 * s + 0.00043402777777777775
+    g4 = g4 * s + 0.0006510416666666666
+    g5 = -1.1022927689594357e-05
+    g5 = g5 * s + 6.613756613756614e-05
+    g5 = g5 * s + 0.00029761904761904765
+    g6 = -2.793049125514403e-06
+    g6 = g6 * s + 9.584780092592592e-06
+    g6 = g6 * s - 0.00014485677083333334
+    g6 = g6 * s - 4.0690104166666664e-05
+    g7 = -3.0619243582206544e-07
+    g7 = g7 * s + 9.185773074661964e-07
+    g7 = g7 * s + 1.3778659611992945e-05
+    g7 = g7 * s + 2.48015873015873e-05
+    g8 = -8.536908244843719e-09
+    g8 = g8 * s + 8.970481518224574e-10
+    g8 = g8 * s - 3.5765309813161377e-07
+    g8 = g8 * s - 1.4386858258928572e-06
+    g8 = g8 * s - 3.814697265625e-07
+    g9 = 3.621215255303047e-09
+    g9 = g9 * s - 1.9484973188676894e-08
+    g9 = g9 * s + 1.878908128908129e-08
+    g9 = g9 * s - 1.1523969857303192e-06
+    g9 = g9 * s - 7.045905483405483e-07
+    g10 = 8.102257168899499e-10
+    g10 = g10 * s - 4.130174031161265e-09
+    g10 = g10 * s + 7.786075382053435e-09
+    g10 = g10 * s + 2.513280631293075e-07
+    g10 = g10 * s + 5.235441327545558e-07
+    g10 = g10 * s + 5.0332811143663194e-08
+    g11 = 8.625953484778358e-11
+    g11 = g11 * s - 4.4425064786861767e-10
+    g11 = g11 * s + 9.662191375154339e-10
+    g11 = g11 * s - 2.276369463869464e-08
+    g11 = g11 * s - 1.1060264966514967e-07
+    g11 = g11 * s - 4.390141108891109e-08
+    g12 = 1.6376595564945064e-12
+    g12 = g12 * s - 3.687883726164389e-12
+    g12 = g12 * s + 1.971723042717398e-12
+    g12 = g12 * s + 5.004867106067082e-10
+    g12 = g12 * s + 2.66502780322051e-09
+    g12 = g12 * s + 3.2309911459620887e-09
+    g12 = g12 * s + 3.1142638473914415e-10
+    r10 = g10 + 11.0 * w * g12
+    r9 = d * (g9 + 10.0 * w * g11)
+    r8 = g8 + 9.0 * w * r10
+    r7 = d * g7 + 8.0 * w * r9
+    r6 = g6 + 7.0 * w * r8
+    r5 = d * g5 + 6.0 * w * r7
+    r4 = g4 + 5.0 * w * r6
+    r3 = d * g3 + 4.0 * w * r5
+    r2 = g2 + 3.0 * w * r4
+    r1 = d * g1 + 2.0 * w * r3
+    far = r7 + v * (r8 + v * (r9 + v * (r10 + v * (d * g11 + v * g12))))
+    return r1 + v * (r2 + v * (r3 + v * (r4 + v * (r5 + v * (r6 + v * far))))), r2
 
 
 def beta_both_large(a: f64, b: f64, margin: f64) -> f64:
     """Iₓ(a, b) for `a` and `b` from 100 up and an x below its mean by
-    `margin` = a − (a + b) x, from 0 to 0.03 of the smaller shape, where each term of the
-    expansion is below 0.01 of the last.
+    `margin` = a − (a + b) x, from 0 to 0.03 of the smaller shape.
 
-    With f = −a log1pmx(−margin/a) − b log1pmx(margin/b), the exponent the prefix would have,
-    the value is (2/√π) e⁻ᶠ e^(−Δ) Σ dₙ wⁿ Jₙ: Δ is the Stirling remainders of the three Γ in
-    B(a, b), w = 1/√(min (1 + h)) with h the smaller shape over the larger, J₀ is
-    (√π/4) erfcx(√f) with the later Jₙ by recurrence, and the dₙ are polynomials in h built up
-    two a pass, as in the published routine. 0 where e⁻ᶠ underflows.
+    With m = ab/(a + b), τ = −margin/m and f = −a log1pmx(−margin/a) − b log1pmx(margin/b), the
+    exponent the prefix xᵃ (1 − x)ᵇ/B(a, b) would have, v is −√(2f/m), near τ. The value is
+    e⁻ᶠ (½ erfcx(√f) − √(w/2π) R(v)/(1 + r₂ w)), where w = 1/m and `_slopes` gives R and r₂. The
+    first term is the normal distribution's, and the second, at most a twenty-fifth of it,
+    corrects its shape. The first left-out term is below 1e-16 of the value. 0 where e⁻ᶠ
+    underflows.
     """
-    if a < b:
-        h = a / b
-        r1 = (b - a) / b
-        w0 = 1.0 / sqrt(a * (1.0 + h))
-    else:
-        h = b / a
-        r1 = (b - a) / a
-        w0 = 1.0 / sqrt(b * (1.0 + h))
-    r0 = 1.0 / (1.0 + h)
     f = -a * log1pmx(-margin / a) - b * log1pmx(margin / b)
     scale = exp(-f)
     if scale == 0.0:
         return 0.0
-    z2 = f + f
-    first = Array.zeros(_TERMS + 2, f64)
-    work = Array.zeros(_TERMS + 2, f64)
-    c = Array.zeros(_TERMS + 2, f64)
-    d = Array.zeros(_TERMS + 2, f64)
-    first[0] = 2.0 / 3.0 * r1
-    c[0] = -0.5 * first[0]
-    d[0] = -c[0]
-    j0 = 0.25 * sqrt(pi) * erfcx(sqrt(f))
-    j1 = _ROOT_EIGHTH
-    total = j0 + d[0] * w0 * j1
-    s = 1.0
-    hn = 1.0
-    w = w0
-    znm1 = 0.5 * (sqrt(f) / _ROOT_EIGHTH)
-    zn = z2
-    for n in range(2, _TERMS + 1, 2):
-        hn *= h * h
-        first[n - 1] = 2.0 * r0 * (1.0 + h * hn) / (n + 2.0)
-        s += hn
-        first[n] = 2.0 * r1 * s / (n + 3.0)
-        for i in range(n, n + 2):
-            r = -0.5 * (i + 1.0)
-            work[0] = r * first[0]
-            for m in range(2, i + 1):
-                partial = 0.0
-                for j in range(1, m):
-                    partial += (float(j) * r - float(m - j)) * first[j - 1] * work[m - j - 1]
-                work[m - 1] = r * first[m - 1] + partial / float(m)
-            c[i - 1] = work[i - 1] / (i + 1.0)
-            partial = 0.0
-            for j in range(1, i):
-                partial += d[i - j - 1] * c[j - 1]
-            d[i - 1] = -(partial + c[i - 1])
-        j0 = _ROOT_EIGHTH * znm1 + (n - 1.0) * j0
-        j1 = _ROOT_EIGHTH * zn + float(n) * j1
-        znm1 *= z2
-        zn *= z2
-        w *= w0
-        even = d[n - 1] * w * j0
-        w *= w0
-        odd = d[n] * w * j1
-        total += even + odd
-        if abs(even) + abs(odd) <= _EPSILON * total:
-            break
-    remainder = stirling(a) + stirling(b) - stirling(a + b)
-    return 2.0 / sqrt(pi) * scale * exp(-remainder) * total
+    total = a + b
+    w = total / a / b
+    correction, second = _slopes((b - a) / total, w, -sqrt(2.0 * f * w))
+    shape = sqrt(w / (2.0 * pi)) * correction / (1.0 + second * w)
+    return scale * (0.5 * erfcx(sqrt(f)) - shape)

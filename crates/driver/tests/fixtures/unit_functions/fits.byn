@@ -1,0 +1,343 @@
+"""Units as a FITS file writes them (roadmap 3.35.11), written by `record_fits.py`."""
+
+from astrobaryon import units as u
+
+
+def main():
+    """Prints each unit's text, or `none` where FITS has no way to write it."""
+    try:
+        print((u.m).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.km).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Angstrom).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.um).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.kpc).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.AU).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.lyr).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.min).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.h).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.d).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.wk).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.yr).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Myr).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.MHz).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.deg).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.arcmin).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.arcsec).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mas).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.uas).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.sr).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.g).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.solMass).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.solLum).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.earthMass).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.J).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.erg).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.keV).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.N).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Pa).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.bar).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mJy).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.uJy).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.K).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.G).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.T).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.C).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Ohm).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.ct).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.photon).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.adu).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.electron).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.pix).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.beam).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mag).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.dex).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.dB).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.DN).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Ry).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.barn).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.hourangle).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.voxel).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.bin).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.percent).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Ci).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.dyn).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.P).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.St).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Gal).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.kyr).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.daN).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.chan).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.cycle).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.R).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Bq).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.ST).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.AB).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.dimensionless_unscaled).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.erg / u.s / u.cm**2).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.erg / u.s / u.cm**2 / u.Angstrom).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.km / u.s / u.Mpc).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.electron / u.s).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.m**0.5).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Jy / u.beam).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mas / u.yr).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.kg * u.m**2 / u.s**2).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.m**3 / u.kg / u.s**2).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Jy * u.km / u.s).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.bar / u.s).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.W / u.m**2 / u.Hz).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.solMass / u.yr).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.photon / u.cm**2 / u.s).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.pc**0.25).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.wk / u.s).to_string("fits"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mag / u.arcsec**2).to_string("fits"))
+    except ValueError:
+        print("none")

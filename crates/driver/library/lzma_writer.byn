@@ -9,7 +9,7 @@ from lzma_encoder import dictionary_bits, lzma2_compressed
 from os import ErrorKind
 
 
-def compress(data: Array[u8, 1], preset: int = 6) -> Raises[Array[u8, 1], OSError]:
+def compress(data: Array[u8, 1], *, preset: int = 6) -> Raises[Array[u8, 1], OSError]:
     """`data` compressed as one xz stream with a CRC-64 check, as `lzma.compress(data,
     preset=preset)` gives it in Python. `preset` runs from 0, fastest, to 9, smallest, and sets
     the dictionary, from 256 KiB to 64 MiB, and how long the encoder searches for matches. A
@@ -111,7 +111,7 @@ class XzWriter(Struct):
 
     def _compress(self: InOut[Self]) -> Raises[None, OSError]:
         """Compresses the data held so far as one stream."""
-        self._streams.append(compress(_joined(self._held, self._gathered), self.preset))
+        self._streams.append(compress(_joined(self._held, self._gathered), preset=self.preset))
         self._held = []
         self._gathered = 0
 

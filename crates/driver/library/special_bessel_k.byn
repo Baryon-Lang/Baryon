@@ -1,12 +1,17 @@
 """The modified Bessel function of the second kind by itself for `special` (roadmap 3.18.40):
-K_ν(x) for ν of 0 or more and x above 0, by Temme's series below x = 2, Steed's continued fraction
+K_ν(x) for ν of 0 or more and x above 0, by Temme's series below x = 2, a continued fraction
 from there and Hankel's expansion far past the order, and the recurrence upwards in the order.
 `special_bessel_steed` takes the same steps for I and K together.
+
+`_temme_k` and `_cf2_k` are ports of `temme_ik` and `CF2_ik` in Boost.Math's `bessel_ik.hpp`,
+copyright (c) 2006 Xiaogang Zhang and (c) 2024 Matt Borland, under the Boost Software License,
+version 1.0; the full notice is in `THIRD-PARTY-NOTICES.md`. Until 1.0.0 both followed Numerical
+Recipes, §6.7.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cosh, exp, fabs, pi, sin, sinh, sqrt
+from math import cosh, exp, fabs, pi, sinh, sqrt
 from special_bessel_far import far_order_ik, hankel_k
 from special_common import EULER, MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus, log_half
 from special_common import times_power_of_two
@@ -17,16 +22,18 @@ _PLAIN_EXPONENT: Final = 600.0  # up to it, K times e⁻ˣ stays well above the 
 _STEPS: Final = 1000000  # a bound on the steps of the continued fraction, about 1 + 30/x
 
 
-def temme_gammas(mu: f64) -> tuple[f64, f64, f64, f64]:
-    """For |μ| at most ½: Temme's Γ₁ = (1/Γ(1 − μ) − 1/Γ(1 + μ))/(2μ), Γ₂ = (1/Γ(1 − μ) +
-    1/Γ(1 + μ))/2, 1/Γ(1 + μ) and 1/Γ(1 − μ). Γ₁ is −γ at μ = 0; elsewhere its two terms are
-    each 1/Γ − 1 from the Taylor series, whose odd parts, which Γ₁ keeps, never cancel."""
+def gamma_parts(mu: f64) -> tuple[f64, f64, f64, f64]:
+    """For |μ| at most ½, what Temme's series take of the gamma function, Boost's `g1` and `g2`
+    among them: (1/Γ(1 − μ) − 1/Γ(1 + μ))/(2μ), which is −γ at μ = 0, (1/Γ(1 − μ) +
+    1/Γ(1 + μ))/2, 1/Γ(1 + μ) and 1/Γ(1 − μ). Boost forms them from Γ(1 ± μ) − 1; here they come
+    from 1/Γ(1 ± μ) − 1 by its Taylor series, whose odd parts, which the first keeps, never
+    cancel."""
     plus = rgamma_near_one(mu)
     minus = rgamma_near_one(-mu)
-    first = -EULER
+    odd = -EULER
     if mu != 0.0:
-        first = (minus - plus) / (2.0 * mu)
-    return first, 1.0 + (minus + plus) / 2.0, 1.0 + plus, 1.0 + minus
+        odd = (minus - plus) / (2.0 * mu)
+    return odd, 1.0 + (minus + plus) / 2.0, 1.0 + plus, 1.0 + minus
 
 
 def bessel_k(nu: f64, x: f64, scaled: bool) -> f64:
@@ -62,7 +69,7 @@ def bessel_k(nu: f64, x: f64, scaled: bool) -> f64:
 def low_order_k(mu: f64, x: f64, scaled: bool) -> tuple[f64, f64]:
     """K_μ(x) and K_{μ+1}(x) for |μ| at most ½, times eˣ when `scaled` or from x = 2."""
     if x >= 2.0:
-        return steed_k(mu, x)
+        return _cf2_k(mu, x)
     k_mu, k_next = _temme_k(mu, x)
     if scaled:
         growth = exp(x)
@@ -87,70 +94,68 @@ def k_up(mu: f64, whole: int, x: f64, k_mu: f64, k_next: f64) -> tuple[f64, f64,
 
 
 def _temme_k(mu: f64, x: f64) -> tuple[f64, f64]:
-    """K_μ(x) and K_{μ+1}(x) for |μ| at most ½ and `x` below 2, by Temme's series (Numerical
-    Recipes 6.7.39 to 6.7.43)."""
-    half = x / 2.0
-    angle = pi * mu
-    fact = 1.0
-    if fabs(angle) >= _EPSILON:
-        fact = angle / sin(angle)
-    d = -log_half(x)
-    e = mu * d
-    fact2 = 1.0
-    if fabs(e) >= _EPSILON:
-        fact2 = sinh(e) / e
-    first, second, plus, minus = temme_gammas(mu)
-    f = fact * (first * cosh(e) + second * fact2 * d)
+    """K_μ(x) and K_{μ+1}(x) for |μ| at most ½ and `x` below 2: Boost's `temme_ik`, Temme's
+    series (Temme, J. Comp. Phys. 21, 343, 1976)."""
+    logarithm = log_half(x)
+    sigma = -logarithm * mu
+    power = exp(-sigma)  # (x/2)^μ
+    sinh_ratio = 1.0
+    if fabs(sigma) >= _EPSILON:
+        sinh_ratio = sinh(sigma) / sigma
+    odd, even, plus, minus = gamma_parts(mu)
+    p = 0.5 / (power * plus)
+    q = 0.5 * power / minus
+    # Boost's sin(πμ)/(πμ) is 1/(Γ(1 + μ) Γ(1 − μ)), the product of the two parts already here.
+    f = (cosh(sigma) * odd - sinh_ratio * logarithm * even) / (plus * minus)
+    quarter = x * x / 4.0
+    coefficient = 1.0
     total = f
-    e = exp(e)
-    p = 0.5 * e / plus
-    q = 0.5 / (e * minus)
-    c = 1.0
-    d = half * half
     total_next = p
-    for i in range(1, 200):
-        f = (i * f + p + q) / (i * i - mu * mu)
-        c *= d / i
-        p /= i - mu
-        q /= i + mu
-        term = c * f
+    for k in range(1, 200):
+        f = (k * f + p + q) / (k * k - mu * mu)
+        p /= k - mu
+        q /= k + mu
+        coefficient *= quarter / k
+        term = coefficient * f
         total += term
-        total_next += c * (p - i * f)
+        total_next += coefficient * (p - k * f)
         if fabs(term) < fabs(total) * _EPSILON:
             break
-    return total, total_next * 2.0 / x
+    return total, 2.0 * total_next / x
 
 
-def steed_k(mu: f64, x: f64) -> tuple[f64, f64]:
-    """K_μ(x) eˣ and K_{μ+1}(x) eˣ for |μ| at most ½ and `x` from 2, by Steed's CF2 in Temme's
-    form (Numerical Recipes 6.7.47 to 6.7.50), summing the series for the scale at the same
-    time: about 1 + 30/x steps. Its Cₙ and qₙ are carried as the products Cₙ qₙ₋₁ and Cₙ qₙ, the
-    second the next term of the sum, which takes one division where the two apart take two."""
-    b = 2.0 * (1.0 + x)
+def _cf2_k(mu: f64, x: f64) -> tuple[f64, f64]:
+    """K_μ(x) eˣ and K_{μ+1}(x) eˣ for |μ| at most ½ and `x` from 2: Boost's `CF2_ik`, Steed's
+    algorithm for a continued fraction (Thompson and Barnett, Comp. Phys. Comm. 47, 245, 1987)
+    and, summed beside it, the series for the scale: about 1 + 30/x steps.
+
+    Boost carries a factor Cₖ, which grows, and qₖ₋₁ and qₖ, which fall, and scales them when
+    they leave the range. Only the products Cₖ qₖ₋₁ and Cₖ qₖ are used, so this carries those:
+    from Cₖ = −aₖ Cₖ₋₁/k and qₖ = (qₖ₋₂ − bₖ₋₁ qₖ₋₁)/aₖ they need one division and no scaling.
+    The products are this library's own, and were here before the port from Boost."""
+    a = mu * mu - 0.25
+    b = 2.0 * (x + 1.0)
     d = 1.0 / b
-    h = d
     delta = d
-    a1 = 0.25 - mu * mu
-    q = a1
-    before = 0.0
-    term = a1
-    a = -a1
+    fraction = d
+    before = 0.0  # Cₖ qₖ₋₁
+    term = -a  # Cₖ qₖ
+    q = term
     s = 1.0 + q * delta
-    for i in range(1, _STEPS):
-        a -= 2.0 * i
-        inverse = 1.0 / (i + 1.0)
+    for k in range(2, _STEPS):
+        a -= 2.0 * (k - 1)
+        inverse = 1.0 / k
         following = (b * term - before) * inverse
         before = -a * term * inverse
         term = following
-        q += following
+        q += term
         b += 2.0
         d = 1.0 / (b + a * d)
-        delta = (b * d - 1.0) * delta
-        h += delta
+        delta *= b * d - 1.0
+        fraction += delta
         change = q * delta
         s += change
-        if fabs(change) < _EPSILON * fabs(s):
+        if fabs(change) < fabs(s) * _EPSILON:
             break
     k_mu = sqrt(pi / (2.0 * x)) / s
-    k_next = k_mu * (mu + x + 0.5 - a1 * h) * (1.0 / x)
-    return k_mu, k_next
+    return k_mu, k_mu * (0.5 + mu + x + (mu * mu - 0.25) * fraction) / x

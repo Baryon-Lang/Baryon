@@ -13,6 +13,7 @@ in `THIRD-PARTY-NOTICES.md`.
 from math import atan2, inf, pi, sqrt
 
 from images_analysis_hull import hull_area
+from images_analysis_outline import outline_length
 from ndimage_measure import find_objects
 from ndimage_morphology import binary_fill_holes
 
@@ -162,7 +163,7 @@ class RegionProperties(Struct):
         """The length of its outline: that of a line through the middles of its border pixels, a
         step along an edge counting 1 and one across a corner the square root of 2 (Benkrid and
         Crookes, 2000)."""
-        return _perimeter(self.image)
+        return outline_length(self.image, False)
 
     @property
     def intensity_mean(self) -> f64:
@@ -199,39 +200,6 @@ class RegionProperties(Struct):
                 rows += f64(i) * self.image_intensity[i, j]
                 columns += f64(j) * self.image_intensity[i, j]
         return f64(self.bbox[0]) + rows / total, f64(self.bbox[1]) + columns / total
-
-
-def _perimeter(image: Array[bool, 2]) -> f64:
-    """The length of the outline of the True pixels: each border pixel adds a length by how many
-    border pixels touch it along an edge and at a corner."""
-    rows = image.shape[0]
-    columns = image.shape[1]
-    border: Array[int, 2] = Array.zeros((rows + 2, columns + 2), dtype=int)
-    for i in range(rows):
-        for j in range(columns):
-            inner = i > 0 and j > 0 and i < rows - 1 and j < columns - 1
-            if inner:
-                inner = image[i - 1, j] and image[i + 1, j] and image[i, j - 1] and image[i, j + 1]
-            if image[i, j] and not inner:
-                border[i + 1, j + 1] = 1
-    straight = 0
-    slanted = 0
-    mixed = 0
-    for i in range(1, rows + 1):
-        for j in range(1, columns + 1):
-            if border[i, j] == 0:
-                continue
-            edges = border[i - 1, j] + border[i + 1, j] + border[i, j - 1] + border[i, j + 1]
-            corners = border[i - 1, j - 1] + border[i - 1, j + 1]
-            corners += border[i + 1, j - 1] + border[i + 1, j + 1]
-            if (edges == 2 or edges == 3) and corners <= 2:
-                straight += 1
-            elif (edges == 0 and corners == 2) or (edges == 1 and corners == 3):
-                slanted += 1
-            elif edges == 1 and (corners == 1 or corners == 2):
-                mixed += 1
-    root = sqrt(2.0)
-    return f64(straight) + f64(slanted) * root + f64(mixed) * (1.0 + root) / 2.0
 
 
 def _regions(

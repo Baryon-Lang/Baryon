@@ -1,0 +1,36 @@
+"""`ShepardIDWInterpolator` on a 5 by 5 grid, where many points are equally near a position: with 4,
+6 and 8 neighbours, every point as near as the last is used (roadmap 4.7.66), so the grid's
+points in the opposite order give the same values. The positions are a point left out, a corner, a
+place between points and a point of the grid."""
+
+from photutils.utils import ShepardIDWInterpolator
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints the values with each number of neighbours, for the points in either order."""
+    rows: list[f64] = []
+    columns: list[f64] = []
+    for i in range(5):
+        for j in range(5):
+            if (i, j) != (2, 2) and (i, j) != (0, 0):
+                rows.append(f64(i))
+                columns.append(f64(j))
+    count = len(rows)
+    grid: Array[f64, 2] = Array.zeros((count, 2))
+    turned: Array[f64, 2] = Array.zeros((count, 2))
+    values: Array[f64, 1] = Array.zeros(count)
+    turned_values: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        grid[k, 0] = rows[k]
+        grid[k, 1] = columns[k]
+        values[k] = f64(k) ** 1.5
+        turned[count - 1 - k, 0] = rows[k]
+        turned[count - 1 - k, 1] = columns[k]
+        turned_values[count - 1 - k] = values[k]
+    positions: Array[f64, 2] = Array([[2.0, 2.0], [0.0, 0.0], [1.5, 2.5], [3.0, 1.0]])
+    forward = ShepardIDWInterpolator(grid, values)
+    backward = ShepardIDWInterpolator(turned, turned_values)
+    for n in [4, 6, 8]:
+        found = forward(positions, n_neighbors=n)
+        again = backward(positions, n_neighbors=n)
+        print(n, [f"{value:.12f}" for value in found], (abs(found - again) < 1e-13).all())

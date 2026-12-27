@@ -49,7 +49,6 @@ class Tiled(Struct):
     codec: str  # `ZCMPTYPE`, such as `RICE_1`
     blocksize: int  # Rice's pixels to a block, `BLOCKSIZE`
     bytepix: int  # Rice's bytes to a pixel, `BYTEPIX`
-    scale: int  # HCOMPRESS's scale, `SCALE`
     dither: int  # `ZQUANTIZ`: -1 `NO_DITHER` or none, 0 `NONE`, 1 or 2 `SUBTRACTIVE_DITHER_n`
     seed: int  # `ZDITHER0`, 0 when the header has none
     blank: int  # `ZBLANK`, else `BLANK`, the whole number that marks a missing pixel
@@ -194,7 +193,8 @@ def _times(a: int, b: int, path: str) -> Raises[int, OSError]:
 
 def data_bytes(cards: list[str], path: str) -> Raises[int, OSError]:
     """The bytes of data after the header `cards`, before the padding to 2,880: `BITPIX`
-    over 8, times `GCOUNT`, times `PCOUNT` and the product of the axes. Raises the runtime's
+    over 8, times `GCOUNT`, times `PCOUNT` and the product of the axes, without the first in a
+    primary HDU of random groups, whose `NAXIS1` is 0; and 0 without axes. Raises the runtime's
     `INVALID_DATA` errors for a `NAXIS` outside 0 to 999, a count below 0, or more data than a
     file can hold, before looping over the axes or multiplying past an `int`."""
     axes = whole(cards, "NAXIS", 0, path)
@@ -203,7 +203,9 @@ def data_bytes(cards: list[str], path: str) -> Raises[int, OSError]:
     count = 0
     if axes > 0:
         count = 1
-        for axis in range(1, axes + 1):
+        grouped = cards[0].startswith("SIMPLE") and plain(value(cards, "GROUPS")) == "T"
+        first = 2 if grouped and whole(cards, "NAXIS1", 0, path) == 0 else 1
+        for axis in range(first, axes + 1):
             length = whole(cards, f"NAXIS{axis}", 0, path)
             if length < 0:
                 raise damaged(path, f"the FITS header has NAXIS{axis} = {length}")
@@ -218,7 +220,8 @@ def data_bytes(cards: list[str], path: str) -> Raises[int, OSError]:
     if pcount > (1 << 62) - count:
         raise damaged(path, "the FITS header describes more data than a file can hold")
     elements = pcount + count
-    if count == 0 and elements == 0:
+    # No data follow a header without axes, whatever its PCOUNT (roadmap 1.9.2262).
+    if axes == 0 or elements == 0:
         return 0
     bits = whole(cards, "BITPIX", 8, path)
     # The one number whose sign cannot be turned (roadmap 1.9.1340, Neon's issue #1908).
@@ -252,6 +255,12 @@ def image_hdu(path: str) -> Raises[tuple[list[str], int, int], OSError]:
     """The cards of the HDU that `first_image` gives, where its data starts and its bytes. No
     cards for a file that is not FITS."""
     return hdu_at(path, first_image(path))
+
+
+def hdu_name(cards: list[str]) -> str:
+    """The name that the card `EXTNAME` of `cards` gives, in quotes or not; `""` without one."""
+    field = value(cards, "EXTNAME")
+    return text(field) if field.lstrip().startswith("'") else plain(field)
 
 
 def hdu_at(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
@@ -394,7 +403,7 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
     axes: list[int] = []
     tiles: list[int] = []
     nothing = Tiled(
-        0, 0, 0, 0, 0, 0, axes.copy(), tiles.copy(), "", 32, 4, 0, -1, 0, 0,
+        0, 0, 0, 0, 0, 0, axes.copy(), tiles.copy(), "", 32, 4, -1, 0, 0,
         _none(), _none(), _none(), _none(), _none(), _none(), False, False,
     )
     is_table = text(value(cards, "XTENSION")) == "BINTABLE"
@@ -456,7 +465,6 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
         codec,
         _setting(cards, "BLOCKSIZE", 32, path),
         _setting(cards, "BYTEPIX", 4, path),
-        _setting(cards, "SCALE", 0, path),
         dithers[quantize],
         whole(cards, "ZDITHER0", 0, path),
         whole(cards, blank_card, 0, path),

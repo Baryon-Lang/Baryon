@@ -6,6 +6,7 @@
 //! Units leave nothing in the compiled program but the multiply of a conversion, so the
 //! programs also show that a quantity's array is owned, borrowed and dropped as the array is.
 
+use super::examples::prints;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -468,4 +469,33 @@ def main():
             "7000.0 m 7.0 km\n",
         )
     );
+}
+
+/// The physical type of a quantity read from an array that a call returns, from a field and in a
+/// list: each is a value of its own, so it can be kept (issue #3197).
+#[test]
+fn a_physical_type_read_from_a_value_is_kept() -> io::Result<()> {
+    prints(
+        "kept-physical-types",
+        r"
+from astrobaryon import units as u
+
+
+class Star(Struct):
+    distance: Quantity[u.pc]
+
+
+def lengths() -> Quantity[Array[f64, 1], u.km]:
+    return Array([1.0, 2.0]) * u.km
+
+
+def main():
+    kept = lengths()[1].unit.physical_type
+    star = Star(2.0 * u.pc)
+    of_field = star.distance.unit.physical_type
+    both = [lengths()[0].unit.physical_type, (3.0 * u.s).unit.physical_type]
+    print(kept, of_field, both, kept == of_field)
+",
+        "length length [PhysicalType('length'), PhysicalType('time')] True\n",
+    )
 }

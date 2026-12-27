@@ -186,16 +186,16 @@ def _grown(image: Image, steps: int, light: bool) -> Raises[Image, ValueError]:
         bytes = image.to_array(u8)
         for step in range(steps):
             bytes = spread_by_one(bytes, light, from_byte)
-        return Image.fromarray(bytes)
+        return Image._of(bytes)
     if depth == 16:
         words = image.to_array(u16)
         for step in range(steps):
             words = spread_by_one(words, light, from_word)
-        return Image.fromarray(words)
+        return Image._of(words)
     floats = image.to_array(f32)
     for step in range(steps):
         floats = spread_by_one(floats, light, from_float)
-    return Image.fromarray(floats)
+    return Image._of(floats)
 
 
 def distance_map(

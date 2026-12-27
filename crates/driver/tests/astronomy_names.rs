@@ -166,11 +166,16 @@ fn table_methods_have_another_form() {
         "t.sort(\"mag\")",
         "q = QTable.read(\"stars.ecsv\")",
         "both = vstack([t.copy(), t])",
+        "left = setdiff(both, both)",
     ];
     assert_eq!(
-        notes("from astrobaryon.table import QTable, Table, vstack", &body),
+        notes(
+            "from astrobaryon.table import QTable, Table, setdiff, vstack",
+            &body
+        ),
         [
             "`Table` is both: a column whose field is a quantity, `flux: Quantity[u.mJy]`, keeps its unit",
+            "write `a.merge(b[[\"name\"]], on=\"name\", how=\"left_anti\")`, the rows of `a` that `b` lacks",
             "write `concat([a, b])`, which is built in",
             "it belongs to the class `Table`: `from astrobaryon.table import Table`, then `Table.write(t, \"stars.ecsv\", overwrite=True)`",
             "`t.columns` lists the names",
@@ -302,6 +307,9 @@ fn the_older_names_of_photutils_say_the_newer_ones() {
         "print(segments.nlabels)",
         "catalog = SourceCatalog(pixels, segments)",
         "print(catalog.xcentroid, catalog.semimajor_sigma, catalog.fluxfrac_radius(0.5))",
+        "print(catalog.sky_centroid_ra_err, catalog.sky_centroid_dec_err)",
+        "print(catalog.sky_centroid_win_ra_err, catalog.sky_centroid_win_dec_err)",
+        "print(catalog.sky_centroid_quad_ra_err, catalog.sky_centroid_quad_dec_err)",
         "table = catalog.to_table()",
         "print(table.ycentroid, table[\"segment_fluxerr\"])",
     ];
@@ -312,6 +320,12 @@ fn the_older_names_of_photutils_say_the_newer_ones() {
             "x_centroid",
             "semimajor_axis",
             "flux_radius",
+            "sky_centroid_lon_err",
+            "sky_centroid_lat_err",
+            "sky_centroid_win_lon_err",
+            "sky_centroid_win_lat_err",
+            "sky_centroid_quad_lon_err",
+            "sky_centroid_quad_lat_err",
             "y_centroid",
             "segment_flux_err"
         ]

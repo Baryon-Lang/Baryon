@@ -7,7 +7,7 @@ An internal file: a program imports `hypergeom` from `stats`.
 from math import exp, inf, nan, sqrt
 from random import Generator
 
-from stats_densities import binomial_logarithm
+from stats_densities import binomial_logarithm, settled
 from stats_draws import open_uniforms
 
 
@@ -97,7 +97,9 @@ def _ppf(q: f64, M: int, n: int, N: int) -> f64:
             high = middle
         else:
             low = middle
-    return high
+    if high == _least(M, n, N):
+        return high
+    return settled(high, q - _cdf(high - 1.0, M, n, N), _pmf(high, M, n, N), q)
 
 
 @elementwise
@@ -115,7 +117,9 @@ def _isf(q: f64, M: int, n: int, N: int) -> f64:
             high = middle
         else:
             low = middle
-    return high
+    if high == _least(M, n, N):
+        return high
+    return settled(high, _sf(high - 1.0, M, n, N) - q, _pmf(high, M, n, N), q)
 
 
 def _mean(M: int, n: int, N: int) -> f64:

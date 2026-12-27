@@ -141,7 +141,6 @@ def marginal(cut: Array[f64, 2], kernel: StarKernel, axis: int) -> Marginal:
     dkern_dx: Array[f64, 1] = kern_1d * offsets
     dkern_dx_sum = _line_sum(dkern_dx * wt)
     dkern_dx2_sum = _line_sum(dkern_dx * dkern_dx * wt)
-    kern_dkern_dx_sum = _line_sum(kern_1d * dkern_dx * wt)
     data_1d = _collapsed(cut, across, axis == 0)
     data_sum = _line_sum(data_1d * wt)
     data_kern_sum = _line_sum(data_1d * kern_1d * wt)
@@ -152,7 +151,9 @@ def marginal(cut: Array[f64, 2], kernel: StarKernel, axis: int) -> Marginal:
     if numerator <= 0.0 or denominator <= 0.0:
         return Marginal(offset=nan, height=nan)
     height = numerator / denominator
-    offset = (kern_dkern_dx_sum - (data_dkern_dx_sum - dkern_dx_sum * data_sum)) / (
+    # Photutils starts this from the kernel's product with its own slope, 0 for a symmetric kernel.
+    # Its sum there is rounding, some 1e-17, which outweighs the data of a fainter image.
+    offset = (dkern_dx_sum * data_sum - data_dkern_dx_sum) / (
         height * dkern_dx2_sum / (sigma * sigma)
     )
     half = f64(size) / 2.0

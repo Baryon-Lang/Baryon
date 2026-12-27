@@ -33,6 +33,11 @@ impl<'db> Body<'db> {
         name: &str,
         expected: Option<Type<'db>>,
     ) -> Option<Type<'db>> {
+        if name == "data"
+            && let Some(ty) = self.groups_data(node, (value, base), expected)
+        {
+            return Some(ty);
+        }
         match name {
             "value" if self.is_card(base) => Some(self.card_value(node, value, base, expected)),
             "data" if self.is_hdu(base) => Some(self.hdu_data(node, value, expected)),
@@ -43,12 +48,24 @@ impl<'db> Body<'db> {
     /// `hdu.data`, the attribute `node` of the `HDU` `value`: `fits.getdata` of its file and
     /// place, typed by the context `expected` as that call is. The HDU is both the path and the
     /// HDU number of the call recorded, which tells lowering to take them from its fields.
-    fn hdu_data(&mut self, node: NodeId, value: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
+    /// The `data` of random groups goes the same way (the `fits_groups` module).
+    pub(super) fn hdu_data(
+        &mut self,
+        node: NodeId,
+        value: NodeId,
+        expected: Option<Type<'db>>,
+    ) -> Type<'db> {
         if !self.hdu_reads.contains(&node) {
             self.hdu_reads.push(node);
         }
         let given = [Some(value), Some(value), None];
         let ty = self.fits_data(node, &given, expected);
+        self.data_read(node, ty)
+    }
+
+    /// What reading an HDU's `data` at `node` gives when it does not fail, `ty` being the type with
+    /// its errors, which are recorded.
+    pub(super) fn data_read(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
         self.fallible_at(node, ty, "reading an HDU's `data` can fail with");
         match ty.kind(self.db) {
             TypeKind::Fallible { value, .. } => *value,

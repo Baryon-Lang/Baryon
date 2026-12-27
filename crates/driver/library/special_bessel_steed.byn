@@ -2,35 +2,44 @@
 `yv`, `iv`, `kv` and the rest in `special_bessel_real`.
 
 `bessel_jy` gives J_ν, Y_ν and their derivatives and `bessel_ik` gives I_ν and K_ν, or
-I_ν e⁻ˣ and K_ν eˣ, and theirs, for ν of 0 or more and x above 0, by the method of Temme and
-Steed (Temme 1976, Barnett et al. 1974, as Numerical Recipes §6.7 sets it out):
+I_ν e⁻ˣ and K_ν eˣ, and theirs, for ν of 0 or more and x above 0. Both are ports of Boost.Math's
+`bessel_jy.hpp` and `bessel_ik.hpp` by Xiaogang Zhang, which work by the methods of Temme and
+of Steed:
 
 1. Write ν = μ + l, with l whole and |μ| at most ½.
-2. A continued fraction (CF1) gives the ratio J′_ν/J_ν (or I′_ν/I_ν), and the recurrence run
-   down from ν to μ gives J_ν and J′_ν up to one common factor.
-3. Y_μ and Y_{μ+1} (or K) come from Temme's series below x = 2 and from Steed's complex
-   continued fraction (CF2) above it; the Wronskian then fixes the factor of step 2.
-4. The recurrence run up from μ to ν gives Y_ν (or K_ν), which grows in that direction.
+2. Y_μ and Y_{μ+1} (or K) come from Temme's series below x = 2 (Temme, J. Comp. Phys. 21, 343,
+   1976), and above it from a second continued fraction, CF2 (Barnett et al., Comp. Phys. Comm.
+   8, 377, 1974, and Thompson and Barnett, 47, 245, 1987). The recurrence run up from μ to ν
+   gives Y_ν (or K_ν).
+3. A first continued fraction, CF1, gives J_{ν+1}/J_ν (or I_{ν+1}/I_ν), and the Wronskian then
+   gives J_ν (or I_ν). From x = 2, Y_μ needs J_{μ+1}/J_μ, from the recurrence run down from ν.
 
-Every recurrence runs in the direction in which it is stable. Far beyond the order, `bessel_jy`
-uses Hankel's asymptotic expansion.
+Around Boost's methods stand this library's own: every recurrence is carried under a power of 2,
+so that no value on the way leaves the range of `f64`, the power series gives J and I where it
+is the more exact, and Hankel's asymptotic expansions take over far beyond the order. Until
+1.0.0 the methods followed Numerical Recipes, §6.7; what stands around them was there then.
+
+Boost.Math's files are copyright (c) 2006 Xiaogang Zhang and (c) 2024 Matt Borland, under the
+Boost Software License, version 1.0; the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cosh, exp, fabs, inf, isinf, log, pi, sin, sinh, sqrt
+from math import copysign, cosh, exp, fabs, inf, isinf, isnan, log, pi, sinh, sqrt
 from special_bessel_far import far_order_ik, far_order_jy, hankel_ik, hankel_jy_slopes
 from special_bessel_far import hankel_up, second_slope
-from special_bessel_k import k_up, low_order_k, steed_k, temme_gammas
-from special_common import MOST_STEPS, half_power, log_half
+from special_bessel_k import gamma_parts, k_up, low_order_k
+from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, half_power, log_half
 from special_common import exp_minus, sinpi, times_power_of_two
 from special_gamma import rgamma
 
-_EPSILON: Final = 1.0e-16  # the relative size at which a continued fraction or series stops
+_EPSILON: Final = 1.0e-16  # the relative size at which a series stops
+_CLOSE: Final = 4.440892098500626e-16  # 2^−51: how near 1 a continued fraction's last factor is
 _TINY: Final = 1.0e-300  # stands in for 0 in a modified Lentz continued fraction
-_HUGE: Final = 1.0e250  # past it, the downward recurrence of J or I is scaled down
-_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
-_STEPS: Final = 1000000  # a bound on the steps of CF1, which needs about x of them
+_LARGEST: Final = 1.7976931348623157e308  # the largest `f64`
+_GROWING: Final = 1.25  # from this k/x up, a recurrence takes two orders at once
+_FIRST_TERM: Final = 1.0e-8  # below this x, CF1 is its first term
+_STEPS: Final = 1000000  # a bound on the steps of a continued fraction: CF1 needs about x
 
 
 def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
@@ -38,7 +47,7 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
 
     Far beyond the order, from x = 30 and x above ν²/4, Hankel's expansion takes over, and
     between ν and ν²/4 Hankel's expansion at a small order and the recurrence up from it;
-    below x² = 6(ν + 1) the power series gives J; anywhere else Temme and Steed's method, whose
+    below x² = 6(ν + 1) the power series gives J; anywhere else Boost's `bessel_jy`, whose
     CF1 takes about x + ν steps. Far above x, J rounds to 0, Y to −∞ and Y′ to ∞."""
     if x >= 30.0 and x > nu * nu / 4.0:
         return hankel_jy_slopes(nu, x)
@@ -46,117 +55,145 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
         return far_order_jy(nu, x)
     if x >= 30.0 and x > nu:
         return hankel_up(nu, x)
-    whole = 0
-    if x < 2.0:
-        whole = int(nu + 0.5)
-    elif nu - x + 1.5 > 0.0:
-        whole = int(nu - x + 1.5)
+    whole = int(nu + 0.5)
     mu = nu - whole
-    inverse = min(1.0 / x, 1.7976931348623157e308)  # finite: 0 · ∞ made slopes NaN
-    twice = 2.0 * inverse
-    # CF1: J′_ν/J_ν = ν/x − J_{ν+1}/J_ν, by the modified Lentz method.
+    inverse = min(1.0 / x, _LARGEST)  # finite: 0 · ∞ made slopes NaN
+    wronskian = 2.0 / pi * inverse
+    in_series = _series_fits(nu, x, False)
+    j = 0.0  # J_ν and J′_ν, under 2^`power`
+    j_slope = 0.0
+    power = 0
+    if x < 2.0:
+        y, y_next = _temme_y(mu, x)
+        y, y_next, before, lifted = _y_up(mu, whole, x, y, y_next)
+        if not in_series and not isinf(y_next):
+            ratio, sign = _cf1_j(nu, x)
+            j = wronskian / (y * ratio - y_next)
+            j_slope = (nu * inverse - ratio) * j
+            power = -lifted
+    else:
+        ratio, sign = _cf1_j(nu, x)
+        above, here, power = _j_down(mu, whole, x, sign * ratio, sign)
+        p, q = _cf2_jy(mu, x)
+        log_slope = mu * inverse - above / here  # J′_μ/J_μ
+        gamma = (p - log_slope) / q  # Y_μ/J_μ
+        j_mu = copysign(sqrt(wronskian / (q + gamma * (p - log_slope))), here)
+        j = sign * (j_mu / here)
+        j_slope = (nu * inverse - ratio) * j
+        y = gamma * j_mu
+        # Boost's Y_μ (μ/x − p − q/γ), without its division by a γ that can be 0.
+        y_next = j_mu * (gamma * (mu * inverse - p) - q)
+        y, y_next, before, lifted = _y_up(mu, whole, x, y, y_next)
+    if in_series:
+        j, j_slope = _series(nu, x, -1.0)
+    else:
+        j = times_power_of_two(j, power)
+        j_slope = times_power_of_two(j_slope, power)
+    y = times_power_of_two(y, lifted)
+    y_next = times_power_of_two(y_next, lifted)
+    before = times_power_of_two(before, lifted)
+    return j, y, j_slope, second_slope(nu * inverse * y, y_next, before)
+
+
+def _cf1_j(nu: f64, x: f64) -> tuple[f64, f64]:
+    """J_{ν+1}(x)/J_ν(x) and the sign of J_ν(x) for `x` above 0: Boost's `CF1_jy`, the
+    continued fraction of Abramowitz and Stegun 9.1.73 by the modified Lentz method (Lentz,
+    Applied Optics 15, 668, 1976). It takes few steps while x is below ν and about x above. As in
+    Boost each step has its own quotient by x: a rounded 2/x would err alike in all of them."""
+    if x < _FIRST_TERM:
+        return x / (2.0 * (nu + 1.0)), 1.0
     sign = 1.0
-    ratio = nu * inverse
-    if ratio < _TINY:
-        ratio = _TINY
-    b = twice * nu
+    c = _TINY
     d = 0.0
-    c = ratio
-    for step in range(_STEPS):
-        b += twice
-        d = b - d
-        if fabs(d) < _TINY:
-            d = _TINY
+    fraction = _TINY
+    for k in range(1, _STEPS):
+        b = 2.0 * (nu + k) / x
         c = b - 1.0 / c
-        if fabs(c) < _TINY:
+        d = b - d
+        if c == 0.0:
             c = _TINY
+        if d == 0.0:
+            d = _TINY
         d = 1.0 / d
         change = c * d
-        ratio *= change
+        fraction *= change
         if d < 0.0:
             sign = -sign
-        if not fabs(change - 1.0) >= _EPSILON:  # NaN where 2/x overflows: `_series` has J
+        if fabs(change - 1.0) < _CLOSE:
             break
-    # Down from ν to μ, from J_ν = ±tiny: only the ratio of the ends matters.
-    value = sign * _TINY
-    slope = ratio * value
-    top_value = value
-    top_slope = slope
-    drops = 0
-    # Each factor (ν − l)/x is formed afresh: subtracting 1/x at each step would cost l²/2 ULP.
-    for level in range(whole):
-        following = (nu - level) / x * value + slope
-        slope = (nu - level - 1.0) / x * following - value
-        value = following
-        if fabs(value) > _HUGE:
-            value /= _HUGE
-            slope /= _HUGE
-            drops += 1
-    if value == 0.0:
-        value = _EPSILON
-    low_ratio = slope / value
-    w = twice / pi
-    j_mu = 0.0
-    y_mu = 0.0
-    y_next = 0.0
-    if x < 2.0:
-        y_mu, y_next = _temme_y(mu, x)
-        y_slope = mu * inverse * y_mu - y_next
-        j_mu = w / (y_slope - low_ratio * y_mu)
-    else:
-        p, q = _steed_jy(mu, x)
-        gamma = (p - low_ratio) / q
-        j_mu = sqrt(w / ((p - low_ratio) * gamma + q))
-        if value < 0.0:
-            j_mu = -j_mu
-        y_mu = j_mu * gamma
-        y_slope = y_mu * (p + q / gamma)
-        y_next = mu * inverse * y_mu - y_slope
-    scale = j_mu / value
+    return -fraction, sign
+
+
+def _j_down(mu: f64, whole: int, x: f64, above: f64, here: f64) -> tuple[f64, f64, int]:
+    """J at the orders μ + 1 and μ, up to a common factor, from J at μ + `whole` + 1 (`above`)
+    and μ + `whole` (`here`) by the recurrence J_{k−1} = (2k/x) J_k − J_{k+1}, as fractions
+    times 2 to the last value returned. A J_μ that cancels to 0 stands as the rounding of
+    J_{μ+1}, as in Boost, since the caller divides by it.
+
+    Where J grows, from k = `_GROWING` x up, a pass takes two orders: J_{k−2} follows from J_k
+    and J_{k+1} without waiting for J_{k−1}, which takes a third off the time at order 300. Nearer
+    the turning point k = x that form would lose digits."""
+    power = 0
+    left = whole
+    while left > 1 and mu + left >= _GROWING * x:
+        first = 2.0 * (mu + left) / x
+        second = 2.0 * (mu + (left - 1)) / x
+        below = first * here - above
+        here = (second * first - 1.0) * here - second * above
+        above = below
+        left -= 2
+        if fabs(here) > TWO_TO_600:
+            above *= TWO_TO_MINUS_600
+            here *= TWO_TO_MINUS_600
+            power -= 600
+    while left > 0:
+        below = 2.0 * (mu + left) / x * here - above
+        above = here
+        here = below
+        left -= 1
+        if fabs(here) > TWO_TO_600:
+            above *= TWO_TO_MINUS_600
+            here *= TWO_TO_MINUS_600
+            power -= 600
+    if here == 0.0:
+        here = above * _EPSILON
+    return above, here, power
+
+
+def _y_up(mu: f64, whole: int, x: f64, y: f64, y_next: f64) -> tuple[f64, f64, f64, int]:
+    """Y at the orders μ + `whole`, one above and one below (−∞ when `whole` is 0), from Y_μ and
+    Y_{μ+1} by the recurrence Y_{k+1} = (2k/x) Y_k − Y_{k−1}, one or two orders a pass as in
+    `_j_down`, as fractions times 2 to the last value returned."""
+    power = 0
     before = -inf
-    for level in range(1, whole + 1):
-        following = 2.0 * (mu + level) / x * y_next - y_mu
-        if isinf(following) and level < whole:
-            return _ends(top_value, scale, drops, 0), -inf, _ends(top_slope, scale, drops, 0), inf
-        before = y_mu
-        y_mu = y_next
+    done = 0
+    while done < whole and ((whole - done) % 2 == 1 or mu + done < _GROWING * x):
+        following = 2.0 * (mu + (done + 1)) / x * y_next - y
+        before = y
+        y = y_next
         y_next = following
-    j = _ends(top_value, scale, drops, 0)
-    j_slope = _ends(top_slope, scale, drops, 0)
-    if _series_fits(nu, x, False):
-        j, j_slope = _series(nu, x, -1.0)
-    return j, y_mu, j_slope, second_slope(nu * inverse * y_mu, y_next, before)
-
-
-def _ends(top: f64, scale: f64, drops: int, power: int) -> f64:
-    """`top` · `scale` · 2^`power` / `_HUGE`^`drops`. `top` is near 1e-300, so
-    `top` · `_HUGE` · `scale` fits; the divisions and the power of 2 then take turns, a division
-    while the value is above 1 and a step of the power while it is below, so nothing under- or
-    overflows before the result does. Dividing `top` per drop made it 0 (roadmap 1.9.272), and
-    dividing once per drop too few times made it 1e500 too large (1.9.285)."""
-    if drops == 0 and power == 0:
-        return top * scale
-    result = top * _HUGE * scale
-    divisions = drops + 1
-    while divisions > 0 or power != 0:
-        if divisions > 0 and (power <= 0 or fabs(result) > 1.0):
-            result /= _HUGE
-            divisions -= 1
-        else:
-            step = max(min(power, 600), -600)
-            result = times_power_of_two(result, step)
-            power -= step
-    return result
-
-
-def _ends_i(top: f64, value: f64, i_mu: f64, drops: int, power: int) -> f64:
-    """`_ends` for I, from `top` / `value` while normal: I₆₃₆(190) was 0 for 1.5e-245."""
-    ratio = top / value
-    if drops == 0 and fabs(ratio) >= _NORMAL:
-        product = ratio * i_mu
-        if power == 0 or fabs(product) >= _NORMAL:
-            return times_power_of_two(product, power)
-    return _ends(top, i_mu / value, drops, power)
+        done += 1
+        if fabs(y_next) > TWO_TO_600:
+            before *= TWO_TO_MINUS_600
+            y *= TWO_TO_MINUS_600
+            y_next *= TWO_TO_MINUS_600
+            power += 600
+    while done < whole:
+        first = 2.0 * (mu + (done + 1)) / x
+        second = 2.0 * (mu + (done + 2)) / x
+        following = first * y_next - y
+        before = y_next
+        y_next = (second * first - 1.0) * y_next - second * y
+        y = following
+        done += 2
+        if fabs(y_next) > TWO_TO_600:
+            before *= TWO_TO_MINUS_600
+            y *= TWO_TO_MINUS_600
+            y_next *= TWO_TO_MINUS_600
+            power += 600
+    if isnan(y_next):  # ∞ − ∞, where Y and all above it are past `f64`
+        return -inf, -inf, -inf, 0
+    return y, y_next, before, power
 
 
 def _series_fits(nu: f64, x: f64, modified: bool) -> bool:
@@ -165,7 +202,7 @@ def _series_fits(nu: f64, x: f64, modified: bool) -> bool:
     `f64`. J's terms alternate, so it is used only below x² = 6(ν + 1), where the largest
     term is at most about 10 times the sum; I's are all positive and never cancel, so it is
     used up to x² = 100(ν + 1). There the series keeps each value's relative precision, where
-    the recurrence and Wronskian of Steed's method lose up to 20,000 ULP for x far below ν."""
+    the recurrence and the Wronskian lose up to 20,000 ULP for x far below ν."""
     if nu >= 170.0 or nu * log(x / 2.0) >= 690.0:
         return False
     if modified:
@@ -200,88 +237,73 @@ def _series(nu: f64, x: f64, sign: f64) -> tuple[f64, f64]:
 
 
 def _temme_y(mu: f64, x: f64) -> tuple[f64, f64]:
-    """Y_μ(x) and Y_{μ+1}(x) for |μ| at most ½ and `x` below 2, by Temme's series (Numerical
-    Recipes 6.7.12 to 6.7.21): about x + 10 terms."""
-    half = x / 2.0
-    angle = pi * mu
-    fact = 1.0
-    if fabs(angle) >= _EPSILON:
-        fact = angle / sin(angle)
-    d = -log_half(x)
-    e = mu * d
-    fact2 = 1.0
-    if fabs(e) >= _EPSILON:
-        fact2 = sinh(e) / e
-    first, second, plus, minus = temme_gammas(mu)
-    f = 2.0 / pi * fact * (first * cosh(e) + second * fact2 * d)
-    e = exp(e)
-    p = e / (plus * pi)
-    q = 1.0 / (e * pi * minus)
-    half_angle = angle / 2.0
-    fact3 = 1.0
-    if fabs(half_angle) >= _EPSILON:
-        fact3 = sin(half_angle) / half_angle
-    r = pi * half_angle * fact3 * fact3
-    c = 1.0
-    d = -half * half
-    total = f + r * q
+    """Y_μ(x) and Y_{μ+1}(x) for |μ| at most ½ and `x` below 2: Boost's `temme_jy`, Temme's
+    series, of about x + 10 terms."""
+    logarithm = log_half(x)
+    sigma = -logarithm * mu
+    power = exp(-sigma)  # (x/2)^μ
+    sinh_ratio = 1.0
+    if fabs(sigma) >= _EPSILON:
+        sinh_ratio = sinh(sigma) / sigma
+    e = 0.0
+    if mu != 0.0:
+        half_sine = sinpi(mu / 2.0)
+        e = 2.0 * half_sine * half_sine / mu
+    odd, even, plus, minus = gamma_parts(mu)
+    order_ratio = 1.0 / (pi * plus * minus)  # Boost's μ/sin(πμ), by the reflection formula of Γ
+    f = 2.0 * order_ratio * (odd * cosh(sigma) - even * logarithm * sinh_ratio)
+    p = order_ratio * minus / power
+    q = order_ratio * plus * power
+    coefficient = 1.0
+    total = f + e * q
     total_next = p
-    for i in range(1, 200):
-        f = (i * f + p + q) / (i * i - mu * mu)
-        c *= d / i
-        p /= i - mu
-        q /= i + mu
-        term = c * (f + r * q)
+    for k in range(1, 200):
+        f = (k * f + p + q) / (k * k - mu * mu)
+        p /= k - mu
+        q /= k + mu
+        g = f + e * q
+        coefficient *= -x * x / 4.0 / k
+        term = coefficient * g
         total += term
-        total_next += c * p - i * term
-        if fabs(term) < (1.0 + fabs(total)) * _EPSILON:
+        total_next += coefficient * p - k * term
+        if fabs(term) < fabs(total) * _EPSILON:
             break
-    return -total, -total_next * 2.0 / x
+    return -total, -2.0 * total_next / x
 
 
-def _steed_jy(mu: f64, x: f64) -> tuple[f64, f64]:
-    """p + iq = (J′_μ + iY′_μ)/(J_μ + iY_μ) for |μ| at most ½ and `x` from 2, by Steed's
-    complex continued fraction CF2 (Numerical Recipes 6.7.3), in complex arithmetic written
-    out: about 1 + 30/x steps."""
-    inverse = 1.0 / x
-    a = 0.25 - mu * mu
-    p = -0.5 * inverse
+def _cf2_jy(mu: f64, x: f64) -> tuple[f64, f64]:
+    """p + iq = (J′_μ + iY′_μ)/(J_μ + iY_μ) for |μ| at most ½ and `x` from 2: Boost's `CF2_jy`,
+    a complex continued fraction (Barnett et al., Comp. Phys. Comm. 8, 377, 1974) by the modified
+    Lentz method, written out in its real and imaginary parts: about 1 + 30/x steps."""
+    square = mu * mu
+    p = -0.5 / x
     q = 1.0
-    br = 2.0 * x
-    bi = 2.0
-    fact = a * inverse / (p * p + q * q)
-    cr = br + q * fact
-    ci = bi + p * fact
-    den = br * br + bi * bi
-    dr = br / den
-    di = -bi / den
-    dlr = cr * dr - ci * di
-    dli = cr * di + ci * dr
-    temp = p * dlr - q * dli
-    q = p * dli + q * dlr
-    p = temp
-    for i in range(2, _STEPS):
-        a += 2.0 * (i - 1)
-        bi += 2.0
-        dr = a * dr + br
-        di = a * di + bi
-        if fabs(dr) + fabs(di) < _TINY:
-            dr = _TINY
-        fact = a / (cr * cr + ci * ci)
-        cr = br + cr * fact
-        ci = bi - ci * fact
-        if fabs(cr) + fabs(ci) < _TINY:
-            cr = _TINY
-        den = dr * dr + di * di
-        dr /= den
-        di /= -den
-        dlr = cr * dr - ci * di
-        dli = cr * di + ci * dr
-        temp = p * dlr - q * dli
-        q = p * dli + q * dlr
-        p = temp
-        if fabs(dlr - 1.0) + fabs(dli) < _EPSILON:
+    a = (0.25 - square) / x  # this once a is i times this number
+    b_real = 2.0 * x
+    b_imag = 2.0
+    size = p * p + 1.0
+    c_real = b_real + a / size
+    c_imag = b_imag + a * p / size
+    d_real = b_real
+    d_imag = b_imag
+    for k in range(2, _STEPS):
+        size = d_real * d_real + d_imag * d_imag
+        d_real /= size
+        d_imag /= -size
+        change_real = c_real * d_real - c_imag * d_imag
+        change_imag = c_imag * d_real + c_real * d_imag
+        old = p
+        p = old * change_real - q * change_imag
+        q = old * change_imag + q * change_real
+        if fabs(change_real - 1.0) + fabs(change_imag) < _CLOSE:
             break
+        a = (k - 0.5) * (k - 0.5) - square
+        b_imag += 2.0
+        size = c_real * c_real + c_imag * c_imag
+        c_real = b_real + a * c_real / size
+        c_imag = b_imag - a * c_imag / size
+        d_real = b_real + a * d_real
+        d_imag = b_imag + a * d_imag
     return p, q
 
 
@@ -295,14 +317,13 @@ def bessel_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
 
 def bessel_ik_parts(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64, int]:
     """I_ν(x), K_ν(x) and K′_ν(x) as fractions times 2^`power`, I′_ν(x), and `power`, for `nu`
-    of 0 or more and `x` above 0, each times e⁻ˣ for I and eˣ for K when `scaled`, by Temme
-    and Steed's method (Numerical Recipes `bessik`). The scale is applied to I_μ and K_μ before
-    the recurrences carry them to ν, so that I_ν far above x, which is far below e⁻ˣ, does not
-    underflow on the way when unscaled, nor K_ν overflow: CF1 for I′_ν/I_ν, the downward
-    recurrence to μ, K_μ and K_{μ+1} from Temme's series below x = 2 and from Steed's CF2 above,
-    the Wronskian I K′ − I′ K = −1/x for the scale, and the upward recurrence for K. Far beyond
-    the order, from x = 30 and x above ν², where CF1 would take about x steps, the asymptotic
-    expansions of `hankel_ik` take over."""
+    of 0 or more and `x` above 0, each times e⁻ˣ for I and eˣ for K when `scaled`: Boost's
+    `bessel_ik`. K_μ and K_{μ+1} come from `low_order_k`, the recurrence carries them up to ν,
+    and the Wronskian I_ν K_{ν+1} + I_{ν+1} K_ν = 1/x with CF1's I_{ν+1}/I_ν gives I_ν, unless
+    the power series does. Unscaled, e⁻ˣ alone underflows from x = 745, and K can pass the `f64`
+    range on the way to a value inside it, so K is an `f64` times 2^`power` throughout (roadmap
+    1.9.285, 1.9.292). Far beyond the order, from x = 30 and x above ν², where CF1 would take
+    about x steps, the asymptotic expansions of `hankel_ik` take over."""
     if x >= 30.0 and x > nu * nu:
         i, k, i_slope, k_slope = hankel_ik(nu, x)
         if scaled:
@@ -314,64 +335,48 @@ def bessel_ik_parts(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64, 
         return i, k, i_slope, k_slope, 0
     whole = int(nu + 0.5)
     mu = nu - whole
-    inverse = min(1.0 / x, 1.7976931348623157e308)  # finite: 0 · ∞ made slopes NaN
-    twice = 2.0 * inverse
-    ratio = nu * inverse
-    if ratio < _TINY:
-        ratio = _TINY
-    b = twice * nu
-    d = 0.0
-    c = ratio
-    for step in range(_STEPS):
-        b += twice
-        d = 1.0 / (b + d)
-        c = b + 1.0 / c
-        change = c * d
-        ratio *= change
-        if not fabs(change - 1.0) >= _EPSILON:  # as in `bessel_jy`
-            break
-    value = _TINY
-    slope = ratio * value
-    top_value = value
-    top_slope = slope
-    drops = 0
-    for level in range(whole):
-        following = (nu - level) / x * value + slope
-        slope = (nu - level - 1.0) / x * following + value
-        value = following
-        if fabs(value) > _HUGE:
-            value /= _HUGE
-            slope /= _HUGE
-            drops += 1
-    low_ratio = slope / value
-    # K is carried as an `f64` times 2^`power`: unscaled, e⁻ˣ alone underflows from x = 745,
-    # and the K recurrence can then pass the `f64` range on the way to a value inside it, so K
-    # and I were 0 or ∞ where they are ordinary numbers (roadmap 1.9.285, 1.9.292).
+    inverse = min(1.0 / x, _LARGEST)  # finite: 0 · ∞ made slopes NaN
     power = 0
-    k_mu = 0.0
-    k_next = 0.0
-    if x < 2.0:
-        k_mu, k_next = low_order_k(mu, x, scaled)
-    else:
-        k_mu, k_next = steed_k(mu, x)
-        if not scaled:
-            fraction, power = exp_minus(x)
-            k_mu *= fraction
-            k_next *= fraction
-    k_slope = mu * inverse * k_mu - k_next
-    i_mu = inverse / (low_ratio * k_mu - k_slope)
-    i_power = -power
-    k_mu, k_next, lifted = k_up(mu, whole, x, k_mu, k_next)
+    k_mu, k_next = low_order_k(mu, x, scaled)
+    if x >= 2.0 and not scaled:
+        fraction, power = exp_minus(x)
+        k_mu *= fraction
+        k_next *= fraction
+    k_nu, k_next, lifted = k_up(mu, whole, x, k_mu, k_next)
     power += lifted
-    i = _ends_i(top_value, value, i_mu, drops, i_power)
-    i_slope = _ends_i(top_slope, value, i_mu, drops, i_power)
+    i = 0.0
+    i_slope = 0.0
     if _series_fits(nu, x, True):
         i, i_slope = _series(nu, x, 1.0)
         if scaled:
             i *= exp(-x)
             i_slope *= exp(-x)
-    k_slope = nu * inverse * k_mu - k_next
-    return i, k_mu, i_slope, k_slope, power
+    elif not isinf(k_next):
+        ratio = _cf1_i(nu, x)
+        fraction = inverse / (k_nu * ratio + k_next)
+        i = times_power_of_two(fraction, -power)
+        i_slope = times_power_of_two((nu * inverse + ratio) * fraction, -power)
+    k_slope = nu * inverse * k_nu - k_next
+    return i, k_nu, i_slope, k_slope, power
+
+
+def _cf1_i(nu: f64, x: f64) -> f64:
+    """I_{ν+1}(x)/I_ν(x) for `x` above 0: Boost's `CF1_ik`, `_cf1_j` with every sign +, so that
+    nothing on the way can be 0."""
+    if x < _FIRST_TERM:
+        return x / (2.0 * (nu + 1.0))
+    c = _TINY
+    d = 0.0
+    fraction = _TINY
+    for k in range(1, _STEPS):
+        b = 2.0 * (nu + k) / x
+        c = b + 1.0 / c
+        d = 1.0 / (b + d)
+        change = c * d
+        fraction *= change
+        if fabs(change - 1.0) <= _CLOSE:
+            break
+    return fraction
 
 
 def scaled_reflected_i(mu: f64, x: f64) -> f64:

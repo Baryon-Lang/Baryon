@@ -247,7 +247,7 @@ impl<'db> Builder<'db> {
     /// `target = value`. The value is computed first, then the old value of a target that owns
     /// memory is dropped, then the new one moves in, so `x = f(x)` reads the old `x`.
     pub(crate) fn store(&mut self, target: NodeId, value: NodeId) {
-        if self.tree.kind(target) == SyntaxKind::Tuple {
+        if matches!(self.tree.kind(target), SyntaxKind::Tuple | SyntaxKind::List) {
             return self.unpack(target, value);
         }
         if self.is_dict_subscript(target) {
@@ -434,6 +434,14 @@ impl<'db> Builder<'db> {
         }
         if self.is_joining(syntax, ty) {
             return self.joining_in_place(syntax, (target, value), ty, statement);
+        }
+        if syntax == Operator::BitOr && matches!(ty.kind(self.db), TypeKind::Dict { .. }) {
+            return self.dict_update(target, value, statement);
+        }
+        if matches!(ty.kind(self.db), TypeKind::Tuple(_)) {
+            // A tuple keeps its type only through `+= ()` and `*= 1`, which change nothing.
+            self.borrow(value);
+            return;
         }
         if !array && !number_parameter && !matches!(ty.kind(self.db), TypeKind::Primitive(_)) {
             return self.unsupported(statement, "in-place operators on values other than numbers");

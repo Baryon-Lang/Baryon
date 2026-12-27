@@ -31,7 +31,7 @@ _GAUSSIAN: Final = 7
 
 class RBFInterpolator(Struct):
     """An interpolant through the values `d` at the scattered points `y`, one point to a row,
-    SciPy's `RBFInterpolator(y, d, smoothing=0.0, kernel="thin_plate_spline", epsilon=None,
+    SciPy's `RBFInterpolator(y, d, *, smoothing=0.0, kernel="thin_plate_spline", epsilon=None,
     degree=None)`, called on an array of points as `rbf(x)`. Holds a copy of `y` and one weight
     for each point."""
 
@@ -53,6 +53,7 @@ class RBFInterpolator(Struct):
         self,
         y: Array[f64, 2],
         d: Array[f64, 1],
+        *,
         smoothing: f64 = 0.0,
         kernel: str = "thin_plate_spline",
         epsilon: f64 | None = None,

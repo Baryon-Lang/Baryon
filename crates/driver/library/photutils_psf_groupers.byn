@@ -149,7 +149,7 @@ class SourceGroups(Struct):
         return (Array([self.x[i] for i in members]), Array([self.y[i] for i in members]))
 
     def plot(
-        self, ax: InOut[Axes], radius: f64, *, cmap: str = "", rng: int = 0,
+        self, *, ax: InOut[Axes], radius: f64, cmap: str = "", rng: int = 0,
         label_groups: bool = False, label_offset: tuple[f64, f64] = (0.0, 0.0), color: str = "",
         lw: f64 = 1.0,
     ) -> Raises[None, ValueError]:

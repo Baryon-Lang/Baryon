@@ -114,6 +114,7 @@ mod numpy_names;
 mod python_names;
 mod scopes;
 mod walk;
+mod yielding;
 
 use database::{Db, File, Package, Resolution};
 use imports::Importer;

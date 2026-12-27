@@ -14,14 +14,15 @@ use super::Body;
 use super::calls::Arguments;
 use crate::frames::ColumnClass;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Call, Callee, Key, Primitive, Type, TypeKind};
+use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
 
 /// `Table.read`, as errors and the recorded call name it.
 const READ: &str = "Table.read";
 /// `TimeSeries.read`, as errors and the recorded call name it.
 const READ_SERIES: &str = "TimeSeries.read";
 /// The keywords each function takes, for the hint of an error about another.
-const READ_KEYWORDS: &str = "it takes the path, `format=`, `columns=` and `readme=`";
+const READ_KEYWORDS: &str =
+    "it takes the path, `format=`, `columns=`, `readme=`, `hdu=` and `table_id=`";
 /// See [`READ_KEYWORDS`].
 const READ_SERIES_KEYWORDS: &str = "it takes the path, `format=` and `columns=`";
 /// See [`READ_KEYWORDS`].
@@ -56,9 +57,9 @@ impl<'db> Body<'db> {
             .then(|| self.table_read(node, READ_SERIES, arguments, expected))
     }
 
-    /// `Table.read(path, format=, columns=, readme=)`, or `TimeSeries.read` of all but `readme=`,
-    /// whichever `function` names: the frame `expected` names. `TimeSeries.read` needs its
-    /// `format=`, since no file's name says that it is a light curve.
+    /// `Table.read(path, format=, columns=, readme=, hdu=, table_id=)`, or `TimeSeries.read` of the
+    /// path, `format=` and `columns=`, whichever `function` names: the frame `expected` names.
+    /// `TimeSeries.read` needs its `format=`, since no file's name says that it is a light curve.
     fn table_read(
         &mut self,
         node: NodeId,
@@ -182,6 +183,7 @@ impl<'db> Body<'db> {
         let boolean = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
         let writes = function == "Table.write";
         let mut complete = true;
+        let mut chosen = false;
         for &(keyword, value) in &arguments.keywords {
             match self.tree.text(keyword, self.text) {
                 "format" => {
@@ -193,6 +195,10 @@ impl<'db> Body<'db> {
                     let found = self.expression(value, Some(text));
                     self.expect(value, text, found, "`readme` is");
                     given.push(value);
+                }
+                "hdu" | "table_id" if function == READ => {
+                    complete &= self.table_chosen(keyword, value, chosen, given);
+                    chosen = true;
                 }
                 "overwrite" if writes => {
                     let found = self.expression(value, Some(boolean));
@@ -215,6 +221,50 @@ impl<'db> Body<'db> {
             }
         }
         complete
+    }
+
+    /// Types `value`, the `hdu=` or the `table_id=` of `Table.read`, as `keyword` says: which table
+    /// of a FITS file or of a `VOTable` is read, an `int` or the `str` that names it. Adds it to
+    /// `given`. False after reporting a value of another type, or a call that has `chosen` with the
+    /// other keyword already.
+    fn table_chosen(
+        &mut self,
+        keyword: NodeId,
+        value: NodeId,
+        chosen: bool,
+        given: &mut Vec<NodeId>,
+    ) -> bool {
+        given.push(value);
+        let found = self.expression(value, None);
+        let name = self.tree.text(keyword, self.text);
+        if chosen {
+            self.lowerer.error(
+                keyword,
+                "`hdu` and `table_id` are not given together",
+                "a second choice of the table",
+                Some("`hdu=` chooses a table of a FITS file, and `table_id=` one of a VOTable"),
+            );
+            return false;
+        }
+        let integer = Type::new(
+            self.db,
+            TypeKind::Primitive(Primitive::Integer(Integer::I64)),
+        );
+        if found == integer || matches!(found.kind(self.db), TypeKind::Str | TypeKind::Unknown) {
+            return true;
+        }
+        let message = format!(
+            "`{name}` is a number or a name, found `{}`",
+            self.show(found)
+        );
+        let hint = if name == "hdu" {
+            "for example `hdu=2`, the first HDU being 0, or `hdu=\"STARS\"`"
+        } else {
+            "for example `table_id=1`, the first table being 0, or `table_id=\"stars\"`, its `ID`"
+        };
+        self.lowerer
+            .error(value, &message, "not an `int` or a `str`", Some(hint));
+        false
     }
 
     /// Checks `value`, the `columns=` of `function` on the frame type `frame`: a dict written
@@ -274,13 +324,13 @@ impl<'db> Body<'db> {
             return false;
         };
         for column in columns {
-            if self.is_csv_element(column.element)
+            if self.is_plain_element(column.element)
                 || self.quantity_parts(column.element).is_some()
                 || match ColumnClass::of(self.db, column.element) {
                     Some(ColumnClass::Time) => true,
                     // A light curve is a FITS file, which holds no positions yet.
                     Some(ColumnClass::SkyCoord) => function != READ_SERIES,
-                    None => false,
+                    Some(ColumnClass::Moment | ColumnClass::Span) | None => false,
                 }
             {
                 continue;

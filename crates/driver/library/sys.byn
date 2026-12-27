@@ -1,0 +1,9 @@
+"""The parts of the `sys` module written in Baryon (roadmap 1.7.155): facts of the machine that do not
+change while a program runs. The rest of `sys`, such as `sys.argv` and `sys.exit`, is built into
+the compiler and the runtime (decision 0036).
+"""
+
+from sys_platform import platform as platform
+
+maxsize: Final = 9223372036854775807  # the largest `int`, and more items than any list holds
+byteorder: Final = "little"  # which end of a number comes first in memory, on every machine here

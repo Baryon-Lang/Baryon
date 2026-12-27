@@ -307,7 +307,6 @@ File `insist/main.byn`:
 
 ```python
 def main() -> Raises[None, EOFError]:
-    answer = ""
     while True:
         answer = input("Start the pump? ").strip().lower()
         if answer in ["yes", "no"]:
@@ -327,8 +326,9 @@ You said yes.
 ```
 
 **Discussion.** `while True` looks like a mistake, a loop that never ends. The way out is in the
-middle, because that is where the program knows whether to go on. `answer = ""` comes first
-because the compiler wants a variable that is read after a loop to have a value before it.
+middle, because that is where the program knows whether to go on. Here `answer` needs no value
+before the loop. The only way out is the `break`, and by then the question has been asked at least
+once. The compiler sees that too.
 
 ## How do I add up a series until it stops changing?
 

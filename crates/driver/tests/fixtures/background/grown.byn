@@ -53,12 +53,14 @@ def _level(name: str, clip: Owned[SigmaClip]) -> Raises[BackgroundEstimator, Val
     if parts[0] == "median":
         return MedianBackground(clip)
     if parts[0] == "mode":
-        return ModeEstimatorBackground(clip, float(parts[1]), float(parts[2]))
+        return ModeEstimatorBackground(
+            sigma_clip=clip, median_factor=float(parts[1]), mean_factor=float(parts[2]),
+        )
     if parts[0] == "mmm":
         return MMMBackground(clip)
     if parts[0] == "sextractor":
         return SExtractorBackground(clip)
-    return BiweightLocationBackground(clip, float(parts[1]), _centre(parts[2]))
+    return BiweightLocationBackground(sigma_clip=clip, c=float(parts[1]), M=_centre(parts[2]))
 
 
 def _noise(name: str, clip: Owned[SigmaClip]) -> Raises[RMSEstimator, ValueError]:
@@ -68,7 +70,7 @@ def _noise(name: str, clip: Owned[SigmaClip]) -> Raises[RMSEstimator, ValueError
         return StdBackgroundRMS(clip)
     if parts[0] == "mad_std":
         return MADStdBackgroundRMS(clip)
-    return BiweightScaleBackgroundRMS(clip, float(parts[1]), _centre(parts[2]))
+    return BiweightScaleBackgroundRMS(sigma_clip=clip, c=float(parts[1]), M=_centre(parts[2]))
 
 
 def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:

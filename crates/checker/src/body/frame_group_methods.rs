@@ -64,9 +64,13 @@ impl<'db> Body<'db> {
     ) -> Option<Type<'db>> {
         let grouped = self.grouped_frame(function);
         let grouped = grouped.and_then(|frame| self.frame_agg(node, frame, arguments));
+        let grouped = grouped.or_else(|| self.column_agg(node, function, arguments));
         let grouped = grouped.or_else(|| self.group_rows(node, function, arguments));
         grouped.or_else(|| {
-            let Some(method) = self.grouped_method(function, &REDUCTIONS) else {
+            let method = self.grouped_method(function, &REDUCTIONS);
+            // `quantile` takes a number, which the reductions `agg` names do not.
+            let method = method.or_else(|| self.grouped_method(function, &["quantile"]));
+            let Some(method) = method else {
                 let walked = self.group_walk(node, function, arguments);
                 return walked.or_else(|| self.group_unbuilt(function, arguments));
             };
@@ -133,7 +137,13 @@ impl<'db> Body<'db> {
             self.untyped(arguments);
             return Some(self.lowerer.unknown());
         };
-        let numeric = self.numeric_only(node, &how, arguments);
+        let mut arguments = arguments.clone();
+        let quantile = how != "quantile" || self.quantile_share(node, &mut arguments);
+        let numeric = if quantile {
+            self.numeric_only(node, &how, &arguments)
+        } else {
+            None
+        };
         // After a wrong argument, text is left out, so that one mistake is one error.
         let wrong = numeric.is_none();
         complete &= !wrong;

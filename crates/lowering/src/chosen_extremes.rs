@@ -30,7 +30,7 @@ impl<'db> Builder<'db> {
     /// The type of the list that `values`, an argument of the call `node`, stands for in `min` and
     /// `max`: the keys of a `dict`, the characters of a `str` or what a loop over a class gives.
     /// `None` when `values` is the sequence itself.
-    fn listed_keys(&self, (values, node): (NodeId, NodeId)) -> Option<Type<'db>> {
+    pub(crate) fn listed_keys(&self, (values, node): (NodeId, NodeId)) -> Option<Type<'db>> {
         let element = match self.ty(values).kind(self.db) {
             TypeKind::Dict { key, .. } => *key,
             TypeKind::Str => self.ty(values),
@@ -48,21 +48,11 @@ impl<'db> Builder<'db> {
             .map(|arguments| self.ty(arguments))
     }
 
-    /// The type of the new list that `sum`, `any` and `all`, the call `node`, reduce in place of
-    /// `values`: of what [`listed_keys`](Self::listed_keys) lists, and of the items of a tuple of
-    /// one type. `None` when `values` is the sequence itself.
-    pub(crate) fn reduced_list(&self, values: NodeId, node: NodeId) -> Option<Type<'db>> {
-        if let TypeKind::Tuple(items) = self.ty(values).kind(self.db) {
-            return Some(Type::new(self.db, TypeKind::List(*items.first()?)));
-        }
-        self.listed_keys((values, node))
-    }
-
     /// The sequence `values` of the call `node`, of `min`, `max`, `sum`, `any` or `all`, borrowed,
-    /// and its type: a new list of the keys of a `dict`, the elements of a set, the items of a
-    /// tuple, the characters of a `str` or what a loop over a class gives.
+    /// and its type: a new list of the keys of a `dict`, the elements of a set, the
+    /// characters of a `str` or what a loop over a class gives.
     pub(crate) fn reduced_sequence(&mut self, values: NodeId, node: NodeId) -> Compared<'db> {
-        let Some(ty) = self.reduced_list(values, node) else {
+        let Some(ty) = self.listed_keys((values, node)) else {
             let ty = self.ty(values);
             let place = self.borrow(values);
             return Compared { place, ty };

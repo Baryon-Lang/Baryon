@@ -124,11 +124,11 @@ values, `sigma_clipped_stats` takes 8 ms on one core, `mad_std` 4 and `biweight_
 | `sigma_clip(data, return_bounds=True)` | `SigmaClip(...).bounds(data)` | Lines only |
 | `print(sigclip)` | The same | The same text |
 | `SigmaClip(...)(data)`, `sigclip.sigma`, `sigclip.maxiters` | The same | `maxiters` is None, not `inf`, when unlimited |
-| `cenfunc=np.nanmean`, `stdfunc=my_function` | Not yet | Only the names `"median"`, `"mean"`, `"std"` and `"mad_std"` |
+| `cenfunc=np.nanmean`, `stdfunc=my_function` | Coming | Only the names `"median"`, `"mean"`, `"std"` and `"mad_std"` |
 | `sigma_clip(data, grow=1.5)`, `SigmaClip(grow=...)`, `sigma_clipped_stats(data, grow=...)` | The same | None, to the last bit; no growth is `None` or 0, not `False`; a negative or non-finite `grow` raises `ValueError`, as does a stack of images with one: clip each image |
 | `sigma_clipped_stats(data, mask=m, mask_value=v, std_ddof=1)` | The same | NaN for all three when every value is masked, where AstroPy returns masked values |
 | `sigma_clipped_stats(stack, axis=0)` | The same | `axis` is one number, given by name; NaN for each line when every value is masked |
-| `axis=(1, 2)` | Not yet | One axis at a time |
+| `axis=(1, 2)` | Coming | One axis at a time |
 | `SigmaClippedStats(data).mode()` and its other methods | The same | With no axis: see [Comparing models, success rates, exposure and clustering](astrobaryon-stats-models.md) |
 | `mad_std(data, ignore_nan=True)`, `median_absolute_deviation(data)` | The same | Of the whole array: `axis=` and `func=` are not taken |
 | `biweight_location(data, c=6.0, M=m)`, `biweight_scale`, `biweight_midvariance` | The same | Of the whole array; `M` may be a plain float, which AstroPy 8.0.2 refuses with no axis; with a given `M`, NaN or no data gives NaN as AstroPy 8.0.3 does, where 8.0.2 gave `M` |

@@ -99,3 +99,64 @@ fn a_list_of_another_length_panics() {
         assert_eq!(panic_report(&ran), report);
     }
 }
+
+/// An array of rank 2 or more unpacks into copies of its rows, as `NumPy`'s does into views of
+/// them (roadmap 1.14.49): a table, its columns through `.T`, a slice, a parameter and an array
+/// of rank 3. The names own their rows, every row is copied before the first target is stored,
+/// and a field and a list item are targets too.
+#[test]
+fn a_table_unpacks_into_its_rows() {
+    let program = r"
+class Track(Struct):
+    x: Array[f64, 1]
+
+
+def spread(m: Array[f64, 2]) -> f64:
+    first, second = m.T
+    return first.sum() - second.sum()
+
+
+def main():
+    m = Array([[1.0, 2.0], [3.0, 4.0]])
+    a, b = m
+    a[0] = 9.0
+    print(a, b, m[0, 0], spread(m))
+    x, y = m[::-1, :]
+    print(x, y)
+    low, high = Array.arange(12).reshape(2, 3, 2)
+    print(high, low.shape)
+    (u, v), w = Array([[1, 2], [3, 4]])
+    print(u, v, w)
+    track = Track(Array.zeros(1))
+    xs = [Array.zeros(1), Array.zeros(1)]
+    track.x, xs[1] = m
+    print(track.x, xs)
+    for n in range(3):
+        a, b = Array.ones((2, n))
+        print(a, b.shape)
+";
+    let expected = "[9. 2.] [3. 4.] 1.0 -2.0\n[3. 4.] [1. 2.]\n[[ 6  7]\n [ 8  9]\n [10 11]] \
+                    (3, 2)\n1 2 [3 4]\n[1. 2.] [[0.], [3. 4.]]\n[] (0,)\n[1.] (1,)\n[1. 1.] (2,)\n";
+    prints("unpacked-table", program, expected).unwrap();
+}
+
+/// A table of another number of rows than there are names panics with both counts, as a list
+/// does, where `NumPy` raises `ValueError`.
+#[test]
+fn a_table_of_other_rows_is_reported() {
+    let program = "\
+def main():
+    a, b = Array.zeros((3, 2))
+    print(a, b)
+";
+    let directory = package("unpacked-table-count", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(executable).output().unwrap();
+    assert_eq!(run.status.code(), Some(101));
+    assert!(
+        stderr(&run).starts_with("panic: too many values to unpack (expected 2, got 3)\n"),
+        "{}",
+        stderr(&run)
+    );
+}

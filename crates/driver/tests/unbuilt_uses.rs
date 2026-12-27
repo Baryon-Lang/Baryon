@@ -37,8 +37,8 @@ def double(x: int) -> int:
 
 
 def main():
-    a = {"x": 1}
-    b = {"y": 2}
+    a = {"x": [1]}
+    b = {"y": [2]}
     print(a | b)
     p: Plain | None = Plain(1)
     q: Plain | None = None
@@ -53,11 +53,11 @@ def main():
 "#;
 
 /// What the check says of [`USES`].
-const EXPECTED: &str = r#"error: `|` of two dicts is not built yet
+const EXPECTED: &str = r#"error: `|` of two dicts would copy values that own memory
   --> main.byn:18:11
    |
 18 |     print(a | b)
-   |           ^^^^^ not built yet
+   |           ^^^^^ not copied unasked
    = note: copy one and add the other to it: `both = a.copy()`, then `both.update(b)`
 
 error: `==` cannot compare `Plain` values

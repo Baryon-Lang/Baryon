@@ -47,7 +47,11 @@ def _is_real(text: str) -> bool:
 
 def csv_type(known: str, text: str) -> str:
     """The narrowest type, in ECSV's names, of a column whose cells so far are of the type `known`,
-    empty for none, and whose next cell is `text`: `bool`, `int64`, `float64` or `string`."""
+    empty for none, and whose next cell is `text`: `bool`, `int64`, `float64` or `string`. A cell
+    with an underscore, `12_3`, is text, though Python's `int` takes it: `Table.read` and AstroPy do
+    not."""
+    if "_" in text:
+        return "string"
     if known == "string" or text == "":
         return known.copy()
     if (known == "" or known == "bool") and text in ["True", "False"]:

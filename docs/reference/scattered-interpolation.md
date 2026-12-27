@@ -65,7 +65,7 @@ lens, the temperature between weather stations.
 
 | Call | Gives |
 | --- | --- |
-| `RBFInterpolator(y, d, smoothing=0.0, kernel="thin_plate_spline", epsilon=None, degree=None)` | The interpolant through the values `d`, an `Array[f64, 1]`, at the points `y`, an `Array[f64, 2]` with one point to a row |
+| `RBFInterpolator(y, d, *, smoothing=0.0, kernel="thin_plate_spline", epsilon=None, degree=None)` | The interpolant through the values `d`, an `Array[f64, 1]`, at the points `y`, an `Array[f64, 2]` with one point to a row |
 | `rbf(x)` | The interpolant at each row of `x`, as an `Array[f64, 1]` |
 
 ```python

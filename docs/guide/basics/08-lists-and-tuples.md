@@ -99,7 +99,7 @@ cobalt    8.86 g/cm3
 
 ## Changing a list
 
-You can replace an item, and a list can grow and shrink at its end:
+You can replace an item, and a list can grow and shrink:
 
 File `changing/main.byn`:
 
@@ -141,6 +141,35 @@ $ baryon run collecting
 ```
 
 `squares: list[int] = []` reads "squares is a list of integers, empty so far".
+
+A list has more methods for the times when its end is not the right place:
+
+File `line/main.byn`:
+
+```python
+def main():
+    line = ["Ann", "Bea", "Cem"]
+    line.insert(1, "Dee")
+    line.extend(["Eli", "Fay"])
+    line.remove("Bea")
+    print(line)
+    served = line.pop(0)
+    print(served, "is served")
+    print(line.index("Eli"), "people stand before Eli")
+```
+
+```text
+$ baryon run line
+['Ann', 'Dee', 'Cem', 'Eli', 'Fay']
+Ann is served
+2 people stand before Eli
+```
+
+`insert` puts an item in front of the one with that index, `extend` appends a whole list, `remove`
+takes out the first item that is equal to what you name, and `pop(0)` takes the first item instead
+of the last. `remove` and `index` panic when the item is not in the list, so if you are not sure,
+ask first with `in`. Adding or taking out at the front of a long list is slow, because every item
+behind has to move.
 
 ## An index that is not there
 
@@ -419,13 +448,44 @@ $ baryon run sorting
 ```
 
 **Discussion.** `times` itself stays as it was. Text is sorted by the numbers computers use for
-letters, in which all capitals come before all small letters, so `Fig` is first. To sort names as a
-dictionary would, give them all the same case first.
+letters, in which all capitals come before all small letters, so `Fig` is first. The next recipe
+has a way around that.
+
+## How do I sort by a rule of my own?
+
+**Problem.** You have mountains with their heights, and want the highest first. Or you want names
+in the order of a dictionary, capitals or not.
+
+**Solution.** Give `sorted` a `key`, a function that says for each item what to sort it by:
+
+File `rule/main.byn`:
+
+```python
+def height(peak: tuple[str, int]) -> int:
+    return peak[1]
+
+
+def main():
+    peaks = [("Denali", 6190), ("Mont Blanc", 4806), ("Aconcagua", 6961)]
+    print(sorted(peaks, key=height, reverse=True))
+    print(sorted(["pear", "Fig", "apple"], key=lambda name: name.lower()))
+    print(sorted(["iron", "gold", "tin"], key=len))
+```
+
+```text
+$ baryon run rule
+[('Aconcagua', 6961), ('Denali', 6190), ('Mont Blanc', 4806)]
+['apple', 'Fig', 'pear']
+['tin', 'iron', 'gold']
+```
+
+**Discussion.** The key only decides the order. The names come out as they went in, with their
+capitals. Items with equal keys keep the order they had, so `iron` stays in front of `gold`.
 
 > **In Python**
 >
-> `sorted` is the same. Python can also sort by a rule of your own, `sorted(peaks, key=...)`; Baryon
-> gets that in a coming release.
+> `sorted` and `key` are the same. Python also lets you give a `lambda` a name. In Baryon it is only
+> written inside a call, and a function with a name is made with `def`.
 
 ## How do I remove items from a list?
 
@@ -483,8 +543,8 @@ $ baryon run board
 ## What you learned
 
 - A list holds many values of one type, numbered from 0. An index that is not there is a panic.
-- `append` and `pop` work at its end. `for`, `enumerate` and `zip` go through it. `sum`, `min`,
-  `max`, `len` and `sorted` answer questions about it.
+- `append` and `pop` work at its end, `insert` and `remove` anywhere. `for`, `enumerate` and `zip`
+  go through it. `sum`, `min`, `max`, `len` and `sorted` answer questions about it.
 - A comprehension makes a new list from an old one.
 - A tuple is a small group of values of any types.
 - A list has one owner. `b = a` moves it, and `b = a.copy()` makes a second one.

@@ -11,9 +11,10 @@ the boxes into the grid's edges and gaps.
 
 import warnings
 
-from backend_bases import RendererBase
-from font import Font, is_math_label, load, math_layout
+from backend_bases import RendererBase, turned
+from font import Font, load
 from math import inf, isfinite
+from mathtext import Reader, is_math, line_box, plain_text, reader
 
 FONT_SIZE: Final = 10.0  # matplotlib's `font.size`, in points, which the padding is counted in
 
@@ -41,6 +42,7 @@ class Extent(Struct, RendererBase):
     at the axes, a call with `clip` true, cannot reach outside them and is not counted."""
 
     font: Font  # DejaVu Sans, read once
+    formulas: Reader  # what reads the formulas in labels
     left: f64  # the leftmost point drawn, `inf` before the first
     top: f64  # the topmost, y growing downwards
     right: f64  # the rightmost
@@ -123,10 +125,10 @@ class Extent(Struct, RendererBase):
             self.include(x, y, x + width, y + height)
 
     def draw_text(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool,
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, angle: f64,
         color: str,
     ) -> None:
-        """Counts the layout box of `text`, turned to read upwards when `rotate` is true."""
+        """Counts the layout box of `text`, turned by `angle` degrees."""
         width, height, descent = self.get_text_width_height_descent(text, size)
         before = 0.0  # how much of the width lies before the anchor
         if anchor == "middle":
@@ -134,17 +136,22 @@ class Extent(Struct, RendererBase):
         elif anchor == "end":
             before = width
         above = height - descent
-        if rotate:
-            self.include(x - above, y + before - width, x + descent, y + before)
-        else:
-            self.include(x - before, y - above, x - before + width, y + descent)
+        turn = turned(angle)
+        for along in [-before, width - before]:
+            for up in [-descent, above]:
+                across = x + turn.across(along, up)
+                down = y + turn.down(along, up)
+                self.include(across, down, across, down)
 
-    def get_text_width_height_descent(self: Self, text: str, size: f64) -> tuple[f64, f64, f64]:
+    def get_text_width_height_descent(
+        self: InOut[Self], text: str, size: f64
+    ) -> tuple[f64, f64, f64]:
         """How wide and tall `text` is and how far it reaches below its baseline, as
         `RendererAgg` measures it."""
-        if is_math_label(text):
-            return (math_layout(text, size)[4], 1.1762 * size, 0.3224 * size)
-        return (self.font.width(text) / 2048.0 * size, size, 492.0 / 2048.0 * size)
+        if is_math(text):
+            return line_box(self.formulas.lay_out(text, size, self.font), size)
+        shown = plain_text(text)
+        return (self.font.width(shown) / 2048.0 * size, size, 492.0 / 2048.0 * size)
 
     def _points(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], around: f64, clip: bool
@@ -159,7 +166,7 @@ class Extent(Struct, RendererBase):
 
 def extent() -> Extent:
     """An `Extent` that nothing has been drawn into."""
-    return Extent(load(), inf, inf, -inf, -inf)
+    return Extent(load(), reader(), inf, inf, -inf, -inf)
 
 
 class Overhang(Struct, Copy):

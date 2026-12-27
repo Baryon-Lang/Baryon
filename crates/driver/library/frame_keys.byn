@@ -18,6 +18,7 @@ where each starts in them, one element more than there are texts.
 
 from frame_lookup import SHORT, key_range
 from frame_order import ordered_floats, ordered_integers
+from frame_text_order import text_order, text_word
 
 # The lower 32 bits of a number.
 _HALF: Final = 0xFFFFFFFF
@@ -33,21 +34,6 @@ def _mixed(state: u64, word: u64) -> u64:
     return low ^ (low >> u64(29)) ^ turned
 
 
-def _word(data: Array[u8, 1], at: int) -> u64:
-    """The 8 bytes of `data` from `at` as one number, the first byte lowest. The caller makes sure
-    that they are there."""
-    with unsafe:
-        low = (
-            u64(data.unchecked[at]) | (u64(data.unchecked[at + 1]) << u64(8))
-            | (u64(data.unchecked[at + 2]) << u64(16)) | (u64(data.unchecked[at + 3]) << u64(24))
-        )
-        high = (
-            u64(data.unchecked[at + 4]) | (u64(data.unchecked[at + 5]) << u64(8))
-            | (u64(data.unchecked[at + 6]) << u64(16)) | (u64(data.unchecked[at + 7]) << u64(24))
-        )
-        return low | (high << u64(32))
-
-
 def _text_hash(data: Array[u8, 1], begin: int, end: int) -> u64:
     """A hash of the text in bytes `begin` to `end` of `data`: eight bytes at a time, the last
     eight again with those before them when the length is no multiple of eight."""
@@ -59,9 +45,9 @@ def _text_hash(data: Array[u8, 1], begin: int, end: int) -> u64:
         return _mixed(state, word)
     at = begin
     while at + 8 < end:
-        state = _mixed(state, _word(data, at))
+        state = _mixed(state, text_word(data, at))
         at += 8
-    return _mixed(state, _word(data, end - 8))
+    return _mixed(state, text_word(data, end - 8))
 
 
 def _same_text(data: Array[u8, 1], offsets: Array[i64, 1], one: int, other: int) -> bool:
@@ -74,7 +60,7 @@ def _same_text(data: Array[u8, 1], offsets: Array[i64, 1], one: int, other: int)
     if offsets[other + 1] - against != end - begin:
         return False
     while begin + 8 <= end:
-        if _word(data, begin) != _word(data, against):
+        if text_word(data, begin) != text_word(data, against):
             return False
         begin += 8
         against += 8
@@ -102,19 +88,48 @@ def _slot(tags: Array[i64, 1], numbers: Array[i64, 1], tag: i64) -> int:
     return place
 
 
+def _expected(before: int, found: int, parts: int) -> int:
+    """About how many different keys a column holds when its first part has `before`, that part and
+    one as long `found`, and `parts` more as long follow: each brings fewer new keys than the last
+    by the same factor. Where keys are equally common that is right within a few percent. Where
+    some are common and many are rare it is too low at first, but higher at each look. Where the
+    keys come in rounds it is too high until the first round ends."""
+    news = f64(found - before)
+    factor = min(news / f64(before), 1.0)
+    total = f64(found)
+    for _ in range(parts):
+        news *= factor
+        total += news
+    return int(total)
+
+
 def _numbered(
     keys: Array[i64, 1], most: int, every: bool
 ) -> tuple[Array[i64, 1], Array[i64, 1]]:
     """A number for each row, the same for two rows exactly when their `keys` are, from 0 in the
     order the keys first appear, and the first row of each number. Without `every` the first array
-    is empty. Two empty arrays when there are more than `most` different keys. Cost: one pass over
-    the rows and a hash table of two to eight places for each different key, which grows as they
-    are found."""
+    is empty. Two empty arrays when there are more than `most` different keys, or when a quarter or
+    half of the rows hold more than `_few` and say that there will be (`_expected`). Fewer are no
+    reason to stop: where each key fills a few rows and then comes round again, the first round
+    looks as if every key were new. Cost: one pass over the rows and a hash table of two to eight
+    places for each different key, which grows as they are found."""
     ids = Array.zeros(len(keys) if every else 0, dtype=i64)
     firsts: list[i64] = []
     tags = Array.zeros(1024, dtype=i64)
     numbers = Array.fill((1024,), -1)
+    # The row to count the different keys at, and how many there were at half of it.
+    mark = len(keys) // 8
+    before = 0
     for row in range(len(keys)):
+        if row == mark:
+            # `_few` is more than any column of under 16 rows holds, so `mark // 2` is not zero.
+            if (
+                len(firsts) > _few(len(keys))
+                and _expected(before, len(firsts), len(keys) // (mark // 2) - 2) > most
+            ):
+                return (Array.zeros(0, dtype=i64), Array.zeros(0, dtype=i64))
+            before = len(firsts)
+            mark = 2 * mark
         place = _slot(tags, numbers, keys[row])
         if numbers[place] < 0:
             if len(firsts) == most:
@@ -147,61 +162,10 @@ def _renumbered(ids: InOut[Array[i64, 1]], ranks: Array[i64, 1]):
         ids[at] = ranks[ids[at]]
 
 
-def _packed(data: Array[u8, 1], begin: int, end: int) -> i64:
-    """The first six of bytes `begin` to `end` of `data` and how many there are, 7 for more than
-    six, as a number below `2 ** 51`. Of two texts the one that comes first has the smaller number,
-    and two texts with one number are equal unless both have more than six bytes."""
-    number = 0
-    for at in range(begin, begin + 6):
-        number = (number << 8) | (int(data[at]) if at < end else 0)
-    return (number << 3) | min(end - begin, 7)
-
-
-def _text_order(
-    data: Array[u8, 1], offsets: Array[i64, 1], rows: Array[i64, 1]
-) -> Array[i64, 1]:
-    """The positions of `rows` in the order of the texts they name, by their bytes, which is the
-    order of Python's `<`. What all the texts begin with is passed over, and they are sorted by the
-    next six bytes as numbers; texts that are alike so far are sorted by the six after those.
-    Cost: about `n` steps for each six bytes that texts have in common."""
-    count = len(rows)
-    order = Array([at for at in range(count)])
-    if count < 2:
-        return order
-    first = offsets[rows[0]]
-    common = offsets[rows[0] + 1] - first
-    for row in rows:
-        begin = offsets[row]
-        common = min(common, offsets[row + 1] - begin)
-        alike = 0
-        while alike < common and data[begin + alike] == data[first + alike]:
-            alike += 1
-        common = alike
-    # Each part of `order` still to be sorted, and how many bytes its texts have in common.
-    parts: list[tuple[int, int, int]] = [(0, count, common)]
-    while len(parts) > 0:
-        low, high, depth = parts.pop()
-        keys = Array.zeros(high - low, dtype=i64)
-        for at in range(low, high):
-            row = rows[order[at]]
-            keys[at - low] = _packed(data, offsets[row] + depth, offsets[row + 1])
-        held = order[low:high].copy()
-        turn = ordered_integers(keys, Array.arange(0, high - low, 1), True)
-        start = low
-        for at in range(low, high):
-            order[at] = held[turn[at - low]]
-            key = keys[turn[at - low]]
-            if at + 1 == high or keys[turn[at + 1 - low]] != key:
-                if at > start and key & 7 == 7:
-                    parts.append((start, at + 1, depth + 6))
-                start = at + 1
-    return order
-
-
 def _sorted_numbers(data: Array[u8, 1], offsets: Array[i64, 1]) -> Array[i64, 1]:
     """`text_numbers` by a sort of every row."""
     count = len(offsets) - 1
-    order = _text_order(data, offsets, Array([row for row in range(count)]))
+    order = text_order(data, offsets, Array([row for row in range(count)]))
     result = Array.zeros(count, dtype=i64)
     number = 0
     for at in range(count):
@@ -244,7 +208,7 @@ def text_numbers(data: Array[u8, 1], offsets: Array[i64, 1], sort: bool) -> Arra
         return _sorted_numbers(data, offsets)
     if sort:
         ranks = Array.zeros(len(firsts), dtype=i64)
-        order = _text_order(data, offsets, firsts)
+        order = text_order(data, offsets, firsts)
         for rank in range(len(order)):
             ranks[order[rank]] = rank
         _renumbered(ids, ranks)
@@ -304,9 +268,8 @@ def key_order(
     When `floats` is not empty it holds the floats that the keys stand for, of which every NaN
     comes last, and past the range of a counting sort those are sorted. Other keys in a range
     of `2 ** 18` to `2 ** 33` are sorted by their digits (`_by_digits`), since one count for each
-    would not fit in the processor's cache. Those in a smaller one, and others that floats hold
-    exactly, are sorted as `ordered_integers` sorts them, and the rest take a stable sort by their
-    lower halves, then one by their upper halves, each as floats."""
+    would not fit in the processor's cache. Those in a smaller or a wider one are sorted as
+    `ordered_integers` sorts them."""
     if len(keys) == 0 or len(rows) == 0:
         return rows.copy()
     low, width = key_range(keys)
@@ -314,11 +277,7 @@ def key_order(
         return ordered_floats(floats, rows, True)
     if width > 262144 and width <= 8589934592:
         return _by_digits(keys, rows, low, width)
-    if low >= -9007199254740992 and keys.max() <= 9007199254740992:
-        return ordered_integers(keys, rows, True)
-    lower = Array([f64(key & _HALF) for key in keys])
-    upper = Array([f64(key >> 32) for key in keys])
-    return ordered_floats(upper, ordered_floats(lower, rows, True), True)
+    return ordered_integers(keys, rows, True)
 
 
 def _far_order(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
@@ -331,6 +290,23 @@ def _few(rows: int) -> int:
     """How many different keys `rows` rows may hold for a hash table to be tried. `_too_many` stops
     most columns with more than half as many, from where a sort is as fast."""
     return rows // 6 + 256
+
+
+def _few_unsorted(rows: int) -> int:
+    """`_few` where no sort of the rows follows once each has a close number. The passes after it
+    then read the columns in the order they lie in, so a hash table pays for up to half as many
+    keys as rows. Measured with four million rows: up to 100,000 keys, half of the limit
+    (`_too_many`), it takes about half the time of a sort on one core and as long on four; for a
+    million keys a sort on four cores takes half the time of the table."""
+    return max(_few(rows), min(rows // 2, 200000))
+
+
+def _most_held(most: int, rows: int) -> int:
+    """How many different keys a hash table is filled with once a sample lets `most` pass
+    (`_too_many`): no more than a third of the `rows`, from where a sort costs less. Equally
+    common keys that pass are fewer. Where some keys are common and many are rare, the sample
+    cannot tell."""
+    return max(_few(rows), min(most, rows // 3))
 
 
 def _too_many(keys: Array[i64, 1], most: int) -> bool:
@@ -374,9 +350,10 @@ def _many_picked(picked: Array[i64, 1], most: int) -> bool:
 
 
 def many_pairs(first: Array[i64, 1], second: Array[i64, 1]) -> bool:
-    """Whether a sample says that more than about a twelfth of the rows have a different pair of
-    `first` and `second`, so that a sort of the rows by both is faster than numbers for each of
-    them, a hash table for the pairs and a sort of those."""
+    """Whether a sample says that the rows hold so many different pairs of `first` and `second` that
+    a sort of the rows by both is faster than numbers for each of them, a hash table for the pairs
+    and a sort of those: more than about one for eight rows in tables of up to 800,000 rows, more
+    than 100,000 in larger ones, and more than one for twelve rows from 1.2 million rows."""
     rows = len(first)
     if rows < 1000:
         return False
@@ -386,12 +363,12 @@ def many_pairs(first: Array[i64, 1], second: Array[i64, 1]) -> bool:
         # The first key is mixed by itself, or columns that rise in step would give one hash.
         both = _mixed(_mixed(u64(0), _bits(first[row])), _bits(second[row]))
         picked[at] = i64(both >> u64(1))
-    return _many_picked(picked, rows // 6)
+    return _many_picked(picked, max(rows // 6, min(rows // 4, 200000)))
 
 
 def short_runs(keys: Array[i64, 1]) -> bool:
-    """Whether a sample says that most of the `keys` stand in about eight rows or fewer."""
-    return _too_many(keys, len(keys) // 4)
+    """Whether a sample says that most of the `keys` stand in about 32 rows or fewer."""
+    return _too_many(keys, len(keys) // 16)
 
 
 def most_firsts(rows: int) -> int:
@@ -414,13 +391,17 @@ def distinct_rows(keys: Array[i64, 1]) -> Array[i64, 1]:
 
 
 def first_keys(keys: Array[i64, 1]) -> Array[i64, 1]:
-    """The first row of each different one of `keys`, in the order of the rows, or none when more
-    than about a twelfth of the keys are different and a sort costs less. Cost: a pass through a
-    hash table."""
-    most = _few(len(keys))
+    """The first row of each different one of `keys`, in the order of the rows, or none when a
+    sample says that more than about a quarter of the keys are different and a sort costs less.
+    Where it says fewer the hash table is finished, even when it meets many rare keys that the
+    sample missed: the rows need no numbers, so it still costs less than a sort. Cost: a pass
+    through a hash table, or one over the keys when they are in order."""
+    if _in_order(keys):
+        return Array([row for row in range(len(keys)) if row == 0 or keys[row] != keys[row - 1]])
+    most = len(keys) // 2 + 256
     if _too_many(keys, most):
         return Array.zeros(0, dtype=i64)
-    return _numbered(keys, most, False)[1].copy()
+    return _numbered(keys, len(keys), False)[1].copy()
 
 
 def close_numbers(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
@@ -429,20 +410,38 @@ def close_numbers(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
     key is from the smallest when they are that close already. `floats` says that `float_codes`
     of `<std>/frames.byn` gave the keys.
 
-    Cost: two passes for keys that are close. For others a pass through a hash table and a sort
-    of the different keys, or a sort of every row when more than about a twelfth are different."""
-    return _closer(keys, floats, False)
+    Cost: two passes for keys that are close or in order. For others a pass through a hash table
+    and a sort of the different keys, or a sort of every row when more are different than about a
+    quarter in tables of up to 400,000 rows and a twelfth in large ones."""
+    return _closer(keys, floats, False, _few_unsorted(len(keys)))
 
 
 def few_numbers(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
     """`close_numbers` for keys that are close or of which at most about a twelfth are different,
     and else a copy of the `keys` as they are: the rows then take one sort (`key_order`), whose
     order each reduction reads, and a number for each key would cost another."""
-    return _closer(keys, floats, True)
+    return _closer(keys, floats, True, _few(len(keys)))
 
 
-def _closer(keys: Array[i64, 1], floats: bool, few: bool) -> Array[i64, 1]:
-    """`few_numbers` when `few`, or else `close_numbers`."""
+def group_numbers(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
+    """`few_numbers` for groups that are reduced without a sort of the rows once their keys are
+    close: it numbers up to about a quarter as many different keys as rows, or 100,000."""
+    return _closer(keys, floats, True, _few_unsorted(len(keys)))
+
+
+def _in_order(keys: Array[i64, 1]) -> bool:
+    """Whether each of `keys` is at least the one before it, as in a table that was sorted by
+    them. Rows of one key are then neighbours, and need neither a sort nor a hash table. Cost: a
+    pass that ends at the first key smaller than the one before, in shuffled keys after a few."""
+    for row in range(1, len(keys)):
+        if keys[row] < keys[row - 1]:
+            return False
+    return True
+
+
+def _closer(keys: Array[i64, 1], floats: bool, few: bool, most: int) -> Array[i64, 1]:
+    """`few_numbers` when `few`, or else `close_numbers`, with a hash table tried for up to `most`
+    different keys."""
     rows = len(keys)
     low, width = key_range(keys)
     result = Array.zeros(rows, dtype=i64)
@@ -454,7 +453,14 @@ def _closer(keys: Array[i64, 1], floats: bool, few: bool) -> Array[i64, 1]:
         for row in prange(rows):
             result[row] = keys[row] - low
         return result
-    many = _too_many(keys, _few(rows))
+    if _in_order(keys):
+        number = 0
+        for row in range(1, rows):
+            if keys[row] != keys[row - 1]:
+                number += 1
+            result[row] = number
+        return result
+    many = _too_many(keys, most)
     if few and many:
         return keys.copy()
     if width <= 4 * rows + 1024:
@@ -473,7 +479,7 @@ def _closer(keys: Array[i64, 1], floats: bool, few: bool) -> Array[i64, 1]:
         for row in prange(rows):
             result[row] = ranks[keys[row] - low]
         return result
-    ids, firsts = _numbered(keys, 0 if many else _few(rows), True)
+    ids, firsts = _numbered(keys, 0 if many else _most_held(most, rows), True)
     if len(ids) == 0:
         if few:
             return keys.copy()

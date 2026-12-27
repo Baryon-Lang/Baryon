@@ -1,0 +1,179 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.18.66): what each axis is, as AstroPy's
+shared interface for world coordinate systems (APE 14) says it, for `WCS.world_axis_units` and its
+kin, and the table of it that `wcs_info_str` gives. Internal to `astrobaryon.wcs`.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_units_text import unit_text
+from astrobaryon_units_votable import votable_unit
+from astrobaryon_wcs_prm import Wcsprm, sky_axes
+
+
+def physical_type(ctype: str) -> str | None:
+    """What an axis of the type `ctype` measures, in the words of the IVOA's list of them (UCD1+),
+    `"pos.eq.ra"` for `"RA---TAN"`, from AstroPy's table; `None` for a type that is not in it."""
+    text = ctype.upper()
+    if text.startswith("UT(") or text.startswith("TT("):
+        return "time"
+    name = text.split("-")[0].copy()
+    match name:
+        case "RA":
+            return "pos.eq.ra"
+        case "DEC":
+            return "pos.eq.dec"
+        case "GLON":
+            return "pos.galactic.lon"
+        case "GLAT":
+            return "pos.galactic.lat"
+        case "ELON":
+            return "pos.ecliptic.lon"
+        case "ELAT":
+            return "pos.ecliptic.lat"
+        case "TLON":
+            return "pos.bodyrc.lon"
+        case "TLAT":
+            return "pos.bodyrc.lat"
+        case "HPLT":
+            return "custom:pos.helioprojective.lat"
+        case "HPLN":
+            return "custom:pos.helioprojective.lon"
+        case "HPRZ":
+            return "custom:pos.helioprojective.z"
+        case "HGLN":
+            return "custom:pos.heliographic.stonyhurst.lon"
+        case "HGLT":
+            return "custom:pos.heliographic.stonyhurst.lat"
+        case "CRLN":
+            return "custom:pos.heliographic.carrington.lon"
+        case "CRLT":
+            return "custom:pos.heliographic.carrington.lat"
+        case "SOLX":
+            return "custom:pos.heliocentric.x"
+        case "SOLY":
+            return "custom:pos.heliocentric.y"
+        case "SOLZ":
+            return "custom:pos.heliocentric.z"
+        case "FREQ":
+            return "em.freq"
+        case "ENER":
+            return "em.energy"
+        case "WAVN":
+            return "em.wavenumber"
+        case "WAVE":
+            return "em.wl"
+        case "VRAD":
+            return "spect.dopplerVeloc.radio"
+        case "VOPT":
+            return "spect.dopplerVeloc.opt"
+        case "ZOPT":
+            return "src.redshift"
+        case "AWAV":
+            return "em.wl;obs.atmos"
+        case "VELO":
+            return "spect.dopplerVeloc"
+        case "BETA":
+            return "custom:spect.doplerVeloc.beta"
+        case "STOKES":
+            return "phys.polarization.stokes"
+        case "DIST":
+            return "pos.distance"
+        case "DSUN":
+            return "custom:pos.distance.sunToObserver"
+        case _:
+            pass
+    clocks = [
+        "TIME", "TAI", "TT", "TDT", "ET", "IAT", "UT1", "UTC", "GMT", "GPS", "TCG", "TCB", "TDB",
+        "LOCAL",
+    ]
+    if name in clocks:
+        return "time"
+    return None
+
+
+def axis_unit(unit: str) -> str:
+    """The unit `unit` of a header in the IVOA's spelling, `"m.s**-1"` for `"m/s"`, as AstroPy's
+    `world_axis_units` gives it; `""` for none and for text that is not a unit."""
+    if unit == "":
+        return ""
+    text = "1" + unit if unit.startswith("/") else unit.copy()
+    try:
+        return votable_unit(unit_text(text))
+    except ValueError:
+        return ""
+
+
+def correlation(prm: Wcsprm, distorted: bool) -> Array[bool, 2]:
+    """Which pixel axes, the columns, each world axis of `prm`, a row, depends on: those its row of
+    the matrix joins, and for each of the two axes on the sky those of the other. All when the
+    system is `distorted`."""
+    count = prm.naxis
+    joined = Array.zeros((count, count)) == 0.0
+    if distorted:
+        return joined
+    matrix = prm.cd.copy() if prm.has_cd() else prm.pc.copy()
+    for i in range(count):
+        for j in range(count):
+            joined[i, j] = matrix[i, j] != 0.0
+    lng, lat = sky_axes(prm)
+    if lng >= 0:
+        for j in range(count):
+            either = joined[lng, j] or joined[lat, j]
+            joined[lng, j] = either
+            joined[lat, j] = either
+    return joined
+
+
+def _widest(least: int, texts: list[str]) -> int:
+    """The length of the longest of `texts`, `least` or more."""
+    return max([least] + [len(text) for text in texts])
+
+
+def info_text(
+    names: list[str], units: list[str], kinds: list[str | None], joined: Array[bool, 2],
+    sizes: list[int],
+) -> str:
+    """AstroPy's table of a system of the axes `names`, `units` and `kinds`, whose world and pixel
+    axes `joined` joins, and of an image of `sizes` along the axes, each 0 when not known."""
+    count = len(names)
+    known = max(sizes) > 0
+    shape = "None"
+    if known:
+        numbers = [f"{sizes[count - 1 - i]}" for i in range(count)]
+        shape = f"({numbers[0]},)" if count == 1 else "(" + ", ".join(numbers) + ")"
+    lines = [
+        "WCS Transformation", "",
+        f"This transformation has {count} pixel and {count} world dimensions", "",
+        f"Array shape (Numpy order): {shape}", "",
+    ]
+    size_width = _widest(9, [f"{size}" for size in sizes])
+    lines.append(f"Pixel Dim  Axis Name  {'Data size':<{size_width}}  Bounds")
+    for i in range(count):
+        size = f"{sizes[i]:>{size_width}}" if known else "     None"
+        lines.append(f"{i:>9}  {'None':<9}  {size}  None")
+    shown_names = ["None" if name == "" else name.copy() for name in names]
+    shown_kinds: list[str] = []
+    for kind in kinds:
+        shown_kinds.append("None" if kind is None else kind.copy())
+    name_width = _widest(9, shown_names)
+    kind_width = _widest(13, shown_kinds)
+    lines.append("")
+    lines.append(
+        f"World Dim  {'Axis Name':<{name_width}}  {'Physical Type':<{kind_width}}  Units"
+    )
+    for i in range(count):
+        unit = "unknown" if units[i] == "" else units[i].copy()
+        lines.append(
+            f"{i:>9}  {shown_names[i]:<{name_width}}  {shown_kinds[i]:<{kind_width}}  {unit}"
+        )
+    lines.append("")
+    lines.append("Correlation between pixel and world axes:")
+    lines.append("")
+    title = f"{'Pixel Dim':^{count * 5 - 2}}"
+    lines.append((" " * 11 + title).rstrip())
+    lines.append("World Dim" + "".join([f"  {j:>3}" for j in range(count)]))
+    for i in range(count):
+        marks = ["yes" if joined[i, j] else "no" for j in range(count)]
+        lines.append(f"{i:>9}" + "".join([f"  {mark:>3}" for mark in marks]))
+    return "\n".join(lines)

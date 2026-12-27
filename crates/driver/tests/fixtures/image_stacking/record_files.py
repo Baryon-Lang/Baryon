@@ -69,6 +69,7 @@ packed("rice.fits", (whole * 50 - 3000).astype("i2"), (1, 7), "RICE_1")
 packed("rice_blocks.fits", (whole * 200).astype("u2"), (2, 3), "RICE_1")
 packed("gzip.fits", (whole * 100000).astype("i4"), (3, 7), "GZIP_1")
 packed("plio.fits", whole.astype("i2"), (5, 7), "PLIO_1")
+packed("hcompress.fits", whole.astype("i2"), SHAPE, "HCOMPRESS_1")
 packed("exact.fits", real, (2, 7), "GZIP_2", quantize_level=0)
 wide = {"quantize_level": 16, "quantize_method": 1, "dither_seed": 9999}
 packed("dithered.fits", real.astype("f4") + 100, (1, 7), "RICE_1", **wide)
@@ -82,9 +83,6 @@ np.save(HERE / "files/columns.npy", np.asfortranarray(real))
 np.save(HERE / "files/one_axis.npy", real[0])
 np.save(HERE / "files/complex.npy", real + 0j)
 fits.PrimaryHDU(np.ones((2, 3, 4))).writeto(HERE / "files/cube.fits", overwrite=True)
-fits.CompImageHDU(whole.astype("i2"), compression_type="HCOMPRESS_1", tile_shape=SHAPE).writeto(
-    HERE / "files/hcompress.fits", overwrite=True
-)
 for name in ["f64.fits", "big_f8.npy"]:
     whole_file = (HERE / "files" / name).read_bytes()
     cut = whole_file[:3000] if name.endswith("fits") else whole_file[:200]

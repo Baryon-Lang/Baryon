@@ -188,3 +188,65 @@ error: `m` may be `None`
 13 |     print(isclose(1.0, m))
    |                        ^ has type `i64 | None`
    = note: check it first: `if m is not None:`";
+
+/// `hex`, `bin` and `oct` take one integer, and `int` with a base takes text and may fail.
+#[test]
+fn wrong_calls_of_bases_are_reported() {
+    let found = check(&[
+        "hex(1.5)",
+        "bin(1, 2)",
+        "oct(\"8\")",
+        "hex(x=3)",
+        "int(3, 16)",
+        "int(\"ff\", 16)",
+    ]);
+    assert_eq!(found, BASES);
+}
+
+/// What [`wrong_calls_of_bases_are_reported`] expects.
+const BASES: &str = "\
+error: `hex` takes an integer, found `f64`
+ --> main.byn:7:15
+  |
+7 |     print(hex(1.5))
+  |               ^^^ not an integer
+  = note: round it first: `hex(int(x))`
+
+error: `bin(...)` takes one integer, found 2
+ --> main.byn:8:11
+  |
+8 |     print(bin(1, 2))
+  |           ^^^^^^^^^ wrong number of arguments
+
+error: `oct` takes an integer, found `str`
+ --> main.byn:9:15
+  |
+9 |     print(oct(\"8\"))
+  |               ^^^ not an integer
+
+error: `hex(...)` has no parameter `x`
+  --> main.byn:10:15
+   |
+10 |     print(hex(x=3))
+   |               ^ not a parameter
+   = note: pass its arguments by position
+
+error: `text` has type `str`, found `i64`
+  --> main.byn:11:15
+   |
+11 |     print(int(3, 16))
+   |               ^ type `i64`
+
+error: `int` can fail with `ValueError`, which is not handled here
+  --> main.byn:11:11
+   |
+11 |     print(int(3, 16))
+   |           ^^^^^^^^^^ can fail with `ValueError`
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`
+
+error: `int` can fail with `ValueError`, which is not handled here
+  --> main.byn:12:11
+   |
+12 |     print(int(\"ff\", 16))
+   |           ^^^^^^^^^^^^^ can fail with `ValueError`
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`";

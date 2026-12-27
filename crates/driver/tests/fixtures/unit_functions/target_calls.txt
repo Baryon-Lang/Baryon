@@ -1,0 +1,24 @@
+many 1 [0.001 0.002] km
+5
+many 1 many 2 many 3 [0.006 0.006] km
+4
+many 1 [0.001 0.002]
+3
+angle 2 angle 3 2.0 deg
+angle 2 far 4 2.0
+many 4 [0.004 0.002] km
+2
+many 4 far 5 [0.004 0.002] km
+2
+far 6 [1. 2.] km
+far 7 far 8 far 7 far 8 [1. 2.] 3.0
+far 9 1.0 m
+far 1 [1. 2.] m [0.001 0.002] km
+far 2 far 3 far 1 [2001. 2000.] m
+far 0 far 1 far 2 [2001. 2000.] m
+far 1 3000.0 m
+many 1 negative: -1.0
+negative: -1.0
+1
+many 2 far 1 far 1 0.004 km
+far 1 far 2 False

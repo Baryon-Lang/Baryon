@@ -25,12 +25,14 @@
 //! Some network disks have no locks. Nothing is kept there, as nothing could be used or removed.
 //!
 //! **Nobody else's files.** A program is used only when it, its folders and the cache folder
-//! belong to this user and no other user may write to them ([`Programs::is_private`]).
+//! belong to this user and no other user may write to them ([`Programs::is_private`]), and when no
+//! other user may put another folder in the place of one above them ([`users::stays_in`]).
 
 mod inputs;
 
 pub(crate) use inputs::{Inputs, stamp};
 
+use crate::users::{self, new_name, stays_in};
 use std::fs::{self, DirBuilder, File, Permissions};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
@@ -91,7 +93,7 @@ impl Programs {
     /// `limit` bytes of them. Nothing is created where the folder to create it in is another
     /// user's, so `sudo baryon run` leaves nothing of root's in the home of the user who ran it.
     fn within(cache: &Path, limit: u64) -> Option<Self> {
-        let user = user()?;
+        let user = users::user()?;
         let existing = cache.ancestors().find(|folder| folder.exists())?;
         if fs::metadata(existing).ok()?.uid() != user {
             return None;
@@ -105,6 +107,9 @@ impl Programs {
             user,
             limit,
         };
+        if !cache.parent().is_none_or(|above| stays_in(above, user)) {
+            return None;
+        }
         // Each is checked before anything is created in it.
         for folder in [&cache, &parent, &programs.folder] {
             create(folder)?;
@@ -234,23 +239,6 @@ impl Programs {
             }
         }
     }
-}
-
-/// A name for a new file or folder that no other run uses: `start`, the process's number, and the
-/// time, which tells apart two machines that share a home folder and a process number.
-fn new_name(start: &str) -> String {
-    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
-    let moment = now.map_or(0, |since| since.as_nanos());
-    format!("{start}-{}-{moment}", process::id())
-}
-
-/// The user this process creates files as, which the standard library has no other way to say than
-/// to create one. `create_new` refuses a link that somebody else put in its place.
-fn user() -> Option<u32> {
-    let probe = env::temp_dir().join(new_name("baryon-user"));
-    let created = File::create_new(&probe).ok()?;
-    let _ = fs::remove_file(&probe);
-    Some(created.metadata().ok()?.uid())
 }
 
 /// Creates the folder `path`, and those it is in, for this user alone, unless it is there already.

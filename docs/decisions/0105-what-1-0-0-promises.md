@@ -1,6 +1,6 @@
 # 0105. A program that builds with 1.0.0 keeps building through every 1.x release
 
-Status: Accepted
+Status: Accepted, amended 2026-12-24
 Date: 2026-12-23
 Roadmap: R.11
 
@@ -52,3 +52,14 @@ can change it. It is built with the first module that a 1.x release adds (roadma
 - The promise is about building. A fix for a wrong result still changes the result, and the release
   notes list it.
 - A release whose fix refuses programs says so in its notes, with the change a program needs.
+
+## Amendment, 2026-12-24: `constants` follows point 5 one release early
+
+The chief designer accepted this amendment on 2026-12-24.
+
+1.0.0 has a module `constants`, SciPy's physical constants as plain numbers (roadmap 3.36.6). Many
+physics programs have a `constants.byn` of their own, which the rule for the modules of 1.0.0
+([decision 0046](0046-plotting.md), amendment of 2026-11-13) would refuse. So for this one module
+the rule of point 5 holds from 1.0.0 on: the program's own file wins, `baryon check` notes that the
+library has a module of that name, and the library's own imports always mean the standard module.
+Every other module of 1.0.0 keeps the rule of decision 0046.

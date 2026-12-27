@@ -138,3 +138,71 @@ def main() -> Raises[None, DeviceError]:
 ",
     )
 }
+
+/// A complex sum on the device is the sums there of its parts, bit for bit, for one block of
+/// iterations and for many, and beside other reductions; of numbers that need no rounding it is
+/// the host's. A loop of no iterations leaves the variable as it was.
+#[test]
+fn complex_sums_are_the_sums_of_their_parts() -> io::Result<()> {
+    prints(
+        "gpu-complex-sums",
+        r"import gpu
+import math
+from gpu import DeviceArray, DeviceError
+
+
+def total[T: Number](d: DeviceArray[T, 1], start: T) -> Raises[T, DeviceError]:
+    sum = start
+    for i in prange(len(d)):
+        sum += d[i]
+    return sum
+
+
+def check(n: int) -> Raises[None, DeviceError]:
+    uneven: Array[complex128, 1] = Array.zeros(n)
+    whole: Array[complex128, 1] = Array.zeros(n)
+    for i in range(n):
+        uneven[i] = complex(math.sin(1.0 * i) / 3.0, math.cos(0.7 * i) * 1e3)
+        whole[i] = complex((i * 7919) % 1000, -0.25 * f64(i % 77))
+    d = gpu.to_device(uneven)
+    real = 0.0
+    imaginary = 0.0
+    count = 0
+    largest = -math.inf
+    turned = 0.5 + 0.0j
+    for i in prange(n):
+        real += d[i].real
+        count += 1
+        turned -= d[i] * 1j
+        imaginary += d[i].imag
+        largest = max(largest, d[i].real)
+    on_host = 1.0 - 2.0j
+    for i in prange(n):
+        on_host += whole[i]
+    print(
+        total(d, 0.0j) == complex(real, imaginary),
+        turned == complex(0.5 + imaginary, -real),
+        total(gpu.to_device(whole), 1.0 - 2.0j) == on_host,
+        total(gpu.to_device(whole.astype(complex64)), complex64(1.0 - 2.0j)) == complex64(on_host),
+        count,
+        largest == uneven.real.max(),
+    )
+
+
+def main() -> Raises[None, DeviceError]:
+    check(1)
+    check(256)
+    check(1000)
+    check(70_000)
+    d: DeviceArray[complex128, 1] = gpu.zeros(0)
+    print(total(d, complex(-0.0, 1.5)))
+",
+        "\
+True True True True 1 True
+True True True True 256 True
+True True True True 1000 True
+True True True True 70000 True
+(-0+1.5j)
+",
+    )
+}

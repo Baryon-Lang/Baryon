@@ -1,0 +1,93 @@
+"""Internal file of the image library (roadmap 4.8.71): which part of the picture an `Editor` of
+`images.editing` changes, and the line around it. A program cannot import this file.
+"""
+
+from images.selections import Selection
+
+
+class Area(Struct):
+    """What is selected in a picture: some of its pixels, some of them in part, or nothing, and then
+    every change goes everywhere."""
+
+    shares: Array[f32, 2]  # how much of each pixel is selected, no rows when nothing is
+
+    def everywhere() -> Area:
+        """Nothing selected."""
+        return Area(Array.zeros((0, 0), dtype=f32))
+
+    def of(
+        selection: Selection | None, size: tuple[int, int]
+    ) -> Raises[Area, ValueError]:
+        """What `selection` selects in a picture of `size`, a width and a height. One with no pixel
+        at least half selected counts as nothing.
+
+        # Errors
+
+        `ValueError` when `selection` is of another size."""
+        match selection:
+            case Selection() as chosen:
+                if chosen.size != size:
+                    raise ValueError("images and selection do not match")
+                shares = chosen.to_array()
+                if shares.max() >= 0.5:
+                    return Area(shares)
+            case None:
+                pass
+        return Area.everywhere()
+
+    @property
+    def is_set(self) -> bool:
+        """Whether anything is selected."""
+        return self.shares.size > 0
+
+    def selection(self) -> Raises[Selection | None, ValueError]:
+        """The same as a `Selection`, or `None` for nothing."""
+        return Selection.from_array(self.shares) if self.is_set else None
+
+    def bounds(self, size: tuple[int, int]) -> Raises[tuple[int, int, int, int], ValueError]:
+        """The left, top, right and bottom of what is selected, or of the picture of `size`."""
+        if self.is_set:
+            return Selection.from_array(self.shares).bounds()
+        return (0, 0, size[0], size[1])
+
+    def within(
+        self, box: tuple[int, int, int, int]
+    ) -> Raises[Selection | None, ValueError]:
+        """What is selected in the part `box` of the picture, as large as that, or `None` for
+        nothing."""
+        if not self.is_set:
+            return None
+        left, top, right, bottom = box
+        return Selection.from_array(self.shares[top:bottom, left:right].copy())
+
+    def show(
+        self, flat: Array[u8, 3], shown: InOut[Array[u8, 3]], box: tuple[int, int, int, int]
+    ) -> None:
+        """Copies the part `box` of `flat` to `shown`, with the line around what is selected."""
+        left, _, right, _ = box
+        for row in prange(box[1], box[3]):
+            shown[row, left:right, :] = flat[row, left:right, :]
+        if self.is_set:
+            _draw_outline(shown, self.shares, box)
+
+
+def _draw_outline(
+    shown: InOut[Array[u8, 3]], selected: Array[f32, 2], box: tuple[int, int, int, int]
+) -> None:
+    """Draws a dashed black and white line just inside the edge of what is `selected`, on the part
+    of the picture `shown` inside `box`, its left, top, right and bottom."""
+    left, top, right, bottom = box
+    rows, columns = selected.shape
+    wide = max(columns, rows) // 800 + 1  # still a line when all of a large picture is on a screen
+    for row in range(top, bottom):
+        for column in range(left, right):
+            if selected[row, column] < 0.5:
+                continue
+            inside = row >= wide and row + wide < rows
+            inside = inside and column >= wide and column + wide < columns
+            if inside and min(
+                selected[row - wide, column], selected[row + wide, column],
+                selected[row, column - wide], selected[row, column + wide],
+            ) >= 0.5:
+                continue
+            shown[row, column, :] = 255 if (row + column) // (4 * wide) % 2 == 0 else 0

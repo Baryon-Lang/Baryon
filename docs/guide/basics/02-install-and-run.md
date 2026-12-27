@@ -80,7 +80,8 @@ Hello, world!
 
 That is your first program. The command has three parts: `baryon` is the compiler, `run` is what you
 want it to do, and `hello` is the *folder* that holds the program, not the file. The first run of a
-program can take a moment, because Baryon is translating it.
+program can take a moment, because Baryon is translating it. Run it again without a change and it
+starts at once.
 
 If something else appeared, compare your file with the listing one character at a time. The usual
 suspects are a missing colon at the end of the first line, a missing quote, and a second line that

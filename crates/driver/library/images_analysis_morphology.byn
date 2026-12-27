@@ -88,7 +88,7 @@ def _darkest(
     """The darkest pixel under `footprint`, its middle on each pixel in turn."""
     if _is_box(footprint):
         return minimum_filter(image, footprint.shape[0])
-    return minimum_filter(image, footprint)
+    return minimum_filter(image, footprint=footprint)
 
 
 def _brightest(
@@ -97,7 +97,7 @@ def _brightest(
     """The brightest pixel under `footprint`, its middle on each pixel in turn."""
     if _is_box(footprint):
         return maximum_filter(image, footprint.shape[0])
-    return maximum_filter(image, footprint)
+    return maximum_filter(image, footprint=footprint)
 
 
 def erosion(

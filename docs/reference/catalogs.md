@@ -303,7 +303,7 @@ after it, `SkyCoord.from_name(name, catalogs, frame="galactic")` takes 4.7 µs, 
 coordinate and its transform together. `from_name(name)` with no catalogs pays the read every
 call, as AstroPy pays a network request.
 
-## Not built yet
+## Coming
 
 `from_name(name, parse=True)` for names that are coordinates; VOTable files; catalogs in a
 frame other than ICRS; and units in place of the unit strings, now that units are checked when

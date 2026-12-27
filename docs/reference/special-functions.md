@@ -102,7 +102,7 @@ outside it.
 | `ellipkinc`, `ellipeinc` | 8 ULP | 4 ULP | 4 ULP |
 | `elliprc`, `elliprd`, `elliprf`, `elliprg` | 8 ULP | 4 ULP | 7 ULP |
 | `elliprj` | 8 ULP | 6 ULP | 116 ULP where `p` is far below the other arguments |
-| `ellipj` | 128 ULP, of the larger of the value and 1 for sn, cn and dn | 96 ULP of the amplitude at m = 1 − 4e-11 | 13 billion ULP of sn at the same arguments |
+| `ellipj` | 16 ULP, of the larger of the value and 1 for sn, cn and dn | 10 ULP of the amplitude at m = 1 − 6e-13 | 13 billion ULP of sn at m = 1 − 4e-11 |
 | `jv`, `yv`, `jvp`, `yvp`, `spherical_jn`, `spherical_yn` | 256 ULP, of the modulus √(J² + Y²) past the turning point x = \|v\| | 106 ULP at `yv(214.4, 22.6)` | 4,723 ULP at `jv(57.7, 845.8)` |
 | `iv`, `ive`, `kv`, `kve`, `ivp`, `kvp`, `spherical_in`, `spherical_kn` | 256 ULP | 96 ULP at `kv(234.1, 60.6)` | 442 ULP; NaN for `ive` and `kve` from about 1e10 |
 | `airy`, `airye` | 64 ULP, of the envelope √(Ai² + Bi²) or √(Ai′² + Bi′²) below 0 | 36 ULP at x = −11.9 | 394,000 ULP at `airy(-8408.2)`; NaN from x = 103.9 for Bi and past about 1e8 for all |
@@ -186,7 +186,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_bessel_ik` | `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` and `kn` |
 | `special_bessel_far` | `hankel_ik`, I and K far beyond the order, and `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past 2²⁴ from Debye's exponents, and `first_term`, `series_factor` and `second_overflows`, the series of J and I where Y and K overflow, with `leading_jy`, `leading_ik`, `small_slopes` and `first_slope`, the leading terms and the derivatives there |
 | `special_bessel_k` | `bessel_k`, K of real order by itself, and the series, continued fraction and recurrence that `special_bessel_steed` takes K from too |
-| `special_bessel_steed` | `bessel_jy` and `bessel_ik`, the methods behind the functions of real order: Temme and Steed's, the power series and Hankel's expansions |
+| `special_bessel_steed` | `bessel_jy` and `bessel_ik`, the methods behind the functions of real order: Boost.Math's, after Temme and Steed, the power series and Hankel's expansions |
 | `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive`, `kve`, `jvp`, `yvp`, `ivp` and `kvp`, and the overloads of a complex argument |
 | `special_bessel_complex` | I e^−w and K eʷ of a complex w in the right half plane, the method behind the complex Bessel functions |
 | `special_bessel_hankel` | `hankel1`, `hankel2`, `hankel1e` and `hankel2e`, and the complex J, Y, I and K behind the overloads in `special_bessel_real` |
@@ -222,14 +222,15 @@ for those working on the library. A panic inside a function names the file it is
 | `special_spheroidal_radial` | `pro_rad1`, `pro_rad2`, `obl_rad1`, `obl_rad2` and their `_cv` forms |
 | `special_legendre` | `eval_legendre`, `lpmv` and `sph_harm_y` |
 | `special_orthogonal` | `eval_chebyt`, `eval_chebyu`, `eval_hermite`, `eval_hermitenorm`, `eval_laguerre`, `eval_genlaguerre`, `eval_jacobi` and `eval_gegenbauer` |
-| `special_carlson` | `elliprc`, `elliprd`, `elliprf`, `elliprg` and `elliprj`, and `carlson_rf`, `carlson_rd` and `carlson_rg`, the same integrals without the checks of their arguments |
+| `special_carlson` | `elliprc`, `elliprd`, `elliprf` and `elliprg`, and `carlson_rc`, `carlson_rf`, `carlson_rd` and `carlson_rg`, the same integrals without the checks of their arguments |
+| `special_carlson_third` | `elliprj` |
 | `special_elliptic` | `ellipk`, `ellipkm1`, `ellipe`, `ellipkinc`, `ellipeinc` and `ellipj` |
 | `special_quadrature` | `roots_legendre`, `roots_chebyt`, `roots_chebyu`, `roots_hermite`, `roots_hermitenorm`, `roots_laguerre`, `roots_genlaguerre`, `roots_jacobi` and `roots_gegenbauer` |
 
 A new function goes in the file of its family, and a name of `special` gets its line in
 `special.byn`. A family file kept under about 500 lines is split again by responsibility.
 
-## Not built yet
+## Coming
 
 The rest of `scipy.special` comes in the sub-rows of roadmap 3.18, Bessel functions of a complex
 argument (3.18.6) among them. The hypergeometric functions and Carlson's integrals of complex

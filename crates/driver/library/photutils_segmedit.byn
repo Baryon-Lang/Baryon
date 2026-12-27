@@ -71,7 +71,7 @@ def grown_mask(
             if mask[i, j]:
                 values[i, j] = 1.0
     try:
-        return grey_dilation(values, footprint) > 0.5
+        return grey_dilation(values, footprint=footprint) > 0.5
     except RuntimeError:
         return mask.copy()
 

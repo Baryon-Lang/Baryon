@@ -1,0 +1,148 @@
+"""The spectrum between two frequencies, as finely as asked: `zoom_fft`, `czt` and `czt_points`
+(roadmap 3.36.10). An internal file: a program imports from `signal`.
+
+The steps follow SciPy 1.18's `_czt.py`, listed in THIRD-PARTY-NOTICES.md. Bluestein's identity
+`n k = (n² + k² - (k - n)²) / 2` turns the sum over the samples into a convolution, which takes
+three transforms.
+"""
+
+from fft import fft, ifft
+from math import atan2, cos, pi, sin
+from signal_convolution import smooth_length
+
+
+def _turned(turns: f64) -> complex128:
+    """The point of the unit circle after `turns` turns."""
+    return complex(cos(2.0 * pi * turns), sin(2.0 * pi * turns))
+
+
+def _power(base: complex128, exponent: f64) -> complex128:
+    """`base` to a real power, on the branch with the angle of `base` in (-π, π]."""
+    angle = exponent * atan2(base.imag, base.real)
+    size = abs(base) ** exponent
+    return complex(size * cos(angle), size * sin(angle))
+
+
+def _output_length(n: int, m: int | None) -> int:
+    """How many values to give for `n` samples: `m`, or as many as there are samples."""
+    assert n >= 1, _DATA
+    if m is None:
+        return n
+    assert m >= 1, "Invalid number of CZT output points specified: m must be positive"
+    return m
+
+
+_DATA: Final = "Invalid number of CZT data points specified: n must be positive"
+"""The message for a signal without samples."""
+
+
+def _convolved(
+    x: Array[complex128, 1], start: Array[complex128, 1], chirp: Array[complex128, 1], m: int
+) -> Array[complex128, 1]:
+    """The sum over `n` of `x[n] * start[n] * w**(n k)` for `k` below `m`, where `chirp[k]` is
+    `w**(k² / 2)`."""
+    n = len(x)
+    length = smooth_length(n + m - 1)
+    one = complex(1.0, 0.0)
+    # The chirp for the differences k - n, from 1 - n to m - 1.
+    inverse = Array.zeros(length, complex128)
+    for k in range(n + m - 1):
+        inverse[k] = one / chirp[abs(k - n + 1)]
+    weighted = Array.zeros(length, complex128)
+    for k in range(n):
+        weighted[k] = x[k] * start[k] * chirp[k]
+    whole = ifft(fft(inverse) * fft(weighted))
+    return Array([whole[n - 1 + k] * chirp[k] for k in range(m)])
+
+
+def czt(
+    x: Array[complex128, 1],
+    m: int | None = None,
+    w: complex128 | None = None,
+    a: complex128 | None = None,
+) -> Array[complex128, 1]:
+    """The z-transform of `x` at `m` points of a spiral, as `scipy.signal.czt`: value `k` is the
+    sum of `x[n] * z**-n` at `z = a * w**-k`. `a` is 1 and `w` is `exp(-2j * pi / m)` unless given,
+    which is `fft(x)` where `m` is the length of `x`, its default. Costs three transforms of about
+    `len(x) + m` points."""
+    n = len(x)
+    count = _output_length(n, m)
+    longest = max(n, count)
+    if w is None:
+        # The square is taken off by whole turns first, so a long signal keeps its digits.
+        chirp = Array([_turned(-f64(k * k % (2 * count)) / f64(2 * count)) for k in range(longest)])
+    else:
+        chirp = Array([_power(w, 0.5 * f64(k) * f64(k)) for k in range(longest)])
+    if a is None:
+        start = Array.fill(n, complex(1.0, 0.0))
+    else:
+        start = Array([_power(a, -f64(k)) for k in range(n)])
+    return _convolved(x, start, chirp, count)
+
+
+def czt(
+    x: Array[f64, 1],
+    m: int | None = None,
+    w: complex128 | None = None,
+    a: complex128 | None = None,
+) -> Array[complex128, 1]:
+    """`czt` of a real signal."""
+    return czt(x.astype(complex128), m, w, a)
+
+
+def czt_points(
+    m: int, w: complex128 | None = None, a: complex128 | None = None
+) -> Array[complex128, 1]:
+    """The `m` points at which `czt` with this `w` and `a` gives the z-transform, as
+    `scipy.signal.czt_points`."""
+    count = _output_length(1, m)
+    first = complex(1.0, 0.0) if a is None else a
+    if w is None:
+        return Array([first * _turned(f64(k) / f64(count)) for k in range(count)])
+    return Array([first * _power(w, -f64(k)) for k in range(count)])
+
+
+def zoom_fft(
+    x: Array[complex128, 1],
+    fn: list[f64],
+    m: int | None = None,
+    *,
+    fs: f64 = 2.0,
+    endpoint: bool = False,
+) -> Array[complex128, 1]:
+    """The Fourier transform of `x` at `m` frequencies from `fn[0]` up to `fn[1]`, the last left out
+    unless `endpoint`, as `scipy.signal.zoom_fft`. `fs` is the sampling rate and `m` the length of
+    `x` unless given. The points are closer together than those of `fft`, but two tones nearer than
+    `fs / len(x)` still run into one."""
+    assert len(fn) == 2, "fn must be a scalar or 2-length sequence"
+    n = len(x)
+    count = _output_length(n, m)
+    assert count > 1 or not endpoint, "zoom_fft needs m above 1 to give both ends"
+    step = (fn[1] - fn[0]) / fs / f64(count - 1 if endpoint else count)
+    chirp = Array([_turned(-0.5 * step * f64(k * k)) for k in range(max(n, count))])
+    start = Array([_turned(-fn[0] / fs * f64(k)) for k in range(n)])
+    return _convolved(x, start, chirp, count)
+
+
+def zoom_fft(
+    x: Array[f64, 1],
+    fn: list[f64],
+    m: int | None = None,
+    *,
+    fs: f64 = 2.0,
+    endpoint: bool = False,
+) -> Array[complex128, 1]:
+    """`zoom_fft` of a real signal."""
+    return zoom_fft(x.astype(complex128), fn, m, fs=fs, endpoint=endpoint)
+
+
+def zoom_fft(
+    x: Array[f64, 1],
+    fn: f64,
+    m: int | None = None,
+    *,
+    fs: f64 = 2.0,
+    endpoint: bool = False,
+) -> Array[complex128, 1]:
+    """`zoom_fft` of a real signal from frequency 0 up to `fn`."""
+    return zoom_fft(x.astype(complex128), [0.0, fn], m, fs=fs, endpoint=endpoint)

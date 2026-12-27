@@ -23,9 +23,11 @@ const POSITIONS: &str = "astrobaryon_table_positions";
 
 impl<'db> Builder<'db> {
     /// Whether a column whose elements, or whose stored value, are of type `ty` is one value of a
-    /// class. The checker lets no class into a frame but those this module knows.
+    /// class. The checker lets no class into a frame but those this module knows and Python's
+    /// dates, whose classes have no type argument and whose column is an array (the `dates`
+    /// module).
     pub(crate) fn is_object(&self, ty: Type<'db>) -> bool {
-        matches!(ty.kind(self.db), TypeKind::Struct(_))
+        matches!(ty.kind(self.db), TypeKind::Struct(class) if !class.arguments.is_empty())
     }
 
     /// Whether a column whose elements, or whose stored value, are of type `ty`, a class a column

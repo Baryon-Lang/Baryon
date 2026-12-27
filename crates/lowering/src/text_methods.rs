@@ -117,9 +117,12 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let text_method = match (method, arguments.len()) {
-            // `text[i]` is a new `str` already, so `text[i].copy()` is that one, not a second.
+            // `text[i]` is a new `str` already, so `text[i].copy()` is that one, not a second. One
+            // that holds a call, `xs.pop()[1:3]`, may be computed by now: `write` takes it as it
+            // is, where computing it here would run the call again (roadmap 1.9.2236).
             ("copy", 1) if self.is_text_subscript(arguments[0]) => {
-                return self.text_subscript(place, arguments[0]);
+                let ty = self.ty(arguments[0]);
+                return self.write(place, ty, arguments[0]);
             }
             ("copy", 1) => return self.joined(place, arguments, node),
             ("split" | "rsplit", 1) => TextMethod::SplitWhitespace,

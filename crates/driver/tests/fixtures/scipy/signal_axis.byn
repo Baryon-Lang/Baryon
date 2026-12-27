@@ -1,0 +1,115 @@
+"""Signals as the rows or columns of a matrix: `axis=` of the `signal` module."""
+
+from random import default_rng
+from signal import (
+    butter, decimate, detrend, filtfilt, firwin, hilbert, lfilter, periodogram, resample,
+    resample_poly, savgol_filter, sosfilt, sosfiltfilt, welch,
+)
+
+
+def show_line(values: Array[f64, 1]):
+    """Values to 11 decimals, moved away from 0, where only rounding is left."""
+    print(" ".join([f"{value + 10.0:.11f}" for value in values]))
+
+
+def show(values: Array[f64, 2]):
+    """The shape of a matrix and every fifth of its rows."""
+    print(values.shape)
+    for i in range(0, values.shape[0], 5):
+        show_line(values[i, :].copy())
+
+
+def filters(x: Array[f64, 2]):
+    """Every filter along both axes, by default and by name."""
+    b, a = butter(3, 0.3)
+    sos = butter(4, 0.2, output="sos")
+    taps = firwin(5, 0.4)
+    show(lfilter(b, a, x))
+    show(lfilter(b, a, x, 0))
+    show(lfilter(taps, 1.0, x, axis=1))
+    show(lfilter(taps, 1.0, x, axis=-2))
+    show(sosfilt(sos, x))
+    show(sosfilt(sos, x, 0))
+    show(filtfilt(b, a, x))
+    show(filtfilt(b, a, x, 0, "even", 4))
+    show(filtfilt(taps, 1.0, x, axis=0, padlen=7))
+    show(sosfiltfilt(sos, x))
+    show(sosfiltfilt(sos, x, 0, "constant", 5))
+
+
+def states(x: Array[f64, 2]):
+    """A matrix filtered in two pieces, each from the state the last one ended in."""
+    b, a = butter(2, 0.3)
+    first, state = lfilter(b, a, x[:, :9], zi=Array.zeros((x.shape[0], 2)))
+    show(state)
+    second, state = lfilter(b, a, x[:, 9:], zi=state)
+    show(first)
+    show(second)
+    show(state)
+    down, state = lfilter(b, a, x, axis=0, zi=Array.zeros((2, x.shape[1])))
+    show(down)
+    show(state)
+    run, state = lfilter(Array([0.5, 0.5]), 1.0, x, axis=0, zi=Array.zeros((1, x.shape[1])))
+    show(run)
+    show(state)
+
+
+def shapes(x: Array[f64, 2]):
+    """Smoothing, trends and other lengths."""
+    show(savgol_filter(x, 5, 2))
+    show(savgol_filter(x, 5, 2, 1, 0.5, 0))
+    show(savgol_filter(x, 7, 3, axis=0, mode="nearest"))
+    show(detrend(x))
+    show(detrend(x, 0))
+    show(detrend(x, axis=0, type="constant"))
+    show(detrend(x, bp=6))
+    show(resample(x, 5))
+    show(resample(x, 20, axis=1))
+    show(resample(x, 6, axis=1, window="hann"))
+    show(resample_poly(x, 3, 2))
+    show(resample_poly(x, 1, 2, axis=1, padtype="mean"))
+    show(resample_poly(x, 2, 1, axis=1, cval=1.5))
+    show(decimate(x, 2, ftype="fir"))
+    show(decimate(x, 2, 3, axis=0, zero_phase=False))
+    z = hilbert(x)
+    show(z.real)
+    show(z.imag)
+    z = hilbert(x, 8, 0)
+    show(z.real)
+    show(z.imag)
+
+
+def spectra(x: Array[f64, 2]):
+    """Power spectra of each row and of each column."""
+    f, power = welch(x, 10.0, nperseg=8)
+    print((f + 10.0).round(8))
+    show(power)
+    f, power = welch(x, nperseg=8, axis=0, average="median")
+    print((f + 10.0).round(8))
+    show(power)
+    f, power = periodogram(x, 2.0)
+    print((f + 10.0).round(8))
+    show(power)
+    f, power = periodogram(x, window="hann", scaling="spectrum", axis=0)
+    print((f + 10.0).round(8))
+    show(power)
+
+
+def one_signal(x: Array[f64, 1]):
+    """The axis of a single signal is 0 or -1."""
+    b, a = butter(2, 0.3)
+    show_line(lfilter(b, a, x, axis=0))
+    show_line(filtfilt(b, a, x, -1))
+    show_line(savgol_filter(x, 5, 2, 0, 1.0, -1, "wrap"))
+    show_line(detrend(x, 0))
+    show_line(resample_poly(x, 2, 3, 0, cval=-1.0))
+    show_line(decimate(x, 2, 4, "iir", 0))
+
+
+def main() -> Raises[None, ValueError]:
+    x = default_rng(3).random((16, 18)) * 2.0 + 0.5
+    filters(x)
+    states(x)
+    shapes(x)
+    spectra(x)
+    one_signal(x[2, :].copy())

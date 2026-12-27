@@ -1,0 +1,17 @@
+["star 0", {"x": ["star 0", "star 1"]}, "star 1"]
+{"a0": "star 0", "b": ["star 0", "star 1"], "c": "star 2"}
+{"few": ["star 0"]}
+["star 0", {"next": "star 0"}]
+["star 1", {"next": "star 1"}]
+["star 2", {"next": "star 2"}]
+no name 3
+{"few": ["star 1"]}
+["star 0", {"next": "star 1"}]
+["star 1", {"next": "star 2"}]
+no name 3
+no name 3
+{"few": ["star 0", "star 2"]}
+["star 0", {"next": "star 2"}]
+no name 3
+no name 3
+no name 3

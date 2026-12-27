@@ -221,6 +221,7 @@ def numeric_steps[*Ts](
 def newton[*Ts](
     func: Callable[[f64, *Ts], f64],
     x0: f64,
+    *,
     args: tuple[*Ts] = (),
     tol: f64 = 1.48e-8,
     maxiter: int = 50,
@@ -239,12 +240,12 @@ def newton[*Ts](
 def newton[*Ts](
     func: Callable[[f64, *Ts], f64],
     x0: f64,
+    *,
     args: tuple[*Ts] = (),
     tol: f64 = 1.48e-8,
     maxiter: int = 50,
     x1: f64 | None = None,
     rtol: f64 = 0.0,
-    *,
     full_output: Literal[True],
     disp: bool = True,
 ) -> Raises[tuple[f64, RootResults], RuntimeError]:
@@ -257,13 +258,13 @@ def newton[*Ts](
 def newton[*Ts](
     func: Callable[[f64, *Ts], f64],
     x0: f64,
+    *,
     args: tuple[*Ts] = (),
     tol: f64 = 1.48e-8,
     maxiter: int = 50,
     rtol: f64 = 0.0,
     full_output: Literal[False] = False,
     disp: bool = True,
-    *,
     fprime: Callable[[f64, *Ts], f64],
 ) -> Raises[f64, RuntimeError]:
     """A root of `func(x, *args)` near `x0` by Newton's method, as `scipy.optimize.newton`
@@ -275,11 +276,11 @@ def newton[*Ts](
 def newton[*Ts](
     func: Callable[[f64, *Ts], f64],
     x0: f64,
+    *,
     args: tuple[*Ts] = (),
     tol: f64 = 1.48e-8,
     maxiter: int = 50,
     rtol: f64 = 0.0,
-    *,
     fprime: Callable[[f64, *Ts], f64],
     full_output: Literal[True],
     disp: bool = True,
@@ -293,13 +294,13 @@ def newton[*Ts](
 def newton[*Ts](
     func: Callable[[f64, *Ts], f64],
     x0: f64,
+    *,
     args: tuple[*Ts] = (),
     tol: f64 = 1.48e-8,
     maxiter: int = 50,
     rtol: f64 = 0.0,
     full_output: Literal[False] = False,
     disp: bool = True,
-    *,
     fprime: Callable[[f64, *Ts], f64],
     fprime2: Callable[[f64, *Ts], f64],
 ) -> Raises[f64, RuntimeError]:
@@ -313,11 +314,11 @@ def newton[*Ts](
 def newton[*Ts](
     func: Callable[[f64, *Ts], f64],
     x0: f64,
+    *,
     args: tuple[*Ts] = (),
     tol: f64 = 1.48e-8,
     maxiter: int = 50,
     rtol: f64 = 0.0,
-    *,
     fprime: Callable[[f64, *Ts], f64],
     fprime2: Callable[[f64, *Ts], f64],
     full_output: Literal[True],

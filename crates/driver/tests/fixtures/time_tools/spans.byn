@@ -1,0 +1,46 @@
+"""Intervals from text and from a `timedelta`, and a time's calendar as numbers, printed for
+`spans.txt`, what AstroPy 8.0.3 prints for the same (roadmap 4.2.18.67)."""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time, TimeDelta
+from datetime import timedelta
+
+
+def main() -> Raises[None, ValueError]:
+    """Reads, writes and adds intervals, and refuses text that is none."""
+    texts = [
+        "1yr", "+3.6d", "-3.6d", "1yr 3.6d", "1.02yr 2.2d 3.12hr 4.322min 5.6s", "5s", "0s", "",
+        "1 foo", "3hr 1d", " - 1.5e3 s ", ".5min", "1d3hr", "-", "59.9999s",
+        "23hr 59min 59.9999s", "1h", "-0.5s", "1.d", ".", "1e3s", "1e", "1es", "1 d  2 min\t3s",
+        "2e+1d", "2e-1hr", "1d 1d", "+ 1min", "--1d", "0.0004s", "1min 1e-5s", "1y", "12345.678yr",
+    ]
+    for text in texts:
+        try:
+            dt = TimeDelta(text, format="quantity_str")
+            print(dt, f"{dt!r}", dt.jd1, dt.jd2, dt.sec)
+        except ValueError as error:
+            print(error)
+    dt = TimeDelta("1d 3hr")
+    print(dt + dt, dt * 2.0, -dt, dt / 7.0, dt.format, dt.quantity_str)
+    print(dt + TimeDelta(1.0, format="jd"), TimeDelta(1.0, format="jd") + dt)
+    print(TimeDelta(40.0 * u.hour).quantity_str, TimeDelta(0.7, format="sec").quantity_str)
+    print(f"{TimeDelta('2hr', scale='tai')!r}", TimeDelta("2hr", scale="tai").tt)
+    spans = [
+        timedelta(days=1, hours=3), timedelta(microseconds=-1),
+        timedelta(days=-3, seconds=7, microseconds=333333), timedelta(0),
+        timedelta(weeks=5200, microseconds=999999),
+    ]
+    for span in spans:
+        dt = TimeDelta(span)
+        print(dt, f"{dt!r}", dt.jd1, dt.jd2, dt.sec, dt.quantity_str)
+        print(dt.to_datetime() == span, dt.datetime.days, (dt + dt).datetime)
+    print(TimeDelta(1.0 / 3.0, format="jd").to_datetime(), TimeDelta("1min 1.5s").datetime)
+    t = Time("2025-01-15 08:00:00")
+    hour = timedelta(hours=1)
+    print(t + hour, t - hour, t.tt + timedelta(days=1))
+    print(Time("2016-12-31") + timedelta(days=1), Time("2016-12-31") + TimeDelta("1d 1s"))
+    times = Time(["2025-01-15 08:00:00", "2024-01-01 00:00:00"])
+    print((times + hour).iso, (times - hour).iso)
+    print(t.ymdhms, t.ymdhms.year, t.ymdhms.second, t.tt.ymdhms)
+    print(Time("2016-12-31 23:59:60.123456789").ymdhms, Time("0012-03-04 05:06:07.5").ymdhms)
+    print(Time(2451545.123456789, format="jd").ymdhms)

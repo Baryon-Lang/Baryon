@@ -1,0 +1,140 @@
+"""Straight lines that outliers do not turn (roadmap 3.23.9): `theilslopes` and `siegelslopes` of
+the `stats` module, as `scipy.stats` has them. An internal file: a program imports from `stats`.
+"""
+
+from math import isnan, nan, sqrt
+
+from special import ndtri
+from stats_kendall import tie_sums
+from stats_select import unmoved_median
+
+
+class TheilslopesResult(Struct, Copy):
+    """What `theilslopes` gives: the line `y = slope * x + intercept`."""
+
+    slope: f64
+    """The median of the slopes of the lines through every two points."""
+    intercept: f64
+    """Where the line crosses `x = 0`."""
+    low_slope: f64
+    """The lower end of the range that holds the true slope with probability `alpha`."""
+    high_slope: f64
+    """The upper end."""
+
+
+class SiegelslopesResult(Struct, Copy):
+    """What `siegelslopes` gives: the line `y = slope * x + intercept`."""
+
+    slope: f64
+    """The median, over the points, of the median slope from each to the others."""
+    intercept: f64
+    """Where the line crosses `x = 0`."""
+
+
+def _median(values: Array[f64, 1]) -> f64:
+    """The median of `values`, NaN where there are none or one is NaN."""
+    return unmoved_median(values, len(values))
+
+
+def _places(y: Array[f64, 1]) -> Array[f64, 1]:
+    """0, 1, 2 and so on for each of `y`, what `x` is where it is not given."""
+    return Array([f64(i) for i in range(len(y))])
+
+
+def _missing(x: Array[f64, 1], y: Array[f64, 1]) -> bool:
+    """Whether `x` or `y` holds a NaN. Panics unless there are as many of one as of the other, and
+    two at least."""
+    assert len(x) == len(y), "Array shapes are incompatible for broadcasting."
+    assert len(x) >= 2, "`x` and `y` must have length at least 2."
+    for i in range(len(x)):
+        if isnan(x[i]) or isnan(y[i]):
+            return True
+    return False
+
+
+def theilslopes(
+    y: Array[f64, 1], x: Array[f64, 1], alpha: f64 = 0.95, method: str = "separate"
+) -> TheilslopesResult:
+    """The line of Theil and Sen through `(x, y)`, as `scipy.stats.theilslopes`: its slope is the
+    median of those between every two points, so up to 29% of the points may be wild. Note that `y`
+    comes first. The intercept is `median(y) - slope * median(x)`, or by `method` "joint" the
+    median of `y - slope * x`. NaN where a value is NaN or all of `x` are equal.
+
+    Holds a slope for each of the `n * (n - 1) / 2` pairs: 8 million for 4,000 points. Panics where
+    the lengths differ or are below 2, and for another `method`."""
+    assert (
+        method == "joint" or method == "separate"
+    ), f"method must be either 'joint' or 'separate'. '{method}' is invalid."
+    if _missing(x, y):
+        return TheilslopesResult(nan, nan, nan, nan)
+    n = len(x)
+    slopes = Array.zeros(n * (n - 1) // 2)
+    pairs = 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            if x[i] != x[j]:
+                slopes[pairs] = (y[i] - y[j]) / (x[i] - x[j])
+                pairs += 1
+    if pairs == 0:
+        return TheilslopesResult(nan, nan, nan, nan)
+    slopes = slopes[0:pairs].copy()
+    slope = _median(slopes)
+    intercept = _median(y) - slope * _median(x) if method == "separate" else _median(y - slope * x)
+    # Equation 2.6 of Sen (Journal of the American Statistical Association 63, 1968).
+    count = f64(n)
+    ties = tie_sums(x)[2] + tie_sums(y)[2]
+    square = (count * (count - 1.0) * (2.0 * count + 5.0) - ties) / 18.0
+    if square < 0.0:
+        return TheilslopesResult(slope, intercept, nan, nan)
+    reach = -ndtri((1.0 - alpha if alpha > 0.5 else alpha) / 2.0) * sqrt(square)
+    low = max(round((f64(pairs) - reach) / 2.0) - 1, 0)
+    high = min(round((f64(pairs) + reach) / 2.0), pairs - 1)
+    order = slopes.argsort()
+    return TheilslopesResult(slope, intercept, slopes[order[low]], slopes[order[high]])
+
+
+def theilslopes(
+    y: Array[f64, 1], *, alpha: f64 = 0.95, method: str = "separate"
+) -> TheilslopesResult:
+    """`theilslopes` of values one apart: `x` is 0, 1, 2 and so on."""
+    return theilslopes(y, _places(y), alpha, method)
+
+
+def siegelslopes(
+    y: Array[f64, 1], x: Array[f64, 1], method: str = "hierarchical"
+) -> SiegelslopesResult:
+    """The line of Siegel's repeated medians through `(x, y)`, as `scipy.stats.siegelslopes`: for
+    each point the median of the slopes to all others, then the median of those, so nearly half of
+    the points may be wild. The intercept is the median of `y - slope * x`, or by `method`
+    "separate" found as the slope is. NaN where a value is NaN or all of `x` are equal.
+
+    Takes time in proportion to the square of the number of points and memory to the number.
+    Panics where the lengths differ or are below 2, and for another `method`."""
+    assert (
+        method == "hierarchical" or method == "separate"
+    ), f"method must be either 'hierarchical' or 'separate'. '{method}' is invalid."
+    if _missing(x, y):
+        return SiegelslopesResult(nan, nan)
+    n = len(x)
+    slopes = Array.zeros(n)
+    intercepts = Array.zeros(n)
+    for i in range(n):
+        own = Array.zeros(n)
+        crossings = Array.zeros(n)
+        others = 0
+        for j in range(n):
+            if x[i] != x[j]:
+                own[others] = (y[i] - y[j]) / (x[i] - x[j])
+                crossings[others] = y[i] - own[others] * x[i]
+                others += 1
+        slopes[i] = _median(own[0:others])
+        intercepts[i] = _median(crossings[0:others])
+    slope = _median(slopes)
+    if method == "separate":
+        return SiegelslopesResult(slope, _median(intercepts))
+    return SiegelslopesResult(slope, _median(y - slope * x))
+
+
+def siegelslopes(y: Array[f64, 1], *, method: str = "hierarchical") -> SiegelslopesResult:
+    """`siegelslopes` of values one apart: `x` is 0, 1, 2 and so on."""
+    return siegelslopes(y, _places(y), method)

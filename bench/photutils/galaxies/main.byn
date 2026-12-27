@@ -86,8 +86,8 @@ def isophote_columns(rings: IsophoteList) -> list[Array[f64, 1]]:
         rings.sma, rings.intensity, rings.intensity_err, rings.ellipticity, rings.ellipticity_err,
         rings.orientation.to(u.rad).value, rings.orientation_err.to(u.rad).value, rings.x_center,
         rings.y_center, rings.rms, rings.gradient, rings.a3, rings.b3, rings.a4, rings.b4,
-        rings.total_flux_ellipse, rings.total_flux_circle, rings.n_data, rings.n_iter,
-        rings.stop_code,
+        rings.total_flux_ellipse, rings.total_flux_circle, rings.n_data.astype(f64),
+        rings.n_iter.astype(f64), rings.stop_code.astype(f64),
     ]
 
 

@@ -1,0 +1,182 @@
+"""`pixel_to_sky_covariance`, and the places on the sky of the stars that `PSFPhotometry` and
+`IterativePSFPhotometry` fit with `wcs` or in an `NDData` that has one, against those Photutils
+3.2.0 recorded in `stars.txt` (see `stars.py`). Positions agree within 1e-10 degrees; errors and
+covariances within 1e-8 of the errors, the bounds of the catalog's, or 1e-7 for the fitted stars,
+whose fits stop within 1e-9 of Photutils'. Prints how many numbers were compared and Photutils'
+errors, or each line that is out of bounds."""
+
+from math import isnan, sqrt
+
+import fits
+
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from astrobaryon.nddata import NDData, StdDevUncertainty
+from astrobaryon.wcs import WCS
+from photutils.detection import DAOStarFinder
+from photutils.psf import (
+    CircularGaussianPRF, IterativePSFPhotometry, PSFInitParams, PSFPhotometry,
+)
+from photutils.utils import pixel_to_sky_covariance
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    return Array([float(word) for word in text.split(" ")])
+
+
+def _near(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` is within `bound` of `want`, NaN meeting NaN."""
+    return abs(got - want) <= bound or (isnan(got) and isnan(want))
+
+
+def _places(got: SkyCoord[Array[f64, 1]] | None, line: str) -> Raises[bool, ValueError]:
+    """Whether the positions are the line's, in the system's own frame."""
+    want = _floats(line)
+    if got is None or 2 * len(got) != len(want):
+        return False
+    for k in range(len(got)):
+        one = got[k]
+        lon = 0.0
+        lat = 0.0
+        if one.frame_name == "galactic":
+            lon = one.l.degree
+            lat = one.b.degree
+        else:
+            lon = one.ra.degree
+            lat = one.dec.degree
+        turn = abs(lon - want[2 * k]) % 360.0
+        same = min(turn, 360.0 - turn) <= 1e-10 and abs(lat - want[2 * k + 1]) <= 1e-10
+        if not same and not (isnan(lon) and isnan(lat) and isnan(want[2 * k])):
+            return False
+    return True
+
+
+def _errors(
+    lon: Array[f64, 1] | None, lat: Array[f64, 1] | None, shared: Array[f64, 1] | None,
+    lines: list[str],
+) -> Raises[bool, ValueError]:
+    """Whether the errors and their covariances are those of the three `lines`."""
+    if lon is None or lat is None or shared is None:
+        return False
+    want_lon = _floats(lines[0])
+    want_lat = _floats(lines[1])
+    want_shared = _floats(lines[2])
+    same = len(lon) == len(want_lon)
+    for k in range(len(want_lon)):
+        same = same and _near(lon[k], want_lon[k], 1e-7 * want_lon[k])
+        same = same and _near(lat[k], want_lat[k], 1e-7 * want_lat[k])
+        same = same and _near(shared[k], want_shared[k], 1e-7 * want_lon[k] * want_lat[k])
+    return same
+
+
+def _covariances(w: WCS, given: Array[f64, 1], want: Array[f64, 1]) -> Raises[bool, ValueError]:
+    """Whether the covariances on the sky of the six positions `given` are `want`, all at once and
+    one at a time."""
+    x: Array[f64, 1] = Array.zeros(6)
+    y: Array[f64, 1] = Array.zeros(6)
+    matrices: Array[f64, 3] = Array.zeros((6, 2, 2))
+    for k in range(6):
+        x[k] = given[5 * k]
+        y[k] = given[5 * k + 1]
+        matrices[k, 0, 0] = given[5 * k + 2]
+        matrices[k, 0, 1] = given[5 * k + 3]
+        matrices[k, 1, 0] = given[5 * k + 3]
+        matrices[k, 1, 1] = given[5 * k + 4]
+    found = pixel_to_sky_covariance(w, x, y, matrices)
+    same = True
+    for k in range(6):
+        single = pixel_to_sky_covariance(w, x[k], y[k], matrices[k])
+        shared = pixel_to_sky_covariance(w, x, y, matrices[k])
+        for i in range(2):
+            for j in range(2):
+                scale = sqrt(want[4 * k + 3 * i] * want[4 * k + 3 * j])
+                same = same and _near(found[k, i, j], want[4 * k + 2 * i + j], 1e-8 * scale)
+                same = same and _near(single[i, j], found[k, i, j], 0.0)
+                same = same and _near(shared[k, i, j], found[k, i, j], 0.0)
+    return same
+
+
+def _bad_covariances(w: WCS) -> None:
+    """Prints Photutils' errors for matrices that are not covariances and lengths that differ."""
+    ones: Array[f64, 1] = Array([1.0, 2.0])
+    for matrix in [
+        Array([[0.1, 0.02], [0.03, 0.1]]), Array([[0.1, 0.2], [0.2, 0.1]]), Array([[0.1, 0.0]]),
+    ]:
+        try:
+            pixel_to_sky_covariance(w, 1.0, 1.0, matrix)
+        except ValueError as error:
+            print(error.message)
+    try:
+        pixel_to_sky_covariance(w, ones, Array([1.0]), Array([[0.1, 0.0], [0.0, 0.1]]))
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[
+    None, OSError | KeyError | RuntimeError | ValueError | NonFiniteValueError
+]:
+    images = open("catalog.txt").read().strip().split("\n")
+    lines = open("stars.txt").read().strip().split("\n")
+    stars = 0
+    for case in range(20):
+        w = WCS(fits.getheader("systems.fits", ext=case))
+        at = 11 * case
+        if not _covariances(w, _floats(lines[at]), _floats(lines[at + 1])):
+            print(f"system {case}: pixel_to_sky_covariance differs")
+        values = _floats(images[15 * case + 1])
+        data: Array[f64, 2] = Array.zeros((40, 40))
+        for i in range(40):
+            for j in range(40):
+                data[i, j] = values[40 * i + j]
+        error: Array[f64, 2] = Array.zeros((40, 40)) + 0.5
+        first = _floats(lines[at + 2])
+        count = len(first) // 2
+        start = PSFInitParams(
+            Array([first[2 * k] for k in range(count)]),
+            Array([first[2 * k + 1] for k in range(count)]),
+        )
+        model = CircularGaussianPRF(fwhm=4.0)
+        once = PSFPhotometry(model, (7, 7), aperture_radius=4.0)
+        once(data, error=error, init_params=start, wcs=w)
+        same = _places(once.sky_position, lines[at + 3])
+        same = same and _errors(
+            once.sky_position_lon_err, once.sky_position_lat_err,
+            once.sky_position_err_covariance_lon_lat, lines[at + 4:at + 7],
+        )
+        if not same:
+            print(f"system {case}: PSFPhotometry differs")
+        stars += count
+        finder = DAOStarFinder(1000.0, 3.0)
+        passes = IterativePSFPhotometry(
+            model, (7, 7), finder, maxiters=1, aperture_radius=4.0,
+        )
+        carried = NDData(
+            data.copy(), uncertainty=StdDevUncertainty(error.copy()),
+            wcs=WCS(fits.getheader("systems.fits", ext=case)),
+        )
+        passes(carried, init_params=start)
+        same = _places(passes.sky_position, lines[at + 7])
+        same = same and _errors(
+            passes.sky_position_lon_err, passes.sky_position_lat_err,
+            passes.sky_position_err_covariance_lon_lat, lines[at + 8:at + 11],
+        )
+        if not same:
+            print(f"system {case}: IterativePSFPhotometry differs")
+        once(data, error=error, init_params=start)
+        if once.sky_position is not None or once.sky_position_lon_err is not None:
+            print(f"system {case}: places on the sky without `wcs`")
+        if case == 0:
+            _bad_covariances(w)
+    print(f"{stars} stars compared")
+    header = fits.Header()
+    header["CTYPE1"] = "FREQ"
+    header["CTYPE2"] = "STOKES"
+    model = CircularGaussianPRF(fwhm=4.0)
+    try:
+        PSFPhotometry(model, (5, 5), aperture_radius=3.0)(
+            Array.zeros((9, 9)), init_params=PSFInitParams(Array([4.0]), Array([4.0])),
+            wcs=WCS(header),
+        )
+    except ValueError as error:
+        print(error.message)

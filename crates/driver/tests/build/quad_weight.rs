@@ -123,63 +123,63 @@ const BAD_INPUT: [(&str, &str); 12] = [
     (
         "quad(bump, -inf, inf, (1.0,), weight=\"cos\", wvar=2.0)",
         "panic: assertion failed: Cannot integrate with this weight from -Inf to +Inf.\n  \
-         --> <std>/integrate_quad_weight.byn:112:5\n",
+         --> <std>/integrate_quad_weight.byn:115:5\n",
     ),
     (
         "quad(bump, 0.0, inf, (1.0,), weight=\"cauchy\", wvar=2.0)",
         "panic: assertion failed: Cannot integrate with this weight over an infinite interval.\n  \
-         --> <std>/integrate_quad_weight.byn:228:5\n",
+         --> <std>/integrate_quad_weight.byn:231:5\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cauchy\", wvar=2.0)",
         "panic: assertion failed: Parameter 'wvar' must not equal integration limits 'a' or 'b'.\n  \
-         --> <std>/integrate_quad_weight.byn:236:9\n",
+         --> <std>/integrate_quad_weight.byn:239:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg\", wvar=(-1.5, 0.0))",
         "panic: assertion failed: wvar parameters (alpha, beta) must both be >= -1.\n  \
-         --> <std>/integrate_quad_weight.byn:359:9\n",
+         --> <std>/integrate_quad_weight.byn:362:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg\", wvar=(-1.0, 0.0))",
         "panic: assertion failed: The input is invalid.\n  \
-         --> <std>/integrate_quad_weight.byn:362:9\n",
+         --> <std>/integrate_quad_weight.byn:365:9\n",
     ),
     (
         "quad(bump, 0.0, inf, (1.0,), weight=\"sin\", wvar=2.0, epsabs=0.0)",
         "panic: assertion failed: Sine or cosine weighted integrals with infinite domain must have 'epsabs'>0.\n  \
-         --> <std>/integrate_quad_weight.byn:164:9\n",
+         --> <std>/integrate_quad_weight.byn:167:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cos\", wvar=2.0, epsabs=0.0, epsrel=1e-30)",
         "panic: assertion failed: If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine \
          epsilon).\n  \
-         --> <std>/integrate_quad_weight.byn:161:9\n",
+         --> <std>/integrate_quad_weight.byn:164:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cos\", wvar=2.0, maxp1=0)",
         "panic: assertion failed: Chebyshev moment limit maxp1 must be >=1.\n  \
-         --> <std>/integrate_quad_weight.byn:168:5\n",
+         --> <std>/integrate_quad_weight.byn:171:5\n",
     ),
     (
         "quad(bump, 0.0, inf, (1.0,), weight=\"sin\", wvar=2.0, limlst=2)",
         "panic: assertion failed: Cycle limit limlst must be >=3.\n  \
-         --> <std>/integrate_quad_weight.byn:169:5\n",
+         --> <std>/integrate_quad_weight.byn:172:5\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg-log\", wvar=(0.5, 0.5), limit=1)",
         "panic: assertion failed: The input is invalid.\n  \
-         --> <std>/integrate_quad_weight.byn:362:9\n",
+         --> <std>/integrate_quad_weight.byn:365:9\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"cauchy\", wvar=nan)",
         "panic: assertion failed: Parameter 'wvar' must not be NaN.\n  \
-         --> <std>/integrate_quad_weight.byn:222:5\n",
+         --> <std>/integrate_quad_weight.byn:225:5\n",
     ),
     (
         "quad(bump, 0.0, 2.0, (1.0,), weight=\"alg\", wvar=(nan, 0.0))",
         "panic: assertion failed: wvar parameters (alpha, \
-         beta) must not be NaN.\n  --> <std>/integrate_quad_weight.byn:344:5\n",
+         beta) must not be NaN.\n  --> <std>/integrate_quad_weight.byn:347:5\n",
     ),
 ];
 

@@ -15,7 +15,7 @@ and `--run` for `watch`.
 | [`baryon watch [--release] [--blas] [--run] <directory> <output>`](#baryon-watch) | Builds the package, then rebuilds it each time a file is saved |
 | [`baryon doc <directory> <output>`](#baryon-doc) | Writes the package's documentation as Markdown |
 | [`baryon lsp`](#baryon-lsp) | Runs the language server an editor talks to |
-| `baryon --version` | Prints the release, such as `baryon 0.5.0`; put it in a bug report |
+| `baryon --version` | Prints the release, such as `baryon 1.0.0`; put it in a bug report |
 | `baryon --help` | Lists every command and option, with a line on each; `baryon run --help` shows one command |
 
 ## Installing
@@ -290,6 +290,12 @@ $ baryon run hello
 hello, world
 ```
 
+`baryon run`, `test` and `build` work in a new folder that only you may open, inside the system's
+folder for temporary files or the one `TMPDIR` names, and remove it at the end. On a computer that
+several people use, nobody else can put a program in place of yours while it is built. Linux holds on
+to the new folder even where others may rename it. On macOS a folder where others may do that is an
+error, which asks you to set `TMPDIR` to a folder of your own.
+
 ### The kept program
 
 A second `baryon run` of a package that has not changed does not build it again. It starts the
@@ -316,7 +322,9 @@ never one that is running. You may delete the folder at any time. A program over
 
 Nothing about these files can make a run fail. `baryon run` builds as if there were none when the
 disk is full or read-only, when a file is damaged, and when the folder, or the cache folder it is
-in, belongs to another user or lets another user write to it. Any number of runs may go on at once.
+in, belongs to another user or lets another user write to it. The same holds when a folder above
+them lets another user rename what is in it, as a group's shared folder does and `/tmp` does not.
+Any number of runs may go on at once.
 
 ### Arguments for the program
 
@@ -396,8 +404,9 @@ it with `Ctrl-C`.
 It keeps the package loaded between builds ([decision 0050]): only a saved file's text is read
 again, and the compiler's query engine reuses the parsing and checking of every file the edit did
 not change. Adding or removing a file reads the package again. It looks at the files five times a
-second, so a save is seen within 0.2 s. With `--run`, it looks again only once the program has
-ended, so a program that never ends holds up the next build until you stop it.
+second, so a save is seen within 0.2 s, and builds once they have stayed the same for 0.05 s, so
+that a file an editor is still writing is not built half saved. With `--run`, it looks again only
+once the program has ended, so a program that never ends holds up the next build until you stop it.
 
 [decision 0050]: ../decisions/0050-incremental-builds.md
 

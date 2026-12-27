@@ -1,0 +1,48 @@
+import fnmatch
+import os
+import shutil
+import sys
+from pathlib import Path
+
+
+def one_text(folder: str, names: list[str]) -> set[str]:
+    """Leaves out `one.txt` in the folder `inner` alone."""
+    return {"one.txt"} if folder.endswith("inner") else set()
+
+
+def show(folder: str) -> Raises[None, OSError]:
+    print(sorted(os.listdir(folder)), sorted(os.listdir(folder + "/inner")))
+
+
+def main() -> Raises[None, OSError]:
+    other = sys.argv[1].copy()
+    for link in ["link", "link/", "link//"]:
+        try:
+            shutil.rmtree(link)
+        except OSError:
+            print("a link")
+    print(os.listdir("outside"))
+    shutil.rmtree("link/", ignore_errors=True)
+    shutil.rmtree(Path("nowhere"), True)
+    print(os.listdir("outside"))
+
+    Path("new.txt").write_text("new")
+    print(shutil.move("new.txt", other + "/to-kept") == other + "/to-kept")
+    print(Path(other + "/to-kept").read_text(), Path("outside/kept.txt").read_text())
+
+    try:
+        shutil.copyfile("pipe", "copied")
+    except OSError as error:
+        print(error)
+    try:
+        shutil.copyfile("outside/kept.txt", "pipe")
+    except OSError as error:
+        print(error)
+
+    shutil.copytree("tree", "t1", ignore=lambda folder, names: set(fnmatch.filter(names, "*.tmp")))
+    show("t1")
+    shutil.copytree(Path("tree"), "t2", False, one_text)
+    show("t2")
+    shutil.move("t1", other)
+    show(other + "/t1")
+    shutil.rmtree(other)

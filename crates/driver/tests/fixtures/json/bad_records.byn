@@ -1,0 +1,50 @@
+import json
+
+
+class Plain(Struct):
+    x: int
+
+
+class Side(Enum):
+    LEFT = 0
+
+
+class Bad(Struct, json.Record):
+    plain: list[Plain]
+    side: Side
+    values: Array[f64, 1]
+    big: u64
+    fine: dict[str, json.Value] | None = None
+
+
+class Box[T](Struct, json.Record):
+    x: T
+
+
+class Made(Struct, json.Record):
+    x: int
+
+    def __init__(self, y: int):
+        self.x = y
+
+
+class Own(Struct, json.Record):
+    x: int
+
+    def to_json(self) -> int:
+        return self.x
+
+    def from_json(self) -> int:
+        return self.x
+
+
+class Holds(Struct, json.Record):
+    own: Own
+
+
+class Named(Struct, json.Record):
+    to_json: str
+
+
+def main():
+    pass

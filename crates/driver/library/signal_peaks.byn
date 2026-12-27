@@ -145,7 +145,7 @@ def peak_prominences(
 
 
 def peak_widths(
-    x: Array[f64, 1], peaks: Array[int, 1], rel_height: f64 = 0.5, wlen: int | None = None
+    x: Array[f64, 1], peaks: Array[int, 1], rel_height: f64 = 0.5, *, wlen: int | None = None
 ) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
     """The width of each of `peaks` in samples, the height it is measured at, and where the signal
     crosses that height on the left and the right, as `scipy.signal.peak_widths`. The height is

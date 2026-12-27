@@ -1,0 +1,39 @@
+from pathlib import Path
+
+
+def first(path: Path) -> Raises[str, OSError]:
+    with path.open() as file:
+        return file.readline().strip()
+
+
+def main() -> Raises[None, OSError]:
+    folder = Path("notes")
+    folder.mkdir(exist_ok=True)
+    path = folder / "notes.txt"
+    with path.open("w") as out:
+        out.write("one\n")
+    with (folder / "notes.txt").open(mode="a", encoding="utf-8") as out:
+        out.write("two\n")
+    print(first(path))
+    with path.open() as file:
+        for line in file:
+            print(line.strip())
+    print(repr(path.open().read()), path.open("r").readlines())
+    for p in sorted(folder.glob("*.txt")):
+        with p.open(newline="") as file:
+            print(p.name, len(file.read()))
+    file = Path(folder, "notes.txt").open()
+    print(file.readline())
+    file.close()
+    with Path("notes/x.txt").open("w") as x, path.open() as y:
+        x.write(y.read())
+    print([p.open().readline() for p in sorted(folder.iterdir())])
+    try:
+        with (folder / "none").open() as file:
+            print(file.read())
+    except OSError as error:
+        print(error)
+    try:
+        path.open("x")
+    except OSError as error:
+        print(error.strerror)

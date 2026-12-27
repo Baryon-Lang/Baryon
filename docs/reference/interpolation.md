@@ -14,6 +14,9 @@ The `interpolate` module is SciPy's `scipy.interpolate` written in Baryon, with 
   spline takes a value (roadmap 3.21.10).
 - [`bisplrep` and `SmoothBivariateSpline`](smooth-surfaces.md), a smooth surface near scattered
   readings (roadmap 3.21.11).
+- [`CubicHermiteSpline`, `BarycentricInterpolator` and `KroghInterpolator`](interpolation-polynomials.md),
+  the cubics through points with known slopes, and one polynomial through every point (roadmap
+  3.21.14).
 - [FITPACK's `splrep` and `splev`](fitpack-splines.md), which fit a smoothing spline with as few
   knots as the data allow and evaluate it, with the same fit as an object in
   `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4).
@@ -41,7 +44,7 @@ NumPy's linear interpolation is [`Array.interp`](array-functions.md#interpolatio
 | `make_smoothing_spline(x, y, w=None, lam=None, axis=0)` | The cubic smoothing spline, its smoothness chosen by cross-validation | `scipy.interpolate.make_smoothing_spline` |
 | [`splrep(x, y, w=None, xb=None, xe=None, k=3, task=0, s=None, t=None)`](fitpack-splines.md#splrep-and-splev) | FITPACK's smoothing spline as a tuple `(t, c, k)`, a function | `scipy.interpolate.splrep` |
 | [`splev(x, tck, der=0, ext=0)`](fitpack-splines.md#splrep-and-splev) | The value of a `(t, c, k)` spline or of a derivative, a function | `scipy.interpolate.splev` |
-| [`splprep(x, w=None, u=None, ub=None, ue=None, k=3, task=0, s=None, t=None, nest=None)`](spline-curves.md) | A smooth curve through points of a plane or of space, a function | `scipy.interpolate.splprep` |
+| [`splprep(x, w=None, u=None, ub=None, ue=None, k=3, task=0, s=None, t=None, *, nest=None)`](spline-curves.md) | A smooth curve through points of a plane or of space, a function | `scipy.interpolate.splprep` |
 | [`splint(a, b, tck)`, `sproot(tck, mest=10)`, `spalde(x, tck)`](spline-curves.md#reading-a-tck) | The integral, the zeros and the derivatives of a `(t, c, k)` spline | The same names |
 | [`make_splrep(x, y, w=None, xb=None, xe=None, k=3, s=0, t=None, nest=None)`, `generate_knots`](spline-curves.md#make_splrep-and-generate_knots) | The smoothing spline as a `BSpline`, and the knots it tries | The same names |
 | [`UnivariateSpline(x, y, w=None, bbox=[], k=3, s=None, ext=0, check_finite=False)`](fitpack-splines.md#univariatespline) | FITPACK's smoothing spline as an object | `scipy.interpolate.UnivariateSpline` |
@@ -55,7 +58,7 @@ NumPy's linear interpolation is [`Array.interp`](array-functions.md#interpolatio
 | [`SmoothBivariateSpline(x, y, z, w=None, bbox=[], kx=3, ky=3, s=None, eps=1e-16)`, `LSQBivariateSpline(x, y, z, tx, ty, ...)`](smooth-surfaces.md#smoothbivariatespline-and-lsqbivariatespline) | The same as objects, the second with your knots | The same names |
 | [`griddata(points, values, xi, method="linear", fill_value=nan, rescale=False)`](scattered-interpolation.md#over-triangles) | Values between scattered points of a plane, by triangles, once | `scipy.interpolate.griddata` |
 | [`LinearNDInterpolator`, `CloughTocher2DInterpolator`, `NearestNDInterpolator`](scattered-interpolation.md#over-triangles) | The same as objects to call again | The same names |
-| [`RBFInterpolator(y, d, smoothing=0.0, kernel="thin_plate_spline", epsilon=None, degree=None)`](scattered-interpolation.md) | The interpolant through scattered points, called on an array of points | `scipy.interpolate.RBFInterpolator` |
+| [`RBFInterpolator(y, d, *, smoothing=0.0, kernel="thin_plate_spline", epsilon=None, degree=None)`](scattered-interpolation.md) | The interpolant through scattered points, called on an array of points | `scipy.interpolate.RBFInterpolator` |
 
 An interpolator is built by calling its class with the data, as in SciPy: its
 [`__init__`](structs.md#__init__) computes every coefficient, so the program never sees a half-built

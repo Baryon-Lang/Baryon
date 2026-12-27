@@ -39,7 +39,8 @@ moved from them was wrong only here. Sums of `bool`s already gave an `int`, and 
   2,048 image takes 0.74 ms for `u8`, 0.79 for `u16` and 0.94 for `i32`, where it took 0.15, 0.30
   and 0.59; NumPy 2.5.5 takes 1.6, 1.5 and 1.5. Adding blocks in 16 or 32 bits first would win some
   of that back without changing a result.
-- Running sums of narrow integers copy the array in 64 bits first.
+- Running sums of narrow integers write eight bytes for each element. On one core `cumsum` of
+  8,000,000 `u16`s takes 16 ms, where it took 6; NumPy 2.5.5 takes 69.
 
 ## Alternatives
 

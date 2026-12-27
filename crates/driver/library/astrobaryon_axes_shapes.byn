@@ -1,0 +1,198 @@
+"""Shapes on the sky for `WCSAxes` (roadmap 4.2.10.5), as AstroPy 8.0.3's `wcsaxes.patches` and
+`wcsapi` give them: `SphericalCircle`, `Quadrangle` and the transforms between positions and
+pixels. Internal to `astrobaryon.visualization.wcsaxes`, which re-exports them.
+
+A matplotlib patch carries a transform that is applied when it is drawn. A byplot patch is its
+outline in pixels, so the shapes here take their `transform` as they are made and hand it the
+points of the outline at once.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, cos, degrees, hypot, pi, radians, sin
+
+from astrobaryon import units as u
+from astrobaryon_wcs_wcs import WCS
+from coordinates_sky import SkyCoord
+from coordinates_sky_parts import held_latitude, held_longitude
+from patches import Patch, outline_patch
+
+
+class WCSWorld2PixelTransform(Struct):
+    """The way from positions on the sky to the pixels of `wcs`, as AstroPy's
+    `WCSWorld2PixelTransform`. `ax.get_transform("fk5")` gives one that takes FK5 positions; one
+    made from a `WCS` alone takes the system's own coordinates.
+
+    ```python
+    from astrobaryon.visualization.wcsaxes import WCSWorld2PixelTransform
+    from astrobaryon.wcs import WCS
+
+    def main() -> Raises[None, ValueError]:
+        wcs = WCS(naxis=2)
+        wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        wcs.wcs.cdelt = Array([-0.001, 0.001])
+        print(WCSWorld2PixelTransform(wcs).transform(Array([[0.0, 0.002]])))
+    ```
+    """
+
+    wcs: WCS  # the system whose pixels it gives
+    frame: str = ""
+    """The frame of the positions it takes, `"icrs"`, `"fk5"`, `"galactic"` or another name
+    `SkyCoord` takes; `""` for the system's own coordinates, in its own order."""
+
+    def transform(self, world: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+        """The 0-based pixel `(x, y)` of each row `(longitude, latitude)` of `world`, in degrees,
+        NaN for a position the projection does not hold. Raises `ValueError` for rows that are
+        not two numbers and for a frame that is none."""
+        if world.shape[1] != 2:
+            raise ValueError(f"Expected 2 world coordinates, got {world.shape[1]}")
+        first = world[:, 0].copy()
+        second = world[:, 1].copy()
+        if self.frame == "":
+            x, y = self.wcs.world_to_pixel_values(first, second)
+            return _rows(x, y)
+        places = SkyCoord(first * u.deg, second * u.deg, frame=self.frame)
+        x, y = self.wcs.world_to_pixel(places)
+        return _rows(x, y)
+
+    def inverted(self) -> WCSPixel2WorldTransform:
+        """The way back, to the system's own coordinates."""
+        return WCSPixel2WorldTransform(self.wcs.copy())
+
+
+class WCSPixel2WorldTransform(Struct):
+    """The way from the pixels of `wcs` to its positions on the sky, as AstroPy's
+    `WCSPixel2WorldTransform`."""
+
+    wcs: WCS  # the system whose pixels it takes
+
+    def transform(self, pixel: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+        """The system's two coordinates at each 0-based pixel, a row `(x, y)` of `pixel`, in its
+        own order and in degrees. Raises `ValueError` for rows that are not two numbers."""
+        if pixel.shape[1] != 2:
+            raise ValueError(f"Expected 2 pixel coordinates, got {pixel.shape[1]}")
+        first, second = self.wcs.pixel_to_world_values(pixel[:, 0].copy(), pixel[:, 1].copy())
+        return _rows(first, second)
+
+    def inverted(self) -> WCSWorld2PixelTransform:
+        """The way back, from the system's own coordinates."""
+        return WCSWorld2PixelTransform(self.wcs.copy())
+
+
+def SphericalCircle(
+    center: tuple[Quantity[u.deg], Quantity[u.deg]], radius: Quantity[u.deg],
+    resolution: int = 100, *, transform: WCSWorld2PixelTransform, fill: bool = True,
+    color: str = "", edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0,
+    alpha: f64 = 1.0,
+) -> Raises[Patch, ValueError]:
+    """The points `radius` away from `center` on the sky, a longitude and a latitude in the
+    frame `transform` takes, as AstroPy's `SphericalCircle`: a polygon of `resolution` sides to
+    draw with `ax.add_patch`. It is a circle on the sky, whatever the projection makes of it.
+
+    `transform` is `ax.get_transform("icrs")` or the like. The rest are byplot's for any patch,
+    with `"none"` for no face or edge. Raises `ValueError` as `transform` does."""
+    lon0, lat0 = center
+    return _circle(
+        lon0.value, lat0.value, radius.value, resolution, transform, fill, color, edgecolor,
+        facecolor, linewidth, alpha,
+    )
+
+
+def SphericalCircle(
+    center: SkyCoord, radius: Quantity[u.deg], resolution: int = 100, *,
+    transform: WCSWorld2PixelTransform, fill: bool = True, color: str = "", edgecolor: str = "",
+    facecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
+) -> Raises[Patch, ValueError]:
+    """`SphericalCircle` about the longitude and latitude of `center`. As in AstroPy these are
+    taken as they stand, so `transform` is that of the coordinate's own frame."""
+    return _circle(
+        held_longitude(center._position).degree, held_latitude(center._position).degree,
+        radius.value, resolution, transform, fill, color, edgecolor, facecolor, linewidth,
+        alpha,
+    )
+
+
+def Quadrangle(
+    anchor: tuple[Quantity[u.deg], Quantity[u.deg]], width: Quantity[u.deg],
+    height: Quantity[u.deg], resolution: int = 100, *, transform: WCSWorld2PixelTransform,
+    fill: bool = True, color: str = "", edgecolor: str = "", facecolor: str = "",
+    linewidth: f64 = 1.0, alpha: f64 = 1.0,
+) -> Raises[Patch, ValueError]:
+    """The field between two longitudes and two latitudes, as AstroPy's `Quadrangle`: from the
+    corner `anchor`, `width` in longitude, not in angle on the sky, and `height` in latitude,
+    each side drawn through `resolution` points, so that it bends as the grid does. The rest are
+    `SphericalCircle`'s."""
+    lon0 = anchor[0].value
+    lat0 = anchor[1].value
+    assert resolution > 0, "resolution must be above 0"
+    wide = Array.linspace(0.0, width.value, resolution + 1)
+    tall = Array.linspace(0.0, height.value, resolution + 1)
+    world: Array[f64, 2] = Array.zeros((4 * resolution, 2))
+    for k in range(resolution):
+        world[k, 0] = lon0 + wide[k]
+        world[k, 1] = lat0 + tall[0]
+        world[resolution + k, 0] = lon0 + wide[resolution]
+        world[resolution + k, 1] = lat0 + tall[k]
+        world[2 * resolution + k, 0] = lon0 + wide[resolution - k]
+        world[2 * resolution + k, 1] = lat0 + tall[resolution]
+        world[3 * resolution + k, 0] = lon0 + wide[0]
+        world[3 * resolution + k, 1] = lat0 + tall[resolution - k]
+    return painted(transform.transform(world), fill, color, edgecolor, facecolor, linewidth, alpha)
+
+
+def _circle(
+    lon0: f64, lat0: f64, radius: f64, resolution: int, transform: WCSWorld2PixelTransform,
+    fill: bool, color: str, edgecolor: str, facecolor: str, linewidth: f64, alpha: f64,
+) -> Raises[Patch, ValueError]:
+    """The circle of `radius` about `(lon0, lat0)`, all in degrees: drawn about the north pole,
+    then turned so that the pole is at its centre, as AstroPy draws it."""
+    assert resolution > 0, "resolution must be above 0"
+    world: Array[f64, 2] = Array.zeros((resolution, 2))
+    turn = radians(lon0)
+    tilt = 0.5 * pi - radians(lat0)
+    up = cos(radians(radius))
+    out = sin(radians(radius))
+    for k in range(resolution):
+        along = 2.0 * pi * f64(k) / f64(resolution)
+        x = out * cos(along)
+        y = out * sin(along)
+        across = x * cos(tilt) + up * sin(tilt)
+        z = up * cos(tilt) - x * sin(tilt)
+        east = across * cos(turn) - y * sin(turn)
+        north = across * sin(turn) + y * cos(turn)
+        longitude = degrees(atan2(north, east))
+        world[k, 0] = longitude + 360.0 if longitude < 0.0 else longitude
+        world[k, 1] = degrees(atan2(z, hypot(east, north)))
+    return painted(transform.transform(world), fill, color, edgecolor, facecolor, linewidth, alpha)
+
+
+def painted(
+    corners: Array[f64, 2], fill: bool, color: str, edgecolor: str, facecolor: str,
+    linewidth: f64, alpha: f64,
+) -> Patch:
+    """The closed patch through the rows of `corners`, painted as `outline_patch` paints, with
+    matplotlib's `"none"` for no face or no edge."""
+    count = corners.shape[0]
+    xs: Array[f64, 1] = Array.zeros(count + 1)
+    ys: Array[f64, 1] = Array.zeros(count + 1)
+    for k in range(count + 1):
+        xs[k] = corners[k % count, 0]
+        ys[k] = corners[k % count, 1]
+    edge = "" if edgecolor == "none" else edgecolor.copy()
+    face = "" if facecolor == "none" else facecolor.copy()
+    patch = outline_patch(xs, ys, fill, color, edge, face, linewidth, alpha)
+    if edgecolor == "none":
+        patch.edgecolor = ""
+    if facecolor == "none":
+        patch.facecolor = ""
+    return patch
+
+
+def _rows(first: Array[f64, 1], second: Array[f64, 1]) -> Array[f64, 2]:
+    """The two columns side by side."""
+    joined: Array[f64, 2] = Array.zeros((len(first), 2))
+    for k in range(len(first)):
+        joined[k, 0] = first[k]
+        joined[k, 1] = second[k]
+    return joined

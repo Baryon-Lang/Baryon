@@ -44,7 +44,8 @@ finds none.
   A peak must be strictly above it.
 - **`mask`**, True where a pixel is left out, and NaN and infinite pixels are first set to the
   smallest other pixel, so they neither are peaks nor hide a peak beside them.
-- **`border`** leaves out that many rows and columns at each edge.
+- **`border`** leaves out that many rows and columns at each edge; `(rows, columns)` gives each its
+  own number, without `centroid_func` and `wcs`.
 - **`n_peaks`** keeps only that many peaks, the largest, largest first. Without it the peaks
   are in row order: by row, then by column.
 - **`min_separation`** makes the neighbourhood the circle of that radius instead, and thins
@@ -342,13 +343,13 @@ every core.
 | `find_peaks(data, threshold_image, footprint=..., mask=..., min_separation=4.0)` | The same | None |
 | A `QTable` | A `DataFrame[Peak]` | The same columns; read them as `peaks.x_peak` |
 | `n_peaks=np.inf` | `n_peaks=None`, the default | All peaks |
-| `border=(ny, nx)` | Not taken | One number for both axes |
+| `border=(ny, nx)` | The same | With `centroid_func` or `wcs`, one number for both axes |
 | Equal peak values cut by `n_peaks` | Largest first, equal values in reverse row order | Photutils orders equal values as NumPy's default sort leaves them, which can differ; the values, and which pixels have them, are the same |
 | `centroid_func=centroid_2dg, error=error` | The same | A `DataFrame[CentroidedPeak]`. `centroid_quadratic` goes in a function of your own; `error=` only with a `centroid_func` that takes it, where Photutils ignores it; a square `box_size` only, or a `footprint` |
 | `find_peaks(data, 5.0, wcs=w)` | The same | A `DataFrame[SkyPeak]`, or a `DataFrame[CentroidedSkyPeak]` with a `centroid_func`; axes that are not on the sky raise `ValueError` with a message that says so |
 | `Quantity` data and threshold | Not taken | Plain numbers, in `data`'s units |
 | `NoDetectionsWarning` when nothing is found | The same, from `photutils.utils` | `None` is returned, as in Photutils |
-| `DAOStarFinder(5.0, 3.0, sharpness_range=(0.3, 0.9))` | The same | None: the same stars and measures, to the bit |
+| `DAOStarFinder(5.0, 3.0, sharpness_range=(0.3, 0.9))` | The same | The same stars and measures. A sum over the kernel that is 0 counts as 0, where Photutils adds its rounding, some 1e-17: a place agrees to about 1e-13 pixels for stars of a height near 0.01, and near 1e-17 Photutils is off by up to 1.4 pixels |
 | `DAOStarFinder(threshold, fwhm, 1.0, 0.0, ...)`, the later arguments by position | By keyword only | Photutils 3 already warns when they are given by position |
 | `min_separation` past the image, `inf` too | The brightest pixel, of any separation that holds the image | Photutils raises `MemoryError`, `ValueError` or `OverflowError` |
 | A kernel past any array: `fwhm=1e20`, `sigma_radius=inf`, `fwhm=inf` | `ValueError`, `Maximum allowed dimension exceeded` | Photutils raises it, or `OverflowError`; for `fwhm=inf` it makes a kernel of NaN |

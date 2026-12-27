@@ -1,0 +1,9 @@
+"""The parts of the `time` module written in Baryon (roadmap 1.7.155). `time.time`,
+`time.perf_counter`, `time.monotonic` and `time.sleep` are built into the compiler and the runtime.
+"""
+
+from time_calendar import asctime as asctime, ctime as ctime, gmtime as gmtime
+from time_calendar import localtime as localtime, mktime as mktime, strftime as strftime
+from time_calendar import struct_time as struct_time
+from time_clocks import monotonic_ns as monotonic_ns, perf_counter_ns as perf_counter_ns
+from time_clocks import time_ns as time_ns

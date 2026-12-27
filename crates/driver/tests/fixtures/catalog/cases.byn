@@ -1,0 +1,91 @@
+"""Reads the catalogs `apertures.py` recorded in `apertures.txt`, for the programs that compare
+`SourceCatalog` with them, `apertures.byn` and `choices.byn`."""
+
+from math import isnan
+
+from photutils.segmentation import SegmentationImage, SourceCatalog
+
+LINES: Final = 13  # the lines of one case
+ROWS: Final = 45
+COLUMNS: Final = 60
+
+
+def floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The line's numbers."""
+    return Array([float(word) for word in line.split(" ")])
+
+
+def read_image(line: str) -> Raises[Array[f64, 2], ValueError]:
+    """The line's image."""
+    values = floats(line)
+    image: Array[f64, 2] = Array.zeros((ROWS, COLUMNS))
+    for i in range(ROWS):
+        for j in range(COLUMNS):
+            image[i, j] = values[COLUMNS * i + j]
+    return image
+
+
+def read_errors(data: Array[f64, 2]) -> Array[f64, 2]:
+    """The error image `choices.py` gives `data`."""
+    return abs(data) * 0.01 + 1.5
+
+
+def read_catalog(
+    lines: list[str], at: int, with_errors: bool = False,
+) -> Raises[SourceCatalog, ValueError]:
+    """The catalog of the case whose lines start at `at`, with the images' `read_errors` when
+    asked for."""
+    words = lines[at].split(" ")
+    width = int(words[2])
+    params = floats(lines[at + 1])
+    data = read_image(lines[at + 3])
+    names = lines[at + 4].split(" ")
+    labels: Array[int, 2] = Array.zeros((ROWS, COLUMNS))
+    for i in range(ROWS):
+        for j in range(COLUMNS):
+            labels[i, j] = int(names[COLUMNS * i + j])
+    segm = SegmentationImage(labels)
+    mask = read_mask(lines[at + 5])
+    error: Array[f64, 2] | None = None
+    if with_errors:
+        error = read_errors(data)
+    if words[1] == "0":
+        return SourceCatalog(
+            data, segm, error=error, mask=mask, kron_params=params, local_bkg_width=width,
+        )
+    first = SourceCatalog(data, segm, error=error, kron_params=params, local_bkg_width=width)
+    second = read_image(lines[at + 6])
+    if with_errors:
+        error = read_errors(second)
+    return SourceCatalog(
+        second, segm, error=error, mask=mask, detection_catalog=first, local_bkg_width=width,
+    )
+
+
+def read_mask(line: str) -> Array[bool, 2]:
+    """The line's mask."""
+    mask: Array[bool, 2] = Array.zeros((ROWS, COLUMNS), bool)
+    for i in range(ROWS):
+        for j in range(COLUMNS):
+            mask[i, j] = line[COLUMNS * i + j] == "1"
+    return mask
+
+
+def agree(got: list[list[f64]], line: str, bound: f64) -> Raises[bool, ValueError]:
+    """Whether each source's numbers, none for `None`, are the line's."""
+    parts = line.split("|")
+    if len(parts) != len(got):
+        return False
+    for k in range(len(parts)):
+        if parts[k] == "None":
+            if len(got[k]) != 0:
+                return False
+            continue
+        want = floats(parts[k])
+        if want.shape[0] != len(got[k]):
+            return False
+        for j in range(want.shape[0]):
+            near = abs(got[k][j] - want[j]) <= bound * max(abs(want[j]), 1.0)
+            if not near and not (isnan(want[j]) and isnan(got[k][j])):
+                return False
+    return True

@@ -143,6 +143,7 @@ def zpk2tf(
 
 def sos2tf(sos: Array[f64, 2]) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """The polynomials `(b, a)` of second-order sections, as `scipy.signal.sos2tf`."""
+    assert sos.shape[1] == 6, "sos array must be shape (n_sections, 6)"
     b = Array([1.0])
     a = Array([1.0])
     for section in range(sos.shape[0]):
@@ -156,6 +157,7 @@ def sos2zpk(
 ) -> tuple[Array[complex128, 1], Array[complex128, 1], f64]:
     """The zeros, poles and gain of second-order sections, two of each for every section, as
     `scipy.signal.sos2zpk`."""
+    assert sos.shape[1] == 6, "sos array must be shape (n_sections, 6)"
     zeros: list[complex128] = []
     poles: list[complex128] = []
     gain = 1.0

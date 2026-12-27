@@ -587,6 +587,46 @@ fn the_odeint_page_s_examples_run() -> io::Result<()> {
     )
 }
 
+/// `truncnorm.mean` and `var` on narrow intervals and far out in a tail, where the closed form has
+/// no digits left, against mpmath; and the medians of `hypergeom` and `binom` where exactly half of
+/// the probability lies at or below one number, issue #3218.
+#[test]
+fn narrow_truncnorm_and_tied_medians() -> io::Result<()> {
+    matches_scipy(
+        "narrow-truncnorm",
+        NARROW,
+        "20.00004998333329\n8.333331663841978e-10\n0.5000049999958333\n8.333333333219288e-12\n\
+         0.0\n3.333333328888889e-09\n100000.00001\n9.999999994e-11\n0.22963717909132897\n\
+         0.5197625392115339\n3.0\n3.0\n4.0\n41.0\n41.0\n42.0\n",
+        1e-14,
+    )
+}
+
+/// The program of [`narrow_truncnorm_and_tied_medians`]: seven of ten things are drawn, of which
+/// five are marked.
+const NARROW: &str = r"from math import inf
+from stats import binom, hypergeom, truncnorm
+
+
+def show(a: f64, b: f64):
+    print(truncnorm.mean(a, b))
+    print(truncnorm.var(a, b))
+
+
+def main():
+    show(20.0, 20.0001)
+    show(0.5, 0.50001)
+    show(-1e-4, 1e-4)
+    show(1e5, inf)
+    show(-1.0, 2.0)
+    print(hypergeom.median(10, 5, 7))
+    print(hypergeom.isf(0.5, 10, 5, 7))
+    print(hypergeom.ppf(0.500001, 10, 5, 7))
+    print(binom.median(83, 0.5))
+    print(binom.isf(0.5, 83, 0.5))
+    print(binom.ppf(0.500001, 83, 0.5))
+";
+
 /// `truncnorm` and `hypergeom`, the zeros of Bessel functions, and transforms of real arrays.
 #[test]
 fn more_functions_match_scipy() -> io::Result<()> {

@@ -158,7 +158,8 @@ class ModeEstimatorBackground(Struct, LineEstimator):
         self.sigma_clip = default_clip()
 
     def __init__(
-        self, sigma_clip: Owned[SigmaClip | None], median_factor: f64 = 3.0, mean_factor: f64 = 2.0,
+        self, *, sigma_clip: Owned[SigmaClip | None], median_factor: f64 = 3.0,
+        mean_factor: f64 = 2.0,
     ) -> None:
         """The estimator with `sigma_clip`, or no clipping for None."""
         self.median_factor = median_factor
@@ -333,7 +334,7 @@ class BiweightLocationBackground(Struct, LineEstimator):
         self.sigma_clip = default_clip()
 
     def __init__(
-        self, sigma_clip: Owned[SigmaClip | None], c: f64 = 6.0, M: f64 | None = None,
+        self, *, sigma_clip: Owned[SigmaClip | None], c: f64 = 6.0, M: f64 | None = None,
     ) -> None:
         """The estimator with `sigma_clip`, or no clipping for None."""
         self.c = c

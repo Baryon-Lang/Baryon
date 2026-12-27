@@ -14,6 +14,10 @@
 # compared, exactly, by the driver's own tests on every pull request. This script answers a
 # different question, whether the packaged binary works away from the machine that built it.
 #
+# An example that opens a window is built but not run: on Linux this machine has no screen to open
+# one on, and on macOS the window waits for a person to close it. CI's driver tests run those
+# examples on Linux, with a virtual screen.
+#
 # Exits with status 0 when every check passes, and 1 at the first that fails, naming it.
 
 set -eu
@@ -96,6 +100,12 @@ for mode in "" --release; do
         [ "$(basename "$package")" = tests ] && continue
         executable="$scratch/program"
         "$baryon" build $mode "$package" "$executable" || fail "baryon build $mode $package"
+        if grep -Eq '^(import|from) (gui|window)( |$)' "$package/main.byn"; then
+            [ -x "$executable" ] || fail "baryon build $mode $package wrote no program"
+            rm -rf "$executable" "$executable.dSYM"
+            echo "ok $(basename "$package"), built only: it opens a window"
+            continue
+        fi
         output=$(cd "$package" && "$executable") || fail "running the build of $package"
         [ -n "$output" ] || fail "the build of $package printed nothing"
         rm -rf "$executable" "$executable.dSYM"

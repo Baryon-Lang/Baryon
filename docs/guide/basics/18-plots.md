@@ -121,16 +121,16 @@ and `color` takes names such as `"red"` and `"tab:green"`.
 File `bell/main.byn`:
 
 ```python
-from random import Philox
+from random import Random
 import byplot as plt
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    generator = Philox(3)
+    generator = Random(3)
     totals = Array.zeros(5000)
     for i in range(len(totals)):
         for throw in range(12):
-            totals[i] += generator.uniform()
+            totals[i] += generator.random()
     ax = plt.axes()
     counts, edges = ax.hist(totals, bins=30)
     ax.set_xlabel("sum of twelve random numbers")
@@ -141,7 +141,7 @@ def main() -> Raises[None, OSError | ValueError]:
 
 ```text
 $ baryon run bell
-the fullest bin has 511 values
+the fullest bin has 436 values
 ```
 
 ![A bell-shaped histogram centered on 6](images/bell.svg)

@@ -2,7 +2,7 @@
 //! what Python prints for the same source.
 
 use super::examples::prints;
-use super::{baryon_build, package, panic_report};
+use super::{baryon_build, error_report, package, panic_report};
 use std::process::Command;
 
 /// Reading a line of an input file: strip it, split it into fields, find and replace, change
@@ -152,7 +152,7 @@ def main() -> Raises[None, ValueError]:
         "mass must be positive\n"
     );
     assert_eq!(
-        String::from_utf8_lossy(&ran.stderr),
+        error_report(&ran),
         "error: ValueError: mass must be positive\n"
     );
 }
@@ -195,7 +195,19 @@ def main() -> Raises[None, ValueError]:
          could not convert string to float: 'x'\n"
     );
     assert_eq!(
-        String::from_utf8_lossy(&ran.stderr),
+        error_report(&ran),
         "error: ValueError: int() result out of range: '99999999999999999999'\n"
     );
+}
+
+/// `istitle`, `isascii`, `isprintable`, `expandtabs`, `translate`, `str.maketrans`, and
+/// `startswith` and `endswith` between two positions (roadmap 1.7.156).
+#[test]
+fn the_rarer_methods_answer_as_pythons() {
+    prints(
+        "text-library",
+        include_str!("../fixtures/text_library/methods.byn"),
+        include_str!("../fixtures/text_library/methods.txt"),
+    )
+    .unwrap();
 }

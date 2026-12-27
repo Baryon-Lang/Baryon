@@ -47,7 +47,8 @@ Sirius ['Vega', 'Sirius', 'Rigel']
 
 **Discussion.** The list owns its items. If you could move one out, there would be a hole in the
 list. You need the copy only to *keep* the item. `print(names[1])` reads it in place and needs none,
-and neither does a list of numbers, since numbers are copied anyway.
+and neither does a list of numbers, since numbers are copied anyway. `.copy()` works on your own
+types from chapter 10 as well, and copies every field.
 
 > **In Rust**
 >

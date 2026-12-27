@@ -31,13 +31,27 @@ fn refused_points_say_why() -> io::Result<()> {
     )
 }
 
-/// The example of the reference page, read from the page itself, prints what the page shows.
+/// Stokes parameters by number and by letters, one and many, their masks and errors, as `AstroPy`
+/// 8.0.3 prints them (roadmap 4.2.18.65).
 #[test]
-fn the_reference_s_functions_example_runs() -> io::Result<()> {
+fn stokes_parameters_are_numbers_and_letters() -> io::Result<()> {
+    prints(
+        "stokes-parameters",
+        include_str!("../fixtures/sky_functions/stokes.byn"),
+        include_str!("../fixtures/sky_functions/stokes.expected"),
+    )
+}
+
+/// The examples of the reference page, read from the page itself, print what the page shows.
+#[test]
+fn the_reference_s_functions_examples_run() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/sky-functions.md");
-    let block = page.split("```python\n").nth(1).unwrap_or_default();
-    let program = &block[..block.find("```").unwrap_or_default()];
-    let shown = page.split("```text\n").nth(1).unwrap_or_default();
-    let shown = &shown[..shown.find("```").unwrap_or_default()];
-    prints("sky-functions-page", program, shown)
+    let programs = page.split("```python\n").skip(1);
+    let outputs = page.split("```text\n").skip(1);
+    for (number, (program, shown)) in programs.zip(outputs).enumerate() {
+        let program = &program[..program.find("```").unwrap_or_default()];
+        let shown = &shown[..shown.find("```").unwrap_or_default()];
+        prints(&format!("sky-functions-page-{number}"), program, shown)?;
+    }
+    Ok(())
 }

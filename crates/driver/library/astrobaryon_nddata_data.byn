@@ -1,15 +1,17 @@
 """Images with their uncertainty, mask, unit, world coordinates and cards (roadmap 4.2.15.1):
-AstroPy's `NDData` and `CCDData`, and the three uncertainties they carry.
+AstroPy's `NDData` and `CCDData`, and the four uncertainties they carry.
 
 A unit is text in AstroPy's spelling, as the chief designer chose on card 204: `"adu"`,
 `"electron / s"`, `"erg/s/cm2"`. Each is read as AstroPy's `Unit(text)` reads it and kept as
 AstroPy's `str(unit)` writes it, so `"erg/s/cm2"` is kept as `"erg / (s cm2)"`, and a unit
 AstroPy does not know raises AstroPy's `ValueError`. An uncertainty's unit must be the one its
 image's unit gives it: the same unit for a standard deviation, its square for a variance, and
-one over its square for an inverse variance. An uncertainty given without a unit takes that one.
+one over its square for an inverse variance. An uncertainty given without a unit takes that one;
+an unknown one stays without.
 
-`StdDevUncertainty`, `VarianceUncertainty` and `InverseVariance` are functions that make one
-`Uncertainty`, whose `uncertainty_type` is AstroPy's `"std"`, `"var"` or `"ivar"`, as
+`StdDevUncertainty`, `VarianceUncertainty`, `InverseVariance` and `UnknownUncertainty` are
+functions that make one `Uncertainty`, whose `uncertainty_type` is AstroPy's `"std"`, `"var"`,
+`"ivar"` or `"unknown"`, as
 AstroPy's cosmologies are functions that make one `FLRW`: there is no `isinstance` to tell them
 apart.
 
@@ -18,14 +20,16 @@ does; the uncertainty, the world coordinate system and the cards are moved in.
 """
 
 from astrobaryon_units_text import unit_product
+from astrobaryon_units_text import unit_root
 from astrobaryon_units_text import unit_text
 from astrobaryon_wcs_wcs import WCS
+from math import sqrt
 import fits
 
 
 class Uncertainty(Struct):
-    """An image's uncertainty, as AstroPy's `StdDevUncertainty`, `VarianceUncertainty` and
-    `InverseVariance`: the array of it, its unit, and which of the three it is.
+    """An image's uncertainty, as AstroPy's `StdDevUncertainty`, `VarianceUncertainty`,
+    `InverseVariance` and `UnknownUncertainty`: the array of it, its unit, and which it is.
 
     ```
     from astrobaryon.nddata import CCDData, VarianceUncertainty
@@ -38,7 +42,53 @@ class Uncertainty(Struct):
 
     array: Array[f64, 2]  # the uncertainty of each pixel, in `unit`
     unit: str | None  # AstroPy's text of its unit, None until it is given or has an image
-    uncertainty_type: str  # `"std"`, `"var"` or `"ivar"`, as AstroPy names the three
+    uncertainty_type: str  # `"std"`, `"var"`, `"ivar"` or `"unknown"`, AstroPy's names
+
+    def represent_as(
+        self, other_uncert: Callable[[Array[f64, 2], str | None], Raises[Uncertainty, ValueError]]
+    ) -> Raises[Uncertainty, ValueError]:
+        """This uncertainty as another of the three known kinds, as AstroPy's `represent_as`:
+        `ccd.uncertainty.represent_as(VarianceUncertainty)` squares a standard deviation and its
+        unit. It goes by the variance, as AstroPy does, so an inverse variance of 0 gives an
+        infinite standard deviation. Raises `ValueError` for an unknown uncertainty, on either
+        side, where AstroPy raises `TypeError`. Cost: a new array."""
+        one: Array[f64, 2] = Array.zeros((1, 1))
+        kind = other_uncert(one, None).uncertainty_type
+        if self.uncertainty_type == "unknown":
+            raise ValueError(
+                "UnknownUncertainty does not support conversion to another uncertainty type."
+            )
+        if kind == "unknown":
+            raise ValueError(
+                "UnknownUncertainty does not support conversion from another uncertainty type."
+            )
+        array = self.array.copy()
+        if self.uncertainty_type == "std":
+            array = array * array
+        elif self.uncertainty_type == "ivar":
+            array = 1.0 / array
+        if kind == "std":
+            array = sqrt(array)
+        elif kind == "ivar":
+            array = 1.0 / array
+        return Uncertainty(array, _unit_as(self.unit, self.uncertainty_type, kind), kind.copy())
+
+
+def _unit_as(unit: str | None, old: str, new: str) -> Raises[str | None, ValueError]:
+    """The unit of an uncertainty of the kind `old`, in the unit `unit`, once it is of the kind
+    `new`: that of its variance on the way, as `represent_as` goes."""
+    if unit is None:
+        return None
+    variance = unit_text(unit)
+    if old == "std":
+        variance = unit_product("", variance, 2)
+    elif old == "ivar":
+        variance = unit_product("", variance, -1)
+    if new == "std":
+        return unit_root(variance)
+    if new == "ivar":
+        return unit_product("", variance, -1)
+    return variance
 
 
 def _uncertainty(
@@ -76,9 +126,22 @@ def InverseVariance(
     return _uncertainty(array, unit, "ivar")
 
 
-def uncertainty_name(kind: str) -> str:
+def UnknownUncertainty(
+    array: Array[f64, 2], unit: str | None = None
+) -> Raises[Uncertainty, ValueError]:
+    """Numbers that describe each pixel's uncertainty in a way AstroPy does not know, as its
+    `UnknownUncertainty`: an image carries them, and arithmetic that would have to carry them on
+    raises `ValueError`. Raises `ValueError` as `StdDevUncertainty` does."""
+    return _uncertainty(array, unit, "unknown")
+
+
+def uncertainty_name(kind: str) -> Raises[str, ValueError]:
     """AstroPy's class name for the uncertainty of the kind `kind`, which `CCDData.write` puts
-    in the `UTYPE` card."""
+    in the `UTYPE` card. Raises `ValueError` for an unknown one, which no file holds."""
+    if kind == "unknown":
+        raise ValueError(
+            "only a StdDevUncertainty, VarianceUncertainty or InverseVariance can be saved"
+        )
     if kind == "var":
         return "VarianceUncertainty"
     if kind == "ivar":
@@ -134,6 +197,10 @@ def checked_uncertainty(
         raise ValueError(message + f"{_shape_text(data.shape)} do not match")
     if unit is None:
         return uncertainty
+    if uncertainty.uncertainty_type == "unknown":
+        if uncertainty.unit is None:
+            return uncertainty
+        raise ValueError("an UnknownUncertainty with a unit cannot go with data that has one")
     power = 1
     if uncertainty.uncertainty_type == "var":
         power = 2

@@ -245,7 +245,7 @@ fn invalid_arguments_panic() {
         (
             "0.0, inf, points=[1.0]",
             "Infinity inputs cannot be used with break points.",
-            474,
+            475,
             9,
         ),
     ];

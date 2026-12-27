@@ -1,17 +1,15 @@
-"""Inverse-distance-weighted interpolation (roadmap 4.7.3): Photutils 3.1.1's
+"""Inverse-distance-weighted interpolation (roadmap 4.7.3, 4.7.66): Photutils 3.2.0's
 `ShepardIDWInterpolator`, from `utils/interpolation.py`, which `Background2D` uses to fill the
 boxes of its mesh that had too few good pixels. Each value is the mean of its nearest known
 values, weighted by one over their distance to the power `power`, the weights summed in
 NumPy's order.
 
 The neighbours come from the `spatial` k-d tree. Boxes on a mesh often lie at exactly equal
-distances, and SciPy breaks such ties by the order its C++ library's partition leaves the
-points in, which Baryon does not copy. Here equal distances are ordered by the known value's
-index instead, so the result never depends on how a tree was built (the chief designer,
-2026-12-14): where no two of a position's nearest distances tie, the values are Photutils' to
-the bit; where they tie inside the nearest `n_neighbors`, only the order the weights are summed
-in can differ; where they tie at the last place, a different but equally near neighbour may be
-taken.
+distances. Every known value as near as the last neighbour is used, as Photutils does since 3.2.0,
+so the result does not depend on how a tree was built or on the order of the values. Equal distances
+are summed in the order of the known values' indices (the chief designer, 2026-12-14), where SciPy's
+order is its C++ library's: where no two distances tie the values are Photutils' to the bit, and
+where some do they differ by rounding alone.
 
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -36,39 +34,38 @@ def _powered(distance: f64, power: f64) -> f64:
     return distance**power
 
 
-def _break_ties(
-    tree: KDTree, positions: Array[f64, 2], row: int, distances: InOut[Array[f64, 2]],
-    indices: InOut[Array[int, 2]],
-) -> Raises[None, ValueError]:
-    """Reorders the neighbours of `positions[row]` so that equal distances stand in rising
-    index order, taking every point at the last neighbour's distance into account: the points
-    within a hair more than that distance are found, measured as the query measures them, and
-    the nearest by distance and then index are kept."""
-    k = distances.shape[1]
-    last = distances[row, k - 1]
-    if not isfinite(last):
-        return
+class _Near(Struct):
+    """The neighbours of one position, the nearest first."""
+
+    distances: list[f64]  # how far each is; infinite where there are fewer than asked for
+    indices: list[int]  # each one's row in the coordinates
+
+
+def _with_ties(
+    tree: KDTree, positions: Array[f64, 2], row: int, last: f64
+) -> Raises[_Near, ValueError]:
+    """The points within the distance `last` of `positions[row]`, that distance included, equal
+    distances in rising index order: the points within a hair more than `last` are found, and
+    kept where their distance, measured as the query measures it, is no larger."""
     point: Array[f64, 1] = Array.zeros(positions.shape[1])
     for axis in range(positions.shape[1]):
         point[axis] = positions[row, axis]
-    nearby = tree.query_ball_point(point, last * (1.0 + 1.0e-9) + 1.0e-300)
-    near: list[f64] = []
-    order: list[int] = []
-    for index in nearby:
+    near = _Near(distances=[], indices=[])
+    for index in tree.query_ball_point(point, last * (1.0 + 1.0e-9) + 1.0e-300):
         distance = sqrt(point_distance(tree.tree, index, point, 2.0, inf))
-        # `nearby` rises by index, so inserting after every equal distance keeps ties by index.
-        at = len(near)
-        near.append(distance)
-        order.append(index)
-        while at > 0 and near[at - 1] > distance:
-            near[at] = near[at - 1]
-            order[at] = order[at - 1]
+        if distance > last:
+            continue
+        # The indices rise, so inserting after every equal distance keeps ties by index.
+        at = len(near.distances)
+        near.distances.append(distance)
+        near.indices.append(index)
+        while at > 0 and near.distances[at - 1] > distance:
+            near.distances[at] = near.distances[at - 1]
+            near.indices[at] = near.indices[at - 1]
             at -= 1
-        near[at] = distance
-        order[at] = index
-    for slot in range(k):
-        distances[row, slot] = near[slot]
-        indices[row, slot] = order[slot]
+        near.distances[at] = distance
+        near.indices[at] = index
+    return near
 
 
 def idw_values(
@@ -92,42 +89,42 @@ def shepard(
     conf_dist: f64,
 ) -> Raises[Array[f64, 1], ValueError]:
     """The inverse-distance mean at each row of `positions` of the `n_neighbors` nearest
-    `values` in `tree`, each weighted by `1 / (distance ** power[0] + power[1])` times its
-    `weights` entry, as `ShepardIDWInterpolator.__call__` computes it: NaN where no neighbour
-    has weight, and the nearest known value as it is where it lies within `conf_dist`, unless
-    `conf_dist` is not above 0. With `eps` above 0 the neighbours may be up to `1 + eps` times
-    further than the true ones, and are not reordered by index."""
+    `values` in `tree`, and of any other as near as the last of them, each weighted by
+    `1 / (distance ** power[0] + power[1])` times its `weights` entry, as
+    `ShepardIDWInterpolator.__call__` computes it: NaN where no neighbour has weight, and the
+    nearest known value as it is where it lies within `conf_dist`, unless `conf_dist` is not above
+    0. With `eps` above 0 the neighbours may be up to `1 + eps` times further than the true ones,
+    and no other is added. With one neighbour it is the nearest value, the first by index of
+    equally near ones."""
     found = tree.query(positions, k=n_neighbors, eps=eps)
     count = positions.shape[0]
-    distances: Array[f64, 2] = found[0].copy()
-    indices: Array[int, 2] = found[1].copy()
-    if eps == 0.0:
-        for row in range(count):
-            _break_ties(tree, positions, row, distances, indices)
     result: Array[f64, 1] = Array.zeros(count)
     for row in range(count):
-        if n_neighbors == 1:
-            result[row] = values[indices[row, 0]]
+        near = _Near(
+            distances=[found[0][row, k] for k in range(n_neighbors)],
+            indices=[found[1][row, k] for k in range(n_neighbors)],
+        )
+        last = near.distances[n_neighbors - 1]
+        if eps == 0.0 and isfinite(last):
+            near = _with_ties(tree, positions, row, last)
+        closest = near.distances[0]
+        nearest = values[near.indices[0]] if isfinite(closest) else nan
+        if n_neighbors == 1 or (conf_dist > 0.0 and closest <= conf_dist):
+            result[row] = nearest
             continue
         shares: list[f64] = []
         products: list[f64] = []
-        for k in range(n_neighbors):
-            distance = distances[row, k]
+        for k in range(len(near.distances)):
             share = 0.0
             known = values[0]
-            if isfinite(distance):
-                share = 1.0 / (_powered(distance, power[0]) + power[1])
-                share = share * _weight(weights, indices[row, k])
-                known = values[indices[row, k]]
+            if isfinite(near.distances[k]):
+                share = 1.0 / (_powered(near.distances[k], power[0]) + power[1])
+                share = share * _weight(weights, near.indices[k])
+                known = values[near.indices[k]]
             shares.append(share)
             products.append(share * known)
         total = numpy_sum(shares)
-        result[row] = nan
-        if total > 0.0:
-            result[row] = numpy_sum(products) / total
-        closest = distances[row, 0]
-        if conf_dist > 0.0 and isfinite(closest) and closest <= conf_dist:
-            result[row] = values[indices[row, 0]]
+        result[row] = numpy_sum(products) / total if total > 0.0 else nan
     return result
 
 
@@ -140,8 +137,8 @@ def _weight(weights: Array[f64, 1] | None, index: int) -> f64:
 
 def filled_mesh(mesh: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
     """`mesh` with each NaN box replaced by the inverse-distance mean of its 10 nearest known
-    boxes, power 1, as `Background2D._interpolate_grid` fills it; unchanged when no box is NaN.
-    """
+    boxes and those as near as the tenth, power 1, as `Background2D._interpolate_grid` fills it;
+    unchanged when no box is NaN."""
     rows = mesh.shape[0]
     columns = mesh.shape[1]
     known = 0

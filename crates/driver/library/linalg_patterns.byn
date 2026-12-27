@@ -1,0 +1,126 @@
+"""Internal file of `linalg` (roadmap 3.10.26): matrices that a few numbers spell out, `block_diag`,
+`toeplitz`, `hankel`, `circulant`, `companion`, `hilbert` and `hadamard`. `linalg` re-exports each
+(decision 0062); a program cannot import this file.
+"""
+
+
+def block_diag(
+    a: Array[f64, 2],
+    b: Array[f64, 2] | None = None,
+    c: Array[f64, 2] | None = None,
+    d: Array[f64, 2] | None = None,
+    e: Array[f64, 2] | None = None,
+    f: Array[f64, 2] | None = None,
+    /,
+) -> Array[f64, 2]:
+    """The matrices one after another down the diagonal and 0 elsewhere, as
+    `scipy.linalg.block_diag`: the covariance of quantities that do not depend on each other, say.
+
+    Takes one to six matrices, of any shapes; for more, call it on its own results. SciPy takes any
+    number.
+    """
+    result = a.copy()
+    if b is not None:
+        result = _joined(result, b)
+    if c is not None:
+        result = _joined(result, c)
+    if d is not None:
+        result = _joined(result, d)
+    if e is not None:
+        result = _joined(result, e)
+    if f is not None:
+        result = _joined(result, f)
+    return result
+
+
+def _joined(first: Array[f64, 2], second: Array[f64, 2]) -> Array[f64, 2]:
+    """`first` at the top left, `second` at the bottom right and 0 elsewhere."""
+    rows, columns = first.shape
+    result = Array.zeros((rows + second.shape[0], columns + second.shape[1]))
+    result[:rows, :columns] = first
+    result[rows:, columns:] = second
+    return result
+
+
+def toeplitz(c: Array[f64, 1], r: Array[f64, 1] | None = None) -> Array[f64, 2]:
+    """The matrix whose first column is `c` and first row `r`, with the same number all along each
+    line from top left to bottom right, as `scipy.linalg.toeplitz`. Without `r` it is symmetric.
+    `r[0]` is not read: the corner is `c[0]`."""
+    if r is None:
+        return toeplitz(c, c)
+    result = Array.zeros((len(c), len(r)))
+    for i in range(len(c)):
+        for j in range(len(r)):
+            result[i, j] = c[i - j] if i >= j else r[j - i]
+    return result
+
+
+def hankel(c: Array[f64, 1], r: Array[f64, 1] | None = None) -> Array[f64, 2]:
+    """The matrix whose first column is `c` and last row `r`, with the same number all along each
+    line from bottom left to top right, as `scipy.linalg.hankel`. Without `r` it is square and 0
+    below the longest such line. `r[0]` is not read: the corner is the last of `c`."""
+    if r is None:
+        return hankel(c, Array.zeros(len(c)))
+    rows = len(c)
+    result = Array.zeros((rows, len(r)))
+    for i in range(rows):
+        for j in range(len(r)):
+            result[i, j] = c[i + j] if i + j < rows else r[i + j - rows + 1]
+    return result
+
+
+def circulant(c: Array[f64, 1]) -> Array[f64, 2]:
+    """The square matrix whose first column is `c` and each next column the one before it moved down
+    by one, the last number coming in at the top, as `scipy.linalg.circulant`. A product with it is
+    the convolution with `c` around a circle."""
+    n = len(c)
+    result = Array.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            result[i, j] = c[i - j if i >= j else i - j + n]
+    return result
+
+
+def companion(a: Array[f64, 1]) -> Array[f64, 2]:
+    """The matrix whose eigenvalues are the roots of the polynomial with the coefficients `a`,
+    highest power first, as `scipy.linalg.companion`. Panics for fewer than two coefficients or a
+    first one of 0, where SciPy raises `ValueError`."""
+    assert len(a) >= 2, "The length of `a` along the last axis must be at least 2."
+    assert a[0] != 0.0, "The first coefficient of `a` must not be zero."
+    n = len(a) - 1
+    result = Array.zeros((n, n))
+    for j in range(n):
+        result[0, j] = -a[j + 1] / a[0]
+    for i in range(1, n):
+        result[i, i - 1] = 1.0
+    return result
+
+
+def hilbert(n: int) -> Array[f64, 2]:
+    """The `n` by `n` matrix with `1 / (i + j + 1)` in row `i` and column `j`, as
+    `scipy.linalg.hilbert`: the classic example of a matrix that is hard to solve with, since its
+    rows are nearly alike."""
+    result = Array.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            result[i, j] = 1.0 / f64(i + j + 1)
+    return result
+
+
+def hadamard(n: int) -> Array[int, 2]:
+    """The `n` by `n` matrix of 1 and -1 whose rows are at right angles to each other, as
+    `scipy.linalg.hadamard`: the signs of an experiment that tries `n - 1` settings at once. Panics
+    unless `n` is a power of 2, where SciPy raises `ValueError`."""
+    assert n > 0 and n & (n - 1) == 0, "n must be a positive integer, and n must be a power of 2"
+    result = Array.zeros((n, n), int)
+    result[0, 0] = 1
+    size = 1
+    while size < n:
+        for i in range(size):
+            for j in range(size):
+                value = result[i, j]
+                result[i + size, j] = value
+                result[i, j + size] = value
+                result[i + size, j + size] = -value
+        size *= 2
+    return result

@@ -60,6 +60,7 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
 | `delimiter` | `""` | the text between two numbers; `""` means any run of whitespace |
 | `skiprows` | `0` | how many lines to skip first, whatever they hold |
 | `max_rows` | `None` | how many rows to read at most; `None` means all |
+| `unpack` | `False` | `True` gives the columns, `t, v = Array.loadtxt("run.txt", unpack=True)` |
 | `usecols` | every column | the columns to read, counted from 0: `2`, `(0, 2)` or a list |
 
 `fname` and `dtype` may be given by position; the rest are given by keyword.
@@ -73,6 +74,10 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
   from the end of each row. The other fields are never read, so they may hold text, and the rows
   may differ in length. One column, `usecols=2` or `usecols=(2,)`, gives a rank-1 array, as in
   NumPy, unless the context needs a table; NumPy gives a plain number when the file has one row.
+- **`unpack=True` gives each name a column.** The result is the table turned on its side, one row
+  for each column of the file, and [an array unpacks into its rows](arrays.md). A file with
+  another number of columns than there are names panics with both counts. From a file of one row
+  each name gets an array of one number, where NumPy gives the number itself.
 - **Lines are read as NumPy reads them.** After the first `skiprows` lines, everything from
   `comments` to the end of a line is dropped, and a line with nothing left is skipped, with the
   default `delimiter` one of whitespace alone too. Any other `delimiter` splits at each place it
@@ -155,14 +160,14 @@ several.
 - **An array of whole numbers** is converted first: `Array.savetxt("n.txt", n.astype(f64),
   fmt="%d")` writes whole numbers up to 2**53 exactly.
 
-### Not built yet
+### Coming
 
-The first version reads and writes `f64` only. NumPy's other keywords, `unpack`, `converters`,
-`ndmin`, `encoding`, `quotechar` and `like` for `loadtxt`, and `encoding` for `savetxt`, are
-compile errors that name the keyword, never ignored. Until they come, `open`, the `str` methods
-and f-strings do the same work by hand ([Text files](files-and-processes.md#text-files)). NumPy also accepts `comments=None` and
-`delimiter=None`; a `str` argument cannot be `None` yet, so for now they are written
-`comments=""` and `delimiter=""`.
+The first version reads and writes `f64` only. NumPy's other keywords, `converters`, `ndmin`,
+`encoding`, `quotechar` and `like` for `loadtxt`, and `encoding` for `savetxt`, are compile errors
+that name the keyword, never ignored. Until they come, `open`, the `str` methods and f-strings do
+the same work by hand ([Text files](files-and-processes.md#text-files)). NumPy also accepts
+`comments=None` and `delimiter=None`; a `str` argument cannot be `None` yet, so for now they are
+written `comments=""` and `delimiter=""`.
 
 ## `.npy` files
 
@@ -604,6 +609,52 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 - **Cost:** the file is built in memory and written in one call.
 - **Not built yet:** a `fits.CompImageHDU` in a list, and `output_verify=`.
 
+### Writing an image piece by piece
+
+An image larger than memory is written with `fits.StreamingHDU`, as in AstroPy (roadmap 4.2.5.15):
+a header that says how large it is to be, then its numbers, some rows at a time.
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
+    header = fits.PrimaryHDU(Array.zeros((0, 4), f32)).header.copy()
+    header["NAXIS2"] = 300
+    with fits.StreamingHDU("long.fits", header) as hdu:
+        for part in range(3):
+            rows = Array.fill((100, 4), f32(part))
+            print(hdu.write(rows))
+    print(fits.getdata("long.fits").shape)
+```
+
+It prints:
+
+```text
+False
+False
+True
+(300, 4)
+```
+
+| Code | Gives | Does |
+| --- | --- | --- |
+| `fits.StreamingHDU(name, header)` | `fits.StreamingHDU` | writes the header to the end of the file `name`, which is made when it is not there. The header of an extension then follows an empty primary HDU, and a primary one in a file that has HDUs becomes that of an image extension |
+| `hdu.write(data)` | `bool` | adds the next numbers, an array of any shape, and says whether the image is complete, which fills its last block |
+| `hdu.writecomplete`, `hdu.size` | `bool`, `int` | whether it is complete, and the bytes of data the header promises |
+| `hdu.close()` | `None` | nothing more: no file stays open between two pieces. The end of a `with` block calls it |
+
+- **The file is AstroPy's**, byte for byte.
+- **Errors.** `write` raises `OSError` for more numbers than the header promises, and `ValueError`,
+  where AstroPy raises `TypeError`, for an array of another type than its `BITPIX`: `f32` for -32,
+  `f64` for -64, and `u8`, `i16`, `i32` and `i64`. Nothing of that piece is written then, nor of one
+  that the disk has no room for. A header without `BITPIX`, `NAXIS` or an axis raises `KeyError`,
+  and a gzipped file `OSError`.
+- **A file whose image is not complete** is short, as with AstroPy, and `fits.open` says so. Unlike
+  `writeto`, which puts a whole file in place, a program stopped halfway leaves what it had written.
+- **Cost:** the memory of one piece, twice. An image of 640 MB in pieces of 4 MB takes 0.3 s and 19
+  MB of memory, where AstroPy takes 0.7 s and 55 MB.
+
 ### Changing the HDUs of a file
 
 `fits.append` adds an HDU to a file and `fits.update` replaces one, each in one call. For more
@@ -717,14 +768,13 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 - **`ext`** is a number. AstroPy's `extname=` and `extver=`, an index for `before` and `after`,
   and `info`'s `output=` are not built.
 
-### Not built yet
+### Coming
 
-ASCII tables, `HCOMPRESS_1` tiles
-(roadmap 4.2.5.4), compressed images of more than three dimensions, memory maps
-and the header methods [FITS
-headers](fits-headers.md#not-built-yet) lists are roadmap 4.2.5's or come later. Each is an error that names it, never silently
-ignored: `getdata` of a table into an array raises `OSError` naming the table, not its bytes as
-pixels.
+Writing ASCII tables, `HCOMPRESS_1` tiles [smoothed on reading](fits-compressed.md#compressed-images),
+compressed images of more than three dimensions, memory maps and the header methods [FITS
+headers](fits-headers.md#coming) lists are roadmap 4.2.5's or come later. Each is an error that
+names it, never silently ignored: `getdata` of a table into an array raises `OSError` naming the
+table, not its bytes as pixels.
 
 ## NetCDF files
 
@@ -919,7 +969,7 @@ the same calls, fill values and padding included; the tests compare them.
   anywhere but first. So does any write to a damaged file whose header puts one variable over
   another, or over the header, before a byte of the file is changed.
 
-### Not built yet
+### Coming
 
 Listing `ds.variables` and `ds.dimensions`, attributes set as `var.units = "K"`, `fill_value=` and
 compression in `createVariable`, subscripts of arrays of indices, booleans or `...`, text variables,

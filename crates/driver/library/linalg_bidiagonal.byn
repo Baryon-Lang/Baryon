@@ -1,0 +1,161 @@
+"""Internal file of `linalg` (decision 0040): the reduction of a matrix to a bidiagonal one by
+Householder reflections, and the way back for its singular vectors (roadmap 3.10.22). A program
+cannot import this file.
+
+J. J. Dongarra, D. C. Sorensen and S. J. Hammarling, "Block reduction of matrices to condensed
+forms for eigenvalue computations" (J. Comput. Appl. Math. 27, 1989). A reflection of a column
+changes every row, and the next one, of a row, needs that row changed. So the reflections of
+`PANEL` columns and rows are only noted, as two pairs of narrow matrices, and the few entries that
+are needed are worked out from these; the rest of the matrix takes them all in two matrix products.
+Half the work stays in products of the matrix and a vector, two for each column.
+"""
+
+from math import copysign, fabs, hypot, sqrt
+from linalg_common import reflection_power, split_exponent, times_power_of_two
+from linalg_qr import gathered
+from linalg_vectors import times_vector, vector_times
+
+# The columns and rows whose reflections are applied to the rest of the matrix together.
+PANEL: Final = 32
+# The reflections that singular vectors and eigenvectors take together on the way back.
+TURNED: Final = 96
+
+
+class Bidiagonal[T: Float](Struct):
+    """An m × n matrix `a`, m not below n, as `q @ b @ pᵀ` with `b` bidiagonal and `q` and `p`
+    products of reflections."""
+
+    # The diagonal of `b`.
+    diagonal: Array[T, 1]
+    # The n - 1 entries of `b` above the diagonal, and a 0.
+    above: Array[T, 1]
+    # The vectors of the reflections: those of `q` in the columns from the diagonal down, those of
+    # `p` in the rows from the entry above the diagonal on. Their first entry, 1, is not there.
+    vectors: Array[T, 2]
+    # The factors of the reflections of `q`.
+    column_factors: Array[T, 1]
+    # The factors of the reflections of `p`.
+    row_factors: Array[T, 1]
+
+
+def bidiagonal[T: Float](a: Owned[Array[T, 2]]) -> Bidiagonal[T]:
+    """Reduces `a`, with no fewer rows than columns: about 2n²(m - n/3) multiply-adds."""
+    m = a.shape[0]
+    n = a.shape[1]
+    diagonal = Array.zeros(n, T)
+    above = Array.zeros(n, T)
+    column_factors = Array.zeros(n, T)
+    row_factors = Array.zeros(n, T)
+    for first in range(0, n, PANEL):
+        stop = min(first + PANEL, n)
+        size = stop - first
+        # The matrix is `a - v.T @ y - x.T @ u` until the panel is done. All four lie along memory.
+        v = Array.zeros((size, m), T)
+        y = Array.zeros((size, n), T)
+        x = Array.zeros((size, m), T)
+        u = Array.zeros((size, n), T)
+        for c in range(first, stop):
+            j = c - first
+            column = a[c:, c].copy()
+            if j > 0:
+                column -= vector_times(y[:j, c].copy(), v[:j, c:])
+                column -= vector_times(u[:j, c].copy(), x[:j, c:])
+            diagonal[c], column_factors[c] = reflection(column)
+            v[j, c:] = column
+            a[c:, c] = column
+            if c == n - 1:
+                break
+            after = c + 1
+            along = vector_times(column, a[c:, after:])
+            if j > 0:
+                along -= vector_times(times_vector(v[:j, c:], column), y[:j, after:])
+                along -= vector_times(times_vector(x[:j, c:], column), u[:j, after:])
+            for i in range(after, n):
+                y[j, i] = along[i - after] * column_factors[c]
+            line = a[c, after:].copy()
+            line -= vector_times(v[: j + 1, c].copy(), y[: j + 1, after:])
+            if j > 0:
+                line -= vector_times(x[:j, c].copy(), u[:j, after:])
+            above[c], row_factors[c] = reflection(line)
+            u[j, after:] = line
+            a[c, after:] = line
+            if after == m:
+                break
+            down = times_vector(a[after:, after:], line)
+            down -= vector_times(times_vector(y[: j + 1, after:], line), v[: j + 1, after:])
+            if j > 0:
+                down -= vector_times(times_vector(u[:j, after:], line), x[:j, after:])
+            for i in range(after, m):
+                x[j, i] = down[i - after] * row_factors[c]
+        if stop < n:
+            # One product of twice the inner length takes less time than two.
+            a[stop:, stop:] -= stacked(v, x, stop).T @ stacked(y, u, stop)
+    return Bidiagonal(diagonal, above, a, column_factors, row_factors)
+
+
+def turn_left[T: Float](b: Bidiagonal[T], vectors: InOut[Array[T, 2]]):
+    """`vectors` becomes `q @ vectors`: the left singular vectors of the bidiagonal matrix, in
+    columns, become those of the matrix it came from."""
+    n = len(b.diagonal)
+    for first in range((n - 1) // TURNED * TURNED, -1, -TURNED):
+        v, t = gathered(b.vectors, b.column_factors, first, min(first + TURNED, n))
+        vectors[first:, :] -= v @ (t @ (v.T @ vectors[first:, :]))
+
+
+def turn_right[T: Float](b: Bidiagonal[T], vectors: InOut[Array[T, 2]]):
+    """`vectors` becomes `vectors @ pᵀ`: the right singular vectors, in rows."""
+    n = len(b.diagonal) - 1
+    if n < 1:
+        return
+    turned = b.vectors[:n, 1:].T.copy()
+    for first in range((n - 1) // TURNED * TURNED, -1, -TURNED):
+        u, t = gathered(turned, b.row_factors, first, min(first + TURNED, n))
+        vectors[:, first + 1 :] -= ((vectors[:, first + 1 :] @ u) @ t.T) @ u.T
+
+
+def stacked[T: Float](top: Array[T, 2], bottom: Array[T, 2], first: int) -> Array[T, 2]:
+    """The rows of `top` and then those of `bottom`, from column `first` on."""
+    rows = top.shape[0]
+    result = Array.zeros((2 * rows, top.shape[1] - first), T)
+    result[:rows, :] = top[:, first:]
+    result[rows:, :] = bottom[:, first:]
+    return result
+
+
+def reflection[T: Float](x: InOut[Array[T, 1]]) -> tuple[T, T]:
+    """The number and the factor `t` for which the reflection `I - t w wᵀ` takes `x` to that number
+    followed by zeros. `x` becomes `w`, whose first entry is 1; `t` is 0 when `x` is so already."""
+    alpha = x[0]
+    below = _length_after_first(x)
+    x[0] = 1.0
+    if below == 0.0:
+        return alpha, 0.0 * alpha
+    beta = -copysign(hypot(alpha, below), alpha)
+    power = reflection_power(beta)
+    if power != 0:
+        for i in range(1, len(x)):
+            x[i] = times_power_of_two(x[i], -power)
+        alpha = times_power_of_two(alpha, -power)
+        beta = -copysign(hypot(alpha, _length_after_first(x)), alpha)
+    scale = 1.0 / (alpha - beta)
+    for i in range(1, len(x)):
+        x[i] *= scale
+    return times_power_of_two(beta, power), (beta - alpha) / beta
+
+
+def _length_after_first[T: Float](x: Array[T, 1]) -> T:
+    """The length of `x` without its first entry. Entries are squared near 1, so none overflows
+    and none is lost."""
+    largest: T = 0.0
+    for i in range(1, len(x)):
+        largest = max(largest, fabs(x[i]))
+    _, power = split_exponent(largest)
+    squares: T = 0.0
+    if power == 0:
+        for i in range(1, len(x)):
+            squares += x[i] * x[i]
+        return sqrt(squares)
+    for i in range(1, len(x)):
+        scaled = times_power_of_two(x[i], -power)
+        squares += scaled * scaled
+    return times_power_of_two(sqrt(squares), power)

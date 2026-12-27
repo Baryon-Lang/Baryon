@@ -95,63 +95,74 @@ def _gaussian_weights(
 
 
 def gaussian_filter1d(
-    input: Array[f64, 1], sigma: f64, axis: int = -1, order: int = 0, mode: str = "reflect",
+    input: Array[f64, 1], sigma: f64, axis: int = -1, order: int = 0, *, mode: str = "reflect",
     cval: f64 = 0.0, truncate: f64 = 4.0, radius: int | None = None,
 ) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
     """`input` smoothed by a Gaussian of standard deviation `sigma`, cut off at `truncate`
     standard deviations or at `radius` points, or with an `order` above 0 the derivative of that
     order of the smoothed line. Raises `ValueError` for a negative radius or order."""
     weights = _gaussian_weights(sigma, order, truncate, radius)
-    return correlate1d(input, weights, axis, mode, cval, 0)
+    return correlate1d(input, weights, axis, mode=mode, cval=cval, origin=0)
 
 
 def gaussian_filter1d(
-    input: Array[f64, 2], sigma: f64, axis: int = -1, order: int = 0, mode: str = "reflect",
+    input: Array[f64, 2], sigma: f64, axis: int = -1, order: int = 0, *, mode: str = "reflect",
     cval: f64 = 0.0, truncate: f64 = 4.0, radius: int | None = None,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """Each line of the image along `axis` smoothed by a Gaussian."""
     weights = _gaussian_weights(sigma, order, truncate, radius)
-    return correlate1d(input, weights, axis, mode, cval, 0)
+    return correlate1d(input, weights, axis, mode=mode, cval=cval, origin=0)
 
 
 def gaussian_filter(
-    input: Array[f64, 2], sigma: f64, order: int = 0, mode: str = "reflect", cval: f64 = 0.0,
+    input: Array[f64, 2], sigma: f64, order: int = 0, *, mode: str = "reflect", cval: f64 = 0.0,
     truncate: f64 = 4.0, radius: int | None = None,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The image smoothed by a Gaussian of standard deviation `sigma` on both axes: the
     one-dimensional filter along axis 0, then along axis 1. An `order` above 0 takes the
     derivative of that order along each axis. A sigma of 1e-15 or less leaves the image as it is.
     Cost: one multiply-add per pixel and weight on each axis, about `16 * sigma` per pixel."""
-    return gaussian_filter(input, (sigma, sigma), (order, order), mode, cval, truncate, radius)
+    return gaussian_filter(
+        input, (sigma, sigma), (order, order), mode=mode, cval=cval, truncate=truncate,
+        radius=radius,
+    )
 
 
 def gaussian_filter(
-    input: Array[f64, 2], sigma: f64, order: tuple[int, int], mode: str = "reflect",
+    input: Array[f64, 2], sigma: f64, order: tuple[int, int], *, mode: str = "reflect",
     cval: f64 = 0.0, truncate: f64 = 4.0, radius: int | None = None,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The image smoothed by a Gaussian, with the derivative of `order[0]` along axis 0 and of
     `order[1]` along axis 1: `(0, 1)` gives the slope along each row."""
-    return gaussian_filter(input, (sigma, sigma), order, mode, cval, truncate, radius)
+    return gaussian_filter(
+        input, (sigma, sigma), order, mode=mode, cval=cval, truncate=truncate, radius=radius,
+    )
 
 
 def gaussian_filter(
-    input: Array[f64, 2], sigma: tuple[f64, f64], order: int = 0, mode: str = "reflect",
+    input: Array[f64, 2], sigma: tuple[f64, f64], order: int = 0, *, mode: str = "reflect",
     cval: f64 = 0.0, truncate: f64 = 4.0, radius: int | None = None,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The image smoothed by a Gaussian with standard deviation `sigma[0]` along axis 0 and
     `sigma[1]` along axis 1."""
-    return gaussian_filter(input, sigma, (order, order), mode, cval, truncate, radius)
+    return gaussian_filter(
+        input, sigma, (order, order), mode=mode, cval=cval, truncate=truncate, radius=radius,
+    )
 
 
 def gaussian_filter(
     input: Array[f64, 2], sigma: tuple[f64, f64], order: tuple[int, int],
-    mode: str = "reflect", cval: f64 = 0.0, truncate: f64 = 4.0, radius: int | None = None,
+    *, mode: str = "reflect", cval: f64 = 0.0, truncate: f64 = 4.0, radius: int | None = None,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
     """The image smoothed by a Gaussian with a standard deviation and a derivative order for each
     axis."""
     result = input.copy()
     if sigma[0] > SMALLEST_SIGMA:
-        result = gaussian_filter1d(result, sigma[0], 0, order[0], mode, cval, truncate, radius)
+        result = gaussian_filter1d(
+            result, sigma[0], 0, order[0], mode=mode, cval=cval, truncate=truncate, radius=radius,
+        )
     if sigma[1] > SMALLEST_SIGMA:
-        result = gaussian_filter1d(result, sigma[1], 1, order[1], mode, cval, truncate, radius)
+        result = gaussian_filter1d(
+            result, sigma[1], 1, order[1], mode=mode, cval=cval, truncate=truncate, radius=radius,
+        )
     return result

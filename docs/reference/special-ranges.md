@@ -15,9 +15,9 @@ argument carries no more digits than an `f64` holds, so no implementation can do
 A range is where the tests and the pre-release sweeps against mpmath found every value right, not
 a proof. The sweeps drew arguments at random over each range, a few hundred to a few thousand a
 function, and also tried the ends: ±∞, NaN, ±1e300, the subnormal numbers and the largest `int`.
-A build test, `crates/driver/tests/build/special_ranges.rs`, checks both ends of every range at
-the promised tolerance on every change, so a change that narrows one fails CI.
-Work to widen a range is planned on the roadmap, one row for each family below.
+A build test, `crates/driver/tests/build/special_ranges.rs` with its two neighbours, checks both
+ends of every range at the promised tolerance on every change, so a change that narrows one fails
+CI. Work to widen a range is planned on the roadmap, one row for each family below.
 
 The ranges hold for every argument whose value fits an `f64`. Where the true value is past the
 largest `f64`, about 1.8e308, the result is ±∞ with the value's sign, and where it is below the
@@ -32,9 +32,9 @@ Roadmap 3.18.22.
 | --- | --- | --- |
 | `gamma`, `rgamma`, `gammasgn`, `gammaln`, `loggamma`, `psi`, `digamma` | Any x, and any complex z for `loggamma` | |
 | `polygamma` | Order 0 to 3,000, any x | Not tested past order 3,000 |
-| `beta`, `betaln` | Any a and b, with these figures instead of the accuracy table's where the logarithms of Γ cancel, as in SciPy: at a negative argument that is not whole, `beta` to about 7,000 ULP (1.5e-12) below −178 and to about 2,500 ULP (3.3e-13) from −50 to −178 with the other argument above 100, and `betaln` to about 200 ULP of the larger of its value and 1 from −18 to −80 (SciPy keeps 3e-15 there; 160 ULP at `betaln(-55.37, 0.0922)`), 1,100 ULP below −80 and 2,500 ULP (3.8e-13) below −200; `beta` with an argument above 200, to about 300 ULP (4.3e-14) | |
-| `poch` | z and z + m from −170 to 170; z to 1e6 with z + m from 10 and \|m\| to 1e5; any whole m with whole z | Formed by logarithms, about 6,000 ULP (1.3e-12) off, as `poch(-292.01499637133645, -48.85050096168075)` |
-| `binom`, `comb` | n to ±2,000, whole or not, except a whole n below 0; k to ±1e15, next to a pole or not | At a whole n below 0, NaN, as SciPy gives, also where k is whole and the limit is finite, as `binom(-397.0, -569.0)`, 6.8e149 |
+| `beta`, `betaln` | Any a and b, whole or not, above 0 or below; `beta` with an argument above 200, to about 300 ULP (4.3e-14) instead of the accuracy table's figure where the logarithm is small. At a negative argument that is not whole, `beta` is off by up to 2e-13 where the value it is reflected to, B(1 − a, a + b) and the like, is below 1e-290, and `betaln` by up to 10 ULP where a and b nearly cancel. At a large negative argument SciPy loses digits: it is 7e-12 off at `beta(-5000.5, 5002.25)` | |
+| `poch` | Any z and m, tested for z from −1e6 to 1e16 | |
+| `binom`, `comb` | n to ±1e7, whole or not, except a whole n below 0; k to ±1e15, next to a pole or not, with n past ±2,000 tested for values from 1e-300 to 1e300 | At a whole n below 0, NaN, as SciPy gives, also where k is whole and the limit is finite, as `binom(-397.0, -569.0)`, 6.8e149 |
 | `factorial`, `perm` | n to 993 | |
 
 ## Error functions and everyday helpers
@@ -47,9 +47,9 @@ Roadmap 3.18.29.
 | `wofz` | The upper half plane, and below it down to Im z = −3 | Not tested further below the axis, where w grows as 2 exp(−z²) and each part overflows on its own, as SciPy's does |
 | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div` | Any argument | |
 | `zeta`, `zetac` | Any x | |
-| Hurwitz `zeta(x, q)` | x above 1 to 60, q to 900 | NaN for x below 1, as SciPy gives, and for q below −1e6; not tested past x = 60, where a value near 1e-306 was 4e-10 off |
-| `exp1`, `expi`, `expn`, `shichi`, `sici`, `spence`, `fresnel` | The tests' ranges: `expn` to order 59 and x 150, `sici` to 6e9, `fresnel` at any x, `spence` to 9e9, the others to where the value overflows | Not tested further |
-| `lambertw` | Branches −3 to 40, \|z\| to 9e289 | Not tested further |
+| Hurwitz `zeta(x, q)` | x above 1 to 1e4, q to 1e300 | NaN for x below 1, as SciPy gives, and for q below −1e6; a value below 1e-290 up to 5e-10 off, as its terms are among the subnormal numbers |
+| `exp1`, `expi`, `expn`, `shichi`, `sici`, `spence`, `fresnel` | `expn` to order 1e5, x from 0.001 to 630; `sici` to 1e15; `spence` from 1e-300 to 1e300; `fresnel` at any x; the others from 1e-300 to where the value overflows | Not tested further |
+| `lambertw` | Branches −1,000 to 1,000, any z | Not tested on further branches |
 
 ## Bessel, Struve, Kelvin and Airy functions
 
@@ -64,7 +64,7 @@ Roadmap 3.18.23.
 | `j0`, `j1`, `y0`, `y1`, `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` | Any x | |
 | `jn`, `yn` | Order to 30, \|x\| to 60 | Not tested further |
 | The Bessel functions of a `complex128` | Orders −18 to 100, \|z\| to 300 | Not tested further; NaN for orders past 1.2e7 where \|z\| is below their square |
-| `struve`, `modstruve` | Orders −60 to 170, any x | From order 170 up the power is formed by its exponent: to about 1,000 ULP (2e-13) off to order 1,000, 3,000 (6e-13) to 3,500 and 5,000 (1.1e-12) to 10,000, and about 1e-11 at an order of 1e6; `struve` from order −60 to −600 about 8,500 ULP (1.2e-12) off, not tested past −600 |
+| `struve`, `modstruve` | Orders −60 to 170, any x | From order 170 up the power is formed by its exponent: to about 1,000 ULP (2e-13) off to order 1,000, 3,000 (6e-13) to 3,500 and 5,000 (1.1e-12) to 10,000, and about 1e-11 at an order of 1e6; at orders from −60 to −2,000 both within 5.4e-12, not tested past −4,000 |
 | `ber`, `bei`, `berp`, `beip`, `ker`, `kei`, `kerp`, `keip`, `kelvin` | Any x | |
 | `airy`, `airye` | x from −1e11 to 1e210 | Digits lost slowly below −1e11, 1e-11 of the envelope at −1e14, and NaN below −1e20 |
 
@@ -76,7 +76,7 @@ Roadmap 3.18.24, with 3.18.18 for large parameters.
 | --- | --- | --- |
 | `hyp0f1` | b from −20,000 to 1,000, x from −2.4e4 to 3e4 | NaN past a parameter of 1.7e7 |
 | `hyp1f1` | \|a\| and \|b\| to 150, x from −1,000 to 1,000; a negative b that is not whole down to −3,000 with x from 0.25 to 2.5 times −b, and to about 700 ULP (1e-13) with x from −2.5 to −0.25 times −b, 1e-10 with b past −2,000; b next to 0 | Where a is above 100 and x below −380 it can be 4e-11 off. A whole a from −900 to −2,000 at a small x is 2e-12 to 1e-11 off, as SciPy is; an a past 1e7 with a small b and x can be 2.4e-10 off, as at `hyp1f1(10000000.5, 0.5, -1.5)`, where SciPy keeps 1.3e-12. A b within 1e-11 of a negative whole number with x below 0 can be 1e-8 off, and 4e-4 at `hyp1f1(48.00000000006358, -105.99999999999685, -450.52154382969644)`, where SciPy is 1e-4 off. A b within 1e-13 of 0 with x below −300 can lose all its digits, as SciPy does: `hyp1f1(64.0, 1.05e-17, -376.6)` gives 1.6e-75 where the value is 1.9e-70. A b from 1e6 up, with x below it and (\|a\| + 2)² max(n, n²) below 1e-8 b for n = \|x/(b − x)\|, keeps 1e-14 at any size; elsewhere past b of about 1e6 b − a rounds a, 5e-10 off at `hyp1f1(-0.0019, 7.1e7, -4.8e8)`, where SciPy is 1.3e-7 off. NaN past x − b of 1.7e7, and for a below 0, x above 0 and b below both a and −x where its series cancels by 10¹⁴ or more. A b above 0 with a − b of 2 or 3 gives NaN where the value is 0, at x from about −1e230 down, as `hyp1f1(3.5, 1.5, -1e250)`, as SciPy does (roadmap 3.18.36) |
-| `hyperu` | a from −35 to 150, b from −150 to 150, x from 1e-300 to 3e4; b − a − 1 a whole number to 400 | Below a = −35 it can lose all its digits (18% off at `hyperu(-89.0, 1.5, 456.7)`), or give NaN or ∞ of the wrong sign; so can a negative a that is not whole with b above a + 1 and within 0.001 of a whole number. With b past 150 a value within a factor of 100 of the largest `f64` can be ∞, as `hyperu(7.28, 373.28, 21.28)`, 1.3e306; with a tiny a and b near 3 such a value can be NaN, as `hyperu(1.96e-9, 3.197, 3.44e-144)`, 3.05e306, and past b of 150 a value past the largest `f64` can be NaN, as `hyperu(0.8268, 252.83, 1.307)`, 5e465. A b of 1e-100 or less in size gives ∞ from x = 1e-20 down, where `hyperu(0.5, 1e-300, 1e-20)` is 1.128; a b within 1e-6 below 1 at a tiny x can be 1e-5 to 1e-9 off, 5e-7 at `hyperu(46.5, 0.999999998778, 1.02e-238)`. SciPy is right on these. Inside the range, a whole a below 0 with a whole b at most 0 can be 3e-11 off where the terms cancel, as `hyperu(-35.0, -1.0, 50.0)`, where SciPy keeps no digit; and an a near −26 with b above 100 can be 1.4e-9 off, as `hyperu(-26.5, 103.0, 58.43)`, where SciPy gives NaN |
+| `hyperu` | a from −150 to 150, b from −150 to 150, x from 1e-300 to 3e4; b − a − 1 a whole number to 400. Beside a zero of the function, and with a below −35 at an x below 1, it is off by up to 5e-12 of the value. Where a is within about 1e-6 of a negative whole number and b far above 1, one rounding of a moves the value by far more than that, and the result is within that change: 1.5e-6 off at `hyperu(-69.000000001, 131.70702496517526, 4.650280526263116)` | Below a = −150 the sweeps, to −400, found the same digits, but a whole a with a whole b at most 0 and a tiny x can give NaN, as `hyperu(-284.0, -2.0, 3.2e-162)`, −5.9e89. With b past 150 a value within a factor of 100 of the largest `f64` can be ∞, as `hyperu(7.28, 373.28, 21.28)`, 1.3e306; with a tiny a and b near 3 such a value can be NaN, as `hyperu(1.96e-9, 3.197, 3.44e-144)`, 3.05e306, and past b of 150 a value past the largest `f64` can be NaN, as `hyperu(0.8268, 252.83, 1.307)`, 5e465. A b of 1e-100 or less in size gives ∞ from x = 1e-20 down, where `hyperu(0.5, 1e-300, 1e-20)` is 1.128; a b within 1e-6 below 1 at a tiny x can be 1e-5 to 1e-9 off, 5e-7 at `hyperu(46.5, 0.999999998778, 1.02e-238)`. SciPy is right on these. Inside the range, a whole a below 0 with a whole b at most 0 can be 3e-11 off where the terms cancel, as `hyperu(-35.0, -1.0, 50.0)`, where SciPy keeps no digit |
 | `hyp2f1` | \|a\|, \|b\| and \|c\| to 20, x from −1e4 to 1, to 5,000 ULP (7e-13) with x from 0.9 to 1; a c that is not whole down to −30,000 with x from −0.9 to 0.9, to 200 ULP; whole negative a, b and c to −30 with c ≤ a or c ≤ b, x from −10 to 11, to 16 ULP, also just past 1, where SciPy can lose every digit | Past parameters of 20 it gives NaN where every form cancels, usually with c − a − b or b − a near a whole number or c next to a negative one, and can lose digits: 42 of 1,500 trial cases with parameters to 60 gave NaN, and none a value more than 1e-9 off. Inside the range, an a (or b) within 1e-10 of 0 with x from −1.5 down can lose digits where SciPy keeps them: 5e-11 off at `hyp2f1(1e-12, 1.0, 1.5, -5.0)`, 6e-8 at 1e-14, 0.7% at 1e-16. With a, b and c all within 1e-4 of negative whole numbers and x past 0.9 it can be 1.6e-7 off, as at `hyp2f1(-6.00003761890263, -9.999999998792205, -20.000000005425754, 0.9825034054609482)` |
 
 ## Parabolic cylinder, Mathieu and spheroidal wave functions
@@ -112,7 +112,7 @@ Roadmap 3.18.27.
 | --- | --- | --- |
 | `gammainc`, `gammaincc`, `gammaincinv`, `gammainccinv` | a to 1e16 near x = a, a to 1e4 elsewhere | |
 | `pdtr`, `pdtrc`, `pdtri`, `chdtr`, `chdtrc`, `chdtri`, `gdtr`, `gdtrc` | As `gammainc` | |
-| `betainc`, `betaincc`, `betaincinv`, `betainccinv` | Shapes from 0.01 to 1e15 with the other shape from 2, or both large, their sum past the largest `f64` included; with both shapes from 2 to 1,000, to 250 ULP (6e-14) instead of the accuracy table's 32 | 1e-12 to 8e-12 off where one shape is far larger than the other. A shape from 1e-6 to 0.01 with the other 30 or more is 2e-12 to 1e-10 off, where SciPy keeps 1e-15; below 1e-6 the series for the small tail keeps it to about 6e-12, as `betaincc(4.2e-19, 8.13, 0.614)`. The inverses with both shapes at most 3e-6 are right to 2e-11, and to 1e-14 below 1e-8 |
+| `betainc`, `betaincc`, `betaincinv`, `betainccinv` | Shapes from 0.01 to 1e15 with the other shape from 2, or both large, their sum past the largest `f64` included; with both shapes from 2 to 1,000, to 250 ULP (6e-14) instead of the accuracy table's 32, and `betainc` and `betaincc` the same with one shape from 0.01 to 1,000 and the other to 1e15 | The inverses are 1e-12 to 8e-12 off where one shape is far larger than the other. A shape from 1e-6 to 0.01 with the other 30 or more is 2e-12 to 1e-10 off, where SciPy keeps 1e-15; below 1e-6 the series for the small tail keeps it to about 6e-12, as `betaincc(4.2e-19, 8.13, 0.614)`. The inverses with both shapes at most 3e-6 are right to 2e-11, and to 1e-14 below 1e-8 |
 | `bdtr`, `bdtrc`, `bdtri`, `nbdtr`, `nbdtrc`, `nbdtri`, `fdtr`, `fdtrc`, `fdtri`, `stdtr`, `stdtrit` | As `betainc`; `stdtr` to 3e-11 from 1e4 to 2e6 degrees of freedom | As `betainc` |
 | `kolmogorov`, `kolmogi`, `smirnov`, `smirnovi` | Any argument; n from 1 to 1.6e7 for `smirnov` | |
 
@@ -124,8 +124,8 @@ Roadmap 3.18.28.
 | --- | --- | --- |
 | `ellipk`, `ellipe` | m below 1 | NaN above 1, as SciPy gives |
 | `ellipkm1` | Any p from 0 | |
-| `ellipkinc`, `ellipeinc` | \|φ\| to 20, m from −0.5 to 1 | Not tested further |
-| `ellipj` | \|u\| to 20, m from 0 to 1 | NaN for m below 0, as SciPy gives; not tested past \|u\| = 20 |
-| `elliprc`, `elliprd`, `elliprf` | Arguments to 1e20 and their ratios to 1e40 | Not tested further |
+| `ellipkinc`, `ellipeinc` | \|φ\| to 1e15, m from −1e300 to 1 | Not tested further |
+| `ellipj` | \|u\| to 1e16, m from 0 to 1 | NaN for m below 0, as SciPy gives; not tested past \|u\| = 1e16, where neighbouring `f64`s are more than a radian apart |
+| `elliprc`, `elliprd`, `elliprf` | Any arguments, a negative y for `elliprc` included | |
 | `elliprg` | Arguments from 1e-320 to 1e308 | |
 | `elliprj` | Arguments from 1e-300 to 1e300; to about 150 ULP (1.6e-14) instead of the accuracy table's 8 where arguments from 1e157 meet ones below 1e-190, where SciPy gives NaN | |

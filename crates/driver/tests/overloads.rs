@@ -114,6 +114,33 @@ def main() -> Raises[None, ValueError]:
     );
 }
 
+/// Whole numbers and floats written in one list are floats in any order, as in `Array(...)`, and a
+/// whole-number variable beside a float stays an error (issue #3151, roadmap
+/// 1.9.2231).
+#[test]
+fn whole_numbers_beside_floats_in_a_list_fit_a_list_of_floats() {
+    let program = "
+from stats import percentile
+
+
+def main():
+    x = Array([1.0, 2.0, 3.0])
+    first = percentile(x, [2.5, 50, 97.5])
+    later = percentile(x, [2, 50, 97.5])
+    signed = percentile(x, q=[-0, 100.0])
+    half = 50
+    print(first, later, signed, percentile(x, [half, 97.5]))
+";
+    assert_eq!(
+        messages(&check_one(program)),
+        [
+            "error: list items must share one type, found `i64` and `f64`",
+            "   = note: write each number as the same type: `1.0` for `1`, and `f64(n)` for an \
+             integer `n`",
+        ]
+    );
+}
+
 /// A function of one number given an array says what to do, and a call whose argument has no type,
 /// after an error of its own, reports nothing more about its type parameters.
 #[test]
@@ -159,6 +186,78 @@ def main():
     print(twice(special.loggamma, complex(3.0, 1.0)))
 ";
     assert_eq!(check_one(program), "");
+}
+
+/// An overload whose further parameters all have defaults fits a shorter `Callable`, as a function
+/// without overloads does, and the one with exactly the `Callable`'s parameters comes first
+/// (roadmap 1.7.159): `trapezoid(y)` stands in 0.5.0 programs that integrate with a function.
+#[test]
+fn an_overload_with_defaults_fits_a_shorter_callable() {
+    let program = r"
+from fft import fft
+from integrate import trapezoid
+
+
+def of_line(f: Callable[[Array[f64, 1]], f64], y: Array[f64, 1]) -> f64:
+    return f(y)
+
+
+def of_lines(f: Callable[[Array[f64, 2]], Array[f64, 1]], y: Array[f64, 2]) -> Array[f64, 1]:
+    return f(y)
+
+
+def spectrum(
+    f: Callable[[Array[f64, 1], int | None], Array[complex128, 1]], y: Array[f64, 1]
+) -> Array[complex128, 1]:
+    return f(y, 8)
+
+
+def main():
+    print(of_line(trapezoid, Array([1.0, 2.0])), of_lines(trapezoid, Array([[1.0, 2.0]])))
+    print(spectrum(fft, Array([1.0, 2.0])))
+";
+    assert_eq!(check_one(program), "");
+}
+
+/// A parameter after `*` is never one the `Callable` passes, which gives its arguments by position:
+/// `sharex` of `subplots` here (roadmap 1.7.159).
+#[test]
+fn an_overload_is_not_given_a_named_argument_by_position() {
+    let program = r"
+from byplot import Figure, subplots
+
+
+def drawn(new: Callable[[int, int, tuple[f64, f64], bool], Figure]) -> Figure:
+    return new(1, 2, (6.4, 4.8), True)
+
+
+def main():
+    fig = drawn(subplots)
+";
+    assert_eq!(
+        messages(&check_one(program))[0],
+        "error: no overload of `subplots` has the signature this `Callable` needs"
+    );
+}
+
+/// A parameter without a default is never left out.
+#[test]
+fn an_overload_that_needs_more_is_refused() {
+    let program = r"
+from integrate import trapezoid
+
+
+def needs_less(f: Callable[[], f64]) -> f64:
+    return f()
+
+
+def main():
+    print(needs_less(trapezoid))
+";
+    assert_eq!(
+        messages(&check_one(program))[0],
+        "error: no overload of `trapezoid` has the signature this `Callable` needs"
+    );
 }
 
 #[test]
@@ -419,13 +518,12 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     assert_eq!(
         notes,
         [
-            "`p0` takes `Array[f64, 1]` or `f64 | None` or `Array[f64, 1] | None`, found \
-             `list[f64]`; write `1.5`",
+            "with the other arguments, `p0` takes `f64 | None`, found `list[f64]`; write `1.5`",
             "with the other arguments, `p0` takes `f64 | None`, found `Array[f64, 1]`; write `1.5`",
             "with the other arguments, `p0` takes `f64 | None`, found `Array[f64, 1]`",
             "`bounds` takes `tuple[Array[f64, 1], Array[f64, 1]]` or `tuple[f64, f64]`, found \
              `tuple[list[f64], list[i64]]`; write `(0.0, 5)`",
-            "`p0` takes `Array[f64, 1]` or `f64 | None` or `Array[f64, 1] | None`, found \
+            "`p0` takes `Array[f64, 1]` or `f64 | None` or `Array[f64, 1] | None` or 1 more, found \
              `list[i64]`",
         ],
         "{output}"

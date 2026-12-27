@@ -91,7 +91,7 @@ def circular_peaks(
     reach = min(radius, f64(data.shape[0] + data.shape[1] + 1))
     footprint = circle(reach)
     if reach < _MIN_FAST_RADIUS:
-        return data == maximum_filter(data, footprint, "constant", 0.0)
+        return data == maximum_filter(data, footprint=footprint, mode="constant", cval=0.0)
     side = footprint.shape[0]
     around = extreme_box(data, (side, side), "constant", 0.0, (0, 0), False)
     half_side = int(reach / sqrt(2.0))
@@ -418,7 +418,7 @@ def _found(
     if circular:
         peaks = circular_peaks(image, radius)
     elif footprint is not None:
-        peaks = image == maximum_filter(image, footprint, "constant", 0.0)
+        peaks = image == maximum_filter(image, footprint=footprint, mode="constant", cval=0.0)
     else:
         peaks = image == extreme_box(image, limits.box_size, "constant", 0.0, (0, 0), False)
     for y in prange(rows):

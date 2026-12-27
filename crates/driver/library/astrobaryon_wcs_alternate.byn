@@ -1,0 +1,40 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.18.66): the other systems of one header,
+which FITS WCS paper I marks with a letter after the keyword, `CTYPE1A`, for `WCS(header, key="A")`
+and `find_all_wcs`. A camera's header may give the sky, and as system `A` the detector in
+millimetres. Internal to `astrobaryon.wcs`, which re-exports `find_all_wcs`.
+
+The cards of the system asked for are read as if they had no letter, so every system goes through
+the same steps.
+"""
+
+import fits
+
+from astrobaryon_wcs_letters import alternate_keys
+from astrobaryon_wcs_wcs import WCS
+
+
+def find_all_wcs(header: fits.Header) -> Raises[list[WCS], KeyError | ValueError]:
+    """Every world coordinate system `header` describes, AstroPy's `find_all_wcs`: the one without a
+    letter first, then `A` to `Z`, each with its letter in `w.wcs.alt`. None has a `pixel_shape`, as
+    in AstroPy. A header with a number of axes and nothing else has one, linear. Raises as
+    `WCS(header)` does."""
+    found: list[WCS] = []
+    for key in alternate_keys(header):
+        made = WCS(header, key=key)
+        made.pixel_shape = None
+        made._sizes = [0] * made.naxis
+        found.append(made)
+    return found
+
+
+def add_stokes_axis_to_wcs(wcs: WCS, add_before_ind: int) -> Raises[WCS, ValueError]:
+    """`wcs` with a new axis of the type and the name `STOKES`, its position among the axes
+    `add_before_ind`, counted from 0: `add_stokes_axis_to_wcs(w, 2)` of an image's puts it last, the
+    order of a radio telescope's cubes. Its values are the numbers of the Stokes parameters, 1 for
+    the first plane, I, until `crval` is set. Raises `ValueError` as `WCS.sub`."""
+    axes = [i + 1 for i in range(wcs.naxis)]
+    axes.insert(add_before_ind, 0)
+    made = wcs.sub(axes)
+    made.wcs.ctype[add_before_ind] = "STOKES"
+    made.wcs.cname[add_before_ind] = "STOKES"
+    return made

@@ -11,7 +11,7 @@ itself.
 | [`parse(source)`](#reading) | The `ElementTree` of the document in a file; its `root` is the root `Element` |
 | [`iterparse(source, tag)`](#files-larger-than-memory) | The elements named `tag` in a file, one after another |
 | [`tostring(element, default_namespace="")`](#writing) | The XML text of an element and all in it |
-| [`ElementTree(element)`](#writing) | A document to write: `tree.write(file_or_filename, xml_declaration=False, default_namespace="")` |
+| [`ElementTree(element)`](#writing) | A document to write: `tree.write(file_or_filename, *, xml_declaration=False, default_namespace="")` |
 | [`Element(tag, attrib=None)`](#elements) | An element with nothing in it |
 
 ```python
@@ -121,7 +121,7 @@ Whatever is written reads back as the same tree: a name or a character XML canno
 | --- | --- | --- |
 | `root[0]`, `len(root)`, `for child in root` | `root.children[0]`, `len(root.children)`, `for child in root.children` | The children are a field, a list like any other |
 | `tree.getroot()` | `tree.root` | A method cannot give back a borrow of a field |
-| `findtext` takes `[...]`, `..` and `{*}` in a path | It stops the program | Not built yet |
+| `findtext` takes `[...]`, `..` and `{*}` in a path | It stops the program | Coming |
 | `find`, `findall`, `iter`, `SubElement` | `findtext`, or a loop over `children`; build an element, then append it | They would give copies, and a change to a copy would not reach the tree |
 | `e.text` and `e.tail` are `None` when there is none | `""` | XML does not tell them apart |
 | `ET.ParseError`, with `position` | `ValueError`, with the place in its message | |

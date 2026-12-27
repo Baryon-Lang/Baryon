@@ -260,7 +260,7 @@ of them, where pandas 3.1.2 takes 0.18 s and 0.17 s.
 - **`to_parquet` needs a path.** In pandas, `df.to_parquet()` with no path gives the bytes
   back.
 
-## Not built yet
+## Coming
 
 - Writing with another codec than Snappy, and the page indexes some writers add beside the
   statistics.

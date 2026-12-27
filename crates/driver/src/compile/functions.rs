@@ -200,6 +200,17 @@ fn defaulted(tree: &SyntaxTree, function: NodeId) -> impl Iterator<Item = NodeId
         .filter_map(|parameter| tree.child(parameter, Role::Name))
 }
 
+/// Whether a program or a test can start at a function with `signature`: it takes nothing and gives
+/// `None`, or `None` or an error.
+pub(super) fn can_start<'db>(database: &'db dyn TypeDb, signature: &types::Signature<'db>) -> bool {
+    let returns_none = match signature.returns.kind(database) {
+        TypeKind::None => true,
+        TypeKind::Fallible { value, .. } => matches!(value.kind(database), TypeKind::None),
+        _ => false,
+    };
+    signature.parameters.is_empty() && returns_none
+}
+
 /// Whether the function `item`, whose signature is `signature`, is compiled once per call's
 /// arguments, from the calls that reach it, rather than once on its own: it has type
 /// parameters, it is a method of a class that has them (roadmap 1.9.18), or it has a

@@ -192,7 +192,7 @@ pub(crate) fn link(
     };
     let scratch = crate::scratch::create("build")?;
     let objects: Vec<PathBuf> = (0..modules.len())
-        .map(|index| scratch.join(format!("module{index}.o")))
+        .map(|index| scratch.path().join(format!("module{index}.o")))
         .collect();
     let started = Instant::now();
     let mut compiled = started;
@@ -203,7 +203,7 @@ pub(crate) fn link(
     let mut lld_flag = found.and_then(|(_, linker)| linker);
     let result = compile_objects(
         &clang,
-        &scratch,
+        scratch.path(),
         modules,
         &objects,
         optimize,
@@ -262,7 +262,7 @@ pub(crate) fn link(
         }
     });
     let linked = Instant::now();
-    let _ = fs::remove_dir_all(&scratch);
+    drop(scratch);
     result.map(|()| Linked {
         machine_code: compiled - started,
         link: linked - compiled,

@@ -2,6 +2,8 @@
 program imports from `signal`.
 """
 
+from signal_lines import check_axis, each_line
+
 
 def _weights(size: int, order: int, at: f64, deriv: int) -> Array[f64, 1]:
     """What to multiply `size` values by, at the points 0, 1, 2 and so on, for the sum to be the
@@ -100,7 +102,7 @@ def savgol_filter(
     polyorder: int,
     deriv: int = 0,
     delta: f64 = 1.0,
-    *,
+    axis: int = -1,
     mode: str = "interp",
     cval: f64 = 0.0,
 ) -> Array[f64, 1]:
@@ -113,6 +115,7 @@ def savgol_filter(
     others go on past the end: "mirror", "nearest" with the last value, "wrap" with the other end,
     or "constant" with `cval`.
     """
+    check_axis(axis)
     known = ["mirror", "constant", "nearest", "interp", "wrap"]
     assert mode in known, "mode must be 'mirror', 'constant', 'nearest' 'wrap' or 'interp'."
     n = len(x)
@@ -140,6 +143,26 @@ def savgol_filter(
             end = _weights(window_length, polyorder, at, deriv) / delta**deriv
             y[n - half + i] = (end * x[last:n]).sum()
     return y
+
+
+def savgol_filter(
+    x: Array[f64, 2],
+    window_length: int,
+    polyorder: int,
+    deriv: int = 0,
+    delta: f64 = 1.0,
+    axis: int = -1,
+    mode: str = "interp",
+    cval: f64 = 0.0,
+) -> Array[f64, 2]:
+    """`savgol_filter` of each row of `x`, or with `axis=0` of each column."""
+    return each_line(
+        x,
+        axis,
+        lambda line: savgol_filter(
+            line, window_length, polyorder, deriv, delta, mode=mode, cval=cval
+        ),
+    )
 
 
 _TOO_LONG: Final = (
@@ -221,6 +244,16 @@ def medfilt(volume: Array[f64, 2], kernel_size: tuple[int, int]) -> Array[f64, 2
             if j >= 0:
                 result[i, j] = window[high * wide // 2]
     return result
+
+
+def medfilt2d(input: Array[f64, 2], kernel_size: int = 3) -> Array[f64, 2]:
+    """`medfilt` of an image, as `scipy.signal.medfilt2d`."""
+    return medfilt(input, kernel_size)
+
+
+def medfilt2d(input: Array[f64, 2], kernel_size: tuple[int, int]) -> Array[f64, 2]:
+    """The median of the box of pixels about each, of `kernel_size` rows and columns."""
+    return medfilt(input, kernel_size)
 
 
 def _calmed(value: f64, mean: f64, variance: f64, noise: f64) -> f64:

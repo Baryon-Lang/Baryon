@@ -45,14 +45,14 @@ pub(crate) fn run(
         return finish(running, &kept.program);
     }
     let scratch = scratch::create("run")?;
-    let program = scratch.join(PROGRAM);
+    let program = scratch.path().join(PROGRAM);
     let profile = options.profile;
     let built = compile_files(files, started, root, &program, options, |session, root| {
         session
             .compile_parts(root, profile, parts(profile))
             .map(|modules| (modules, Vec::new()))
     });
-    let ran = built.and_then(|built| match built {
+    built.and_then(|built| match built {
         Ok(_) => {
             // The program starts first: a copy on the disk takes 10 ms, more on a slow one, and
             // nobody should wait that long for the first line of output. It could put another file
@@ -68,9 +68,7 @@ pub(crate) fn run(
             finish(running, &program)
         }
         Err(code) => Ok(code),
-    });
-    let _ = fs::remove_dir_all(&scratch);
-    ran
+    })
 }
 
 /// Waits for `program`, started as `running`, and gives the exit status `baryon run` ends with.

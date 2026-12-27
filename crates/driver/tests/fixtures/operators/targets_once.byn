@@ -1,0 +1,89 @@
+"""In-place operators whose targets hold calls that print: each call runs once, as in Python."""
+
+from collections import defaultdict
+
+
+class Tally(Struct):
+    """Counts by name, a class that takes its keys."""
+
+    names: list[str]
+    counts: list[int]
+
+    def __getitem__(self, name: str) -> int:
+        for k, known in enumerate(self.names):
+            if known == name:
+                return self.counts[k]
+        return 0
+
+    def __setitem__(self: InOut[Self], name: Owned[str], count: int):
+        for k, known in enumerate(self.names):
+            if known == name:
+                self.counts[k] = count
+                return
+        self.names.append(name)
+        self.counts.append(count)
+
+
+class Vector(Struct):
+    """Numbers that add element by element and own their memory."""
+
+    parts: list[float]
+
+    def __add__(self, other: Vector) -> Vector:
+        return Vector([a + b for a, b in zip(self.parts, other.parts)])
+
+
+class Body(Struct):
+    """Something with a place and a list of its earlier ones."""
+
+    place: Vector
+    path: list[Vector]
+
+
+def say(text: str) -> str:
+    print("say", text)
+    return text + "!"
+
+
+def at(n: int) -> int:
+    print("at", n)
+    return n
+
+
+def vector(x: float) -> Vector:
+    print("vector", x)
+    return Vector([x])
+
+
+def body(n: int) -> Body:
+    print("body", n)
+    return Body(Vector([1.0]), [Vector([2.0]), Vector([3.0])])
+
+
+def main():
+    names = ["ann", "bob", "cid", "dee", "eve", "fay", "gus"]
+    counts = defaultdict[str, int](int)
+    counts[names.pop()[0]] += 1
+    counts[names.pop()[0:2]] += 2
+    counts[say("gale")[at(0)]] += at(5)
+    counts[say("gale")[::2]] *= 3
+    print(dict(counts), names)
+    nested = defaultdict[str, defaultdict[str, int]](lambda: defaultdict[str, int](int))
+    nested[say("ab")[0]][say("cd")[1]] += at(2)
+    print(dict(nested["a"]))
+    tally = Tally([], [])
+    tally[names.pop()[0]] += 1
+    tally[say("eel")[at(0)]] += 4
+    tally[names[at(1)][at(0)]] += 7
+    tally[say("whole")] += 8
+    print(tally.names, tally.counts, names)
+    bodies = [body(1), body(2), body(3)]
+    bodies.pop().place += vector(1.0)
+    bodies[at(1)].path[at(0)] += vector(4.0)
+    print(len(bodies), bodies[1].path[0].parts)
+    body(4).path[at(1)] += vector(2.0)
+    [vector(1.0), vector(2.0)][at(0)] += vector(5.0)
+    for first in [True, False]:
+        (body(5) if first else body(6)).place += vector(1.0)
+        (body(5) if first else body(6)).path[at(0)] += vector(2.0)
+        ([vector(1.0)] if first else [vector(2.0)])[at(0)] += vector(3.0)

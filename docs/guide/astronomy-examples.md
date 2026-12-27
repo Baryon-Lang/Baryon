@@ -658,8 +658,7 @@ from math import sqrt
 
 
 def main() -> Raises[None, OSError | ValueError | NonFiniteValueError]:
-    table = Array.loadtxt("spectrum.txt")
-    wave, flux, error = table[:, 0].copy(), table[:, 1].copy(), table[:, 2].copy()
+    wave, flux, error = Array.loadtxt("spectrum.txt", unpack=True)
     guess = models.Gaussian1D(20.0, 6568.0, 3.0) + models.Const1D(9.0)
     fitter = LevMarLSQFitter()
     fit = fitter(guess, wave, flux, weights=1.0 / error)
@@ -684,8 +683,7 @@ moving away at 283.5 km/s
 ```
 
 `fit_info` is `None` before the first fit, and `param_cov` when the errors cannot be found, so the
-program asks before it reads them. `loadtxt` gives the whole table, and `table[:, 0]` is its first
-column.
+program asks before it reads them.
 
 ## 8. Find a period and fold a light curve
 

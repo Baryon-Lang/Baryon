@@ -75,3 +75,34 @@ fn naive_moments_follow_the_computers_clock() -> io::Result<()> {
         include_str!("../fixtures/datetime_module/local_clock.txt"),
     )
 }
+
+/// One span divided by another is rounded once, as Python rounds it, however long they are: past
+/// 285 years their microseconds are no longer whole numbers that an `f64` holds (issue #3252).
+#[test]
+fn long_spans_are_divided_as_pythons() -> io::Result<()> {
+    let program = "\
+from datetime import timedelta
+
+
+def main():
+    print(timedelta(2812639, 33481, 777820) / timedelta(1703806, 85463, 967127))
+    print(timedelta(-2812639, 33481, 777820) / timedelta(1703806, 85463, 967127))
+    print(timedelta(microseconds=2**60 + 2**7) / timedelta(microseconds=1))
+    print(timedelta(microseconds=2**60 + 3 * 2**7) / timedelta(microseconds=1))
+    print(timedelta(microseconds=1) / timedelta(days=106751990))
+    print(timedelta(days=106751990) / timedelta(days=3), timedelta() / timedelta(days=106751990))
+    print(timedelta(days=1) / timedelta(hours=7))
+";
+    prints_in_new_york("datetime-long-spans", program, LONG_SPANS)
+}
+
+/// What Python 3.13 prints for the program of [`long_spans_are_divided_as_pythons`].
+const LONG_SPANS: &str = "\
+1.6507969537657954
+-1.650796498877913
+1.152921504606847e+18
+1.1529215046068475e+18
+1.0842021843409266e-19
+35583996.666666664 0.0
+3.4285714285714284
+";

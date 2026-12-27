@@ -1,0 +1,48 @@
+narrow 10800 473244883 2960 910896543
+wide 45000 560862407 4839 199872216
+patch 5 17920 860809685 598 25351027
+patch 41 51000 594082369 11900 876989675
+sigma 15600 73070887 2134 118251863
+percent 15600 781857499 1814 602082846
+percent low 2867 984820244 0 0
+percent high 2867 476840645 2867 874533502
+no opening 15600 291799593 1397 322313212
+wide opening 15600 475974626 1167 248941987
+crowded 28000 913369131 0 0
+  The background value of the Moran's I statistic could not be estimated, probably because nearly all of the patches contain sources or the background changes strongly across each patch. The source mask may be incomplete. Use the percent keyword or a smaller patch_size instead.
+noise 18200 426420892 0 0
+smaller than the patch 0 205307154 0 0
+  None of the pixels has a value of the Moran's I statistic, so no pixels were flagged as sources. The statistic is undefined if all of the pixels are excluded, if the data are constant, or if the image is much smaller than the patch.
+a few rows 2700 619422328 324 484482573
+one column 0 359840455 0 0
+  None of the pixels has a value of the Moran's I statistic, so no pixels were flagged as sources. The statistic is undefined if all of the pixels are excluded, if the data are constant, or if the image is much smaller than the patch.
+nan and inf 26646 358939868 1918 523935362
+masked 6593 169133391 1082 871468219
+masked block 10400 580535167 1698 381722773
+hot pixels 13200 884084495 1967 980758786
+blank edges 16029 207722862 3931 733967243
+blank frame 22776 441236111 22776 591246748
+  Filling the holes in the flagged regions flagged nearly all of the image. The edges of a blank region that is filled with a constant value (e.g., zeros) were probably flagged, and they enclose the rest of the image. Exclude such regions with the mask keyword.
+constant 0 347836954 0 0
+  None of the pixels has a value of the Moran's I statistic, so no pixels were flagged as sources. The statistic is undefined if all of the pixels are excluded, if the data are constant, or if the image is much smaller than the patch.
+all masked 0 217379503 0 0
+  None of the pixels has a value of the Moran's I statistic, so no pixels were flagged as sources. The statistic is undefined if all of the pixels are excluded, if the data are constant, or if the image is much smaller than the patch.
+weights 29700 233615262 2023 551576819
+extreme weights 28181 206041004 2359 314743434
+NDData 8103 656994633
+NDData 960 406020765
+both masks 7341 581598617 960 406020765
+large 1100000 664257637 91637 854061463
+large percent 1100000 664257637 126769 387478887
+off the grid 29996 341597879 387 146354370
+patch_size must be a positive integer, got 0
+patch_size must be an odd integer larger than 3
+patch_size must be an odd integer larger than 3
+n_sigma must be a finite positive number, got 0.0
+n_sigma must be a finite positive number, got inf
+percent must be a number in the range (0, 100), got 0.0
+percent must be a number in the range (0, 100), got 100.0
+percent must be a number in the range (0, 100), got nan
+opening_iterations must be a nonnegative integer, got -1
+mask must have the same shape as data
+weights must have the same shape as data

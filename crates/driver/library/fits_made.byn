@@ -9,13 +9,14 @@ read, and of a table asks `hdu_table_plan`, then `hdu_table_read`.
 
 import os
 
+from fits_ascii import ascii_held, ascii_start, binary_cards, is_ascii, starts_ascii
 from fits_gzip import alone
 from fits_make import bitpix_of, image_header, stored, table_header, zero_of
 from fits_open import HDU, hdu_made
 from fits_tiles import tiles
 from fits_tiles_header import data_bytes, header_in, text, value
 from frame_fits import fits_table_cards, fits_table_columns
-from frame_fits_columns import FitsRead, fits_table_held
+from frame_fits_columns import FitsRead, fits_table_held, fits_table_read
 from frame_fits_write import fits_card
 
 
@@ -81,23 +82,38 @@ def hdu_table_plan(hdu: HDU, names: list[str]) -> Raises[list[int], OSError | Va
     """The compiler's call for `hdu.data` where a `DataFrame` is needed: `fits_table_plan` of
     `<std>/frame_fits.byn` for the columns `names` of the HDU's table."""
     path = hdu_label(hdu)
-    # The layout's cards are found first, whatever the program did to the header's.
-    cards = [card.copy() for card in hdu._place.layout]
-    start = 0
-    size = len(hdu._place.held)
     if hdu._place.path != "":
         cards, start = fits_table_cards(path, hdu._place.ext)
-        size = os.path.getsize(path)
-    elif text(value(cards, "XTENSION")) != "BINTABLE":
+        return fits_table_columns(cards, path, start, os.path.getsize(path), names, [])
+    held = _held_cards(hdu)
+    size = len(hdu._place.held)
+    if is_ascii(held):
+        mark = ascii_start(0)
+        return fits_table_columns(binary_cards(held, path), path, mark, size, names, [])
+    if text(value(held, "XTENSION")) != "BINTABLE":
         raise ValueError("the HDU is an image, not a binary table")
-    else:
-        for card in hdu._place.cards:
-            cards.append(card.copy())
-        for card in hdu.header._cards:
-            cards.append(card.copy())
-    return fits_table_columns(cards, path, start, size, names, [])
+    return fits_table_columns(held, path, 0, size, names, [])
+
+
+def _held_cards(hdu: HDU) -> list[str]:
+    """Every card of an HDU held in memory, those of its layout first, whatever the program did to
+    the header's."""
+    cards = [card.copy() for card in hdu._place.layout]
+    for card in hdu._place.cards:
+        cards.append(card.copy())
+    for card in hdu.header._cards:
+        cards.append(card.copy())
+    return cards
 
 
 def hdu_table_read(plan: list[int], hdu: HDU) -> Raises[FitsRead, OSError | ValueError]:
-    """The compiler's call after `hdu_table_plan`: the planned columns, read."""
-    return fits_table_held(plan, hdu._place.path, hdu._place.held)
+    """The compiler's call after `hdu_table_plan`: the planned columns, read. An ASCII table's are
+    those of the binary table that `<std>/fits_ascii.byn` makes of it."""
+    if not starts_ascii(plan[2]):
+        return fits_table_held(plan, hdu._place.path, hdu._place.held)
+    if hdu._place.path != "":
+        return fits_table_read(plan, hdu._place.path)
+    held = ascii_held(_held_cards(hdu), hdu._place.held, hdu_label(hdu), plan)
+    binary = plan.copy()
+    binary[2] = 0
+    return fits_table_held(binary, "", held)

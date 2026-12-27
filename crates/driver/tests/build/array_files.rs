@@ -3,7 +3,7 @@
 //!
 //! The files in `tests/fixtures/array_files` were written by `NumPy`; its `README.md` says how.
 
-use super::{baryon_build, package};
+use super::{baryon_build, error_report, package};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -196,7 +196,7 @@ def main() -> Raises[None, OSError]:
          True no/such/directory/grid.bin\n"
     );
     assert_eq!(
-        String::from_utf8_lossy(&run.stderr),
+        error_report(&run),
         "error: OSError: [Errno 21] Is a directory: '.'\n"
     );
 }
@@ -248,7 +248,7 @@ def main() -> Raises[None, OSError]:
     assert_eq!(run.status.code(), Some(1), "{run:?}");
     assert_eq!(String::from_utf8_lossy(&run.stdout), "False\nTrue 2.5\n");
     assert_eq!(
-        String::from_utf8_lossy(&run.stderr),
+        error_report(&run),
         "error: OSError: the file holds 4096 elements of 8 bytes after the offset, fewer than the \
          4160 asked for: 'heat.bin'\n"
     );

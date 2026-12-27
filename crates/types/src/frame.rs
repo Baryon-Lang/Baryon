@@ -101,7 +101,9 @@ impl<'db> Column<'db> {
     /// every reader of a column asks here instead of building the array type itself. A column
     /// of quantities, `Quantity[u.pc]`, is an array with the unit, `Quantity[Array[f64, 1],
     /// u.pc]` (decision 0100). A column of `Time`s, `Time[f64]`, is the class's array form,
-    /// `Time[Array[f64, 1]]`: one value whose fields are arrays, not an array of values.
+    /// `Time[Array[f64, 1]]`: one value whose fields are arrays, not an array of values. A class
+    /// with no type argument has no such form, so a column of `datetime`s is an array of them,
+    /// `Array[datetime, 1]`.
     ///
     /// # Example
     ///
@@ -150,7 +152,7 @@ impl<'db> Column<'db> {
                 ),
                 unit: unit.clone(),
             },
-            TypeKind::Struct(class) => TypeKind::Struct(Nominal {
+            TypeKind::Struct(class) if !class.arguments.is_empty() => TypeKind::Struct(Nominal {
                 arguments: class
                     .arguments
                     .iter()

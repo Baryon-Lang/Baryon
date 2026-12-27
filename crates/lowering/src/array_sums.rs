@@ -146,6 +146,11 @@ impl<'db> Builder<'db> {
         let total = self.temporary(counted, node);
         let zero = Operand::Constant(self.number_constant(counted, 0));
         self.assign(Place::from(total), Rvalue::Use(zero), node);
+        if self.adds_in_blocks(ty, element) {
+            self.add_in_blocks(total, (source, element), &lengths, node);
+            let rvalue = self.coerce(Operand::Copy(Place::from(total)), counted, result);
+            return self.assign(place, rvalue, node);
+        }
         self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
             let value = source.clone().project(Projection::Index(indices.to_vec()));
             let value = builder.as_term(value, element, counted, node);
@@ -285,7 +290,7 @@ impl<'db> Builder<'db> {
 
     /// The element at `value`, of type `element`, as a term of a sum that adds in `counted`:
     /// converted through a temporary when the types differ, and read as it is otherwise.
-    fn as_term(
+    pub(crate) fn as_term(
         &mut self,
         value: Place,
         element: types::Type<'db>,

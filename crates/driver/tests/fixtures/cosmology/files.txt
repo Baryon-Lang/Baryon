@@ -1,0 +1,307 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string, subtype: json}
+# - {name: H0, unit: km / (Mpc s), datatype: float64, description: Hubble constant at z=0.}
+# - {name: Om0, datatype: float64, description: Omega matter; matter density/critical density at z=0.}
+# - {name: Tcmb0, unit: K, datatype: float64, description: Temperature of the CMB at z=0.}
+# - {name: Neff, datatype: float64, description: Number of effective neutrino species.}
+# - {name: m_nu, datatype: string, description: Mass of neutrino species., subtype: json}
+# - {name: Ob0, datatype: float64, description: Omega baryon; baryonic matter density/critical density at z=0.}
+# meta: !!omap
+# - {cosmology: FlatLambdaCDM}
+# - __serialized_columns__:
+#     H0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: km / (Mpc s)}
+#       value: !astropy.table.SerializedColumn {name: H0}
+#     Tcmb0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: K}
+#       value: !astropy.table.SerializedColumn {name: Tcmb0}
+# schema: astropy-2.0
+name H0 Om0 Tcmb0 Neff m_nu Ob0
+null 70.0 0.3 0.0 3.04 null 0.0
+
+True FlatLambdaCDM(H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=0.0 K, Neff=3.04, m_nu=None, Ob0=0.0)
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string}
+# - {name: H0, unit: km / (Mpc s), datatype: float64, description: Hubble constant at z=0.}
+# - {name: Om0, datatype: float64, description: Omega matter; matter density/critical density at z=0.}
+# - {name: Ode0, datatype: float64, description: Omega dark energy; dark energy density/critical density at z=0.}
+# - {name: Tcmb0, unit: K, datatype: float64, description: Temperature of the CMB at z=0.}
+# - {name: Neff, datatype: float64, description: Number of effective neutrino species.}
+# - {name: m_nu, unit: eV, datatype: string, description: Mass of neutrino species., subtype: 'float64[3]'}
+# - {name: Ob0, datatype: float64, description: Omega baryon; baryonic matter density/critical density at z=0.}
+# meta: !!omap
+# - {cosmology: LambdaCDM}
+# - __serialized_columns__:
+#     H0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: km / (Mpc s)}
+#       value: !astropy.table.SerializedColumn {name: H0}
+#     Tcmb0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: K}
+#       value: !astropy.table.SerializedColumn {name: Tcmb0}
+#     m_nu:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: eV}
+#       value: !astropy.table.SerializedColumn {name: m_nu}
+# schema: astropy-2.0
+name H0 Om0 Ode0 Tcmb0 Neff m_nu Ob0
+mine 67.4 0.315 0.7 2.7255 3.046 [0.0,0.05,0.1] 0.0
+
+True LambdaCDM(name="mine", H0=67.4 km / (Mpc s), Om0=0.315, Ode0=0.7, Tcmb0=2.7255 K, Neff=3.046, m_nu=[0.   0.05 0.1 ] eV, Ob0=0.0)
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string}
+# - {name: H0, unit: km / (Mpc s), datatype: float64, description: Hubble constant at z=0.}
+# - {name: Om0, datatype: float64, description: Omega matter; matter density/critical density at z=0.}
+# - {name: Tcmb0, unit: K, datatype: float64, description: Temperature of the CMB at z=0.}
+# - {name: Neff, datatype: float64, description: Number of effective neutrino species.}
+# - {name: m_nu, datatype: string, description: Mass of neutrino species., subtype: json}
+# - {name: Ob0, datatype: float64, description: Omega baryon; baryonic matter density/critical density at z=0.}
+# - {name: w0, datatype: float64, description: Dark energy equation of state.}
+# meta: !!omap
+# - {cosmology: FlatwCDM}
+# - __serialized_columns__:
+#     H0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: km / (Mpc s)}
+#       value: !astropy.table.SerializedColumn {name: H0}
+#     Tcmb0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: K}
+#       value: !astropy.table.SerializedColumn {name: Tcmb0}
+# schema: astropy-2.0
+name H0 Om0 Tcmb0 Neff m_nu Ob0 w0
+"two words" 70.0 0.3 0.0 3.04 null 0.0 -0.9
+
+True FlatwCDM(name="two words", H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=0.0 K, Neff=3.04, m_nu=None, Ob0=0.0, w0=-0.9)
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string}
+# - {name: H0, unit: km / (Mpc s), datatype: float64, description: Hubble constant at z=0.}
+# - {name: Om0, datatype: float64, description: Omega matter; matter density/critical density at z=0.}
+# - {name: Ode0, datatype: float64, description: Omega dark energy; dark energy density/critical density at z=0.}
+# - {name: Tcmb0, unit: K, datatype: float64, description: Temperature of the CMB at z=0.}
+# - {name: Neff, datatype: float64, description: Number of effective neutrino species.}
+# - {name: m_nu, datatype: string, description: Mass of neutrino species., subtype: json}
+# - {name: Ob0, datatype: float64, description: Omega baryon; baryonic matter density/critical density at z=0.}
+# - {name: w0, datatype: float64, description: Dark energy equation of state.}
+# meta: !!omap
+# - {cosmology: wCDM}
+# - __serialized_columns__:
+#     H0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: km / (Mpc s)}
+#       value: !astropy.table.SerializedColumn {name: H0}
+#     Tcmb0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: K}
+#       value: !astropy.table.SerializedColumn {name: Tcmb0}
+# schema: astropy-2.0
+name H0 Om0 Ode0 Tcmb0 Neff m_nu Ob0 w0
+"""quoted"", #1" 1e+20 0.3 0.7 0.0 3.04 null 0.0 1e-05
+
+True wCDM(name=""quoted", #1", H0=1e+20 km / (Mpc s), Om0=0.3, Ode0=0.7, Tcmb0=0.0 K, Neff=3.04, m_nu=None, Ob0=0.0, w0=1e-05)
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string}
+# - {name: H0, unit: km / (Mpc s), datatype: float64, description: Hubble constant at z=0.}
+# - {name: Om0, datatype: float64, description: Omega matter; matter density/critical density at z=0.}
+# - {name: Tcmb0, unit: K, datatype: float64, description: Temperature of the CMB at z=0.}
+# - {name: Neff, datatype: float64, description: Number of effective neutrino species.}
+# - {name: m_nu, unit: eV, datatype: string, description: Mass of neutrino species., subtype: 'float64[3]'}
+# - {name: Ob0, datatype: float64, description: Omega baryon; baryonic matter density/critical density at z=0.}
+# - {name: w0, datatype: float64, description: Dark energy equation of state at z=0.}
+# - {name: wa, datatype: float64, description: Negative derivative of dark energy equation of state w.r.t. a.}
+# meta: !!omap
+# - {cosmology: Flatw0waCDM}
+# - __serialized_columns__:
+#     H0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: km / (Mpc s)}
+#       value: !astropy.table.SerializedColumn {name: H0}
+#     Tcmb0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: K}
+#       value: !astropy.table.SerializedColumn {name: Tcmb0}
+#     m_nu:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: eV}
+#       value: !astropy.table.SerializedColumn {name: m_nu}
+# schema: astropy-2.0
+name H0 Om0 Tcmb0 Neff m_nu Ob0 w0 wa
+nine 70.0 0.3 2.7 3.04 [0.0,0.0,0.0] 0.05 -0.9 0.1
+
+True Flatw0waCDM(name="nine", H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=2.7 K, Neff=3.04, m_nu=[0. 0. 0.] eV, Ob0=0.05, w0=-0.9, wa=0.1)
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string}
+# - {name: H0, unit: km / (Mpc s), datatype: float64, description: Hubble constant at z=0.}
+# - {name: Om0, datatype: float64, description: Omega matter; matter density/critical density at z=0.}
+# - {name: Ode0, datatype: float64, description: Omega dark energy; dark energy density/critical density at z=0.}
+# - {name: Tcmb0, unit: K, datatype: float64, description: Temperature of the CMB at z=0.}
+# - {name: Neff, datatype: float64, description: Number of effective neutrino species.}
+# - {name: m_nu, unit: eV, datatype: string, description: Mass of neutrino species., subtype: 'float64[1]'}
+# - {name: Ob0, datatype: float64, description: Omega baryon; baryonic matter density/critical density at z=0.}
+# - {name: w0, datatype: float64, description: Dark energy equation of state at z=0.}
+# - {name: wa, datatype: float64, description: Negative derivative of dark energy equation of state w.r.t. a.}
+# meta: !!omap
+# - {cosmology: w0waCDM}
+# - __serialized_columns__:
+#     H0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: km / (Mpc s)}
+#       value: !astropy.table.SerializedColumn {name: H0}
+#     Tcmb0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: K}
+#       value: !astropy.table.SerializedColumn {name: Tcmb0}
+#     m_nu:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: eV}
+#       value: !astropy.table.SerializedColumn {name: m_nu}
+# schema: astropy-2.0
+name H0 Om0 Ode0 Tcmb0 Neff m_nu Ob0 w0 wa
+a,b 70.0 0.3 0.6 2.7 1.5 [0.0] 0.0 -1.1 -0.2
+
+True w0waCDM(name="a,b", H0=70.0 km / (Mpc s), Om0=0.3, Ode0=0.6, Tcmb0=2.7 K, Neff=1.5, m_nu=[0.] eV, Ob0=0.0, w0=-1.1, wa=-0.2)
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string, subtype: json}
+# - {name: H0, unit: km / (Mpc s), datatype: float64, description: Hubble constant at z=0.}
+# - {name: Om0, datatype: float64, description: Omega matter; matter density/critical density at z=0.}
+# - {name: Tcmb0, unit: K, datatype: float64, description: Temperature of the CMB at z=0.}
+# - {name: Neff, datatype: float64, description: Number of effective neutrino species.}
+# - {name: m_nu, datatype: string, description: Mass of neutrino species., subtype: json}
+# - {name: Ob0, datatype: float64, description: Omega baryon; baryonic matter density/critical density at z=0.}
+# - {name: wp, datatype: float64, description: Dark energy equation of state at the pivot redshift zp.}
+# - {name: wa, datatype: float64, description: Negative derivative of dark energy equation of state w.r.t. a.}
+# - {name: zp, unit: redshift, datatype: float64, description: 'The pivot redshift, where w(z) = wp.'}
+# meta: !!omap
+# - {cosmology: FlatwpwaCDM}
+# - __serialized_columns__:
+#     H0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: km / (Mpc s)}
+#       value: !astropy.table.SerializedColumn {name: H0}
+#     Tcmb0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: K}
+#       value: !astropy.table.SerializedColumn {name: Tcmb0}
+#     zp:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: redshift}
+#       value: !astropy.table.SerializedColumn {name: zp}
+# schema: astropy-2.0
+name H0 Om0 Tcmb0 Neff m_nu Ob0 wp wa zp
+null 70.0 0.3 0.0 3.04 null 0.0 -0.9 0.2 0.4
+
+True FlatwpwaCDM(H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=0.0 K, Neff=3.04, m_nu=None, Ob0=0.0, wp=-0.9, wa=0.2, zp=0.4 redshift)
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string}
+# - {name: H0, unit: km / (Mpc s), datatype: float64, description: Hubble constant at z=0.}
+# - {name: Om0, datatype: float64, description: Omega matter; matter density/critical density at z=0.}
+# - {name: Ode0, datatype: float64, description: Omega dark energy; dark energy density/critical density at z=0.}
+# - {name: Tcmb0, unit: K, datatype: float64, description: Temperature of the CMB at z=0.}
+# - {name: Neff, datatype: float64, description: Number of effective neutrino species.}
+# - {name: m_nu, unit: eV, datatype: string, description: Mass of neutrino species., subtype: 'float64[3]'}
+# - {name: Ob0, datatype: float64, description: Omega baryon; baryonic matter density/critical density at z=0.}
+# - {name: wp, datatype: float64, description: Dark energy equation of state at the pivot redshift zp.}
+# - {name: wa, datatype: float64, description: Negative derivative of dark energy equation of state w.r.t. a.}
+# - {name: zp, unit: redshift, datatype: float64, description: 'The pivot redshift, where w(z) = wp.'}
+# meta: !!omap
+# - {cosmology: wpwaCDM}
+# - __serialized_columns__:
+#     H0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: km / (Mpc s)}
+#       value: !astropy.table.SerializedColumn {name: H0}
+#     Tcmb0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: K}
+#       value: !astropy.table.SerializedColumn {name: Tcmb0}
+#     m_nu:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: eV}
+#       value: !astropy.table.SerializedColumn {name: m_nu}
+#     zp:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: redshift}
+#       value: !astropy.table.SerializedColumn {name: zp}
+# schema: astropy-2.0
+name H0 Om0 Ode0 Tcmb0 Neff m_nu Ob0 wp wa zp
+x 70.0 0.3 0.7 2.7 3.04 [0.0,0.05,0.1] 0.0 -0.9 0.0 0.5
+
+True wpwaCDM(name="x", H0=70.0 km / (Mpc s), Om0=0.3, Ode0=0.7, Tcmb0=2.7 K, Neff=3.04, m_nu=[0.   0.05 0.1 ] eV, Ob0=0.0, wp=-0.9, wa=0.0, zp=0.5 redshift)
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string}
+# - {name: H0, unit: km / (Mpc s), datatype: float64, description: Hubble constant at z=0.}
+# - {name: Om0, datatype: float64, description: Omega matter; matter density/critical density at z=0.}
+# - {name: Tcmb0, unit: K, datatype: float64, description: Temperature of the CMB at z=0.}
+# - {name: Neff, datatype: float64, description: Number of effective neutrino species.}
+# - {name: m_nu, datatype: string, description: Mass of neutrino species., subtype: json}
+# - {name: Ob0, datatype: float64, description: Omega baryon; baryonic matter density/critical density at z=0.}
+# - {name: w0, datatype: float64, description: Dark energy equation of state at z=0.}
+# - {name: wz, datatype: float64, description: Derivative of the dark energy equation of state w.r.t. z.}
+# meta: !!omap
+# - {cosmology: Flatw0wzCDM}
+# - __serialized_columns__:
+#     H0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: km / (Mpc s)}
+#       value: !astropy.table.SerializedColumn {name: H0}
+#     Tcmb0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: K}
+#       value: !astropy.table.SerializedColumn {name: Tcmb0}
+# schema: astropy-2.0
+name H0 Om0 Tcmb0 Neff m_nu Ob0 w0 wz
+x 70.0 0.3 2.7 0.5 null 0.0 -0.9 0.1
+
+True Flatw0wzCDM(name="x", H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=2.7 K, Neff=0.5, m_nu=None, Ob0=0.0, w0=-0.9, wz=0.1)
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string}
+# - {name: H0, unit: km / (Mpc s), datatype: float64, description: Hubble constant at z=0.}
+# - {name: Om0, datatype: float64, description: Omega matter; matter density/critical density at z=0.}
+# - {name: Ode0, datatype: float64, description: Omega dark energy; dark energy density/critical density at z=0.}
+# - {name: Tcmb0, unit: K, datatype: float64, description: Temperature of the CMB at z=0.}
+# - {name: Neff, datatype: float64, description: Number of effective neutrino species.}
+# - {name: m_nu, datatype: string, description: Mass of neutrino species., subtype: json}
+# - {name: Ob0, datatype: float64, description: Omega baryon; baryonic matter density/critical density at z=0.}
+# - {name: w0, datatype: float64, description: Dark energy equation of state at z=0.}
+# - {name: wz, datatype: float64, description: Derivative of the dark energy equation of state w.r.t. z.}
+# meta: !!omap
+# - {cosmology: w0wzCDM}
+# - __serialized_columns__:
+#     H0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: km / (Mpc s)}
+#       value: !astropy.table.SerializedColumn {name: H0}
+#     Tcmb0:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: K}
+#       value: !astropy.table.SerializedColumn {name: Tcmb0}
+# schema: astropy-2.0
+name H0 Om0 Ode0 Tcmb0 Neff m_nu Ob0 w0 wz
+x 70.0 0.3 0.7 0.0 3.04 null 0.0 -1.0 0.1
+
+True w0wzCDM(name="x", H0=70.0 km / (Mpc s), Om0=0.3, Ode0=0.7, Tcmb0=0.0 K, Neff=3.04, m_nu=None, Ob0=0.0, w0=-1.0, wz=0.1)
+FlatLambdaCDM(name="Planck18", H0=67.66 km / (Mpc s), Om0=0.30966, Tcmb0=2.7255 K, Neff=3.046, m_nu=[0.   0.   0.06] eV, Ob0=0.04897)
+True

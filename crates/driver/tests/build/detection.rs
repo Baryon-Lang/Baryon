@@ -153,6 +153,33 @@ fn star_finders_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// `DAOStarFinder` finds a star at the same place in every unit of the image. Near 1e-17
+/// Photutils is a pixel off: it adds the rounding of a sum over the kernel to one over the data.
+#[test]
+fn dao_star_finder_does_not_depend_on_the_image_s_unit() -> io::Result<()> {
+    let program = "\
+from math import exp
+
+from photutils.detection import DAOStarFinder
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    image: Array[f64, 2] = Array.zeros((25, 27))
+    for i in range(25):
+        for j in range(27):
+            image[i, j] = exp(-((f64(j) - 12.3) ** 2 + (f64(i) - 14.8) ** 2) / 5.0)
+    for unit in [1.0, 1.0e-30, 1.0e-17, 1.0e-9, 1.0e17, 1.0e30]:
+        stars = DAOStarFinder(0.2 * unit, 4.0)(image * unit)
+        if stars is not None:
+            print(f\"{stars.x_centroid[0]:.6f} {stars.y_centroid[0]:.6f}\")
+";
+    prints(
+        "photutils-dao-unit",
+        program,
+        &"12.305460 14.799599\n".repeat(6),
+    )
+}
+
 /// `StarFinder` finds what Photutils 3.1.1 finds on 100 recorded images, to the bit: its rows, its
 /// empty results and its errors.
 #[test]

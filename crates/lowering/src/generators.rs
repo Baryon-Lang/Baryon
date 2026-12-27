@@ -101,8 +101,11 @@ impl<'db> Builder<'db> {
         values: NodeId,
         node: NodeId,
     ) {
+        if self.tuple_truth(&place, all, values, node) {
+            return;
+        }
         let ty = self
-            .reduced_list(values, node)
+            .listed_keys((values, node))
             .unwrap_or_else(|| self.ty(values));
         if self.is_array(ty) {
             let source = self.borrow(values);

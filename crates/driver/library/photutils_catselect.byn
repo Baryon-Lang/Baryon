@@ -136,8 +136,8 @@ def _sky_part(sky: CatalogSky, at: Array[int, 1]) -> CatalogSky:
     """The sky properties `sky` of the sources at `at`."""
     return CatalogSky(
         centroid=positions_at(sky.centroid, at), centroid_win=positions_at(sky.centroid_win, at),
-        centroid_quad=positions_at(sky.centroid_quad, at), centroid_err=sky.centroid_err[at],
-        centroid_win_err=sky.centroid_win_err[at], centroid_quad_err=sky.centroid_quad_err[at],
+        centroid_quad=positions_at(sky.centroid_quad, at), centroid_cov=sky.centroid_cov[at],
+        centroid_win_cov=sky.centroid_win_cov[at], centroid_quad_cov=sky.centroid_quad_cov[at],
         bbox_ll=positions_at(sky.bbox_ll, at), bbox_ul=positions_at(sky.bbox_ul, at),
         bbox_lr=positions_at(sky.bbox_lr, at), bbox_ur=positions_at(sky.bbox_ur, at),
         orientation=sky.orientation[at],

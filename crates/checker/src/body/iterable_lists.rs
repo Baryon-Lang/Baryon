@@ -12,7 +12,7 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
 /// The standard modules whose functions take any iterable where they name a list, as Python's do.
-const ITERABLES: [&str; 3] = ["itertools", "statistics", "functools"];
+const ITERABLES: [&str; 4] = ["itertools", "statistics", "functools", "math_parts"];
 
 impl<'db> Body<'db> {
     /// The types of `all` the arguments of the call `node` of the built-in `name`, the positional

@@ -14,7 +14,7 @@ lists what follows.
 | [`font.path(..., width=None, align="left")`](#several-lines) | The same in lines no wider than `width`, aligned |
 | [`font.path_along(text, path, start=0.0)`](#text-along-a-path) | The outlines of `text` with its letters standing on `path` |
 | [`font.getlength(text)`](#placing-text) | How far the text goes along its line, in pixels |
-| [`font.getbbox(text, stroke_width=0.0, anchor="la", ...)`](#writing-on-a-picture) | The box around the text that `image.text` writes |
+| [`font.getbbox(text, *, stroke_width=0.0, anchor="la", ...)`](#writing-on-a-picture) | The box around the text that `image.text` writes |
 | [`font.getmetrics()`](#placing-text) | How far a line reaches above its baseline and below it |
 | [`font.size`](#placing-text) | The size, which can be changed |
 

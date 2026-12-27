@@ -84,3 +84,4 @@ from coordinates_points import (
 )
 from coordinates_sphere import angular_separation as angular_separation
 from coordinates_sphere import offset_by as offset_by, position_angle as position_angle
+from coordinates_stokes import StokesCoord as StokesCoord, StokesSymbol as StokesSymbol

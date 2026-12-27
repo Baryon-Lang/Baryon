@@ -5,12 +5,15 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import atan2, copysign, cos, exp, hypot, inf, isnan, log, nan, pi, sin, sqrt
+from special_common import TWO_TO_600
 
 
 _E: Final = 2.718281828459045  # e, rounded to f64
 _TWO_E: Final = 5.43656365691809  # 2e, rounded to f64
 _EXP_MINUS_ONE: Final = 0.36787944117144233  # 1/e, the branch point's distance from 0
 _EXP_MINUS_ONE_LOW: Final = -1.2428753672788363e-17  # 1/e minus `_EXP_MINUS_ONE`
+_NEXT_TO_ZERO: Final = 1.0e-290  # below this size of z, eʷ on a branch other than 0 loses digits
+_LOG_TWO_TO_600: Final = 415.88830833596717  # log 2⁶⁰⁰
 _OMEGA: Final = 0.5671432904097838  # the omega constant, W(1) on branch 0
 
 
@@ -55,6 +58,8 @@ def lambertw(z: complex128, k: int = 0, tol: f64 = 1e-8) -> complex128:
     near = _branch_point_series(z, k)
     if near is not None:
         return near
+    if k != 0 and max(abs(z.real), abs(z.imag)) < _NEXT_TO_ZERO:
+        return _next_to_zero(z, k)
     w = _start(z, k)
     for _ in range(100):
         if w.real >= 0.0:
@@ -115,6 +120,35 @@ def _branch_point_series(z: complex128, k: int) -> complex128 | None:
     total = total * p + 1.0
     total = total * p + -1.0
     return total
+
+
+def _next_to_zero(z: complex128, k: int) -> complex128:
+    """W_k(`z`) on a branch `k` other than 0 for a `z` near the smallest `f64`, where eʷ is among
+    the subnormal numbers and Halley's method loses its digits, or never settles, with it: the
+    root of w + log w = log z + 2πk i, or for branch −1 at a real `z` below 0, where w is real, of
+    w + log(−w) = log(−z). Newton's step is w ← w (1 + c − log w)/(1 + w), with c the right side,
+    and three from w = c − log c, already good to 1e-2, reach the last digit."""
+    if k == -1 and z.imag == 0.0 and z.real < 0.0:
+        wanted = log(-z.real)
+        x = wanted - log(-wanted)
+        for _ in range(3):
+            x *= (1.0 + wanted - log(-x)) / (1.0 + x)
+        return complex(x, 0.0)
+    # log z from 2⁶⁰⁰ z, whose size is a normal number.
+    size = log(hypot(z.real * TWO_TO_600, z.imag * TWO_TO_600)) - _LOG_TWO_TO_600
+    target = complex(size, atan2(z.imag, z.real) + 2.0 * pi * float(k))
+    w = target - _log(target)
+    for _ in range(3):
+        # w is left of 0, above the axis for k from 1 and below it for k below 0. Its rounded
+        # imaginary part can lie across the axis, where the principal angle jumps by 2π.
+        angle = atan2(w.imag, w.real)
+        if k > 0 and angle < 0.0:
+            angle += 2.0 * pi
+        elif k < 0 and angle > 0.0:
+            angle -= 2.0 * pi
+        logarithm = complex(log(hypot(w.real, w.imag)), angle)
+        w = w * ((target - logarithm + 1.0) / (w + 1.0))
+    return w
 
 
 def _start(z: complex128, k: int) -> complex128:

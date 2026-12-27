@@ -20,9 +20,9 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Column, Exponent, Float, Integer, Key, Primitive, Type, TypeKind};
 
 /// The ways `agg` makes one value of a group's values, as pandas names them.
-pub(super) const REDUCTIONS: [&str; 12] = [
+pub(super) const REDUCTIONS: [&str; 13] = [
     "sum", "min", "max", "first", "last", "count", "mean", "var", "std", "median", "size",
-    "nunique",
+    "nunique", "prod",
 ];
 
 impl<'db> Body<'db> {
@@ -245,8 +245,8 @@ impl<'db> Body<'db> {
     }
 
     /// The element type of the column one argument of `agg` gives, `value` being
-    /// `("column", "reduction")` on a frame of type `base` grouped by `keys`. `None` after an
-    /// error.
+    /// `("column", "reduction")`, or a column and a function of the program (roadmap 3.13.77), on a
+    /// frame of type `base` grouped by `keys`. `None` after an error.
     fn group_reduction(
         &mut self,
         value: NodeId,
@@ -265,6 +265,17 @@ impl<'db> Body<'db> {
             return None;
         };
         let name = self.column_name(column, base);
+        let function = Arguments {
+            positional: vec![how],
+            keywords: Vec::new(),
+        };
+        if self.transforming(&function).is_some() {
+            let Some(name) = name else {
+                self.untyped(&function);
+                return None;
+            };
+            return self.function_element((value, "agg"), (base, keys), &(name, column), &function);
+        }
         let how = self.agg_reduction(how)?;
         let name = name?;
         if keys.contains(&name) {
@@ -300,6 +311,13 @@ impl<'db> Body<'db> {
         // A column with a unit is reduced as its numbers are, and the result has the unit, or
         // its square for `var` (decision 0100).
         if let Some((value, unit)) = self.quantity_parts(stored.element) {
+            if how == "prod" {
+                let message = format!("`prod` cannot reduce `{}`, which has a unit", stored.name);
+                let hint = "the product's unit would depend on how many rows a group has";
+                self.lowerer
+                    .error(column, &message, "has a unit", Some(hint));
+                return None;
+            }
             let numbers = Column {
                 name: stored.name.clone(),
                 element: value,
@@ -345,8 +363,10 @@ impl<'db> Body<'db> {
             }
             return Some(reduced);
         }
-        if ColumnClass::of(self.db, read.element) == Some(ColumnClass::Time) {
-            return self.time_reduction(column, read, how);
+        if let Some(class) = ColumnClass::of(self.db, read.element)
+            && class != ColumnClass::SkyCoord
+        {
+            return self.time_reduction((column, class), read, how);
         }
         if !self.orderable(column, read, "reduce") {
             return None;
@@ -367,12 +387,26 @@ impl<'db> Body<'db> {
             read.element.kind(self.db),
             TypeKind::Primitive(Primitive::Integer(integer)) if !integer.is_signed()
         );
+        let flags = matches!(
+            read.element.kind(self.db),
+            TypeKind::Primitive(Primitive::Bool)
+        );
+        if how == "quantile" && flags {
+            let message = format!(
+                "`quantile` cannot reduce `{}`, a column of `bool`",
+                read.name
+            );
+            let hint = "the share of `True` is its mean: `df.groupby(\"key\")[\"a\"].mean()`";
+            self.lowerer
+                .error(column, &message, "a column of `bool`", Some(hint));
+            return None;
+        }
         Some(match how {
             "count" => primitive(Primitive::Integer(Integer::I64)),
             // As in pandas, so that a later release need not change the type (roadmap 3.13.52).
-            "sum" if unsigned => primitive(Primitive::Integer(Integer::U64)),
-            "sum" if !float => primitive(Primitive::Integer(Integer::I64)),
-            "sum" | "min" | "max" | "first" | "last" => read.element,
+            "sum" | "prod" if unsigned => primitive(Primitive::Integer(Integer::U64)),
+            "sum" | "prod" if !float => primitive(Primitive::Integer(Integer::I64)),
+            "sum" | "prod" | "min" | "max" | "first" | "last" => read.element,
             // As in pandas, whose grouped median of such a column is a `float64` only where an
             // `f32` cannot hold it.
             "median" | "var" | "std" if single => read.element,
@@ -411,10 +445,16 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The element type of the column that reducing `read`, a column of times, the way `how`
-    /// names gives: `i64` for `count`, and a time for `first`, `last`, `min` and `max`, the
-    /// earliest and the latest. The rest are reported at `node`, where the column is named.
-    fn time_reduction(&mut self, node: NodeId, read: &Column<'db>, how: &str) -> Option<Type<'db>> {
+    /// The element type of the column that reducing `read`, a column of times, of dates or of
+    /// spans, as `class` says, the way `how` names gives: `i64` for `count`, and one of its
+    /// elements for `first`, `last`, `min` and `max`, the earliest and the latest. The rest are
+    /// reported at `node`, where the column is named.
+    fn time_reduction(
+        &mut self,
+        (node, class): (NodeId, ColumnClass),
+        read: &Column<'db>,
+        how: &str,
+    ) -> Option<Type<'db>> {
         match how {
             "count" => Some(Type::new(
                 self.db,
@@ -423,14 +463,24 @@ impl<'db> Body<'db> {
             "first" | "last" | "min" | "max" => Some(read.element),
             _ => {
                 let message = format!(
-                    "`agg` cannot reduce `{}`, a column of times, with `{how}`",
-                    read.name
+                    "`agg` cannot reduce `{}`, a column of {}, with `{how}`",
+                    read.name,
+                    class.values()
                 );
-                let hint = "a column of times has `count`, `size`, `first`, `last`, `min` and \
-                            `max`; for the rest make a column of numbers from the times, \
-                            `df.assign(day=df.when.mjd)`";
-                self.lowerer
-                    .error(node, &message, "a column of times", Some(hint));
+                let label = format!("a column of {}", class.values());
+                let hint = match class {
+                    ColumnClass::Time => {
+                        "a column of times has `count`, `size`, `first`, `last`, `min` and \
+                         `max`; for the rest make a column of numbers from the times, \
+                         `df.assign(day=df.when.mjd)`"
+                    }
+                    _ => {
+                        "it has `count`, `size`, `first`, `last`, `min` and `max`; for the rest \
+                         use a column of numbers, such as `df.assign(hours=df.gap / \
+                         timedelta(hours=1))`"
+                    }
+                };
+                self.lowerer.error(node, &message, &label, Some(hint));
                 None
             }
         }
@@ -447,8 +497,8 @@ impl<'db> Body<'db> {
         let (label, hint) = match element.kind(self.db) {
             TypeKind::Primitive(Primitive::Complex(_)) => ("complex numbers", None),
             _ => match ColumnClass::of(self.db, element) {
-                Some(class) => (class.values(), Some(class.as_numbers())),
-                None => return true,
+                Some(class) if !class.is_plain() => (class.values(), Some(class.as_numbers())),
+                _ => return true,
             },
         };
         let message = format!(

@@ -1,0 +1,168 @@
+"""The axis of a plot over a system of one axis, a spectrum's wavelength, frequency or velocity:
+where its ticks go, what they say and what the axis is called, as AstroPy 8.0.3's
+`ScalarFormatterLocator` decides (roadmap 4.2.10.8). Internal to
+`astrobaryon.visualization.wcsaxes`.
+
+The values are in the system's own unit, metres for a wavelength, and the labels count another when
+the program asks for one. The step between ticks is 1, 2 or 5 times a power of ten of what the
+labels count.
+"""
+
+from math import ceil, floor, isfinite, log10
+
+from astrobaryon_axes_ticks import EDGE_POINTS, RANGE_POINTS
+from astrobaryon_units_text import unit_factor, unit_text
+from astrobaryon_wcs_info import physical_type
+from astrobaryon_wcs_prm import copied, in_standard_units
+from astrobaryon_wcs_wcs import WCS
+
+MOST_DIGITS: Final = 17  # the digits after the point a label may have
+
+
+class PlainAxis(Struct):
+    """How a coordinate that is no angle is written."""
+
+    name: str  # what the axis is called without its unit
+    unit: str  # the unit of the system's values, "" for none
+    shown: str  # the unit the labels count, "" for none
+    scale: f64  # how many of `shown` one `unit` is
+    digits: int  # the digits after the point a given format writes; -1 when the step decides
+
+
+def plain_axis(wcs: WCS) -> PlainAxis:
+    """The one axis of `wcs`, named as AstroPy names it: by its `CNAME`, by what it measures, as
+    `em.wl` for a wavelength, or by its `CTYPE`."""
+    standard = copied(wcs.wcs)
+    in_standard_units(standard)
+    ctype = wcs.wcs.ctype[0].copy()
+    measured = physical_type(ctype)
+    name = ctype.lower()
+    if wcs.wcs.cname[0] != "":
+        name = wcs.wcs.cname[0].copy()
+    elif measured is not None:
+        name = measured
+    unit = standard.cunit[0].copy()
+    if unit.startswith("/"):
+        unit = "1 " + unit
+    try:
+        unit = unit_text(unit)
+    except ValueError:
+        unit = ""
+    return PlainAxis(name, unit, unit.copy(), 1.0, -1)
+
+
+def shown_in(plain: Owned[PlainAxis], unit: str) -> Raises[PlainAxis, ValueError]:
+    """`plain` with labels that count `unit`. Raises `ValueError` for text that is not a unit,
+    and for a unit that the axis's own does not convert to."""
+    wanted = unit_text(unit)
+    own = unit_factor(plain.unit, 1.0, wanted)
+    other = unit_factor(wanted, 1.0, wanted)
+    if own is None or other is None:
+        raise ValueError(f"'{plain.unit}' and '{wanted}' are not convertible")
+    plain.shown = wanted
+    plain.scale = own / other
+    return plain
+
+
+def in_format(plain: Owned[PlainAxis], format: str) -> Raises[PlainAxis, ValueError]:
+    """`plain` with labels of as many digits after the point as `format`, `"x.xx"` or `"x"`, has.
+    Raises `ValueError` for any other."""
+    parts = format.split(".")
+    good = len(parts) <= 2 and parts[0] == "x"
+    digits = 0
+    if len(parts) == 2:
+        digits = len(parts[1])
+        good = good and digits > 0 and parts[1].replace("x", "") == ""
+    if not good or digits > MOST_DIGITS:
+        raise ValueError(f"Invalid format: {format}")
+    plain.digits = digits
+    return plain
+
+
+def plain_label(plain: PlainAxis) -> str:
+    """What the axis is called unless the program names it: `em.wl [m]`."""
+    if plain.shown == "":
+        return plain.name.copy()
+    unit = plain.shown.replace("Angstrom", "Å")
+    return f"{plain.name} [{unit}]"
+
+
+def plain_range(wcs: WCS, x0: f64, x1: f64) -> Raises[tuple[f64, f64], ValueError]:
+    """The lowest and the highest value from the pixel `x0` to `x1`. Raises `ValueError` as
+    `WCS.pixel_to_world_values` does, and when no pixel has a value."""
+    found = False
+    low = 0.0
+    high = 0.0
+    for value in wcs.pixel_to_world_values(Array.linspace(x0, x1, RANGE_POINTS)):
+        if not isfinite(value):
+            continue
+        low = min(low, value) if found else value
+        high = max(high, value) if found else value
+        found = True
+    if not found:
+        raise ValueError("no pixel of the axes has a coordinate")
+    return (low, high)
+
+
+def plain_edge(
+    wcs: WCS, x0: f64, x1: f64,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The points of the bottom edge from the pixel `x0` to `x1`, and the value at each."""
+    along = Array.linspace(x0, x1, EDGE_POINTS)
+    return (along.copy(), wcs.pixel_to_world_values(along))
+
+
+def plain_places(
+    plain: PlainAxis, number: int, spacing: f64 | None, low: f64, high: f64,
+) -> tuple[f64, list[f64]]:
+    """The step between ticks, in the system's unit, and the ticks from `low` to `high`, counted in
+    steps from 0: about `number` of them, or every `spacing` of that unit."""
+    ticks: list[f64] = []
+    if low == high or (number == 0 and spacing is None):
+        return (1.0, ticks)
+    finest = 0.0 if plain.digits < 0 else 1.0 / 10.0 ** float(plain.digits)
+    step = finest
+    if spacing is not None:
+        step = spacing * plain.scale
+        if plain.digits >= 0:
+            step = finest * max(1.0, round(step / finest, 0))
+    elif (high - low) / float(number) * plain.scale >= finest:
+        step = _round_number((high - low) / float(number) * plain.scale)
+    own = step / plain.scale
+    for k in range(ceil(low / own), floor(high / own) + 1):
+        ticks.append(float(k))
+    return (own, ticks)
+
+
+def _round_number(wanted: f64) -> f64:
+    """The number 1, 2, 5 or 10 times a power of ten whose logarithm is nearest to `wanted`'s."""
+    power = log10(wanted)
+    base = float(floor(power))
+    best = 0.0
+    nearest = 2.0
+    for start in [1.0, 2.0, 5.0, 10.0]:
+        away = abs(power - base - log10(start))
+        if away < nearest:
+            nearest = away
+            best = log10(start)
+    return 10.0 ** (base + best)
+
+
+def plain_texts(plain: PlainAxis, values: list[f64], step: f64) -> list[str]:
+    """The labels of the ticks `values`, `step` apart in the system's unit, with the digits `step`
+    needs unless a format gave them, and the minus sign, not a hyphen."""
+    digits = plain.digits
+    if digits < 0:
+        digits = 0
+        while digits < MOST_DIGITS and not _whole(step * plain.scale * 10.0 ** float(digits)):
+            digits += 1
+    texts: list[str] = []
+    for value in values:
+        texts.append(f"{value * plain.scale:.{digits}f}".replace("-", "−"))
+    return texts
+
+
+def _whole(value: f64) -> bool:
+    """Whether `value`, above 0, is a whole number but for rounding."""
+    nearest = round(value, 0)
+    return nearest > 0.0 and abs(value - nearest) < 1.0e-6 * nearest

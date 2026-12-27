@@ -82,7 +82,7 @@ the whole match.
 | --- | --- |
 | `m.group()` | The text of the whole match, a `str` |
 | `m[1]`, `m["name"]` | The text of a group, a `str`. It stops the program and names the group when the group took no part, as an index past the end of a list does |
-| `m.group(1)`, `m.group("name")` | The same text, for a group that may be absent: a `str \| None`: `None` when it took no part, as the first group of `(a)\|b` when `b` matches |
+| `m.group(1)`, `m.group("name")` | The same text, for a group that may be absent: a `str \| None`, which is `None` when it took no part, as the first group of `(a)\|b` when `b` matches |
 | `m.groups()`, `m.groupdict()` | The texts of all groups, and of the named ones by name, `None` for one that took no part; `m.groups("")` puts `""` there, and gives a `list[str]` |
 | `m.start(g)`, `m.end(g)`, `m.span(g)` | Where a group starts and ends, in characters, or -1 when it took no part; the whole match without `g` |
 | `m.lastindex`, `m.lastgroup` | The number and the name of the group that was completed last, or `None` |

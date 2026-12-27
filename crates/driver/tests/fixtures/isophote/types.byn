@@ -1,0 +1,32 @@
+"""The types of an `IsophoteList`'s arrays, those of Photutils 3.2.0: whole numbers for `n_data`,
+`n_discarded`, `n_iter` and `stop_code`, booleans that choose isophotes for `valid`, and floats that
+are NaN where one sample gives no number for the rest; and its table, written as CSV and read
+back."""
+
+from astrobaryon import units as u
+from photutils.isophote import Ellipse, EllipseGeometry, IsophoteRow
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Fits a round galaxy and prints what the list, an isophote and the table give."""
+    image: Array[f64, 2] = Array.zeros((41, 41))
+    for i in range(41):
+        for j in range(41):
+            image[i, j] = 100.0 / (1.0 + ((j - 20.0) * 0.8) ** 2 + (i - 20.0) ** 2)
+    geometry = EllipseGeometry(20.0, 20.0, 5.0, 0.1, 0.0 * u.deg)
+    isolist = Ellipse(image, geometry).fit_image(max_sma=8.0, step=0.5)
+    n_data: Array[int, 1] = isolist.n_data
+    n_discarded: Array[int, 1] = isolist.n_discarded
+    n_iter: Array[int, 1] = isolist.n_iter
+    stop_code: Array[int, 1] = isolist.stop_code
+    valid: Array[bool, 1] = isolist.valid
+    print(n_data, n_discarded.sum(), n_iter)
+    print(stop_code, valid.all(), isolist.sma[valid & (stop_code == 0) & (n_data > 13)])
+    centre = isolist[0].copy()
+    print(centre.rms, centre.gradient_err, centre.n_pixels_ellipse, centre.a3, centre.a3_err)
+    print(isolist.n_pixels_ellipse)
+    ring = isolist[len(isolist) - 1].copy()
+    print(ring.total_flux_ellipse / ring.n_pixels_ellipse > ring.intensity, ring.rms > 0.0)
+    isolist.to_table().to_csv("isophotes.csv")
+    table: DataFrame[IsophoteRow] = DataFrame.read_csv("isophotes.csv")
+    print(len(table), table.n_data.sum() == n_data.sum(), table.stop_code, table.gradient_err[0])

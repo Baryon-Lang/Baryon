@@ -40,7 +40,7 @@ def main() -> None:
 }
 
 /// Complex numbers have no largest element, a struct has no sum, an axis is one the array has, and
-/// `Array.diff` takes one rank-1 array of numbers.
+/// `Array.diff` takes numbers, of at most three dimensions, and how many times as a whole number.
 #[test]
 fn what_they_do_not_take_is_an_error() {
     let program = r"
@@ -51,12 +51,12 @@ class Point(Struct, Copy):
 def main() -> None:
     a = Array([1.5, 2.5])
     z = a.astype(complex128)
-    g = Array.zeros((2, 2))
+    g = Array.zeros((2, 2, 2, 2))
     print(z.argmax())
     print(Array.zeros(2, Point).cumsum())
     print(a.argmax(axis=1))
     print(Array.diff(g))
-    print(Array.diff(a, 2))
+    print(Array.diff(a, 2.5))
     print(Array.diff(a > 2.0))
 ";
     assert_eq!(
@@ -81,17 +81,18 @@ error: axis 1 is out of range for `Array[f64, 1]`, which has 1 axis
    |                         ^ no such axis
    = note: an array of rank 1 has axes 0 to 0, or -1 to -1 counted from the last
 
-error: `a` has type `Array[f64, 1]` here, found `Array[f64, 2]`
+error: `a` has type `Array[f64, 3]` here, found `Array[f64, 4]`
   --> main.byn:12:22
    |
 12 |     print(Array.diff(g))
-   |                      ^ type `Array[f64, 2]`
+   |                      ^ type `Array[f64, 4]`
 
-error: `Array.diff` takes 1 argument, found 2
-  --> main.byn:13:11
+error: `n` has type `i64` here, found `f64`
+  --> main.byn:13:25
    |
-13 |     print(Array.diff(a, 2))
-   |           ^^^^^^^^^^^^^^^^ too many arguments
+13 |     print(Array.diff(a, 2.5))
+   |                         ^^^ type `f64`
+   = note: say how it becomes whole: `int(2.5)` drops the fraction, `round(2.5)` rounds
 
 error: `Array.diff` needs `T` to be a `Number`, found `bool`
   --> main.byn:14:11

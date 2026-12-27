@@ -79,7 +79,7 @@ fn library_functions_answer_for_huge_arguments() {
          (nan, nan)\n\
          (9.999000099990122e-05, 2.3420840332497976e-09)\n\
          nan nan (nan, nan)\n\
-         (nan+nanj) (-0.973020320888058-1.1600029997916974j)\n"
+         (nan+nanj) (-0.9730203208880583-1.1600029997916974j)\n"
     );
 }
 

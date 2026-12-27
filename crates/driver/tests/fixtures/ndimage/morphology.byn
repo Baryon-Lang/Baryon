@@ -90,7 +90,7 @@ def _dilated(
         mask = _grid(_floats(parts[1]), data.shape[0], data.shape[1]) != 0.0
     grown = binary_dilation(
         data != 0.0, structure, int(_key(header, "iterations")), mask,
-        int(_key(header, "border")), int(_key(header, "origin")),
+        border_value=int(_key(header, "border")), origin=int(_key(header, "origin")),
     )
     result: Array[f64, 2] = Array.zeros((data.shape[0], data.shape[1]))
     for i in range(data.shape[0]):

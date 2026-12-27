@@ -6,7 +6,9 @@
 //! `<std>/astrobaryon_table_fits.byn`:
 //!
 //! 1. `table_is_fits` says from the file's name and `format=` which of the two it is.
-//! 2. To read, `fits_table_open` checks the table's header against the frame's fields, and gives
+//! 2. To read, `fits_first_table`, or `fits_hdu_numbered` or `fits_hdu_named` of
+//!    `<std>/astrobaryon_table_fits_hdus.byn` for a call with `hdu=`, says which HDU holds the
+//!    table. `fits_table_open` checks the table's header against the frame's fields, and gives
 //!    the plan for reading the columns, the number that converts each to its field's unit, and for
 //!    each column of times what `fits_times` of `<std>/astrobaryon_table_fits_times.byn` needs to
 //!    make it.
@@ -18,7 +20,7 @@
 use crate::builder::Builder;
 use crate::optional_arrays::VALUES;
 use crate::table_files::{TableFields, values_of};
-use mir::{Argument, Local, Operand, Place, Projection, Rvalue, TerminatorKind};
+use mir::{Argument, Constant, Local, Operand, Place, Projection, Rvalue, TerminatorKind};
 use syntax::NodeId;
 use types::{Column, Type, TypeKind};
 
@@ -62,23 +64,98 @@ impl<'db> Builder<'db> {
         self.join(join);
     }
 
-    /// `Table.read` of the FITS file named at `path` into `place`: the columns `columns` of the
+    /// Lowers the `Table.read` call `node` when it says which table of the file it reads, with
+    /// `hdu=` or `table_id=`, and says whether it does. Only a FITS file has HDUs and only a
+    /// `VOTable` has such `ID`s, so one reader is built. The rest is as for [`Self::table_read_fits`] and
+    /// [`Self::table_read_ecsv`].
+    pub(crate) fn table_read_chosen(
+        &mut self,
+        place: &Place,
+        columns: (&[Column<'db>], &[Column<'db>]),
+        file: &[Place; 3],
+        fields: &TableFields,
+        node: NodeId,
+    ) -> bool {
+        if let Some(written) = self.keyword_of(node, "hdu") {
+            if let Some(hdu) = self.table_hdu(file, written, node) {
+                let from = (file[0].clone(), Some(hdu));
+                self.table_read_fits(place.clone(), columns, from, fields, node);
+            }
+            return true;
+        }
+        let Some(written) = self.keyword_of(node, "table_id") else {
+            return false;
+        };
+        let chosen = Some(self.table_id(written, node));
+        self.table_read_ecsv(place.clone(), columns, (file, chosen), fields, node);
+        true
+    }
+
+    /// The number of the HDU that `written`, the `hdu=` of the `Table.read` call `node`, chooses in
+    /// the file whose path, `format=` and `readme=` are at `file`: a number, or a name that the
+    /// library looks up when the program runs. `None` after a report.
+    pub(crate) fn table_hdu(
+        &mut self,
+        file: &[Place; 3],
+        written: NodeId,
+        node: NodeId,
+    ) -> Option<Place> {
+        let named = matches!(self.ty(written).kind(self.db), TypeKind::Str);
+        let find = if named {
+            "fits_hdu_named"
+        } else {
+            "fits_hdu_numbered"
+        };
+        let mut given = file.to_vec();
+        given.push(self.borrow(written));
+        let given = given.into_iter().map(Argument::Borrow).collect();
+        let hdu = Place::from(self.temporary(self.int_type(), node));
+        self.csv_call(find, given, hdu.clone(), node).then_some(hdu)
+    }
+
+    /// The text and the number by which `<std>/astrobaryon_table_votable.byn` finds the table that
+    /// `written`, the `table_id=` of the `Table.read` call `node`, chooses: the `ID` given, or the
+    /// number given and an empty text.
+    pub(crate) fn table_id(&mut self, written: NodeId, node: NodeId) -> [Place; 2] {
+        let given = self.borrow(written);
+        if matches!(self.ty(written).kind(self.db), TypeKind::Str) {
+            let int = self.int_type();
+            let unnumbered = Operand::Constant(Constant::integer(int, -1));
+            return [given, Place::from(self.held(int, unnumbered, node))];
+        }
+        let text = Type::new(self.db, TypeKind::Str);
+        let unnamed = self.table_text_constant("");
+        [Place::from(self.held(text, unnamed, node)), given]
+    }
+
+    /// `Table.read` of the table in the HDU numbered at `hdu` of the FITS file named at `path`, its
+    /// first table for `None`, into `place`: the columns `columns` of the
     /// frame, as the checker found them `checked`, with `fields` what the library is told of
     /// each.
     pub(crate) fn table_read_fits(
         &mut self,
         place: Place,
         (checked, columns): (&[Column<'db>], &[Column<'db>]),
-        path: Place,
+        (path, hdu): (Place, Option<Place>),
         fields: &TableFields,
         node: NodeId,
     ) {
+        let hdu = if let Some(hdu) = hdu {
+            hdu
+        } else {
+            let first = Place::from(self.temporary(self.int_type(), node));
+            let given = vec![Argument::Borrow(path.clone())];
+            if !self.csv_call("fits_first_table", given, first.clone(), node) {
+                return;
+            }
+            first
+        };
         let whole = Type::new(self.db, TypeKind::List(self.int_type()));
         let factors = Type::new(self.db, TypeKind::List(self.float_type()));
         let opened = vec![whole, factors, self.texts_type()];
         let opened = Type::new(self.db, TypeKind::Tuple(opened));
         let opened = self.temporary(opened, node);
-        let given = [path.clone()]
+        let given = [path.clone(), hdu]
             .into_iter()
             .chain(fields.iter().copied().map(Place::from))
             .map(Argument::Borrow)

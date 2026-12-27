@@ -1,0 +1,31 @@
+import json
+
+
+def main() -> Raises[None, ValueError]:
+    name = 'Vega "α" \\ \t\n\x01 😀 é'
+    mags = [0.03, 1.0, 1e16, 1e-7]
+    counts: dict[str, int] = {"zeta": 1, "alpha": 2}
+    by_number: dict[int, list[str]] = {3: ["x"], 1: []}
+    maybe: float | None = None
+    print(json.dumps({"name": name, "mag": 1.5, "n": 3, "ok": True, "none": None, "mags": mags}))
+    print(json.dumps({"pair": (1, "x"), "deep": {"a": [1, "two", 3.0, {}, []]}, "counts": counts}))
+    print(json.dumps({"maybe": maybe, "twice": 1, "twice": 2}))
+    for text in [json.dumps(mags), json.dumps(name), json.dumps(3), json.dumps(None)]:
+        print(text)
+    print(json.dumps(maybe), json.dumps(True), json.dumps(by_number), json.dumps((1, 2.5)))
+    print(json.dumps([]), json.dumps({}), json.dumps(""), json.dumps([[], [1]]))
+    print(json.dumps([str(mag) for mag in mags]), json.dumps({f"k{i}": i * i for i in range(3)}))
+    # Every keyword.
+    row = json.loads('{"b": [1, {"d": [], "c": {}}], "a": "é", "n": [NaN, -Infinity]}')
+    print(json.dumps(row, indent=2))
+    print(json.dumps(row, indent=0, sort_keys=True))
+    print(json.dumps(row, separators=(",", ":"), ensure_ascii=False))
+    print(json.dumps(row, indent=1, separators=(";", "="), sort_keys=True))
+    print(json.dumps({"row": row, "part": row["b"][1], "again": [row["a"], row["a"]]}))
+    # What was written stays usable, and reads back as it was.
+    print(name, mags, counts, by_number)
+    print(json.loads(json.dumps(row["b"])) == row["b"], str(json.loads(json.dumps(name))) == name)
+
+
+if __name__ == "__main__":
+    main()

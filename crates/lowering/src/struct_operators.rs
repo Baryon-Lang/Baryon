@@ -83,8 +83,9 @@ impl<'db> Builder<'db> {
     /// `__iadd__`, changes the target where it is and gives nothing. Any other method the
     /// checker recorded is the binary one: its result replaces the target's value, which is
     /// dropped first when it owns memory, after the result was computed from it. The target is
-    /// read by the call and then written, so the indices in it, `next()` in
-    /// `items[next()] += b`, are computed once, first; each of the two checks them against the
+    /// read by the call and then written, so the call it starts from, `load()` in
+    /// `load().speed += b`, and the indices in it, `next()` in `items[next()] += b`, are
+    /// computed once, first (roadmap 1.9.2237); each of the two checks the indices against the
     /// target's length, which the value may have changed in between.
     pub(crate) fn struct_augmented(&mut self, statement: NodeId, target: NodeId) {
         let in_place = self
@@ -96,7 +97,7 @@ impl<'db> Builder<'db> {
             return self.call(Place::from(result), statement);
         }
         let ty = self.ty(target);
-        let indices = self.compute_indices(target);
+        let early = self.compute_target(target);
         let result = self.temporary(ty, statement);
         self.call(Place::from(result), statement);
         let Some(place) = self.place(target) else {
@@ -108,6 +109,6 @@ impl<'db> Builder<'db> {
         } else {
             self.assign(place, Rvalue::Use(value), statement);
         }
-        self.forget_evaluated(&indices);
+        self.forget_evaluated(&early);
     }
 }

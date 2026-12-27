@@ -83,7 +83,9 @@ def _ring(
     if kind == "median":
         return LocalBackground(inner, outer, MedianBackground(_clip(clip_text)))
     if kind == "mode":
-        mode = ModeEstimatorBackground(_clip(clip_text), float(parts[1]), float(parts[2]))
+        mode = ModeEstimatorBackground(
+            sigma_clip=_clip(clip_text), median_factor=float(parts[1]), mean_factor=float(parts[2]),
+        )
         return LocalBackground(inner, outer, mode)
     if kind == "mmm":
         return LocalBackground(inner, outer, MMMBackground(_clip(clip_text)))
@@ -91,14 +93,16 @@ def _ring(
         return LocalBackground(inner, outer, SExtractorBackground(_clip(clip_text)))
     if kind == "biweight":
         location = BiweightLocationBackground(
-            _clip(clip_text), float(parts[1]), _centre(parts[2]),
+            sigma_clip=_clip(clip_text), c=float(parts[1]), M=_centre(parts[2]),
         )
         return LocalBackground(inner, outer, location)
     if kind == "std":
         return LocalBackground(inner, outer, StdBackgroundRMS(_clip(clip_text)))
     if kind == "mad_std":
         return LocalBackground(inner, outer, MADStdBackgroundRMS(_clip(clip_text)))
-    scale = BiweightScaleBackgroundRMS(_clip(clip_text), float(parts[1]), _centre(parts[2]))
+    scale = BiweightScaleBackgroundRMS(
+        sigma_clip=_clip(clip_text), c=float(parts[1]), M=_centre(parts[2]),
+    )
     return LocalBackground(inner, outer, scale)
 
 
