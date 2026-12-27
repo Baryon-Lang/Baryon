@@ -27,6 +27,8 @@ MARK: Final = "Baryon"
 _PASSED: Final = (
     "antialias hinting hint-style autohint kerning language box-unit box-width box-height"
 )
+_LONGEST_NAME: Final = 100  # letters
+_MOST_VALUES: Final = 1000
 
 
 class _Value(Struct):
@@ -187,7 +189,9 @@ def _letters(bytes: list[int]) -> Raises[str, ValueError]:
 
 
 def _values_in(data: Array[u8, 1], start: int, end: int) -> Raises[list[_Value], ValueError]:
-    """The values in the part of `data` from `start` to `end`, each with the names it lies in."""
+    """The values in the part of `data` from `start` to `end`, each with the names it lies in. A
+    stranger's file could make them take thousands of times its own size, so there are limits, which
+    no text layer comes near."""
     found: list[_Value] = []
     names: list[str] = []
     is_name = False
@@ -215,11 +219,13 @@ def _values_in(data: Array[u8, 1], start: int, end: int) -> Raises[list[_Value],
             said = _letters(letters)
             if is_name:
                 names.append(said)
-                if len(names) > 8:
-                    raise ValueError("brackets in brackets")
+                if len(names) > 8 or len(letters) > _LONGEST_NAME:
+                    raise ValueError("brackets in brackets, or a name without an end")
             else:
                 found.append(_Value(" ".join(names), said, []))
             is_name = False
+        if len(found) > _MOST_VALUES:
+            raise ValueError("more values than a text has")
     return found
 
 

@@ -39,3 +39,6 @@ Two at (86, 12): ['Two\nlines'] 20.00 #ff800080 [''] (0, 0) left -0.72 True
 painted on: True
 undone: True
 still texts: True
+good: True
+a long name: False
+many values: False

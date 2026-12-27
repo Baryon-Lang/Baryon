@@ -88,6 +88,40 @@ def damaged() -> Raises[None, OSError | ValueError]:
     print("still texts:", texts > len(whole) // 5)
 
 
+def numbers(values: list[int]) -> list[int]:
+    """The bytes of whole numbers of four each, the highest first."""
+    return [value >> 8 * (3 - k) & 255 for value in values for k in range(4)]
+
+
+def letters_of(text: str) -> list[int]:
+    """The bytes of `text`."""
+    return [int(byte) for byte in text.encode()]
+
+
+def told(name: str, letters: str) -> Raises[None, OSError]:
+    """Whether a file is read as a text whose one layer, 8 by 8 black pixels, has `letters` attached
+    as its text. The layer is the last thing in the file."""
+    held = numbers([16]) + letters_of("gimp-text-layer\0") + numbers([1, len(letters)])
+    held.extend(letters_of(letters))
+    whole = letters_of("gimp xcf v003\0") + numbers([8, 8, 0, 17, 1]) + [1] + numbers([0, 0])
+    tile = len(whole) + 12
+    whole.extend(numbers([tile + 48, 0, 0]) + [63, 0, 63, 0, 63, 0, 0, 0])
+    whole.extend(numbers([8, 8, tile, 0, 8, 8, 3, tile + 8, 0, 0]))
+    whole.extend(numbers([8, 8, 0, 2]) + letters_of("L\0") + numbers([21, len(held)]))
+    whole.extend(held)
+    whole.extend(numbers([0, 0, tile + 24, 0]))
+    Array(whole).astype(u8).tofile("damaged.xcf")
+    print(name, open_layers("damaged.xcf").layers[0].text is not None)
+
+
+def endless() -> Raises[None, OSError]:
+    """Texts that would take thousands of times their size in memory: each is no text."""
+    good = "(text \"Hp\") (font \"Sans\") (font-size 12) (font-size-unit pixels) "
+    told("good:", good)
+    told("a long name:", "(" + "a" * 100000 + " 1" * 100000 + ") " + good)
+    told("many values:", "(font" + " 1" * 100000 + ") " + good)
+
+
 def main() -> Raises[None, OSError | ValueError]:
     for name in ["texts-newer.xcf", "texts-older.xcf"]:
         opened = open_layers(name)
@@ -106,3 +140,4 @@ def main() -> Raises[None, OSError | ValueError]:
     written_anew()
     saved()
     damaged()
+    endless()
