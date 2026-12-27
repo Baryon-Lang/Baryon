@@ -185,7 +185,7 @@ It prints:
 
 ```text
 90 1.00 1.00
-80 0.50 0.49
+80 0.50 0.50
 75 0.25 0.24
 70 0.00 0.00
 60 0.00 0.00
@@ -361,5 +361,5 @@ On 4 cores, for a photograph of 24 million 8-bit pixels: `by_color` 1.8 seconds,
 `scissors` takes 0.6 seconds between two points 800 pixels apart. That grows with the square of the
 distance, so an outline round a whole large photograph is faster with more points.
 
-`foreground` takes 2.3 seconds in a picture of 4 million pixels where 150,000 are to be found, and
-5.2 where 750,000 are. It needs about 200 bytes for each pixel of the box around those.
+`foreground` takes 0.9 seconds in a picture of 4 million pixels where 150,000 are to be found, and
+3.0 where 750,000 are. It needs about 200 bytes for each pixel of the box around those.

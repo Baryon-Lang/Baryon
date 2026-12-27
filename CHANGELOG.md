@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Cutting out soft edges in about half the time**: `Selection.foreground` keeps to the box around
+  the pixels in question and does less work for each. The example photo editor says "Finding the
+  edges ..." while its Fine edges are at work.
 - **A layer mask can be turned off**: `layer.mask_is_off`, and `mask_is_off` of an editor's
   `look()`, show all of the layer and keep the mask, and the files of GIMP and Photoshop hold both
   (roadmap 4.8.10.40). Until now a mask that was turned off in such a file was lost. The example
