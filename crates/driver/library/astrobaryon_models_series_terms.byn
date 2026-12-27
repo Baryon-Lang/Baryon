@@ -1,9 +1,8 @@
 """The sums behind AstroBaryon's polynomial series (roadmap 4.2.7.3): the coefficients' names, the
 sums of `Polynomial1D`, `Chebyshev1D` and `Legendre1D` at a point, and `AstroPy` 8.0's
 `imhorner` for `Chebyshev2D` and `Legendre2D`, the multivariate Horner scheme of
-`OrthoPolynomialBase`, with the steps it reads from its `_alpha` table, the polynomials at a
-point its `_fcache` gives, and the rows of its `fit_deriv`, each in `AstroPy`'s order of
-operations.
+`OrthoPolynomialBase`, with the steps it reads from its `_alpha` table, and the polynomials at
+a point its `_fcache` gives, each in `AstroPy`'s order of operations.
 
 Internal to the standard library. `AstroPy` is copyright (c) 2011-2026, The Astropy
 Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -92,30 +91,6 @@ def legendre_terms(x: f64, y: f64, x_degree: int, y_degree: int) -> Array[f64, 1
     for n in range(2, y_degree + 1):
         rising = f64(2 * (n - 1) + 1) * y * out[n + across - 1]
         out[n + across] = (rising - f64(n - 1) * out[n + across - 2]) / f64(n)
-    return out
-
-
-def chebyshev_rows(x: f64, degree: int) -> Array[f64, 1]:
-    """`T0(x)` to `T(degree)(x)` as `AstroPy`'s `_chebderiv1d` gives them to `fit_deriv`, the
-    first `x * 0 + 1`, which is NaN at an infinite or NaN `x`."""
-    out: Array[f64, 1] = Array.zeros(degree + 2)
-    out[0] = x * 0.0 + 1.0
-    twice = 2.0 * x
-    out[1] = x
-    for i in range(2, degree + 1):
-        out[i] = out[i - 1] * twice - out[i - 2]
-    return out
-
-
-def legendre_rows(x: f64, degree: int) -> Array[f64, 1]:
-    """`P0(x)` to `P(degree)(x)` as `AstroPy`'s `_legendderiv1d` gives them to `fit_deriv`, the
-    first `x * 0 + 1`."""
-    out: Array[f64, 1] = Array.zeros(degree + 2)
-    out[0] = x * 0.0 + 1.0
-    out[1] = x
-    for i in range(2, degree + 1):
-        rising = out[i - 1] * x * f64(2 * i - 1)
-        out[i] = (rising - out[i - 2] * f64(i - 1)) / f64(i)
     return out
 
 

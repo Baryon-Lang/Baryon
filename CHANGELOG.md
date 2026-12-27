@@ -429,6 +429,13 @@ each may carry new features as well as fixes.
 - Models of `astrobaryon.modeling` at many points, as an image or a long spectrum, use every core: a
   1000 by 1000 `Moffat2D` image takes 3.7 ms on four cores where 1.0.0 took 13. A black body from
   wavelengths takes a quarter less time on one core too.
+- **Fits of many points use every core**: `TRFLSQFitter` fits a Gaussian to an image of a million
+  pixels in 0.37 s on four cores and 0.69 on one, where it took 1.04 on either, and
+  `LinearLSQFitter` a Chebyshev series through a million points in 0.035 s and 0.09, where it took
+  0.15. A fit to a thousand points takes a fifth less time on one core. The last digits of fits of
+  8,192 points or more change once, those of `least_squares` and `curve_fit` too, with errors as
+  small as before
+  ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.19).
 - **Large programs build faster**: what frees a large value, such as a struct with ten arrays, is
   written once for each function, not at every point where the function can end. The example photo
   editor builds in 17.9 s, from 22.7, as a release build (roadmap 2.62).
@@ -444,6 +451,7 @@ each may carry new features as well as fixes.
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
   800 rows, differ from 1.0.0's, and a vector can come out with the other sign (roadmap 3.10.22).
+
 - `Editor.save` of `images.editing` gives a picture that is clear in part an alpha in PNG, TIFF,
   BMP, TGA, QOI, PAM, SGI, ICO and GIF files, where 1.0.0 laid it on black. Such a file reads back
   with four channels. `Image.fromarray(editor.flat).save(path)` writes the old one (roadmap 4.8.100).

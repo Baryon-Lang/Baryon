@@ -118,6 +118,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_models_rotations",
     "astrobaryon_models_separable",
     "astrobaryon_models_series_2d",
+    "astrobaryon_models_series_tables",
     "astrobaryon_models_series_terms",
     "astrobaryon_models_several",
     "astrobaryon_models_shifts",
