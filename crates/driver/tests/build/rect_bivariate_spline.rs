@@ -7,6 +7,7 @@
 
 use super::examples::prints;
 use super::{baryon_build, package, panic_report, stderr};
+use std::io;
 use std::process::Command;
 
 /// Baryon program exercising `RectBivariateSpline` across degrees, `bbox`, `__call__`,
@@ -198,4 +199,42 @@ z(1.2, 2.3) = 0.932554, dz/dy = -0.185538
 integral = 8.165533
 ";
     prints("rect-bivariate-doc-example", example, expected).unwrap();
+}
+
+/// A spline read at every point of a large grid, whose rows the cores share and whose terms are
+/// added to many points at once, has the bits it has at each point alone (roadmap 3.21.15).
+#[test]
+fn a_large_grid_has_the_bits_of_its_points() -> io::Result<()> {
+    let program = r#"
+from interpolate import RectBivariateSpline
+
+
+def axis(count: int, last: f64) -> Array[f64, 1]:
+    return Array([f64(k) * last / f64(count - 1) for k in range(count)])
+
+
+def main() -> Raises[None, ValueError]:
+    values = Array([f64(k * 7919 % 10007) / 100.0 for k in range(140)]).reshape(10, 14).copy()
+    for kx, ky in [(3, 3), (1, 2), (5, 3)]:
+        spline = RectBivariateSpline(axis(10, 9.0), axis(14, 13.0), values, kx=kx, ky=ky)
+        x = axis(131, 9.5)
+        y = axis(257, 13.5)
+        grid = spline(x, y)
+        other = 0
+        for i in range(131):
+            for j in range(257):
+                one = spline(x[i : i + 1], y[j : j + 1])
+                other += int(one[0, 0] != grid[i, j])
+        print(kx, ky, other)
+"#;
+    let directory = package("rect-bivariate-large", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "3 3 0\n1 2 0\n5 3 0\n",
+        "{run:?}"
+    );
+    Ok(())
 }

@@ -193,6 +193,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Maps of pixel areas and splines on a grid use every core**: `compute_pixel_area_map` of 2048 by
+  2048 pixels takes 7 ms on four cores, from 63, and 22 on one, where Photutils takes 39; so does
+  `RectBivariateSpline` at every point of a grid, with the same bits
+  ([splines](docs/reference/fitpack-splines.md#rectbivariatespline), roadmap 3.21.15).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more

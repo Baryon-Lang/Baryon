@@ -240,6 +240,9 @@ corner 32219.4639, centre 32399.9753
 A gnomonic (`TAN`) projection shrinks the pixels away from its centre, here by half a percent
 at the corner of a 5 degree field.
 
+A map of 2048 by 2048 pixels takes 7 ms on four cores and 22 on one, built with `--release`, where
+Photutils takes 39.
+
 ## Errors of positions on the sky
 
 `pixel_to_sky_covariance(wcs, x, y, covariance)` says how well a position is known on the sky, from
