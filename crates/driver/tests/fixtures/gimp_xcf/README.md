@@ -23,6 +23,11 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `paths-*.xcf`, `paths-*.txt`, `paths.npy` | Files with paths: GIMP 3.2.2 saved `newer`, and GIMP 2.8.22 the three `older` ones; the points GIMP 3.2.2 finds in each; and how much it selects by the paths of `newer` |
 | `paths.byn`, `written-paths.xcf` | The program that opens those and saves the newer one again (roadmap 4.8.18.6), and the file it writes, in which GIMP finds the same points and by which it selects the same |
 | `record_paths.py`, `inside_gimp_paths.py`, `inside_gimp_2_8_paths.scm` | The scripts that write and check them, the last two run by GIMP |
+| `filters.xcf`, `filters-seen.xcf` | 54 layers of 16 bits, each with a filter that GIMP 3.2.2 keeps (roadmap 4.8.18.5), and what GIMP shows of each |
+| `filters-stack.xcf`, `filters-stack-seen.xcf` | Filters one after the other, one that is off, one on a masked layer in a group, and what GIMP shows |
+| `filters-group.xcf`, `filters-mask.xcf`, `filters-mode.xcf`, `filters-part.xcf`, `filters-unknown.xcf` | Files whose filters are refused |
+| `filters.byn` | The program that opens those for [`gimp_filters.rs`](../../build/gimp_filters.rs) |
+| `filters.py`, `record_filters.py`, `inside_gimp_filters.py` | The filters with their settings, and the scripts that write the files, the last run by GIMP |
 | `tell.byn` | Prints a stack, for both programs |
 | `record.py`, `inside_gimp.py` | The scripts that write the files, the second run by GIMP |
 | `record_older.py`, `inside_gimp_2_8.scm` | The same for GIMP 2.8, which `../gimp/prepare_gimp.sh` unpacks too |
@@ -56,4 +61,9 @@ The specification leaves these open:
 | The strokes in `PROP_PATHS` | In one row. Each starts at its first node; the handle before that comes last when the stroke is closed, and is left out when it is open |
 | What the length of a path counts from version 18 on | Its properties too |
 | The order of the paths | The topmost first |
+| The order of a layer's filters | The one used last comes first |
+| The mode of a filter that is not mixed with what it changes | 62, Replace |
+| The mask of a filter that changes the whole layer | One of zeros, as large as the layer |
+| A colour in a filter's setting | The name of how it is written, such as `R'G'B'A float`, how many bytes follow, those, with the lowest byte first, and the length of a colour profile |
+| The setting `config` of Levels, Curves and Hue-Saturation | A text of names in brackets, each with its values after it |
 | What a mask or a saved channel holds in a file of linear or sRGB samples | Shares that count as they are, in both |

@@ -93,5 +93,5 @@ dissolve: XCF file: layer "Above" has the blend mode Dissolve, which is not read
 erase: XCF file: layer "Above" has the blend mode Erase, which is not read
 blend-space: XCF file: layer "Above" is blended in another space than usual
 composite-space: XCF file: layer "Above" is not composited in linear light
-effect: XCF file: layer "Above" has effects, which are not read: merge them in GIMP
+effect: XCF file: layer "Above" has filters, which `images.gimp_filters` reads
 floating: XCF file: it has a floating selection: anchor it in GIMP and save again

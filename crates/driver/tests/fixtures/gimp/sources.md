@@ -374,6 +374,20 @@ of its Fractal Explorer: Barnsley 1 to 3, Spider and Man-o-War.
 
 Not built: GIMP's modes for keeping the strokes of a clone aligned.
 
+## Filters by GIMP's names (`images_gimp_names`, `images_gimp_tones`, `images_gimp_use`)
+
+These hand the settings that GIMP writes into a file to the functions above.
+
+| Function | Source |
+| --- | --- |
+| `settings_of` | Read off: the names, order and usual numbers in files that GIMP saved |
+| `leveled`, `curved` | Tried: a channel's own change comes first, then that of all channels |
+| `hues_turned` | Tried: what is set for all hues and for one range add up |
+| `browned`, `clipped`, `split`, `greyed` | Published: the manual says what each setting does. Tried: in which light |
+| the amount of Edge | Read off: GIMP's pictures at 1.5, 2 and 3 are the square root of the amount times what Sobel, gradient, Roberts and differential give here, and 1, 4, 4 and 2 times that |
+| `halved` | Read off: GIMP's picture of Laplace is half of ours |
+| how far a layer grows, and what lies past its edges | Read off: the size of the layer, and which pixels it then shows |
+
 ## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`,
 `images_fonts_tables`, `images_fonts_context`, `images_fonts_shape`, `images_fonts_postscript`,
 `images_fonts_along`, `images_fonts_breaks`, `images_fonts_breakclasses`, `images_fonts_fill`, `images_fonts_folders`)

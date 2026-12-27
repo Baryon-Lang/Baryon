@@ -77,6 +77,7 @@ All of these are in [`images`](../reference/images.md).
 | Export As | `image.save("b.jpg", quality=90)`, or `b.webp`, by the extension; `Image.save_all` for an animated GIF |
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
 | Cut, Copy, Paste | `image.crop(box)`, `image.paste(other, place)`; with layers `editor.cut()`, `editor.copied()` and `editor.paste(cutout)` of an [`Editor`](../reference/image-editing.md#cut-copy-and-paste) |
+| Open an XCF file whose layers have filters (fx) | [`open_filtered("a.xcf")`](../reference/image-gimp-filters.md) of `images.gimp_filters` |
 | Open and save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
 | Open and save a Photoshop file | [`open_layers("a.psd")`, `save_layers("b.psd", layers, size)`](../reference/image-layers.md#photoshop-files) ≠ |
 | Metadata: View Metadata | [`exif_in("a.jpg")`, `exif.tags()`; `image.save("b.jpg", exif=exif.without_place().data)`](../reference/image-exif.md) keeps the notes without the place ≠ |

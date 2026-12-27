@@ -1,0 +1,190 @@
+"""Internal file of the image library (roadmap 4.8.18.5): reads the filters that GIMP 3 keeps on a
+layer of an XCF file, as GIMP's published specification lays them out
+(https://developer.gimp.org/core/standards/xcf/). A program cannot import this file.
+
+Each becomes a `LayerFilter` with GIMP's name for it, such as `"gegl:gaussian-blur"`, and its
+settings as numbers in the order that `settings_of` in `images_gimp_names` lists. What a number
+means, and how Levels, Curves and Hue-Saturation write theirs as text, was read off files that GIMP
+3.2.2 wrote.
+"""
+
+from images_colors import encoded, hsl_to_rgb
+from images_gimp_names import CHANNELS, HUES, LEVELS, settings_of
+from images_layer_filters import LayerFilter
+from xcf_read import (
+    FLOAT_OPACITY,
+    MODE,
+    VISIBLE,
+    Property,
+    Xcf,
+    XcfLayer,
+    bad_xcf,
+    has_samples,
+    last,
+    place_at,
+    properties_at,
+    setting,
+    signed,
+    text,
+    word,
+)
+
+ARGUMENT: Final = 45  # the property of one setting
+REPLACE: Final = 62  # the mode in which a filter's result takes the place of what was there
+MOST_FILTERS: Final = 100  # on one layer; each may claim the same bytes again
+
+
+def filters_of(file: Xcf, layer: XcfLayer) -> Raises[list[LayerFilter], OSError]:
+    """The filters of `layer`, the first to be used first.
+
+    # Errors
+
+    `OSError` when they are damaged, and when the layer would look wrong: for a filter that is not
+    known here, one that changes only a part of the layer, or one that is mixed with what it
+    changes."""
+    if layer.is_group:
+        raise bad_xcf(f"the group \"{layer.name}\" has filters, which are not read")
+    if len(layer.effects) > MOST_FILTERS:
+        raise bad_xcf(f"layer \"{layer.name}\" has {len(layer.effects)} filters")
+    return [_filter(file, layer, place) for place in reversed(layer.effects)]
+
+
+def _filter(file: Xcf, layer: XcfLayer, place: int) -> Raises[LayerFilter, OSError]:
+    """The filter at `place` of the file."""
+    _, at = text(file.data, place)  # what GIMP's window calls it
+    _, at = text(file.data, at)  # the picture beside that name
+    operation, at = text(file.data, at)
+    if file.version >= 22:
+        _, at = text(file.data, at)  # the version of the operation
+    properties, at = properties_at(file.data, at, file.version)
+    whose = f"layer \"{layer.name}\" has the filter {operation}"
+    is_visible = setting(file.data, properties, VISIBLE, 1) != 0
+    if is_visible and setting(file.data, properties, MODE, REPLACE) != REPLACE:
+        raise bad_xcf(f"{whose} in a blend mode, which is not read: merge it in GIMP")
+    k = last(properties, FLOAT_OPACITY)
+    if is_visible and k >= 0 and _float(file.data, properties[k].start) != 1.0:
+        raise bad_xcf(f"{whose} at a part of its strength, which is not read: merge it in GIMP")
+    mask = place_at(file.data, at, 8)
+    if is_visible and mask != 0 and has_samples(file, mask):
+        raise bad_xcf(f"{whose} on a part of it, which is not read: merge it in GIMP")
+    try:
+        return LayerFilter(operation, _settings(file.data, operation, properties), is_visible)
+    except ValueError as error:
+        raise bad_xcf(f"{whose}, {error.message}")
+
+
+def _settings(
+    data: Array[u8, 1], operation: str, properties: list[Property]
+) -> Raises[list[f64], OSError | ValueError]:
+    """The settings of a filter in the order of `settings_of`. One that the file leaves out has its
+    usual number.
+
+    # Errors
+
+    `ValueError`, the end of a sentence, for a filter or a setting that is not known."""
+    settings: list[f64] = []
+    starts: dict[str, int] = {}
+    for name, usual in settings_of(operation):
+        starts[name.copy()] = len(settings)
+        settings.extend(usual)
+    for item in properties:
+        if item.kind != ARGUMENT:
+            continue
+        name, at = text(data, item.start)
+        kind = word(data, at)
+        if name == "config":
+            _read_config(operation, text(data, at + 4)[0], settings)
+            continue
+        if name not in starts:
+            raise ValueError(f"whose setting {name} is not known: merge it in GIMP")
+        start = starts[name]
+        if kind == 8:
+            red, green, blue, alpha = _color(data, at + 4)
+            settings[start], settings[start + 1] = red, green
+            settings[start + 2], settings[start + 3] = blue, alpha
+        elif kind == 3:
+            settings[start] = _float(data, at + 4)
+        elif kind == 7:
+            settings[start] = f64(word(data, at + 4))
+        elif kind == 1 or kind == 2 or kind == 5:
+            settings[start] = f64(signed(data, at + 4))
+        else:
+            raise ValueError(f"whose setting {name} is not a number: merge it in GIMP")
+    return settings
+
+
+def _float(data: Array[u8, 1], at: int) -> Raises[f64, OSError]:
+    """The four bytes at `at` as a float, the highest byte first."""
+    word(data, at)
+    return f64(Array.frombuffer(data, f32, count=1, offset=at, byteorder=">")[0])
+
+
+def _color(
+    data: Array[u8, 1], at: int
+) -> Raises[tuple[f64, f64, f64, f64], OSError | ValueError]:
+    """The sRGB numbers and the alpha of the colour at `at`: how it is written, as many bytes as
+    follow, those, and its colour profile. The floats lie as an Intel processor keeps them."""
+    form, at = text(data, at)
+    size = word(data, at)
+    count = 4 if form.startswith("R'G'B'A") or form.startswith("RGBA") else 3
+    is_known = form in ["R'G'B'A float", "RGBA float", "R'G'B' float", "RGB float", "HSL float"]
+    if not is_known or size != 4 * count:
+        raise ValueError(f"with a colour written as {form}: merge it in GIMP")
+    if word(data, at + 4 + size) != 0:
+        raise ValueError("with a colour that has a profile of its own: merge it in GIMP")
+    held = Array.frombuffer(data, f32, count=count, offset=at + 4, byteorder="<").astype(f64)
+    alpha = held[3] if count == 4 else 1.0
+    if form.startswith("HSL"):
+        red, green, blue = hsl_to_rgb(360.0 * held[0], held[1], held[2])
+        return (red, green, blue, alpha)
+    if form.startswith("RGB"):
+        return (encoded(held[0]), encoded(held[1]), encoded(held[2]), alpha)
+    return (held[0], held[1], held[2], alpha)
+
+
+def _read_config(
+    operation: str, written: str, settings: InOut[list[f64]]
+) -> Raises[None, ValueError]:
+    """Puts what the text `written` says of Levels, Curves or Hue-Saturation into `settings`. It is
+    a list of names in brackets, each with its values after it: `(channel red) (gamma 1.5)`. Which
+    channel or range of hues a line is about, the last line that names one says."""
+    words = written.replace("(", " ( ").replace(")", " ) ").split()
+    block = 0
+    curves: list[list[f64]] = [[], [], [], [], []]
+    for k in range(len(words) - 2):
+        if words[k] != "(":
+            continue
+        name, value = words[k + 1].copy(), words[k + 2].copy()
+        if name == "channel" or name == "range":
+            block = _which(value, CHANNELS if name == "channel" else HUES)
+        elif name == "trc":
+            settings[0] = f64(_which(value, "linear non-linear perceptual"))
+        elif name == "clamp-input" or name == "clamp-output":
+            settings[1 if name == "clamp-input" else 2] = 1.0 if value == "yes" else 0.0
+        elif name == "curve-type" and value != "smooth":
+            raise ValueError("with a curve drawn by hand: merge it in GIMP")
+        elif name == "points":
+            count = int(value)
+            if count < 0 or count > len(words) - k - 3:
+                raise ValueError("with a damaged curve")
+            curves[block] = [float(words[k + 3 + i]) for i in range(count)]
+        elif name == "overlap":
+            settings[-1] = float(value)
+        elif operation == "gimp:levels" and name in LEVELS.split():
+            settings[3 + 5 * block + _which(name, LEVELS)] = float(value)
+        elif operation == "gimp:hue-saturation" and name in ["hue", "saturation", "lightness"]:
+            settings[3 * block + _which(name, "hue saturation lightness")] = float(value)
+    if operation == "gimp:curves":
+        while len(settings) > 1:
+            settings.pop()
+        for curve in curves:
+            settings.append(f64(len(curve) // 2))
+            settings.extend(curve)
+
+
+def _which(name: str, names: str) -> Raises[int, ValueError]:
+    """Which of `names`, with spaces between, `name` is."""
+    for k, each in enumerate(names.split()):
+        if each == name:
+            return k
+    raise ValueError(f"which says {name}: merge it in GIMP")

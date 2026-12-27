@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Files in which GIMP 3 keeps filters on layers**: `open_filtered` and `open_editor` of
+  [`images.gimp_filters`](docs/reference/image-gimp-filters.md) read them and use 35 filters by
+  GIMP's names, each compared with the picture GIMP shows (roadmap 4.8.18.5). Such files were
+  refused.
 - **Filters that stay on a layer**: `change_filters` of an `Editor` keeps a layer's filters apart
   from its pixels, so that their settings
   [can be changed later](docs/reference/image-editing.md#filters-that-stay), or the filters taken

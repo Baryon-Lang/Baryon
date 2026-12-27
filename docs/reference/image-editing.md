@@ -373,8 +373,9 @@ below the filters; here you take them away first and put them back after it.
 
 A layer with filters takes twice the memory, 192 MB for 24 million pixels. On 4 cores
 `change_filters` takes about 0.17 seconds for so many, beside the time of the filters. A text
-becomes pixels under a filter. A file does not keep the filters yet: opened again, the layer holds
-what they made.
+becomes pixels under a filter. `save` does not keep the filters yet: opened again, the layer holds
+what they made. Those that GIMP 3 keeps in its files are read by
+[`images.gimp_filters`](image-gimp-filters.md), which runs filters by GIMP's names as well.
 
 ## Layers
 
@@ -1204,7 +1205,8 @@ become 8.
 The editor keeps layers and [groups](#groups), with a mask or without, [paths](#paths) and
 [channels](#kept-selections). `is_simplified` is `True` when it left something out, such as a colour
 profile that is damaged or not read, so a program can say so before it saves over such a file.
-[`open_layers`](image-layers.md#opening-an-xcf-file) lists what is not read of such files.
+[`open_layers`](image-layers.md#opening-an-xcf-file) lists what is not read of such files. A file in
+which GIMP 3 keeps filters on layers is for [`open_editor`](image-gimp-filters.md).
 
 ## Errors
 

@@ -198,7 +198,8 @@ pub const BUILTINS: [&str; 84] = [
 /// 4.6.3's image library, with Pillow's names (decision 0102), and `images.filters` and
 /// `images.layers` roadmap 4.8.5.6's filters and blend modes for its pictures.
 /// `images.editing` is roadmap 4.8.71's editor of a picture in layers, with undo.
-/// `images.selections` is roadmap 4.8.13.2's selections.
+/// `images.selections` is roadmap 4.8.13.2's selections, and `images.gimp_filters` 4.8.18.5's use
+/// of the filters in GIMP's files.
 /// `images.transforms` is roadmap 4.8.9's transforms and resampling of pictures and astronomical
 /// frames.
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
@@ -220,7 +221,7 @@ pub const BUILTINS: [&str; 84] = [
 /// of complex numbers. `tempfile` is roadmap 1.7.157's folders for a while. `shlex`, `calendar`,
 /// `html` and `colorsys` are roadmap 1.7.161's. `urllib.parse` is roadmap 1.7.162's text of web
 /// addresses.
-pub const STANDARD_MODULES: [&str; 134] = [
+pub const STANDARD_MODULES: [&str; 135] = [
     "math",
     "cmath",
     "random",
@@ -254,6 +255,7 @@ pub const STANDARD_MODULES: [&str; 134] = [
     "images.filters",
     "images.flames",
     "images.fonts",
+    "images.gimp_filters",
     "images.layers",
     "images.paths",
     "images.profiles",
