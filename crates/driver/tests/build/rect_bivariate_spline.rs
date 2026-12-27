@@ -205,7 +205,7 @@ integral = 8.165533
 /// added to many points at once, has the bits it has at each point alone (roadmap 3.21.15).
 #[test]
 fn a_large_grid_has_the_bits_of_its_points() -> io::Result<()> {
-    let program = r#"
+    let program = r"
 from interpolate import RectBivariateSpline
 
 
@@ -226,7 +226,7 @@ def main() -> Raises[None, ValueError]:
                 one = spline(x[i : i + 1], y[j : j + 1])
                 other += int(one[0, 0] != grid[i, j])
         print(kx, ky, other)
-"#;
+";
     let directory = package("rect-bivariate-large", &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{output:?}");
