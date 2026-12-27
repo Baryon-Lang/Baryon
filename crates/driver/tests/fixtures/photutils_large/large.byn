@@ -1,0 +1,78 @@
+"""Statistics of an image large enough that every core takes part, `record.py`'s cases."""
+
+import warnings
+from math import nan
+
+from astrobaryon.stats import sigma_clipped_stats
+from photutils.morphology import gini
+from photutils.segmentation import detect_threshold
+from photutils.utils import ShepardIDWInterpolator, calc_total_error
+
+ROWS: Final = 620
+COLUMNS: Final = 500
+
+
+def largest(image: Array[f64, 2]) -> f64:
+    """The largest element that is not NaN."""
+    best = 0.0
+    for row in range(image.shape[0]):
+        for column in range(image.shape[1]):
+            if image[row, column] > best:
+                best = image[row, column]
+    return best
+
+
+def show(values: tuple[f64, f64, f64]) -> None:
+    """Prints three numbers with every digit."""
+    print(repr(values[0]), repr(values[1]), repr(values[2]))
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints each case's numbers."""
+    warnings.simplefilter("ignore")
+    image: Array[f64, 2] = Array.zeros((ROWS, COLUMNS))
+    mask: Array[bool, 2] = Array.zeros((ROWS, COLUMNS), bool)
+    gains: Array[f64, 2] = Array.zeros((ROWS, COLUMNS))
+    for i in range(ROWS):
+        for j in range(COLUMNS):
+            image[i, j] = float((i * 7919 + j * 104729) % 10007) / 100.0
+            if (i * 31 + j * 17) % 997 == 0:
+                image[i, j] += 5000.0
+            mask[i, j] = (i + 2 * j) % 5 == 0
+            gains[i, j] = float((i + j) % 3)
+    show(sigma_clipped_stats(image, sigma=3.0))
+    show(sigma_clipped_stats(image, sigma=1.5, maxiters=4, std_ddof=1))
+    show(sigma_clipped_stats(image, sigma=2.0, cenfunc="mean", stdfunc="mad_std"))
+    for i in range(ROWS):
+        for j in range(COLUMNS):
+            if (i + j) % 701 == 0:
+                image[i, j] = nan
+    show(sigma_clipped_stats(image, sigma=1.6, maxiters=None))
+    print(repr(gini(image)), repr(gini(image, mask=mask)))
+    whole = detect_threshold(image, 2.0)
+    unmasked = detect_threshold(image, 2.0, mask=mask)
+    print(repr(whole[0, 1]), repr(unmasked[0, 1]))
+    level = Array.zeros((ROWS, COLUMNS)) + 0.5
+    total = calc_total_error(image - 50.0, level, 2.5)
+    show((largest(total), total[1, 1], total[300, 411]))
+    total = calc_total_error(image, level, gains)
+    show((largest(total), total[1, 1], total[300, 411]))
+
+    # Points on a grid lie equally far in many ways; scattered points do not.
+    grid: Array[f64, 2] = Array.zeros((900, 2))
+    scattered: Array[f64, 2] = Array.zeros((900, 2))
+    values: Array[f64, 1] = Array.zeros(900)
+    for k in range(900):
+        grid[k, 0] = float(k % 30)
+        grid[k, 1] = float(k // 30)
+        scattered[k, 0] = float(k * 7919 % 10007) / 300.0
+        scattered[k, 1] = float(k * 104729 % 10009) / 300.0
+        values[k] = float((k * 7919) % 1013) / 10.0
+    wanted: Array[f64, 2] = Array.zeros((400, 2))
+    for k in range(400):
+        wanted[k, 0] = float(k * 37 % 61) / 2.0
+        wanted[k, 1] = float(k * 53 % 59) / 2.0 + 0.25 * float(k % 2)
+    found = ShepardIDWInterpolator(grid, values)(wanted)
+    print(f"{found[0]:.10f} {found[1]:.10f} {found[2]:.10f} {found.sum():.8f}")
+    found = ShepardIDWInterpolator(scattered, values)(wanted, n_neighbors=5, power=2.0)
+    print(repr(found[0]), repr(found[1]), repr(found[2]), repr(found.sum()))
