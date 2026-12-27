@@ -220,10 +220,24 @@ fn noise_follows_the_manual_and_the_seed() -> io::Result<()> {
     let found = printed_beside(
         "images-noise",
         include_str!("../fixtures/images/noise.byn"),
-        &[(
-            "images_noise.byn",
-            include_str!("../../library/images_noise.byn"),
-        )],
+        &[
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_hues.byn",
+                include_str!("../../library/images_hues.byn"),
+            ),
+            (
+                "images_noise.byn",
+                include_str!("../../library/images_noise.byn"),
+            ),
+            (
+                "images_tones.byn",
+                include_str!("../../library/images_tones.byn"),
+            ),
+        ],
         &["clean_in.npy", "noise.npy"],
     )?;
     assert_eq!(found, NOISE);
