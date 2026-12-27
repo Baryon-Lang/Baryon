@@ -614,6 +614,10 @@ each may carry new features as well as fixes.
   quarter less (roadmap 4.8.111).
 - **Opening baseline JPEG files** takes about a tenth less, with the same samples: 0.34 s on one
   core for one of 24 million pixels and 8.7 MB where it took 0.39 (roadmap 4.8.113).
+- **Adding noise to pictures** gives the same samples in a third of the time or less: `rgb_noise`
+  takes 1.5 s on one core for 24 million pixels where it took 5.1, `hurl`, `pick`, `slur` and
+  `spread` 0.4 to 0.5 s where they took 1.4 to 1.8, and none of them holds the picture as floats
+  any more. Small pictures take about half the time (roadmap 4.8.114).
 - **Saving PNG and TIFF files**, with the same bytes as before: the filters of the rows are chosen in
   less time. On one core a photograph of 24 million pixels is saved as TIFF in 3.4 s where it took
   4.7 ([Cost](docs/reference/images.md#cost), roadmap 4.8.107).
