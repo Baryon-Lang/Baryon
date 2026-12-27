@@ -46,11 +46,8 @@ class Export(Struct):
         """Shows the questions, and gives whether the person pressed Save. With a `format` that
         changes the picture a little, its middle shows as the file will have it, each pixel as one
         of the window."""
-        picture = Image.fromarray(editor.flat)
-        if format == "WEBP":
-            merged = merge_layers(editor.layers, editor.size)
-            if merged.getchannel("A").to_array(u8).min() < 255:
-                picture = merged  # as `Editor.save` keeps what is clear
+        # As `Editor.save` does it: WebP keeps what is clear, and JPEG cannot.
+        picture = editor.picture() if format == "WEBP" else Image.fromarray(editor.flat)
         columns, rows = editor.size
         shown = editor.shown.copy()
         size = 0  # of the file, in bytes, or 0 while it is not known
