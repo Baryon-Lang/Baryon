@@ -18,9 +18,8 @@ each may carry new features as well as fixes.
 ### Fixed
 
 - **`Selection.foreground` in small pictures with few marks** could give shares up to 0.31 off, as
-  in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7). The search for the
-  shares goes on for longer now, and each of its steps takes less time, so photographs take 0.7 to
-  0.95 of the time they took.
+  in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7). It
+  searches for longer now, and each step takes less time, so photographs take no longer.
 
 ### Added
 - **Bent pictures**: `ripple`, `waves`, `whirl_pinch`, `spherize`, `apply_lens`, `lens_distortion`,
