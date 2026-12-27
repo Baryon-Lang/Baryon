@@ -28,7 +28,7 @@ from images_tables import (
     to_float,
     to_word,
     word_for_number,
-    word_tables,
+    word_tables_for,
 )
 from images_whole import closed, is_empty, opened
 
@@ -89,8 +89,9 @@ def symmetric_nearest_neighbor(image: Image, radius: int = 2) -> Raises[Image, V
         )
         return Image._of(bytes)
     if depth == 16:
+        words = image.to_array(u16)
         words = mean_of_nearer(
-            image.to_array(u16), radius, word_tables(), load_word, number_in_word, store_word,
+            words, radius, word_tables_for(words), load_word, number_in_word, store_word,
             word_for_number,
         )
         return Image._of(words)

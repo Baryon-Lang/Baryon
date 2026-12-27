@@ -36,7 +36,7 @@ def sharpened_bytes(samples: Array[u8, 3], deviation: f64, amount: f64) -> Array
     """`sharpened` without a threshold, for 3 or 4 channels. The light is in 32-bit floats."""
     exact = byte_tables()
     light = exact.light.astype(f32).astype(f64)
-    tables, none = Tables(light, exact.ends, exact.starts), Array.zeros(0, f64)
+    tables, none = Tables(light, exact.ends, exact.starts, exact.curve), Array.zeros(0, f64)
     finish = _Finish(amount, tables, none.copy(), none, Steps(Array.zeros(0, i16)))
     return joined_with_blur(
         samples, samples, deviation, finish.tables, finish, _single_share, to_float, from_float,

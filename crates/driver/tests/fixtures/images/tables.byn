@@ -1,0 +1,26 @@
+"""The way from light to 16-bit samples in `images_tables`, which works most of them out by a
+parabola, against the power itself: every sample has to be the same.
+"""
+
+from math import inf, nan
+
+from images_colors import encoded, linear
+from images_tables import store_word, to_word, word_tables_back
+
+
+def main() -> None:
+    """Prints how many samples differ, over all lights."""
+    tables = word_tables_back()
+    seen, apart = 0, 0
+    # On either side of the middle between two samples, nearer and nearer, and at the sample.
+    for sample in range(-3, 65540):
+        for near in [0.0, 1e-13, 1e-9, 1e-7, 1e-4, 9e-4, 0.0011, 0.5]:
+            for side in [-1.0, 1.0]:
+                light = linear((sample + 0.5 + side * near) / 65535.0)
+                seen += 1
+                apart += int(store_word(light, tables) != to_word(encoded(light) * 65535.0))
+    # Where the line and the curve meet, at the ends, and what is no light.
+    for light in [0.0031308, 0.0031308000001, 0.0, -0.0, 1.0, 1.5, 1e300, -1.0, inf, -inf, nan]:
+        seen += 1
+        apart += int(store_word(light, tables) != to_word(encoded(light) * 65535.0))
+    print(seen, "lights, samples that differ:", apart)

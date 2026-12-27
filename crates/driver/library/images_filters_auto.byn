@@ -18,7 +18,7 @@ from images_spread import (
 )
 from images_tables import (
     Tables, byte_for_number, byte_tables, from_byte, from_word, no_tables, store_byte,
-    store_word, to_byte, to_word, word_for_number, word_tables,
+    store_word, to_byte, to_word, word_for_number, word_tables, word_tables_back,
 )
 from images_whole import closed, opened
 
@@ -183,7 +183,7 @@ def _looked_up(
     if in_light:
         made = change(counts, word_tables().light)
         return Image._of(
-            looked_up_each(words, _table(made, held, no_tables(), store_word, to_word))
+            looked_up_each(words, _table(made, held, word_tables_back(), store_word, to_word))
         )
     made = change(counts, _shares(65536))
     return Image._of(
