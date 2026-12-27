@@ -256,7 +256,7 @@ The Cage, Ink and MyPaint tools have no counterpart here.
 
 ## An editor with a window
 
-[`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 3,000 lines, a
+[`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 4,700 lines, a
 window around `Editor`. Change it to suit you, or run it with a picture from the
 repository's folder: `baryon run --release docs/examples/photo_editor -- holiday.jpg`.
 
@@ -281,7 +281,7 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Layer > Mask | Layer: Add mask, Apply mask, Delete mask, Select by mask; Mask above the list |
 | Mode, opacity | Blending and Opacity below the list of layers |
 | Layer mode in perceptual or linear light | More, beside Blending: "Mix as Photoshop does" is perceptual |
-| Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter; most also in Adjust, as a layer that changes no pixel |
+| Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter: Colours; most also in Adjust, as a layer that changes no pixel |
 | A look from a `.cube` file, for which GIMP needs a plug-in | Adjust: Table from a file |
 | Colors > Exposure, Mono Mixer, Colorize, Threshold, Posterize | Adjust |
 | Filters > Blur > Gaussian, Median, Pixelize, Selective Gaussian, Linear Motion, Lens | Filter: Blur; Remove specks is in Improve |
