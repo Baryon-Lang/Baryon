@@ -254,6 +254,7 @@ mod fstring_forms;
 mod fusion;
 mod generic_instances;
 mod generic_methods;
+mod gimp_filters;
 mod gimp_images;
 mod gimp_layers;
 mod gimp_xcf;

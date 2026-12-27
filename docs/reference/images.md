@@ -10,7 +10,8 @@ program needs a changed import and the few changes [listed below](#differences-f
 files and a dozen older formats. [Pillow's filters and tools](image-pillow.md) has `ImageFilter`,
 `ImageOps`, `ImageEnhance`, `ImageChops` and `ImageStat`, [Image filters and
 layers](image-filters.md) has the adjustments, blurs and blend modes, [Image layers and GIMP
-files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, and [Image
+files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, [those in which layers have
+filters](image-gimp-filters.md) are for a module of their own, and [Image
 selections](image-selections.md) limits them to a part of a picture. [Image
 editing](image-editing.md) joins these for an image editor, with undo and redo. [Image
 paths](image-paths.md) has curves to fill and to draw along, [Image text](image-text.md) letters, [Image
