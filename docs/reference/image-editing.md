@@ -502,9 +502,11 @@ def main() -> Raises[None, ValueError]:
 
 `merge_down()` draws them into the layer below for good. `ValueError` for an effect with a setting
 out of range, for an adjustment, which has no shape, and for a layer with an older mode of GIMP or
-one composited by `LAYER` or `INTERSECTION`. While a layer has an effect, every change
-puts the whole picture together, which takes about 0.5 seconds for 12 million pixels, and not only
-the part that changed.
+one composited by `LAYER` or `INTERSECTION`. While a layer has an effect, a change
+puts together the part that changed and as much around it as the effect reaches: a touch of a brush
+20 pixels wide takes about 2 milliseconds in a picture of 24 million pixels, in a `--release` build.
+An effect with a ramp runs over its whole layer, so every change then puts together the whole
+picture, about 0.5 seconds for 12 million pixels.
 
 ### A picture as a layer
 
