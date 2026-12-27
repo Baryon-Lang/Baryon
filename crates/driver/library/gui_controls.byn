@@ -210,11 +210,16 @@ class Ui(Struct):
 
     def ruled_canvas(
         self: InOut[Self], label: str, picture: Array[u8, 3], view: InOut[View],
-        changed: Box | None = None, width: f64 = 0.0, height: f64 = 0.0
+        changed: Box | None = None, width: f64 = 0.0, height: f64 = 0.0,
+        corner: tuple[f64, f64] = (0.0, 0.0), pixel: f64 = 1.0
     ) -> Rulers:
         """As `canvas`, with a ruler above the picture and one left of it, in its columns and rows,
         on which a line follows the mouse. `width` and `height` are with the rulers. Gives where
-        the rulers are, so that a program sees when one is pressed."""
+        the rulers are, so that a program sees when one is pressed.
+
+        When `picture` is a part of a larger one, drawn small, `corner` is the column and the row
+        where it begins there, and `pixel` how many of the large one's pixels, more than 0, are one
+        of its own."""
         scale = self.view.scale
         box = self._rest(width, height)
         rulers = rulers_in(box, scale)
@@ -224,7 +229,8 @@ class Ui(Struct):
         )
         self._show_picture(label, picture, view, changed, inside)
         if not self._hidden:
-            draw_rulers(self._canvas, rulers, view, (self._input.x, self._input.y), scale)
+            draw_rulers(self._canvas, rulers, view, (self._input.x, self._input.y), scale,
+                         corner, pixel)
         return rulers
 
     def _rest(self: InOut[Self], width: f64, height: f64) -> Box:

@@ -78,7 +78,7 @@ from effects import Effects
 from exchange import Exchange
 from export import Export
 from filling import Filling
-from filters import Filter, Trial, settings_of
+from filters import IN_MENU, Filter, Trial, settings_of
 from handles import Handles
 from images.editing import Editor
 from images.transforms import Transform
@@ -88,7 +88,7 @@ from pictures import UNSAVED, Pictures, name_in, night, open_file
 from retouch import Retouch
 from selecting import Change, Selecting
 from sizing import Ask, Sizing
-from stand_in import StandIn, is_large
+from stand_in import StandIn, is_large, move_view
 from straighten import Straighten
 from tools import Tool, taken_up, tool_names
 from writing import Writing
@@ -113,7 +113,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     began = (0.0, 0.0)  # where the left button went down in the picture
     pulled = (0, 0)  # how far right and down it has pulled the layer since
     writing = Writing.first()
-    filters = [named(Filter(k).name) for k in range(12)]
+    filters = [named(Filter(k).name) for k in range(IN_MENU)]
     adjusted = [named(filter.name) for filter in adjustments()]
     trial: Trial | Handles | Adjusting | Effects | None = None  # what a person tries
     stand_in: StandIn | None = None  # shows while a large picture waits for the filter
@@ -263,24 +263,28 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             if keeps:
                 is_behind = trial.keep() or is_behind
             # A large picture waits until the person does.
-            rests = not is_held and len(ui.events) == 0
+            rests = not is_held and len(ui.events) == 0 and not trial.waits()
             if drops:
                 changed = editor.undo()
             elif is_behind and (keeps or rests or not is_large(editor)):
                 changed = trial.change(editor)
                 is_behind = False
             if is_behind and not drops:
+                move_view(ui, editor, view)
                 if stand_in is None or not stand_in.fits(view):
                     stand_in = trial.small(editor, view)
                 if stand_in is not None:
                     trial.follow(stand_in)
-                if not is_held:
+                if not is_held and not trial.waits():
                     ui.again()
             view.lines = [] if keeps or drops else trial.lines()
             start = max(start, ui.room().x)  # a narrow panel does not move the picture
             ui.text(f"{100.0 * view.zoom:.0f}%")
             if is_behind and not drops and stand_in is not None:
-                show(ui, stand_in.editor.shown, stand_in.view, changed, True, start, lining)
+                show(
+                    ui, stand_in.editor.shown, stand_in.view, changed, True, start, lining,
+                    stand_in.corner, float(stand_in.step),
+                )
             else:
                 show(ui, editor.shown, view, changed, False, start, lining)
             if keeps or drops:

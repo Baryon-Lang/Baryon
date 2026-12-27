@@ -29,26 +29,29 @@ def rulers_in(box: Box, scale: f64) -> Rulers:
 
 
 def draw_rulers(
-    canvas: InOut[Canvas], rulers: Rulers, view: View, mouse: tuple[f64, f64], scale: f64
+    canvas: InOut[Canvas], rulers: Rulers, view: View, mouse: tuple[f64, f64], scale: f64,
+    corner: tuple[f64, f64], pixel: f64
 ) -> None:
-    """Draws `rulers` with the numbers of what `view` shows, and in each where the `mouse` is."""
+    """Draws `rulers` with the numbers of what `view` shows, and in each where the `mouse` is. The
+    numbers begin at `corner`, a column and a row, and count each pixel as `pixel`."""
     kept = canvas.clip
-    step = _step(view.zoom, _APART * scale)
+    zoom = view.zoom / pixel
+    step = _step(zoom, _APART * scale)
     for is_top in [True, False]:
         box = rulers.top if is_top else rulers.left
         canvas.clip = box
         canvas.bar(box, _FACE)
-        start = view.x if is_top else view.y
+        start = corner[0] + pixel * view.x if is_top else corner[1] + pixel * view.y
         origin = box.x if is_top else box.y
         length = box.width if is_top else box.height
         first = math.floor(start / step)
-        for k in range(math.ceil(length / view.zoom / step) + 2):
+        for k in range(math.ceil(length / zoom / step) + 2):
             number = step * float(first + k)
-            at = origin + (number - start) * view.zoom
+            at = origin + (number - start) * zoom
             for part in range(10):
                 # Ten parts, the one with the number across the whole ruler and the fifth longer.
                 share = 1.0 if part == 0 else 0.45 if part == 5 else 0.25
-                _tick(canvas, box, is_top, at + 0.1 * float(part) * step * view.zoom, share, scale)
+                _tick(canvas, box, is_top, at + 0.1 * float(part) * step * zoom, share, scale)
             words = f"{number:.0f}"
             size = _SIZE * scale
             if is_top:
