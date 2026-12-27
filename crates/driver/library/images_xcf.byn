@@ -474,6 +474,8 @@ def _left_out_of(file: Xcf, layer: XcfLayer) -> Raises[list[str], OSError]:
     found: list[str] = []
     for item in layer.properties:
         if item.kind == PARASITES:
+            if not is_whole(file.data, item):
+                found.append("a damaged piece of attached data")
             for name, _, _ in pieces_of(file.data, item):
                 if name == NAME:
                     if len(layer.effects) == 0 and letters_in(file, layer.properties) is not None:

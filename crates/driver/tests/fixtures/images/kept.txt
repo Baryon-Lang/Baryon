@@ -13,4 +13,5 @@ made-new.xcf [('New', 36)] False
    []
 odd.xcf [('New', 0)] False
    []
+cut short: ['a damaged piece of attached data of layer "Ground"']
 damaged: 1356 True
