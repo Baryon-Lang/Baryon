@@ -15,7 +15,7 @@ out unless you hand them over, so a picture tells nobody more than it shows. Pil
 | [`exif.has_place`](#what-they-give-away) | Whether they say where the photograph was taken |
 | [`exif.without_place()`](#what-they-give-away) | The notes without that |
 | [`exif.for_picture(size)`](#read-tidy-and-write) | The notes for a picture that was opened, and maybe changed |
-| [`image.save(path, exif=exif.data)`](#read-tidy-and-write) | A JPEG or PNG file that carries them |
+| [`image.save(path, exif=exif.data)`](#read-tidy-and-write) | A JPEG, PNG or WebP file that carries them |
 | `Exif.from_bytes(data)` | The notes whose bytes you have, with or without the letters `Exif` in front |
 
 `data` holds the bytes, laid out as a small TIFF file.
@@ -65,8 +65,8 @@ picture.
 
 - `exif_in` raises `ValueError` for notes that are damaged from the start. A single damaged one is
   left out of `tags()`.
-- `Image.save` raises `ValueError` for a format other than JPEG and PNG, and for more notes than a
-  JPEG file has room for, about 65,000 bytes.
+- `Image.save` raises `ValueError` for a format other than JPEG, PNG and WebP, and for more notes
+  than a JPEG file has room for, about 65,000 bytes.
 - Notes that Baryon has no name for are kept as they are, but for the maker's own, below.
 
 ## Names

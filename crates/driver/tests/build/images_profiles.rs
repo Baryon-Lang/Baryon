@@ -38,8 +38,8 @@ xcf Display P3 150000 True
 [255 128   0] (20, 10)
 [255 128   0]
 True
-a .bmp file has no room for a colour profile: use PNG, JPEG or TIFF, or `to_srgb` first
-a .gif file has no room for a colour profile: use PNG, JPEG or TIFF, or `to_srgb` first
+a .bmp file has no room for a colour profile: use PNG, JPEG, TIFF or WebP, or `to_srgb` first
+a .gif file has no room for a colour profile: use PNG, JPEG, TIFF or WebP, or `to_srgb` first
 the colour profile does not fit a picture of mode LA
 floats have no profile: change the picture first, `convert(\"RGB\")`
 damaged: 600 True True

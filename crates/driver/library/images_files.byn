@@ -25,6 +25,7 @@ from tiff_read import TiffPage, is_tiff, orientation_in, read_tiff, tiff_pages
 from tiff_samples import is_indexed, tiff_bytes, tiff_floats, tiff_indexes, tiff_palette, tiff_words
 from tiff_write import page_of_bytes, page_of_floats, page_of_indexes, page_of_words, write_tiff
 from webp_read import is_webp, read_webp, read_webp_frames, webp_parts
+from webp_write import write_webp
 
 
 def _wrong_mode(depth: int, channels: int, format: str, held: str) -> OSError:
@@ -197,11 +198,13 @@ def file_of(
     compress_level: int,
     quality: int,
     profile: Array[u8, 1] | None = None,
+    lossless: bool = False,
 ) -> Raises[Array[u8, 1], OSError | ValueError]:
     """The bytes of a file in the format that `extension` names, `.png` or another in small letters,
     of the picture in one of the three arrays, which `depth` picks as in `Samples`. PNG and TIFF
     files keep a `palette`, but for one with alpha in TIFF, which has no room for it; in every other
-    format the pixels get the colours they name. The file carries the colour `profile`.
+    format the pixels get the colours they name. The file carries the colour `profile`. `lossless`
+    is for WebP.
 
     # Errors
 
@@ -217,10 +220,11 @@ def file_of(
             check_room(extension)
             if not extension.startswith(".tif"):
                 plain = file_of(
-                    extension, bytes, words, floats, palette, depth, compress_level, quality
+                    extension, bytes, words, floats, palette, depth, compress_level, quality, None,
+                    lossless,
                 )
                 return with_profile(plain, extension, kept)
-    known = extension in [".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".tif", ".tiff"]
+    known = extension in [".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".tif", ".tiff", ".webp"]
     if classic == "" and not known:
         raise ValueError("unknown file extension: " + extension)
     if compress_level < 0 or compress_level > 9:
@@ -237,7 +241,8 @@ def file_of(
         colors = looked_up(bytes, palette)
         no_palette: Array[u8, 2] = Array.zeros((0, 0), u8)
         return file_of(
-            extension, colors, words, floats, no_palette, depth, compress_level, quality, profile
+            extension, colors, words, floats, no_palette, depth, compress_level, quality, profile,
+            lossless,
         )
     height, width, channels = bytes.shape
     if depth == 16:
@@ -250,6 +255,12 @@ def file_of(
     is_jpeg_name = extension.startswith(".j")
     if is_jpeg_name and (depth != 8 or channels % 2 == 0):
         raise _wrong_mode(depth, channels, "JPEG", mode_name(8, 1 if channels < 3 else 3))
+    if extension == ".webp":
+        if depth != 8:
+            raise _wrong_mode(depth, channels, "WebP", mode_name(8, channels))
+        if not lossless:
+            raise ValueError("a WebP file with loss is not written yet: use `lossless=True`")
+        return write_webp(bytes)
     if depth == 32 and not is_tiff_name:
         raise _wrong_mode(depth, channels, "PNG", mode_name(16, channels))
     if height == 0 or width == 0:

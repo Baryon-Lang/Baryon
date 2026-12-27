@@ -1,4 +1,5 @@
-//! WebP files (roadmap 4.8.110): opened as Pillow opens them, and damaged ones refused.
+//! WebP files (roadmap 4.8.110 and 4.8.112): opened as Pillow opens them, damaged ones refused, and
+//! written without loss.
 
 use super::images_maths::printed_beside;
 use std::io;
@@ -40,4 +41,32 @@ all compared: True 0 1
 page: it has 1 page, counted from 0, and page 9 was asked for
 pixels: WebP file: it is 24 by 16, more than the limit of 100 pixels
 damaged: 540 True True
+";
+
+/// A picture written without loss is the same when it is opened again, whichever part of the format
+/// it uses, with its profile and its notes; and what a file has no room for is said.
+#[test]
+fn webp_files_written_without_loss_open_the_same() -> io::Result<()> {
+    let found = printed_beside(
+        "images-webp-saved",
+        include_str!("../fixtures/images/webp_saved.byn"),
+        &[],
+        &["webp.npy", "exif_low.jpg"],
+    )?;
+    assert_eq!(found, SAVED);
+    Ok(())
+}
+
+/// What `webp_saved.byn` prints.
+const SAVED: &str = "\
+the same: 219
+large: True
+smaller than PNG: True
+True True
+RGBA True
+True True
+deep: cannot write mode I;16 as WebP: change it first, `image.convert(\"L\")`
+wide: a WebP file is at most 16383 pixels wide and high
+empty: cannot write empty image
+lossy: a WebP file with loss is not written yet: use `lossless=True`
 ";
