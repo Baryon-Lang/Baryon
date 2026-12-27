@@ -311,6 +311,10 @@ for event in ui.events:
         print("a guide begins at row", view.row(event.y))
 ```
 
+While a program shows a part of a large picture drawn small, `corner=(1200.0, 800.0), pixel=4.0`
+keeps the numbers of the large one: the small picture begins at its column 1200 and row 800, and
+each of its pixels is 4 of the large one's.
+
 [`Guides`](image-layers.md#guides) of `images.layers` find what is near such lines, and
 [`lining.byn`](../examples/photo_editor/lining.byn) of the example below does all of it.
 
@@ -348,8 +352,8 @@ is the window around it:
 | Layer: Merge down, Flatten | Lay the chosen layer on the one below for good, or make one layer of all |
 | Layer: Scale and turn | Shows a frame with handles round the layer, or round what is selected of it. Pull a corner or a side to scale, inside to move and outside to turn; Shift gives a corner any shape, and a turn steps of 15 degrees. The panel takes numbers, a slant and mirroring too, until Keep or Drop |
 | Mask, or a click on the second small picture, for a layer that has a mask | While it is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer and black hides it |
-| Filter | Twelve filters for the chosen layer: Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges and Tiles. Negative and Grey act at once; the others show their settings |
-| A filter's settings | Take the place of the tools. The picture follows them until Keep, or Enter, makes them a step, or Drop, or Escape, puts the layer back. "Show it on the picture" shows the layer as it was. Levels and Curves, for all colours or one, show how many pixels are dark and light, and Auto sets the levels from that. A press on the curve sets a point, dragging pulls it, and a point pulled past the next one goes. In a picture above 1.5 million pixels the filter works on what the window shows, as small as it is shown, until the mouse lets go: a colour change of 24 million pixels then answers in less than a thirtieth of a second instead of up to half a second |
+| Filter | 21 filters for the chosen layer: Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges, Tiles, White balance, Warmth, Old photograph, Reduce noise, Smooth surfaces, Motion blur, Lens blur, Grain and Fine detail. Negative, Grey and White balance act at once; the others show their settings |
+| A filter's settings | Take the place of the tools. The picture follows them until Keep, or Enter, makes them a step, or Drop, or Escape, puts the layer back. "Show it on the picture" shows the layer as it was. Levels and Curves, for all colours or one, show how many pixels are dark and light, and Auto sets the levels from that. A press on the curve sets a point, dragging pulls it, and a point pulled past the next one goes. In a picture above 1.5 million pixels the filter works on what the window shows, as small as it is shown, until the mouse lets go: a colour change of 24 million pixels then answers in less than a thirtieth of a second instead of up to half a second. Smooth surfaces, Motion blur and Lens blur take up to 13 seconds for that many, so the whole waits for Keep and only the small picture follows |
 | Adjust | Puts a layer above the chosen one that changes the colours of all below it, and none of their pixels: Levels, Curves, Brightness and contrast, Hue and saturation, Exposure, Black and white, One colour, Two shades, Few shades and Negative. When something is selected it works only there. Its settings show as those of a filter do |
 | Layer: Settings | In place of Effects while such a layer is the chosen one: opens its settings again. One from a Photoshop file may do more than the panel can show, and is then left as it is |
 | Layer: Effects | A shadow, a glow, an outline and one colour over the layer or the group, each with a colour, a strength and a size. They follow the layer when it is painted on or moved. A `.psd` file keeps them, and so it does adjustments; an `.xcf` file has no room for either |
