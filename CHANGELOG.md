@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Release builds of programs that use pictures** take less time. One that blurs, resizes and saves
+  a photograph builds in 5.0 s where it took 6.2, and one with nine filters, cloning, resizing and
+  saving in 7.5 s where it took 9.8. The results are the same, and the programs as fast (roadmap
+  2.67).
 - **`threshold_li`, `match_histograms` and `shannon_entropy`** of `images.analysis` on pictures of
   floats made from bytes, with the same results: a million pixels take 12, 12 and 3 ms on four cores
   where they took 27, 41 and 16, and `mean_squared_error` 1.1 where it took 4.2 (roadmap 4.8.195).

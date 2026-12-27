@@ -133,6 +133,8 @@ def _lay[T: Number](
     is_whole = T(0.5) == T(0)
     left, right = box[0], box[2]
     most = min(right - left, _PIECE)
+    assert channels > 0 and mask.shape[0] == samples.shape[0] and mask.shape[1] == samples.shape[1]
+    assert 0 <= left and right <= samples.shape[1]
     for row in prange(samples.shape[0]):
         if row < box[1] or row >= box[3]:
             continue
@@ -146,46 +148,50 @@ def _lay[T: Number](
             _read_any(source, lights.samples, xs, ys, count, line)
             if lights.samples.size == 0:
                 _light(line, count, lights.tables)
-            for k in range(count):
-                share, alpha = f64(mask[row, first + k]), f64(line[k, 3])
-                if share <= 0.0 or alpha <= 0.0:
-                    continue
-                column = first + k
-                red, green, blue = f64(line[k, 0]), f64(line[k, 1]), f64(line[k, 2])
-                under = number(samples[row, column, channels - 1]) if has_alpha else 1.0
-                shows = 1.0 - alpha * share
-                is_needed = under != 1.0 or shows != 0.0
-                if not is_needed and not is_whole:
-                    # An infinity and NaN make something of a share of 0, and -0 a 0.
-                    all = red + green + blue + number(samples[row, column, 0])
+            with unsafe:  # `mask` has the size of the picture, and `line` holds `count` places
+                for k in range(count):
+                    share, alpha = f64(mask.unchecked[row, first + k]), f64(line.unchecked[k, 3])
+                    if share <= 0.0 or alpha <= 0.0:
+                        continue
+                    column = first + k
+                    red, green = f64(line.unchecked[k, 0]), f64(line.unchecked[k, 1])
+                    blue, under = f64(line.unchecked[k, 2]), 1.0
+                    if has_alpha:
+                        under = number(samples.unchecked[row, column, channels - 1])
+                    shows = 1.0 - alpha * share
+                    is_needed = under != 1.0 or shows != 0.0
+                    if not is_needed and not is_whole:
+                        # An infinity and NaN make something of a share of 0, and -0 a 0.
+                        all = red + green + blue + number(samples.unchecked[row, column, 0])
+                        if colored:
+                            rest = number(samples.unchecked[row, column, 1])
+                            all += rest + number(samples.unchecked[row, column, 2])
+                        is_needed = all - all != 0.0 or red == 0.0 or green == 0.0 or blue == 0.0
+                    if is_needed:
+                        old_red = load(samples.unchecked[row, column, 0], tables)
+                        old_green, old_blue = old_red, old_red
+                        if colored:
+                            old_green = load(samples.unchecked[row, column, 1], tables)
+                            old_blue = load(samples.unchecked[row, column, 2], tables)
+                        if under == 1.0:
+                            # `laid_over` for an opaque picture, which stays opaque.
+                            red += shows * (old_red - red)
+                            green += shows * (old_green - green)
+                            blue += shows * (old_blue - blue)
+                        else:
+                            made = laid_over(
+                                (old_red, old_green, old_blue, under), (red, green, blue, alpha),
+                                Blend.NORMAL, share, Composite.UNION,
+                            )
+                            red, green, blue, under = made[0], made[1], made[2], made[3]
                     if colored:
-                        all += number(samples[row, column, 1]) + number(samples[row, column, 2])
-                    is_needed = all - all != 0.0 or red == 0.0 or green == 0.0 or blue == 0.0
-                if is_needed:
-                    old_red = load(samples[row, column, 0], tables)
-                    old_green, old_blue = old_red, old_red
-                    if colored:
-                        old_green = load(samples[row, column, 1], tables)
-                        old_blue = load(samples[row, column, 2], tables)
-                    if under == 1.0:
-                        # `laid_over` for an opaque picture, which stays opaque.
-                        red += shows * (old_red - red)
-                        green += shows * (old_green - green)
-                        blue += shows * (old_blue - blue)
+                        samples.unchecked[row, column, 0] = store(red, tables)
+                        samples.unchecked[row, column, 1] = store(green, tables)
+                        samples.unchecked[row, column, 2] = store(blue, tables)
                     else:
-                        made = laid_over(
-                            (old_red, old_green, old_blue, under), (red, green, blue, alpha),
-                            Blend.NORMAL, share, Composite.UNION,
-                        )
-                        red, green, blue, under = made[0], made[1], made[2], made[3]
-                if colored:
-                    samples[row, column, 0] = store(red, tables)
-                    samples[row, column, 1] = store(green, tables)
-                    samples[row, column, 2] = store(blue, tables)
-                else:
-                    samples[row, column, 0] = grey(red, green, blue, tables)
-                if has_alpha:
-                    samples[row, column, channels - 1] = nearest(under)
+                        samples.unchecked[row, column, 0] = grey(red, green, blue, tables)
+                    if has_alpha:
+                        samples.unchecked[row, column, channels - 1] = nearest(under)
 
 
 def _is_wanted(mask: Array[f32, 2], row: int, first: int, count: int) -> bool:
@@ -247,44 +253,52 @@ def _read[T: Number](
     second, third = (1, 2) if channels >= 3 else (0, 0)
     has_alpha = channels % 2 == 0
     high, wide = float(rows), float(columns)
-    for k in range(count):
-        x, y = xs[k], ys[k]
-        line[k, 3] = f32(0.0)
-        if not (x > -1.0 and y > -1.0 and x < wide and y < high):
-            continue
-        left, top = int(x), int(y)
-        left -= int(float(left) > x)
-        top -= int(float(top) > y)
-        right, low = x - float(left), y - float(top)
-        if right == 0.0 and low == 0.0:
-            alpha = share_of(samples[top, left, channels - 1]) if has_alpha else f32(1.0)
-            if alpha > f32(0.0) and alpha < f32(inf):
-                # The sums below for one pixel, whose alpha goes in and out again. They begin at 0,
-                # which makes a 0 of a -0.
-                line[k, 0] = value(samples[top, left, 0], lights) + f32(0.0)
-                line[k, 1] = value(samples[top, left, second], lights) + f32(0.0)
-                line[k, 2] = value(samples[top, left, third], lights) + f32(0.0)
-                line[k, 3] = alpha
+    assert line.shape[0] >= count and line.shape[1] == 4 and len(xs) >= count and len(ys) >= count
+    with unsafe:  # a pixel is read only where the picture has one
+        for k in range(count):
+            x, y = xs.unchecked[k], ys.unchecked[k]
+            line.unchecked[k, 3] = f32(0.0)
+            if not (x > -1.0 and y > -1.0 and x < wide and y < high):
                 continue
-        red, green, blue, sum = 0.0, 0.0, 0.0, 0.0
-        for down in range(2):
-            for across in range(2):
-                share = (right if across == 1 else 1.0 - right) * (low if down == 1 else 1.0 - low)
-                row, column = top + down, left + across
-                inside = row >= 0 and row < rows and column >= 0 and column < columns
-                # A place a hair off a pixel, as rounding leaves it, is on it.
-                if share > 1e-9 and inside:
-                    if has_alpha:
-                        share *= f64(share_of(samples[row, column, channels - 1]))
-                    red += share * f64(value(samples[row, column, 0], lights))
-                    green += share * f64(value(samples[row, column, second], lights))
-                    blue += share * f64(value(samples[row, column, third], lights))
-                    sum += share
-        if sum > 0.0:
-            line[k, 0] = f32(red / sum)
-            line[k, 1] = f32(green / sum)
-            line[k, 2] = f32(blue / sum)
-            line[k, 3] = f32(sum)
+            left, top = int(x), int(y)
+            left -= int(float(left) > x)
+            top -= int(float(top) > y)
+            right, low = x - float(left), y - float(top)
+            if right == 0.0 and low == 0.0:
+                alpha = f32(1.0)
+                if has_alpha:
+                    alpha = share_of(samples.unchecked[top, left, channels - 1])
+                if alpha > f32(0.0) and alpha < f32(inf):
+                    # The sums below for one pixel, whose alpha goes in and out again. They begin at
+                    # 0, which makes a 0 of a -0.
+                    first_one = value(samples.unchecked[top, left, 0], lights)
+                    second_one = value(samples.unchecked[top, left, second], lights)
+                    third_one = value(samples.unchecked[top, left, third], lights)
+                    line.unchecked[k, 0] = first_one + f32(0.0)
+                    line.unchecked[k, 1] = second_one + f32(0.0)
+                    line.unchecked[k, 2] = third_one + f32(0.0)
+                    line.unchecked[k, 3] = alpha
+                    continue
+            red, green, blue, sum = 0.0, 0.0, 0.0, 0.0
+            for down in range(2):
+                for across in range(2):
+                    share = right if across == 1 else 1.0 - right
+                    share *= low if down == 1 else 1.0 - low
+                    row, column = top + down, left + across
+                    inside = row >= 0 and row < rows and column >= 0 and column < columns
+                    # A place a hair off a pixel, as rounding leaves it, is on it.
+                    if share > 1e-9 and inside:
+                        if has_alpha:
+                            share *= f64(share_of(samples.unchecked[row, column, channels - 1]))
+                        red += share * f64(value(samples.unchecked[row, column, 0], lights))
+                        green += share * f64(value(samples.unchecked[row, column, second], lights))
+                        blue += share * f64(value(samples.unchecked[row, column, third], lights))
+                        sum += share
+            if sum > 0.0:
+                line.unchecked[k, 0] = f32(red / sum)
+                line.unchecked[k, 1] = f32(green / sum)
+                line.unchecked[k, 2] = f32(blue / sum)
+                line.unchecked[k, 3] = f32(sum)
 
 
 def _light(line: InOut[Array[f32, 2]], count: int, tables: Tables) -> None:

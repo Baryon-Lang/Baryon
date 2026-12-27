@@ -152,11 +152,12 @@ def _averaged[T: Number, W: Number, S](
             )
     out = samples.copy()
     for row in prange(rows):
-        for column in range(columns):
-            for channel in range(channels):
-                out[row, column, channel] = bands[
-                    row // together, row % together, column * channels + channel
-                ]
+        with unsafe:  # the bands together have every row
+            for column in range(columns):
+                for channel in range(channels):
+                    out.unchecked[row, column, channel] = bands.unchecked[
+                        row // together, row % together, column * channels + channel
+                    ]
     return out
 
 
@@ -194,12 +195,13 @@ def _rows_of[T: Number, W: Number, S](
     end = min(around.first + len(around.light), top + high + taps.down + 1)
     light = Array.zeros((end - start, wide), W)
     least, largest, unfit = 0.0, 0.0, 0.0
-    for i in range(len(light)):
-        for place in range(wide):
-            own = around.light[start - around.first + i, place]
-            least, largest = min(least, own), max(largest, abs(own))
-            unfit += 0.0 * own
-            light[i, place] = pack(own)
+    with unsafe:  # `around` has these rows
+        for i in range(len(light)):
+            for place in range(wide):
+                own = around.light.unchecked[start - around.first + i, place]
+                least, largest = min(least, own), max(largest, abs(own))
+                unfit += 0.0 * own
+                light.unchecked[i, place] = pack(own)
     # What every mean of these rows is off, and NaN if some light is not finite.
     steps = taps.loose + (len(weights) + 12 if least < 0.0 else 0)
     room = unfit + _FINE_ROUNDING * steps * largest
@@ -209,24 +211,26 @@ def _rows_of[T: Number, W: Number, S](
         for from_place in range(first, last if is_inside else first, _STRETCH):
             sums = Array.zeros(min(_STRETCH, last - from_place), W)
             _add_up(light, taps, weights, offsets, row - start, from_place, sums)
-            for x in range(len(sums)):
-                mean, place = unpack(sums[x]), from_place + x
-                low, above = both(mean, doubt(mean, room, len(weights)), tables)
-                if low == above:
-                    result[i, place] = low
-                else:
-                    pixel = exact(around, settings, row, place // channels)
-                    result[i, place] = _sample_of(
-                        pixel, channels, place % channels, tables, store, share
+            with unsafe:  # a sum for each place from `from_place` on
+                for x in range(len(sums)):
+                    mean, place = unpack(sums.unchecked[x]), from_place + x
+                    low, above = both(mean, doubt(mean, room, len(weights)), tables)
+                    if low == above:
+                        result.unchecked[i, place] = low
+                    else:
+                        pixel = exact(around, settings, row, place // channels)
+                        result.unchecked[i, place] = _sample_of(
+                            pixel, channels, place % channels, tables, store, share
+                        )
+        with unsafe:  # a place for each sample
+            for column in range(columns):
+                if is_inside and taps.across <= column < columns - taps.across:
+                    continue
+                pixel = exact(around, settings, row, column)
+                for channel in range(channels):
+                    result.unchecked[i, column * channels + channel] = _sample_of(
+                        pixel, channels, channel, tables, store, share
                     )
-        for column in range(columns):
-            if is_inside and taps.across <= column < columns - taps.across:
-                continue
-            pixel = exact(around, settings, row, column)
-            for channel in range(channels):
-                result[i, column * channels + channel] = _sample_of(
-                    pixel, channels, channel, tables, store, share
-                )
     return result
 
 

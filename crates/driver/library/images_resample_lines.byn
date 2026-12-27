@@ -38,17 +38,18 @@ def across[T: Number, W: Number](
         wide = len(turned) // samples.shape[1]
         totals: Array[W, 1] = Array.zeros(wide, W)
         shares: Fixed[W, (4,)] = Fixed[W, (4,)].zeros()
-        for column in range(width):
-            first, count = weights.firsts[column], weights.counts[column]
-            totals.fill(W(0))
-            for i in range(0, count - 3, 4):
-                for k in range(4):
-                    shares[k] = weigh(weights.values[column, i + k])
-                _add_lanes(turned, (first + i) * wide, shares, read, totals)
-            for i in range(count - count % 4, count):
-                share = weigh(weights.values[column, i])
-                _add_lane(turned, (first + i) * wide, share, read, totals)
-            with unsafe:  # a band is at least `wide`
+        with unsafe:  # each line of `weights` has `count` values, and a band is at least `wide`
+            for column in range(width):
+                first = weights.firsts.unchecked[column]
+                count = weights.counts.unchecked[column]
+                totals.fill(W(0))
+                for i in range(0, count - 3, 4):
+                    for k in range(4):
+                        shares[k] = weigh(weights.values.unchecked[column, i + k])
+                    _add_lanes(turned, (first + i) * wide, shares, read, totals)
+                for i in range(count - count % 4, count):
+                    share = weigh(weights.values.unchecked[column, i])
+                    _add_lane(turned, (first + i) * wide, share, read, totals)
                 for x in range(wide):
                     bands.unchecked[band, column, x] = write(totals.unchecked[x])
     out: Array[T, 3] = Array.zeros((rows, width, channels), T)
@@ -77,25 +78,27 @@ def _each_pixel[T: Number, W: Number](
             values[column, i] = weigh(weights.values[column, i])
     out: Array[T, 3] = Array.zeros((rows, width, channels), T)
     for row in prange(rows):
-        for column in range(width):
-            first, count = weights.firsts[column], weights.counts[column]
-            if channels == 3:
-                red, green, blue = W(0), W(0), W(0)
-                with unsafe:  # `weights` names only pixels that there are
+        with unsafe:  # `weights` names only pixels that there are
+            for column in range(width):
+                first, count = weights.firsts.unchecked[column], weights.counts.unchecked[column]
+                if channels == 3:
+                    red, green, blue = W(0), W(0), W(0)
                     for i in range(count):
                         weight = values.unchecked[column, i]
                         red += read(samples.unchecked[row, first + i, 0]) * weight
                         green += read(samples.unchecked[row, first + i, 1]) * weight
                         blue += read(samples.unchecked[row, first + i, 2]) * weight
-                out[row, column, 0] = write(red)
-                out[row, column, 1] = write(green)
-                out[row, column, 2] = write(blue)
-                continue
-            for channel in range(channels):
-                total = W(0)
-                for i in range(count):
-                    total += read(samples[row, first + i, channel]) * values[column, i]
-                out[row, column, channel] = write(total)
+                    out.unchecked[row, column, 0] = write(red)
+                    out.unchecked[row, column, 1] = write(green)
+                    out.unchecked[row, column, 2] = write(blue)
+                    continue
+                for channel in range(channels):
+                    total = W(0)
+                    for i in range(count):
+                        total += read(
+                            samples.unchecked[row, first + i, channel]
+                        ) * values.unchecked[column, i]
+                    out.unchecked[row, column, channel] = write(total)
     return out
 
 
@@ -196,17 +199,26 @@ def _add_few[T: Number, W: Number](
     """`_add_up` for rows of so few pixels that a loop which takes several at once does not pay."""
     first, count = weights.firsts[place], weights.counts[place]
     columns, channels = totals.shape
-    for i in range(count):
-        share = weigh(weights.values[place, i])
-        if channels == 3:
+    with unsafe:  # `weights` names only rows that there are, as wide as `totals`
+        for i in range(count):
+            share = weigh(weights.values.unchecked[place, i])
+            if channels == 3:
+                for column in range(columns):
+                    totals.unchecked[column, 0] += read(
+                        samples.unchecked[first + i, column, 0]
+                    ) * share
+                    totals.unchecked[column, 1] += read(
+                        samples.unchecked[first + i, column, 1]
+                    ) * share
+                    totals.unchecked[column, 2] += read(
+                        samples.unchecked[first + i, column, 2]
+                    ) * share
+                continue
             for column in range(columns):
-                totals[column, 0] += read(samples[first + i, column, 0]) * share
-                totals[column, 1] += read(samples[first + i, column, 1]) * share
-                totals[column, 2] += read(samples[first + i, column, 2]) * share
-            continue
-        for column in range(columns):
-            for channel in range(channels):
-                totals[column, channel] += read(samples[first + i, column, channel]) * share
+                for channel in range(channels):
+                    totals.unchecked[column, channel] += read(
+                        samples.unchecked[first + i, column, channel]
+                    ) * share
 
 
 def _add_four[T: Number, W: Number](
@@ -265,15 +277,16 @@ def _add_one[T: Number, W: Number](
 ) -> None:
     """Adds a `row` of `samples` times `share` to `totals`."""
     columns, channels = totals.shape
-    if channels == 1:
-        for x in range(columns):
-            totals[x, 0] += read(samples[row, x, 0]) * share
-    elif channels == 3:
-        for x in range(columns):
-            totals[x, 0] += read(samples[row, x, 0]) * share
-            totals[x, 1] += read(samples[row, x, 1]) * share
-            totals[x, 2] += read(samples[row, x, 2]) * share
-    else:
-        for x in range(columns):
-            for channel in range(channels):
-                totals[x, channel] += read(samples[row, x, channel]) * share
+    with unsafe:  # the row is as wide as `totals`
+        if channels == 1:
+            for x in range(columns):
+                totals.unchecked[x, 0] += read(samples.unchecked[row, x, 0]) * share
+        elif channels == 3:
+            for x in range(columns):
+                totals.unchecked[x, 0] += read(samples.unchecked[row, x, 0]) * share
+                totals.unchecked[x, 1] += read(samples.unchecked[row, x, 1]) * share
+                totals.unchecked[x, 2] += read(samples.unchecked[row, x, 2]) * share
+        else:
+            for x in range(columns):
+                for channel in range(channels):
+                    totals.unchecked[x, channel] += read(samples.unchecked[row, x, channel]) * share

@@ -148,27 +148,30 @@ def _by_table(
     for row in range(high):
         counts, sums = Array.zeros(4**half, i32), Array.zeros(2**half, int)
         total = 0
-        for i in range(len(reaches)):
-            for x in range(radius - reaches[i], radius + reaches[i] + 1):
-                place = int(near[x, row + i])
-                counts[place] = weights[place]
-                sums[place >> half] += int(weights[place])
-                total += int(weights[place])
+        with unsafe:  # `near` holds each place of `order`, which has its weight and count
+            for i in range(len(reaches)):
+                for x in range(radius - reaches.unchecked[i], radius + reaches.unchecked[i] + 1):
+                    place = int(near.unchecked[x, row + i])
+                    counts.unchecked[place] = weights.unchecked[place]
+                    sums.unchecked[place >> half] += int(weights.unchecked[place])
+                    total += int(weights.unchecked[place])
         # The group with the median, and what counts in those before it.
         group, before = 0, 0
         for column in range(size):
             if column > 0:
-                for i in range(len(reaches)):
-                    old = int(near[column + radius - reaches[i] - 1, row + i])
-                    new = int(near[column + radius + reaches[i], row + i])
-                    less, more = int(weights[old]), int(weights[new])
-                    counts[old] = i32(0)
-                    counts[new] = i32(more)
-                    sums[old >> half] -= less
-                    sums[new >> half] += more
-                    before -= less if old >> half < group else 0
-                    before += more if new >> half < group else 0
-                    total += more - less
+                with unsafe:  # the same
+                    for i in range(len(reaches)):
+                        reach = reaches.unchecked[i]
+                        old = int(near.unchecked[column + radius - reach - 1, row + i])
+                        new = int(near.unchecked[column + radius + reach, row + i])
+                        less, more = int(weights.unchecked[old]), int(weights.unchecked[new])
+                        counts.unchecked[old] = i32(0)
+                        counts.unchecked[new] = i32(more)
+                        sums.unchecked[old >> half] -= less
+                        sums.unchecked[new >> half] += more
+                        before -= less if old >> half < group else 0
+                        before += more if new >> half < group else 0
+                        total += more - less
             if total == 0:
                 middles[row, column] = i32(-1)
                 continue

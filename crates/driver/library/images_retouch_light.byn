@@ -100,6 +100,8 @@ def _lit[T: Number](
     """`lit` with `number`, which gives the sRGB number of a light."""
     rows, columns, channels = samples.shape
     left, top = corner
+    assert left >= 0 and left + columns <= mask.shape[1]
+    assert top >= 0 and top + rows <= mask.shape[0]
     is_whole = T(0.5) == T(0)
     colors = 3 if channels >= 3 else 1
     for row in prange(rows):
@@ -109,30 +111,31 @@ def _lit[T: Number](
         gains: Fixed[f64, (16,)] = Fixed[f64, (16,)].zeros()
         before, gain = 0.0, 1.0
         for start in range(0, columns, 16):
-            count = min(columns - start, 16)
-            for i in range(count):
-                for channel in range(colors):
-                    light[i, channel] = load(samples[row, start + i, channel], tables)
-            for i in range(count):
-                share = f64(mask[top + row, left + start + i])
-                if share != 0.0 and tones != Tones.ALL:
-                    green, blue = light[i, colors // 2], light[i, colors - 1]
-                    share *= _part(_lightness(luminance(light[i, 0], green, blue)), tones)
-                # Neighbours often get the same light, and the power is taken once for them.
-                if share != before:
-                    before = share
-                    gain = 2.0 ** (stops * share)
-                gains[i] = gain
-            for i in range(count):
-                if is_whole and gains[i] == 1.0:
-                    continue  # a whole number comes back from its light as it was
-                for channel in range(colors):
-                    found = number(gains[i] * light[i, channel], tables)
-                    if colors == 1:
-                        # The weights of a colour's grey add up to 1 but for the last digits.
-                        grey = f64(found)
-                        found = f32(0.299 * grey + 0.587 * grey + 0.114 * grey)
-                    samples[row, start + i, channel] = store(found)
+            with unsafe:  # each pixel has its place in `mask`
+                count = min(columns - start, 16)
+                for i in range(count):
+                    for channel in range(colors):
+                        light[i, channel] = load(samples.unchecked[row, start + i, channel], tables)
+                for i in range(count):
+                    share = f64(mask.unchecked[top + row, left + start + i])
+                    if share != 0.0 and tones != Tones.ALL:
+                        green, blue = light[i, colors // 2], light[i, colors - 1]
+                        share *= _part(_lightness(luminance(light[i, 0], green, blue)), tones)
+                    # Neighbours often get the same light, and the power is taken once for them.
+                    if share != before:
+                        before = share
+                        gain = 2.0 ** (stops * share)
+                    gains[i] = gain
+                for i in range(count):
+                    if is_whole and gains[i] == 1.0:
+                        continue  # a whole number comes back from its light as it was
+                    for channel in range(colors):
+                        found = number(gains[i] * light[i, channel], tables)
+                        if colors == 1:
+                            # The weights of a colour's grey add up to 1 but for the last digits.
+                            grey = f64(found)
+                            found = f32(0.299 * grey + 0.587 * grey + 0.114 * grey)
+                        samples.unchecked[row, start + i, channel] = store(found)
 
 
 def _lights(size: int, white: int) -> Tables:
