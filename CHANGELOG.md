@@ -200,6 +200,10 @@ each may carry new features as well as fixes.
 
 ### Speed
 
+- **Programs with loops over arrays build faster**: a table that is grouped and joined in 1.9 s as a
+  release build, from 2.2, a fit with `scipy.linalg` in 1.7, from 2.05, and nine image filters in
+  7.1, from 7.6. Programs run as fast as before, except that a loop over the samples of pixels in a
+  stepped or turned array may take up to 7% longer (roadmap 2.68).
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
