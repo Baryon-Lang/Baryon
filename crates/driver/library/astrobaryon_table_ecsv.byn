@@ -15,6 +15,7 @@ a wanted column.
 
 from astrobaryon_table_columns import checked_columns
 from astrobaryon_table_ecsv_file import ecsv_open, ecsv_row
+from astrobaryon_table_ecsv_parts import ecsv_parts
 from astrobaryon_table_text import table_is_text, text_cells
 from astrobaryon_table_votable import table_is_votable, votable_cells
 from astrobaryon_table_votable_choice import VotableChoice
@@ -59,6 +60,9 @@ def ecsv_cells(
     positions, factors, kinds = checked_columns(
         path, file.columns, names, datatypes, quantities, units, scales, bases
     )
+    found = ecsv_parts(file, positions)
+    if found is not None:
+        return (file.data, found, factors, kinds, len(positions))
     bounds: list[int] = []
     fields: list[int] = []
     while ecsv_row(path, file, fields):
