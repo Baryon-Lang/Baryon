@@ -20,9 +20,9 @@ ONE_COLOUR 1 again True
 TWO_SHADES 1 again True
 FEW_SHADES 1 again True
 NEGATIVE 1 again True
-the settings of this adjustment cannot be changed here 1
-the settings of this adjustment cannot be changed here 1
-the settings of this adjustment cannot be changed here 1
+the settings of this adjustment cannot be changed here 1 2
+the settings of this adjustment cannot be changed here 1 2
+the settings of this adjustment cannot be changed here 1 2
 Curves
 ['Add layer', 'Curves']
 Lower 3
