@@ -10,7 +10,7 @@ from math import nan, pi, sqrt
 
 from photutils_apshape import ellipse_coefficient, square_roots
 from photutils_catkron import Ellipses
-from photutils_catmeasure import Measured
+from photutils_catmeasure import Inputs, Measured
 
 
 def ellipses(measured: Measured, boxes: Array[int, 2]) -> Ellipses:
@@ -84,22 +84,22 @@ def less_local(measured: Measured, which: int) -> Array[f64, 1]:
 
 
 def extreme_index(
-    measured: Measured, boxes: Array[int, 2], first: int, on_image: bool,
+    measured: Measured, inputs: Inputs, first: int, on_image: bool,
 ) -> Array[f64, 2]:
     """The `(y, x)` pixel at columns `first` and `first + 1` of the extreme indices, on the
     image or in the box; NaN for a source with every pixel masked."""
-    count = boxes.shape[0]
+    count = inputs.boxes.shape[0]
     found: Array[f64, 2] = Array.zeros((count, 2))
     for k in range(count):
         if measured.counts[k] == 0:
             found[k, 0] = nan
             found[k, 1] = nan
             continue
-        y = measured.extreme_index[k, first]
-        x = measured.extreme_index[k, first + 1]
+        y = inputs.extreme_index[k, first]
+        x = inputs.extreme_index[k, first + 1]
         if on_image:
-            y += boxes[k, 0]
-            x += boxes[k, 2]
+            y += inputs.boxes[k, 0]
+            x += inputs.boxes[k, 2]
         found[k, 0] = float(y)
         found[k, 1] = float(x)
     return found

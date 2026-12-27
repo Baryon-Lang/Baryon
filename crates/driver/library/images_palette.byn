@@ -54,7 +54,7 @@ def paletted(samples: Array[u8, 3], most: int) -> Paletted:
     if channels == 4:
         clear = int(samples[:, :, 3].min()) < 128 if height * width > 0 else False
     room = most - 1 if clear else most
-    colors, exact = _exact(samples, room)
+    colors, exact = few_colors(samples, room)
     if exact:
         return _looked_up(samples, colors, clear)
     counts, sums = _counted(samples)
@@ -73,9 +73,9 @@ def _key(samples: Array[u8, 3], row: int, column: int) -> int:
     return red << 16 | int(samples[row, column, 1]) << 8 | int(samples[row, column, 2])
 
 
-def _exact(samples: Array[u8, 3], room: int) -> tuple[list[int], bool]:
+def few_colors(samples: Array[u8, 3], room: int) -> tuple[list[int], bool]:
     """The colours of `samples` as numbers, smallest first, and whether there are at most `room`.
-    With more, it stops looking."""
+    With more, it stops looking. A pixel less than half opaque has none."""
     found: dict[int, bool] = {}
     last = -1
     for row in range(samples.shape[0]):

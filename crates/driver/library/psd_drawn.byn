@@ -1,0 +1,244 @@
+"""Internal file of the image library (roadmap 4.8.23.7): draws what a `.psd` or `.psb` file says
+of a layer but does not hold as it shows. A program cannot import this file.
+
+Photoshop keeps a layer of one colour, a gradient or a pattern as its settings, and mostly the
+pixels too, but not in a file of 32 bits and in some others. It keeps a mask as it was painted, and
+an outline with a hard edge, and softens both when it shows them. `draw` fills all that in, so that
+the rest of the library finds a layer with its pixels and with masks as they show.
+"""
+
+from images_effects import Ramp
+from images_ramps import ramp_colors
+from images_tiles import Pattern, pattern_colors
+from psd_descriptors import child, descriptor
+from psd_effects import color_of, ramp_of
+from psd_extras import has_outline, is_fill, is_stroked
+from psd_out import shares_plane
+from psd_outlines import margin_of, outline_of, softened
+from psd_parts import Plane, bad_psd
+from psd_patterns import pattern_of
+from psd_planes import shares_in
+from psd_read import COLORS, DUOTONE, GREY, GROUP_END, Psd, PsdLayer, PsdMask, find
+
+ALPHA: Final = -1  # the ids of planes that are no colour, as in the file
+MASK: Final = -2
+PAINTED: Final = -3
+OUTLINE: Final = -4  # the outline by itself, which a file never has
+
+_Box = tuple[int, int, int, int]
+
+
+def draw(file: InOut[Psd]) -> Raises[None, OSError]:
+    """Gives the layers of `file` the pixels and the masks that they show."""
+    if file.mode != COLORS and file.mode != GREY and file.mode != DUOTONE:
+        return
+    turned: list[PsdLayer] = []
+    while len(file.layers) > 0:
+        turned.append(file.layers.pop())
+    while len(turned) > 0:
+        layer = turned.pop()
+        if layer.divider != GROUP_END:
+            _draw_fill(file, layer)
+            _draw_masks(file, layer)
+        file.layers.append(layer)
+
+
+def _draw_fill(file: Psd, layer: InOut[PsdLayer]) -> Raises[None, OSError]:
+    """Draws a layer of one colour, a gradient or a pattern when the file has no pixels of it, or
+    its outline shows in another way than its alpha has it, or when it goes on where a soft mask
+    ends, while the file has the pixels only up to there."""
+    is_empty = layer.right == layer.left or layer.bottom == layer.top
+    is_changed = layer.mask.outline_feather > 0.0 or layer.mask.outline_density < 255
+    if layer.mask.feather > 0.0 and not has_outline(layer):
+        is_changed = True
+    if not is_fill(layer) or is_stroked(file, layer) or not (is_empty or is_changed):
+        return
+    whole = (0, 0, file.width, file.height)
+    box = whole
+    shares: Array[f32, 2] = Array.fill((file.height, file.width), f32(1.0))
+    match outline_of(file, layer, 0):
+        case None:
+            pass
+        case outline:
+            box = _box_of(outline, whole)
+    if layer.has_mask and not layer.mask.is_drawn and layer.mask.outside == 0:
+        # What a mask hides is no part of the layer, so a gradient runs over what it shows.
+        mask = layer.mask.copy()
+        if mask.right > mask.left and mask.bottom > mask.top and not mask.is_off:
+            box = (mask.left, mask.top, mask.right, mask.bottom)
+    match _shown_outline(file, layer):
+        case None:
+            pass
+        case shown:
+            shares = shown.copy()
+    match _colors(file, layer, box):
+        case None:
+            return
+        case inks:
+            line = f32(f64(layer.mask.outline_density) / 255.0)
+            shares = (f32(1.0) - (f32(1.0) - shares) * line) * inks[:, :, 3]
+            for channel in range(3 if file.mode == COLORS else 1):
+                _set_plane(file, layer, channel, inks[:, :, channel].copy())
+    _set_plane(file, layer, ALPHA, shares)
+    layer.left, layer.top, layer.right, layer.bottom = whole
+    layer.mask.outline_feather = 0.0
+    layer.mask.outline_density = 255
+
+
+def _shown_outline(file: Psd, layer: PsdLayer) -> Raises[Array[f32, 2] | None, OSError]:
+    """The outline of `layer` with the edge it shows, for each pixel of the picture."""
+    softness = layer.mask.outline_feather
+    if softness == 0.0:
+        return outline_of(file, layer, 0)
+    match outline_of(file, layer, margin_of(softness)):
+        case None:
+            return None
+        case outline:
+            return softened(outline, softness, margin_of(softness))
+
+
+def _box_of(shares: Array[f32, 2], whole: _Box) -> _Box:
+    """The smallest box that holds all of `shares`, or `whole` when they are all 0."""
+    high, wide = shares.shape
+    left, top, right, bottom = wide, high, 0, 0
+    for row in range(high):
+        for column in range(wide):
+            if shares[row, column] > 0.0:
+                left, right = min(left, column), max(right, column + 1)
+                top, bottom = min(top, row), row + 1
+    return (left, top, right, bottom) if left < right else whole
+
+
+def _colors(file: Psd, layer: PsdLayer, box: _Box) -> Raises[Array[f32, 3] | None, OSError]:
+    """Red, green, blue and alpha of a fill in each pixel of the picture, as the file would hold
+    them, or `None` for one that is not known here. A gradient runs over `box`. In a file of 32 bits
+    the numbers of a colour are light."""
+    whole = (0, 0, file.width, file.height)
+    lost: list[str] = []
+    for name in ["SoCo", "GdFl", "PtFl"]:
+        i = find(layer.parts, name)
+        if i < 0:
+            continue
+        nodes = descriptor(file.data, layer.parts[i].start + 4)
+        if name == "GdFl":
+            match ramp_of(nodes, 0, lost, False):
+                case Ramp() as ramp:
+                    return ramp_colors(ramp, box, whole, False)
+                case None:
+                    return None
+        if name == "PtFl":
+            match pattern_of(file, layer, nodes, 0):
+                case Pattern() as pattern:
+                    return pattern_colors(pattern, (layer.left, layer.top), whole, False)
+                case None:
+                    return None
+        match color_of(nodes, child(nodes, 0, "Clr")):
+            case None:
+                return None
+            case (red, green, blue):
+                made: Array[f32, 3] = Array.fill((file.height, file.width, 4), f32(1.0))
+                made[:, :, 0] = f32(red)
+                made[:, :, 1] = f32(green)
+                made[:, :, 2] = f32(blue)
+                return made
+    return None
+
+
+def _draw_masks(file: Psd, layer: InOut[PsdLayer]) -> Raises[None, OSError]:
+    """Softens the masks of `layer`. The outline becomes a plane by itself when it or the painted
+    mask does not show as the file has it, for the file has it only cut out of that mask."""
+    if not layer.has_mask:
+        if has_outline(layer) and not is_fill(layer):
+            _draw_outline(file, layer)
+            layer.has_mask = OUTLINE in layer.ids
+            layer.mask.is_drawn = True
+        return
+    is_changed = layer.mask.feather > 0.0 or layer.mask.density < 255
+    is_changed = is_changed or layer.mask.outline_feather > 0.0 or layer.mask.outline_density < 255
+    if is_changed and layer.mask.is_drawn and not (is_fill(layer) and layer.divider == 0):
+        _draw_outline(file, layer)
+    softness = layer.mask.feather
+    if softness == 0.0 or (layer.mask.is_drawn and not layer.has_painted):
+        return
+    id = PAINTED if layer.has_painted else MASK
+    shares = _shares_of(file, layer, id, (0, 0, file.width, file.height))
+    if shares.shape[0] == 0:
+        return
+    margin = margin_of(softness)
+    _set_plane(file, layer, id, softened(_padded(shares, margin), softness, margin))
+    if layer.has_painted:
+        _enlarge(file, layer.painted)
+    else:
+        _enlarge(file, layer.mask)
+
+
+def _padded(shares: Array[f32, 2], margin: int) -> Array[f32, 2]:
+    """`shares` with so many more pixels on each side, which are as the outermost ones: a painted
+    mask goes on beyond the picture as it ends there."""
+    high, wide = shares.shape
+    made: Array[f32, 2] = Array.zeros((high + 2 * margin, wide + 2 * margin), f32)
+    for row in prange(high + 2 * margin):
+        y = max(0, min(row - margin, high - 1))
+        for column in range(wide + 2 * margin):
+            made[row, column] = shares[y, max(0, min(column - margin, wide - 1))]
+    return made
+
+
+def _draw_outline(file: Psd, layer: InOut[PsdLayer]) -> Raises[None, OSError]:
+    """Gives `layer` the plane `OUTLINE`. Where the painted mask shows enough, a hard edge is that
+    of the file, and elsewhere it is drawn."""
+    if layer.mask.outline_feather > 0.0 or not layer.has_mask:
+        match _shown_outline(file, layer):
+            case None:
+                pass
+            case shown:
+                _set_plane(file, layer, OUTLINE, shown.copy())
+        return
+    whole = (0, 0, file.width, file.height)
+    both = _shares_of(file, layer, MASK, whole)
+    alone = _shares_of(file, layer, PAINTED, whole)
+    if both.shape[0] == 0:
+        return
+    if alone.shape[0] > 0:
+        match outline_of(file, layer, 0):
+            case None:
+                return
+            case outline:
+                for row in prange(file.height):
+                    for column in range(file.width):
+                        share = alone[row, column]
+                        if share > 0.5:
+                            both[row, column] = min(both[row, column] / share, f32(1.0))
+                        else:
+                            both[row, column] = outline[row, column]
+    _set_plane(file, layer, OUTLINE, both)
+
+
+def _shares_of(file: Psd, layer: PsdLayer, id: int, box: _Box) -> Array[f32, 2]:
+    """How much the mask `id` of `layer` shows of each pixel in `box`, or no rows without one."""
+    mask = layer.painted.copy() if id == PAINTED else layer.mask.copy()
+    inside = (mask.left, mask.top, mask.right, mask.bottom)
+    for i in range(len(layer.ids)):
+        if layer.ids[i] == id:
+            return shares_in(layer.planes[i], inside, mask.outside, 255, file.depth, box)
+    return Array.zeros((0, 0), f32)
+
+
+def _enlarge(file: Psd, mask: InOut[PsdMask]) -> None:
+    """Makes `mask` as large as the picture."""
+    mask.left, mask.top, mask.right, mask.bottom = 0, 0, file.width, file.height
+
+
+def _set_plane(
+    file: Psd, layer: InOut[PsdLayer], id: int, shares: Array[f32, 2]
+) -> Raises[None, OSError]:
+    """Makes `shares` the plane `id` of `layer`, in place of one that it has."""
+    for i in range(len(layer.ids) - 1, -1, -1):
+        if layer.ids[i] == id:
+            layer.ids.pop(i)
+            layer.planes.pop(i)
+    try:
+        layer.planes.append(Plane(shares_plane(shares, file.depth)))
+    except ValueError as error:
+        raise bad_psd(error.message)
+    layer.ids.append(id)

@@ -1,12 +1,15 @@
 # JPEG files and what they hold
 
-The files [`../../build/jpeg.rs`](../../build/jpeg.rs) reads (roadmap 4.6.4.1 to 4.6.4.3).
+The files [`../../build/jpeg.rs`](../../build/jpeg.rs) reads (roadmap 4.6.4.1 to 4.6.4.3,
+4.8.190 and 4.8.191).
 
 | File | What it is |
 | --- | --- |
 | `images.txt` | 34 JPEG files. Each line is a name, the file in hexadecimal, the height, width and channels of its picture, and its samples in hexadecimal |
 | `damaged.txt` | 34 broken files, one for each rule the decoder checks, and four with nothing wrong that matters |
 | `decode.byn` | The program that reads both lists, and that cuts and changes two small files at every byte |
+| `large.byn` | The program that checks that a large file, read with a table more, gives what its quarters give |
+| `blocks.byn` | The program that checks that blocks worked out 16 at a time give what each gives alone, and that the colours are those of the formulas |
 | `written.txt` | Six pictures to write. After each come five qualities, with the colours whole or halved, and for each the length of Pillow's file and how far, squared and on average, its samples are from the picture's |
 | `encode.byn` | The program that writes them and reads them back |
 | `encoder.py` | A small JPEG encoder, written from ITU-T T.81, for what Pillow does not write: any sampling, a scan for each colour, RGB, 16-bit quantization tables. It also works out in NumPy, by the letter of the standard, what the file holds |

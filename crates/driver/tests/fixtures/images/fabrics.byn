@@ -1,0 +1,192 @@
+"""Pictures on canvas, on cloth, woven of ribbons and drawn out into strokes, against what can be
+worked out by hand (roadmap 4.8.10.15)."""
+
+from images import Image
+from images.filters import apply_canvas, clothify, van_gogh, weave
+from math import cos, inf, isnan, nan, pi
+
+GREY: Final = "#808080"
+
+
+def linear(number: f64) -> f64:
+    """The light of an sRGB `number`."""
+    return number / 12.92 if number <= 0.04045 else ((number + 0.055) / 1.055) ** 2.4
+
+
+def light_in(image: Image) -> Raises[tuple[f64, f64, f64], ValueError]:
+    """The mean, the least and the most of the red samples, by the sRGB numbers of floats."""
+    samples = image.convert("RGB;F").to_array(f32)
+    total, least, most = 0.0, inf, -inf
+    for row in range(samples.shape[0]):
+        for column in range(samples.shape[1]):
+            number = f64(samples[row, column, 0])
+            total += number
+            least, most = min(least, number), max(most, number)
+    return (total / f64(samples.shape[0] * samples.shape[1]), least, most)
+
+
+def same(first: Image, second: Image) -> bool:
+    """Whether two pictures have the same samples."""
+    return (first.to_array(u8) == second.to_array(u8)).all()
+
+
+def canvas() -> Raises[None, ValueError]:
+    """The relief is there, about as light as the picture, and gone without `depth`."""
+    plain = Image.new("RGB", (120, 90), GREY)
+    mean, least, most = light_in(apply_canvas(plain))
+    print("canvas", abs(mean - 0.5) < 0.05, least < 0.45, most > 0.55)
+    print("level", same(apply_canvas(plain, depth=0.0), plain))
+    # Threads of 10 pixels: from one crossing to the next but one the light repeats, but for how
+    # thick the threads are. The light from the left makes the left side of a thread the lighter.
+    lit = apply_canvas(plain, 180.0, 45.0, 4.0, 10.0).to_array(u8)
+    left, right = 0, 0
+    for row in range(5, 90, 20):
+        for column in range(0, 120, 20):
+            left += int(lit[row, column + 2, 0])
+            right += int(lit[row, column + 7, 0])
+    print("side", left > right + 600)
+    print("seeds", same(apply_canvas(plain, seed=1), apply_canvas(plain, seed=1)), end=" ")
+    print(same(apply_canvas(plain, seed=1), apply_canvas(plain, seed=2)))
+
+
+def cloth() -> Raises[None, ValueError]:
+    """Fibres are long the way they are blurred, and those at the edges look like the others."""
+    plain = Image.new("RGB", (160, 120), GREY)
+    mean, least, most = light_in(clothify(plain))
+    print("cloth", abs(mean - 0.5) < 0.05, least < 0.4, most > 0.55)
+    print("level", same(clothify(plain, depth=0.0), plain))
+    lying = clothify(plain, (40.0, 0.0), 90.0).to_array(u8)
+    along, beside = 0, 0
+    for row in range(1, 119):
+        for column in range(1, 159):
+            here = int(lying[row, column, 0])
+            along += abs(int(lying[row, column + 1, 0]) - here)
+            beside += abs(int(lying[row + 1, column, 0]) - here)
+    print("lying", beside > along)
+    inner, edge = 0, 0
+    for column in range(160):
+        edge += abs(int(lying[2, column, 0]) - 128)
+        inner += abs(int(lying[60, column, 0]) - 128)
+    print("edge", edge < 3 * inner)
+
+
+def ribbons() -> Raises[None, ValueError]:
+    """Ribbons of 20 pixels, 10 apart: the first goes from column 5 to 24, and its holes are at the
+    corners of each square of 30. Without threads each number can be worked out."""
+    white = Image.new("RGB;F", (60, 60), "white")
+    woven = weave(white, 20.0, 10.0, 1.0, 1.0, intensity=0.0).to_array(f32)
+    # On top of its first crossing, a ribbon that goes down is as light as the picture.
+    print("top", f"{f64(woven[15, 15, 0]):.3f}", end=" ")
+    # The corners of a square are holes.
+    print("hole", f"{f64(woven[1, 1, 0]):.3f} {f64(woven[29, 31, 0]):.3f}", end=" ")
+    # The ribbon that goes across, 1.5 pixels past the edge of the one above it. The shadow is
+    # 7 pixels wide, and the ribbon lies this far from its crossing, in steps from one to the next:
+    place = 11.5 / 30.0
+    shade = (1.0 - 0.7 * (0.5 + 0.5 * cos(pi * place))) * (1.0 - (5.5 / 7.0) ** 2)
+    print("under", abs(linear(f64(woven[15, 26, 0])) - shade) < 1e-5)
+    even = weave(white, 20.0, 10.0, 0.0, 0.0, intensity=0.0).to_array(f32)
+    print("even", even[15, 26, 0], even[26, 15, 0], even[40, 15, 0], even[28, 28, 0])
+    solid = weave(white, 20.0, 0.0, 0.0, 0.0, density=0.0).to_array(f32)
+    print("solid", (solid == f32(1.0)).all())
+    # Each thread is as dark all along the ribbon, up to a half of the light.
+    threads = weave(white, 20.0, 0.0, 0.0, 0.0, 1e6, 1.0).to_array(f32)
+    print("threads", threads[2, 10, 0] == threads[18, 10, 0], threads.min() > f32(0.7), end=" ")
+    print(threads.max() < f32(1.0))
+    print("seeds", (threads == weave(white, 20.0, 0.0, 0.0, 0.0, 1e6, 1.0).to_array(f32)).all())
+
+
+def strokes() -> Raises[None, ValueError]:
+    """Lines that go along a pattern leave it, those that go over it wipe it out."""
+    bars = Image.new("RGB", (60, 60), "black")
+    for x in range(0, 60, 12):
+        bars.rectangle((x, 0, x + 5, 59), "white")
+    print("along", same(van_gogh(bars), bars), end=" ")
+    over = van_gogh(bars, length=30.0, across=True).to_array(u8)
+    print("over", over[30, 28, 0] > 150, over[30, 34, 0] < 220, over[30, 28, 0] < 220)
+    even = Image.new("RGB", (30, 20), "#123456")
+    print("even", same(van_gogh(even), even), same(van_gogh(bars, length=0.0), bars))
+    # The guide says where the lines go: down the bars, so a line across is drawn out into them.
+    line = Image.new("RGB", (60, 60), "black")
+    line.rectangle((0, 30, 59, 30), "white")
+    drawn = van_gogh(line, bars, 10.0).to_array(u8)
+    # One place of 21 is white: 1 / 21 of the light is the sRGB number 62.
+    print("guide", drawn[25, 30, 0], drawn[35, 30, 0], drawn[15, 30, 0])
+    # What is clear adds no colour.
+    clear = Image.new("RGBA", (40, 40), (255, 0, 0, 0))
+    clear.rectangle((0, 10, 39, 29), "blue")
+    flowed = van_gogh(clear, bars.crop((0, 0, 40, 40)), 6.0)
+    print("clear", flowed.getpixel((20, 9)), flowed.getpixel((20, 2)))
+
+
+def modes() -> Raises[None, ValueError]:
+    """Each filter keeps the mode, the size and the alpha."""
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGBA;16", "RGB;F"]:
+        image = Image.new(mode, (20, 16), "#a06040")
+        kept = True
+        for one in [apply_canvas(image), clothify(image), weave(image), van_gogh(image)]:
+            kept = kept and one.mode == mode and one.size == image.size
+        print(mode, kept)
+    empty = Image.new("RGBA", (0, 5))
+    print(apply_canvas(empty).size, clothify(empty).size, weave(empty).size, van_gogh(empty).size)
+
+
+def extremes() -> Raises[None, ValueError]:
+    """Numbers too large to have a slope end no stroke badly, and light from as good as nowhere
+    gives numbers."""
+    for number in [f32(inf), f32(1e30)]:
+        samples = Array.zeros((9, 9, 3), f32)
+        samples[4, 4, 0] = number
+        print(van_gogh(Image.fromarray(samples), None, 3.0, 0.0).size, end=" ")
+    white = Image.new("RGB;F", (9, 9), "white")
+    lit = apply_canvas(white, depth=0.0, elevation=1e-50).to_array(f32)
+    print(not isnan(f64(lit.sum())))
+
+
+def refused(which: int) -> Raises[Image, ValueError]:
+    """One call that cannot be."""
+    image = Image.new("RGB", (8, 8))
+    match which:
+        case 0:
+            return apply_canvas(image, elevation=0.0)
+        case 1:
+            return apply_canvas(image, depth=nan)
+        case 2:
+            return apply_canvas(image, size=1.0)
+        case 3:
+            return apply_canvas(image, seed=-1)
+        case 4:
+            return clothify(image, (9.0, 1001.0))
+        case 5:
+            return clothify(image, (nan, 9.0))
+        case 6:
+            return clothify(image, azimuth=inf)
+        case 7:
+            return weave(image, 0.0)
+        case 8:
+            return weave(image, 5.0, -1.0)
+        case 9:
+            return weave(image, 5.0, 1.0, 2.0)
+        case 10:
+            return weave(image, density=nan)
+        case 11:
+            return weave(image, length=0.0)
+        case 12:
+            return van_gogh(image, Image.new("RGB", (8, 9)))
+        case 13:
+            return van_gogh(image, length=20000.0)
+        case _:
+            return van_gogh(image, smoothness=-1.0)
+
+
+def main() -> Raises[None, ValueError]:
+    canvas()
+    cloth()
+    ribbons()
+    strokes()
+    modes()
+    extremes()
+    for which in range(15):
+        try:
+            refused(which)
+        except ValueError as error:
+            print(error)

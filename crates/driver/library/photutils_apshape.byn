@@ -18,7 +18,7 @@ from astrobaryon_stats_clip import SigmaClip
 from photutils_apcutout import Pictures, covered
 from photutils_apmeasure import resolved_labels
 from photutils_apsegment import method_code
-from photutils_apstats import SumStats, ValueStats, aperture_stats
+from photutils_apstats import ValueStats
 from photutils_photometry import NO_OVERLAP, NON_FINITE_ERROR, Method, Shape
 from photutils_photometry import box_bounds, named_method
 from photutils_segmimage import SegmentationImage
@@ -43,63 +43,30 @@ class Shapes(Struct):
     undefined: Array[bool, 1]  # whether the raw covariance was not positive semidefinite
 
 
-class Measured(Struct):
-    """Everything `ApertureStats` measured, one entry per position."""
-
-    has_error: bool  # whether an error image was given
-    values: ValueStats  # the statistics of the centre pixels
-    summed: SumStats  # the weighted sums
-    bounds: Array[int, 2]  # each bounding box, `(xmin, xmax, ymin, ymax)`, last pixels in
-    shapes: Shapes  # the shape of the light
-    flags: Array[int, 1]  # Photutils' quality flag bits
-
-
 def measure(
     data: Array[f64, 2], positions: Array[f64, 2], shape: Shape, error: Array[f64, 2] | None,
     mask: Array[bool, 2] | None, clip: SigmaClip | None, sum_method: str, subpixels: int,
     ddof: int, local_bkg: Array[f64, 1] | None, segmentation_image: SegmentationImage | None,
     labels: list[int] | None, mask_method: str,
-) -> Raises[tuple[Measured, Pictures], ValueError]:
-    """`ApertureStats` for any shape: checks the arguments in Photutils' order, then measures,
-    and keeps the part of the images the cutouts need.
-    Cost: each aperture's bounding box twice and one sort of its values."""
+) -> Raises[tuple[Array[int, 2], Pictures], ValueError]:
+    """`ApertureStats` for any shape: checks the arguments in Photutils' order, then gives each
+    bounding box as `(xmin, xmax, ymin, ymax)`, last pixels in, and the parts of the images that
+    everything is measured from. Cost: as `covered`."""
     backgrounds = _checked(data, positions, error, mask, sum_method, subpixels, ddof, local_bkg)
     how = named_method(sum_method, subpixels, "sum_method")
     code = method_code(mask_method)
     own = resolved_labels(segmentation_image, labels, code, positions.shape[0], data)
-    if segmentation_image is None:
-        return _reduced(
-            data, positions, shape, error, mask, clip, how, ddof, backgrounds, None, code, own,
-        )
-    return _reduced(
-        data, positions, shape, error, mask, clip, how, ddof, backgrounds,
-        segmentation_image._data, code, own,
-    )
-
-
-def _reduced(
-    data: Array[f64, 2], positions: Array[f64, 2], shape: Shape, error: Array[f64, 2] | None,
-    mask: Array[bool, 2] | None, clip: SigmaClip | None, how: Method, ddof: int,
-    backgrounds: Array[f64, 1], segmentation: Array[int, 2] | None, code: int,
-    labels: Array[int, 1],
-) -> Raises[tuple[Measured, Pictures], ValueError]:
-    """`measure` after its checks: `code` is the `photutils_apsegment` code of the masking by
-    `segmentation`, for the source `labels` of each position."""
-    values, summed = aperture_stats(
-        data, error, mask, positions, shape, backgrounds, how.use_exact, how.subpixels, clip,
-        segmentation, code, labels,
-    )
     bounds = _bounds(positions, shape)
-    shapes = light_shapes(values.moments_central)
-    flags = _flags(values, shapes, bounds, summed.flags, clip is not None, ddof)
+    if segmentation_image is None:
+        pictures = covered(
+            data, error, mask, None, bounds, shape, clip, how, code, own, backgrounds,
+        )
+        return (bounds, pictures)
     pictures = covered(
-        data, error, mask, segmentation, bounds, shape, clip, how, code, labels, backgrounds,
+        data, error, mask, segmentation_image._data, bounds, shape, clip, how, code, own,
+        backgrounds,
     )
-    measured = Measured(
-        has_error=error is not None, values=values, summed=summed, bounds=bounds,
-        shapes=shapes, flags=flags,
-    )
-    return (measured, pictures)
+    return (bounds, pictures)
 
 
 def _checked(
@@ -228,7 +195,7 @@ def _eigvals(found: InOut[Shapes], k: int, xx: f64, xy: f64, yy: f64):
         found.eigvals[k, 1] = low
 
 
-def _flags(
+def quality_flags(
     values: ValueStats, shapes: Shapes, bounds: Array[int, 2], weighted: Array[int, 1],
     clipped: bool, ddof: int,
 ) -> Array[int, 1]:

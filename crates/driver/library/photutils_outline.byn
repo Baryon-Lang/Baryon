@@ -213,7 +213,7 @@ def outline(data: Array[int, 2], label: int, box: ObjectSlice) -> Outline:
     """The outline of `label` in the label image `data`, whose pixels lie within `box`."""
     rows = box.row_stop - box.row_start
     columns = box.column_stop - box.column_start
-    inside: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    inside: Array[bool, 2] = Array.zeros((rows, columns), bool)
     for r in range(rows):
         for c in range(columns):
             inside[r, c] = data[box.row_start + r, box.column_start + c] == label

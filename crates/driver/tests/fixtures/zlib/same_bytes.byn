@@ -1,0 +1,66 @@
+"""Checksums of what `zlib.compress`, a PNG and a TIFF file make of data of many sorts, so that a
+faster search for matches is seen to find the same ones.
+"""
+
+import zlib
+from pathlib import Path
+
+from images import Image
+
+KINDS: Final = 6
+
+
+def noise(state: InOut[int]) -> int:
+    """The next of a series of numbers from 0 to 32767 without a pattern."""
+    state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+    return state >> 16
+
+
+def drawn(kind: int, size: int) -> Array[u8, 1]:
+    """Zeros, noise, two values that take turns at random, long runs, slopes with noise, or copies
+    of what came up to 32768 bytes before."""
+    data = Array.zeros(size, u8)
+    state = 1000 * kind + size
+    at = 0
+    while at < size:
+        value = noise(state)
+        run = 1
+        if kind == 1:
+            data[at] = u8(value & 255)
+        elif kind == 2:
+            data[at] = u8(value >> 14)
+        elif kind == 3:
+            run = 1 + value % 700
+            for i in range(at, min(at + run, size)):
+                data[i] = u8(value & 255)
+        elif kind == 4:
+            data[at] = u8((at // 300 * (at % 3 + 1) + value % 5) & 255)
+        elif kind == 5 and at > 0 and value % 3 > 0:
+            run = 3 + noise(state) % (1 + noise(state) % 90)
+            back = 1 + noise(state) % min(at, 32768)
+            for i in range(at, min(at + run, size)):
+                data[i] = data[i - back]
+        elif kind == 5:
+            data[at] = u8(value & 255)
+        at += run
+    return data
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Prints a line for each kind of data."""
+    for kind in range(KINDS):
+        line = f"{kind}:"
+        for size in [0, 2, 3, 4, 7, 260, 5000, 90000]:
+            data = drawn(kind, size)
+            check = 1
+            for level in [0, 1, 3, 4, 6, 9]:
+                for wbits in [15, -9]:
+                    check = zlib.crc32(zlib.compress(data, level, wbits), check)
+            line += f" {check}"
+        print(line)
+        picture = Image.fromarray(drawn(kind, 120 * 200 * 3).reshape(120, 200, 3).copy())
+        line = "  files:"
+        for name in ["same_bytes.png", "same_bytes.tif"]:
+            picture.save(name)
+            line += f" {zlib.crc32(Array.frombuffer(Path(name).read_bytes(), u8))}"
+        print(line)

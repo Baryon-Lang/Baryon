@@ -18,11 +18,11 @@ Each name is one of:
 - **Coming**: planned, in the roadmap row named.
 - **Not provided**: left out, with the reason and what to use instead.
 
-**How much is there.** 438 names are mapped, 29 are coming and 452 are not provided: 94% of the
+**How much is there.** 439 names are mapped, 28 are coming and 452 are not provided: 94% of the
 names meant to be built, the mapped and the coming ones. Release 1.0.0 gave 69%, and most of the
 rise is not new work. On 2026-12-25 the chief designer agreed to leave out 95 of the 172 names that
 were coming then, so fewer names count: that alone took the 389 names of 1.0.0 from 69% to 83%.
-Counted as 1.0.0 counted, 78% are there now, with 49 names built since. Of all 919 names it is 48%.
+Counted as 1.0.0 counted, 78% are there now, with 50 names built since. Of all 919 names it is 48%.
 [The roadmap](../../ROADMAP.md#the-172-astropy-names-left-after-100) sorts the 172, and each name
 left out says below why. One of the 95, `mrt_identify`, came with other work and is mapped.
 
@@ -485,7 +485,7 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | --- | --- | --- |
 | `BitFlagNameMap` | Not provided | A class made while the program runs; a [`dict[str, int]`](astrobaryon-nddata.md#blocks-and-flags) names the flags |
 | `CCDData` | Mapped | [`CCDData`](astrobaryon-nddata.md#nddata-and-ccddata) |
-| `Covariance` | Coming | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
+| `Covariance` | Mapped | [`Covariance`](astrobaryon-nddata.md#covariance) |
 | `Cutout2D` | Mapped | [`Cutout2D`](astrobaryon-nddata.md) |
 | `FlagCollection` | Mapped | [`FlagCollection`](astrobaryon-nddata.md#flags-by-name) |
 | `IncompatibleUncertaintiesException` | Not provided | An error class: a function that raises `ValueError` today cannot raise another without breaking programs that catch it, which 1.0.0 promises not to do; catch `ValueError` |

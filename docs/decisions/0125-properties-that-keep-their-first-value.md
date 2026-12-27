@@ -1,6 +1,6 @@
 # 0125. A `@cached_property` keeps the value of its first read
 
-Status: Proposed
+Status: Accepted (the chief designer, 2026-12-27)
 Date: 2026-12-25
 Roadmap: 1.7.168
 

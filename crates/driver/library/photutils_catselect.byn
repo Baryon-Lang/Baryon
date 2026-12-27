@@ -6,7 +6,7 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from photutils_apselect import positions_at, shapes_at
+from photutils_apselect import shapes_at
 from photutils_catadaptive import FirstFits, fits_at
 from photutils_catalog_adaptive import CatalogAdaptive
 from photutils_catalog_core import CatalogCore, Given
@@ -133,13 +133,18 @@ def _measured(measured: Measured, at: Array[int, 1]) -> Measured:
         has_error=measured.has_error, has_background=measured.has_background,
         moments=measured.moments[at], central=measured.central[at],
         shapes=shapes_at(measured.shapes, at), centroid_cov=measured.centroid_cov[at],
-        extremes=measured.extremes[at], extreme_index=measured.extreme_index[at],
+        extremes=measured.extremes[at],
         flux=measured.flux[at], flux_err=measured.flux_err[at],
         background_sum=measured.background_sum[at], background_mean=measured.background_mean[at],
         background_centroid=measured.background_centroid[at], counts=measured.counts[at],
-        perimeter=measured.perimeter[at], gini=measured.gini[at],
+        perimeter=_perimeter(measured.perimeter, at),
         local=LocalBackgrounds(measured.local.values[at], measured.local.pixels[at]),
     )
+
+
+def _perimeter(perimeter: Array[f64, 1] | None, at: Array[int, 1]) -> Array[f64, 1] | None:
+    """The perimeters a detection catalog gave of the sources at `at`, or `None` without one."""
+    return None if perimeter is None else perimeter[at]
 
 
 def _kron(kron: Kron, at: Array[int, 1]) -> Kron:
@@ -167,10 +172,10 @@ def _sky(sky: CatalogSky | None, at: Array[int, 1]) -> CatalogSky | None:
 def _sky_part(sky: CatalogSky, at: Array[int, 1]) -> CatalogSky:
     """The sky properties `sky` of the sources at `at`."""
     return CatalogSky(
-        centroid=positions_at(sky.centroid, at), centroid_win=positions_at(sky.centroid_win, at),
-        centroid_quad=positions_at(sky.centroid_quad, at), centroid_cov=sky.centroid_cov[at],
+        centroid=sky.centroid[at], centroid_win=sky.centroid_win[at],
+        centroid_quad=sky.centroid_quad[at], centroid_cov=sky.centroid_cov[at],
         centroid_win_cov=sky.centroid_win_cov[at], centroid_quad_cov=sky.centroid_quad_cov[at],
-        bbox_ll=positions_at(sky.bbox_ll, at), bbox_ul=positions_at(sky.bbox_ul, at),
-        bbox_lr=positions_at(sky.bbox_lr, at), bbox_ur=positions_at(sky.bbox_ur, at),
+        bbox_ll=sky.bbox_ll[at], bbox_ul=sky.bbox_ul[at],
+        bbox_lr=sky.bbox_lr[at], bbox_ur=sky.bbox_ur[at],
         orientation=sky.orientation[at],
     )

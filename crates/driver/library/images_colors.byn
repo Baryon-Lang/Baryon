@@ -107,29 +107,31 @@ def _crossed(a: f64, b: f64, c: f64, d: f64) -> f64:
     return fma(a, b, -product) + lost
 
 
-def _apart(first: f64, first_white: f64, second: f64, second_white: f64) -> f64:
-    """`_bent(first / first_white) - _bent(second / second_white)`. Lab multiplies this by up to
-    500, so for a colour near grey the subtraction as written would leave an error of 1e-13. The
-    difference of the ratios is exact enough, and that of their cube roots is it over
-    p² + p q + q²."""
+def _apart(
+    first: f64, first_white: f64, one_root: f64, second: f64, second_white: f64, other_root: f64
+) -> f64:
+    """`_bent(first / first_white) - _bent(second / second_white)`, which are `one_root` and
+    `other_root`. Lab multiplies this by up to 500, so for a colour near grey the subtraction as
+    written would leave an error of 1e-13. The difference of the ratios is exact enough, and that of
+    their cube roots is it over p² + p q + q²."""
     one = first / first_white
     two = second / second_white
     if one > _KNEE and two > _KNEE:
         spread = _crossed(first, second_white, second, first_white) / (first_white * second_white)
-        root = _bent(one)
-        other = _bent(two)
-        return spread / (root * root + root * other + other * other)
+        return spread / (
+            one_root * one_root + one_root * other_root + other_root * other_root
+        )
     if one > _KNEE:
-        return _above_knee(one) + _SLOPE * (_KNEE - two) / 116.0
+        return _above_knee(one, one_root) + _SLOPE * (_KNEE - two) / 116.0
     if two > _KNEE:
-        return -(_above_knee(two) + _SLOPE * (_KNEE - one) / 116.0)
+        return -(_above_knee(two, other_root) + _SLOPE * (_KNEE - one) / 116.0)
     spread = _crossed(first, second_white, second, first_white) / (first_white * second_white)
     return _SLOPE * spread / 116.0
 
 
-def _above_knee(ratio: f64) -> f64:
-    """How far `_bent(ratio)` is above its value at the knee, 6/29, for a `ratio` above that."""
-    root = cbrt(ratio)
+def _above_knee(ratio: f64, root: f64) -> f64:
+    """How far `root`, the cube root of `ratio`, is above that at the knee, 6/29, for a `ratio`
+    above the knee."""
     knee = 6.0 / 29.0
     return (ratio - _KNEE) / (root * root + root * knee + knee * knee)
 
@@ -147,9 +149,10 @@ def xyz_to_lab(
     """L*, a* and b* of `x`, `y` and `z` against `white`, such as `d65()`: how light the colour
     is, from 0 to 100, how red rather than green, and how yellow rather than blue."""
     white_x, white_y, white_z = white
-    lightness = 116.0 * _bent(y / white_y) - 16.0
-    across = _apart(x, white_x, y, white_y)
-    deep = _apart(y, white_y, z, white_z)
+    first, middle, last = _bent(x / white_x), _bent(y / white_y), _bent(z / white_z)
+    lightness = 116.0 * middle - 16.0
+    across = _apart(x, white_x, first, y, white_y, middle)
+    deep = _apart(y, white_y, middle, z, white_z, last)
     return (lightness, 500.0 * across, 200.0 * deep)
 
 

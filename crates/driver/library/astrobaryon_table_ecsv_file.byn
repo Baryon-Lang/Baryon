@@ -18,6 +18,7 @@ names, and a line that starts with `#` is a row like any other.
 
 from astrobaryon_table_columns import TableColumns, take_notes
 from astrobaryon_table_csv import csv_columns, table_is_csv
+from frame_csv_parts import csv_scan
 from yaml_nodes import MAPPING, SCALAR, SEQUENCE, YamlNode
 from yaml_reader import read_yaml
 
@@ -73,7 +74,7 @@ def _line_end(data: Array[u8, 1], start: int) -> int:
     return at
 
 
-def _after_blanks(data: Array[u8, 1], start: int) -> int:
+def after_blanks(data: Array[u8, 1], start: int) -> int:
     """The first byte from `start` on that is neither a space nor a tab."""
     at = start
     while at < len(data) and (int(data[at]) == _SPACE or int(data[at]) == _TAB):
@@ -87,7 +88,7 @@ def _header_lines(data: Array[u8, 1]) -> Raises[tuple[list[str], int], ValueErro
     lines: list[str] = []
     start = 0
     while start < len(data):
-        first = _after_blanks(data, start)
+        first = after_blanks(data, start)
         end = _line_end(data, first)
         if first < end:
             if int(data[first]) != _HASH:
@@ -175,13 +176,13 @@ def _read_header(
     return EcsvFile(header, split, False, data, start, 0)
 
 
-def _next_row(data: Array[u8, 1], start: int, plain: bool) -> int:
+def next_row(data: Array[u8, 1], start: int, plain: bool) -> int:
     """Where the first line from byte `start` on that holds a row starts: blank lines, and unless
     `plain` lines whose first character is `#`, are skipped. The end of `data` when none is
     left."""
     at = start
     while at < len(data):
-        first = _after_blanks(data, at)
+        first = after_blanks(data, at)
         if first < len(data):
             byte = int(data[first])
             if (plain or byte != _HASH) and byte != _LINE and byte != _RETURN:
@@ -200,7 +201,7 @@ def _row(data: InOut[Array[u8, 1]], start: int, fields: InOut[list[int]], split:
     count = len(data)
     at = start
     while True:
-        at = _after_blanks(data, at)
+        at = after_blanks(data, at)
         if split == _SPACE and (at >= count or int(data[at]) == _LINE or int(data[at]) == _RETURN):
             break
         begin = at
@@ -253,7 +254,7 @@ def _csv_open(path: str, data: Owned[Array[u8, 1]]) -> Raises[EcsvFile, ValueErr
     # Spreadsheets begin a file with the three bytes that say it is UTF-8.
     marked = len(data) > 2 and data[0] == u8(239) and data[1] == u8(187) and data[2] == u8(191)
     fields: list[int] = []
-    at = _next_row(data, 3 if marked else 0, True)
+    at = next_row(data, 3 if marked else 0, True)
     if at < len(data):
         at = _row(data, at, fields, _COMMA)
     if len(fields) == 0 or at < 0:
@@ -272,14 +273,16 @@ def ecsv_open(path: str, format: str) -> Raises[EcsvFile, OSError | ValueError]:
     if not plain:
         ecsv_format(path, format)
     data = Array.fromfile(path, u8)
-    # The columns of text are built from these bytes, so they must be UTF-8 as a whole.
-    data.decode()
+    # The columns of text are built from these bytes, so they must be UTF-8 as a whole, which
+    # bytes that are all ASCII are.
+    if not csv_scan(data).ascii:
+        data.decode()
     if plain:
         return _csv_open(path, data)
     lines, start = _header_lines(data)
     file = _read_header(path, lines, data, start)
     fields: list[int] = []
-    file.at = _next_row(file.data, file.at, False)
+    file.at = next_row(file.data, file.at, False)
     if file.at < len(file.data):
         file.at = _row(file.data, file.at, fields, file.split)
     same = len(fields) == 2 * len(file.columns.names)
@@ -302,7 +305,7 @@ def ecsv_row(
     than the table has columns."""
     while len(fields) > 0:
         fields.pop()
-    file.at = _next_row(file.data, file.at, file.plain)
+    file.at = next_row(file.data, file.at, file.plain)
     if file.at >= len(file.data):
         return False
     file.at = _row(file.data, file.at, fields, file.split)

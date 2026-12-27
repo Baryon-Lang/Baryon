@@ -1,0 +1,218 @@
+"""Internal file of `zlib` (decision 0049): the tables from which the deflate decoder in
+`zlib_inflate.byn` reads Huffman codes (RFC 1951, section 3.2). A program cannot import this file.
+
+The next `_WIDE` input bits find an entry in a table small enough for the processor's nearest
+memory. A longer code's entry names a second, smaller table for the bits that follow. An entry is
+a `u32` that says all the decoder needs to know of its code:
+
+| Bits | A literal | A length or a distance | A second table |
+| --- | --- | --- | --- |
+| 0 to 4 | input bits of all its codes | input bits of its code | 0 |
+| 5 and 6 | how many literals, 1 to 3 | 0 | 0 |
+| 8 and up | the literals, 8 bits each | the smallest value, to bit 23 | its place, to bit 23 |
+| 24 to 27 | | the extra bits that follow | the input bits it is read by |
+
+The end of a block is a length of 0, and a symbol that no block may use has the length 1 or the
+distance 65535. Bits that start no code have the entry 0. Codes for the samples of a photograph are
+often 3 to 5 bits long, so an entry that holds all the literals its bits hold saves most of the
+steps.
+"""
+
+_WIDE: Final = 11  # the input bits that find an entry; a table then takes 8 KiB
+
+
+class Table(Struct):
+    """A Huffman code to decode."""
+
+    entries: Array[u32, 1]  # one for each value of the first `wide` bits, then the second tables
+    lengths: Array[i32, 1]  # each symbol's code length, if an entry may hold several literals
+    wide: int  # the bits that find an entry, at most `_WIDE`
+    bits: int  # the length of the longest code, at most 15; -1 for lengths that make no code
+
+
+class Meanings(Struct):
+    """What the symbols of a block stand for (RFC 1951, section 3.2.5): for each its entry in a
+    `Table`, without the length of its code."""
+
+    lengths: Array[u32, 1]  # the 256 literals, the end of the block, and the lengths to 287
+    distances: Array[u32, 1]
+
+
+def meanings() -> Meanings:
+    """The meanings of the symbols, from RFC 1951's tables."""
+    lengths = Array.zeros(288, u32)
+    for symbol in range(256):
+        lengths[symbol] = u32((symbol << 8) | 32)
+    length = 3
+    for symbol in range(28):
+        extra = 0 if symbol < 8 else (symbol - 4) // 4
+        lengths[257 + symbol] = u32((extra << 24) | (length << 8))
+        length += 1 << extra
+    lengths[285] = u32(258 << 8)
+    lengths[286:288] = u32(1 << 8)
+    distances = Array.zeros(32, u32)
+    distance = 1
+    for code in range(30):
+        extra = 0 if code < 4 else (code - 2) // 2
+        distances[code] = u32((extra << 24) | (distance << 8))
+        distance += 1 << extra
+    distances[30:32] = u32(0xFFFF << 8)
+    return Meanings(lengths, distances)
+
+
+class Codes(Struct):
+    """What the decoder of a stream keeps from block to block."""
+
+    symbols: Meanings
+    lengths: Table  # the fixed code of the literals and lengths, made for the first block with it
+    distances: Table  # and that of the distances
+
+    def make_fixed(self: InOut[Self]) -> None:
+        """Makes the tables of the fixed codes (RFC 1951, section 3.2.6) unless they are there."""
+        if self.lengths.bits > 0:
+            return
+        lengths = Array.fill(288, i32(8))
+        lengths[144:256] = i32(9)
+        lengths[256:280] = i32(7)
+        self.lengths = table_of(lengths, self.symbols.lengths, False)
+        self.distances = table_of(Array.fill(32, i32(5)), self.symbols.distances, False)
+
+
+def new_codes() -> Codes:
+    """What a decoder starts with."""
+    return Codes(meanings(), no_table(0), no_table(0))
+
+
+def no_table(bits: int) -> Table:
+    """A table without a code, whose longest code is said to have `bits` bits."""
+    return Table(Array.zeros(2, u32), Array.zeros(0, i32), 1, bits)
+
+
+def table_of(lengths: Array[i32, 1], symbols: Array[u32, 1], is_complete: bool) -> Table:
+    """The table of the canonical Huffman code (RFC 1951, section 3.2.2) in which the symbol `i`
+    has the entry `symbols[i]` and a code of `lengths[i]` bits, or none for 0.
+
+    The code must be complete, unless it has a single code, of length 1, and `is_complete` is
+    false, as zlib allows. Gives a table of `bits` -1 for lengths that make no such code. Costs
+    about 3 steps for each entry."""
+    counts = Array.zeros(16, int)
+    for symbol in range(len(lengths)):
+        counts[int(lengths[symbol])] += 1
+    longest = 15
+    while longest > 0 and counts[longest] == 0:
+        longest -= 1
+    if longest == 0:
+        return no_table(1)
+    wide = min(longest, _WIDE)
+    left = 1  # the codes of the length reached that shorter codes leave free
+    second = 0  # the entries that need a second table
+    for length in range(1, 16):
+        left = (left << 1) - counts[length]
+        if left < 0:
+            return no_table(-1)
+        if length == wide:
+            second = left
+    if left > 0 and (is_complete or longest != 1):
+        return no_table(-1)
+    firsts = Array.zeros(17, int)  # where each length starts in `order`
+    for length in range(1, 16):
+        firsts[length + 1] = firsts[length] + counts[length]
+    order = Array.zeros(firsts[16], int)  # the symbols with a code, by its length
+    for symbol in range(len(lengths)):
+        length = int(lengths[symbol])
+        if length > 0:
+            order[firsts[length]] = symbol
+            firsts[length] += 1
+    deep = longest - wide  # the bits that find an entry in a second table
+    entries = Array.zeros((1 << wide) + (second << deep), u32)
+    code = 0  # the next code, its bits in the order they are read, the first one lowest
+    at = 0
+    for length in range(1, wide + 1):
+        # The entries of `length` bits are those of one bit less, twice.
+        half = 1 << (length - 1)
+        entries[half : 2 * half] = entries[0:half].copy()
+        for _ in range(counts[length]):
+            entries[code] = symbols[order[at]] | u32(length)
+            at += 1
+            code = _next(code, length)
+    if deep > 0:
+        _put_long(entries, order[at:].copy(), counts, symbols, code, wide, longest)
+    shortest = 1
+    while counts[shortest] == 0:
+        shortest += 1
+    if is_complete or 2 * shortest > wide:
+        return Table(entries, Array.zeros(0, i32), wide, longest)
+    _pack(entries, wide)
+    return Table(entries, lengths.copy(), wide, longest)
+
+
+def _next(code: int, length: int) -> int:
+    """The canonical code after `code`, both of `length` bits with the first one lowest, or 0
+    after the last. Read as a longer code, it is the first of those that are free."""
+    bit = 1 << (length - 1)
+    while code & bit != 0:
+        code = code ^ bit
+        bit = bit >> 1
+    return code | bit
+
+
+def _put_long(
+    entries: InOut[Array[u32, 1]],
+    order: Array[int, 1],
+    counts: Array[int, 1],
+    symbols: Array[u32, 1],
+    code: int,
+    wide: int,
+    longest: int,
+):
+    """Writes the codes longer than `wide` bits, of the symbols `order`, from `code` on: a second
+    table for each value of their first `wide` bits, one after another."""
+    size = 1 << (longest - wide)
+    mask = (1 << wide) - 1
+    table = (1 << wide) - size  # where the second table in use starts
+    before = -1  # the first bits of the code before
+    at = 0
+    for length in range(wide + 1, longest + 1):
+        for _ in range(counts[length]):
+            if code & mask != before:
+                before = code & mask
+                table += size
+                entries[before] = u32(((longest - wide) << 24) | (table << 8))
+            entry = symbols[order[at]] | u32(length)
+            for place in range(code >> wide, size, 1 << (length - wide)):
+                entries[table + place] = entry
+            at += 1
+            code = _next(code, length)
+
+
+def _pack(entries: InOut[Array[u32, 1]], wide: int):
+    """Adds to each literal of the first table those that its other bits hold whole, up to 3 in
+    all."""
+    for index in range((1 << wide) - 1, -1, -1):
+        entry = int(entries[index])
+        if entry & 96 == 0:
+            continue
+        # An entry further down still holds a single literal.
+        used = entry & 31
+        second = int(entries[index >> used])
+        if second & 96 == 0 or used + (second & 31) > wide:
+            continue
+        used += second & 31
+        entry = (entry & 0xFF00) | ((second & 0xFF00) << 8) | 64 | used
+        third = int(entries[index >> used])
+        if third & 96 != 0 and used + (third & 31) <= wide:
+            entry = (entry & 0xFFFF00) | ((third & 0xFF00) << 16) | 96 | (used + (third & 31))
+        entries[index] = u32(entry)
+
+
+def entry_at(table: Table, bits: int) -> int:
+    """The entry of the code that `bits` starts with, the first bit lowest, with one literal at
+    most, or 0 if they start no code."""
+    entry = int(table.entries[bits & ((1 << table.wide) - 1)])
+    if entry & 31 == 0 and entry > 0:
+        place = (entry >> 8) & 0xFFFF
+        entry = int(table.entries[place + ((bits >> table.wide) & ((1 << (entry >> 24)) - 1))])
+    if entry & 96 > 32:
+        literal = (entry >> 8) & 255
+        return (literal << 8) | 32 | int(table.lengths[literal])
+    return entry

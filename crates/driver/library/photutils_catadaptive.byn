@@ -192,7 +192,7 @@ def adaptive_sky(
     angle of its major axis; NaN where the fit failed."""
     centres = centres_of(fits)
     return AdaptiveSky(
-        centroid=sky_positions(centres, wcs),
+        centroid=sky_positions(centres, wcs).each(),
         centroid_cov=sky_covariance(wcs, centres, centre_cov),
         orientation=orientations(sky_covariance(wcs, centres, covariances(fits))),
     )

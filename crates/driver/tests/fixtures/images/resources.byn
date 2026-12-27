@@ -1,9 +1,11 @@
-"""`images.resources` (roadmap 4.8.16.5): palettes, gradients and patterns from files this program
-writes, and what is wrong with damaged ones."""
+"""`images.resources` (roadmap 4.8.16.5): palettes, gradients, patterns and tables of
+colours from files this program writes, and what is wrong with damaged ones."""
 
 from pathlib import Path
 
-from images.resources import load_gradient, load_palette, load_pattern
+from images import Image
+from images.layers import Layer, merge_layers
+from images.resources import load_color_lookup, load_gradient, load_palette, load_pattern
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -51,6 +53,50 @@ def main() -> Raises[None, OSError | ValueError]:
         print(load_pattern("none.pat").size)
     except OSError as error:
         print(error.strerror)
+
+    print("tables")
+    table(f"TITLE \"One\"\r\nLUT_3D_SIZE 3\r\n\r\n{colors(3)}")
+    small = f"LUT_3D_SIZE 2\n{colors(2)}"
+    whole = "DOMAIN_MIN 0 0 0\nDOMAIN_MAX 1.0 1.0 1.0\nLUT_3D_INPUT_RANGE 0 1"
+    table(f"# café\nTITLE \"café\"\n{whole}\n  LUT_3D_SIZE\t2\n{colors(2)}")
+    for text in ["", "GIMP Palette\n1 2 3\n", f"{small}1 1 1\n", "LUT_3D_SIZE 2\n1 1 1\n",
+        "LUT_3D_SIZE 2\n1 1\n", "LUT_3D_SIZE 1e9\n", "LUT_3D_SIZE 1\n1 1 1\n",
+        "LUT_3D_SIZE 2.5\n", "LUT_3D_SIZE 2\n1 x 1\n", "LUT_3D_SIZE 2\n1 1e999 1\n",
+        "LUT_1D_SIZE 2\n0 0 0\n1 1 1\n", f"DOMAIN_MAX 2 1 1\n{small}", "DOMAIN_MIN\n",
+        f"LUT_3D_INPUT_RANGE 0 0.5\n{small}"]:
+        table(text)
+    try:
+        print(load_color_lookup("none.cube").settings)
+    except OSError as error:
+        print(error.strerror)
+
+
+def colors(side: int) -> str:
+    """The lines of a table that halves green and takes a fifth from blue, red changing first."""
+    lines: list[str] = []
+    last = float(side - 1)
+    for blue in range(side):
+        for green in range(side):
+            for red in range(side):
+                shares = (float(red) / last, 0.5 * float(green) / last, 0.8 * float(blue) / last)
+                lines.append(f"{shares[0]} {shares[1]:.4f} {shares[2]:.4f}\n")
+    return "".join(lines)
+
+
+def table(text: str) -> Raises[None, OSError]:
+    """Print what the table file `text` makes of two colours, or what is wrong with it."""
+    Path("made.cube").write_text(text)
+    try:
+        read = load_color_lookup("made.cube")
+        print(read.settings.copy(), end=" ")
+        picture = Image.new("RGB", (2, 1), "#ff0000")
+        picture.putpixel((1, 0), (102, 200, 50))
+        shown = merge_layers([Layer(picture), Layer.adjust(read)], picture.size)
+        print(shown.getpixel((0, 0)), shown.getpixel((1, 0)))
+    except OSError as error:
+        print(error.strerror)
+    except ValueError as error:
+        print(error.message)
 
 
 def palette(text: str) -> Raises[None, OSError]:

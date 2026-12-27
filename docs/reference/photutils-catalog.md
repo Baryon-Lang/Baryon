@@ -689,24 +689,30 @@ It prints:
 
 ### Cost
 
-Making a catalog measures the fluxes, centroids, shapes and extremes, the sources shared between the
-cores. The Kron apertures, the flags, and the windowed and quadratic centroids are the dear ones, and
-each is measured when a property first needs it, as in Photutils, then
-[kept](properties.md#properties-that-keep-their-first-value). Reading a property afterwards costs a
-copy of it. With `wcs` all are measured at once, since the sky positions come from them. On one core
-the fluxes of 5,560 sources in 4096 × 4096 pixels take 0.19 s, where measuring all takes 8.
+Making a catalog measures the fluxes, centroids, shapes and extreme values, the sources shared
+between the cores. The Kron apertures, the flags, the windowed and quadratic centroids, the Gini
+coefficients, the perimeters and the places of the extremes take longer, and each is measured when
+a property first needs it, as in Photutils, then
+[kept](properties.md#properties-that-keep-their-first-value). Reading a property afterwards costs
+a copy of it. With `wcs` the centroids and what they need are measured at once, for the sky
+positions. On one core the fluxes of 5,560 sources in 4096 × 4096 pixels take 0.19 s, where
+measuring all takes 8. `data_properties` gives the centroid of a cutout of 25 × 25 pixels in 18
+µs, and of 1001 × 1001 in 32 ms.
 
 The [adaptive moments](#adaptive-moments) are fitted when one of them is first read, or when the
 catalog becomes a `detection_catalog`, since the second catalog keeps no copy of the first one's
 images. 2,228 stars take 26 ms on four cores and 84 on one, where Photutils takes 114.
 
-`select_labels` copies the catalog's images and the chosen sources' measurements, and measures
-nothing again.
+`select_labels` copies the catalog's images and the chosen sources' measurements. Only the Gini
+coefficients, perimeters and places of extremes are measured anew from the images, when read.
 
-A catalog passes over each source's bounding box about ten times; the Kron sums and the local
+A catalog passes over each source's bounding box about five times; the Kron sums and the local
 background cover boxes a few times larger. The windowed centroid needs each half-light radius
 first, so it also runs `flux_radius(0.5)`, about ten partial circle sums per source, and
 up to 16 passes over a Gaussian window per source.
+The window's radius is 3.4 times the half-light radius, so an image whose background was not
+subtracted, where the sources look far wider than they are, takes many times as long: 5,560
+sources on 4096 by 4096 pixels take 0.2 s on four cores, and 1.2 s with the background left in.
 
 ## For Photutils users
 

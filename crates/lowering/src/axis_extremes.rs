@@ -8,13 +8,17 @@
 //! - **Along other axes** each place of the result starts at its line's first element, and the
 //!   loop nest walks the array in row-major order, comparing a row of elements with a row of
 //!   results. So does every array of another element type, and a `Fixed` one, which is small.
+//!   Each place is written back whether or not it changed, which leaves no branch in the loop, so
+//!   the compiler compares several elements at once (roadmap 3.10.29). 64-bit integers, which it
+//!   cannot compare so, and rows of a few results are stored only when they are better.
 //!
 //! Cost: one pass over the array, and along the last axes a second one over each stretch that
 //! changes a line's best.
 
 use crate::axes::Reduced;
 use crate::builder::Builder;
-use mir::{BinaryOperator, Local, Operand, Place, Projection, Rvalue};
+use crate::extremes::SHORT;
+use mir::{BinaryOperator, Constant, Local, Operand, Place, Projection, Rvalue, TerminatorKind};
 use syntax::NodeId;
 
 /// The comparison that replaces the best element so far, with whether the elements are floats,
@@ -107,18 +111,72 @@ impl<'db> Builder<'db> {
                 builder.assign(reduced.at(outer), Rvalue::Use(Operand::Copy(value)), node);
             },
         );
+        let Some(row) = reduced.lengths.last() else {
+            return;
+        };
+        if self.is_wide_integer(self.local_type(scratch.0)) {
+            return self.keep_each(reduced, (rule, scratch), node);
+        }
+        let last = reduced.lengths.len() - 1;
+        if reduced.axes.iter().any(|axis| *axis as usize == last) {
+            return self.write_each(reduced, (rule, scratch), node);
+        }
+        let (short, long, end) = (self.new_block(), self.new_block(), self.new_block());
+        let few = Operand::Constant(Constant::integer(self.int_type(), SHORT));
+        let test = (BinaryOperator::Less, row.clone(), &few);
+        self.branch_if(test, (short, long), node);
+        self.start(short);
+        self.keep_each(reduced, (rule, scratch), node);
+        self.terminate(TerminatorKind::Goto(end), node);
+        self.start(long);
+        self.write_each(reduced, (rule, scratch), node);
+        self.terminate(TerminatorKind::Goto(end), node);
+        self.start(end);
+    }
+
+    /// Takes every element into its place of the result, in row-major order, storing it only when
+    /// it is better.
+    fn keep_each(&mut self, reduced: &Reduced<'_, 'db>, (rule, scratch): Rule, node: NodeId) {
         self.loop_nest(
             reduced.lengths,
             &mut Vec::new(),
             node,
             &mut |builder, indices| {
                 let best = reduced.at(&reduced.without_axes(indices));
-                let value = reduced
-                    .source
-                    .clone()
-                    .project(Projection::Index(indices.to_vec()));
+                let value = Projection::Index(indices.to_vec());
+                let value = reduced.source.clone().project(value);
                 builder.keep_extreme(best, value, rule, scratch, node);
             },
         );
+    }
+
+    /// Takes every element into its place of the result, in row-major order, writing the place
+    /// back whether or not it changed, so the loop holds no branch.
+    fn write_each(&mut self, reduced: &Reduced<'_, 'db>, (rule, scratch): Rule, node: NodeId) {
+        let kept = self.temporary(self.local_type(scratch.0), node);
+        self.loop_nest(
+            reduced.lengths,
+            &mut Vec::new(),
+            node,
+            &mut |builder, indices| {
+                let best = reduced.at(&reduced.without_axes(indices));
+                let value = Projection::Index(indices.to_vec());
+                let value = reduced.source.clone().project(value);
+                let so_far = Rvalue::Use(Operand::Copy(best.clone()));
+                builder.assign(Place::from(kept), so_far, node);
+                builder.keep_extreme(Place::from(kept), value, rule, scratch, node);
+                let kept = Rvalue::Use(Operand::Copy(Place::from(kept)));
+                builder.assign(best, kept, node);
+            },
+        );
+    }
+
+    /// Whether `element` is a 64-bit integer type. SSE2, which every x86-64 processor has, cannot
+    /// compare two of them with one instruction, as it does floats and narrower integers.
+    pub(crate) fn is_wide_integer(&self, element: types::Type<'db>) -> bool {
+        matches!(
+            element.kind(self.db),
+            types::TypeKind::Primitive(types::Primitive::Integer(integer)) if integer.bits() == 64
+        )
     }
 }

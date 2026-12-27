@@ -38,3 +38,15 @@ fn a_source_in_a_loop_measures_as_its_catalog_does() -> io::Result<()> {
         include_str!("../fixtures/source_indexing/loops.txt"),
     )
 }
+
+/// The Gini coefficients, perimeters and places of extremes, measured when first read, are the same
+/// for sources chosen in every way as for the whole catalog, and a detection catalog's perimeters
+/// are its own (roadmap 4.7.96).
+#[test]
+fn chosen_sources_measure_later_what_their_catalog_does() -> io::Result<()> {
+    prints(
+        "photutils-catalog-when-read",
+        include_str!("../fixtures/source_indexing/when_read.byn"),
+        "30 False\n26 perimeters of the detection\n0 wrong\n0 wrong\n0 wrong\n",
+    )
+}
