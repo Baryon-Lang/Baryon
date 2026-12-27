@@ -65,7 +65,7 @@ longest side: 65535
 ";
 
 /// The library's files that decode a JPEG file, by name.
-const DECODER: [(&str, &str); 4] = [
+const DECODER: [(&str, &str); 6] = [
     (
         "images_limit.byn",
         include_str!("../../library/images_limit.byn"),
@@ -74,6 +74,14 @@ const DECODER: [(&str, &str); 4] = [
     (
         "jpeg_codes.byn",
         include_str!("../../library/jpeg_codes.byn"),
+    ),
+    (
+        "jpeg_cosines.byn",
+        include_str!("../../library/jpeg_cosines.byn"),
+    ),
+    (
+        "jpeg_colors.byn",
+        include_str!("../../library/jpeg_colors.byn"),
     ),
     (
         "jpeg_pixels.byn",
@@ -154,4 +162,27 @@ quality 95: 0 of 43264
 quality 100: 0 of 43264
 ";
     check("jpeg-large", &files, &[], expected)
+}
+
+/// Blocks that are worked out 16 at a time in 32 bits have the samples that each has alone in 64,
+/// and the colours in whole numbers of 16 bits are those of the formulas, for every way of sharing
+/// a colour.
+#[test]
+fn many_blocks_at_once_give_the_samples_of_each_alone() -> io::Result<()> {
+    let mut files = vec![("main.byn", include_str!("../fixtures/jpeg/blocks.byn"))];
+    files.extend(DECODER);
+    let expected = "\
+up to 3: 0 samples differ
+up to 40: 0 samples differ
+up to 500: 0 samples differ
+up to 2000: 0 samples differ
+eighths: 0 samples differ
+1 by 1: 0 colours differ
+1 by 2: 0 colours differ
+2 by 1: 0 colours differ
+2 by 2: 0 colours differ
+1 by 4: 0 colours differ
+2 by 4: 0 colours differ
+";
+    check("jpeg-blocks", &files, &[], expected)
 }
