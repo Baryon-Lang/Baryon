@@ -65,6 +65,40 @@ def spread_by_one[T: Number](
     return result
 
 
+def spread_bytes_by_one(samples: Array[u8, 3], light: bool) -> Array[u8, 3]:
+    """`spread_by_one` for 8-bit `samples`, in whole numbers. How light a pixel is, or how dark, is
+    16 times that plus a number that tells which of the nine pixels it is, so that the largest says
+    both. Of several alike the pixel itself wins, and then the first one row by row, as there."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    sizes = Array.zeros((rows, columns), i32)
+    sign = i32(16 if light else -16)
+    for row in prange(rows):
+        for channel in range(colors):
+            for column in range(columns):
+                sample = i32(samples[row, column, channel])
+                sizes[row, column] += sign * sample * sample
+    # For each of the numbers from 0 to 15, how far down and to the right its pixel lies.
+    down, right = Array.zeros(16, int), Array.zeros(16, int)
+    for place in range(9):
+        if place != 4:
+            down[14 - place], right[14 - place] = place // 3 - 1, place % 3 - 1
+    result = samples.copy()
+    for row in prange(rows):
+        best = Array.fill(columns, i32(-2147483648))
+        for number in range(6, 16):
+            y, x = row + down[number], right[number]
+            if number != 10 and 0 <= y < rows:
+                for column in range(max(0, -x), min(columns, columns - x)):
+                    best[column] = max(best[column], sizes[y, column + x] + i32(number))
+        for column in range(columns):
+            number = int(best[column] & i32(15))
+            i, j = row + down[number], column + right[number]
+            for channel in range(colors):
+                result[row, column, channel] = samples[i, j, channel]
+    return result
+
+
 def distance_map(
     picture: Array[f64, 3], low: f64, metric: Metric, levels: int, is_open: bool
 ) -> Array[f64, 2]:

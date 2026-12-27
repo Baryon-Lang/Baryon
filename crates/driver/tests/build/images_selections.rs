@@ -72,6 +72,10 @@ sharp twice: equal
 only the clear ones: equal
 nor those: equal
 from outside: equal
+a large one from above: equal
+and from below: equal
+a large one from above: equal
+and from below: equal
 grown in small pictures, wrong: 0
 box
 [[0.    0.    0.    0.   ]
