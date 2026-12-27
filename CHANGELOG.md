@@ -6,6 +6,11 @@ each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
 ## Unreleased
+### Faster programs
+- **Peaks and labels in [`images.analysis`](docs/reference/image-analysis.md)**, with the same
+  results. For a picture of 1000 × 1000 on four cores, `local_maxima` takes 5 ms where it took 60,
+  `adapted_rand_error` 18 and `variation_of_information` 14 where they took 91, and
+  `relabel_sequential` 3.5 where it took 25; scikit-image takes 18, 18, 19 and 24 (roadmap 4.8.80).
 
 ### Added
 - **Bent pictures**: `ripple`, `waves`, `whirl_pinch`, `spherize`, `apply_lens`, `lens_distortion`,
