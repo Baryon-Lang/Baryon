@@ -376,6 +376,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Many times from text with no format named, and their decimal years, in less than half the
+  time**: `Time(texts)` of 100,000 ISOT texts takes 18 ms on one core where it took 81, and
+  `t.decimalyear` 16 ms where it took 40, 5 for a scale without leap seconds. Both were slower than
+  AstroPy before (roadmap 4.2.2.8).
 - **`SourceCatalog` takes half the time or less where sources look wide**, as on an image whose
   background was not subtracted: 5,560 sources on 4096 by 4096 pixels take 1.2 s on four cores
   where they took 2.1, and one source on 100 by 100 pixels 0.4 ms on one core where it took 0.9.
