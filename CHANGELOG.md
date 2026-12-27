@@ -165,6 +165,9 @@ each may carry new features as well as fixes.
 - `Editor.limit_steps(memory)` and `steps_memory` of `images.editing` say how much memory the steps
   for `undo` may take, 2 GB if not set, and how much they do
   ([reference](docs/reference/image-editing.md#steps), roadmap 4.8.89).
+- `Editor.merge_down()` and `Editor.flatten()` of `images.editing` make one layer of two, or of all
+  ([reference](docs/reference/image-editing.md#layers), roadmap 4.8.106). The Layer menu of the
+  example photo editor has both.
 
 ### How much of AstroPy is there
 
