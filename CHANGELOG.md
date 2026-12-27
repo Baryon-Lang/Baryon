@@ -376,6 +376,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- PSF photometry of a large group of stars, fitted together, takes half the time or less: 100 stars
+  0.6 s on four cores, from 1.3, and 400 stars 15 s. `linalg.qr` of 1000 rows takes 74 ms on four
+  cores, from 98
+  ([PSF photometry](docs/reference/photutils-psf-photometry.md#cost), roadmap 4.7.91).
 - `deblend_sources` floods only the pixels of the faint parts it drops, not the whole source for
   each: a crowded field of 540 by 540 pixels takes 0.15 s, from 17.6, with the same labels
   ([Segmentation](docs/reference/photutils-segmentation.md#cost), roadmap 4.7.90).
