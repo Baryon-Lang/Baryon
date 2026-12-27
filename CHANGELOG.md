@@ -376,6 +376,12 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`SourceCatalog` takes half the time or less where sources look wide**, as on an image whose
+  background was not subtracted: 5,560 sources on 4096 by 4096 pixels take 1.2 s on four cores
+  where they took 2.1, and one source on 100 by 100 pixels 0.4 ms on one core where it took 0.9.
+  With the background subtracted it is up to a third faster. The windowed centroids read the image
+  once for all their steps, and the numbers are the same
+  ([Cost](docs/reference/photutils-catalog.md#cost), roadmap 4.7.92).
 - **Confidence intervals of many counts**: `poisson_conf_interval` works each different count out
   once, so the `"frequentist-confidence"` intervals of 200,000 counts below 1,000 take 2 ms where
   they took 179, and AstroPy takes 211; those of `binom_conf_interval` run on every core for
