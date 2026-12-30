@@ -110,7 +110,26 @@ def deinterlace(image: Image, keep_even: bool = True) -> Raises[Image, ValueErro
         deinterlace(Image.open("frame.png")).save("mended.png")
     ```
     """
-    return closed(image, deinterlaced(opened(image, True, 4), keep_even), True)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(
+            deinterlaced(
+                image.to_array(u8), keep_even, True, byte_tables(), load_byte, number_in_byte,
+                store_byte, byte_for_number,
+            )
+        )
+    if depth == 16:
+        words = image.to_array(u16)
+        return Image._of(
+            deinterlaced(
+                words, keep_even, True, word_tables_for(words), load_word, number_in_word,
+                store_word, word_for_number,
+            )
+        )
+    # A float is changed into light once and not for each row it goes into, which takes powers.
+    light = opened(image, True, 4)
+    mended = deinterlaced(light, keep_even, False, no_tables(), same, same, same, same)
+    return closed(image, mended, True)
 
 
 def wavelet_decompose(image: Image, levels: int = 5) -> Raises[list[Image], ValueError]:
