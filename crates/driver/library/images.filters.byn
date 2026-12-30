@@ -47,6 +47,7 @@ from images_filters_bodies import on_box as on_box
 from images_filters_bodies import on_cylinder as on_cylinder
 from images_filters_bodies import on_plane as on_plane
 from images_filters_bodies import on_sphere as on_sphere
+from images_filters_brushwork import brush_strokes as brush_strokes
 from images_filters_clear import crop_to_content as crop_to_content
 from images_filters_clear import semi_flatten as semi_flatten
 from images_filters_clear import threshold_alpha as threshold_alpha
@@ -137,6 +138,8 @@ from images_filters_range import dither as dither
 from images_filters_range import retinex as retinex
 from images_filters_range import stress as stress
 from images_filters_range import tone_map as tone_map
+from images_filters_regions import superpixels as superpixels
+from images_filters_regions import waterpixels as waterpixels
 from images_filters_rims import Bevel as Bevel
 from images_filters_rims import bevel as bevel
 from images_filters_rims import inner_glow as inner_glow
