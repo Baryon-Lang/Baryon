@@ -411,6 +411,23 @@ fn areas_and_peaks_of_large_pictures_fit_their_definitions() -> io::Result<()> {
     Ok(())
 }
 
+/// The functions that count the levels of a picture of floats give for whole numbers what they give
+/// for bytes, or what a plain program works out: with few levels, which are counted without a sort,
+/// and with many.
+#[test]
+fn levels_of_floats_are_counted_as_those_of_bytes() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-levels-large",
+        include_str!("../fixtures/images/analysis_levels_large.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_levels_large.txt")
+    );
+    Ok(())
+}
+
 /// So do the functions that find peaks and shrink pictures.
 #[test]
 fn mistakes_in_finding_peaks_are_refused() -> io::Result<()> {
