@@ -318,7 +318,7 @@ photograph.
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour |
 | Paintbrush, Pencil, Eraser, Ink, Bucket Fill, Gradient, Text, Color Picker | Paint, where Ink is the tip Nib, Erase, Fill, Gradient, Write, Pick a colour |
 | Locks, colour tags and the data of plug-ins | Kept in an XCF file, and not shown |
-| Text layers of an XCF file, whose words can be changed | Write, and a click on the text; `\n` begins a new line. Their filters, such as a shadow, stay. Those with several fonts, a box of a fixed size or an outline are pixels |
+| Text layers of an XCF file, whose words can be changed | Write, and a click on the text to type on the picture. Bold and italic hold for the whole text. Their filters, such as a shadow, stay. Those with several fonts, a box of a fixed size or an outline are pixels |
 | Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen, Warp Transform | Retouch |
 | Cage Transform | Layer: Cage |
 | Rectangle, Ellipse, Free and Fuzzy Select | Select, with a choice of the shape |

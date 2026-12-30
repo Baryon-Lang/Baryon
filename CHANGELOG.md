@@ -9,6 +9,11 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Texts are typed on the picture** in the example photo editor, with a cursor where the click was
+  and Enter for a new line. They can be bold, italic, centred or to the right, and a click beside a
+  letter finds the text too. For this `ui.focus_field` can select a part of a text field,
+  `ui.selected_in` says where the person is in it, and `ui.leave_field` takes the keyboard away
+  ([the controls](docs/reference/gui.md#the-controls), roadmap 4.8.204).
 - **Texts keep their filters, and filters their texts**: a title with a shadow from GIMP opens as a
   text whose words can be changed, in the example photo editor too, and `.xcf` files keep both.
   `Editor.change_text` takes what the filters make of the new letters, `Editor.written`. A text no

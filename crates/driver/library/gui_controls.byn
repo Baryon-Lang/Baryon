@@ -602,10 +602,27 @@ class Ui(Struct):
         )
         return now
 
-    def focus_field(self: InOut[Self], label: str) -> None:
-        """Gives the keyboard to the first text field named `label`, for a dialog that opens."""
+    def focus_field(
+        self: InOut[Self], label: str, start: int = 1000000000, end: int = 1000000000
+    ) -> None:
+        """Gives the keyboard to the first text field named `label`, for a dialog that opens, with
+        the cursor after its text. Or the characters from `start` to `end`, counted from 0, are
+        selected, and the cursor is at `end`; a place after the text is its end."""
         self._input.focus = f"{Role.TEXT_FIELD} {label} 0"  # as `_name` builds it
-        self._line.go(1000000000)  # after its text
+        self._line.other = max(start, 0)
+        self._line.cursor = max(end, 0)
+
+    def leave_field(self: InOut[Self]) -> None:
+        """Takes the keyboard from the control that has it, so that keys are the program's."""
+        self._input.focus = ""
+
+    def selected_in(self, label: str) -> tuple[int, int] | None:
+        """Where the person is in the first text field named `label`, as `focus_field` takes it:
+        where the selection began, and the cursor, which are the same when nothing is selected.
+        `None` when the field has not the keyboard."""
+        if not self.typing_in(label):
+            return None
+        return self._line.other, self._line.cursor
 
     def focus_number(self: InOut[Self], label: str) -> None:
         """Gives the keyboard to the first spin box named `label`, with its number selected, for a
