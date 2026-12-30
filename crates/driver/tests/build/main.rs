@@ -645,6 +645,7 @@ mod table_near;
 mod table_votable;
 mod table_votable_choice;
 mod table_votable_objects;
+mod table_votable_parts;
 mod temporaries;
 mod tess_search;
 mod testing;
