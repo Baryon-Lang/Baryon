@@ -43,7 +43,8 @@ def median_blurred(
     clear the result is black.
 
     The value is exact, as with GIMP's High Precision. Each pixel sorts the whole area for each
-    channel, so the cost grows a little faster than the square of the radius."""
+    channel, so the cost grows a little faster than the square of the radius. `median_blur` goes the
+    faster ways of `images_ranks` and `images_order`; this one is what they are checked against."""
     rows, columns = picture.shape[0], picture.shape[1]
     result = Array.zeros((rows, columns, 4), f64)
     side = 2 * radius + 1

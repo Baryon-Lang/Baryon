@@ -8,7 +8,8 @@ sums of some counters each, which let it skip most of them. A small circle in a 
 clear pixels goes another way, that of `images_bitwise`.
 
 The order of sRGB numbers is the order of the light they stand for, so no sample is changed into
-light, and the result is that of `median_blurred` in `images_smooth`, to the last step.
+light, and the result is that of `median_blurred` in `images_smooth`, to the last step. Pictures of
+floats are for `images_order`.
 
 Source: Huang, Yang and Tang, "A fast two-dimensional median filtering algorithm" (IEEE Transactions
 on Acoustics, Speech, and Signal Processing 27, 1979).
@@ -32,16 +33,16 @@ def median_bytes(samples: Array[u8, 3], radius: int) -> Array[u8, 3]:
     The last of 2 or 4 channels is the alpha. A pixel counts for colour by it, so a clear one does
     not, and where all are clear the result is black. The time grows with the radius."""
     is_wide = samples.shape[1] * samples.shape[2] >= LEAST_WIDE
-    if is_wide and radius <= _MOST_FOR_BYTES and _is_opaque(samples, u8(255)):
-        reaches = _reaches(radius)
+    if is_wide and radius <= _MOST_FOR_BYTES and is_opaque(samples, u8(255)):
+        reaches = reaches_of(radius)
         return ranked_bytes(samples, reaches, _size_of(reaches) // 2)
     return _medians(samples, radius, 4, _from_byte, _to_byte)
 
 
 def median_words(samples: Array[u16, 3], radius: int) -> Array[u16, 3]:
     """The same for 16-bit `samples`."""
-    if radius <= _MOST_FOR_WORDS and _is_opaque(samples, u16(65535)):
-        reaches = _reaches(radius)
+    if radius <= _MOST_FOR_WORDS and is_opaque(samples, u16(65535)):
+        reaches = reaches_of(radius)
         return ranked_words(samples, reaches, _size_of(reaches) // 2)
     return _medians(samples, radius, 8, _from_word, _to_word)
 
@@ -118,7 +119,7 @@ def _medians[T: Number](
     return out
 
 
-def _is_opaque[T: Number](samples: Array[T, 3], most: T) -> bool:
+def is_opaque[T: Number](samples: Array[T, 3], most: T) -> bool:
     """Whether no pixel is clear, not even in part: the alpha, if there is one, is `most`."""
     rows, columns, channels = samples.shape
     if channels % 2 == 1:
@@ -132,7 +133,7 @@ def _is_opaque[T: Number](samples: Array[T, 3], most: T) -> bool:
     return True
 
 
-def _reaches(radius: int) -> Array[int, 1]:
+def reaches_of(radius: int) -> Array[int, 1]:
     """`_reach` for each row of the circle."""
     reaches = Array.zeros(2 * radius + 1, int)
     for i in range(len(reaches)):
