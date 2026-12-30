@@ -207,8 +207,37 @@ def steps() -> Raises[None, ValueError]:
             print(error)
 
 
+def chosen() -> Raises[None, ValueError]:
+    """Which layer is chosen after a step that puts a layer or a group in or takes one out, once it
+    is taken back, and once it is made again."""
+    names = ["layer", "layer in a group", "copy", "group", "no group", "less"]
+    for k in range(len(names)):
+        editor = Editor.from_image(Image.new("RGB", (8, 8)))
+        editor.add_layer("Third")
+        editor.choose(1)
+        if k == 1 or k == 4:
+            editor.add_group("Both")
+        if k < 2:
+            editor.add_layer("New")
+        elif k == 2:
+            editor.copy_layer("New")
+        elif k == 3:
+            editor.add_group("Both")
+        elif k == 4:
+            editor.remove_group()
+        else:
+            editor.remove_layer()
+        words = [editor.layers[editor.chosen].name.copy()]
+        editor.undo()
+        words.append(editor.layers[editor.chosen].name.copy())
+        editor.redo()
+        words.append(editor.layers[editor.chosen].name.copy())
+        print(f"{names[k]}:", ", ".join(words))
+
+
 def main() -> Raises[None, ValueError]:
     thumbnails()
     places()
     names()
     steps()
+    chosen()

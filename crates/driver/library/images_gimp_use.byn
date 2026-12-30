@@ -9,6 +9,7 @@ from math import ceil, cos, radians, sin, sqrt
 
 from images import Image
 from images.filters import (
+    alien_map,
     box_blur,
     channel_mixer,
     color_enhance,
@@ -36,6 +37,9 @@ from images_colors import linear
 from images_edges import Edge, edges
 from images_gauss import blurred_bytes, blurred_floats, blurred_words
 from images_gimp_names import settings_of
+from images_gimp_shapes import (
+    convolved_by, faced, measured, room_of_shadow, shadowed, steepened,
+)
 from images_gimp_tones import (
     browned,
     cleared,
@@ -76,7 +80,8 @@ def used(
             _check_room(image, radius, radius, 2, most_pixels)
             return (box_blur(_longer(image, radius, radius), radius), radius, radius)
         case "gegl:motion-blur-linear":
-            check_radius(s[0], "length")
+            if not (s[0] >= 0.0 and s[0] <= 1000.0):  # as in GIMP; the work grows with it
+                raise ValueError(f"length is 0 to 1000, not {s[0]}")
             check_finite(s[1])
             across = ceil(abs(0.5 * s[0] * cos(radians(s[1]))))
             down = ceil(abs(0.5 * s[0] * sin(radians(s[1]))))
@@ -101,9 +106,14 @@ def used(
                 opened(whole, True, 4), s[0], s[2], s[3], 1.0, no_tables(), same, same
             )
             return (closed(whole, marks, True), reach, reach)
+        case "gegl:dropshadow":
+            _whole(s[3], 0, 2)
+            across, down = room_of_shadow(s)
+            _check_room(image, across, down, 6, most_pixels)
+            return (shadowed(image, s, (across, down)), across, down)
         case _:
             if filter.name == "gegl:mean-curvature-blur":
-                steps = _whole(s[0], 0, 10000)  # it works on as many pixels more
+                steps = _whole(s[0], 0, 500)  # as in GIMP; it works on as many pixels more
                 _check_room(image, steps, steps, 2, most_pixels)
             return (_changed(image, filter), 0, 0)
 
@@ -137,6 +147,19 @@ def _changed(image: Image, filter: LayerFilter) -> Raises[Image, ValueError]:
             share = [1.0, 0.0, 4.0, 4.0, 2.0, 0.0][_whole(s[0], 0, 5)]
             amount = s[1] if share == 0.0 else share * sqrt(max(s[1], 0.0))
             return closed(image, edges(opened(image, True, 4), kind, amount, border), True)
+        case "gegl:convolution-matrix":
+            _whole(s[33], 0, 4)
+            return convolved_by(image, s)
+        case "gegl:image-gradient":
+            return steepened(image, _whole(s[0], 0, 2))
+        case "gegl:distance-transform":
+            _whole(s[0], 0, 2)
+            _whole(s[4], 0, 1000)
+            return measured(image, s)
+        case "gegl:normal-map":
+            _whole(s[1], 0, 2)
+            _whole(s[2], 0, 2)
+            return faced(image, s)
         case _:
             return _recolored(image, filter)
 
@@ -145,6 +168,10 @@ def _recolored(image: Image, filter: LayerFilter) -> Raises[Image, ValueError]:
     """`used` for a filter that changes each pixel by itself."""
     s = filter.settings.copy()
     match filter.name:
+        case "gegl:alien-map":
+            keep = (s[7] != 0.0, s[8] != 0.0, s[9] != 0.0)
+            turns = (s[4], s[5], s[6])
+            return alien_map(image, (s[1], s[2], s[3]), turns, keep, _whole(s[0], 0, 1) == 1)
         case "gimp:levels":
             return leveled(image, s)
         case "gimp:curves":

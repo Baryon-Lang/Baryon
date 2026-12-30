@@ -1,0 +1,93 @@
+"""Internal file of the image library (roadmap 4.8.24.2): where the files with layers, those of GIMP
+and of Photoshop, carry the notes of a camera and the caption. A program cannot import it.
+
+Sources: Adobe Photoshop File Formats Specification, image resources 1028, 1058 and 1060, and files
+that GIMP 3.2.2 and 2.8.22 saved. GIMP 2.8 attaches the notes as Exif's bytes, and the caption as an
+XMP text, each after a word of its own.
+"""
+
+from images_caption_files import iptc_fields
+from images_exif_tags import letters_of
+from images_notes_gimp import METADATA, exif_in_metadata, metadata_of, older_in_metadata
+from images_notes_gimp import xmp_in_metadata
+from psd_read import is_psd, resource_in
+from xcf_read import attached_in, is_xcf
+
+EXIF: Final = 1058  # resources of Photoshop
+XMP: Final = 1060
+_IPTC: Final = 1028
+
+
+def exif_in_layers(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
+    """The notes of a camera in the whole file `data` as Exif's bytes; empty without any, and for a
+    format without layers.
+
+    # Errors
+
+    `OSError` when the start of the file is damaged."""
+    if is_psd(data):
+        return _after(resource_in(data, EXIF), "Exif\0\0")
+    if not is_xcf(data):
+        return Array.zeros(0, u8)
+    found = exif_in_metadata(attached_in(data, METADATA))
+    return found if len(found) > 0 else _after(attached_in(data, "exif-data"), "Exif\0\0")
+
+
+def xmp_in_layers(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
+    """The caption in the whole file `data` as the bytes of an XMP text, in the same way. Of a file
+    from GIMP 2.10 or 3 it is written anew from the fields that `Caption` has.
+
+    # Errors
+
+    `OSError` as above."""
+    if is_psd(data):
+        return resource_in(data, XMP)
+    if not is_xcf(data):
+        return Array.zeros(0, u8)
+    found = xmp_in_metadata(attached_in(data, METADATA))
+    if len(found) > 0:
+        return found
+    older = _after(attached_in(data, "gimp-metadata"), "GIMP_XMP_1")
+    # GIMP 2.8 writes the name of the language in place of a text in one.
+    return letters_of(older).replace(">x-default<", "><").encode()
+
+
+def older_in_layers(data: Array[u8, 1]) -> Raises[list[tuple[int, str]], OSError]:
+    """The fields in the older form of the IPTC in the whole file `data`, each with its number.
+
+    # Errors
+
+    `OSError` as above."""
+    if is_psd(data):
+        return iptc_fields(resource_in(data, _IPTC))
+    if is_xcf(data):
+        return older_in_metadata(attached_in(data, METADATA))
+    return []
+
+
+def _after(data: Owned[Array[u8, 1]], word: str) -> Array[u8, 1]:
+    """`data` without `word` where it starts with it."""
+    start = word.encode()
+    if len(data) < len(start) or any(data[k] != start[k] for k in range(len(start))):
+        return data
+    return data[len(start) :].copy()
+
+
+def attached_notes(
+    exif: Array[u8, 1] | None, xmp: Array[u8, 1] | None
+) -> list[tuple[str, Array[u8, 1]]]:
+    """What to attach to a file for GIMP so that it holds the notes `exif` and the caption `xmp`."""
+    made = metadata_of(exif, xmp)
+    return [(METADATA, made)] if len(made) > 0 else []
+
+
+def resources_of(
+    exif: Array[u8, 1] | None, xmp: Array[u8, 1] | None
+) -> list[tuple[int, Array[u8, 1]]]:
+    """The resources that hold them in a file of Photoshop."""
+    made: list[tuple[int, Array[u8, 1]]] = []
+    if exif is not None:
+        made.append((EXIF, exif.copy()))
+    if xmp is not None:
+        made.append((XMP, xmp.copy()))
+    return made

@@ -414,7 +414,7 @@ impl<'db> Builder<'db> {
                 .then(|| self.converted(key.clone(), *element, float, node));
             numbers.push((whole, floats));
         }
-        let (whole, _) = self.paired_columns(numbers, true, node)?;
+        let (whole, _) = self.paired_columns(numbers, true, false, node)?;
         Some(whole)
     }
 
