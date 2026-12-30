@@ -688,6 +688,9 @@ each may carry new features as well as fixes.
 - **`mean_curvature_blur`** takes 1.4 s on four cores for 24 million RGB pixels where it took 3.4,
   and grey pictures 0.4 s for 3.5. It needs 1.4 GB for 3.5, or 0.5 GB for a grey picture. The
   results are the same (roadmap 4.8.149).
+- **`decompose` and `compose`** take 0.45 and 0.4 s on four cores with `Model.LAB` for 24 million
+  RGB pixels where they took 1.6 and 1.35, and 0.15 and 0.2 s with `Model.HSV` for 0.75 and 0.9.
+  Together with the parts they need 0.5 GB for 1.9. The results are the same (roadmap 4.8.150).
 - **Saving PNG and TIFF files**, with the same bytes as before: the filters of the rows are chosen in
   less time. On one core a photograph of 24 million pixels is saved as TIFF in 3.4 s where it took
   4.7 ([Cost](docs/reference/images.md#cost), roadmap 4.8.107).

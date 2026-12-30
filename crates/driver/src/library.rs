@@ -630,6 +630,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_outlines",
     "images_palette",
     "images_parts",
+    "images_parts_samples",
     "images_paste",
     "images_places",
     "images_paths_areas",
