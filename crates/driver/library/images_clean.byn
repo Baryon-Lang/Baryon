@@ -21,24 +21,50 @@ from math import sqrt
 _TO_DEVIATION: Final = 1.482602218505602  # a normal deviation over its median absolute deviation
 
 
-def wavelet_planes(picture: Array[f64, 3], levels: int) -> Array[f64, 4]:
+def wavelet_planes[T: Number, R: Number](
+    samples: Array[T, 3], levels: int, tables: Tables, load: Callable[[T, Tables], f64],
+    narrow: Callable[[f64], R],
+) -> list[Array[R, 3]]:
     """The picture split into `levels` planes of finer to coarser detail and what is left, which
     comes last. Plane 0 holds detail about a pixel wide, and each plane after it detail twice as
     wide. Added together they give the picture again, but for rounding.
 
     It is the "a trous" transform: the picture is smoothed again and again with the B3 spline,
     1/16, 1/4, 3/8, 1/4 and 1/16, whose numbers lie 1, then 2, then 4 pixels apart, and a plane is
-    what one smoothing takes away. Past the edges the picture is mirrored. The result takes
-    `levels + 1` times the memory of the picture."""
-    rows, columns, channels = picture.shape[0], picture.shape[1], picture.shape[2]
-    planes = Array.zeros((levels + 1, rows, columns, channels), f64)
-    now = picture.copy().reshape((rows, columns * channels)).copy()
+    what one smoothing takes away. Past the edges the picture is mirrored. `load` makes a sample a
+    number, and `narrow` a number one of a plane. An alpha, the last of 2 or 4 channels, is left
+    out. Beside the planes it takes the memory of two pictures of 64-bit floats."""
+    rows, columns, channels = samples.shape
+    colors = 3 if channels >= 3 else 1
+    width = columns * colors
+    now, smooth = Array.zeros((rows, width), f64), Array.zeros((rows, width), f64)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(colors):
+                now[row, column * colors + channel] = load(samples[row, column, channel], tables)
+    _smooth(now, smooth, colors, 1, _spline)
+    planes: list[Array[R, 3]] = []
     for level in range(levels):
-        smooth = Array.zeros((rows, columns * channels), f64)
-        _smooth(now, smooth, channels, 1 << level, _spline)
-        planes[level, :, :, :] = (now - smooth).reshape((rows, columns, channels))
-        now = smooth
-    planes[levels, :, :, :] = now.reshape((rows, columns, channels))
+        now, smooth = smooth, now
+        plane = Array.zeros((rows, columns, colors), R)
+        # `smooth` still holds the picture before this level, as in `_quietened`.
+        for row in prange(rows):
+            for column in range(columns):
+                place = column * colors
+                plane[row, column, 0] = narrow(smooth[row, place] - now[row, place])
+                if colors == 3:
+                    green, blue = place + 1, place + 2
+                    plane[row, column, 1] = narrow(smooth[row, green] - now[row, green])
+                    plane[row, column, 2] = narrow(smooth[row, blue] - now[row, blue])
+            if level + 1 < levels:
+                _smooth_row(now, smooth[row, :], row, colors, 2 << level, _spline)
+        planes.append(plane)
+    rest = Array.zeros((rows, columns, colors), R)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(colors):
+                rest[row, column, channel] = narrow(now[row, column * colors + channel])
+    planes.append(rest)
     return planes
 
 

@@ -15,11 +15,13 @@ from images_noise import hurled, noisy, picked, scattered, slurred
 from images_solid import solid_mode
 from images_tables import (
     byte_for_number,
+    byte_numbers,
     byte_tables,
     load_byte,
     load_word,
     no_tables,
     number_in_byte,
+    number_in_float,
     number_in_word,
     same,
     store_byte,
@@ -155,11 +157,14 @@ def wavelet_decompose(image: Image, levels: int = 5) -> Raises[list[Image], Valu
     `ValueError` when `levels` is not from 1 to 16.
     """
     check_count("levels", levels, 1, 16)
-    planes = wavelet_planes(opened(image, False, 3), levels)
-    colors = 1 if channels_in(solid_mode(image)) <= 2 else 3
-    return [
-        Image.fromarray(planes[i, :, :, :colors].copy().astype(f32)) for i in range(levels + 1)
-    ]
+    depth, none = depth_in(solid_mode(image)), no_tables()
+    if depth == 8:
+        planes = wavelet_planes(image.to_array(u8), levels, byte_numbers(), load_byte, to_float)
+    elif depth == 16:
+        planes = wavelet_planes(image.to_array(u16), levels, none, number_in_word, to_float)
+    else:
+        planes = wavelet_planes(image.to_array(f32), levels, none, number_in_float, to_float)
+    return [Image._of(planes.pop(0)) for _ in range(levels + 1)]
 
 
 def rgb_noise(
