@@ -22,11 +22,10 @@ from text_lines import Lines, empty_lines
 from zlib_inflate import Bits as _Bits
 from zlib_inflate import Output as _Output
 from zlib_inflate import block as _block
-from zlib_inflate import fixed_tables as _fixed
-from zlib_inflate import symbol_bases as _bases
 from zlib_streams import crc32_range as _crc32
 from zlib_streams import crc_table as _crc_table
 from zlib_streams import message as _message
+from zlib_tables import new_codes as _new_codes
 import zlib
 
 
@@ -70,8 +69,7 @@ def decompress(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
     total = 0
     position = 0
     output = _Output(Array.zeros(4 * len(data) + 64, u8), 0)
-    bases = _bases()
-    fixed = _fixed()
+    codes = _new_codes()
     table = _crc_table()
     while position < len(data):
         start = _header(data[position:])
@@ -81,7 +79,7 @@ def decompress(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
         output.length = 0
         final = False
         while not final:
-            error, final = _block(bits, data, output, bases, fixed)
+            error, final = _block(bits, data, output, codes)
             if error != 0:
                 message = _ended() if error == 1 else _message(error)
                 raise OSError(ErrorKind.INVALID_DATA, i32(0), message, "")
