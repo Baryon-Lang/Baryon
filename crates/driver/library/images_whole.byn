@@ -90,23 +90,27 @@ def _opened[T: Number](
 ) -> Array[f64, 3]:
     """`opened` for any number type. `load` changes a sample of a colour, and `share` an alpha."""
     rows, columns, held = samples.shape
+    assert held > 0 and channels >= 3
     result = Array.zeros((rows, columns, channels), f64)
     for row in prange(rows):
-        for column in range(columns):
-            red = load(samples[row, column, 0], tables)
-            result[row, column, 0] = red
-            # A grey is worked out once.
-            if held < 3:
-                result[row, column, 1] = red
-                result[row, column, 2] = red
-            else:
-                result[row, column, 1] = load(samples[row, column, 1], tables)
-                result[row, column, 2] = load(samples[row, column, 2], tables)
-            if channels == 4:
-                alpha = 1.0
-                if held % 2 == 0:
-                    alpha = share(samples[row, column, held - 1], tables)
-                result[row, column, 3] = alpha
+        with unsafe:  # each pixel has its colours in `result`
+            for column in range(columns):
+                red = load(samples.unchecked[row, column, 0], tables)
+                result.unchecked[row, column, 0] = red
+                # A grey is worked out once.
+                if held < 3:
+                    result.unchecked[row, column, 1] = red
+                    result.unchecked[row, column, 2] = red
+                else:
+                    green = load(samples.unchecked[row, column, 1], tables)
+                    result.unchecked[row, column, 1] = green
+                    blue = load(samples.unchecked[row, column, 2], tables)
+                    result.unchecked[row, column, 2] = blue
+                if channels == 4:
+                    alpha = 1.0
+                    if held % 2 == 0:
+                        alpha = share(samples.unchecked[row, column, held - 1], tables)
+                    result.unchecked[row, column, 3] = alpha
     return result
 
 
@@ -119,19 +123,23 @@ def _close[T: Number](
     `share` are the inverses of those of `_opened`. `to_number` and `from_number` change a colour
     into an sRGB number, in which a grey is weighed, and back."""
     rows, columns, held = samples.shape
+    assert held > 0 and changed.shape[2] >= 3
+    assert changed.shape[0] == rows and changed.shape[1] == columns
     for row in prange(rows):
-        for column in range(columns):
-            red = changed[row, column, 0]
-            green, blue = changed[row, column, 1], changed[row, column, 2]
-            if held < 3 and (red != green or green != blue):
-                number = 0.299 * to_number(red) + 0.587 * to_number(green)
-                red = from_number(number + 0.114 * to_number(blue))
-            samples[row, column, 0] = store(red, tables)
-            if held >= 3:
-                samples[row, column, 1] = store(green, tables)
-                samples[row, column, 2] = store(blue, tables)
-            if held % 2 == 0 and changed.shape[2] == 4:
-                samples[row, column, held - 1] = share(changed[row, column, 3], tables)
+        with unsafe:  # each pixel has its colours in `changed`
+            for column in range(columns):
+                red = changed.unchecked[row, column, 0]
+                green, blue = changed.unchecked[row, column, 1], changed.unchecked[row, column, 2]
+                if held < 3 and (red != green or green != blue):
+                    number = 0.299 * to_number(red) + 0.587 * to_number(green)
+                    red = from_number(number + 0.114 * to_number(blue))
+                samples.unchecked[row, column, 0] = store(red, tables)
+                if held >= 3:
+                    samples.unchecked[row, column, 1] = store(green, tables)
+                    samples.unchecked[row, column, 2] = store(blue, tables)
+                if held % 2 == 0 and changed.shape[2] == 4:
+                    alpha = changed.unchecked[row, column, 3]
+                    samples.unchecked[row, column, held - 1] = share(alpha, tables)
 
 
 def is_empty(image: Image) -> bool:

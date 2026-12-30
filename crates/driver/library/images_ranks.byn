@@ -73,34 +73,40 @@ def _medians[T: Number](
             is_weighed = channel < colors and colors < channels
             for i in range(len(reaches)):
                 y = max(0, min(row + i - radius, rows - 1))
-                for x in range(near.shape[0]):
-                    column = max(0, min(x - radius - 1, columns - 1))
-                    near[x, i] = i32(number(samples[y, column, channel]))
-                    if is_weighed:
-                        shares[x, i] = weights[number(samples[y, column, colors])]
+                with unsafe:  # `y` and `column` are kept inside the picture
+                    for x in range(near.shape[0]):
+                        column = max(0, min(x - radius - 1, columns - 1))
+                        near.unchecked[x, i] = i32(number(samples.unchecked[y, column, channel]))
+                        if is_weighed:
+                            alpha = number(samples.unchecked[y, column, colors])
+                            shares.unchecked[x, i] = weights.unchecked[alpha]
             if colors < channels and not is_weighed:
                 shares.fill(i32(1))
             counts, sums = Array.zeros(group * group, i32), Array.zeros(group, i32)
             total = 0
-            for i in range(len(reaches)):
-                for x in range(radius - reaches[i], radius + reaches[i] + 1):
-                    counts[int(near[x, i])] += shares[x, i]
-                    sums[int(near[x, i]) >> half] += shares[x, i]
-                    total += int(shares[x, i])
+            with unsafe:  # the circle around the column before the first lies in `near`
+                for i in range(len(reaches)):
+                    reach = reaches.unchecked[i]
+                    for x in range(radius - reach, radius + reach + 1):
+                        counts.unchecked[int(near.unchecked[x, i])] += shares.unchecked[x, i]
+                        sums.unchecked[int(near.unchecked[x, i]) >> half] += shares.unchecked[x, i]
+                        total += int(shares.unchecked[x, i])
             # The group with the middle one, and what is counted in those before it.
             place, before = 0, 0
             for column in range(columns):
-                for i in range(len(reaches)):
-                    left, right = column + radius - reaches[i], column + radius + 1 + reaches[i]
-                    old, new = int(near[left, i]), int(near[right, i])
-                    less, more = shares[left, i], shares[right, i]
-                    counts[old] -= less
-                    counts[new] += more
-                    sums[old >> half] -= less
-                    sums[new >> half] += more
-                    before -= int(less) if old >> half < place else 0
-                    before += int(more) if new >> half < place else 0
-                    total += int(more) - int(less)
+                with unsafe:  # so do those around every other column, and each number has its count
+                    for i in range(len(reaches)):
+                        reach = reaches.unchecked[i]
+                        left, right = column + radius - reach, column + radius + 1 + reach
+                        old, new = int(near.unchecked[left, i]), int(near.unchecked[right, i])
+                        less, more = shares.unchecked[left, i], shares.unchecked[right, i]
+                        counts.unchecked[old] -= less
+                        counts.unchecked[new] += more
+                        sums.unchecked[old >> half] -= less
+                        sums.unchecked[new >> half] += more
+                        before -= int(less) if old >> half < place else 0
+                        before += int(more) if new >> half < place else 0
+                        total += int(more) - int(less)
                 if total == 0:
                     continue
                 wanted = (total + 1) // 2

@@ -171,25 +171,29 @@ def _change[T: Number, S](
     which is what a grey is weighed in."""
     rows, columns, channels = samples.shape
     for row in prange(rows):
-        for column in range(columns):
-            if channels >= 3:
-                old = (
-                    load(samples[row, column, 0], tables), load(samples[row, column, 1], tables),
-                    load(samples[row, column, 2], tables),
-                )
-                red, green, blue = change(old, settings)
-                first = store(red, tables)
-                samples[row, column, 0] = first
-                # Many changes give a grey, which takes one way back and not three.
-                samples[row, column, 1] = first if green == red else store(green, tables)
-                samples[row, column, 2] = first if blue == red else store(blue, tables)
-            else:
-                grey = load(samples[row, column, 0], tables)
-                red, green, blue = change((grey, grey, grey), settings)
-                if red != green or green != blue:
-                    number = 0.299 * to_number(red) + 0.587 * to_number(green)
-                    red = from_number(number + 0.114 * to_number(blue))
-                samples[row, column, 0] = store(red, tables)
+        with unsafe:  # a picture has 1 channel or more
+            for column in range(columns):
+                if channels >= 3:
+                    old = (
+                        load(samples.unchecked[row, column, 0], tables),
+                        load(samples.unchecked[row, column, 1], tables),
+                        load(samples.unchecked[row, column, 2], tables),
+                    )
+                    red, green, blue = change(old, settings)
+                    first = store(red, tables)
+                    samples.unchecked[row, column, 0] = first
+                    # Many changes give a grey, which takes one way back and not three.
+                    second = first if green == red else store(green, tables)
+                    samples.unchecked[row, column, 1] = second
+                    third = first if blue == red else store(blue, tables)
+                    samples.unchecked[row, column, 2] = third
+                else:
+                    grey = load(samples.unchecked[row, column, 0], tables)
+                    red, green, blue = change((grey, grey, grey), settings)
+                    if red != green or green != blue:
+                        number = 0.299 * to_number(red) + 0.587 * to_number(green)
+                        red = from_number(number + 0.114 * to_number(blue))
+                    samples.unchecked[row, column, 0] = store(red, tables)
 
 
 def _look_up[T: Number](

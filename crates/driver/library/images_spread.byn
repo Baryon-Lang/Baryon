@@ -278,10 +278,13 @@ def counted_samples[T: Number](
     parts = max(1, min(rows * columns // steps, 16))
     some = Array.zeros((parts, colors, steps), int)
     for part in prange(parts):
-        for row in range(part * rows // parts, (part + 1) * rows // parts):
-            for channel in range(colors):
-                for column in range(columns):
-                    some[part, channel, int(number(samples[row, column, channel]))] += 1
+        with unsafe:  # a sample is below `steps`
+            for row in range(part * rows // parts, (part + 1) * rows // parts):
+                for channel in range(colors):
+                    for column in range(columns):
+                        some.unchecked[
+                            part, channel, int(number(samples.unchecked[row, column, channel]))
+                        ] += 1
     counts = some[0].copy()
     for part in range(1, parts):
         counts += some[part]

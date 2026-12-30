@@ -135,6 +135,7 @@ def joined_with_blur[T: Number, U: Number, B: Number, R: Number, S](
     `owns` into 0 to 1. Without an alpha both are 1, but with `as_opaque` that of the blur is what
     rounding leaves of an alpha of 1. `pack` and `unpack` are as in `_blurred`."""
     rows, columns, channels = samples.shape
+    assert owns.shape == samples.shape
     if rows == 0 or columns == 0:
         return Array.zeros((rows, columns, channels), R)
     colors = channels - 1 if channels % 2 == 0 else channels
@@ -148,25 +149,30 @@ def joined_with_blur[T: Number, U: Number, B: Number, R: Number, S](
         line = _down(bands, kernel, first, (rows, columns, channels), unpack, evens)
         count = min(_WIDTH, columns - first)
         # As in `_blurred`, a loop of its own for pictures without an alpha.
-        for row in range(rows if colors == channels else 0):
-            for column in range(count):
-                even = line[reach + row, count * channels + column] if evens.size > 0 else 1.0
-                for channel in range(channels):
-                    place = column * channels + channel
-                    light, own = line[reach + row, place] / even, owns[row, first + column, channel]
-                    strips[strip, row, place] = join(light, even, own, 1.0, settings)
-        for row in range(rows if colors < channels else 0):
-            for column in range(count):
-                place = column * channels
-                alpha = line[reach + row, place + colors]
-                own_alpha = share(owns[row, first + column, colors])
-                for channel in range(colors):
-                    light = line[reach + row, place + channel] / alpha if alpha > 0.0 else 0.0
-                    own = owns[row, first + column, channel]
-                    strips[strip, row, place + channel] = join(
-                        light, alpha, own, own_alpha, settings
-                    )
-                strips[strip, row, place + colors] = cover(alpha, own_alpha, settings)
+        with unsafe:  # `line` has `rows` and `reach` more at either end
+            for row in range(rows if colors == channels else 0):
+                for column in range(count):
+                    even = 1.0
+                    if evens.size > 0:
+                        even = line.unchecked[reach + row, count * channels + column]
+                    for channel in range(channels):
+                        place = column * channels + channel
+                        light = line.unchecked[reach + row, place] / even
+                        own = owns.unchecked[row, first + column, channel]
+                        strips.unchecked[strip, row, place] = join(light, even, own, 1.0, settings)
+            for row in range(rows if colors < channels else 0):
+                for column in range(count):
+                    place = column * channels
+                    alpha = line.unchecked[reach + row, place + colors]
+                    own_alpha = share(owns.unchecked[row, first + column, colors])
+                    for channel in range(colors):
+                        light = line.unchecked[reach + row, place + channel]
+                        light = light / alpha if alpha > 0.0 else 0.0
+                        own = owns.unchecked[row, first + column, channel]
+                        strips.unchecked[strip, row, place + channel] = join(
+                            light, alpha, own, own_alpha, settings
+                        )
+                    strips.unchecked[strip, row, place + colors] = cover(alpha, own_alpha, settings)
     return _laid_out(strips, columns, channels)
 
 
@@ -214,38 +220,45 @@ def _difference[T: Number](
         # The light is worked out once, as for floats it is most of the time.
         line = _lit(samples, band, first.reach, tables, white, number, load)
         wider = Array.zeros((columns + 2 * second.reach, line.shape[1]), f64)
-        for column in range(columns):
-            for place in range(line.shape[1]):
-                wider[second.reach + column, place] = line[first.reach + column, place]
+        with unsafe:  # both have `columns` and their reach at either end
+            for column in range(columns):
+                for place in range(line.shape[1]):
+                    light = line.unchecked[first.reach + column, place]
+                    wider.unchecked[second.reach + column, place] = light
         _pass(line, first)
         _pass(wider, second)
-        for column in range(columns):
-            for place in range(line.shape[1]):
-                kept[band, column, place] = line[first.reach + column, place]
-                less[band, column, place] = wider[second.reach + column, place]
+        with unsafe:  # as above
+            for column in range(columns):
+                for place in range(line.shape[1]):
+                    light = line.unchecked[first.reach + column, place]
+                    kept.unchecked[band, column, place] = light
+                    light = wider.unchecked[second.reach + column, place]
+                    less.unchecked[band, column, place] = light
     strips = Array.zeros(((columns + _WIDTH - 1) // _WIDTH, rows, _WIDTH * channels), T)
     for strip in prange(strips.shape[0]):
         left = strip * _WIDTH
         count = min(_WIDTH, columns - left)
         near = _down(kept, first, left, (rows, columns, channels), unchanged, evens)
         far = _down(less, second, left, (rows, columns, channels), unchanged, others)
-        for row in range(rows):
-            i, j = first.reach + row, second.reach + row
-            for column in range(count):
-                place = column * channels
-                alpha, other = 1.0, 1.0
-                if colors < channels:
-                    alpha, other = near[i, place + colors], far[j, place + colors]
-                    strips[strip, row, place + colors] = nearest(white * alpha)
-                else:
-                    if evens.size > 0:
-                        alpha = near[i, count * channels + column]
-                    if others.size > 0:
-                        other = far[j, count * channels + column]
-                for channel in range(colors):
-                    light = near[i, place + channel] / alpha if alpha > 0.0 else 0.0
-                    light -= far[j, place + channel] / other if other > 0.0 else 0.0
-                    strips[strip, row, place + channel] = store(light, tables)
+        with unsafe:  # `near` and `far` have `rows` and their reach at either end
+            for row in range(rows):
+                i, j = first.reach + row, second.reach + row
+                for column in range(count):
+                    place = column * channels
+                    alpha, other = 1.0, 1.0
+                    if colors < channels:
+                        alpha = near.unchecked[i, place + colors]
+                        other = far.unchecked[j, place + colors]
+                        strips.unchecked[strip, row, place + colors] = nearest(white * alpha)
+                    else:
+                        if evens.size > 0:
+                            alpha = near.unchecked[i, count * channels + column]
+                        if others.size > 0:
+                            other = far.unchecked[j, count * channels + column]
+                    for channel in range(colors):
+                        light = near.unchecked[i, place + channel] / alpha if alpha > 0.0 else 0.0
+                        light -= far.unchecked[j, place + channel] / other if other > 0.0 else 0.0
+                        strips.unchecked[strip, row, place + channel] = store(light, tables)
     return _laid_out(strips, columns, channels)
 
 
@@ -270,17 +283,21 @@ def _blurred[T: Number, B: Number](
         count = min(_WIDTH, columns - first)
         line = _down(bands, kernels[1], first, (rows, columns, channels), unpack, none)
         # Without an alpha all numbers of a row are treated alike, in one loop, which is faster.
-        for row in range(rows if colors == channels else 0):
-            for place in range(count * channels):
-                strips[strip, row, place] = store(line[reach + row, place], tables)
-        for row in range(rows if colors < channels else 0):
-            for column in range(count):
-                place = column * channels
-                alpha = line[reach + row, place + colors]
-                for channel in range(colors):
-                    value = line[reach + row, place + channel] / alpha if alpha > 0.0 else 0.0
-                    strips[strip, row, place + channel] = store(value, tables)
-                strips[strip, row, place + colors] = nearest(alpha * white)
+        with unsafe:  # `line` has `rows` and `reach` more at either end
+            for row in range(rows if colors == channels else 0):
+                for place in range(count * channels):
+                    strips.unchecked[strip, row, place] = store(
+                        line.unchecked[reach + row, place], tables
+                    )
+            for row in range(rows if colors < channels else 0):
+                for column in range(count):
+                    place = column * channels
+                    alpha = line.unchecked[reach + row, place + colors]
+                    for channel in range(colors):
+                        value = line.unchecked[reach + row, place + channel]
+                        value = value / alpha if alpha > 0.0 else 0.0
+                        strips.unchecked[strip, row, place + channel] = store(value, tables)
+                    strips.unchecked[strip, row, place + colors] = nearest(alpha * white)
     return _laid_out(strips, columns, channels)
 
 
@@ -302,9 +319,11 @@ def _seamless[T: Number](
         while start < columns + 2 * more:
             first = (start - more) % columns
             count = min(columns - first, columns + 2 * more - start)
-            for column in range(count):
-                for channel in range(channels):
-                    wide[row, start + column, channel] = samples[source, first + column, channel]
+            with unsafe:  # a run ends at an edge of either picture
+                for column in range(count):
+                    for channel in range(channels):
+                        sample = samples.unchecked[source, first + column, channel]
+                        wide.unchecked[row, start + column, channel] = sample
             start += count
     kernels = (_kernel(deviation, 0.0), _kernel(deviation, 0.0))
     blurred = _blurred(
@@ -324,9 +343,12 @@ def _across[T: Number, B: Number](
     for band in prange(bands.shape[0]):
         line = _lit(samples, band, kernel.reach, tables, white, number, load)
         _pass(line, kernel)
-        for column in range(columns):
-            for place in range(line.shape[1]):
-                bands[band, column, place] = pack(line[kernel.reach + column, place])
+        with unsafe:  # `line` has `columns` and the reach at either end
+            for column in range(columns):
+                for place in range(line.shape[1]):
+                    bands.unchecked[band, column, place] = pack(
+                        line.unchecked[kernel.reach + column, place]
+                    )
     return bands
 
 
@@ -340,16 +362,17 @@ def _lit[T: Number](
     colors, first = channels - 1 if channels % 2 == 0 else channels, band * _WIDTH
     count = min(_WIDTH, rows - first)
     line = Array.zeros((columns + 2 * reach, count * channels), f64)
-    for row in range(count):
-        for column in range(columns):
-            place = row * channels
-            alpha = 1.0
-            if colors < channels:
-                alpha = number(samples[first + row, column, colors]) / white
-                line[reach + column, place + colors] = alpha
-            for channel in range(colors):
-                value = load(samples[first + row, column, channel], tables)
-                line[reach + column, place + channel] = value * alpha
+    with unsafe:  # `count` rows are left from `first` on
+        for row in range(count):
+            for column in range(columns):
+                place = row * channels
+                alpha = 1.0
+                if colors < channels:
+                    alpha = number(samples.unchecked[first + row, column, colors]) / white
+                    line.unchecked[reach + column, place + colors] = alpha
+                for channel in range(colors):
+                    value = load(samples.unchecked[first + row, column, channel], tables)
+                    line.unchecked[reach + column, place + channel] = value * alpha
     return line
 
 
@@ -364,17 +387,19 @@ def _down[B: Number](
     count, reach = min(_WIDTH, columns - first), kernel.reach
     more = count if evens.size > 0 else 0
     line = Array.zeros((rows + 2 * reach, count * channels + more), f64)
-    for row in range(rows if more > 0 else 0):
-        for column in range(count):
-            line[reach + row, count * channels + column] = evens[first + column]
-    # Band by band, since what a strip needs of one band lies together in it.
-    for band in range(bands.shape[0]):
-        for row in range(min(_WIDTH, rows - band * _WIDTH)):
-            place = reach + band * _WIDTH + row
+    with unsafe:  # a strip has `count` columns from `first` on, and `line` a place for each row
+        for row in range(rows if more > 0 else 0):
             for column in range(count):
-                for channel in range(channels):
-                    light = bands[band, first + column, row * channels + channel]
-                    line[place, column * channels + channel] = unpack(light)
+                even = evens.unchecked[first + column]
+                line.unchecked[reach + row, count * channels + column] = even
+        # Band by band, since what a strip needs of one band lies together in it.
+        for band in range(bands.shape[0]):
+            for row in range(min(_WIDTH, rows - band * _WIDTH)):
+                place = reach + band * _WIDTH + row
+                for column in range(count):
+                    for channel in range(channels):
+                        light = bands.unchecked[band, first + column, row * channels + channel]
+                        line.unchecked[place, column * channels + channel] = unpack(light)
     _pass(line, kernel)
     return line
 
@@ -398,10 +423,11 @@ def _laid_out[T: Number](strips: Array[T, 3], columns: int, channels: int) -> Ar
     rows = strips.shape[1]
     out = Array.zeros((rows, columns * channels), T)
     for row in prange(rows):
-        for strip in range(strips.shape[0]):
-            first = strip * _WIDTH * channels
-            for place in range(min(_WIDTH * channels, columns * channels - first)):
-                out[row, first + place] = strips[strip, row, place]
+        with unsafe:  # the strips together are as wide as `out`, or wider
+            for strip in range(strips.shape[0]):
+                first = strip * _WIDTH * channels
+                for place in range(min(_WIDTH * channels, columns * channels - first)):
+                    out.unchecked[row, first + place] = strips.unchecked[strip, row, place]
     return out.reshape((rows, columns, channels)).copy()
 
 
@@ -412,24 +438,28 @@ def _pass(line: InOut[Array[f64, 2]], kernel: _Kernel) -> None:
     length = line.shape[0] - 2 * reach
     if reach == 0:
         return
-    for i in range(reach):
-        for j in range(line.shape[1]):
-            line[i, j] = line[reach, j]
-            line[reach + length + i, j] = line[reach + length - 1, j]
+    with unsafe:  # `line` has `length` places, 1 or more, between `reach` at either end
+        for i in range(reach):
+            for j in range(line.shape[1]):
+                line.unchecked[i, j] = line.unchecked[reach, j]
+                line.unchecked[reach + length + i, j] = line.unchecked[reach + length - 1, j]
     if len(kernel.weights) == 0:
         _recur(line, kernel)
         return
     out = Array.zeros((length, line.shape[1]), f64)
-    for i in range(length):
-        for j in range(line.shape[1]):
-            out[i, j] = kernel.weights[0] * line[i + reach, j]
-        for k in range(1, reach + 1):
-            weight = kernel.weights[k]
+    with unsafe:  # as above, with `reach` weights beside the first
+        for i in range(length):
             for j in range(line.shape[1]):
-                out[i, j] += weight * (line[i + reach - k, j] + line[i + reach + k, j])
-    for i in range(length):
-        for j in range(line.shape[1]):
-            line[reach + i, j] = out[i, j]
+                out.unchecked[i, j] = kernel.weights.unchecked[0] * line.unchecked[i + reach, j]
+            for k in range(1, reach + 1):
+                weight = kernel.weights.unchecked[k]
+                for j in range(line.shape[1]):
+                    out.unchecked[i, j] += weight * (
+                        line.unchecked[i + reach - k, j] + line.unchecked[i + reach + k, j]
+                    )
+        for i in range(length):
+            for j in range(line.shape[1]):
+                line.unchecked[reach + i, j] = out.unchecked[i, j]
 
 
 def _recur(line: InOut[Array[f64, 2]], kernel: _Kernel) -> None:
@@ -439,22 +469,27 @@ def _recur(line: InOut[Array[f64, 2]], kernel: _Kernel) -> None:
     second, third = kernel.shares[2], kernel.shares[3]
     end = line.shape[0] - 3
     edges = line[end, :].copy()
-    for i in range(3, end):
+    with unsafe:  # three places are free at either end
+        for i in range(3, end):
+            for j in range(line.shape[1]):
+                near = fresh * line.unchecked[i, j] + first * line.unchecked[i - 1, j]
+                near = near + second * line.unchecked[i - 2, j]
+                line.unchecked[i, j] = near + third * line.unchecked[i - 3, j]
+        # The forward pass would go on past the edge and settle at the edge's value. What the
+        # backward pass has made of that when it comes in depends on how far it still was from it.
         for j in range(line.shape[1]):
-            near = fresh * line[i, j] + first * line[i - 1, j]
-            line[i, j] = near + second * line[i - 2, j] + third * line[i - 3, j]
-    # The forward pass would go on past the edge and settle at the edge's value. What the backward
-    # pass has made of that when it comes in depends on how far it still was from it.
-    for j in range(line.shape[1]):
-        a, b = line[end - 1, j] - edges[j], line[end - 2, j] - edges[j]
-        c = line[end - 3, j] - edges[j]
-        for i in range(3):
-            share = kernel.carried[i, 0] * a + kernel.carried[i, 1] * b + kernel.carried[i, 2] * c
-            line[end + i, j] = edges[j] + share
-    for i in range(end - 1, 2, -1):
-        for j in range(line.shape[1]):
-            near = fresh * line[i, j] + first * line[i + 1, j]
-            line[i, j] = near + second * line[i + 2, j] + third * line[i + 3, j]
+            edge = edges.unchecked[j]
+            a, b = line.unchecked[end - 1, j] - edge, line.unchecked[end - 2, j] - edge
+            c = line.unchecked[end - 3, j] - edge
+            for i in range(3):
+                share = kernel.carried.unchecked[i, 0] * a + kernel.carried.unchecked[i, 1] * b
+                share = share + kernel.carried.unchecked[i, 2] * c
+                line.unchecked[end + i, j] = edge + share
+        for i in range(end - 1, 2, -1):
+            for j in range(line.shape[1]):
+                near = fresh * line.unchecked[i, j] + first * line.unchecked[i + 1, j]
+                near = near + second * line.unchecked[i + 2, j]
+                line.unchecked[i, j] = near + third * line.unchecked[i + 3, j]
 
 
 def _kernel(deviation: f64, cut: f64) -> _Kernel:
