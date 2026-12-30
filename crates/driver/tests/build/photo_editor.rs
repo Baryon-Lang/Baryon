@@ -306,7 +306,7 @@ fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
         screen.act(action)?;
         assert_eq!(wait_for(&screen, place, expected)?, expected, "{action}");
     }
-    screen.act("key ctrl+s key BackSpace key BackSpace key BackSpace type xcf")?;
+    screen.act("key ctrl+s key End key BackSpace key BackSpace key BackSpace type xcf")?;
     screen.act("key Return")?;
     let saved = directory.join("picture.xcf");
     let mut waits = 0;
