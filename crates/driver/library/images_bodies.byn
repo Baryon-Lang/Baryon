@@ -1,0 +1,330 @@
+"""Internal file of the image library (roadmap 4.8.10.13): pictures on a plane, a sphere, a box or a
+cylinder, as the eye sees them under lamps, for `images.filters`. A program cannot import this file.
+
+A ray goes from the eye through each place of the result (Whitted, "An improved illumination model
+for shaded display", Communications of the ACM 23, 1980) and meets the body or not. Of a pixel four
+corners and the middle are looked at: when they do not all see the same face, it is the mean of
+many places, and so is one that sees more than one pixel of a picture.
+"""
+
+from images_lamps import Scene, Vec3, dot, seen_under
+from images_light_between import Four, read_between, read_linearly
+from math import atan2, ceil, cos, floor, hypot, inf, pi, radians, sin, sqrt
+
+# The most places to a side of which one pixel is the mean, as it is at an edge.
+_FINEST: Final = 4
+
+
+class Form(Enum):
+    """The bodies."""
+
+    PLANE = 0
+    TILES = 1  # a plane without an end, on which the picture repeats
+    SPHERE = 2
+    BOX = 3
+    CYLINDER = 4
+
+
+class Body(Struct):
+    """A body in its place."""
+
+    form: Form
+    half: Vec3  # half its width, height and depth; the radius of a sphere, three times
+    middle: Vec3
+    right: Vec3  # where its own three directions point, each of length 1
+    low: Vec3
+    near: Vec3
+
+
+class _Hit(Struct, Copy):
+    """What a ray meets."""
+
+    face: int  # which picture, or -1 for nothing
+    across: f64  # where on it, in shares of its width and height
+    along: f64
+    place: Vec3
+    normal: Vec3
+    is_round: bool  # whether the picture goes once round there
+
+
+def body_of(
+    form: Form, half: Vec3, turn: tuple[f64, f64, f64], at: tuple[f64, f64], size: tuple[int, int]
+) -> Body:
+    """A body whose middle lies at `at`, in shares of a result of `size`. It is turned by degrees:
+    first its front down, then its front to the right, and then with the clock."""
+    down, side, clock = radians(turn[0]), radians(turn[1]), radians(turn[2])
+    middle = Vec3((at[0] - 0.5) * f64(size[0]), (at[1] - 0.5) * f64(size[1]), 0.0)
+    turned = [Vec3(1.0, 0.0, 0.0), Vec3(0.0, 1.0, 0.0), Vec3(0.0, 0.0, 1.0)]
+    for k in range(3):
+        x, y, z = turned[k][0], turned[k][1], turned[k][2]
+        y, z = y * cos(down) + z * sin(down), z * cos(down) - y * sin(down)
+        x, z = x * cos(side) + z * sin(side), z * cos(side) - x * sin(side)
+        x, y = x * cos(clock) - y * sin(clock), y * cos(clock) + x * sin(clock)
+        turned[k] = Vec3(x, y, z)
+    return Body(form, half, middle, turned[0], turned[1], turned[2])
+
+
+def holds(body: Body, eye: Vec3) -> bool:
+    """Whether the eye is inside a body, or on it. A plane has no inside."""
+    way = eye - body.middle
+    x, y, z = dot(way, body.right), dot(way, body.low), dot(way, body.near)
+    if body.form == Form.PLANE or body.form == Form.TILES:
+        return False
+    if body.form == Form.SPHERE:
+        return dot(way, way) <= body.half[0] ** 2
+    if body.form == Form.BOX:
+        return abs(x) <= body.half[0] and abs(y) <= body.half[1] and abs(z) <= body.half[2]
+    return hypot(x, z) <= body.half[0] and abs(y) <= body.half[1]
+
+
+class Sheet(Struct):
+    """A picture on a face, and smaller ones for where it is seen from afar (Williams, "Pyramidal
+    parametrics", Computer Graphics 17, 1983)."""
+
+    levels: list[Array[f32, 3]]  # each with half the sides of the one before
+
+
+def sheet_of(light: Owned[Array[f32, 3]]) -> Sheet:
+    """`light` with its smaller ones."""
+    levels = [light]
+    while min(levels[-1].shape[0], levels[-1].shape[1]) > 1:
+        levels.append(_halved(levels[-1]))
+    return Sheet(levels)
+
+
+def _halved(light: Array[f32, 3]) -> Array[f32, 3]:
+    """`light` with half the sides: each pixel is the mean of four. The last row and column count
+    twice where their number is odd."""
+    rows, columns, channels = light.shape
+    made = Array.zeros(((rows + 1) // 2, (columns + 1) // 2, channels), f32)
+    wide = (columns + 1) // 2
+    for row in prange((rows + 1) // 2):
+        top, low = 2 * row, min(2 * row + 1, rows - 1)
+        for column in range(wide):
+            left, right = 2 * column, min(2 * column + 1, columns - 1)
+            for channel in range(channels):
+                total = light[top, left, channel] + light[top, right, channel]
+                total += light[low, left, channel] + light[low, right, channel]
+                made[row, column, channel] = f32(0.25) * total
+    return made
+
+
+def drawn(
+    sheets: list[Sheet], body: Body, scene: Scene, size: tuple[int, int]
+) -> Array[f32, 3]:
+    """The light of a result of `size`, with its alpha multiplied in: `body` with the `sheets` on
+    its faces, or the only one on all. They have their alpha multiplied in too."""
+    columns, rows = size
+    made = Array.zeros((rows, columns, 4), f32)
+    left, top = -0.5 * f64(columns), -0.5 * f64(rows)
+    box = _seen_box(body, scene.eye, size)
+    for row in prange(box[1], box[3]):
+        y = top + f64(row)
+        x = left + f64(box[0])
+        above, below = _met(x, y, body, scene.eye), _met(x, y + 1.0, body, scene.eye)
+        level = 0  # of the last pixel that saw one face only
+        for column in range(box[0], box[2]):
+            x = left + f64(column)
+            high = _met(x + 1.0, y, body, scene.eye)
+            low = _met(x + 1.0, y + 1.0, body, scene.eye)
+            here = _met(x + 0.5, y + 0.5, body, scene.eye)
+            first, last = min(above.face, below.face), max(above.face, below.face)
+            first, last = min(first, high.face, low.face), max(last, high.face, low.face)
+            first, last = min(first, here.face), max(last, here.face)
+            if last >= 0:
+                color: Four = Four(0.0, 0.0, 0.0, 0.0)
+                if first < last or _is_seam(above, high, low, below):
+                    step = 1.0 / f64(_FINEST)
+                    for i in range(_FINEST * _FINEST):
+                        part_x = x + step * (f64(i % _FINEST) + 0.5)
+                        part_y = y + step * (f64(i // _FINEST) + 0.5)
+                        hit = _met(part_x, part_y, body, scene.eye)
+                        if hit.face >= 0:
+                            own = _color(sheets, hit.face, hit.across, hit.along, level, True)
+                            color += seen_under(own, hit.place, hit.normal, scene)
+                    color *= step * step
+                else:
+                    count, level = _looks(sheets, above, high, low, below)
+                    step = 1.0 / f64(count)
+                    for i in range(count * count):
+                        a, b = step * (f64(i % count) + 0.5), step * (f64(i // count) + 0.5)
+                        across = (1.0 - b) * ((1.0 - a) * above.across + a * high.across)
+                        across += b * ((1.0 - a) * below.across + a * low.across)
+                        along = (1.0 - b) * ((1.0 - a) * above.along + a * high.along)
+                        along += b * ((1.0 - a) * below.along + a * low.along)
+                        color += _color(sheets, here.face, across, along, level, count > 1)
+                    color = seen_under(step * step * color, here.place, here.normal, scene)
+                for channel in range(4):
+                    made[row, column, channel] = f32(color[channel])
+            above, below = high, low
+    return made
+
+
+def _seen_box(body: Body, eye: Vec3, size: tuple[int, int]) -> tuple[int, int, int, int]:
+    """The columns and rows of the result between which a body lies: left, top, right, bottom."""
+    columns, rows = size
+    if body.form == Form.TILES:
+        return (0, 0, columns, rows)
+    left, top, right, bottom = inf, inf, -inf, -inf
+    for i in range(8):
+        corner = body.middle + (body.half[0] if i % 2 == 0 else -body.half[0]) * body.right
+        corner += (body.half[1] if i // 2 % 2 == 0 else -body.half[1]) * body.low
+        corner += (body.half[2] if i // 4 == 0 else -body.half[2]) * body.near
+        ahead = eye[2] - corner[2]
+        if ahead <= 1e-6 * eye[2]:
+            return (0, 0, columns, rows)  # a part is beside the eye or behind it
+        x = corner[0] * eye[2] / ahead + 0.5 * f64(columns)
+        y = corner[1] * eye[2] / ahead + 0.5 * f64(rows)
+        left, top, right, bottom = min(left, x), min(top, y), max(right, x), max(bottom, y)
+    wide, high = f64(columns), f64(rows)
+    first = (int(floor(min(max(left, 0.0), wide))), int(floor(min(max(top, 0.0), high))))
+    last = (int(ceil(min(max(right, 0.0), wide))), int(ceil(min(max(bottom, 0.0), high))))
+    return (first[0], first[1], last[0], last[1])
+
+
+def _is_seam(a: _Hit, b: _Hit, c: _Hit, d: _Hit) -> bool:
+    """Whether a pixel whose corners see these lies where a picture that goes once round meets its
+    other end. On a plane or a box nothing is so far apart but at the horizon."""
+    low = min(a.across, b.across, c.across, d.across)
+    return a.is_round and max(a.across, b.across, c.across, d.across) - low > 0.5
+
+
+def _looks(sheets: list[Sheet], a: _Hit, b: _Hit, c: _Hit, d: _Hit) -> tuple[int, int]:
+    """How many places to a side a pixel whose corners see `a` to `d` is the mean of, and in which
+    of the smaller pictures, so that none of its picture is passed over."""
+    which = a.face if a.face < len(sheets) else 0
+    wide = f64(sheets[which].levels[0].shape[1])
+    high = f64(sheets[which].levels[0].shape[0])
+    seen = max(
+        hypot(wide * (b.across - a.across), high * (b.along - a.along)),
+        hypot(wide * (c.across - b.across), high * (c.along - b.along)),
+        hypot(wide * (d.across - c.across), high * (d.along - c.along)),
+        hypot(wide * (a.across - d.across), high * (a.along - d.along)),
+    )
+    level = 0
+    while seen > f64(_FINEST) and level + 1 < len(sheets[which].levels):
+        seen, level = 0.5 * seen, level + 1
+    return (1 if seen <= 1.05 else int(ceil(min(seen, f64(_FINEST)))), level)
+
+
+def _color(
+    sheets: list[Sheet], face: int, across: f64, along: f64, level: int, is_one_of_many: bool
+) -> Four:
+    """What the picture of a face has at a place, given in shares of its sides."""
+    which = face if face < len(sheets) else 0
+    level = min(level, len(sheets[which].levels) - 1)
+    scale = 1.0 / f64(1 << level)
+    if across < 0.0 or across > 1.0:
+        across %= 1.0
+    if along < 0.0 or along > 1.0:
+        along %= 1.0
+    x = across * f64(sheets[which].levels[0].shape[1]) * scale - 0.5
+    y = along * f64(sheets[which].levels[0].shape[0]) * scale - 0.5
+    if is_one_of_many:
+        color = read_linearly(sheets[which].levels[level], x, y)
+    else:
+        color = read_between(sheets[which].levels[0], x, y)
+    if sheets[which].levels[0].shape[2] == 3:
+        color[3] = 1.0
+    return color
+
+
+def _met(x: f64, y: f64, body: Body, eye: Vec3) -> _Hit:
+    """What the ray from the eye through a place of the result meets first."""
+    start, way = eye - body.middle, Vec3(x, y, 0.0) - eye
+    # Both as the body sees them.
+    begin = Vec3(dot(start, body.right), dot(start, body.low), dot(start, body.near))
+    go = Vec3(dot(way, body.right), dot(way, body.low), dot(way, body.near))
+    far, face, across, along = inf, -1, 0.0, 0.0
+    normal = Vec3(0.0, 0.0, 1.0)
+    if body.form == Form.PLANE or body.form == Form.TILES:
+        far = -begin[2] / go[2] if go[2] != 0.0 else inf
+        across = 0.5 + 0.5 * (begin[0] + far * go[0]) / body.half[0]
+        along = 0.5 + 0.5 * (begin[1] + far * go[1]) / body.half[1]
+        if body.form == Form.PLANE:
+            # A hair more, so that a sheet that is not turned keeps its last row and column.
+            is_on = abs(across - 0.5) <= 0.5 + 1e-9 and abs(along - 0.5) <= 0.5 + 1e-9
+            far = far if is_on else inf
+            across, along = min(max(across, 0.0), 1.0), min(max(along, 0.0), 1.0)
+        if far > 0.0 and far < inf:
+            face = 0
+            normal[2] = 1.0 if begin[2] >= 0.0 else -1.0
+    elif body.form == Form.SPHERE:
+        radius = body.half[0]
+        far = _first(dot(go, go), dot(begin, go), dot(begin, begin) - radius * radius)
+        if far > 0.0 and far < inf:
+            face = 0
+            normal = (begin + far * go) / radius
+            across = 0.5 + atan2(normal[0], normal[2]) / (2.0 * pi)
+            along = 0.5 + atan2(normal[1], hypot(normal[0], normal[2])) / pi
+    elif body.form == Form.BOX:
+        far, face, across, along, normal = _box(begin, go, body.half)
+    else:
+        far, face, across, along, normal = _cylinder(begin, go, body.half)
+    if face < 0:
+        return _Hit(-1, 0.0, 0.0, eye, normal, False)
+    turned = normal[0] * body.right + normal[1] * body.low + normal[2] * body.near
+    is_round = body.form == Form.SPHERE or body.form == Form.CYLINDER and face == 0
+    return _Hit(face, across, along, eye + far * way, turned, is_round)
+
+
+def _first(a: f64, b: f64, c: f64) -> f64:
+    """The lesser solution of a t² + 2 b t + c = 0, or infinity when there is none."""
+    root = b * b - a * c
+    if root < 0.0 or a <= 0.0:
+        return inf
+    return (-b - sqrt(root)) / a
+
+
+def _box(begin: Vec3, go: Vec3, half: Vec3) -> tuple[f64, int, f64, f64, Vec3]:
+    """How far a ray goes to a box, and which face it meets where: 0 to 5 for the front, the back,
+    the left, the right, the top and the bottom."""
+    enter, leave, side = -inf, inf, 0
+    for k in range(3):
+        if go[k] == 0.0:
+            if abs(begin[k]) > half[k]:
+                enter = inf
+            continue
+        one, two = (-half[k] - begin[k]) / go[k], (half[k] - begin[k]) / go[k]
+        if min(one, two) > enter:
+            enter, side = min(one, two), k
+        leave = min(leave, max(one, two))
+    normal = Vec3(0.0, 0.0, 0.0)
+    if not (enter > 0.0 and enter < leave):
+        return (inf, -1, 0.0, 0.0, normal)
+    is_high = go[side] < 0.0  # it is the face on the far end of this direction
+    normal[side] = 1.0 if is_high else -1.0
+    met = begin + enter * go
+    x, y = min(max(met[0] / half[0], -1.0), 1.0), min(max(met[1] / half[1], -1.0), 1.0)
+    z = min(max(met[2] / half[2], -1.0), 1.0)
+    turned = -z if is_high else z
+    if side == 2:
+        face, right, down = 0 if is_high else 1, x if is_high else -x, y
+    elif side == 0:
+        face, right, down = 3 if is_high else 2, turned, y
+    else:
+        face, right, down = 5 if is_high else 4, x, turned
+    return (enter, face, 0.5 + 0.5 * right, 0.5 + 0.5 * down, normal)
+
+
+def _cylinder(begin: Vec3, go: Vec3, half: Vec3) -> tuple[f64, int, f64, f64, Vec3]:
+    """The same for an upright cylinder: 0 is its side, 1 its top and 2 its bottom."""
+    radius, normal = half[0], Vec3(0.0, 0.0, 0.0)
+    level = begin[0] * begin[0] + begin[2] * begin[2] - radius * radius
+    ahead = begin[0] * go[0] + begin[2] * go[2]
+    far = _first(go[0] * go[0] + go[2] * go[2], ahead, level)
+    if far > 0.0 and far < inf:
+        met = begin + far * go
+        if abs(met[1]) <= half[1]:
+            normal = Vec3(met[0] / radius, 0.0, met[2] / radius)
+            across = 0.5 + atan2(met[0], met[2]) / (2.0 * pi)
+            return (far, 0, across, 0.5 + 0.5 * met[1] / half[1], normal)
+    if go[1] != 0.0:
+        is_bottom = go[1] < 0.0
+        far = ((half[1] if is_bottom else -half[1]) - begin[1]) / go[1]
+        met = begin + far * go
+        if far > 0.0 and hypot(met[0], met[2]) <= radius:
+            normal[1] = 1.0 if is_bottom else -1.0
+            z = -met[2] / radius if is_bottom else met[2] / radius
+            return (far, 2 if is_bottom else 1, 0.5 + 0.5 * met[0] / radius, 0.5 + 0.5 * z, normal)
+    return (inf, -1, 0.0, 0.0, normal)
