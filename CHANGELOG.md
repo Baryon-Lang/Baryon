@@ -19,6 +19,27 @@ each may carry new features as well as fixes.
   `look()`, show all of the layer and keep the mask, and the files of GIMP and Photoshop hold both
   (roadmap 4.8.10.40). Until now a mask that was turned off in such a file was lost. The example
   photo editor has it in its Layer menu.
+- **Filters stay when the picture gets another size, and on a selected part**: `Editor.resize`,
+  `transpose`, `rotate` and `transform_layer` take `keep_filters=True`, a `LayerFilter` has a
+  [`mask`](docs/reference/image-editing.md#filters-that-stay), and `.xcf` files with such filters are
+  read and written. The example photo editor uses the filters again after each of these, a blur as
+  much smaller as the picture (roadmap 4.8.202).
+- **Fewer steps in the example photo editor**: the tool Select has boxes of a fixed shape, such as
+  3 to 2, Sharpen a threshold that leaves noise alone, Save as begins with the name of the opened
+  file, and a dialog that asks for a size takes the number at once, with the new
+  [`ui.focus_number`](docs/reference/gui.md) (roadmap 4.8.199).
+- **Two pictures in one** in the example photo editor: Open as layer puts a file above the picture
+  that is open, Paste goes into a mask while that is painted, and Mask by brightness lays the bright
+  parts of one exposure on another. `Editor.add_mask` takes the mask to give (roadmap 4.8.198). A
+  paste leaves the rest of a mask as fine as it was, and `.psb` files show in the dialog (roadmap
+  4.8.205).
+- **Squares where a picture is clear** in the window of the example photo editor, which had black
+  there, and white in a JPEG file. `Editor.alpha` says where that is, quickly after a small change,
+  and `Editor.save` takes a `background` for formats without clear parts (roadmap 4.8.197).
+- **A photograph is ready to be changed once it is open** in the example photo editor: the layer it
+  is on is chosen, not the clear one above it, so that a filter or a cut works at once. After
+  `Editor.undo` of a new layer, the layer that was chosen before is chosen again (roadmap
+  4.8.196).
 - **GIMP's locks, colour tags and data of plug-ins stay in `.xcf` files**: a layer keeps them as
   [`layer.kept`](docs/reference/image-layers.md#locks-colour-tags-and-data-of-plug-ins), an `Editor`
   also what is attached to the picture, and both are written back (roadmap 4.8.18.8). Until now they

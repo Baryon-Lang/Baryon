@@ -4,6 +4,7 @@ or upright, such as the horizon or a wall, or types an angle, and a frame shows 
 
 import gui
 import math
+from fitting import use_again
 from images.editing import Editor
 
 _LEAST: Final = 8.0  # pixels of the window a line needs before it says a direction
@@ -55,7 +56,9 @@ class Straighten(Struct):
                 break
         ui.skip_turn()
         if agrees and asked.angle != 0.0:
-            editor.rotate(asked.angle, asked.crops)
+            editor.rotate(asked.angle, asked.crops, keep_filters=True)
+            last = len(editor.layers) - 1
+            use_again(editor, 0, last, 1.0)
             editor.name_step("Straighten")
             return True
         return False

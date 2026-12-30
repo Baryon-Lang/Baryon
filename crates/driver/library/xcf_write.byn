@@ -19,7 +19,7 @@ from images_modes import mode_name
 from images_solid import solid_mode
 from images_texts import Text, moved_text, text_name
 from images_xcf import FIRST_MODE, PASSES, PERCEPTUAL, modes, older_modes
-from xcf_filters_write import can_keep, filter_bytes
+from xcf_filters_write import can_keep, filter_bytes, filter_channel
 from xcf_guides import GUIDES, guides_property
 from xcf_kept import CHAIN, records
 from xcf_out import (
@@ -298,9 +298,21 @@ def _write(
     for k in range(len(filters)):
         # The one that is used last comes first.
         point_here(out, pointers + 16 + 8 * k)
-        held = Array(filter_bytes(filters[len(filters) - 1 - k])).astype(u8)
-        put_bytes(out, held, len(held))
-        put(out, 0, 8)  # no mask: it changes the whole layer
+        filter = filters[len(filters) - 1 - k].copy()
+        match filter.mask:
+            case Selection() as mask:
+                channel = filter_channel(mask, layer.at, (width, height), out.depth)
+                # GIMP takes an empty mask for none, so a filter that changes nothing is turned off.
+                held = Array(filter_bytes(filter, channel.to_array().max() > 0.0)).astype(u8)
+                put_bytes(out, held, len(held))
+                mask_at = out.length
+                put(out, 0, 8)
+                point_here(out, mask_at)
+                _write_channel(out, f"{filter.name} mask", channel)
+            case None:
+                held = Array(filter_bytes(filter, True)).astype(u8)
+                put_bytes(out, held, len(held))
+                put(out, 0, 8)  # it changes the whole layer
 
 
 def _unfiltered(layer: Layer) -> Raises[Layer, ValueError]:

@@ -130,25 +130,52 @@ def stack():
     save(seen, "filters-stack-seen")
 
 
+def parts(file, precision):
+    """Filters that change a part of a layer: with a soft edge, beside the edge of the layer, moved
+    away with it, and one that misses it. The blur is narrow because GIMP's wide one is lopsided at
+    the right and lower edges of a layer. What GIMP shows is that of the file opened again, since it
+    reads soft edges of 8 bits in another way than it made them."""
+    image = Gimp.Image.new_with_precision(SIDE, SIDE, Gimp.ImageBaseType.RGB, precision)
+    Gimp.context_set_feather_radius(6, 6)
+    for operation, at, box, softly in [
+        ("gegl:invert-gamma", (6, 6), (12, 12, 20, 20), True),
+        ("gegl:gaussian-blur", (30, 4), (36, 0, 40, 20), False),
+        ("gegl:invert-gamma", (4, 34), (0, 30, 20, 20), True),
+        ("gegl:invert-gamma", (36, 34), (0, 0, 9, 9), False),
+    ]:
+        layer = put(image, drawing("soft"), operation, at)
+        Gimp.context_set_feather(softly)
+        image.select_ellipse(Gimp.ChannelOps.REPLACE, *box)
+        settings = {"std-dev-x": 0.9, "std-dev-y": 0.9} if "blur" in operation else {}
+        use(layer, operation, settings)
+        if at == (4, 34):
+            layer.set_offsets(9, 36)
+    Gimp.Selection.none(image)
+    save(image, file)
+    again = Gimp.file_load(QUIET, file_of(file + ".xcf"))
+    seen = Gimp.Image.new_with_precision(SIDE, SIDE, Gimp.ImageBaseType.RGB, WHOLE)
+    put(seen, shown(again), "parts", (0, 0))
+    save(seen, file + "-seen")
+
+
 def refused():
     """Layers whose filters are not read, each in a file of its own."""
-    for name in ["part", "mode", "mask", "unknown", "group"]:
+    for name in ["part", "mode", "unknown", "group"]:
         image = Gimp.Image.new(SIDE, SIDE, Gimp.ImageBaseType.RGB)
         layer = put(image, drawing("soft"), "Paint", (9, 8))
         if name == "group":
             layer = Gimp.GroupLayer.new(image, "Group")
             image.insert_layer(layer, None, 0)
             put(image, drawing("soft"), "Inside", (9, 8), layer)
-        if name == "mask":
-            image.select_rectangle(Gimp.ChannelOps.REPLACE, 10, 10, 5, 5)
         more = {"part": {"opacity": 0.5}, "mode": {"mode": Gimp.LayerMode.MULTIPLY}}
         operation = "gegl:waves" if name == "unknown" else "gegl:invert-gamma"
         use(layer, operation, **more.get(name, {}))
-        Gimp.Selection.none(image)
         save(image, "filters-" + name)
 
 
 every_filter(CASES, "filters")
 every_filter(MORE, "filters-more")
 stack()
+parts("filters-parts", Gimp.Precision.U8_NON_LINEAR)
+parts("filters-parts-deep", WHOLE)
 refused()

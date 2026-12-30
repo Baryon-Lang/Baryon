@@ -1,0 +1,71 @@
+"""The filters that stay on the layers of the photo editor when the picture or a layer is scaled or
+turned: they are used again on the new pixels, with settings that make them look as they did.
+
+A blur of 10 pixels in a picture of 6000 is one of 2 pixels when that is scaled to 1200. GIMP leaves
+the 10, which blurs the small picture five times as much. Angles and directions stay as they are, as
+in GIMP.
+"""
+
+from filters import Filter
+from gimps import is_gimps, smaller_as_gimp
+from images.editing import Editor, LayerFilter
+from staying import used, uses_gimps
+from trial import filter_in
+
+
+def use_again(
+    editor: InOut[Editor], first: int, last: int, scale: f64
+) -> Raises[None, RuntimeError | ValueError]:
+    """Uses the filters again that the newest step kept, as a part of that step: those of the layers
+    from `first` to `last`, which now have `scale` times as many pixels along a line as before."""
+    chosen, was_on_mask = editor.chosen, editor.is_on_mask
+    for k in range(first, last + 1):
+        if len(editor.layers[k].filtered) == 0:
+            continue
+        editor.choose(k)
+        filters = [scaled(filter, scale) for filter in editor.filters()]
+        try:
+            if not uses_gimps(editor, filters):
+                made = used(editor.unfiltered(), filters, 0, len(filters), 1.0)
+                editor.change_filters(filters, made, same_step=True)
+        except ValueError:
+            pass  # a setting is too large now: the layer shows what was made before, scaled
+    editor.choose(chosen)
+    editor.edit_mask(was_on_mask)
+
+
+def scaled(filter: LayerFilter, scale: f64) -> Raises[LayerFilter, ValueError]:
+    """`filter` for a picture with `scale` times as many pixels along a line, on which it is to look
+    the same."""
+    if is_gimps(filter):
+        return smaller_as_gimp(filter, 1.0 / scale)
+    made = filter.copy()
+    for k in lengths_in(filter_in(filter)):
+        made.settings[k] = scale * made.settings[k]
+    return made
+
+
+def lengths_in(filter: Filter) -> list[int]:
+    """Which settings of `filter`, counted from 0 in the order of its panel, count pixels: those
+    that `made_by` divides when it draws a small picture. How long a woven ribbon is, and
+    how soft a torn edge and an old print are, are no settings, and stay the same."""
+    match filter:
+        case (
+            Filter.BLUR | Filter.SHARPEN | Filter.REMOVE_SPECKS | Filter.TILES
+            | Filter.SMOOTH_SURFACES | Filter.MOTION_BLUR | Filter.LENS_BLUR | Filter.GRAIN
+            | Filter.FINE_DETAIL | Filter.NEWSPRINT | Filter.WIND | Filter.GLASS_BRICKS
+            | Filter.FROSTED_GLASS | Filter.NEON | Filter.OIL | Filter.CARTOON | Filter.PHOTOCOPY
+            | Filter.BRUSH_STROKES | Filter.PATCHES | Filter.PAPER_SQUARES | Filter.ROUND_CORNERS
+            | Filter.OLD_PRINT
+        ):
+            return [0]
+        case Filter.RIPPLES | Filter.MOSAIC | Filter.FLOWING_STROKES | Filter.CANVAS:
+            return [0, 1]
+        case Filter.WOVEN_RIBBONS | Filter.TORN_EDGE:
+            return [0, 1]
+        case Filter.RELIEF | Filter.PAGE_CURL | Filter.LONG_SHADOW | Filter.GLOW | Filter.STAR_RAYS:
+            return [1]
+        case Filter.SUN_WITH_RAYS | Filter.EXPLODING_STAR:
+            return [2]
+        case _:
+            return []

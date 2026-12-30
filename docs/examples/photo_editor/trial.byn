@@ -10,6 +10,7 @@ from filters import Filter, Group, is_slow, parts_of, settings_of
 from images import Image
 from images.editing import Editor, LayerFilter
 from images.filters import curves
+from images.selections import Selection
 from listing import named
 from making import made_by
 from stand_in import StandIn
@@ -72,6 +73,7 @@ class Trial(Struct):
     stays: bool = False  # whether a person wants that
     is_kept: bool = False  # whether the step made so far keeps it
     others: list[LayerFilter] = []  # the filters that the layer has already
+    mask: Selection | None = None  # where a filter that stays changes the layer, `None` everywhere
 
     def begin(filter: Filter, layer: Image) -> Raises[Trial, ValueError]:
         """The first try of `filter` on `layer`, one with alpha."""
@@ -97,15 +99,18 @@ class Trial(Struct):
         made = Trial.begin(filter_in(kept), layer)
         made.values, made.points = settings_in(kept)
         made.is_shown = kept.visible
+        made.is_kept = True
+        made.mask = kept.copy().mask
         return made
 
     def start(
         self: InOut[Self], editor: InOut[Editor]
     ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
         """Begins a step that changes nothing yet. The filter stays on the chosen layer of `editor`
-        unless a person says otherwise, but on a mask, or where only a part is selected, it is used
-        once and for all."""
-        self.can_stay = not editor.is_on_mask and editor.selection() is None
+        unless a person says otherwise, where something was selected, but on a mask it is used once
+        and for all."""
+        self.can_stay = not editor.is_on_mask
+        self.mask = editor.selection()
         self.stays = self.can_stay
         self.is_kept = self.can_stay
         self.others = editor.filters()
@@ -123,7 +128,13 @@ class Trial(Struct):
                 for x, y in part:
                     settings.append(x)
                     settings.append(y)
-        return LayerFilter(named(self.filter.name), settings, self.is_shown)
+        made = LayerFilter(named(self.filter.name), settings, self.is_shown)
+        match self.mask:
+            case Selection() as mask:
+                made.mask = mask.copy()
+            case None:
+                pass
+        return made
 
     def turn_to(self: InOut[Self], filter: Filter) -> None:
         """Tries another filter, with its first settings."""
@@ -186,8 +197,14 @@ class Trial(Struct):
         return []
 
     def made(self) -> Raises[Image, RuntimeError | ValueError]:
-        """The layer after the filter with the settings as they are."""
-        return self._made_of(self.before, 1.0)
+        """The layer after the filter with the settings as they are, and one that stays where its
+        mask says. `Editor.replace` keeps any other to what is selected."""
+        made = self._made_of(self.before, 1.0)
+        match self.mask:
+            case Selection() as mask:
+                return mask.apply(self.before, made) if self.is_kept else made
+            case None:
+                return made
 
     def _made_of(self, layer: Image, step: f64) -> Raises[Image, RuntimeError | ValueError]:
         """The same of `layer`, a pixel of which is `step` pixels of the picture wide."""
@@ -222,7 +239,10 @@ class Trial(Struct):
         settings = settings_of(self.filter)
         for k, setting in enumerate(settings):
             at = self.part * len(settings) + k
-            now = ui.slider(setting.label, self.values[at], setting.low, setting.high)
+            now = ui.slider(
+                setting.label, self.values[at], min(setting.low, self.values[at]),
+                max(setting.high, self.values[at]),  # it is beyond after the picture was scaled
+            )
             if now != self.values[at]:
                 self.values[at] = now
                 changed = True

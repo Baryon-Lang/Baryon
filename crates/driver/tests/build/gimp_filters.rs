@@ -14,11 +14,13 @@ const EXPECTED: &str = " True
   gegl:box-blur [3.0] True
   gimp:desaturate [1.0] False
   gimp:posterize [4.0] True
+filters-parts as in GIMP
+used again: True
+filters-parts-deep as in GIMP
+used again: True
 part: XCF file: layer \"Paint\" has the filter gegl:invert-gamma at a part of its strength, \
     which is not read: merge it in GIMP
 mode: XCF file: layer \"Paint\" has the filter gegl:invert-gamma in a blend mode, \
-    which is not read: merge it in GIMP
-mask: XCF file: layer \"Paint\" has the filter gegl:invert-gamma on a part of it, \
     which is not read: merge it in GIMP
 unknown: XCF file: layer \"Paint\" has the filter gegl:waves, \
     which is not known here: merge it in GIMP
@@ -35,6 +37,7 @@ scale is 0 to 1, not 2.0
 gimp:curves has 6 settings, not 2
 a setting is 2 to 65536, not 1.0
 gegl:saturation works on light here, not in another colour space
+refused: True
 refused: True
 ";
 
@@ -140,6 +143,10 @@ filters-more 022 26 True 1
   edited: True
 filters-stack 022 6 True 1
   edited: True
+filters-parts 022 4 True 1
+  edited: True
+filters-parts-deep 022 4 True 1
+  edited: True
 changed: [2.0] True
 Vignette: 0 True
 gegl:box-blur: 0 True
@@ -153,7 +160,13 @@ fn filters_are_saved_as_gimp_keeps_them() -> io::Result<()> {
     let main = include_str!("../fixtures/gimp_xcf/filters_written.byn");
     let directory = package("gimp-filters-written", &[("main.byn", main)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp_xcf");
-    for name in ["filters.xcf", "filters-more.xcf", "filters-stack.xcf"] {
+    for name in [
+        "filters.xcf",
+        "filters-more.xcf",
+        "filters-stack.xcf",
+        "filters-parts.xcf",
+        "filters-parts-deep.xcf",
+    ] {
         fs::copy(fixtures.join(name), directory.join(name))?;
     }
     let (output, program) = baryon_build(&directory)?;

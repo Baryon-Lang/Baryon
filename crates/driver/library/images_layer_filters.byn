@@ -7,6 +7,7 @@ code of filters that it does not use.
 """
 
 from images import Image
+from images.selections import Selection
 
 
 class LayerFilter(Struct):
@@ -16,6 +17,17 @@ class LayerFilter(Struct):
     name: str  # which filter it is, for the program that uses it and for people
     settings: list[f64] = []  # its numbers, in an order that the program chooses
     visible: bool = True  # whether the program uses it, or passes over it for now
+    mask: Selection | None = None  # how much of each pixel it changes, or None for all of it. From
+    # and for an `Editor` it is as large as the picture, and in `Layer.filtered` as `before` there
+
+    def masked(self, before: Image, made: Image) -> Raises[Image, ValueError]:
+        """`made`, which the filter made of `before`, where its `mask` says, and `before` elsewhere.
+        All three are of one size. Without a mask it is a copy of `made`."""
+        match self.mask:
+            case Selection() as mask:
+                return mask.apply(before, made)
+            case None:
+                return made.copy()
 
 
 class Filtered(Struct):
@@ -32,6 +44,57 @@ class Filtered(Struct):
         made = Image.new(self.before.mode, size)
         made.paste(self.before, self.at)
         return made.convert(mode)
+
+    def filters_in(self, size: tuple[int, int]) -> list[LayerFilter]:
+        """A copy of `filters`, with masks for a picture of `size`."""
+        return placed_filters(self.filters, self.at, size, True)
+
+
+def placed(
+    mask: Selection, by: tuple[int, int], size: tuple[int, int], ends: bool
+) -> Selection:
+    """`mask`, so many pixels to the right and down, as one of a picture of `size`. Around it there
+    is nothing selected when it `ends` there, and otherwise as much as at its nearest edge."""
+    if by == (0, 0) and mask.size == size:
+        return mask.copy()
+    wide, high = mask.size
+    columns, rows = size
+    across, down = by
+    made: Array[f32, 2] = Array.zeros((rows, columns), dtype=f32)
+    for row in prange(rows):
+        for column in range(columns):
+            y, x = row - down, column - across
+            if ends and not (0 <= y < high and 0 <= x < wide):
+                continue
+            made[row, column] = mask._mask[min(max(y, 0), high - 1), min(max(x, 0), wide - 1)]
+    return Selection(made)
+
+
+def placed_filters(
+    filters: list[LayerFilter], by: tuple[int, int], size: tuple[int, int], ends: bool
+) -> list[LayerFilter]:
+    """A copy of `filters`, each mask as `placed` gives it."""
+    made: list[LayerFilter] = []
+    for filter in filters:
+        made.append(LayerFilter(filter.name.copy(), filter.settings.copy(), filter.visible))
+        match filter.mask:
+            case Selection() as mask:
+                made[-1].mask = placed(mask, by, size, ends)
+            case None:
+                pass
+    return made
+
+
+def samples_in(filters: list[LayerFilter]) -> int:
+    """How many numbers the masks of `filters` hold."""
+    total = 0
+    for filter in filters:
+        match filter.mask:
+            case Selection() as mask:
+                total += mask.size[0] * mask.size[1]
+            case None:
+                pass
+    return total
 
 
 def moved_filtered(filtered: list[Filtered], by: tuple[int, int]) -> list[Filtered]:
@@ -51,5 +114,7 @@ def cut_filtered(
     for each in filtered:
         right, down = each.at
         part = (box[0] - right, box[1] - down, box[2] - right, box[3] - down)
-        made.append(Filtered(each.filters.copy(), each.before.crop(part), (0, 0)))
+        size = (box[2] - box[0], box[3] - box[1])
+        filters = placed_filters(each.filters, (-part[0], -part[1]), size, True)
+        made.append(Filtered(filters, each.before.crop(part), (0, 0)))
     return made
