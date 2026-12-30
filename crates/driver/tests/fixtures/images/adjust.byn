@@ -201,6 +201,12 @@ def alike_apart() -> Raises[None, ValueError]:
                     fine.append(part.convert("L;F"))
                 whole, rounded = compose(parts, model), compose(fine, model).convert(deep)
                 differ += int((whole.to_array(u16) != rounded.to_array(u16)).any())
+            for mode in [deep.copy(), "L" if deep == "RGB" else "I;16"]:
+                some = image.convert(mode)
+                clear = color_to_alpha(some, "#c08040", 0.1, 0.7)
+                by_floats = color_to_alpha(some.convert("RGB;F"), "#c08040", 0.1, 0.7)
+                right = by_floats.convert(clear.mode).to_array(u16)
+                differ += int((clear.to_array(u16) != right).any())
     print("parts and colours that differ from those of floats:", differ)
 
 
