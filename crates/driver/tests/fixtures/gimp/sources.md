@@ -84,6 +84,15 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `fractal_trace` | Published: Mandelbrot's z² + c. Which part of the picture a number shows is geometry |
 | `illusion` | Our own: half the picture, half a ring of copies |
 
+## Pictures laid in pieces (`images_filters_tiles`)
+
+| Function | Source |
+| --- | --- |
+| `tile`, `small_tiles` | Geometry: copies beside each other |
+| `tile_seamless` | Our own: the picture and the same moved by half its size, weighed by sin² and cos² of the way across |
+| `paper_tile` | Our own: pieces moved by random numbers |
+| `recursive_transform` | Geometry: one change of place made again and again. Porter and Duff, "Compositing digital images" (1984) for laying one copy on another |
+
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 
 | Function | Source |
