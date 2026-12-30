@@ -48,6 +48,9 @@ it or less. Straighten turns it until a line drawn along the horizon is level. 1
 there too, keeps skies and other gradients smooth through many changes. A picture with so many bits
 opens and saves with them, in PNG, TIFF and `.xcf` files.
 
+Title and author, in the File menu, asks what to write about the picture: its title, who made it,
+whose it is, words to find it by and the place. JPEG, PNG, WebP and TIFF files carry that.
+
 Fill lays the colour on all that looks like the place of a click and hangs together with it.
 Gradient lays colours from where the button goes down to where it comes up: from the chosen one to a
 second, which a click with the right button in the colours sets, or to nothing. Path draws curves
@@ -69,9 +72,9 @@ GIMP's names in `gimps.byn`, and `stand_in.byn` keeps a large picture quick mean
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
 Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers, guides
 and the grid in `lining.byn`, the histogram in `counting.byn`, the clipboard in `exchange.byn`, what
-happens to the layers themselves in `arranging.byn`, questions about sizes and turns in `sizing.byn`
-and `straighten.byn`, the lists at the right in `listing.byn`, a pulled layer in `pulling.byn`, and
-the other open pictures in `pictures.byn`.
+happens to the layers themselves in `arranging.byn`, questions about sizes, turns and what is
+written about a picture in `sizing.byn`, `straighten.byn` and `captions.byn`, the lists at the right
+in `listing.byn`, a pulled layer in `pulling.byn`, and the other open pictures in `pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -84,6 +87,7 @@ from adjusting import Adjusting, add_table, adjustments
 from arranging import arrange, edit_names, layer_names, refusal, reshape
 from brushes import Brushes
 from cage import Cage
+from captions import Captioning
 from colors import choose_colors, palette, seen_at
 from counting import Histogram
 from effects import Effects
@@ -327,7 +331,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 ui.again()
             continue
 
-        asked = ui.menu("File", ["New", "Open", "Save as", "Close"])
+        asked = ui.menu("File", ["New", "Open", "Save as", "Title and author", "Close"])
         ui.beside()
         edit = ui.menu("Edit", edit_names(editor))
         ui.beside()
@@ -366,8 +370,12 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     said = "It was not saved."
                 except ValueError as error:
                     said = f"Not saved: {error.message}."
-        closes = False
         if asked == 3:
+            if Captioning.ask(ui, editor):
+                pictures.is_saved[pictures.shown] = False
+            everything = True
+        closes = False
+        if asked == 4:
             said = pictures.refusal()
             closes = said == ""
         is_cut = edit == 2 or shortcut == "x"
@@ -492,7 +500,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             writing.color = color.copy()  # taking up the tool changes no text
             ui.again()  # with the controls of that tool
 
-        has_chosen = max(edit, change, filter) >= 0 or asked >= 0 and asked <= 2
+        has_chosen = max(edit, change, filter) >= 0 or asked >= 0 and asked <= 3
         if pictures.is_warned and (goes_on or has_chosen or shortcut != "" or tool != held):
             pictures.is_warned = False
             if said == UNSAVED:
