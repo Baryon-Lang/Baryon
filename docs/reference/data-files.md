@@ -606,7 +606,11 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
   is. Nothing is written then.
 - **A checksum that no longer fits is renewed**, also without `checksum=True`, where AstroPy keeps
   the old card and the file fails its check.
-- **Cost:** the file is built in memory and written in one call.
+- **Cost:** the file is built in memory, each HDU's data copied into it once, and written in one
+  call. Built with `--release`, on one core of a 2.3 GHz Xeon, an `f64` and an `f32` image of 2048 by
+  2048 become HDUs in 21 ms and a new file in the place of an old one in 48, or 64 with checksums
+  (roadmap 4.2.19.40). AstroPy takes 1, 26 and 41: it shares the arrays, and removes the old file
+  before it writes, where here the old one stays until the new one is whole.
 - **Not built yet:** a `fits.CompImageHDU` in a list, and `output_verify=`.
 
 ### Writing an image piece by piece
@@ -837,7 +841,8 @@ as the same lines would in Python.
   precision NumPy gives it, so the numbers match `netCDF4`'s bit for bit: an `i1`, `i2` or `f4`
   value times an `f4` factor is a `float32`, rounded before an `f8` offset is added in
   `float64`; an `i4` or `f8` value, or an `f8` factor, makes the step `float64`. Reading a
-  packed variable into an integer array raises `OSError`.
+  packed variable into an integer array raises `OSError`, and so does an attribute of either name
+  that holds several numbers, where `netCDF4` warns and gives the values still packed.
 - **Any name or text is kept whole.** A dimension, variable or attribute name, or a text
   attribute, may hold a tab, a comma or a `%`; it is written to the file as it is and reads back
   the same.

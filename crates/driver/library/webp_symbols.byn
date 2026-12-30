@@ -1,0 +1,105 @@
+"""Internal file of the image library (roadmap 4.8.112): writes the bits and the prefix codes of a
+lossless WebP picture, as RFC 9649 describes them (3.6.2.2 and 3.7). A program cannot import this
+file.
+"""
+
+from zlib_codes import huffman_codes, length_runs, limited_lengths
+
+
+class Packer(Struct):
+    """The bits of a file being written, the lowest of each byte first."""
+
+    data: Array[u8, 1]
+    length: int  # bytes written to `data`
+    buffer: int  # bits not yet written, the first one lowest
+    count: int  # how many of them there are, less than 8 between calls
+
+
+class Written(Struct):
+    """A prefix code to write with."""
+
+    lengths: Array[i32, 1]  # how many bits each symbol takes; 0 for the only one
+    codes: Array[i32, 1]  # and which, the first one lowest
+
+
+def put(packer: InOut[Packer], value: int, size: int):
+    """Writes the lowest `size` bits of `value`, at most 48, which has no others."""
+    packer.buffer = packer.buffer | (value << packer.count)
+    packer.count += size
+    if packer.length + 8 > len(packer.data):
+        longer: Array[u8, 1] = Array.zeros(2 * len(packer.data) + 64, u8)
+        longer[: packer.length] = packer.data[: packer.length]
+        packer.data = longer
+    while packer.count >= 8:
+        packer.data[packer.length] = u8(packer.buffer & 255)
+        packer.length += 1
+        packer.buffer = packer.buffer >> 8
+        packer.count -= 8
+
+
+def finished(packer: InOut[Packer]) -> Array[u8, 1]:
+    """The bytes, the last one filled with zeros."""
+    if packer.count > 0:
+        put(packer, 0, 8 - packer.count)
+    return packer.data[: packer.length].copy()
+
+
+def prefix(number: int) -> tuple[int, int]:
+    """The symbol that stands for a length or a distance `number`, from 1, and how many bits of
+    `number - 1` follow it."""
+    left = number - 1
+    if left < 4:
+        return (left, 0)
+    size = 1
+    while left >> (size + 2) > 0:
+        size += 1
+    return (2 * size + (left >> size), size)
+
+
+def put_code(packer: InOut[Packer], counts: Array[int, 1]) -> Written:
+    """Writes the best code for symbols that come as often as `counts` says, and gives it."""
+    used = 0
+    first, second = 0, 0
+    for symbol in range(len(counts)):
+        if counts[symbol] > 0:
+            used += 1
+            if used == 1:
+                first = symbol
+            second = symbol
+    if used <= 2 and second < 256:
+        put(packer, 1, 1)
+        put(packer, 1 if used == 2 else 0, 1)
+        put(packer, 0 if first < 2 else 1, 1)
+        put(packer, first, 1 if first < 2 else 8)
+        lengths = Array.zeros(len(counts), i32)
+        codes = Array.zeros(len(counts), i32)
+        if used == 2:
+            put(packer, second, 8)
+            lengths[first] = i32(1)
+            lengths[second] = i32(1)
+            codes[second] = i32(1)
+        return Written(lengths, codes)
+    lengths = limited_lengths(counts, len(counts), 15)
+    runs: list[int] = []
+    length_runs(lengths, 0, len(lengths), runs)
+    run_counts = Array.zeros(19, int)
+    for place in range(0, len(runs), 2):
+        run_counts[runs[place]] += 1
+    sizes = limited_lengths(run_counts, 19, 7)
+    order = [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    known = 19
+    while known > 4 and sizes[order[known - 1]] == 0:
+        known -= 1
+    put(packer, 0, 1)
+    put(packer, known - 4, 4)
+    for place in range(known):
+        put(packer, int(sizes[order[place]]), 3)
+    put(packer, 0, 1)  # the lengths of all symbols follow
+    codes = huffman_codes(sizes)
+    for place in range(0, len(runs), 2):
+        symbol = runs[place]
+        put(packer, int(codes[symbol]), int(sizes[symbol]))
+        if symbol >= 16:
+            put(packer, runs[place + 1], 7 if symbol == 18 else symbol - 14)
+    codes = huffman_codes(lengths)
+    return Written(lengths, codes)

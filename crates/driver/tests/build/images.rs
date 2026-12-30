@@ -68,7 +68,7 @@ True
 L;F [  0 128 255   0 255   0] [    0 32768 65535     0 65535     0]
 [-0.5  0.5  1.7  nan  inf -inf]
 fine.PNG (3, 2)
-ValueError: unknown file extension: .webp
+ValueError: unknown file extension: .heic
 ValueError: unknown file extension: 
 ValueError: compress_level is 0 to 9, not 10
 OSError: ErrorKind.FILE_NOT_FOUND No such file or directory missing/picture.png
@@ -147,7 +147,7 @@ OSError cannot write mode RGBA as JPEG: change it first, `image.convert(\"RGB\")
 OSError cannot write mode I;16 as JPEG: change it first, `image.convert(\"L\")`
 OSError cannot write mode L;F as PNG: change it first, `image.convert(\"I;16\")`
 ValueError quality is 1 to 100, not 0
-ValueError unknown file extension: .webp
+ValueError unknown file extension: .heic
 ValueError cannot write empty image
 ";
 
@@ -243,6 +243,23 @@ fn sizes_turns_crops_and_pastes_are_pillows() -> io::Result<()> {
         &[("sizes.txt", include_str!("../fixtures/images/sizes.txt"))],
     )?;
     assert_eq!(found, "619 as Pillow\n");
+    Ok(())
+}
+
+/// A picture resized whole and in narrow or low parts, which are weighed in another way, has the
+/// same samples, infinities and NaN included.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn parts_are_resized_as_the_whole() -> io::Result<()> {
+    let found = printed(
+        "images-resize-parts",
+        include_str!("../fixtures/images/resize_parts.byn"),
+        &[],
+    )?;
+    assert_eq!(found, "2112 0\n");
     Ok(())
 }
 

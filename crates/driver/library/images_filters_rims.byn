@@ -1,0 +1,198 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.12): the filters of GIMP's menu Light and
+Shadow that work along the edge of a shape: a glow inside it, a slanted edge and a light rim. A
+program imports the functions from `images.filters`.
+
+What each is for and which settings it has is in GIMP's manual. The rules are geometry, Lambert's
+law of light in `images_relief`, and our own choices, which stand with each function.
+"""
+
+from images import Image
+from images_checks import check_finite, check_radius, check_share
+from images_covers import (
+    Box, FARTHEST, around, both, cover_of, laid_under, mixed_in, mode_with_alpha, reach_of,
+    room_for, seen_from, shifted, softened,
+)
+from images_filters_glows import light_of_color
+from images_filters_shadows import check_opacity, check_place
+from images_light import image_of, light_of
+from images_maps import Metric, distances_to
+from images_relief import check_sun, shades_of
+from images_solid import solid_mode
+from math import radians, sin
+
+
+def inner_glow(
+    image: Image,
+    radius: f64 = 10.0,
+    color: str = "white",
+    opacity: f64 = 1.0,
+    grow: f64 = 4.0,
+    offset: tuple[int, int] = (0, 0),
+    metric: Metric = Metric.EUCLIDEAN,
+) -> Raises[Image, ValueError]:
+    """The picture with a glow of one `color` that comes in from the edge of its shape, or a shadow
+    if the colour is dark, as if the shape were a hole. The shape is what is not clear in the
+    picture, or its whole rectangle.
+
+    What lies around the shape is taken `grow` pixels into it, moved by `offset` columns to the
+    right and rows down, which makes the glow wider on one side, and blurred by `radius` pixels.
+    `metric` says which corners it has: round, on a point or square. `opacity` goes up to 2, which
+    makes the soft side of the glow more solid too. How clear the picture is does not change.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        inner_glow(Image.open("badge.png"), 12.0, "#ffe080").save("glowing.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000, `opacity` is outside 0 to 2, `grow` or
+    `offset` is too large, or `color` cannot be read.
+    """
+    check_radius(radius)
+    check_opacity(opacity)
+    check_place(offset, grow)
+    ink = light_of_color(color)
+    light = light_of(image)
+    if image.width == 0 or image.height == 0:
+        return image.convert(solid_mode(image))
+    free = 1.0 - cover_of(light)
+    whole: Box = (0, 0, image.width, image.height)
+    wide = room_for(whole, shifted(whole, offset), radius, grow)
+    sheet = softened(seen_from(free, offset, wide, 1.0), grow, metric, radius)
+    mixed_in(light, seen_from(sheet, (wide[0], wide[1]), whole, 1.0), ink, opacity)
+    return image_of(light, solid_mode(image))
+
+
+class Bevel(Enum):
+    """How the edge goes up in `bevel`."""
+
+    CHAMFER = 0  # in a straight slope to a level top
+    BUMP = 1  # round, like a cushion
+
+
+def bevel(
+    image: Image,
+    width: f64 = 10.0,
+    shape: Bevel = Bevel.CHAMFER,
+    azimuth: f64 = 135.0,
+    elevation: f64 = 45.0,
+    depth: f64 = 1.0,
+    metric: Metric = Metric.EUCLIDEAN,
+) -> Raises[Image, ValueError]:
+    """The picture as a thing with a thickness: the edge of its shape goes up over `width` pixels,
+    light on the side of the light and dark on the other. Letters look cut from wood, and a
+    rectangle like a button. The shape is what is not clear in the picture, or its whole rectangle.
+
+    The light comes from `azimuth` degrees against the clock, 135 being the upper left, and stands
+    `elevation` degrees above the picture. `depth` is how steep the edge is: 1 is as high as it is
+    wide, and below 0 the shape is pressed in. `metric` says how the slopes meet at the corners.
+    Level places stay as they are.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        bevel(Image.open("letters.png"), 6.0, Bevel.BUMP).save("cushions.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `width` is not above 0 and at most 1000000, `azimuth` or `depth` is not
+    finite, or `elevation` is not above 0 and at most 90.
+    """
+    if not (width > 0.0 and width <= f64(FARTHEST)):
+        raise ValueError(f"width is above 0 and at most 1000000, not {width}")
+    check_sun(azimuth, elevation)
+    check_finite(depth)
+    light = light_of(image)
+    if image.width == 0 or image.height == 0:
+        return image.convert(solid_mode(image))
+    whole: Box = (0, 0, image.width, image.height)
+    # Past the edges the ground goes on, one row and column of which `shades_of` looks at.
+    wide = around(whole, 2)
+    if shape == Bevel.BUMP:
+        # A blur of a third of the width reaches as far as the width.
+        room = room_for(wide, whole, width / 3.0, 0.0)
+        cover = seen_from(cover_of(light), (0, 0), room, 0.0)
+        cover = softened(cover, 0.0, metric, width / 3.0)
+        heights = seen_from(cover, (room[0], room[1]), wide, 0.0)
+    else:
+        heights = seen_from(cover_of(light), (0, 0), wide, 0.0)
+        far = distances_to(heights.astype(f64), metric, True)
+        for row in prange(wide[3] - wide[1]):
+            for column in range(wide[2] - wide[0]):
+                heights[row, column] = f32(min(far[row, column] / width, 1.0))
+        # A distance goes from pixel to pixel, so a round edge would show facets.
+        heights = softened(heights, 0.0, metric, min(0.25 * width, 1.0))
+    shades = shades_of(heights, azimuth, elevation, depth * width, False)
+    flat = sin(radians(elevation))
+    for row in prange(image.height):
+        for column in range(image.width):
+            shade = f64(shades[row + 2, column + 2]) / flat
+            for channel in range(3):
+                light[row, column, channel] = f32(shade * f64(light[row, column, channel]))
+    return image_of(light, solid_mode(image))
+
+
+def lift(
+    image: Image,
+    offset: tuple[int, int] = (6, 6),
+    radius: f64 = 6.0,
+    color: str = "black",
+    opacity: f64 = 0.4,
+    highlight: str = "white",
+    shine: f64 = 0.26,
+    edge: int = 1,
+    expand: bool = True,
+) -> Raises[Image, ValueError]:
+    """The picture as a pane of glass that lies a little above what is behind it: a soft shadow on
+    one side, a thin light rim on the other, and a shine over all of it. It is what GIMP calls the
+    Xach-Effect.
+
+    The shadow is that of `drop_shadow` with `offset`, `radius`, `color` and `opacity`. The rim has
+    the colour `highlight` and is `edge` pixels wide, on the sides that the shadow falls away from.
+    `shine`, 0 to 1, is how much of that colour covers the shape. `expand` makes the result large
+    enough for the shadow and the rim. It has an alpha either way.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        lift(Image.open("button.png")).save("glass.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000, `opacity` is outside 0 to 2, `shine` is
+    outside 0 to 1, `offset` is too large, `edge` is not from 0 to 10000, or a colour cannot be
+    read.
+    """
+    check_radius(radius)
+    check_opacity(opacity)
+    check_place(offset, 0.0)
+    check_share("shine", shine)
+    if edge < 0 or edge > 10000:
+        raise ValueError(f"edge is 0 to 10000, not {edge}")
+    ink, glint = light_of_color(color), light_of_color(highlight)
+    mode = mode_with_alpha(solid_mode(image))
+    light = light_of(image)
+    if image.width == 0 or image.height == 0:
+        return image.convert(mode)
+    cover = cover_of(light)
+    whole: Box = (0, 0, image.width, image.height)
+    shadow = shifted(whole, offset)
+    rim = (_towards(offset[0], edge), _towards(offset[1], edge))
+    box = whole
+    if expand:
+        box = both(both(whole, shifted(whole, rim)), around(shadow, reach_of(radius, 0.0)))
+    mixed_in(light, Array.ones((light.shape[0], light.shape[1]), f32), glint, shine)
+    # The rim first, so that the shadow lies below both.
+    lying = seen_from(cover, rim, box, 0.0)
+    framed = laid_under(light, lying, box, glint, 1.0, mode)
+    room = room_for(box, shadow, radius, 0.0)
+    sheet = softened(seen_from(cover, offset, room, 0.0), 0.0, Metric.EUCLIDEAN, radius)
+    whole = (0, 0, framed.width, framed.height)
+    below = seen_from(sheet, (room[0], room[1]), box, 0.0)
+    return laid_under(light_of(framed), below, whole, ink, opacity, mode)
+
+
+def _towards(step: int, edge: int) -> int:
+    """`edge` pixels against the direction of `step`."""
+    return -edge if step > 0 else edge if step < 0 else 0

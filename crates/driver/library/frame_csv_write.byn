@@ -38,6 +38,10 @@ _SMALL: Final = 4096
 # How many parts hold their cells at once.
 _TOGETHER: Final = 64
 
+# Fewer cells of a whole column, as ECSV and VOTable files ask for, are made before the other cores
+# have started. A part of a CSV file is always below it.
+MANY_CELLS: Final = 2048
+
 
 # The cells of a group: a list for each part, with a list of texts in it for each column.
 Cells = list[list[list[str]]]
@@ -58,16 +62,20 @@ def csv_missing(na_rep: str, sep: str) -> str:
     return _quoted(na_rep, sep)
 
 
+def _float_cell(value: f64, missing: str) -> str:
+    """The cell of the number `value`, `missing` for NaN."""
+    return missing.copy() if isnan(value) else f"{value}"
+
+
 def csv_float_cells(column: Array[f64, 1], missing: str) -> list[str]:
     """The cells of a column of `f64` for `to_csv`: each number as `print` writes it, which
     is the shortest text that reads back as the same number, and `missing` for NaN, where
     pandas writes its `na_rep`."""
-    cells: list[str] = []
-    for value in column:
-        if isnan(value):
-            cells.append(missing.copy())
-        else:
-            cells.append(f"{value}")
+    if len(column) < MANY_CELLS:
+        return [_float_cell(value, missing) for value in column]
+    cells = ["" for value in column]
+    for row in prange(len(column)):
+        cells[row] = _float_cell(column[row], missing)
     return cells
 
 
