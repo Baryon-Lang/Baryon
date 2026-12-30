@@ -47,6 +47,13 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     print("relabelled", fresh[12, 2:26].copy())
     for old in [0, 7, 19, 40]:
         print(old, forward[old], backward[forward[old]])
+    # Labels too large for a table, up to the largest there is.
+    far = labels.copy()
+    for i in range(24):
+        far[i, 3] = 9223372036854775807 - i % 2
+    near, forward, backward = relabel_sequential(far)
+    print("far", near[10:14, 2:14].copy(), len(forward))
+    print(forward[9223372036854775807], backward[forward[9223372036854775806]], backward[1])
     halves = labels.copy()
     for i in range(24):
         for j in range(36):

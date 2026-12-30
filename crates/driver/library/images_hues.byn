@@ -155,45 +155,46 @@ def temperature_gains(original: f64, intended: f64) -> tuple[f64, f64, f64]:
 
 def color_to_alpha(
     rgb: tuple[f64, f64, f64], color: tuple[f64, f64, f64], clear: f64, opaque: f64
-) -> tuple[f64, f64, f64, f64]:
-    """Color to Alpha: the red, green, blue and alpha which, laid over `color`, look as `rgb` does,
-    with as little alpha as can be. A pixel no further than `clear` from the colour in every
-    channel becomes fully clear, and one further than `opaque` in some channel stays opaque; 0 and
-    1 give the exact split."""
-    alpha = 0.0
-    share = 1.0
-    for channel in range(3):
-        part, whole = _apart(_pick(rgb, channel), _pick(color, channel), clear, opaque)
-        if part > alpha:
-            alpha = part
-            share = whole
-    if alpha == 0.0:
-        return (rgb[0], rgb[1], rgb[2], 0.0)
-    return (
-        color[0] + (rgb[0] - color[0]) / share,
-        color[1] + (rgb[1] - color[1]) / share,
-        color[2] + (rgb[2] - color[2]) / share,
-        alpha,
-    )
+) -> tuple[f64, f64]:
+    """Color to Alpha: the least alpha with which some colour, laid over `color`, looks as `rgb`
+    does, and the share by which to divide how far `rgb` lies from `color` to find that colour:
+    `color + (rgb - color) / share` for each of the three. A pixel no further than `clear` from the
+    colour in every channel gets an alpha of 0 and keeps its colour, and one further than `opaque`
+    in some channel gets 1; a `clear` of 0 and an `opaque` of 1 give the exact split."""
+    far_red, far_green, far_blue = rgb[0] - color[0], rgb[1] - color[1], rgb[2] - color[2]
+    red_limit = _limit(far_red, color[0], opaque)
+    green_limit = _limit(far_green, color[1], opaque)
+    blue_limit = _limit(far_blue, color[2], opaque)
+    # Which channel makes a pixel most opaque changes from pixel to pixel, and a processor would
+    # guess wrongly, so up to here there is nothing to guess.
+    red_part = _opaqueness(abs(far_red), clear, red_limit)
+    green_part = _opaqueness(abs(far_green), clear, green_limit)
+    blue_part = _opaqueness(abs(far_blue), clear, blue_limit)
+    alpha = max(max(red_part, green_part), blue_part)
+    # The share of the way from the colour to the limit that the deciding channel has gone is the
+    # alpha where that is counted from the colour itself.
+    if clear == 0.0 or alpha == 0.0:
+        return (alpha, alpha)
+    if red_part == alpha:
+        return (alpha, min(1.0, abs(far_red) / red_limit))
+    if green_part == alpha:
+        return (alpha, min(1.0, abs(far_green) / green_limit))
+    return (alpha, min(1.0, abs(far_blue) / blue_limit))
 
 
-def _apart(value: f64, color: f64, clear: f64, opaque: f64) -> tuple[f64, f64]:
-    """How opaque one channel makes a pixel, and the share of the way from `color` to `opaque`, or
-    to the end of the scale if that is nearer, that its `value` has gone."""
-    distance = abs(value - color)
-    if distance <= clear:
-        return (0.0, 1.0)
-    limit = min(opaque, 1.0 - color if value > color else color)
-    if distance >= limit:
-        return (1.0, 1.0)
-    return ((distance - clear) / (limit - clear), distance / limit)
+def _limit(far: f64, color: f64, opaque: f64) -> f64:
+    """How far from `color` a channel makes a pixel opaque that lies `far` above it, or below where
+    that is negative: `opaque`, or the end of the scale if that is nearer."""
+    above, below = min(opaque, 1.0 - color), min(opaque, color)
+    return above if far > 0.0 else below
 
 
-def _pick(color: tuple[f64, f64, f64], channel: int) -> f64:
-    """The channel of `color` numbered `channel`."""
-    if channel == 0:
-        return color[0]
-    return color[1] if channel == 1 else color[2]
+def _opaqueness(distance: f64, clear: f64, limit: f64) -> f64:
+    """How opaque one channel makes a pixel that lies `distance` from the colour in it: 0 up to
+    `clear`, or for NaN, and 1 from `limit` on, if that is further."""
+    # Without a way between the two the quotient is infinite, or NaN at `clear`, for which `max`
+    # gives its first number.
+    return min(1.0, max(0.0, (distance - clear) / max(0.0, limit - clear)))
 
 
 def _part(value: f64) -> f64:

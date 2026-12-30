@@ -139,7 +139,7 @@ def nearest_background(
     rows = input.shape[0]
     columns = input.shape[1]
     nearest = _nearest_rows(input)
-    from_row: Array[int, 2] = Array.zeros((rows, columns), dtype=int) - 1
+    from_row: Array[int, 2] = Array.fill((rows, columns), -1)
     from_column: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
     apart: Array[f64, 2] = Array.zeros((rows, columns))
     found = False

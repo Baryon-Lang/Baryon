@@ -1,0 +1,44 @@
+"""Large JPEG files are read with a table more (roadmap 4.8.113), from 200 blocks on. A block does
+not depend on the others but for its mean, so a large grey picture must read as its quarters do,
+each written to a file of its own that is too small for that table.
+"""
+
+from io import BytesIO
+
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for quality in [20, 75, 95, 100]:
+        compare(quality)
+
+
+def compare(quality: int) -> Raises[None, OSError | ValueError]:
+    """Prints how many samples differ between a picture and its quarters, and how many there are."""
+    side = 208  # quarters of 169 blocks
+    pixels = Array.zeros((side, side), u8)
+    state = 1
+    for row in range(side):
+        for column in range(side):
+            state = (state * 1103515245 + 12345) % 2147483648
+            grain = 1 + column * 200 // side
+            pixels[row, column] = u8((row * 3 + column) % 56 + (state >> 12) % grain)
+    picture = Image.fromarray(pixels)
+    whole, wrong = again(picture, quality), 0
+    for top in [0, side // 2]:
+        for left in [0, side // 2]:
+            part = picture.crop((left, top, left + side // 2, top + side // 2))
+            quarter = again(part, quality)
+            for row in range(side // 2):
+                for column in range(side // 2):
+                    here = whole[top + row, left + column, 0]
+                    wrong += int(quarter[row, column, 0] != here)
+    print(f"quality {quality}: {wrong} of {side * side}")
+
+
+def again(picture: Image, quality: int) -> Raises[Array[u8, 3], OSError | ValueError]:
+    """The samples of `picture` written as a JPEG file and read."""
+    memory = BytesIO()
+    picture.save(memory, format="JPEG", quality=quality)
+    memory.seek(0)
+    return Image.open(memory).to_array(u8)

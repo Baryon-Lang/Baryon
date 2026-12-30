@@ -120,7 +120,8 @@ name here, all of which it can be made in but Galactocentric.
   correction of a measured radial velocity.
 - **`to_string(style="decimal", precision=None, pad=False, ...)`** is the two angles as AstroPy
   writes them, `"decimal"`, `"dms"` or `"hmsdms"`: `star.to_string("hmsdms", precision=2)` is
-  `17h57m47.05s +04d46m16.24s`. Many positions give a list of texts.
+  `17h57m47.05s +04d46m16.24s`. Many positions give a list of texts, from
+  512 on written on every core: 20,000 take 30 ms on one core and 13 on four.
 - **`print(c)`** writes the frame, its attributes and the numbers, as AstroPy does, and `print(c.ra)`
   writes `10d41m04.488s` ([What they print](printing-sky-values.md)).
 - **`frame_name`** is AstroPy's name of the frame, `"icrs"`, and **`equinox`** a `Time` in TT, or
@@ -131,9 +132,11 @@ name here, all of which it can be made in but Galactocentric.
 
 `coordinate.transform_to(frame)` gives the position in another frame, the frame named by an
 object, `ICRS()`, `FK5(equinox="J1975")`, `Galactic()`, `BarycentricMeanEcliptic()`, or by
-AstroPy's name of it, `"galactic"`. The properties `icrs`, `fk5`, `galactic` and
-`barycentricmeanecliptic` are the same transforms. A frame given without an equinox takes the
-coordinate's own, as AstroPy does: `SkyCoord(..., equinox="J1990").fk5` stays at J1990.
+AstroPy's name of it, `"galactic"`, or the frame of an image that
+[`wcs_to_celestial_frame`](astrobaryon-wcs.md#the-frame-of-an-image) found. The properties
+`icrs`, `fk5`, `galactic` and `barycentricmeanecliptic` are the same transforms. A frame given
+without an equinox takes the coordinate's own, as AstroPy does: `SkyCoord(..., equinox="J1990").fk5`
+stays at J1990.
 
 Each transform takes AstroPy's path of rotations, in AstroPy's order: Galactic coordinates go
 through FK5 at J2000, FK5 at one equinox goes to another through ICRS, and a position with a
@@ -510,22 +513,20 @@ times.
 A transform between the fixed frames is one to three 3×3 rotations, AstroPy's steps, and one
 conversion each way between angles and a vector; FK5 at an equinox other than J2000, and the
 ecliptic, first compute the precession matrix, which costs more than the rotations. A `SkyCoord` is
-one position, a copy type that allocates nothing; one in a dated frame carries the frame, about
-600 bytes. A `SkyCoord` of many positions holds nine arrays of 8 bytes per position, and every
-transform makes new ones. For 1,000,000 directions on 4 cores, making the `SkyCoord` takes
-0.05 s, into the galactic frame 0.09 s and into `AltAz` 0.13 s, against AstroPy's 0.02, 0.15
-and 0.25 s on the same machine; on one core 0.06, 0.21 and 0.32 s. Making them costs more than
-AstroPy's because the latitudes are checked and the longitudes wrapped element by element.
+one position, a copy type that allocates nothing; one in a dated frame carries the frame, about 600
+bytes. A `SkyCoord` of many positions holds nine arrays of 8 bytes per position, and every transform
+makes new ones. For 1,000,000 directions, making the `SkyCoord` takes 0.02 s, and into the galactic
+frame 0.06 s on one core and 0.04 on 4, against AstroPy's 0.02 and 0.15; into `AltAz` it takes 0.09
+and 0.06 s, against 0.27.
 
-Many positions in a dated frame go through `coordinates_dated_many`, which runs the
-one-position transform on every element in a `prange` loop, so each element gets exactly the
-bits a one-position `SkyCoord` gets, at any thread count. For 1,000,000 directions on 4 cores,
-ICRS into `GCRS` takes 0.05 s, `CIRS` 0.05 s, `ITRS` 0.07 s and `AltAz` with refraction 0.08 s;
-AstroPy's `transform_to` of one array takes 0.11, 0.12, 0.16 and 0.25 s on the same machine,
-so the arrays run 2.2 to 3.1 times faster. On one core they take 0.14, 0.14, 0.22 and 0.26 s,
-a little slower than AstroPy's: about 60 percent of the time is the platform's arctangents,
-sines and cosines, which both call alike to keep the same bits, and the rest is the work Baryon
-does around them for each position. The time falls about in step with the cores used.
+Many positions in a dated frame go through `coordinates_dated_many`, which runs the one-position
+transform on every element in a `prange` loop, or its steps for many elements together, so each
+element gets exactly the bits a one-position `SkyCoord` gets, at any thread count. For 1,000,000
+directions on 4 cores, ICRS into `GCRS` takes 0.04 s, `CIRS` 0.04 s, `ITRS` 0.07 s and `AltAz` with
+refraction 0.06 s; AstroPy's `transform_to` of one array takes 0.11, 0.12, 0.16 and 0.27 s on the
+same machine, so the arrays run 2.2 to 4.5 times faster. On one core they take 0.06, 0.06, 0.22 and
+0.09 s: half of AstroPy's time or less where the sines and arctangents are found eight at a time,
+and a little more than it for `ITRS`, where they are not.
 
 Positions with a time each, as a time series holds them, go through `coordinates_dated_times`:
 the rows are grouped by their exact time, one frame is made per distinct time, the frames in

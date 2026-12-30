@@ -8,8 +8,9 @@
 //! `os.environ` cannot raise. Each call returns a new owned `str`, which compiled code frees as
 //! it frees any other.
 
-use crate::deep_calls;
+use crate::{deep_calls, large_blocks};
 use std::ffi::OsString;
+use std::io::Write;
 use std::sync::OnceLock;
 
 use super::string_lists::{OwnedList, write_list};
@@ -22,6 +23,9 @@ use crate::print;
 /// program's own `main`. A program that overflows its stack then ends with a message, the calls
 /// that led there and status 101 in place of a segmentation fault.
 ///
+/// It also reads `BARYON_SCRATCH`, the folder for large arrays that do not fit in memory (decision
+/// 0126). A folder that cannot be used ends the program here, with a message and status 1.
+///
 /// # Example
 ///
 /// ```
@@ -31,6 +35,11 @@ use crate::print;
 #[unsafe(no_mangle)]
 pub extern "C" fn baryon_rt_start() {
     deep_calls::watch();
+    if let Err(message) = large_blocks::start_disk() {
+        // A failed write cannot be reported anywhere; the exit status still says what happened.
+        let _ = writeln!(std::io::stderr().lock(), "error: {message}");
+        std::process::exit(1);
+    }
 }
 
 /// The program's command-line arguments, read once: Rust's standard library builds a new list of

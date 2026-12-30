@@ -56,6 +56,7 @@ from images_layer_filters import LayerFilter
 from images_local import locally_thresholded
 from images_modes import depth_in
 from images_smooth import Neighborhood, median_blurred
+from images_tables import no_tables, same
 from images_whole import closed, opened
 
 
@@ -101,7 +102,9 @@ def used(
             if s[1] != 1.0:
                 raise ValueError("gegl:local-threshold is not smoothed here")
             whole = _wider(image, reach, reach)
-            marks = locally_thresholded(opened(whole, True, 4), s[0], s[2], s[3])
+            marks = locally_thresholded(
+                opened(whole, True, 4), s[0], s[2], s[3], 1.0, no_tables(), same, same
+            )
             return (closed(whole, marks, True), reach, reach)
         case "gegl:dropshadow":
             _whole(s[3], 0, 2)
@@ -328,5 +331,8 @@ def _in_blocks(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
     check_share("ratio-x", s[5])
     check_share("ratio-y", s[6])
     around = (linear(s[7]), linear(s[8]), linear(s[9]), s[10])
-    blocks = pixelized(opened(image, True, 4), size, offset, (s[5], s[6]), shape, around)
+    blocks = pixelized(
+        opened(image, True, 4), size, offset, (s[5], s[6]), shape, around, no_tables(), same, same,
+        same, same,
+    )
     return closed(image, blocks, True)

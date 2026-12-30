@@ -5,8 +5,8 @@ Each transforms along the last axis first, then each axis before it, as NumPy's 
 line of the array along an axis is copied into a contiguous vector, transformed, and copied back.
 """
 
+from fft_in_place import transform_2d
 from fft_long import scaled, transform
-from fft_lines import transform_2d
 
 
 def fftn(x: Array[complex128, 1]) -> Array[complex128, 1]:

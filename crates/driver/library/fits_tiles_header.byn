@@ -193,7 +193,8 @@ def _times(a: int, b: int, path: str) -> Raises[int, OSError]:
 
 def data_bytes(cards: list[str], path: str) -> Raises[int, OSError]:
     """The bytes of data after the header `cards`, before the padding to 2,880: `BITPIX`
-    over 8, times `GCOUNT`, times `PCOUNT` and the product of the axes. Raises the runtime's
+    over 8, times `GCOUNT`, times `PCOUNT` and the product of the axes, without the first in a
+    primary HDU of random groups, whose `NAXIS1` is 0; and 0 without axes. Raises the runtime's
     `INVALID_DATA` errors for a `NAXIS` outside 0 to 999, a count below 0, or more data than a
     file can hold, before looping over the axes or multiplying past an `int`."""
     axes = whole(cards, "NAXIS", 0, path)
@@ -202,7 +203,9 @@ def data_bytes(cards: list[str], path: str) -> Raises[int, OSError]:
     count = 0
     if axes > 0:
         count = 1
-        for axis in range(1, axes + 1):
+        grouped = cards[0].startswith("SIMPLE") and plain(value(cards, "GROUPS")) == "T"
+        first = 2 if grouped and whole(cards, "NAXIS1", 0, path) == 0 else 1
+        for axis in range(first, axes + 1):
             length = whole(cards, f"NAXIS{axis}", 0, path)
             if length < 0:
                 raise damaged(path, f"the FITS header has NAXIS{axis} = {length}")
@@ -217,7 +220,8 @@ def data_bytes(cards: list[str], path: str) -> Raises[int, OSError]:
     if pcount > (1 << 62) - count:
         raise damaged(path, "the FITS header describes more data than a file can hold")
     elements = pcount + count
-    if count == 0 and elements == 0:
+    # No data follow a header without axes, whatever its PCOUNT (roadmap 1.9.2262).
+    if axes == 0 or elements == 0:
         return 0
     bits = whole(cards, "BITPIX", 8, path)
     # The one number whose sign cannot be turned (roadmap 1.9.1340, Neon's issue #1908).
@@ -428,11 +432,14 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
     codecs = ["RICE_1", "GZIP_1", "GZIP_2", "PLIO_1", "HCOMPRESS_1", "NOCOMPRESS"]
     if codec not in codecs:
         raise damaged(path, f"the compressed image's ZCMPTYPE, {codec}, is not a known codec")
-    quantize = text(value(cards, "ZQUANTIZ"))
+    method = value(cards, "ZQUANTIZ").split("/")[0].strip()
+    quantize = text(method)
     dithers = {"NO_DITHER": -1, "": -1, "NONE": 0, "SUBTRACTIVE_DITHER_1": 1}
     dithers["SUBTRACTIVE_DITHER_2"] = 2
-    if quantize not in dithers:
-        raise damaged(path, f"the compressed image's ZQUANTIZ, {quantize}, is not known")
+    # A name without its quotes is damage, and not a card that is missing or empty.
+    if quantize not in dithers or (quantize == "" and method != "" and not method.startswith("'")):
+        shown = method.strip("'").rstrip()
+        raise damaged(path, f"the compressed image's ZQUANTIZ, {shown}, is not known")
     compressed = _column(cards, "COMPRESSED_DATA", path)
     if compressed.offset < 0 or (compressed.code != "P" and compressed.code != "Q"):
         raise damaged(path, "the compressed image has no COMPRESSED_DATA column of descriptors")
