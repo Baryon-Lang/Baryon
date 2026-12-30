@@ -240,6 +240,9 @@ palette_map RGB [220  20  60] L [84]
 rotate_colors RGB [204  51  51] L [114]
 color_to_alpha RGBA [  0  96 191 204] LA [  0 141]
 invert as light RGB [251 229 169] L [235]
+alien_map RGB [ 24 255 167] L [185]
+alien_map in HSL RGB [ 26 128 229] L [69]
+broadcast_safe RGB [ 51 128 204] L [114]
 [149, 191, 204] I;16 RGB;16 [ 51 128 204]
 [149, 153, 128] I;16 RGB;16 [ 51 128 204]
 [241, 164, 0, 101] I;16 RGB;16 [ 51 128 204]
@@ -267,6 +270,8 @@ unknown color specifier: 'whitish'
 a colour is needed
 a sweep is -360 to 360, not 400.0
 the model has 3 parts, not 1
+a setting must be finite
+a setting must be finite
 below is 0 to 1, not 2.0
 ";
 

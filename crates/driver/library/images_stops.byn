@@ -1,0 +1,52 @@
+"""Internal file of the image library (roadmap 4.8.10.33): the stops of a gradient, places with a
+colour each, for `images.fills` and `gradient_flare`. A program cannot import this file.
+
+Colours between two stops are those of CSS Images Module Level 3, section 3.4.2.
+"""
+
+from images_named import color_of
+
+
+def color_at(
+    places: Array[f64, 1], colors: Array[f64, 2], share: f64
+) -> tuple[f64, f64, f64, f64]:
+    """The colour that a gradient has at `share` of its way, with stops at `places`."""
+    last = 0
+    while last < len(places) and places[last] <= share:
+        last += 1
+    first = max(last - 1, 0)
+    last = min(last, len(places) - 1)
+    part = 0.0
+    if last > first:
+        part = (share - places[first]) / (places[last] - places[first])
+    alpha = colors[first, 3] + part * (colors[last, 3] - colors[first, 3])
+    if alpha <= 0.0:
+        return (0.0, 0.0, 0.0, 0.0)
+    # With alpha multiplied in, so a clear stop does not tint the others.
+    one, other = (1.0 - part) * colors[first, 3] / alpha, part * colors[last, 3] / alpha
+    return (
+        one * colors[first, 0] + other * colors[last, 0],
+        one * colors[first, 1] + other * colors[last, 1],
+        one * colors[first, 2] + other * colors[last, 2],
+        alpha,
+    )
+
+
+def stops_of(
+    stops: list[tuple[f64, str]]
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], ValueError]:
+    """The places of `stops`, and their colours from 0 to 1, one a row."""
+    if len(stops) == 0:
+        raise ValueError("a gradient needs a stop")
+    places = Array.zeros((len(stops),), f64)
+    colors = Array.zeros((len(stops), 4), f64)
+    for k, (place, color) in enumerate(stops):
+        if not (place >= 0.0 and place <= 1.0):
+            raise ValueError(f"a stop is from 0 to 1, not {place}")
+        if k > 0 and place < places[k - 1]:
+            raise ValueError("stops go from the start to the end")
+        places[k] = place
+        samples = color_of(color)
+        for channel in range(4):
+            colors[k, channel] = f64(samples[channel]) / 255.0
+    return (places, colors)
