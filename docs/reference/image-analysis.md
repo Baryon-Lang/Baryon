@@ -860,8 +860,8 @@ hold every result at once. `rolling_ball` compares each pixel with those under t
 `hough_circle` for each pixel of each circle. `ransac` measures every point for each try, and
 `probabilistic_hough_line` counts like `hough_line` but on one core. `radon` turns the picture once for each
 angle, and `iradon` takes a step for each angle and pixel. `richardson_lucy` makes two convolutions
-for each round. `flood` looks at each pixel of the area and its neighbours, and
-`felzenszwalb` sorts four numbers for each pixel, both on one core. `chan_vese` passes over the
+for each round. `flood` looks about three times at each pixel of the area and beside it, and at no
+other, and `felzenszwalb` sorts four numbers for each pixel, both on one core. `chan_vese` passes over the
 picture once for each round. `sato`, `frangi`, `meijering` and `hessian` make ten blurs along
 one axis for each width. `thin` passes over the picture twice for each pixel it takes off, and
 `medial_axis` sorts the pixels of the objects, both on one core. `hausdorff_distance` makes two

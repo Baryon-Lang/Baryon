@@ -1,0 +1,69 @@
+"""`flood` and `local_maxima` on pictures large enough to be shared among the cores, against their
+definitions: an area that grows until nothing joins it, and a stretch with nothing brighter
+beside it."""
+
+from images.analysis import flood, local_maxima
+
+
+def picture(rows: int, columns: int, kinds: int, reach: int) -> Array[f64, 2]:
+    """Blocks of `reach` by `reach` pixels of one of `kinds` levels, by chance."""
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    state = kinds
+    for i in range(rows):
+        for j in range(columns):
+            if i % reach == 0 and j % reach == 0:
+                state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+                result[i, j] = f64((state >> 12) % kinds)
+            else:
+                result[i, j] = result[i - i % reach, j - j % reach]
+    return result
+
+
+def grown(fits: Array[bool, 2], area: Array[bool, 2], corner: int) -> Array[bool, 2]:
+    """`area` with every pixel of `fits` that hangs together with it."""
+    result = area.copy()
+    changed = True
+    while changed:
+        changed = False
+        for i in range(fits.shape[0]):
+            for j in range(fits.shape[1]):
+                if not fits[i, j] or result[i, j]:
+                    continue
+                for k in range(max(i - 1, 0), min(i + 2, fits.shape[0])):
+                    for l in range(max(j - 1, 0), min(j + 2, fits.shape[1])):
+                        if result[k, l] and abs(k - i) + abs(l - j) <= corner:
+                            result[i, j] = True
+                            changed = True
+    return result
+
+
+def peaks(image: Array[f64, 2], corner: int) -> Array[bool, 2]:
+    """The stretches of `image` with nothing brighter beside them, the ground left out."""
+    rows, columns = image.shape
+    lower: Array[bool, 2] = Array.zeros((rows, columns), bool)
+    for i in range(rows):
+        for j in range(columns):
+            for k in range(max(i - 1, 0), min(i + 2, rows)):
+                for l in range(max(j - 1, 0), min(j + 2, columns)):
+                    if image[k, l] > image[i, j] and abs(k - i) + abs(l - j) <= corner:
+                        lower[i, j] = True
+    for level in range(int(image.max()) + 1):
+        fits = image == f64(level)
+        lower = lower | grown(fits, lower & fits, corner)
+    return (lower == False) & (image > image.min())
+
+
+def main() -> Raises[None, ValueError]:
+    for kinds, reach in [(3, 1), (4, 5), (200, 1)]:
+        image = picture(150, 170, kinds, reach)
+        for corner in [1, 2]:
+            found = local_maxima(image, connectivity=corner)
+            print(found.sum(), (found != peaks(image, corner)).sum(), end="  ")
+            seed: Array[bool, 2] = Array.zeros((150, 170), bool)
+            seed[70, 80] = True
+            level = image[70, 80]
+            area = flood(image, (70, 80), connectivity=corner, tolerance=1.0)
+            near = grown(abs(image - level) <= 1.0, seed, corner)
+            print(area.sum(), (area != near).sum(), end="  ")
+            bytes = flood(image.astype(u8), (70, 80), connectivity=corner, tolerance=1.9)
+            print((bytes != near).sum())

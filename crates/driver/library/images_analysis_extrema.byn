@@ -9,8 +9,20 @@ copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; t
 in `THIRD-PARTY-NOTICES.md`.
 """
 
+from math import inf
+
 from images_analysis_levels import checked_pixels
 from images_analysis_rebuild import reconstruction
+
+
+# From this many pixels on the rows are shared among the cores; waking them costs more below it.
+_LARGE: Final = 20000
+# What `_note` and `_follow` write down for a pixel: nothing beside it is as bright, something is as
+# bright but nothing brighter, something is brighter, and a level stretch that has been followed.
+_ALONE: Final = 0
+_LEVEL: Final = 1
+_LOWER: Final = 2
+_FOLLOWED: Final = 3
 
 
 def _tops(
@@ -18,38 +30,119 @@ def _tops(
 ) -> Array[bool, 2]:
     """The level stretches of pixels with no brighter neighbour, corner to corner too if `corners`.
     Without `allow_borders` those at the picture's edge do not count, and with it the ones as dark
-    as anything in the picture do not."""
+    as anything in the picture do not.
+
+    Each pixel is first held against its neighbours, on every core. Only those that have an equal
+    one and no brighter one are then followed from run to run."""
     rows, columns = image.shape
-    result: Array[bool, 2] = Array.zeros((rows, columns), bool)
-    seen = result.copy()
-    darkest = image.min()
+    notes: Array[u8, 2] = Array.zeros((rows, columns), u8)
+    levels: Array[int, 1] = Array.zeros(rows, int)  # how many pixels of the row are `_LEVEL`
+    darkest = image.min() if allow_borders else inf
+    if image.size < _LARGE:
+        for i in range(rows):
+            for j in range(columns):
+                note = _note(image, i, j, corners, darkest)
+                notes[i, j] = u8(note)
+                levels[i] += note & 1
+    else:
+        for i in prange(rows):
+            count = 0
+            for j in range(columns):
+                note = _note(image, i, j, corners, darkest)
+                notes[i, j] = u8(note)
+                count += note & 1
+            levels[i] = count
     for i in range(rows):
-        for j in range(columns):
-            if seen[i, j]:
+        if levels[i] > 0:
+            for j in range(columns):
+                if notes[i, j] == u8(_LEVEL):
+                    _follow(image, notes, i, j, corners, darkest)
+    return notes == u8(_ALONE)
+
+
+def _note(image: Array[f64, 2], i: int, j: int, corners: bool, darkest: f64) -> int:
+    """What lies beside the pixel in row `i` and column `j`. One with nothing as bright beside it
+    is a peak, but at the picture's edge only if it is brighter than `darkest`."""
+    if 0 < i < image.shape[0] - 1 and 0 < j < image.shape[1] - 1:
+        return _note_inside(image, i, j, corners)
+    top, bottom = max(i - 1, 0), min(i + 1, image.shape[0] - 1)
+    first, last = max(j - 1, 0), min(j + 1, image.shape[1] - 1)
+    same = False
+    # SAFETY: the two lines above keep each place inside the picture.
+    with unsafe:
+        level = image.unchecked[i, j]
+        for k in range(top, bottom + 1):
+            for l in range(first, last + 1):
+                if (k == i and l == j) or (not corners and k != i and l != j):
+                    continue
+                other = image.unchecked[k, l]
+                if other > level:
+                    return _LOWER
+                same = same or other == level
+    if same:
+        return _LEVEL
+    return _ALONE if level > darkest else _LOWER
+
+
+def _note_inside(image: Array[f64, 2], i: int, j: int, corners: bool) -> int:
+    """`_note` for a pixel that is not at the picture's edge."""
+    # SAFETY: `_note` calls this only for a pixel that has all eight neighbours.
+    with unsafe:
+        level = image.unchecked[i, j]
+        left, right = image.unchecked[i, j - 1], image.unchecked[i, j + 1]
+        above, below = image.unchecked[i - 1, j], image.unchecked[i + 1, j]
+        if left > level or right > level or above > level or below > level:
+            return _LOWER
+        same = left == level or right == level or above == level or below == level
+        if corners:
+            first, second = image.unchecked[i - 1, j - 1], image.unchecked[i - 1, j + 1]
+            third, fourth = image.unchecked[i + 1, j - 1], image.unchecked[i + 1, j + 1]
+            if first > level or second > level or third > level or fourth > level:
+                return _LOWER
+            same = same or first == level or second == level or third == level or fourth == level
+        return _LEVEL if same else _ALONE
+
+
+def _follow(
+    image: Array[f64, 2], notes: InOut[Array[u8, 2]], i: int, j: int, corners: bool, darkest: f64,
+) -> None:
+    """Follows the level stretch from row `i` and column `j`, and notes its pixels as `_ALONE` if
+    it is a peak and as `_FOLLOWED` if one of them has a brighter neighbour. It goes from run to
+    run: the level pixels of a row that lie side by side, then those of the rows beside it."""
+    rows, columns = image.shape
+    level = image[i, j]
+    corner = 1 if corners else 0  # how far past its ends a run touches those above and below
+    top = True
+    waiting = [(i, j)]
+    runs: list[tuple[int, int, int]] = []
+    while len(waiting) > 0:
+        row, column = waiting.pop()
+        if notes[row, column] == u8(_FOLLOWED):
+            continue
+        first = column
+        while first > 0 and image[row, first - 1] == level:
+            first -= 1
+        last = first
+        while last < columns and image[row, last] == level:
+            top = top and notes[row, last] == u8(_LEVEL)
+            notes[row, last] = u8(_FOLLOWED)
+            last += 1
+        runs.append((row, first, last))
+        if row == 0 or first == 0 or row == rows - 1 or last == columns:
+            top = top and level > darkest
+        for beside in range(row - 1, row + 2, 2):
+            if beside < 0 or beside == rows:
                 continue
-            level = image[i, j]
-            seen[i, j] = True
-            stretch = [(i, j)]
-            top = True
-            following = 0
-            while following < len(stretch):
-                down, along = stretch[following]
-                following += 1
-                if down == 0 or along == 0 or down == rows - 1 or along == columns - 1:
-                    top = top and allow_borders and level > darkest
-                for k in range(max(down - 1, 0), min(down + 2, rows)):
-                    for l in range(max(along - 1, 0), min(along + 2, columns)):
-                        if not corners and k != down and l != along:
-                            continue
-                        if image[k, l] > level:
-                            top = False
-                        elif image[k, l] == level and not seen[k, l]:
-                            seen[k, l] = True
-                            stretch.append((k, l))
-            if top:
-                for down, along in stretch:
-                    result[down, along] = True
-    return result
+            before = False
+            for place in range(max(first - corner, 0), min(last + corner, columns)):
+                here = image[beside, place] == level
+                if here and not before and notes[beside, place] != u8(_FOLLOWED):
+                    waiting.append((beside, place))
+                before = here
+    if top:
+        for row, first, last in runs:
+            for column in range(first, last):
+                notes[row, column] = u8(_ALONE)
 
 
 def local_maxima(
@@ -59,7 +152,7 @@ def local_maxima(
     brighter beside them. A `connectivity` of 2 counts all eight neighbours and 1 the four at the
     edges. With `allow_borders=False` a peak at the picture's edge, which may go on outside, does
     not count. A picture that is even has none. Raises `ValueError` for a picture without a pixel
-    and another `connectivity`. Cost: one look at each pixel and its neighbours, on one core."""
+    and another `connectivity`. Cost: one look at each pixel and its neighbours, on every core."""
     checked_pixels(image.shape[0], image.shape[1])
     if connectivity != 1 and connectivity != 2:
         raise ValueError(f"the connectivity must be 1 or 2, not {connectivity}")

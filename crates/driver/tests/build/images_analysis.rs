@@ -395,6 +395,22 @@ fn mistakes_in_comparing_pictures_are_refused() -> io::Result<()> {
     Ok(())
 }
 
+/// `flood` and `local_maxima` give what their definitions say on pictures large enough to be shared
+/// among the cores.
+#[test]
+fn areas_and_peaks_of_large_pictures_fit_their_definitions() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-areas-large",
+        include_str!("../fixtures/images/analysis_areas_large.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_areas_large.txt")
+    );
+    Ok(())
+}
+
 /// So do the functions that find peaks and shrink pictures.
 #[test]
 fn mistakes_in_finding_peaks_are_refused() -> io::Result<()> {
