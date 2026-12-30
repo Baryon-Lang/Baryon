@@ -384,6 +384,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Stars with turned axes take a quarter of the time**: `GaussianPRF` finds each corner its pixels
+  share once, so `PSFPhotometry` with it takes about half as long; and every PSF model on a large
+  grid uses every core, 1024 by 1024 pixels of `GaussianPRF` 0.08 seconds from 1.2, with the same
+  bits ([cost](docs/reference/photutils-psf.md#cost), roadmap 4.7.104).
 - **Tables on even steps are read up to six times as fast**: `Tabular2D` at half a million points
   takes 11 ms on one core, from 47, where AstroPy takes 18, and `Tabular1D` at a million in no order
   9, from 53, with the same bits ([models](docs/reference/astrobaryon-modeling.md), roadmap

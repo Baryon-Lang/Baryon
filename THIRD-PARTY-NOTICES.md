@@ -1958,7 +1958,8 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_nddata.byn`](crates/driver/library/photutils_nddata.byn) | `unpack_nddata`, from `aperture/_common.py`, and `_coerce_nddata`, from `psf/photometry.py` |
 | [`crates/driver/library/photutils_outline.byn`](crates/driver/library/photutils_outline.byn) | The outlines of `SegmentationImage.polygons` and `Segment.polygon`, which `segmentation/core.py` takes from rasterio's `shapes` |
 | [`crates/driver/library/photutils_peakcentres.byn`](crates/driver/library/photutils_peakcentres.byn) | `find_peaks`' centroids, from `detection/peakfinder.py` |
-| [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding, plateau collapsing and tie thinning of `detection/peakfinder.py` |
+| [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding of `detection/peakfinder.py` |
+| [`crates/driver/library/photutils_peakties.byn`](crates/driver/library/photutils_peakties.byn) | The plateau collapsing and tie thinning of `detection/peakfinder.py` |
 | [`crates/driver/library/photutils_photometry.byn`](crates/driver/library/photutils_photometry.byn) | The per-source sums, areas and quality flags of the batch photometry driver and `_counts_to_flag_bits` |
 | [`crates/driver/library/photutils_pixelarea.byn`](crates/driver/library/photutils_pixelarea.byn) | `compute_pixel_areas` and `compute_pixel_area_map` of `utils/wcs.py` |
 | [`crates/driver/library/photutils_plot.byn`](crates/driver/library/photutils_plot.byn) | The aperture outlines of each aperture's `_to_patch` and `plot` |
