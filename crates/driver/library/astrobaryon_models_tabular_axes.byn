@@ -89,6 +89,15 @@ def table_cell(axis: Array[f64, 1], point: f64) -> tuple[int, int, f64]:
     last = len(axis) - 1
     if last == 0:
         return (0, 0, 0.0)
+    # Most axes go up in even steps: the middle one is then half way, and one division finds the
+    # cell, which is looked at before it is taken.
+    reach = axis[last] - axis[0]
+    if abs(2.0 * axis[last // 2] - axis[0] - axis[last]) * f64(last) <= 2.0 * reach:
+        along = (point - axis[0]) / reach * f64(last)
+        if along >= 0.0 and along < f64(last):
+            near = int(along)
+            if axis[near] <= point and point < axis[near + 1]:
+                return (near, near + 1, (point - axis[near]) / (axis[near + 1] - axis[near]))
     falling = axis[0] > axis[last]
     first = last if falling else 0
     step = -1 if falling else 1
