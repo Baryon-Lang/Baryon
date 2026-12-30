@@ -153,7 +153,7 @@ fn read_values(
                     continue;
                 }
                 let raw = source.bytes(piece.address, piece.size)?;
-                let bytes = unfilter(raw, &dataset.filters, piece.mask, stored, inflate)?;
+                let bytes = unfilter(raw, &dataset.filters, piece.mask, inflate)?;
                 let needed = chunk
                     .iter()
                     .try_fold(stored as u64, |needed, &length| needed.checked_mul(length));
@@ -369,12 +369,11 @@ fn place_all(bytes: &[u8], (datatype, pixel): (Datatype, Pixel), memory: &mut [u
 }
 
 /// The bytes of a chunk stored as `raw`, passed back through `filters` in reverse, skipping
-/// those `mask` marks, for elements of `stored` bytes.
+/// those `mask` marks.
 fn unfilter(
     raw: Vec<u8>,
     filters: &[Filter],
     mask: u32,
-    stored: usize,
     inflate: &mut Inflate<'_>,
 ) -> Result<Vec<u8>, Failure> {
     let mut bytes = raw;
@@ -384,13 +383,12 @@ fn unfilter(
         }
         bytes = match filter.id {
             1 => inflate(&bytes)?,
-            2 => unshuffle(
-                &bytes,
-                filter
-                    .parameters
-                    .first()
-                    .map_or(stored, |&size| size as usize),
-            ),
+            2 => match filter.parameters.first() {
+                Some(&size) if size > 0 => unshuffle(&bytes, size as usize),
+                _ => {
+                    return Err("the shuffle filter has no element size".to_owned());
+                }
+            },
             3 => fletcher(bytes)?,
             _ => {
                 let name = if filter.name.is_empty() {

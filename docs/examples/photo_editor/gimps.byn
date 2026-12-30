@@ -10,24 +10,30 @@ from images.gimp_filters import settings_of, with_filters
 # The settings that are on or off.
 _SWITCHES: Final = (
     "clip-extent high-precision horizontal vertical keep-sign srgb preserve-luminosity keep-colors "
-    "perceptual clip-low clip-high"
+    "perceptual clip-low clip-high cpn-1-keep cpn-2-keep cpn-3-keep normalize alpha-weight alpha "
+    "flip-x flip-y full-z tileable"
 )
 # Those that count pixels, which are fewer when the picture is drawn small.
 _IN_PIXELS: Final = (
-    "std-dev std-dev-x std-dev-y radius radius1 radius2 length size-x size-y offset-x offset-y"
+    "std-dev std-dev-x std-dev-y radius radius1 radius2 length size-x size-y offset-x offset-y "
+    "x y grow-radius"
 )
 # Those that take whole numbers, where they are not switches, pixels or choices.
-_WHOLE: Final = "angle iterations levels percentile alpha-percentile"
+_WHOLE: Final = "angle iterations levels percentile alpha-percentile averaging"
 # The choices, counted from 0 in the order of GIMP's list.
 _CHOICES: Final = (
     "filter abyss-policy algorithm border-behavior channel mode norm neighborhood aa-factor "
-    "colorspace"
+    "colorspace color-model grow-shape metric edge-handling x-component y-component border "
+    "output-mode"
 )
 # Those that a small picture shows only when all of the picture is in it.
 _NEED_WHOLE: Final = (
-    "gegl:stretch-contrast gegl:stretch-contrast-hsv gegl:color-enhance gegl:pixelize"
+    "gegl:stretch-contrast gegl:stretch-contrast-hsv gegl:color-enhance gegl:pixelize "
+    "gegl:distance-transform"
 )
-_SLOW: Final = "gegl:mean-curvature-blur gegl:motion-blur-linear gegl:median-blur"
+_SLOW: Final = (
+    "gegl:mean-curvature-blur gegl:motion-blur-linear gegl:median-blur gegl:dropshadow"
+)
 
 
 def is_gimps(filter: LayerFilter) -> bool:
@@ -56,20 +62,26 @@ def made_as_gimp(
     filter: LayerFilter, layer: Image, step: f64
 ) -> Raises[Image, ValueError]:
     """What `filter` makes of `layer`, a pixel of which is `step` pixels of the picture wide."""
-    if step == 1.0:
-        return with_filters(layer, [filter.copy()])
+    return with_filters(layer, [smaller_as_gimp(filter, step)])
+
+
+def smaller_as_gimp(filter: LayerFilter, step: f64) -> Raises[LayerFilter, ValueError]:
+    """`filter` for a picture that shows the same with `step` times fewer pixels along a line."""
     drawn = filter.copy()
+    if step == 1.0:
+        return drawn
     at = 0
     for name, usual in settings_of(filter.name):
         if name in _IN_PIXELS.split() and at < len(drawn.settings):
             smaller = drawn.settings[at] / step
-            if not name.startswith("std-dev") and drawn.settings[at] >= 1.0:
+            is_whole = not name.startswith("std-dev") and name not in ["x", "y"]
+            if is_whole and drawn.settings[at] >= 1.0:
                 smaller = max(float(round(smaller)), 1.0)
             drawn.settings[at] = smaller
         at += len(usual)
     if filter.name == "gegl:gaussian-blur" and min(drawn.settings[0], drawn.settings[1]) < 1.0:
         drawn.settings[2] = 0.0  # a small one is always the exact one
-    return with_filters(layer, [drawn])
+    return drawn
 
 
 class Row(Struct):
@@ -85,7 +97,7 @@ class OfGimp(Struct):
 
     before: Image  # what it works on
     filter: LayerFilter
-    part: int  # which colours the panel shows, for Levels and Hue-Saturation
+    part: int  # which of `parts_of` the panel shows
 
     def begin(filter: LayerFilter, layer: Image) -> OfGimp:
         """`filter` as a layer kept it, on `layer`."""
@@ -137,16 +149,19 @@ class OfGimp(Struct):
         return changed
 
     def _shown(self) -> LayerFilter:
-        """The filter as if it was used."""
+        """The filter as if it was used, all over."""
         return LayerFilter(self.filter.name.copy(), self.filter.settings.copy())
 
 
 def parts_of(name: str) -> list[str]:
-    """The colours that the filter called `name` has settings for, or none when it has one set."""
+    """The colours, or columns of numbers, that the filter called `name` has settings for, or none
+    when it has one set."""
     if name == "gimp:levels":
         return ["All colours", "Red", "Green", "Blue", "Alpha"]
     if name == "gimp:hue-saturation":
         return ["All colours", "Red", "Yellow", "Green", "Cyan", "Blue", "Magenta"]
+    if name == "gegl:convolution-matrix":
+        return ["Column a", "Column b", "Column c", "Column d", "Column e", "The rest"]
     return []
 
 
@@ -166,9 +181,16 @@ def rows_of(name: str, part: int) -> Raises[list[Row], ValueError]:
     if name == "gimp:curves":
         return rows
     place = 0
+    is_matrix = name == "gegl:convolution-matrix"
     for setting, usual in settings_of(name):
-        if setting in _SWITCHES.split():
+        if is_matrix and min(place // 5, 5) != part:
+            place += 1
+            continue
+        is_channel = is_matrix and setting in ["red", "green", "blue"]
+        if is_channel or setting in _SWITCHES.split():
             step = 0.0
+        elif setting.endswith("phaseshift"):
+            step = 10.0
         elif setting.endswith("temperature"):
             step = 100.0
         elif setting.startswith("std-dev"):

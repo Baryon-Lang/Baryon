@@ -14,11 +14,13 @@ const EXPECTED: &str = " True
   gegl:box-blur [3.0] True
   gimp:desaturate [1.0] False
   gimp:posterize [4.0] True
+filters-parts as in GIMP
+used again: True
+filters-parts-deep as in GIMP
+used again: True
 part: XCF file: layer \"Paint\" has the filter gegl:invert-gamma at a part of its strength, \
     which is not read: merge it in GIMP
 mode: XCF file: layer \"Paint\" has the filter gegl:invert-gamma in a blend mode, \
-    which is not read: merge it in GIMP
-mask: XCF file: layer \"Paint\" has the filter gegl:invert-gamma on a part of it, \
     which is not read: merge it in GIMP
 unknown: XCF file: layer \"Paint\" has the filter gegl:waves, \
     which is not known here: merge it in GIMP
@@ -36,6 +38,9 @@ gimp:curves has 6 settings, not 2
 a setting is 2 to 65536, not 1.0
 gegl:saturation works on light here, not in another colour space
 refused: True
+refused: True
+masks: 4
+XCF file: the masks of layer \"Picture\" are too large: merge some in GIMP
 ";
 
 /// Every filter gives the picture that GIMP shows, one after the other too, and what cannot be read
@@ -63,7 +68,7 @@ fn filters_of_gimp_give_the_picture_gimp_shows() -> io::Result<()> {
         .filter(|line| !line.ends_with(": as in GIMP"))
         .collect();
     assert!(unlike.is_empty(), "{unlike:?}");
-    assert_eq!(filters.lines().count(), 54);
+    assert_eq!(filters.lines().count(), 80);
     assert_eq!(rest, EXPECTED);
     Ok(())
 }
@@ -93,12 +98,24 @@ blur: XCF file: a filter of layer \"Paint\": it takes a picture of 6500016 by 65
 endless: XCF file: a filter of layer \"Paint\": a setting must be finite
 box: XCF file: a filter of layer \"Paint\": it takes a picture of 20016 by 20014, more than \
     22369649 pixels
-motion: XCF file: a filter of layer \"Paint\": it takes a picture of 707124 by 707122, more \
-    than 22369649 pixels
+motion: XCF file: a filter of layer \"Paint\": length is 0 to 1000, not 1000000.0
 threshold: XCF file: a filter of layer \"Paint\": it takes a picture of 6000016 by 6000014, \
     more than 22369649 pixels
-steps: XCF file: a filter of layer \"Paint\": it takes a picture of 20016 by 20014, more \
-    than 22369649 pixels
+steps: XCF file: a filter of layer \"Paint\": a setting is 0 to 500, not 10000.0
+shadow: XCF file: a filter of layer \"Paint\": it takes a picture of 6000056 by 6000054, \
+    more than 22369649 pixels
+shadow far away: XCF file: a filter of layer \"Paint\": it takes a picture of 2000076 by 114, \
+    more than 22369649 pixels
+grown: XCF file: a filter of layer \"Paint\": grow-radius is -100 to 100, not 101.0
+grown far: (316, 314)
+clear: XCF file: a filter of layer \"Paint\": opacity is 0 to 1, not -1.0
+no ink: XCF file: a filter of layer \"Paint\": opacity is 0 to 1, not inf
+maps: XCF file: a filter of layer \"Paint\": a setting is 0 to 1000, not 1001.0
+one channel: XCF file: a filter of layer \"Paint\": gegl:normal-map has two directions in one \
+    channel, which is not done here
+no divisor: XCF file: a filter of layer \"Paint\": divisor must not be 0
+border: XCF file: a filter of layer \"Paint\": a setting is 0 to 4, not 9.0
+bands: XCF file: a filter of layer \"Paint\": a setting must be finite
 empty blocks: XCF file: a filter of layer \"Paint\": a setting is 1 to 1000000, not 0.0
 ";
 
@@ -124,7 +141,13 @@ fn odd_filters_of_gimp_are_errors() -> io::Result<()> {
 const WRITTEN: &str = "\
 filters 022 54 True 1
   edited: True
+filters-more 022 26 True 1
+  edited: True
 filters-stack 022 6 True 1
+  edited: True
+filters-parts 022 4 True 1
+  edited: True
+filters-parts-deep 022 4 True 1
   edited: True
 changed: [2.0] True
 Vignette: 0 True
@@ -139,7 +162,13 @@ fn filters_are_saved_as_gimp_keeps_them() -> io::Result<()> {
     let main = include_str!("../fixtures/gimp_xcf/filters_written.byn");
     let directory = package("gimp-filters-written", &[("main.byn", main)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp_xcf");
-    for name in ["filters.xcf", "filters-stack.xcf"] {
+    for name in [
+        "filters.xcf",
+        "filters-more.xcf",
+        "filters-stack.xcf",
+        "filters-parts.xcf",
+        "filters-parts-deep.xcf",
+    ] {
         fs::copy(fixtures.join(name), directory.join(name))?;
     }
     let (output, program) = baryon_build(&directory)?;

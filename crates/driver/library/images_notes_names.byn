@@ -1,0 +1,178 @@
+"""Internal file of the image library (roadmap 4.8.24.2): the notes of a camera by the names that
+GIMP writes them under. A program cannot import it.
+
+Source: CIPA DC-008-2023 (Exif 3.0), 4.6, for the numbers, names and kinds. GIMP uses these names in
+the files it saves, but for `ISOSpeedRatings`, which was the name in Exif 2.2.
+"""
+
+_IMAGE: Final = """
+010d DocumentName 2
+010e ImageDescription 2
+010f Make 2
+0110 Model 2
+0112 Orientation 3
+011a XResolution 5
+011b YResolution 5
+0128 ResolutionUnit 3
+0131 Software 2
+0132 DateTime 2
+013b Artist 2
+013c HostComputer 2
+4746 Rating 3
+8298 Copyright 2
+9c9b XPTitle 1
+9c9c XPComment 1
+9c9d XPAuthor 1
+9c9e XPKeywords 1
+9c9f XPSubject 1
+"""
+_PHOTO: Final = """
+829a ExposureTime 5
+829d FNumber 5
+8822 ExposureProgram 3
+8824 SpectralSensitivity 2
+8827 ISOSpeedRatings 3
+8828 OECF 7
+8830 SensitivityType 3
+8831 StandardOutputSensitivity 4
+8832 RecommendedExposureIndex 4
+8833 ISOSpeed 4
+8834 ISOSpeedLatitudeyyy 4
+8835 ISOSpeedLatitudezzz 4
+9000 ExifVersion 7
+9003 DateTimeOriginal 2
+9004 DateTimeDigitized 2
+9010 OffsetTime 2
+9011 OffsetTimeOriginal 2
+9012 OffsetTimeDigitized 2
+9101 ComponentsConfiguration 7
+9102 CompressedBitsPerPixel 5
+9201 ShutterSpeedValue 10
+9202 ApertureValue 5
+9203 BrightnessValue 10
+9204 ExposureBiasValue 10
+9205 MaxApertureValue 5
+9206 SubjectDistance 5
+9207 MeteringMode 3
+9208 LightSource 3
+9209 Flash 3
+920a FocalLength 5
+9214 SubjectArea 3
+9286 UserComment 7
+9290 SubSecTime 2
+9291 SubSecTimeOriginal 2
+9292 SubSecTimeDigitized 2
+9400 Temperature 10
+9401 Humidity 5
+9402 Pressure 5
+9403 WaterDepth 10
+9404 Acceleration 5
+9405 CameraElevationAngle 10
+a000 FlashpixVersion 7
+a001 ColorSpace 3
+a002 PixelXDimension 4
+a003 PixelYDimension 4
+a004 RelatedSoundFile 2
+a20b FlashEnergy 5
+a20c SpatialFrequencyResponse 7
+a20e FocalPlaneXResolution 5
+a20f FocalPlaneYResolution 5
+a210 FocalPlaneResolutionUnit 3
+a214 SubjectLocation 3
+a215 ExposureIndex 5
+a217 SensingMethod 3
+a300 FileSource 7
+a301 SceneType 7
+a302 CFAPattern 7
+a401 CustomRendered 3
+a402 ExposureMode 3
+a403 WhiteBalance 3
+a404 DigitalZoomRatio 5
+a405 FocalLengthIn35mmFilm 3
+a406 SceneCaptureType 3
+a407 GainControl 3
+a408 Contrast 3
+a409 Saturation 3
+a40a Sharpness 3
+a40b DeviceSettingDescription 7
+a40c SubjectDistanceRange 3
+a420 ImageUniqueID 2
+a430 CameraOwnerName 2
+a431 BodySerialNumber 2
+a432 LensSpecification 5
+a433 LensMake 2
+a434 LensModel 2
+a435 LensSerialNumber 2
+a436 ImageTitle 2
+a437 Photographer 2
+a438 ImageEditor 2
+a439 CameraFirmware 2
+a43a RAWDevelopingSoftware 2
+a43b ImageEditingSoftware 2
+a43c MetadataEditingSoftware 2
+a460 CompositeImage 3
+a461 SourceImageNumberOfCompositeImage 3
+a462 SourceExposureTimesOfCompositeImage 7
+a500 Gamma 5
+"""
+_PLACE: Final = """
+0000 GPSVersionID 1
+0001 GPSLatitudeRef 2
+0002 GPSLatitude 5
+0003 GPSLongitudeRef 2
+0004 GPSLongitude 5
+0005 GPSAltitudeRef 1
+0006 GPSAltitude 5
+0007 GPSTimeStamp 5
+0008 GPSSatellites 2
+0009 GPSStatus 2
+000a GPSMeasureMode 2
+000b GPSDOP 5
+000c GPSSpeedRef 2
+000d GPSSpeed 5
+000e GPSTrackRef 2
+000f GPSTrack 5
+0010 GPSImgDirectionRef 2
+0011 GPSImgDirection 5
+0012 GPSMapDatum 2
+0013 GPSDestLatitudeRef 2
+0014 GPSDestLatitude 5
+0015 GPSDestLongitudeRef 2
+0016 GPSDestLongitude 5
+0017 GPSDestBearingRef 2
+0018 GPSDestBearing 5
+0019 GPSDestDistanceRef 2
+001a GPSDestDistance 5
+001b GPSProcessingMethod 7
+001c GPSAreaInformation 7
+001d GPSDateStamp 2
+001e GPSDifferential 3
+001f GPSHPositioningError 5
+"""
+
+
+class Known(Struct):
+    """A note that Exif describes."""
+
+    tag: int
+    name: str
+    kind: int  # of its values, as `Entry.kind` has it
+
+
+def groups() -> list[str]:
+    """What stands before the name of a note, for each of the three lists: of the picture, of the
+    photograph and of the place."""
+    return ["Exif.Image.", "Exif.Photo.", "Exif.GPSInfo."]
+
+
+def known_notes(group: int) -> list[Known]:
+    """The notes of one of the `groups`."""
+    found: list[Known] = []
+    for line in [_IMAGE, _PHOTO, _PLACE][group].strip().split("\n"):
+        parts = line.split(" ")
+        tag = 0
+        for digit in parts[0]:
+            tag = tag * 16 + "0123456789abcdef".find(digit)
+        kind = ord(parts[2][0]) - 48
+        found.append(Known(tag, parts[1].copy(), 10 if len(parts[2]) == 2 else kind))
+    return found

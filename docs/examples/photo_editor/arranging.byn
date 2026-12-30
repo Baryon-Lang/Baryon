@@ -2,8 +2,10 @@
 picture.
 """
 
+from fitting import use_again
 from images import Transpose
 from images.editing import Editor
+from images.layers import Layer
 from images.selections import Selection
 from staying import merge
 
@@ -14,16 +16,18 @@ def edit_names(editor: Editor) -> list[str]:
         "Undo", "Redo", "Cut", "Copy", "Paste", "Fill", "Clear", "Crop to selection", "Turn left",
         "Turn right", "Mirror", "Upside down", "Scale", "Canvas size", "Straighten",
         "16 bits a colour" if editor.mode == "RGBA" else "8 bits a colour",
+        "Size in print",
     ]
 
 
-def layer_names(is_adjustment: bool) -> list[str]:
-    """The rows of the Layer menu, when the chosen layer is an adjustment or another one."""
+def layer_names(chosen: Layer) -> list[str]:
+    """The rows of the Layer menu for the `chosen` layer."""
     return [
         "New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
         "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
-        "Merge group", "Settings" if is_adjustment else "Effects",
+        "Merge group", "Effects" if chosen.adjustment is None else "Settings",
         "Cage", "Filters", "Merge filters",
+        "Turn mask on" if chosen.mask_is_off else "Turn mask off", "Mask by brightness",
     ]
 
 
@@ -68,9 +72,25 @@ def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
         editor.merge_group()
     elif deed == 18:
         merge(editor)
+    elif deed == 19 and editor.mask() is not None:
+        look = editor.look()
+        look.mask_is_off = not look.mask_is_off
+        editor.change_look(look)
+        editor.name_step("Mask off" if look.mask_is_off else "Mask on")
+    elif deed == 20:
+        editor.add_mask(_brightness(editor))
 
 
-def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
+def _brightness(editor: Editor) -> Raises[Selection, ValueError]:
+    """How bright each pixel of the chosen layer is, as a mask that hides what is black."""
+    if not editor.layers[editor.chosen].has_pixels():
+        raise ValueError("choose a layer with a picture")
+    if editor.mode == "RGBA;F":  # with lights beyond white, which a mask cannot say
+        return Selection.from_image(editor.layers[editor.chosen].image.convert("RGBA;16"))
+    return Selection.from_image(editor.layers[editor.chosen].image)
+
+
+def reshape(editor: InOut[Editor], deed: int) -> Raises[None, RuntimeError | ValueError]:
     """Cuts or turns the whole picture, or changes how many bits its colours have, as the rows of
     the Edit menu from the eighth say, but for the two that `sizing.byn` asks about."""
     if deed == 0:
@@ -84,6 +104,8 @@ def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
             Transpose.ROTATE_90, Transpose.ROTATE_270, Transpose.FLIP_LEFT_RIGHT,
             Transpose.FLIP_TOP_BOTTOM,
         ]
-        editor.transpose(turns[deed - 1])
+        editor.transpose(turns[deed - 1], keep_filters=True)
+        last = len(editor.layers) - 1
+        use_again(editor, 0, last, 1.0)
     else:
         editor.convert("RGBA;16" if editor.mode == "RGBA" else "RGBA")
