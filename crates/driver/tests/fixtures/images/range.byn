@@ -54,6 +54,24 @@ def slope() -> Raises[Image, ValueError]:
     return Image.fromarray(pixels)
 
 
+def photo_of(side: int) -> Raises[Image, ValueError]:
+    """A picture whose colours repeat at three paces."""
+    pixels: Array[u8, 3] = Array.zeros((side, side, 3), u8)
+    for row in range(side):
+        for column in range(side):
+            pixels[row, column, 0] = u8((row * 7 + column * 3) % 256)
+            pixels[row, column, 1] = u8((row * row + column * 5) % 256)
+            pixels[row, column, 2] = u8((row * column) % 256)
+    return Image.fromarray(pixels)
+
+
+def drawn(case: int, image: Image, radius: f64) -> Raises[Image, ValueError]:
+    """`stress` or `color_to_grey` of `image` from up to `radius` away."""
+    if case == 0:
+        return stress(image, radius, rounds=3)
+    return color_to_grey(image, radius, rounds=3)
+
+
 def alike() -> Raises[None, ValueError]:
     """Prints one pixel after each filter, and whether 16-bit and float pictures agree within what
     8 bits can tell, whether alpha stays, and whether a grey picture stays grey."""
@@ -113,6 +131,22 @@ def judged() -> Raises[None, ValueError]:
         print("nan", seen[30, 30, 0], seen.sum())
     far = stress(plant, radius=100000.0).to_array(f32)
     print("a long radius", (far - stress(plant).to_array(f32)).max())
+    # 16 bits of colour are drawn from another way near by than from far off, and as 8 bits are.
+    large = photo_of(140)
+    for radius in [20.0, 0.0]:
+        for case in range(2):
+            of_bytes = drawn(case, large, radius).to_array(u8)
+            of_words = drawn(case, large.convert("RGB;16"), radius).convert("RGB").to_array(u8)
+            most = 0
+            for row in range(140):
+                for column in range(140):
+                    here, there = int(of_bytes[row, column, 1]), int(of_words[row, column, 1])
+                    most = max(most, abs(here - there))
+            print("16 bits", radius, most, of_bytes[70, 70, :])
+    # Nothing lies around a single pixel, so it is halfway, and its grey is its light.
+    lone = plant.crop((20, 20, 21, 21))
+    print("one pixel", stress(lone).to_array(u8)[0, 0, :], end=" ")
+    print(color_to_grey(lone).to_array(u8)[0, 0, :])
 
 
 def refused() -> None:
