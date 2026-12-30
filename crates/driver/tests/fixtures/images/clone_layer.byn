@@ -1,0 +1,69 @@
+"""Compares `clone` with a layer that holds the copy, in pictures wider than the part of a row that
+goes through it together. The copy comes from a picture of each mode, by whole pixels and between
+them, and is laid on one of each mode with a selection that is partly soft.
+"""
+
+from images import Image
+from images.layers import with_layer
+from images.retouch import clone
+from images.selections import Selection
+
+HEIGHT: Final = 5
+WIDTH: Final = 300
+MODES: Final = 8
+
+
+def main() -> Raises[None, ValueError]:
+    names = ["RGB", "RGBA", "L", "LA", "RGB;16", "LA;16", "RGBA;F", "L;F"]
+    mask = Array.zeros((HEIGHT, WIDTH), f32)
+    for row in range(HEIGHT):
+        for column in range(20, WIDTH):
+            mask[row, column] = min(f32(column % 50) / 30, f32(1.0))
+    chosen = Selection.from_array(mask)
+    for below in range(MODES):
+        image = picture(3, names[below])
+        same = True
+        for above in range(MODES):
+            other = picture(11, names[above])
+            for part in [0.0, 0.25]:
+                layer = Image.fromarray(shifted(other, part))
+                wanted = with_layer(image, layer, selection=chosen)
+                found = clone(image, chosen, (2.0 + part, 1.0), (0.0, 0.0), picture=other)
+                same = same and found.mode == wanted.mode
+                same = same and bool((found.to_array(f32) == wanted.to_array(f32)).all())
+        print(names[below], same)
+
+
+def picture(seed: int, mode: str) -> Raises[Image, ValueError]:
+    """A picture in `mode` of numbers that follow no pattern, a third of it opaque."""
+    pixels = Array.zeros((HEIGHT, WIDTH, 4), u8)
+    number = seed
+    for row in range(HEIGHT):
+        for column in range(WIDTH):
+            for channel in range(4):
+                number = (number * 1103515245 + 12345) & 0x7FFFFFFF
+                is_opaque = channel == 3 and column % 3 == 0
+                pixels[row, column, channel] = u8(255 if is_opaque else (number >> 16) & 255)
+    return Image.fromarray(pixels).convert(mode)
+
+
+def shifted(image: Image, part: f64) -> Raises[Array[f32, 3], ValueError]:
+    """`image` moved left by 2 pixels and the `part` of one, and up by 1, with alpha multiplied in
+    for the mean of two pixels. What comes from outside is clear."""
+    samples = image.convert("RGBA;F").to_array(f32)
+    out = Array.zeros((HEIGHT, WIDTH, 4), f32)
+    for row in range(HEIGHT - 1):
+        for column in range(WIDTH):
+            sums: Fixed[f64, (4,)] = Fixed[f64, (4,)].zeros()
+            for k in range(2):
+                share = part if k == 1 else 1.0 - part
+                if share > 0.0 and column + 2 + k < WIDTH:
+                    share *= f64(samples[row + 1, column + 2 + k, 3])
+                    for channel in range(3):
+                        sums[channel] += share * f64(samples[row + 1, column + 2 + k, channel])
+                    sums[3] += share
+            if sums[3] > 0.0:
+                for channel in range(3):
+                    out[row, column, channel] = f32(sums[channel] / sums[3])
+                out[row, column, 3] = f32(sums[3])
+    return out
