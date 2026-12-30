@@ -68,12 +68,11 @@ def clone(
     """
     move = _move(source, target, plane)
     _check_size(image, selection)
-    mask = selection.to_array()
-    box = box_of(mask)
+    box = box_of(selection._mask)
     if box[2] == 0:
         return image.copy()
     copy = _copy(image, picture, move, box)
-    chosen = Selection.from_array(part_of(mask, box))
+    chosen = Selection(part_of(selection._mask, box))
     return put_back(
         image, with_layer(image.crop(box), Image.fromarray(copy), selection=chosen), box
     )
@@ -106,15 +105,14 @@ def heal(
     """
     move = _move(source, target, plane)
     _check_size(image, selection)
-    mask = selection.to_array()
     # With the pixels next to it, which say what colours to meet.
-    box = box_of(mask, 1)
+    box = box_of(selection._mask, 1)
     if box[2] == 0:
         return image.copy()
-    mask = part_of(mask, box)
+    mask = part_of(selection._mask, box)
     part = image.crop(box)
     fitted = healed(_samples(part), _copy(image, picture, move, box), mask)
-    chosen = Selection.from_array(mask)
+    chosen = Selection(mask)
     return put_back(image, with_layer(part, Image.fromarray(fitted), selection=chosen), box)
 
 
@@ -141,13 +139,13 @@ def dodge(
     _check_size(image, selection)
     if not isfinite(stops) or abs(stops) > 20.0:
         raise ValueError(f"stops is -20 to 20, not {stops}")
-    mask = selection.to_array()
-    box = box_of(mask)
+    box = box_of(selection._mask)
     if box[2] == 0:
         return image.copy()
     if box == (0, 0, image.width, image.height) and image.mode == solid_mode(image):
-        return _dodged(image, mask, (0, 0), stops, tones)
-    return put_back(image, _dodged(image.crop(box), mask, (box[0], box[1]), stops, tones), box)
+        return _dodged(image, selection._mask, (0, 0), stops, tones)
+    corner = (box[0], box[1])
+    return put_back(image, _dodged(image.crop(box), selection._mask, corner, stops, tones), box)
 
 
 def _dodged(
