@@ -200,6 +200,7 @@ Exchange.
 | Light and Shadow > Lighting Effects | [`lighting`](../reference/image-lamps.md) ≠ |
 | Artistic > Cartoon, Photocopy, Softglow | [`cartoon`, `photocopy`](../reference/image-paintings.md) ≠, `bloom(limit=True)` ≠ |
 | Artistic > Oilify, Cubism, Glass Tile | `oilify` ≠, `cubism` ≠, `glass_tile` ≠ |
+| Artistic > Apply Canvas, Clothify, Weave, Van Gogh | `apply_canvas` ≠, `clothify` ≠, `weave` ≠, `van_gogh` ≠ |
 | Map > Map Object | `on_plane`, `on_sphere`, `on_box`, `on_cylinder` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |

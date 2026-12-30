@@ -71,6 +71,9 @@ from images_filters_edges import image_gradient as image_gradient
 from images_filters_edges import laplace as laplace
 from images_filters_edges import normal_map as normal_map
 from images_filters_edges import sobel as sobel
+from images_filters_fabrics import apply_canvas as apply_canvas
+from images_filters_fabrics import clothify as clothify
+from images_filters_fabrics import weave as weave
 from images_filters_flares import lens_flare as lens_flare
 from images_filters_glows import Fade as Fade
 from images_filters_glows import bloom as bloom
@@ -145,6 +148,7 @@ from images_filters_sheets import Corner as Corner
 from images_filters_sheets import blinds as blinds
 from images_filters_sheets import curve_bend as curve_bend
 from images_filters_sheets import page_curl as page_curl
+from images_filters_strokes import van_gogh as van_gogh
 from images_filters_tiles import paper_tile as paper_tile
 from images_filters_tiles import recursive_transform as recursive_transform
 from images_filters_tiles import small_tiles as small_tiles
