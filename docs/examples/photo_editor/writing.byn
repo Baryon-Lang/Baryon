@@ -44,7 +44,11 @@ class Writing(Struct):
         if self.text.strip() == "":
             return False
         at = (round(place[0]), round(place[1]))
-        editor.add_text(Text(self.text.copy(), self.size, editor.ink(color), self.font.copy(), at))
+        # Laid out as GIMP does, so that a file for GIMP keeps its lines where they are.
+        editor.add_text(Text(
+            self.text.copy(), self.size, editor.ink(color), self.font.copy(), at, spacing=0.0,
+            as_gimp=True,
+        ))
         return True
 
     def panel(
@@ -58,8 +62,10 @@ class Writing(Struct):
         if said is not None:
             self.text = said.text.copy()
             self.size = said.size
-            self.font = said.font.copy()
-        text = ui.text_field("Text", self.text)
+            # A file may name a font that this computer has not.
+            self.font = said.font.copy() if said.font in self.fonts else ""
+        # The field has one line, so a line break is written `\n` in it, as in a program.
+        text = ui.text_field("Text", self.text.replace("\n", "\\n")).replace("\\n", "\n")
         size = ui.spin_box("Size", self.size, 4.0, 1000.0)
         row = 0
         for k in range(1, len(self.fonts)):

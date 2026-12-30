@@ -136,3 +136,49 @@ CASES += [
         ("laplace", 1.5, "white"),
     ]
 ]
+
+SHADOW = {"x": 6.0, "y": -4.0, "radius": 2.3, "color": GREEN, "opacity": 0.8}
+HARD = SHADOW | {"radius": 0.0, "opacity": 1.0}
+MATRIX = "gegl:convolution-matrix"
+DISTANCE = "gegl:distance-transform"
+# The filters of `filters-more.xcf`.
+MORE = [
+    ("gegl:alien-map", "soft", {"cpn-1-frequency": 2.0, "cpn-2-phaseshift": 70.0}),
+    (
+        "gegl:alien-map",
+        "soft",
+        {"color-model": "hsl", "cpn-3-frequency": 1.5, "cpn-1-keep": True},
+    ),
+    ("gegl:dropshadow", "soft", SHADOW),
+    ("gegl:dropshadow", "soft", SHADOW | {"radius": 0.7, "x": -3.0, "y": 5.0}),
+    ("gegl:dropshadow", "soft", SHADOW | {"radius": 1.1, "grow-radius": 3.0}),
+    ("gegl:dropshadow", "soft", HARD | {"grow-radius": 2.4}),
+    ("gegl:dropshadow", "soft", HARD | {"grow-radius": 2.0, "grow-shape": "diamond"}),
+    ("gegl:dropshadow", "soft", HARD | {"grow-radius": -2.0}),
+    ("gegl:dropshadow", "soft", HARD | {"grow-radius": -1.6, "grow-shape": "square"}),
+    ("gegl:dropshadow", "soft", HARD | {"x": 2.5, "y": -1.75}),
+    ("gegl:dropshadow", "spot", SHADOW | {"x": 9.0, "y": 7.0}),
+    ("gegl:image-gradient", "soft", {}),
+    ("gegl:image-gradient", "soft", {"output-mode": "direction"}),
+    ("gegl:image-gradient", "soft", {"output-mode": "both"}),
+    (MATRIX, "soft", {"b2": -1.0, "c3": 3.0, "d4": 0.5}),
+    (
+        MATRIX,
+        "soft",
+        {"a1": 1.0, "e4": 2.0, "divisor": 3.0, "offset": 0.1, "normalize": False, "red": False},
+    ),
+    (MATRIX, "soft", {"b3": 1.0, "border": "loop", "alpha-weight": False, "alpha": False}),
+    (MATRIX, "soft", {"b3": 1.0, "c1": 1.0, "border": "none"}),
+    (DISTANCE, "spot", {}),
+    (DISTANCE, "soft", {"metric": "chebyshev", "threshold-lo": 0.3, "threshold-hi": 0.8}),
+    (
+        DISTANCE,
+        "soft",
+        {"metric": "manhattan", "threshold-lo": 0.2, "averaging": 4, "edge-handling": "above"},
+    ),
+    (DISTANCE, "soft", {"threshold-lo": 0.3, "normalize": False}),
+    ("gegl:normal-map", "soft", {}),
+    ("gegl:normal-map", "soft", {"scale": 4.0, "flip-x": True, "full-z": True}),
+    ("gegl:normal-map", "soft", {"scale": 4.0, "flip-y": True, "tileable": True}),
+    ("gegl:normal-map", "soft", {"x-component": "blue", "y-component": "red"}),
+]

@@ -27,6 +27,15 @@ def bad_psd(message: str) -> OSError:
     return OSError(ErrorKind.INVALID_DATA, i32(0), "Photoshop file: " + message, "")
 
 
+def take_room(room: InOut[int], bytes: int) -> Raises[None, OSError]:
+    """Takes `bytes` of the memory that a file has for what it says only how to draw, such as a
+    layer of one colour. Such a file can be tiny, and yet ask for a hundred layers as large as the
+    largest picture. `images_psd` says how much there is."""
+    room -= bytes
+    if room < 0:
+        raise bad_psd("it has more to draw than a file of its size: raise `max_pixels` to open it")
+
+
 def number(data: Array[u8, 1], at: int, size: int) -> Raises[int, OSError]:
     """The `size` bytes at `at` as a number, the highest first. One of eight bytes that no file is
     long enough for is refused, as every such number here is a length."""

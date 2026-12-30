@@ -4,7 +4,7 @@
 use crate::Unsupported;
 use crate::constant_lists;
 use crate::constants::Constants;
-use crate::debug::FRAME;
+use crate::debug::{FRAME, inlining};
 use crate::eight_lanes::Lanes;
 use crate::independent::Independent;
 use crate::large_fixed::LargeLoad;
@@ -213,7 +213,8 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             signature = signature.replacen("define ", "define internal ", 1);
         }
         if let Some(scope) = &self.scope {
-            let _ = write!(signature, " {FRAME} !dbg {scope}");
+            let inlining = inlining(body);
+            let _ = write!(signature, " {FRAME}{inlining} !dbg {scope}");
         }
         // Each jump to an earlier block, with where its line ends in the text, where a loop's
         // metadata goes once every block is written.
