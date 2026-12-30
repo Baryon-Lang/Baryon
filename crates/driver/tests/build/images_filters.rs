@@ -29,7 +29,55 @@ on its side: equal to 1e-6
 16 bits against floats: at most 1 step True
 ";
 
-/// `median_blur` counts the samples of 8-bit and 16-bit pictures and sorts those of float ones:
+/// Empty edges go, in every mode and whatever clear pixels hide, and half clear pixels become
+/// clear, or what `with_layer` makes of them on the colour.
+#[test]
+fn empty_edges_go_and_half_clear_pixels_are_settled() -> io::Result<()> {
+    let found = printed(
+        "images-clear-pixels",
+        include_str!("../fixtures/images/clear_pixels.byn"),
+        &[],
+    )?;
+    assert_eq!(found, CLEARED);
+    Ok(())
+}
+
+/// What `clear_pixels.byn` prints.
+const CLEARED: &str = "\
+half clear pixels
+RGBA 5x1 200,100,0,0 200,100,0,0 200,100,0,0 200,100,0,255 200,100,0,255
+RGBA 5x1 200,100,0,0 200,100,0,255 200,100,0,255 200,100,0,255 200,100,0,255
+RGBA 5x1 200,100,0,0 200,100,0,0 200,100,0,0 200,100,0,0 200,100,0,0
+RGBA 5x1 200,100,0,0 240,223,218,255 230,198,188,255 230,198,187,255 200,100,0,255
+RGBA 5x1 200,100,0,0 115,55,109,255 146,71,93,255 147,72,92,255 200,100,0,255
+RGBA True RGBA [  0   0   0 255 255]
+LA True LA [  0   0   0 255 255]
+RGBA;16 True RGBA;16 [  0   0   0 255 255]
+LA;16 True LA;16 [  0   0   0 255 255]
+RGBA;F True RGBA;F [  0   0   0 255 255]
+True True
+RGB RGB RGB
+empty edges
+RGB (180, 130) (40, 50) True True True
+L (180, 130) (40, 50) True True True
+RGBA (180, 130) (40, 50) True True True
+RGB;16 (180, 130) (40, 50) True True True
+RGBA;F (180, 130) (40, 50) True True True
+(251, 150) (180, 130)
+(300, 200)
+(220, 160) (4, 1)
+(4, 3) RGBA 2x2 43,0,0,255 46,0,0,0 | 83,0,0,0 86,0,0,9
+(7, 5) (7, 5)
+(0, 5) (1, 1)
+refused
+tolerance is 0 to 1, not 1.5
+threshold is 0 to 1, not -0.1
+unknown color specifier: 'whitish'
+unknown color specifier: 'whitish'
+";
+
+/// `median_blur` counts the samples of 8-bit and 16-bit pictures and puts those of float ones in
+/// order, tile by tile:
 /// both give the same, with every alpha, and where the circle is larger than the picture.
 #[test]
 fn counting_and_sorting_find_the_same_medians() -> io::Result<()> {
@@ -48,6 +96,10 @@ const RANKS: &str = "\
 7 by 2: 336 pixels, 0 samples differ
 1 by 13: 312 pixels, 0 samples differ
 24 by 19: 10944 pixels, 0 samples differ
+300 by 20: 24000 pixels, 0 samples differ
+20 by 300: 24000 pixels, 0 samples differ
+RGBA: 3 of 3 stay
+RGBA;16: 3 of 3 stay
 ";
 
 /// The filters and layers a program calls: nothing changes without a setting, single pixels follow
@@ -189,6 +241,10 @@ gradient_map RGB [246 131   0] L [140]
 palette_map RGB [220  20  60] L [84]
 rotate_colors RGB [204  51  51] L [114]
 color_to_alpha RGBA [  0  96 191 204] LA [  0 141]
+invert as light RGB [251 229 169] L [235]
+alien_map RGB [ 24 255 167] L [185]
+alien_map in HSL RGB [ 26 128 229] L [69]
+broadcast_safe RGB [ 51 128 204] L [114]
 [149, 191, 204] I;16 RGB;16 [ 51 128 204]
 [149, 153, 128] I;16 RGB;16 [ 51 128 204]
 [241, 164, 0, 101] I;16 RGB;16 [ 51 128 204]
@@ -198,7 +254,8 @@ color_to_alpha RGBA [  0  96 191 204] LA [  0 141]
 [117, 174, 86] I;16 RGB;16 [ 51 128 204]
 [134, 130, 81] I;16 RGB;16 [ 51 128 204]
 [134, 59, 193] I;16 RGB;16 [ 51 128 204]
-True True True True True 1 radius is 0 to 1000, not 1001
+parts and colours that differ from those of floats: 0
+True True True True True True True 1 radius is 0 to 1000, not 1001
 a curve needs a point
 the points of a curve must go from dark to light
 black must be below 2 ** -stops
@@ -215,6 +272,8 @@ unknown color specifier: 'whitish'
 a colour is needed
 a sweep is -360 to 360, not 400.0
 the model has 3 parts, not 1
+a setting must be finite
+a setting must be finite
 below is 0 to 1, not 2.0
 ";
 
@@ -230,6 +289,36 @@ fn whole_picture_filters_agree_at_every_depth() -> io::Result<()> {
     assert_eq!(found, BALANCE);
     Ok(())
 }
+
+/// White Balance and Stretch Contrast look up the samples of a large picture, and give each the
+/// sample that they work out pixel by pixel in a small one. Selective Blur, which works on a wide
+/// row in pieces, gives each part of a picture what it gives the part alone.
+#[test]
+fn large_pictures_stretch_as_small_ones_do() -> io::Result<()> {
+    let found = printed(
+        "images-tiled",
+        include_str!("../fixtures/images/tiled.byn"),
+        &[],
+    )?;
+    assert_eq!(found, TILED);
+    Ok(())
+}
+
+/// What `tiled.byn` prints: for each filter the samples that differ, and those of a tile that the
+/// filter changed, and then for `selective_blur` the samples that differ and all of them.
+const TILED: &str = "\
+RGB 0/2694 0/2694 0/2688 0/2681 0/2669
+RGBA 0/2694 0/2694 0/2688 0/2681 0/2669
+L 0/900 0/900 0/900 0/884 0/884
+LA 0/900 0/900 0/900 0/884 0/884
+RGB;16 0/10800 0/10800 0/10800 0/10799 0/10800
+RGBA;16 0/10800 0/10800 0/10800 0/10799 0/10800
+I;16 0/3600 0/3600 0/3600 0/3600 0/3600
+RGB 0/38880
+RGBA 0/51840
+L 0/12960
+LA 0/25920
+";
 
 /// What `balance.byn` prints.
 const BALANCE: &str = "\
@@ -260,6 +349,18 @@ fn area_filters_agree_at_every_depth() -> io::Result<()> {
     Ok(())
 }
 
+/// A picture without a pixel comes back from every filter as it is.
+#[test]
+fn filters_leave_empty_pictures_alone() -> io::Result<()> {
+    let found = printed(
+        "images-empty",
+        include_str!("../fixtures/images/empty.byn"),
+        &[],
+    )?;
+    assert_eq!(found, "1830 pictures without a pixel\n");
+    Ok(())
+}
+
 /// What `areas.byn` prints.
 const AREAS: &str = "\
 box_blur RGB [130 124 118] [130 124 118]
@@ -274,9 +375,16 @@ lens_blur RGB [114 106  99] [114 106  99]
 variable_blur RGB [147 142 137] [128 121 115]
 focus_blur RGB [112 104  96] [111 103  94]
 tileable_blur RGB [141 136 131] [123 116 110]
+27 steps True True
+no width (0, 5)
+tiled pictures that differ: 0
+low as high: True
+low as high: True
+low as high: True
 mask 0 255 187 187
 focus 0 255 187 187
 blocks [0 0 0] [200 100  50]
+round blocks [124 255] [124 255] 8
 past the edge 0
 past the edge 255
 past the edge 255
@@ -338,6 +446,22 @@ distance L;F 8.0
 distance L;F 4.0
 nothing dark 18.0
 a dark frame 5.0
+8 bits apart from 16: 0
+8 bits apart from 16: 0
+8 bits apart from 16: 0
+8 bits apart from 16: 0
+sobel of RGBA apart from floats: 0
+deinterlace of RGBA apart from floats: 0
+normal_map of RGBA apart from floats: 0
+sobel of L apart from floats: 0
+deinterlace of L apart from floats: 0
+normal_map of L apart from floats: 0
+sobel of RGBA;16 apart from floats: 0
+deinterlace of RGBA;16 apart from floats: 0
+normal_map of RGBA;16 apart from floats: 0
+sobel of I;16 apart from floats: 0
+deinterlace of I;16 apart from floats: 0
+normal_map of I;16 apart from floats: 0
 gradient L;F 0.1414 towards -2.3562
 detail below 0: True
 RGB 4 RGB;F True
@@ -403,7 +527,7 @@ fn the_page_on_colours_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-colors",
         include_str!("../../../../docs/reference/image-colors.md"),
-        3,
+        6,
     )
 }
 
@@ -423,7 +547,7 @@ fn the_page_on_detail_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-detail",
         include_str!("../../../../docs/reference/image-detail.md"),
-        2,
+        3,
     )
 }
 
@@ -433,7 +557,7 @@ fn the_page_on_filters_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-filters",
         include_str!("../../../../docs/reference/image-filters.md"),
-        2,
+        3,
     )
 }
 

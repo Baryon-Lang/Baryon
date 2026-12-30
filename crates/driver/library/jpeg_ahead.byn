@@ -1,0 +1,198 @@
+"""Internal file of the image library (roadmap 4.8.191): finds where the rows of a JPEG scan start
+in its coded data, so that every core can read some of them. A program cannot import this file.
+
+A Huffman code does not say where its symbols start. But a decoder that starts at a wrong bit falls
+into step with the right symbols after a while, as Weissenberger and Schmidt describe ("Massively
+Parallel Huffman Decoding on GPUs", 2018). So the data is cut into pieces of 64 KiB. For each, a
+decoder starts 4 KiB early, as if a group of blocks began there, and is in step when it gets to the
+piece. It then follows the groups to the end of the piece and notes where they start. Nothing rests
+on luck: a piece counts only if it starts at the very bit where the one before it ended, and is
+followed again from there if not.
+
+Following is twice as fast as reading, because `_jumps` gives the bits of several coefficients at
+once and none is stored.
+"""
+
+from jpeg_codes import BAD_NUMBER, Bits, Codes, bits_at, difference, loaded, next_symbol
+
+_PIECE: Final = 65536  # bytes that are followed by one core at a time
+_EARLY: Final = 4096  # bytes before a piece in which its decoder falls into step
+_APART: Final = 4096  # bits between two marks of a piece
+_MARKS: Final = 130  # how many marks a piece has room for, and one line more for its end
+_WINDOW: Final = 12  # the bits that `_jumps` is read by, at most 15
+
+
+class Ways(Struct):
+    """How the blocks of each group are coded."""
+
+    kinds: Array[int, 1]  # for each block of a group, its component's place in the lists below
+    firsts: list[Codes]  # the codes of the first coefficients
+    others: list[Codes]  # and of the others
+    jumps: list[Array[i32, 1]]  # `_jumps` of those
+
+
+def ways_of(kinds: Array[int, 1], firsts: list[Codes], others: list[Codes]) -> Ways:
+    """The ways of groups whose blocks have the `kinds`."""
+    jumps = [_jumps(codes) for codes in others]
+    return Ways(kinds.copy(), firsts.copy(), others.copy(), jumps)
+
+
+def _jumps(codes: Codes) -> Array[i32, 1]:
+    """For each 12 bits, what the whole coefficients at their start do: 32 times the places that
+    they pass in the block, plus twice the bits that they take, plus 1 if the block ends with them.
+    0 if not even one is whole."""
+    result = Array.zeros(1 << _WINDOW, i32)
+    for ahead in range(1 << _WINDOW):
+        used, passed, last = 0, 0, 0
+        while used < _WINDOW and last == 0:
+            left = _WINDOW - used
+            rest = ahead & ((1 << left) - 1)
+            entry = int(codes.quick[rest >> (left - 10) if left >= 10 else rest << (10 - left)])
+            length, found = entry >> 8, entry & 255
+            size = found & 15
+            if length == 0 or length + size > left:
+                break
+            used += length + size
+            if size == 0 and found != 0xF0:
+                last = 1
+            else:
+                passed += (found >> 4) + 1
+        result[ahead] = i32(32 * passed + 2 * used + last)
+    return result
+
+
+def pass_group(
+    bits: InOut[Bits], data: Array[u8, 1], ways: Ways, before: InOut[Array[int, 1]]
+) -> None:
+    """Moves `bits` past a group of blocks, and `before` to the first coefficients of its last
+    blocks."""
+    for i in range(len(ways.kinds)):
+        kind = ways.kinds[i]
+        before[kind] += _pass_block(
+            bits, data, ways.firsts[kind], ways.others[kind], ways.jumps[kind]
+        )
+
+
+def _pass_block(
+    bits: InOut[Bits], data: Array[u8, 1], first: Codes, others: Codes, jumps: Array[i32, 1]
+) -> int:
+    """Moves `bits` past a block as `whole_block` reads it. The result is how much its first
+    coefficient differs from that of the block before it."""
+    result = difference(bits, data, first)
+    place = 1
+    mask = len(jumps) - 1
+    buffer, count, position = bits.buffer, bits.count, bits.position
+    while place < 64:
+        if count < 32:
+            word = loaded(data, position)
+            buffer = ((buffer & ((1 << count) - 1)) << 32) | word
+            position += 4
+            count += 32
+        with unsafe:  # `jumps` has a number for each value of the 12 bits
+            found = int(jumps.unchecked[(buffer >> (count - _WINDOW)) & mask])
+        # A block that is full has no code for its end, so what follows is the next block's.
+        if found != 0 and place + (found >> 5) + (found & 1) <= 64:
+            count -= (found >> 1) & 15
+            place += found >> 5
+            if found & 1 == 1:
+                break
+            continue
+        bits.buffer, bits.count, bits.position = buffer, count, position
+        coefficient = next_symbol(bits, data, others)
+        size = coefficient & 15
+        if size == 0 and coefficient != 0xF0:
+            return result
+        place += (coefficient >> 4) + 1
+        bits.count -= size
+        buffer, count, position = bits.buffer, bits.count, bits.position
+        if place > 64:
+            bits.fault = BAD_NUMBER
+    bits.buffer, bits.count, bits.position = buffer, count, position
+    return result
+
+
+def _settled(data: Array[u8, 1], ways: Ways, begin: int, goal: int) -> int:
+    """The first bit from `goal` on at which a group starts, for a decoder that starts at byte
+    `begin` as if a group did. It is most often a place where one does."""
+    here = 8 * begin
+    bits = bits_at(data, here)
+    before = Array.zeros(len(ways.firsts), int)
+    while here < goal:
+        pass_group(bits, data, ways, before)
+        after = 8 * bits.position - bits.count
+        if bits.fault != 0 or after == here:
+            after += 1  # no code starts like this, so any other bit is a better guess
+            bits = bits_at(data, after)
+        here = after
+    return here
+
+
+def _followed(data: Array[u8, 1], ways: Ways, begin: int, stop: int) -> Array[int, 2]:
+    """The marks of the groups that start from bit `begin` to before bit `stop`, one about every
+    4,096 bits. A mark is a group's first bit, how many groups there are before it from `begin` on,
+    and how much the first coefficients of each component have gone up over those. The last line is
+    the mark after all the groups, with a bit of -1 if a fault came first; unused lines are -1."""
+    kinds = len(ways.firsts)
+    marks = Array.zeros((_MARKS, 2 + kinds), int) - 1
+    bits = bits_at(data, begin)
+    before = Array.zeros(kinds, int)
+    here, groups, used, next = begin, 0, 0, begin
+    while here < stop:
+        if here >= next and used < _MARKS - 1:
+            marks[used, 0], marks[used, 1] = here, groups
+            for kind in range(kinds):
+                marks[used, 2 + kind] = before[kind]
+            used += 1
+            next = here + _APART
+        pass_group(bits, data, ways, before)
+        if bits.fault != 0:
+            here = -1
+            break
+        here = 8 * bits.position - bits.count
+        groups += 1
+    marks[_MARKS - 1, 0], marks[_MARKS - 1, 1] = here, groups
+    for kind in range(kinds):
+        marks[_MARKS - 1, 2 + kind] = before[kind]
+    return marks
+
+
+def starts_of(
+    data: Array[u8, 1], size: int, ways: Ways, across: int, down: int
+) -> Array[int, 2]:
+    """For each of the `down` rows of `across` groups in the `size` bytes of `data`, a mark from the
+    start of the data on, as `_followed` makes them, of a group at most a few before the row's
+    first. No rows if the data is damaged before the last of them starts."""
+    pieces = (size + _PIECE - 1) // _PIECE
+    kinds = len(ways.firsts)
+    marks: Array[int, 3] = Array.zeros((pieces, _MARKS, 2 + kinds), int)
+    for piece in prange(pieces):
+        begin = 0
+        if piece > 0:
+            begin = _settled(data, ways, piece * _PIECE - _EARLY, 8 * piece * _PIECE)
+        marks[piece, :, :] = _followed(data, ways, begin, 8 * min(size, (piece + 1) * _PIECE))
+    result = Array.zeros((down, 2 + kinds), int)
+    row, groups, end = 0, 0, 0
+    before = Array.zeros(kinds, int)
+    for piece in range(pieces):
+        if marks[piece, 0, 0] != end:  # its decoder was out of step, or a group fills the piece
+            stop = 8 * min(size, (piece + 1) * _PIECE)
+            marks[piece, :, :] = _followed(data, ways, end, stop)
+        after = groups + marks[piece, _MARKS - 1, 1]
+        mark = 0
+        while row < down and row * across < after:
+            wanted = row * across - groups
+            while mark + 1 < _MARKS - 1 and 0 <= marks[piece, mark + 1, 1] <= wanted:
+                mark += 1
+            result[row, 0] = marks[piece, mark, 0]
+            result[row, 1] = groups + marks[piece, mark, 1]
+            for kind in range(kinds):
+                result[row, 2 + kind] = before[kind] + marks[piece, mark, 2 + kind]
+            row += 1
+        if row == down:
+            return result
+        groups, end = after, marks[piece, _MARKS - 1, 0]
+        for kind in range(kinds):
+            before[kind] += marks[piece, _MARKS - 1, 2 + kind]
+        if end < 0:
+            break
+    return Array.zeros((0, 2 + kinds), int)

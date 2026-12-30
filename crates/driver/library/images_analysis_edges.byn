@@ -169,7 +169,7 @@ def roberts(image: Array[u8, 2]) -> Raises[Array[f64, 2], RuntimeError | ValueEr
 def _inside(mask: Array[bool, 2] | None, rows: int, columns: int) -> Array[bool, 2]:
     """The pixels whose eight neighbours all lie in the picture and in `mask`: the only ones
     whose edge can be compared with those beside it."""
-    result: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    result: Array[bool, 2] = Array.zeros((rows, columns), bool)
     for i in range(1, rows - 1):
         for j in range(1, columns - 1):
             whole = True
@@ -252,7 +252,7 @@ def canny(
         raise ValueError("low_threshold should be lower then high_threshold")
     if mask is not None and (mask.shape[0] != rows or mask.shape[1] != columns):
         raise ValueError("the mask must have the shape of the image")
-    nothing: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    nothing: Array[bool, 2] = Array.zeros((rows, columns), bool)
     if rows < 3 or columns < 3:
         return nothing
     blurred = _blurred_within(image, sigma, mask)
@@ -276,7 +276,7 @@ def canny(
             if inside[i, j] and slopes.steepness[i, j] >= least:
                 ridge[i, j] = _is_ridge(slopes, i, j)
     lines, count = connected_groups(ridge, nothing[:3, :3] == False)
-    strong: Array[bool, 1] = Array.zeros(count + 1) != 0.0
+    strong: Array[bool, 1] = Array.zeros(count + 1, bool)
     for i in range(rows):
         for j in range(columns):
             if ridge[i, j] and slopes.steepness[i, j] >= high:

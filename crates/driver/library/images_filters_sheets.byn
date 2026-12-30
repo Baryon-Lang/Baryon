@@ -1,0 +1,248 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.8): the filters of GIMP's Distorts menu that
+treat a picture as a sheet of paper or cloth: Blinds, Curve Bend and Page Curl. A program imports
+the functions from `images.filters`.
+
+What each is for and which settings it has is in GIMP's manual. The formulas are geometry, and stand
+with each function.
+"""
+
+from images import Image
+from images_blur import Border
+from images_checks import check_count, check_radius, check_share
+from images_distort import moved
+from images_light import image_of, light_of
+from images_light_between import Four, by_alpha, read_linearly
+from images_modes import channels_in, depth_in, mode_name
+from images_solid import solid_mode
+from images_tones import Curve, curve_through
+from math import asin, cos, floor, inf, pi, radians, sin
+
+# How many places to a side of a pixel at a curl count, which makes its edges smooth.
+_FINEST: Final = 3
+
+
+class Corner(Enum):
+    """The corner of a picture that `page_curl` lifts."""
+
+    UPPER_LEFT = 0
+    UPPER_RIGHT = 1
+    LOWER_LEFT = 2
+    LOWER_RIGHT = 3
+
+
+class _Edges(Struct):
+    """The curves along which `curve_bend` lays the upper and the lower edge of a picture."""
+
+    upper: Curve
+    lower: Curve
+    wide: f64  # the size of the picture in pixels
+    high: f64
+
+
+def blinds(
+    image: Image,
+    angle: f64 = 30.0,
+    slats: int = 3,
+    upright: bool = False,
+    border: Border = Border.NONE,
+) -> Raises[Image, ValueError]:
+    """The picture painted on the `slats` of a window blind that are turned by `angle` degrees, from
+    0 for closed to 90 for wide open. They lie one above the other, or with `upright` hang beside
+    each other. Between them is nothing, or with `Border.BLACK` and `Border.WHITE` that colour.
+
+    A slat turned about its middle line looks as much narrower as the cosine of the angle says.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        blinds(Image.open("garden.png"), 45.0, 12).save("behind.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `angle` is outside 0 to 90, `slats` is not from 1 to 1000000, or `border` is
+    `CLAMP` or `LOOP`.
+    """
+    if not (angle >= 0.0 and angle <= 90.0):
+        raise ValueError(f"angle is 0 to 90, not {angle}")
+    check_count("slats", slats, 1, 1000000)
+    _check_ground(border)
+    width = f64(image.width if upright else image.height) / f64(slats)
+    return moved(image, border, (width, cos(radians(angle)), upright), _on_slat)
+
+
+def _on_slat(x: f64, y: f64, settings: tuple[f64, f64, bool]) -> tuple[f64, f64]:
+    """Where `blinds` takes a pixel from."""
+    width, seen, upright = settings
+    along = x if upright else y
+    middle = (f64(floor(along / width)) + 0.5) * width
+    away = (along - middle) / seen
+    if abs(away) > 0.5 * width:
+        return (inf, inf)
+    return (middle + away, y) if upright else (x, middle + away)
+
+
+def _check_ground(border: Border) -> Raises[None, ValueError]:
+    """Refuses a `border` that goes on with the picture, where it is a sheet that ends."""
+    if border == Border.CLAMP or border == Border.LOOP:
+        raise ValueError("border is NONE, BLACK or WHITE here")
+
+
+def curve_bend(
+    image: Image,
+    upper: list[tuple[f64, f64]],
+    lower: list[tuple[f64, f64]],
+    border: Border = Border.NONE,
+) -> Raises[Image, ValueError]:
+    """The picture bent so that its upper edge follows one smooth curve and its lower edge another,
+    as text on a banner that flies. Each curve goes through points: how far to the right, a share of
+    the width, and how far down, a share of the height. They go from left to right, and before the
+    first and after the last the curve is level. In between the picture is stretched evenly, and
+    where the lower curve is not below the upper one there is nothing of it.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        arch = [(0.0, 0.3), (0.5, 0.0), (1.0, 0.3)]
+        curve_bend(Image.open("title.png"), arch, [(0.0, 1.0), (0.5, 0.7), (1.0, 1.0)])
+            .save("arch.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a curve has no point, a number is outside 0 to 1, the first numbers do not
+    increase, or `border` is `CLAMP` or `LOOP`.
+    """
+    _check_ground(border)
+    edges = _Edges(_through(upper), _through(lower), f64(image.width), f64(image.height))
+    return moved(image, border, edges, _between_curves)
+
+
+def _through(points: list[tuple[f64, f64]]) -> Raises[Curve, ValueError]:
+    """The curve through `points`."""
+    if len(points) == 0:
+        raise ValueError("a curve needs a point")
+    for i in range(len(points)):
+        check_share("a point", points[i][0])
+        check_share("a point", points[i][1])
+        if i > 0 and points[i][0] <= points[i - 1][0]:
+            raise ValueError("the points of a curve must go from left to right")
+    return curve_through(points)
+
+
+def _between_curves(x: f64, y: f64, edges: _Edges) -> tuple[f64, f64]:
+    """Where `curve_bend` takes a pixel from."""
+    top = edges.upper.at(x / edges.wide)
+    tall = edges.lower.at(x / edges.wide) - top
+    if tall <= 0.0:
+        return (inf, inf)
+    return (x, (y - top * edges.high) / tall)
+
+
+def page_curl(
+    image: Image,
+    size: f64 = 0.5,
+    radius: f64 = 30.0,
+    corner: Corner = Corner.LOWER_RIGHT,
+    angle: f64 = 45.0,
+    back: str = "white",
+    see_through: f64 = 0.2,
+    shade: bool = True,
+) -> Raises[Image, ValueError]:
+    """The picture as a page whose `corner` is lifted and rolled back over it. What it uncovers is
+    clear, so the picture always comes back with an alpha: lay it on the next page. The page rises
+    along a line that runs the share `size` of the way across the picture, seen from the corner, 0
+    for nothing and 1 for all of it. The way goes `angle` degrees off the level: 0 turns the whole
+    side, 90 the whole lower or upper edge. The roll is `radius` pixels thick from its middle.
+
+    The back of the page is `back`, and the share `see_through` of the picture shows on it. With
+    `shade` the roll is darker where it is steep and throws a soft shadow on what lies below.
+
+    A place of the page that is s past the line lies on the roll at the angle s / `radius`, and past
+    half a turn flat on the page again.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        page_curl(Image.open("cover.png"), 0.4).save("turning.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `size` or `see_through` is outside 0 to 1, `radius` is not from 1 to 1000000,
+    `angle` is outside 0 to 90, or `back` is not a colour that `Image.rectangle` takes.
+    """
+    check_share("size", size)
+    check_radius(radius)
+    if radius < 1.0:
+        raise ValueError(f"radius must be >= 1, not {radius}")
+    if not (angle >= 0.0 and angle <= 90.0):
+        raise ValueError(f"angle is 0 to 90, not {angle}")
+    check_share("see_through", see_through)
+    paper = light_of(Image.new("RGB", (1, 1), back))
+    mode = solid_mode(image)
+    if "A" not in mode:
+        mode = mode_name(depth_in(mode), channels_in(mode) + 1)
+    light = light_of(image.convert(mode))
+    by_alpha(light, False)
+    rows, columns = light.shape[0], light.shape[1]
+    wide, high = f64(columns), f64(rows)
+    is_right = corner == Corner.UPPER_RIGHT or corner == Corner.LOWER_RIGHT
+    is_low = corner == Corner.LOWER_LEFT or corner == Corner.LOWER_RIGHT
+    # The way to the corner, and how far past the line the upper left corner of the picture lies.
+    right = cos(radians(angle)) * (1.0 if is_right else -1.0)
+    down = sin(radians(angle)) * (1.0 if is_low else -1.0)
+    reach = size * (abs(right) * wide + abs(down) * high)
+    start = reach - (right * wide if is_right else 0.0) - (down * high if is_low else 0.0)
+    made = light.copy()
+    if size > 0.0:
+        for row in prange(rows):
+            for column in range(columns):
+                past = (f64(column) + 0.5) * right + (f64(row) + 0.5) * down + start
+                if past < min(pi * radius - reach, 0.0) - 1.0:
+                    continue  # the page lies flat here, and nothing lies on it
+                total: Four = Four(0.0, 0.0, 0.0, 0.0)
+                step = 1.0 / f64(_FINEST)
+                for part in range(_FINEST * _FINEST):
+                    x = f64(column) + step * (f64(part % _FINEST) + 0.5)
+                    y = f64(row) + step * (f64(part // _FINEST) + 0.5)
+                    past = x * right + y * down + start
+                    seen = _on_page(light, x, y, past, (right, down), radius, paper, see_through,
+                                    shade)
+                    for channel in range(4):
+                        total[channel] += step * step * seen[channel]
+                for channel in range(4):
+                    made[row, column, channel] = f32(total[channel])
+    by_alpha(made, True)
+    return image_of(made, mode)
+
+
+def _on_page(
+    light: Array[f32, 3], x: f64, y: f64, past: f64, way: tuple[f64, f64], radius: f64,
+    paper: Array[f32, 3], see_through: f64, shade: bool,
+) -> Four:
+    """What `page_curl` shows at a place that lies `past` the line on the `way` to the corner."""
+    wide, high = f64(light.shape[1]), f64(light.shape[0])
+    # How far past the line the page was that is seen here: first its back, on top, then its front.
+    turned = asin(min(past / radius, 1.0)) if past > 0.0 else 0.0
+    for is_back in [True, False]:
+        if past >= radius:
+            break
+        rolled = past if past <= 0.0 else radius * turned
+        if is_back:
+            rolled = pi * radius - rolled
+        from_x, from_y = x + (rolled - past) * way[0], y + (rolled - past) * way[1]
+        if from_x < 0.0 or from_x > wide or from_y < 0.0 or from_y > high:
+            continue
+        color = read_linearly(light, from_x - 0.5, from_y - 0.5)
+        steep = 0.4 + 0.6 * cos(turned) if shade else 1.0
+        for channel in range(3):
+            if is_back:
+                own = f64(paper[0, 0, channel]) * color[3]
+                color[channel] = own + see_through * (color[channel] - own)
+            color[channel] *= steep
+        return color
+    # The shadow of the roll, where the top of it stands above.
+    top_x = x + (0.5 * pi * radius - past) * way[0]
+    top_y = y + (0.5 * pi * radius - past) * way[1]
+    is_below = top_x >= 0.0 and top_x <= wide and top_y >= 0.0 and top_y <= high
+    if not shade or not is_below or past >= 2.0 * radius or past < 0.0:
+        return Four(0.0, 0.0, 0.0, 0.0)
+    return Four(0.0, 0.0, 0.0, 0.5 - 0.25 * past / radius)

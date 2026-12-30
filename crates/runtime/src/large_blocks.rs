@@ -53,8 +53,15 @@
 //! Arrays of up to 2.5 MiB get the memory of freed ones from glibc, whose limits are raised for it
 //! by the first of 16 KiB or more (`large_blocks/limits.rs`).
 //!
+//! An array of 64 MiB or more that does not fit in memory lies in a file when the program or the
+//! person running it allows it (`large_blocks/disk.rs`, roadmap 4.8.105).
+//!
 //! macOS has pages of 16 KiB and offers no choice, so blocks there are the system allocator's own.
 
+#[cfg(target_os = "linux")]
+mod disk;
+#[cfg(not(target_os = "linux"))]
+mod elsewhere;
 #[cfg(target_os = "linux")]
 mod kept;
 #[cfg(target_os = "linux")]
@@ -62,12 +69,14 @@ mod limits;
 #[cfg(target_os = "linux")]
 mod zeros;
 
-use std::alloc::Layout;
-use std::ptr::NonNull;
-
+#[cfg(target_os = "linux")]
+pub(crate) use disk::{
+    allocate as on_disk, allow as allow_disk, free as free_on_disk, in_memory, start as start_disk,
+};
 #[cfg(not(target_os = "linux"))]
 pub(crate) use elsewhere::{
-    allocate, apart, deallocate, freed, plain, raise, release, touch, whole,
+    allocate, allow_disk, apart, deallocate, free_on_disk, freed, in_memory, on_disk, plain, raise,
+    release, start_disk, touch, whole,
 };
 #[cfg(target_os = "linux")]
 pub(crate) use kept::release;
@@ -88,6 +97,10 @@ pub(crate) const SMALL: usize = 16 << 10;
 /// The size from which glibc asks Linux for a block of its own, until [`raise`] is called.
 pub(crate) const MAPPED: usize = 128 << 10;
 
+/// The size from which an array may lie on disk: 64 MiB. Smaller ones are many, and each file costs
+/// a few calls of the system.
+pub(crate) const LONG: usize = 64 << 20;
+
 /// The size of the largest array that gets the memory of a freed one from glibc: 2.5 MiB, which
 /// holds an image of 570 by 570 `f64`.
 ///
@@ -99,8 +112,9 @@ pub(crate) const KEPT: usize = 5 << 19;
 /// The blocks of Linux.
 #[cfg(target_os = "linux")]
 mod linux {
-    use super::{Layout, NonNull, kept};
-    use std::alloc::{GlobalAlloc, System};
+    use super::kept;
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::ptr::NonNull;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// The smallest array placed here: 4 MiB, from which `NumPy` asks for large pages too. A
@@ -289,64 +303,12 @@ mod linux {
     }
 }
 
-/// The blocks of other systems, which are all the system allocator's own.
-#[cfg(not(target_os = "linux"))]
-mod elsewhere {
-    use super::{Layout, NonNull};
-
-    /// `None`: every array takes a block of just its size.
-    pub(crate) fn whole(_: Layout) -> Option<Layout> {
-        None
-    }
-
-    /// Nothing: the limits are glibc's.
-    pub(crate) fn raise() {}
-
-    /// The layout itself: every block has pages of its own.
-    pub(crate) fn apart(layout: Layout) -> Layout {
-        layout
-    }
-
-    /// Nothing, as for `raise`.
-    pub(crate) fn freed(_: usize) {}
-
-    /// Never called, since `whole` gives no block.
-    pub(crate) fn allocate(_: Layout, _: Layout, _: bool) -> *mut u8 {
-        std::ptr::null_mut()
-    }
-
-    /// `false`: no block is kept.
-    pub(crate) fn release() -> bool {
-        false
-    }
-
-    /// The block, whose pages the system chose.
-    pub(crate) fn plain(block: *mut u8, _: Layout) -> *mut u8 {
-        block
-    }
-
-    /// Nothing: the system chose the pages.
-    ///
-    /// # Safety
-    ///
-    /// None is needed; the signature is that of Linux.
-    #[allow(unsafe_code, reason = "has the signature of the Linux function")]
-    pub(crate) unsafe fn touch(_: NonNull<u8>, _: usize) {}
-
-    /// Never called, since `whole` gives no block.
-    ///
-    /// # Safety
-    ///
-    /// None is needed; the signature is that of Linux.
-    #[allow(unsafe_code, reason = "has the signature of the Linux function")]
-    pub(crate) unsafe fn deallocate(_: NonNull<u8>, _: Layout, _: Layout) {}
-}
-
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
+    use super::kept;
     use super::linux::{LARGE, LINE, STARTS, STEP, scattered, stepped, whole};
-    use super::{Layout, kept};
     use crate::memory::{allocate, allocate_zeroed, array_layout, deallocate, resize};
+    use std::alloc::Layout;
 
     #[test]
     fn only_a_large_array_gets_a_larger_block() {

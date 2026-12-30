@@ -1,7 +1,7 @@
 """Internal file of `images.filters` (roadmap 4.8.10.1): the filters that blur and sharpen. A
 program imports the functions from `images.filters`.
 
-The maths is in `images_gauss`, `images_ranks`, `images_smooth` and `images_edges`, which name their
+The maths is in `images_gauss`, `images_ranks`, `images_order` and `images_edges`, which name their
 sources.
 """
 
@@ -10,9 +10,10 @@ from images_checks import check_count, check_finite, check_radius
 from images_edges import sharpened
 from images_gauss import blurred_bytes, blurred_floats, blurred_words
 from images_light import image_of, light_of
-from images_modes import depth_in
+from images_modes import channels_in, depth_in
+from images_order import median_floats
 from images_ranks import median_bytes, median_words
-from images_smooth import Neighborhood, median_blurred
+from images_sharpen import sharpened_bytes
 from images_solid import solid_mode
 from images_whole import is_empty
 
@@ -57,8 +58,7 @@ def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
     """The picture with each sample replaced by the middle one, in order, of those in the circle of
     `radius` pixels around it. Specks vanish and edges stay sharp. The edge pixels repeat outwards.
 
-    For 8-bit and 16-bit pictures the time grows with the radius, and the memory with its square.
-    For float ones the time grows a little faster than its square, and is much longer.
+    The time grows with the radius, and the memory with its square.
 
     ```python
     def main() -> Raises[None, OSError | ValueError]:
@@ -78,9 +78,7 @@ def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
     if depth == 16:
         return Image._of(median_words(image.to_array(u16), radius))
     # The order of sRGB numbers is that of their light.
-    pixels = image.convert("RGBA;F").to_array(f32).astype(f64)
-    middle = median_blurred(pixels, radius, Neighborhood.CIRCLE, 0.5, 0.5)
-    return Image._of(middle.astype(f32)).convert(solid_mode(image))
+    return Image._of(median_floats(image.to_array(f32), radius))
 
 
 def unsharp_mask(
@@ -104,4 +102,7 @@ def unsharp_mask(
     check_finite(threshold)
     if threshold < 0.0:
         raise ValueError("threshold must be >= 0")
-    return image_of(sharpened(light_of(image), radius, amount, threshold), solid_mode(image))
+    mode = solid_mode(image)
+    if threshold == 0.0 and depth_in(mode) == 8 and channels_in(mode) >= 3:
+        return Image._of(sharpened_bytes(image.to_array(u8), radius, amount))
+    return image_of(sharpened(light_of(image), radius, amount, threshold), mode)

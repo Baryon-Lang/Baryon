@@ -1,0 +1,344 @@
+"""Internal file of the image library (roadmap 4.6.4.1, 4.6.4.2 and 4.8.191): reads the coded data
+of a JPEG scan. A program cannot import this file.
+
+`read_scan` reads the blocks one after another into the coefficients of the `Frame`. Where a file
+is large and has one scan alone, as most photographs do, every core reads some of the rows instead:
+`jpeg_ahead` finds where each starts. Each row goes on to its samples at once, on one core too, so
+the coefficients of the whole picture are never held.
+"""
+
+from os import ErrorKind, cpu_count
+
+from jpeg_ahead import Ways, pass_group, starts_of, ways_of
+from jpeg_codes import (
+    BAD_CODE,
+    Bits,
+    Codes,
+    bits_at,
+    codes_of,
+    first_of_ac,
+    first_of_dc,
+    more_of_ac,
+    more_of_dc,
+    whole_block,
+    zigzag,
+)
+from jpeg_pixels import Component, Factors, factors_of, group_row
+
+_MANY: Final = 200  # groups of blocks, for which a larger table pays
+_LARGE: Final = 100000  # bytes of coded data, for which it pays to read rows on their own
+
+
+class Frame(Struct):
+    """What the frame header says, and the coefficients read so far."""
+
+    numbers: Array[i16, 2]  # the 64 coefficients of each block, rows of 8, component by component;
+    # no blocks before a scan needs them
+    samples: Array[u8, 2]  # as `samples_of` gives them, or no rows until they are known
+    lows: Array[int, 2]  # for each component and place, its lowest bit read so far, or -1
+    parts: list[Component]
+    width: int
+    height: int
+    across: int  # how many groups of blocks an interleaved scan has in a row
+    down: int  # and how many rows of them
+    progressive: bool
+
+
+class Tables(Struct):
+    """The tables as the file has defined them so far. Each kind has four places."""
+
+    divisors: Array[int, 2]  # the 64 quantization numbers of each place, in the file's order
+    is_known: Array[bool, 1]  # whether each place of `divisors` is defined
+    codes: list[Array[u8, 1]]  # the Huffman tables: those for first coefficients, then the others
+    interval: int  # the groups of blocks between restart markers, or 0 for no markers
+
+
+class Scan(Struct):
+    """What a scan header says."""
+
+    parts: list[int]  # the components in the scan, by their place in the frame
+    firsts: list[int]  # for each, which Huffman table its first coefficients use
+    others: list[int]  # and which its other ones
+    band: tuple[int, int]  # the first and last place of the coefficients in the scan
+    high: int  # the lowest bit read before, or 0 in a first scan
+    low: int  # the lowest bit in this scan
+
+
+class _Coded(Struct):
+    """The coded data of a scan, and what it takes to read it."""
+
+    data: Array[u8, 1]  # without the zeros and markers between, as `_unstuffed` gives it
+    ends: list[int]  # where each piece between restart markers ends
+    interval: int  # how many groups a piece has, but for the last
+    firsts: list[Codes]  # the codes of the first coefficients, for each component of the scan
+    others: list[Codes]  # and of the others
+    order: Array[int, 1]  # `zigzag()`
+    across: int  # how many groups of blocks there are in a row
+    down: int  # and how many rows of them
+
+
+class _Rows(Struct):
+    """What a row of groups holds, in a scan that has all of a picture."""
+
+    blocks: int
+    kinds: list[int]  # for each block of a group, its component's place in the scan
+    corners: list[int]  # for each component of the scan, where its blocks start in the row
+    places: list[int]  # the same for each component of the frame
+    factors: Factors  # of the components of the frame
+
+
+def bad_jpeg(message: str) -> OSError:
+    """The error for a file that breaks the JPEG standard as `message` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "JPEG file: " + message, "")
+
+
+def read_scan(
+    data: Array[u8, 1], start: int, frame: InOut[Frame], scan: Scan, tables: Tables
+) -> Raises[int, OSError]:
+    """Reads the coded data of `scan`, from byte `start` on, into the frame's coefficients or its
+    samples. The result is where the marker after it starts."""
+    firsts = _codes(tables, scan.firsts, scan.band[0] == 0 and scan.high == 0, False)
+    is_large = not frame.progressive and frame.across * frame.down >= _MANY
+    others = _codes(tables, scan.others, scan.band[1] > 0, is_large)
+    parts, ends, after = _unstuffed(data, start)
+    across, down = frame.across, frame.down
+    if len(scan.parts) == 1:  # then the blocks that only fill up a group are not in the scan
+        only = scan.parts[0]
+        across = (frame.parts[only].columns + 7) // 8
+        down = (frame.parts[only].rows + 7) // 8
+    groups = across * down
+    interval = tables.interval if tables.interval > 0 else groups
+    if len(ends) < (groups + interval - 1) // interval:
+        raise bad_jpeg("its image data is cut short")
+    coded = _Coded(parts, ends, interval, firsts, others, zigzag(), across, down)
+    if is_large and len(coded.data) >= _LARGE and len(scan.parts) == len(frame.parts):
+        rows = _rows_of(coded, frame.parts, scan)
+        if cpu_count() == 1:
+            frame.samples = _read_in_order(coded, rows, frame.parts, scan)
+        else:
+            frame.samples = _read_side_by_side(coded, rows, frame.parts, scan)
+        if frame.samples.shape[0] > 0:
+            return after
+    if frame.numbers.shape[0] == 0:
+        blocks = 0
+        for part in frame.parts:
+            blocks += part.blocks_down * part.blocks_across
+        frame.numbers = Array.zeros((blocks, 64), i16)
+    bits = Bits(0, 0, 0, 0, 0)
+    before = Array.zeros(len(scan.parts), int)
+    corners = [frame.parts[part].first for part in scan.parts]
+    _read_groups(coded, bits, before, 0, groups, frame.parts, scan, corners, frame.numbers)
+    return after
+
+
+def _read_groups(
+    coded: _Coded,
+    bits: InOut[Bits],
+    before: InOut[Array[int, 1]],
+    begin: int,
+    stop: int,
+    parts: list[Component],
+    scan: Scan,
+    corners: list[int],
+    numbers: InOut[Array[i16, 2]],
+) -> Raises[None, OSError]:
+    """Reads the groups from `begin` to before `stop` into `numbers`. `bits` stands at the first,
+    which starts a row of groups, `before` has the first coefficients of the last blocks before it,
+    and the row's blocks of each component of `scan` start at `corners`."""
+    is_alone = len(scan.parts) == 1
+    is_whole = scan.band == (0, 63)
+    piece = max(0, begin - 1) // coded.interval  # the one before, if a new one starts here
+    left = (piece + 1) * coded.interval - begin
+    end = coded.ends[piece]
+    for group in range(begin, stop):
+        if left == 0:
+            bits.position, bits.count, bits.run = end, 0, 0
+            piece, left = piece + 1, coded.interval
+            end = coded.ends[piece]
+            for i in range(len(before)):
+                before[i] = 0
+        left -= 1
+        group_row, group_column = (group - begin) // coded.across, group % coded.across
+        for i in range(len(scan.parts)):
+            part = scan.parts[i]
+            wide = 1 if is_alone else parts[part].across
+            high = 1 if is_alone else parts[part].down
+            stride = parts[part].blocks_across
+            corner = corners[i] + group_row * high * stride + group_column * wide
+            for place in range(wide * high):
+                block = corner + place // wide * stride + place % wide
+                if is_whole:
+                    before[i] = whole_block(
+                        bits, coded.data, coded.firsts[i], coded.others[i], coded.order, numbers,
+                        block, before[i],
+                    )
+                elif scan.band[0] > 0 and scan.high == 0:
+                    first_of_ac(
+                        bits, coded.data, coded.others[i], coded.order, numbers, block, scan.band,
+                        scan.low,
+                    )
+                elif scan.band[0] > 0:
+                    more_of_ac(
+                        bits, coded.data, coded.others[i], coded.order, numbers, block, scan.band,
+                        scan.low,
+                    )
+                elif scan.high == 0:
+                    before[i] = first_of_dc(
+                        bits, coded.data, coded.firsts[i], numbers, block, before[i], scan.low
+                    )
+                else:
+                    more_of_dc(bits, coded.data, numbers, block, scan.low)
+        if 8 * bits.position - bits.count > 8 * end:
+            raise bad_jpeg("its image data is cut short")
+        if bits.fault != 0:
+            what = "has an unknown code" if bits.fault == BAD_CODE else "has a number out of range"
+            raise bad_jpeg("its image data " + what)
+
+
+def _rows_of(coded: _Coded, parts: list[Component], scan: Scan) -> _Rows:
+    """The rows of groups of a `scan` that has all components of the picture."""
+    kinds: list[int] = []
+    corners: list[int] = []
+    places = [0 for _ in parts]
+    blocks = 0
+    for i in range(len(scan.parts)):
+        part = scan.parts[i]
+        corners.append(blocks)
+        places[part] = blocks
+        blocks += parts[part].down * parts[part].blocks_across
+        for _ in range(parts[part].down * parts[part].across):
+            kinds.append(i)
+    return _Rows(blocks, kinds, corners, places, factors_of(parts))
+
+
+def _read_in_order(
+    coded: _Coded, rows: _Rows, parts: list[Component], scan: Scan
+) -> Raises[Array[u8, 2], OSError]:
+    """The samples of a scan that holds all of a picture, one row of groups after another."""
+    result: Array[u8, 2] = Array.zeros((coded.down, 64 * rows.blocks), u8)
+    bits = Bits(0, 0, 0, 0, 0)
+    before = Array.zeros(len(scan.parts), int)
+    for row in range(coded.down):
+        first = row * coded.across
+        numbers: Array[i16, 2] = Array.zeros((rows.blocks, 64), i16)
+        _read_groups(
+            coded, bits, before, first, first + coded.across, parts, scan, rows.corners, numbers
+        )
+        result[row, :] = group_row(numbers, rows.places, parts, rows.factors)
+    return result
+
+
+def _read_side_by_side(
+    coded: _Coded, rows: _Rows, parts: list[Component], scan: Scan
+) -> Array[u8, 2]:
+    """What `_read_in_order` gives, read on every core. No rows if that does not pay or if the data
+    is damaged: then `_read_groups` finds what is wrong."""
+    ways = ways_of(Array(rows.kinds), coded.firsts, coded.others)
+    if len(coded.ends) > 1:
+        starts = _after_markers(coded)
+    else:
+        starts = starts_of(coded.data, coded.ends[0], ways, coded.across, coded.down)
+    if starts.shape[0] < coded.down:
+        return Array.zeros((0, 0), u8)
+    result: Array[u8, 2] = Array.zeros((coded.down, 64 * rows.blocks), u8)
+    is_sound = Array.zeros(coded.down, bool)
+    for row in prange(coded.down):
+        line = _read_row(coded, rows, parts, scan, ways, starts[row, :], row)
+        if len(line) > 0:
+            result[row, :] = line
+            is_sound[row] = True
+    for row in range(coded.down):
+        if not is_sound[row]:
+            return Array.zeros((0, 0), u8)
+    return result
+
+
+def _after_markers(coded: _Coded) -> Array[int, 2]:
+    """For each row of groups the mark, as `starts_of` gives it, of the last restart marker before
+    it. No rows if those lie so far apart that most groups would be passed several times."""
+    if coded.interval > 2 * coded.across:
+        return Array.zeros((0, 0), int)
+    result = Array.zeros((coded.down, 2 + len(coded.firsts)), int)
+    for row in range(coded.down):
+        piece = row * coded.across // coded.interval
+        result[row, 0] = 8 * coded.ends[piece - 1] if piece > 0 else 0
+        result[row, 1] = piece * coded.interval
+    return result
+
+
+def _read_row(
+    coded: _Coded,
+    rows: _Rows,
+    parts: list[Component],
+    scan: Scan,
+    ways: Ways,
+    start: Array[int, 1],
+    row: int,
+) -> Array[u8, 1]:
+    """The samples of one row of groups, as `group_row` gives them. `start` is a mark at or before
+    it. Empty if the data is damaged."""
+    bits = bits_at(coded.data, start[0])
+    before = start[2:].copy()
+    first = row * coded.across
+    for _ in range(start[1], first):
+        pass_group(bits, coded.data, ways, before)
+    numbers: Array[i16, 2] = Array.zeros((rows.blocks, 64), i16)
+    try:
+        _read_groups(
+            coded, bits, before, first, first + coded.across, parts, scan, rows.corners, numbers
+        )
+    except OSError:
+        return Array.zeros(0, u8)
+    return group_row(numbers, rows.places, parts, rows.factors)
+
+
+def _codes(
+    tables: Tables, places: list[int], is_used: bool, is_direct: bool
+) -> Raises[list[Codes], OSError]:
+    """The Huffman codes at `places` of the tables, ready to decode, or empty ones if the scan does
+    not use them. `is_direct` is that of `codes_of`."""
+    result: list[Codes] = []
+    for place in places:
+        if not is_used:
+            result.append(codes_of(Array.zeros(17, u8), False))
+            continue
+        if len(tables.codes[place]) == 0:
+            raise bad_jpeg("a Huffman table is missing")
+        codes = codes_of(tables.codes[place], is_direct)
+        if len(codes.symbols) == 0:
+            raise bad_jpeg("a Huffman table is damaged")
+        result.append(codes)
+    return result
+
+
+def _unstuffed(data: Array[u8, 1], start: int) -> tuple[Array[u8, 1], list[int], int]:
+    """The coded data from byte `start` on, up to a marker that is not a restart, without the zeros
+    that follow a byte of 255 and without the restart markers; where each piece between those ends;
+    and where the marker is. Four bytes of zeros follow, so that the last ones can be loaded."""
+    after = start
+    while after + 1 < len(data):
+        if data[after] == 0xFF:
+            kind = int(data[after + 1])
+            if kind != 0x00 and kind != 0xFF and not 0xD0 <= kind <= 0xD7:
+                break
+        after += 1
+    if after + 1 >= len(data):
+        after = len(data)
+    coded: Array[u8, 1] = Array.zeros(after - start + 4, u8)
+    ends: list[int] = []
+    at, size = start, 0
+    while at < after:
+        byte = int(data[at])
+        at += 1
+        if byte == 0xFF and at < after:
+            kind = int(data[at])
+            if kind == 0xFF:
+                continue  # a marker may have more than one byte of 255 before it
+            at += 1
+            if kind != 0x00:
+                ends.append(size)
+                continue
+        coded[size] = u8(byte)
+        size += 1
+    ends.append(size)
+    return (coded, ends, after)

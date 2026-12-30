@@ -1,0 +1,273 @@
+"""Internal file of the image library (roadmap 4.8.20): what an OpenEXR file says before its
+pixels. A program cannot import this file.
+
+From "OpenEXR File Layout", which the OpenEXR project publishes. A file has one part or several,
+each with a list of named attributes, then for each part a table of where its chunks are, and then
+the chunks: some lines, or a tile, of all channels of a part. Every number has its lowest byte
+first.
+
+What is not supported is an error that names it, never a guess at the picture.
+"""
+
+from math import isfinite
+from os import ErrorKind
+
+UINT: Final = 0  # the types of a channel: whole numbers of 32 bits
+HALF: Final = 1  # floats of 16 bits
+FLOAT: Final = 2  # floats of 32 bits
+
+NONE: Final = 0  # how the chunks are packed
+RLE: Final = 1
+ZIPS: Final = 2
+ZIP: Final = 3
+PIZ: Final = 4
+PXR24: Final = 5
+B44: Final = 6
+B44A: Final = 7
+
+_MOST_CHANNELS: Final = 1024  # in a part, and more than any program writes
+_MOST_PARTS: Final = 1024
+_FARTHEST: Final = 1073741824  # how far from 0 a window may reach, as in the official library
+
+
+class ExrChannel(Struct):
+    """One channel of a part."""
+
+    name: str
+    kind: int  # `UINT`, `HALF` or `FLOAT`
+    is_even: bool  # whether equal steps of its numbers look equal, which `B44` asks
+
+    def bytes(self) -> int:
+        """How many bytes a number takes."""
+        return 2 if self.kind == HALF else 4
+
+
+class ExrPart(Struct):
+    """One part of a file: a picture of its own, with its channels."""
+
+    name: str  # empty when the file gives none
+    channels: list[ExrChannel]  # in the order of their names, as their numbers lie in a chunk
+    packing: int  # `NONE` to `B44A`
+    window: tuple[int, int, int, int]  # the left, top, right and bottom of what has pixels
+    shown: tuple[int, int, int, int]  # and of the picture as it is to be shown
+    tile: tuple[int, int]  # the width and height of a tile; 0 and 0 when it has lines instead
+    primaries: list[float]  # x and y of red, green, blue and white; empty when it gives none
+    table: int  # where the table of its chunks starts
+    number: int  # which part of the file it is
+    is_numbered: bool  # whether each chunk starts with that
+
+    def line_bytes(self) -> int:
+        """How many bytes one pixel takes in all its channels."""
+        return sum([channel.bytes() for channel in self.channels])
+
+
+class _Attributes(Struct):
+    """The attributes of a part that are needed here, as they are found."""
+
+    part: ExrPart
+    kind: str  # "scanlineimage" and the like; empty when the file gives none
+    chunks: int  # how many it says there are, or -1
+    has_channels: bool
+    has_window: bool
+    has_shown: bool
+    has_packing: bool
+
+
+def bad_exr(problem: str) -> OSError:
+    """The error for a file that breaks the layout, or uses what is not supported."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "OpenEXR file: " + problem, "")
+
+
+def is_exr(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as an OpenEXR file does."""
+    return len(data) >= 8 and exr_word(data, 0) == 20000630
+
+
+def exr_word(data: Array[u8, 1], at: int) -> int:
+    """The number of 32 bits, without a sign, at byte `at`."""
+    return (
+        int(data[at]) | int(data[at + 1]) << 8 | int(data[at + 2]) << 16 | int(data[at + 3]) << 24
+    )
+
+
+def exr_signed(data: Array[u8, 1], at: int) -> int:
+    """The same with a sign."""
+    value = exr_word(data, at)
+    return value - (1 << 32) if value >= 1 << 31 else value
+
+
+def lines_in(packing: int) -> int:
+    """How many lines a chunk has at most."""
+    return [1, 1, 1, 16, 32, 16, 32, 32][packing]
+
+
+def _text(data: Array[u8, 1], at: int, end: int) -> Raises[tuple[str, int], OSError]:
+    """The text at `at`, up to a 0 that must come before `end`, and where the next thing is."""
+    last = at
+    while last < end and data[last] != 0:
+        last += 1
+    if last >= end or last - at > 255:
+        raise bad_exr("a name in its header is damaged")
+    return (_letters(data, at, last), last + 1)
+
+
+def _letters(data: Array[u8, 1], start: int, end: int) -> str:
+    """The text of the bytes from `start` to `end`. One beyond ASCII becomes a question mark."""
+    return "".join([chr(int(data[k])) if data[k] < 128 else "?" for k in range(start, end)])
+
+
+def exr_parts(data: Array[u8, 1]) -> Raises[list[ExrPart], OSError]:
+    """The parts of `data`, the bytes of a whole file.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a damaged file, one of a later version, or one whose
+    first part, or any before the last, uses what is not supported.
+    """
+    if not is_exr(data):
+        raise bad_exr("the first bytes are not an OpenEXR file's")
+    version = exr_word(data, 4)
+    if version & 255 != 2 or version & ~0x1EFF != 0:
+        raise bad_exr(f"version {version & 255} with the flags {version >> 8} is not supported")
+    has_tiles, has_parts = version & 0x200 != 0, version & 0x1000 != 0
+    if version & 0x800 != 0 and not has_parts:
+        raise bad_exr("deep pictures are not supported")
+    held: list[_Attributes] = []
+    at = 8
+    while True:
+        found, at = _attributes(data, at)
+        found.part.number = len(held)
+        found.part.is_numbered = has_parts
+        if not has_parts:
+            found.kind = "tiledimage" if has_tiles else "scanlineimage"
+        held.append(found)
+        if not has_parts:
+            break
+        if at >= len(data):
+            raise bad_exr("it ends inside its header")
+        if data[at] == 0:  # an empty list ends the parts
+            at += 1
+            break
+        if len(held) == _MOST_PARTS:
+            raise bad_exr(f"it has more than {_MOST_PARTS} parts")
+    parts: list[ExrPart] = []
+    for i in range(len(held)):
+        _check(held[i], has_parts)
+        held[i].part.table = at
+        if has_parts:
+            at += 8 * held[i].chunks
+        parts.append(held[i].part.copy())
+    return parts
+
+
+def _attributes(data: Array[u8, 1], start: int) -> Raises[tuple[_Attributes, int], OSError]:
+    """The attributes of one part, whose list starts at `start`, and where it ends."""
+    nowhere = (0, 0, 0, 0)
+    part = ExrPart("", [], NONE, nowhere, nowhere, (0, 0), [], 0, 0, False)
+    found = _Attributes(part, "", -1, False, False, False, False)
+    at = start
+    while True:
+        if at >= len(data):
+            raise bad_exr("it ends inside its header")
+        if data[at] == 0:
+            return (found, at + 1)
+        name, at = _text(data, at, len(data))
+        kind, at = _text(data, at, len(data))
+        if at > len(data) - 4 or exr_word(data, at) > len(data) - at - 4:
+            raise bad_exr("it ends inside its header")
+        size = exr_word(data, at)
+        at += 4
+        _take(data, at, size, name, kind, found)
+        at += size
+
+
+def _take(
+    data: Array[u8, 1], at: int, size: int, name: str, kind: str, found: InOut[_Attributes]
+) -> Raises[None, OSError]:
+    """Keeps the attribute `name` of a `kind`, whose `size` bytes are at `at`, when it is needed."""
+    if name == "channels" and kind == "chlist":
+        found.part.channels = _channels(data, at, at + size)
+        found.has_channels = True
+    elif name == "compression" and kind == "compression" and size == 1:
+        found.part.packing = _packing(int(data[at]))
+        found.has_packing = True
+    elif name == "dataWindow" and kind == "box2i" and size == 16:
+        found.part.window = _window(data, at)
+        found.has_window = True
+    elif name == "displayWindow" and kind == "box2i" and size == 16:
+        found.part.shown = _window(data, at)
+        found.has_shown = True
+    elif name == "tiles" and kind == "tiledesc" and size == 9:
+        found.part.tile = (exr_word(data, at), exr_word(data, at + 4))
+    elif name == "chunkCount" and kind == "int" and size == 4:
+        found.chunks = exr_signed(data, at)
+    elif name == "type" and kind == "string":
+        found.kind = _letters(data, at, at + size)
+    elif name == "name" and kind == "string":
+        found.part.name = _letters(data, at, at + size)
+    elif name == "chromaticities" and kind == "chromaticities" and size == 32:
+        numbers = Array.frombuffer(data[at:at + 32].copy(), f32)
+        found.part.primaries = [float(number) for number in numbers]
+
+
+def _window(data: Array[u8, 1], at: int) -> Raises[tuple[int, int, int, int], OSError]:
+    """The left, top, right and bottom of the window at `at`. In the file its last column and line
+    belong to it, here the right and the bottom are the ones after them."""
+    left, top = exr_signed(data, at), exr_signed(data, at + 4)
+    right, bottom = exr_signed(data, at + 8) + 1, exr_signed(data, at + 12) + 1
+    if right <= left or bottom <= top:
+        raise bad_exr("one of its windows is empty")
+    if min(left, top) < -_FARTHEST or max(right, bottom) > _FARTHEST:
+        raise bad_exr("one of its windows is too far away")
+    return (left, top, right, bottom)
+
+
+def _channels(data: Array[u8, 1], start: int, end: int) -> Raises[list[ExrChannel], OSError]:
+    """The channels in the list from `start` to `end`."""
+    channels: list[ExrChannel] = []
+    at = start
+    while at < end and data[at] != 0:
+        name, at = _text(data, at, end)
+        if at > end - 16:
+            raise bad_exr("its list of channels is damaged")
+        kind = exr_word(data, at)
+        if kind > FLOAT:
+            raise bad_exr(f"its channel \"{name}\" has numbers of an unknown type")
+        if exr_word(data, at + 8) != 1 or exr_word(data, at + 12) != 1:
+            raise bad_exr(f"its channel \"{name}\" does not have every pixel, "
+                          "which is not supported")
+        if len(channels) == _MOST_CHANNELS:
+            raise bad_exr(f"a part has more than {_MOST_CHANNELS} channels")
+        channels.append(ExrChannel(name.copy(), kind, data[at + 4] != 0))
+        at += 16
+    if len(channels) == 0:
+        raise bad_exr("a part has no channels")
+    return channels
+
+
+def _packing(number: int) -> Raises[int, OSError]:
+    """`number`, which says how the chunks are packed, when it is one of those above."""
+    if number <= B44A:
+        return number
+    names = ["DWAA", "DWAB", "HTJ2K256", "HTJ2K32", "LJ2K", "ZSTD"]
+    if number - 8 < len(names):
+        raise bad_exr(f"compression {names[number - 8]} is not supported")
+    raise bad_exr(f"compression {number} is not known")
+
+
+def _check(found: InOut[_Attributes], has_parts: bool) -> Raises[None, OSError]:
+    """Raises unless a part has every attribute that it must, and is of a kind that is supported."""
+    if not (found.has_channels and found.has_packing and found.has_window and found.has_shown):
+        raise bad_exr("a part does not say its channels, its size or how it is packed")
+    if found.kind == "deepscanline" or found.kind == "deeptile":
+        raise bad_exr("deep pictures are not supported")
+    if found.kind == "scanlineimage":
+        found.part.tile = (0, 0)
+    elif found.kind != "tiledimage":
+        raise bad_exr("a part is of an unknown kind")
+    elif min(found.part.tile) < 1 or max(found.part.tile) > _FARTHEST:
+        raise bad_exr("the size of its tiles is missing or damaged")
+    if has_parts and found.chunks < 1:
+        raise bad_exr("a part does not say how many chunks it has")
+    if len(found.part.primaries) > 0 and not all(isfinite(x) for x in found.part.primaries):
+        found.part.primaries = []

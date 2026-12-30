@@ -116,7 +116,7 @@ fn the_brushes_pages_print_what_they_say() -> io::Result<()> {
     page_holds(
         "image-resources",
         include_str!("../../../../docs/reference/image-resources.md"),
-        2,
+        3,
     )
 }
 
@@ -384,6 +384,24 @@ a damaged file
 a pattern file of an unknown version
 a picture of too many pixels
 a damaged file
+No such file or directory
+tables
+[3.0, 3.0, 3.0] [255, 0, 0, 255] [102, 100, 40, 255]
+[2.0, 2.0, 2.0] [255, 0, 0, 255] [102, 100, 40, 255]
+the file is no .cube file
+the file is no .cube file
+not 2 by 2 by 2 colours
+not 2 by 2 by 2 colours
+a colour has 3 numbers, not 2
+a table has 2 to 255 along each side
+a table has 2 to 255 along each side
+a table has 2 to 255 along each side
+x is no number
+1e999 is no number
+LUT_1D_SIZE in a .cube file is not built yet
+a table for colours beyond 0 to 1 is not built yet
+a table for colours beyond 0 to 1 is not built yet
+a table for colours beyond 0 to 1 is not built yet
 No such file or directory
 ";
 

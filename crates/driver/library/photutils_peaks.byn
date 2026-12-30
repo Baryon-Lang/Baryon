@@ -7,13 +7,10 @@ A pixel is a peak when it equals the maximum filter of the image about it, SciPy
 `min_separation`, the neighbourhood is the circle of that radius, found as Photutils finds it:
 the largest boxes inside and around the circle settle most pixels, and the few between them are
 checked against the circle itself. Every pixel tied for a circle's maximum is a peak there, so
-the ties are then thinned as Photutils thins them: each connected plateau becomes its pixel
-nearest the plateau's centroid, and of the equal peaks still `min_separation` or closer, the one
-of the largest plateau is kept, the first in row order for equal plateaus.
+`photutils_peakties` then thins the ties.
 
-Two peaks closer than `min_separation` are always equal, since each is the other's
-neighbourhood maximum, so the last step compares only peaks of one value: Photutils searches
-them with a k-d tree, and this file walks each run of equal values, which finds the same pairs.
+Few pixels lie above the threshold as a rule, so `photutils_peakscan` compares only those with
+their neighbours. The image is filtered when they are many, with the same peaks.
 
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -21,22 +18,17 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 import warnings
 
-from math import inf, isfinite, nan, sqrt
+from math import inf, nan, sqrt
 
-from ndimage_measure import label
 from ndimage_rank import extreme_box, maximum_filter
 from photutils_exceptions import NoDetectionsWarning
+from photutils_peakscan import Surroundings, scanned, surroundings
+from photutils_peakties import Peaks, collapse_plateaus, remove_tied
 
 # The radius below which Photutils filters with the circle itself rather than with boxes.
 _MIN_FAST_RADIUS: Final = 4.0
-
-
-class Peaks(Struct):
-    """Peak pixels in row order: their rows, columns, values and plateau sizes."""
-
-    y: list[int]  # each peak's row
-    x: list[int]  # each peak's column
-    pixels: list[int]  # the pixels in each peak's plateau, 1 for a single pixel
+_ALONE: Final = 100000  # pixels: fewer are read before the other cores have started
+_LARGE: Final = 16  # times the columns of the image: larger areas are filtered
 
 
 def circle(radius: f64) -> Array[bool, 2]:
@@ -44,7 +36,7 @@ def circle(radius: f64) -> Array[bool, 2]:
     `2 * int(radius) + 1`, as Photutils' `_circular_footprint`."""
     half = int(radius)
     side = 2 * half + 1
-    footprint: Array[bool, 2] = Array.zeros((side, side)) != 0.0
+    footprint: Array[bool, 2] = Array.zeros((side, side), bool)
     for a in range(side):
         for b in range(side):
             dy = a - half
@@ -106,26 +98,6 @@ def circular_peaks(
     return peaks
 
 
-def _has_plateau(mask: Array[bool, 2], diagonals: bool) -> bool:
-    """Whether two peak pixels touch, along a row or column, or diagonally with `diagonals`."""
-    rows = mask.shape[0]
-    columns = mask.shape[1]
-    for y in range(rows):
-        for x in range(columns):
-            if not mask[y, x]:
-                continue
-            if x + 1 < columns and mask[y, x + 1]:
-                return True
-            if y + 1 < rows and mask[y + 1, x]:
-                return True
-            if diagonals and y + 1 < rows:
-                if x + 1 < columns and mask[y + 1, x + 1]:
-                    return True
-                if x > 0 and mask[y + 1, x - 1]:
-                    return True
-    return False
-
-
 def _row_order(mask: Array[bool, 2]) -> Peaks:
     """The True pixels of `mask` in row order, each a plateau of one pixel."""
     peaks = Peaks(y=[], x=[], pixels=[])
@@ -138,115 +110,37 @@ def _row_order(mask: Array[bool, 2]) -> Peaks:
     return peaks
 
 
-def collapse_plateaus(mask: Array[bool, 2], radius: f64) -> Raises[Peaks, RuntimeError]:
-    """The peaks of `mask` with each connected plateau cut to its pixel nearest the plateau's
-    centroid, the first in row order on a tie, as Photutils' `_collapse_plateaus`. Diagonal
-    pixels touch only for `radius` of at least the square root of 2; below 1 nothing touches."""
-    if radius < 1.0:
-        return _row_order(mask)
-    diagonals = radius * radius >= 2.0
-    if not _has_plateau(mask, diagonals):
-        return _row_order(mask)
-    structure: Array[bool, 2] | None = None
-    if diagonals:
-        structure = Array.zeros((3, 3)) == 0.0
-    labels, count = label(mask, structure)
-    pixels: Array[int, 1] = Array.zeros(count, dtype=int)
-    y_sums: Array[int, 1] = Array.zeros(count, dtype=int)
-    x_sums: Array[int, 1] = Array.zeros(count, dtype=int)
-    for y in range(mask.shape[0]):
-        for x in range(mask.shape[1]):
-            if mask[y, x]:
-                group = labels[y, x] - 1
-                pixels[group] += 1
-                y_sums[group] += y
-                x_sums[group] += x
-    # Photutils measures each pixel's squared distance from its plateau's centroid, times the
-    # plateau's size and less a constant, in integers, so that equal distances are equal.
-    nearest_y: Array[int, 1] = Array.zeros(count, dtype=int)
-    nearest_x: Array[int, 1] = Array.zeros(count, dtype=int)
-    nearest: Array[int, 1] = Array.zeros(count, dtype=int)
-    seen: Array[bool, 1] = Array.zeros(count) != 0.0
-    for y in range(mask.shape[0]):
-        for x in range(mask.shape[1]):
-            if mask[y, x]:
-                group = labels[y, x] - 1
-                distance = pixels[group] * (y * y + x * x) - 2 * (
-                    y * y_sums[group] + x * x_sums[group]
-                )
-                if not seen[group] or distance < nearest[group]:
-                    seen[group] = True
-                    nearest[group] = distance
-                    nearest_y[group] = y
-                    nearest_x[group] = x
+def _rows_of(found: list[Array[int, 1]]) -> Peaks:
+    """The peaks at the columns `found` of each row, each a plateau of one pixel."""
     peaks = Peaks(y=[], x=[], pixels=[])
-    for y in range(mask.shape[0]):
-        for x in range(mask.shape[1]):
-            if mask[y, x]:
-                group = labels[y, x] - 1
-                if nearest_y[group] == y and nearest_x[group] == x:
-                    peaks.y.append(y)
-                    peaks.x.append(x)
-                    peaks.pixels.append(pixels[group])
+    for y in range(len(found)):
+        for x in found[y]:
+            peaks.y.append(y)
+            peaks.x.append(x)
+            peaks.pixels.append(1)
     return peaks
-
-
-def remove_tied(peaks: Peaks, values: Array[f64, 1], radius: f64) -> Array[bool, 1]:
-    """Which peaks to keep: of equal peaks `radius` or closer, the one of the largest plateau,
-    the first in row order for equal plateaus, kept greedily, as `_remove_tied_peaks`."""
-    count = len(values)
-    keep: Array[bool, 1] = Array.zeros(count) == 0.0
-    if count < 2:
-        return keep
-    # Largest value first, then largest plateau, each stable, so row order breaks the ties.
-    sizes: Array[f64, 1] = Array.zeros(count)
-    for i in range(count):
-        sizes[i] = -f64(peaks.pixels[i])
-    by_size = sizes.argsort()
-    falling: Array[f64, 1] = Array.zeros(count)
-    for i in range(count):
-        falling[i] = -values[by_size[i]]
-    by_value = falling.argsort()
-    order: Array[int, 1] = Array.zeros(count, dtype=int)
-    for i in range(count):
-        order[i] = by_size[by_value[i]]
-    reach = radius * radius
-    start = 0
-    while start < count:
-        end = start + 1
-        while end < count and values[order[end]] == values[order[start]]:
-            end += 1
-        for p in range(start, end):
-            first = order[p]
-            if not keep[first]:
-                continue
-            for q in range(p + 1, end):
-                later = order[q]
-                dy = f64(peaks.y[first] - peaks.y[later])
-                dx = f64(peaks.x[first] - peaks.x[later])
-                if dy * dy + dx * dx <= reach:
-                    keep[later] = False
-        start = end
-    return keep
 
 
 def filled_in(data: Array[f64, 2], mask: Array[bool, 2]) -> Array[f64, 2]:
     """`data` with each pixel `mask` marks set to the smallest of the others, NaN without one, as
-    `find_peaks` fills them so they neither are peaks nor hide one."""
-    smallest = inf
-    found = False
-    for y in range(data.shape[0]):
-        for x in range(data.shape[1]):
-            if not mask[y, x] and (not found or data[y, x] < smallest):
-                smallest = data[y, x]
-                found = True
-    if not found:
-        smallest = nan
-    filled = data.copy()
-    for y in range(data.shape[0]):
-        for x in range(data.shape[1]):
-            if mask[y, x]:
-                filled[y, x] = smallest
+    `find_peaks` fills them so they neither are peaks nor hide one. No other pixel is NaN."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    lowest = Array.fill(rows, inf)
+    kept = 0
+    for y in prange(rows):
+        smallest = inf
+        many = 0
+        for x in range(columns):
+            many += int(not mask[y, x])
+            smallest = min(smallest, inf if mask[y, x] else data[y, x])
+        lowest[y] = smallest
+        kept += many
+    fill = lowest.min() if kept > 0 else nan
+    filled: Array[f64, 2] = Array.zeros((rows, columns))
+    for y in prange(rows):
+        for x in range(columns):
+            filled[y, x] = fill if mask[y, x] else data[y, x]
     return filled
 
 
@@ -288,25 +182,45 @@ def _constant(data: Array[f64, 2]) -> bool:
     return True
 
 
+def _row_left_out(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, y: int,
+) -> tuple[Array[bool, 1], int]:
+    """`_left_out` for row `y` alone, and how many pixels that is."""
+    left: Array[bool, 1] = Array.zeros(data.shape[1], bool)
+    count = 0
+    for x in range(data.shape[1]):
+        out = data[y, x] - data[y, x] != 0.0  # only a finite value less itself is 0
+        left[x] = out
+        count += int(out)
+    if mask is not None:
+        count = 0
+        for x in range(data.shape[1]):
+            out = left[x] | mask[y, x]
+            left[x] = out
+            count += int(out)
+    return (left, count)
+
+
 def _left_out(
     data: Array[f64, 2], mask: Array[bool, 2] | None,
 ) -> Raises[tuple[Array[bool, 2], bool], ValueError]:
     """The masked pixels and those that are not finite, and whether there are any. Raises
     `ValueError` for a mask not of `data`'s shape."""
+    if mask is not None and mask.shape != data.shape:
+        raise ValueError("data and mask must have the same shape")
     bad: Array[bool, 2] = Array.zeros(data.shape, bool)
-    for y in range(data.shape[0]):
-        for x in range(data.shape[1]):
-            bad[y, x] = not isfinite(data[y, x])
-    if mask is not None:
-        if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
-            raise ValueError("data and mask must have the same shape")
-        bad = bad | mask
-    any_bad = False
-    for y in range(data.shape[0]):
-        for x in range(data.shape[1]):
-            if bad[y, x]:
-                any_bad = True
-    return (bad, any_bad)
+    count = 0
+    if data.size < _ALONE:
+        for y in range(data.shape[0]):
+            left, many = _row_left_out(data, mask, y)
+            count += many
+            bad[y, :] = left
+        return (bad, count > 0)
+    for y in prange(data.shape[0]):
+        left, many = _row_left_out(data, mask, y)
+        count += many
+        bad[y, :] = left
+    return (bad, count > 0)
 
 
 def _largest(values: Array[f64, 1], count: int) -> Array[int, 1]:
@@ -396,6 +310,52 @@ def located(
     return _found(data, bad, any_bad, thresholds, footprint, limits)
 
 
+def _surroundings(
+    image: Array[f64, 2], footprint: Array[bool, 2] | None, limits: Limits,
+) -> Surroundings | None:
+    """The pixels each one is compared with, or None when the filters are the way to go: the
+    area is large for the image, or an empty footprint, of which they complain."""
+    most = _LARGE * image.shape[1]
+    if limits.radius > 0.0:
+        if limits.radius * limits.radius > float(most):
+            return None
+        return surroundings(circle(limits.radius), limits.radius >= _MIN_FAST_RADIUS)
+    if footprint is not None:
+        if footprint.size > most or not footprint.any():
+            return None
+        return surroundings(footprint, False)
+    if limits.box_size[0] > most // limits.box_size[1]:
+        return None
+    return surroundings(Array.ones(limits.box_size, bool), False)
+
+
+def _filtered(
+    image: Array[f64, 2], bad: Array[bool, 2], thresholds: Array[f64, 2] | None,
+    footprint: Array[bool, 2] | None, limits: Limits,
+) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
+    """The peaks of `image`, found by filtering the whole of it."""
+    rows = image.shape[0]
+    columns = image.shape[1]
+    border = limits.border
+    peaks: Array[bool, 2]
+    if limits.radius > 0.0:
+        peaks = circular_peaks(image, limits.radius)
+    elif footprint is not None:
+        peaks = image == maximum_filter(image, footprint=footprint, mode="constant", cval=0.0)
+    else:
+        peaks = image == extreme_box(image, limits.box_size, "constant", 0.0, (0, 0), False)
+    for y in prange(rows):
+        for x in range(columns):
+            edge = y < border[0] or y >= rows - border[0]
+            edge = edge or x < border[1] or x >= columns - border[1]
+            limit = limits.threshold
+            if thresholds is not None:
+                limit = thresholds[y, x]
+            if bad[y, x] or edge or not image[y, x] > limit:
+                peaks[y, x] = False
+    return peaks
+
+
 def _found(
     image: Array[f64, 2], bad: Owned[Array[bool, 2]], any_bad: bool,
     thresholds: Array[f64, 2] | None, footprint: Array[bool, 2] | None, limits: Limits,
@@ -407,39 +367,27 @@ def _found(
             "Input data is constant. No local peaks can be found.", NoDetectionsWarning,
         )
         return None
-    rows = image.shape[0]
-    columns = image.shape[1]
     radius = limits.radius
-    border = limits.border
-    threshold = limits.threshold
     most = limits.most
     circular = radius > 0.0
-    peaks: Array[bool, 2]
-    if circular:
-        peaks = circular_peaks(image, radius)
-    elif footprint is not None:
-        peaks = image == maximum_filter(image, footprint=footprint, mode="constant", cval=0.0)
+    found = Peaks(y=[], x=[], pixels=[])
+    around = _surroundings(image, footprint, limits)
+    bright: list[Array[int, 1]] | None = None
+    if around is not None:
+        bright = scanned(image, bad, limits.threshold, thresholds, limits.border, around)
+    if bright is not None:
+        found = _rows_of(bright)
     else:
-        peaks = image == extreme_box(image, limits.box_size, "constant", 0.0, (0, 0), False)
-    for y in prange(rows):
-        for x in range(columns):
-            edge = y < border[0] or y >= rows - border[0]
-            edge = edge or x < border[1] or x >= columns - border[1]
-            limit = threshold
-            if thresholds is not None:
-                limit = thresholds[y, x]
-            if bad[y, x] or edge or not image[y, x] > limit:
-                peaks[y, x] = False
-    found = _row_order(peaks)
+        found = _row_order(_filtered(image, bad, thresholds, footprint, limits))
     if circular:
-        found = collapse_plateaus(peaks, radius)
+        found = collapse_plateaus(found, radius)
     count = len(found.y)
     values: Array[f64, 1] = Array.zeros(count)
     for i in range(count):
         values[i] = image[found.y[i], found.x[i]]
-    keep: Array[bool, 1] = Array.zeros(count) == 0.0
+    keep: Array[bool, 1] = Array.ones(count, bool)
     if circular:
-        keep = remove_tied(found, values, radius)
+        keep = remove_tied(found, radius, image.shape)
     kept: list[int] = []
     for i in range(count):
         if keep[i]:

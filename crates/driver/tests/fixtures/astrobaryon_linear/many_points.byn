@@ -1,0 +1,84 @@
+"""`LinearLSQFitter` with 999 to 5,000 points against what AstroPy 8.0.3 prints (`many_points.txt`,
+from `record_many_points.py`), on both sides of the 1,000 points from which it solves a piece of
+them at a time: a weighted series with a coefficient held fixed, a surface, a weighted plane and a
+line over large x, each with its rank, residual, singular values and covariance to ten digits. And
+the columns a fitter gets are `fit_deriv`'s to the bit, at zeros, NaN and infinite points too."""
+
+from astrobaryon.modeling.fitting import LinearLSQFitter
+from astrobaryon.modeling.models import (
+    Chebyshev1D, Chebyshev2D, Hermite1D, Legendre1D, Legendre2D, Linear1D, Planar2D,
+    Polynomial1D, Polynomial2D,
+)
+from linalg import LinAlgError
+from math import inf, isnan, nan
+
+
+def same(rows: Array[f64, 2], found: Array[f64, 2] | None) -> bool:
+    """Whether `found` is `rows` with its rows and columns exchanged, a NaN like another."""
+    if found is None or rows.shape[0] != found.shape[1] or rows.shape[1] != found.shape[0]:
+        return False
+    for i in range(rows.shape[0]):
+        for j in range(rows.shape[1]):
+            if rows[i, j] != found[j, i] and not (isnan(rows[i, j]) and isnan(found[j, i])):
+                return False
+    return True
+
+
+def points(count: int) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+    """`count` points `x`, `y`, `z` with weights, scattered by whole-number steps."""
+    x, y, z, w = Array.zeros(count), Array.zeros(count), Array.zeros(count), Array.zeros(count)
+    for i in range(count):
+        x[i] = float((i * 7919) % 8209) / 4096.0 - 1.0
+        y[i] = float((i * 104729) % 7919) / 4096.0 - 1.0
+        z[i] = 3.0 + x[i] / 4.0 - y[i] * y[i] / 2.0 + float((i * 31) % 17) / 128.0
+        w[i] = 1.0 + float(i % 5) / 4.0
+    return (x, y, z, w)
+
+
+def show(count: int, name: str, found: Array[f64, 1], fitter: LinearLSQFitter):
+    """Prints a fit's coefficients and the fitter's `fit_info`."""
+    print(count, name, " ".join([f"{v:.10g}" for v in found]))
+    match fitter.fit_info:
+        case None:
+            print("no info")
+        case info:
+            sizes = " ".join([f"{v:.10g}" for v in info.singular_values])
+            print(info.rank, f"{info.residuals[0]:.10g}", sizes)
+            match info.param_cov:
+                case None:
+                    print("no covariance")
+                case covariance:
+                    print(f"{covariance[0, 0]:.8g} {covariance[1, 0]:.8g}")
+
+
+def main() -> Raises[None, LinAlgError | ValueError]:
+    """Prints each comparison and each fit."""
+    x = Array([0.0, -0.0, 0.3, -1.7, 1e200, nan, inf, -inf, 0.9])
+    y = Array([1.5, -0.0, nan, 0.2, 0.1, 0.4, 0.6, -0.7, -inf])
+    none = Array.zeros(0)
+    good = True
+    for n in [0, 1, 2, 5]:
+        p, c = Polynomial1D(n), Chebyshev1D(n)
+        l, h = Legendre1D(n), Hermite1D(n)
+        good = good and same(p.fit_deriv(x), p.fit_derivatives(x, none))
+        good = good and same(c.fit_deriv(x), c.fit_derivatives(x, none))
+        good = good and same(l.fit_deriv(x), l.fit_derivatives(x, none))
+        good = good and same(h.fit_deriv(x), h.fit_derivatives(x, none))
+    print(good)
+    print(Chebyshev2D(2, 1).fit_deriv(x[2:7].copy(), y[2:7].copy()))
+    print(Legendre2D(1, 2).fit_deriv(x[:4].copy(), y[:4].copy()))
+    print(Polynomial2D(3).fit_deriv(x[2:4].copy(), y[3:5].copy()))
+    for count in [999, 1000, 1024, 1025, 5000]:
+        a, b, z, w = points(count)
+        held = Chebyshev1D(4)
+        held.coefficients[1].value = 0.5
+        held.coefficients[1].fixed = True
+        fitter = LinearLSQFitter(calc_uncertainties=True)
+        series = fitter(held, a, z, weights=w)
+        show(count, "series", series.parameters, fitter)
+        surface = fitter(Legendre2D(2, 1), a, b, z)
+        show(count, "surface", surface.parameters, fitter)
+        plane = fitter(Planar2D(1.0, 1.0, 0.0), a, b, z, weights=w)
+        show(count, "plane", plane.parameters, fitter)
+        line = fitter(Linear1D(1.0, 0.0), a * 1e6 + 3e6, z)
+        show(count, "line", line.parameters, fitter)

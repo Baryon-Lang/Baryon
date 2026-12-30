@@ -19,6 +19,14 @@ from pathlib import Path
 from gzip_header import ended as _ended, header as _header, word as _word
 from gzip_reader import Reader, concatenated, reader
 from text_lines import Lines, empty_lines
+from zlib_inflate import Bits as _Bits
+from zlib_inflate import Output as _Output
+from zlib_inflate import block as _block
+from zlib_inflate import fixed_tables as _fixed
+from zlib_inflate import symbol_bases as _bases
+from zlib_streams import crc32_range as _crc32
+from zlib_streams import crc_table as _crc_table
+from zlib_streams import message as _message
 import zlib
 
 
@@ -56,38 +64,45 @@ def decompress(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
     reached`), a wrong checksum (`CRC check failed`) or length (`Incorrect length of data
     produced`), and a corrupt deflate stream (`zlib.decompress`'s messages).
 
-    Costs one pass over `data` and one over the output, plus, for each member, a copy of the
-    bytes after it, as Python's `gzip.decompress` makes; a file of thousands of small members
-    is better read by `gzip.open` (roadmap 3.27.4).
+    Costs one pass over `data` and two over the output, however many members there are.
     """
     members: list[Array[u8, 1]] = []
-    rest = data.copy()
     total = 0
-    while len(rest) > 0:
-        start = _header(rest)
+    position = 0
+    output = _Output(Array.zeros(4 * len(data) + 64, u8), 0)
+    bases = _bases()
+    fixed = _fixed()
+    table = _crc_table()
+    while position < len(data):
+        start = _header(data[position:])
         if start < 0:
             raise OSError(ErrorKind.INVALID_DATA, i32(0), _ended(), "")
-        decompressor = zlib.decompressobj(-15)
-        output = decompressor.decompress(rest[start:].copy())
-        trailer = decompressor.unused_data.copy()
-        if not decompressor.eof or len(trailer) < 8:
+        bits = _Bits(position + start, 0, 0)
+        output.length = 0
+        final = False
+        while not final:
+            error, final = _block(bits, data, output, bases, fixed)
+            if error != 0:
+                message = _ended() if error == 1 else _message(error)
+                raise OSError(ErrorKind.INVALID_DATA, i32(0), message, "")
+        position = bits.position - (bits.count >> 3)
+        if position + 8 > len(data):
             raise OSError(ErrorKind.INVALID_DATA, i32(0), _ended(), "")
-        if _word(trailer, 0) != zlib.crc32(output):
+        if _word(data, position) != _crc32(output.data, 0, output.length, 0, table):
             raise OSError(ErrorKind.INVALID_DATA, i32(0), "CRC check failed", "")
-        if _word(trailer, 4) != len(output) & 0xFFFFFFFF:
+        if _word(data, position + 4) != output.length & 0xFFFFFFFF:
             raise OSError(ErrorKind.INVALID_DATA, i32(0), "Incorrect length of data produced", "")
-        total += len(output)
-        members.append(output)
-        skip = 8
-        while skip < len(trailer) and trailer[skip] == 0:
-            skip += 1
-        rest = trailer[skip:].copy()
+        total += output.length
+        members.append(output.data[0 : output.length].copy())
+        position += 8
+        while position < len(data) and data[position] == 0:
+            position += 1
     joined = Array.zeros(total, u8)
-    position = 0
+    filled = 0
     for member in members:
         for i in range(len(member)):
-            joined[position + i] = member[i]
-        position += len(member)
+            joined[filled + i] = member[i]
+        filled += len(member)
     return joined
 
 

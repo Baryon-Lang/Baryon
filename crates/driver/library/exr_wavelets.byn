@@ -1,0 +1,342 @@
+"""Internal file of the image library (roadmap 4.8.20): unpacks the chunks of an OpenEXR file that
+are packed as "PIZ": wavelets, whose numbers have a Huffman code. A program cannot import this file.
+
+Ported from the OpenEXR project's library, version 3.4.6 (`internal_piz.c` and `internal_huf.c`),
+under its BSD 3-clause license: see THIRD-PARTY-NOTICES.md. The codes are found here in another way,
+by the first code of each length.
+
+A chunk says which numbers of 16 bits it has. Each is replaced by its place among them, which makes
+them small; a wavelet turns those of each channel into means and differences, most of them near 0;
+and these get a code by how often each comes. Here that is undone in the opposite order.
+"""
+
+from exr_parts import ExrChannel, exr_word
+
+_SYMBOLS: Final = 65537  # the numbers of 16 bits, and one for "the last one again"
+_QUICK: Final = 14  # codes of so many bits or fewer are found with one look into a table
+_LONGEST: Final = 58  # bits of a code
+_SHORT_GAP: Final = 59  # a length from here on says how many numbers in a row have no code
+_LONG_GAP: Final = 63
+
+
+class _Code(Struct):
+    """A Huffman code: which number each row of bits stands for."""
+
+    quick: Array[i32, 1]  # by the next `_QUICK` bits: the number times 64, and its length; or 0
+    first: Array[int, 1]  # by length: the lowest code that is so long
+    count: Array[int, 1]  # how many there are
+    start: Array[int, 1]  # and where the numbers they stand for start in `sorted`
+    sorted: Array[i32, 1]  # the numbers by the length of their code
+
+
+def from_wavelets(
+    data: Array[u8, 1], channels: list[ExrChannel], width: int, lines: int
+) -> Array[u8, 1]:
+    """The bytes of a chunk of `lines` lines of `width` pixels, or nothing when it is damaged."""
+    nothing: Array[u8, 1] = Array.zeros(0, u8)
+    if len(data) < 4:
+        return nothing
+    low, high = int(data[0]) | int(data[1]) << 8, int(data[2]) | int(data[3]) << 8
+    at = 4
+    there: Array[u8, 1] = Array.zeros(8192, u8)  # a bit for each number, set when the chunk has it
+    if high >= len(there):
+        return nothing
+    if low <= high:
+        if high - low + 1 > len(data) - at:
+            return nothing
+        there[low:high + 1] = data[at:at + high - low + 1]
+        at += high - low + 1
+    numbers: Array[u16, 1] = Array.zeros(65536, u16)
+    found = 0
+    for number in range(65536):
+        if number == 0 or int(there[number >> 3]) >> (number & 7) & 1 != 0:
+            numbers[found] = u16(number)
+            found += 1
+    if len(data) - at < 4 or exr_word(data, at) > len(data) - at - 4:
+        return nothing
+    size = exr_word(data, at)
+    at += 4
+    line = width * sum([channel.bytes() // 2 for channel in channels])
+    held = _decoded(data[at:at + size].copy(), line * lines)
+    if len(held) != line * lines:
+        return nothing
+    start = 0
+    for channel in channels:
+        words = channel.bytes() // 2
+        for word in range(words):
+            _undo_wavelet(held, start + word, width, words, lines, words * width, found <= 1 << 14)
+        start += words * width * lines
+    return _in_lines(held, numbers, channels, width, lines)
+
+
+def _in_lines(
+    held: Array[u16, 1], numbers: Array[u16, 1], channels: list[ExrChannel], width: int, lines: int
+) -> Array[u8, 1]:
+    """The numbers that `held` has the places of in `numbers`, a channel after the other, as bytes
+    line by line."""
+    line = width * sum([channel.bytes() for channel in channels])
+    out: Array[u8, 1] = Array.zeros(line * lines, u8)
+    start, before = 0, 0
+    for channel in channels:
+        words = width * (channel.bytes() // 2)
+        for y in range(lines):
+            source = start + y * words
+            to = y * line + before
+            for x in range(words):
+                number = int(numbers[int(held[source + x])])
+                out[to + 2 * x] = u8(number & 255)
+                out[to + 2 * x + 1] = u8(number >> 8)
+        start += words * lines
+        before += 2 * words
+    return out
+
+
+def _decoded(data: Array[u8, 1], size: int) -> Array[u16, 1]:
+    """The `size` numbers that `data`, a table of codes and then the codes, stands for, or nothing
+    when it is damaged."""
+    nothing: Array[u16, 1] = Array.zeros(0, u16)
+    if len(data) < 20:
+        return nothing
+    low, high, bits = exr_word(data, 0), exr_word(data, 4), exr_word(data, 12)
+    if low >= _SYMBOLS or high >= _SYMBOLS:
+        return nothing
+    lengths, at = _lengths(data, low, high)
+    if at < 0 or (bits + 7) // 8 > len(data) - at:
+        return nothing
+    code = _code(lengths)
+    if len(code.quick) == 0:
+        return nothing
+    # Eight bytes more, so that the bits can be taken in groups past the end.
+    packed: Array[u8, 1] = Array.zeros((bits + 7) // 8 + 8, u8)
+    packed[:len(packed) - 8] = data[at:at + len(packed) - 8]
+    return _spelled(packed, bits, code, high, size)
+
+
+def _spelled(
+    packed: Array[u8, 1], bits: int, code: _Code, again: int, size: int
+) -> Array[u16, 1]:
+    """The `size` numbers that the first `bits` bits of `packed` stand for. After the number `again`
+    come 8 bits that say how often the one before it is repeated."""
+    nothing: Array[u16, 1] = Array.zeros(0, u16)
+    out: Array[u16, 1] = Array.zeros(size, u16)
+    made, at, buffer, count = 0, 0, 0, 0
+    last = len(packed) - 5
+    while made < size:
+        if count < _QUICK:
+            if at > last:
+                return nothing
+            buffer = (
+                (buffer & ((1 << count) - 1)) << 40 | int(packed[at]) << 32
+                | int(packed[at + 1]) << 24 | int(packed[at + 2]) << 16
+                | int(packed[at + 3]) << 8 | int(packed[at + 4])
+            )
+            at += 5
+            count += 40
+        entry = int(code.quick[(buffer >> (count - _QUICK)) & ((1 << _QUICK) - 1)])
+        count -= entry & 63
+        number = entry >> 6
+        if entry == 0:
+            number, length = _long(packed, 8 * at - count, code)
+            if length == 0:
+                return nothing
+            place = 8 * at - count + length
+            # The buffer starts again at the byte that has the next bit.
+            at = place >> 3
+            if at > last:
+                return nothing
+            buffer = int(packed[at])
+            count = 8 - (place & 7)
+            at += 1
+        if number != again:
+            out[made] = u16(number)
+            made += 1
+            continue
+        if count < 8:
+            if at > last:
+                return nothing
+            buffer = (buffer & ((1 << count) - 1)) << 8 | int(packed[at])
+            at += 1
+            count += 8
+        count -= 8
+        times = (buffer >> count) & 255
+        if made == 0 or times > size - made:
+            return nothing
+        out[made:made + times] = out[made - 1]
+        made += times
+    return out if 8 * at - count == bits else nothing
+
+
+def _long(packed: Array[u8, 1], place: int, code: _Code) -> tuple[int, int]:
+    """The number whose code, longer than `_QUICK`, starts at the bit `place`, and how long the code
+    is; 0 and 0 when there is none."""
+    found = 0
+    for length in range(1, _LONGEST + 1):
+        bit = place + length - 1
+        if bit >> 3 >= len(packed):
+            return (0, 0)
+        found = found << 1 | (int(packed[bit >> 3]) >> (7 - (bit & 7)) & 1)
+        nth = found - code.first[length]
+        if length > _QUICK and 0 <= nth < code.count[length]:
+            return (int(code.sorted[code.start[length] + nth]), length)
+    return (0, 0)
+
+
+def _lengths(data: Array[u8, 1], low: int, high: int) -> tuple[Array[u8, 1], int]:
+    """How long the code of each number is, 0 for one that does not come, from the table for those
+    from `low` to `high`, and the byte after the table, or -1 when it is damaged."""
+    lengths: Array[u8, 1] = Array.zeros(_SYMBOLS, u8)
+    place = 8 * 20  # in bits
+    number = low
+    while number <= high:
+        if place + 6 > 8 * len(data):
+            return (lengths, -1)
+        length = _bits(data, place, 6)
+        place += 6
+        if length < _SHORT_GAP:
+            lengths[number] = u8(length)
+            number += 1
+            continue
+        gap = length - _SHORT_GAP + 2
+        if length == _LONG_GAP:
+            if place + 8 > 8 * len(data):
+                return (lengths, -1)
+            gap = _bits(data, place, 8) + _LONG_GAP - _SHORT_GAP + 2
+            place += 8
+        number += gap
+        if number > high + 1:
+            return (lengths, -1)
+    return (lengths, (place + 7) // 8)
+
+
+def _bits(data: Array[u8, 1], place: int, count: int) -> int:
+    """The `count` bits, 8 at most, from the bit `place`, the highest of a byte first."""
+    at = place >> 3
+    both = int(data[at]) << 8 | (int(data[at + 1]) if at + 1 < len(data) else 0)
+    return (both >> (16 - (place & 7) - count)) & ((1 << count) - 1)
+
+
+def _code(lengths: Array[u8, 1]) -> _Code:
+    """The code whose lengths these are: shorter codes are higher when zeros follow them, and codes
+    of one length rise with their numbers. Its table is empty when there is no such code."""
+    counts: Array[int, 1] = Array.zeros(_LONGEST + 1, int)
+    for each in lengths:
+        counts[int(each)] += 1
+    counts[0] = 0
+    first: Array[int, 1] = Array.zeros(_LONGEST + 1, int)
+    start: Array[int, 1] = Array.zeros(_LONGEST + 1, int)
+    lowest, before = 0, 0
+    is_sound = True
+    for length in range(_LONGEST, 0, -1):
+        first[length] = lowest
+        start[length] = before
+        before += counts[length]
+        if lowest + counts[length] > 1 << length:
+            is_sound = False
+        lowest = (lowest + counts[length]) >> 1
+    sorted: Array[i32, 1] = Array.zeros(before, i32)
+    next = start.copy()
+    quick: Array[i32, 1] = Array.zeros(1 << _QUICK if is_sound else 0, i32)
+    for number in range(len(lengths)):
+        length = int(lengths[number])
+        if length == 0:
+            continue
+        nth = next[length] - start[length]
+        sorted[next[length]] = i32(number)
+        next[length] += 1
+        if is_sound and length <= _QUICK:
+            at = (first[length] + nth) << (_QUICK - length)
+            quick[at:at + (1 << (_QUICK - length))] = i32(number << 6 | length)
+    return _Code(quick, first, counts, start, sorted)
+
+
+def _undo_wavelet(
+    held: InOut[Array[u16, 1]], start: int, width: int, across: int, lines: int, down: int,
+    is_small: bool,
+):
+    """Turns the means and differences of one channel back into its numbers. They start at `start`,
+    `across` apart in a line, and the lines `down` apart. With `is_small` all are below 2**14."""
+    least = min(width, lines)
+    step = 1
+    while 2 * step <= least:
+        step *= 2
+    step //= 2
+    while step >= 1:
+        both = 2 * step
+        right, below = across * step, down * step
+        y = 0
+        while y + both <= lines:
+            row = start + y * down
+            if is_small:
+                _undo_small(held, row, width // both, across * both, right, below)
+            else:
+                _undo_large(held, row, width // both, across * both, right, below)
+            if width & step != 0:
+                at = row + width // both * both * across
+                _undo_pair(held, at, at + below, is_small)
+            y += both
+        if lines & step != 0:
+            row = start + y * down
+            for x in range(width // both):
+                at = row + x * both * across
+                _undo_pair(held, at, at + right, is_small)
+        step //= 2
+
+
+def _undo_pair(held: InOut[Array[u16, 1]], first: int, second: int, is_small: bool):
+    """Turns a mean and a difference, at `first` and `second`, back into two numbers."""
+    mean, change = int(held[first]), int(held[second])
+    if is_small:
+        change = (change ^ 0x8000) - 0x8000
+        one = mean + (change & 1) + (change >> 1)
+        held[first] = u16(one & 0xFFFF)
+        held[second] = u16((one - change) & 0xFFFF)
+    else:
+        other = (mean - (change >> 1)) & 0xFFFF
+        held[first] = u16((change + other - 0x8000) & 0xFFFF)
+        held[second] = u16(other)
+
+
+def _undo_small(
+    held: InOut[Array[u16, 1]], row: int, count: int, apart: int, right: int, below: int
+):
+    """The same for `count` squares of four numbers from `row` on, `apart` from each other: the one
+    at the corner, `right` of it, `below` it, and both."""
+    for k in range(count):
+        at = row + k * apart
+        a, b = _with_sign(held[at]), _with_sign(held[at + below])
+        c, d = _with_sign(held[at + right]), _with_sign(held[at + below + right])
+        top = a + (b & 1) + (b >> 1)
+        low = top - b
+        change = c + (d & 1) + (d >> 1)
+        other = change - d
+        one = top + (change & 1) + (change >> 1)
+        two = low + (other & 1) + (other >> 1)
+        held[at] = u16(one & 0xFFFF)
+        held[at + right] = u16((one - change) & 0xFFFF)
+        held[at + below] = u16(two & 0xFFFF)
+        held[at + below + right] = u16((two - other) & 0xFFFF)
+
+
+def _with_sign(number: u16) -> int:
+    """The number of 16 bits with a sign that has the same bits."""
+    return (int(number) ^ 0x8000) - 0x8000
+
+
+def _undo_large(
+    held: InOut[Array[u16, 1]], row: int, count: int, apart: int, right: int, below: int
+):
+    """The same for numbers of all 16 bits, whose sums start again at 0 after 65535."""
+    for k in range(count):
+        at = row + k * apart
+        a, b = int(held[at]), int(held[at + below])
+        c, d = int(held[at + right]), int(held[at + below + right])
+        low = (a - (b >> 1)) & 0xFFFF
+        top = (b + low - 0x8000) & 0xFFFF
+        other = (c - (d >> 1)) & 0xFFFF
+        change = (d + other - 0x8000) & 0xFFFF
+        two = (top - (change >> 1)) & 0xFFFF
+        held[at + right] = u16(two)
+        held[at] = u16((change + two - 0x8000) & 0xFFFF)
+        two = (low - (other >> 1)) & 0xFFFF
+        held[at + below + right] = u16(two)
+        held[at + below] = u16((other + two - 0x8000) & 0xFFFF)

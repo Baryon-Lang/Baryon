@@ -1,0 +1,136 @@
+"""A cage around a part of a layer: a person clicks corners around it, closes them, and pulls them
+to bend what lies inside, by `cage` of `images.retouch`.
+"""
+
+import gui
+import math
+from images import Image
+from images.editing import Editor
+from images.retouch import cage
+from stand_in import StandIn
+
+# How near the mouse has to be to a corner to take it, and half the side of the box that shows one,
+# in units of the desktop.
+_NEAR: Final = 10.0
+_HALF: Final = 4.0
+
+
+class Cage(Struct):
+    """The corners round a part of a layer, before and after a person pulled them."""
+
+    before: Image  # the layer as it was
+    corners: list[tuple[f64, f64]]  # a column and a row for each
+    moved: list[tuple[f64, f64]]  # where each is now
+    is_closed: bool  # whether all of them are set, so that they can be pulled
+    held: int  # which one the mouse holds, -1 for none
+    clears: bool  # whether the place that the part leaves gets clear
+    unit: f64  # how many pixels of the picture a unit of the desktop is, as it is shown
+
+    def begin(editor: Editor) -> Raises[Cage, ValueError]:
+        """A cage without corners yet, on the chosen layer of `editor` or its mask."""
+        return Cage(editor.pixels(), [], [], False, -1, False, 1.0)
+
+    def title(self) -> str:
+        """What the panel is called."""
+        return "Cage"
+
+    def keep(self: InOut[Self]) -> bool:
+        """Makes ready to keep the layer as it is bent. Gives whether the picture changes by
+        that."""
+        return False
+
+    def waits(self) -> bool:
+        """Whether a large picture is to wait for Keep, since it takes a second or two."""
+        return True
+
+    def change(
+        self: InOut[Self], editor: InOut[Editor]
+    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+        """Bends the chosen layer of `editor`, and gives the part that changed."""
+        changed = editor.replace(self._made_of(self.before, 1.0), same_step=True)
+        editor.name_step(self.title())
+        return changed
+
+    def small(
+        self, editor: InOut[Editor], view: gui.View
+    ) -> Raises[StandIn, RuntimeError | ValueError]:
+        """A stand-in for the whole picture, since a part that `view` does not show may come in."""
+        return StandIn.of(editor, view, self.before, is_whole=True)
+
+    def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
+        """Bends the layer of the small picture, and draws the cage there."""
+        step = float(stand_in.step)
+        if not stand_in.is_still:
+            stand_in.editor.replace(self._made_of(stand_in.before, step), same_step=True)
+        stand_in.view.lines = [
+            (x0 / step, y0 / step, x1 / step, y1 / step) for x0, y0, x1, y1 in self.lines()
+        ]
+
+    def _made_of(self, layer: Image, step: f64) -> Raises[Image, ValueError]:
+        """The layer bent, when a pixel of `layer` is `step` pixels of the picture wide."""
+        if not self.is_closed:
+            return layer.copy()
+        old = [(x / step, y / step) for x, y in self.corners]
+        new = [(x / step, y / step) for x, y in self.moved]
+        return cage(layer, old, new, "#00000000" if self.clears else None)
+
+    def lines(self) -> Raises[list[tuple[f64, f64, f64, f64]], ValueError]:
+        """The cage and its corners, for `gui.View.lines`."""
+        found: list[tuple[f64, f64, f64, f64]] = []
+        count = len(self.moved)
+        for k in range(count if self.is_closed else count - 1):
+            x0, y0 = self.moved[k]
+            x1, y1 = self.moved[(k + 1) % count]
+            found.append((x0, y0, x1, y1))
+        half = _HALF * self.unit
+        for x, y in self.moved:
+            found.append((x - half, y - half, x + half, y - half))
+            found.append((x + half, y - half, x + half, y + half))
+            found.append((x + half, y + half, x - half, y + half))
+            found.append((x - half, y + half, x - half, y - half))
+        return found
+
+    def panel(
+        self: InOut[Self], ui: InOut[gui.Ui], view: gui.View
+    ) -> Raises[bool, RuntimeError | ValueError]:
+        """Takes what the mouse did in the picture, which `view` shows, and gives whether the layer
+        is to change."""
+        self.unit = ui.view.scale / view.zoom
+        changed = False
+        for event in ui.events:
+            place = (view.column(event.x), view.row(event.y))
+            if event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
+                self._take(place)
+            elif event.kind == gui.EventKind.MOVE and self.held >= 0:
+                self.moved[self.held] = place
+                changed = True
+            elif event.kind == gui.EventKind.RELEASE or event.kind == gui.EventKind.BLUR:
+                self.held = -1
+        if self.is_closed:
+            ui.text("Pull the corners.")
+        elif len(self.corners) < 3:
+            ui.text("Click corners around a part.")
+        else:
+            ui.text("Click the first corner again to close.")
+        clears = ui.check_box("Clear the place it leaves", self.clears)
+        if clears != self.clears:
+            self.clears = clears
+            changed = True
+        return changed and self.is_closed
+
+    def _take(self: InOut[Self], place: tuple[f64, f64]) -> None:
+        """Sets a corner at `place`, closes the cage there, or takes hold of the nearest corner."""
+        near = _NEAR * self.unit
+        nearest = -1
+        for k, corner in enumerate(self.moved):
+            away = math.hypot(place[0] - corner[0], place[1] - corner[1])
+            if away <= near:
+                near = away
+                nearest = k
+        if self.is_closed:
+            self.held = nearest
+        elif nearest == 0 and len(self.corners) >= 3:
+            self.is_closed = True
+        elif nearest < 0:
+            self.corners.append(place)
+            self.moved.append(place)

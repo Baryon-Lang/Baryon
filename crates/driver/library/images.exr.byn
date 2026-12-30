@@ -1,0 +1,198 @@
+"""The channels of OpenEXR files, one by one: depth, normals, numbers of objects and the light of
+single lamps, which a renderer writes beside the picture (roadmap 4.8.20).
+
+```python
+from images import Image
+from images.exr import load_channels, parts_in, save_channels, to_light, to_screen
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    picture = to_screen(Image.open("render.exr"), stops=1.0)
+    picture.convert("RGB").save("render.png")
+    to_light(Image.open("photo.jpg")).save("photo.exr")
+    for part in parts_in("render.exr"):
+        print(part.name, part.size, part.channels)
+    depth = load_channels("render.exr", ["Z"])
+    print(depth[:, :, 0].min())
+    save_channels("depth.exr", ["Z"], depth)
+```
+
+`Image.open` and `Image.save` do for the picture alone. Its numbers are light, twice as much for
+twice the number, and the rest of the library takes them for sRGB: `to_screen` and `to_light` turn
+one into the other (IEC 61966-2-1).
+
+The format is the "OpenEXR File Layout" of the OpenEXR project. Packed with DWAA, DWAB, HTJ2K, LJ2K
+or ZSTD, with "deep" pixels or with channels of fewer pixels than others, a file raises an error
+that says so.
+"""
+
+from exr_parts import ExrPart, exr_parts
+from exr_read import exr_channels, exr_part
+from exr_write import write_exr
+from images import Image
+from images_colors import encoded, linear
+from math import isfinite
+
+# The farthest from 0 that a side of the window may lie, as in the official library.
+_FARTHEST: Final = 1073741823
+
+
+class Part(Struct):
+    """What one part of a file holds. Most files have one."""
+
+    name: str  # empty when the file gives none
+    channels: list[str]  # such as "R" or "diffuse.R", in the order of their letters
+    corner: tuple[int, int]  # where the first of its pixels lies in the picture: right, down
+    size: tuple[int, int]  # the width and height of what has pixels
+    shown_size: tuple[int, int]  # the width and height of the picture as it is to be shown
+    primaries: list[f64]  # x and y (CIE 1931) of red, green, blue and white, or empty
+
+
+def parts_in(path: str) -> Raises[list[Part], OSError]:
+    """The parts of the file at `path`, in its order, without their pixels.
+
+    # Errors
+
+    `OSError` when the file cannot be read, is damaged, or uses what is not supported.
+    """
+    return [_shown(part) for part in exr_parts(Array.fromfile(path, u8))]
+
+
+def load_channels(
+    path: str, names: list[str], *, part: int = 0, max_pixels: int = 178_956_970
+) -> Raises[Array[f32, 3], OSError | ValueError]:
+    """The channels `names` of a part of the file at `path`, as stored: rows, columns, and channels
+    in the order of `names`. The first pixel is the one at `Part.corner`.
+
+    A channel of whole numbers, such as the numbers of objects, becomes floats too, exact up to
+    16,777,216.
+
+    Costs one pass over all channels of the part, also when only one is asked for: ask for several
+    at once.
+
+    # Errors
+
+    `OSError` when the file cannot be read, is damaged, uses what is not supported, has no such part
+    or more than `max_pixels`; `ValueError` for a name that the part has no channel of, and for no
+    name at all.
+    """
+    data = Array.fromfile(path, u8)
+    held = exr_part(data, part)
+    known = _shown(held).channels
+    if len(names) == 0:
+        raise ValueError("no channel was asked for")
+    for name in names:
+        if name not in known:
+            listed = ", ".join(known[: min(12, len(known))]) + (", ..." if len(known) > 12 else "")
+            raise ValueError(f"no channel {name}: the part has {listed}")
+    return exr_channels(data, held, names, held.window, max_pixels)
+
+
+def save_channels(
+    path: str,
+    names: list[str],
+    samples: Array[f32, 3],
+    *,
+    half: bool = False,
+    corner: tuple[int, int] = (0, 0),
+    shown_size: tuple[int, int] | None = None,
+    compress_level: int = 4,
+) -> Raises[None, OSError | ValueError]:
+    """Writes `samples`, rows by columns by channels, into an OpenEXR file whose channels are called
+    `names`. A name such as `"lamp.R"` puts the channel into the layer `lamp`.
+
+    The numbers are stored as they are, in 32 bits, or with `half=True` as the nearest that 16 bits
+    hold: three digits, up to 65,504. When there are `R`, `G` and `B` or `Y` and an `A`, readers
+    take the colours for multiplied by the alpha. `corner` and `shown_size` are those of `Part`.
+    `compress_level` runs as that of `Image.save` from 0, not packed at all, to 9; 4 is what the
+    official library takes, and 6 makes files 1 to 3 percent smaller in more than twice the time.
+
+    # Errors
+
+    `OSError` when the file cannot be written, and `ValueError` for names that are not one for each
+    channel, all different, of 1 to 255 letters, digits and signs of ASCII, for samples without a
+    pixel, and for numbers outside their range.
+    """
+    height, width, channels = samples.shape
+    size = (width, height) if shown_size is None else shown_size
+    if height == 0 or width == 0 or channels == 0:
+        raise ValueError("a file needs a pixel and a channel")
+    if len(names) != channels:
+        raise ValueError(f"{len(names)} names for {channels} channels")
+    for name in names:
+        is_plain = all(33 <= ord(letter) <= 126 for letter in name)
+        if not is_plain or not 1 <= len(name) <= 255:
+            raise ValueError(f'"{name}" cannot be the name of a channel')
+    if not 0 <= compress_level <= 9:
+        raise ValueError("compress_level is from 0 to 9")
+    far = max(abs(corner[0]) + width, abs(corner[1]) + height, size[0], size[1])
+    if far > _FARTHEST or min(size[0], size[1]) < 1:
+        raise ValueError("the corner or the size shown is out of range")
+    order = sorted(names)
+    for k in range(1, channels):
+        if order[k] == order[k - 1]:
+            raise ValueError(f"two channels are called {order[k]}")
+    if order == names:
+        write_exr(names, samples, half, compress_level, corner, size).tofile(path)
+        return
+    turned: Array[f32, 3] = Array.zeros((height, width, channels), f32)
+    for k in range(channels):
+        turned[:, :, k] = samples[:, :, names.index(order[k])]
+    write_exr(order, turned, half, compress_level, corner, size).tofile(path)
+
+
+def to_screen(image: Image, *, stops: f64 = 0.0) -> Raises[Image, ValueError]:
+    """`image`, whose numbers are light, as `Image.open` gives an OpenEXR file, with the sRGB
+    numbers that a screen shows and the rest of the library works with, in floats. `stops` exposes
+    it longer: each doubles the light.
+
+    What is brighter than white stays above 1. `tone_map` of `images.filters` can bring it back, and
+    a change to 8 or 16 bits cuts it off. The colours are taken for those of sRGB: see
+    `Part.primaries` for a file that says otherwise.
+
+    # Errors
+
+    `ValueError` for a picture that is not of floats, and for `stops` that are not a number.
+    """
+    if not image.mode.endswith(";F"):
+        raise ValueError(f"a picture of mode {image.mode} holds no light: it needs floats")
+    if not isfinite(stops):
+        raise ValueError("stops must be a number")
+    return Image.fromarray(_turned(image, f64(2.0) ** stops, True))
+
+
+def to_light(image: Image) -> Image:
+    """`image`, whose numbers are sRGB, with the light that they stand for, in floats from 0 to 1:
+    what other programs expect in an OpenEXR file. The inverse of `to_screen`."""
+    try:
+        return Image.fromarray(_turned(image, 1.0, False))
+    except ValueError as error:
+        assert False, "the samples of a picture always make a picture"
+    return image.copy()
+
+
+def _turned(image: Image, factor: f64, is_light: bool) -> Array[f32, 3]:
+    """The samples of `image`, times `factor`, as sRGB numbers when they are light, or else as
+    light. Alpha stays."""
+    samples = image.to_array(f32)
+    height, width, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    for row in prange(height):
+        for column in range(width):
+            for k in range(colors):
+                value = f64(samples[row, column, k]) * factor
+                samples[row, column, k] = f32(encoded(value) if is_light else linear(value))
+    return samples
+
+
+def _shown(part: ExrPart) -> Part:
+    """What a program sees of a part."""
+    left, top, right, bottom = part.window
+    return Part(
+        part.name.copy(),
+        [channel.name.copy() for channel in part.channels],
+        (left - part.shown[0], top - part.shown[1]),
+        (right - left, bottom - top),
+        (part.shown[2] - part.shown[0], part.shown[3] - part.shown[1]),
+        part.primaries.copy(),
+    )

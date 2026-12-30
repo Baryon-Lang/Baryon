@@ -28,6 +28,10 @@ _RADIANS: Final[f64] = 0.017453292519943295
 _DEGREES: Final[f64] = 57.29577951308232
 _FULL_TURN: Final[f64] = 6.283185307179586
 
+# From how many places on the cores share them. Waking the cores costs as much as converting about
+# a thousand places.
+_SHARED: Final[int] = 4000
+
 
 def earth_ellipsoids() -> list[str]:
     """The reference ellipsoids, AstroPy's names for them, in ERFA's order."""
@@ -82,6 +86,19 @@ def earth_geocentric_many(
     x = Array.zeros(count, f64)
     y = Array.zeros(count, f64)
     z = Array.zeros(count, f64)
+    if count >= _SHARED:
+        failed = 0
+        for at in prange(count):
+            try:
+                shared = _geocentric(shape, lon[at], lat[at], height[at])
+                x[at] = shared[0]
+                y[at] = shared[1]
+                z[at] = shared[2]
+            except ValueError:
+                failed += 1
+        if failed == 0:
+            return (x, y, z)
+    # A few places, or many of which one fails: in order, so the first that fails is raised.
     for at in range(count):
         xyz = _geocentric(shape, lon[at], lat[at], height[at])
         x[at] = xyz[0]
@@ -141,6 +158,19 @@ def earth_geodetic_many(
     lon = Array.zeros(count, f64)
     lat = Array.zeros(count, f64)
     height = Array.zeros(count, f64)
+    if count >= _SHARED:
+        failed = 0
+        for at in prange(count):
+            try:
+                shared = _geodetic(shape, x[at], y[at], z[at])
+                lon[at] = shared[0]
+                lat[at] = shared[1]
+                height[at] = shared[2]
+            except ValueError:
+                failed += 1
+        if failed == 0:
+            return (lon, lat, height)
+    # A few positions, or many of which one fails: in order, so the first that fails is raised.
     for at in range(count):
         geodetic = _geodetic(shape, x[at], y[at], z[at])
         lon[at] = geodetic[0]
