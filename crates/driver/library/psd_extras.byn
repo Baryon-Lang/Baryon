@@ -175,6 +175,13 @@ def left_out_of(file: Psd) -> Raises[list[str], OSError]:
     return found
 
 
+def keeps_off(given: PsdLayer) -> bool:
+    """Whether `given` has a painted mask that is turned off and can wait as it is. One with an
+    outline, or of a fill, stands for more than a mask here."""
+    is_shaped = given.has_painted or given.mask.is_drawn or has_outline(given) or is_fill(given)
+    return given.has_mask and given.mask.is_off and not is_shaped
+
+
 def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]:
     """What a layer has and one of a stack has not, in words."""
     effects, found = effects_in(file, layer)
@@ -202,7 +209,8 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
             found.append("the soft or thin outline of a shape, which changes how it looks,")
     elif is_shaped and layer.has_mask:
         found.append("the outline, which is kept as a mask,")
-    if layer.has_mask and (layer.mask.is_off or (layer.has_painted and layer.painted.is_off)):
+    is_off = layer.mask.is_off or (layer.has_painted and layer.painted.is_off)
+    if layer.has_mask and is_off and (layer.is_apart or not keeps_off(layer)):
         found.append("the mask, which is turned off,")
     if layer.is_whole and not layer.is_apart and not layer.mode in [
         "idiv", "lbrn", "div ", "lddg", "vLit", "lLit", "diff", "hMix",

@@ -1,0 +1,35 @@
+"""Text such as `mag(AB)`, a magnitude, `dex` or decibel of a unit (roadmap 4.2.3.5, decision
+0119), taken apart into its function and the unit it counts from. `astrobaryon_units_text.byn`
+reads the unit inside, and the table files compare two such units. A program cannot import this
+file."""
+
+
+def logarithm_parts(text: str) -> tuple[str, str]:
+    """The function and the unit inside it of the unit written `text`: `mag` and `AB` for
+    `mag (AB)`. Two empty texts for any other text, a plain `mag` and `mag(AB) / s` included."""
+    whole = text.strip()
+    start = whole.find("(")
+    if start < 0 or not whole.endswith(")"):
+        return ("", "")
+    name = whole[:start].strip()
+    if name not in ["mag", "dex", "dB"]:
+        return ("", "")
+    inner = whole[start + 1 : len(whole) - 1]
+    # `mag(AB) / m(2)` ends in a parenthesis too, but not in the one that `mag` opens.
+    depth = 0
+    for letter in inner:
+        if letter == "(":
+            depth += 1
+        elif letter == ")":
+            depth -= 1
+        if depth < 0:
+            return ("", "")
+    return (name, inner)
+
+
+def logarithm_step(name: str) -> float:
+    """How many powers of ten one of the logarithmic unit `name` is: -0.4 for a magnitude, 0.1 for
+    a decibel and 1 for a `dex`."""
+    if name == "mag":
+        return -0.4
+    return 0.1 if name == "dB" else 1.0

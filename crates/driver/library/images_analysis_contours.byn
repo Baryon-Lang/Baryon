@@ -145,7 +145,7 @@ def find_contours(
     if rows < 2 or columns < 2:
         raise ValueError("Input array must be at least 2x2.")
     height = _level_between(image) if level is None else level
-    starts: Array[int, 1] = Array.zeros(3 * rows * columns, dtype=int) - 1
+    starts: Array[int, 1] = Array.fill(3 * rows * columns, -1)
     ends = starts.copy()
     lines = _Lines(rows=[], columns=[], keys=[], following=[], first=[], last=[])
     for i in range(rows - 1):

@@ -5,6 +5,7 @@ picture.
 from fitting import use_again
 from images import Transpose
 from images.editing import Editor
+from images.layers import Layer
 from images.selections import Selection
 from staying import merge
 
@@ -19,13 +20,14 @@ def edit_names(editor: Editor) -> list[str]:
     ]
 
 
-def layer_names(is_adjustment: bool) -> list[str]:
-    """The rows of the Layer menu, when the chosen layer is an adjustment or another one."""
+def layer_names(chosen: Layer) -> list[str]:
+    """The rows of the Layer menu for the `chosen` layer."""
     return [
         "New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
         "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
-        "Merge group", "Settings" if is_adjustment else "Effects",
-        "Cage", "Filters", "Merge filters", "Mask by brightness",
+        "Merge group", "Effects" if chosen.adjustment is None else "Settings",
+        "Cage", "Filters", "Merge filters",
+        "Turn mask on" if chosen.mask_is_off else "Turn mask off", "Mask by brightness",
     ]
 
 
@@ -70,7 +72,12 @@ def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
         editor.merge_group()
     elif deed == 18:
         merge(editor)
-    elif deed == 19:
+    elif deed == 19 and editor.mask() is not None:
+        look = editor.look()
+        look.mask_is_off = not look.mask_is_off
+        editor.change_look(look)
+        editor.name_step("Mask off" if look.mask_is_off else "Mask on")
+    elif deed == 20:
         editor.add_mask(_brightness(editor))
 
 

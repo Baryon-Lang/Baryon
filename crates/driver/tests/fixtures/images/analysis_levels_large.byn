@@ -1,0 +1,87 @@
+"""The functions of `images.analysis` that count the levels of a picture of floats, beside those for
+bytes and beside plain programs, for pictures of few levels and of many."""
+
+from images.analysis import (
+    adjust_gamma,
+    match_histograms,
+    mean_squared_error,
+    shannon_entropy,
+    threshold_li,
+)
+from math import inf, log, log2
+
+
+def picture(rows: int, columns: int, levels: int, seed: int) -> Array[f64, 2]:
+    """Whole numbers below `levels` by chance, the smaller ones more often."""
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    state = seed
+    for i in range(rows):
+        for j in range(columns):
+            state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+            first = (state >> 8) % levels
+            state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+            result[i, j] = f64(min(first, (state >> 8) % levels))
+    return result
+
+
+def sorted_pixels(image: Array[f64, 2]) -> Array[f64, 1]:
+    """The numbers of `image` in order."""
+    pixels: Array[f64, 1] = Array.zeros(image.size)
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            pixels[i * image.shape[1] + j] = image[i, j]
+    pixels.sort()
+    return pixels
+
+
+def entropy(pixels: Array[f64, 1]) -> f64:
+    """The entropy in bits of the numbers `pixels`, which are in order."""
+    total = 0.0
+    start = 0
+    for k in range(1, len(pixels) + 1):
+        if k == len(pixels) or pixels[k] != pixels[k - 1]:
+            share = f64(k - start) / f64(len(pixels))
+            total -= share * log2(share)
+            start = k
+    return total
+
+
+def level_of_li(pixels: Array[f64, 1]) -> f64:
+    """Li's threshold of the numbers `pixels`, which are in order, by its definition."""
+    lowest = pixels[0]
+    gap = inf
+    for k in range(1, len(pixels)):
+        if pixels[k] > pixels[k - 1]:
+            gap = min(gap, pixels[k] - pixels[k - 1])
+    before = -gap
+    level = pixels.mean() - lowest
+    while abs(level - before) > gap / 2.0:
+        before = level
+        above = pixels[pixels - lowest > level].mean() - lowest
+        below = pixels[pixels - lowest <= level].mean() - lowest
+        if below == 0.0:
+            break
+        level = (below - above) / (log(below) - log(above))
+    return level + lowest
+
+
+def main() -> Raises[None, ValueError]:
+    for levels in [2, 7, 256]:
+        one, other = picture(150, 170, levels, 1), picture(90, 100, levels, 2)
+        matched = match_histograms(one, other)
+        of_bytes = match_histograms(one.astype(u8), other.astype(u8))
+        print(levels, (matched != of_bytes).sum(), end=" ")
+        third = picture(150, 170, levels, 3)
+        apart = mean_squared_error(one, third)
+        print(apart == mean_squared_error(one.astype(u8), third.astype(u8)))
+    for levels in [2, 7, 256, 900, 1000000]:
+        image = picture(150, 170, levels, 4) / 8.0 + 3.0
+        pixels = sorted_pixels(image)
+        print(levels, abs(shannon_entropy(image) - entropy(pixels)) < 1e-9, end=" ")
+        print(abs(threshold_li(image) - level_of_li(pixels)) < 1e-9, end=" ")
+        wrong = 0
+        brighter = adjust_gamma(image, 0.7, 2.0)
+        for i in range(150):
+            for j in range(170):
+                wrong += int(brighter[i, j] != image[i, j] ** 0.7 * 2.0)
+        print(wrong)

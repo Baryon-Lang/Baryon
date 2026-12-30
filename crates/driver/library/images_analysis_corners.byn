@@ -70,7 +70,7 @@ def corner_peaks(
     peaks of `peak_local_max`, with the same arguments, less each one within `min_distance` rows
     and columns of a clearer one, so that of two equal peaks side by side one is left."""
     peaks = peak_local_max(image, min_distance, threshold_abs, threshold_rel, exclude_border)
-    taken: Array[bool, 2] = Array.zeros((image.shape[0], image.shape[1])) != 0.0
+    taken: Array[bool, 2] = Array.zeros((image.shape[0], image.shape[1]), bool)
     kept: list[tuple[int, int]] = []
     for k in range(peaks.shape[0]):
         row, column = peaks[k, 0], peaks[k, 1]

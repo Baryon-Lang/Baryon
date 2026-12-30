@@ -365,13 +365,18 @@ const COPY_LINK: i64 = 8;
 const COPY_MOVING: i64 = 16;
 /// What [`copy`] does, alone: make a new, empty directory that its owner alone may enter.
 const COPY_PRIVATE_FOLDER: i64 = 32;
+/// What [`copy`] does, alone: let large arrays lie on disk, in the folder `source`.
+const COPY_LARGE_ARRAYS: i64 = 64;
 
 /// `shutil.copyfile(source, destination)`, `copy` and `copy2`, by what `what` adds up. Links are
 /// followed, and a file at `destination` is replaced. [`COPY_LINK`] makes `destination` a link to
 /// what the link `source` names, which need not exist, and replaces nothing. [`COPY_MOVING`] is
 /// [`prepare_move`]. [`COPY_PRIVATE_FOLDER`] makes the directory `destination`, for
 /// `tempfile.mkdtemp`, and does not look at `source`: made for its owner alone from the start, no
-/// other user can enter it before its permissions are set.
+/// other user can enter it before its permissions are set. [`COPY_LARGE_ARRAYS`] is
+/// `scratch.allow`: it copies nothing, and an empty `source` stands for the usual folder. It comes
+/// here because a library file can call only functions that the compiler knows, and this one has
+/// its arguments and its error.
 ///
 /// # Errors
 ///
@@ -394,6 +399,9 @@ pub(crate) fn copy(source: &str, destination: &str, what: i64) -> Result<(), OsF
     if what == COPY_PRIVATE_FOLDER {
         let mut folder = fs::DirBuilder::new();
         return folder.mode(0o700).create(destination).map_err(unwritten);
+    }
+    if what == COPY_LARGE_ARRAYS {
+        return crate::large_blocks::allow_disk(source).map_err(unread);
     }
     let from = fs::metadata(source).map_err(unread)?;
     if what & COPY_BYTES != 0 {

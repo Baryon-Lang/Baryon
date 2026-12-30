@@ -278,10 +278,15 @@ def main() -> Raises[None, ValueError]:
 
 Cost: a `Time` of many holds two arrays of 8 bytes per time, and each change of scale makes
 two new ones. For 1,000,000 times built with `baryon build --release`, on 4 cores, making them
-from Julian dates takes 0.013 s, UTC to TT 0.03 s and UTC to TDB 3.9 s, against AstroPy 8.0.3's
-0.03, 0.10 to 0.13 and 13.6 s on the same machine; on one core 0.02, 0.10 and 15.1 s. TDB is
-ERFA's `dtdb` series for every time. A UTC time plus 1,000,000 intervals takes 0.12 s, 0.42 on one
-core, and the times less one of them 0.06 s, 0.21 on one core; AstroPy takes 0.43 and 0.19.
+from Julian dates takes 0.013 s, UTC to TT 0.02 s and UTC to TDB 3.9 s, against AstroPy 8.0.3's
+0.03, 0.10 to 0.13 and 13.6 s on the same machine; on one core 0.02, 0.03 and 15.1 s. TDB is
+ERFA's `dtdb` series for every time. A UTC time plus 1,000,000 intervals takes 0.04 s, 0.14 on one
+core, and the times less one of them 0.03 s, 0.07 on one core; AstroPy takes 0.43 and 0.19.
+
+Texts take little longer with no format named than with one, as the first text rules out the
+formats that cannot be meant: 100,000 ISOT texts in UTC take 18 ms on one core, AstroPy 25. Decimal
+years find the start of each calendar year once for all the times in it: 100,000 of them take 5 ms
+on one core, or 16 in UTC, whose leap seconds are looked up for each date, where AstroPy takes 29.
 
 A time of many changes each run of equal neighbouring times once and copies the result along
 the run, so a million rows taken at 2,000 exposures change scale in 0.04 s on one core.
@@ -472,7 +477,9 @@ def main() -> Raises[None, ValueError | OSError | IERSRangeError]:
   `IAU2000A`, `IAU2000B` and `IAU1994` for the apparent one. The first of each is used unless
   another is named.
 - **The Earth orientation table** is the default one, read once at each call, so give many times as one
-  `Time` rather than in a loop. A time past the table raises `IERSRangeError`.
+  `Time` rather than in a loop. A time past the table raises `IERSRangeError`. The mean sidereal
+  times of 100,000 times take 0.06 s on one core of a 2.1 GHz Xeon and 0.02 s on four, where AstroPy
+  takes 0.08.
 - **Patterns** write the directives of C's `strftime`, with names in English and the flags `%-d`,
   `%_d`, `%0e` and `%^a`; one that does not exist is written as it stands, and `%Z` and `%z` write
   nothing, as in AstroPy, since a `Time` has no time zone. `strptime` reads all of Python 3.14's but

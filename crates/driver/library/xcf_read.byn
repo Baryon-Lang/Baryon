@@ -72,7 +72,6 @@ class XcfLayer(Struct):
     opacity: f64
     mode: int
     is_group: bool
-    has_mask: bool  # also when the mask is turned off, and `mask` has no data then
     effects: list[int]  # where each of its layer effects starts, the topmost first
 
 
@@ -424,11 +423,10 @@ def _layer(
     file.left -= at - place  # many layers may claim the same bytes
     is_group = last(properties, GROUP) >= 0
     made = XcfLayer(
-        name, _nothing(), _nothing(), [], properties, 0, 0, 1.0, 0, is_group, False, []
+        name, _nothing(), _nothing(), [], properties, 0, 0, 1.0, 0, is_group, []
     )
     pixels = place_at(data, at, file.pointer)
     mask = place_at(data, at + file.pointer, file.pointer)
-    made.has_mask = mask != 0
     if version >= 20:
         made.effects, _ = places_at(data, at + 2 * file.pointer, file.pointer)
     # The pixels of a group follow from its layers.
@@ -436,7 +434,7 @@ def _layer(
         _check_size(width, height, f"layer \"{made.name}\"")
         channels = (3 if base == 0 else 1) + kind % 2
         made.pixels = _pixels(data, pixels, width, height, channels, file)
-    if mask != 0 and setting(data, made.properties, APPLY_MASK, 1) != 0:
+    if mask != 0:
         if word(data, mask) != width or word(data, mask + 4) != height:
             raise bad_xcf(f"the mask of layer \"{made.name}\" is not as large as the layer")
         _check_size(width, height, f"layer \"{made.name}\"")

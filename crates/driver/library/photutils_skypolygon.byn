@@ -52,7 +52,7 @@ class SkyPolygonAperture(Struct, SkyAperture):
     ```
     """
 
-    _places: list[SkyCoord]  # the positions the offsets are from
+    _places: SkyCoord[Array[f64, 1]]  # the positions the offsets are from
     vertex_offsets: Array[f64, 2]  # one row `(d_lon, d_lat)` per corner, arcsec, anticlockwise
 
     def __init__(
@@ -62,9 +62,7 @@ class SkyPolygonAperture(Struct, SkyAperture):
         about each of `positions`. Corners given clockwise in the `(d_lon, d_lat)` plane are
         stored anticlockwise. Raises Photutils' `ValueError` for no positions and for corners
         as `PolygonAperture` checks them."""
-        if len(positions) == 0:
-            raise ValueError("'positions' must hold at least one position")
-        self._places = positions.copy()
+        self._places = some_positions(positions)
         self.vertex_offsets = corner_rows(simple_polygon(vertex_offsets.value, "vertex_offsets"))
 
     def __init__(
@@ -72,36 +70,33 @@ class SkyPolygonAperture(Struct, SkyAperture):
         vertex_offsets: Quantity[Array[f64, 2], _arcsec],
     ) -> Raises[None, ValueError]:
         """The same about every position `positions` holds."""
-        listed = positions.each()
-        if len(listed) == 0:
-            raise ValueError("'positions' must hold at least one position")
-        self._places = listed
+        self._places = some_positions(positions)
         self.vertex_offsets = corner_rows(simple_polygon(vertex_offsets.value, "vertex_offsets"))
 
     def __init__(
         self, positions: SkyCoord, vertex_offsets: Quantity[Array[f64, 2], _arcsec],
     ) -> Raises[None, ValueError]:
         """A polygon about the one position `positions`."""
-        self._places = [positions]
+        self._places = gathered([positions])
         self.vertex_offsets = corner_rows(simple_polygon(vertex_offsets.value, "vertex_offsets"))
 
     def __init__(
-        self, positions: list[SkyCoord], polygon: Polygon,
+        self, positions: SkyCoord[Array[f64, 1]], polygon: Polygon,
     ) -> Raises[None, ValueError]:
         """Polygons with the checked corners `polygon`, arcseconds, for the library's own
         conversions."""
-        self._places = some_positions(positions.copy())
+        self._places = some_positions(positions)
         self.vertex_offsets = corner_rows(polygon)
 
     def __init__(self, other: SkyPolygonAperture, at: Array[int, 1]):
         """The polygons of `other` at the places `at`. Internal: indexing makes one."""
-        self._places = [other._places[k] for k in at]
+        self._places = other._places[at]
         self.vertex_offsets = other.vertex_offsets.copy()
 
     @property
     def positions(self) -> SkyCoord[Array[f64, 1]]:
         """The centres, as one `SkyCoord` of them all."""
-        return gathered(self._places)
+        return self._places.copy()
 
     def __len__(self) -> int:
         """How many polygons there are."""
@@ -230,7 +225,7 @@ class SkyPolygonAperture(Struct, SkyAperture):
         """The corners on the sky about each position, one `SkyCoord` of them all per position,
         where Photutils' `vertices` is one of two dimensions."""
         corners: list[SkyCoord[Array[f64, 1]]] = []
-        for position in self._places:
+        for position in self._places.each():
             corners.append(gathered(offsets_by(position, self.vertex_offsets)))
         return corners
 
@@ -261,15 +256,11 @@ class SkyPolygonAperture(Struct, SkyAperture):
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
-        return sky_aperture_text(
-            "SkyPolygonAperture", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_text("SkyPolygonAperture", self._places, self._words())
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        return sky_aperture_brief(
-            "SkyPolygonAperture", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_brief("SkyPolygonAperture", self._places, self._words())
 
 
 def polygon_to_sky(
@@ -283,7 +274,7 @@ def polygon_to_sky(
     for k in range(vertex_offsets.shape[0]):
         corners[k, 0] = positions[0, 0] + vertex_offsets[k, 0]
         corners[k, 1] = positions[0, 1] + vertex_offsets[k, 1]
-    offsets = offsets_to(centres[0], sky_positions(corners, wcs))
+    offsets = offsets_to(centres[0], sky_positions(corners, wcs).each())
     return SkyPolygonAperture(centres, offsets * _arcsec)
 
 

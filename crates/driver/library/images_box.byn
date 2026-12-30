@@ -12,6 +12,8 @@ def box_of(mask: Array[f32, 2], margin: int = 0) -> tuple[int, int, int, int]:
     # For each row the first place above 0, and the one after the last.
     firsts, lasts = Array.zeros((rows,), i64), Array.zeros((rows,), i64)
     for row in prange(rows):
+        if not _has_any(mask, row):
+            continue
         first, last = 0, columns
         while first < columns and not mask[row, first] > f32(0.0):
             first += 1
@@ -30,6 +32,34 @@ def box_of(mask: Array[f32, 2], margin: int = 0) -> tuple[int, int, int, int]:
         max(left - margin, 0), max(top - margin, 0),
         min(right + margin, columns), min(bottom + margin, rows),
     )
+
+
+def _has_any(mask: Array[f32, 2], row: int) -> bool:
+    """Whether a `row` of `mask` holds anything above 0. Without a way out in the middle a processor
+    looks at several places at once, and most rows of a picture have nothing."""
+    found = u32(0)
+    with unsafe:
+        for column in range(mask.shape[1]):
+            found |= u32(1) if mask.unchecked[row, column] > f32(0.0) else u32(0)
+    return found != 0
+
+
+def holds_shares(mask: Array[f32, 2]) -> bool:
+    """Whether every number of `mask` is from 0 to 1."""
+    wrong = Array.zeros(mask.shape[0], u32)
+    for row in prange(mask.shape[0]):
+        wrong[row] = _strangers(mask, row)
+    return not (wrong != 0).any()
+
+
+def _strangers(mask: Array[f32, 2], row: int) -> u32:
+    """1 if a `row` of `mask` holds a number that is not from 0 to 1, and else 0."""
+    found = u32(0)
+    with unsafe:
+        for column in range(mask.shape[1]):
+            share = mask.unchecked[row, column]
+            found |= u32(0) if share >= f32(0.0) and share <= f32(1.0) else u32(1)
+    return found
 
 
 def part_of(mask: Array[f32, 2], box: tuple[int, int, int, int]) -> Array[f32, 2]:
