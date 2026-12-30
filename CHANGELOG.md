@@ -384,6 +384,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Tables on even steps are read up to six times as fast**: `Tabular2D` at half a million points
+  takes 11 ms on one core, from 47, where AstroPy takes 18, and `Tabular1D` at a million in no order
+  9, from 53, with the same bits ([models](docs/reference/astrobaryon-modeling.md), roadmap
+  4.2.7.16).
 - **Maps of pixel areas and splines on a grid use every core**: `compute_pixel_area_map` of 2048 by
   2048 pixels takes 7 ms on four cores, from 63, and 22 on one, where Photutils takes 39; so does
   `RectBivariateSpline` at every point of a grid, with the same bits
