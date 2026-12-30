@@ -384,6 +384,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Maps of pixel areas and splines on a grid use every core**: `compute_pixel_area_map` of 2048 by
+  2048 pixels takes 7 ms on four cores, from 63, and 22 on one, where Photutils takes 39; so does
+  `RectBivariateSpline` at every point of a grid, with the same bits
+  ([splines](docs/reference/fitpack-splines.md#rectbivariatespline), roadmap 3.21.15).
 - **Many places on Earth convert on every core**: `earth_geocentric_many` and `earth_geodetic_many`
   take a million places there and back in 28 ms on four cores, from 96, with the same digits
   ([places](docs/reference/angles-and-locations.md#many-places-in-one-call), roadmap 4.2.4.17).
