@@ -5,6 +5,8 @@ The names are Pillow's codes for 8 bits a sample, with a suffix for the deeper o
 settled (decision 0102).
 """
 
+_NARROW: Final = 24  # pixels in a row, below which one channel after another is quicker
+
 
 def mode_name(depth: int, channels: int) -> str:
     """The mode of an image of `channels` channels, 1 to 4, with `depth` bits a sample, 8, 16 or
@@ -82,11 +84,26 @@ def with_alpha[T: Number](samples: Array[T, 3], alpha: Array[T, 3]) -> Array[T, 
     place of the one they have or after their colours."""
     height, width, held = samples.shape
     colors = 1 if held < 3 else 3
+    assert alpha.shape == (height, width, 1)
     out: Array[T, 3] = Array.zeros((height, width, colors + 1), T)
+    if width < _NARROW or held == 4:
+        for row in prange(height):
+            for channel in range(colors):
+                out[row, :, channel] = samples[row, :, channel]
+            out[row, :, colors] = alpha[row, :, 0]
+        return out
     for row in prange(height):
-        for channel in range(colors):
-            out[row, :, channel] = samples[row, :, channel]
-        out[row, :, colors] = alpha[row, :, 0]
+        with unsafe:  # `alpha` has the size of `samples`
+            if colors == 3:
+                for column in range(width):
+                    out.unchecked[row, column, 0] = samples.unchecked[row, column, 0]
+                    out.unchecked[row, column, 1] = samples.unchecked[row, column, 1]
+                    out.unchecked[row, column, 2] = samples.unchecked[row, column, 2]
+                    out.unchecked[row, column, 3] = alpha.unchecked[row, column, 0]
+            else:
+                for column in range(width):
+                    out.unchecked[row, column, 0] = samples.unchecked[row, column, 0]
+                    out.unchecked[row, column, 1] = alpha.unchecked[row, column, 0]
     return out
 
 
@@ -123,10 +140,12 @@ def _regrouped[T: Number](
     # A channel at a time, so that the processor takes many samples at once.
     for row in prange(height):
         if colored and not wanted:
-            for column in range(width):
-                out[row, column, 0] = grey(
-                    samples[row, column, 0], samples[row, column, 1], samples[row, column, 2]
-                )
+            with unsafe:  # `colored` is for 3 channels or more
+                for column in range(width):
+                    red = samples.unchecked[row, column, 0]
+                    green = samples.unchecked[row, column, 1]
+                    blue = samples.unchecked[row, column, 2]
+                    out.unchecked[row, column, 0] = grey(red, green, blue)
         else:
             for channel in range(3 if wanted else 1):
                 out[row, :, channel] = samples[row, :, channel if colored else 0]
@@ -134,8 +153,9 @@ def _regrouped[T: Number](
             if alpha:
                 out[row, :, channels - 1] = samples[row, :, held - 1]
             else:
-                for column in range(width):
-                    out[row, column, channels - 1] = opaque
+                with unsafe:  # the last channel
+                    for column in range(width):
+                        out.unchecked[row, column, channels - 1] = opaque
     return out
 
 
@@ -145,9 +165,10 @@ def _weighed[T: Number](samples: Array[T, 3], grey: Callable[[T, T, T], T]) -> A
     height, width, _ = samples.shape
     out: Array[T, 3] = Array.zeros((height, width, 1), T)
     for row in prange(height):
-        for column in range(width):
-            red, green = samples[row, column, 0], samples[row, column, 1]
-            out[row, column, 0] = grey(red, green, samples[row, column, 2])
+        with unsafe:  # only pictures of 3 channels or more come here
+            for column in range(width):
+                red, green = samples.unchecked[row, column, 0], samples.unchecked[row, column, 1]
+                out.unchecked[row, column, 0] = grey(red, green, samples.unchecked[row, column, 2])
     return out
 
 

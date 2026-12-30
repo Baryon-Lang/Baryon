@@ -1,0 +1,81 @@
+"""Random groups read and made as AstroPy does; `generate.py` beside it writes the files it reads
+and the lines it must print first."""
+
+import fits
+
+
+def refused(images: Array[f64, 3]) -> Raises[None, OSError]:
+    """Prints the errors of groups that are none, or that do not fit together."""
+    try:
+        nothing: fits.GroupData = fits.PrimaryHDU(images).data
+        print(len(nothing))
+    except OSError as error:
+        print(error)
+    try:
+        print(len(fits.GroupData(images, parnames=["a"])))
+    except ValueError as error:
+        print(error)
+    try:
+        print(len(fits.GroupData(images, parnames=["a"], pardata=[Array([1.0, 2.0])])))
+    except ValueError as error:
+        print(error)
+    try:
+        print(len(fits.GroupData(images, bitpix=12)))
+    except ValueError as error:
+        print(error)
+    try:
+        print(fits.GroupData(images).par("w"))
+    except KeyError as error:
+        print("no parameter", error)
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
+    with fits.open("groups.fits") as hdul:
+        groups: fits.GroupData = hdul[0].data
+        print(groups.parnames)
+        print(len(groups))
+        print(groups.par("XYZ"))
+        print(groups.par(0))
+        images: Array[f64, 3] = groups.data
+        print(images.shape)
+        print(images[1, 0])
+        one = groups[-1]
+        print(one.par("abc"))
+        print(one.par("xyz"))
+        image: Array[f64, 2] = one.data
+        print(image)
+        print(repr(hdul[0].header))
+    with fits.open("scaled.fits") as hdul:
+        scaled: fits.GroupData = hdul[0].data
+        print(scaled.par("uu"))
+        print(scaled.par("ww"))
+        pixels: Array[f64, 3] = scaled.data
+        print(pixels[1])
+        second: Array[f64, 2] = scaled[1].data
+        print(second[0])
+        fits.GroupsHDU(scaled, hdul[0].header).writeto("scaled-again.fits", overwrite=True)
+
+    # The HDU that a program makes, and one that a list copies, are the bytes AstroPy writes.
+    images = Array.arange(100.0).reshape(10, 2, 5)
+    first = Array.arange(10.0)
+    data = fits.GroupData(
+        images, bitpix=-32, parnames=["abc", "xyz", "xyz"],
+        pardata=[first + 0.125, first * 0.25, Array.fill(10, 0.5)],
+    )
+    fits.GroupsHDU(data).writeto("made.fits", overwrite=True)
+    with fits.open("followed.fits") as hdul:
+        print(len(hdul))
+        after: Array[f64, 2] = hdul[1].data
+        print(after[1])
+        hdul.writeto("copied.fits", overwrite=True)
+    with fits.open("scaled-again.fits") as hdul:
+        again: fits.GroupData = hdul[0].data
+        print(again.par("uu"), again.par("ww"))
+        pixels: Array[f64, 3] = again.data
+        print(pixels[1])
+        print(repr(hdul[0].header))
+    whole = fits.GroupData(Array([[[1, 2], [3, 4]], [[5, 6], [7, 8]]]))
+    print(len(whole), whole.parnames, fits.GroupsHDU(whole).header.tostring()[80:110])
+    refused(images)

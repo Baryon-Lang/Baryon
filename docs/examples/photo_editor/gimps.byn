@@ -62,9 +62,14 @@ def made_as_gimp(
     filter: LayerFilter, layer: Image, step: f64
 ) -> Raises[Image, ValueError]:
     """What `filter` makes of `layer`, a pixel of which is `step` pixels of the picture wide."""
-    if step == 1.0:
-        return with_filters(layer, [filter.copy()])
+    return with_filters(layer, [smaller_as_gimp(filter, step)])
+
+
+def smaller_as_gimp(filter: LayerFilter, step: f64) -> Raises[LayerFilter, ValueError]:
+    """`filter` for a picture that shows the same with `step` times fewer pixels along a line."""
     drawn = filter.copy()
+    if step == 1.0:
+        return drawn
     at = 0
     for name, usual in settings_of(filter.name):
         if name in _IN_PIXELS.split() and at < len(drawn.settings):
@@ -76,7 +81,7 @@ def made_as_gimp(
         at += len(usual)
     if filter.name == "gegl:gaussian-blur" and min(drawn.settings[0], drawn.settings[1]) < 1.0:
         drawn.settings[2] = 0.0  # a small one is always the exact one
-    return with_filters(layer, [drawn])
+    return drawn
 
 
 class Row(Struct):
@@ -101,6 +106,31 @@ class OfGimp(Struct):
     def kept(self) -> LayerFilter:
         """The filter with its settings as they are."""
         return self.filter.copy()
+
+    def called(self) -> str:
+        """The name of the filter, or nothing when it has no settings."""
+        return self.filter.name.copy() if len(self.filter.settings) > 0 else ""
+
+    def show(self: InOut[Self], shows: bool) -> bool:
+        """Lets the picture show what the filter does, or not. Gives whether it did before."""
+        did = self.filter.visible
+        self.filter.visible = shows
+        return did
+
+    def use(self: InOut[Self], settings: list[f64]) -> Raises[None, ValueError]:
+        """Takes other `settings`, or for none the usual ones.
+
+        # Errors
+
+        `ValueError` when the filter cannot take them."""
+        taken = settings.copy()
+        if len(taken) == 0:
+            for _, usual in settings_of(self.filter.name):
+                taken.extend(usual)
+        with_filters(
+            Image.new("RGBA", (4, 4), "gray"), [LayerFilter(self.filter.name.copy(), taken.copy())]
+        )
+        self.filter.settings = taken
 
     def made(self) -> Raises[Image, RuntimeError | ValueError]:
         """The layer after the filter."""
@@ -144,7 +174,7 @@ class OfGimp(Struct):
         return changed
 
     def _shown(self) -> LayerFilter:
-        """The filter as if it was used."""
+        """The filter as if it was used, all over."""
         return LayerFilter(self.filter.name.copy(), self.filter.settings.copy())
 
 

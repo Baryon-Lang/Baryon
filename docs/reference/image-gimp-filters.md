@@ -40,9 +40,14 @@ the table. A layer in a file can be smaller than the picture. `use_filters` lets
 as it is, with its own edges, as GIMP does.
 
 An `OSError` with the names of the layer and the filter says when the picture would look wrong: a
-filter that is not in the table, one that was used on a selection, one with a blend mode or an
+filter that is not in the table, one with a blend mode or an
 opacity of its own, and filters on a group. Merge those in GIMP. A filter that is turned off is kept
 whatever its opacity.
+
+A filter that was used on a selection has that as its `mask`, and changes that part alone. Such a
+blur does not make its layer larger, as in GIMP. In `picture.layers` the mask is as large as
+`before`, and in `editor.filters()` as large as the picture. `with_filters` and `use_filters` follow
+it. GIMP takes a mask that is 0 everywhere for none, so a file holds such a filter as turned off.
 
 A blur that reaches far takes memory for all the pixels it reaches. One that would need a picture of
 more than an eighth of `max_pixels`, and more than twice as large as its layer, six times for a

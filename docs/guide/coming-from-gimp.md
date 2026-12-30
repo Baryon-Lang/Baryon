@@ -146,6 +146,7 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 | --- | --- |
 | Color Balance, Color Temperature | `color_balance` ≠, `color_temperature` ≠ |
 | Hue-Chroma, Hue-Saturation, Saturation | `hue_chroma`, `hue_saturation`, `saturation` |
+| Shadows-Highlights | [`shadows_highlights`](../reference/image-colors.md#photographs) ≠ |
 | Exposure, Levels, Curves | `exposure`, `levels`, `curves`; `channel="B"` for one channel |
 | Brightness-Contrast | `brightness_contrast` ≠ |
 | Invert, Linear Invert, Value Invert | `invert`, `invert(image, as_light=True)`, `value_invert` |
@@ -170,8 +171,6 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 Hot puts the numbers of the file in its place. Near the limit the two find different colours too
 strong.
 
-Not here: Shadows-Highlights.
-
 ## Filters
 
 [Blurs](../reference/image-blurs.md), [bending](../reference/image-distorts.md),
@@ -189,6 +188,7 @@ Not here: Shadows-Highlights.
 | Enhance > Noise Reduction, Wavelet-decompose | `noise_reduction` ≠, `wavelet_decompose` ≠ |
 | Enhance > Symmetric Nearest Neighbor, Deinterlace | `symmetric_nearest_neighbor` ≠, `deinterlace` ≠ |
 | Enhance > Despeckle | `median_blur` ≠, its plain form |
+| Enhance > Red Eye Removal | [`remove_red_eye`](../reference/image-colors.md#photographs) ≠, on a selection |
 | Edge-Detect > Edge, Laplace | `edge` ≠, `laplace` ≠ |
 | Edge-Detect > Sobel, Difference of Gaussians, Image Gradient | `sobel`, `difference_of_gaussians`, `image_gradient` |
 | Distorts > Ripple, Waves, Shift | `ripple` ≠, `waves` ≠, `shift` ≠ |
@@ -234,8 +234,6 @@ Not here: Shadows-Highlights.
 different. It takes gradients as lists and reads none of GIMP's flare files, and its parts cannot be
 painted with Overlay.
 
-Not here: Red Eye Removal.
-
 What Render makes is in [`images.render`](../reference/image-render.md),
 [`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours,
 so the same settings give another picture of the same kind.
@@ -258,7 +256,7 @@ so the same settings give another picture of the same kind.
 | Color Picker | `image.to_array(u8)[row, column, :]` |
 | Paintbrush, Pencil, Airbrush | [`Brush(12.0).paint(image, path, "red")`](../reference/image-brushes.md), with `hard=True` or a `rate` ≠ |
 | Eraser, Smudge | `brush.erase(image, path)`, `brush.smudge(image, path)` ≠ |
-| Paint Dynamics, brushes from files | `Dynamic`, [`load_brush("a.gbr")`](../reference/image-resources.md), also in [`Editor.paint`](../reference/image-editing.md#a-pen-and-brushes-from-files) |
+| Paint Dynamics, brushes from files | `Dynamic`, [`load_brush("a.gbr")`](../reference/image-resources.md), also in [`Editor.paint`](../reference/image-editing.md#a-pen-and-brushes-from-files), and a tablet's [pen](../reference/window.md#a-pen) |
 | Clone, Heal, Dodge / Burn | [`clone`, `heal`, `dodge`](../reference/image-retouch.md) ≠, or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
 | Warp Transform | [`warp(image, places, brush, Warp.GROW, 0.2)`](../reference/image-retouch.md#warp), or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
 | Cage Transform | [`cage(image, corners, moved)`](../reference/image-retouch.md#cage) ≠ |
@@ -278,11 +276,15 @@ The MyPaint tool has no counterpart here.
 window around `Editor`. Change it to suit you, or run it with a picture from the
 repository's folder: `baryon run --release docs/examples/photo_editor -- holiday.jpg`.
 
-This is where it has what GIMP has. Its single keys are GIMP's.
+This is where it has what GIMP has. Its single keys are GIMP's. A photograph is chosen once it is
+open, as in GIMP, and has a clear layer above it: choose that one to paint without touching the
+photograph.
 
 | GIMP | In the example editor |
 | --- | --- |
 | File > New, Open, Export As, Close View | File: New, Open, Save as, Close. A name in `.xcf` or `.psd` keeps the layers, and one in `.exr` light in floats |
+| File > Open with its preview | File: Open, with a small picture of each file and a large one of the chosen |
+| File > Open as Layers | File: Open as layer, which makes one layer of all in the file |
 | Image > Print Size | Edit: Size in print |
 | Image > Metadata > Edit Metadata | File: Title and author, with who made it, whose it is, keywords and the place |
 | Edit > Undo, Redo, Cut, Copy, Paste, Clear, Fill with FG Color | Edit, or the same keys with Control |
@@ -298,10 +300,12 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Image > Mode > Grayscale, Indexed | Save as, for a PNG file: its colours |
 | Image > Flatten Image, Layer > Merge Down | Layer: Flatten, Merge down |
 | Layer > New Layer, New Layer Group, Duplicate, Delete, Stack | Layer, or a pull in the list of layers |
-| Layer > Mask | Layer: Add mask, Apply mask, Delete mask, Select by mask, Turn mask off; Mask above the list |
+| Layer > Mask | Layer: Add mask, Mask by brightness (GIMP's Grayscale copy of layer), Apply mask, Delete mask, Select by mask, Turn mask off; Mask above the list |
 | Mode, opacity | Blending and Opacity below the list of layers |
 | Layer mode in perceptual or linear light | More, beside Blending: "Mix as Photoshop does" is perceptual |
 | Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter: Colours; most also in Adjust, as a layer that changes no pixel |
+| Levels: pick black, gray and white point for all channels | Filter: Colours, Levels, or Adjust: Levels; the buttons after Pick. White balance has one for the grey |
+| Split view and Presets of a filter | The box Split view beside Drop; the menu Settings beside the title of the panel |
 | A look from a `.cube` file, for which GIMP needs a plug-in | Adjust: Table from a file |
 | Colors > Exposure, Mono Mixer, Colorize, Threshold, Posterize | Adjust |
 | Filters > Blur > Gaussian, Median, Pixelize, Selective Gaussian, Linear Motion, Lens | Filter: Blur; Remove specks is in Improve |
@@ -311,7 +315,8 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Filters > Artistic, Decor | Filter: Painting, Decoration, with nine and five of them |
 | Colors > White Balance, Color Temperature, Sepia, Threshold Alpha | Filter: Colours |
 | Colors > Map > Alien Map; Hot | Filter: Colours, as Strange colours; Safe for television, which darkens for NTSC |
-| Filters that stay on a layer, and the fx mark in the list of layers | The same mark; Layer: Filters, Merge filters. Those of an XCF file from GIMP 3 are there with their settings, but the points of Curves. A filter on a mask or a selection does not stay |
+| Filters that stay on a layer, and the fx mark in the list of layers | The same mark; Layer: Filters, Merge filters. Those of an XCF file from GIMP 3 are there with their settings, but the points of Curves. They stay on what was selected, and when the picture or the layer is scaled or turned. A blur then becomes as much smaller as the picture; GIMP leaves its number, so it blurs more. A filter on a mask does not stay |
+| Colors > Shadows-Highlights; Filters > Enhance > Red Eye Removal | Filter: Shadows and lights in Colours, Red eyes in Improve |
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour |
 | Paintbrush, Pencil, Eraser, Ink, Bucket Fill, Gradient, Text, Color Picker | Paint, where Ink is the tip Nib, Erase, Fill, Gradient, Write, Pick a colour |
 | Locks, colour tags and the data of plug-ins | Kept in an XCF file, and not shown |

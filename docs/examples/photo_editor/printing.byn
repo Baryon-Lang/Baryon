@@ -46,6 +46,7 @@ class Printing(Struct):
             asked.dpi = before
         agrees = False
         ui.skip_turn()
+        ui.focus_number("Pixels an inch")
         while ui.frame():
             leaves = False
             agrees = False

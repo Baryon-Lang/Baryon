@@ -366,3 +366,14 @@ def main() -> Raises[None, ValueError]:
         assert_eq!(compiled(), first);
     }
 }
+
+/// The fast step of a maths function for loops on a GPU ends in one call of its accurate step
+/// (issue #3400). A driver copies a function to each place that calls it, and with two calls of
+/// this long one Mesa's driver for the processor took twice as long to start a loop.
+#[test]
+fn accurate_steps_on_a_gpu_are_called_at_one_place() {
+    let text = include_str!("../library/gpu_math.byn");
+    for step in ["accurate_exp(x)", "accurate_sin(x)"] {
+        assert_eq!(text.matches(step).count(), 1, "{step}");
+    }
+}

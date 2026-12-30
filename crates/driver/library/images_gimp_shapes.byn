@@ -8,15 +8,17 @@ setting means where those leave it open was read off pictures that GIMP 3.2.2 ma
 from math import ceil, floor, inf
 
 from images import Image
-from images_blur import Border, balance, convolved
+from images_blur import Border
 from images_checks import check_finite, check_radius, check_share
 from images_colors import linear
+from images_convolved import balance, convolved
 from images_covers import Box, around, cover_of, laid_under, seen_from, softened
 from images_edges import gradient
 from images_light import light_of
 from images_maps import Metric, distance_map, normal_map, scaled_to
 from images_smooth import Neighborhood, is_near
 from images_solid import solid_mode
+from images_tables import no_tables, same
 from images_whole import closed, opened
 
 
@@ -150,7 +152,10 @@ def convolved_by(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
         raise ValueError("divisor must not be 0")
     borders = [Border.NONE, Border.CLAMP, Border.LOOP, Border.BLACK, Border.WHITE]
     before = opened(image, True, 4)
-    made = convolved(before, weights, divisor, offset, borders[int(s[33])], s[32] != 0.0)
+    made = convolved(
+        before, weights, divisor, offset, borders[int(s[33])], s[32] != 0.0, no_tables(), same,
+        same, same, same,
+    )
     for channel in range(4):
         if s[27 + channel] == 0.0:
             made[:, :, channel] = before[:, :, channel]

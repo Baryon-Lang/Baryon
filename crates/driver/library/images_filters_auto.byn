@@ -7,14 +7,27 @@ The maths is in `images_spread`, `images_transfer` and `images_local`, which nam
 
 from images import Image
 from images_checks import check_finite, check_radius
+from images_colors import encoded, linear
+from images_distinct import answers, looked_up_colors
+from images_each import pays
+from images_each_sample import looked_up_each
+from images_hues import light_to_lch
 from images_local import locally_thresholded
 from images_modes import depth_in
 from images_solid import solid_mode
-from images_transfer import colors_given
+from images_transfer import color_given, colors_given, given, means_and_spreads
 from images_spread import (
-    enhanced, equalized, equalized_whole, hsv_stretched, stretched, white_balanced,
+    ALIKE, balanced_numbers, chroma_alone, counted_samples, ends_of, enhanced, equalized,
+    equalized_whole, from_spread_hsv, from_spread_lch, hsv_stretched, saturation_and_value,
+    spread_out, stretched, stretched_numbers, to_hsv, white_balanced,
 )
-from images_tables import from_byte, from_word, to_byte, to_word
+from images_tables import (
+    Tables, byte_for_number, byte_tables, byte_tables_quick, byte_tables_there,
+    float_for_number, float_tables_back, from_byte, from_word, load_byte, load_float, load_word,
+    no_tables, number_in_byte, number_in_float, number_in_word, same, store_byte, store_float,
+    store_word, to_byte, to_word, unchanged, word_for_number, word_tables, word_tables_back,
+    word_tables_for,
+)
 from images_whole import closed, opened
 
 
@@ -34,6 +47,11 @@ def stretch_contrast(
         stretch_contrast(Image.open("fog.png")).save("clear.png")
     ```
     """
+    if _is_looked_up(image, not perceptual):
+        return _looked_up(
+            image, not perceptual,
+            lambda counts, numbers: stretched_numbers(counts, numbers, keep_colors),
+        )
     changed = stretched(opened(image, not perceptual, 3), keep_colors)
     return closed(image, changed, not perceptual)
 
@@ -47,7 +65,23 @@ def stretch_contrast_hsv(image: Image) -> Raises[Image, ValueError]:
         stretch_contrast_hsv(Image.open("fog.png")).save("vivid.png")
     ```
     """
-    return closed(image, hsv_stretched(opened(image, False, 3)), False)
+    depth, none = depth_in(solid_mode(image)), no_tables()
+    if depth == 8:
+        bytes = image.to_array(u8)
+        if pays(bytes, 3000000):
+            ends = ends_of(bytes, none, number_in_byte, saturation_and_value)
+            table = answers(bytes, ends, none, number_in_byte, hsv_stretched, byte_for_number)
+            looked_up_colors(bytes, table)
+            return Image._of(bytes)
+        _stretch_hsv(bytes, number_in_byte, byte_for_number)
+        return Image._of(bytes)
+    if depth == 16:
+        words = image.to_array(u16)
+        _stretch_hsv(words, number_in_word, word_for_number)
+        return Image._of(words)
+    floats = image.to_array(f32)
+    _stretch_hsv(floats, number_in_float, float_for_number)
+    return Image._of(floats)
 
 
 def color_enhance(image: Image) -> Raises[Image, ValueError]:
@@ -60,7 +94,22 @@ def color_enhance(image: Image) -> Raises[Image, ValueError]:
         color_enhance(Image.open("rose.png")).save("vivid.png")
     ```
     """
-    return closed(image, enhanced(opened(image, True, 3)), True)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        bytes, tables = image.to_array(u8), byte_tables()
+        if pays(bytes, 1000000):
+            ends = ends_of(bytes, tables, load_byte, chroma_alone)
+            looked_up_colors(bytes, answers(bytes, ends, tables, load_byte, enhanced, store_byte))
+            return Image._of(bytes)
+        _enhance(bytes, tables, load_byte, store_byte)
+        return Image._of(bytes)
+    if depth == 16:
+        words = image.to_array(u16)
+        _enhance(words, word_tables_for(words), load_word, store_word)
+        return Image._of(words)
+    floats = image.to_array(f32)
+    _enhance(floats, float_tables_back(floats.size), load_float, store_float)
+    return Image._of(floats)
 
 
 def white_balance(image: Image) -> Raises[Image, ValueError]:
@@ -73,6 +122,8 @@ def white_balance(image: Image) -> Raises[Image, ValueError]:
         white_balance(Image.open("room.png")).save("neutral.png")
     ```
     """
+    if _is_looked_up(image, True):
+        return _looked_up(image, True, balanced_numbers)
     return closed(image, white_balanced(opened(image, True, 3)), True)
 
 
@@ -106,7 +157,32 @@ def match_colors(image: Image, sample: Image) -> Raises[Image, ValueError]:
         match_colors(noon, sunset).save("evening.png")
     ```
     """
-    return closed(image, colors_given(opened(image, True, 3), opened(sample, True, 3)), True)
+    depth, none = depth_in(solid_mode(image)), no_tables()
+    if depth == 32:
+        # The light of a float takes a power, so it is worked out once.
+        light = opened(image, True, 3)
+        how = given(means_and_spreads(light, none, same), _measured(sample))
+        return closed(image, colors_given(light, how, none, same, same), True)
+    how = given(_measured(image), _measured(sample))
+    if depth == 8:
+        bytes, tables = image.to_array(u8), byte_tables()
+        if bytes.shape[2] < 3 and bytes.size >= 512:
+            # What each of the greys there are becomes.
+            greys = Array.zeros((1, 256, 1), u8)
+            for i in range(256):
+                greys[0, i, 0] = u8(i)
+            greys = colors_given(greys, how, tables, load_byte, store_byte)
+            table = Array.zeros(256 * bytes.shape[2], u8)
+            for i in range(table.size):
+                table[i] = greys[0, i, 0] if i < 256 else u8(i & 255)
+            return Image._of(looked_up_each(bytes, table))
+        if pays(bytes, 1000000):
+            looked_up_colors(bytes, answers(bytes, how, tables, load_byte, color_given, store_byte))
+            return Image._of(bytes)
+        return Image._of(colors_given(bytes, how, tables, load_byte, store_byte))
+    words = image.to_array(u16)
+    tables = word_tables_for(words)
+    return Image._of(colors_given(words, how, tables, load_word, store_word))
 
 
 def local_threshold(
@@ -133,4 +209,126 @@ def local_threshold(
     check_finite(high)
     if low > high:
         raise ValueError("low must be <= high")
-    return closed(image, locally_thresholded(opened(image, True, 4), radius, low, high), True)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(
+            locally_thresholded(
+                image.to_array(u8), radius, low, high, u8(255), byte_tables_quick(), load_byte,
+                number_in_byte,
+            )
+        )
+    if depth == 16:
+        words = image.to_array(u16)
+        return Image._of(
+            locally_thresholded(
+                words, radius, low, high, u16(65535), word_tables_for(words), load_word,
+                number_in_word,
+            )
+        )
+    # The curve takes longer than the powers of a small picture.
+    is_small = image.width * image.height < 1024
+    return Image._of(
+        locally_thresholded(
+            image.to_array(f32), radius, low, high, f32(1.0),
+            no_tables() if is_small else word_tables_back(), load_float, number_in_float,
+        )
+    )
+
+
+def _is_looked_up(image: Image, in_light: bool) -> bool:
+    """Whether to work out a change of single samples for each sample that there can be, and not for
+    each pixel, because the picture is large enough for that to be faster. With 8 bits `in_light` it
+    always is, as the table between samples and light is needed anyway."""
+    pixels = image.width * image.height
+    if pixels <= 1024 and not in_light:
+        return False
+    depth = depth_in(solid_mode(image))
+    return depth == 8 or (depth == 16 and pixels > 500000)
+
+
+def _looked_up(
+    image: Image, in_light: bool, change: Callable[[Array[int, 2], Array[f64, 1]], Array[f64, 2]]
+) -> Raises[Image, ValueError]:
+    """A picture of 8 or 16 bits with its colours changed, each channel by itself. `change` takes
+    how often each channel has each sample and the number that each sample stands for, in light or
+    in sRGB, and gives the new numbers of each channel."""
+    if depth_in(solid_mode(image)) == 8:
+        bytes = image.to_array(u8)
+        byte_counts, channels = counted_samples(bytes, 256, from_byte), bytes.shape[2]
+        if in_light:
+            tables = byte_tables()
+            made = change(byte_counts, tables.light)
+            return Image._of(
+                looked_up_each(bytes, _table(made, channels, tables, store_byte, to_byte))
+            )
+        made = change(byte_counts, _shares(256))
+        return Image._of(
+            looked_up_each(bytes, _table(made, channels, no_tables(), byte_for_number, to_byte))
+        )
+    words = image.to_array(u16)
+    counts, held = counted_samples(words, 65536, from_word), words.shape[2]
+    if in_light:
+        made = change(counts, word_tables().light)
+        return Image._of(
+            looked_up_each(words, _table(made, held, word_tables_back(), store_word, to_word))
+        )
+    made = change(counts, _shares(65536))
+    return Image._of(
+        looked_up_each(words, _table(made, held, no_tables(), word_for_number, to_word))
+    )
+
+
+def _shares(steps: int) -> Array[f64, 1]:
+    """The sRGB numbers, 0 to 1, of samples from 0 to `steps` - 1."""
+    result = Array.zeros(steps, f64)
+    for sample in range(steps):
+        result[sample] = f64(sample) / f64(steps - 1)
+    return result
+
+
+def _table[T: Number](
+    changed: Array[f64, 2], channels: int, tables: Tables, store: Callable[[f64, Tables], T],
+    number: Callable[[f64], T],
+) -> Array[T, 1]:
+    """The table for `looked_up_each`: the samples nearest to the numbers in `changed`, one channel
+    after another. An alpha, the last of 2 or 4 `channels`, stays as it is."""
+    colors, steps = changed.shape
+    result: Array[T, 1] = Array.zeros(channels * steps, T)
+    for place in prange(channels * steps):
+        channel, sample = place // steps, place % steps
+        if channel < colors:
+            result[place] = store(changed[channel, sample], tables)
+        else:
+            result[place] = number(f64(sample))
+    return result
+
+
+def _measured(image: Image) -> tuple[list[f64], list[f64]]:
+    """`means_and_spreads` of `image`."""
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return means_and_spreads(image.to_array(u8), byte_tables_there(), load_byte)
+    if depth == 16:
+        words = image.to_array(u16)
+        return means_and_spreads(words, word_tables_for(words), load_word)
+    return means_and_spreads(image.to_array(f32), no_tables(), load_float)
+
+
+def _stretch_hsv[T: Number](
+    samples: InOut[Array[T, 3]], load: Callable[[T, Tables], f64],
+    store: Callable[[f64, Tables], T],
+) -> None:
+    """`stretch_contrast_hsv`, pixel by pixel."""
+    spread_out(
+        samples, no_tables(), load, to_hsv, from_spread_hsv, 0.0, store, unchanged, unchanged
+    )
+
+
+def _enhance[T: Number](
+    samples: InOut[Array[T, 3]], tables: Tables, load: Callable[[T, Tables], f64],
+    store: Callable[[f64, Tables], T],
+) -> None:
+    """`color_enhance`, pixel by pixel."""
+    spread_out(
+        samples, tables, load, light_to_lch, from_spread_lch, ALIKE, store, encoded, linear
+    )

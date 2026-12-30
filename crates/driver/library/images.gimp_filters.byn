@@ -26,9 +26,11 @@ was read off files that it wrote. Where one filter differs from GIMP's, that pag
 from images import Image
 from images.editing import Editor
 from images.layers import Layer, LayeredImage, open_layers
+from images.selections import Selection
 from images_gimp_names import settings_of as settings_of
 from images_gimp_use import used
 from images_layer_filters import LayerFilter as LayerFilter
+from images_layer_filters import placed, placed_filters
 from images_limit import MOST_PIXELS
 from images_texts import moved_text
 from images_xcf import gimp_picture
@@ -54,8 +56,8 @@ def open_filtered(
     # Errors
 
     `OSError` as for `open_layers`, and for a layer that would look wrong: one with a filter that is
-    not known here, one that has a mask, a blend mode or a strength of its own, and for a group
-    with filters. The message names the layer and the filter. Also when blurs reach so far past
+    not known here, one that has a blend mode or a strength of its own, and for a group with
+    filters. The message names the layer and the filter. Also when blurs reach so far past
     their layers that these grow by more than `max_pixels` in all.
     """
     data = Array.fromfile(path, u8)
@@ -112,7 +114,8 @@ def use_filters(
     if len(editor.layers[chosen].filtered) > 0:
         sheet = editor.layers[chosen].filtered[0].before.copy()
         at = editor.layers[chosen].filtered[0].at
-    made, across, down = _after(sheet, filters, MOST_PIXELS)
+    lying = placed_filters(filters, (-at[0], -at[1]), sheet.size, False)
+    made, across, down = _after(sheet, lying, MOST_PIXELS)
     if at == (0, 0) and made.size == editor.size:
         return editor.change_filters(filters, made, same_step)
     whole = Image.new(made.mode, editor.size)
@@ -123,7 +126,7 @@ def use_filters(
 def with_filters(image: Image, filters: list[LayerFilter]) -> Raises[Image, ValueError]:
     """`image` after all of `filters` that are `visible`, one after the other, each by GIMP's name
     and with every setting it has: `LayerFilter("gegl:unsharp-mask", [3.0, 0.5, 0.0])`. The result
-    is as large as `image`: what a blur moves past the edges is cut off.
+    is as large as `image`: what a blur moves past the edges is cut off. A `mask` is as large too.
 
     # Errors
 
@@ -171,8 +174,19 @@ def _after(
     made = image.convert(alpha if len(code) == 1 else f"{alpha};{code[1]}")
     across, down = 0, 0
     for filter in filters:
-        if filter.visible:
-            made, right, below = used(made, filter, most_pixels)
-            across += right
-            down += below
+        if not filter.visible:
+            continue
+        next, right, below = used(made, filter, most_pixels)
+        match filter.mask:
+            case Selection() as mask:
+                if mask.size != image.size:
+                    raise ValueError("images and selection do not match")
+                # Nothing is selected beyond the image, so it does not grow.
+                wide, high = made.size
+                part = next.crop((right, below, right + wide, below + high))
+                made = placed(mask, (across, down), (wide, high), True).apply(made, part)
+            case None:
+                made = next
+                across += right
+                down += below
     return (made, across, down)

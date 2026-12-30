@@ -1,0 +1,14 @@
+"""The folders that `scratch.allow` refuses, and an array that fits nowhere."""
+
+import scratch
+
+
+def main() -> Raises[None, OSError]:
+    for folder in ["/no/such/folder", "/dev/shm", "/proc/self/status"]:
+        try:
+            scratch.allow(folder)
+            print(folder, "is taken")
+        except OSError as error:
+            print(error)
+    scratch.allow("/var/tmp")
+    print(len(Array.zeros(200_000_000_000, f64)))

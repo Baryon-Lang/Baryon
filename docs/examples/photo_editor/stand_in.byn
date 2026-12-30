@@ -9,7 +9,7 @@ whole picture in its place when the mouse lets go.
 import gui
 import math
 from images import Image
-from images.editing import Editor
+from images.editing import Editor, LayerFilter
 from images.layers import Adjustment, Layer, Pattern
 from images.selections import Selection
 
@@ -33,6 +33,7 @@ class StandIn(Struct):
     view: gui.View  # shows it where, and as large as, the picture was
     before: Image  # the chosen layer, or its mask, before the filter
     step: int
+    box: tuple[int, int, int, int]  # the part of the picture that it stands for
     corner: tuple[f64, f64]  # the column and the row of the picture where it begins
     seen: tuple[f64, f64, f64, gui.Box]  # the zoom, corner and place it was made for
     is_still: bool  # whether what is selected is outside or too small to see, so nothing changes
@@ -114,8 +115,22 @@ class StandIn(Struct):
         shown.x = (view.x - float(left)) / float(step)
         shown.y = (view.y - float(top)) / float(step)
         return StandIn(
-            stand, shown, small, step, (float(left), float(top)), _seen(view), is_still
+            stand, shown, small, step, box, (float(left), float(top)), _seen(view), is_still
         )
+
+    def reduced(self, filters: list[LayerFilter]) -> Raises[list[LayerFilter], ValueError]:
+        """A copy of `filters` of the picture whose masks are as large as the stand-in."""
+        made: list[LayerFilter] = []
+        for filter in filters:
+            made.append(LayerFilter(filter.name.copy(), filter.settings.copy(), filter.visible))
+            match filter.mask:
+                case Selection() as mask:
+                    made[-1].mask = Selection.from_array(
+                        _reduced(mask.to_array(), self.box, self.step)
+                    )
+                case None:
+                    pass
+        return made
 
     def fits(self, view: gui.View) -> bool:
         """Whether `view` still shows the part of the picture that this was made for."""

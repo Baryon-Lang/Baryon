@@ -4,8 +4,11 @@ it. `images_light` does so in 32 bits for the filters that average whole picture
 import this file."""
 
 from images import Image
-from images_colors import encoded, linear
+from images_colors import linear
+from images_depth import float_to_byte
+from images_modes import depth_in
 from images_solid import solid_mode
+from images_tables import float_tables_back, store_float
 
 
 def light_of(image: Image) -> Raises[Array[f64, 3], ValueError]:
@@ -13,6 +16,18 @@ def light_of(image: Image) -> Raises[Array[f64, 3], ValueError]:
     pixels = image.convert("RGBA;F").to_array(f32)
     columns = image.width
     light = Array.zeros((image.height, columns, 4), f64)
+    if image.width * image.height > 256 and depth_in(solid_mode(image)) == 8:
+        # There are only 256 samples, and each has its light worked out once.
+        lights = Array.zeros(256, f64)
+        for sample in range(256):
+            lights[sample] = linear(f64(f32(sample) / 255))
+        for row in prange(image.height):
+            for column in range(columns):
+                for channel in range(3):
+                    found = float_to_byte(f64(pixels[row, column, channel]))
+                    light[row, column, channel] = lights[int(found)]
+                light[row, column, 3] = f64(pixels[row, column, 3])
+        return light
     for row in prange(image.height):
         for column in range(columns):
             for channel in range(3):
@@ -25,10 +40,11 @@ def of_light(image: Image, light: Array[f64, 3]) -> Raises[Image, ValueError]:
     """The picture that stands for `light`, in the mode of `image`."""
     columns = light.shape[1]
     pixels = Array.zeros((light.shape[0], columns, 4), f32)
+    tables = float_tables_back(light.size)
     for row in prange(light.shape[0]):
         for column in range(columns):
             for channel in range(3):
-                pixels[row, column, channel] = f32(encoded(light[row, column, channel]))
+                pixels[row, column, channel] = store_float(light[row, column, channel], tables)
             pixels[row, column, 3] = f32(light[row, column, 3])
     return Image._of(pixels).convert(solid_mode(image))
 

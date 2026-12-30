@@ -5,6 +5,7 @@ back, and says where the form comes from.
 
 from images import Image
 from images.selections import Selection
+from images_layer_filters import Filtered, placed_filters
 from images_layered import Layer, shares_of
 from images_texts import Text
 from xcf_filters_write import can_keep
@@ -42,6 +43,8 @@ def shows_alike(layer: Layer, before: Layer) -> Raises[bool, ValueError]:
             continue
         if filter.name not in _ALIKE.split():
             return False
+        if filter.name == "gegl:dropshadow" and filter.mask is not None:
+            return False  # the mask may reach past the letters, as the shadow does
         if filter.name == "gimp:levels" or filter.name == "gimp:curves":
             # These can make opaque what is clear, all around the letters too.
             image = layer.image.convert("RGBA")
@@ -67,7 +70,9 @@ def cornered(layer: Layer) -> Raises[Layer, ValueError]:
         if layer.mask is not None:
             made.mask = Selection.from_image(Image.fromarray(shares_of(layer)).crop(whole))
         if len(made.filtered) > 0:
-            made.filtered[0].before = made.image.copy()
+            size = (whole[2] - whole[0], whole[3] - whole[1])
+            filters = placed_filters(made.filtered[0].filters, (-whole[0], -whole[1]), size, True)
+            made.filtered[0] = Filtered(filters, made.image.copy(), (0, 0))
     return made
 
 
