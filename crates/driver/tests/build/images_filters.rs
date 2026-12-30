@@ -353,6 +353,8 @@ variable_blur RGB [147 142 137] [128 121 115]
 focus_blur RGB [112 104  96] [111 103  94]
 tileable_blur RGB [141 136 131] [123 116 110]
 27 steps True True
+no width (0, 5)
+tiled pictures that differ: 0
 mask 0 255 187 187
 focus 0 255 187 187
 blocks [0 0 0] [200 100  50]

@@ -1,5 +1,5 @@
 """Internal file of the image library (roadmap 4.8.7.1): the blurs of GIMP's Filters menu that treat
-every pixel alike, with Pixelize and the convolution matrix. A program cannot import this file.
+every pixel alike, with Pixelize. A program cannot import this file.
 
 Each function takes a picture as rows by columns by red, green, blue and alpha, from 0 to 1 and in
 linear light, with the colours not multiplied by the alpha, and gives a new one of the same size. A
@@ -130,59 +130,6 @@ def motion_pixel(
     return 0.0, 0.0, 0.0, 0.0
 
 
-def convolved(
-    picture: Array[f64, 3],
-    weights: Array[f64, 2],
-    divisor: f64,
-    offset: f64,
-    border: Border,
-    weigh: bool,
-) -> Array[f64, 3]:
-    """Convolution Matrix: each number becomes the sum of those around it times `weights`, divided
-    by `divisor`, plus `offset`. The matrix lies over the picture as it is written, not turned
-    round, with its middle on the pixel. It has odd sides, 5 in GIMP.
-
-    With `weigh`, GIMP's Alpha-weighting, colours count by their alpha and the alphas by their
-    share of the opacity under the matrix. As in GIMP the colours are not divided by the new alpha,
-    so they darken where the picture is half clear."""
-    rows, columns = picture.shape[0], picture.shape[1]
-    result = Array.zeros((rows, columns, 4), f64)
-    up, back = weights.shape[0] // 2, weights.shape[1] // 2
-    whole = abs(weights).sum()
-    for row in prange(rows):
-        for column in range(columns):
-            red, green, blue, alpha, seen = 0.0, 0.0, 0.0, 0.0, 0.0
-            for i in range(weights.shape[0]):
-                for j in range(weights.shape[1]):
-                    weight = weights[i, j]
-                    if weight == 0.0:
-                        continue
-                    color = around(picture, row + i - up, column + j - back, border)
-                    share = weight * color[3] if weigh else weight
-                    red += share * color[0]
-                    green += share * color[1]
-                    blue += share * color[2]
-                    alpha += weight * color[3]
-                    seen += abs(weight) * color[3]
-            if weigh:
-                alpha = alpha * whole / seen if seen > 0.0 else 0.0
-            result[row, column, 0] = red / divisor + offset
-            result[row, column, 1] = green / divisor + offset
-            result[row, column, 2] = blue / divisor + offset
-            result[row, column, 3] = alpha / divisor + offset
-    return result
-
-
-def balance(weights: Array[f64, 2]) -> tuple[f64, f64]:
-    """The divisor and offset of GIMP's Normalize, which keep the brightness: the sum of the
-    weights and 0; for a negative sum, its size and 1, which turns the result into a negative; and
-    for a sum of 0, 1 and a half, so that a flat area becomes a middling grey."""
-    total = weights.sum()
-    if total > 0.0:
-        return (total, 0.0)
-    return (-total, 1.0) if total < 0.0 else (1.0, 0.5)
-
-
 def pixelized[T: Number](
     samples: Array[T, 3],
     size: tuple[int, int],
@@ -273,30 +220,6 @@ def unweighed(picture: Array[f64, 3]) -> Array[f64, 3]:
                 share = picture[row, column, channel] / alpha if alpha > 0.0 else 0.0
                 result[row, column, channel] = share
     return result
-
-
-def around(
-    picture: Array[f64, 3], row: int, column: int, border: Border
-) -> tuple[f64, f64, f64, f64]:
-    """The pixel at `row` and `column`, which may lie past the edges."""
-    rows, columns = picture.shape[0], picture.shape[1]
-    if not (0 <= row < rows and 0 <= column < columns):
-        if border == Border.NONE:
-            return (0.0, 0.0, 0.0, 0.0)
-        if border == Border.BLACK:
-            return (0.0, 0.0, 0.0, 1.0)
-        if border == Border.WHITE:
-            return (1.0, 1.0, 1.0, 1.0)
-        if border == Border.LOOP:
-            row, column = row % rows, column % columns
-        else:
-            row, column = max(0, min(rows - 1, row)), max(0, min(columns - 1, column))
-    return (
-        picture[row, column, 0],
-        picture[row, column, 1],
-        picture[row, column, 2],
-        picture[row, column, 3],
-    )
 
 
 def _mean[T: Number](
