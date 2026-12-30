@@ -13,9 +13,12 @@ rims of shapes and in how alike two colours are.
 
 from math import ceil, cos, floor, pi, sin, sqrt
 
-from images_colors import ciede2000, d65, lab_to_xyz, linear, rgb_to_xyz, xyz_to_lab
+from images_alike import Wanted, looks_like, nearly_like, wanted_of
+from images_colors import d65, lab_to_xyz, linear, rgb_to_xyz, xyz_to_lab
 from images_distinct import answers, has_few_colors
-from images_tables import Tables, load_byte
+from images_tables import (
+    LIGHT_ERROR, MANY_FLOATS, Tables, fine_light, float_tables_there, load_byte, no_tables
+)
 from ndimage import label
 from raster import bounds, coverage
 
@@ -26,14 +29,16 @@ _STRAY: Final = 1.0e-4
 _LARGE: Final = 1000000
 _LARGE_GREY: Final = 65536
 
+# Twice what the CIE Y of `alike` is off by at most: its weights add up to 1.
+_FAR: Final = 2.0 * LIGHT_ERROR
+
 
 class _Look(Struct, Copy):
     """The colour that pixels are compared with, and how near they have to be."""
 
-    lab: tuple[f64, f64, f64]
+    wanted: Wanted
     low: f64  # the least CIE Y that a colour near enough can have
     high: f64  # and the greatest
-    threshold: f64  # the greatest CIEDE2000 difference
 
 
 def round_box(
@@ -117,6 +122,7 @@ def alike(
                     mask[row, column] = 1.0 if samples[row, column, 3] <= 0.0 else 0.0
         return mask
     look = _look_of(color, threshold)
+    tables = no_tables() if samples.size < MANY_FLOATS else float_tables_there()
     for row in prange(rows):
         # Neighbours often have the same colour, which then need not be measured again.
         red, green, blue = f32(-1.0), f32(-1.0), f32(-1.0)
@@ -127,10 +133,29 @@ def alike(
             a, b, c = samples[row, column, 0], samples[row, column, 1], samples[row, column, 2]
             if a != red or b != green or c != blue:
                 red, green, blue = a, b, c
-                light = linear(_held(f64(a))), linear(_held(f64(b))), linear(_held(f64(c)))
-                value = f32(_is_alike(light, look))
+                first, second, third = _held(f64(a)), _held(f64(b)), _held(f64(c))
+                place = rgb_to_xyz(
+                    _near_light(first, tables), _near_light(second, tables),
+                    _near_light(third, tables),
+                )
+                told = 0
+                if look.low - _FAR <= place[1] <= look.high + _FAR:
+                    told = nearly_like(_lab(place), look.wanted)
+                    is_sure = look.low + _FAR < place[1] < look.high - _FAR
+                    if told < 0 or not is_sure:
+                        light = (linear(first), linear(second), linear(third))
+                        told = int(_is_alike(light, look))
+                value = f32(told)
             mask[row, column] = value
     return mask
+
+
+def _near_light(number: f64, tables: Tables) -> f64:
+    """The light of an sRGB `number` from 0 to 1, right to `LIGHT_ERROR`. Without tables it takes a
+    power."""
+    if number <= 0.04045 or tables.light.size == 0:
+        return linear(number)
+    return fine_light(number, tables)
 
 
 def alike_bytes(
@@ -214,7 +239,7 @@ def _look_of(color: tuple[f64, f64, f64, f64], threshold: f64) -> _Look:
     reach = 1.75 * threshold + 1.0e-9  # and a little for rounding
     _, low, _ = lab_to_xyz(wanted[0] - reach, 0.0, 0.0, d65())
     _, high, _ = lab_to_xyz(wanted[0] + reach, 0.0, 0.0, d65())
-    return _Look(wanted, low, high, threshold)
+    return _Look(wanted_of(wanted, threshold), low, high)
 
 
 def _is_alike(light: tuple[f64, f64, f64], look: _Look) -> bool:
@@ -222,7 +247,7 @@ def _is_alike(light: tuple[f64, f64, f64], look: _Look) -> bool:
     place = rgb_to_xyz(light[0], light[1], light[2])
     if place[1] < look.low or place[1] > look.high:
         return False
-    return ciede2000(_lab(place), look.lab) <= look.threshold
+    return looks_like(_lab(place), look.wanted)
 
 
 def _marked(light: tuple[f64, f64, f64], look: _Look) -> tuple[f64, f64, f64]:
