@@ -1,7 +1,8 @@
 //! The fast paths of `zlib`'s decoder and checksum (roadmap 3.27.13), built and run: the hot
 //! loop that decodes most of each deflate block, the output buffer sized from a gzip member's
 //! trailer, and the CRC-32 that folds in 8 bytes at a time give the same bytes and checksums as
-//! the plain versions they speed up, on every path into them.
+//! the plain versions they speed up, on every path into them. So does the decoder's table of codes
+//! (roadmap 3.27.17), whatever their lengths.
 
 use super::{baryon_build, package};
 use std::process::Command;
@@ -147,6 +148,10 @@ def main() -> Raises[None, OSError]:
                 "zlib_inflate.byn",
                 include_str!("../../library/zlib_inflate.byn"),
             ),
+            (
+                "zlib_tables.byn",
+                include_str!("../../library/zlib_tables.byn"),
+            ),
         ],
     )?;
     let (output, program) = baryon_build(&directory)?;
@@ -235,6 +240,10 @@ def main() -> Raises[None, OSError]:
                 include_str!("../../library/zlib_inflate.byn"),
             ),
             (
+                "zlib_tables.byn",
+                include_str!("../../library/zlib_tables.byn"),
+            ),
+            (
                 "zlib_matches.byn",
                 include_str!("../../library/zlib_matches.byn"),
             ),
@@ -310,6 +319,10 @@ def main() -> Raises[None, OSError]:
             (
                 "zlib_inflate.byn",
                 include_str!("../../library/zlib_inflate.byn"),
+            ),
+            (
+                "zlib_tables.byn",
+                include_str!("../../library/zlib_tables.byn"),
             ),
             (
                 "zlib_matches.byn",
