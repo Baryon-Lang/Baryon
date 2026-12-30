@@ -384,6 +384,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`detect_sources` takes under half the time**: 4096 by 4096 pixels with 4,000 sources take 60 ms on
+  one core where they took 130, and 29 on four, from 72. `ndimage.binary_dilation` and
+  `binary_erosion` gain up to a quarter on four cores
+  ([Finding sources](docs/reference/photutils-segmentation.md), roadmap 4.7.99).
 - **Parallel loops that follow one another start without a wait**: the other cores look for the next
   loop for 30 microseconds before they sleep. On four cores a loop of 20 microseconds' work right
   after another takes 17 microseconds where it took 52, one of 60 takes 30, from 65, and one of 140

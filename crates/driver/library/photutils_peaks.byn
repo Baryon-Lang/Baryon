@@ -44,7 +44,7 @@ def circle(radius: f64) -> Array[bool, 2]:
     `2 * int(radius) + 1`, as Photutils' `_circular_footprint`."""
     half = int(radius)
     side = 2 * half + 1
-    footprint: Array[bool, 2] = Array.zeros((side, side)) != 0.0
+    footprint: Array[bool, 2] = Array.zeros((side, side), bool)
     for a in range(side):
         for b in range(side):
             dy = a - half
@@ -149,7 +149,7 @@ def collapse_plateaus(mask: Array[bool, 2], radius: f64) -> Raises[Peaks, Runtim
         return _row_order(mask)
     structure: Array[bool, 2] | None = None
     if diagonals:
-        structure = Array.zeros((3, 3)) == 0.0
+        structure = Array.ones((3, 3), bool)
     labels, count = label(mask, structure)
     pixels: Array[int, 1] = Array.zeros(count, dtype=int)
     y_sums: Array[int, 1] = Array.zeros(count, dtype=int)
@@ -166,7 +166,7 @@ def collapse_plateaus(mask: Array[bool, 2], radius: f64) -> Raises[Peaks, Runtim
     nearest_y: Array[int, 1] = Array.zeros(count, dtype=int)
     nearest_x: Array[int, 1] = Array.zeros(count, dtype=int)
     nearest: Array[int, 1] = Array.zeros(count, dtype=int)
-    seen: Array[bool, 1] = Array.zeros(count) != 0.0
+    seen: Array[bool, 1] = Array.zeros(count, bool)
     for y in range(mask.shape[0]):
         for x in range(mask.shape[1]):
             if mask[y, x]:
@@ -195,7 +195,7 @@ def remove_tied(peaks: Peaks, values: Array[f64, 1], radius: f64) -> Array[bool,
     """Which peaks to keep: of equal peaks `radius` or closer, the one of the largest plateau,
     the first in row order for equal plateaus, kept greedily, as `_remove_tied_peaks`."""
     count = len(values)
-    keep: Array[bool, 1] = Array.zeros(count) == 0.0
+    keep: Array[bool, 1] = Array.ones(count, bool)
     if count < 2:
         return keep
     # Largest value first, then largest plateau, each stable, so row order breaks the ties.
@@ -437,7 +437,7 @@ def _found(
     values: Array[f64, 1] = Array.zeros(count)
     for i in range(count):
         values[i] = image[found.y[i], found.x[i]]
-    keep: Array[bool, 1] = Array.zeros(count) == 0.0
+    keep: Array[bool, 1] = Array.ones(count, bool)
     if circular:
         keep = remove_tied(found, values, radius)
     kept: list[int] = []
