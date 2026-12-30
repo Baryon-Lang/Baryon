@@ -6,14 +6,26 @@ use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use std::io;
 use std::process::Command;
+use std::time::Duration;
 
 /// Hides the rulers by the menu View, for a test whose places were measured without them, and waits
-/// until the picture reaches the corner between them.
+/// until the picture reaches the corner between them and stays where it is: on a busy computer it can
+/// still move by a row after that.
 pub(super) fn hide_rulers(screen: &Screen) -> io::Result<()> {
     screen.act("mousemove 46 472 click 1 key Down key Return")?;
     let beside = [0x50, 0x54, 0x59];
     let found = wait_for(screen, [(345, 15)], [beside])?;
     assert_eq!(found, [beside], "the rulers stay");
+    let rows: [_; 40] = std::array::from_fn(|row| (410, 200 + 6 * row));
+    let mut before = screen.colors(rows)?;
+    for _ in 0..50 {
+        std::thread::sleep(Duration::from_millis(100));
+        let now = screen.colors(rows)?;
+        if now == before {
+            break;
+        }
+        before = now;
+    }
     Ok(())
 }
 

@@ -14,7 +14,7 @@ from images_adjustments import Adjustment, AdjustmentKind
 from images_blend import is_by_channel
 from images_flat_light import shares_of_row
 from images_groups import Task
-from images_layered import Layer
+from images_layered import Layer, is_masked
 from images_tables import Tables
 
 
@@ -50,11 +50,11 @@ def runs_of(layers: list[Layer], tasks: list[Task], tables: Tables) -> list[Run]
         if layers[k].adjustment is None:
             is_open = False
             continue
-        if not is_open or layers[k].mask is not None:
+        if not is_open or is_masked(layers[k]):
             runs.append(Run(k, [], _bytes_as_light(tables)))
         runs[-1].layers.append(k)
         _lay(runs[-1].lights, layers[k], Array.fill(256, f32(1.0)))
-        is_open = layers[k].mask is None
+        is_open = not is_masked(layers[k])
     return runs
 
 

@@ -56,7 +56,8 @@ A `with` block closes the file when it ends, so `with f as g:` on a file opened 
   float array reads any of them, an integer array those it can hold. Another rank, or values
   the type cannot hold, raise `OSError` with the kind `INVALID_DATA`.
 - **A damaged file raises `OSError`** with the kind `INVALID_DATA`: a shape that needs more bytes
-  than the file holds, a chunk where the dataset has none, a structure whose checksum is wrong. So
+  than the file holds, a chunk where the dataset has none, a structure whose checksum is wrong or
+  that is of another kind than its place asks for. So
   does a subscript that picks more values than memory holds, whether the file is damaged or that
   large. Bytes altered inside the values themselves are read as they are, unless the dataset has
   the fletcher32 filter.

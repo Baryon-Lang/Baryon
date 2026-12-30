@@ -1,0 +1,17 @@
+gradient-without-stops: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks, the fill, which is kept as pixels, of layer "L"
+gradient-far-away: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks, the fill, which is kept as pixels, of layer "L"
+gradient-too-long: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks, the fill, which is kept as pixels, of layer "L"
+pattern-of-no-size: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks, the fill, which is kept as pixels, of layer "L"
+pattern-turned-by-a-switch: 1 layers, [80, 80, 80, 255], without: the fill, which is kept as pixels, of layer "L"
+pattern-far-away: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks, the fill, which is kept as pixels, of layer "L"
+too-far: Photoshop file: a layer lies too far from the picture
+sound-rare-kinds: 1 layers, [10, 20, 250, 255], without: the fill, which is kept as pixels, of layer "L"
+one-fill: 1 layers, [10, 20, 250, 255], without: the fill, which is kept as pixels, of layer "L"
+many-fills: Photoshop file: it has more to draw than a file of its size: raise `max_pixels` to open it
+many-shapes: Photoshop file: it has more to draw than a file of its size: raise `max_pixels` to open it
+many-soft-masks: Photoshop file: it has more to draw than a file of its size: raise `max_pixels` to open it
+many-masks: Photoshop file: it has more to draw than a file of its size: raise `max_pixels` to open it
+many-artboards: Photoshop file: it has more to draw than a file of its size: raise `max_pixels` to open it
+many-patterns: Photoshop file: it has more to draw than a file of its size: raise `max_pixels` to open it
+many-effects: 1 layers, [80, 80, 80, 90], without: the effects, which change how it looks (Photoshop file: a layer has more than 100 of them), of layer "L"
+sound-large: (0, 250), 1 at most, 250 in all

@@ -57,7 +57,10 @@ class Listing(Struct):
             if is_new or is_changed and (k == editor.chosen or editor.layers[k].is_group):
                 self.rows[row].pictures = [editor.thumbnail(k, (side, side))]
                 if editor.layers[k].mask is not None:
-                    self.rows[row].pictures.append(editor.thumbnail(k, (side, side), mask=True))
+                    small = editor.thumbnail(k, (side, side), mask=True)
+                    if editor.layers[k].mask_is_off:
+                        _frame(small)
+                    self.rows[row].pictures.append(small)
 
     def layers(
         self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], is_held: bool
@@ -182,3 +185,14 @@ def list_steps(
     high = max(ui.room().height, 60.0 * scale)
     row = ui.list_box("Steps", names, last - editor.steps_made, WIDTH * scale, high)
     return editor.go_to_step(last - max(row, 0))
+
+
+def _frame(small: InOut[Array[u8, 3]]) -> None:
+    """Puts a red frame around the small picture of a mask that is turned off."""
+    high, wide, _ = small.shape
+    for channel, value in [(0, 220), (1, 40), (2, 40)]:
+        for edge in [0, 1]:
+            small[edge, :, channel] = u8(value)
+            small[high - 1 - edge, :, channel] = u8(value)
+            small[:, edge, channel] = u8(value)
+            small[:, wide - 1 - edge, channel] = u8(value)
