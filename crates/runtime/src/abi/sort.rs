@@ -103,8 +103,8 @@ pub unsafe extern "C" fn baryon_rt_sort(
             radix::MANY_PIECES,
             sort_singles,
         ),
-        // SAFETY: as above.
         ELEMENT_F64 => {
+            // SAFETY: as above.
             let values = unsafe { elements(values.cast::<f64>(), count) };
             let many_pieces = sort_doubles::fewest_pieces(values.len());
             sort_floats(values, reverse, many_pieces, sort_doubles::sort);
