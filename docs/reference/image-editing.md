@@ -57,6 +57,7 @@ These fields are there to read. Change them only through the methods, or the cha
 | `guides`, `paths`, `channels` | Its [guides](#guides), and its [paths](#paths) and [kept selections](#kept-selections) by their names |
 | `profile` | What the samples [mean as colours](#colours), or `None` for sRGB |
 | `exif` | The [notes of its camera](image-exif.md), or `None` |
+| `caption` | [What is written about it](image-captions.md): title, author, copyright and more, whose fields can be changed |
 | `is_simplified` | Whether what was opened held [more than the editor keeps](#files) |
 
 ## A first edit
@@ -1191,13 +1192,27 @@ The layers of a Photoshop file mix as they do there, and a layer or a group that
 the chosen one does. An `.xcf` file keeps that for the modes that GIMP can mix so. `save` raises
 `ValueError` for a layer that a Photoshop file has no room for, such as one in the mode `HSV_HUE`.
 
-The [notes of the camera](image-exif.md) in a PNG, WebP or JPEG file become `exif`, and `save`
-writes them into PNG, WebP and JPEG files, put right for the picture as it is now and without the
-camera's small copy of it. Where the photograph was taken goes along only with `place=True`, and
-nothing with `notes=False`, nor in a JPEG file when the notes are longer than it has room for, about
-65,000 bytes. `quality=90` is that of a JPEG or WebP file, 1 to 100, and 75 without it;
-`lossless=True` keeps every pixel in a WebP file as it is. A file with layers does not get the
-notes.
+The [notes of the camera](image-exif.md) in a PNG, WebP, TIFF or JPEG file become `exif`, and what
+is [written about the picture](image-captions.md), such as its title, author and copyright, becomes
+`caption`. `save` writes both into files of these four formats, the notes put right for the picture
+as it is now and without the camera's small copy of it.
+
+`save` drops the rest of what the opened file said about the picture:
+
+- where it was taken, both in the camera's notes and in the caption's city and other fields of the
+  place, unless you save with `place=True`;
+- what other programs wrote into the text called XMP beside the fields of a `Caption`: what was done
+  to the picture and when, numbers of the camera and of the file, small copies of it, and places
+  under other names;
+- the serial numbers of the camera and the lens, by which all pictures of one camera can be found.
+  Baryon 1.0.0 kept them;
+- what the camera's maker writes in a form of its own;
+- everything with `notes=False`, and in a JPEG file the notes or the caption when they are longer
+  than it has room for, about 65,000 bytes each.
+
+`quality=90` is that of a JPEG or WebP file, 1 to 100, and 75 without it;
+`lossless=True` keeps every pixel in a WebP file as it is. A file with layers gets neither
+the notes nor the caption.
 
 With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) a file with layers or a TIFF
 file keeps the samples as they are, and a PNG, PAM or SGI file 16 bits. In any other format they
