@@ -16,8 +16,9 @@ Multigrid Methods, 1993), says how to need few steps.
 _EPSILON: Final = 1.0e-5
 
 # The search ends when what is left of the equations is this small a part of what they begin with,
-# which leaves the shares right to about 0.001, or after so many steps.
-_EXACT: Final = 1.0e-5
+# or after so many steps. In a small picture with few marks the shares are then right to 0.0002.
+# With 1e-5 they can be 0.3 off there: a large mistake in them leaves little in the equations.
+_EXACT: Final = 1.0e-7
 _MOST_STEPS: Final = 1000
 
 # A picture is halved while both sides are at least twice this long.
@@ -28,6 +29,10 @@ _SMALLEST: Final = 12
 _PART: Final = 0.8
 _ROUNDS: Final = 2
 _LAST_ROUNDS: Final = 40
+
+# How much of what the smaller picture says is taken. All of it goes too far as a rule: of 0.5, 0.7
+# and 1 this needed the fewest steps in photographs, a quarter fewer than 1.
+_TRUST: Final = 0.7
 
 
 class _Runs(Struct):
@@ -71,14 +76,11 @@ def cut_out(
 
     `ValueError` when a pixel is marked as both, or none as one of them."""
     rows, columns = inside.shape[0], inside.shape[1]
-    colors = Array.zeros((rows, columns, 3), f64)
-    known = Array.fill((rows, columns), -1.0)
+    # The share where it is given, which stays, and less than 0 where it is wanted.
+    known = Array.fill((rows, columns), f32(-1.0))
     marked, unmarked = 0, 0
     for row in range(rows):
         for column in range(columns):
-            for channel in range(3):
-                value = f64(samples[row, column, channel])
-                colors[row, column, channel] = min(value, 1.0) if value > 0.0 else 0.0
             if inside[row, column] >= 1.0:
                 known[row, column] = 1.0
                 marked += 1
@@ -89,36 +91,23 @@ def cut_out(
                 unmarked += 1
     if marked == 0 or unmarked == 0:
         raise ValueError("mark some pixels inside and some outside")
-    found = matted(colors, known)
-    mask = Array.zeros((rows, columns), f32)
-    for row in prange(rows):
-        for column in range(columns):
-            mask[row, column] = f32(max(0.0, min(found[row, column], 1.0)))
-    return mask
-
-
-def matted(colors: Array[f64, 3], known: Array[f64, 2]) -> Array[f64, 2]:
-    """The share of the thing in each pixel of `colors`, red, green and blue as sRGB numbers from 0
-    to 1. `known` holds the share where it is given, which stays, and less than 0 where it is
-    wanted. At least one must be given, and the picture is at least 3 by 3. A share can come out a
-    little below 0 or above 1.
-
-    Conjugate gradients, whose steps are eased by the same equations at half the size, at half of
-    that and so on, as Tatebe describes. So a mistake that spans many pixels goes as fast as one
-    between neighbours."""
     top, left, bottom, right = _place(known)
     if bottom <= top:
-        return known.copy()
-    part = known[top:bottom, left:right].copy()
-    found = _of_part(colors[top:bottom, left:right, :].copy(), part)
-    result = known.copy()
+        return known
+    colors = Array.zeros((bottom - top, right - left, 3), f64)
+    for row in prange(bottom - top):
+        for column in range(right - left):
+            for channel in range(3):
+                value = f64(samples[top + row, left + column, channel])
+                colors[row, column, channel] = min(value, 1.0) if value > 0.0 else 0.0
+    found = matted(colors, known[top:bottom, left:right].astype(f64))
     for row in prange(top, bottom):
         for column in range(left, right):
-            result[row, column] = found[row - top, column - left]
-    return result
+            known[row, column] = f32(max(0.0, min(found[row - top, column - left], 1.0)))
+    return known
 
 
-def _place(known: Array[f64, 2]) -> tuple[int, int, int, int]:
+def _place(known: Array[f32, 2]) -> tuple[int, int, int, int]:
     """The top, left, bottom and right of the part of the picture that matters: the wanted pixels
     and the two next to them on each side, which their windows reach. The bottom is 0 if none is."""
     rows, columns = known.shape[0], known.shape[1]
@@ -133,8 +122,14 @@ def _place(known: Array[f64, 2]) -> tuple[int, int, int, int]:
     return (max(0, top - 2), max(0, left - 2), min(rows, bottom + 2), min(columns, right + 2))
 
 
-def _of_part(colors: Array[f64, 3], known: Array[f64, 2]) -> Array[f64, 2]:
-    """`matted` for a part of a picture that holds all that matters."""
+def matted(colors: Array[f64, 3], known: Array[f64, 2]) -> Array[f64, 2]:
+    """The share of the thing in each pixel of `colors`, a part of a picture that holds all that
+    matters. `known` holds the share where it is given, and less than 0 where it is wanted. The part
+    is at least 3 by 3. A share can come out a little below 0 or above 1.
+
+    Conjugate gradients, whose steps are eased by the same equations at half the size, at half of
+    that and so on, as Tatebe describes. So a mistake that spans many pixels goes as fast as one
+    between neighbours."""
     levels = [_level(colors, known)]
     small_colors, small_known = _halved(colors, known)
     while min(small_colors.shape[0], small_colors.shape[1]) >= _SMALLEST:
@@ -180,56 +175,65 @@ def _level(colors: Array[f64, 3], known: Array[f64, 2]) -> _Level:
 def _windows(colors: Array[f64, 3], known: Array[f64, 2]) -> _Windows:
     """The windows of a picture."""
     rows, columns = colors.shape[0], colors.shape[1]
-    is_used: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    is_used: Array[bool, 2] = Array.zeros((rows, columns), bool)
     means = Array.zeros((rows, columns, 3), f64)
     inverses = Array.zeros((rows, columns, 6), f64)
     for row in prange(1, rows - 1):
-        for column in range(1, columns - 1):
-            matters = False
-            total = [0.0, 0.0, 0.0]
-            for i in range(row - 1, row + 2):
-                for j in range(column - 1, column + 2):
-                    matters = matters or known[i, j] < 0.0
-                    for channel in range(3):
-                        total[channel] += colors[i, j, channel]
-            if not matters:
-                continue
-            is_used[row, column] = True
-            x, y, z = total[0] / 9.0, total[1] / 9.0, total[2] / 9.0
-            xx, xy, xz, yy, yz, zz = _EPSILON, 0.0, 0.0, _EPSILON, 0.0, _EPSILON
-            for i in range(row - 1, row + 2):
-                for j in range(column - 1, column + 2):
-                    a, b, c = colors[i, j, 0] - x, colors[i, j, 1] - y, colors[i, j, 2] - z
-                    xx += a * a
-                    xy += a * b
-                    xz += a * c
-                    yy += b * b
-                    yz += b * c
-                    zz += c * c
-            # These are nine times the covariance, and so is what is added. The inverse is of that.
-            ground = xx * (yy * zz - yz * yz) - xy * (xy * zz - yz * xz) + xz * (xy * yz - yy * xz)
-            means[row, column, 0], means[row, column, 1], means[row, column, 2] = x, y, z
-            inverses[row, column, 0] = (yy * zz - yz * yz) / ground
-            inverses[row, column, 1] = (xz * yz - xy * zz) / ground
-            inverses[row, column, 2] = (xy * yz - xz * yy) / ground
-            inverses[row, column, 3] = (xx * zz - xz * xz) / ground
-            inverses[row, column, 4] = (xy * xz - xx * yz) / ground
-            inverses[row, column, 5] = (xx * yy - xy * xy) / ground
+        with unsafe:  # a window has a pixel on every side
+            for column in range(1, columns - 1):
+                matters = False
+                total = [0.0, 0.0, 0.0]
+                for i in range(row - 1, row + 2):
+                    for j in range(column - 1, column + 2):
+                        matters = matters or known.unchecked[i, j] < 0.0
+                        for channel in range(3):
+                            total[channel] += colors.unchecked[i, j, channel]
+                if not matters:
+                    continue
+                is_used.unchecked[row, column] = True
+                x, y, z = total[0] / 9.0, total[1] / 9.0, total[2] / 9.0
+                xx, xy, xz, yy, yz, zz = _EPSILON, 0.0, 0.0, _EPSILON, 0.0, _EPSILON
+                for i in range(row - 1, row + 2):
+                    for j in range(column - 1, column + 2):
+                        a = colors.unchecked[i, j, 0] - x
+                        b = colors.unchecked[i, j, 1] - y
+                        c = colors.unchecked[i, j, 2] - z
+                        xx += a * a
+                        xy += a * b
+                        xz += a * c
+                        yy += b * b
+                        yz += b * c
+                        zz += c * c
+                # These and what is added are nine times the covariance. The inverse is of that.
+                ground = xx * (yy * zz - yz * yz) - xy * (xy * zz - yz * xz)
+                ground += xz * (xy * yz - yy * xz)
+                means.unchecked[row, column, 0] = x
+                means.unchecked[row, column, 1] = y
+                means.unchecked[row, column, 2] = z
+                inverses.unchecked[row, column, 0] = (yy * zz - yz * yz) / ground
+                inverses.unchecked[row, column, 1] = (xz * yz - xy * zz) / ground
+                inverses.unchecked[row, column, 2] = (xy * yz - xz * yy) / ground
+                inverses.unchecked[row, column, 3] = (xx * zz - xz * xz) / ground
+                inverses.unchecked[row, column, 4] = (xy * xz - xx * yz) / ground
+                inverses.unchecked[row, column, 5] = (xx * yy - xy * xy) / ground
     diagonal = Array.zeros((rows, columns), f64)
     for row in prange(rows):
-        for column in range(columns):
-            for i in range(max(1, row - 1), min(rows - 1, row + 2)):
-                for j in range(max(1, column - 1), min(columns - 1, column + 2)):
-                    if not is_used[i, j]:
-                        continue
-                    a = colors[row, column, 0] - means[i, j, 0]
-                    b = colors[row, column, 1] - means[i, j, 1]
-                    c = colors[row, column, 2] - means[i, j, 2]
-                    far = a * a * inverses[i, j, 0] + b * b * inverses[i, j, 3]
-                    far += c * c * inverses[i, j, 5]
-                    far += 2.0 * (a * b * inverses[i, j, 1] + a * c * inverses[i, j, 2])
-                    far += 2.0 * b * c * inverses[i, j, 4]
-                    diagonal[row, column] += 1.0 - 1.0 / 9.0 - far
+        with unsafe:  # the windows are kept inside the picture
+            for column in range(columns):
+                for i in range(max(1, row - 1), min(rows - 1, row + 2)):
+                    for j in range(max(1, column - 1), min(columns - 1, column + 2)):
+                        if not is_used.unchecked[i, j]:
+                            continue
+                        a = colors.unchecked[row, column, 0] - means.unchecked[i, j, 0]
+                        b = colors.unchecked[row, column, 1] - means.unchecked[i, j, 1]
+                        c = colors.unchecked[row, column, 2] - means.unchecked[i, j, 2]
+                        far = a * a * inverses.unchecked[i, j, 0]
+                        far += b * b * inverses.unchecked[i, j, 3]
+                        far += c * c * inverses.unchecked[i, j, 5]
+                        apart = a * b * inverses.unchecked[i, j, 1]
+                        far += 2.0 * (apart + a * c * inverses.unchecked[i, j, 2])
+                        far += 2.0 * b * c * inverses.unchecked[i, j, 4]
+                        diagonal.unchecked[row, column] += 1.0 - 1.0 / 9.0 - far
     wanted: Array[bool, 2] = known < 0.0
     return _Windows(
         colors.copy(), _runs(is_used), _runs(wanted), means, inverses, diagonal
@@ -267,42 +271,99 @@ def _multiply(
     rows, columns = shares.shape[0], shares.shape[1]
     # The linear function of each window: what red, green and blue count, and what is added.
     for row in prange(rows):
-        for run in range(windows.used.firsts[row], windows.used.firsts[row + 1]):
-            for column in range(windows.used.ends[run, 0], windows.used.ends[run, 1]):
-                total, red, green, blue = 0.0, 0.0, 0.0, 0.0
-                x = windows.means[row, column, 0]
-                y = windows.means[row, column, 1]
-                z = windows.means[row, column, 2]
-                for i in range(row - 1, row + 2):
-                    for j in range(column - 1, column + 2):
-                        share = shares[i, j]
-                        total += share
-                        red += share * (windows.colors[i, j, 0] - x)
-                        green += share * (windows.colors[i, j, 1] - y)
-                        blue += share * (windows.colors[i, j, 2] - z)
-                xy, xz = windows.inverses[row, column, 1], windows.inverses[row, column, 2]
-                yz = windows.inverses[row, column, 4]
-                a = windows.inverses[row, column, 0] * red + xy * green + xz * blue
-                b = xy * red + windows.inverses[row, column, 3] * green + yz * blue
-                c = xz * red + yz * green + windows.inverses[row, column, 5] * blue
-                lines[row, column, 0] = a
-                lines[row, column, 1] = b
-                lines[row, column, 2] = c
-                lines[row, column, 3] = total / 9.0 - a * x - b * y - c * z
+        with unsafe:  # a used window has a pixel on every side
+            runs = windows.used.firsts.unchecked[row], windows.used.firsts.unchecked[row + 1]
+            for run in range(runs[0], runs[1]):
+                first = windows.used.ends.unchecked[run, 0]
+                after = windows.used.ends.unchecked[run, 1]
+                # A window is three columns, and two of them are also in the window beside it.
+                left = _column_of(windows.colors, shares, row, first - 1)
+                middle = _column_of(windows.colors, shares, row, first)
+                for column in range(first, after):
+                    right = _column_of(windows.colors, shares, row, column + 1)
+                    x = windows.means.unchecked[row, column, 0]
+                    y = windows.means.unchecked[row, column, 1]
+                    z = windows.means.unchecked[row, column, 2]
+                    total = left[0] + middle[0] + right[0]
+                    red = left[1] + middle[1] + right[1] - total * x
+                    green = left[2] + middle[2] + right[2] - total * y
+                    blue = left[3] + middle[3] + right[3] - total * z
+                    xy = windows.inverses.unchecked[row, column, 1]
+                    xz = windows.inverses.unchecked[row, column, 2]
+                    yz = windows.inverses.unchecked[row, column, 4]
+                    a = windows.inverses.unchecked[row, column, 0] * red + xy * green + xz * blue
+                    b = xy * red + windows.inverses.unchecked[row, column, 3] * green + yz * blue
+                    c = xz * red + yz * green + windows.inverses.unchecked[row, column, 5] * blue
+                    lines.unchecked[row, column, 0] = a
+                    lines.unchecked[row, column, 1] = b
+                    lines.unchecked[row, column, 2] = c
+                    lines.unchecked[row, column, 3] = total / 9.0 - a * x - b * y - c * z
+                    left, middle = middle, right
     for row in prange(rows):
-        for run in range(windows.wanted.firsts[row], windows.wanted.firsts[row + 1]):
-            for column in range(windows.wanted.ends[run, 0], windows.wanted.ends[run, 1]):
-                a, b, c, d, count = 0.0, 0.0, 0.0, 0.0, 0.0
-                for i in range(max(1, row - 1), min(rows - 1, row + 2)):
-                    for j in range(max(1, column - 1), min(columns - 1, column + 2)):
-                        a += lines[i, j, 0]
-                        b += lines[i, j, 1]
-                        c += lines[i, j, 2]
-                        d += lines[i, j, 3]
-                        count += 1.0
-                said = a * windows.colors[row, column, 0] + b * windows.colors[row, column, 1]
-                said += c * windows.colors[row, column, 2] + d
-                result[row, column] = count * shares[row, column] - said
+        above, below = max(0, row - 1), min(rows - 1, row + 1)
+        high = min(rows - 2, row + 1) - max(1, row - 1) + 1
+        with unsafe:  # the wanted pixels are in the picture
+            runs = windows.wanted.firsts.unchecked[row], windows.wanted.firsts.unchecked[row + 1]
+            for run in range(runs[0], runs[1]):
+                first = windows.wanted.ends.unchecked[run, 0]
+                after = windows.wanted.ends.unchecked[run, 1]
+                left = _lines_of(lines, above, row, below, first - 1)
+                middle = _lines_of(lines, above, row, below, first)
+                for column in range(first, after):
+                    right = _lines_of(lines, above, row, below, column + 1)
+                    wide = min(columns - 2, column + 1) - max(1, column - 1) + 1
+                    red = windows.colors.unchecked[row, column, 0]
+                    green = windows.colors.unchecked[row, column, 1]
+                    blue = windows.colors.unchecked[row, column, 2]
+                    said = red * (left[0] + middle[0] + right[0])
+                    said += green * (left[1] + middle[1] + right[1])
+                    said += blue * (left[2] + middle[2] + right[2])
+                    said += left[3] + middle[3] + right[3]
+                    share = shares.unchecked[row, column]
+                    result.unchecked[row, column] = f64(high * wide) * share - said
+                    left, middle = middle, right
+
+
+def _column_of(
+    colors: Array[f64, 3], shares: Array[f64, 2], row: int, column: int
+) -> tuple[f64, f64, f64, f64]:
+    """The sum of the shares of the pixels at `column` in the rows around `row`, and their sums
+    times red, green and blue. All three pixels must be in the picture."""
+    with unsafe:  # for a window, the three are in the picture
+        first, second = shares.unchecked[row - 1, column], shares.unchecked[row, column]
+        third = shares.unchecked[row + 1, column]
+        red = first * colors.unchecked[row - 1, column, 0]
+        red += second * colors.unchecked[row, column, 0]
+        red += third * colors.unchecked[row + 1, column, 0]
+        green = first * colors.unchecked[row - 1, column, 1]
+        green += second * colors.unchecked[row, column, 1]
+        green += third * colors.unchecked[row + 1, column, 1]
+        blue = first * colors.unchecked[row - 1, column, 2]
+        blue += second * colors.unchecked[row, column, 2]
+        blue += third * colors.unchecked[row + 1, column, 2]
+        return (first + second + third, red, green, blue)
+
+
+def _lines_of(
+    lines: Array[f64, 3], above: int, row: int, below: int, column: int
+) -> tuple[f64, f64, f64, f64]:
+    """The sum of the linear functions of the windows at `column` in the row and the two around it.
+    Those at the border of the picture, which are no windows, are 0, and so is what is outside. The
+    rows must be in the picture."""
+    if column < 0 or column >= lines.shape[1]:
+        return (0.0, 0.0, 0.0, 0.0)
+    first, third = 0.0 if above == row else 1.0, 0.0 if below == row else 1.0
+    a, b, c, d = 0.0, 0.0, 0.0, 0.0
+    with unsafe:  # the column is looked at above, and the rows are kept inside by `_multiply`
+        a = first * lines.unchecked[above, column, 0] + lines.unchecked[row, column, 0]
+        a += third * lines.unchecked[below, column, 0]
+        b = first * lines.unchecked[above, column, 1] + lines.unchecked[row, column, 1]
+        b += third * lines.unchecked[below, column, 1]
+        c = first * lines.unchecked[above, column, 2] + lines.unchecked[row, column, 2]
+        c += third * lines.unchecked[below, column, 2]
+        d = first * lines.unchecked[above, column, 3] + lines.unchecked[row, column, 3]
+        d += third * lines.unchecked[below, column, 3]
+    return (a, b, c, d)
 
 
 def _solved(levels: InOut[list[_Level]], known: Array[f64, 2]) -> Array[f64, 2]:
@@ -324,14 +385,12 @@ def _solved(levels: InOut[list[_Level]], known: Array[f64, 2]) -> Array[f64, 2]:
         _add(levels[0].windows.wanted, left, -length, changed)
         if _both(levels[0].windows.wanted, left, left) <= goal:
             break
-        levels[0].asked = left.copy()
+        _put(levels[0].windows.wanted, levels[0].asked, left)
         _ease(levels, 0)
         following = _both(levels[0].windows.wanted, left, levels[0].answer)
         turn = following / size if step > 0 else 0.0
         size = following
-        old = way.copy()
-        way = levels[0].answer.copy()
-        _add(levels[0].windows.wanted, way, turn, old)
+        _turn(levels[0].windows.wanted, way, turn, levels[0].answer)
         _multiply(levels[0].windows, way, levels[0].lines, changed)
         length = size / _both(levels[0].windows.wanted, way, changed)
     return shares
@@ -347,7 +406,7 @@ def _ease(levels: InOut[list[_Level]], at: int) -> None:
         return
     _smooth(levels[at], _ROUNDS, True)
     left = _gathered(levels[at])
-    levels[at + 1].asked = left.copy()
+    levels[at + 1].asked = left
     _ease(levels, at + 1)
     below = levels[at + 1].answer.copy()
     _spread(levels[at], below)
@@ -357,22 +416,21 @@ def _ease(levels: InOut[list[_Level]], at: int) -> None:
 def _smooth(level: InOut[_Level], rounds: int, is_new: bool) -> None:
     """Moves each share by a part of what its own equation asks for, `rounds` times. If it `is_new`,
     all start at 0."""
-    rows = level.asked.shape[0]
-    if is_new:
-        level.answer = Array.zeros((rows, level.asked.shape[1]), f64)
     for step in range(rounds):
-        if step > 0 or not is_new:
+        starts = is_new and step == 0
+        if not starts:
             _multiply(level.windows, level.answer, level.lines, level.changed)
-        for row in prange(rows):
+        for row in prange(level.asked.shape[0]):
             start = level.windows.wanted.firsts[row]
             for run in range(start, level.windows.wanted.firsts[row + 1]):
                 first, after = level.windows.wanted.ends[run, 0], level.windows.wanted.ends[run, 1]
                 for column in range(first, after):
-                    wrong = level.asked[row, column]
-                    if step > 0 or not is_new:
-                        wrong -= level.changed[row, column]
                     part = _PART / level.windows.diagonal[row, column]
-                    level.answer[row, column] += part * wrong
+                    if starts:
+                        level.answer[row, column] = part * level.asked[row, column]
+                    else:
+                        wrong = level.asked[row, column] - level.changed[row, column]
+                        level.answer[row, column] += part * wrong
 
 
 def _gathered(level: InOut[_Level]) -> Array[f64, 2]:
@@ -390,14 +448,15 @@ def _gathered(level: InOut[_Level]) -> Array[f64, 2]:
 
 
 def _spread(level: InOut[_Level], below: Array[f64, 2]) -> None:
-    """Adds to the answer of `level` that of the level below it, each to its four pixels."""
+    """Adds to the answer of `level` a part of that of the level below it, each to its four pixels.
+    """
     for row in prange(level.answer.shape[0]):
         if row // 2 >= below.shape[0]:
             continue
         for run in range(level.windows.wanted.firsts[row], level.windows.wanted.firsts[row + 1]):
             first, after = level.windows.wanted.ends[run, 0], level.windows.wanted.ends[run, 1]
             for column in range(first, min(after, 2 * below.shape[1])):
-                level.answer[row, column] += below[row // 2, column // 2]
+                level.answer[row, column] += _TRUST * below[row // 2, column // 2]
 
 
 def _add(where: _Runs, whole: InOut[Array[f64, 2]], times: f64, part: Array[f64, 2]) -> None:
@@ -406,6 +465,22 @@ def _add(where: _Runs, whole: InOut[Array[f64, 2]], times: f64, part: Array[f64,
         for run in range(where.firsts[row], where.firsts[row + 1]):
             for column in range(where.ends[run, 0], where.ends[run, 1]):
                 whole[row, column] += times * part[row, column]
+
+
+def _put(where: _Runs, whole: InOut[Array[f64, 2]], part: Array[f64, 2]) -> None:
+    """Puts `part` into `whole` at the pixels `where`."""
+    for row in prange(whole.shape[0]):
+        for run in range(where.firsts[row], where.firsts[row + 1]):
+            for column in range(where.ends[run, 0], where.ends[run, 1]):
+                whole[row, column] = part[row, column]
+
+
+def _turn(where: _Runs, way: InOut[Array[f64, 2]], times: f64, answer: Array[f64, 2]) -> None:
+    """Makes `way` the `answer` and `times` what it was, at the pixels `where`."""
+    for row in prange(way.shape[0]):
+        for run in range(where.firsts[row], where.firsts[row + 1]):
+            for column in range(where.ends[run, 0], where.ends[run, 1]):
+                way[row, column] = answer[row, column] + times * way[row, column]
 
 
 def _both(where: _Runs, first: Array[f64, 2], second: Array[f64, 2]) -> f64:

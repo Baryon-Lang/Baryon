@@ -20,8 +20,8 @@
 //! measured: arrays of other sizes, with pages of 2 MiB, gained nothing, and zeros written
 //! in part took 2.8 times as long, since `calloc` then clears them whole.
 
-use super::Layout;
 use super::linux::stepped;
+use std::alloc::Layout;
 use std::alloc::{GlobalAlloc, System};
 use std::sync::PoisonError;
 use std::sync::atomic::AtomicPtr;

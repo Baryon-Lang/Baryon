@@ -19,58 +19,60 @@ class Filter(Enum):
     OLD_PHOTOGRAPH = 9
     STRANGE_COLOURS = 10
     SAFE_FOR_TELEVISION = 11
-    CLEAR_OR_SOLID = 12
-    BLUR = 13
-    SMOOTH_SURFACES = 14
-    MOTION_BLUR = 15
-    LENS_BLUR = 16
-    TILES = 17
-    SHARPEN = 18
-    FINE_DETAIL = 19
-    REDUCE_NOISE = 20
-    REMOVE_SPECKS = 21
-    SMOOTH_STEPS = 22
-    RIPPLES = 23
-    WHIRL_AND_PINCH = 24
-    LENS = 25
-    BALL = 26
-    RELIEF = 27
-    NEWSPRINT = 28
-    MOSAIC = 29
-    WIND = 30
-    PAGE_CURL = 31
-    GLASS_BRICKS = 32
-    GLOW = 33
-    DARK_CORNERS = 34
-    SUN_IN_THE_LENS = 35
-    SUN_WITH_RAYS = 36
-    EXPLODING_STAR = 37
-    STAR_RAYS = 38
-    LONG_SHADOW = 39
-    GRAIN = 40
-    SPECKS = 41
-    FROSTED_GLASS = 42
-    EDGES = 43
-    NEON = 44
-    OIL = 45
-    CARTOON = 46
-    PHOTOCOPY = 47
-    BRUSH_STROKES = 48
-    FLOWING_STROKES = 49
-    PATCHES = 50
-    PAPER_SQUARES = 51
-    CANVAS = 52
-    WOVEN_RIBBONS = 53
-    ROUND_CORNERS = 54
-    TORN_EDGE = 55
-    OLD_PRINT = 56
-    COFFEE_STAINS = 57
-    FOG = 58
-    EXPOSURE = 59
-    BLACK_AND_WHITE = 60
-    ONE_COLOUR = 61
-    TWO_SHADES = 62
-    FEW_SHADES = 63
+    SHADOWS_AND_LIGHTS = 12
+    CLEAR_OR_SOLID = 13
+    BLUR = 14
+    SMOOTH_SURFACES = 15
+    MOTION_BLUR = 16
+    LENS_BLUR = 17
+    TILES = 18
+    SHARPEN = 19
+    FINE_DETAIL = 20
+    REDUCE_NOISE = 21
+    REMOVE_SPECKS = 22
+    SMOOTH_STEPS = 23
+    RED_EYES = 24
+    RIPPLES = 25
+    WHIRL_AND_PINCH = 26
+    LENS = 27
+    BALL = 28
+    RELIEF = 29
+    NEWSPRINT = 30
+    MOSAIC = 31
+    WIND = 32
+    PAGE_CURL = 33
+    GLASS_BRICKS = 34
+    GLOW = 35
+    DARK_CORNERS = 36
+    SUN_IN_THE_LENS = 37
+    SUN_WITH_RAYS = 38
+    EXPLODING_STAR = 39
+    STAR_RAYS = 40
+    LONG_SHADOW = 41
+    GRAIN = 42
+    SPECKS = 43
+    FROSTED_GLASS = 44
+    EDGES = 45
+    NEON = 46
+    OIL = 47
+    CARTOON = 48
+    PHOTOCOPY = 49
+    BRUSH_STROKES = 50
+    FLOWING_STROKES = 51
+    PATCHES = 52
+    PAPER_SQUARES = 53
+    CANVAS = 54
+    WOVEN_RIBBONS = 55
+    ROUND_CORNERS = 56
+    TORN_EDGE = 57
+    OLD_PRINT = 58
+    COFFEE_STAINS = 59
+    FOG = 60
+    EXPOSURE = 61
+    BLACK_AND_WHITE = 62
+    ONE_COLOUR = 63
+    TWO_SHADES = 64
+    FEW_SHADES = 65
 
 
 class Group(Struct):
@@ -92,7 +94,7 @@ def groups() -> list[Group]:
     return [
         Group("Colours", Filter.LEVELS, Filter.CLEAR_OR_SOLID, is_whole=False),
         Group("Blur", Filter.BLUR, Filter.TILES, is_whole=False),
-        Group("Improve", Filter.SHARPEN, Filter.SMOOTH_STEPS, is_whole=False),
+        Group("Improve", Filter.SHARPEN, Filter.RED_EYES, is_whole=False),
         Group("Distort", Filter.RIPPLES, Filter.GLASS_BRICKS, is_whole=True),
         Group("Light and shadow", Filter.GLOW, Filter.LONG_SHADOW, is_whole=True),
         Group("Noise", Filter.GRAIN, Filter.FROSTED_GLASS, is_whole=False),
@@ -199,6 +201,13 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [Setting("Bulge", -100.0, 100.0, 0.0), Setting("Zoom", 50.0, 200.0, 100.0)]
         case Filter.BALL:
             return [Setting("Bump", -100.0, 100.0, 100.0)]
+        case Filter.SHADOWS_AND_LIGHTS:
+            return [
+                Setting("Dark parts", -100.0, 100.0, 50.0),
+                Setting("Light parts", -100.0, 100.0, 0.0), Setting("Radius", 5.0, 200.0, 40.0),
+            ]
+        case Filter.RED_EYES:
+            return [Setting("Red from", 0.0, 100.0, 40.0)]
         case Filter.RELIEF:
             return [Setting("Light from", 0.0, 360.0, 135.0), Setting("Depth", -100.0, 100.0, 20.0)]
         case Filter.NEWSPRINT:

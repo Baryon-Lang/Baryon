@@ -241,7 +241,7 @@ def filtered_mesh(
         return mesh.copy()
     rows = min(size[0], 2 * mesh.shape[0] - 1)
     columns = min(size[1], 2 * mesh.shape[1] - 1)
-    footprint: Array[bool, 2] = Array.zeros((rows, columns)) == 0.0
+    footprint: Array[bool, 2] = Array.ones((rows, columns), bool)
     limit = 0.0
     selective = False
     if threshold is not None:
@@ -329,7 +329,7 @@ def resampled(
 
 def finite_mask(data: Array[f64, 2]) -> Array[bool, 2]:
     """True where `data` is NaN or infinite."""
-    bad: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1])) != 0.0
+    bad: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1]), bool)
     for i in prange(data.shape[0]):
         for j in range(data.shape[1]):
             bad[i, j] = not isfinite(data[i, j])

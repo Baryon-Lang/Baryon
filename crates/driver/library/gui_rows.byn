@@ -24,8 +24,8 @@ class Row(Struct):
     text: str  # what it says
     pictures: list[Array[u8, 3]] = []  # beside each other, 8 units smaller than a row is high
     on: bool = True  # whether its box is ticked
-    depth: int = 0  # how far in it starts, 1 for what belongs to a row of depth 0
     has_box: bool = True  # whether it has a box to switch it on and off
+    depth: int = 0  # how far in it starts, 1 for what belongs to a row of depth 0
 
 
 class ListUse(Struct, Copy):

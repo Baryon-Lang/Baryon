@@ -6,7 +6,7 @@ from images.layers import Composite, Knockout, Layer
 from images_editing_steps import older_picture, reach_in, widened
 from images_flat import are_flat, flatten
 from images_groups import size_of
-from images_layered import composite_of, opacity_of
+from images_layered import composite_of, is_masked, opacity_of
 
 
 def alpha_in(
@@ -56,7 +56,7 @@ def _covers(layer: Layer, box: tuple[int, int, int, int]) -> bool:
     """Whether `layer`, the lowest one, shows in full in every pixel of `box`."""
     if not layer.has_pixels() or layer.depth > 0 or not layer.visible:
         return False
-    if layer.mask is not None or layer.knockout != Knockout.NONE:
+    if is_masked(layer) or layer.knockout != Knockout.NONE:
         return False
     if opacity_of(layer, True) < 1.0:
         return False

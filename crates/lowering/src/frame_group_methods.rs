@@ -212,7 +212,7 @@ impl<'db> Builder<'db> {
             };
             whole.push((numbers, floats));
         }
-        let (folded, known) = self.paired_columns(whole, false, node)?;
+        let (folded, known) = self.paired_columns(whole, false, unsorted, node)?;
         if known.is_some() {
             return Some((folded, known));
         }
@@ -226,12 +226,14 @@ impl<'db> Builder<'db> {
     /// the order of the numbers, when the floats are too different to be numbered without a sort.
     /// The columns are then folded from the last to the first, so that each step keeps the order of
     /// those before. With `close` the numbers lie in a range no wider than about the number of
-    /// rows, and else those of keys with floats are as the library's `few_numbers` gives them.
+    /// rows, and else those of keys with floats are as the library's `group_numbers` gives them for
+    /// reductions that are `unsorted`, and as its `sorted_group_numbers` does for others.
     /// `None` after a report.
     pub(crate) fn paired_columns(
         &mut self,
         keys: Vec<(Place, Option<Place>)>,
         close: bool,
+        unsorted: bool,
         node: NodeId,
     ) -> Option<(Place, Option<Place>)> {
         if keys.iter().all(|(_, floats)| floats.is_none()) {
@@ -249,6 +251,7 @@ impl<'db> Builder<'db> {
         for (at, (key, floats)) in keys.enumerate() {
             let closed = Place::from(self.held_flag(close && at == last, node));
             let few = Place::from(self.held_flag(!close && at == last, node));
+            let unsorted = Place::from(self.held_flag(unsorted, node));
             let floats = [floats, whole_floats.take()];
             let floats = floats.map(|floats| floats.unwrap_or_else(|| nothing.clone()));
             for function in ["pair_rows", "pair_numbers"] {
@@ -256,7 +259,7 @@ impl<'db> Builder<'db> {
                 arguments.extend(floats.iter().cloned());
                 arguments.push(known.clone());
                 if function == "pair_numbers" {
-                    arguments.extend([closed.clone(), few.clone()]);
+                    arguments.extend([closed.clone(), few.clone(), unsorted.clone()]);
                 }
                 let made = self.frame_call(function, Vec::new(), arguments, positions, node)?;
                 self.drop_later(made);

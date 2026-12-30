@@ -19,7 +19,8 @@ from time import time
 
 from stats_select import unmoved_quantile
 
-from astrobaryon_viz_steps import finite_values, flat, image_scaled, largest, limits_scaled
+from astrobaryon_viz_steps import finite_extremes, finite_values, flat, image_scaled, largest
+from astrobaryon_viz_steps import limits_scaled
 from astrobaryon_viz_steps import smallest
 from astrobaryon_viz_zscale import ZScaleInterval
 
@@ -50,7 +51,9 @@ class ManualInterval(Struct):
 
     def get_limits(self, values: Array[f64, 2]) -> Raises[tuple[f64, f64], ValueError]:
         """The limits for the image `values`."""
-        return self.get_limits(flat(values))
+        if self.vmin is not None and self.vmax is not None:
+            return self.get_limits(Array.zeros(0))
+        return self.get_limits(finite_extremes(values))
 
     def get_limits(self, values: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
         """The limits: the given ones, and the minimum or maximum of the finite `values` for a
@@ -92,7 +95,7 @@ class MinMaxInterval(Struct):
 
     def get_limits(self, values: Array[f64, 2]) -> Raises[tuple[f64, f64], ValueError]:
         """The limits for the image `values`."""
-        return self.get_limits(flat(values))
+        return self.get_limits(finite_extremes(values))
 
     def get_limits(self, values: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
         """The minimum and maximum of the finite `values`."""
@@ -233,7 +236,9 @@ class SymmetricInterval(Struct):
 
     def get_limits(self, values: Array[f64, 2]) -> Raises[tuple[f64, f64], ValueError]:
         """The limits for the image `values`."""
-        return self.get_limits(flat(values))
+        if self.radius is not None:
+            return self.get_limits(Array.zeros(0))
+        return self.get_limits(finite_extremes(values))
 
     def get_limits(self, values: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
         """`midpoint - radius` and `midpoint + radius`."""
@@ -279,8 +284,14 @@ def limits_of(interval: Interval, values: Array[f64, 1]) -> Raises[tuple[f64, f6
 def image_limits(
     interval: Interval, image: Array[f64, 2],
 ) -> Raises[tuple[f64, f64], ValueError]:
-    """`interval`'s limits for `image`, which zscale samples where it lies."""
+    """`interval`'s limits for `image`; but for percentiles, it is read where it lies."""
     match interval:
+        case ManualInterval() as manual:
+            return manual.get_limits(image)
+        case MinMaxInterval() as extremes:
+            return extremes.get_limits(image)
+        case SymmetricInterval() as symmetric:
+            return symmetric.get_limits(image)
         case ZScaleInterval() as zscale:
             return zscale.get_limits(image)
         case _:

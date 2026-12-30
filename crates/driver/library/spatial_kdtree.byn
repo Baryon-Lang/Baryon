@@ -9,8 +9,16 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import inf
 
 from spatial_ranges import ball, pairs, tracker_of
-from spatial_search import nearest
+from spatial_search import find, largest, nearest, ordered, search_of
 from spatial_tree import Tree, built
+
+SHARED: Final = 64  # the fewest rows of points worth sharing among the cores
+
+
+def block_size(rows: int) -> int:
+    """How many of `rows` rows a core takes at a time: enough to make up for the memory of a search,
+    and few enough that the cores finish together."""
+    return min(max(rows // 32, 1), 64)
 
 
 def _finite(x: Array[f64, 1]) -> bool:
@@ -111,6 +119,39 @@ class KDTree(Struct):
         if not _finite(x):
             raise ValueError("'x' must be finite, check for nan or inf values")
 
+    def check_rows(self, x: Array[f64, 2], p: f64 = 2.0) -> Raises[None, ValueError]:
+        """`_checked` of each row of `x`."""
+        rows, columns = x.shape
+        finite = True
+        for j in range(rows):
+            for axis in range(columns):
+                finite = finite and x[j, axis] - x[j, axis] == 0.0
+        if rows > 0 and (columns != self.m or p < 1.0 or not finite):
+            for j in range(rows):
+                self._checked(_row(x, j), f"({rows}, {columns})", p)
+
+    def _searched(
+        self, x: Array[f64, 2], first: int, most: int, ks: list[int], eps: f64, p: f64,
+        upper: f64,
+    ) -> tuple[Array[f64, 2], Array[int, 2]]:
+        """The distances to and indices of the `ks`-th nearest points to each row of `x` from
+        `first` on, for `most` rows at most."""
+        rows = min(most, x.shape[0] - first)
+        distances: Array[f64, 2] = Array.zeros((rows, len(ks)))
+        indices: Array[int, 2] = Array.zeros((rows, len(ks)), dtype=int)
+        kmax = largest(ks)
+        search = search_of(self.m)
+        point: Array[f64, 1] = Array.zeros(self.m)
+        for j in range(rows):
+            for axis in range(self.m):
+                point[axis] = x[first + j, axis]
+            find(search, self.tree, point, kmax, eps, p, upper)
+            ordered(search, kmax, p, self.n)
+            for i in range(len(ks)):
+                distances[j, i] = search.found.priorities[ks[i] - 1]
+                indices[j, i] = search.found.items[ks[i] - 1]
+        return (distances, indices)
+
     def query(
         self, x: Array[f64, 1], k: list[int], eps: f64 = 0.0, p: f64 = 2.0,
         distance_upper_bound: f64 = inf,
@@ -136,19 +177,25 @@ class KDTree(Struct):
         distance_upper_bound: f64 = inf,
     ) -> Raises[tuple[Array[f64, 2], Array[int, 2]], ValueError]:
         """For each row of `x`, the distances to and indices of its `k[i]`-th nearest points:
-        row `j` of each result is the query of point `j`."""
+        row `j` of each result is the query of point `j`. Many rows are shared among the
+        cores."""
         rows = x.shape[0]
+        self.check_rows(x, p)
+        _wanted(k)
+        if rows < SHARED:
+            return self._searched(x, 0, rows, k, eps, p, distance_upper_bound)
         distances: Array[f64, 2] = Array.zeros((rows, len(k)))
         indices: Array[int, 2] = Array.zeros((rows, len(k)), dtype=int)
-        for j in range(rows):
-            point = _row(x, j)
-            self._checked(point, f"({rows}, {x.shape[1]})", p)
-        _wanted(k)
-        for j in range(rows):
-            found = nearest(self.tree, _row(x, j), k, eps, p, distance_upper_bound)
+        # Each block of rows is searched with one memory, and is then put in its place.
+        size = block_size(rows)
+        blocks = [(Array.zeros((0, 0)), Array.zeros((0, 0), dtype=int))
+                  for block in range((rows + size - 1) // size)]
+        for block in prange(len(blocks)):
+            blocks[block] = self._searched(x, block * size, size, k, eps, p, distance_upper_bound)
+        for j in prange(rows):
             for i in range(len(k)):
-                distances[j, i] = found[0][i]
-                indices[j, i] = found[1][i]
+                distances[j, i] = blocks[j // size][0][j % size, i]
+                indices[j, i] = blocks[j // size][1][j % size, i]
         return (distances, indices)
 
     def query(

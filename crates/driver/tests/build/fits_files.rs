@@ -53,6 +53,14 @@ fn checksum_cards_are_renewed() -> io::Result<()> {
     Ok(())
 }
 
+/// The cores add up the data of a changed file in pieces, to the sum that writing it gave.
+#[test]
+fn sums_in_pieces_are_the_sums_of_the_whole() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_files/pieces.byn");
+    assert_eq!(printed("fits-sum-pieces", program, &[])?, "done\n");
+    Ok(())
+}
+
 /// Random calls of `setval` and `delval`, on seven types of HDU and with every argument, leave the
 /// file `AstroPy` leaves, byte for byte, and raise its `KeyError`s.
 #[test]
@@ -190,6 +198,50 @@ fn made_files_are_astropy_s() -> io::Result<()> {
     assert!(timeless(&written[0]) == timeless(made), "made.fits differs");
     let joined = include_bytes!("../fixtures/fits_files/joined.fits");
     assert!(written[1] == joined, "joined.fits differs");
+    Ok(())
+}
+
+/// The file and the `DATASUM` of an HDU made of 20,001 numbers of each type, turned to a file's
+/// order a piece at a time, are those of `fits.writeto`, which the runtime writes (roadmap
+/// 4.2.19.40).
+#[test]
+fn long_images_of_each_type_are_what_writeto_writes() -> io::Result<()> {
+    let kinds = [
+        "u8", "i8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64",
+    ];
+    let checks = kinds.map(|kind| {
+        format!(
+            r#"    {kind}_image = numbers.astype({kind})
+    fits.writeto("plain.fits", {kind}_image, overwrite=True)
+    fits.PrimaryHDU({kind}_image).writeto("made.fits", overwrite=True)
+    same = (Path("made.fits").read_bytes() == Path("plain.fits").read_bytes()).all()
+    fits.writeto("plain.fits", {kind}_image, overwrite=True, checksum=True)
+    fits.PrimaryHDU({kind}_image).writeto("made.fits", overwrite=True, checksum=True)
+    {kind}_read: Array[f64, 1] = fits.getdata("made.fits", checksum=True)
+    print("{kind}", same, {kind}_read[20000], datasum("made.fits") == datasum("plain.fits"))
+"#
+        )
+    });
+    let program = format!(
+        r#"from pathlib import Path
+
+import fits
+from fits import VerifyError
+
+
+def datasum(path: str) -> Raises[str, OSError | KeyError]:
+    return fits.getheader(path)["DATASUM"]
+
+
+def main() -> Raises[None, OSError | KeyError | VerifyError]:
+    numbers = Array.arange(20001) * 7919 % 120
+{}"#,
+        checks.concat()
+    );
+    let expected: String = kinds
+        .map(|kind| format!("{kind} True 40.0 True\n"))
+        .concat();
+    assert_eq!(printed("fits-long-images", &program, &[])?, expected);
     Ok(())
 }
 

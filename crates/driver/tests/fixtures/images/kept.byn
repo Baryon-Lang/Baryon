@@ -49,6 +49,19 @@ def damaged() -> Raises[None, OSError]:
     print("damaged:", opened + refused, opened > 0 and refused > 0)
 
 
+def cut_short() -> Raises[None, OSError]:
+    """Says that a layer's last piece of data reaches past its property."""
+    data = Array.fromfile("kept.xcf", u8)
+    wanted = "other".encode()
+    for k in range(len(data) - 14):
+        if all(data[k + i] == wanted[i] for i in range(len(wanted))):
+            data[k + 12] = u8(1)  # in the length, after the name, a 0 and the flags
+            break
+    data.tofile("short.xcf")
+    found = open_layers("short.xcf").left_out
+    print("cut short:", [each.copy() for each in found if "damaged" in each])
+
+
 def main() -> Raises[None, OSError | ValueError]:
     told("kept.xcf")
     print(open_layers("kept.xcf").left_out)
@@ -72,4 +85,5 @@ def main() -> Raises[None, OSError | ValueError]:
     layers[0].kept = Array([1, 2, 3, 0, 0, 0, 0, 9, 9]).astype(u8)
     save_layers("odd.xcf", layers, (4, 4))
     told("odd.xcf")
+    cut_short()
     damaged()

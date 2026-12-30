@@ -1,93 +1,53 @@
-"""The value at a place in the order of the samples around each pixel, which `images_middles`
-counts, against a sort of those samples: every sample must agree, for all shapes and places in the
-order, where the picture is clear, has few values, NaN or numbers below 0 and above 1, and where the
-area is larger than the picture. The picture of over 128 rows is worked on in bands.
+"""The median change by which `noise_reduction` measures noise (roadmap 4.8.111), against the middle
+of all sizes in order: in small pictures, where sizes are counted, and in large ones, where a few
+are looked at first and that guess can be right or wrong.
 """
 
-from math import ceil, isnan, nan
-from random import Philox
-
-from images_smooth import Neighborhood, is_near, median_blurred
-
-
-def made(random: InOut[Philox], rows: int, columns: int, kind: int) -> Array[f64, 3]:
-    """A picture of random numbers: from 0 to 1, of five values, from -1 to 2, with a tenth NaN, or
-    with a clear upper half."""
-    picture = Array.zeros((rows, columns, 4), f64)
-    for row in range(rows):
-        for column in range(columns):
-            for channel in range(4):
-                value = random.uniform()
-                if kind == 1:
-                    value = float(int(value * 5.0)) / 4.0
-                elif kind == 2:
-                    value = 3.0 * value - 1.0
-                elif kind == 3 and value < 0.1:
-                    value = nan
-                elif kind == 4 and channel == 3 and row < rows // 2:
-                    value = 0.0
-                picture[row, column, channel] = value
-    return picture
-
-
-def placed(values: Array[f64, 1], weights: Array[f64, 1], share: f64) -> f64:
-    """The first of the sorted `values` at which the weights come to `share` of them all, or 0."""
-    least = max(1.0, float(ceil(share * weights.sum() - 1e-6)))
-    so_far = 0.0
-    for index in values.argsort():
-        so_far += weights[index]
-        if so_far >= least:
-            return values[index]
-    return 0.0
-
-
-def differing(
-    picture: Array[f64, 3], radius: int, shape: Neighborhood, share: f64, alpha_share: f64
-) -> int:
-    """How many samples of `median_blurred` are not what sorting gives."""
-    rows, columns = picture.shape[0], picture.shape[1]
-    found = median_blurred(picture, radius, shape, share, alpha_share)
-    wrong = Array.zeros(rows, int)
-    for row in prange(rows):
-        values = Array.zeros((4, (2 * radius + 1) ** 2), f64)
-        weights = Array.zeros((2, values.shape[1]), f64)
-        for column in range(columns):
-            count = 0
-            for i in range(-radius, radius + 1):
-                for j in range(-radius, radius + 1):
-                    if is_near(shape, i, j, radius):
-                        y, x = max(0, min(rows - 1, row + i)), max(0, min(columns - 1, column + j))
-                        for channel in range(4):
-                            values[channel, count] = picture[y, x, channel]
-                        alpha = picture[y, x, 3]
-                        alpha = min(alpha, 1.0) if alpha > 0.0 else 0.0
-                        weights[0, count] = float(int(alpha * 1024.0 + 0.5))
-                        weights[1, count] = 1.0
-                        count += 1
-            for channel in range(4):
-                part = share if channel < 3 else alpha_share
-                line = values[channel, :count].copy()
-                wanted = placed(line, weights[channel // 3, :count].copy(), part)
-                other = found[row, column, channel]
-                if other != wanted and not (isnan(other) and isnan(wanted)):
-                    wrong[row] += 1
-    return wrong.sum()
+from images_middles import middle_changes
+from math import nan
 
 
 def main() -> None:
-    random = Philox(3)
-    shapes = [Neighborhood.SQUARE, Neighborhood.CIRCLE, Neighborhood.DIAMOND]
-    for rows, columns, most in [(1, 1, 12), (1, 9, 12), (11, 1, 12), (17, 23, 12), (300, 7, 2)]:
-        samples, wrong = 0, 0
-        for kind in range(5):
-            picture = made(random, rows, columns, kind)
-            for shape in shapes:
-                for radius in [0, 1, 2, 5, 12]:
-                    if radius > most:
-                        continue
-                    for share, other in [(0.5, 0.5), (0.0, 1.0), (1.0, 0.0), (0.2, 0.7)]:
-                        samples += picture.size
-                        wrong += differing(picture, radius, shape, share, other)
-        print(f"{columns} by {rows}: {samples} samples, {wrong} differ")
-    empty = median_blurred(Array.zeros((0, 3, 4), f64), 2, Neighborhood.CIRCLE, 0.5, 0.5)
-    print("no rows:", empty.shape)
+    compare("small", 40, 30, 0)
+    compare("noise", 720, 740, 0)
+    compare("few sizes", 720, 740, 1)
+    compare("mostly none", 720, 740, 2)
+    # Every pixel that is looked at first lies in a column that changed, and most did not.
+    compare("misleading", 1024, 640, 3)
+    compare("not finite", 720, 740, 4)
+
+
+def compare(name: str, rows: int, columns: int, kind: int) -> None:
+    """Prints whether both medians are the same in each of two channels."""
+    now = Array.zeros((rows, columns * 2), f32)
+    smooth = Array.zeros((rows, columns * 2), f32)
+    state = 1
+    for row in range(rows):
+        for place in range(columns * 2):
+            state = (state * 1103515245 + 12345) % 2147483648
+            number = (state >> 12) % 100000
+            if kind == 1:
+                number = number % 3
+            elif kind == 2:
+                number = max(0, number - 60000)
+            elif kind == 3:
+                number = number + 1 if place // 2 % 10 == 0 else 0
+            now[row, place] = f32(number) / f32(100000.0)
+    if kind == 4:
+        now[rows // 2, 3] = f32(nan)
+    found = middle_changes(now, smooth, 2, wide)
+    for channel in range(2):
+        sizes = Array.zeros(rows * columns, f64)
+        for i in range(rows * columns):
+            sizes[i] = f64(now[i // columns, i % columns * 2 + channel])
+        if kind == 4 and channel == 1:
+            print(name, found[channel])
+            continue
+        sizes.sort()
+        half = rows * columns // 2
+        print(name, found[channel] == 0.5 * (sizes[half - 1] + sizes[half]))
+
+
+def wide(number: f32) -> f64:
+    """`number` in 64 bits."""
+    return f64(number)

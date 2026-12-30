@@ -8,8 +8,8 @@ a time. Each line gets the operations `fft_engine.transform` gives it alone, in 
 its bits are the same, on any number of cores. A line with no others beside it goes to
 `fft_long.byn`, which gives a long one every core.
 
-`fft.byn`, `fft_axes.byn`, `astrobaryon_convolution_fft.byn` and `astrobaryon_ls_trig.byn` import
-what they call here; `fft` re-exports none of it, so no program sees them (decision 0062).
+`fft.byn`, `fft_in_place.byn`, `astrobaryon_convolution_fft.byn` and `astrobaryon_ls_trig.byn`
+import what they call here; `fft` re-exports none of it, so no program sees them (decision 0062).
 """
 
 from math import cos, pi, sin
@@ -39,14 +39,6 @@ class Plan(Struct):
     response: Array[complex128, 1]  # the transform of the chirp's conjugate, else empty
 
 
-def transform_2d(x: Array[complex128, 2], sign: f64) -> Array[complex128, 2]:
-    """The unscaled transform of each row of `x`, then of each column of the result. Either
-    length 0 panics, as NumPy raises, though a `(0, 0)` array has no line to transform. Holds two
-    arrays of the size of `x` beside it."""
-    assert x.shape[0] > 0 and x.shape[1] > 0, "an FFT needs at least one point"
-    return transform_columns(transform_rows(x, sign), x.shape[0], x.shape[1], sign)
-
-
 def grouped_rows(rows: int, columns: int) -> Array[complex128, 3]:
     """Zeros for a matrix of `rows` by `columns` held in groups of `LINES` rows: row `i` at
     `[i // LINES, :, i % LINES]`. The same array holds the `columns` by `rows` matrix turned over
@@ -68,7 +60,7 @@ def transform_rows(x: Array[complex128, 2], sign: f64) -> Array[complex128, 3]:
     columns = x.shape[1]
     if rows == 1:
         return _alone(x[0, :], sign)
-    plan = _planned(columns, sign)
+    plan = planned(columns, sign)
     done = grouped_rows(rows, columns)
     for group in prange(done.shape[0]):
         first = group * LINES
@@ -82,7 +74,7 @@ def transform_rows(x: Array[complex128, 2], sign: f64) -> Array[complex128, 3]:
                     value = x[first + m, j]
                     real[j, m] = value.real
                     imag[j, m] = value.imag
-        real, imag = _transformed(plan, real, imag)
+        real, imag = transform_group(plan, real, imag)
         for k in range(columns):
             for m in range(lines):
                 done[group, k, m] = complex(real[k, m], imag[k, m])
@@ -99,7 +91,7 @@ def transform_real_rows(x: Array[f64, 2], sign: f64) -> Array[complex128, 3]:
         for j in range(columns):
             line[j] = complex(x[0, j], 0.0)
         return _alone(line, sign)
-    plan = _planned(columns, sign)
+    plan = planned(columns, sign)
     done = grouped_rows(rows, columns)
     for group in prange(done.shape[0]):
         first = group * LINES
@@ -111,7 +103,7 @@ def transform_real_rows(x: Array[f64, 2], sign: f64) -> Array[complex128, 3]:
             for j in range(columns):
                 for m in range(start, stop):
                     real[j, m] = x[first + m, j]
-        real, imag = _transformed(plan, real, imag)
+        real, imag = transform_group(plan, real, imag)
         for k in range(columns):
             for m in range(lines):
                 done[group, k, m] = complex(real[k, m], imag[k, m])
@@ -147,7 +139,7 @@ def transform_across(
         for j in range(columns):
             copied[j // LINES, 0, j % LINES] = x[which[0] // LINES, j, which[0] % LINES]
         return copied
-    plan = _planned(rows, sign)
+    plan = planned(rows, sign)
     done = grouped_rows(columns, rows)
     for group in prange(done.shape[0]):
         first = group * LINES
@@ -164,7 +156,7 @@ def transform_across(
                         value = x[held, first + m, line]
                         real[i, m] = value.real
                         imag[i, m] = value.imag
-        real, imag = _transformed(plan, real, imag)
+        real, imag = transform_group(plan, real, imag)
         for i in range(rows):
             for m in range(lines):
                 done[group, i, m] = complex(real[i, m], imag[i, m])
@@ -192,10 +184,10 @@ def transform_lines(
     """The unscaled transform of each column of the matrix whose real and imaginary parts are
     `real` and `imag`, held the same way, on one core. The tables are computed once for all the
     columns. Meant for a few columns, up to about `LINES`."""
-    return _transformed(_planned(real.shape[0], sign), real, imag)
+    return transform_group(planned(real.shape[0], sign), real, imag)
 
 
-def _planned(n: int, sign: f64) -> Plan:
+def planned(n: int, sign: f64) -> Plan:
     """The plan for lines of `n` entries, by the method `fft_engine.transform` picks for them.
     Panics when `n` is below 1.
     """
@@ -227,7 +219,7 @@ def _planned(n: int, sign: f64) -> Plan:
     return Plan(n, sign, BLUESTEIN, m, forward, chirp, response)
 
 
-def _transformed(
+def transform_group(
     plan: Plan, real: Owned[Array[f64, 2]], imag: Owned[Array[f64, 2]]
 ) -> tuple[Array[f64, 2], Array[f64, 2]]:
     """The unscaled transform of each line of `real` and `imag`."""

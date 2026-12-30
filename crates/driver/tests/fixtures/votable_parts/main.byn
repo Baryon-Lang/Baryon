@@ -1,0 +1,142 @@
+"""Long VOTables, whose rows every core reads a part of: rows of text with the odd forms that XML
+allows, among them a `<TR>` in a comment, rows of bytes, and tables with an error far down."""
+
+from base64 import b64encode
+from math import isnan, nan
+
+from astrobaryon import units as u
+from astrobaryon.table import Table
+
+ROWS: Final = 9000
+
+
+class Star(Struct):
+    """One row."""
+
+    id: int | None
+    ra: Quantity[f64, u.deg]
+    good: bool | None
+    name: str
+
+
+def head() -> str:
+    """The file up to the rows."""
+    text = "<VOTABLE version='1.4'><RESOURCE><TABLE name='stars'>"
+    text += "<FIELD name='id' datatype='long'><VALUES null='-99'/></FIELD>"
+    text += "<FIELD name='ra' datatype='double' unit='deg'/><FIELD name='flag' datatype='short'/>"
+    text += "<FIELD name='good' datatype='boolean'/>"
+    return text + "<FIELD name='name' datatype='char' arraysize='*'/><DATA>"
+
+
+def tail() -> str:
+    """The file after the rows."""
+    return "</DATA></TABLE></RESOURCE></VOTABLE>\n"
+
+
+def id_of(i: int) -> int:
+    """The number of row `i`, missing in some."""
+    return -99 if i % 50 == 7 else i * 1000003
+
+
+def ra_of(i: int) -> f64:
+    """The place of row `i`, missing in some."""
+    return nan if i % 40 == 3 else f64(i) / 7.0
+
+
+def name_of(i: int) -> str:
+    """The name of row `i`."""
+    if i % 100 == 11:
+        return "a<b & c"
+    if i % 100 == 12:
+        return "<TR>"
+    if i % 100 == 13:
+        return ""
+    return f"star {i}"
+
+
+def row_of(i: int) -> str:
+    """Row `i` as text, every tenth in a form of its own."""
+    id = f"{id_of(i)}"
+    ra = "NaN" if i % 40 == 3 else f"{ra_of(i)}"
+    good = "?" if i % 9 == 0 else ("T" if i % 2 == 0 else "0")
+    name = name_of(i).replace("&", "&amp;").replace("<", "&lt;")
+    start = "<TR>"
+    if i % 10 == 2:
+        id = f" {id}\n"
+        start = f"<!-- <TR> {i} --><TR ID='r{i}'>\n "
+        name = f"<![CDATA[{name_of(i)}]]>"
+    if i % 10 == 3 and name == "":
+        return f"{start}<TD>{id}</TD><TD>{ra}</TD><TD/><TD>{good}</TD><TD /></TR>\n"
+    return f"{start}<TD>{id}</TD><TD>{ra}</TD><TD>3</TD><TD>{good}</TD><TD>{name}</TD></TR>\n"
+
+
+def put(bytes: InOut[list[u8]], value: int, width: int) -> None:
+    """Adds the `width` bytes of `value`, the highest first."""
+    for k in range(width - 1, -1, -1):
+        bytes.append(u8((value >> (8 * k)) & 255))
+
+
+def binary_rows() -> Array[u8, 1]:
+    """Every row in the form of `BINARY2`."""
+    bytes: list[u8] = []
+    for i in range(ROWS):
+        bytes.append(u8(64 if i % 40 == 3 else 0))  # `ra`, the second column, is missing
+        put(bytes, id_of(i), 8)
+        for byte in Array([0.0 if i % 40 == 3 else ra_of(i)]).tobytes()[::-1]:
+            bytes.append(byte)
+        put(bytes, 3, 2)
+        bytes.append(u8(63 if i % 9 == 0 else (84 if i % 2 == 0 else 48)))
+        name = name_of(i).encode()
+        put(bytes, len(name), 4)
+        for byte in name:
+            bytes.append(byte)
+    return Array(bytes)
+
+
+def wrong(path: str) -> Raises[int, OSError | ValueError]:
+    """How many rows of the table `path` are not what was written there."""
+    stars: DataFrame[Star] = Table.read(path)
+    differ = abs(len(stars) - ROWS)
+    for i in range(len(stars)):
+        star = stars[i]
+        same = star.name == name_of(i)
+        same = same and (star.id is None if i % 50 == 7 else star.id == id_of(i))
+        same = same and (isnan(star.ra.value) if i % 40 == 3 else star.ra.value == ra_of(i))
+        same = same and (star.good is None if i % 9 == 0 else star.good == (i % 2 == 0))
+        differ += 0 if same else 1
+    return differ
+
+
+def written(path: str, text: str) -> Raises[str, OSError]:
+    """Writes `text` to the file `path`, and gives `path`."""
+    with open(path, "w") as file:
+        file.write(text)
+    return path.copy()
+
+
+def refused(path: str) -> Raises[None, OSError]:
+    """Prints why the table `path` is refused."""
+    try:
+        print(wrong(path))
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    rows = [row_of(i) for i in range(ROWS)]
+    text = "".join(rows)
+    whole = head() + "<TABLEDATA>\n" + text + "</TABLEDATA>" + tail()
+    print(wrong(written("text.vot", whole)))
+    letters = b64encode(binary_rows()).decode()
+    lines = "\n".join([letters[k : min(k + 76, len(letters))] for k in range(0, len(letters), 76)])
+    stream = "<BINARY2><STREAM encoding='base64'>\n" + lines + "\n</STREAM></BINARY2>"
+    print(wrong(written("binary.vot", head() + stream + tail())))
+
+    # Mistakes in row 8001 are told of as in a short table.
+    late = rows[8000].copy()
+    refused(written("few.vot", whole.replace(late, late.replace("<TD>3</TD>", ""))))
+    refused(written("tag.vot", whole.replace(late, late.replace("<TD>3</TD>", "<TD>3</TE>"))))
+    refused(written("word.vot", whole.replace(late, late.replace("star", "&star;"))))
+    refused(written("cut.vot", head() + stream.replace("\n</STREAM>", "AAAA</STREAM>") + tail()))
+    # A second table after the rows is seen.
+    refused(written("two.vot", whole.replace("</RESOURCE>", "<TABLE name='b'/></RESOURCE>")))

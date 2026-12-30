@@ -92,8 +92,8 @@ def opened(path: str) -> Raises[Editor, OSError | ValueError]:
     """An editor of the file at `path`. The numbers of an OpenEXR file are light, and those of a
     layer sRGB. What is brighter than white stays so, in floats, though a screen cannot show it. The
     filters that GIMP 3 kept on the layers of an `.xcf` file are used, and can be changed. Of a file
-    without layers the picture itself is chosen, which a filter is for, and not the clear layer above
-    it."""
+    without layers the picture itself is chosen, which a filter is for, and not the clear layer
+    above it."""
     name = path.lower()
     is_light = name.endswith(".exr")
     editor = Editor.from_image(to_screen(Image.open(path))) if is_light else open_editor(path)

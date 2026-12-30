@@ -92,6 +92,8 @@ def _is_tenth(name: str) -> bool:
 def fits_unit(text: str) -> Raises[str, ValueError]:
     """How a FITS file writes the unit AstroPy writes as `text`: `km / s` gives `km s-1`, and empty
     text gives empty text. Raises `ValueError` for a unit that FITS has no way to write."""
+    if text.startswith(("mag(", "dex(", "dB(")):
+        raise ValueError(f"FITS cannot write the unit '{text}', a logarithm with its reference")
     parts = fits_parts(text, False)
     words: list[str] = []
     exponent = round(log10(parts.scale)) if parts.scale > 0.0 else 0

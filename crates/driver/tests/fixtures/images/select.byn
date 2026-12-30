@@ -60,6 +60,20 @@ def rules(soft: Array[f32, 2], colors: Array[f32, 3]) -> Raises[None, RuntimeErr
     say("only the clear ones", clear, f32(1.0) - colors[:, :, 3], 0.0)
     say("nor those", alike(colors, (0.0, 0.0, 0.0, 0.0), 5.0, False), full - full, 0.0)
     say("from outside", connected(full - full, 3, 3, True), full - full, 0.0)
+    # A large picture is feathered in blocks, and has to give what a small one gives: noise beside
+    # an area that is all selected and one that is not.
+    large = Array.zeros((520, 520), f32)
+    for row in range(520):
+        for column in range(200):
+            large[row, column] = soft[row % 45, column % 71]
+        for column in range(330, 520):
+            large[row, column] = 1.0 if row < 400 else 0.75
+    for goes_on in [False, True]:
+        found = feathered(large, 2.5, goes_on)
+        corner = feathered(large[:150, :260].copy(), 2.5, goes_on)
+        say("a large one from above", found[:140, :250].copy(), corner[:140, :250].copy(), 0.0)
+        corner = feathered(large[350:, 300:].copy(), 2.5, goes_on)
+        say("and from below", found[360:, 310:].copy(), corner[10:, 10:].copy(), 0.0)
 
 
 def uneven(soft: Array[f32, 2]) -> None:
