@@ -7,19 +7,25 @@ The maths is in `images_spread`, `images_transfer` and `images_local`, which nam
 
 from images import Image
 from images_checks import check_finite, check_radius
+from images_colors import encoded, linear
+from images_distinct import answers, looked_up_colors
+from images_each import pays
 from images_each_sample import looked_up_each
+from images_hues import light_to_lch
 from images_local import locally_thresholded
 from images_modes import depth_in
 from images_solid import solid_mode
 from images_transfer import colors_given
 from images_spread import (
-    balanced_numbers, counted_samples, enhanced, equalized, equalized_whole, hsv_stretched,
-    stretched, stretched_numbers, white_balanced,
+    ALIKE, balanced_numbers, chroma_alone, counted_samples, ends_of, enhanced, equalized,
+    equalized_whole, from_spread_hsv, from_spread_lch, hsv_stretched, saturation_and_value,
+    spread_out, stretched, stretched_numbers, to_hsv, white_balanced,
 )
 from images_tables import (
-    Tables, byte_for_number, byte_tables, byte_tables_quick, from_byte, from_word, load_byte,
-    load_float, load_word, no_tables, number_in_byte, number_in_float, number_in_word, store_byte,
-    store_word, to_byte, to_word, word_for_number, word_tables, word_tables_back, word_tables_for,
+    Tables, byte_for_number, byte_tables, byte_tables_quick, float_for_number, from_byte, from_word,
+    load_byte, load_float, load_word, no_tables, number_in_byte, number_in_float, number_in_word,
+    store_byte, store_float, store_word, to_byte, to_word, unchanged, word_for_number, word_tables,
+    word_tables_back, word_tables_for,
 )
 from images_whole import closed, opened
 
@@ -58,7 +64,23 @@ def stretch_contrast_hsv(image: Image) -> Raises[Image, ValueError]:
         stretch_contrast_hsv(Image.open("fog.png")).save("vivid.png")
     ```
     """
-    return closed(image, hsv_stretched(opened(image, False, 3)), False)
+    depth, none = depth_in(solid_mode(image)), no_tables()
+    if depth == 8:
+        bytes = image.to_array(u8)
+        if pays(bytes, 3000000):
+            ends = ends_of(bytes, none, number_in_byte, saturation_and_value)
+            table = answers(bytes, ends, none, number_in_byte, hsv_stretched, byte_for_number)
+            looked_up_colors(bytes, table)
+            return Image._of(bytes)
+        _stretch_hsv(bytes, number_in_byte, byte_for_number)
+        return Image._of(bytes)
+    if depth == 16:
+        words = image.to_array(u16)
+        _stretch_hsv(words, number_in_word, word_for_number)
+        return Image._of(words)
+    floats = image.to_array(f32)
+    _stretch_hsv(floats, number_in_float, float_for_number)
+    return Image._of(floats)
 
 
 def color_enhance(image: Image) -> Raises[Image, ValueError]:
@@ -71,7 +93,22 @@ def color_enhance(image: Image) -> Raises[Image, ValueError]:
         color_enhance(Image.open("rose.png")).save("vivid.png")
     ```
     """
-    return closed(image, enhanced(opened(image, True, 3)), True)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        bytes, tables = image.to_array(u8), byte_tables()
+        if pays(bytes, 1000000):
+            ends = ends_of(bytes, tables, load_byte, chroma_alone)
+            looked_up_colors(bytes, answers(bytes, ends, tables, load_byte, enhanced, store_byte))
+            return Image._of(bytes)
+        _enhance(bytes, tables, load_byte, store_byte)
+        return Image._of(bytes)
+    if depth == 16:
+        words = image.to_array(u16)
+        _enhance(words, word_tables_for(words), load_word, store_word)
+        return Image._of(words)
+    floats = image.to_array(f32)
+    _enhance(floats, no_tables(), load_float, store_float)
+    return Image._of(floats)
 
 
 def white_balance(image: Image) -> Raises[Image, ValueError]:
@@ -238,3 +275,23 @@ def _table[T: Number](
         else:
             result[place] = number(f64(sample))
     return result
+
+
+def _stretch_hsv[T: Number](
+    samples: InOut[Array[T, 3]], load: Callable[[T, Tables], f64],
+    store: Callable[[f64, Tables], T],
+) -> None:
+    """`stretch_contrast_hsv`, pixel by pixel."""
+    spread_out(
+        samples, no_tables(), load, to_hsv, from_spread_hsv, 0.0, store, unchanged, unchanged
+    )
+
+
+def _enhance[T: Number](
+    samples: InOut[Array[T, 3]], tables: Tables, load: Callable[[T, Tables], f64],
+    store: Callable[[f64, Tables], T],
+) -> None:
+    """`color_enhance`, pixel by pixel."""
+    spread_out(
+        samples, tables, load, light_to_lch, from_spread_lch, ALIKE, store, encoded, linear
+    )

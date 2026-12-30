@@ -395,15 +395,27 @@ fn each_colour_once_changes_no_sample() -> io::Result<()> {
                 include_str!("../../library/images_distinct.byn"),
             ),
             (
+                "images_hues.byn",
+                include_str!("../../library/images_hues.byn"),
+            ),
+            (
+                "images_spread.byn",
+                include_str!("../../library/images_spread.byn"),
+            ),
+            (
                 "images_tables.byn",
                 include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_tones.byn",
+                include_str!("../../library/images_tones.byn"),
             ),
         ],
         &[],
     )?;
     assert_eq!(
         found,
-        "numbers 0\nlight 0\nfew colours: True\nnoise: False\n"
+        "numbers 0\nlight 0\nstretched and stronger 0 0\nfew colours: True\nnoise: False\n"
     );
     Ok(())
 }
