@@ -47,7 +47,7 @@ def _footprint(
     no True value."""
     if footprint is None:
         sides = box_sides("box_size", (box_size, box_size), box_size, box_size)
-        square: Array[bool, 2] = Array.zeros((sides[0], sides[1])) == 0.0
+        square: Array[bool, 2] = Array.ones((sides[0], sides[1]), bool)
         return square
     for i in range(footprint.shape[0]):
         for j in range(footprint.shape[1]):
@@ -348,7 +348,7 @@ def _cutout(
     column_stop = min(data.shape[1], column_low + footprint.shape[1])
     rows = row_stop - row_start
     columns = column_stop - column_start
-    masked: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    masked: Array[bool, 2] = Array.zeros((rows, columns), bool)
     everywhere = True
     for i in range(rows):
         for j in range(columns):

@@ -133,7 +133,7 @@ def _tree(
     parent: Array[int, 1] = Array.zeros(total, dtype=int)
     size: Array[int, 1] = Array.zeros(total, dtype=int)
     flux: Array[f64, 1] = Array.zeros(total)
-    added: Array[bool, 1] = Array.zeros(total) != 0.0
+    added: Array[bool, 1] = Array.zeros(total, bool)
     stamp: Array[int, 1] = Array.zeros(total, dtype=int) - 1
     node_of_root: Array[int, 1] = Array.zeros(total, dtype=int)
     tree = _Tree(level=[], pixel=[], child=[], sibling=[], area=[], flux=[], kept=[])
