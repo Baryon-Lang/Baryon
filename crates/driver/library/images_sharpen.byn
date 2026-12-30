@@ -1,22 +1,23 @@
 """Internal file of the image library (roadmap 4.8.98): the filters of `images_edges` that set a
-picture against its blur, for pictures of 8 bits, and High Pass for those of 16. A program cannot
-import this file.
+picture against its blur, for pictures of 8 bits, and High Pass for all. A program cannot import
+this file.
 
 The results are those of `images_edges`, to the last sample, in a fraction of the time and memory:
 the light of each sample comes from a table, the blur is never written down as an array of its own,
-and the powers after it are asked for only where a table of steps cannot answer. The samples are
+and the powers after it are asked for only where a table of steps cannot answer. For floats there is
+no table, but several powers in a row are taken as one. The samples are
 rows by columns by 1 to 4 channels, the last of 2 or 4 the alpha.
 """
 
-from images_colors import encoded
-from images_edges import stressed
+from images_colors import encoded, linear
+from images_edges import TO_NUMBER, stressed
 from images_gauss import joined_with_blur
 from images_steps import (
     Bends, Steps, bend_at, bends_of, encoded_places, nearly_encoded, step_at, steps_of
 )
 from images_tables import (
-    Tables, byte_tables, from_float, load_byte, load_word, quick_number, store_byte, store_word,
-    to_byte, to_float, to_word, unchanged, word_tables
+    Tables, byte_tables, from_float, load_byte, load_float, load_word, no_tables, quick_number,
+    store_byte, store_word, to_byte, to_float, to_word, unchanged, word_tables
 )
 
 
@@ -24,6 +25,20 @@ from images_tables import (
 # on one core and on four.
 LEAST_FOR_HIGH_PASS: Final = 8192
 LEAST_FOR_WORDS: Final = 8192  # the same for `high_passed_words`
+# A higher picture has to be so wide for `high_passed_floats`, as the cores share out the columns.
+LEAST_WIDE: Final = 20
+
+
+# How far a number between -1 and 1 is off after `_high_float` has taken powers together, with room
+# for ten times as much.
+_OFF: Final = 0.00000000000004
+# Between these numbers the way to light is a power, and what is off by a little stays so.
+_DARK: Final = 0.041
+_BRIGHT: Final = 4.0
+_DARK_AFTER: Final = 0.08  # the same for what the contrast has made of it
+# Between these numbers the way to light and back is less exact, as the line goes into the power.
+_BEND: Final = 0.04044
+_PAST_BEND: Final = 0.04046
 
 
 class _Finish(Struct):
@@ -91,6 +106,14 @@ def numbers_of_bytes(tables: Tables) -> Array[f64, 1]:
     return numbers
 
 
+def high_passed_floats(samples: Array[f32, 3], deviation: f64, contrast: f64) -> Array[f32, 3]:
+    """The same for float `samples`."""
+    return joined_with_blur(
+        samples, samples, deviation, no_tables(), contrast, from_float, load_float, unchanged,
+        unchanged, from_float, _high_float, _half_float_cover, True,
+    )
+
+
 def _sharp(light: f64, alpha: f64, own: u8, own_alpha: f64, finish: _Finish) -> u8:
     """The sample moved away from the blur."""
     old = load_byte(own, finish.tables)
@@ -132,6 +155,29 @@ def _high_word(
     return store_word(stressed(both / (cover + under), finish.contrast), finish.tables)
 
 
+def _high_float(light: f64, alpha: f64, own: f32, own_alpha: f64, contrast: f64) -> f32:
+    """The same for floats."""
+    cover = 0.5 * alpha
+    under = own_alpha * (1.0 - cover)
+    if cover + under == 0.0:
+        return f32(0.0)
+    above, sample = cover * (1.0 - encoded(light)), f64(own)
+    # The way of `stressed`, and before and after it into light and back, with one power for each
+    # two or three in a row. That changes only the last digits where all the curves are powers, and
+    # with alphas from 0 to 1.
+    number = (above + under * sample) / (cover + under)
+    is_plain = 0.0 <= cover <= 1.0 and own_alpha >= 0.0 and _DARK < number < _BRIGHT
+    if is_plain and not _BEND < abs(sample) < _PAST_BEND:
+        far = (((number + 0.055) / 1.055) ** (2.4 * TO_NUMBER) - 0.5) * contrast + 0.5
+        if far > _DARK_AFTER:
+            found = 1.055 * far ** (2.2 / 2.4) - 0.055
+            doubt = _OFF * ((1.0 + abs(sample)) * (1.0 + abs(contrast)) + found)
+            if f32(found - doubt) == f32(found + doubt):
+                return f32(found)
+    both = above + under * encoded(linear(sample))
+    return f32(encoded(stressed(both / (cover + under), contrast)))
+
+
 def _stressed_place(number: f64, contrast: f64) -> f64:
     """The place among the samples of 16 bits for `number` in High Pass, with its `contrast`."""
     return 65535.0 * encoded(max(0.0, min(stressed(number, contrast), 1.0)))
@@ -170,3 +216,8 @@ def _half_cover(alpha: f64, own_alpha: f64, finish: _Finish) -> u8:
 def _half_word_cover(alpha: f64, own_alpha: f64, finish: _FinishWords) -> u16:
     """The same for 16 bits."""
     return to_word(65535.0 * (0.5 * alpha + own_alpha * (1.0 - 0.5 * alpha)))
+
+
+def _half_float_cover(alpha: f64, own_alpha: f64, contrast: f64) -> f32:
+    """The same for floats."""
+    return f32(0.5 * alpha + own_alpha * (1.0 - 0.5 * alpha))
