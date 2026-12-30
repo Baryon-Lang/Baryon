@@ -109,6 +109,36 @@ def main() -> Raises[None, OSError | ValueError]:
         print("lines.xz", len(second), error.message)
 "#;
 
+/// A gzip file of 40,000 members, half of them empty and half holding one byte, reads back in one
+/// pass, by `gzip.decompress` and by `gzip.open` (issue #3703, roadmap 1.9.2267). `decompress` copied
+/// the bytes after each member, so its time grew with the square of their number: 14 seconds for
+/// half as many, optimized.
+#[test]
+fn a_gzip_file_of_many_small_members_reads_in_one_pass() {
+    let program = r#"
+import gzip
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    empty = gzip.compress(Array.zeros(0, u8))
+    one = gzip.compress(Array.fill(1, u8(7)))
+    pair = len(empty) + len(one)
+    data = Array.zeros(20000 * pair, u8)
+    for i in range(20000):
+        data[i * pair : i * pair + len(empty)] = empty
+        data[i * pair + len(empty) : (i + 1) * pair] = one
+    out = gzip.decompress(data)
+    print(len(out), out.min(), out.max())
+    data[: 1000 * pair].copy().tofile("many.gz")
+    with gzip.open("many.gz") as file:
+        print(len(file.read(700)), len(file.read()))
+"#;
+    assert_eq!(
+        printed("edge-gzip-members", program).unwrap(),
+        "20000 7 7\n700 300\n"
+    );
+}
+
 /// Zstandard frames that break the format's limits are refused as Python refuses them: a
 /// content size with its top bit set or near `i64::MAX` (roadmap 1.9.991), a block that
 /// regenerates more than 128 KiB or more than its window, from sequences, RLE literals or

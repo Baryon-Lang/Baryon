@@ -126,3 +126,36 @@ def main() -> Raises[None, ValueError]:
          0.0902709885719641\n0.0664750706760913\n0.119532561686\n",
     )
 }
+
+/// An image of enough samples to share among the cores has the values of the model at each pixel,
+/// and the means that `Gaussian2DKernel`, which goes another way, normalizes (roadmap 4.2.9.14).
+#[test]
+fn a_shared_image_has_the_model_s_values() -> io::Result<()> {
+    let program = r#"from astrobaryon.convolution import Gaussian2DKernel, KernelSizeError, Model2DKernel, discretize_model
+from astrobaryon.modeling.models import Gaussian2D
+from math import pi
+
+
+def main() -> Raises[None, ValueError | KernelSizeError]:
+    star = Gaussian2D(2.0, 3.25, -1.5, 9.0, 14.0, 0.4)
+    image = discretize_model(star, (-60.0, 41.0), y_range=(-50.0, 90.0))
+    wrong = 0
+    for i in range(140):
+        for j in range(101):
+            wrong += 0 if image[i, j] == star(f64(j - 60), f64(i - 50)) else 1
+    print(image.shape, wrong)
+
+    height = 1.0 / (2.0 * pi * 3.0 * 4.0)
+    round_star = Gaussian2D(height, 0.0, 0.0, 3.0, 4.0, 0.7)
+    for mode in ["center", "linear_interp", "oversample"]:
+        own = Model2DKernel(round_star, x_size=31, y_size=25, mode=mode).array
+        named = Gaussian2DKernel(3.0, 4.0, 0.7, x_size=31, y_size=25, mode=mode).array
+        print(mode, own.shape, abs(own / own.sum() - named).max() < 1e-17)
+"#;
+    prints(
+        "astrobaryon-shared-samples",
+        program,
+        "(140, 101) 0\ncenter (25, 31) True\nlinear_interp (25, 31) True\n\
+         oversample (25, 31) True\n",
+    )
+}

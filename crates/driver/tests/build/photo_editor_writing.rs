@@ -17,10 +17,13 @@ fn the_example_photo_editor_changes_a_text() -> io::Result<()> {
     let Some(screen) = Screen::start(&directory)? else {
         return Ok(());
     };
-    // A font of the test's own, which the list shows before the installed ones.
+    // Two fonts of the test's own, which the list shows before the installed ones. The long name
+    // must not widen the controls and push the picture aside.
     std::fs::create_dir(directory.join("fonts"))?;
     let font = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/images/baryon-test.ttf");
-    std::fs::copy(font, directory.join("fonts/0test.ttf"))?;
+    for name in ["0test", "1test-whose-name-is-far-wider-than-the-list"] {
+        std::fs::copy(&font, directory.join(format!("fonts/{name}.ttf")))?;
+    }
     let mut running = Command::new(program)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)

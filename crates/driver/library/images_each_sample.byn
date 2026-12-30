@@ -8,6 +8,8 @@ samples at once.
 
 from math import isnan
 
+_MANY: Final = 524288  # samples from which on a table of 65,536 saves more than it takes
+
 
 def looked_up_each(samples: Array[u8, 3], table: Array[u8, 1]) -> Array[u8, 3]:
     """8-bit `samples`, each replaced by its entry in `table`: one of 256 entries for all channels,
@@ -56,7 +58,10 @@ def rounded(number: f64, top: int) -> int:
 def blended(first: Array[u8, 3], second: Array[u8, 3], share: f32) -> Array[u8, 3]:
     """`first` with `share` of the way to `second`, two arrays of one shape. The arithmetic is that
     of Pillow's `Blend.c`, in `f32`, with the fraction cut off."""
-    return _blended(first, second, share, _from_byte, _cut_to_byte)
+    if first.size < _MANY or share == 0 or share == 1:
+        return _blended(first, second, share, _from_byte, _cut_to_byte)
+    rows, columns, channels = first.shape
+    return _looked_up_both(first, second, share).reshape((rows, columns, channels))
 
 
 def blended(first: Array[u16, 3], second: Array[u16, 3], share: f32) -> Array[u16, 3]:
@@ -67,6 +72,26 @@ def blended(first: Array[u16, 3], second: Array[u16, 3], share: f32) -> Array[u1
 def blended(first: Array[f32, 3], second: Array[f32, 3], share: f32) -> Array[f32, 3]:
     """The same for float samples, neither cut off nor clipped."""
     return _blended(first, second, share, _same, _same)
+
+
+def _looked_up_both(first: Array[u8, 3], second: Array[u8, 3], share: f32) -> Array[u8, 2]:
+    """`blended` by a table of what every two samples give. The rows are those of `first`, and the
+    samples of one lie side by side, whatever their channel."""
+    table = Array.zeros(65536, u8)
+    for place in prange(65536):
+        old, new = f32(place >> 8), f32(place & 255)
+        table[place] = _cut_to_byte(old + share * (new - old))
+    rows, wide = first.shape[0], first.shape[1] * first.shape[2]
+    out = Array.zeros((rows, wide), u8)
+    for row in prange(rows):
+        olds = first[row, :, :].copy().reshape(wide)
+        news = second[row, :, :].copy().reshape(wide)
+        # Two samples are always a place in the table, and all three lines have one length.
+        with unsafe:
+            for k in range(wide):
+                place = int(olds.unchecked[k]) * 256 + int(news.unchecked[k])
+                out.unchecked[row, k] = table.unchecked[place]
+    return out
 
 
 def _blended[T: Number](

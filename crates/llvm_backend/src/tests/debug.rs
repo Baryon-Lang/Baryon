@@ -61,3 +61,25 @@ spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
         )
     );
 }
+
+/// A function that holds a loop's copy for arrays of unit stride asks LLVM to copy it into its
+/// callers only when it counts less than 150 (roadmap 2.68); any other says nothing about it.
+#[test]
+fn a_function_with_unit_stride_copies_is_inlined_less_readily() {
+    let database = Database::default();
+    let f64 = primitive(&database, Primitive::Float(Float::F64));
+    let mut body = binary(f64, f64, BinaryOperator::Multiply);
+    let symbol = symbol_of(&database);
+    let sources = sources();
+    let mut module = Module::new(&database, &sources, &no_structs, &no_names, &symbol);
+    module.debug_info("/home/ada/heat");
+    module.define("plain", &body, &[]).unwrap();
+    body.unit_strides
+        .push((mir::BlockId::new(0), mir::Local::new(1).into()));
+    module.define("strided", &body, &[]).unwrap();
+    let text = module.finish();
+    let arguments = "(double %a1, double %a2)";
+    let limit = "\"function-inline-threshold\"=\"150\"";
+    assert!(text.contains(&format!("@plain{arguments} {FRAME} !dbg !3 {{")));
+    assert!(text.contains(&format!("@strided{arguments} {FRAME} {limit} !dbg !4 {{")));
+}

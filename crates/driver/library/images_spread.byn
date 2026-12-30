@@ -2,10 +2,13 @@
 look at the whole picture first, to spread its colours over the full range. A program cannot import
 this file.
 
-Each function takes a picture as rows by columns by red, green and blue, from 0 to 1, and gives a
-new one. A parameter called `samples` holds sRGB numbers and one called `light` linear light. Every
-one passes over the picture twice, once to find its range and once to spread it. A picture, or a
-channel, with a single value has no range to spread, and stays as it is.
+Most functions take a picture as rows by columns by red, green and blue, from 0 to 1, and give a new
+one. `spread_out` takes its samples and changes them. A parameter called `samples` holds sRGB
+numbers and one called `light` linear light. Every one passes over the picture twice, once to find
+its range and once to spread it. Where the samples are whole numbers and each channel changes by
+itself, `stretched_numbers` and `balanced_numbers` work it out once for each sample instead, and the
+picture is looked up. A picture, or a channel, with a single value has no range to spread, and stays
+as it is.
 
 Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each adjustment does. What it
 leaves open was settled by measuring what GIMP 3.2.2 gives for a small picture, which
@@ -13,12 +16,27 @@ leaves open was settled by measuring what GIMP 3.2.2 gives for a small picture, 
 from.
 """
 
+from math import hypot, inf, nan
+
 from images_colors import hsv_to_rgb, rgb_to_hsv
-from images_hues import lch_to_light, light_to_lch
+from images_hues import lch_to_light, light_to_lab, light_to_lch
+from images_tables import Tables
 
 _CUT: Final = 0.0005  # the share of the pixels white balance gives up at each end, by GIMP's manual
 _PLACES: Final = 65536  # how many places from 0 to 1 white balance can put an end at
-_ALIKE: Final = 0.01  # chromas no further apart than this differ by rounding, as those of greys do
+ALIKE: Final = 0.01  # chromas no further apart than this differ by rounding, as those of greys do
+
+
+class Ends(Struct, Copy):
+    """The smallest and the largest of two numbers that every pixel of a picture has."""
+
+    low: f64  # of the first number
+    high: f64
+    least: f64  # of the second
+    most: f64
+
+
+_Color = tuple[f64, f64, f64]
 
 
 def stretched(samples: Array[f64, 3], keep: bool) -> Array[f64, 3]:
@@ -38,56 +56,156 @@ def stretched(samples: Array[f64, 3], keep: bool) -> Array[f64, 3]:
     return result
 
 
-def hsv_stretched(samples: Array[f64, 3]) -> Array[f64, 3]:
-    """Stretch Contrast HSV: the saturations and the values of HSV each spread over 0 to 1, with the
-    hues kept."""
-    colors = Array.zeros((samples.shape[0], samples.shape[1], 3), f64)
-    for row in prange(samples.shape[0]):
-        for column in range(samples.shape[1]):
-            hue, saturation, value = rgb_to_hsv(
-                samples[row, column, 0], samples[row, column, 1], samples[row, column, 2]
+def ends_of(
+    samples: Array[u8, 3], tables: Tables, load: Callable[[u8, Tables], f64],
+    measure: Callable[[_Color], tuple[f64, f64]],
+) -> Ends:
+    """The smallest and the largest of the two numbers that `measure` gives for each pixel, from the
+    red, green and blue that `load` reads. `samples` have three channels or more."""
+    rows, columns, _ = samples.shape
+    found = Array.zeros((rows, 4), f64)
+    for row in prange(rows):
+        ends = Ends(inf, -inf, inf, -inf)
+        for column in range(columns):
+            first, second = measure(
+                (
+                    load(samples[row, column, 0], tables), load(samples[row, column, 1], tables),
+                    load(samples[row, column, 2], tables),
+                )
             )
-            colors[row, column, 0] = hue
-            colors[row, column, 1] = saturation
-            colors[row, column, 2] = value
-    _spread(colors, 1, 1.0)
-    _spread(colors, 2, 1.0)
-    for row in prange(samples.shape[0]):
-        for column in range(samples.shape[1]):
-            red, green, blue = hsv_to_rgb(
-                colors[row, column, 0], colors[row, column, 1], colors[row, column, 2]
-            )
-            colors[row, column, 0] = red
-            colors[row, column, 1] = green
-            colors[row, column, 2] = blue
-    return colors
+            ends = _widened(ends, first, second)
+        found[row, 0] = ends.low
+        found[row, 1] = ends.high
+        found[row, 2] = ends.least
+        found[row, 3] = ends.most
+    return _joined(found)
 
 
-def enhanced(light: Array[f64, 3]) -> Array[f64, 3]:
-    """Color Enhance: the chromas of LCh spread over 0 to 100, with the hues and lightnesses kept,
-    so the dullest colour becomes a grey. The result can leave 0 to 1. A picture whose chromas are
-    all alike, such as one of greys, stays as it is."""
-    colors = Array.zeros((light.shape[0], light.shape[1], 3), f64)
-    for row in prange(light.shape[0]):
-        for column in range(light.shape[1]):
-            lightness, chroma, hue = light_to_lch(
-                (light[row, column, 0], light[row, column, 1], light[row, column, 2])
+def spread_out[T: Number](
+    samples: InOut[Array[T, 3]], tables: Tables, load: Callable[[T, Tables], f64],
+    there: Callable[[_Color], _Color], back: Callable[[_Color, Ends], _Color], alike: f64,
+    store: Callable[[f64, Tables], T], to_number: Callable[[f64], f64],
+    from_number: Callable[[f64], f64],
+) -> None:
+    """Takes the colour of each pixel through `there` and `back`, which gets the ends of the second
+    and the third number of all pixels. Where those of the second lie less than `alike` apart, the
+    colours stay as `load` and `store` give them. An alpha stays.
+
+    `load` and `store` turn a sample into the numbers of `there` and back, and `to_number` and
+    `from_number` do that for an sRGB number, in which a grey is weighed. Each has a loop of its own
+    over a row, since a processor works out several powers at a time that do not wait for each
+    other. The numbers between take 24 bytes a pixel."""
+    rows, columns, channels = samples.shape
+    if rows == 0 or columns == 0:
+        return
+    colors = 3 if channels >= 3 else 1
+    # How far green and blue lie from red.
+    step = 1 if colors == 3 else 0
+    between = Array.zeros((rows, columns, 3), f64)
+    found = Array.zeros((rows, 4), f64)
+    for row in prange(rows):
+        ends = Ends(inf, -inf, inf, -inf)
+        line = Array.zeros(columns * colors, f64)
+        for column in range(columns):
+            for channel in range(colors):
+                line[column * colors + channel] = load(samples[row, column, channel], tables)
+        for column in range(columns):
+            place = column * colors
+            first, second, third = there(
+                (line[place], line[place + step], line[place + 2 * step])
             )
-            colors[row, column, 0] = lightness
-            colors[row, column, 1] = chroma
-            colors[row, column, 2] = hue
-    if light.size == 0 or colors[:, :, 1].max() - colors[:, :, 1].min() < _ALIKE:
-        return light.copy()
-    _spread(colors, 1, 100.0)
-    for row in prange(light.shape[0]):
-        for column in range(light.shape[1]):
-            red, green, blue = lch_to_light(
-                (colors[row, column, 0], colors[row, column, 1], colors[row, column, 2])
+            between[row, column, 0] = first
+            between[row, column, 1] = second
+            between[row, column, 2] = third
+            ends = _widened(ends, second, third)
+        found[row, 0] = ends.low
+        found[row, 1] = ends.high
+        found[row, 2] = ends.least
+        found[row, 3] = ends.most
+    ends = _joined(found)
+    if ends.high - ends.low < alike:
+        for row in prange(rows):
+            for column in range(columns):
+                for channel in range(colors):
+                    samples[row, column, channel] = store(
+                        load(samples[row, column, channel], tables), tables
+                    )
+        return
+    for row in prange(rows):
+        line = Array.zeros(columns * colors, f64)
+        for column in range(columns):
+            red, green, blue = back(
+                (between[row, column, 0], between[row, column, 1], between[row, column, 2]), ends
             )
-            colors[row, column, 0] = red
-            colors[row, column, 1] = green
-            colors[row, column, 2] = blue
-    return colors
+            if colors == 1 and (red != green or green != blue):
+                number = 0.299 * to_number(red) + 0.587 * to_number(green)
+                red = from_number(number + 0.114 * to_number(blue))
+            line[column * colors] = red
+            if colors == 3:
+                line[column * colors + 1] = green
+                line[column * colors + 2] = blue
+        for column in range(columns):
+            for channel in range(colors):
+                samples[row, column, channel] = store(line[column * colors + channel], tables)
+
+
+def _widened(ends: Ends, first: f64, second: f64) -> Ends:
+    """`ends` with two more numbers. A NaN, which `min` and `max` can pass over, stays."""
+    return Ends(
+        min(ends.low, first) if first == first else nan,
+        max(ends.high, first) if first == first else nan,
+        min(ends.least, second) if second == second else nan,
+        max(ends.most, second) if second == second else nan,
+    )
+
+
+def _joined(found: Array[f64, 2]) -> Ends:
+    """The ends of all rows, from the four numbers of each."""
+    return Ends(found[:, 0].min(), found[:, 1].max(), found[:, 2].min(), found[:, 3].max())
+
+
+def to_hsv(rgb: _Color) -> _Color:
+    """Hue, saturation and value of sRGB numbers: the first half of `hsv_stretched`."""
+    return rgb_to_hsv(rgb[0], rgb[1], rgb[2])
+
+
+def from_spread_hsv(color: _Color, ends: Ends) -> _Color:
+    """The second half of `hsv_stretched`."""
+    saturation = _spread(color[1], ends.low, ends.high, 1.0)
+    return hsv_to_rgb(color[0], saturation, _spread(color[2], ends.least, ends.most, 1.0))
+
+
+def saturation_and_value(rgb: _Color) -> tuple[f64, f64]:
+    """What `hsv_stretched` spreads, for `ends_of` a picture's sRGB numbers."""
+    _, saturation, value = rgb_to_hsv(rgb[0], rgb[1], rgb[2])
+    return (saturation, value)
+
+
+def hsv_stretched(rgb: _Color, ends: Ends) -> _Color:
+    """Stretch Contrast HSV on one colour: the saturations and the values of HSV each spread over 0
+    to 1, with the hues kept. `ends` are those of `saturation_and_value` in the picture."""
+    return from_spread_hsv(to_hsv(rgb), ends)
+
+
+def from_spread_lch(color: _Color, ends: Ends) -> _Color:
+    """The second half of `enhanced`, after `light_to_lch`."""
+    return lch_to_light((color[0], _spread(color[1], ends.low, ends.high, 100.0), color[2]))
+
+
+def chroma_alone(light: _Color) -> tuple[f64, f64]:
+    """What `enhanced` spreads, for `ends_of` a picture's light, and 0."""
+    _, a, b = light_to_lab(light)
+    return (hypot(a, b), 0.0)
+
+
+def enhanced(light: _Color, ends: Ends) -> _Color:
+    """Color Enhance on one colour: the chromas of LCh spread over 0 to 100, with the hues and
+    lightnesses kept, so the dullest colour becomes a grey. The result can leave 0 to 1. A picture
+    whose chromas are less than `ALIKE` apart, such as one of greys, stays as it is. `ends` are
+    those of `chroma_alone` in the picture."""
+    if ends.high - ends.low < ALIKE:
+        return light
+    return from_spread_lch(light_to_lch(light), ends)
 
 
 def white_balanced(light: Array[f64, 3]) -> Array[f64, 3]:
@@ -97,8 +215,8 @@ def white_balanced(light: Array[f64, 3]) -> Array[f64, 3]:
     result = light.copy()
     for channel in range(3):
         counts = _counted(light, channel, _PLACES)
-        low = _end(counts, False)
-        high = _end(counts, True)
+        low = f64(_end(counts, False)) / f64(_PLACES - 1)
+        high = f64(_end(counts, True)) / f64(_PLACES - 1)
         if low < high:
             for row in prange(light.shape[0]):
                 for column in range(light.shape[1]):
@@ -132,20 +250,12 @@ def equalized_whole[T: Number](
     no copy in floats."""
     rows, columns, channels = samples.shape
     colors = channels - 1 if channels % 2 == 0 else channels
-    # Each part of the rows counts by itself, for the cores to share.
-    parts = 16
-    some = Array.zeros((parts, colors, steps), int)
-    for part in prange(parts):
-        for row in range(part * rows // parts, (part + 1) * rows // parts):
-            for column in range(columns):
-                for channel in range(colors):
-                    some[part, channel, int(number(samples[row, column, channel]))] += 1
+    counts = counted_samples(samples, steps, number)
     becomes: Array[T, 2] = Array.zeros((colors, steps), T)
     for channel in range(colors):
         passed = 0
         for place in range(steps):
-            for part in range(parts):
-                passed += some[part, channel, place]
+            passed += counts[channel, place]
             becomes[channel, place] = store(f64(passed) / f64(rows * columns) * f64(steps - 1))
     result = samples.copy()
     for row in prange(rows):
@@ -156,13 +266,81 @@ def equalized_whole[T: Number](
     return result
 
 
-def _spread(colors: InOut[Array[f64, 3]], channel: int, top: f64) -> None:
-    """Stretches one channel over 0 to `top`."""
-    if colors.size == 0:
-        return
-    low, high = colors[:, :, channel].min(), colors[:, :, channel].max()
-    if low < high:
-        colors[:, :, channel] = (colors[:, :, channel] - low) * (top / (high - low))
+def counted_samples[T: Number](
+    samples: Array[T, 3], steps: int, number: Callable[[T], f64]
+) -> Array[int, 2]:
+    """How often each channel has each sample, `[channel, sample]`, for samples that are whole
+    numbers below `steps`. An alpha, the last of 2 or 4 channels, is left out."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    # Each part of the rows counts by itself, for the cores to share. A part with fewer pixels than
+    # `steps` would take longer to add up than to count.
+    parts = max(1, min(rows * columns // steps, 16))
+    some = Array.zeros((parts, colors, steps), int)
+    for part in prange(parts):
+        with unsafe:  # a sample is below `steps`
+            for row in range(part * rows // parts, (part + 1) * rows // parts):
+                for channel in range(colors):
+                    for column in range(columns):
+                        some.unchecked[
+                            part, channel, int(number(samples.unchecked[row, column, channel]))
+                        ] += 1
+    counts = some[0].copy()
+    for part in range(1, parts):
+        counts += some[part]
+    return counts
+
+
+def stretched_numbers(
+    counts: Array[int, 2], numbers: Array[f64, 1], keep: bool
+) -> Array[f64, 2]:
+    """What `stretched` makes of each of `numbers`, those that the samples of a picture stand for,
+    from the darkest on: `[channel, sample]`. The picture has the `counts` of `counted_samples`."""
+    channels, steps = counts.shape
+    result = _for_each_channel(numbers, channels)
+    lows, highs = [steps for _ in range(channels)], [-1 for _ in range(channels)]
+    for channel in range(channels):
+        for sample in range(steps):
+            if counts[channel, sample] > 0:
+                lows[channel] = min(lows[channel], sample)
+                highs[channel] = sample
+    for channel in range(channels):
+        first = min(lows) if keep else lows[channel]
+        last = max(highs) if keep else highs[channel]
+        if first < last:
+            _stretch(result, channel, numbers[first], numbers[last])
+    return result
+
+
+def balanced_numbers(counts: Array[int, 2], numbers: Array[f64, 1]) -> Array[f64, 2]:
+    """The same for `white_balanced`."""
+    result = _for_each_channel(numbers, counts.shape[0])
+    for channel in range(counts.shape[0]):
+        own = counts[channel, :].copy()
+        low = f64(_place(numbers[_end(own, False)], _PLACES)) / f64(_PLACES - 1)
+        high = f64(_place(numbers[_end(own, True)], _PLACES)) / f64(_PLACES - 1)
+        if low < high:
+            _stretch(result, channel, low, high)
+    return result
+
+
+def _for_each_channel(numbers: Array[f64, 1], channels: int) -> Array[f64, 2]:
+    """A row of `numbers` for each channel."""
+    result = Array.zeros((channels, len(numbers)), f64)
+    for channel in range(channels):
+        result[channel, :] = numbers
+    return result
+
+
+def _stretch(numbers: InOut[Array[f64, 2]], channel: int, low: f64, high: f64) -> None:
+    """Changes the numbers of one channel so that `low` becomes 0 and `high` 1."""
+    for sample in range(numbers.shape[1]):
+        numbers[channel, sample] = (numbers[channel, sample] - low) / (high - low)
+
+
+def _spread(number: f64, low: f64, high: f64, top: f64) -> f64:
+    """`number` stretched from `low` and `high` over 0 to `top`."""
+    return (number - low) * (top / (high - low)) if low < high else number
 
 
 def _place(value: f64, steps: int) -> int:
@@ -185,9 +363,9 @@ def _counted(samples: Array[f64, 3], channel: int, steps: int) -> Array[int, 1]:
     return counts
 
 
-def _end(counts: Array[int, 1], top: bool) -> f64:
-    """Where the range that white balance keeps starts, or with `top` where it ends, 0 to 1: the
-    first place, counted from that side, by which more pixels have passed than it gives up."""
+def _end(counts: Array[int, 1], top: bool) -> int:
+    """Where the range that white balance keeps starts, or with `top` where it ends: the first
+    index of `counts`, from that side on, by which more pixels have passed than it gives up."""
     steps = counts.shape[0]
     given_up = _CUT * f64(counts.sum())
     passed = 0
@@ -195,5 +373,5 @@ def _end(counts: Array[int, 1], top: bool) -> f64:
         place = steps - 1 - step if top else step
         passed += counts[place]
         if f64(passed) > given_up:
-            return f64(place) / f64(steps - 1)
-    return 1.0 if top else 0.0
+            return place
+    return steps - 1 if top else 0

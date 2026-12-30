@@ -152,6 +152,12 @@ Where nothing is left the result is NaN, and 0 for `nansum`; NumPy also writes a
 add the elements in NumPy's order, with 0 in the place of each NaN. `nanmin` and `nanmax` of an
 empty array panic, where NumPy raises `ValueError`.
 
+Along an axis, `nansum`, `nanmean`, `nanstd`, `nanmin` and `nanmax` of 200,000 elements or more use
+every core, and take no more room than a few rows for each core. The mean of 15 images of 1024 by
+1024 pixels, some of them NaN, takes 7 ms on four cores and 23 ms on one, where NumPy takes 77.
+`nanmin` and `nanmax` read four numbers of a line at a time: a million of them take 0.8 ms on one
+core. A table of fewer than 16 columns is read down its columns.
+
 ## `average`
 
 `average(a, weights)` is `(a * weights).sum() / weights.sum()`, each sum added in NumPy's pairwise
@@ -183,7 +189,9 @@ exactly. When every element is equal, the range is widened by 0.5 on each side; 
 gets the range 0 to 1 and zero counts. A NaN or infinite element, or `bins` less than 1, panics,
 where NumPy raises `ValueError`. So do bins narrower than the spacing of `f64` at the data, such
 as 10 bins over `1e16` to `1e16 + 4`, where two edges would be equal: the panic says "Too many bins
-for data range", NumPy's words. It makes two passes over `a`.
+for data range", NumPy's words. It makes three passes over `a`, on every core for 65,536 elements or
+more: ten million take 0.07 s on one core and 0.02 on four, where NumPy takes 0.10. The sums of
+weights are added in NumPy's order on any number of cores, so their digits are always the same.
 
 ```python
 from stats import histogram

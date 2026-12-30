@@ -1,0 +1,84 @@
+"""Compares `dodge` with its definition, worked out pixel by pixel with the powers of sRGB and of
+CIE 15, and `getcolors` of greys with a count of each."""
+
+from math import nan
+
+from images import Image
+from images.retouch import Tones, dodge
+from images.selections import Selection
+
+
+def linear(number: f64) -> f64:
+    """The light of an sRGB number."""
+    return number / 12.92 if number <= 0.04045 else ((number + 0.055) / 1.055) ** 2.4
+
+
+def encoded(light: f64) -> f64:
+    """The sRGB number of a light."""
+    return light * 12.92 if light <= 0.0031308 else 1.055 * light ** (1.0 / 2.4) - 0.055
+
+
+def weight(light: f64, tones: Tones) -> f64:
+    """How much a pixel belongs to `tones`."""
+    held = min(max(light, 0.0), 1.0)
+    lightness = 1.16 * held ** (1.0 / 3.0) - 0.16
+    if held <= 216.0 / 24389.0:
+        lightness = held * 243.89 / 27.0
+    if tones == Tones.SHADOWS:
+        return (1.0 - lightness) * (1.0 - lightness)
+    if tones == Tones.MIDTONES:
+        return 2.0 * lightness * (1.0 - lightness)
+    return lightness * lightness if tones == Tones.HIGHLIGHTS else 1.0
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints how many samples were compared, how many differ, and what becomes of NaN."""
+    compared, different = 0, 0
+    for height in [3, 256]:  # below and above what takes the powers from tables
+        words = Array.zeros((height, 256, 3), u16)
+        mask = Array.zeros((height, 256), f32)
+        for row in range(height):
+            for column in range(256):
+                place = (row * 256 + column) * 65535 // (height * 256 - 1)
+                words[row, column, 0] = u16(place)
+                words[row, column, 1] = u16(65535 - place)
+                words[row, column, 2] = u16(place * 7919 % 65536)
+                mask[row, column] = f32(max(column % 9 - 1, 0)) / f32(7.0)
+        for mode in ["RGB", "RGB;16", "RGB;F", "I;16", "L"]:
+            image = Image.fromarray(words).convert(mode)
+            before = image.to_array(f32)
+            for tones in [Tones.ALL, Tones.SHADOWS, Tones.MIDTONES, Tones.HIGHLIGHTS]:
+                for stops in [0.5, -1.25]:
+                    after = dodge(image, Selection.from_array(mask), stops, tones).to_array(f32)
+                    steps = 255.0 if mode == "RGB" or mode == "L" else 65535.0
+                    last = before.shape[2] - 1
+                    for row in range(height):
+                        for column in range(256):
+                            red = linear(f64(before[row, column, 0]))
+                            green = linear(f64(before[row, column, last // 2]))
+                            blue = linear(f64(before[row, column, last]))
+                            light = (14581.0 * red + 46983.0 * green + 3972.0 * blue) / 65536.0
+                            share = f64(mask[row, column]) * weight(light, tones)
+                            for channel, old in enumerate([red, green, blue][: last + 1]):
+                                number = min(encoded(old * 2.0 ** (stops * share)), 1.0)
+                                away = abs(f64(after[row, column, channel]) - number) * steps
+                                if mode == "RGB;F":
+                                    # A float is not clipped, and has no steps.
+                                    away = 0.0 if away < 0.02 or number == 1.0 else 1.0
+                                compared += 1
+                                different += int(away > 0.51)
+    print(compared, different)
+    odd = Image.fromarray(Array.zeros((2, 2, 3), f32) + f32(nan))
+    every = Selection.from_array(Array.zeros((2, 2), f32) + f32(1.0))
+    print(dodge(odd, every, 1.0).to_array(f32)[0, 0, 0])
+    noise, counts = Array.zeros((64, 256), u8), [0] * 256
+    for row in range(64):
+        for column in range(256):
+            grey = (row * row + column * 7) % 256
+            noise[row, column] = u8(grey)
+            counts[grey] += 1
+    greys = Image.fromarray(noise)
+    found = greys.getcolors()
+    if found is not None:
+        print(len(found), all([counts[color[0]] == count for count, color in found]))
+    print(greys.getcolors(255) is None, greys.point(lambda k: k // 128).getcolors(2))

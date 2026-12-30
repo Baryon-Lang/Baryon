@@ -209,9 +209,10 @@ def cleared(
                 f64(pixels[row, column, 0]), f64(pixels[row, column, 1]),
                 f64(pixels[row, column, 2]),
             )
-            red, green, blue, alpha = color_to_alpha(old, color, clear, opaque)
-            pixels[row, column, 0] = f32(red)
-            pixels[row, column, 1] = f32(green)
-            pixels[row, column, 2] = f32(blue)
+            alpha, share = color_to_alpha(old, color, clear, opaque)
+            if alpha > 0.0:
+                pixels[row, column, 0] = f32(color[0] + (old[0] - color[0]) / share)
+                pixels[row, column, 1] = f32(color[1] + (old[1] - color[1]) / share)
+                pixels[row, column, 2] = f32(color[2] + (old[2] - color[2]) / share)
             pixels[row, column, 3] *= f32(alpha)
     return Image.fromarray(pixels).convert(image.mode)

@@ -5,8 +5,9 @@
 //! pads its text as a `str`'s does. A quantity takes `latex` and `latex_inline`; a
 //! specification of a float formats its number and leaves the unit after it, and one of text
 //! alone, `>12s`, formats the two together. `AstroPy`'s format for FITS files (roadmap
-//! 3.35.11) refuses some units, so `to_string` alone takes it and may raise `ValueError`. The
-//! formats of other files, `cds`, `vounit` and `ogip`, are not here.
+//! 3.35.11) refuses some units, so `to_string` alone takes it and may raise `ValueError`, and so
+//! does the one for `VOTable` files, `vounit` (roadmap 3.35.15). The formats of other files, `cds`
+//! and `ogip`, are not here.
 
 use super::super::Body;
 use super::super::calls::Arguments;
@@ -21,10 +22,13 @@ const UNIT_FORMATS: [&str; 5] = ["generic", "console", "unicode", "latex", "late
 /// The formats a quantity is written in.
 const QUANTITY_FORMATS: [&str; 2] = ["latex", "latex_inline"];
 
+/// The formats of files, which the library writes and which refuse some units.
+const REFUSING_FORMATS: [&str; 2] = ["fits", "vounit"];
+
 /// Why `AstroPy`'s other formats are refused.
 const FILE_FORMATS: &str = "a unit is written as `generic`, `console`, `unicode`, `latex`, \
-                            `latex_inline` or `fits`; `AstroPy`'s formats for other files are \
-                            not built yet";
+                            `latex_inline`, `fits` or `vounit`; `AstroPy`'s formats for other \
+                            files are not built yet";
 
 impl<'db> Body<'db> {
     /// The kind of value the specification `text` of an f-string formats in a value of type
@@ -59,7 +63,7 @@ impl<'db> Body<'db> {
     }
 
     /// The type of the call `node` of `value.to_string(...)` on a unit or a quantity, a `str`,
-    /// or for a unit as a FITS file writes it one that may raise `ValueError`:
+    /// or for a unit as a FITS file or a `VOTable` writes it one that may raise `ValueError`:
     /// the format first or as `format=`, `fraction=` for a unit, and `format=` and
     /// `precision=` for a quantity, each written out, since the text is made when compiling.
     pub(super) fn unit_to_string(
@@ -122,17 +126,15 @@ impl<'db> Body<'db> {
             Side::Quantity(number, _) => one(self, number),
             _ => true,
         };
-        if alone && format == "fits" && fraction.is_empty() {
-            let text = self.unit_answer(node, "Unit.to_string/fits", &[value.0], TypeKind::Str);
+        let refusing = REFUSING_FORMATS.contains(&format.as_str());
+        if alone && refusing && fraction.is_empty() {
+            let name = format!("Unit.to_string/{format}");
+            let text = self.unit_answer(node, &name, &[value.0], TypeKind::Str);
             return self.raises_library_error(node, text, "ValueError");
         }
         if !single || !(format.is_empty() || formats.contains(&format.as_str())) {
             let message = if single {
-                let fraction = if format == "fits" {
-                    " with `fraction=`"
-                } else {
-                    ""
-                };
+                let fraction = if refusing { " with `fraction=`" } else { "" };
                 format!("`to_string` does not write `{format}`{fraction} yet")
             } else {
                 "`to_string` of an array with a unit is not built yet".to_owned()
@@ -148,12 +150,8 @@ impl<'db> Body<'db> {
         }
         if !alone && format.is_empty() {
             if !precision.is_empty() {
-                return self.lowerer.error(
-                    node,
-                    "`to_string` with `precision=` alone is not built yet",
-                    "not built yet",
-                    Some("write the digits in an f-string, such as `f\"{distance:.3f}\"`"),
-                );
+                let name = format!("Unit.rounded/{precision}");
+                return self.unit_answer(node, &name, &[value.0], TypeKind::Str);
             }
             return self.unit_answer(node, "Unit.shown", &[value.0], TypeKind::Str);
         }

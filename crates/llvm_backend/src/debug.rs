@@ -12,6 +12,7 @@
 //! The compile unit's language is `DW_LANG_Python`, the closest DWARF has, so debuggers show
 //! source lines without guessing a language from the file name.
 
+use mir::Body;
 use source::{FileId, Sources, Span};
 use std::fmt::Write as _;
 
@@ -42,9 +43,29 @@ pub(crate) const FRAME: &str = if cfg!(target_os = "macos") {
     r#"uwtable "probe-stack"="inline-asm""#
 };
 
+/// The attribute of the function with the body `body` that has LLVM copy it into its callers less
+/// readily, with a space before it, or nothing for a function that needs none.
+///
+/// LLVM puts a function in place of a call when it counts less than 225 for its instructions. A
+/// loop with a copy for arrays of unit stride is often one whose time is all in that loop, where
+/// the call costs nothing, and each copy of it takes registers from the loops around it: three
+/// copies of a dot product in the caller made the matrix product beside them a tenth slower. So
+/// LLVM may count only 150 for such a function (roadmap 2.68). A smaller one is still copied, and
+/// so is one with a single call, which LLVM always copies.
+pub(crate) fn inlining(body: &Body<'_>) -> &'static str {
+    if body.unit_strides.is_empty() {
+        ""
+    } else {
+        r#" "function-inline-threshold"="150""#
+    }
+}
+
 /// The number of the first subprogram's node: `!0` is the compile unit and `!1` and `!2` the
 /// module flags.
 pub(crate) const FIRST_SUBPROGRAM: usize = 3;
+
+/// The largest column a location can hold: LLVM keeps it in 16 bits and refuses a larger one.
+const LAST_COLUMN: u32 = 65_535;
 
 /// The debug information of one module: where the sources live, and each function's
 /// subprogram so far.
@@ -155,12 +176,18 @@ impl Debug {
         format!("!{number}")
     }
 
-    /// The location of `span` in the subprogram `scope`, to follow an instruction.
+    /// The location of `span` in the subprogram `scope`, to follow an instruction. A place past
+    /// [`LAST_COLUMN`] has column 0, which stands for an unknown one: a line of many thousand
+    /// numbers, as a program writes them, is that long.
     pub(crate) fn location(sources: &dyn Sources, scope: &str, span: Span) -> String {
         let position = sources.file(span.file()).position(span.start());
+        let column = match position.column {
+            column @ ..=LAST_COLUMN => column,
+            _ => 0,
+        };
         format!(
-            "!DILocation(line: {}, column: {}, scope: {scope})",
-            position.line, position.column
+            "!DILocation(line: {}, column: {column}, scope: {scope})",
+            position.line
         )
     }
 

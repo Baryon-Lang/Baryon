@@ -1,0 +1,40 @@
+"""Tables joined with other models (roadmap 4.2.7.15). `record.py` beside this file runs it with
+AstroPy 8.0.3 for `joined.txt`."""
+
+from astrobaryon.modeling.models import (
+    Gaussian1D, Gaussian2D, Mapping, Polynomial2D, Rotation2D, Scale, Shift, Tabular1D,
+)
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    t = Tabular1D(Array([1.0, 2.0, 3.0]), Array([10.0, 20.0, 40.0]))
+    near = Tabular1D(
+        Array([3.0, 2.0, 1.0]), Array([5.0, 6.5, 9.0]), method="nearest", bounds_error=False,
+        fill_value=None,
+    )
+    print((t & Shift(1.0))(1.5, 2.0), (Shift(1.0) & t)(1.5, 2.0), (t & t)(1.5, 2.5))
+    print((t | Scale(2.0))(Array([1.5, 2.5])), (Scale(2.0) | t)(1.25), (t | near)(2.0))
+    print((t + Gaussian1D())(1.5), (Gaussian1D() + t)(1.5), (t - near)(1.5), (t * near)(2.75))
+    print((t / near)(2.0), (t ** Shift(0.0))(1.0), (Shift(1.0) / t)(2.0), (Shift(1.0) ** near)(2.0))
+    print((Shift(2.0) - t)(1.0), (Shift(2.0) * t)(1.0), (Gaussian1D() + Shift(2.0) - t)(1.0))
+    print((near & Rotation2D(0.0))(7.0, 1.0, 2.0), (Rotation2D(0.0) & near)(7.0, 1.0, 2.0))
+    print((near & Mapping((0, 1, 0)))(-7.0, 1.0, 2.0), (Mapping((0, 1, 0)) & near)(1.0, 2.0, 2.5))
+    pair = Mapping((0, 0)) | t & near
+    print(pair(1.5), (pair | Polynomial2D(1, c1_0=2.0, c0_1=1.0))(1.5), (pair & t)(1.5, 3.0))
+    one = Mapping((0,))
+    print((one | t)(1.5), (t | one)(1.5), (one + t)(1.5), (t + one)(1.5), (t & one)(1.5, 4.0))
+    print((one * t)(1.5), (t - one)(1.5), (one & t)(4.0, 1.5), (t | Mapping((0, 0)))(1.5))
+    print(((t & Shift(1.0)) + (Shift(3.0) & t))(1.5, 2.0), (Gaussian2D() | near)(0.5, 0.5))
+    print((t | Mapping((0, 0, 0)))(3.0), (t | Mapping((0, 0, 0, 0)))(3.0))
+    back = (t & Shift(1.0)).inverse
+    print(back(15.0, 2.0))
+    back = (Shift(1.0) & t).inverse
+    print(back(15.0, 20.0))
+    print((t & Shift(1.0)).param_names[0], (t & Shift(1.0)).parameters)
+    print((t & near & t).n_inputs)
+    try:
+        dip = Tabular1D(Array([1.0, 2.0, 3.0]), Array([1.0, 3.0, 2.0])) & Shift(1.0)
+        back = dip.inverse
+        print(back(1.0, 1.0))
+    except RuntimeError:
+        print("no inverse")

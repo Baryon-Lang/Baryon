@@ -281,12 +281,13 @@ the nib going down is 2.0 pixels wide
 
 ## Cost
 
-On 4 cores, along an ellipse 5,000 pixels wide on a picture of 24 million pixels, `stroke` takes 0.3
-seconds with a brush of 10 or 100 pixels and 1 second with one of 400. The work grows with the area
-that all marks cover together, so a wide brush with a small `spacing` is the slow case.
+On 4 cores, along an ellipse 5,000 pixels wide on a picture of 24 million pixels, `stroke` takes
+0.03 to 0.08 seconds with a brush of 10 to 400 pixels. The work grows with the area that all marks
+cover together, so a wide brush with a small `spacing` is the slow case.
 
-`paint`, `erase` and `smudge` work on the box around the stroke alone and copy the rest: 0.2 to 0.3
-seconds in all for a stroke 500 pixels long, and 1.5 to 3.5 for one from corner to corner.
+`paint`, `erase` and `smudge` work on the box around the stroke alone and copy the rest. For a
+stroke 500 pixels long with a brush of 100 pixels that takes 0.03 to 0.05 seconds in all. From
+corner to corner `paint` and `erase` take 0.06 and `smudge` 1.5.
 
 ## Coming
 

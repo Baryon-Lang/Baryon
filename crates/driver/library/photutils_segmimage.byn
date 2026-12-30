@@ -533,7 +533,7 @@ class SegmentationImage(Struct):
         Raises SciPy's `ValueError` for a side below 1, as Photutils does."""
         if size[0] < 1 or size[1] < 1:
             raise ValueError("All-zero footprint is not supported.")
-        footprint: Array[bool, 2] = Array.zeros((size[0], size[1])) == 0.0
+        footprint: Array[bool, 2] = Array.ones((size[0], size[1]), bool)
         return grown_mask(self._data != 0, footprint)
 
     def make_source_mask(

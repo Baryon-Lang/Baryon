@@ -1,0 +1,26 @@
+2
+[3. 4. 5.]
+[12. 13.] [7. 8.]
+[[1.5  1.75 2.  ]
+ [2.25 2.5  2.75]]
+SIMPLE  =                    T / conforms to FITS standard                      
+BITPIX  =                   16 / array data type                                
+NAXIS   =                    3 / number of array dimensions                     
+NAXIS1  =                    0                                                  
+NAXIS2  =                    3                                                  
+NAXIS3  =                    2                                                  
+GROUPS  =                    T / has groups                                     
+PCOUNT  =                    2 / number of parameters                           
+GCOUNT  =                    2 / number of groups                               
+BSCALE  =                 0.25                                                  
+BZERO   =                  0.0                                                  
+PTYPE1  = 'UU      '                                                            
+PSCAL1  =                  0.5                                                  
+PZERO1  =                 10.0                                                  
+PTYPE2  = 'WW      '                                                            
+2 [] BITPIX  =                   64
+the HDU: an image or a table is there, not random groups
+The number of parameter data arrays does not match the number of parameters.
+the parameter 'a' has 2 values, and there are 10 groups
+bitpix must be 8, 16, 32, 64, -32 or -64, not 12
+no parameter 'W'

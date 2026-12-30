@@ -7,13 +7,14 @@ AstroPy multiplies the matrices with NumPy's `dot` and solves with LAPACK, whose
 addition depend on the machine; the sums here are added in order and the system solved by
 `linalg.solve`'s pivoted elimination, so the results agree with AstroPy's to rounding.
 
-Cost: n (1 + 2 nterms) sines and cosines and a system of 1 + 2 nterms unknowns per frequency.
+Cost: n (1 + 2 nterms) sines and cosines and a system of 1 + 2 nterms unknowns per
+frequency. The frequencies are divided among the cores.
 """
 
 from linalg import LinAlgError, solve
 from math import log, pi, sin, cos
 
-from astrobaryon_ls_direct import dot, weights
+from astrobaryon_ls_direct import SHARED_FROM, dot, weights
 
 
 def design_matrix(
@@ -109,11 +110,20 @@ def lombscargle_chi2(
         yw[j] = (y[j] - mean) / error if (center_data or fit_mean) else y[j] / error
     chi2_ref = dot(yw, yw)
     power = Array.zeros(len(frequency))
-    for k in range(len(frequency)):
-        x = design_matrix(t, frequency[k], dy, fit_mean, nterms)
-        xtx, xty = normal_equations(x, yw)
-        theta = solve(xtx, xty)
-        p = dot(xty, theta)
+    if n * len(frequency) < SHARED_FROM:
+        for k in range(len(frequency)):
+            power[k] = _fit_gain(t, yw, dy, frequency[k], fit_mean, nterms)
+    else:
+        failed = len(frequency)
+        for k in prange(len(frequency)):
+            try:
+                power[k] = _fit_gain(t, yw, dy, frequency[k], fit_mean, nterms)
+            except (ValueError, LinAlgError):
+                failed = min(failed, k)
+        if failed < len(frequency):
+            power[failed] = _fit_gain(t, yw, dy, frequency[failed], fit_mean, nterms)
+    for k in range(len(power)):
+        p = power[k]
         if normalization == "psd":
             p = p * 0.5
         elif normalization == "model":
@@ -124,3 +134,14 @@ def lombscargle_chi2(
             p = p / chi2_ref
         power[k] = p
     return power
+
+
+def _fit_gain(
+    t: Array[f64, 1], yw: Array[f64, 1], dy: Array[f64, 1], frequency: f64, fit_mean: bool,
+    nterms: int,
+) -> Raises[f64, ValueError | LinAlgError]:
+    """The drop in chi-squared from fitting the model of `nterms` harmonics of `frequency` to the
+    values `yw`, each divided by its error `dy`. Raises as `design_matrix` and `solve` do."""
+    x = design_matrix(t, frequency, dy, fit_mean, nterms)
+    xtx, xty = normal_equations(x, yw)
+    return dot(xty, solve(xtx, xty))

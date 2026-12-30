@@ -6,13 +6,20 @@ from images import Image
 from images_modes import channels_in, depth_in
 from images_solid import solid_mode
 from images_tables import (
+    MANY_FLOATS,
     Tables,
-    byte_tables,
+    byte_of_grey,
+    byte_tables_back,
+    byte_tables_there,
+    float_tables_back,
+    float_tables_there,
     from_byte,
     from_float,
     from_word,
+    grey_byte,
     load_byte,
     load_float,
+    load_single,
     load_word,
     no_tables,
     store_byte,
@@ -21,7 +28,8 @@ from images_tables import (
     to_byte,
     to_float,
     to_word,
-    word_tables,
+    word_tables_back,
+    word_tables_for,
 )
 
 
@@ -30,10 +38,14 @@ def light_of(image: Image) -> Array[f32, 3]:
     has three equal colours."""
     depth = depth_in(solid_mode(image))
     if depth == 8:
-        return _lit(image.to_array(u8), 255.0, byte_tables(), from_byte, load_byte)
+        return _lit(image.to_array(u8), 255.0, byte_tables_there(), from_byte, load_byte)
     if depth == 16:
-        return _lit(image.to_array(u16), 65535.0, word_tables(), from_word, load_word)
-    return _lit(image.to_array(f32), 1.0, no_tables(), from_float, load_float)
+        words = image.to_array(u16)
+        return _lit(words, 65535.0, word_tables_for(words), from_word, load_word)
+    floats = image.to_array(f32)
+    if floats.size < MANY_FLOATS:
+        return _lit(floats, 1.0, no_tables(), from_float, load_float)
+    return _lit(floats, 1.0, float_tables_there(), from_float, load_single)
 
 
 def image_of(light: Array[f32, 3], mode: str) -> Raises[Image, ValueError]:
@@ -45,10 +57,12 @@ def image_of(light: Array[f32, 3], mode: str) -> Raises[Image, ValueError]:
     `ValueError` when there is no such mode."""
     depth, channels = depth_in(mode), channels_in(mode)
     if channels == light.shape[2] and depth == 8:
-        return Image._of(_numbered(light, 255.0, byte_tables(), to_byte, store_byte))
+        return Image._of(_numbered(light, 255.0, byte_tables_back(), to_byte, store_byte))
     if channels == light.shape[2] and depth == 16:
-        return Image._of(_numbered(light, 65535.0, word_tables(), to_word, store_word))
-    fine = Image._of(_numbered(light, 1.0, no_tables(), to_float, store_float))
+        return Image._of(_numbered(light, 65535.0, word_tables_back(), to_word, store_word))
+    if channels < 3 and depth == 8:
+        return Image._of(_greyed(light, channels == 2))
+    fine = Image._of(_numbered(light, 1.0, float_tables_back(light.size), to_float, store_float))
     return fine.convert(mode)
 
 
@@ -84,16 +98,24 @@ def _lit[T: Number](
     """`light_of` for any number type, whose full scale is `white`."""
     rows, columns, channels = samples.shape
     has_alpha = channels % 2 == 0
-    # How far green and blue lie from red.
-    step = 1 if channels >= 3 else 0
     light = Array.zeros((rows, columns, 4 if has_alpha else 3), f32)
     for row in prange(rows):
-        for column in range(columns):
-            light[row, column, 0] = f32(load(samples[row, column, 0], tables))
-            light[row, column, 1] = f32(load(samples[row, column, step], tables))
-            light[row, column, 2] = f32(load(samples[row, column, 2 * step], tables))
-            if has_alpha:
-                light[row, column, 3] = f32(number(samples[row, column, channels - 1]) / white)
+        with unsafe:  # `light` has 4 channels if `has_alpha`, and else 3
+            for column in range(columns):
+                red = f32(load(samples.unchecked[row, column, 0], tables))
+                light.unchecked[row, column, 0] = red
+                # A grey is worked out once.
+                if channels < 3:
+                    light.unchecked[row, column, 1] = red
+                    light.unchecked[row, column, 2] = red
+                else:
+                    green = load(samples.unchecked[row, column, 1], tables)
+                    light.unchecked[row, column, 1] = f32(green)
+                    blue = load(samples.unchecked[row, column, 2], tables)
+                    light.unchecked[row, column, 2] = f32(blue)
+                if has_alpha:
+                    alpha = number(samples.unchecked[row, column, channels - 1])
+                    light.unchecked[row, column, 3] = f32(alpha / white)
     return light
 
 
@@ -105,10 +127,35 @@ def _numbered[T: Number](
     rows, columns, channels = light.shape
     samples = Array.zeros((rows, columns, channels), T)
     for row in prange(rows):
+        with unsafe:  # light has 3 channels or 4
+            for column in range(columns):
+                red = f64(light.unchecked[row, column, 0])
+                samples.unchecked[row, column, 0] = store(red, tables)
+                green = f64(light.unchecked[row, column, 1])
+                samples.unchecked[row, column, 1] = store(green, tables)
+                blue = f64(light.unchecked[row, column, 2])
+                samples.unchecked[row, column, 2] = store(blue, tables)
+                if channels == 4:
+                    alpha = f64(light.unchecked[row, column, 3])
+                    samples.unchecked[row, column, 3] = number(alpha * white)
+    return samples
+
+
+def _greyed(light: Array[f32, 3], has_alpha: bool) -> Array[u8, 3]:
+    """The 8-bit grey samples for `light`, with its alpha when `has_alpha`. The light of a grey
+    picture has three equal colours, which takes one look into the tables and no powers."""
+    rows, columns, channels = light.shape
+    tables = byte_tables_back()
+    samples = Array.zeros((rows, columns, 2 if has_alpha else 1), u8)
+    for row in prange(rows):
         for column in range(columns):
-            samples[row, column, 0] = store(f64(light[row, column, 0]), tables)
-            samples[row, column, 1] = store(f64(light[row, column, 1]), tables)
-            samples[row, column, 2] = store(f64(light[row, column, 2]), tables)
-            if channels == 4:
-                samples[row, column, 3] = number(f64(light[row, column, 3]) * white)
+            red, green = light[row, column, 0], light[row, column, 1]
+            blue = light[row, column, 2]
+            if red == green and green == blue:
+                samples[row, column, 0] = grey_byte(f64(red), tables)
+            else:
+                samples[row, column, 0] = byte_of_grey(f64(red), f64(green), f64(blue))
+            if has_alpha:
+                alpha = f64(light[row, column, 3]) if channels == 4 else 1.0
+                samples[row, column, 1] = to_byte(255.0 * alpha)
     return samples

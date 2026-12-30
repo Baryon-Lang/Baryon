@@ -58,6 +58,15 @@ fn robust_statistics_match_astropy_to_the_bit() -> io::Result<()> {
     Ok(())
 }
 
+/// The biweight statistics and Ripley's K of thousands of values, added up one stretch after
+/// another and on every core, have the bits of `AstroPy`'s steps on whole arrays (roadmap
+/// 4.2.9.17).
+#[test]
+fn statistics_of_many_values_match_those_of_whole_arrays() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_stats/many_values.byn");
+    prints("astrobaryon-stats-many-values", program, "done\n")
+}
+
 /// Clipping that grows gives `AstroPy`'s kept values, bounds and statistics to the last bit in
 /// 120 cases: lines and images, over the whole or along an axis, radii from 0 to 3 pixels, NaN
 /// and infinite values (roadmap 4.7.27).
@@ -225,6 +234,20 @@ nan 112.36642214053957
 nan 145.26280906869124
 ";
     prints("astrobaryon-stats-many", MANY_VALUES, expected)
+}
+
+/// A large image clipped as a whole, on every core, leaves what `AstroPy`'s loop leaves when it is
+/// written out, to the last bit (roadmap 4.2.9.15): images with missing and infinite values, values
+/// that repeat, one value only, a mask, and few columns or few rows.
+#[test]
+fn large_images_are_clipped_as_by_astropys_loop() -> io::Result<()> {
+    prints_and_warns(
+        "astrobaryon-stats-large",
+        include_str!("../fixtures/astrobaryon_stats/large_images.byn"),
+        "396 results compared, 0 differ\n",
+        "AstropyUserWarning: Input data contains invalid values (NaNs or infs), which were \
+         automatically clipped.\n",
+    )
 }
 
 /// A `mask_value` that is an infinity masks that infinity alone, and a histogram counts the

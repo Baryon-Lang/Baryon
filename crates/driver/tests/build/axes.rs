@@ -9,10 +9,12 @@
 mod extremes;
 /// `keepdims=True` on the reductions (roadmap 1.14.19).
 mod kept;
+mod large;
 /// Sums along an axis of a transposed array or one with an axis of length 1 (issue #853).
 mod layout;
 /// `prod`, whole and along an axis (roadmap 1.14.21).
 mod products;
+mod stacks;
 /// `any` and `all` along an axis (roadmap 1.14.37).
 mod truths;
 

@@ -380,7 +380,8 @@ license. All are part of SciPy, under the BSD 3-clause license whose text is giv
 | [`crates/driver/library/ndimage_derivatives.byn`](crates/driver/library/ndimage_derivatives.byn) | The edge filters as `_filters.py` builds them on the correlations |
 | [`crates/driver/library/ndimage_order.byn`](crates/driver/library/ndimage_order.byn) | The checks and ranks of `_filters.py`'s rank, median and percentile filters |
 | [`crates/driver/library/ndimage_rank.byn`](crates/driver/library/ndimage_rank.byn) | `NI_MinOrMaxFilter1D`, `NI_MinOrMaxFilter` and `NI_GenericFilter` from `src/ni_filters.c`, and the checks of `_filters.py` |
-| [`crates/driver/library/ndimage_morphology.byn`](crates/driver/library/ndimage_morphology.byn) | The dilations, erosions, openings, closings and `binary_fill_holes` as `_morphology.py` builds them on `NI_BinaryErosion` and `NI_BinaryErosion2` of `src/ni_morphology.c` and on the rank filters |
+| [`crates/driver/library/ndimage_dilate.byn`](crates/driver/library/ndimage_dilate.byn) | The rounds of a dilation, and which pixels a mask, a border and an origin let turn, as `NI_BinaryErosion` and `NI_BinaryErosion2` of `src/ni_morphology.c` have them |
+| [`crates/driver/library/ndimage_morphology.byn`](crates/driver/library/ndimage_morphology.byn) | The dilations, erosions, openings, closings and `binary_fill_holes` as `_morphology.py` builds them on `NI_BinaryErosion`, `NI_BinaryErosion2` and the rank filters |
 | [`crates/driver/library/ndimage_measure.byn`](crates/driver/library/ndimage_measure.byn) | `label`, `find_objects`, `sum_labels`, `center_of_mass` and `generate_binary_structure`, numbered, ordered and checked as `_measurements.py`, `_morphology.py` and `src/ni_measure.c` do |
 | [`crates/driver/library/ndimage_extremes.byn`](crates/driver/library/ndimage_extremes.byn) | `minimum`, `maximum`, their positions, `extrema` and `median`, as `_select` of `_measurements.py` finds them |
 | [`crates/driver/library/ndimage_statistics.byn`](crates/driver/library/ndimage_statistics.byn) | `mean`, `variance` and `standard_deviation`, added in the order of `_stats` of `_measurements.py` |
@@ -895,7 +896,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/astrobaryon_equivalencies/`](crates/driver/tests/fixtures/astrobaryon_equivalencies/) | The scripts that write the physical-type table and the public names, and the programs that check the equivalencies against AstroPy, with AstroPy's results |
 | [`crates/driver/library/astrobaryon.constants.byn`](crates/driver/library/astrobaryon.constants.byn) | Every constant `astropy.constants` gives by default, with AstroPy's names, values, units and sources, generated from AstroPy |
 | [`crates/driver/tests/fixtures/astrobaryon_constants/`](crates/driver/tests/fixtures/astrobaryon_constants/) | The script that generates the constants, and the program that checks them against AstroPy, with its output |
-| [`crates/driver/library/astrobaryon_stats_bounds.byn`](crates/driver/library/astrobaryon_stats_bounds.byn) | The clipping bounds of `astropy/stats/sigma_clipping.py`, with `compute_bounds.c` and `wirth_select.c` of `astropy/stats/src/` translated |
+| [`crates/driver/library/astrobaryon_stats_bounds.byn`](crates/driver/library/astrobaryon_stats_bounds.byn) | The clipping bounds of `astropy/stats/sigma_clipping.py` along an axis, with `compute_bounds.c` and `wirth_select.c` of `astropy/stats/src/` translated |
+| [`crates/driver/library/astrobaryon_stats_whole.byn`](crates/driver/library/astrobaryon_stats_whole.byn) | The loop of `astropy/stats/sigma_clipping.py` that clips data as a whole |
 | [`crates/driver/library/astrobaryon_stats_axis.byn`](crates/driver/library/astrobaryon_stats_axis.byn) | `sigma_clip` of stacks and `sigma_clipped_stats` along an axis, of `astropy/stats/sigma_clipping.py` |
 | [`crates/driver/library/astrobaryon_stats_clip.byn`](crates/driver/library/astrobaryon_stats_clip.byn) | `SigmaClip` and `sigma_clip` of `astropy/stats/sigma_clipping.py` |
 | [`crates/driver/library/astrobaryon_stats_summary.byn`](crates/driver/library/astrobaryon_stats_summary.byn) | `sigma_clipped_stats` of `astropy/stats/sigma_clipping.py` |
@@ -919,6 +921,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_convolution_shapes.byn`](crates/driver/library/astrobaryon_convolution_shapes.byn) | `Ring2DKernel`, `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel`, `RickerWavelet2DKernel`, `AiryDisk2DKernel` and `Moffat2DKernel` of `astropy/convolution/kernels.py` |
 | [`crates/driver/library/astrobaryon_convolution_arithmetic.byn`](crates/driver/library/astrobaryon_convolution_arithmetic.byn) | `add_kernel_arrays_1D` and `add_kernel_arrays_2D` of `astropy/convolution/utils.py` |
 | [`crates/driver/library/astrobaryon_convolution_fft.byn`](crates/driver/library/astrobaryon_convolution_fft.byn) | `convolve_fft` of `astropy/convolution/convolve.py`, with `human_file_size` of `astropy/utils/console.py` |
+| [`crates/driver/library/astrobaryon_convolution_gaps.byn`](crates/driver/library/astrobaryon_convolution_gaps.byn) | `interpolate_replace_nans` of `astropy/convolution/convolve.py`, worked out at the missing pixels alone |
 | [`crates/driver/library/astrobaryon_models_parameter.byn`](crates/driver/library/astrobaryon_models_parameter.byn) | `Parameter` of `astropy/modeling/parameters.py`, and the constants of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_gaussian.byn`](crates/driver/library/astrobaryon_models_gaussian.byn) | `Gaussian1D` and `Gaussian2D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_moffat.byn`](crates/driver/library/astrobaryon_models_moffat.byn) | `Moffat2D` and `Const2D` of `astropy/modeling/functional_models.py` |
@@ -949,19 +952,33 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_models_lines.byn`](crates/driver/library/astrobaryon_models_lines.byn) | `Const1D` and `Linear1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_powerlaws.byn`](crates/driver/library/astrobaryon_models_powerlaws.byn) | `PowerLaw1D` and `BrokenPowerLaw1D` of `astropy/modeling/powerlaws.py` |
 | [`crates/driver/library/astrobaryon_models_curved_powerlaws.byn`](crates/driver/library/astrobaryon_models_curved_powerlaws.byn) | `ExponentialCutoffPowerLaw1D` and `LogParabola1D` of `astropy/modeling/powerlaws.py` |
-| [`crates/driver/library/astrobaryon_models_tabular.byn`](crates/driver/library/astrobaryon_models_tabular.byn) | `Tabular1D` and `Tabular2D` of `astropy/modeling/tabular.py`; the interpolation is that of SciPy 1.18.1's `scipy/interpolate/_rgi.py`, under [SciPy's license](#scipys-fitpack-in-c) |
+| [`crates/driver/library/astrobaryon_models_tabular.byn`](crates/driver/library/astrobaryon_models_tabular.byn) | `Tabular1D` and `Tabular2D` of `astropy/modeling/tabular.py`; the values are read as in SciPy 1.18.1's `scipy/interpolate/_rgi.py`, under [SciPy's license](#scipys-fitpack-in-c) |
+| [`crates/driver/library/astrobaryon_models_tabular_axes.byn`](crates/driver/library/astrobaryon_models_tabular_axes.byn) | The interpolation of SciPy 1.18.1's `scipy/interpolate/_rgi.py`, under [SciPy's license](#scipys-fitpack-in-c) |
 | [`crates/driver/library/astrobaryon_models_text.byn`](crates/driver/library/astrobaryon_models_text.byn) | The text of a model, `Model.__str__` and `Model.__repr__` of `astropy/modeling/core.py`, with the table of `astropy/table/pprint.py` |
 | [`crates/driver/library/astrobaryon_models_tree.byn`](crates/driver/library/astrobaryon_models_tree.byn) | The arithmetic, composition and `fix_inputs` of `CompoundModel` and its `fit_deriv` from `astropy/modeling/core.py` |
 | [`crates/driver/library/astrobaryon_models_compound.byn`](crates/driver/library/astrobaryon_models_compound.byn) | `CompoundModel` and `fix_inputs` for models of one input, from `astropy/modeling/core.py` |
 | [`crates/driver/library/astrobaryon_models_compound_2d.byn`](crates/driver/library/astrobaryon_models_compound_2d.byn) | `CompoundModel` for models of two inputs, from `astropy/modeling/core.py` |
+| [`crates/driver/library/astrobaryon_models_network.byn`](crates/driver/library/astrobaryon_models_network.byn) | `CompoundModel` for models side by side, fed into one another and joined by arithmetic, from `astropy/modeling/core.py` |
+| [`crates/driver/library/astrobaryon_models_transforms.byn`](crates/driver/library/astrobaryon_models_transforms.byn) | `CompoundModel` for models that give one value or two, from `astropy/modeling/core.py` |
+| [`crates/driver/library/astrobaryon_models_transforms_3.byn`](crates/driver/library/astrobaryon_models_transforms_3.byn) | `CompoundModel` for models that give three values or four, from `astropy/modeling/core.py` |
+| [`crates/driver/library/astrobaryon_models_separable.byn`](crates/driver/library/astrobaryon_models_separable.byn) | `is_separable` and `separability_matrix` of `astropy/modeling/separable.py` |
+| [`crates/driver/library/astrobaryon_models_mappings.byn`](crates/driver/library/astrobaryon_models_mappings.byn) | `Mapping` and `Identity` of `astropy/modeling/mappings.py` |
+| [`crates/driver/library/astrobaryon_models_rotations.byn`](crates/driver/library/astrobaryon_models_rotations.byn) | `Rotation2D` of `astropy/modeling/rotations.py` and `AffineTransformation2D` of `astropy/modeling/projections.py` |
+| [`crates/driver/library/astrobaryon_models_several.byn`](crates/driver/library/astrobaryon_models_several.byn) | The parameters, inverses and text of the models of `mappings.py`, `rotations.py`, `projections.py` and `polynomial.py` that rearrange or turn coordinates |
+| [`crates/driver/library/astrobaryon_models_sky_rotations.byn`](crates/driver/library/astrobaryon_models_sky_rotations.byn) | The rotations on the sky and in space of `astropy/modeling/rotations.py`, and `SIP` and `InverseSIP` of `astropy/modeling/polynomial.py` |
+| [`crates/driver/library/astrobaryon_models_turns.byn`](crates/driver/library/astrobaryon_models_turns.byn) | The mathematics of the rotations of `astropy/modeling/rotations.py` |
+| [`crates/driver/library/astrobaryon_models_sip.byn`](crates/driver/library/astrobaryon_models_sip.byn) | The mathematics and the text of `SIP` and `InverseSIP` of `astropy/modeling/polynomial.py` |
 | [`crates/driver/library/astrobaryon_models_shifts.byn`](crates/driver/library/astrobaryon_models_shifts.byn) | `Shift`, `Scale` and `Multiply` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_blackbody.byn`](crates/driver/library/astrobaryon_models_blackbody.byn) | `BlackBody` of `astropy/modeling/physical_models.py`, per unit frequency, with the spectral and spectral density conversions of `astropy/units/equivalencies.py` and `astropy/units/core.py` |
 | [`crates/driver/library/astrobaryon_models_blackbody_lambda.byn`](crates/driver/library/astrobaryon_models_blackbody_lambda.byn) | `BlackBody` of `astropy/modeling/physical_models.py`, per unit wavelength, and its constructor's choice of output unit |
+| [`crates/driver/library/astrobaryon_models_nfw.byn`](crates/driver/library/astrobaryon_models_nfw.byn) | `NFW` of `astropy/modeling/physical_models.py` |
 | [`crates/driver/library/astrobaryon_models_boxes.byn`](crates/driver/library/astrobaryon_models_boxes.byn) | `Box1D` and `Trapezoid1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_planes.byn`](crates/driver/library/astrobaryon_models_planes.byn) | `Box2D` and `Planar2D` of `astropy/modeling/functional_models.py` |
-| [`crates/driver/library/astrobaryon_models_radial.byn`](crates/driver/library/astrobaryon_models_radial.byn) | `AiryDisk2D`, `Sersic1D` and `Sersic2D` of `astropy/modeling/functional_models.py` |
+| [`crates/driver/library/astrobaryon_models_radial.byn`](crates/driver/library/astrobaryon_models_radial.byn) | `Sersic1D` and `Sersic2D` of `astropy/modeling/functional_models.py` |
+| [`crates/driver/library/astrobaryon_models_airy.byn`](crates/driver/library/astrobaryon_models_airy.byn) | `AiryDisk2D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_fitting_outliers.byn`](crates/driver/library/astrobaryon_fitting_outliers.byn) | `FittingWithOutlierRemoval` of `astropy/modeling/fitting.py` |
 | [`crates/driver/library/astrobaryon_fitting_simplex.byn`](crates/driver/library/astrobaryon_fitting_simplex.byn) | `SimplexLSQFitter` of `astropy/modeling/fitting.py`, with `Simplex` of `optimizers.py` and `leastsquare` of `statistic.py` |
+| [`crates/driver/library/astrobaryon_fitting_slsqp.byn`](crates/driver/library/astrobaryon_fitting_slsqp.byn) | `SLSQPLSQFitter` of `astropy/modeling/fitting.py` |
 | [`crates/driver/library/astrobaryon_fitting_least_squares.byn`](crates/driver/library/astrobaryon_fitting_least_squares.byn) | `DogBoxLSQFitter` and `LMLSQFitter` of `astropy/modeling/fitting.py` |
 | [`crates/driver/library/astrobaryon_fitting_solvers.byn`](crates/driver/library/astrobaryon_fitting_solvers.byn) | How those fitters run SciPy's `least_squares`, with the steps of SciPy 1.18.1's `scipy/optimize/_lsq/dogbox.py`, under SciPy's BSD 3-clause license given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) |
 | [`crates/driver/library/astrobaryon_models_arcs.byn`](crates/driver/library/astrobaryon_models_arcs.byn) | `ArcSine1D`, `ArcCosine1D` and `ArcTangent1D` of `astropy/modeling/functional_models.py` |
@@ -976,11 +993,18 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_models_waves.byn`](crates/driver/library/astrobaryon_models_waves.byn) | `Sine1D`, `Cosine1D` and `Tangent1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_voigt.byn`](crates/driver/library/astrobaryon_models_voigt.byn) | `Voigt1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon.visualization.wcsaxes.utils.byn`](crates/driver/library/astrobaryon.visualization.wcsaxes.utils.byn) | `select_step_degree`, `select_step_hour` and `select_step_scalar` of `astropy/visualization/wcsaxes/utils.py` |
-| [`crates/driver/library/astrobaryon_models_polynomials.byn`](crates/driver/library/astrobaryon_models_polynomials.byn) | `Polynomial1D`, `Chebyshev1D` and `Legendre1D` of `astropy/modeling/polynomial.py` |
+| [`crates/driver/library/astrobaryon_axes_corners.byn`](crates/driver/library/astrobaryon_axes_corners.byn) | `add_beam` and `add_scalebar` of `astropy/visualization/wcsaxes/helpers.py` |
+| [`crates/driver/library/astrobaryon_axes_shapes.byn`](crates/driver/library/astrobaryon_axes_shapes.byn) | `SphericalCircle` and `Quadrangle` of `astropy/visualization/wcsaxes/patches.py`, and the transforms of `wcsaxes/wcsapi.py` |
+| [`crates/driver/library/astrobaryon_table_near.byn`](crates/driver/library/astrobaryon_table_near.byn) | `join_skycoord` and `join_distance` of `astropy/table/operations.py` |
+| [`crates/driver/library/astrobaryon_models_polynomials.byn`](crates/driver/library/astrobaryon_models_polynomials.byn) | `Polynomial1D` and `Chebyshev1D` of `astropy/modeling/polynomial.py` |
+| [`crates/driver/library/astrobaryon_models_legendre.byn`](crates/driver/library/astrobaryon_models_legendre.byn) | `Legendre1D` of `astropy/modeling/polynomial.py` |
+| [`crates/driver/library/astrobaryon_models_coefficients.byn`](crates/driver/library/astrobaryon_models_coefficients.byn) | The names of the coefficients, `c0` and `c0_0` on, of the models of `astropy/modeling/polynomial.py` |
 | [`crates/driver/library/astrobaryon_models_polynomial_2d.byn`](crates/driver/library/astrobaryon_models_polynomial_2d.byn) | `Polynomial2D` of `astropy/modeling/polynomial.py`, with its `multivariate_horner` |
 | [`crates/driver/library/astrobaryon_models_series_2d.byn`](crates/driver/library/astrobaryon_models_series_2d.byn) | `Chebyshev2D` and `Legendre2D` of `astropy/modeling/polynomial.py` |
 | [`crates/driver/library/astrobaryon_models_series_terms.byn`](crates/driver/library/astrobaryon_models_series_terms.byn) | The `horner` and `clenshaw` sums of `Polynomial1D`, `Chebyshev1D` and `Legendre1D`, and `imhorner` and the series terms of `OrthoPolynomialBase`, in `astropy/modeling/polynomial.py` |
 | [`crates/driver/library/astrobaryon_models_windows.byn`](crates/driver/library/astrobaryon_models_windows.byn) | `poly_map_domain` and the domain and window handling of `astropy/modeling/polynomial.py` and `utils.py` |
+| [`crates/driver/library/astrobaryon.modeling.utils.byn`](crates/driver/library/astrobaryon.modeling.utils.byn) | `ellipse_extent` and `poly_map_domain` of `astropy/modeling/utils.py` |
+| [`crates/driver/library/astrobaryon_models_spline.byn`](crates/driver/library/astrobaryon_models_spline.byn) | `Spline1D` and its four fitters, of `astropy/modeling/spline.py` |
 | [`crates/driver/library/astrobaryon_fitting_linear.byn`](crates/driver/library/astrobaryon_fitting_linear.byn) | The steps of `LinearLSQFitter` in `astropy/modeling/fitting.py` |
 | [`crates/driver/library/astrobaryon.modeling.fitting.byn`](crates/driver/library/astrobaryon.modeling.fitting.byn) | `LevMarLSQFitter`, `TRFLSQFitter` and `LinearLSQFitter` of `astropy/modeling/fitting.py` |
 | [`crates/driver/tests/fixtures/astrobaryon_modeling/`](crates/driver/tests/fixtures/astrobaryon_modeling/) | The script that records AstroPy's models, and the program that checks them, with its values |
@@ -1452,6 +1476,7 @@ license quoted in
 | [`crates/driver/library/cosmology_closed.byn`](crates/driver/library/cosmology_closed.byn) | The closed forms for `LambdaCDM` without radiation |
 | [`crates/driver/library/cosmology_compare.byn`](crates/driver/library/cosmology_compare.byn) | `cosmology_equal`, of the comparisons of `astropy/cosmology/_src/core.py` |
 | [`crates/driver/library/cosmology_realizations.byn`](crates/driver/library/cosmology_realizations.byn) | The parameter sets `WMAP1` to `Planck18` |
+| [`crates/driver/library/cosmology_default.byn`](crates/driver/library/cosmology_default.byn) | `default_cosmology` of `astropy/cosmology/_src/default.py` |
 | [`crates/driver/library/cosmology_arrays.byn`](crates/driver/library/cosmology_arrays.byn) | The array forms of the distances, under `prange` |
 | [`crates/driver/library/astrobaryon.cosmology.units.byn`](crates/driver/library/astrobaryon.cosmology.units.byn) | The units and equivalencies of `astropy/cosmology/_src/units.py` and `units_equivalencies.py` |
 | [`crates/driver/library/astrobaryon.cosmology.byn`](crates/driver/library/astrobaryon.cosmology.byn) | The public names, parameters and units of `astropy.cosmology` |
@@ -1624,6 +1649,10 @@ are checked. AstroPy is under the BSD 3-clause license quoted in
 | [`crates/driver/tests/fixtures/fits_checksum/`](crates/driver/tests/fixtures/fits_checksum/) | The script that records AstroPy's files with checksums and its checks, and the program that writes and checks them again |
 | [`crates/driver/library/fits_card_warnings.byn`](crates/driver/library/fits_card_warnings.byn) | The warnings of `card.py`, `header.py` and `verify.py` |
 | [`crates/driver/library/fits_column_cells.byn`](crates/driver/library/fits_column_cells.byn) | A column's cells and their bytes, from `column.py` and `fitsrec.py` |
+| [`crates/driver/library/fits_ascii_write.byn`](crates/driver/library/fits_ascii_write.byn) | The ASCII tables that `column.py` and `fitsrec.py` write |
+| [`crates/driver/library/fits_dump.byn`](crates/driver/library/fits_dump.byn) | `tabledump` and `tableload` of `convenience.py`, with `dump` and `load` of `hdu/table.py` |
+| [`crates/driver/library/fits_groups.byn`](crates/driver/library/fits_groups.byn) | `GroupsHDU`, `GroupData` and `Group` of `hdu/groups.py` |
+| [`crates/driver/library/fits_stream.byn`](crates/driver/library/fits_stream.byn) | `StreamingHDU` of `hdu/streaming.py` |
 | [`crates/driver/library/fits_columns.byn`](crates/driver/library/fits_columns.byn) | `Column` and `ColDefs`, from `column.py` |
 | [`crates/driver/library/fits_columns_table.byn`](crates/driver/library/fits_columns_table.byn) | `BinTableHDU.from_columns` and `hdu.columns`, from `hdu/table.py` and `fitsrec.py` |
 | [`crates/driver/library/fits_image_header.byn`](crates/driver/library/fits_image_header.byn) | The header of a compressed image, from `hdu/compressed/header.py` |
@@ -1860,6 +1889,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_centroid_sources.byn`](crates/driver/library/photutils_centroid_sources.byn) | `centroid_sources`, from `centroids/core.py` |
 | [`crates/driver/library/photutils_centroids.byn`](crates/driver/library/photutils_centroids.byn) | `centroid_com`, `centroid_quadratic`, `CentroidQuadratic` and `_process_data_mask`, from `centroids/core.py` and `centroids/_utils.py`, and `as_pair`'s checks, from `utils/_parameters.py` |
 | [`crates/driver/library/photutils_colormap.byn`](crates/driver/library/photutils_colormap.byn) | `make_random_cmap`, from `utils/colormaps.py` |
+| [`crates/driver/library/photutils_cornerfracs.byn`](crates/driver/library/photutils_cornerfracs.byn) | The exact fractions of a whole box of pixels inside a rectangle or a polygon, from the per-pixel overlaps of `geometry/` |
 | [`crates/driver/library/photutils_cutout.byn`](crates/driver/library/photutils_cutout.byn) | `CutoutImage`, from `utils/cutouts.py` |
 | [`crates/driver/library/photutils_daofind.byn`](crates/driver/library/photutils_daofind.byn) | `DAOStarFinder` and its catalog's filters, from `detection/daofinder.py` and `core.py` |
 | [`crates/driver/library/photutils_daostats.byn`](crates/driver/library/photutils_daostats.byn) | The DAOFIND measures of `_DAOStarFinderCatalog`, from `detection/daofinder.py` |
@@ -1928,7 +1958,8 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_nddata.byn`](crates/driver/library/photutils_nddata.byn) | `unpack_nddata`, from `aperture/_common.py`, and `_coerce_nddata`, from `psf/photometry.py` |
 | [`crates/driver/library/photutils_outline.byn`](crates/driver/library/photutils_outline.byn) | The outlines of `SegmentationImage.polygons` and `Segment.polygon`, which `segmentation/core.py` takes from rasterio's `shapes` |
 | [`crates/driver/library/photutils_peakcentres.byn`](crates/driver/library/photutils_peakcentres.byn) | `find_peaks`' centroids, from `detection/peakfinder.py` |
-| [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding, plateau collapsing and tie thinning of `detection/peakfinder.py` |
+| [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding of `detection/peakfinder.py` |
+| [`crates/driver/library/photutils_peakties.byn`](crates/driver/library/photutils_peakties.byn) | The plateau collapsing and tie thinning of `detection/peakfinder.py` |
 | [`crates/driver/library/photutils_photometry.byn`](crates/driver/library/photutils_photometry.byn) | The per-source sums, areas and quality flags of the batch photometry driver and `_counts_to_flag_bits` |
 | [`crates/driver/library/photutils_pixelarea.byn`](crates/driver/library/photutils_pixelarea.byn) | `compute_pixel_areas` and `compute_pixel_area_map` of `utils/wcs.py` |
 | [`crates/driver/library/photutils_plot.byn`](crates/driver/library/photutils_plot.byn) | The aperture outlines of each aperture's `_to_patch` and `plot` |
@@ -2741,7 +2772,8 @@ Pillow is under the MIT-CMU license below.
 | [`crates/driver/library/images_each_sample.byn`](crates/driver/library/images_each_sample.byn) | Two pictures blended, and the sum of `UnsharpMask` |
 | [`crates/driver/library/images_matrices.byn`](crates/driver/library/images_matrices.byn) | The weights of the ready-made filters, and the sums with them |
 | [`crates/driver/library/images_pillow.byn`](crates/driver/library/images_pillow.byn) | The means of `reduce`, and one picture over another by its alpha |
-| [`crates/driver/library/images_places.byn`](crates/driver/library/images_places.byn) | Where each pixel of `rotate` and `transform` comes from, and the reading between pixels |
+| [`crates/driver/library/images_between.byn`](crates/driver/library/images_between.byn) | The reading between pixels for `rotate` and `transform` |
+| [`crates/driver/library/images_places.byn`](crates/driver/library/images_places.byn) | Where each pixel of `rotate` and `transform` comes from |
 | [`crates/driver/library/images_box_passes.byn`](crates/driver/library/images_box_passes.byn) | The box blur, and the Gaussian blur of three |
 | [`crates/driver/library/images_windows.byn`](crates/driver/library/images_windows.byn) | What `ModeFilter` counts, in `commonest` |
 | [`crates/driver/library/images.ImageFilter.byn`](crates/driver/library/images.ImageFilter.byn) | What each filter does with its settings |
@@ -3328,7 +3360,8 @@ Copyright notice:
 
 | File | Holds |
 | --- | --- |
-| [`crates/driver/library/zlib_deflate.byn`](crates/driver/library/zlib_deflate.byn) | `longest_match`, `configuration_table`, `scan_tree` and `_tr_flush_block` |
+| [`crates/driver/library/zlib_deflate.byn`](crates/driver/library/zlib_deflate.byn) | `deflate_fast`, `deflate_slow`, `configuration_table`, `scan_tree` and `_tr_flush_block` |
+| [`crates/driver/library/zlib_matches.byn`](crates/driver/library/zlib_matches.byn) | `longest_match`, `fill_window` and `slide_hash` |
 | [`crates/driver/library/zlib_codes.byn`](crates/driver/library/zlib_codes.byn) | The rule that at least two symbols get a code |
 | [`crates/driver/library/zlib_inflate.byn`](crates/driver/library/zlib_inflate.byn) | The check for an incomplete set of codes |
 | [`crates/driver/library/zlib_streams.byn`](crates/driver/library/zlib_streams.byn) | `NMAX`, and the checks and messages of the zlib and gzip containers |

@@ -10,16 +10,44 @@ use std::process::Command;
 /// infinite element, and several percentiles in one call.
 #[test]
 fn statistics_without_nans_match_numpy() -> io::Result<()> {
-    let program = include_str!("../fixtures/stats_nan/nan.byn");
-    let directory = package("stats-nan", &[("main.byn", program)])?;
+    assert_prints(
+        "stats-nan",
+        include_str!("../fixtures/stats_nan/nan.byn"),
+        include_str!("../fixtures/stats_nan/nan.txt"),
+    )
+}
+
+/// The same statistics along each axis of arrays large enough to be shared among the cores and to
+/// be read in pieces: matrices wide, tall and even, and stacks of images and of short rows
+/// (roadmap 4.2.19.41).
+#[test]
+fn statistics_without_nans_of_large_arrays_match_numpy() -> io::Result<()> {
+    assert_prints(
+        "stats-nan-large",
+        include_str!("../fixtures/stats_nan/large.byn"),
+        include_str!("../fixtures/stats_nan/large.txt"),
+    )
+}
+
+/// `nanmin` and `nanmax`, which read four numbers at a time or whole columns by the shape, give
+/// what one loop over each line gives, down to the sign of a 0 (roadmap 4.2.19.42).
+#[test]
+fn the_extremes_of_every_small_shape_are_those_of_a_plain_loop() -> io::Result<()> {
+    assert_prints(
+        "stats-nan-extremes",
+        include_str!("../fixtures/stats_nan/extremes.byn"),
+        "79848 0\n",
+    )
+}
+
+/// Asserts that `program`, built in a package called `name`, prints `expected`.
+fn assert_prints(name: &str, program: &str, expected: &str) -> io::Result<()> {
+    let directory = package(name, &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let run = Command::new(&executable).output()?;
     assert!(run.status.success(), "{}", stderr(&run));
-    assert_eq!(
-        String::from_utf8_lossy(&run.stdout),
-        include_str!("../fixtures/stats_nan/nan.txt")
-    );
+    assert_eq!(String::from_utf8_lossy(&run.stdout), expected);
     Ok(())
 }
 
