@@ -888,9 +888,9 @@ nothing, so the letters and what you see cannot come apart. In `card.xcf` GIMP f
 the shadow, and can change both.
 
 GIMP keeps a text on a layer that is no larger than its letters. A shadow makes room for itself, and
-filters that change each pixel by itself, such as Levels or Sepia, need none. Under any other filter,
-such as a blur, the letters would look cut off there, so an `.xcf` file keeps the filter and the
-picture of the letters, and not the words.
+filters that change each pixel by itself, such as Levels or Sepia, need none. Under any other
+filter, such as a blur, the letters would look cut off there, so an `.xcf` file keeps the filter and
+the picture of the letters, and not the words.
 
 ## The whole picture
 

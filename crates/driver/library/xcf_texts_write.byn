@@ -72,8 +72,8 @@ def cornered(layer: Layer) -> Raises[Layer, ValueError]:
 
 
 def _letters(layer: Layer) -> tuple[int, int, int, int] | None:
-    """The box to which `cornered` cuts `layer`, or `None` when the layer stays as it is: a text that
-    came from a file is as large as its letters, and one without any has no box."""
+    """The box to which `cornered` cuts `layer`, or `None` when the layer stays as it is: a text
+    that came from a file is as large as its letters, and one without any has no box."""
     box = layer.image.getbbox()
     match layer.text:
         case Text() as given:
