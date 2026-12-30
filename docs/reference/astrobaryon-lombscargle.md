@@ -174,6 +174,17 @@ solves one system of all the bands' parameters at each frequency: 900 observatio
 at 11,250 frequencies took 0.29 s in a `--release` build on one core of the development
 container, where AstroPy took 2.0 s. `"fast"` took 0.05 s, and AstroPy 0.06 s.
 
+`"fast"` and `"fastchi2"` share their sums among the cores from about 1,000 times and frequencies
+together: three sums for `"fast"`, two without a floating mean, and three times `nterms` for
+`"fastchi2"`. Each core holds the grid of the sum it is on, and each result has the same bits on any
+number of cores. For 100,000 observations at 100,000 frequencies, in milliseconds:
+
+| Method | One core | Four cores | Four cores, 1.0.0 |
+| --- | --- | --- | --- |
+| `"fast"` | 226 | 126 | 225 |
+| `"fast"`, `algorithm="fasper"` | 124 | 58 | 92 |
+| `"fastchi2"`, two terms | 458 | 262 | 520 |
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon |
