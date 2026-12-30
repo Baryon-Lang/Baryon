@@ -625,6 +625,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_fonts_tables",
     "images_fonts_truetype",
     "images_gauss",
+    "images_gif_parts",
     "images_grain",
     "images_groups",
     "images_guides",

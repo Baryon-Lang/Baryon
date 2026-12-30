@@ -84,7 +84,8 @@ file with a smooth edge name the colour of the page.
 
 GIMP's manual names the settings but does not say how they count; the effects are the same in kind,
 not in every pixel. Playback is the work of a program that shows the file. Optimize and Unoptimize
-have no function here: `Image.open_all` gives whole pictures, whatever the file stores.
+have no function here: `Image.save_all` stores only what changes from picture to picture by itself,
+and `Image.open_all` gives whole pictures.
 
 ## Cost
 
