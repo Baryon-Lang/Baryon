@@ -7,6 +7,7 @@ from images import Image
 from images.selections import Selection
 from images_layer_filters import Filtered, placed_filters
 from images_layered import Layer, shares_of
+from images_limit import MOST_PIXELS, past_limit
 from images_texts import Text, copied_text
 from xcf_filters_write import can_keep
 from xcf_texts import MARK, NAME
@@ -61,10 +62,14 @@ def shows_alike(layer: Layer, before: Layer) -> Raises[bool, ValueError]:
 def cornered(layer: Layer) -> Raises[Layer, ValueError]:
     """`layer`, a text, cut to its letters, with its upper left corner where the text has its own:
     there GIMP writes the letters when a person changes them. One with filters has the pixels
-    before them as its image. One in a box has all of that, as GIMP has it."""
+    before them as its image. One in a box has all of that, as GIMP has it, and raises `ValueError`
+    when that is more than a reader takes: the memory for it may not be there."""
     made = layer.copy()
     whole = _letters(layer)
     if whole is not None:
+        wrong = past_limit(whole[2] - whole[0], whole[3] - whole[1], MOST_PIXELS)
+        if wrong != "":
+            raise ValueError(f"an XCF file has no room for the text \"{layer.name}\": {wrong}")
         made.image = layer.image.crop(whole)
         made.at = (layer.at[0] + whole[0], layer.at[1] + whole[1])
         if layer.mask is not None:

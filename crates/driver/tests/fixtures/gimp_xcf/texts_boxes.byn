@@ -4,6 +4,7 @@ change."""
 
 from images import Image
 from images.editing import Editor, Text
+from pathlib import Path
 
 
 def edges_of(picture: Image) -> list[tuple[int, int, int]]:
@@ -67,3 +68,10 @@ def main() -> Raises[None, OSError | ValueError]:
     editor.add_text(Text(words.copy(), 20.0, at=(-30, 90), align="justify", box=(150, 40)))
     editor.save("written-texts-boxes.xcf")
     tell(Editor.open("written-texts-boxes.xcf"))
+
+    # A box of terabytes is refused, and nothing is written.
+    editor.add_text(Text("Far", 20.0, at=(10, 20), box=(1000000, 1000000)))
+    try:
+        editor.save("written-too-large.xcf")
+    except ValueError as error:
+        print(error, Path("written-too-large.xcf").exists())
