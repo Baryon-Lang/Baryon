@@ -9,6 +9,11 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **An uneven outline and the negative of the light**: `distort` of a
+  [selection](docs/reference/image-selections.md#changing) makes its edge look torn, and
+  `invert(image, as_light=True)` is GIMP's Linear Invert (roadmap 4.8.10.26). The example photo
+  editor shows guides and the grid in their places while it tries a filter on a large picture. A
+  shadow or a glow that would take terabytes raises a `ValueError`.
 - **A cage around a part of a picture**: `cage` of `images.retouch` bends what lies in a polygon
   to fit [another one](docs/reference/image-retouch.md#cage) (roadmap 4.8.10.24). The example
   photo editor has it in its Layer menu, the nib of an ink pen among its tips, and those tips for

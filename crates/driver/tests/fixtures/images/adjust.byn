@@ -78,6 +78,7 @@ def names() -> list[str]:
         "luma", "sepia", "saturation", "mono_mixer", "channel_mixer", "hue_saturation",
         "hue_saturation of others", "hue_chroma", "color_balance", "color_temperature", "colorize",
         "gradient_map", "palette_map", "rotate_colors", "color_to_alpha",
+        "invert as light",
     ]
 
 
@@ -126,7 +127,9 @@ def changed(case: int, image: Image) -> Raises[Image, ValueError]:
     if case == 20:
         blues, reds = HueRange(start=180.0, sweep=60.0), HueRange(start=330.0, sweep=60.0)
         return rotate_colors(image, blues, reds)
-    return color_to_alpha(image, "white")
+    if case == 21:
+        return color_to_alpha(image, "white")
+    return invert(image, as_light=True)
 
 
 def color(mode: str) -> Raises[Image, ValueError]:

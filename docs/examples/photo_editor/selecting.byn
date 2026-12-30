@@ -42,6 +42,7 @@ class Change(Enum):
     SHRINK = 5
     BORDER = 6
     FINE_EDGES = 7  # find hair and soft edges near the edge of a rough selection
+    UNEVEN = 8  # as if torn
 
 
 class Selecting(Struct):
@@ -49,7 +50,7 @@ class Selecting(Struct):
 
     shape: Shape
     way: Way
-    width: f64  # how far Soften, Grow, Shrink and Border reach, in pixels of the picture
+    width: f64  # how far Soften, Grow, Shrink, Border and Uneven reach, in pixels
     trail: list[tuple[f64, f64]]  # where the mouse was in this pull, one place after another
     joins: Way  # what this pull does, by the keys held when it began
     moves: bool  # whether it moves what is selected in place of selecting more
@@ -65,7 +66,7 @@ class Selecting(Struct):
         shapes = [Shape(k).name.replace("_", " ").capitalize() for k in range(4)]
         self.shape = Shape(max(ui.drop_down("Shape", shapes, self.shape.value), 0))
         ui.beside()
-        changes = [Change(k).name.replace("_", " ").capitalize() for k in range(8)]
+        changes = [Change(k).name.replace("_", " ").capitalize() for k in range(9)]
         change = ui.menu("Change", changes)
         self.choose_way(ui)
         ui.beside()
@@ -109,6 +110,9 @@ class Selecting(Struct):
                         editor.select(now.border(0.5 * self.width, continues=True))
                     case Change.FINE_EDGES:
                         editor.select(_finer(editor, now, self.width))
+                    case Change.UNEVEN:
+                        wide = max(2.0 * self.width, 1.0)
+                        editor.select(now.distort(self.width, wide, continues=True))
                     case _:
                         editor.select(None)
             case None:

@@ -123,6 +123,15 @@ class StandIn(Struct):
         same = zoom == view.zoom and x == view.x and y == view.y
         return same and place.width == view.place.width and place.height == view.place.height
 
+    def mark(self: InOut[Self], marks: list[tuple[f64, f64, f64, f64, int]]) -> None:
+        """Takes the grid and the guides of the whole picture, as `gui.View.marks` has them."""
+        left, top = self.corner
+        step = float(self.step)
+        self.view.marks = [
+            ((x0 - left) / step, (y0 - top) / step, (x1 - left) / step, (y1 - top) / step, color)
+            for x0, y0, x1, y1, color in marks
+        ]
+
 
 def move_view(ui: InOut[gui.Ui], editor: Editor, view: InOut[gui.View]) -> None:
     """Lets the wheel and the middle button move `view` of the picture of `editor`, though a

@@ -12,6 +12,9 @@ use std::time::Duration;
 /// The paper of the chart that Levels and Curves show.
 const CHART: [u8; 3] = [250, 250, 250];
 
+/// The colour of a guide.
+const GUIDE: [u8; 3] = [0x2E, 0x9B, 0xFF];
+
 /// `main` with the files of the example that try a filter without a window.
 fn with_filters(main: &'static str) -> Vec<(&'static str, &'static str)> {
     let needed = [
@@ -226,7 +229,7 @@ fn the_example_photo_editor_waits_with_a_slow_filter() -> io::Result<()> {
 }
 
 /// In a picture of twice the size, a filter's slider shows what it does while the button is still
-/// down, and Keep makes the whole picture so.
+/// down, with the guides in their places, and Keep makes the whole picture so.
 #[test]
 fn the_example_photo_editor_follows_a_slider_on_a_large_picture() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-large", EDITOR)?;
@@ -257,6 +260,11 @@ fn the_example_photo_editor_follows_a_slider_on_a_large_picture() -> io::Result<
              key Return",
             yellow,
         ),
+        // A guide out of the ruler above.
+        (
+            "mousemove 600 15 mousedown 1 mousemove 600 200 mousemove 600 400 mouseup 1",
+            yellow,
+        ),
         // Filter, Colours with Levels, and its slider Black pulled to the end and held there.
         ("mousemove 293 22 click 1 mousemove 293 49 click 1", yellow),
         ("mousemove 150 258 mousedown 1 mousemove 260 258", red),
@@ -274,6 +282,16 @@ fn the_example_photo_editor_follows_a_slider_on_a_large_picture() -> io::Result<
         if action.contains("mousemove 293 22") {
             // The picture looks the same with the panel, so wait for the panel's chart itself.
             assert_eq!(wait_for(&screen, [(60, 126)], [CHART])?, [CHART]);
+        }
+        if action.starts_with("mousemove 600 15") {
+            assert_eq!(wait_for(&screen, [(500, 399)], [GUIDE])?, [GUIDE]);
+        }
+        if action.contains("mousedown 1 mousemove 260") {
+            assert_eq!(
+                screen.colors([(500, 399)])?,
+                [GUIDE],
+                "on the small picture"
+            );
         }
     }
     running.kill()?;
