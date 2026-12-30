@@ -83,6 +83,14 @@ def _apertures(image: Array[f64, 2], w: WCS) -> Raises[None, ValueError]:
         print(len(SkyCircularAperture([on_sky.positions[0], galactic], r=3.0 * u.arcsec)))
     except ValueError as error:
         print(error.message)
+    offsets = Array([[-3.0, -3.0], [3.0, -3.0], [3.0, 3.0], [-3.0, 3.0]]) * u.arcsec
+    try:
+        print(len(SkyPolygonAperture([on_sky.positions[0], galactic], offsets)))
+    except ValueError as error:
+        print(error.message)
+    back = galactic.transform_to("icrs")
+    mixed = SkyCircularAperture([back, on_sky.positions[1]], r=3.0 * u.arcsec)
+    print(aperture_photometry(image, mixed, wcs=w).sky_center.ra.degree.round(6))
 
 
 def main() -> Raises[None, IndexError | ValueError]:

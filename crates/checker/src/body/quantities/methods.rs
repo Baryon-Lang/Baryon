@@ -45,6 +45,13 @@ impl<'db> Body<'db> {
         let Some(unit) = unit else {
             return Some((value, None));
         };
+        if unit.reference().is_some() && (KEEPS_UNIT.contains(&name) || name == "var") {
+            if let Some(kept) = Self::magnitude_method_unit(name, &unit) {
+                return Some((value, Some(kept)));
+            }
+            self.magnitude_refused(node, name, &unit);
+            return None;
+        }
         if KEEPS_UNIT.contains(&name) {
             return Some((value, Some(unit)));
         }
@@ -137,6 +144,12 @@ impl<'db> Body<'db> {
         }
         let found = self.check_early(other, Some(base));
         let (value, other_unit) = self.unit_view(found);
+        for unit in [&unit, &other_unit].into_iter().flatten() {
+            if let Some(refused) = self.magnitude_refused(node, name, unit) {
+                self.forget_early(&[other]);
+                return Some(refused);
+            }
+        }
         let result = if unit.is_none() && other_unit.is_none() {
             None
         } else {

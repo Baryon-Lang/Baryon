@@ -35,6 +35,17 @@ fn find_peaks_matches_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// On images large enough for every core to take rows, `find_peaks` gives the peaks that Photutils
+/// 3.2.0 printed for `wide.py`, whether few pixels lie above the threshold or most.
+#[test]
+fn peaks_of_wide_images_match_photutils() -> io::Result<()> {
+    prints(
+        "photutils-wide-peaks",
+        include_str!("../fixtures/detection/wide.byn"),
+        include_str!("../fixtures/detection/wide.txt"),
+    )
+}
+
 /// `find_peaks` with a `centroid_func` gives Photutils' peaks and centroids in 60 cases: the bits
 /// of `centroid_com`, and the three fitted centroids within 1e-12 on Linux and 1e-9, the bound
 /// of the Gaussian centroids' own test, elsewhere. It takes a centroid of the program's own and

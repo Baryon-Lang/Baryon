@@ -246,6 +246,23 @@ fn sizes_turns_crops_and_pastes_are_pillows() -> io::Result<()> {
     Ok(())
 }
 
+/// A picture resized whole and in narrow or low parts, which are weighed in another way, has the
+/// same samples, infinities and NaN included.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn parts_are_resized_as_the_whole() -> io::Result<()> {
+    let found = printed(
+        "images-resize-parts",
+        include_str!("../fixtures/images/resize_parts.byn"),
+        &[],
+    )?;
+    assert_eq!(found, "2112 0\n");
+    Ok(())
+}
+
 /// `Image.transform` gives Pillow's pixels by every method, filter and 8-bit mode, and `rotate` those
 /// of a 16-bit grey picture, whose checksums add up to the second line; the other depths
 /// and a palette keep theirs, and a wrong call says what is wrong.
