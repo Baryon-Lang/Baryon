@@ -60,7 +60,7 @@ def main() -> None:
             wall[row, column, 0] = shade * bright
             wall[row, column, 1] = 0.6 * shade * bright
             wall[row, column, 2] = 0.3 * shade * bright
-    even = without_shade(wall, [6.0], 0.01)
+    even = without_shade(wall, [6.0], 0.01, no_tables(), same, same)
     for column in [12, 40, 68]:
         low, high = even[33, column + 1, 0], even[29, column + 1, 0]
         print(f"{low:.2f} {high:.2f} {even[29, column + 1, 1] / high:.6f}")

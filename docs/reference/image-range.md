@@ -176,15 +176,15 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | Call | Seconds |
 | --- | --- |
 | `tone_map(photo)` | 2.6 |
-| `retinex(photo)` | 3.2 |
+| `retinex(photo)` | 1.2 |
 | `dither(photo)` | 0.5, and 0.15 to 0.2 with the other `Dots` |
 | `stress(photo)` | 4.5, most of it for the 10 `rounds` |
 | `color_to_grey(photo)` | 4.4, likewise |
 
 `stress` and `color_to_grey` read `samples` times `rounds` pixels for each pixel. Try them on a
-picture made smaller first, or with fewer `rounds`. `tone_map` and `retinex` keep one or two copies
-of the picture as `f64` numbers, 0.6 GB each at this size, and so does `dither` of a float picture
-with other `Dots` than the first.
+picture made smaller first, or with fewer `rounds`. `tone_map` and
+`retinex` take about 1.2 GB beside the picture at this size, for 64-bit floats, and so does `dither`
+of a float picture with other `Dots` than the first.
 
 ## What differs from GIMP
 
