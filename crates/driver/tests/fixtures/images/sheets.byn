@@ -183,6 +183,7 @@ def every(image: Image) -> Raises[list[Image], ValueError]:
     return [
         wind(image), wind(image, blast=True, gust=Gust.BOTH), value_propagate(image),
         blinds(image, border=Border.WHITE), curve_bend(image, arch, low), page_curl(image),
+        blinds(image, 30.0, 4, True, Border.WHITE),
     ]
 
 

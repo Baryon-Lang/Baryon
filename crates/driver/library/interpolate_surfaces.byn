@@ -8,7 +8,8 @@ The compiler reads this file for `<std>/interpolate.byn`, which re-exports these
 """
 
 from math import sqrt
-from interpolate_bispev import dblint, fpbisp, parder, pardeu_1d, pardeu_point
+from interpolate_bispev import dblint, parder, pardeu_1d, pardeu_point
+from interpolate_bispev_grid import fpbisp
 from interpolate_surfit import axis, surfit
 
 

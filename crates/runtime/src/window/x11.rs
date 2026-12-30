@@ -16,6 +16,7 @@ mod clipboard;
 mod events;
 mod keys;
 mod library;
+mod pen;
 mod settings;
 mod typing;
 
@@ -23,6 +24,7 @@ use super::picture::{Area, Canvas};
 use super::{Event, EventKind, Fault, Picture};
 use clipboard::Clipboard;
 use library::{Calls, Handle, Id, Image};
+use pen::Pens;
 use std::collections::VecDeque;
 use std::ffi::{CStr, c_int, c_long, c_uint, c_ulong};
 use std::ptr::{null, null_mut};
@@ -76,6 +78,8 @@ pub(crate) struct Window {
     waiting: VecDeque<Event>,
     /// What it copied, and what it is pasting.
     clipboard: Clipboard,
+    /// The pens of drawing tablets.
+    pens: Pens,
 }
 
 /// Carries on after the server refuses a request, such as one about a window that another
@@ -114,10 +118,12 @@ impl Window {
             canvas: Canvas::new(width as usize, height as usize),
             waiting: VecDeque::new(),
             clipboard: Clipboard::default(),
+            pens: Pens::none(),
         };
         window.create(width, height)?;
         window.set_title(title);
         window.typing = Typing::open(&window.calls, display, window.window);
+        window.pens = Pens::open(&window.calls, display, window.window);
         // SAFETY: the connection and the window are open.
         unsafe { (window.calls.map)(display, window.window) };
         // SAFETY: the connection is open.

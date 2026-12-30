@@ -1,0 +1,139 @@
+"""The `cosmology_arrays_rates` library file: the expansion rate `E(z)` on arrays of redshifts, and
+the Hubble parameters and densities that follow from it (roadmap 4.2.8.7).
+
+Massive neutrinos need two powers for each species and redshift, most of the cost of `E(z)`. Here
+each step runs over all redshifts in a loop of its own, which the processor takes several at a time,
+where `cosmology_arrays_each` finishes one redshift before the next. The operations and their order
+are those of `cosmology_flrw` and `cosmology_densities`, so each element has the scalar's bits,
+whatever the number of threads.
+
+It is internal to the standard library, under the public `astrobaryon.cosmology` module; see
+`cosmology_flrw`.
+"""
+
+from math import exp, sqrt
+
+from cosmology_flrw import FLRW, KOMATSU_INVP, KOMATSU_K, KOMATSU_P, e_squared_with
+from cosmology_flrw import NEUTRINO_FERMI_DIRAC_CORRECTION, DarkEnergy
+
+_BLOCK: Final = 1024  # the redshifts that go through the steps together
+_MANY: Final = 8192  # from how many redshifts on the cores share the blocks
+
+
+def _radiation(model: FLRW, z: Array[f64, 1]) -> Array[f64, 1]:
+    """The density today of the photons and neutrinos as they are at each redshift of `z`."""
+    shape = model.shape
+    if not shape.massive:
+        return Array.fill(len(z), shape.Ogamma0 + model.Onu0)
+    totals = Array.zeros(len(z))
+    for y in model.nu_y:
+        for i in range(len(z)):
+            totals[i] += (1.0 + (KOMATSU_K * (y / (1.0 + z[i]))) ** KOMATSU_P) ** KOMATSU_INVP
+    photons = shape.Ogamma0
+    scale = NEUTRINO_FERMI_DIRAC_CORRECTION * shape.neff_per_nu
+    massless = shape.n_massless_nu
+    for i in range(len(z)):
+        totals[i] = photons + photons * (scale * (totals[i] + massless))
+    return totals
+
+
+def _squares(model: FLRW, z: Array[f64, 1]) -> Array[f64, 1]:
+    """`E(z)²` at each redshift of `z`."""
+    shape = model.shape
+    out = _radiation(model, z)
+    matter = shape.Om0
+    dark = shape.Ode0
+    curvature = shape.Ok0
+    match shape.dark_energy:
+        case DarkEnergy.LAMBDA:
+            if shape.flat:
+                for i in range(len(z)):
+                    zp1 = z[i] + 1.0
+                    out[i] = zp1 ** 3.0 * (out[i] * zp1 + matter) + dark
+                return out
+        case DarkEnergy.W0WA:
+            power = 3.0 * (1.0 + shape.w0 + shape.wa)
+            slope = -3.0 * shape.wa
+            for i in range(len(z)):
+                zp1 = z[i] + 1.0
+                scale = zp1 ** power * exp(slope * z[i] / zp1)
+                out[i] = zp1 * zp1 * ((out[i] * zp1 + matter) * zp1 + curvature) + dark * scale
+            return out
+        case _:
+            pass
+    for i in range(len(z)):
+        out[i] = e_squared_with(model, z[i], out[i])
+    return out
+
+
+def _rates(model: FLRW, z: Array[f64, 1], today: f64) -> Array[f64, 1]:
+    """`efunc` at each redshift of `z`, times `today`."""
+    out = _squares(model, z)
+    for i in range(len(z)):
+        out[i] = today * sqrt(out[i])
+    return out
+
+
+def _inverse_rates(model: FLRW, z: Array[f64, 1], today: f64) -> Array[f64, 1]:
+    """`inv_efunc` at each redshift of `z`, times `today`."""
+    out = _squares(model, z)
+    for i in range(len(z)):
+        out[i] = today * out[i] ** -0.5
+    return out
+
+
+def _critical_densities(model: FLRW, z: Array[f64, 1], today: f64) -> Array[f64, 1]:
+    """The critical density at each redshift of `z` when it is `today` now."""
+    out = _squares(model, z)
+    for i in range(len(z)):
+        e = sqrt(out[i])
+        out[i] = today * (e * e)
+    return out
+
+
+def _matter(model: FLRW, z: Array[f64, 1], today: f64) -> Array[f64, 1]:
+    """The density parameter at each redshift of `z` of matter whose parameter is `today` now."""
+    out = _squares(model, z)
+    for i in range(len(z)):
+        inverse = out[i] ** -0.5
+        out[i] = today * (z[i] + 1.0) ** 3.0 * (inverse * inverse)
+    return out
+
+
+def _in_blocks(
+    model: FLRW, z: Array[f64, 1], today: f64,
+    values: Callable[[FLRW, Array[f64, 1], f64], Array[f64, 1]],
+) -> Array[f64, 1]:
+    """`values(model, z, today)`, found for a block of redshifts at a time on every core when there
+    are many."""
+    n = len(z)
+    if n < _MANY:
+        return values(model, z, today)
+    blocks = (n + _BLOCK - 1) // _BLOCK
+    table = Array.zeros((blocks, _BLOCK))
+    for block in prange(blocks):
+        start = block * _BLOCK
+        end = min(start + _BLOCK, n)
+        table[block, :end - start] = values(model, z[start:end], today)
+    return table.reshape(-1)[:n].copy()
+
+
+def efunc_array(model: FLRW, z: Array[f64, 1], today: f64 = 1.0) -> Array[f64, 1]:
+    """`efunc` at each redshift of `z`, times `today`: the Hubble parameters, with `H0`."""
+    return _in_blocks(model, z, today, _rates)
+
+
+def inv_efunc_array(model: FLRW, z: Array[f64, 1]) -> Array[f64, 1]:
+    """`inv_efunc` at each redshift of `z`."""
+    return _in_blocks(model, z, 1.0, _inverse_rates)
+
+
+def critical_density_array(model: FLRW, z: Array[f64, 1]) -> Array[f64, 1]:
+    """`critical_density` at each redshift of `z`, in g/cm³."""
+    return _in_blocks(model, z, model.critical_density0, _critical_densities)
+
+
+def matter_array(model: FLRW, z: Array[f64, 1], today: f64) -> Array[f64, 1]:
+    """The density parameter at each redshift of `z` of matter whose parameter is `today` now, as
+    `Om`, `Ob` and `Odm` compute it."""
+    return _in_blocks(model, z, today, _matter)

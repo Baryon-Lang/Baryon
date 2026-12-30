@@ -46,6 +46,8 @@ def seen_in[S](
     columns, rows = size
     channels = light.shape[2]
     made = Array.zeros((rows, columns, channels), f32)
+    if columns == 0:
+        return made  # `way` may divide by a width
     for row in prange(rows):
         y = f64(row) + 0.5
         here = way(0.5, y, settings)

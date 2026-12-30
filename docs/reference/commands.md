@@ -300,7 +300,8 @@ error, which asks you to set `TMPDIR` to a folder of your own.
 
 A second `baryon run` of a package that has not changed does not build it again. It starts the
 program that the last run built, about 4 ms after you press Enter where a build takes from 0.15 to
-1.2 s. The output, the warnings, the exit status and the line numbers of a panic are the same.
+1.2 s. The output, the warnings, the exit status and the line numbers of a panic are the same. A
+new program starts as soon as it is built and is kept while it runs, so keeping it holds nothing up.
 
 `baryon run` builds again when anything that could change the program differs:
 
@@ -403,8 +404,9 @@ it with `Ctrl-C`.
 It keeps the package loaded between builds ([decision 0050]): only a saved file's text is read
 again, and the compiler's query engine reuses the parsing and checking of every file the edit did
 not change. Adding or removing a file reads the package again. It looks at the files five times a
-second, so a save is seen within 0.2 s. With `--run`, it looks again only once the program has
-ended, so a program that never ends holds up the next build until you stop it.
+second, so a save is seen within 0.2 s, and builds once they have stayed the same for 0.05 s, so
+that a file an editor is still writing is not built half saved. With `--run`, it looks again only
+once the program has ended, so a program that never ends holds up the next build until you stop it.
 
 [decision 0050]: ../decisions/0050-incremental-builds.md
 

@@ -212,26 +212,41 @@ The others follow published methods and GIMP's manual, and give other results th
 - `nl_filter`, `neon`, `hsv_noise` and `lch_noise` do what GIMP's manual says in words. Their
   numbers are our own, so the same settings give another strength. The manual says that HSV Noise
   only adds saturation and value; here they fall as often as they rise.
-- GIMP's Red Eye Removal is not here yet.
+- For Red Eye Removal there is [`remove_red_eye`](image-colors.md#photographs).
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 published source or the measurement behind each.
 
 ## Cost
 
-Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual settings:
+Seconds on 4 cores for a drawn picture of 24 million 8-bit RGB pixels, at the usual settings:
 
 | Function | Seconds |
 | --- | --- |
+| `hurl`, `pick`, `slur`, `spread` | 0.2 |
+| `edge`, `dilate`, `erode` | 0.1 |
+| `sobel`, `laplace`, `image_gradient` | 0.2, 0.3, 0.4 |
+| `unsharp_mask`, `high_pass`, `rgb_noise` | 0.4, 0.6, 0.5 |
+| `symmetric_nearest_neighbor` | 0.6 |
+| `difference_of_gaussians` | 0.5 |
+| `distance_map` | 1.3 |
+| `normal_map` | 0.2 |
+| `noise_reduction` | 0.9 |
+| `deinterlace` | 0.1 |
+| `wavelet_decompose` into 3 sizes | 0.6 |
 | `hsv_noise`, `neon` | 0.6, 1.1 |
-| `distance_map`, `hurl`, `spread` | 1.3, 1.4, 1.4 |
 | `antialias`, `lch_noise`, `nl_filter` | 1.9, 2.0, 3.0 |
-| `unsharp_mask`, `sobel`, `normal_map`, `dilate` | 1.9, 2.1, 2.2, 2.3 |
-| `slur`, `noise_reduction`, `pick`, `rgb_noise` | 2.4, 2.7, 2.8, 2.8 |
-| `deinterlace`, `image_gradient`, `laplace` | 3.0, 3.0, 3.3 |
-| `symmetric_nearest_neighbor` with a radius of 1 | 3.4 |
-| `difference_of_gaussians`, `edge`, `high_pass` | 6.0, 6.1, 7.7 |
-| `wavelet_decompose` into 3 sizes | 8.0 |
 
-Most hold the picture as 64-bit floats, twice or more, and need 3 to 4 GB. `wavelet_decompose` into
-3 sizes needs 4.5 GB, and 0.6 GB more for each further size.
+Most hold the picture as 64-bit floats, twice or more, and need about 3 GB. The five filters that
+add or stir noise need no more than one or two copies of the picture, and for pictures of 8 or 16
+bits `deinterlace`, `symmetric_nearest_neighbor`, `sobel` and `laplace` one or two and
+`image_gradient` and `normal_map` 0.2 GB. For floats too `edge`, `laplace` and `image_gradient` hold
+no other copy of the picture. `wavelet_decompose` into 3 sizes needs 2.3 GB, half of it
+for the result, and 0.3 GB more for each further size.
+
+Four others need less, as they take the light of a sample from a table and hold no copy of the blur.
+For pictures of 8 bits that is 0.3 GB beside the picture for `edge`, up to 1 GB for `unsharp_mask`
+and `high_pass`, and 1.5 GB for `difference_of_gaussians`. `edge` counts in whole numbers, for an
+`amount` up to 1000. With 16 bits `edge` takes 0.3 seconds, `high_pass` 0.7 and
+`difference_of_gaussians` 0.6. With floats `edge`, `laplace` and `image_gradient` take 0.5 to 0.7
+seconds, `difference_of_gaussians` 1.1 and `high_pass` 2.4.

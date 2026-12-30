@@ -20,16 +20,17 @@ notes then say what to change.
 
 A 1.x release may add modules to the standard library. If your program already has a file of that
 name, `import` goes on finding your file. The module [`constants`](constants.md) of 1.0.0 already
-works that way.
+works that way, and so does [`scratch`](scratch.md).
 A union that a library defines, such as [`Model1D`](astrobaryon-modeling.md), may gain members in a
 1.x release, so end a `match` on one with `case _:`. A union of your own never changes by itself.
 
 The promise covers the names this reference describes. A name that starts with an underscore, or a
 library field, function or module that no reference page lists, may change in any release.
 
-Three parts are previews and may change in any release: the image library, the
-[`gpu` module](gpu.md) with the loops that run on a graphics card, and windows with their controls,
-the [`window`](window.md) and [`gui`](gui.md) modules. Each preview says so at the top of its page.
+Four parts are previews and may change in any release: the image library, the
+[`gpu` module](gpu.md) with the loops that run on a graphics card, windows with their controls, the
+[`window`](window.md) and [`gui`](gui.md) modules, and [large arrays on disk](scratch.md), the
+`scratch` module. Each preview says so at the top of its page.
 The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-promises.md).
 
 ## How it relates to the other documents
@@ -67,6 +68,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Errors and panics](errors.md) | `Raises`, `raise`, `try`/`except`, and failures that stop the program |
 | [Warnings](warnings.md) | The `warnings` module: `warn`, categories, filters and `catch_warnings`, with Python's names and lines, and the categories `erfa`, AstroBaryon and Photutils-Baryon warn with, `astrobaryon.utils.exceptions` among them |
 | [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
+| [Arrays larger than memory](scratch.md) | `scratch.allow` and `BARYON_SCRATCH`: arrays that do not fit in memory lie on disk, which ones, where, who can read them, and which loops suit them |
 | [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
 | [Windows, the mouse and the keyboard](window.md) | The `window` module: opening a window, showing pixels, and what a person does, as a list of events |
 | [Buttons, sliders and text fields](gui.md) | The `gui` module: controls in a window, the loop that shows them, the keyboard, and controls with the same label |
@@ -118,6 +120,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [The Learn AstroPy tutorials in Baryon](astropy-tutorials.md) | How far each tutorial of learn.astropy.org goes, and four whole programs in both languages: a header, fits, a spectrum from picture to speed, and distance against redshift |
 | [Changing a FITS file in place](fits-updates.md) | `fits.open(name, mode="update")`, `hdul.flush()` and `hdul.close()`: how changes are saved, and what a crash or a full disk leaves |
 | [Comparing FITS files](fits-compare.md) | `fits.FITSDiff`, `HDUDiff`, `HeaderDiff` and `printdiff`: what differs between two FITS files, HDUs or headers, with AstroPy's reports |
+| [Random groups in FITS files](fits-groups.md) | `fits.GroupsHDU`, `GroupData` and `Group`: the visibilities of radio interferometers in `.uvfits` files, read and written |
 | [FITS compressed images and checksums](fits-compressed.md) | Tile-compressed images read by `fits.getdata` and written by `fits.CompImageHDU` (`RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`, `NOCOMPRESS`, quantized floats), and the `CHECKSUM` and `DATASUM` cards, as AstroPy writes and checks them |
 | [FITS binary tables](fits-tables.md) | `fits.getdata(path, ext)` into a `DataFrame`: which type codes each field reads, `TSCAL` and `TZERO`, missing values, the errors, the cost, and the differences from AstroPy |
 | [Tables with units](astrobaryon-table.md) | `astrobaryon.table`: columns with units, of times and of positions in a `DataFrame`, `Table.read` and `Table.write` of ECSV, FITS, VOTable, IPAC, CDS, MRT and fixed-width files, `Table.info` for a file whose columns are not known, how a unit is converted, missing values, the errors, the cost, and what differs from AstroPy |
@@ -183,6 +186,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Comparing models, success rates, exposure and clustering](astrobaryon-stats-models.md) | `astrobaryon.stats`: the Akaike and Bayesian information criteria, `signal_to_noise_oir_ccd`, `binned_binom_proportion`, `SigmaClippedStats`, the biweight covariance and correlation, the exposure of folded phases, and `RipleysKEstimator`, and what differs from AstroPy |
 | [Convolution with kernels](astrobaryon-convolution.md) | `astrobaryon.convolution`: `convolve` of lines and images with its boundaries and NaN interpolation, the Gaussian, box, top-hat and custom kernels, with AstroPy's bits, and what differs from AstroPy |
 | [Models](astrobaryon-modeling.md) | `astrobaryon.modeling.models`: over fifty of AstroPy's models, from `Gaussian1D` and `Sersic2D` to polynomials, waves and disks, with named parameters, `fixed` and bounds, called on points, lines and grids, `evaluate` and `fit_deriv` with AstroPy's bits, and what differs from AstroPy |
+| [Models that give several values](astrobaryon-transforms.md) | `astrobaryon.modeling.models`: models side by side with `&`, fed into one another with `\|`, `Rotation2D`, `AffineTransformation2D`, `Mapping` and `Identity`, the rotations on the sky, `SIP`, their inverses, `is_separable`, and what differs from AstroPy |
 | [Fitting](astrobaryon-fitting.md) | `astrobaryon.modeling.fitting`: `LevMarLSQFitter`, `TRFLSQFitter`, `LinearLSQFitter`, `SimplexLSQFitter`, `DogBoxLSQFitter` and `LMLSQFitter` with `fixed` and bounds, on lines and grids, fits that drop outliers, AstroPy's results, `fit_info`, fitting a model of your own through the traits, and what differs from AstroPy |
 | [Cosmology](astrobaryon-cosmology.md) | `astrobaryon.cosmology`: AstroPy's FLRW models and built-in sets such as `Planck18()`, distances, ages, volumes and densities as quantities, arrays of redshifts, `z_at_value`, AstroPy's bits, and what differs from AstroPy |
 | [World coordinate systems](astrobaryon-wcs.md) | `astrobaryon.wcs`: celestial `WCS` from FITS header cards or filled in by hand, nine projections, pixel to world and back on numbers and arrays, pixel scales and areas, and what differs from AstroPy |

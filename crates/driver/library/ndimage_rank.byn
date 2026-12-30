@@ -436,5 +436,5 @@ def generic_filter(
     it. Raises `ValueError` with NumPy's message for a negative size."""
     if size < 0:
         raise ValueError("negative dimensions are not allowed")
-    footprint: Array[bool, 2] = Array.zeros((size, size)) == 0.0
+    footprint: Array[bool, 2] = Array.ones((size, size), bool)
     return generic_filter(input, function, footprint=footprint, mode=mode, cval=cval, origin=origin)

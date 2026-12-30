@@ -211,8 +211,9 @@ def _header(data: Array[u8, 1], at: int, end: int, head: InOut[list[int]]) -> in
     gives where the page's body starts. `head` gets eight numbers: the page's kind (0 a
     data page, 2 a dictionary page, 3 a data page of version 2, -1 when the header is
     damaged), its length uncompressed and compressed, how many values it holds with the
-    missing ones, the encoding of its values, and for version 2 the bytes of its definition
-    and repetition levels and 1 when its values are compressed."""
+    missing ones, the encoding of its values, the bytes of its definition levels (for version 1
+    their encoding), and for version 2 the bytes of its repetition levels and 1 when its values
+    are compressed."""
     cur = [at, 0, 0]
     head[0] = -1
     head[4] = -1
@@ -238,6 +239,8 @@ def _header(data: Array[u8, 1], at: int, end: int, head: InOut[list[int]]) -> in
                     head[3] = thrift_zigzag(data, cur)
                 elif cur[1] == (4 if second else 2):
                     head[4] = thrift_zigzag(data, cur)
+                elif outer == 5 and cur[1] == 3:
+                    head[5] = thrift_zigzag(data, cur)
                 elif second and (cur[1] == 5 or cur[1] == 6):
                     value = thrift_zigzag(data, cur)
                     head[cur[1]] = value
@@ -348,6 +351,10 @@ def parquet_column(
             if kind == 0:
                 page = _inflate(data[body:at], codec, size, path)
                 if optional:
+                    # 3 is runs and packed groups. 4, the older packed bits, is deprecated.
+                    if levels != 3:
+                        message = f"{path}: the column '{name}' has levels of the encoding {levels}"
+                        raise ValueError(message + ", which is not read yet")
                     if len(page) < 4:
                         raise ValueError(damaged)
                     length = parquet_load(page, 0)

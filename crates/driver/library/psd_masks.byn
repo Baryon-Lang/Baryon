@@ -13,6 +13,7 @@ from psd_drawn import MASK, OUTLINE, PAINTED
 from psd_effects import is_faded
 from psd_extras import has_outline, is_fill
 from psd_outlines import outline_of
+from psd_parts import take_room
 from psd_planes import selection_of, shares_in
 from psd_read import Psd, PsdLayer, PsdMask
 
@@ -62,17 +63,18 @@ def _plane_shares(
 
 
 def follow_outline(
-    file: Psd, given: PsdLayer, made: InOut[Layer]
+    file: Psd, given: PsdLayer, made: InOut[Layer], room: InOut[int]
 ) -> Raises[None, OSError]:
     """Changes `made`, a fill with effects such as a shadow, so that these follow the shape that
     Photoshop lets them follow. That is the outline with the mask, also where a gradient is clear.
     And a fill goes on beside the picture, where its mask shows it, so its shadow may fall into the
-    picture from there."""
+    picture from there. What it draws takes from `room`, that of `take_room`."""
     nothing: Array[f32, 2] = Array.zeros((0, 0), f32)
     if not has_outline(given):
         if _goes_on(file, given):
             more = _room_for(made.effects, _most_room(file))
             box = (-more[0], -more[1], file.width + more[2], file.height + more[3])
+            take_room(room, 8 * (box[2] - box[0]) * (box[3] - box[1]))
             made.image = _remade(made.image, more, nothing)
             made.at = (box[0], box[1])
             made.mask = selection_of(mask_of(file, given, box, False))
@@ -85,7 +87,7 @@ def follow_outline(
     if given.has_mask and given.mask.is_drawn and not given.has_painted:
         shape = _plane_shares(file, given, MASK, given.mask, 255, box)
     if shape.shape[0] == 0:
-        match outline_of(file, given, 0):
+        match outline_of(file, given, 0, room):
             case None:
                 return
             case outline:

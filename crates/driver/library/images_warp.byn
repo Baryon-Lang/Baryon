@@ -8,7 +8,13 @@ Image Warping", 1989).
 
 from math import inf, isfinite, nan, sqrt
 
-from images_kernels import Kernel, line_weights
+from images_kernels import Kernel, kernel_reach, line_weights
+
+_LEVEL_MOST: Final = 16.0  # how far a picture may shrink for `_level`, which holds as many rows
+_LEVEL_LEAST: Final = 1024  # new pixels, below which `_level` takes longer to prepare than it saves
+_LINEAR_LEAST: Final = 100000  # the same for `LINEAR`
+_PARTS: Final = 16  # the parts of a picture that the cores share out in `_level`
+_SHARED: Final = 100000  # samples, below which one core copies them before others have woken
 
 Matrix = Fixed[f64, (3, 3)]  # takes x, y and 1 to a new place, times the third number it gives
 
@@ -35,29 +41,43 @@ class Rules(Struct):
     kernel: Kernel
     clamp: Clamp
     conserve_flux: bool  # whether each value is multiplied by the old area a new pixel covers
+    has_alpha: bool  # whether the last channel is an alpha, by which the colours are multiplied
 
 
-def warped[T: Number](
+def warped[T: Number, W: Number](
     samples: Array[T, 3], back: Matrix, height: int, width: int, rules: Rules,
-    load: Callable[[T], f64], store: Callable[[f64], T],
-) -> Array[T, 3]:
+    load: Callable[[T], f64], store: Callable[[f64], W],
+) -> Array[W, 3]:
     """The picture `samples` moved, at `height` by `width`. `back` takes a new place, x, y and 1, to
-    the old one.
+    the old one. Colours that are multiplied by an alpha are divided by the new one.
 
     A new pixel whose place is outside the old picture, or behind the eye in a perspective, gets
     `rules.fill`. An old pixel that is not a finite number counts as missing: the others are
     weighed without it, and the result is NaN when they carry less than half of the weight."""
     rows, columns, channels = samples.shape
-    out: Array[T, 3] = Array.zeros((height, width, channels), T)
+    out: Array[W, 3] = Array.zeros((height, width, channels), W)
     outside = store(rules.fill)
     volume = abs(determinant(back))
     # Without a perspective every new pixel covers as many old ones.
     is_even = back[2, 0] == 0.0 and back[2, 1] == 0.0
     even_wide = _widened(_length(back[0, 0], back[0, 1]) / back[2, 2]) if is_even else 1.0
     even_tall = _widened(_length(back[1, 0], back[1, 1]) / back[2, 2]) if is_even else 1.0
+    is_level = is_even and back[0, 1] == 0.0 and back[1, 0] == 0.0 and back[2, 2] > 0.0
+    if is_level and _is_worth_it(rules, even_tall, height, width):
+        depth = back[2, 2]
+        area = volume / (depth * depth * depth) if rules.conserve_flux else 1.0
+        return _level(
+            samples,
+            _line(rules.kernel, back[0, 0], back[0, 2], depth, even_wide, columns, width),
+            _line(rules.kernel, back[1, 1], back[1, 2], depth, even_tall, rows, height),
+            rules, area, load, store,
+        )
+    is_together = rules.clamp == Clamp.NONE and channels >= 3
+    is_single = not is_together and not rules.has_alpha
     for row in prange(height):
         across: Array[f64, 1] = Array.zeros(columns)
         down: Array[f64, 1] = Array.zeros(rows)
+        sums: Array[f64, 1] = Array.zeros(0 if is_single else channels)
         for column in range(width):
             depth = back[2, 0] * f64(column) + back[2, 1] * f64(row) + back[2, 2]
             x = (back[0, 0] * f64(column) + back[0, 1] * f64(row) + back[0, 2]) / depth
@@ -76,13 +96,254 @@ def warped[T: Number](
             left, wide_count = line_weights(rules.kernel, x, wide, columns, across)
             top, tall_count = line_weights(rules.kernel, y, tall, rows, down)
             area = volume / (depth * depth * depth) if rules.conserve_flux else 1.0
+            if is_single:
+                for channel in range(channels):
+                    value = _weighed(
+                        samples, top, tall_count, left, wide_count, channel, down, across,
+                        rules.clamp, load,
+                    )
+                    out[row, column, channel] = store(value * area)
+                continue
+            if is_together:
+                _add_up(samples, top, tall_count, left, wide_count, down, across, sums, load)
             for channel in range(channels):
-                value = _weighed(
-                    samples, top, tall_count, left, wide_count, channel, down, across, rules.clamp,
-                    load,
-                )
-                out[row, column, channel] = store(value * area)
+                if not is_together or not isfinite(sums[channel]):
+                    sums[channel] = _weighed(
+                        samples, top, tall_count, left, wide_count, channel, down, across,
+                        rules.clamp, load,
+                    )
+            if rules.has_alpha:
+                _divide(sums)
+            for channel in range(channels):
+                out[row, column, channel] = store(sums[channel] * area)
     return out
+
+
+def _is_worth_it(rules: Rules, tall: f64, height: int, width: int) -> bool:
+    """Whether `_level` is faster than one pixel after the other, where each new row covers `tall`
+    old ones. It has to be prepared, and saves little for `LINEAR`, which weighs 4 pixels."""
+    if rules.clamp != Clamp.NONE or rules.kernel == Kernel.NEAREST or tall > _LEVEL_MOST:
+        return False
+    least = _LINEAR_LEAST if rules.kernel == Kernel.LINEAR and tall == 1.0 else _LEVEL_LEAST
+    return height * width >= least and height >= 16
+
+
+class _Line(Struct):
+    """For each new column, or each new row, the old ones it is made of."""
+
+    first: Array[int, 1]  # the first that counts
+    count: Array[int, 1]  # how many do, 0 for one outside the old picture
+    share: Array[f64, 2]  # how much each counts
+
+
+def _line(
+    kernel: Kernel, step: f64, start: f64, depth: f64, widened: f64, length: int, wanted: int
+) -> _Line:
+    """The `_Line` of `wanted` new columns or rows, of which number i lies at
+    (`step` · i + `start`) / `depth` in the old picture, whose side is `length`."""
+    room = min(length, int(2.0 * kernel_reach(kernel) * widened) + 2)
+    line = _Line(
+        Array.zeros(wanted, int), Array.zeros(wanted, int), Array.zeros((wanted, room), f64)
+    )
+    shares: Array[f64, 1] = Array.zeros(length)
+    for i in range(wanted):
+        place = (step * f64(i) + start) / depth
+        if place >= -0.5 and place < f64(length) - 0.5:
+            first, count = line_weights(kernel, place, widened, length, shares)
+            line.first[i] = first
+            line.count[i] = count
+            for j in range(count):
+                line.share[i, j] = shares[j]
+    return line
+
+
+def _level[T: Number, W: Number](
+    samples: Array[T, 3], across: _Line, down: _Line, rules: Rules, area: f64,
+    load: Callable[[T], f64], store: Callable[[f64], W],
+) -> Array[W, 3]:
+    """`warped` for a shift, a scaling or a mirror image, where the rows stay level. Every new pixel
+    of a column then weighs the same old columns, so an old row is added up once for all the new
+    rows that read it. The sums are those of `_add_up`, number by number."""
+    channels, room = samples.shape[2], down.share.shape[1]
+    height, width = down.first.size, across.first.size
+    out: Array[W, 3] = Array.zeros((height, width, channels), W)
+    part = (height + _PARTS - 1) // _PARTS
+    parts: Array[W, 4] = Array.zeros(((height + part - 1) // part, part, width, channels), W)
+    for place in prange(parts.shape[0]):
+        near: Array[f64, 2] = Array.zeros((room, width * channels))
+        held: Array[int, 1] = Array.fill(room, -1)  # the old row that each of `near` is of
+        line: Array[f64, 1] = Array.zeros(width * channels)
+        made: Array[W, 2] = Array.zeros((width, channels), W)
+        for row in range(place * part, min(height, place * part + part)):
+            for source in range(down.first[row], down.first[row] + down.count[row]):
+                if held[source % room] != source:
+                    held[source % room] = source
+                    _add_across(line, samples, source, across, load)
+                    near[source % room, :] = line
+            _add_down(made, near, samples, row, across, down, rules, area, load, store)
+            parts[place, row - place * part, :, :] = made
+    if out.size < _SHARED:
+        for row in range(height):
+            out[row, :, :] = parts[row // part, row % part, :, :]
+        return out
+    for row in prange(height):
+        out[row, :, :] = parts[row // part, row % part, :, :]
+    return out
+
+
+def _add_across[T: Number](
+    line: InOut[Array[f64, 1]], samples: Array[T, 3], row: int, across: _Line,
+    load: Callable[[T], f64],
+) -> None:
+    """Puts in `line` the sums across an old `row`, one for each channel of each new column."""
+    channels, width = samples.shape[2], across.first.size
+    assert 0 <= row < samples.shape[0] and line.size == width * channels
+    with unsafe:
+        for column in range(width):
+            first, count = across.first.unchecked[column], across.count.unchecked[column]
+            assert first >= 0 and first + count <= samples.shape[1]
+            for channel in range(channels):
+                total = 0.0
+                if count == 4:
+                    # Written out, as only a loop of known length is unrolled.
+                    for j in range(4):
+                        sample = load(samples.unchecked[row, first + j, channel])
+                        total += sample * across.share.unchecked[column, j]
+                else:
+                    for j in range(count):
+                        sample = load(samples.unchecked[row, first + j, channel])
+                        total += sample * across.share.unchecked[column, j]
+                line.unchecked[column * channels + channel] = total
+
+
+def _add_down[T: Number, W: Number](
+    made: InOut[Array[W, 2]], lines: Array[f64, 2], samples: Array[T, 3], row: int,
+    across: _Line, down: _Line, rules: Rules, area: f64, load: Callable[[T], f64],
+    store: Callable[[f64], W],
+) -> None:
+    """Makes a new `row` of what `_add_across` found for the old rows: that of row n is the line
+    n of `lines`, which starts again after its end."""
+    width, channels = made.shape
+    outside = store(rules.fill)
+    totals: Array[f64, 1] = Array.zeros(width * channels)
+    top, count = down.first[row], down.count[row]
+    for i in range(count):
+        _add_line(totals, lines, (top + i) % lines.shape[0], down.share[row, i])
+    if count > 0 and not rules.has_alpha and _are_finite(totals):
+        for column in range(width):
+            for channel in range(channels):
+                made[column, channel] = store(totals[column * channels + channel] * area)
+            if across.count[column] == 0:
+                for channel in range(channels):
+                    made[column, channel] = outside
+        return
+    sums: Array[f64, 1] = Array.zeros(channels)
+    for column in range(width):
+        if count == 0 or across.count[column] == 0:
+            for channel in range(channels):
+                made[column, channel] = outside
+            continue
+        for channel in range(channels):
+            sums[channel] = totals[column * channels + channel]
+            if not isfinite(sums[channel]):
+                sums[channel] = _weighed(
+                    samples, top, count, across.first[column], across.count[column], channel,
+                    down.share[row, :], across.share[column, :], rules.clamp, load,
+                )
+        if rules.has_alpha:
+            _divide(sums)
+        for channel in range(channels):
+            made[column, channel] = store(sums[channel] * area)
+
+
+def _are_finite(numbers: Array[f64, 1]) -> bool:
+    """Whether all `numbers` are finite, without a branch for each."""
+    others = 0
+    for x in range(numbers.size):
+        others += int(not abs(numbers[x]) < inf)
+    return others == 0
+
+
+def _add_line(
+    totals: InOut[Array[f64, 1]], lines: Array[f64, 2], line: int, share: f64
+) -> None:
+    """Adds a `line` of `lines` times `share`. In a loop of its own the processor takes several
+    numbers at once."""
+    assert 0 <= line < lines.shape[0] and totals.size == lines.shape[1]
+    with unsafe:
+        for x in range(totals.size):
+            totals.unchecked[x] += lines.unchecked[line, x] * share
+
+
+def _add_up[T: Number](
+    samples: Array[T, 3], top: int, tall: int, left: int, wide: int, down: Array[f64, 1],
+    across: Array[f64, 1], sums: InOut[Array[f64, 1]], load: Callable[[T], f64],
+) -> None:
+    """Puts in `sums` what `_weighed` finds for each of 3 or 4 channels without a clamp, where every
+    sample is finite; else a sum is not finite. The channels together take half the time."""
+    assert top >= 0 and top + tall <= samples.shape[0] and tall <= down.size
+    assert left >= 0 and left + wide <= samples.shape[1] and wide <= across.size
+    assert sums.size == samples.shape[2] and sums.size >= 3
+    if sums.size == 3:
+        _add_colors(samples, top, tall, left, wide, down, across, sums, load)
+    else:
+        _add_colors_and_alpha(samples, top, tall, left, wide, down, across, sums, load)
+
+
+def _add_colors[T: Number](
+    samples: Array[T, 3], top: int, tall: int, left: int, wide: int, down: Array[f64, 1],
+    across: Array[f64, 1], sums: InOut[Array[f64, 1]], load: Callable[[T], f64],
+) -> None:
+    """`_add_up` for red, green and blue."""
+    with unsafe:
+        red, green, blue = 0.0, 0.0, 0.0
+        for i in range(tall):
+            first, second, third = 0.0, 0.0, 0.0
+            for j in range(wide):
+                share = across.unchecked[j]
+                first += load(samples.unchecked[top + i, left + j, 0]) * share
+                second += load(samples.unchecked[top + i, left + j, 1]) * share
+                third += load(samples.unchecked[top + i, left + j, 2]) * share
+            red += first * down.unchecked[i]
+            green += second * down.unchecked[i]
+            blue += third * down.unchecked[i]
+        sums.unchecked[0] = red
+        sums.unchecked[1] = green
+        sums.unchecked[2] = blue
+
+
+def _add_colors_and_alpha[T: Number](
+    samples: Array[T, 3], top: int, tall: int, left: int, wide: int, down: Array[f64, 1],
+    across: Array[f64, 1], sums: InOut[Array[f64, 1]], load: Callable[[T], f64],
+) -> None:
+    """The same with an alpha."""
+    with unsafe:
+        red, green, blue, alpha = 0.0, 0.0, 0.0, 0.0
+        for i in range(tall):
+            first, second, third, fourth = 0.0, 0.0, 0.0, 0.0
+            for j in range(wide):
+                share = across.unchecked[j]
+                first += load(samples.unchecked[top + i, left + j, 0]) * share
+                second += load(samples.unchecked[top + i, left + j, 1]) * share
+                third += load(samples.unchecked[top + i, left + j, 2]) * share
+                fourth += load(samples.unchecked[top + i, left + j, 3]) * share
+            red += first * down.unchecked[i]
+            green += second * down.unchecked[i]
+            blue += third * down.unchecked[i]
+            alpha += fourth * down.unchecked[i]
+        sums.unchecked[0] = red
+        sums.unchecked[1] = green
+        sums.unchecked[2] = blue
+        sums.unchecked[3] = alpha
+
+
+def _divide(sums: InOut[Array[f64, 1]]) -> None:
+    """Divides the colours in `sums` by the alpha after them, each rounded to `f32` first. An alpha
+    of 0 leaves them."""
+    alpha = f64(f32(sums[sums.size - 1]))
+    for channel in range(sums.size - 1):
+        color = f64(f32(sums[channel]))
+        sums[channel] = color / alpha if alpha != 0.0 else color
 
 
 def _weighed[T: Number](

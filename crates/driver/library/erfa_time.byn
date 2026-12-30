@@ -24,7 +24,7 @@ The full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import cos, fabs, fmod, sin
 
-from erfa_calendar import cal2jd_status, dat_status, jd2cal_status
+from erfa_calendar import cal2jd_status, dat_status, day_status, jd2cal_status, steady_offset
 from erfa_common import D2PI, DAYSEC, DD2R, DJ00, DJM, DJM0, DJM77, ELB, ELG, TDB0, TTMTAI
 from erfa_common import ErfaError, failure, notice
 from erfa_fairhead import fairhead_number
@@ -33,6 +33,7 @@ _BATCH: Final = 64  # the terms of `dtdb`'s series whose sines are computed in o
 _Terms = Fixed[f64, (64,)]  # one number for each of those terms
 
 _TT_MINUS_TAI: Final = 32.184 / 86400.0  # TT − TAI, in days
+_MJD_ZERO: Final = 2400001  # the Julian day number that begins at noon of MJD 0
 _T77_DAYS: Final = 2400000.5 + 43144.0  # 1977 January 1, as a Julian date's whole part
 _T77_MJD: Final = 43144.0 + 32.184 / 86400.0  # 1977 January 1 00:00:32.184 TT, as an MJD
 _TDB0_DAYS: Final = -6.55e-5 / 86400.0  # TDB − TT at TAI 1977 January 1.0, in days
@@ -137,19 +138,21 @@ def utctai_status(utc1: f64, utc2: f64) -> tuple[int, f64, f64]:
     big1 = fabs(utc1) >= fabs(utc2)
     u1 = utc1 if big1 else utc2
     u2 = utc2 if big1 else utc1
-    j, iy, im, id, fd = jd2cal_status(u1, u2)
+    j, jd, fd = day_status(u1, u2)
     if j != 0:
         return (j, 0.0, 0.0)
+    day = jd - _MJD_ZERO
+    steady = steady_offset(day, 1)
+    if steady > 0.0:
+        # The day has 86,400 s, so ERFA's corrections are 0, and needs no year, month and day.
+        a2 = DJM0 - u1
+        a2 += float(day)
+        a2 += fd + steady / DAYSEC
+        return (0, u1, a2) if big1 else (0, a2, u1)
+    _, iy, im, id, _ = jd2cal_status(u1, u2)
     j, dat0 = dat_status(iy, im, id, 0.0)
     if j < 0:
         return (j, 0.0, 0.0)
-    if j == 0 and iy >= 1972 and id < 28:
-        # Within a month of whole leap seconds the day has 86,400 s, so ERFA's corrections are 0.
-        _, z1, z2 = cal2jd_status(iy, im, id)
-        a2 = z1 - u1
-        a2 += z2
-        a2 += fd + dat0 / DAYSEC
-        return (0, u1, a2) if big1 else (0, a2, u1)
     j, dat12 = dat_status(iy, im, id, 0.5)
     if j < 0:
         return (j, 0.0, 0.0)
@@ -234,12 +237,16 @@ def taiutc(tai1: f64, tai2: f64) -> Raises[tuple[f64, f64], ErfaError]:
 
 def utcut1_status(utc1: f64, utc2: f64, dut1: f64) -> tuple[int, f64, f64]:
     """`eraUtcut1` with its status: `(status, ut11, ut12)`, as `utctai_status`'s."""
-    j, iy, im, id, _ = jd2cal_status(utc1, utc2)
+    j, jd, _ = day_status(utc1, utc2)
     if j != 0:
         return (-1, 0.0, 0.0)
-    js, deltat = dat_status(iy, im, id, 0.0)
-    if js < 0:
-        return (-1, 0.0, 0.0)
+    js = 0
+    deltat = steady_offset(jd - _MJD_ZERO, 1)
+    if deltat == 0.0:
+        _, iy, im, id, _ = jd2cal_status(utc1, utc2)
+        js, deltat = dat_status(iy, im, id, 0.0)
+        if js < 0:
+            return (-1, 0.0, 0.0)
     dta = dut1 - deltat
     jw, tai1, tai2 = utctai_status(utc1, utc2)
     if jw < 0:
@@ -272,6 +279,11 @@ def ut1utc_status(ut11: f64, ut12: f64, dut1: f64) -> tuple[int, f64, f64]:
     big1 = fabs(ut11) >= fabs(ut12)
     u1 = ut11 if big1 else ut12
     u2 = ut12 if big1 else ut11
+    known, jd, _ = day_status(u1, u2)
+    if known == 0 and steady_offset(jd - _MJD_ZERO, 6) > 0.0:
+        # No leap second is near enough for UT1 − UTC to be ramped across it.
+        u2 -= duts / DAYSEC
+        return (0, u1, u2) if big1 else (0, u2, u1)
     d1 = u1
     dats1 = 0.0
     js = 0
