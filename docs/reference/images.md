@@ -934,6 +934,10 @@ and enlarging the result back 0.05 and 0.07. Rotating it takes 0.6 seconds with 
 On one core, enlarging a colour picture to 24 million pixels with `BICUBIC` takes 0.16 seconds, a
 grey one 0.04, and one with alpha 0.37.
 
+Pasting a colour picture of that size through a mask, as `composite` does, takes 0.08 seconds on one
+core and 0.03 on 4, `blend` 0.05 and 0.02, and `offset` 0.02 and 0.01. The rows of a mask that are
+mostly empty cost about as much as what they let through.
+
 ## Differences from Pillow
 
 - **An animation is saved by `Image.save_all(fp, frames, ...)`**, where Pillow has
