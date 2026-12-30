@@ -67,7 +67,8 @@ each may carry new features as well as fixes.
 - **Texts keep their filters, and filters their texts**: a title with a shadow from GIMP opens as a
   text whose words can be changed, in the example photo editor too, and `.xcf` files keep both.
   `Editor.change_text` takes what the filters make of the new letters, `Editor.written`. A text no
-  longer turns into pixels when a filter that stays is put on it.
+  longer turns into pixels when a filter that stays is put on it. Shadows and blurs work only around
+  the letters, so typing stays quick in a large picture.
 - **Pictures of the files in the Open dialog**: [`gui.open_file(ui, preview=small)`](docs/reference/gui.md#pictures-of-the-files)
   shows a small picture before each name and a large one of the chosen file, as the example photo
   editor does. The rows of `ui.picture_list` may be higher (`row_height=`) and have no box
