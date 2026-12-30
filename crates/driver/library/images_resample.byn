@@ -14,6 +14,7 @@ more of those at once than of the 64-bit floats that the other samples need.
 from math import ceil, cos, floor, pi, sin
 
 from images_depth import from_float, from_word, nearest_word, to_float
+from images_resample_lines import FEW, Weights, across, down
 
 
 class Resampling(Enum):
@@ -27,14 +28,6 @@ class Resampling(Enum):
     BICUBIC = 3
     BOX = 4
     HAMMING = 5
-
-
-class _Weights(Struct):
-    """Which pixels of a line each pixel of the new line covers, and their weights."""
-
-    values: Array[f64, 2]  # new pixel by covered pixel
-    firsts: Array[int, 1]  # the first pixel each covers
-    counts: Array[int, 1]  # how many each covers
 
 
 class Part(Struct, Copy):
@@ -138,7 +131,13 @@ def multiplied[T: Number](samples: Array[T, 3], times: Callable[[T, T], T]) -> A
     rows, columns, channels = samples.shape
     out: Array[T, 3] = Array.zeros((rows, columns, channels), T)
     for row in prange(rows):
-        if channels == 4:
+        if columns < FEW:
+            for column in range(columns):
+                alpha = samples[row, column, channels - 1]
+                for channel in range(channels - 1):
+                    out[row, column, channel] = times(samples[row, column, channel], alpha)
+                out[row, column, channels - 1] = alpha
+        elif channels == 4:
             # Written out, so that the processor takes several pixels at once.
             for column in range(columns):
                 alpha = samples[row, column, 3]
@@ -160,7 +159,13 @@ def divided[T: Number](samples: Array[T, 3], parted: Callable[[T, T], T]) -> Arr
     rows, columns, channels = samples.shape
     out: Array[T, 3] = Array.zeros((rows, columns, channels), T)
     for row in prange(rows):
-        if channels == 4:
+        if columns < FEW:
+            for column in range(columns):
+                alpha = samples[row, column, channels - 1]
+                for channel in range(channels - 1):
+                    out[row, column, channel] = parted(samples[row, column, channel], alpha)
+                out[row, column, channels - 1] = alpha
+        elif channels == 4:
             for column in range(columns):
                 alpha = samples[row, column, 3]
                 out[row, column, 0] = parted(samples[row, column, 0], alpha)
@@ -249,87 +254,21 @@ def _weighed[T: Number, W: Number](
     to steps of 2⁻²², as Pillow does for 8-bit samples. A side that keeps its length is not
     weighed, and one of the two must change."""
     rows, columns, _ = samples.shape
-    down = _weights(rows, height, filter, part.upper, part.lower, whole)
+    heights = _weights(rows, height, filter, part.upper, part.lower, whole)
     if _keeps(columns, width, part.left, part.right):
-        return _down(samples, down, read, write, weigh)
-    across = _weights(columns, width, filter, part.left, part.right, whole)
+        return down(samples, heights, read, write, weigh)
+    widths = _weights(columns, width, filter, part.left, part.right, whole)
     if _keeps(rows, height, part.upper, part.lower):
-        return _across(samples, across, read, write, weigh)
+        return across(samples, widths, read, write, weigh)
     if rows - height > max(2 * (columns - width), 0):
         # Pillow's rule, which leaves fewer pixels for the second pass.
-        return _across(_down(samples, down, read, write, weigh), across, read, write, weigh)
-    return _down(_across(samples, across, read, write, weigh), down, read, write, weigh)
-
-
-def _across[T: Number, W: Number](
-    samples: Array[T, 3], weights: _Weights,
-    read: Callable[[T], W], write: Callable[[W], T], weigh: Callable[[f64], W],
-) -> Array[T, 3]:
-    """`samples` with their rows weighed by `weights`."""
-    width = len(weights.firsts)
-    rows, _, channels = samples.shape
-    values: Array[W, 2] = Array.zeros((width, weights.values.shape[1]), W)
-    for column in range(width):
-        for i in range(weights.counts[column]):
-            values[column, i] = weigh(weights.values[column, i])
-    out: Array[T, 3] = Array.zeros((rows, width, channels), T)
-    for row in prange(rows):
-        for column in range(width):
-            first = weights.firsts[column]
-            if channels == 3:
-                # The same with each channel named, so that a weight is read once for all.
-                red, green, blue = W(0), W(0), W(0)
-                for i in range(weights.counts[column]):
-                    weight = values[column, i]
-                    red += read(samples[row, first + i, 0]) * weight
-                    green += read(samples[row, first + i, 1]) * weight
-                    blue += read(samples[row, first + i, 2]) * weight
-                out[row, column, 0] = write(red)
-                out[row, column, 1] = write(green)
-                out[row, column, 2] = write(blue)
-                continue
-            for channel in range(channels):
-                total = W(0)
-                for i in range(weights.counts[column]):
-                    total += read(samples[row, first + i, channel]) * values[column, i]
-                out[row, column, channel] = write(total)
-    return out
-
-
-def _down[T: Number, W: Number](
-    samples: Array[T, 3], weights: _Weights,
-    read: Callable[[T], W], write: Callable[[W], T], weigh: Callable[[f64], W],
-) -> Array[T, 3]:
-    """`samples` with their columns weighed by `weights`. A whole row is added at a time, which
-    reads memory in order."""
-    height = len(weights.firsts)
-    rows, columns, channels = samples.shape
-    out: Array[T, 3] = Array.zeros((height, columns, channels), T)
-    for row in prange(height):
-        totals: Array[W, 2] = Array.zeros((columns, channels), W)
-        for i in range(weights.counts[row]):
-            weight = weigh(weights.values[row, i])
-            source = weights.firsts[row] + i
-            if channels == 3:
-                # The same with each channel named, which the compiler can do several of at once.
-                # Four channels gained nothing measurable from it.
-                for column in range(columns):
-                    totals[column, 0] += read(samples[source, column, 0]) * weight
-                    totals[column, 1] += read(samples[source, column, 1]) * weight
-                    totals[column, 2] += read(samples[source, column, 2]) * weight
-                continue
-            for column in range(columns):
-                for channel in range(channels):
-                    totals[column, channel] += read(samples[source, column, channel]) * weight
-        for column in range(columns):
-            for channel in range(channels):
-                out[row, column, channel] = write(totals[column, channel])
-    return out
+        return across(down(samples, heights, read, write, weigh), widths, read, write, weigh)
+    return down(across(samples, widths, read, write, weigh), heights, read, write, weigh)
 
 
 def _weights(
     length: int, wanted: int, filter: Resampling, start: f32, end: f32, whole: bool
-) -> _Weights:
+) -> Weights:
     """The weights that turn the part from `start` to `end` of a line of `length` pixels into one of
     `wanted`; each pixel's add up to 1, but for the rounding `whole` asks for."""
     scale = f64(end - start) / f64(wanted)
@@ -358,7 +297,7 @@ def _weights(
             values[i, j] = weight
         firsts[i] = first
         counts[i] = count
-    return _Weights(values, firsts, counts)
+    return Weights(values, firsts, counts)
 
 
 def _reach(filter: Resampling) -> f64:
