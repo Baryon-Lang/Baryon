@@ -1,10 +1,11 @@
 """Writes the files with text layers of `crates/driver/tests/build/gimp_texts.rs`: has GIMP 3.2 save
-`texts-newer.xcf` and `texts-filtered.xcf`, and GIMP 2.8 `texts-older.xcf`. Run it as root, after `../gimp/prepare_gimp.sh`:
+`texts-newer.xcf` and `texts-filtered.xcf`, and GIMP 2.8 `texts-older.xcf`. Run it as root, after
+`../gimp/prepare_gimp.sh`:
 
     python3 record_texts.py /opt/gimp /opt/gimp28
 
-With a folder that holds the file that `texts.byn` or `texts_filtered.byn` wrote, it has GIMP open that, say what each text
-is, and write it anew, which must leave it in its place:
+With a folder that holds the file that `texts.byn` or `texts_filtered.byn` wrote, it has GIMP open
+that, say what each text is, and write it anew, which must leave it in its place:
 
     python3 record_texts.py /opt/gimp folder
 """
