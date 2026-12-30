@@ -1,0 +1,71 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.33): Alien Map and Hot of GIMP's Colors menu. A
+program imports the functions from `images.filters`.
+
+The maths is in `images_signals`, which names its sources, and is compared there with what GIMP
+gives.
+"""
+
+from images import Image
+from images_checks import check_three
+from images_each import light_changed, numbers_changed
+from images_signals import Broadcast, TooHot, Waves, alien, cooled
+
+_Numbers = tuple[f64, f64, f64]
+
+
+def alien_map(
+    image: Image,
+    frequency: tuple[f64, f64, f64] = (1.0, 1.0, 1.0),
+    phase: tuple[f64, f64, f64] = (0.0, 0.0, 0.0),
+    keep: tuple[bool, bool, bool] = (False, False, False),
+    in_hsl: bool = False,
+) -> Raises[Image, ValueError]:
+    """The picture in colours of another world: the red, the green and the blue of each pixel each
+    go through a sine wave, so that a slow change of brightness becomes bands of colour. `frequency`
+    says how many whole waves lie between black and white, and `phase`, in degrees, where on its
+    wave a middle grey is. `keep` leaves some of the three alone.
+
+    With `in_hsl` the three are the hue, the saturation and the lightness.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("moon.png").convert("RGB")
+        alien_map(photo, (1.0, 2.0, 3.0), phase=(0.0, 90.0, 180.0)).save("alien-moon.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a `frequency` or a `phase` is not finite.
+    """
+    check_three(frequency)
+    check_three(phase)
+    return numbers_changed(image, Waves(frequency, phase, keep, in_hsl), alien)
+
+
+def broadcast_safe(
+    image: Image, system: Broadcast = Broadcast.NTSC, change: TooHot = TooHot.DARKEN
+) -> Raises[Image, ValueError]:
+    """The picture with the colours changed that are too strong for analogue television, where they
+    flicker or buzz: "hot" ones, such as a pure yellow or cyan. All others stay as they are.
+
+    `Broadcast.NTSC` is the system of North America and Japan, and `Broadcast.PAL` that of most
+    other countries. `TooHot.DARKEN` takes light away until the signal can carry the colour,
+    `TooHot.FADE` brings it nearer to a grey that is as light, and `TooHot.BLACKEN` makes it black,
+    which shows where the hot colours are.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        titles = Image.open("titles.png")
+        broadcast_safe(titles, Broadcast.PAL, TooHot.FADE).save("for-television.png")
+    ```
+
+    # Errors
+
+    `ValueError` for a picture in a mode that `images` does not know, which it never makes.
+    """
+    return light_changed(image, (system, change), _cool)
+
+
+def _cool(light: _Numbers, settings: tuple[Broadcast, TooHot]) -> _Numbers:
+    """`cooled` as a function of the settings `broadcast_safe` keeps."""
+    return cooled(light, settings[0], settings[1])

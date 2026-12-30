@@ -65,6 +65,18 @@ warmer: within 0.5
 colour to alpha 1: within 1e-05
 colour to alpha 2: within 1e-05
 colour to alpha 3: within 1e-05
+alien map: within 1e-05
+alien map, other waves: within 1e-05
+alien map, green kept: within 1e-05
+alien map in HSL: within 1e-05
+alien map, hues: within 1e-05
+alien map, hues kept: within 1e-05
+hot, NTSC, darker: within 0.004
+hot, NTSC, less colour: within 0.004
+hot, NTSC, black: within 0.004
+hot, PAL, darker: within 0.004
+hot, PAL, less colour: within 0.004
+hot, PAL, black: within 0.004
 stretch together: within 1e-05
 stretch apart: within 1e-05
 stretch together, perceptual: within 1e-05
@@ -308,87 +320,7 @@ const SOURCES: &[(&str, &str)] = &[
 /// Every case is within its mark.
 #[test]
 fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
-    let directory = package(
-        "gimp-images",
-        &[
-            ("main.byn", include_str!("../fixtures/gimp/marks.byn")),
-            ("tones.byn", include_str!("../fixtures/gimp/tones.byn")),
-            ("hues.byn", include_str!("../fixtures/gimp/hues.byn")),
-            ("spread.byn", include_str!("../fixtures/gimp/spread.byn")),
-            ("blend.byn", include_str!("../fixtures/gimp/blend.byn")),
-            ("blur.byn", include_str!("../fixtures/gimp/blur.byn")),
-            ("smooth.byn", include_str!("../fixtures/gimp/smooth.byn")),
-            ("edges.byn", include_str!("../fixtures/gimp/edges.byn")),
-            (
-                "images_edges.byn",
-                include_str!("../../library/images_edges.byn"),
-            ),
-            ("local.byn", include_str!("../fixtures/gimp/local.byn")),
-            (
-                "images_local.byn",
-                include_str!("../../library/images_local.byn"),
-            ),
-            ("maps.byn", include_str!("../fixtures/gimp/maps.byn")),
-            ("parts.byn", include_str!("../fixtures/gimp/parts.byn")),
-            (
-                "images_parts.byn",
-                include_str!("../../library/images_parts.byn"),
-            ),
-            (
-                "images_recolor.byn",
-                include_str!("../../library/images_recolor.byn"),
-            ),
-            (
-                "images_maps.byn",
-                include_str!("../../library/images_maps.byn"),
-            ),
-            ("lens.byn", include_str!("../fixtures/gimp/lens.byn")),
-            (
-                "images_lens.byn",
-                include_str!("../../library/images_lens.byn"),
-            ),
-            (
-                "images_smooth.byn",
-                include_str!("../../library/images_smooth.byn"),
-            ),
-            (
-                "images_areas.byn",
-                include_str!("../../library/images_areas.byn"),
-            ),
-            (
-                "images_blur.byn",
-                include_str!("../../library/images_blur.byn"),
-            ),
-            (
-                "images_gauss.byn",
-                include_str!("../../library/images_gauss.byn"),
-            ),
-            (
-                "images_tables.byn",
-                include_str!("../../library/images_tables.byn"),
-            ),
-            (
-                "images_blend.byn",
-                include_str!("../../library/images_blend.byn"),
-            ),
-            (
-                "images_spread.byn",
-                include_str!("../../library/images_spread.byn"),
-            ),
-            (
-                "images_hues.byn",
-                include_str!("../../library/images_hues.byn"),
-            ),
-            (
-                "images_tones.byn",
-                include_str!("../../library/images_tones.byn"),
-            ),
-            (
-                "images_colors.byn",
-                include_str!("../../library/images_colors.byn"),
-            ),
-        ],
-    )?;
+    let directory = package("gimp-images", SOURCES)?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp");
     for entry in fs::read_dir(fixtures)? {
         let path = entry?.path();

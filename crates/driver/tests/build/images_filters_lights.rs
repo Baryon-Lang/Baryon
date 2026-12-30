@@ -61,6 +61,6 @@ fn the_page_on_light_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-lights",
         include_str!("../../../../docs/reference/image-lights.md"),
-        1,
+        2,
     )
 }

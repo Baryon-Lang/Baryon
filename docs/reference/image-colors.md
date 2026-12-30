@@ -259,6 +259,53 @@ local 10 of 200 are black, where 10 are strokes
 passes smoothly from one to the next, and the second takes the nearest without passages. Both go by
 the light of a pixel. Colour maps for data are in [plotting](plotting.md).
 
+## Bands of strange colours
+
+`alien_map` sends each of red, green and blue through a sine wave, so that a slow change in the
+picture becomes bands of colour. `frequency` says how many whole waves lie between 0 and full, up to
+any number, and `phase` where on its wave the middle is, in degrees: 0 is on the way up, 90 at the
+top, 180 on the way down. `keep` leaves some of the three as they are, and with `in_hsl` the three
+are hue, saturation and lightness:
+
+> new = 0.5 + 0.5 sin(2π · frequency · (old − 0.5) + phase)
+
+## Colours too strong for television
+
+Analogue television sends a colour as a wave on top of the brightness. A strong and light colour,
+such as pure yellow, makes a signal that is too large, and it flickers or buzzes. GIMP calls such
+colours hot. `broadcast_safe` finds them and changes nothing else. The limits are those of
+SMPTE 170M and ITU-R BT.470: the wave may be 50 units high, and brightness and wave together 110,
+where black to white is 92.5 units for `Broadcast.NTSC` and 100 for `Broadcast.PAL`.
+
+| `change` | What a hot colour becomes |
+| --- | --- |
+| `TooHot.DARKEN` | The same colour with less light |
+| `TooHot.FADE` | As light as before, but nearer to grey |
+| `TooHot.BLACKEN` | Black, which shows where such colours are |
+
+This makes the yellow of a title safe and leaves the sand beside it alone:
+
+```python
+from images import Image
+from images.filters import Broadcast, TooHot, broadcast_safe
+
+
+def main() -> Raises[None, ValueError]:
+    title = Image.new("RGB", (2, 1), "yellow")
+    title.putpixel((1, 0), (200, 180, 90))
+    for change in [TooHot.DARKEN, TooHot.FADE, TooHot.BLACKEN]:
+        safe = broadcast_safe(title, Broadcast.PAL, change)
+        print(change.name, safe.getpixel((0, 0)), safe.getpixel((1, 0)))
+```
+
+It prints:
+
+```text
+DARKEN [201, 201, 0] [200, 180, 90]
+FADE [236, 236, 95] [200, 180, 90]
+BLACKEN [0, 0, 0] [200, 180, 90]
+```
+
 ## From a colour to transparency
 
 `color_to_alpha` finds, for each pixel, the clearest colour that looks the same when laid on
@@ -395,9 +442,12 @@ These differ too:
   Shadows-Highlights and Red Eye Removal.
 - `local_threshold` does not smooth the line between black and white.
 - `gradient_map` and `palette_map` take a list of colours and no gradient or palette by name.
-- Color Exchange and Alien Map are left out. GIMP's manual does not say what they work out. To put
-  one colour in the place of another, select it with
-  [`Selection.by_color`](image-selections.md#by-colour) and lay a picture of the new one there.
+- `broadcast_safe` works out the signal from the light of a colour, as the standards do. GIMP's Hot
+  puts the numbers of the file in the place of the light, so it finds other colours hot near the
+  limit. The rule itself agrees with GIMP's to the 8 bits that Hot works in.
+- Color Exchange is left out. GIMP's manual does not say what it works out. To put one colour in the
+  place of another, select it with [`Selection.by_color`](image-selections.md#by-colour) and lay a
+  picture of the new one there.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 published source or the measurement behind each.

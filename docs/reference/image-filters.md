@@ -15,7 +15,7 @@ come is in [roadmap](../../ROADMAP.md) 4.8.
 | [Relief, prints and tiles](image-prints.md) | 5 functions, `emboss`, `engrave`, `newsprint`, `video_degradation` and `mosaic`, on a page of their own |
 | [Pictures seen through another](image-mapping.md) | 6 functions, from `bump_map` and `displace` to `little_planet` and `fractal_trace`, on a page of their own |
 | [Pictures laid in pieces](image-tiles.md) | 5 functions, from `tile` and `tile_seamless` to `paper_tile` and `recursive_transform`, on a page of their own |
-| [Light in a photograph](image-lights.md) | 5 functions, `bloom`, `vignette`, `supernova`, `sparkle` and `lens_flare`, on a page of their own |
+| [Light in a photograph](image-lights.md) | 6 functions, `bloom`, `vignette`, `supernova`, `sparkle`, `lens_flare` and `gradient_flare`, on a page of their own |
 | [Lamps, and pictures on solid bodies](image-lamps.md) | 5 functions, `lighting`, `on_plane`, `on_sphere`, `on_box` and `on_cylinder`, and the structs `Lamp` and `Material`, on a page of their own |
 | [Shadows, glows and edges of a shape](image-shadows.md) | 6 functions, `drop_shadow`, `long_shadow`, `perspective_shadow`, `inner_glow`, `bevel` and `lift`, on a page of their own |
 | [Pictures by depth, film strips and image maps](image-combine.md) | `depth_merge` and `filmstrip`, on a page of their own |
