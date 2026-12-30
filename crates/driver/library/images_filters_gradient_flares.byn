@@ -144,7 +144,8 @@ def _lay_glow(
     outward = _table(glow.colors, hue, glow.opacity)
     around = _table(glow.around, hue, 1.0)
     reach = _reaches(glow.reach)
-    far, turn = glow.size * radius, (glow.turn + rotation) % 360.0 / 360.0
+    # Each angle by itself first: the sum of two very large ones is no number.
+    far, turn = glow.size * radius, (glow.turn % 360.0 + rotation % 360.0) / 360.0
     rays, thickness, shine = glow.rays, glow.thickness, glow.shine
     left, right = _between(middle[0] - far, middle[0] + far, light.shape[1])
     top, bottom = _between(middle[1] - far, middle[1] + far, light.shape[0])
@@ -207,7 +208,7 @@ def _lay_discs(
         check_finite(angle)
         direction = radians(angle % 360.0)
     direction += radians(rotation % 360.0)
-    turn = radians((discs.turn + rotation) % 360.0)
+    turn = radians(discs.turn % 360.0 + rotation % 360.0)
     chance = Philox(discs.seed)
     for _ in range(discs.count):
         place, share = chance.uniform(), chance.uniform()

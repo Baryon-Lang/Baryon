@@ -390,6 +390,19 @@ fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
             "the dataset holds more values than an int counts, so the file is damaged".to_owned(),
         );
     };
+    // Values are stored, but the shape has room for none of them: the shape is damaged, and the
+    // dataset would read as empty with nothing said (issue #3707).
+    let stored = match &dataset.layout {
+        &Layout::Contiguous { address, size } if address != UNDEFINED => size,
+        Layout::Compact(stored) => stored.len() as u64,
+        _ => 0,
+    };
+    if needed == 0 && stored > 0 {
+        return Err(
+            "the dataset holds bytes but its shape has no values, so the file is damaged"
+                .to_owned(),
+        );
+    }
     match &dataset.layout {
         &Layout::Contiguous { address, size } if address != UNDEFINED => {
             if needed > size

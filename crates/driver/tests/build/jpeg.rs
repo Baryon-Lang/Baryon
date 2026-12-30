@@ -65,7 +65,7 @@ longest side: 65535
 ";
 
 /// The library's files that decode a JPEG file, by name.
-const DECODER: [(&str, &str); 4] = [
+const DECODER: [(&str, &str); 8] = [
     (
         "images_limit.byn",
         include_str!("../../library/images_limit.byn"),
@@ -74,6 +74,19 @@ const DECODER: [(&str, &str); 4] = [
     (
         "jpeg_codes.byn",
         include_str!("../../library/jpeg_codes.byn"),
+    ),
+    (
+        "jpeg_cosines.byn",
+        include_str!("../../library/jpeg_cosines.byn"),
+    ),
+    (
+        "jpeg_colors.byn",
+        include_str!("../../library/jpeg_colors.byn"),
+    ),
+    ("jpeg_scan.byn", include_str!("../../library/jpeg_scan.byn")),
+    (
+        "jpeg_ahead.byn",
+        include_str!("../../library/jpeg_ahead.byn"),
     ),
     (
         "jpeg_pixels.byn",
@@ -132,6 +145,50 @@ fn pictures_follow_the_standard_and_damage_is_named() -> io::Result<()> {
     check("jpeg-decode", &files, &lists, EXPECTED)
 }
 
+/// Large files are read side by side, each core some of the rows, and on one core row after row.
+/// Here those ways are made to take every small file, in pieces of a few blocks, and give the same
+/// pictures and errors.
+#[test]
+fn rows_read_side_by_side_are_those_read_in_order() -> io::Result<()> {
+    let ways: [&[(&str, &str)]; 2] = [
+        &[
+            ("_MANY: Final = 200", "_MANY: Final = 1"),
+            ("_LARGE: Final = 100000", "_LARGE: Final = 0"),
+            ("_PIECE: Final = 65536", "_PIECE: Final = 128"),
+            ("_EARLY: Final = 4096", "_EARLY: Final = 64"),
+            ("_APART: Final = 4096", "_APART: Final = 64"),
+            ("cpu_count() == 1", "cpu_count() == 0"),
+        ],
+        &[
+            ("_MANY: Final = 200", "_MANY: Final = 1"),
+            ("_LARGE: Final = 100000", "_LARGE: Final = 0"),
+            ("cpu_count() == 1", "cpu_count() > 0"),
+        ],
+    ];
+    let lists = [
+        ("images.txt", include_str!("../fixtures/jpeg/images.txt")),
+        ("damaged.txt", include_str!("../fixtures/jpeg/damaged.txt")),
+    ];
+    for (place, way) in ways.iter().enumerate() {
+        let texts: Vec<(&str, String)> = DECODER
+            .iter()
+            .map(|(name, text)| {
+                let own = way.iter().fold((*text).to_owned(), |text, (from, to)| {
+                    text.replace(from, to)
+                });
+                (*name, own)
+            })
+            .collect();
+        for (_, to) in *way {
+            assert!(texts.iter().any(|(_, text)| text.contains(to)), "{to}");
+        }
+        let mut files = vec![("main.byn", include_str!("../fixtures/jpeg/decode.byn"))];
+        files.extend(texts.iter().map(|(name, text)| (*name, text.as_str())));
+        check(&format!("jpeg-rows-{place}"), &files, &lists, EXPECTED)?;
+    }
+    Ok(())
+}
+
 /// Grey and colour pictures written at five qualities, with colours whole and halved, are as near
 /// to what they were as in Pillow's files, which are about as long.
 #[test]
@@ -141,4 +198,40 @@ fn written_pictures_are_as_good_as_pillows() -> io::Result<()> {
     files.extend(ENCODER);
     let lists = [("written.txt", include_str!("../fixtures/jpeg/written.txt"))];
     check("jpeg-encode", &files, &lists, WRITTEN)
+}
+
+/// A large picture reads as its quarters do, which are too small for the table that large ones get.
+#[test]
+fn a_large_picture_reads_as_its_quarters() -> io::Result<()> {
+    let files = [("main.byn", include_str!("../fixtures/jpeg/large.byn"))];
+    let expected = "\
+quality 20: 0 of 43264
+quality 75: 0 of 43264
+quality 95: 0 of 43264
+quality 100: 0 of 43264
+";
+    check("jpeg-large", &files, &[], expected)
+}
+
+/// Blocks that are worked out 16 at a time in 32 bits have the samples that each has alone in 64,
+/// and the colours in whole numbers of 16 bits are those of the formulas, for every way of sharing
+/// a colour.
+#[test]
+fn many_blocks_at_once_give_the_samples_of_each_alone() -> io::Result<()> {
+    let mut files = vec![("main.byn", include_str!("../fixtures/jpeg/blocks.byn"))];
+    files.extend(DECODER);
+    let expected = "\
+up to 3: 0 samples differ
+up to 40: 0 samples differ
+up to 500: 0 samples differ
+up to 2000: 0 samples differ
+eighths: 0 samples differ
+1 by 1: 0 colours differ
+1 by 2: 0 colours differ
+2 by 1: 0 colours differ
+2 by 2: 0 colours differ
+1 by 4: 0 colours differ
+2 by 4: 0 colours differ
+";
+    check("jpeg-blocks", &files, &[], expected)
 }

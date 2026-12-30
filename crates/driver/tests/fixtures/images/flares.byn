@@ -1,7 +1,7 @@
 """`gradient_flare` of `images.filters` (roadmap 4.8.10.33), held against its rules."""
 
 from images import Image
-from images.filters import Glow, Reflections, Shine, gradient_flare
+from images.filters import Glow, Reflections, Shine, alien_map, gradient_flare
 from math import cos, hypot, inf, nan, radians, sin
 
 
@@ -119,6 +119,17 @@ def everywhere() -> Raises[None, ValueError]:
     flat = Glow([(0.0, "white")], reach=[(0.5, 0.0)], size=1e6, rays=1000, thickness=0.0)
     huge = Reflections([(0.5, "white")], count=1000, size=1e6, length=1e6, angle=1e300)
     print(gradient_flare(small, (0.5, 0.5), 1e6, [flat.copy()], huge.copy(), 1e300, -1e300).size)
+    # Two angles whose sum is past the largest float.
+    most = 1.7e308
+    for rays in [0, 8]:
+        turned = Glow(white(), turn=most, rays=rays)
+        print(gradient_flare(small, glows=[turned], reflections=None, rotation=most).size)
+    corners = Reflections(white(), turn=most, sides=5)
+    print(gradient_flare(small, glows=[], reflections=corners, rotation=most).size)
+    # Alien Map with waves that start very far along, or are very short.
+    late = alien_map(small, phase=(most, -most, most))
+    print(same(late, alien_map(small, phase=(most % 360.0, -most % 360.0, most % 360.0))))
+    print(alien_map(small, (most, -most, most)).getpixel((0, 0))[1] <= 255)
 
 
 def white() -> list[tuple[f64, str]]:

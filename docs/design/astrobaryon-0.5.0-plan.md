@@ -189,6 +189,9 @@ subpackages in scope that AstroBaryon provides, out of all of them (the chief de
 Since 2026-12-23 it is no condition for 1.0.0. By then a third of the names, 246 of 738, was left
 out on purpose, so 75% of all of them could not be reached. The goal for a later 1.x release is 75%
 of the names meant to be built, that is all but those left out (the chief designer, 2026-12-23).
+On 2026-12-25 the chief designer left out 95 more, which took 1.0.0's 69% to 83% with nothing new
+built, so the share says less than it did; [the coverage pages](../reference/astropy-coverage.md)
+give it both ways.
 
 ## Open questions
 

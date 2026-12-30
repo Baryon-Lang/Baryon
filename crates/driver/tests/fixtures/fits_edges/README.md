@@ -10,3 +10,7 @@ with AstroPy and checks what AstroPy reads from each by its negative number.
 the first as the primary HDU before another image, the second in HDU 1 after a primary HDU with no
 axes. `fits.getdata` with no `ext` reads the empty image of both, as AstroPy does (roadmap
 1.9.1309).
+
+`no_axes_with_pcount.fits` holds an empty primary HDU, an `IMAGE` extension with `NAXIS = 0` and
+`PCOUNT = 3`, the image `[1 2 3 4]` and the table of 5 and 6. No data follow a header without axes,
+so the image is HDU 2 and the table HDU 3, as AstroPy counts them (roadmap 1.9.2262).

@@ -150,7 +150,8 @@ The repository should look like someone obsessive built it, because someone did.
 - Third-party content carried in the repository, such as a font's outlines or a data table, is
   listed in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) with its license text and the files
   that hold it, in the same pull request that adds it. Its license must permit the use and be
-  compatible with Apache-2.0 and MIT.
+  compatible with Apache-2.0 and MIT. A ported file names `THIRD-PARTY-NOTICES.md` at its top, and
+  `cargo xtask check-notices` fails when that file has no row there.
 - The one exception is a dataset in [`data/`](data/openngc/README.md), which is never compiled
   into Baryon or packed into a release: its license must allow redistribution, commercial use
   included, but need not be compatible with Apache-2.0 and MIT, as OpenNGC's CC-BY-SA-4.0 is
@@ -191,7 +192,7 @@ dependency must be usable under both licenses (rule 6).
    Linux minutes, so CI saves it for the run that decides the merge. On Linux, CI splits the
    command into four parts on four machines at once (`cargo xtask ci --shard K/4`), which together
    run exactly what `cargo xtask ci` runs. A change to Markdown alone, outside `docs/guide/`, runs
-   only the conflict, roadmap and link checks.
+   only the conflict, roadmap, link and licence notice checks.
 8. Write commits as [Conventional Commits](https://www.conventionalcommits.org/):
    `type(scope): summary`, imperative mood, at most 72 characters, with a body that explains why.
    Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`.

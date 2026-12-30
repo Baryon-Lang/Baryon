@@ -350,9 +350,10 @@ def _many_picked(picked: Array[i64, 1], most: int) -> bool:
 
 
 def many_pairs(first: Array[i64, 1], second: Array[i64, 1]) -> bool:
-    """Whether a sample says that more than about a twelfth of the rows have a different pair of
-    `first` and `second`, so that a sort of the rows by both is faster than numbers for each of
-    them, a hash table for the pairs and a sort of those."""
+    """Whether a sample says that the rows hold so many different pairs of `first` and `second` that
+    a sort of the rows by both is faster than numbers for each of them, a hash table for the pairs
+    and a sort of those: more than about one for eight rows in tables of up to 800,000 rows, more
+    than 100,000 in larger ones, and more than one for twelve rows from 1.2 million rows."""
     rows = len(first)
     if rows < 1000:
         return False
@@ -362,12 +363,12 @@ def many_pairs(first: Array[i64, 1], second: Array[i64, 1]) -> bool:
         # The first key is mixed by itself, or columns that rise in step would give one hash.
         both = _mixed(_mixed(u64(0), _bits(first[row])), _bits(second[row]))
         picked[at] = i64(both >> u64(1))
-    return _many_picked(picked, rows // 6)
+    return _many_picked(picked, max(rows // 6, min(rows // 4, 200000)))
 
 
 def short_runs(keys: Array[i64, 1]) -> bool:
-    """Whether a sample says that most of the `keys` stand in about eight rows or fewer."""
-    return _too_many(keys, len(keys) // 4)
+    """Whether a sample says that most of the `keys` stand in about 32 rows or fewer."""
+    return _too_many(keys, len(keys) // 16)
 
 
 def most_firsts(rows: int) -> int:
@@ -424,7 +425,17 @@ def few_numbers(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
 
 def group_numbers(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
     """`few_numbers` for groups that are reduced without a sort of the rows once their keys are
-    close: it numbers up to about a quarter as many different keys as rows, or 100,000."""
+    close: it numbers up to about a quarter as many different keys as rows, or 100,000. Such a
+    reduction has a place for each number, so close keys of which few are there get numbers
+    without gaps where all the places would not fit in the processor's cache."""
+    low, width = key_range(keys)
+    if width > 65536 and width <= len(keys) + 1024 and not _too_many(keys, width // 4):
+        return _without_gaps(keys, low, width)
+    return sorted_group_numbers(keys, floats)
+
+
+def sorted_group_numbers(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
+    """`group_numbers` for reductions that sort the rows by them: gaps cost those nothing."""
     return _closer(keys, floats, True, _few_unsorted(len(keys)))
 
 
@@ -436,6 +447,29 @@ def _in_order(keys: Array[i64, 1]) -> bool:
         if keys[row] < keys[row - 1]:
             return False
     return True
+
+
+def _without_gaps(keys: Array[i64, 1], low: int, width: int) -> Array[i64, 1]:
+    """A number for each row from 0 up without a gap, in the order of `keys`, which lie in the
+    `width` whole numbers from `low` up. Cost: two passes over the rows and one over those numbers,
+    with an array of `width` integers."""
+    ranks = Array.zeros(width, dtype=i64)
+    for key in keys:
+        ranks[key - low] = 1
+    rank = 0
+    for at in range(width):
+        there = ranks[at]
+        ranks[at] = rank
+        rank += there
+    rows = len(keys)
+    result = Array.zeros(rows, dtype=i64)
+    if rows < SHORT:
+        for row in range(rows):
+            result[row] = ranks[keys[row] - low]
+        return result
+    for row in prange(rows):
+        result[row] = ranks[keys[row] - low]
+    return result
 
 
 def _closer(keys: Array[i64, 1], floats: bool, few: bool, most: int) -> Array[i64, 1]:
@@ -463,21 +497,7 @@ def _closer(keys: Array[i64, 1], floats: bool, few: bool, most: int) -> Array[i6
     if few and many:
         return keys.copy()
     if width <= 4 * rows + 1024:
-        ranks = Array.zeros(width, dtype=i64)
-        for key in keys:
-            ranks[key - low] = 1
-        rank = 0
-        for at in range(width):
-            there = ranks[at]
-            ranks[at] = rank
-            rank += there
-        if rows < SHORT:
-            for row in range(rows):
-                result[row] = ranks[keys[row] - low]
-            return result
-        for row in prange(rows):
-            result[row] = ranks[keys[row] - low]
-        return result
+        return _without_gaps(keys, low, width)
     ids, firsts = _numbered(keys, 0 if many else _most_held(most, rows), True)
     if len(ids) == 0:
         if few:

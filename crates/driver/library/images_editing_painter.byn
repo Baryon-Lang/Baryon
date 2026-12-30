@@ -56,10 +56,7 @@ class Painter(Struct):
         )
 
     def begin(self: InOut[Self]) -> None:
-        """Begins a stroke on the chosen layer, a new step, which `paint` goes on with, or one of
-        the tools that retouch: `clone`, `heal`, `dodge`, `smudge`, `blur` and `sharpen`. A stroke
-        is for one of them. A group and an adjustment have no pixels to paint on, so
-        that after this the tools do nothing there."""
+        """Begins a stroke, as `begin` of `Warper` says."""
         if not (self.layers[self.chosen].has_pixels() or self.is_on_mask):
             self._going = Going.NOTHING
             return

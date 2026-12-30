@@ -1,0 +1,55 @@
+"""`find_peaks` on images of 300 by 500 pixels, which every core shares: few pixels above the
+threshold and many, ties, gaps, wide boxes and circles. `wide.py` prints the same with Photutils
+itself."""
+
+import warnings
+
+from math import nan
+
+from photutils.detection import find_peaks
+
+
+def show(
+    name: str, image: Array[f64, 2], threshold: f64, box: int, separation: f64 | None = None,
+    footprint: Array[bool, 2] | None = None,
+) -> Raises[None, ValueError | RuntimeError]:
+    """Prints how many peaks there are, the sum of their values and one of their places."""
+    if footprint is None:
+        peaks = find_peaks(image, threshold, box_size=box, min_separation=separation)
+    else:
+        peaks = find_peaks(image, threshold, footprint=footprint)
+    if peaks is None:
+        print(name, 0)
+        return
+    places = 0
+    total = 0.0
+    for i in range(len(peaks)):
+        places += (i + 1) * (peaks.y_peak[i] * 500 + peaks.x_peak[i]) % 1000003
+        total += peaks.peak_value[i]
+    print(name, len(peaks), places, f"{total:.6f}")
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    warnings.simplefilter("ignore")
+    noise: Array[f64, 2] = Array.zeros((300, 500))
+    for i in range(300):
+        for j in range(500):
+            place = i * 500 + j
+            noise[i, j] = f64(place * place * 7919 % 1299709) / 13000.0
+    counts = (noise / 10.0).round()
+    gaps = noise.copy()
+    for i in range(300):
+        gaps[i, i * 7 % 500] = nan
+    corner = Array.ones((4, 5), bool)
+    corner[2, 2] = False
+    for name, image, middle, high in [
+        ("noise", noise.copy(), 40.0, 97.0), ("counts", counts, 4.0, 9.5),
+        ("gaps", gaps, 40.0, 97.0), ("below", noise - 200.0, -160.0, -103.0),
+    ]:
+        for box in [1, 2, 3, 5, 25]:
+            show(f"{name} {box}", image, high, box)
+            show(f"{name} {box} low", image, middle, box)
+        for separation in [0.5, 1.0, 1.5, 3.0, 4.0, 9.5, 60.0]:
+            show(f"{name} {separation}", image, high, 3, separation)
+            show(f"{name} {separation} low", image, middle, 3, separation)
+        show(f"{name} corner", image, high, 3, None, corner)

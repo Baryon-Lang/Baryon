@@ -1,0 +1,117 @@
+"""Internal file of the image library (roadmap 4.8.13.1): whether a colour looks like another, for
+the selections by colour. A program cannot import this file.
+
+`ciede2000` of `images_colors` takes angles, sines and powers for every pair. A selection only asks
+whether the difference is above a threshold, and mostly it is far from it. So the difference is
+worked out here by products and square roots, right to `_DOUBT`, and `ciede2000` is asked where that
+leaves it open. The answers are the same.
+
+Source: CIE 142-2001, in the notation of Sharma, Wu and Dalal, "The CIEDE2000 color-difference
+formula" (Color Research and Application 30, 2005).
+"""
+
+from math import atan2, cos, degrees, exp, radians, sin, sqrt
+
+from images_colors import ciede2000
+
+_DOUBT: Final = 0.000001  # what the difference is off by at most, and a thousand times as much
+_FULL: Final = 6103515625.0  # 25 to the 7th
+_MOST_TURN: Final = 0.8661  # a little above the sine of 60 degrees
+
+
+class Wanted(Struct, Copy):
+    """The colour that others are compared with, and how near they have to be."""
+
+    lab: tuple[f64, f64, f64]
+    chroma: f64
+    threshold: f64  # the greatest CIEDE2000 difference
+    below: f64  # the squares of the threshold less and plus `_DOUBT`
+    above: f64
+    tilts: tuple[f64, f64, f64, f64, f64, f64]  # cosines and sines of 30, 6 and 63 degrees
+
+
+def wanted_of(lab: tuple[f64, f64, f64], threshold: f64) -> Wanted:
+    """What `looks_like` compares with, for a colour in CIE Lab."""
+    least, most = max(0.0, threshold - _DOUBT), threshold + _DOUBT
+    first, second, third = radians(30.0), radians(6.0), radians(63.0)
+    tilts = (cos(first), sin(first), cos(second), sin(second), cos(third), sin(third))
+    chroma = sqrt(lab[1] * lab[1] + lab[2] * lab[2])
+    return Wanted(lab, chroma, threshold, least * least, most * most, tilts)
+
+
+def looks_like(lab: tuple[f64, f64, f64], wanted: Wanted) -> bool:
+    """Whether the CIEDE2000 difference of `lab` from the colour that is `wanted` is the threshold
+    or less, just as `ciede2000` says."""
+    told = nearly_like(lab, wanted)
+    return told == 1 if told >= 0 else ciede2000(lab, wanted.lab) <= wanted.threshold
+
+
+def nearly_like(lab: tuple[f64, f64, f64], wanted: Wanted) -> int:
+    """`looks_like` for a `lab` that may be off by a hundredth of `_DOUBT`: 1 for yes, 0 for no, and
+    -1 where the difference is too near the threshold to say."""
+    light, a1, b1 = lab
+    other, a2, b2 = wanted.lab
+    mean = 0.5 * (sqrt(a1 * a1 + b1 * b1) + wanted.chroma)
+    stretch = 1.5 - 0.5 * sqrt(_saturated(mean))
+    a1, a2 = a1 * stretch, a2 * stretch
+    chroma1, chroma2 = sqrt(a1 * a1 + b1 * b1), sqrt(a2 * a2 + b2 * b2)
+    chroma, middle = 0.5 * (chroma1 + chroma2), 0.5 * (light + other) - 50.0
+    middle *= middle
+    by_light = (other - light) / (1.0 + 0.015 * middle / sqrt(20.0 + middle))
+    by_chroma = (chroma2 - chroma1) / (1.0 + 0.045 * chroma)
+    # The rotation can take away three quarters of the square of the chroma's part.
+    if by_light * by_light + 0.25 * by_chroma * by_chroma > wanted.above:
+        return 0
+    product = chroma1 * chroma2
+    if product < 0.0000001:
+        # A grey has no hue, and what rounding leaves of one counts for no more than this.
+        spare = 6.0 * sqrt(product) + _DOUBT
+        found = sqrt(by_light * by_light + by_chroma * by_chroma)
+        if abs(found - wanted.threshold) <= spare:
+            return -1
+        return int(found < wanted.threshold)
+    # The mean hue is the way half between the two, whose cosine and sine these are.
+    x, y = a1 * chroma2 + a2 * chroma1, b1 * chroma2 + b2 * chroma1
+    size = sqrt(x * x + y * y)
+    if size < 0.0001 * product:
+        # Colours of opposite hues, where the formula jumps.
+        return -1
+    x, y = x / size, y / size
+    dot, cross = a1 * a2 + b1 * b2, a1 * b2 - a2 * b1
+    by_hue = 0.0
+    if dot >= 0.0:
+        by_hue = cross * sqrt(2.0 / (product + dot))
+    else:
+        by_hue = sqrt(2.0 * (product - dot))
+        by_hue = by_hue if cross > 0.0 else -by_hue
+    x2, y2 = x * x - y * y, 2.0 * x * y
+    x3, y3 = x2 * x - y2 * y, y2 * x + x2 * y
+    x4, y4 = x2 * x2 - y2 * y2, 2.0 * x2 * y2
+    tilts = wanted.tilts
+    uneven = (
+        1.0 - 0.17 * (x * tilts[0] + y * tilts[1]) + 0.24 * x2
+        + 0.32 * (x3 * tilts[2] - y3 * tilts[3]) - 0.20 * (x4 * tilts[4] + y4 * tilts[5])
+    )
+    by_hue = by_hue / (1.0 + 0.015 * chroma * uneven)
+    total = by_light * by_light + by_chroma * by_chroma + by_hue * by_hue
+    both, turning = by_chroma * by_hue, 2.0 * sqrt(_saturated(chroma))
+    most = _MOST_TURN * turning * abs(both)
+    if total + most < wanted.below:
+        return 1
+    if total - most > wanted.above:
+        return 0
+    if x < 0.0 or y < 0.0:
+        # Between 0 and 90 degrees nothing is left of the turn that blues need.
+        hue = degrees(atan2(y, x))
+        away = ((hue + 360.0 if hue < 0.0 else hue) - 275.0) / 25.0
+        total -= both * turning * sin(radians(60.0 * exp(-away * away)))
+    if total < wanted.below:
+        return 1
+    return 0 if total > wanted.above else -1
+
+
+def _saturated(chroma: f64) -> f64:
+    """How much of the way to 1 the 7th power of `chroma` is, half at 25."""
+    square = chroma * chroma
+    seventh = square * square * square * chroma
+    return seventh / (seventh + _FULL)
