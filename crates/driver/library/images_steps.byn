@@ -1,5 +1,5 @@
-"""Internal file of the image library (roadmap 4.8.98): a table that answers for a function from a
-number to an 8-bit sample. A program cannot import this file.
+"""Internal file of the image library (roadmap 4.8.98): tables that answer for a function from a
+number to an 8-bit sample, or to one of 16 bits. A program cannot import this file.
 
 The last things most filters do to a sample are powers, which take longer than all the rest. But the
 result is one of 256 samples, and between the places where it goes from one to the next, nothing is
@@ -7,12 +7,19 @@ left to work out. So the numbers from 0 to 1 are cut into 65,536 cells, and a ce
 changes, nor in its neighbours, holds its sample. Fewer than 800 do not, and there the function
 itself is asked. So the results are those of the function, every one, and a number that is off by
 less than a cell is as good as the exact one wherever a cell answers.
+
+For 16 bits hardly a cell would hold one sample. There each of fewer cells holds a parabola, and how
+far it may be from the function. Only where that could tip a number to the next sample is the
+function asked.
 """
 
 from images_colors import encoded
+from images_tables import NUMBER_ERROR
 
 _CELLS: Final = 65536
 _PLACES: Final = 16384
+_PIECES: Final = 1024
+_ROUNDING: Final = 0.000001  # samples; far more than the last digits of a number can be
 
 
 class Steps(Struct):
@@ -51,6 +58,50 @@ def step_at(number: f64, steps: Steps) -> int:
     # The place is inside, for a NaN too, so its check is left out.
     with unsafe:
         return int(steps.samples.unchecked[min(int(kept * _CELLS), _CELLS - 1)])
+
+
+class Bends(Struct):
+    """The table for one function to 16 bits."""
+
+    pieces: Array[f64, 2]  # the three numbers of each parabola, and how far off it may be
+
+
+def bends_of[S](change: Callable[[f64, S], f64], settings: S) -> Bends:
+    """The table for `change`, which gives the place among the samples, from 0 to 65535, for a
+    number from 0 to 1."""
+    pieces = Array.zeros((_PIECES, 4), f64)
+    for piece in prange(_PIECES):
+        found = Array.zeros(9, f64)
+        for i in range(9):
+            found[i] = change((piece + i / 8) / _PIECES, settings)
+        rise, bend = found[8] - found[0], 2.0 * (found[0] - 2.0 * found[4] + found[8])
+        first = rise - bend
+        off = 0.0
+        for i in range(9):
+            place = i / 8
+            off = max(off, abs(found[i] - (found[0] + place * (first + place * bend))))
+        pieces[piece, 0], pieces[piece, 1], pieces[piece, 2] = found[0], first, bend
+        # Where the function has a corner between two of the nine places, the parabola may be off by
+        # more than it is at them, but by less than 16 times that.
+        steepest = _PIECES * (abs(rise) + abs(bend))
+        pieces[piece, 3] = 16.0 * off + steepest * NUMBER_ERROR + _ROUNDING
+    return Bends(pieces)
+
+
+def bend_at(number: f64, bends: Bends) -> int:
+    """The sample for `number` from 0 to 1, which may be off by `NUMBER_ERROR`, or -1 where the
+    function has to be asked."""
+    place = max(0.0, min(number, 1.0)) * _PIECES
+    piece = min(int(place), _PIECES - 1)
+    apart = place - piece
+    # Inside, as in `step_at`.
+    with unsafe:
+        found = bends.pieces.unchecked[piece, 0] + apart * (
+            bends.pieces.unchecked[piece, 1] + apart * bends.pieces.unchecked[piece, 2]
+        )
+        doubt = bends.pieces.unchecked[piece, 3]
+    sample = int(found + 0.5)
+    return sample if abs(found - sample) < 0.5 - doubt else -1
 
 
 def encoded_places() -> Array[f64, 1]:
