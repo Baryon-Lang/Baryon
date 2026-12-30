@@ -18,6 +18,7 @@ come is in [roadmap](../../ROADMAP.md) 4.8.
 | [Light in a photograph](image-lights.md) | 5 functions, `bloom`, `vignette`, `supernova`, `sparkle` and `lens_flare`, on a page of their own |
 | [Lamps, and pictures on solid bodies](image-lamps.md) | 5 functions, `lighting`, `on_plane`, `on_sphere`, `on_box` and `on_cylinder`, and the structs `Lamp` and `Material`, on a page of their own |
 | [Shadows, glows and edges of a shape](image-shadows.md) | 6 functions, `drop_shadow`, `long_shadow`, `perspective_shadow`, `inner_glow`, `bevel` and `lift`, on a page of their own |
+| [Pictures by depth, film strips and image maps](image-combine.md) | `depth_merge` and `filmstrip`, on a page of their own |
 | [Frames, wear and stencils](image-decor.md) | 9 functions, from `add_border` and `round_corners` to `stains` and `chrome`, on a page of their own |
 | [Drawings and paintings](image-paintings.md) | 12 functions, from `cartoon` and `oilify` to `brush_strokes` and `weave`, on a page of their own |
 | [Tone mapping and dithering](image-range.md) | 5 functions, `tone_map`, `stress`, `retinex`, `color_to_grey` and `dither`, on a page of their own |

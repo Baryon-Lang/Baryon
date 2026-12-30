@@ -263,6 +263,7 @@ pub const STANDARD_MODULES: [&str; 134] = [
     "images.symmetry",
     "images.transforms",
     "images.vectors",
+    "images.web",
     "spatial",
     "spatial.distance",
     "signal",
