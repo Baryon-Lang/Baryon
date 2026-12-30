@@ -89,7 +89,7 @@ fn symbols(
     (depth, visited): (usize, &mut Visited),
 ) -> Result<(), Failure> {
     visited.first(address, "B-tree node")?;
-    let (level, children) = node(source, address, 0, depth)?;
+    let (level, children) = node(source, address, None, depth)?;
     for child in children {
         if level > 0 {
             symbols(source, child.address, names, found, (depth + 1, visited))?;
@@ -154,9 +154,8 @@ pub(super) struct Child {
     pub(super) key: Vec<u8>,
 }
 
-/// The level and children of the version 1 B-tree node at `address` of the type `kind`, 0 for
-/// a group's and 1 for a chunk index's, `depth` nodes below the root. A chunk key is
-/// `key_size` bytes; a group key is a length.
+/// The level and children of the version 1 B-tree node at `address`, `depth` nodes below the
+/// root. A chunk index's keys are `chunk_key` bytes each; a group's, `None`, are a length each.
 ///
 /// # Errors
 ///
@@ -165,7 +164,7 @@ pub(super) struct Child {
 pub(super) fn node(
     source: &mut Source,
     address: u64,
-    key_size: u64,
+    chunk_key: Option<u64>,
     depth: usize,
 ) -> Result<(u8, Vec<Child>), Failure> {
     if depth > 64 {
@@ -175,14 +174,15 @@ pub(super) fn node(
     let head = source.bytes(address, head_size)?;
     let mut cursor = source.cursor(&head);
     cursor.signature(*b"TREE", "B-tree node")?;
-    let kind = cursor.u8()?;
+    // The node's type: 0 for a group's, 1 for a chunk index's.
+    if cursor.u8()? != u8::from(chunk_key.is_some()) {
+        return Err(
+            "the HDF5 file has a B-tree node of another type than its place asks for".to_owned(),
+        );
+    }
     let level = cursor.u8()?;
     let count = u64::from(cursor.u16()?);
-    let key = if kind == 0 {
-        u64::from(source.lengths)
-    } else {
-        key_size
-    };
+    let key = chunk_key.unwrap_or(u64::from(source.lengths));
     let size = (count + 1) * key + count * u64::from(source.offsets);
     let bytes = source.bytes(address.saturating_add(head_size), size)?;
     let mut cursor = source.cursor(&bytes);

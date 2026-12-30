@@ -10,48 +10,14 @@ Mecke (1995), Cressie (1991).
 
 from math import acos, asin, hypot, inf, pi, sqrt
 
+from astrobaryon_stats_stretches import stretches, stretches_added
 
-class _Pairs(Struct):
-    """Every pair of points once, the first point's pairs first."""
-
-    dx: Array[f64, 1]  # the distance along x
-    dy: Array[f64, 1]  # the distance along y
-    distance: Array[f64, 1]  # the distance between the two
-
-
-def _pairs(data: Array[f64, 2]) -> _Pairs:
-    """The pairs of the points in the rows of `data`."""
-    points = data.shape[0]
-    count = points * (points - 1) // 2
-    dx = Array.zeros(count)
-    dy = Array.zeros(count)
-    distance = Array.zeros(count)
-    at = 0
-    for i in range(points):
-        for j in range(i + 1, points):
-            dx[at] = abs(data[i, 0] - data[j, 0])
-            dy[at] = abs(data[i, 1] - data[j, 1])
-            distance[at] = hypot(dx[at], dy[at])
-            at += 1
-    return _Pairs(dx=dx, dy=dy, distance=distance)
+_MANY: Final = 8192  # pairs; below it, starting the threads costs more than they save
 
 
 def _on(condition: bool) -> f64:
     """1 where `condition` holds and 0 elsewhere, NumPy's product with a mask."""
     return 1.0 if condition else 0.0
-
-
-def _weighted(
-    distance: Array[f64, 1], weights: Array[f64, 1], radii: Array[f64, 1]
-) -> Array[f64, 1]:
-    """The sum at each radius of the `weights` of the pairs closer than it."""
-    sums = Array.zeros(len(radii))
-    for r in range(len(radii)):
-        terms = Array.zeros(len(distance))
-        for k in prange(len(distance)):
-            terms[k] = weights[k] * _on(distance[k] < radii[r])
-        sums[r] = terms.sum()
-    return sums
 
 
 def _ohser_weight(distance: f64, a: f64, b: f64) -> f64:
@@ -103,9 +69,8 @@ class RipleysKEstimator(Struct):
         print(square.poisson(radii))
     ```
 
-    Cost: every pair of points, on every core once their weights are found, and four numbers held
-    for each: 10,000 stars are 50 million pairs and 1.6 GB, but for `"none"` and `"var-width"`,
-    which hold nothing.
+    Cost: every pair of points, on every core, and little memory, as no pair is held: 10,000 stars
+    are 50 million pairs.
     """
 
     area: f64  # the area of the rectangle
@@ -198,34 +163,106 @@ class RipleysKEstimator(Struct):
             for r in range(len(radii)):
                 interior[r] = self.area * interior[r] / f64(points)
             return interior
-        pairs = _pairs(data)
-        weights = Array.zeros(len(pairs.distance))
-        if mode == "ripley":
-            at = 0
-            for i in range(points):
-                for _ in range(i + 1, points):
-                    weights[at] = _ripley_weight(pairs.distance[at], across[i], up[i])
-                    at += 1
-            sums = Array.zeros(len(radii))
-            for r in range(len(radii)):
-                terms = Array.zeros(len(weights))
-                for k in prange(len(weights)):
-                    terms[k] = _on(pairs.distance[k] < radii[r]) / weights[k]
-                sums[r] = self.area * 2.0 * terms.sum() / ordered
-            return sums
-        if mode == "translation":
-            for k in prange(len(weights)):
-                shared = (right - left - pairs.dx[k]) * (top - bottom - pairs.dy[k])
-                weights[k] = 1.0 / shared
-        else:
-            tall = (top - bottom) / (right - left)
-            longer = max(tall, (right - left) / (top - bottom))
-            for k in prange(len(weights)):
-                weights[k] = _ohser_weight(pairs.distance[k], self.area, longer)
-        sums = _weighted(pairs.distance, weights, radii)
+        field = _Field(
+            width=right - left, height=top - bottom, area=self.area, across=across, up=up,
+        )
+        sums = _weighted(data, radii, field, mode)
         for r in range(len(radii)):
-            sums[r] = self.area * self.area / ordered * 2.0 * sums[r]
+            if mode == "ripley":
+                sums[r] = self.area * 2.0 * sums[r] / ordered
+            else:
+                sums[r] = self.area * self.area / ordered * 2.0 * sums[r]
         return sums
+
+
+class _Field(Struct):
+    """The rectangle and where the points lie in it."""
+
+    width: f64  # from its left edge to its right
+    height: f64  # from its bottom edge to its top
+    area: f64  # its area as the caller gives it
+    across: Array[f64, 1]  # how far each point is from the nearer side
+    up: Array[f64, 1]  # how far each point is from the nearer end
+
+
+def _weighted(
+    data: Array[f64, 2], radii: Array[f64, 1], field: _Field, mode: str,
+) -> Array[f64, 1]:
+    """The sum at each of `radii` of the weights that `mode` gives the pairs of points closer than
+    it, as NumPy adds them, each point's pairs with those after it, the first point's first. The
+    pairs are found one stretch of that sum after another, and many of them on every core."""
+    points = data.shape[0]
+    before: Array[int, 1] = Array.zeros(points + 1, int)  # the pairs of the points before each
+    for i in range(points):
+        before[i + 1] = before[i] + points - 1 - i
+    count = before[points]
+    starts = stretches(count)
+    pieces = len(starts) - 1
+    parts: Array[f64, 2] = Array.zeros((pieces, len(radii)))
+    if count < _MANY:
+        for p in range(pieces):
+            parts[p, :] = _stretch(data, radii, field, mode, before, starts[p], starts[p + 1])
+    else:
+        for p in prange(pieces):
+            parts[p, :] = _stretch(data, radii, field, mode, before, starts[p], starts[p + 1])
+    sums = Array.zeros(len(radii))
+    for r in range(len(radii)):
+        sums[r] = stretches_added(parts[:, r].copy(), count)
+    return sums
+
+
+def _stretch(
+    data: Array[f64, 2], radii: Array[f64, 1], field: _Field, mode: str, before: Array[int, 1],
+    start: int, stop: int,
+) -> Array[f64, 1]:
+    """The part of `_weighted` that the pairs from `start` to `stop` add."""
+    size = stop - start
+    points = data.shape[0]
+    first = 0  # the first point of the first pair
+    after = points
+    while after - first > 1:
+        middle = (first + after) // 2
+        if before[middle] <= start:
+            first = middle
+        else:
+            after = middle
+    distance = Array.zeros(size)
+    weights = Array.zeros(size)
+    longer = max(field.height / field.width, field.width / field.height)
+    at = 0
+    i = first
+    second = first + 1 + start - before[first]
+    is_ripley = mode == "ripley"
+    is_translation = mode == "translation"
+    while at < size:
+        across = field.across[i]
+        up = field.up[i]
+        for j in range(second, min(points, second + size - at)):
+            dx = abs(data[i, 0] - data[j, 0])
+            dy = abs(data[i, 1] - data[j, 1])
+            apart = hypot(dx, dy)
+            distance[at] = apart
+            if is_ripley:
+                weights[at] = _ripley_weight(apart, across, up)
+            elif is_translation:
+                weights[at] = 1.0 / ((field.width - dx) * (field.height - dy))
+            else:
+                weights[at] = _ohser_weight(apart, field.area, longer)
+            at += 1
+        i += 1
+        second = i + 1
+    sums = Array.zeros(len(radii))
+    terms = Array.zeros(size)
+    for r in range(len(radii)):
+        radius = radii[r]
+        if is_ripley:
+            for k in range(size):
+                terms[k] = _on(distance[k] < radius) / weights[k]
+        else:
+            for k in range(size):
+                terms[k] = weights[k] * _on(distance[k] < radius)
+        sums[r] = terms.sum()
+    return sums
 
 
 def _closer(data: Array[f64, 2], radii: Array[f64, 1]) -> Array[f64, 1]:

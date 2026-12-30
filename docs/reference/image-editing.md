@@ -96,7 +96,8 @@ thousandths of a second in a `--release` build.
 ### A pen, and brushes from files
 
 `paint` also takes two [`Touch`es](image-brushes.md#a-pen) in place of the two places: where a pen
-was, how hard it was pressed, how it was tilted and when. Then a brush can follow the hand, by its
+was, how hard it was pressed, how it was tilted and when, which the events of a
+[window](window.md#a-pen) say. Then a brush can follow the hand, by its
 [dynamics](image-brushes.md#dynamics). And in place of a `Brush` it takes a
 [`Stamp`](image-brushes.md#marks-from-pictures), whose marks are pictures, such as
 [`load_brush`](image-resources.md#brushes) reads from GIMP's brush files:
@@ -753,6 +754,7 @@ False [255 128  64]
 | `add_mask(Selection.from_image(picture))` | One that shows the more, the brighter `picture` is, as GIMP's "Grayscale copy of layer" does with the layer's own. With it, the bright parts of one exposure lie on another |
 | `edit_mask(on=True)` | Which of the two the other methods change |
 | `remove_mask()` | Takes the mask away: all of the layer shows |
+| `look.mask_is_off = True` with `look()` and `change_look(look)` | Turns the mask off: all of the layer shows, and the mask waits. `False` turns it on again. It can be painted on meanwhile |
 | `remove_mask(apply=True)` | Takes it away and clears what it hid |
 | `mask()` | A copy of the mask as a [`Selection`](image-selections.md), or `None`. `select(mask())` selects what shows |
 | `pixels()` | A copy of what is being changed, the layer's image or its mask as greys: what to give a filter |
@@ -1236,6 +1238,11 @@ room for that and get the colour `background` there, black unless you say anothe
 an alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of the layers, without
 its alpha when nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF
 and JPEG files, and for any other the colours are turned into sRGB. The steps are not saved.
+
+A program builds faster where the names it opens and saves stand in its text, `"photo.png"` or
+`f"photo{k}.png"`: only the writers of those formats are compiled, and the readers of files with
+layers only where a name that `open` gets ends in `.xcf`, `.psd` or `.psb`. A name from outside, such
+as one of a file dialog, keeps them all.
 
 A window that shows squares where the picture is clear asks `alpha(box)` for them. It gives how
 solid each pixel of a part is, 0 to 255, or `None` when all of it is solid, which it finds out

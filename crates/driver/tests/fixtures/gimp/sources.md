@@ -165,6 +165,13 @@ NumPy and SciPy instead.
 | `focus_shares` | Published: the manual, and Perlin and Hoffert (1989) for the midpoint. Our own: how the distance is measured in each shape |
 | `seamlessly_blurred` | Published: the manual |
 
+## Photographs (`images_filters_photos`)
+
+| Function | Source |
+| --- | --- |
+| `shadows_highlights` | Published: N. Moroney, "Local Color Correction Using Non-Linear Masking", IS&T/SID Eighth Color Imaging Conference, 2000, as equations 2 to 5 of J. G. Gomila Salas and J. L. Lisani, "Local Color Correction", Image Processing On Line, 2011. A strength for either end is ours. Not compared with GIMP, whose method is another. Within 2 of 255 steps of the formula in NumPy on SciPy's `gaussian_filter` |
+| `remove_red_eye` | Our own rule: the red becomes the mean of green and blue where it stands out by more than a threshold. Not compared with GIMP |
+
 ## Tone mapping and dithering (`images_range`, `images_stress`, `images_dither`)
 
 These are not compared with GIMP. They follow published papers.
@@ -215,8 +222,8 @@ what GIMP's own files hold in [`../gimp_xcf`](../gimp_xcf/README.md).
 | `convolved` | Published: the definition. Tried: how alpha counts |
 | `balance` | Published: GIMP's manual on Convolution Matrix gives the divisor and the offsets of 128 and 255 |
 | `pixelized` | Published: the manual. Read off: where the blocks lie |
-| `images_ranks` | Published: Huang, Yang and Tang (1979). It gives what `median_blurred` gives |
-| `images_middles` | Published: Huang, Yang and Tang (1979), who count the values of samples. Our own: to count the ranks of the values in their place, so that a sample may have any depth, and a second row of sums |
+| `images_ranks`, `images_order` | Published: Huang, Yang and Tang (1979). They give what `median_blurred` gives |
+| `images_middle_ranks` | Published: Huang, Yang and Tang (1979), who count the values of samples. Our own: to count the ranks of the values in their place, so that a sample may have any depth, and a second row of sums |
 | `median_blurred` | Published: the median. Read off: the shape of the area. Tried: 18 numbers of steps for the alpha |
 | `selected` in `images_areas` | Published: the manual. Read off: the deviation, from a single bright pixel. Tried: which pixels are compared |
 | `curvature_blurred` | Published: Osher and Sethian (1988). Read off: the size of a step |
@@ -239,7 +246,7 @@ what GIMP's own files hold in [`../gimp_xcf`](../gimp_xcf/README.md).
 | `distance_map`, `scaled_to` | Published: Felzenszwalb and Huttenlocher (2012), Rosenfeld and Pfaltz (1966) |
 | `normal_map` | Published: the normal of a surface by central differences |
 
-## Cleaning and wavelets (`images_clean`)
+## Cleaning and wavelets (`images_clean`, `images_nearer`)
 
 These are other methods than GIMP's, so they are not compared with it.
 
@@ -247,14 +254,15 @@ These are other methods than GIMP's, so they are not compared with it.
 | --- | --- |
 | `wavelet_planes` | Published: the B3-spline "a trous" transform, Starck and Murtagh (2006). GIMP's planes differ |
 | `quietened` | Published: Donoho (1995), with the noise of each plane as in Starck and Murtagh. Not the method of GIMP's Noise Reduction |
-| `neighbors_mean` | Published: Harwood, Subbarao, Hakalahti and Davis (1987). GIMP's second form, with groups of four pixels, is left out |
+| `mean_of_nearer` | Published: Harwood, Subbarao, Hakalahti and Davis (1987). GIMP's second form, with groups of four pixels, is left out |
 | `deinterlaced` | Published: line averaging, de Haan and Bellers (1998). The first and last row are our own choice. GIMP's block size is left out |
 
 ## Adding noise (`images_noise`)
 
 All of these follow what GIMP's manual says in words. Their draws are Baryon's own, so a pattern
-cannot be compared with GIMP's. HSV Noise and CIE LCh Noise are left out: the manual
-does not say how their Dulling draws its numbers.
+cannot be compared with GIMP's. HSV Noise and CIE LCh Noise are left out: the manual does not say
+how their Dulling draws its numbers. The normal numbers of `noisy` come from `images_grain`, worked
+out in full or from tables that round to the same sample.
 
 | Function | Source |
 | --- | --- |

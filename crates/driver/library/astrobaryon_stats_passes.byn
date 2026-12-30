@@ -1,0 +1,112 @@
+"""The passes that sigma clipping makes over an image's worth of values, shared among the cores
+(roadmap 4.7.86): counting and copying the finite ones, their mean and their standard deviation,
+each with the bits of the plain call.
+
+NumPy adds a long line pairwise: it halves the line until 128 values are left, adds each piece by
+itself, and adds the pieces' sums two by two on the way back. So the pieces can be added on any
+core, as long as they are cut where NumPy cuts them and joined in its order. `_cuts` finds the
+places and `_joined` keeps the order.
+
+Internal to the standard library.
+"""
+
+from math import isfinite, sqrt
+
+_MANY: Final = 262144  # values; below it the plain call is done before the cores have started
+_PIECE: Final = 8192  # values at most in a piece that one core adds, which its cache holds
+
+
+def _cuts(start: int, count: int, starts: InOut[list[int]]) -> None:
+    """Adds to `starts` where each piece of the `count` values from `start` begins, cut in half
+    as NumPy cuts them, at a multiple of 8, until none is longer than `_PIECE`."""
+    if count <= _PIECE:
+        starts.append(start)
+        return
+    half = count // 2
+    half -= half % 8
+    _cuts(start, half, starts)
+    _cuts(start + half, count - half, starts)
+
+
+def _joined(sums: Array[f64, 1], count: int, at: InOut[int]) -> f64:
+    """The sum of `count` values from the sums of their pieces, `sums[at]` the first, added two by
+    two as `_cuts` cut them. Moves `at` past the pieces it has read."""
+    if count <= _PIECE:
+        at += 1
+        return sums[at - 1]
+    half = count // 2
+    half -= half % 8
+    first = _joined(sums, half, at)
+    return first + _joined(sums, count - half, at)
+
+
+def mean_of(values: Array[f64, 1], count: int) -> f64:
+    """`values[:count].mean()`, to the bit."""
+    if count < _MANY:
+        return values[:count].mean()
+    starts: list[int] = []
+    _cuts(0, count, starts)
+    starts.append(count)
+    sums = Array.zeros(len(starts) - 1)
+    for k in prange(len(sums)):
+        sums[k] = values[starts[k]:starts[k + 1]].sum()
+    at = 0
+    return _joined(sums, count, at) / f64(count)
+
+
+def spread_of(values: Array[f64, 1], count: int, ddof: int = 0) -> f64:
+    """`values[:count].std(ddof=ddof)`, to the bit. It needs memory for one piece on each core,
+    where the plain call squares a whole copy."""
+    if count < _MANY:
+        return values[:count].std(ddof=ddof)
+    mean = mean_of(values, count)
+    starts: list[int] = []
+    _cuts(0, count, starts)
+    starts.append(count)
+    sums = Array.zeros(len(starts) - 1)
+    for k in prange(len(sums)):
+        away = values[starts[k]:starts[k + 1]] - mean
+        away *= away
+        sums[k] = away.sum()
+    at = 0
+    return sqrt(_joined(sums, count, at) / f64(count - ddof))
+
+
+def finite_of(image: Array[f64, 2]) -> Array[f64, 1]:
+    """The finite elements of `image` in C order, row after row. A large image with none missing
+    is counted and copied on every core."""
+    rows = image.shape[0]
+    columns = image.shape[1]
+    count = 0
+    if image.size >= _MANY:
+        for i in prange(rows):
+            count += _finite_in(image[i, :])
+        if count == image.size:
+            return _copied(image).reshape(-1)
+    else:
+        for i in range(rows):
+            count += _finite_in(image[i, :])
+    values = Array.zeros(count)
+    at = 0
+    for i in range(rows):
+        for j in range(columns):
+            if isfinite(image[i, j]):
+                values[at] = image[i, j]
+                at += 1
+    return values
+
+
+def _finite_in(line: Array[f64, 1]) -> int:
+    """How many elements of `line` are finite."""
+    count = 0
+    for i in range(len(line)):
+        count += 1 if isfinite(line[i]) else 0
+    return count
+
+
+def _copied(image: Array[f64, 2]) -> Array[f64, 2]:
+    """A copy of `image`, each row written by the core that takes it."""
+    copy = Array.zeros((image.shape[0], image.shape[1]))
+    for i in prange(image.shape[0]):
+        copy[i, :] = image[i, :]
+    return copy

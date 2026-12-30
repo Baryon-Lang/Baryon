@@ -1,0 +1,70 @@
+"""Compares `ndimage.binary_dilation` with a look at every point of the structure from every pixel,
+on random masks and structures: even sides, structures wider than the masks and than the 255 columns
+that a byte counts, origins, repeats, pixels that may not change and both borders."""
+
+import random
+
+import ndimage
+
+
+def random_mask(rng: InOut[random.Random], rows: int, columns: int, share: f64) -> Array[bool, 2]:
+    """A mask with about `share` of its pixels True."""
+    made: Array[bool, 2] = Array.zeros((rows, columns), dtype=bool)
+    for i in range(rows):
+        for j in range(columns):
+            made[i, j] = rng.random() < share
+    return made
+
+
+def dilated_by_points(
+    input: Array[bool, 2], structure: Array[bool, 2], origin: int, allowed: Array[bool, 2],
+    border: bool,
+) -> Array[bool, 2]:
+    """One dilation: a pixel turns True when a point of `structure`, whose centre lies on a True
+    pixel, falls on it."""
+    rows, columns = input.shape
+    height, width = structure.shape
+    result = input.copy()
+    for i in range(rows):
+        for j in range(columns):
+            if not allowed[i, j]:
+                continue
+            found = False
+            for a in range(height):
+                for b in range(width):
+                    # The pixel whose structure has this point here.
+                    r = i - (a - height // 2 - origin)
+                    c = j - (b - width // 2 - origin)
+                    if structure[a, b]:
+                        inside = r >= 0 and r < rows and c >= 0 and c < columns
+                        found = found or (input[r, c] if inside else border)
+            result[i, j] = found
+    return result
+
+
+def main() -> Raises[None, RuntimeError | IndexError]:
+    rng = random.Random(11)
+    pixels = 0
+    wrong = 0
+    for turn in range(3000):
+        rows = rng.randint(1, 12)
+        columns = rng.randint(1, 40)
+        input = random_mask(rng, rows, columns, rng.choice([0.02, 0.1, 0.5, 0.95]))
+        height = rng.randint(1, 7)
+        width = rng.randint(250, 600) if turn % 100 == 0 else rng.randint(1, 9)
+        structure = random_mask(rng, height, width, rng.choice([0.2, 0.6, 1.1]))
+        origin = rng.randint(-((min(height, width) - 1) // 2), (min(height, width) - 1) // 2)
+        allowed = random_mask(rng, rows, columns, rng.choice([0.7, 1.1]))
+        times = rng.randint(1, 4)
+        border = rng.randint(0, 1)
+        grown = input.copy()
+        for _ in range(times):
+            grown = dilated_by_points(grown, structure, origin, allowed, border == 1)
+        found = ndimage.binary_dilation(
+            input, structure, times, allowed, border_value=border, origin=origin,
+        )
+        for i in range(rows):
+            for j in range(columns):
+                pixels += 1
+                wrong += 1 if found[i, j] != grown[i, j] else 0
+    print(f"{pixels} pixels compared, {wrong} differ")

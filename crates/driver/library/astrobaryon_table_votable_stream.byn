@@ -1,0 +1,94 @@
+"""The bytes of a VOTable's binary rows, decoded from base64 on every core (roadmap 4.2.6.30). A
+program cannot import this file.
+
+The text is cut into parts. Four letters of base64 stand for three bytes, so a part must start after
+a number of letters that four divides: the letters before each cut are counted first, and the cut is
+moved past the few that belong to the part before it.
+"""
+
+from base64 import b64decode
+
+from xml_scan import is_space
+
+_LESS: Final = 60
+_SLASH: Final = 47
+_EQUALS: Final = 61
+_PART: Final = 131072  # the bytes of text that one core takes at a time
+
+
+def _letters(data: Array[u8, 1], start: int, stop: int) -> int:
+    """How many letters of base64 there are from `start` to `stop`, and -1 when anything but those
+    and the four spaces of XML is there."""
+    letters = 0
+    spaces = 0
+    at = start
+    while at < stop:
+        # A run short enough that no count passes 255.
+        end = min(at + 255, stop)
+        few = u8(0)
+        gaps = u8(0)
+        for spot in range(at, end):
+            byte = data[spot]
+            low = byte | u8(32)
+            few += (
+                (u8(low >= u8(97)) & u8(low <= u8(122))) | (u8(byte >= u8(47)) & u8(byte <= u8(57)))
+                | u8(byte == u8(43))
+            )
+            gaps += (
+                u8(byte == u8(32)) | u8(byte == u8(10)) | u8(byte == u8(13)) | u8(byte == u8(9))
+            )
+        letters += int(few)
+        spaces += int(gaps)
+        at = end
+    return letters if letters + spaces == stop - start else -1
+
+
+def stream_bytes(data: Array[u8, 1], start: int) -> tuple[Array[u8, 1], int] | None:
+    """The bytes that the base64 text from byte `start` to the end tag of its element stands for,
+    and where that tag starts. `None` when the text is short or is not plain base64: then it is to
+    be read as any other text, which finds what is wrong."""
+    end = start
+    while end < len(data) and int(data[end]) != _LESS:
+        end += 1
+    # The padding, if any, and up to three letters before it are left to the last part.
+    last = end
+    while last > start and (is_space(int(data[last - 1])) or int(data[last - 1]) == _EQUALS):
+        last -= 1
+    parts = (last - start) // _PART
+    if parts < 2 or end + 1 >= len(data) or int(data[end + 1]) != _SLASH:
+        return None
+    counts: Array[i64, 1] = Array.zeros(parts, dtype=i64)
+    for part in prange(parts):
+        stop = last if part + 1 == parts else start + (part + 1) * _PART
+        counts[part] = _letters(data, start + part * _PART, stop)
+    if counts.min() < 0:
+        return None
+    cuts = [start]
+    before = 0
+    for part in range(1, parts):
+        before += counts[part - 1]
+        at = start + part * _PART
+        left = (4 - before % 4) % 4
+        while left > 0:
+            left -= int(not is_space(int(data[at])))
+            at += 1
+        cuts.append(at)
+    cuts.append(end)
+    decoded: list[Array[u8, 1]] = [Array.zeros(0, u8) for _ in range(parts)]
+    failed = 0
+    for part in prange(parts):
+        try:
+            decoded[part] = b64decode(data[cuts[part] : cuts[part + 1]])
+        except ValueError:
+            failed += 1
+    if failed > 0:
+        return None
+    size = 0
+    for part in range(parts):
+        size += len(decoded[part])
+    whole = Array.zeros(size, u8)
+    at = 0
+    for part in range(parts):
+        whole[at : at + len(decoded[part])] = decoded[part]
+        at += len(decoded[part])
+    return (whole, end)

@@ -23,6 +23,7 @@ from fft_long import transform
 # The most points a grid of `complex128` can have: 2**58, as NumPy's arrays, whose size in bytes
 # must fit in an `i64`.
 _MOST_POINTS: Final = 288230376151711744
+_SHARED: Final = 1000  # the times and frequencies together from which the cores share the sums
 _BLOCK: Final = 128  # the times spread together by the low-rank approximation
 
 
@@ -239,7 +240,7 @@ def extirpolate(
 
 
 class TrigSettings(Struct):
-    """How `trig_sum` sums: AstroPy's `trig_sum` keywords."""
+    """How `trig_sums` sums: AstroPy's `trig_sum` keywords."""
 
     use_fft: bool  # whether to use the fast sums at all, or sum directly
     algorithm: str  # `"lra"`; any other is `"fasper"`
@@ -248,57 +249,23 @@ class TrigSettings(Struct):
     eps: f64  # `"lra"`'s accuracy
 
 
-def trig_sum(
-    t: Array[f64, 1],
-    h: Array[f64, 1],
-    df: f64,
-    n: int,
-    f0: f64,
-    freq_factor: f64,
-    settings: TrigSettings,
-) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
-    """AstroPy's `trig_sum`: `(S, C)` at the `n` frequencies `freq_factor (f0 + df k)`.
-    Any algorithm but `"lra"` is `"fasper"`, as in AstroPy's code. Raises AstroPy's
-    `ValueError` for a step that is not positive, and for the fast sums a `ValueError` for no
-    times, a time that is not finite or whose place on the grid is not (roadmap 1.9.1354), and
-    `"fasper"` settings it cannot spread with: fewer than
-    one grid point per frequency, or `mfft` below 1, above the grid or from 171 on, where its
-    factorial overflows (AstroPy raises `IndexError` or `OverflowError` for some of these)."""
+def _checked(
+    t: Array[f64, 1], df: f64, n: int, freq_factor: f64, settings: TrigSettings,
+) -> Raises[None, ValueError]:
+    """Raises what `trig_sums` says it raises for one of its sums."""
     if df <= 0.0:
         raise ValueError("df must be positive")
-    step = df * freq_factor
-    start = f0 * freq_factor
-    sums_s = Array.zeros(n)
-    sums_c = Array.zeros(n)
     if not settings.use_fft:
-        for k in range(n):
-            f = start + step * f64(k)
-            for j in range(len(t)):
-                angle = 2.0 * pi * f * t[j]
-                sums_c[k] = sums_c[k] + h[j] * cos(angle)
-                sums_s[k] = sums_s[k] + h[j] * sin(angle)
-        return (sums_s, sums_c)
+        return
     if len(t) == 0:
         raise ValueError("zero-size array to reduction operation minimum which has no identity")
     for j in range(len(t)):
         if not isfinite(t[j]):
             raise ValueError(f"the fast methods need finite times; t has {t[j]}")
-    t0 = t.min()
-    weighted = Array.zeros(len(t), complex128)
-    grid = Array.zeros(0, complex128)
-    if settings.algorithm == "lra":
-        for j in range(len(t)):
-            weighted[j] = complex(h[j], 0.0)
-            if start != 0.0:
-                angle = 2.0 * pi * start * (t[j] - t0)
-                weighted[j] = weighted[j] * complex(cos(angle), sin(angle))
-        places = Array.zeros(len(t))
-        for j in range(len(t)):
-            places[j] = (t[j] - t0) * step
-            if not isfinite(places[j] * f64(n) * 5.0):
-                raise ValueError(_too_far(t[j], t0))
-        grid = nufft_lra(places, weighted, n, settings.eps)
-    else:
+    # Each algorithm multiplies in its own order, and only the products it takes must be finite.
+    before = 1.0
+    after = f64(n) * 5.0
+    if settings.algorithm != "lra":
         if settings.oversampling < 1:
             raise ValueError(f"oversampling must be at least 1, not {settings.oversampling}")
         points = f64(n) * f64(settings.oversampling)
@@ -308,27 +275,89 @@ def trig_sum(
         if settings.mfft < 1 or settings.mfft > nfft or settings.mfft > 170:
             message = f"mfft must be from 1 to {min(nfft, 170)} for a grid of {nfft} points"
             raise ValueError(message + f", not {settings.mfft}")
-        places = Array.zeros(len(t))
+        before = f64(nfft)
+        after = 1.0
+    t0 = t.min()
+    step = df * freq_factor
+    for j in range(len(t)):
+        if not isfinite((t[j] - t0) * before * step * after):
+            raise ValueError(_too_far(t[j], t0))
+
+
+def trig_sums(
+    t: Array[f64, 1],
+    h: Array[f64, 2],
+    rows: list[int],
+    factors: list[f64],
+    df: f64,
+    n: int,
+    f0: f64,
+    settings: TrigSettings,
+) -> Raises[Array[f64, 3], ValueError]:
+    """AstroPy's `trig_sum` for several sums over the same times: sum `i` is of the numbers in row
+    `rows[i]` of `h` at the `n` frequencies `factors[i] (f0 + df k)`, its `S` at `[i, 0]` of the
+    result and its `C` at `[i, 1]`. Each sum is one core's work and the cores share the sums, so
+    each has the same bits on any number of them; each core holds the grid of its own sum.
+
+    Any algorithm but `"lra"` is `"fasper"`, as in AstroPy's code. Raises AstroPy's
+    `ValueError` for a step that is not positive, and for the fast sums a `ValueError` for no
+    times, a time that is not finite or whose place on the grid is not (roadmap 1.9.1354), and
+    `"fasper"` settings it cannot spread with: fewer than
+    one grid point per frequency, or `mfft` below 1, above the grid or from 171 on, where its
+    factorial overflows (AstroPy raises `IndexError` or `OverflowError` for some of these)."""
+    for factor in factors:
+        _checked(t, df, n, factor, settings)
+    result = Array.zeros((len(rows), 2, n))
+    if n + len(t) < _SHARED:
+        for i in range(len(rows)):
+            _sum_into(result[i], t, h[rows[i]], df * factors[i], f0 * factors[i], settings)
+        return result
+    for i in prange(len(rows)):
+        _sum_into(result[i], t, h[rows[i]], df * factors[i], f0 * factors[i], settings)
+    return result
+
+
+def _sum_into(
+    sums: InOut[Array[f64, 2]], t: Array[f64, 1], h: Array[f64, 1], step: f64, start: f64,
+    settings: TrigSettings,
+) -> None:
+    """Sets the two rows of `sums` to the `S` and `C` of the numbers `h` at the times `t` and the
+    frequencies `start + step k`, once `_checked` has found nothing wrong with them."""
+    n = sums.shape[1]
+    if not settings.use_fft:
+        for k in range(n):
+            f = start + step * f64(k)
+            for j in range(len(t)):
+                angle = 2.0 * pi * f * t[j]
+                sums[1, k] = sums[1, k] + h[j] * cos(angle)
+                sums[0, k] = sums[0, k] + h[j] * sin(angle)
+        return
+    t0 = t.min()
+    weighted = Array.zeros(len(t), complex128)
+    places = Array.zeros(len(t))
+    grid = Array.zeros(0, complex128)
+    if settings.algorithm == "lra":
+        for j in range(len(t)):
+            weighted[j] = complex(h[j], 0.0)
+            if start != 0.0:
+                angle = 2.0 * pi * start * (t[j] - t0)
+                weighted[j] = weighted[j] * complex(cos(angle), sin(angle))
+            places[j] = (t[j] - t0) * step
+        grid = nufft_lra(places, weighted, n, settings.eps)
+    else:
+        nfft = bitceil(n * settings.oversampling)
         for j in range(len(t)):
             weighted[j] = complex(h[j], 0.0)
             if start > 0.0:
                 angle = 2.0 * pi * start * (t[j] - t0)
                 weighted[j] = weighted[j] * complex(cos(angle), sin(angle))
-            value = (t[j] - t0) * f64(nfft) * step
-            if not isfinite(value):
-                raise ValueError(_too_far(t[j], t0))
-            places[j] = value % f64(nfft)
-        spread = extirpolate(places, weighted, nfft, settings.mfft)
-        turned = transform(spread, 1.0)
-        grid = Array.zeros(n, complex128)
-        for k in range(n):
-            grid[k] = turned[k]
+            places[j] = ((t[j] - t0) * f64(nfft) * step) % f64(nfft)
+        grid = transform(extirpolate(places, weighted, nfft, settings.mfft), 1.0)
     for k in range(n):
         entry = grid[k]
         if t0 != 0.0:
             f = start + step * f64(k)
             angle = 2.0 * pi * t0 * f
             entry = entry * complex(cos(angle), sin(angle))
-        sums_c[k] = entry.real
-        sums_s[k] = entry.imag
-    return (sums_s, sums_c)
+        sums[1, k] = entry.real
+        sums[0, k] = entry.imag

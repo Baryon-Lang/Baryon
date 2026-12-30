@@ -1,0 +1,227 @@
+"""The coefficients of AstroBaryon's polynomial models by `AstroPy`'s names (roadmap 4.2.7.11):
+`model.c1` of a series in one variable and `model.c1_0` of one in two, and the values given to
+them where a model is made, `Polynomial1D(2, c0=1.0, c1=-2.0)`.
+
+A polynomial's degree is a number the running program may read, while the names a class has are
+fixed when it is compiled. So each model keeps the list `coefficients`, of any length, and the
+names of the first ten terms, or of every power up to 3 in each of two variables, are properties
+that read it. A property gives a copy: to change one, `model.coefficients[1].value = 3.0`.
+
+Internal to the standard library. `AstroPy` is copyright (c) 2011-2026, The Astropy
+Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_fittable import copied
+from astrobaryon_models_parameter import Bounds, Parameter, check_constrained
+
+
+class Terms1D(Struct):
+    """What a series in one variable embeds: its coefficients, and the first ten by name."""
+
+    coefficients: list[Parameter]  # `c0` to `c{degree}`, `AstroPy`'s parameters
+
+    @property
+    def c0(self) -> Parameter:
+        """The coefficient of term 0, a copy."""
+        return coefficient(self.coefficients, "c0")
+
+    @property
+    def c1(self) -> Parameter:
+        """The coefficient of term 1, a copy."""
+        return coefficient(self.coefficients, "c1")
+
+    @property
+    def c2(self) -> Parameter:
+        """The coefficient of term 2, a copy."""
+        return coefficient(self.coefficients, "c2")
+
+    @property
+    def c3(self) -> Parameter:
+        """The coefficient of term 3, a copy."""
+        return coefficient(self.coefficients, "c3")
+
+    @property
+    def c4(self) -> Parameter:
+        """The coefficient of term 4, a copy."""
+        return coefficient(self.coefficients, "c4")
+
+    @property
+    def c5(self) -> Parameter:
+        """The coefficient of term 5, a copy."""
+        return coefficient(self.coefficients, "c5")
+
+    @property
+    def c6(self) -> Parameter:
+        """The coefficient of term 6, a copy."""
+        return coefficient(self.coefficients, "c6")
+
+    @property
+    def c7(self) -> Parameter:
+        """The coefficient of term 7, a copy."""
+        return coefficient(self.coefficients, "c7")
+
+    @property
+    def c8(self) -> Parameter:
+        """The coefficient of term 8, a copy."""
+        return coefficient(self.coefficients, "c8")
+
+    @property
+    def c9(self) -> Parameter:
+        """The coefficient of term 9, a copy."""
+        return coefficient(self.coefficients, "c9")
+
+
+class Terms2D(Struct):
+    """What a series in two variables embeds: its coefficients, and those of powers up to 3 by
+    name."""
+
+    coefficients: list[Parameter]  # `AstroPy`'s parameters, in the order of `param_names`
+
+    @property
+    def c0_0(self) -> Parameter:
+        """The coefficient of power 0 of `x` and 0 of `y`, a copy."""
+        return coefficient(self.coefficients, "c0_0")
+
+    @property
+    def c1_0(self) -> Parameter:
+        """The coefficient of power 1 of `x` and 0 of `y`, a copy."""
+        return coefficient(self.coefficients, "c1_0")
+
+    @property
+    def c2_0(self) -> Parameter:
+        """The coefficient of power 2 of `x` and 0 of `y`, a copy."""
+        return coefficient(self.coefficients, "c2_0")
+
+    @property
+    def c3_0(self) -> Parameter:
+        """The coefficient of power 3 of `x` and 0 of `y`, a copy."""
+        return coefficient(self.coefficients, "c3_0")
+
+    @property
+    def c0_1(self) -> Parameter:
+        """The coefficient of power 0 of `x` and 1 of `y`, a copy."""
+        return coefficient(self.coefficients, "c0_1")
+
+    @property
+    def c1_1(self) -> Parameter:
+        """The coefficient of power 1 of `x` and 1 of `y`, a copy."""
+        return coefficient(self.coefficients, "c1_1")
+
+    @property
+    def c2_1(self) -> Parameter:
+        """The coefficient of power 2 of `x` and 1 of `y`, a copy."""
+        return coefficient(self.coefficients, "c2_1")
+
+    @property
+    def c3_1(self) -> Parameter:
+        """The coefficient of power 3 of `x` and 1 of `y`, a copy."""
+        return coefficient(self.coefficients, "c3_1")
+
+    @property
+    def c0_2(self) -> Parameter:
+        """The coefficient of power 0 of `x` and 2 of `y`, a copy."""
+        return coefficient(self.coefficients, "c0_2")
+
+    @property
+    def c1_2(self) -> Parameter:
+        """The coefficient of power 1 of `x` and 2 of `y`, a copy."""
+        return coefficient(self.coefficients, "c1_2")
+
+    @property
+    def c2_2(self) -> Parameter:
+        """The coefficient of power 2 of `x` and 2 of `y`, a copy."""
+        return coefficient(self.coefficients, "c2_2")
+
+    @property
+    def c3_2(self) -> Parameter:
+        """The coefficient of power 3 of `x` and 2 of `y`, a copy."""
+        return coefficient(self.coefficients, "c3_2")
+
+    @property
+    def c0_3(self) -> Parameter:
+        """The coefficient of power 0 of `x` and 3 of `y`, a copy."""
+        return coefficient(self.coefficients, "c0_3")
+
+    @property
+    def c1_3(self) -> Parameter:
+        """The coefficient of power 1 of `x` and 3 of `y`, a copy."""
+        return coefficient(self.coefficients, "c1_3")
+
+    @property
+    def c2_3(self) -> Parameter:
+        """The coefficient of power 2 of `x` and 3 of `y`, a copy."""
+        return coefficient(self.coefficients, "c2_3")
+
+    @property
+    def c3_3(self) -> Parameter:
+        """The coefficient of power 3 of `x` and 3 of `y`, a copy."""
+        return coefficient(self.coefficients, "c3_3")
+
+
+def coefficient(coefficients: list[Parameter], name: str) -> Parameter:
+    """A copy of the one of `coefficients` called `name`. Stops the program where the model's
+    degree has none, as `AstroPy` raises `AttributeError`."""
+    at = _index(coefficients, name)
+    assert at < len(coefficients), f"a polynomial of this degree has no attribute '{name}'"
+    return copied(coefficients[at])
+
+
+def named_coefficients(names: list[str], values: list[f64] | None) -> list[Parameter]:
+    """The parameters `names` of a new polynomial, holding `values`, or 0 without them. Stops the
+    program for `values` of another length."""
+    if values is None:
+        return [Parameter(name, 0.0) for name in names]
+    assert len(values) == len(names), "the coefficients must number as the parameter names"
+    return [Parameter(names[i], values[i]) for i in range(len(names))]
+
+
+def hold_coefficients(
+    parameters: InOut[list[Parameter]], model: str, fixed: dict[str, bool] | None,
+    bounds: Bounds | None,
+) -> None:
+    """Holds and bounds the coefficients of a new `model` as its `fixed=` and `bounds=` say. Stops
+    the program where they name a coefficient the degree does not have."""
+    check_constrained(model, [parameter.name.copy() for parameter in parameters], fixed, bounds)
+    for i in range(len(parameters)):
+        parameters[i]._hold(fixed, bounds)
+
+
+def give_1d(
+    parameters: InOut[list[Parameter]], model: str, given: list[f64 | None], alone: bool,
+) -> None:
+    """Gives the coefficients of a new `model` those of `given`, `c0` and on, that have a value;
+    `alone` says that no list gave the coefficients too."""
+    for n in range(len(given)):
+        value = given[n]
+        if value is not None:
+            _give(parameters, model, f"c{n}", value, alone)
+
+
+def give_2d(
+    parameters: InOut[list[Parameter]], model: str, given: list[f64 | None], alone: bool,
+) -> None:
+    """As `give_1d` for a series in two variables, whose `given` are `c0_0` to `c3_0`, then `c0_1`
+    and on to `c3_3`."""
+    for n in range(len(given)):
+        value = given[n]
+        if value is not None:
+            _give(parameters, model, f"c{n % 4}_{n // 4}", value, alone)
+
+
+def _give(
+    parameters: InOut[list[Parameter]], model: str, name: str, value: f64, alone: bool,
+) -> None:
+    """Gives `value` to the one of `parameters` called `name`. Stops the program with `AstroPy`'s
+    message where there is none, and unless `alone`, when a list gave the coefficients too."""
+    at = _index(parameters, name)
+    assert at < len(parameters), f"{model}.__init__() got an unrecognized parameter '{name}'"
+    assert alone, "give the coefficients as a list or by their names, not both"
+    parameters[at].value = value
+
+
+def _index(parameters: list[Parameter], name: str) -> int:
+    """Where `parameters` holds the one called `name`, or their number where none is."""
+    at = 0
+    while at < len(parameters) and parameters[at].name != name:
+        at += 1
+    return at

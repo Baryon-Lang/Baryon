@@ -427,7 +427,9 @@ Nothing needs to be asked for, `simd` included, and no result shows it: the eigh
 bits of eight calls, and a sum still adds in the order of the loop. On one core of a 2.3 GHz Xeon
 an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a logarithm 2.2 and 4.4, a `sin`
 or a `cos` 1.8 and 5.0, both of one angle 3.2 and 7.8, a power 7.5 and 13 to 19, an `asin` 4.7 and
-8 to 10, an `atan` 3.9 and 11, an `atan2` 4.2 and 13, and a `hypot` 1.8 and 5.9. On an x86-64
+8 to 10, an `atan` 3.9 and 11, an `atan2` 4.2 and 13, and a `hypot` 1.8 and 5.9. A power whose
+exponent is a whole number from 2 to 16 or from -16 to -2, the same in all eight, such as `x ** 3.0`
+or `r ** -6.0`, takes 1.2 to 1.6 nanoseconds in a loop and about 9 outside one. On an x86-64
 processor without AVX2 and fused multiply-add, those from before 2013, the loop takes as long as the
 calls.
 

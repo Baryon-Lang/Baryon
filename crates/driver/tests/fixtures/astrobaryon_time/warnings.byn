@@ -344,6 +344,27 @@ def main():
         check("Time('2040-01-01 23:59:60.5')", log.records(), [
             'ERFA function "dtf2d" yielded 1 of "both of next two"',
         ])
+        # ISO reads the first text and refuses the second, then ISOT reads both. Each warns once,
+        # where AstroPy warns only for ISOT, which reads them all.
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made55 = Time(["2040-01-01", "2041-02-03T04:05:06"])
+        check("Time(['2040-01-01', '2041-02-03T04:05:06'])", log.records(), [
+            'ERFA function "dtf2d" yielded 1 of "dubious year (Note 6)"',
+            'ERFA function "dtf2d" yielded 2 of "dubious year (Note 6)"',
+        ])
+        # Forty dates share a table of the starts of their years, and still count each warning.
+        days = 58849.0 + Array.arange(40).astype(f64) * 365.25
+        yearly = Time(days, format="mjd")
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made56 = yearly.decimalyear
+        check("yearly.decimalyear", log.records(), [
+            'ERFA function "d2dtf" yielded 31 of "dubious year (Note 5)"',
+            'ERFA function "dtf2d" yielded 30 of "dubious year (Note 6)"',
+        ])
+        if made56[3] != 2022.9993150684932 or made56[39] != 2058.999315068493:
+            print("yearly.decimalyear", made56[3], made56[39])
     except ValueError as error:
         print(error.message)
     print("done")

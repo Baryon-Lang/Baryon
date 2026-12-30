@@ -272,9 +272,9 @@ This prints `[2 0 1] [171.  189.5 410. ]`.
 - `a` is read, not changed. Arrays of higher rank and NumPy's `axis=` and `kind=` are not
   built.
 - **Cost:** about `n` steps, whatever the values: numbers are put in order by their bits, eight at
-  a time, on every core above 100,000 elements. Four million random `f64`s take 0.16 s on one core
-  of a 2.3 GHz Xeon and 0.06 on four. Integers in a range not much wider than `n` are counted, in
-  one pass, on one core. Up to six arrays of `n` numbers while it runs.
+  a time, on every core above 100,000 elements. Sixteen million random numbers take 0.70 s on one
+  core of a 2.3 GHz Xeon and 0.32 on four. Integers in a range not much wider than `n` are counted,
+  in one pass, on one core. Up to six arrays of `n` numbers while it runs.
 
 ### Distinct elements
 
@@ -355,6 +355,21 @@ a_sum = 0.0 + pairwise(elements)
 The `0.0` added last is the identity of `+`, so an empty array sums to `0.0`. An `f32` array adds
 in `f32` throughout, as NumPy does. Integer sums add one element at a time: integer addition is
 exact, so the order cannot change the result.
+
+The two halves of the tree do not depend on each other, so from 524,288 elements (4 MB of `f64`) up
+the cores share its largest branches. The bits are the same on any number of cores, and inside a
+[`prange`](parallel-loops.md) loop, where the core that runs the iteration adds alone. A view whose
+elements do not lie side by side, such as a column or `image[::2, ::2]`, is copied 128 elements at a
+time, never whole. `a.mean()` and `a.dot(b)` add in the same way. In milliseconds, on a 2.3 GHz
+Xeon:
+
+| `f64` elements | One core | Four cores | NumPy 2.5.5 |
+| --- | ---: | ---: | ---: |
+| `a.sum()`, 1,000,000 | 0.28 | 0.13 | 0.27 |
+| `a.sum()`, 16,000,000 | 6.8 | 2.3 | 6.7 |
+| `a.dot(a)`, 16,000,000; `(a * a).sum()` in NumPy | 8.2 | 2.6 | 34 |
+| `m.T.sum()`, 3000 × 3000, which NumPy adds in memory order | 13 | 2.6 | 3.5 |
+| `m[::2, 1:].sum()`, 3000 × 3000 | 5.5 | 0.9 | 2.1 |
 
 ### Sums of integers
 
@@ -453,8 +468,8 @@ wraps around; a `--release` build wraps as NumPy does. Complex numbers multiply 
 that result NaN, and an axis of length 0 panics, even when the other axes are long, as NumPy
 raises. An empty result, from a length of 0 in another axis, is fine.
 Along the last axis each row of floats or 64-bit integers is scanned several elements at a time,
-as `a.max()` scans the whole array: `a.max(axis=1)` of 2048 × 2048 `f64`s takes 1.4 ms on a 2.3 GHz
-Xeon, and `a.max(axis=0)` 1.7 ms.
+as `a.max()` scans the whole array, and along the others a row is compared with the results so far
+several elements at a time. 64-bit integers are compared one at a time along those axes.
 
 ```python
 def column_means(samples: Array[f64, 2]) -> Array[f64, 1]:
@@ -468,6 +483,26 @@ def peak_per_channel(signal: Array[f64, 2]) -> Array[f64, 1]:
 ```
 
 Each reduction reads the array once and allocates only its result.
+
+`sum`, `mean`, `var`, `std`, `min` and `max` along one axis of a large `Array` of `f32` or `f64` run
+on every core, with the same bits on any number of them, since no line depends on another: sums and
+means from 524,288 elements, the others from half as many. Up to 1,024 neighbouring lines are
+reduced together, four rows of them at a time, so their results stay in the core's own cache while
+the array goes by. Inside a [`prange`](parallel-loops.md) loop the core that runs the iteration does
+the work alone. A smaller array, one with fewer than 16 elements along its last axis, integers, and
+a tuple of axes are reduced on one core. In milliseconds, for `f64` on a 2.3 GHz Xeon, 15 images of
+1024 × 1024 and a table of 3000 × 3000:
+
+| | One core | Four cores | NumPy 2.5.5 |
+| --- | ---: | ---: | ---: |
+| `images.mean(axis=0)` | 9.5 | 3.6 | 10.8 |
+| `images.std(axis=0)` | 12.8 | 5.6 | 63.9 |
+| `images.max(axis=0)` | 11.2 | 3.8 | 8.9 |
+| `images.mean(axis=2)` | 9.8 | 3.8 | 7.9 |
+| `images.std(axis=2)` | 17.2 | 6.7 | 53.7 |
+| `images.sum(axis=1)` | 6.6 | 2.3 | 6.2 |
+| `table.sum(axis=0)` | 3.2 | 1.3 | |
+| `table.T.std(axis=0)` | 8.3 | 4.0 | |
 
 `any` and `all` of an array of `bool`s take an axis the same way: whether a line holds a `True`, and
 whether it holds nothing else. A line without elements gives `False` for `any` and `True` for `all`,
@@ -612,9 +647,11 @@ def standardize_columns(table: Array[f64, 2]) -> Array[f64, 2]:
     return (table - table.mean(axis=0)) / table.std(axis=0, ddof=1)
 ```
 
-Along an axis, `a.var()` stores the squared differences in an array the size of `a` before
-summing them, since one-pass sums along an axis are not built (roadmap idea I.46): one extra
-array, written and read once.
+Large arrays run [on every core](#reductions-along-an-axis) and store nothing but the result. For
+smaller ones, along any axis but the last, `a.var()` adds each squared difference into its result as
+it is worked out, so the only new memory is the means and the result. Along the last axis, or one
+that only axes of length 1 follow, it stores the squares in an array the size of `a` before summing
+them pairwise: one extra array, written and read once.
 
 ### The matrix product
 
@@ -666,6 +703,10 @@ NumPy 2.5 with OpenBLAS, on a 2.3 GHz Xeon with AVX-512:
 NumPy's lead on large matrices is the fused multiply-add, which rounds a product and its sum once
 and which not every processor has. Baryon rounds each on its own to give the same bits
 everywhere.
+
+When `b` has few columns, up to 24 of `f64` with AVX-512, 12 with AVX and 6 without, `a` is read
+where it lies and not copied first, if its rows are contiguous. A 2000 × 2000 matrix times one of 4
+columns takes 2.1 ms on one core and 1.3 on four.
 
 A matrix and a vector on either side of it, both `f32` or both `f64`, are multiplied with four rows
 of the matrix read together, and a large matrix is shared among the cores: from 200,000 elements up

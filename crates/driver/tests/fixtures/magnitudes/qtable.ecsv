@@ -1,0 +1,20 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string}
+# - {name: m, unit: mag(AB), datatype: float64}
+# - {name: g, unit: dex(cm / s2), datatype: float64}
+# meta: !!omap
+# - __serialized_columns__:
+#     g:
+#       __class__: astropy.units.function.logarithmic.Dex
+#       unit: !astropy.units.Unit {unit: dex(cm / s2)}
+#       value: !astropy.table.SerializedColumn {name: g}
+#     m:
+#       __class__: astropy.units.function.logarithmic.Magnitude
+#       unit: !astropy.units.Unit {unit: mag(AB)}
+#       value: !astropy.table.SerializedColumn {name: m}
+# schema: astropy-2.0
+name m g
+a 20.0 4.4
+b 21.0 2.5

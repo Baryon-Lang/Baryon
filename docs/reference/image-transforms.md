@@ -422,11 +422,12 @@ shrinks with the old pixels too. For a turn of a frame of 4096 by 4096 `f32` num
 | `CUBIC` | 0.4 s | 1.2 s | 2.2 to 2.7 s, order 3 |
 | `LANCZOS` | 0.9 s | 2.8 s | 4.8 to 5.0 s, order 5, which also reads 6 by 6 pixels |
 
-A turn of a photograph of 24 million 8-bit RGB pixels takes 2 seconds with `CUBIC` on 4 cores, where
-`Image.rotate` takes 0.9, because the samples are changed to `f32` and back.
+A turn of a drawn picture of 24 million 8-bit RGB pixels takes 0.4 seconds with `CUBIC` on 4 cores
+and 1.4 on one. A shift, a scaling or a mirror image takes 0.3 and 0.8: there each row is added up
+once for all the new rows that read it.
 
 An array takes one more copy of itself while it is moved, and an `Image` one of its samples
-in `f32`.
+in `f32`. A shift, a scaling or a mirror image takes one more copy of the result.
 
 [`ndimage`](ndimage.md) has SciPy's `affine_transform` for programs that need SciPy's numbers. Its
 splines are read from the whole picture, so one NaN spreads over all of it.

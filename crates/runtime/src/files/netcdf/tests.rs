@@ -466,7 +466,7 @@ fn each_scaling_step_is_in_the_precision_numpy_promotes_it_to() {
     };
     let scaled = |variable: &Variable, stored: f64| {
         let mut element = [0_u8; 8];
-        place(stored, scaling(variable), Pixel::F64, &mut element);
+        place(stored, scaling(variable).unwrap(), Pixel::F64, &mut element);
         f64::from_ne_bytes(element).to_bits()
     };
     let mut mixed = variable(Kind::Short, Kind::Float, Kind::Double);
@@ -483,4 +483,10 @@ fn each_scaling_step_is_in_the_precision_numpy_promotes_it_to() {
     assert_eq!(scaled(&wide, 2_000_000_001.0), 0x41DF_6D64_9EC4_A4DA);
     let single = variable(Kind::Short, Kind::Float, Kind::Float);
     assert_eq!(scaled(&single, 11965.0), 0x40C8_BCB7_2000_0000);
+    let mut several = single.clone();
+    several.attributes[1].values = Values::Numbers(vec![1.0, 2.0]);
+    assert_eq!(
+        scaling(&several).unwrap_err(),
+        "the attribute add_offset of the NetCDF variable v holds 2 numbers, not one"
+    );
 }

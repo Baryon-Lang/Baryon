@@ -38,30 +38,34 @@ pub(crate) fn printed_beside(
 #[test]
 fn counting_ranks_finds_what_sorting_finds() -> io::Result<()> {
     let found = printed_beside(
-        "images-middles",
-        include_str!("../fixtures/images/middles.byn"),
+        "images-middle-ranks",
+        include_str!("../fixtures/images/middle_ranks.byn"),
         &[
             (
                 "images_colors.byn",
                 include_str!("../../library/images_colors.byn"),
             ),
             (
-                "images_middles.byn",
-                include_str!("../../library/images_middles.byn"),
+                "images_middle_ranks.byn",
+                include_str!("../../library/images_middle_ranks.byn"),
             ),
             (
                 "images_smooth.byn",
                 include_str!("../../library/images_smooth.byn"),
             ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
         ],
         &[],
     )?;
-    assert_eq!(found, MIDDLES);
+    assert_eq!(found, RANKED);
     Ok(())
 }
 
-/// What `middles.byn` prints.
-const MIDDLES: &str = "\
+/// What `middle_ranks.byn` prints.
+const RANKED: &str = "\
 1 by 1: 1200 samples, 0 differ
 9 by 1: 10800 samples, 0 differ
 1 by 11: 13200 samples, 0 differ
@@ -85,6 +89,14 @@ fn fast_blurs_are_near_the_exact_means() -> io::Result<()> {
             (
                 "images_motion.byn",
                 include_str!("../../library/images_motion.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
             ),
         ],
         &["motion_in.npy", "motion_out.npy"],
@@ -116,6 +128,14 @@ fn cleaning_filters_follow_their_papers() -> io::Result<()> {
                 include_str!("../../library/images_clean.byn"),
             ),
             (
+                "images_nearer.byn",
+                include_str!("../../library/images_nearer.byn"),
+            ),
+            (
+                "images_middles.byn",
+                include_str!("../../library/images_middles.byn"),
+            ),
+            (
                 "stats_select.byn",
                 include_str!("../../library/stats_select.byn"),
             ),
@@ -132,6 +152,10 @@ fn cleaning_filters_follow_their_papers() -> io::Result<()> {
                 include_str!("../../library/images_tables.byn"),
             ),
             (
+                "images_taps.byn",
+                include_str!("../../library/images_taps.byn"),
+            ),
+            (
                 "images_colors.byn",
                 include_str!("../../library/images_colors.byn"),
             ),
@@ -146,6 +170,44 @@ fn cleaning_filters_follow_their_papers() -> io::Result<()> {
     assert_eq!(found, CLEAN);
     Ok(())
 }
+
+/// The median change of a picture is exact, however it is found.
+#[test]
+fn noise_is_measured_by_the_exact_median() -> io::Result<()> {
+    let found = printed_beside(
+        "images-middles",
+        include_str!("../fixtures/images/middles.byn"),
+        &[
+            (
+                "images_middles.byn",
+                include_str!("../../library/images_middles.byn"),
+            ),
+            (
+                "stats_select.byn",
+                include_str!("../../library/stats_select.byn"),
+            ),
+        ],
+        &[],
+    )?;
+    assert_eq!(found, MIDDLES);
+    Ok(())
+}
+
+/// What `middles.byn` prints.
+const MIDDLES: &str = "\
+small True
+small True
+noise True
+noise True
+few sizes True
+few sizes True
+mostly none True
+mostly none True
+misleading True
+misleading True
+not finite True
+not finite nan
+";
 
 /// What `clean.byn` prints.
 const CLEAN: &str = "\
@@ -229,10 +291,20 @@ fn colours_go_from_one_picture_to_another() -> io::Result<()> {
     let found = printed_beside(
         "images-transfer",
         include_str!("../fixtures/images/transfer.byn"),
-        &[(
-            "images_transfer.byn",
-            include_str!("../../library/images_transfer.byn"),
-        )],
+        &[
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_transfer.byn",
+                include_str!("../../library/images_transfer.byn"),
+            ),
+        ],
         &[
             "transfer_in.npy",
             "transfer_sample.npy",
@@ -251,7 +323,8 @@ one colour: equal
 ";
 
 /// The filters that add noise give what `noise.py` worked out with `NumPy` from the same draws,
-/// and are as strong as GIMP's manual says.
+/// and are as strong as GIMP's manual says. The tables that give the noise of 8 and 16 bits change
+/// no sample.
 #[test]
 fn noise_follows_the_manual_and_the_seed() -> io::Result<()> {
     let found = printed_beside(
@@ -259,16 +332,20 @@ fn noise_follows_the_manual_and_the_seed() -> io::Result<()> {
         include_str!("../fixtures/images/noise.byn"),
         &[
             (
+                "images_noise.byn",
+                include_str!("../../library/images_noise.byn"),
+            ),
+            (
+                "images_grain.byn",
+                include_str!("../../library/images_grain.byn"),
+            ),
+            (
                 "images_colors.byn",
                 include_str!("../../library/images_colors.byn"),
             ),
             (
                 "images_hues.byn",
                 include_str!("../../library/images_hues.byn"),
-            ),
-            (
-                "images_noise.byn",
-                include_str!("../../library/images_noise.byn"),
             ),
             (
                 "images_tones.byn",
@@ -295,7 +372,223 @@ settings of 0 change 0.0
 normal noise of 0.2: mean 0.50, sd 0.100
 even noise of 0.2: 0.300 to 0.700
 hurled at 0.25: 0.25 of the pixels
+1 channels, multiplied False: 0 differ
+1 channels, multiplied True: 0 differ
+2 channels, multiplied False: 0 differ
+2 channels, multiplied True: 0 differ
+3 channels, multiplied False: 0 differ
+3 channels, multiplied True: 0 differ
+4 channels, multiplied False: 0 differ
+4 channels, multiplied True: 0 differ
 ";
+
+/// The filters that sharpen or find edges give a picture of 8 bits the samples they give it as
+/// light, though they take most of them from tables.
+#[test]
+fn sharpening_with_tables_changes_no_sample() -> io::Result<()> {
+    let found = printed_beside(
+        "images-sharpen",
+        include_str!("../fixtures/images/sharpen.byn"),
+        &[
+            (
+                "images_blur.byn",
+                include_str!("../../library/images_blur.byn"),
+            ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_edges.byn",
+                include_str!("../../library/images_edges.byn"),
+            ),
+            (
+                "images_gauss.byn",
+                include_str!("../../library/images_gauss.byn"),
+            ),
+            (
+                "images_outlines.byn",
+                include_str!("../../library/images_outlines.byn"),
+            ),
+            (
+                "images_outlines_floats.byn",
+                include_str!("../../library/images_outlines_floats.byn"),
+            ),
+            (
+                "images_sharpen.byn",
+                include_str!("../../library/images_sharpen.byn"),
+            ),
+            (
+                "images_steps.byn",
+                include_str!("../../library/images_steps.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_taps.byn",
+                include_str!("../../library/images_taps.byn"),
+            ),
+            (
+                "images_tones.byn",
+                include_str!("../../library/images_tones.byn"),
+            ),
+        ],
+        &[],
+    )?;
+    assert_eq!(found, SHARPEN);
+    Ok(())
+}
+
+/// What `sharpen.byn` prints.
+const SHARPEN: &str = "\
+34600 samples in 16 pictures
+unsharp mask 0
+high pass 0
+difference 0
+edge 0
+sobel 0
+laplace 0
+gradient 0
+high pass in 16 bits or floats 0
+difference in 16 bits or floats 0
+edge in 16 bits or floats 0
+edge of floats 0
+laplace of floats 0
+gradient of floats 0
+high pass of floats 0
+";
+
+/// A colour filter that works out each colour of a picture once gives the samples it gives when it
+/// works out every pixel.
+#[test]
+fn each_colour_once_changes_no_sample() -> io::Result<()> {
+    let found = printed_beside(
+        "images-distinct",
+        include_str!("../fixtures/images/distinct.byn"),
+        &[
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_distinct.byn",
+                include_str!("../../library/images_distinct.byn"),
+            ),
+            (
+                "images_hues.byn",
+                include_str!("../../library/images_hues.byn"),
+            ),
+            (
+                "images_spread.byn",
+                include_str!("../../library/images_spread.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_tones.byn",
+                include_str!("../../library/images_tones.byn"),
+            ),
+            (
+                "images_transfer.byn",
+                include_str!("../../library/images_transfer.byn"),
+            ),
+        ],
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        "numbers 0\nlight 0\nstretched, stronger, matched 0 0 0\nfew colours: True\nnoise: False\n"
+    );
+    Ok(())
+}
+
+/// The medians and other ranks that go by the bits of the samples are those of sorting.
+#[test]
+fn ranks_by_bits_are_those_of_sorting() -> io::Result<()> {
+    let found = printed_beside(
+        "images-bitwise",
+        include_str!("../fixtures/images/bitwise.byn"),
+        &[(
+            "images_bitwise.byn",
+            include_str!("../../library/images_bitwise.byn"),
+        )],
+        &[],
+    )?;
+    assert_eq!(found, "79527 samples, 0 bytes and 0 words wrong\n");
+    Ok(())
+}
+
+/// The motion and lens blurs that are added up a row at a time give the samples of the plain ways,
+/// with 8 bits, 16 bits and floats.
+#[test]
+fn sums_of_taps_change_no_sample() -> io::Result<()> {
+    let found = printed_beside(
+        "images-taps",
+        include_str!("../fixtures/images/taps.byn"),
+        &[
+            (
+                "images_blur.byn",
+                include_str!("../../library/images_blur.byn"),
+            ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_gauss.byn",
+                include_str!("../../library/images_gauss.byn"),
+            ),
+            (
+                "images_lens.byn",
+                include_str!("../../library/images_lens.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_taps.byn",
+                include_str!("../../library/images_taps.byn"),
+            ),
+            (
+                "images_tones.byn",
+                include_str!("../../library/images_tones.byn"),
+            ),
+        ],
+        &[],
+    )?;
+    assert_eq!(found, "15151 samples\nmotion [0, 0, 0]\nlens [0, 0, 0]\n");
+    Ok(())
+}
+
+/// Samples of 16 bits, most of them found by a parabola, are those of the power.
+#[test]
+fn parabolas_change_no_sample() -> io::Result<()> {
+    let found = printed_beside(
+        "images-tables",
+        include_str!("../fixtures/images/tables.byn"),
+        &[
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+        ],
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        "1048699 lights, samples that differ: 0\nwithout tables: 0\nfloats: 0\n"
+    );
+    Ok(())
+}
 
 /// The filters that follow published rules or our own, not GIMP's, give what those rules say.
 #[test]
@@ -335,6 +628,10 @@ fn own_rules_give_the_numbers_worked_out() -> io::Result<()> {
             (
                 "images_tables.byn",
                 include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_taps.byn",
+                include_str!("../../library/images_taps.byn"),
             ),
             (
                 "images_tones.byn",
