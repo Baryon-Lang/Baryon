@@ -32,6 +32,8 @@ promise](README.md#what-100-promises) to keep it as it is.
 | [`white_balance(image)`, `color_enhance(image)`, `equalize(image)`](#by-themselves) | Takes a tint away, strengthens colours, shows faint detail |
 | [`shadows_highlights(image, shadows=0.5, highlights=0.0, radius=40.0)`](#photographs) | Opens dark parts and holds bright ones back |
 | [`remove_red_eye(image, threshold=0.4)`](#photographs) | Takes the red of a flash out of eyes |
+| [`alien_map(image, frequency=(1.0, 1.0, 1.0), phase=(0.0, 0.0, 0.0), keep=(False, False, False), in_hsl=False)`](#bands-of-strange-colours) | Turns slow changes into bands of colour |
+| [`broadcast_safe(image, system=Broadcast.NTSC, change=TooHot.DARKEN)`](#colours-too-strong-for-television) | Changes colours that old television cannot carry |
 | [`match_colors(image, sample)`](#other-colours-and-black-and-white) | Gives it the mood of another picture |
 | [`local_threshold(image, radius=20.0, low=0.5, high=1.0)`](#other-colours-and-black-and-white) | Black and white, judged against what is around |
 | [`decompose(image, model)`, `compose(parts, model)`](#colours-taken-apart) | Takes colours apart, and puts them together |
@@ -407,6 +409,8 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | `desaturate`, `sepia`, `saturation`, the mixers, `color_temperature`, `colorize` | 0.3 to 0.4 |
 | `hue_saturation`, `rotate_colors`, `color_balance`, `gradient_map`, `palette_map`, `hue_chroma` | 0.1 |
 | `remove_red_eye`, `shadows_highlights` | 0.1, 0.7 |
+| `broadcast_safe` | 0.5 |
+| `alien_map` | 1.6 to 1.8 |
 | `color_to_alpha` | 0.2 |
 | `threshold_alpha`, `semi_flatten` | 0.2 and 1.2 |
 | `decompose` and `compose` with `Model.HSV`, with `Model.LAB` | 0.1 and 0.2, 0.5 and 0.4 |

@@ -5,14 +5,15 @@ functions of `images.filters`.
 from filters import Filter
 from images import Image
 from images.filters import (
-    Edge, Ink, Tiling, antialias, apply_canvas, bloom, brightness_contrast, brush_strokes, cartoon,
-    color_balance, color_temperature, cubism, curves, desaturate, edge, emboss, fog, fuzzy_border,
-    gaussian_blur, glass_tile, high_pass, hue_saturation, hurl, invert, lens_blur, lens_distortion,
-    lens_flare, levels, long_shadow, median_blur, mosaic, motion_blur, neon, newsprint,
-    noise_reduction, oilify, old_photo, page_curl, photocopy, pixelize, remove_red_eye, rgb_noise,
-    ripple, round_corners, selective_blur, sepia, shadows_highlights, sparkle, spherize, spread,
-    stains, supernova, superpixels, threshold_alpha, unsharp_mask, van_gogh, vignette, weave,
-    whirl_pinch, white_balance, wind,
+    Edge, Ink, Tiling, alien_map, antialias, apply_canvas, bloom, brightness_contrast,
+    broadcast_safe, brush_strokes, cartoon, color_balance, color_temperature, cubism, curves,
+    desaturate, edge, emboss, fog, fuzzy_border, gaussian_blur, glass_tile, gradient_flare,
+    high_pass, hue_saturation, hurl, invert, lens_blur, lens_distortion, lens_flare, levels,
+    long_shadow, median_blur, mosaic, motion_blur, neon, newsprint, noise_reduction, oilify,
+    old_photo, page_curl, photocopy, pixelize, remove_red_eye, rgb_noise, ripple, round_corners,
+    selective_blur, sepia, shadows_highlights, sparkle, spherize, spread, stains, supernova,
+    superpixels, threshold_alpha, unsharp_mask, van_gogh, vignette, weave, whirl_pinch,
+    white_balance, wind,
 )
 
 

@@ -157,8 +157,9 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 | Map > Rotate Colors, Sample Colorize | `rotate_colors` ≠, `match_colors` ≠ |
 | Info > Histogram, Border Average | Work on the numbers of `image.to_array(f32)` |
 
-Not here: Linear Invert, RGB Clip, Hot, Map > Alien Map and Color
-Exchange.
+`broadcast_safe` works out the light of a colour first, as the television standards do, where GIMP's
+Hot puts the numbers of the file in its place. Near the limit the two find different colours too
+strong.
 
 ## Filters
 
@@ -218,7 +219,9 @@ Exchange.
 | Enhance > Antialias, NL Filter | `antialias`, `nl_filter` ≠ |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
-Not here: Gradient Flare, for which `lens_flare`, `supernova` and `sparkle` come nearest.
+`gradient_flare` has the parts of GIMP's Gradient Flare, but rules of its own, so a flare looks
+different. It takes gradients as lists and reads none of GIMP's flare files, and its parts cannot be
+painted with Overlay.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
 [`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours,
@@ -245,6 +248,8 @@ so the same settings give another picture of the same kind.
 | Paint Dynamics, brushes from files | `Dynamic`, [`load_brush("a.gbr")`](../reference/image-resources.md), also in [`Editor.paint`](../reference/image-editing.md#a-pen-and-brushes-from-files), and a tablet's [pen](../reference/window.md#a-pen) |
 | Clone, Heal, Dodge / Burn | [`clone`, `heal`, `dodge`](../reference/image-retouch.md) ≠, or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
 | Warp Transform | [`warp(image, places, brush, Warp.GROW, 0.2)`](../reference/image-retouch.md#warp), or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
+| Cage Transform | [`cage(image, corners, moved)`](../reference/image-retouch.md#cage) ≠ |
+| Ink | A [`Brush` with a flat tip](../reference/image-brushes.md#airbrush-and-ink) that gets thinner with speed or tilt ≠ |
 | Symmetry Painting | [`mirrored_copies`, `turned_copies`, `tiled_copies`](../reference/image-symmetry.md) |
 | Paths, Edit > Stroke Path | [`Path`](../reference/image-paths.md) and its `stroke`; an `Editor` [keeps them](../reference/image-editing.md#paths) |
 | Bucket Fill | `editor.fill(color, area)` of [an `Editor`](../reference/image-editing.md#a-part-of-the-picture), or `fill` of [`images.fills`](../reference/image-fills.md) ≠ |
@@ -252,7 +257,7 @@ so the same settings give another picture of the same kind.
 | Text | [`editor.add_text(Text("Hello"))`](../reference/image-editing.md#texts) of an `Editor`, `image.text(...)` or [`Font.default(24.0).path("Hello")`](../reference/image-text.md) ≠ |
 | Rotate, Scale, Shear, Perspective | [`resample(image, Transform.rotation(5.0))`](../reference/image-transforms.md) ≠, or on a layer of an `Editor` [`editor.transform_layer(...)`](../reference/image-editing.md#scaling-and-turning-a-layer) ≠ |
 
-The Cage, Ink and MyPaint tools have no counterpart here.
+The MyPaint tool has no counterpart here.
 
 ## An editor with a window
 
@@ -290,6 +295,8 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Filters > Noise > RGB Noise, Hurl, Spread; Edge-Detect > Edge, Neon | Filter: Noise, Edges |
 | Filters > Artistic, Decor | Filter: Painting, Decoration, with nine and five of them |
 | Colors > White Balance, Color Temperature, Sepia, Threshold Alpha | Filter: Colours |
+| Colors > Map > Alien Map; Hot | Filter: Colours, as Strange colours; Safe for television, which darkens for NTSC |
+| Filters that stay on a layer, and the fx mark in the list of layers | The same mark; Layer: Filters, Merge filters. Those of an XCF file from GIMP 3 are there with their settings, but the points of Curves. A filter on a mask or a selection does not stay |
 | Colors > Shadows-Highlights; Filters > Enhance > Red Eye Removal | Filter: Shadows and lights in Colours, Red eyes in Improve |
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour |
 | Paintbrush, Pencil, Eraser, Bucket Fill, Gradient, Text, Color Picker | Paint, Erase, Fill, Gradient, Write, Pick a colour |

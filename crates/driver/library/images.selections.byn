@@ -28,7 +28,7 @@ from images_box import box_of, holds_shares
 from images_colors import linear
 from images_depth import to_floats
 from images_exchanged import exchanged_greys
-from images_masks import Join, feathered, grown, inverted, joined, sharpened_mask, shrunk
+from images_masks import Join, distorted, feathered, grown, inverted, joined, sharpened_mask
 from images_masks import border as _border
 from images_masks import without_holes
 from images_matting import cut_out
