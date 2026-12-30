@@ -10,14 +10,16 @@ from images import Image
 from images.layers import Layer
 from images.selections import Selection
 from images_editing_masks import MaskPart, part_of, put_shares
+from images_editing_paths import nodes_in
 from images_editing_steps import Change, Patch, Step, put_patch
+from images_layer_filters import Filtered
 from images_texts import around
 
 # How many pixels wide and high a tile is.
 _SIDE: Final = 128
 # What `_keys_of_pixels` and `_keys_of_shares` say of a tile that is as it was, and of one that is
-# kept with all its pixels. Any other number, from 0 up, stands for the one colour, or share of a
-# mask, that it had, which holds in one pixel.
+# kept with all its pixels. Any other number, from 0 up, is that of tiles beside each
+# other which had the same one colour, or share of a mask, which holds in one pixel.
 _SAME: Final = -1
 _MIXED: Final = -2
 
@@ -49,18 +51,35 @@ def keep_changed(step: InOut[Step], layer: Layer) -> Raises[None, ValueError]:
 
 
 def memory_of(step: Step) -> int:
-    """How many bytes the pixels and masks that `step` keeps take."""
-    total = sum(4 * patch.before.width * patch.before.height for patch in step.patches)
+    """How many bytes the pixels, masks and paths that `step` keeps take."""
+    total = sum(_memory_in(patch.before) for patch in step.patches)
     total += sum(4 * part.before.size for part in step.parts)
     match step.mask:
         case Selection() as mask:
             total += 4 * mask.size[0] * mask.size[1]
         case None:
             pass
+    total += _memory_before(step.filtered)
     for layer in step.held:
-        pixels = layer.image.width * layer.image.height
-        total += 4 * pixels if layer.mask is None else 8 * pixels
-    return total
+        total += _memory_in(layer.image) + _memory_before(layer.filtered)
+        match layer.mask:
+            case Selection() as shares:
+                total += 4 * shares.size[0] * shares.size[1]
+            case None:
+                pass
+    for channel in step.channels.values():
+        total += 4 * channel.size[0] * channel.size[1]
+    return total + 48 * nodes_in(step.paths)
+
+
+def _memory_before(filtered: list[Filtered]) -> int:
+    """How many bytes the pixels take that the filters of a layer work on."""
+    return sum(_memory_in(each.before) for each in filtered)
+
+
+def _memory_in(image: Image) -> int:
+    """How many bytes the pixels of `image`, one with alpha, take."""
+    return image._depth // 2 * image.width * image.height
 
 
 def area_of(box: tuple[int, int, int, int]) -> int:
@@ -153,33 +172,77 @@ def _kept_shares(part: Owned[MaskPart], layer: Layer) -> list[MaskPart]:
 
 
 def _keys_of_pixels(patch: Patch, image: Image) -> Array[i64, 2]:
-    """What is to be kept of each tile of `patch`, all of whose pixels are there, beside `image`."""
-    rows, columns = patch.before.height, patch.before.width
+    """What is to be kept of each tile of `patch`, all of whose pixels are there, beside `image`. A
+    tile of one colour has the key of the one beside or above it when that has the same, and
+    otherwise its own number."""
+    columns, rows = patch.before.size
     high, wide = _tiles(rows, columns)
     keys: Array[i64, 2] = Array.zeros((high, wide), dtype=i64)
     for down in prange(high):
         for along in range(wide):
             top, left = down * _SIDE, along * _SIDE
-            bottom, right = min(top + _SIDE, rows), min(left + _SIDE, columns)
-            is_same, is_plain = True, True
-            for row in range(top, bottom):
-                for column in range(left, right):
-                    for channel in range(4):
-                        old = patch.before._bytes[row, column, channel]
-                        now = image._bytes[patch.top + row, patch.left + column, channel]
-                        is_same = is_same and old == now
-                        is_plain = is_plain and old == patch.before._bytes[top, left, channel]
-                if not is_same and not is_plain:
-                    break
+            box = (left, top, min(left + _SIDE, columns), min(top + _SIDE, rows))
+            is_same, is_plain = _compared(patch, image, box)
             if is_same:
                 keys[down, along] = _SAME
-            elif not is_plain:
-                keys[down, along] = _MIXED
             else:
-                for channel in range(4):
-                    sample = int(patch.before._bytes[top, left, channel])
-                    keys[down, along] = keys[down, along] << 8 | sample
+                keys[down, along] = down * wide + along if is_plain else _MIXED
+    for down in range(high):
+        for along in range(wide):
+            if keys[down, along] < 0:
+                continue
+            dot = (down * _SIDE, along * _SIDE)
+            if along > 0 and keys[down, along - 1] >= 0:
+                if _are_alike(patch.before, dot, (dot[0], dot[1] - _SIDE)):
+                    keys[down, along] = keys[down, along - 1]
+                    continue
+            if down > 0 and keys[down - 1, along] >= 0:
+                if _are_alike(patch.before, dot, (dot[0] - _SIDE, dot[1])):
+                    keys[down, along] = keys[down - 1, along]
     return keys
+
+
+def _compared(patch: Patch, image: Image, box: tuple[int, int, int, int]) -> tuple[bool, bool]:
+    """Whether the `box` of `patch` is as `image` has it, and whether it has one colour."""
+    at = (patch.left, patch.top)
+    if image._depth == 8:
+        return _samples_compared(patch.before._bytes, image._bytes, at, box)
+    if image._depth == 16:
+        return _samples_compared(patch.before._words, image._words, at, box)
+    return _samples_compared(patch.before._floats, image._floats, at, box)
+
+
+def _samples_compared[T: Number](
+    before: Array[T, 3], image: Array[T, 3], at: tuple[int, int], box: tuple[int, int, int, int]
+) -> tuple[bool, bool]:
+    """`_compared` for any number type, with the upper left corner of `before` `at` a column and a
+    row of `image`."""
+    left, top, right, bottom = box
+    is_same, is_plain = True, True
+    for row in range(top, bottom):
+        for column in range(left, right):
+            for channel in range(4):
+                old = before[row, column, channel]
+                now = image[at[1] + row, at[0] + column, channel]
+                is_same = is_same and old == now
+                is_plain = is_plain and old == before[top, left, channel]
+        if not is_same and not is_plain:
+            break
+    return (is_same, is_plain)
+
+
+def _are_alike(image: Image, one: tuple[int, int], other: tuple[int, int]) -> bool:
+    """Whether two pixels of `image`, each a row and a column, have one colour."""
+    for channel in range(4):
+        if image._depth == 8:
+            if image._bytes[one[0], one[1], channel] != image._bytes[other[0], other[1], channel]:
+                return False
+        elif image._depth == 16:
+            if image._words[one[0], one[1], channel] != image._words[other[0], other[1], channel]:
+                return False
+        elif image._floats[one[0], one[1], channel] != image._floats[other[0], other[1], channel]:
+            return False
+    return True
 
 
 def _keys_of_shares(part: MaskPart, now: Array[f32, 2]) -> Array[i64, 2]:

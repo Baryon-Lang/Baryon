@@ -1,0 +1,230 @@
+"""Internal file of the image library (roadmap 4.8.20): the numbers of an OpenEXR file's channels.
+A program cannot import this file.
+
+`exr_parts` says what a file holds, and `exr_codes` unpacks a chunk of it.
+"""
+
+from exr_codes import MOST_GROWTH, unpacked_chunk
+from exr_parts import (
+    FLOAT, HALF, ExrPart, bad_exr, exr_parts, exr_signed, exr_word, lines_in,
+)
+from half_floats import from_half
+from images_limit import past_limit
+
+
+class _Chunks(Struct):
+    """Where the chunks of a part are, and what each covers."""
+
+    starts: Array[int, 1]  # where the packed bytes of each start
+    sizes: Array[int, 1]  # and how many there are
+    width: int  # how many pixels one covers at most
+    height: int
+    across: int  # how many lie beside each other
+    down: int
+
+
+def exr_picture(data: Array[u8, 1], page: int, most_pixels: int) -> Raises[Array[f32, 3], OSError]:
+    """The part `page` of a file as a picture as large as it is to be shown: grey, or red, green and
+    blue, and alpha when it has that. The file's colours are multiplied by their alpha, those here
+    are not. What the file has no pixels of is 0.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a damaged file, one that uses what is not supported,
+    a part without these channels, or a picture of more than `most_pixels`.
+    """
+    part = exr_part(data, page)
+    names = _color_names(part)
+    pixels = exr_channels(data, part, names, part.shown, most_pixels)
+    if len(names) % 2 == 0:
+        last = len(names) - 1
+        height, width, _ = pixels.shape
+        for row in prange(height):
+            for column in range(width):
+                alpha = pixels[row, column, last]
+                if alpha != 0 and alpha != 1:
+                    for channel in range(last):
+                        pixels[row, column, channel] = pixels[row, column, channel] / alpha
+    return pixels
+
+
+def exr_part(data: Array[u8, 1], page: int) -> Raises[ExrPart, OSError]:
+    """The part `page` of a file, from 0.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a damaged file or one without that part.
+    """
+    parts = exr_parts(data)
+    if page < 0 or page >= len(parts):
+        held = "1 page" if len(parts) == 1 else f"{len(parts)} pages"
+        raise bad_exr(f"it has {held}, counted from 0, and page {page} was asked for")
+    return parts[page].copy()
+
+
+def _color_names(part: ExrPart) -> Raises[list[str], OSError]:
+    """The channels that make the picture of a part: those of colour or else of light, and alpha.
+    When all channels are of layers, whose names stand before a dot, those of the first that has
+    them."""
+    names = [channel.name.copy() for channel in part.channels]
+    layers = [""]
+    for name in names:
+        layer = name[: name.rfind(".") + 1]
+        if layer not in layers:
+            layers.append(layer.copy())
+    for layer in layers:
+        for kinds in [["R", "G", "B"], ["Y"]]:
+            found = [layer + kind for kind in kinds]
+            if all(name in names for name in found):
+                if layer + "A" in names:
+                    found.append(layer + "A")
+                return found
+    listed = ", ".join(names[: min(8, len(names))]) + (", ..." if len(names) > 8 else "")
+    raise bad_exr(f"it has no channels R, G and B or Y, only {listed}: use `images.exr`")
+
+
+def exr_channels(
+    data: Array[u8, 1], part: ExrPart, names: list[str], box: tuple[int, int, int, int],
+    most_pixels: int,
+) -> Raises[Array[f32, 3], OSError]:
+    """The channels `names`, which `part` has, of what lies in `box`, its left, top, right and
+    bottom. Outside the window that has pixels they are 0.
+
+    Costs one pass over all channels of the part, a chunk on each core at once.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a damaged file, or for a box or a window of more
+    than `most_pixels`.
+    """
+    left, top, right, bottom = part.window
+    width, height = right - left, bottom - top
+    for wide, high in [(width, height), (box[2] - box[0], box[3] - box[1])]:
+        too_large = past_limit(wide, high, most_pixels)
+        if too_large != "":
+            raise bad_exr(too_large)
+    chunks = _chunks(data, part, width, height)
+    held = _unpacked(data, part, chunks, width, height)
+    # Where the numbers of each channel start in a line of a chunk, by its pixels.
+    starts: list[int] = []
+    kinds: list[int] = []
+    for name in names:
+        before = 0
+        for channel in part.channels:
+            if channel.name == name:
+                starts.append(before)
+                kinds.append(channel.kind)
+                break
+            before += channel.bytes()
+    out: Array[f32, 3] = Array.zeros((box[3] - box[1], box[2] - box[0], len(names)), f32)
+    halves = _halves() if HALF in kinds else Array.zeros(0, f32)
+    line = part.line_bytes()
+    for row in prange(out.shape[0]):
+        y = row + box[1] - top
+        if y < 0 or y >= height:
+            continue
+        for tile in range(chunks.across):
+            first = tile * chunks.width
+            wide = min(chunks.width, width - first)
+            # The columns of the tile that lie in the box, counted from the tile's first.
+            begin = max(0, box[0] - left - first)
+            end = min(wide, box[2] - left - first)
+            if begin >= end:
+                continue
+            chunk = y // chunks.height * chunks.across + tile
+            at = y % chunks.height * wide * line
+            to = left + first - box[0]
+            for k in range(len(kinds)):
+                start = at + starts[k] * wide
+                size = 2 if kinds[k] == HALF else 4
+                bytes = held[chunk, start + size * begin:start + size * end].copy()
+                if kinds[k] == HALF:
+                    for x in range(end - begin):
+                        bits = int(bytes[2 * x]) | int(bytes[2 * x + 1]) << 8
+                        out[row, to + begin + x, k] = halves[bits]
+                elif kinds[k] == FLOAT:
+                    floats = Array.frombuffer(bytes, f32)
+                    for x in range(end - begin):
+                        out[row, to + begin + x, k] = floats[x]
+                else:
+                    wholes = Array.frombuffer(bytes, u32)
+                    for x in range(end - begin):
+                        out[row, to + begin + x, k] = f32(wholes[x])
+    return out
+
+
+def _halves() -> Array[f32, 1]:
+    """The number that each float of 16 bits is, by its bits."""
+    return Array([from_half(bits) for bits in range(65536)])
+
+
+def _chunks(
+    data: Array[u8, 1], part: ExrPart, width: int, height: int
+) -> Raises[_Chunks, OSError]:
+    """Where the chunks of `part` are, once each is checked to lie in the file, to be the one that
+    its place in the table says, and to be large enough for what it holds. Of a file with smaller
+    copies of its picture, the first and largest."""
+    is_tiled = part.tile[0] > 0
+    wide = min(part.tile[0], width) if is_tiled else width
+    high = min(part.tile[1], height) if is_tiled else lines_in(part.packing)
+    across, down = (width + wide - 1) // wide, (height + high - 1) // high
+    count = across * down
+    if count > (len(data) - part.table) // 8:
+        raise bad_exr("it ends inside the table of its chunks")
+    starts: Array[int, 1] = Array.zeros(count, int)
+    sizes: Array[int, 1] = Array.zeros(count, int)
+    head = (4 if part.is_numbered else 0) + (20 if is_tiled else 8)
+    for i in range(count):
+        entry = part.table + 8 * i
+        at = exr_word(data, entry)
+        if exr_word(data, entry + 4) >= 1 << 16 or at == 0 and exr_word(data, entry + 4) == 0:
+            raise bad_exr("a part of the picture is missing")
+        at += exr_word(data, entry + 4) << 32
+        if at > len(data) - head:
+            raise bad_exr("a part of the picture is outside the file")
+        if part.is_numbered:
+            if exr_word(data, at) != part.number:
+                raise bad_exr("the table of its chunks is damaged")
+            at += 4
+        row, column = i // across, i % across
+        is_right = exr_signed(data, at) == part.window[1] + row * high
+        if is_tiled:
+            is_right = (
+                exr_word(data, at) == column and exr_word(data, at + 4) == row
+                and exr_word(data, at + 8) == 0 and exr_word(data, at + 12) == 0
+            )
+            at += 12
+        if not is_right:
+            raise bad_exr("the table of its chunks is damaged")
+        size = exr_word(data, at + 4)
+        at += 8
+        if size > len(data) - at:
+            raise bad_exr("a part of the picture is outside the file")
+        pixels = min(wide, width - column * wide) * min(high, height - row * high)
+        if pixels * part.line_bytes() // MOST_GROWTH > size:
+            raise bad_exr("a part of the picture is cut short")
+        starts[i] = at
+        sizes[i] = size
+    return _Chunks(starts, sizes, wide, high, across, down)
+
+
+def _unpacked(
+    data: Array[u8, 1], part: ExrPart, chunks: _Chunks, width: int, height: int
+) -> Raises[Array[u8, 2], OSError]:
+    """What each chunk holds, unpacked."""
+    count = len(chunks.starts)
+    line = part.line_bytes()
+    held: Array[u8, 2] = Array.zeros((count, chunks.width * chunks.height * line), u8)
+    is_sound: Array[bool, 1] = Array.zeros(count, bool)
+    for i in prange(count):
+        wide = min(chunks.width, width - i % chunks.across * chunks.width)
+        high = min(chunks.height, height - i // chunks.across * chunks.height)
+        packed = data[chunks.starts[i]:chunks.starts[i] + chunks.sizes[i]].copy()
+        found = unpacked_chunk(packed, part.packing, part.channels, wide, high)
+        if len(found) == wide * high * line:
+            held[i, :len(found)] = found
+            is_sound[i] = True
+    for sound in is_sound:
+        if not sound:
+            raise bad_exr("a part of the picture is damaged")
+    return held

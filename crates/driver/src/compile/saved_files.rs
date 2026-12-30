@@ -1,12 +1,20 @@
-//! Which kinds of picture files a program can save (roadmap 2.61): `Image.save` picks the writer by
-//! the end of the name, so without this a program that saves one PNG file compiled the writers of
-//! 20 formats, a quarter of all its code.
+//! Which kinds of picture files a program can save or open (roadmap 2.61): `Image.save` picks the
+//! writer by the end of the name, so without this a program that saves one PNG file compiled the
+//! writers of 20 formats, a quarter of all its code.
 //!
 //! The library marks each writer with a call of `written_as(".webp")`, of its internal file
-//! `images_endings`. Where every `Image.save` in the compiled code says its name or its format in
-//! the program's text, the code after a mark for none of them is left out, as an arm of a `match`
-//! is for a struct that nothing makes (the [`members`](super::members) module), and panics if it
-//! is reached. One name that the program makes as it runs keeps every writer.
+//! `images_endings`. Where every `Image.save` and `Editor.save` in the compiled code says its name
+//! or its format in the program's text, the code after a mark for none of them is left out, as an
+//! arm of a `match` is for a struct that nothing makes (the [`members`](super::members) module),
+//! and panics if it is reached. One name that the program makes as it runs keeps every writer.
+//!
+//! `save_layers` of `images.layers` picks between the formats that keep layers in the same way, and
+//! its marks are asked for by its names alone. So a program that saves layers under a name made as
+//! it runs still compiles no writer of `Image.save` for it. `Editor.save` may write either kind.
+//!
+//! `Editor.open` picks the readers of files with layers by the end of the name too, and marks them
+//! with `opened_as(".xcf")` (roadmap 2.64). `Image.open` and `open_layers` look at what is in the
+//! file instead, so a program with one of them needs each of their readers, whatever its names.
 
 use mir::{
     Argument, Body, Callee, ConstantValue, Local, Operand, Piece, Place, Rvalue, StatementKind,
@@ -15,31 +23,62 @@ use mir::{
 use std::collections::BTreeSet;
 use types::{Item, TypeDb};
 
-/// The library's module whose `written_as` marks a writer.
+/// The endings of the formats that only `save_layers` writes and that have a mark.
+const LAYERED: [&str; 2] = [".psb", ".psd"];
+
+/// What stands before the endings of a mark of a reader, `"opened .xcf"`, which tells it from one of
+/// a writer.
+const OPENED: &str = "opened ";
+
+/// The library's module whose `written_as` marks a writer, and `opened_as` a reader.
 const MARKS: &str = "images_endings";
 
-/// The endings that the code compiled so far saves pictures under.
+/// The endings that the code compiled so far saves pictures under, and those that it opens in an
+/// `Editor`.
 #[derive(Default)]
 pub(super) struct Endings {
     /// Those written in the program, in small letters and with their dot.
     known: BTreeSet<String>,
-    /// Whether some name is known only as the program runs.
+    /// Whether some name of a picture is known only as the program runs.
     any: bool,
+    /// Whether some name of a file with layers is.
+    any_layered: bool,
+    /// Those written in the program that `Editor.open` gets.
+    opened: BTreeSet<String>,
+    /// Whether some name that it gets is known only as the program runs.
+    any_opened: bool,
 }
 
 impl Endings {
-    /// Whether a picture may be saved under one of the endings that a mark names.
+    /// Whether a picture may be saved, or opened, under one of the endings that a mark names.
     pub(super) fn ask(&self, marked: &str) -> bool {
-        self.any || marked.split(' ').any(|ending| self.known.contains(ending))
+        if let Some(marked) = marked.strip_prefix(OPENED) {
+            return self.any_opened || marked.split(' ').any(|ending| self.opened.contains(ending));
+        }
+        marked.split(' ').any(|ending| {
+            let is_open = if LAYERED.contains(&ending) {
+                self.any_layered
+            } else {
+                self.any
+            };
+            is_open || self.known.contains(ending)
+        })
     }
 
     /// How many endings are known, which only grows, and more once any may come.
     pub(super) fn count(&self) -> usize {
-        self.known.len() + usize::from(self.any)
+        self.known.len()
+            + self.opened.len()
+            + [self.any, self.any_layered, self.any_opened]
+                .into_iter()
+                .filter(|&any| any)
+                .count()
     }
 
-    /// Adds what the call `terminator` of `body` saves, when it is one of `Image.save`: its picture
-    /// comes first, then the name and the format.
+    /// Adds what the call `terminator` of `body` opens, when it is one of `Editor.open`, which has
+    /// the name alone, or what it saves, when it is one of `Image.save`, whose picture comes first,
+    /// then the name and the format, of `Editor.save`, which has no format, or of `save_layers`,
+    /// whose name comes first.
     pub(super) fn add(
         &mut self,
         db: &dyn TypeDb,
@@ -54,28 +93,55 @@ impl Endings {
         else {
             return;
         };
+        if let [name, ..] = arguments.as_slice()
+            && is_of_library(db, *item, "images.editing", "open")
+        {
+            match value(body, name).and_then(|name| ending(&name)) {
+                Some(ending) => {
+                    self.opened.insert(ending);
+                }
+                None => self.any_opened = true,
+            }
+            return;
+        }
+        if let [name, _, ..] = arguments.as_slice()
+            && is_of_library(db, *item, "images.layers", "save_layers")
+        {
+            match value(body, name).and_then(|name| ending(&name)) {
+                Some(ending) => {
+                    self.known.insert(ending);
+                }
+                None => self.any_layered = true,
+            }
+            return;
+        }
         let [_, name, format, _, ..] = arguments.as_slice() else {
             return;
         };
-        if !is_of_library(db, *item, "images", "save") {
+        let is_editor = is_of_library(db, *item, "images.editing", "save");
+        let format = if is_of_library(db, *item, "images", "save") {
+            value(body, format)
+        } else if is_editor {
+            Some(Known::Nothing)
+        } else {
             return;
-        }
-        let ending = match value(body, format) {
+        };
+        let ending = match format {
             Some(Known::Whole(format)) => Some(format!(".{}", format.to_lowercase())),
             Some(Known::Nothing) => value(body, name).and_then(|name| ending(&name)),
             Some(Known::End(_)) | None => None,
         };
-        match ending {
-            Some(ending) => {
-                self.known.insert(ending);
-            }
-            None => self.any = true,
+        if let Some(ending) = ending {
+            self.known.insert(ending);
+        } else {
+            self.any = true;
+            self.any_layered |= is_editor;
         }
     }
 }
 
 /// The endings, with a space between two, of the writer that the call `terminator` of `body` marks,
-/// or `None` for anything else.
+/// or those of a reader after [`OPENED`], or `None` for anything else.
 pub(super) fn mark(
     db: &dyn TypeDb,
     body: &Body<'_>,
@@ -92,11 +158,15 @@ pub(super) fn mark(
     let [endings] = arguments.as_slice() else {
         return None;
     };
-    if !is_of_library(db, *item, MARKS, "written_as") {
+    let before = if is_of_library(db, *item, MARKS, "written_as") {
+        ""
+    } else if is_of_library(db, *item, MARKS, "opened_as") {
+        OPENED
+    } else {
         return None;
-    }
+    };
     match value(body, endings)? {
-        Known::Whole(endings) => Some(endings),
+        Known::Whole(endings) => Some(format!("{before}{endings}")),
         Known::End(_) | Known::Nothing => None,
     }
 }

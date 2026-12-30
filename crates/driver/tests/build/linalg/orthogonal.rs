@@ -5,13 +5,8 @@
 use super::super::examples::prints;
 use std::io;
 
-/// Residuals and departures from orthogonality stay within a few roundings on both sides of 128
-/// reflections, where `qr` starts to gather them, and of 64 rows, where `eigh` starts to share its
-/// rotations among the cores. `limit` is the residual's bound in units of the type's epsilon; a
-/// matrix of rank 1 leaves up to one unit for each column, as `NumPy`'s does.
-#[test]
-fn factors_and_eigenvectors_are_right_at_every_size() -> io::Result<()> {
-    let program = r#"
+/// Counts the matrices whose factors or eigenvectors are wrong, and names them.
+const PROGRAM: &str = r#"
 from linalg import LinAlgError, eigh, eigvalsh, qr
 from random import Philox
 
@@ -116,7 +111,22 @@ def main() -> Raises[None, LinAlgError]:
         if not check_eigh(unit(n, 1.0) * 3.0, 2.220446049250313e-16):
             print("eigh unit", n)
             wrong += 1
+    for m, n in [(520, 513), (530, 600)]:
+        a = random(generator, m, n)
+        if not check_qr(a, 8.0, 2.220446049250313e-16):
+            print("qr", m, n)
+            wrong += 1
+        if not check_qr(a.astype(f32), 8.0, f32(1.1920929e-07)):
+            print("qr f32", m, n)
+            wrong += 1
     print(wrong)
 "#;
-    prints("linalg-orthogonal", program, "0\n")
+
+/// Residuals and departures from orthogonality stay within a few roundings on both sides of 128
+/// reflections, where `qr` starts to gather them, and of 512, where it gathers more, and of 64 rows, where `eigh` starts to share its
+/// rotations among the cores. `limit` is the residual's bound in units of the type's epsilon; a
+/// matrix of rank 1 leaves up to one unit for each column, as `NumPy`'s does.
+#[test]
+fn factors_and_eigenvectors_are_right_at_every_size() -> io::Result<()> {
+    prints("linalg-orthogonal", PROGRAM, "0\n")
 }

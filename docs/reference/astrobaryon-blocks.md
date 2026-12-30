@@ -73,6 +73,11 @@ new time sums every block that could end there afresh, in AstroPy's order, so th
 AstroPy's bits. Ten thousand times take about 5 × 10⁷ additions. `knuth_bin_width` counts the
 data into bins at each step of its search, each count a binary search of the sorted data.
 
+Once the bins are known, `histogram` places each element by itself, on every core for 65,536
+elements or more, and sorts nothing. A million values with `"scott"` take 6 ms on one core and 3 on
+four, where AstroPy takes 8; with `"freedman"`, which also finds the quartiles, 13 and 11 ms, where
+AstroPy takes 24.
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon |

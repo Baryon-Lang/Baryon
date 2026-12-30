@@ -1,0 +1,101 @@
+"""Internal file of `images` (roadmap 4.8.10.21): finds what changes from one picture of an
+animation to the next, so that a GIF file stores only that. A program cannot import this file.
+
+A picture is stored as the smallest box around the pixels that change. Those inside it that stay
+have the transparent index and let the picture before show through. They repeat in long runs, which
+LZW packs well, and need no colours, so the 256 of a photograph are chosen for what is new alone.
+"""
+
+from gif_write import GifFrame
+from images_palette import few_colors, paletted
+
+
+def whole_frame(samples: Array[u8, 3], delay: int) -> GifFrame:
+    """The whole picture of `samples`, red, green and blue with or without alpha, in at most 256
+    colours, shown for `delay` hundredths of a second."""
+    made = paletted(samples, 256)
+    size = (samples.shape[1], samples.shape[0])
+    return GifFrame(
+        made.indexes.copy(), made.palette.copy(), made.clear, delay, (0, 0), size, made.clear < 0
+    )
+
+
+def changed_frame(
+    shown: InOut[Array[u8, 3]], before: Array[u8, 3], now: Array[u8, 3], delay: int
+) -> GifFrame:
+    """What must be painted on `shown`, which a reader has on its screen, to see `now`, red, green
+    and blue. `before` is the picture that `shown` stands for, with all its colours. `shown` becomes
+    what the reader then has.
+
+    A picture of at most 256 colours is kept exactly, so each pixel must be right on the screen. In
+    another, a pixel that did not change keeps the colour that was chosen for it before.
+    """
+    rows, columns, _ = now.shape
+    _, few = few_colors(now, 256)
+    differs = Array.zeros((rows, columns), u8)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(3):
+                old = shown[row, column, channel] if few else before[row, column, channel]
+                if old != now[row, column, channel]:
+                    differs[row, column] = u8(255)
+    left, top, right, low = _box(differs)
+    # A picture that is as the one before still has its turn: one pixel that stays.
+    wide, high = max(right - left, 1), max(low - top, 1)
+    part = Array.zeros((high, wide, 4), u8)
+    stay = 0
+    for row in prange(high):
+        for column in range(wide):
+            stay += 1 if differs[top + row, left + column] == u8(0) else 0
+            for channel in range(3):
+                part[row, column, channel] = now[top + row, left + column, channel]
+            part[row, column, 3] = differs[top + row, left + column]
+    # Where few pixels stay, here and there, they break up the runs of the others more than they
+    # save, and with all 256 colours in use none is left for them: the whole box is painted.
+    has_room = True
+    if few:
+        _, has_room = few_colors(part, 255)
+    if right > left and (not has_room or 2 * stay < high * wide):
+        part = now[top:low, left:right, :].copy()
+    made = paletted(part, 256)
+    for row in prange(rows):
+        if row < top or row >= top + high:
+            continue
+        for column in range(wide):
+            index = int(made.indexes[(row - top) * wide + column])
+            if index != made.clear:
+                for channel in range(3):
+                    shown[row, left + column, channel] = made.palette[index, channel]
+    return GifFrame(
+        made.indexes.copy(), made.palette.copy(), made.clear, delay, (left, top), (wide, high), True
+    )
+
+
+def screen_of(frame: GifFrame) -> Array[u8, 3]:
+    """What a reader shows for an opaque `frame` that covers the whole picture."""
+    columns, rows = frame.size
+    shown = Array.zeros((rows, columns, 3), u8)
+    for row in prange(rows):
+        for column in range(columns):
+            index = int(frame.indexes[row * columns + column])
+            for channel in range(3):
+                shown[row, column, channel] = frame.palette[index, channel]
+    return shown
+
+
+def _box(differs: Array[u8, 2]) -> tuple[int, int, int, int]:
+    """The left and upper edge of the smallest box around the pixels that are not 0, and the right
+    and lower one, one past its last pixel. All 0 when there are none."""
+    rows, columns = differs.shape
+    left, top, right, low = columns, rows, 0, 0
+    for row in range(rows):
+        if int(differs[row, :].max()) == 0:
+            continue
+        top, low = min(top, row), row + 1
+        first, last = 0, columns - 1
+        while differs[row, first] == u8(0):
+            first += 1
+        while differs[row, last] == u8(0):
+            last -= 1
+        left, right = min(left, first), max(right, last + 1)
+    return (left, top, right, low) if right > 0 else (0, 0, 0, 0)

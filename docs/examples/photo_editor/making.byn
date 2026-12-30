@@ -1,0 +1,187 @@
+"""What each filter of the photo editor does with the settings that a person gave it, by the
+functions of `images.filters`.
+"""
+
+from filters import Filter
+from images import Image
+from images.filters import (
+    Edge, Ink, Tiling, alien_map, antialias, apply_canvas, bloom, brightness_contrast,
+    broadcast_safe, brush_strokes, cartoon, color_balance, color_temperature, cubism, curves,
+    desaturate, edge, emboss, fog, fuzzy_border, gaussian_blur, glass_tile, gradient_flare,
+    high_pass, hue_saturation, hurl, invert, lens_blur, lens_distortion, lens_flare, levels,
+    long_shadow, median_blur, mosaic, motion_blur, neon, newsprint, noise_reduction, oilify,
+    old_photo, page_curl, photocopy, pixelize, remove_red_eye, rgb_noise, ripple, round_corners,
+    selective_blur, sepia, shadows_highlights, sparkle, spherize, spread, stains, supernova,
+    superpixels, threshold_alpha, unsharp_mask, van_gogh, vignette, weave, whirl_pinch,
+    white_balance, wind,
+)
+
+
+def channel_of(part: int) -> str | None:
+    """The channel that a `part` of Levels and Curves changes, `None` for all colours."""
+    if part == 0:
+        return None
+    return "R" if part == 1 else "G" if part == 2 else "B"
+
+
+def made_by(
+    filter: Filter, layer: Image, values: list[f64], points: list[list[tuple[f64, f64]]], step: f64
+) -> Raises[Image, RuntimeError | ValueError]:
+    """What `filter` makes of `layer` with the settings `values`, in the order of its panel, and for
+    Curves with the `points` of each part's curve. A pixel of the layer is `step` pixels of the
+    picture wide: a blur of the picture that is drawn small is as much smaller."""
+    image = layer.copy()
+    v = values.copy()
+    match filter:
+        case Filter.LEVELS:
+            # Each colour by itself first, and then all of them.
+            for part in [1, 2, 3, 0]:
+                black, middle, white = v[3 * part], v[3 * part + 1], v[3 * part + 2]
+                if black != 0.0 or middle != 0.0 or white != 100.0:
+                    low, high = 0.01 * black, 0.01 * white
+                    if low == high:  # a hard step, with no shade between black and white
+                        low = max(high - 0.001, 0.0)
+                        high = low + 0.001
+                    gamma = 5.0 ** (0.01 * middle)
+                    image = levels(image, low, high, gamma, channel=channel_of(part))
+        case Filter.CURVES:
+            for part in [1, 2, 3, 0]:
+                if points[part] != [(0.0, 0.0), (1.0, 1.0)]:
+                    image = curves(image, points[part], channel_of(part))
+        case Filter.BRIGHTNESS_AND_CONTRAST:
+            return brightness_contrast(image, 0.01 * v[0], 0.01 * v[1])
+        case Filter.HUE_AND_SATURATION:
+            return hue_saturation(image, v[0], 0.01 * v[1], 0.01 * v[2])
+        case Filter.COLOUR_BALANCE:
+            parts = [(0.01 * v[k], 0.01 * v[k + 1], 0.01 * v[k + 2]) for k in [0, 3, 6]]
+            return color_balance(image, parts[0], parts[1], parts[2])
+        case Filter.BLUR:
+            return gaussian_blur(image, v[0] / step)
+        case Filter.SHARPEN:
+            return unsharp_mask(image, v[0] / step, v[1])
+        case Filter.REMOVE_SPECKS:
+            return median_blur(image, max(round(v[0] / step), 1))
+        case Filter.NEGATIVE:
+            return invert(image)
+        case Filter.GREY:
+            return desaturate(image)
+        case Filter.EDGES:
+            return edge(image, Edge.SOBEL, v[0])
+        case Filter.TILES:
+            side = max(round(v[0] / step), 1)
+            return pixelize(image, (side, side))
+        case Filter.WHITE_BALANCE:
+            return white_balance(image)
+        case Filter.WARMTH:
+            # Even steps in the inverse of the temperature look even.
+            return color_temperature(image, 6500.0, 1e6 / (1e6 / 6500.0 - 0.8 * v[0]))
+        case Filter.OLD_PHOTOGRAPH:
+            return sepia(image, 0.01 * v[0])
+        case Filter.STRANGE_COLOURS:
+            return alien_map(image, (v[0], v[2], v[4]), (v[1], v[3], v[5]))
+        case Filter.SAFE_FOR_TELEVISION:
+            return broadcast_safe(image)
+        case Filter.REDUCE_NOISE:
+            return noise_reduction(image, v[0])
+        case Filter.SMOOTH_SURFACES:
+            return selective_blur(image, max(v[0] / step, 1.0), 0.01 * v[1])
+        case Filter.MOTION_BLUR:
+            return motion_blur(image, max(v[0] / step, 1.0), v[1])
+        case Filter.LENS_BLUR:
+            return lens_blur(image, max(v[0] / step, 0.5), 0.01 * v[1], 0.5)
+        case Filter.GRAIN:
+            amount = 0.01 * v[0] / step  # the mean of so many pixels has less
+            return rgb_noise(image, (amount, amount, amount))
+        case Filter.FINE_DETAIL:
+            return high_pass(image, v[0] / step, v[1])
+        case Filter.CLEAR_OR_SOLID:
+            return threshold_alpha(image, 0.01 * v[0])
+        case Filter.RIPPLES:
+            return ripple(image, v[0] / step, v[1] / step)
+        case Filter.WHIRL_AND_PINCH:
+            return whirl_pinch(image, v[0], 0.01 * v[1])
+        case Filter.LENS:
+            return lens_distortion(image, 0.01 * v[0], zoom=0.01 * v[1])
+        case Filter.BALL:
+            return spherize(image, 0.01 * v[0])
+        case Filter.SHADOWS_AND_LIGHTS:
+            return shadows_highlights(image, 0.01 * v[0], 0.01 * v[1], v[2] / step)
+        case Filter.RED_EYES:
+            return remove_red_eye(image, 0.01 * v[0])
+        case Filter.RELIEF:
+            return emboss(image, v[0], depth=v[1] / step)
+        case Filter.NEWSPRINT:
+            return newsprint(image, Ink.CMYK, period=max(v[0] / step, 1.0), black=0.01 * v[1])
+        case Filter.MOSAIC:
+            size = max(v[0] / step, 2.0)
+            neat = 1.0 - 0.01 * v[2]
+            return mosaic(image, Tiling.HEXAGONS, size, 0.2 * size, neat, spacing=v[1] / step)
+        case Filter.WIND:
+            long = round(abs(v[0]) / step)
+            if long == 0:
+                return image
+            return wind(image, long, 0.01 * v[1], from_right=v[0] < 0.0)
+        case Filter.PAGE_CURL:
+            return page_curl(image, 0.01 * v[0], max(v[1] / step, 1.0))
+        case Filter.SMOOTH_STEPS:
+            return antialias(image)
+        case Filter.GLASS_BRICKS:
+            side = max(round(v[0] / step), 1)
+            return glass_tile(image, (side, side))
+        case Filter.LONG_SHADOW:
+            return long_shadow(image, v[0], v[1] / step, opacity=0.01 * v[2], expand=False)
+        case Filter.GLOW:
+            return bloom(image, 0.01 * v[0], radius=v[1] / step, strength=0.01 * v[2])
+        case Filter.DARK_CORNERS:
+            return vignette(image, radius=0.01 * v[0], softness=0.01 * v[1])
+        case Filter.SUN_IN_THE_LENS:
+            return lens_flare(image, (0.01 * v[0], 0.01 * v[1]), 0.01 * v[2], 0.01 * v[3])
+        case Filter.SUN_WITH_RAYS:
+            place = (0.01 * v[0], 0.01 * v[1])
+            return gradient_flare(image, place, v[2] / step, rotation=v[3], hue=v[4])
+        case Filter.EXPLODING_STAR:
+            place = (0.01 * v[0], 0.01 * v[1])
+            return supernova(image, place, v[2] / step, round(v[3]))
+        case Filter.STAR_RAYS:
+            long = max(round(v[1] / step), 1)
+            return sparkle(image, 0.01 * v[0], long, round(v[2]))
+        case Filter.SPECKS:
+            return hurl(image, 0.01 * v[0])
+        case Filter.FROSTED_GLASS:
+            reach = round(v[0] / step)
+            return spread(image, reach, reach)
+        case Filter.NEON:
+            return neon(image, max(v[0] / step, 0.5), v[1])
+        case Filter.OIL:
+            return oilify(image, v[0] / step, v[1])
+        case Filter.CARTOON:
+            return cartoon(image, v[0] / step, 0.01 * v[1])
+        case Filter.PHOTOCOPY:
+            return photocopy(image, v[0] / step, black=0.01 * v[1], white=0.01 * v[2])
+        case Filter.BRUSH_STROKES:
+            return brush_strokes(image, max(v[0] / step, 1.0), v[1], relief=0.01 * v[2])
+        case Filter.FLOWING_STROKES:
+            return van_gogh(image, length=v[0] / step, smoothness=v[1] / step)
+        case Filter.PATCHES:
+            return superpixels(image, max(v[0] / step, 2.0), v[1])
+        case Filter.PAPER_SQUARES:
+            return cubism(image, max(v[0] / step, 2.0), 0.01 * v[1])
+        case Filter.CANVAS:
+            return apply_canvas(image, depth=v[1] / step, size=max(v[0] / step, 2.0))
+        case Filter.WOVEN_RIBBONS:
+            return weave(image, max(v[0] / step, 1.0), v[1] / step, length=max(200.0 / step, 1.0))
+        case Filter.ROUND_CORNERS:
+            return round_corners(image, v[0] / step)
+        case Filter.TORN_EDGE:
+            pieces = max(round(v[1] / step), 1)
+            return fuzzy_border(image, size=v[0] / step, granularity=pieces, blur=1.0 / step)
+        case Filter.OLD_PRINT:
+            brown, mottle = 0.01 * v[1], 0.01 * v[2]
+            return old_photo(image, v[0] / step, 1.5 / step, brown, mottle)
+        case Filter.COFFEE_STAINS:
+            return stains(image, round(v[0]), 0.01 * v[1])
+        case Filter.FOG:
+            return fog(image, "#d0d8e0", roughness=0.01 * v[1], opacity=0.01 * v[0])
+        case _:
+            pass  # only on a layer of its own: `adjusting.byn`
+    return image

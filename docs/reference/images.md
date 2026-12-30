@@ -10,7 +10,8 @@ program needs a changed import and the few changes [listed below](#differences-f
 files and a dozen older formats. [Pillow's filters and tools](image-pillow.md) has `ImageFilter`,
 `ImageOps`, `ImageEnhance`, `ImageChops` and `ImageStat`, [Image filters and
 layers](image-filters.md) has the adjustments, blurs and blend modes, [Image layers and GIMP
-files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, and [Image
+files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, [those in which layers have
+filters](image-gimp-filters.md) are for a module of their own, and [Image
 selections](image-selections.md) limits them to a part of a picture. [Image
 editing](image-editing.md) joins these for an image editor, with undo and redo. [Image
 paths](image-paths.md) has curves to fill and to draw along, [Image text](image-text.md) letters, [Image
@@ -154,6 +155,7 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 | ICO, CUR | The largest picture of the icon or cursor |
 | XPM, XBM | X11's icons and bitmaps |
 | Radiance HDR | Red, green and blue in floats, as stored: the file's `EXPOSURE` is not divided out, and is not kept |
+| OpenEXR | The picture in floats, in light: [`to_screen`](image-exr.md#a-picture) turns it into sRGB. Every way of packing but five; `page=1` for a second part. Other channels are read by [`images.exr`](image-exr.md#channels) |
 | DDS | The textures of games: BC1 to BC7 (DXT1 to DXT5, ATI1, ATI2, BC6H), and pixels stored plainly in 8 to 32 bits, 16-bit samples or floats of 16 and 32. The first and largest picture, without its smaller copies or the other sides of a cube |
 
 - 16-bit samples stay 16-bit, in colour too, and floats stay floats. Samples of 1, 2 or 4 bits
@@ -162,7 +164,8 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
   formats, and in TIFF beside an alpha channel, a palette gives its colours.
 - One colour marked transparent, a PNG file's `tRNS` chunk, becomes an alpha channel.
 - Text and other notes in the file are not kept. Those of a camera are read by
-  [`exif_in`](image-exif.md) and written with `exif`. A colour profile is read by
+  [`exif_in`](image-exif.md) and written with `exif`, and a title, an author and a copyright by
+  [`caption_in`](image-captions.md) and with `xmp`. A colour profile is read by
   [`profile_in`](image-profiles.md) and written with `icc_profile`.
 
 **Photographs come upright.** A phone often stores a picture as its sensor saw it, with a note that
@@ -806,6 +809,7 @@ or capitals, says what kind:
 | `.pam` | 8 and 16 bits, with or without alpha | The same |
 | `.pfm` | `"L;F"` and `"RGB;F"` | The same |
 | `.hdr` | `"L;F"` and `"RGB;F"`, none below 0 | As `"RGB;F"`, within 1% of the brightest channel |
+| `.exr` | Floats, which are taken for [light](image-exr.md#a-picture) | The same, but no colour where it is clear |
 | `.tga` | 8 bits | The same |
 | `.qoi` | `"RGB"` and `"RGBA"` | The same |
 | `.ff` | 16 bits | The same colours, as `"RGBA;16"` |
@@ -822,9 +826,10 @@ or capitals, says what kind:
   and 1.5 without. What lies under pixels that are clear all through is kept with it alone.
 - A program builds faster where the names it saves under stand in its text, `"sky.png"` or
   `f"sky{k}.png"`, or the `format` does: only the writers of those formats are compiled. A name from
-  outside, one of a list or a `Path` can ask for any of them, so it keeps them all.
-- `compress_level` is for PNG and TIFF: from 0, stored without compression, to 9, the smallest and
-  slowest. The picture is the same at each.
+  outside, one of a list or a `Path` can ask for any of them, so it keeps them all. The same
+  goes for [`Editor.save`](image-editing.md#files).
+- `compress_level` is for PNG, TIFF and OpenEXR: from 0, stored without compression, to 9, the smallest
+  and slowest. The picture is the same at each.
 - `quality` is for JPEG and WebP: from 1, small and rough, to 100, large and nearly exact. 75 is
   Pillow's default for JPEG, too, and 80 its default for WebP. Each save loses a little, so keep the
   work in PNG or TIFF and save JPEG or WebP last. At 75 a WebP file is on average half as large as a
@@ -884,6 +889,11 @@ colormap, keeps them exactly. For a photograph the 256 colours that leave the le
 chosen, for each frame by itself, and smooth areas may show bands. A pixel less than half opaque
 becomes transparent. The frames must all have one size, at most 65535 pixels a side.
 
+Of each frame but the first the file holds only the box around what changes, and most of what stays
+the same inside it is left out. A ball that moves over a photograph of 600 by 400 pixels in 20
+frames takes 0.2 MB, where whole frames would take 3.3. Where everything moves nothing is saved.
+Frames with transparent pixels are stored whole.
+
 ```python
 from images import Image
 
@@ -908,11 +918,11 @@ It prints:
 
 `image.save("still.gif")` writes one picture.
 
-`Image.open("moving.gif", page=3)` gives the picture that is seen fourth. Files made by others often
-store only what changes from one picture to the next. `page` gives the whole of what is seen, as a
-web browser shows it: the earlier pictures under it, and nothing where there is none. Such a picture
-comes in mode `"RGBA"`, and one that fills the frame by itself in mode `"P"`. How long it is shown
-is not kept.
+`Image.open("moving.gif", page=3)` gives the picture that is seen fourth. Most files, those of
+`save_all` too, store only what changes from one picture to the next. `page` gives the whole of what
+is seen, as a web browser shows it: the earlier pictures under it, and nothing where there is none.
+Such a picture comes in mode `"RGBA"`, and one that fills the frame by itself in mode `"P"`. How
+long it is shown is not kept.
 
 `Image.open_all("moving.gif")` gives them all in a list, so `for frame in Image.open_all(path):`
 goes over them and `len` counts them. The pages of a TIFF file and the pictures of an animated WebP
@@ -924,12 +934,24 @@ together.
 A picture takes its samples and nothing more: 72 MB for 24 million 8-bit RGB pixels, twice that in
 16 bits and four times in float. `to_array`, `fromarray` and `convert` make a copy, in one pass.
 
-A photograph of that size takes about 0.9 seconds to open and 5 to save on 4 cores, where Pillow
-takes 0.6 and 9 ([the benchmark](../../bench/images/README.md)). Saving uses every core: on one it
-takes about 21 seconds. `compress_level=1` is faster and gives a larger file.
+Photographs of that size take 0.50 seconds to open as PNG on 4 cores and 0.53 on one, where Pillow
+takes 0.65. A drawn picture opens in half that time or less. Saving takes about 1 second, where
+Pillow takes 5 to 8 ([the benchmark](../../bench/images/README.md)). It uses every core: on one it
+takes about 2.8 seconds. `compress_level=1` is faster and gives a larger file.
 
-Shrinking it to 1500 by 1000 takes 0.12 seconds with `BICUBIC` and 0.17 with `LANCZOS` on 4 cores,
-and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with `BICUBIC`.
+JPEG photographs of 24 million pixels and 4 MB open in 0.09 seconds on 4 cores and 0.21 on one, of
+11 MB in 0.18 and 0.47, and progressive ones of 4 MB in 0.37 and 0.46. Pillow, which uses one core,
+takes 0.09, 0.15 and 0.24. From 100 KB on, every core reads some of a file's rows; the scans
+of a progressive one are read one after another.
+
+Shrinking it to 1500 by 1000 takes 0.04 seconds with `BICUBIC` and 0.05 with `LANCZOS` on 4 cores,
+and enlarging the result back 0.05 and 0.07. Rotating it takes 0.6 seconds with `BICUBIC`.
+On one core, enlarging a colour picture to 24 million pixels with `BICUBIC` takes 0.16 seconds, a
+grey one 0.04, and one with alpha 0.37.
+
+Pasting a colour picture of that size through a mask, as `composite` does, takes 0.08 seconds on one
+core and 0.03 on 4, `blend` 0.05 and 0.02, and `offset` 0.02 and 0.01. The rows of a mask that are
+mostly empty cost about as much as what they let through.
 
 ## Differences from Pillow
 

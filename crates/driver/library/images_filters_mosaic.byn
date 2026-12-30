@@ -1,0 +1,214 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.7): the Mosaic of GIMP's Distorts menu. A
+program imports `mosaic` and `Tiling` from `images.filters`.
+
+A tile is made of the places nearer to its point than to any other. Points in rows give squares,
+rows moved by a half hexagons, and the corners of a honeycomb triangles; where some points weigh
+more, squares grow to octagons (Aurenhammer, *Power Diagrams*, 1987).
+"""
+
+from images import Image
+from images_checks import check_finite, check_radius, check_seed, check_share
+from images_light import image_of, light_of
+from images_light_between import Four, by_alpha
+from images_solid import solid_mode
+from math import cos, inf, radians, sin, sqrt
+from random import Philox
+
+# How many cells past each edge have points, and how far from its own a pixel looks for one.
+_MARGIN: Final = 3
+_REACH: Final = 2
+
+# How far the points of the most uneven tiles move, as a share of a tile's width.
+_LOOSEST: Final = 0.4
+
+
+class Tiling(Enum):
+    """The shape of the tiles of `mosaic`. Between octagons lie small squares."""
+
+    SQUARES = 0
+    HEXAGONS = 1
+    OCTAGONS = 2
+    TRIANGLES = 3
+
+
+class _Points(Struct):
+    """The points of the tiles: a cell of a few, repeated in rows and columns."""
+
+    wide: f64  # how far the cells lie apart, in pixels
+    high: f64
+    count: int  # how many points one cell has
+    columns: int  # how many cells lie beside each other
+    places: Array[f64, 2]  # the column and the row in pixels, the weight and the light of each
+
+
+def mosaic(
+    image: Image,
+    tiling: Tiling = Tiling.HEXAGONS,
+    size: f64 = 15.0,
+    height: f64 = 4.0,
+    neatness: f64 = 0.65,
+    variation: f64 = 0.2,
+    spacing: f64 = 1.0,
+    joint: str = "black",
+    light: f64 = 135.0,
+    averaged: bool = True,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture laid out of small tiles, `size` pixels wide, each in the mean colour of what it
+    covers, or without `averaged` with the picture painted on it. A border `height` pixels wide
+    slopes down on each side and shines or lies in the shade, as the light from `light` degrees
+    against the clock falls on it: 0 is the right, 135 the upper left. Between the tiles is a gap of
+    `spacing` pixels in the colour `joint`.
+
+    With a `neatness` of 1 all tiles have the same shape, with less they are more and more uneven.
+    `variation` makes each up to so much lighter or darker, 1 for black to twice as light. The same
+    `seed` gives the same tiles.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        mosaic(Image.open("saint.png"), Tiling.SQUARES, 12.0, spacing=2.0).save("wall.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `size` is not from 2 to 1000000, `height` or `spacing` not from 0 to 1000000,
+    `neatness` or `variation` outside 0 to 1, `light` not finite, `joint` not a colour that
+    `Image.rectangle` takes, or `seed` below 0.
+    """
+    check_radius(size, "size")
+    if size < 2.0:
+        raise ValueError(f"size must be >= 2, not {size}")
+    check_radius(height, "height")
+    check_radius(spacing, "spacing")
+    check_share("neatness", neatness)
+    check_share("variation", variation)
+    check_finite(light)
+    check_seed(seed)
+    gap = light_of(Image.new("RGB", (1, 1), joint))
+    picture = light_of(image)
+    rows, columns, channels = picture.shape
+    if rows == 0 or columns == 0:
+        return image.convert(solid_mode(image))
+    by_alpha(picture, False)
+    points = _laid(tiling, size, columns, rows, (1.0 - neatness) * _LOOSEST * size, seed)
+    tiles = Array.zeros((rows, columns), i64)  # the point that each pixel belongs to
+    edges = Array.zeros((rows, columns, 2), f32)  # how far its border is, and how that faces
+    sun = (cos(radians(light)), -sin(radians(light)))
+    for row in prange(rows):
+        for column in range(columns):
+            tile, far, facing = _nearest(points, f64(column) + 0.5, f64(row) + 0.5, sun)
+            tiles[row, column] = i64(tile)
+            edges[row, column, 0] = f32(far)
+            edges[row, column, 1] = f32(facing)
+    means = _means(picture, tiles, points.places.shape[0] if averaged else 0)
+    for row in prange(rows):
+        for column in range(columns):
+            tile = int(tiles[row, column])
+            far, facing = f64(edges[row, column, 0]), f64(edges[row, column, 1])
+            shade = 1.0 + variation * points.places[tile, 3]
+            slope = _covered(0.5 * spacing + height - far) if height > 0.0 else 0.0
+            # A slope of 45 degrees, lit from 45 degrees above, against a flat place.
+            shade *= 1.0 + slope * ((1.0 + facing) / sqrt(2.0) - 1.0)
+            between = _covered(0.5 * spacing - far) if spacing > 0.0 else 0.0
+            own: Four = Four(0.0, 0.0, 0.0, 1.0)
+            for channel in range(channels):
+                mean = means[tile, channel] if averaged else picture[row, column, channel]
+                own[channel] = f64(mean)
+            alpha = own[3]
+            for channel in range(3):
+                color = min(shade * own[channel], alpha)
+                color += between * (alpha * f64(gap[0, 0, channel]) - color)
+                picture[row, column, channel] = f32(color)
+            if channels == 4:
+                picture[row, column, 3] = f32(alpha)
+    by_alpha(picture, True)
+    return image_of(picture, solid_mode(image))
+
+
+def _covered(inside: f64) -> f64:
+    """How much of a pixel lies past an edge whose far side its middle is `inside` pixels in."""
+    return min(max(inside + 0.5, 0.0), 1.0)
+
+
+def _laid(
+    tiling: Tiling, size: f64, width: int, height: int, loose: f64, seed: int
+) -> _Points:
+    """The points of a `tiling` for a picture of `width` by `height` pixels, each moved up to
+    `loose` pixels to the side and up or down. The largest circle in a tile is `size` wide."""
+    half = 0.5 * size
+    # Each point of a cell: its column, its row and its weight.
+    cell: list[tuple[f64, f64, f64]] = [(half, half, 0.0)]
+    wide, high = size, size
+    if tiling == Tiling.HEXAGONS:
+        high = sqrt(3.0) * size
+        cell.append((size, half + 0.5 * high, 0.0))
+    elif tiling == Tiling.OCTAGONS:
+        # The border between the two lies as far from the middle of an octagon as its other ones.
+        cell = [(half, half, (sqrt(0.5) - 0.5) * size * size), (size, size, 0.0)]
+    elif tiling == Tiling.TRIANGLES:
+        wide, high = sqrt(3.0) * size, 3.0 * size
+        middle = 0.5 * wide
+        cell = [
+            (middle, size, 0.0), (wide, half, 0.0),
+            (middle, 2.0 * size, 0.0), (wide, 2.5 * size, 0.0),
+        ]
+    columns = int(f64(width) / wide) + 2 * _MARGIN + 1
+    rows = int(f64(height) / high) + 2 * _MARGIN + 1
+    count = len(cell)
+    places = Array.zeros((rows * columns * count, 4), f64)
+    for k in range(rows * columns * count):
+        x, y, weight = cell[k % count]
+        draws = Philox(seed, k)
+        across, down = 2.0 * draws.uniform() - 1.0, 2.0 * draws.uniform() - 1.0
+        places[k, 0] = x + f64(k // count % columns - _MARGIN) * wide + loose * across
+        places[k, 1] = y + f64(k // count // columns - _MARGIN) * high + loose * down
+        places[k, 2] = weight
+        places[k, 3] = 2.0 * draws.uniform() - 1.0
+    return _Points(wide, high, count, columns, places)
+
+
+def _nearest(points: _Points, x: f64, y: f64, sun: tuple[f64, f64]) -> tuple[int, f64, f64]:
+    """The point whose tile holds a place, how far away the nearest border of that is, and how
+    directly it faces the `sun`, 1 straight on and -1 away."""
+    column, row = int(x / points.wide) + _MARGIN, int(y / points.high) + _MARGIN
+    best, least = 0, inf
+    for i in range(row - _REACH, row + _REACH + 1):
+        start = (i * points.columns + column - _REACH) * points.count
+        for k in range(start, start + (2 * _REACH + 1) * points.count):
+            across, down = points.places[k, 0] - x, points.places[k, 1] - y
+            far = across * across + down * down - points.places[k, 2]
+            if far < least:
+                best, least = k, far
+    border, facing = inf, 0.0
+    for i in range(row - _REACH, row + _REACH + 1):
+        start = (i * points.columns + column - _REACH) * points.count
+        for k in range(start, start + (2 * _REACH + 1) * points.count):
+            across, down = points.places[k, 0] - x, points.places[k, 1] - y
+            more = across * across + down * down - points.places[k, 2] - least
+            to_x = points.places[k, 0] - points.places[best, 0]
+            to_y = points.places[k, 1] - points.places[best, 1]
+            apart = to_x * to_x + to_y * to_y
+            # The border lies `more` / (2 sqrt(apart)) away, so only a nearer one needs the root.
+            if apart > 0.0 and (border == inf or more * more < 4.0 * border * border * apart):
+                border = 0.5 * more / sqrt(apart)
+                facing = (to_x * sun[0] + to_y * sun[1]) / sqrt(apart)
+    return (best, border, facing)
+
+
+def _means(picture: Array[f32, 3], tiles: Array[i64, 2], count: int) -> Array[f32, 2]:
+    """The mean colour of each of the first `count` tiles, 0 for none."""
+    rows, columns, channels = picture.shape
+    means = Array.zeros((count, channels), f32)
+    if count == 0:
+        return means
+    totals = Array.zeros((count, 5), f64)
+    for row in range(rows):
+        for column in range(columns):
+            tile = int(tiles[row, column])
+            for channel in range(channels):
+                totals[tile, channel] += f64(picture[row, column, channel])
+            totals[tile, 4] += 1.0
+    for tile in range(count):
+        for channel in range(channels):
+            means[tile, channel] = f32(totals[tile, channel] / max(totals[tile, 4], 1.0))
+    return means

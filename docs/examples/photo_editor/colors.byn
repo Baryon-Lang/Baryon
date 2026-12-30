@@ -1,0 +1,60 @@
+"""The colours of the photo editor: a picture of all of them to click on, and the colour that shows
+at a place of the picture.
+"""
+
+import gui
+from images import Image
+from images.editing import Editor
+
+
+def color_at(picture: Array[u8, 3], column: int, row: int) -> str:
+    """The colour of the pixel nearest to a place, as `#rrggbb`."""
+    rows, columns, _ = picture.shape
+    pixel = picture[min(max(row, 0), rows - 1), min(max(column, 0), columns - 1), :].copy()
+    return f"#{int(pixel[0]):02x}{int(pixel[1]):02x}{int(pixel[2]):02x}"
+
+
+def seen_at(editor: Editor, column: int, row: int) -> Raises[str, ValueError]:
+    """The colour that a screen shows of the picture there, without the line around what is
+    selected."""
+    pixel = Image.new("RGB", (1, 1), color_at(editor.flat, column, row))
+    return color_at(editor.to_screen(pixel).to_array(u8), 0, 0)
+
+
+def palette(width: int, height: int) -> Array[u8, 3]:
+    """The colours to choose from: greys in the lowest quarter, and above it every hue from left to
+    right, from pale to dark."""
+    colors: Array[u8, 3] = Array.zeros((height, width, 3), dtype=u8)
+    for row in range(height):
+        down = float(row) / (0.75 * float(height))
+        for column in range(width):
+            along = float(column) / float(width - 1)
+            for channel in range(3):
+                hue = (6.0 * along + 2.0 * float(channel)) % 6.0
+                full = min(max(abs(hue - 3.0) - 1.0, 0.0), 1.0)
+                pale = 1.0 - 2.0 * down * (1.0 - full) if down < 0.5 else full * 2.0 * (1.0 - down)
+                colors[row, column, channel] = u8(255.0 * (along if down >= 1.0 else pale))
+    return colors
+
+
+def choose_colors(
+    ui: InOut[gui.Ui], colors: Array[u8, 3], color: str, second: InOut[str]
+) -> Raises[str, ValueError]:
+    """Shows `colors` and beside them the chosen `color` with the `second` one, in which a gradient
+    ends. Gives the colour that is chosen now. A click with the right button sets the second."""
+    chosen = color.copy()
+    place = ui.picture("Colours", colors)
+    for event in ui.events:
+        if event.kind == gui.EventKind.PRESS and place.holds(event.x, event.y):
+            picked = color_at(colors, int(event.x - place.x), int(event.y - place.y))
+            if event.button == 1:
+                chosen = picked
+            else:
+                second = picked
+    ui.beside()
+    wide, tall = int(32.0 * ui.view.scale), int(48.0 * ui.view.scale)
+    sample = Image.new("RGB", (wide, tall), chosen)
+    # The lower right half is the second colour.
+    sample.polygon([(wide, 0), (wide, tall), (0, tall)], second)
+    ui.picture("The chosen colours", sample.to_array(u8))
+    return chosen

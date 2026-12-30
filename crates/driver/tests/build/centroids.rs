@@ -132,6 +132,17 @@ fn quadratic_boxes_match_photutils() -> io::Result<()> {
     prints_and_warns("photutils-quadratic-boxes", program, shown, warned)
 }
 
+/// Many sources, divided among the cores, have the centroids each has alone, bit for bit; their
+/// warnings come in their order, and a source without a pixel raises.
+#[test]
+fn many_sources_have_the_centroids_of_each() -> io::Result<()> {
+    prints(
+        "photutils-centroids-many",
+        include_str!("../fixtures/centroids/many.byn"),
+        include_str!("../fixtures/centroids/many.txt"),
+    )
+}
+
 /// The centroids page's examples, read from the page itself, print what the page shows.
 #[test]
 fn the_reference_s_centroids_examples_run() -> io::Result<()> {

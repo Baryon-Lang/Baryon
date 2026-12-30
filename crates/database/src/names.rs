@@ -198,7 +198,8 @@ pub const BUILTINS: [&str; 84] = [
 /// 4.6.3's image library, with Pillow's names (decision 0102), and `images.filters` and
 /// `images.layers` roadmap 4.8.5.6's filters and blend modes for its pictures.
 /// `images.editing` is roadmap 4.8.71's editor of a picture in layers, with undo.
-/// `images.selections` is roadmap 4.8.13.2's selections.
+/// `images.selections` is roadmap 4.8.13.2's selections, and `images.gimp_filters` 4.8.18.5's use
+/// of the filters in GIMP's files.
 /// `images.transforms` is roadmap 4.8.9's transforms and resampling of pictures and astronomical
 /// frames.
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
@@ -219,8 +220,8 @@ pub const BUILTINS: [&str; 84] = [
 /// roadmap 3.29.4's. `io` is roadmap 4.8.61's file in memory. `cmath` is roadmap 1.7.152's maths
 /// of complex numbers. `tempfile` is roadmap 1.7.157's folders for a while. `shlex`, `calendar`,
 /// `html` and `colorsys` are roadmap 1.7.161's. `urllib.parse` is roadmap 1.7.162's text of web
-/// addresses.
-pub const STANDARD_MODULES: [&str; 131] = [
+/// addresses. `scratch` is roadmap 4.8.184's large arrays on disk.
+pub const STANDARD_MODULES: [&str; 137] = [
     "math",
     "cmath",
     "random",
@@ -244,14 +245,18 @@ pub const STANDARD_MODULES: [&str; 131] = [
     "images.ImageOps",
     "images.ImageStat",
     "images.analysis",
+    "images.animation",
     "images.brushes",
+    "images.captions",
     "images.editing",
     "images.exif",
+    "images.exr",
     "images.figures",
     "images.fills",
     "images.filters",
     "images.flames",
     "images.fonts",
+    "images.gimp_filters",
     "images.layers",
     "images.paths",
     "images.profiles",
@@ -263,6 +268,7 @@ pub const STANDARD_MODULES: [&str; 131] = [
     "images.symmetry",
     "images.transforms",
     "images.vectors",
+    "images.web",
     "spatial",
     "spatial.distance",
     "signal",
@@ -339,6 +345,7 @@ pub const STANDARD_MODULES: [&str; 131] = [
     "functools",
     "shutil",
     "tempfile",
+    "scratch",
     "datetime",
     "glob",
     "fnmatch",

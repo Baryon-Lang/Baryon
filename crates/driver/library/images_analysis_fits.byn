@@ -292,7 +292,7 @@ def ransac[M: RansacModelProtocol](
                 )
             sample = _rows_where(data, wanted)
     model = model_class
-    good: Array[bool, 1] = Array.zeros(count) != 0.0
+    good: Array[bool, 1] = Array.zeros(count, bool)
     most, least = 0, inf
     any_settled = False
     trials, needed = 0, f64(max_trials)
@@ -304,7 +304,7 @@ def ransac[M: RansacModelProtocol](
             continue
         any_settled = True
         away = model.residuals(data)
-        near: Array[bool, 1] = Array.zeros(count) != 0.0
+        near: Array[bool, 1] = Array.zeros(count, bool)
         found, total = 0, 0.0
         for k in range(count):
             near[k] = abs(away[k]) < residual_threshold

@@ -1,7 +1,7 @@
 # Image retouching
 
 `images.retouch` repairs a picture from [`images`](images.md) with its own parts, as GIMP's Clone,
-Heal, and Dodge/Burn tools do. Each tool works in a [selection](image-selections.md), which is most
+Heal, Dodge/Burn, Warp and Cage tools do. Most work in a [selection](image-selections.md), which is
 often the stroke of a [brush](image-brushes.md). It is a **preview**: a later release may change its
 names and forms. [Roadmap](../../ROADMAP.md) 4.8.17 lists what follows.
 
@@ -11,6 +11,8 @@ names and forms. [Roadmap](../../ROADMAP.md) 4.8.17 lists what follows.
 | [`heal(image, selection, source, target, picture=None, plane=[])`](#heal) | The same, but the copy takes on the light and colour of its new place |
 | [`dodge(image, selection, stops=0.5, tones=Tones.ALL)`](#dodge-and-burn) | The picture lighter there, or darker |
 | [`Brush.smudge(image, along, rate=0.5, seed=0)`](#smudge) | Colours dragged along by a brush |
+| [`warp(image, places, brush, way=Warp.PUSH, amount=1.0)`](#warp) | The picture pushed along, grown, shrunk or turned under a brush |
+| [`cage(image, corners, moved, fill=None)`](#cage) | What lies in a polygon bent to fit another |
 | [`selection.apply(image, changed)`](#blur-and-sharpen-by-hand) | Any filter, only along a stroke |
 
 Places are `(x, y)` in pixels from the top left corner, so the middle of the first pixel is at
@@ -188,6 +190,107 @@ def main() -> Raises[None, ValueError]:
 1.0 [255 255 255 255 254 253 233  52   0]
 ```
 
+## Warp
+
+`warp` treats the picture as rubber, as GIMP's Warp Transform does: a nose made smaller, a line that
+should be straight pushed into place. A brush goes through `places`, and `way` says what it does:
+
+| `Warp` | What happens under the brush | `amount` |
+| --- | --- | --- |
+| `PUSH` | The picture goes along | The share of the way, 0 to 1 |
+| `GROW` | It becomes larger | By how much in the middle: 0.5 is by half, -0.5 half as large |
+| `TURN` | It turns | Degrees against the clock |
+
+`amount` holds for each line from one place to the next, or for a single place. Of the brush only
+its `size` and its `hardness` count. This program pushes a line down and prints a column of pixels
+beside the place where the brush went:
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.retouch import Warp, warp
+
+
+def main() -> Raises[None, ValueError]:
+    page = Image.new("L", (60, 40), "white")
+    page.rectangle((0, 8, 59, 11), fill="black")
+    brush = Brush(24.0, hardness=0.5)
+    pushed = warp(page, [(30.0, 10.0), (30.0, 22.0)], brush)
+    larger = warp(page, [(30.0, 10.0)], brush, Warp.GROW, 1.0)
+    for name, picture in [("before", page), ("pushed", pushed), ("larger", larger)]:
+        print(f"{name:7}", picture.to_array(u8)[4:28:2, 30, 0])
+```
+
+```text
+before  [255 255   0   0 255 255 255 255 255 255 255 255]
+pushed  [255 255 255 255 255 255 255 255   0   0 255 255]
+larger  [255 124   0   0   0 231 255 255 255 255 255 255]
+```
+
+The middle of the brush, as far as its hardness goes but at most 0.8 of it, does all of it. From
+there to the rim it fades by (1 - t²)², t going from 0 to 1, so nothing tears. A long way is cut
+into steps, each at most a quarter as long as the fade is wide.
+
+The picture is read once, however many places there are, so a long stroke is as sharp as a short
+one: for each pixel of the new picture the steps say where in the old one its colour was (Heckbert,
+*Fundamentals of Texture Mapping and Image Warping*, 1989). What lies between pixels is read from
+the sixteen around by Catmull and Rom's curve, kept within the nearest four, as light. A second call
+reads the first one's picture, and blurs a little more.
+
+## Cage
+
+`cage` bends a part of the picture by the corners of a polygon around it, as GIMP's Cage does: an
+arm lifted, a leaning tower made upright. `corners` go around the part, and `moved` says where each
+of them comes to lie. What is near a corner goes along with it, and the lines between them stay
+straight. This program pulls the lower right corner of a square out:
+
+```python
+from images import Image
+from images.retouch import cage
+
+
+def main() -> Raises[None, ValueError]:
+    page = Image.new("L", (24, 16), "white")
+    page.rectangle((4, 4, 11, 11), fill="black")
+    square = [(2.0, 2.0), (14.0, 2.0), (14.0, 14.0), (2.0, 14.0)]
+    pulled = [(2.0, 2.0), (14.0, 2.0), (22.0, 14.0), (2.0, 14.0)]
+    for name, picture in [("before", page.copy()), ("after", cage(page, square, pulled))]:
+        print(name)
+        pixels = picture.to_array(u8)
+        for row in range(3, 13, 2):
+            line = ["#" if pixels[row, column, 0] < 128 else "." for column in range(24)]
+            print("".join(line))
+```
+
+```text
+before
+........................
+....########............
+....########............
+....########............
+....########............
+after
+........................
+.....########...........
+.....#########..........
+.....###########........
+.....############.......
+```
+
+- Any number of corners from 3 on will do, and the polygon may have dents. Corners along a line that
+  is to stay straight are not needed.
+- Outside `moved` the picture stays as it is. So the old place of a part that goes elsewhere is
+  still there, unless `fill` gives it a colour. `"#00000000"` makes it clear in a picture with
+  alpha: `convert("RGBA")` gives one.
+- To bend a part without a seam around it, leave some of the still ground inside the cage, and move
+  only corners whose lines cross none of what is to stay.
+- Where the lines of `moved` cross each other, the picture folds over there.
+
+Each pixel inside `moved` has a share in every corner, its mean value coordinates (Floater, *Mean
+value coordinates*, 2003; for polygons with dents Hormann and Floater, *Mean value coordinates for
+arbitrary planar polygons*, 2006). The same shares in `corners` say where its colour was. The
+picture is read once, as by `warp`.
+
 ## Blur and sharpen by hand
 
 A stroke is a selection, so any [filter](image-filters.md) can follow a brush:
@@ -200,16 +303,20 @@ A stroke is a selection, so any [filter](image-filters.md) can follow a brush:
 | --- | --- |
 | A `rate` outside 0 to 1, or `stops` that are not finite or beyond 20 either way | `ValueError` |
 | A selection of another size than the picture | `ValueError` |
-| A place that is not finite | `ValueError` |
+| A place that is not finite, or a corner of a cage farther than 1e9 | `ValueError` |
+| An `amount` of `warp` out of range: a push outside 0 to 1, a growth of -1 or less | `ValueError` |
+| A cage of fewer than 3 corners, or of another number after than before | `ValueError` |
 | A `plane` without exactly 4 corners, or whose corners do not go around it once | `ValueError` |
 | A place beyond the horizon of the plane | `ValueError` |
 
 ## Cost
 
 The time grows with the box around the selection or the stroke; the rest is only copied. On 4 cores
-and 24 million pixels, for a stroke 500 pixels long: 0.2 seconds for `clone`, `dodge` and `smudge`,
-and 0.3 for `heal`. With the whole picture selected `clone` and `dodge` take 3 seconds. `heal` takes
-1.4 seconds for a disc 1,000 pixels wide.
+and 24 million pixels, for a stroke 500 pixels long: 0.02 seconds for `clone` and `dodge` and 0.04
+for `smudge` and `heal`, of which the copy takes 0.02. With the whole picture selected `clone` takes
+0.1 seconds and `dodge` 0.26, or 0.3 and 0.5 on floats. `heal` takes 0.3 seconds for a disc 1,000
+pixels wide.
+`cage` takes 1.2 seconds for 4 corners around nearly all of such a picture, and 1.4 for 12.
 
 ## Coming
 

@@ -331,3 +331,123 @@ def main() -> None:
 ";
     prints("ccdproc-errors", program, expected)
 }
+
+/// `combine` gives what sorting the values of each pixel by itself gives, for one frame to more
+/// than go through the sorting together, with a mask, NaN, infinities and many equal numbers, and
+/// a width that the blocks of pixels do not divide (roadmap 4.2.15.13).
+#[test]
+fn combined_frames_are_those_of_each_pixel_alone() -> io::Result<()> {
+    let program = r#"from math import inf, isfinite, isnan, nan, sqrt
+
+from astrobaryon.nddata import CCDData, StdDevUncertainty
+from ccdproc import combine
+
+MAD: Final = 1.482602218505602
+
+
+def middle(values: list[f64]) -> f64:
+    inorder = values.copy()
+    inorder.sort()
+    half = len(inorder) // 2
+    return inorder[half] if len(inorder) % 2 == 1 else (inorder[half - 1] + inorder[half]) / 2.0
+
+
+def total(values: list[f64]) -> f64:
+    out = 0.0
+    for value in values:  # `sum` keeps what rounding loses, which ccdproc does not
+        out += value
+    return out
+
+
+def spread(values: list[f64]) -> f64:
+    centre = middle(values)
+    return middle([abs(value - centre) for value in values]) * MAD
+
+
+def same(a: f64, b: f64) -> bool:
+    return a == b or (isnan(a) and isnan(b))
+
+
+def wrong(found: CCDData, wanted: Array[f64, 2], errors: Array[f64, 2]) -> int:
+    count = 0
+    match found.uncertainty:
+        case None:
+            return -1
+        case error:
+            for i in range(wanted.shape[0]):
+                for j in range(wanted.shape[1]):
+                    good = same(found.data[i, j], wanted[i, j])
+                    count += 0 if good and same(error.array[i, j], errors[i, j]) else 1
+    return count
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    for count in [1, 2, 3, 8, 51, 520]:
+        shape = (2, 9) if count > 100 else (3, 70)
+        frames: list[CCDData] = []
+        for k in range(count):
+            image: Array[f64, 2] = Array.zeros(shape)
+            for i in range(shape[0]):
+                for j in range(shape[1]):
+                    mixed = (k * 7919 + i * 15485863 + j * 104729) % 10007
+                    image[i, j] = f64(mixed % 40 if j % 3 == 0 else mixed)
+                    if mixed % 23 < 2 or j == 5:
+                        image[i, j] = nan if mixed % 23 != 1 else inf
+            frame = CCDData(image, unit="adu")
+            frame.mask = image == 7.0
+            frames.append(frame)
+        scale = Array([1.0 + 0.5 * f64(k % 2) for k in range(count)])
+        medians: Array[f64, 2] = Array.fill(shape, nan)
+        errors = medians.copy()
+        clipped = medians.copy()
+        clipped_errors = medians.copy()
+        for i in range(shape[0]):
+            for j in range(shape[1]):
+                kept: list[int] = []
+                for k in range(count):
+                    if isfinite(frames[k].data[i, j]) and frames[k].data[i, j] != 7.0:
+                        kept.append(k)
+                if len(kept) == 0:
+                    continue
+                values = [frames[k].data[i, j] * scale[k] for k in kept]
+                medians[i, j] = middle(values)
+                errors[i, j] = spread(values) / sqrt(f64(len(values)))
+                raw = [frames[k].data[i, j] for k in kept]
+                centre = middle(raw)
+                far = 1.5 * spread(raw)
+                inside: list[f64] = []
+                for value in raw:
+                    if value >= centre - far and value <= centre + far:
+                        inside.append(value)
+                used = f64(len(inside))
+                mean = total(inside) / used
+                clipped[i, j] = mean
+                clipped_errors[i, j] = sqrt(total([(v - mean) * (v - mean) for v in inside]) / used)
+                clipped_errors[i, j] /= sqrt(used)
+        print(
+            count,
+            wrong(
+                combine(
+                    frames, method="median", scale=scale, minmax_clip=True, minmax_clip_max=1e9
+                ),
+                medians, errors,
+            ),
+            wrong(
+                combine(
+                    frames, sigma_clip=True, sigma_clip_low_thresh=1.5, sigma_clip_high_thresh=1.5,
+                    sigma_clip_func="median", sigma_clip_dev_func="mad_std",
+                ),
+                clipped, clipped_errors,
+            ),
+            combine(frames, method="median").data[1, 3], combine(frames).data[1, 4],
+        )
+"#;
+    let expected = "1 0 0 4.0 3656.0
+2 0 0 20.0 2612.0
+3 0 0 28.0 4903.666666666667
+8 0 0 16.0 5104.125
+51 0 0 20.0 inf
+520 0 0 21.0 inf
+";
+    prints("ccdproc-each-pixel-alone", program, expected)
+}

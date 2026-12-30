@@ -248,7 +248,8 @@ fn the_datasets_page_s_make_wcs_example_runs() -> io::Result<()> {
 /// Every position on the sky that comes back is one `SkyCoord` of many (roadmap 4.7.56): it has a
 /// length, an index, a slice and a loop, goes as it is into a sky aperture and a match with a
 /// catalog, and holds one position or none for a catalog of one source or none. The numbers are
-/// what Photutils 3.1.1 prints. A list of positions in two frames is an error, as in `AstroPy`.
+/// what Photutils 3.1.1 prints. A list of positions in two frames is an error, as in `AstroPy`, for
+/// polygons too, and one of positions made and transformed is one column of the table.
 #[test]
 fn sky_positions_come_back_as_one_coordinate() -> io::Result<()> {
     let program = include_str!("../fixtures/sky_apertures/chains.byn");
@@ -268,6 +269,8 @@ fn sky_positions_come_back_as_one_coordinate() -> io::Result<()> {
 [150.120597 150.117795] [150.120603 150.117801]
 [2.2  2.2  2.21]
 'positions' must have one frame: use `transform_to` on the others first
+'positions' must have one frame: use `transform_to` on the others first
+[150.120603 150.117801]
 ",
     )
 }

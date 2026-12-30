@@ -39,7 +39,7 @@ const STRETCH: i128 = 64;
 const LANES: i128 = 4;
 
 /// The length below which a row is only scanned one by one, the quickest for so few.
-const SHORT: i128 = 8;
+pub(crate) const SHORT: i128 = 8;
 
 /// A scan in progress: the array, the best element so far, the comparison that replaces it with
 /// whether the elements are floats, and the locals [`Builder::keep_extreme`] works in.
@@ -148,13 +148,9 @@ impl<'db> Builder<'db> {
     /// stretch at a time: one of floats, a type parameter that stands for a float type among
     /// them, or of 64-bit integers, unless the array is `Fixed`.
     pub(crate) fn has_stretches(&self, ty: Type<'db>, element: Type<'db>) -> bool {
-        let wide = matches!(
-            element.kind(self.db),
-            TypeKind::Primitive(Primitive::Integer(integer)) if integer.bits() == 64
-        );
         let fixed = matches!(ty.kind(self.db), TypeKind::Fixed { .. });
         let float = self.is_float(element) || self.is_float_parameter(element);
-        (float || wide) && !fixed
+        (float || self.is_wide_integer(element)) && !fixed
     }
 
     /// The `smallest` or largest element of a whole-array expression that has just been computed
