@@ -1198,6 +1198,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "webp_symbols",
     "webp_transforms",
     "webp_write",
+    "xcf_effects",
     "xcf_filters",
     "xcf_filters_write",
     "xcf_guides",

@@ -40,6 +40,7 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `filters.byn` | The program that opens those for [`gimp_filters.rs`](../../build/gimp_filters.rs) |
 | `filters_written.byn`, `written-filters-stack.xcf` | The program that saves the first three files again (roadmap 4.8.10.32), and one of the files it writes |
 | `check_filters.py` | Has GIMP open what that program writes and compares: each of the 80 layers, and the stack, looks the same within 2e-5 |
+| `effects_written.byn`, `effects-printed.txt`, `written-effects.xcf` | The program that saves a shadow, a glow and an outline of a layer as GIMP's Drop Shadow (roadmap 4.8.18.10), what it prints, and a file of it, which GIMP 3.2.2 opened and showed as here |
 | `filters_odd.byn` | The program that opens files with filters that GIMP would not write, which it makes from `filters-part.xcf` |
 | `filters.py`, `record_filters.py`, `inside_gimp_filters.py` | The filters with their settings, and the scripts that write the files, the last run by GIMP |
 | `tell.byn` | Prints a stack, for both programs |
