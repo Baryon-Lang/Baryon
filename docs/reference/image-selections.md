@@ -384,8 +384,8 @@ Not built yet: choosing by one channel or by hue.
 
 On 4 cores, for a photograph of 24 million 8-bit pixels: `by_color` 1.8 seconds, `region` 2.5,
 `feather(5)` 0.8, `grow(10)` 0.2, `remove_holes` 0.7 and `apply` 0.5. The time of `feather`, `grow`,
-`shrink` and `border` grows with the radius. `keeps_thin` adds about 0.1 seconds to a `shrink` for
-every 3 million pixels. A selection takes 4 bytes a pixel.
+`shrink` and `border` grows with the radius. `keeps_thin` adds about 0.02 seconds to a `shrink` for
+every million pixels. A selection takes 4 bytes a pixel.
 
 `scissors` takes 0.6 seconds between two points 800 pixels apart. That grows with the square of the
 distance, so an outline round a whole large photograph is faster with more points.
