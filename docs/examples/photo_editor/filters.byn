@@ -104,6 +104,22 @@ def groups() -> list[Group]:
     ]
 
 
+def needs_whole(filter: Filter) -> bool:
+    """Whether `filter` may need any part of the picture to make another, as its group says."""
+    for group in groups():
+        if group.first.value <= filter.value and filter.value <= group.last.value:
+            return group.is_whole
+    return False
+
+
+def is_slow(filter: Filter) -> bool:
+    """Whether `filter` takes seconds for a large picture."""
+    return filter in [
+        Filter.SMOOTH_SURFACES, Filter.MOTION_BLUR, Filter.LENS_BLUR, Filter.SMOOTH_STEPS,
+        Filter.NEON,
+    ]
+
+
 class Setting(Struct):
     """A number that a person sets with a slider."""
 

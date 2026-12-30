@@ -69,7 +69,7 @@ class Effects(Struct):
         return False
 
     def change(
-        self, editor: InOut[Editor]
+        self: InOut[Self], editor: InOut[Editor]
     ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
         """Gives the chosen layer of `editor` the effects as they are, and gives the part that
         changed."""
