@@ -41,6 +41,15 @@ each may carry new features as well as fixes.
 - **A wall photographed from below or from the side is straightened** in the example photo editor:
   in Scale and turn, a pull with Control takes one corner anywhere, and lines in the frame show what
   is upright ([the window](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.210).
+- **Texts stay texts when they are scaled**: `resize` and `transform_layer` of an `Editor` write a
+  text [anew in its new size](docs/reference/image-editing.md#a-text-that-is-scaled) when it keeps
+  its shape, with sharp letters and words that can still be changed. Until now it became pixels
+  (roadmap 4.8.212).
+- **Painting below the filters of a layer**:
+  [`Editor.lift_filters`](docs/reference/image-editing.md#painting-below-filters) takes them off, a
+  stroke or `fill` changes what they work on, and `change_filters` puts them back in the same step.
+  The brushes, Fill, Gradient, Clear and Cut of the example photo editor do so; until now a stroke
+  made what the filters did the layer's own pixels (roadmap 4.8.12.7).
 - **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
   `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.
   `.xcf` files carry such texts to GIMP and back, where they were pixels until now, and in the

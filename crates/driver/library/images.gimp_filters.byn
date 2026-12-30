@@ -111,7 +111,11 @@ def use_filters(
     chosen = editor.chosen
     sheet = editor.unfiltered()  # which also refuses a layer without pixels
     at = (0, 0)
-    if len(editor.layers[chosen].filtered) > 0:
+    if same_step and editor.is_lifted:
+        lifted = editor._lifted()
+        at = lifted.at
+        sheet = lifted.before
+    elif len(editor.layers[chosen].filtered) > 0:
         sheet = editor.layers[chosen].filtered[0].before.copy()
         at = editor.layers[chosen].filtered[0].at
     lying = placed_filters(filters, (-at[0], -at[1]), sheet.size, False)

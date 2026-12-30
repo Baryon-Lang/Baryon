@@ -95,7 +95,8 @@ class Step(Struct):
     filtered: list[Filtered] = []  # the layer's filters before, when `ends_filters`
     ends_filters: int = 0  # 1 when `filtered` is what the layer had instead, one or none, and 0
     #                        when the step left that alone; a `bool` would take as much room
-    filters: list[LayerFilter] = []  # those before, when only they changed, not what they work on
+    filters: list[LayerFilter] = []  # those before, when the layer has as many pixels below them
+    below: list[Patch] = []  # with them, the parts of what they work on that were otherwise
     held: list[Layer] = []  # for `REMOVE`, the layer itself, for `SIZE` and `DEPTH` all, and for
     #                        `MERGE` those that lay there before
     count: int = 1  # for `MERGE`, how many layers took their place, and for `RAISE`, how many moved
@@ -229,7 +230,9 @@ def shift_filtered(layer: InOut[Layer], by: tuple[int, int]) -> None:
         layer.filtered[k].at = (right + by[0], down + by[1])
 
 
-def _turn_back_filters(layer: InOut[Layer], step: InOut[Step], back: InOut[Step]) -> None:
+def _turn_back_filters(
+    layer: InOut[Layer], step: InOut[Step], back: InOut[Step]
+) -> Raises[None, ValueError]:
     """What `turn_back` does to the filters that stay on a `layer`."""
     if step.ends_filters == 1:
         swap_filtered(layer, step)
@@ -242,6 +245,11 @@ def _turn_back_filters(layer: InOut[Layer], step: InOut[Step], back: InOut[Step]
     if len(step.filters) > 0:
         back.filters = layer.filtered[0].filters.copy()
         layer.filtered[0].filters = step.filters.copy()
+        while len(step.below) > 0:
+            patch = step.below.pop()
+            now = layer.filtered[0].before.crop(patch.box())
+            back.below.append(Patch(patch.left, patch.top, now))
+            put_patch(layer.filtered[0].before, patch, (0, 0))
 
 
 def _say(layer: InOut[Layer], text: Text | None) -> None:
