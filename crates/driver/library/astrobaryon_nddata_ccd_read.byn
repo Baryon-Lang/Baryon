@@ -88,6 +88,29 @@ def name_of(header: fits.Header) -> str:
         return ""
 
 
+def read_mask(
+    filename: str, extension: int, cards: fits.Header
+) -> Raises[Array[bool, 2], OSError]:
+    """The pixels of extension `extension` of `filename`, whose header is `cards`, that are not 0.
+    Bytes, which AstroPy and `CCDData.write` store a mask as, are read as they are when no card
+    gives them another value; any other image as floats, which every type reads as (roadmap
+    1.9.1297)."""
+    if _bits_of(cards) == 8 and not ("BSCALE" in cards or "BZERO" in cards or "BLANK" in cards):
+        stored: Array[u8, 2] = fits.getdata(filename, extension)
+        return stored != u8(0)
+    flags: Array[f64, 2] = fits.getdata(filename, extension)
+    return flags != 0.0
+
+
+def _bits_of(header: fits.Header) -> int:
+    """The `BITPIX` of `header`, 0 without one."""
+    try:
+        bits: int = header["BITPIX"]
+        return bits
+    except KeyError:
+        return 0
+
+
 def kind_of(header: fits.Header, key: str) -> str:
     """The kind of uncertainty an extension's card `key` names, a standard deviation without
     one, as AstroPy reads files written before the card was."""

@@ -1,0 +1,37 @@
+"""The `scratch` module: large arrays that do not fit in memory lie on disk (roadmap 4.8.184,
+decision 0126).
+
+It is a preview: a later release may change it.
+"""
+
+import os
+
+# What makes `os._copy` let large arrays lie on disk, and copy nothing.
+_LARGE_ARRAYS: Final[int] = 64
+
+
+def allow(folder: str = "") -> Raises[None, OSError]:
+    """From now on an array of 64 MiB or more that does not fit in what is left of the memory lies
+    in a file in `folder`, or in `/var/tmp` when none is named. The system reads and writes parts of
+    it as the program uses them; the program works as before, at the speed of the disk.
+
+    Arrays that fit stay in memory, and so does every array made before. All arrays on disk together
+    take at most half of what was free there before the first. The person who runs the program may
+    name another folder in the environment variable `BARYON_SCRATCH`, or forbid the disk by leaving
+    it empty; `allow` then changes nothing. It does nothing on a Mac, which moves memory to its own
+    disk space.
+
+    ```python
+    import scratch
+
+    def main() -> Raises[None, OSError]:
+        scratch.allow("/data")
+        cube = Array.zeros((4000, 4096, 4096), f32)
+    ```
+
+    # Errors
+
+    `OSError` when the folder does not exist, cannot be written to, is held in memory, is on another
+    computer, or cannot reserve room for a file.
+    """
+    os._copy(folder, "", _LARGE_ARRAYS)

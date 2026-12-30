@@ -606,7 +606,11 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
   is. Nothing is written then.
 - **A checksum that no longer fits is renewed**, also without `checksum=True`, where AstroPy keeps
   the old card and the file fails its check.
-- **Cost:** the file is built in memory and written in one call.
+- **Cost:** the file is built in memory, each HDU's data copied into it once, and written in one
+  call. Built with `--release`, on one core of a 2.3 GHz Xeon, an `f64` and an `f32` image of 2048 by
+  2048 become HDUs in 21 ms and a new file in the place of an old one in 48, or 64 with checksums
+  (roadmap 4.2.19.40). AstroPy takes 1, 26 and 41: it shares the arrays, and removes the old file
+  before it writes, where here the old one stays until the new one is whole.
 - **Not built yet:** a `fits.CompImageHDU` in a list, and `output_verify=`.
 
 ### Writing an image piece by piece

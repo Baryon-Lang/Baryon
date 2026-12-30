@@ -91,6 +91,32 @@ Events of the mouse and the keyboard also say where the mouse was, in pixels fro
 left corner, as `x` and `y`, and whether `shift`, `control`, `alt` and `command` were down before
 the event. `command` is a Mac's Command key, or the Windows key.
 
+They also have `time`, when it happened in seconds. Only the difference between two such times means
+something: the system chose the moment that counts as 0. It is 0 for a new size, the keyboard coming
+or going, closing the window and a paste, which no hand did at one moment.
+
+### A pen
+
+The pen of a drawing tablet moves the mouse, so a program that knows nothing of pens works with one.
+Three more fields say how it is held:
+
+| Field | What it says |
+| --- | --- |
+| `pen` | Whether a pen did it, and no mouse |
+| `pressure` | How hard the pen is pressed, from 0 to 1; 1.0 for a mouse |
+| `tilt` | How far it leans, in degrees from upright; 0.0 for a mouse |
+
+These and `time` are what a [`Touch`](image-brushes.md#a-pen) takes, so a brush can follow the hand:
+
+```python
+Touch(event.x, event.y, event.pressure, event.tilt, event.time)
+```
+
+On Linux this needs the library `libXi`, which desktops with GTK programs have. Without it, or
+without a tablet, a pen is a mouse.
+
+### Keys and text
+
 **Use `key` for shortcuts and `text` for writing.** `key` names the key, the same with or without
 Shift: `"a"`, `"7"`, `"é"`, `"space"`, `"enter"`, `"escape"`, `"backspace"`, `"tab"`, `"delete"`,
 `"insert"`, `"left"`, `"right"`, `"up"`, `"down"`, `"home"`, `"end"`, `"pageup"`, `"pagedown"`,
@@ -153,8 +179,9 @@ program ends.
 - `events` on one window does not wake for another. A program with several windows calls it on each
   with a short `wait`.
 - The clipboard carries text and PNG pictures, not formatted text, files or other kinds of pictures.
-- Pressure and tilt of a tablet's pen, files dropped on a window and mouse cursors of
-  the program's own are not there yet.
+- Files dropped on a window and mouse cursors of the program's own are not there yet, nor is the
+  other end of a pen, which erases: it counts as the pen.
+- No one has tried a real tablet yet. The pen was tested with events made for it.
 - On Linux, a program whose screen goes away, such as when the desktop session ends, ends at once
   with the exit status 1. Nothing is raised and no `__del__` runs, so save work as it is done, not
   only when the window closes.

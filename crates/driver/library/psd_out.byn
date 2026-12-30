@@ -1,0 +1,249 @@
+"""Internal file of the image library (roadmap 4.8.23.1): the bytes of a `.psd` or `.psb` file as
+they are written, namely numbers, texts and packed samples. A program cannot import this file.
+
+`psd_parts` reads what this file writes, and says where the layout comes from.
+"""
+
+from images import Image
+from images_colors import linear
+from images_modes import mode_name
+
+LONGEST_ROW: Final = 65535  # the most bytes that a `.psd` file can say a packed row takes
+
+
+class Out(Struct):
+    """The file so far: the first `length` bytes of `data`, whose length doubles when it fills."""
+
+    data: Array[u8, 1]
+    length: int
+    depth: int  # bits a sample: 8, 16 or 32 for float
+    colors: int  # 1 for a grey picture, else 3
+    is_large: bool  # whether it is a `.psb`
+
+
+def put(out: InOut[Out], value: int, size: int) -> None:
+    """Adds `value` in `size` bytes, the highest first. Any size does for 0."""
+    _reserve(out, size)
+    for i in range(min(size, 8)):
+        out.data[out.length + size - 1 - i] = u8((value >> (8 * i)) & 255)
+    out.length += size
+
+
+def put_bytes(out: InOut[Out], given: Array[u8, 1]) -> None:
+    """Adds `given`."""
+    size = len(given)
+    _reserve(out, size)
+    out.data[out.length:out.length + size] = given
+    out.length += size
+
+
+def put_letters(out: InOut[Out], given: str) -> None:
+    """Adds ASCII letters."""
+    put_bytes(out, given.encode())
+
+
+def put_name(out: InOut[Out], given: str, multiple: int) -> None:
+    """Adds a name with its length in one byte, filled up to a `multiple` of so many bytes. Only
+    ASCII has the same bytes on every machine, so any other letter becomes a question mark, and what
+    comes after 255 letters is cut off."""
+    letters: list[int] = []
+    for byte in given.encode():
+        # A letter that takes several bytes starts with one from 192 on, and goes on below that.
+        if (byte < 128 or byte >= 192) and len(letters) < 255:
+            letters.append(int(byte) if byte >= 32 and byte < 127 else 63)
+    put(out, len(letters), 1)
+    for letter in letters:
+        put(out, letter, 1)
+    put(out, 0, (multiple - (len(letters) + 1) % multiple) % multiple)
+
+
+def put_wide_text(out: InOut[Out], given: str) -> None:
+    """Adds a text as UTF-16, after how many numbers that takes."""
+    start = out.length
+    put(out, 0, 4)
+    for letter in given:
+        code = ord(letter)
+        if code >= 0x10000:
+            put(out, 0xD800 + ((code - 0x10000) >> 10), 2)
+            code = 0xDC00 + (code & 0x3FF)
+        put(out, code, 2)
+    fill(out, start, 4, (out.length - start - 4) // 2)
+
+
+def begin(out: InOut[Out], size: int) -> int:
+    """Leaves `size` bytes for a length that is not known yet, and gives where they are."""
+    put(out, 0, size)
+    return out.length - size
+
+
+def end(out: InOut[Out], at: int, size: int, multiple: int = 1) -> None:
+    """Fills up to a `multiple` of so many bytes since the length that `begin` left at `at`, and
+    writes that length."""
+    count = out.length - at - size
+    put(out, 0, (multiple - count % multiple) % multiple)
+    fill(out, at, size, out.length - at - size)
+
+
+def fill(out: InOut[Out], at: int, size: int, value: int) -> None:
+    """Writes `value` over the `size` bytes at `at`."""
+    for i in range(size):
+        out.data[at + size - 1 - i] = u8((value >> (8 * i)) & 255)
+
+
+def _reserve(out: InOut[Out], size: int) -> None:
+    """Makes room for `size` more bytes."""
+    if out.length + size <= len(out.data):
+        return
+    larger: Array[u8, 1] = Array.zeros(max(2 * len(out.data), out.length + size), u8)
+    larger[0:out.length] = out.data[0:out.length]
+    out.data = larger
+
+
+def planes_of(image: Image, depth: int, channels: int) -> Raises[list[Array[u8, 2]], ValueError]:
+    """The samples of `image` with this `depth` and so many `channels`, each a plane of bytes, the
+    highest of a sample first. Floats become light, which is what a file of them holds."""
+    given = image.convert(mode_name(depth, channels))
+    size = depth // 8
+    planes: list[Array[u8, 2]] = []
+    for channel in range(channels):
+        plane: Array[u8, 2] = Array.zeros((image.height, image.width * size), u8)
+        if depth == 8:
+            _take_bytes(plane, given.to_array(u8), channel)
+        elif depth == 16:
+            _take_words(plane, given.to_array(u16), channel)
+        else:
+            is_color = channel < (3 if channels >= 3 else 1)
+            _take_floats(plane, given.to_array(f32), channel, is_color)
+        planes.append(plane)
+    return planes
+
+
+def _take_bytes(plane: InOut[Array[u8, 2]], samples: Array[u8, 3], channel: int) -> None:
+    """Fills `plane` with a channel of 8 bits."""
+    high, wide, _ = samples.shape
+    for row in prange(high):
+        for column in range(wide):
+            plane[row, column] = samples[row, column, channel]
+
+
+def _take_words(plane: InOut[Array[u8, 2]], samples: Array[u16, 3], channel: int) -> None:
+    """The same for 16 bits."""
+    high, wide, _ = samples.shape
+    for row in prange(high):
+        for column in range(wide):
+            sample = int(samples[row, column, channel])
+            plane[row, 2 * column] = u8(sample >> 8)
+            plane[row, 2 * column + 1] = u8(sample & 255)
+
+
+def _take_floats(
+    plane: InOut[Array[u8, 2]], samples: Array[f32, 3], channel: int, is_color: bool
+) -> None:
+    """The same for floats, sRGB numbers turned into light when it `is_color`."""
+    high, wide, _ = samples.shape
+    values: Array[f32, 2] = Array.zeros((high, wide), f32)
+    for row in prange(high):
+        for column in range(wide):
+            value = f64(samples[row, column, channel])
+            values[row, column] = f32(linear(value) if is_color else value)
+    bytes = values.tobytes()  # the lowest byte of each first
+    for row in prange(high):
+        for i in range(4 * wide):
+            plane[row, i] = bytes[4 * wide * row + i - i % 4 + 3 - i % 4]
+
+
+def shares_plane(shares: Array[f32, 2], depth: int) -> Raises[Array[u8, 2], ValueError]:
+    """A mask as the plane of one channel."""
+    if depth == 32:
+        high, wide = shares.shape
+        fine: Array[f32, 3] = Array.zeros((high, wide, 1), f32)
+        fine[:, :, 0] = shares
+        plane: Array[u8, 2] = Array.zeros((high, 4 * wide), u8)
+        _take_floats(plane, fine, 0, False)
+        return plane
+    return planes_of(Image.fromarray(shares), depth, 1).pop(0)
+
+
+def put_plane(out: InOut[Out], plane: Array[u8, 2]) -> None:
+    """Adds one channel of a layer: how it is packed, the length of every row, and the rows."""
+    rows, line = plane.shape
+    if _is_too_long(out, line):
+        put(out, 0, 2)
+        put_bytes(out, plane.tobytes())
+        return
+    put(out, 1, 2)
+    at = begin(out, rows * (4 if out.is_large else 2))
+    _put_rows(out, plane, at)
+
+
+def put_flat(out: InOut[Out], planes: list[Array[u8, 2]]) -> None:
+    """Adds the flat picture: how it is packed, the length of every row of every channel, and then
+    their rows."""
+    rows, line = planes[0].shape
+    if _is_too_long(out, line):
+        put(out, 0, 2)
+        for plane in planes:
+            put_bytes(out, plane.tobytes())
+        return
+    wide = 4 if out.is_large else 2
+    put(out, 1, 2)
+    at = out.length
+    put(out, 0, rows * wide * len(planes))
+    for plane in planes:
+        _put_rows(out, plane, at)
+        at += rows * wide
+
+
+def _is_too_long(out: Out, line: int) -> bool:
+    """Whether a row of `line` bytes may take more, once packed, than the file can say."""
+    return not out.is_large and line + line // 128 + 1 > LONGEST_ROW
+
+
+def _put_rows(out: InOut[Out], plane: Array[u8, 2], at: int) -> None:
+    """Adds the rows of `plane`, each packed for itself, and writes their lengths from `at` on."""
+    rows, line = plane.shape
+    packed: Array[u8, 2] = Array.zeros((rows, line + line // 128 + 1), u8)
+    lengths: Array[int, 1] = Array.zeros(rows, int)
+    for row in prange(rows):
+        lengths[row] = _pack_row(packed[row], plane[row])
+    wide = 4 if out.is_large else 2
+    _reserve(out, int(lengths.sum()))
+    for row in range(rows):
+        size = lengths[row]
+        fill(out, at + row * wide, wide, size)
+        out.data[out.length:out.length + size] = packed[row, 0:size]
+        out.length += size
+
+
+def _pack_row(made: InOut[Array[u8, 1]], given: Array[u8, 1]) -> int:
+    """Packs a row as runs, which `psd_parts` describes, and gives how long it became: at most one
+    byte more for each 128. Two equal bytes between plain ones stay among them."""
+    count = len(given)
+    length, plain, at = 0, 0, 0
+    while at < count:
+        stop = at + 1
+        while stop < count and stop - at < 128 and given[stop] == given[at]:
+            stop += 1
+        if stop - at >= 3:
+            length = _put_plain(made, length, given, plain, at)
+            made[length] = u8(257 - (stop - at))
+            made[length + 1] = given[at]
+            length += 2
+            plain = stop
+        at = stop
+    return _put_plain(made, length, given, plain, count)
+
+
+def _put_plain(
+    made: InOut[Array[u8, 1]], length: int, given: Array[u8, 1], start: int, stop: int
+) -> int:
+    """Adds the bytes from `start` to `stop` as they are, at most 128 together."""
+    to, at = length, start
+    while at < stop:
+        count = min(stop - at, 128)
+        made[to] = u8(count - 1)
+        for i in range(count):
+            made[to + 1 + i] = given[at + i]
+        to += count + 1
+        at += count
+    return to

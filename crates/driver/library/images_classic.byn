@@ -14,6 +14,7 @@ from dds_read import dds_bytes, dds_floats, dds_words, is_dds, read_dds
 from farbfeld_files import is_farbfeld, read_farbfeld, write_farbfeld
 from hdr_files import is_hdr, read_hdr, write_hdr
 from icon_files import icons_in, is_icon, largest_icon, read_icon, write_icons
+from images_endings import written_as
 from images_modes import mode_name
 from images_samples import Samples, of_bytes, of_floats, of_words
 from pcx_files import is_pcx, read_pcx, write_pcx
@@ -168,28 +169,41 @@ def classic_file(
     if height == 0 or width == 0:
         raise ValueError("cannot write empty image")
     if format == "PFM":
+        written_as(".pfm")
         return pfm_of_floats(floats)
     if format == "Radiance HDR":
+        written_as(".hdr")
         return write_hdr(floats)
     if format == "farbfeld":
+        written_as(".ff")
         return write_farbfeld(words)
     if format in ["PNM", "PAM"]:
+        written_as(".pgm .ppm .pnm .pam")
         is_pam = format == "PAM"
         return pnm_of_words(words, is_pam) if depth == 16 else pnm_of_bytes(bytes, is_pam)
     if format == "SGI":
+        written_as(".sgi .rgb .rgba .bw")
         return sgi_of_words(words) if depth == 16 else sgi_of_bytes(bytes)
     if format == "ICO":
+        written_as(".ico")
         return write_icons([bytes.copy()], [])
     if format == "BMP":
+        written_as(".bmp .dib")
         return write_bmp(bytes)
     if format == "TGA":
+        written_as(".tga")
         return write_tga(bytes)
     if format == "QOI":
+        written_as(".qoi")
         return write_qoi(bytes)
     if format == "XPM":
+        written_as(".xpm")
         return write_xpm(bytes)
     if format == "XBM":
+        written_as(".xbm")
         return write_xbm(bytes)
     if format == "PCX":
+        written_as(".pcx")
         return write_pcx(bytes)
+    written_as(".ras")
     return write_sun(bytes)

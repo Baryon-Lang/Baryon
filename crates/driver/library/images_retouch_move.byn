@@ -1,11 +1,11 @@
-"""Internal file of the image library (roadmap 4.8.17.1): a picture moved, straight or along a plane
-seen in perspective, for `images.retouch`. A program cannot import this file.
+"""Internal file of the image library (roadmap 4.8.17.1): where a copy comes from, straight or
+along a plane seen in perspective, for `images.retouch`. A program cannot import this file.
 
 Source: Heckbert (1989), "Fundamentals of texture mapping and image warping", section 2.2, for the
 matrix that takes a square to four corners.
 """
 
-from math import ceil, floor, isfinite
+from math import isfinite
 
 
 class Move(Struct):
@@ -16,6 +16,18 @@ class Move(Struct):
     there: Array[f64, 2]
     back: Array[f64, 2]
     step: tuple[f64, f64]
+    is_straight: bool  # both matrices leave every place where it is
+
+    def origin(self, x: f64, y: f64) -> tuple[f64, f64, f64]:
+        """Where what is seen at a place comes from: its column and row, and a third number that is
+        above 0 unless one of the two lies beyond the horizon."""
+        on = _led(self.there, x, y)
+        if on[2] <= 0.0:
+            return (0.0, 0.0, 0.0)
+        place = _led(self.back, on[0] / on[2] + self.step[0], on[1] / on[2] + self.step[1])
+        if place[2] <= 0.0:
+            return (0.0, 0.0, 0.0)
+        return (place[0] / place[2], place[1] / place[2], 1.0)
 
 
 def straight(source: tuple[f64, f64], target: tuple[f64, f64]) -> Raises[Move, ValueError]:
@@ -26,7 +38,7 @@ def straight(source: tuple[f64, f64], target: tuple[f64, f64]) -> Raises[Move, V
     same = Array.zeros((3, 3), f64)
     for k in range(3):
         same[k, k] = 1.0
-    return Move(same.copy(), same, step)
+    return Move(same.copy(), same, step, True)
 
 
 def along_plane(
@@ -58,87 +70,7 @@ def along_plane(
     step = (
         first[0] / first[2] - second[0] / second[2], first[1] / first[2] - second[1] / second[2]
     )
-    return Move(there, back, step)
-
-
-def moved(
-    pixels: Array[f32, 3],
-    shape: tuple[int, int],
-    move: Move,
-    corner: tuple[int, int] = (0, 0),
-    first: tuple[int, int] = (0, 0),
-) -> Array[f32, 3]:
-    """The picture of `shape`, rows first, in which each place shows what `move` finds for it in
-    `pixels`: red, green, blue and alpha, read between the four nearest pixels. What comes from
-    outside, or from beyond the horizon, is clear. The first pixel of the new picture is at
-    `corner`, a column and a row, and that of `pixels` at `first`, when either is a part of a larger
-    one."""
-    out = Array.zeros((shape[0], shape[1], 4), f32)
-    width = shape[1]
-    for row in prange(shape[0]):
-        for column in range(width):
-            x, y = float(corner[0] + column) + 0.5, float(corner[1] + row) + 0.5
-            on = _led(move.there, x, y)
-            if on[2] <= 0.0:
-                continue
-            place = _led(move.back, on[0] / on[2] + move.step[0], on[1] / on[2] + move.step[1])
-            if place[2] <= 0.0:
-                continue
-            x = place[0] / place[2] - 0.5 - float(first[0])
-            y = place[1] / place[2] - 0.5 - float(first[1])
-            color = _between(pixels, x, y)
-            if color[3] > 0.0:
-                out[row, column, 0] = f32(color[0] / color[3])
-                out[row, column, 1] = f32(color[1] / color[3])
-                out[row, column, 2] = f32(color[2] / color[3])
-                out[row, column, 3] = f32(color[3])
-    return out
-
-
-def seen(
-    box: tuple[int, int, int, int], size: tuple[int, int], move: Move
-) -> tuple[int, int, int, int]:
-    """The box of a picture of `size`, width first, that `moved` reads to fill `box`: left, top,
-    right and bottom, the last two left out. It is empty when all comes from outside."""
-    left, top, right, bottom = float(size[0]), float(size[1]), 0.0, 0.0
-    # A plane leads straight lines to straight lines, so the corners hold all between them.
-    for x in [box[0], box[2]]:
-        for y in [box[1], box[3]]:
-            on = _led(move.there, float(x), float(y))
-            if on[2] <= 0.0:
-                return (0, 0, size[0], size[1])
-            place = _led(move.back, on[0] / on[2] + move.step[0], on[1] / on[2] + move.step[1])
-            if place[2] <= 0.0:
-                return (0, 0, size[0], size[1])
-            across, down = place[0] / place[2], place[1] / place[2]
-            left, top = min(left, across - 2.0), min(top, down - 2.0)
-            right, bottom = max(right, across + 2.0), max(bottom, down + 2.0)
-    first = (int(floor(max(left, 0.0))), int(floor(max(top, 0.0))))
-    last = (int(ceil(min(right, float(size[0])))), int(ceil(min(bottom, float(size[1])))))
-    return (first[0], first[1], max(last[0], first[0]), max(last[1], first[1]))
-
-
-def _between(pixels: Array[f32, 3], x: f64, y: f64) -> tuple[f64, f64, f64, f64]:
-    """The colour of `pixels` at a place counted from the middle of the first pixel, with alpha
-    multiplied in. Outside it is clear."""
-    red, green, blue, alpha = 0.0, 0.0, 0.0, 0.0
-    if x <= -1.0 or y <= -1.0 or x >= float(pixels.shape[1]) or y >= float(pixels.shape[0]):
-        return (red, green, blue, alpha)
-    left, top = int(floor(x)), int(floor(y))
-    right, low = x - floor(x), y - floor(y)
-    for down in range(2):
-        for across in range(2):
-            share = (right if across == 1 else 1.0 - right) * (low if down == 1 else 1.0 - low)
-            row, column = top + down, left + across
-            inside = row >= 0 and row < pixels.shape[0]
-            # A place a hair off a pixel, as rounding leaves it, is on it.
-            if share > 1e-9 and inside and column >= 0 and column < pixels.shape[1]:
-                share *= f64(pixels[row, column, 3])
-                red += share * f64(pixels[row, column, 0])
-                green += share * f64(pixels[row, column, 1])
-                blue += share * f64(pixels[row, column, 2])
-                alpha += share
-    return (red, green, blue, alpha)
+    return Move(there, back, step, False)
 
 
 def _to_corners(corners: list[tuple[f64, f64]]) -> Array[f64, 2]:

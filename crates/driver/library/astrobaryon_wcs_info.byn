@@ -109,7 +109,7 @@ def correlation(prm: Wcsprm, distorted: bool) -> Array[bool, 2]:
     the matrix joins, and for each of the two axes on the sky those of the other. All when the
     system is `distorted`."""
     count = prm.naxis
-    joined = Array.zeros((count, count)) == 0.0
+    joined = Array.ones((count, count), bool)
     if distorted:
         return joined
     matrix = prm.cd.copy() if prm.has_cd() else prm.pc.copy()

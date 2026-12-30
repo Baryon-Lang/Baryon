@@ -1,0 +1,66 @@
+"""The histogram of the photo editor: how many pixels of the picture, or of what is selected in it,
+are dark and how many light, for each of the three colours.
+
+It is counted anew when the picture has changed and no button is down, so that a brush does not wait
+for it. A photograph of 24 million pixels takes a twentieth of a second, a selection in it a tenth.
+"""
+
+import gui
+import math
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+
+
+class Histogram(Struct):
+    """What was counted last."""
+
+    shows: bool
+    counts: list[int]  # how many pixels have each value: 256 numbers for red, green and blue each
+    is_behind: bool  # whether the picture has changed since
+
+    def first() -> Histogram:
+        """Nothing counted, and none to see until the menu View asks for it."""
+        return Histogram(False, [], True)
+
+    def panel(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: Editor, width: f64, is_held: bool
+    ) -> Raises[None, ValueError]:
+        """Shows it `width` wide, with a line of numbers below. While a button `is_held` it stays
+        as it was."""
+        if not self.shows:
+            return
+        if len(self.counts) == 0 or self.is_behind and not is_held:
+            self._count(editor)
+        ui.picture("Histogram", self._chart(int(width), int(90.0 * ui.view.scale)))
+        total = float(max(sum(self.counts), 1))
+        mean = sum(float(k % 256) * float(count) for k, count in enumerate(self.counts)) / 255.0
+        black = float(self.counts[0] + self.counts[256] + self.counts[512])
+        white = float(self.counts[255] + self.counts[511] + self.counts[767])
+        ui.text(
+            f"Mean {100.0 * mean / total:.0f}%   Black {100.0 * black / total:.1f}%   "
+            f"White {100.0 * white / total:.1f}%"
+        )
+
+    def _count(self: InOut[Self], editor: Editor) -> Raises[None, ValueError]:
+        """Counts what `editor` has now. Clear parts are black, as in `Editor.flat`."""
+        picture = Image.fromarray(editor.flat)
+        match editor.selection():
+            case Selection() as now:
+                self.counts = picture.histogram(mask=now.to_image())
+            case None:
+                self.counts = picture.histogram()
+        self.is_behind = False
+
+    def _chart(self, width: int, height: int) -> Array[u8, 3]:
+        """The three colours over each other, dark on the left, white where all three are. Heights
+        are square roots, so that a few pixels show beside many."""
+        chart: Array[u8, 3] = Array.fill((height, width, 3), u8(40))
+        most = max(max(self.counts), 1)
+        for column in range(width):
+            value = column * 256 // width
+            for channel in range(3):
+                share = float(self.counts[256 * channel + value]) / float(most)
+                tall = math.ceil(float(height) * math.sqrt(share))
+                chart[height - tall:, column, channel] = 215
+        return chart

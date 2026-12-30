@@ -71,7 +71,7 @@ AVX-512:
 | `inv`, 2000 × 2000 | 717 | 422 | 400 | 141 |
 | `cholesky`, 1000 × 1000 | 22 | 12 | 19 | 6.7 |
 | `cholesky`, 2000 × 2000 | 128 | 87 | 99 | 48 |
-| `qr`, 1000 × 1000 | 106 | 84 | 95 | 65 |
+| `qr`, 1000 × 1000 | 106 | 84 | 74 | 65 |
 | `eigh`, 1000 × 1000 | 279 | 194 | 238 | 110 |
 | `eigvalsh`, 1000 × 1000 | 158 | 95 | 142 | 54 |
 | `svd`, 300 × 300 | 22 | 16 | 22 | 17 |
@@ -88,12 +88,12 @@ the matrix and the solution and in units of `f64`'s epsilon, 2.2 × 10⁻¹⁶:
 | `cholesky` | 1.2 | 0.43 | 1.9 | 0.36 |
 
 `qr` gathers the reflections of 32 columns into matrix products once there are more than 128 of
-them; up to there it applies each on its own. `svd` past 20 rows and columns and `eigh` past 96
-rows work by divide and conquer, LAPACK's way too. They reduce the matrix to one with two
-diagonals or three, half of it in matrix products; split that one in halves until 12 or 24 rows
-are left; and join the halves' vectors, again in matrix products. The other half of the reduction,
-products of the matrix and a vector, is bound by the speed of memory, so more cores help less.
-`complex128` matrices and `eig` still run one column at a time.
+them, and those of 128 columns once there are more than 512; up to 128 it applies each on its own.
+`svd` past 20 rows and columns and `eigh` past 96 rows work by divide and conquer, LAPACK's way too.
+They reduce the matrix to one with two diagonals or three, half of it in matrix products; split that
+one in halves until 12 or 24 rows are left; and join the halves' vectors, again in matrix products.
+The other half of the reduction, products of the matrix and a vector, is bound by the speed of
+memory, so more cores help less. `complex128` matrices and `eig` still run one column at a time.
 
 ## `linalg.solve`
 

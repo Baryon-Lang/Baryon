@@ -8,10 +8,13 @@ one set of readers builds the columns of a frame from either.
 
 from astrobaryon_table_cds_readme import check_readme
 from astrobaryon_table_columns import TableColumns, checked_columns
+from astrobaryon_table_votable_binary import binary_parts
 from astrobaryon_table_votable_choice import VotableChoice
-from astrobaryon_table_votable_file import votable_bytes, votable_columns, votable_open
-from astrobaryon_table_votable_file import votable_row
+from astrobaryon_table_votable_file import BINARY_ROWS, MASKED_ROWS, TEXT_ROWS
+from astrobaryon_table_votable_file import votable_bytes, votable_columns
+from astrobaryon_table_votable_file import votable_open, votable_row
 from astrobaryon_table_votable_objects import mark_objects, object_fields
+from astrobaryon_table_votable_parts import votable_parts
 from astrobaryon_units_votable import is_unit
 from frame_csv_parts import csv_one_part
 
@@ -138,6 +141,17 @@ def votable_cells(
     positions, factors, kinds = checked_columns(
         path, file.columns, names, datatypes, quantities, units, scales, bases
     )
+    if file.form == TEXT_ROWS:
+        found = votable_parts(path, file, positions)
+        if found is not None:
+            return (votable_bytes(file), found, factors, kinds, len(positions))
+    if file.form == BINARY_ROWS or file.form == MASKED_ROWS:
+        read = binary_parts(
+            file.bytes, file.form == MASKED_ROWS, file.datatypes, file.nulls, file.sizes, positions,
+        )
+        if read is not None:
+            cells, bounds_of_cells = read
+            return (cells, bounds_of_cells, factors, kinds, len(positions))
     wanted = [0 for _ in file.columns.names]
     for position in positions:
         wanted[position] = 1

@@ -16,6 +16,7 @@ from math import exp, inf
 from random import Philox
 
 from images_colors import encoded, linear
+from images_tables import Tables
 
 # The side of the square that `blue_noise` fills, which is repeated over the picture.
 _SIDE: Final = 64
@@ -24,6 +25,9 @@ _SIDE: Final = 64
 # is cut off.
 _DEVIATION: Final = 1.5
 _REACH: Final = 7
+
+# Into how many parts `diffused` cuts the light from black to white to find the nearest level.
+_PARTS: Final = 4096
 
 
 def ordered(
@@ -45,33 +49,95 @@ def ordered(
     return result
 
 
-def diffused(light: Array[f64, 3], levels: tuple[int, int, int]) -> Array[f64, 3]:
-    """`light` in as many `levels` of red, green and blue. What a pixel gains or loses is taken from
-    or given to the four next to it that are still to come."""
-    result = light.copy()
-    rows, columns, _ = light.shape
-    for channel in prange(3):
+def ordered_samples[T: Number](
+    samples: Array[T, 3], levels: tuple[int, int, int], limits: Array[f64, 2], tables: Tables,
+    index: Callable[[T], int], store: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
+    """`ordered` for a picture of 8 or 16 bits: the two steps around each sample that there can be
+    and where it lies between them are worked out once. `tables` holds the light for each sample,
+    whose place there `index` gives, and `store` changes light into a sample. An alpha, the last of
+    2 or 4 channels, stays, and a grey picture goes by the first of `levels`."""
+    rows, columns, channels = samples.shape
+    high, wide = limits.shape
+    colors, count = 3 if channels >= 3 else 1, len(tables.light)
+    shares = Array.zeros((count, 3), f64)
+    lower, upper = Array.zeros((count, 3), T), Array.zeros((count, 3), T)
+    for sample in prange(count):
+        for channel in range(colors):
+            light = tables.light[sample]
+            below, above = _steps(light, _of(levels, channel))
+            shares[sample, channel] = (light - below) / (above - below)
+            lower[sample, channel] = store(below, tables)
+            upper[sample, channel] = store(above, tables)
+    result = samples.copy()
+    for row in prange(rows):
+        for column in range(columns):
+            limit = limits[row % high, column % wide]
+            for channel in range(colors):
+                at = index(samples[row, column, channel])
+                down, up = lower[at, channel], upper[at, channel]
+                result[row, column, channel] = up if shares[at, channel] > limit else down
+    return result
+
+
+def diffused[T: Number](
+    samples: Array[T, 3], levels: tuple[int, int, int], tables: Tables,
+    load: Callable[[T, Tables], f64], store: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
+    """The picture in as many `levels` of red, green and blue. What a pixel gains or loses is taken
+    from or given to the four next to it that are still to come. An alpha, the last of 2 or 4
+    channels, stays, and a grey picture goes by the first of `levels`. `load` and `store` change a
+    sample into light and back."""
+    result = samples.copy()
+    rows, columns, channels = samples.shape
+    for channel in prange(3 if channels >= 3 else 1):
+        count = _of(levels, channel)
+        # The light of each level, and past the last one that none comes near.
+        steps, whole = Array.fill(count + 1, inf), Array.zeros(count, T)
+        for level in range(count):
+            steps[level] = linear(float(level) / float(count - 1))
+            whole[level] = store(steps[level], tables)
+        # The level nearest to each 4096th of light. Two levels are always farther apart than that,
+        # so the one nearest to any light is that of the last 4096th or the one after it.
+        starts, begin = Array.fill(_PARTS + 1, count - 1), 0
+        for level in range(count - 1):
+            end = int(0.5 * (steps[level] + steps[level + 1]) * _PARTS)
+            while not _is_past(end / _PARTS, steps, level):
+                end += 1
+            for part in range(begin, end):
+                starts[part] = level
+            begin = end
         # What the pixels of this row and of the next are owed, with one more at each end.
         owed, next = Array.zeros((columns + 2,), f64), Array.zeros((columns + 2,), f64)
-        count = _of(levels, channel)
+        # The colours of a pixel lie side by side, and cores that write there wait for each other,
+        # so each writes a row at once.
+        made = Array.zeros(columns, T)
         for row in range(rows):
             ahead = 1 if row % 2 == 0 else -1
             for step in range(columns):
                 column = step if ahead == 1 else columns - 1 - step
-                wanted = _lit(light[row, column, channel]) + owed[column + 1]
-                below, above = _steps(wanted, count)
-                given = above if wanted - below > above - wanted else below
-                result[row, column, channel] = given
+                wanted = _lit(load(samples[row, column, channel], tables)) + owed[column + 1]
                 # Light beyond black or white cannot be made up for.
-                rest = min(max(wanted, 0.0), 1.0) - given
+                kept = min(max(wanted, 0.0), 1.0)
+                level = starts[int(kept * _PARTS)]
+                level += int(_is_past(wanted, steps, level))
+                made[column] = whole[level]
+                rest = kept - steps[level]
                 owed[column + 1 + ahead] += 7.0 / 16.0 * rest
                 next[column + 1 - ahead] += 3.0 / 16.0 * rest
                 next[column + 1] += 5.0 / 16.0 * rest
                 next[column + 1 + ahead] += 1.0 / 16.0 * rest
+            for column in range(columns):
+                result[row, column, channel] = made[column]
             for column in range(columns + 2):
                 owed[column] = next[column]
                 next[column] = 0.0
     return result
+
+
+def _is_past(light: f64, steps: Array[f64, 1], level: int) -> bool:
+    """Whether `light` is nearer to the step after `level` than to that of `level`."""
+    return light - steps[level] > steps[level + 1] - light
 
 
 def bayer_matrix() -> Array[f64, 2]:

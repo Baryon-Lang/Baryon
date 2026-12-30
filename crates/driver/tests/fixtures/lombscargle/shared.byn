@@ -1,0 +1,54 @@
+"""Periodograms with enough work to be divided among the cores (roadmap 4.2.9.12) beside the same
+frequencies taken a few at a time, which are not: every bit the same, whichever the method. Then the
+bootstrap, whose resamplings are divided, and the error a fit raises from inside such a
+periodogram."""
+
+from linalg import LinAlgError
+from math import cos, sin
+
+from astrobaryon.timeseries import LombScargle, LombScargleMultiband
+
+
+def power(
+    t: Array[f64, 1], y: Array[f64, 1], error: Array[f64, 1], bands: list[str],
+    frequency: Array[f64, 1], method: str,
+) -> Raises[Array[f64, 1], ValueError | LinAlgError]:
+    """The periodogram of `method`, `"flexible"` that of several filters."""
+    if method == "flexible":
+        return LombScargleMultiband(t, y, bands, error).power(frequency, method=method)
+    if method == "scipy":
+        return LombScargle(t, y, fit_mean=False).power(frequency, method=method)
+    return LombScargle(t, y, error, nterms=2 if method == "chi2" else 1).power(
+        frequency, method=method
+    )
+
+
+def main() -> Raises[None, ValueError | RuntimeError | LinAlgError]:
+    """Prints whether each method's bits are the same, the bootstrap's probabilities and the error."""
+    n = 500
+    t = Array.zeros(n)
+    y = Array.zeros(n)
+    error = Array.zeros(n)
+    bands: list[str] = []
+    for j in range(n):
+        t[j] = 0.37 * f64(j) + 0.1 * sin(f64(j * j))
+        y[j] = sin(1.7 * t[j]) + 0.3 * cos(f64(7 * j)) + 2.0
+        error[j] = 0.1 + 0.05 * cos(f64(j))
+        bands.append("g" if j % 3 == 0 else "r")
+    frequency = Array.linspace(0.01, 5.0, 100)
+    for method in ["slow", "cython", "scipy", "chi2", "flexible"]:
+        together = power(t, y, error, bands, frequency, method)
+        same = True
+        for start in range(0, 100, 10):
+            few = power(t, y, error, bands, frequency[start:start + 10].copy(), method)
+            for k in range(10):
+                same = same and few[k] == together[start + k]
+        print(method, same)
+    short = LombScargle(t[:40].copy(), y[:40].copy(), error[:40].copy())
+    levels = Array([0.1, 0.3, 0.35, 0.4, 0.5])
+    print(short.false_alarm_probability(levels, "bootstrap", n_bootstraps=150, random_seed=3))
+    frequency[60] = 0.0
+    try:
+        print(power(t, y, error, bands, frequency, "chi2").max())
+    except LinAlgError as wrong:
+        print(wrong.message)
