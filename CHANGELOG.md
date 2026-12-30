@@ -673,6 +673,9 @@ each may carry new features as well as fixes.
   where they took 13, and grey pictures 2.9 s for 12. Pictures of 8 bits, and of 16 when looked at
   as a whole, need no memory beside the picture and its result. The results are the same (roadmap
   4.8.135).
+- **`dither`** takes 0.5 s on four cores for 24 million 8-bit pixels where it took 3.3, and with
+  the other `Dots` 0.15 to 0.2 s for 2. On one core it is 6 to 15 times faster. For 8 and 16 bits
+  it needs no memory beside the picture and its result. The results are the same (roadmap 4.8.137).
 - **Saving PNG and TIFF files**, with the same bytes as before: the filters of the rows are chosen in
   less time. On one core a photograph of 24 million pixels is saved as TIFF in 3.4 s where it took
   4.7 ([Cost](docs/reference/images.md#cost), roadmap 4.8.107).
