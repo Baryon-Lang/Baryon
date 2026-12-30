@@ -17,7 +17,8 @@ from os import ErrorKind
 from pathlib import Path
 
 from astrobaryon_table_cds_write import cds_write
-from astrobaryon_table_csv import csv_table_write, table_is_csv
+from astrobaryon_table_csv import csv_table_write, spaced_table_write, table_is_csv
+from astrobaryon_table_csv import table_is_spaced
 from astrobaryon_table_ecsv_file import ecsv_format
 from astrobaryon_table_stored import written_columns, written_objects
 from astrobaryon_table_text import table_is_text
@@ -99,14 +100,13 @@ def ecsv_write(
     rows: int,
 ) -> Raises[None, OSError | ValueError]:
     """Writes the file `path`, a VOTable by `votable_write`, a table of text by `text_write` or
-    `cds_write` or a CSV file by `csv_table_write` when it is one, or ECSV: the header, which gives
-    each column's name, unit and type, the line of names, then `rows` lines of the cells
+    `cds_write`, a plain file by `csv_table_write` or `spaced_table_write`, or ECSV: the header,
+    which gives each column's name, unit and type, the line of names, then `rows` lines of the cells
     `columns` holds, a list for each column.
     `kinds` holds the format, scale and precision of each column of times, as `iso tdb 3`, what
     `ecsv_position_kind` says of each of positions, whose cells are those of one part after another,
-    and an empty text
-    for any other column. The other lists are as `ecsv_cells` takes them. A file that is there
-    already is replaced when `overwrite`.
+    and an empty text for any other column. The other lists are as `ecsv_cells` takes them. A file
+    that is there already is replaced when `overwrite`.
 
     Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false, and
     as the operating system does when it cannot be written, and `ValueError` for a format `Table`
@@ -115,7 +115,8 @@ def ecsv_write(
     votable = table_is_votable(path, format)
     text = table_is_text(format)
     plain = table_is_csv(path, format)
-    if not votable and not text and not plain:
+    spaced = table_is_spaced(format)
+    if not votable and not text and not plain and not spaced:
         ecsv_format(path, format)
     if not overwrite and Path(path).exists():
         message = f"File {path} already exists. If you mean to replace it then use the "
@@ -123,6 +124,11 @@ def ecsv_write(
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
     if plain:
         return csv_table_write(path, names, datatypes, quantities, units, columns, rows)
+    if spaced:
+        headings = [_cell(name) for name in names]
+        return spaced_table_write(
+            path, format, headings, datatypes, quantities, units, columns, rows
+        )
     if votable or text:
         if text:
             no_objects(path, names, datatypes, format)

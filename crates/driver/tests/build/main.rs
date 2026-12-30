@@ -679,6 +679,7 @@ mod table_fits_times;
 mod table_ipac;
 mod table_mrt;
 mod table_near;
+mod table_spaced;
 mod table_votable;
 mod table_votable_choice;
 mod table_votable_objects;

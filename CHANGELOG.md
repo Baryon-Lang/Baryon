@@ -38,6 +38,10 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
+- **Tables whose columns spaces or tabs separate**: `Table.read("stars.txt", format="ascii")` and
+  `Table.write` of `astrobaryon.table` take the plain text files that astronomers pass around, with
+  the names in the first line or in a line that starts with `#`, or without names
+  ([reference](docs/reference/astrobaryon-table.md#columns-split-by-spaces), roadmap 4.2.6.31).
 - **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
   `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.
   `.xcf` files carry such texts to GIMP and back, where they were pixels until now, and in the

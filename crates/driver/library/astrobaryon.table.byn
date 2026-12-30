@@ -27,9 +27,11 @@ def main() -> Raises[None, OSError | ValueError]:
 - `Table.info(path)` says what is in a file whose columns are not known. `print(info)` lists them,
   `info.meta` holds the file's notes, and `info.struct("Star")` writes the struct above.
 
-`format=` is `"ascii.ecsv"`, `"fits"`, `"votable"`, `"ascii.ipac"`, `"ascii.cds"`, `"ascii.mrt"`,
-`"ascii.fixed_width"`, `"ascii.fixed_width_two_line"` or `"ascii.fixed_width_no_header"`. It may be
-left out for a path that ends in `.ecsv`, `.fits` or `.vot`. `columns=` ties a field to a column
+`format=` is `"ascii.ecsv"`, `"csv"`, `"fits"`, `"votable"`, `"ascii.ipac"`, `"ascii.cds"`,
+`"ascii.mrt"`, `"ascii.fixed_width"`, `"ascii.fixed_width_two_line"` or
+`"ascii.fixed_width_no_header"`, and for columns that spaces or tabs separate `"ascii"`,
+`"ascii.basic"`, `"ascii.commented_header"` or `"ascii.no_header"`. It may be left out for a path
+that ends in `.ecsv`, `.csv`, `.fits` or `.vot`. `columns=` ties a field to a column
 whose name is not a Baryon name, `columns={"b_v": "B-V"}`; the column's name may be any text, one
 the program's user typed included.
 
