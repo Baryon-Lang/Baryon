@@ -656,6 +656,10 @@ each may carry new features as well as fixes.
   bits 1.25 s for 2.6. **Grey pictures** no longer take longer than colour in the filters that work
   in light: `tileable_blur` 0.39 s for 2.6 and `box_blur` 0.78 for 2.1. The results are the same
   (roadmap 4.8.127).
+- **`Image.rotate`** and **`Image.transform`** with `BILINEAR` take 0.45 s on one core for 24 million
+  8-bit RGB pixels where they took 0.62, and with an alpha 0.72 s for 1.25, `BICUBIC` 1.4 for 1.9.
+  With an alpha **`resize`** takes a quarter less time and **`reduce`** half. The results are the
+  same (roadmap 4.8.128).
 - **Saving PNG and TIFF files**, with the same bytes as before: the filters of the rows are chosen in
   less time. On one core a photograph of 24 million pixels is saved as TIFF in 3.4 s where it took
   4.7 ([Cost](docs/reference/images.md#cost), roadmap 4.8.107).

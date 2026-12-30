@@ -1,0 +1,62 @@
+"""The two ways by which `Image.transform` makes a picture (roadmap 4.8.128): in runs of pixels for a
+wide one and pixel by pixel for a narrow one. And every 8-bit colour with every alpha, multiplied by
+it and divided by it again.
+"""
+
+from images import Image, Resampling, Transform
+
+
+def main() -> Raises[None, ValueError]:
+    apart = 0
+    for mode in ["L", "RGB", "RGBA", "RGBA;16"]:
+        whole = noise(mode)
+        for filter in [Resampling.NEAREST, Resampling.BILINEAR, Resampling.BICUBIC]:
+            apart += parts_differ(whole, filter)
+    print("wide and narrow:", apart)
+    print("colours with alpha:", weights_differ())
+
+
+def noise(mode: str) -> Raises[Image, ValueError]:
+    """A picture of random samples."""
+    pixels, state = Array.zeros((150, 170, 4), u16), 1
+    for row in range(150):
+        for column in range(170):
+            for channel in range(4):
+                state = (state * 1103515245 + 12345) % 2147483648
+                pixels[row, column, channel] = u16(state >> 15)
+    image = Image.fromarray(pixels)
+    return image.convert(mode) if mode.endswith("16") else image.convert("RGBA").convert(mode)
+
+
+def parts_differ(whole: Image, filter: Resampling) -> Raises[int, ValueError]:
+    """How many samples of a turned picture differ from those of narrow parts made one by one. The
+    numbers are sums of powers of 2, so that no place is rounded."""
+    data = (0.625, 0.25, -9.5, -0.25, 0.75, 37.0)
+    wide = whole.transform((320, 90), Transform.AFFINE, data, filter)
+    count = 0
+    for left in range(0, 320, 20):
+        across, down = 0.625 * f64(left) - 9.5, 37.0 - 0.25 * f64(left)
+        data = (0.625, 0.25, across, -0.25, 0.75, down)
+        part = whole.transform((20, 90), Transform.AFFINE, data, filter).to_array(u16)
+        count += int((part != wide.crop((left, 0, left + 20, 90)).to_array(u16)).sum())
+    return count
+
+
+def weights_differ() -> Raises[int, ValueError]:
+    """How many of the 65,536 pairs of a colour and an alpha come out other than the formulas say,
+    when a picture of them is read between its pixels, but at their centres."""
+    pairs = Array.zeros((256, 256, 2), u8)
+    for color in range(256):
+        for alpha in range(256):
+            pairs[color, alpha, 0], pairs[color, alpha, 1] = u8(color), u8(alpha)
+    same = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+    image = Image.fromarray(pairs)
+    made = image.transform((256, 256), Transform.AFFINE, same, Resampling.BILINEAR).to_array(u8)
+    count = 0
+    for color in range(256):
+        for alpha in range(256):
+            weighed = (2 * color * alpha + 255) // 510
+            expected = min(255, weighed * 255 // alpha) if alpha > 0 else weighed
+            count += int(int(made[color, alpha, 0]) != expected)
+            count += int(int(made[color, alpha, 1]) != alpha)
+    return count
