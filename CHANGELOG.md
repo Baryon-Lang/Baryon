@@ -9,6 +9,9 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Fine edges of the example photo editor keep legs, tails and handles** that the rough selection
+  goes round. `Selection.shrink` takes `keeps_thin=True` for that, which leaves [the middle of thin
+  parts](docs/reference/image-selections.md#cutting-out-a-soft-thing) (roadmap 4.8.13.9).
 - **Shadows, glows and outlines of layers go into `.xcf` files**: `save_layers` and `Editor.save`
   write them as [GIMP's Drop Shadow](docs/reference/image-layers.md#effects-in-an-xcf-file),
   where that draws nearly the same, so that GIMP 3 shows and changes them (roadmap 4.8.18.10).

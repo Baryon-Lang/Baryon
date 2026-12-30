@@ -1,0 +1,60 @@
+"""Internal file of the image library (roadmap 4.8.13.9): the middles of the thin parts of a
+selection, which shrinking it takes away as a whole. A program cannot import this file.
+
+The rule is our own. Across a strip the distance to the nearest pixel that is not selected rises by
+1 for each pixel until the middle. So a pixel is in the middle of a strip if there is none much
+deeper within that distance of it. On the side of a wide part, and in the tip of a corner, there is
+a deeper one.
+"""
+
+from math import cos, pi, sin
+
+from images_maps import Metric, distances_to
+
+# How deep a pixel is at least, as a part of the deepest near it. The middle fifth of a strip is.
+# In the tip of a corner the depth rises by the sine of half its angle for each pixel, which passes
+# for a strip below about 29 degrees.
+_DEEP: Final = 0.8
+
+_DIRECTIONS: Final = 16
+_STEPS: Final = 4  # how many places are looked at in each direction
+
+
+def with_middles(
+    shrunk: Owned[Array[f32, 2]], mask: Array[f32, 2], radius: f64, goes_on: bool
+) -> Array[f32, 2]:
+    """`shrunk`, which is `mask` shrunk by `radius`, and the middles of the parts of `mask` that are
+    thinner than twice that, as they were. Half selected counts as selected. `goes_on` is as for
+    `shrunk` of `images_masks`."""
+    rows, columns = mask.shape[0], mask.shape[1]
+    free = Array.zeros((rows, columns), f64)
+    for row in prange(rows):
+        for column in range(columns):
+            free[row, column] = f64(mask[row, column])
+    depths = distances_to(free, Metric.EUCLIDEAN, goes_on)
+    downs, acrosses = Array.zeros(_DIRECTIONS, f64), Array.zeros(_DIRECTIONS, f64)
+    for k in range(_DIRECTIONS):
+        angle = 2.0 * pi * float(k) / float(_DIRECTIONS)
+        downs[k], acrosses[k] = sin(angle), cos(angle)
+    for row in prange(rows):
+        for column in range(columns):
+            depth = depths[row, column]
+            if depth > 0.0 and depth <= radius + 1.0:
+                if _is_middle(depths, row, column, downs, acrosses):
+                    shrunk[row, column] = max(shrunk[row, column], mask[row, column])
+    return shrunk
+
+
+def _is_middle(
+    depths: Array[f64, 2], row: int, column: int, downs: Array[f64, 1], acrosses: Array[f64, 1]
+) -> bool:
+    """Whether no place within the depth of this one is much deeper."""
+    depth = depths[row, column]
+    for step in range(1, _STEPS + 1):
+        far = depth * float(step) / float(_STEPS)
+        for k in range(_DIRECTIONS):
+            i, j = row + int(round(far * downs[k])), column + int(round(far * acrosses[k]))
+            if i >= 0 and i < depths.shape[0] and j >= 0 and j < depths.shape[1]:
+                if depths[i, j] * _DEEP > depth:
+                    return False
+    return True
