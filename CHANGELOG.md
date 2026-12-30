@@ -835,6 +835,10 @@ each may carry new features as well as fixes.
 - **Large programs build faster**: what frees a large value, such as a struct with ten arrays, is
   written once for each function, not at every point where the function can end. The example photo
   editor builds in 17.9 s, from 22.7, as a release build (roadmap 2.62).
+- **Growing a source mask is up to hundreds of times faster**:
+  `SegmentationImage.make_source_mask(footprint=...)` took longer the larger the footprint, 41 ms for
+  the example of Photutils' guide, where Photutils takes 5; it now takes 0.2
+  ([Cost](docs/reference/photutils-segmentation.md#cost), roadmap 4.7.100).
 - **Undo in less memory**: a step of an `Editor` keeps only the parts of a layer that it changed. On
   24 million pixels a fill of an empty layer takes 4 bytes in place of 96 MB, and a filter on a
   small selection what is selected (roadmap 4.8.89).
