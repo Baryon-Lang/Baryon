@@ -65,7 +65,7 @@ def lengths_in(filter: Filter) -> list[int]:
             return [0, 1]
         case Filter.RELIEF | Filter.PAGE_CURL | Filter.LONG_SHADOW | Filter.GLOW | Filter.STAR_RAYS:
             return [1]
-        case Filter.SUN_WITH_RAYS | Filter.EXPLODING_STAR:
+        case Filter.SUN_WITH_RAYS | Filter.EXPLODING_STAR | Filter.SHADOWS_AND_LIGHTS:
             return [2]
         case _:
             return []
