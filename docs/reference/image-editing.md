@@ -1188,6 +1188,11 @@ alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of th
 its alpha when nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF
 and JPEG files, and for any other the colours are turned into sRGB. The steps are not saved.
 
+A program builds faster where the names it opens and saves stand in its text, `"photo.png"` or
+`f"photo{k}.png"`: only the writers of those formats are compiled, and the readers of files with
+layers only where a name that `open` gets ends in `.xcf`, `.psd` or `.psb`. A name from outside, such
+as one of a file dialog, keeps them all.
+
 The layers of a Photoshop file mix as they do there, and a layer or a group that is added mixes as
 the chosen one does. An `.xcf` file keeps that for the modes that GIMP can mix so. `save` raises
 `ValueError` for a layer that a Photoshop file has no room for, such as one in the mode `HSV_HUE`.
