@@ -6,6 +6,7 @@ import gui
 from images import Image
 from images.editing import Editor
 from images.exr import to_screen
+from images.gimp_filters import open_editor
 
 UNSAVED: Final = "Not saved. Close it again to drop it."
 
@@ -77,10 +78,11 @@ def name_in(path: str) -> str:
 
 def opened(path: str) -> Raises[Editor, OSError | ValueError]:
     """An editor of the file at `path`. The numbers of an OpenEXR file are light, and those of a
-    layer sRGB. What is brighter than white stays so, in floats, though a screen cannot show it."""
+    layer sRGB. What is brighter than white stays so, in floats, though a screen cannot show it. The
+    filters that GIMP 3 kept on the layers of an `.xcf` file are used, and can be changed."""
     if path.lower().endswith(".exr"):
         return Editor.from_image(to_screen(Image.open(path)))
-    return Editor.open(path)
+    return open_editor(path)
 
 
 def open_file(ui: InOut[gui.Ui]) -> Raises[tuple[Editor | None, str], OSError | ValueError]:
@@ -92,5 +94,9 @@ def open_file(ui: InOut[gui.Ui]) -> Raises[tuple[Editor | None, str], OSError | 
         return None, ""
     try:
         return opened(path), name_in(path)
-    except (OSError, ValueError) as error:
+    except OSError as error:
+        if path.lower().endswith(".xcf") and " filter" in error.strerror:
+            return None, "Merge its filters in GIMP first."
+        return None, "That file does not open."
+    except ValueError as error:
         return None, "That file does not open."
