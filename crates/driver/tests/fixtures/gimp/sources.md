@@ -128,6 +128,10 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `image_map` | Published: the HTML standard, "Image maps" |
 | `blend_frames`, `burn_in` | GIMP's manual for the names of the settings. The steps in light, the straight fall of the glow and its blurred light are our own |
 | `globe_frames`, `ripple_frames`, `wave_frames` | `on_sphere`, `displace` with the noise of `images.render`, and `waves`, moved a step from each picture to the next |
+| `antialias` | GIMP's manual names Scale3x. Published: Mazzoleni's rule, as "Pixel-art scaling algorithms" on Wikipedia gives it. Then the mean of the nine, in light |
+| `nl_filter` | The manual page of Netpbm's `pnmnlfilt`, which GIMP's manual points to, for the seven hexagons and the three ways. Published: Bednar and Watt, "Alpha-trimmed means and their relationship to median filters" (1984), and Lee, "Digital image enhancement and noise filtering by use of local statistics" (1980). What `alpha` counts in the last two ways is our own |
+| `neon` | Published: Canny, "A computational approach to edge detection" (1986), for the slope of a blurred picture. The scale is worked out so that a step from 0 to 1 gives 1 |
+| `hsv_noise`, `lch_noise` | GIMP's manual for what the settings do. The draws and the rule of `dulling` are our own |
 
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 
