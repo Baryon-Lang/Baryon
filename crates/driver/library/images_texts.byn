@@ -3,6 +3,8 @@ and the letters it takes. A program cannot import this file; `images.editing` an
 re-export `Text`.
 """
 
+from math import ceil
+
 from images import Image
 from images.fonts import Font
 
@@ -19,9 +21,12 @@ class Text(Struct):
     size: f64 = 48.0  # the height of the font's em in pixels, as in `images.fonts`
     color: str = "#ffffff"  # as `Image.new` takes it
     font: str = ""  # what `Font.truetype` reads, a file or an installed font; "" is `Font.default`
-    at: tuple[int, int] = (0, 0)  # the column and row of its upper left corner in the picture
+    at: tuple[int, int] = (0, 0)  # the column and row of its upper left corner in the layer's
+    # `image`, which in an `Editor` is as large as the picture
     align: str = "left"  # how lines of different lengths lie: "left", "center" or "right"
     spacing: f64 = 4.0  # pixels between lines
+    as_gimp: bool = False  # laid out as in GIMP, not Pillow: lines have room for what hangs below
+    # them, and no letter leans out to the left or above
 
 
 class Letters(Struct):
@@ -37,7 +42,7 @@ def copied_text(text: Text | None) -> Text | None:
         case Text() as given:
             return Text(
                 given.text.copy(), given.size, given.color.copy(), given.font.copy(), given.at,
-                given.align.copy(), given.spacing,
+                given.align.copy(), given.spacing, given.as_gimp,
             )
         case None:
             return None
@@ -81,10 +86,17 @@ def letters_of(text: Text, size: tuple[int, int]) -> Raises[Letters, OSError | V
     colour that cannot be read, a size that is not above 0, or another `align`.
     """
     font = Font.default(text.size) if text.font == "" else Font.truetype(text.font, text.size)
-    left, top, right, bottom = font.getbbox(text.text, spacing=text.spacing, align=text.align)
+    spacing, column, row = text.spacing, text.at[0], text.at[1]
+    if text.as_gimp:
+        # Read off the sizes of GIMP's text layers: a line is what its font has above the baseline
+        # and below it, each in whole pixels, rounded up. `Image.text` leaves out what is below.
+        spacing += ceil(font.getmetrics()[1])
+    left, top, right, bottom = font.getbbox(text.text, spacing=spacing, align=text.align)
+    if text.as_gimp:
+        column -= min(left, 0)
+        row = max(row, text.at[1] - top)
     # No picture is this large, and a font of no use may lean out as far as it likes.
     lean = int(min(_LEAN * text.size, 100_000.0)) + 2
-    column, row = text.at
     box = (
         max(column + left - lean, 0), max(row + top - 2, 0),
         min(column + right + lean, size[0]), min(row + bottom + 2, size[1]),
@@ -94,7 +106,7 @@ def letters_of(text: Text, size: tuple[int, int]) -> Raises[Letters, OSError | V
     room = (box[2] - box[0], box[3] - box[1])
     cover = Image.new("L", room)
     place = (column - box[0], row - box[1])
-    cover.text(place, text.text, 255, font, spacing=text.spacing, align=text.align)
+    cover.text(place, text.text, 255, font, spacing=spacing, align=text.align)
     shares = cover.to_array(u8)
     # The colour everywhere, so that the soft edges of the letters are not dark.
     made = Image.new("RGBA", room, text.color).to_array(u8)

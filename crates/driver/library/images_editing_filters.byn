@@ -7,10 +7,11 @@ needs to know nothing of filters. What they were used on lies beside it, in `ima
 """
 
 from images import Image
+from images.selections import Selection
 from images_editing_painter import Painter
 from images_editing_stack import Going
 from images_editing_steps import Change, Step, look_of, no_pixels, swap_filtered
-from images_layer_filters import Filtered, LayerFilter
+from images_layer_filters import Filtered, LayerFilter, placed_filters
 
 
 class Filtering(Struct):
@@ -24,7 +25,7 @@ class Filtering(Struct):
         chosen = self.chosen
         if len(self.layers[chosen].filtered) == 0:
             return []
-        return self.layers[chosen].filtered[0].filters.copy()
+        return self.layers[chosen].filtered[0].filters_in(self.size)
 
     def unfiltered(self) -> Raises[Image, ValueError]:
         """A copy of the chosen layer's image as it is without its `filters()`, as large as the
@@ -46,19 +47,22 @@ class Filtering(Struct):
         """Keeps `filters`, at least one, on the chosen layer in place of those it had, and shows
         `image`, which the caller made with them out of `unfiltered()`. Gives the part of the
         picture that changed. A selection does not hold it back, and it goes to the layer also when
-        `is_on_mask`.
+        `is_on_mask`. A filter that is to change a part alone has that as its `mask`, and
+        `LayerFilter.masked` gives the image for it.
 
         They stay for as long as only this, `move_layer`, `crop`, `convert`, a mask or the layer's
-        look changes the layer. Any other change of its pixels makes what they made the layer's own
+        look changes the layer, and through `resize`, `transpose`, `rotate` and `transform_layer`
+        with `keep_filters`. Any other change of its pixels makes what they made the layer's own
         pixels, and `undo` brings the filters back.
 
         With `same_step`, a call that follows another on the same layer is part of its step, as
-        while a person pulls a slider.
+        while a person pulls a slider. It is part of a step with `keep_filters` too, there for each
+        layer that kept some.
 
         # Errors
 
-        `ValueError` when `filters` is empty, `image` is not as large as the picture, or the chosen
-        layer is a group or an adjustment. Nothing changes then."""
+        `ValueError` when `filters` is empty, `image` or a mask is not as large as the picture, or
+        the chosen layer is a group or an adjustment. Nothing changes then."""
         chosen = self.chosen
         if not self.layers[chosen].has_pixels():
             raise ValueError(no_pixels(self.layers[chosen]))
@@ -66,7 +70,19 @@ class Filtering(Struct):
             raise ValueError("no filters to keep: `remove_filters` takes them away")
         if image.size != self.size:
             raise ValueError("images do not match")
+        for filter in filters:
+            match filter.mask:
+                case Selection() as mask:
+                    if mask.size != self.size:
+                        raise ValueError("images and selection do not match")
+                case None:
+                    pass
         made = image.convert(self.mode)
+        columns, rows = self.size
+        if same_step and self._has_fitted():
+            self._put_filters(filters)
+            self._swap_image(made, False)
+            return self._refresh((0, 0, columns, rows))
         is_first = not (
             same_step and self._going == Going.FILTER and self._done[-1].layer == chosen
         )
@@ -80,18 +96,35 @@ class Filtering(Struct):
                 self.layers[chosen].filtered.append(Filtered([], before, (0, 0)))
                 self._done[-1].ends_filters = 1
             else:
-                self._done[-1].filters = self.filters()
-        self.layers[chosen].filtered[0].filters = filters.copy()
+                self._done[-1].filters = self.layers[chosen].filtered[0].filters.copy()
+        self._put_filters(filters)
         self._swap_image(made, is_first)
         self._going = Going.FILTER
-        columns, rows = self.size
         return self._refresh((0, 0, columns, rows))
+
+    def _put_filters(self: InOut[Self], filters: list[LayerFilter]) -> None:
+        """Puts `filters`, with masks as large as the picture, in place of those of the chosen
+        layer."""
+        across, down = self.layers[self.chosen].filtered[0].at
+        size = self.layers[self.chosen].filtered[0].before.size
+        kept = placed_filters(filters, (-across, -down), size, False)
+        self.layers[self.chosen].filtered[0].filters = kept
+
+    def _has_fitted(self) -> bool:
+        """Whether the newest step scaled or turned the chosen layer and kept its filters."""
+        if len(self.layers[self.chosen].filtered) == 0:
+            return False
+        if self._going != Going.TRANSFORM:
+            return self._going == Going.FIT
+        first = self._done[-1].layer
+        count = self._done[-1].count if self._done[-1].change == Change.MERGE else 1
+        return first <= self.chosen < first + count
 
     def remove_filters(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
         """Takes the filters of the chosen layer away, so that it is as before them, as one step,
         and gives the part of the picture that changed. Without any it does nothing."""
         chosen = self.chosen
-        if len(self.filters()) == 0:
+        if len(self.layers[chosen].filtered) == 0:
             return (0, 0, 0, 0)
         before = self.unfiltered()
         self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Remove filters")

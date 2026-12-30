@@ -14,12 +14,28 @@ from images_blend import Blend, Composite, is_by_channel, is_hsv, usual_composit
 from images_guides import Guides, check_guides
 from images_knockout import Knockout
 from images_layer_filters import LayerFilter
-from images_layered import Layer, check, composite_of, shares_of
+from images_layered import Layer, check, composite_of, is_masked, shares_of
 from images_modes import mode_name
 from images_solid import solid_mode
+from images_texts import Text, text_name
 from images_xcf import FIRST_MODE, PASSES, PERCEPTUAL, modes, older_modes
-from xcf_filters_write import can_keep, filter_bytes
+from xcf_filters_write import can_keep, filter_bytes, filter_channel
 from xcf_guides import GUIDES, guides_property
+from xcf_kept import CHAIN, records
+from xcf_out import (
+    Out,
+    attach,
+    attach_kept,
+    begin_attached,
+    end_attached,
+    point_here,
+    put,
+    put_bytes,
+    put_property,
+    put_reversed,
+    put_text,
+    reserve,
+)
 from xcf_paths import VECTORS, path_part, vectors_property
 from xcf_read import (
     APPLY_MASK,
@@ -35,22 +51,15 @@ from xcf_read import (
     OFFSETS,
     OPACITY,
     PARASITES,
+    RESOLUTION,
     SIDE,
     VISIBLE,
 )
+from xcf_texts import FLAGS, NAMED
+from xcf_texts_write import attached, cornered, says
 
 COLOR: Final = 16  # the property that holds the colour a channel shows in
 SHORTEST: Final = 3  # how many equal bytes make a run worth its two bytes
-
-
-class Out(Struct):
-    """The file so far: the first `length` bytes of `data`, whose length doubles when it fills."""
-
-    data: Array[u8, 1]
-    length: int
-    depth: int  # bits a sample: 8, 16 or 32 for float
-    colors: int  # 1 for a grey picture, else 3
-    has_filters: bool  # whether a layer has filters that the file keeps, which makes it newer
 
 
 class Extent(Struct):
@@ -65,12 +74,17 @@ class Extent(Struct):
 def written(
     layers: list[Layer], width: int, height: int, channels: dict[str, Selection] | None = None,
     paths: dict[str, Path] | None = None, profile: Array[u8, 1] | None = None,
-    guides: Guides | None = None,
+    guides: Guides | None = None, attached_too: list[tuple[str, Array[u8, 1]]] = [],
+    dpi: tuple[f64, f64] | None = None, kept: Array[u8, 1] = Array.zeros(0, u8),
+    attaches: bool = True,
 ) -> Raises[Array[u8, 1], ValueError]:
     """The bytes of an XCF file with `layers`, the lowest first, in a picture `width` by `height`,
     the saved `channels` and the `paths` by their names, and the `guides`. It has colours if a layer
     has, and the depth of the deepest layer, to which a mask and a channel are rounded. The colour
-    `profile` is kept as it is, as the attached data `icc-profile`.
+    `profile` is kept as it is, as the attached data `icc-profile`, and so is what `attached_too`
+    holds under other names. `dpi` says how many pixels are an inch in print, across and down.
+    `kept` is the data of plug-ins, as `xcf_kept` has it. Neither that nor what they attached to a
+    layer goes along unless the file `attaches` it.
 
     # Errors
 
@@ -81,23 +95,23 @@ def written(
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
     count = _check_channels(channels, width, height)
-    out = Out(Array.zeros(65536, u8), 0, 8, 1, False)
+    out = Out(Array.zeros(65536, u8), 0, 8, 1, False, attaches)
     _find_kind(layers, out)
     start = ("gimp xcf v022" if out.has_filters else "gimp xcf v013").encode()
-    _put_bytes(out, start, len(start))
-    _put(out, 0, 1)
-    _put(out, _side(width), 4)
-    _put(out, _side(height), 4)
-    _put(out, 0 if out.colors == 3 else 1, 4)
+    put_bytes(out, start, len(start))
+    put(out, 0, 1)
+    put(out, _side(width), 4)
+    put(out, _side(height), 4)
+    put(out, 0 if out.colors == 3 else 1, 4)
     # Samples of 8 and 16 bits and floats, as sRGB numbers.
-    _put(out, 150 if out.depth == 8 else 250 if out.depth == 16 else 650, 4)
-    _put(out, COMPRESSION, 4)
-    _put(out, 1, 4)
-    _put(out, 1, 1)
+    put(out, 150 if out.depth == 8 else 250 if out.depth == 16 else 650, 4)
+    put(out, COMPRESSION, 4)
+    put(out, 1, 4)
+    put(out, 1, 1)
     if paths is not None and len(paths) > 0 and not out.has_filters:
-        kept = vectors_property(paths)
-        _put_property(out, VECTORS, len(kept))
-        _put_bytes(out, kept, len(kept))
+        lines_in = vectors_property(paths)
+        put_property(out, VECTORS, len(lines_in))
+        put_bytes(out, lines_in, len(lines_in))
     match guides:
         case None:
             pass
@@ -105,36 +119,41 @@ def written(
             check_guides(lines, (width, height))
             places = guides_property(lines)
             if len(places) > 0:
-                _put_property(out, GUIDES, len(places))
-                _put_bytes(out, places, len(places))
+                put_property(out, GUIDES, len(places))
+                put_bytes(out, places, len(places))
+    if dpi is not None:
+        put_property(out, RESOLUTION, 8)
+        for value in [dpi[0], dpi[1]]:
+            put_reversed(out, Array.fill((1,), f32(value)).tobytes())
+    attached_at = begin_attached(out)
     match profile:
         case None:
             pass
         case held:
-            _put_property(out, PARASITES, 24 + len(held))
-            _put_text(out, "icc-profile")
-            _put(out, 3, 4)  # kept in files, and a step of its own in GIMP
-            _put(out, len(held), 4)
-            _put_bytes(out, held, len(held))
-    _put(out, 0, 8)
+            attach(out, "icc-profile", 3, held)  # 3: kept in files, and a step of its own in GIMP
+    for name, content in attached_too:
+        attach(out, name, 1, content)
+    attach_kept(out, kept)
+    end_attached(out, attached_at)
+    put(out, 0, 8)
     at = out.length
     # The places of the layers, then a 0, and those of the channels, then another. In a newer file
     # those of the paths follow in the same way.
     more = len(paths) if paths is not None else 0
-    _put(out, 0, 8 * (_count(layers) + count + (3 + more if out.has_filters else 2)))
+    put(out, 0, 8 * (_count(layers) + count + (3 + more if out.has_filters else 2)))
     at = _write_all(out, layers, [], at, width, height) + 8
     if channels is not None:
         for name in channels:
-            _point_here(out, at)
+            point_here(out, at)
             at += 8
             _write_channel(out, name, channels[name])
     if paths is not None and out.has_filters:
         at += 8
         for name in paths:
-            _point_here(out, at)
+            point_here(out, at)
             at += 8
             part = path_part(name, paths[name])
-            _put_bytes(out, part, len(part))
+            put_bytes(out, part, len(part))
     return out.data[0:out.length].copy()
 
 
@@ -158,18 +177,18 @@ def _write_channel(
 ) -> Raises[None, ValueError]:
     """Writes a saved channel. It is hidden, as GIMP saves one, because it tints the picture where
     it shows, half black as a new one is."""
-    _put(out, channel.size[0], 4)
-    _put(out, channel.size[1], 4)
-    _put_text(out, name)
+    put(out, channel.size[0], 4)
+    put(out, channel.size[1], 4)
+    put_text(out, name)
     for kind, value in [(OPACITY, 128), (VISIBLE, 0)]:
-        _put_property(out, kind, 4)
-        _put(out, value, 4)
-    _put_property(out, COLOR, 3)
-    _put(out, 0, 3)
-    _put_property(out, 0, 0)
+        put_property(out, kind, 4)
+        put(out, value, 4)
+    put_property(out, COLOR, 3)
+    put(out, 0, 3)
+    put_property(out, 0, 0)
     pointer = out.length
-    _put(out, 0, 8)
-    _point_here(out, pointer)
+    put(out, 0, 8)
+    point_here(out, pointer)
     _put_image(out, Image.fromarray(channel.to_array()), 1)
 
 
@@ -220,12 +239,14 @@ def _write_all(
     from `start` on. Gives where the next one goes."""
     at = start
     for i in range(len(layers)):
-        _point_here(out, at)
+        point_here(out, at)
         at += 8
         here = path.copy()
         here.append(i)
         if can_keep(layers[len(layers) - 1 - i]):
             _write(out, _unfiltered(layers[len(layers) - 1 - i]), here, width, height)
+        elif says(layers[len(layers) - 1 - i]):
+            _write(out, cornered(layers[len(layers) - 1 - i]), here, width, height)
         else:
             _write(out, layers[len(layers) - 1 - i], here, width, height)
         at = _write_all(out, layers[len(layers) - 1 - i].layers, here, at, width, height)
@@ -244,10 +265,10 @@ def _write(
     _side(max(wide, high))
     has_alpha = layer.is_group or solid_mode(layer.image).startswith("RGBA")
     has_alpha = has_alpha or solid_mode(layer.image).startswith("LA")
-    _put(out, wide, 4)
-    _put(out, high, 4)
-    _put(out, (0 if out.colors == 3 else 2) + (1 if has_alpha else 0), 4)
-    _put_text(out, layer.name.copy() if layer.name != "" else "Layer")
+    put(out, wide, 4)
+    put(out, high, 4)
+    put(out, (0 if out.colors == 3 else 2) + (1 if has_alpha else 0), 4)
+    put_text(out, layer.name.copy() if layer.name != "" else "Layer")
     has_mask = layer.mask is not None
     _put_settings(out, layer, path, extent, has_mask)
     pointers = out.length
@@ -255,8 +276,8 @@ def _write(
     if can_keep(layer):
         filters = layer.filtered[0].filters.copy()
     # The places of the pixels and of the mask, and in a newer file those of the filters and a 0.
-    _put(out, 0, 16 + (8 * (len(filters) + 1) if out.has_filters else 0))
-    _point_here(out, pointers)
+    put(out, 0, 16 + (8 * (len(filters) + 1) if out.has_filters else 0))
+    point_here(out, pointers)
     channels = out.colors + (1 if has_alpha else 0)
     if layer.is_group:
         clear: Array[u8, 1] = Array.zeros(high * wide * channels * (out.depth // 8), u8)
@@ -264,21 +285,33 @@ def _write(
     else:
         _put_image(out, layer.image, channels)
     if has_mask:
-        _point_here(out, pointers + 8)
-        _put(out, wide, 4)
-        _put(out, high, 4)
-        _put_text(out, layer.name + " mask")
-        _put(out, 0, 8)
+        point_here(out, pointers + 8)
+        put(out, wide, 4)
+        put(out, high, 4)
+        put_text(out, layer.name + " mask")
+        put(out, 0, 8)
         pointer = out.length
-        _put(out, 0, 8)
-        _point_here(out, pointer)
+        put(out, 0, 8)
+        point_here(out, pointer)
         _put_image(out, _mask(layer, extent, width, height), 1)
     for k in range(len(filters)):
         # The one that is used last comes first.
-        _point_here(out, pointers + 16 + 8 * k)
-        held = Array(filter_bytes(filters[len(filters) - 1 - k])).astype(u8)
-        _put_bytes(out, held, len(held))
-        _put(out, 0, 8)  # no mask: it changes the whole layer
+        point_here(out, pointers + 16 + 8 * k)
+        filter = filters[len(filters) - 1 - k].copy()
+        match filter.mask:
+            case Selection() as mask:
+                channel = filter_channel(mask, layer.at, (width, height), out.depth)
+                # GIMP takes an empty mask for none, so a filter that changes nothing is turned off.
+                held = Array(filter_bytes(filter, channel.to_array().max() > 0.0)).astype(u8)
+                put_bytes(out, held, len(held))
+                mask_at = out.length
+                put(out, 0, 8)
+                point_here(out, mask_at)
+                _write_channel(out, f"{filter.name} mask", channel)
+            case None:
+                held = Array(filter_bytes(filter, True)).astype(u8)
+                put_bytes(out, held, len(held))
+                put(out, 0, 8)  # it changes the whole layer
 
 
 def _unfiltered(layer: Layer) -> Raises[Layer, ValueError]:
@@ -321,36 +354,57 @@ def _extent(layer: Layer) -> Extent:
 
 def _put_settings(
     out: InOut[Out], layer: Layer, path: list[int], extent: Extent, has_mask: bool
-) -> None:
+) -> Raises[None, ValueError]:
     """Writes the properties of a layer. The spaces it is mixed in are left to GIMP, which then
     takes those that `images_blend` mixes in, unless the layer is `in_numbers` and of a mode that
     GIMP can mix that way."""
     if layer.is_group:
-        _put_property(out, GROUP, 0)
+        put_property(out, GROUP, 0)
     if len(path) > 1:
-        _put_property(out, ITEM_PATH, 4 * len(path))
+        put_property(out, ITEM_PATH, 4 * len(path))
         for place in path:
-            _put(out, place, 4)
-    _put_property(out, OPACITY, 4)
-    _put(out, int(layer.opacity * layer.fill * 255.0 + 0.5), 4)
-    _put_property(out, FLOAT_OPACITY, 4)
-    _put_reversed(out, Array.fill((1,), f32(layer.opacity * layer.fill)).tobytes())
+            put(out, place, 4)
+    put_property(out, OPACITY, 4)
+    put(out, int(layer.opacity * layer.fill * 255.0 + 0.5), 4)
+    put_property(out, FLOAT_OPACITY, 4)
+    put_reversed(out, Array.fill((1,), f32(layer.opacity * layer.fill)).tobytes())
     for kind, value in [
         (VISIBLE, int(layer.visible)),
-        (APPLY_MASK, int(has_mask)),
+        (APPLY_MASK, int(is_masked(layer))),
         (MODE, PASSES if layer.pass_through else _number_of(layer)),
         (COMPOSITE_MODE, _composite_of(layer)),
     ]:
-        _put_property(out, kind, 4)
-        _put(out, value, 4)
+        put_property(out, kind, 4)
+        put(out, value, 4)
     if layer.in_numbers and (is_by_channel(layer.mode) or is_hsv(layer.mode)):
         for kind in [COMPOSITE_SPACE, BLEND_SPACE]:
-            _put_property(out, kind, 4)
-            _put(out, PERCEPTUAL, 4)
-    _put_property(out, OFFSETS, 8)
-    _put(out, extent.left, 4)
-    _put(out, extent.top, 4)
-    _put_property(out, 0, 0)
+            put_property(out, kind, 4)
+            put(out, PERCEPTUAL, 4)
+    put_property(out, OFFSETS, 8)
+    put(out, extent.left, 4)
+    put(out, extent.top, 4)
+    for item in records(layer.kept):
+        if item.kind != PARASITES and not (item.kind == CHAIN and out.has_filters):
+            put_property(out, item.kind, item.length)
+            put_bytes(out, layer.kept[item.start : item.start + item.length], item.length)
+    attached_at = begin_attached(out)
+    attach_kept(out, layer.kept)
+    match layer.text:
+        case Text() as given:
+            if says(layer):
+                data = Array(attached(given)).astype(u8)
+                put_bytes(out, data, len(data))
+        case None:
+            pass
+    end_attached(out, attached_at)
+    match layer.text:
+        case Text() as given:
+            if says(layer):
+                put_property(out, FLAGS, 4)
+                put(out, 0 if layer.name == text_name(given) else NAMED, 4)
+        case None:
+            pass
+    put_property(out, 0, 0)
 
 
 def _number_of(layer: Layer) -> int:
@@ -412,17 +466,17 @@ def _put_pixels(
     depth = out.depth // 8
     pixel = channels * depth
     across, down = (width + SIDE - 1) // SIDE, (height + SIDE - 1) // SIDE
-    _put(out, width, 4)
-    _put(out, height, 4)
-    _put(out, pixel, 4)
+    put(out, width, 4)
+    put(out, height, 4)
+    put(out, pixel, 4)
     # The level, and a 0 for no more of them.
     level = out.length + 16
-    _put(out, level, 8)
-    _put(out, 0, 8)
-    _put(out, width, 4)
-    _put(out, height, 4)
+    put(out, level, 8)
+    put(out, 0, 8)
+    put(out, width, 4)
+    put(out, height, 4)
     places = out.length
-    _put(out, 0, 8 * (across * down + 1))
+    put(out, 0, 8 * (across * down + 1))
     # No packed tile is longer than this: two bytes more for each run that ends 130 plain ones.
     room = SIDE * SIDE * pixel + SIDE * SIDE * pixel // 64 + 4 * pixel
     bands: Array[u8, 2] = Array.zeros((down, across * room), u8)
@@ -438,10 +492,10 @@ def _put_pixels(
                 bands[band, column * room + i] = tile[i]
     for band in range(down):
         for column in range(across):
-            _point_here(out, places + 8 * (band * across + column))
+            point_here(out, places + 8 * (band * across + column))
             start = column * room
             size = lengths[band, column]
-            _reserve(out, size)
+            reserve(out, size)
             out.data[out.length:out.length + size] = bands[band, start:start + size]
             out.length += size
 
@@ -505,53 +559,3 @@ def _put_plain(
     for i in range(count):
         made[at + i] = plane[start + i]
     return at + count
-
-
-def _reserve(out: InOut[Out], size: int) -> None:
-    """Makes room for `size` more bytes."""
-    if out.length + size <= len(out.data):
-        return
-    larger: Array[u8, 1] = Array.zeros(max(2 * len(out.data), out.length + size), u8)
-    larger[0:out.length] = out.data[0:out.length]
-    out.data = larger
-
-
-def _put(out: InOut[Out], value: int, size: int) -> None:
-    """Adds `value` in `size` bytes, the highest first. Any size does for 0."""
-    _reserve(out, size)
-    for i in range(min(size, 8)):
-        out.data[out.length + size - 1 - i] = u8((value >> (8 * i)) & 255)
-    out.length += size
-
-
-def _point_here(out: InOut[Out], at: int) -> None:
-    """Fills the pointer at `at`, for which eight bytes were left, with where the next byte goes."""
-    for i in range(8):
-        out.data[at + 7 - i] = u8((out.length >> (8 * i)) & 255)
-
-
-def _put_bytes(out: InOut[Out], given: Array[u8, 1], size: int) -> None:
-    """Adds the first `size` bytes of `given`."""
-    _reserve(out, size)
-    out.data[out.length:out.length + size] = given[0:size]
-    out.length += size
-
-
-def _put_reversed(out: InOut[Out], given: Array[u8, 1]) -> None:
-    """Adds the bytes of one number, which memory holds the lowest first."""
-    for i in range(len(given)):
-        _put(out, int(given[len(given) - 1 - i]), 1)
-
-
-def _put_text(out: InOut[Out], given: str) -> None:
-    """Adds a text: its length with the 0 at its end, its bytes, and the 0."""
-    letters = given.encode()
-    _put(out, len(letters) + 1, 4)
-    _put_bytes(out, letters, len(letters))
-    _put(out, 0, 1)
-
-
-def _put_property(out: InOut[Out], kind: int, length: int) -> None:
-    """Starts a property whose value takes `length` bytes."""
-    _put(out, kind, 4)
-    _put(out, length, 4)

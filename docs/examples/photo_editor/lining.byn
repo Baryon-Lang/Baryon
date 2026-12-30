@@ -8,6 +8,7 @@ import gui
 from counting import Histogram
 from images.editing import Editor
 from listing import WIDTH
+from squares import Squares, squares_for
 from stand_in import StandIn
 from tools import Tool
 
@@ -236,13 +237,38 @@ def show(
         ui.canvas("The picture", picture, view, changed=part, width=width)
 
 
+def show_whole(
+    ui: InOut[gui.Ui], editor: Editor, view: InOut[gui.View], changed: tuple[int, int, int, int],
+    everything: bool, start: f64, lining: InOut[Lining], squares: InOut[Squares]
+) -> Raises[None, ValueError]:
+    """Shows the picture of `editor`, as `show` does, with `squares` where it is clear."""
+    wide = squares_for(view.zoom, ui.view.scale)
+    everything = squares.follow(editor, changed, everything, wide) or everything
+    if squares.are_there():
+        show(ui, squares.seen, view, changed, everything, start, lining)
+    else:
+        show(ui, editor.shown, view, changed, everything, start, lining)
+
+
 def show_small(
     ui: InOut[gui.Ui], stand_in: InOut[StandIn], editor: Editor, view: gui.View, start: f64,
-    lining: InOut[Lining],
-) -> None:
-    """Shows `stand_in` where `view` shows the picture of `editor`, with its guides."""
+    lining: InOut[Lining], squares: InOut[Squares]
+) -> Raises[None, ValueError]:
+    """Shows `stand_in` where `view` shows the picture of `editor`, with its guides, and `squares`
+    where that is clear."""
     stand_in.mark(lining.marks(editor, view))
-    show(
-        ui, stand_in.editor.shown, stand_in.view, (0, 0, 0, 0), True, start, lining,
-        stand_in.corner, float(stand_in.step),
-    )
+    wide = squares_for(view.zoom, ui.view.scale)
+    nothing = (0, 0, 0, 0)
+    corner = stand_in.corner
+    step = stand_in.step
+    begins = (int(corner[0]), int(corner[1]))
+    squares.follow(stand_in.editor, nothing, True, wide, begins, step)
+    if squares.are_there():
+        show(
+            ui, squares.seen, stand_in.view, nothing, True, start, lining, corner, float(step)
+        )
+    else:
+        show(
+            ui, stand_in.editor.shown, stand_in.view, nothing, True, start, lining, corner,
+            float(step),
+        )

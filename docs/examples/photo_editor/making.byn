@@ -6,8 +6,8 @@ from filters import Filter
 from images import Image
 from images.filters import (
     Edge, Ink, Tiling, alien_map, antialias, apply_canvas, bloom, brightness_contrast,
-    broadcast_safe, brush_strokes, cartoon, color_balance, color_temperature, cubism, curves,
-    desaturate, edge, emboss, fog, fuzzy_border, gaussian_blur, glass_tile, gradient_flare,
+    broadcast_safe, brush_strokes, cartoon, channel_mixer, color_balance, color_temperature, cubism,
+    curves, desaturate, edge, emboss, fog, fuzzy_border, gaussian_blur, glass_tile, gradient_flare,
     high_pass, hue_saturation, hurl, invert, lens_blur, lens_distortion, lens_flare, levels,
     long_shadow, median_blur, mosaic, motion_blur, neon, newsprint, noise_reduction, oilify,
     old_photo, page_curl, photocopy, pixelize, remove_red_eye, rgb_noise, ripple, round_corners,
@@ -15,6 +15,7 @@ from images.filters import (
     superpixels, threshold_alpha, unsharp_mask, van_gogh, vignette, weave, whirl_pinch,
     white_balance, wind,
 )
+from picking import gain_of
 
 
 def channel_of(part: int) -> str | None:
@@ -58,7 +59,7 @@ def made_by(
         case Filter.BLUR:
             return gaussian_blur(image, v[0] / step)
         case Filter.SHARPEN:
-            return unsharp_mask(image, v[0] / step, v[1])
+            return unsharp_mask(image, v[0] / step, v[1], 0.01 * v[2])
         case Filter.REMOVE_SPECKS:
             return median_blur(image, max(round(v[0] / step), 1))
         case Filter.NEGATIVE:
@@ -71,7 +72,12 @@ def made_by(
             side = max(round(v[0] / step), 1)
             return pixelize(image, (side, side))
         case Filter.WHITE_BALANCE:
-            return white_balance(image)
+            if v[0] > 0.0:
+                image = Image.blend(image, white_balance(image), 0.01 * v[0])
+            if v[1] == 0.0 and v[2] == 0.0 and v[3] == 0.0:
+                return image
+            red, green, blue = gain_of(v[1]), gain_of(v[2]), gain_of(v[3])
+            return channel_mixer(image, (red, 0.0, 0.0), (0.0, green, 0.0), (0.0, 0.0, blue))
         case Filter.WARMTH:
             # Even steps in the inverse of the temperature look even.
             return color_temperature(image, 6500.0, 1e6 / (1e6 / 6500.0 - 0.8 * v[0]))

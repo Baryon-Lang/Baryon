@@ -1,0 +1,102 @@
+"""Internal file of the image library (roadmap 4.8.18.3): the bytes of an XCF file while it is
+written, and the numbers, texts and properties that go into it. A program cannot import this file.
+"""
+
+from xcf_kept import records
+from xcf_read import PARASITES
+
+
+class Out(Struct):
+    """The file so far: the first `length` bytes of `data`, whose length doubles when it fills."""
+
+    data: Array[u8, 1]
+    length: int
+    depth: int  # bits a sample: 8, 16 or 32 for float
+    colors: int  # 1 for a grey picture, else 3
+    has_filters: bool  # whether a layer has filters that the file keeps, which makes it newer
+    attaches: bool  # whether what plug-ins attached goes along
+
+
+def put_property(out: InOut[Out], kind: int, length: int) -> None:
+    """Starts a property whose value takes `length` bytes."""
+    put(out, kind, 4)
+    put(out, length, 4)
+
+
+def put(out: InOut[Out], value: int, size: int) -> None:
+    """Adds `value` in `size` bytes, the highest first. Any size does for 0."""
+    reserve(out, size)
+    for i in range(min(size, 8)):
+        out.data[out.length + size - 1 - i] = u8((value >> (8 * i)) & 255)
+    out.length += size
+
+
+def put_bytes(out: InOut[Out], given: Array[u8, 1], size: int) -> None:
+    """Adds the first `size` bytes of `given`."""
+    reserve(out, size)
+    out.data[out.length:out.length + size] = given[0:size]
+    out.length += size
+
+
+def put_reversed(out: InOut[Out], given: Array[u8, 1]) -> None:
+    """Adds the bytes of one number, which memory holds the lowest first."""
+    for i in range(len(given)):
+        put(out, int(given[len(given) - 1 - i]), 1)
+
+
+def put_text(out: InOut[Out], given: str) -> None:
+    """Adds a text: its length with the 0 at its end, its bytes, and the 0."""
+    letters = given.encode()
+    put(out, len(letters) + 1, 4)
+    put_bytes(out, letters, len(letters))
+    put(out, 0, 1)
+
+
+def point_here(out: InOut[Out], at: int) -> None:
+    """Fills the pointer at `at`, for which eight bytes were left, with where the next byte goes."""
+    for i in range(8):
+        out.data[at + 7 - i] = u8((out.length >> (8 * i)) & 255)
+
+
+def begin_attached(out: InOut[Out]) -> int:
+    """Starts the property of all attached data, since a list has at most one of each kind, and
+    gives its place for `end_attached`."""
+    start = out.length
+    put_property(out, PARASITES, 0)
+    return start
+
+
+def attach(
+    out: InOut[Out], name: str, flags: int, held: Array[u8, 1]
+) -> Raises[None, ValueError]:
+    """Adds `held` under `name` to the attached data that `begin_attached` began."""
+    put_text(out, name)
+    put(out, flags, 4)
+    put(out, len(held), 4)
+    put_bytes(out, held, len(held))
+
+
+def attach_kept(out: InOut[Out], kept: Array[u8, 1]) -> None:
+    """Adds the pieces of attached data in `kept`, unless they stay out of this file."""
+    if out.attaches:
+        for item in records(kept):
+            if item.kind == PARASITES:
+                put_bytes(out, kept[item.start : item.start + item.length], item.length)
+
+
+def end_attached(out: InOut[Out], start: int) -> None:
+    """Fills in how long the property is that starts at `start`, or takes an empty one away."""
+    size = out.length - start - 8
+    if size == 0:
+        out.length = start
+    for k in range(4 if size > 0 else 0):
+        out.data[start + 4 + k] = u8((size >> (24 - 8 * k)) & 255)
+
+
+def reserve(out: InOut[Out], size: int) -> None:
+    """Makes room for `size` more bytes."""
+    if out.length + size <= len(out.data):
+        return
+    larger: Array[u8, 1] = Array.zeros(max(2 * len(out.data), out.length + size), u8)
+    larger[0:out.length] = out.data[0:out.length]
+    out.data = larger
