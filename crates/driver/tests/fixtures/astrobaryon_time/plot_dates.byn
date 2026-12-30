@@ -1,0 +1,22 @@
+"""The time format `plot_date` (roadmap 4.2.2.7), for `plot_dates.py` to run with AstroPy."""
+
+from astrobaryon.time import Time
+
+
+def main() -> Raises[None, ValueError]:
+    for text in ["2025-01-15T12:00:00.123", "1969-07-20T20:17:40", "2016-12-31T23:59:60.5"]:
+        for scale in ["utc", "tai", "tt", "tdb"]:
+            t = Time(text, scale="utc") if "60.5" in text else Time(text, scale=scale)
+            print(repr(float(t.plot_date)))
+    for value in [20103.5, 0.0, -164.1543, 16000.123456789]:
+        for scale in ["utc", "tai", "tt", "tdb"]:
+            t = Time(value, format="plot_date", scale=scale)
+            print(t.isot, t.scale, t.format, repr(float(t.jd1)), repr(float(t.jd2)))
+            print(repr(float(t.plot_date)))
+    t = Time(20103.0, 0.123456789, format="plot_date", precision=9)
+    print(t.iso, t)
+    many = Time([20103.25, 1.0, -3.5], format="plot_date")
+    print(many.plot_date)
+    print(many.isot[1], many.scale)
+    copied = Time("2024-02-29T06:00:00").copy(format="plot_date")
+    print(copied, copied.format)

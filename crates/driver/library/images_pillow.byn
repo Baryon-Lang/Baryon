@@ -2,6 +2,9 @@
 `alpha_composite`, `getcolors` and `convert` with a matrix give. A program cannot import this file.
 """
 
+from images_counts import counted
+
+_MANY_GREYS: Final = 4096  # samples from which on a table of all greys pays
 _PARTS: Final = 24  # the bits after the point in the shares that `reduced` multiplies by
 
 
@@ -141,6 +144,25 @@ def tallied[T: Number](
     for count, first, second, third, fourth in order:
         out.append((-count, [first, second, third, fourth][:channels]))
     return out
+
+
+def tallied_greys(samples: Array[u8, 3], most: int) -> list[tuple[int, list[int]]] | None:
+    """`tallied` for one channel of 8 bits, by a table of the 256 there are."""
+    if samples.size < _MANY_GREYS:
+        return tallied(samples, most, byte_as_number)
+    # Too many greys mostly show in the first rows, and the others need no look then.
+    if most < 256:
+        first = samples[: min(1024 // samples.shape[1] + 1, samples.shape[0])].copy()
+        if tallied(first, most, byte_as_number) is None:
+            return None
+    order: list[tuple[int, int]] = []
+    for grey, count in enumerate(counted(samples, Array.zeros((0, 0, 0), u8))):
+        if count > 0:
+            order.append((-count, grey))
+    if len(order) > most:
+        return None
+    order.sort()
+    return [(-count, [grey]) for count, grey in order]
 
 
 def byte_as_number(sample: u8) -> int:

@@ -32,9 +32,13 @@ def main() -> Raises[None, ValueError]:
 - **From lists**: `SkyCoord([1, 2, 3], [-30, 45, 8], unit="deg")` takes plain numbers, with `ra=`
   and `dec=`, or `l=` and `b=` in `"galactic"`, too. `SkyCoord(["0h42m44.3s +41d16m09s", "1h33m50.9s
   +30d39m37s"])` reads a list of positions, and `SkyCoord(ras, decs, unit="hourangle,deg")` two
-  lists of texts, each as one position's text is read. `obstime` is one `Time` for all of them.
+  lists of texts, each as one position's text is read. Two arrays of plain numbers do as two lists.
+  The frame is its name or an object, `frame=FK5(equinox="J1980")`. `obstime` is one `Time` for all
+  of them.
   The columns of a table do as the lists: `SkyCoord(stars.ra, stars.dec, unit=(u.hourangle, u.deg))`
   where they hold `"18:36:56.34"` and `"+38:47:01.3"`.
+- **From a list of positions**: `SkyCoord([vega, altair])` puts single positions in one, as
+  [`concatenate`](#joining-positions) does; positions in two different frames raise `ValueError`.
 - **From a table of two columns**: `SkyCoord(table, unit="deg")` takes an array with a row for each
   position and its two angles in the columns, such as an image's corners,
   `SkyCoord(w.calc_footprint(), unit="deg")`. Another number of columns raises `ValueError`; with
@@ -143,6 +147,19 @@ One center against 1,000,000 positions takes 0.05 s on one core with `baryon bui
 0.03 on 4, making the `SkyCoord` included, where AstroPy takes 0.10 s on the same machine. To find
 the neighbors of many positions, [`search_around_sky`](sky-matching.md) builds a tree instead of
 comparing every pair.
+
+100,000 positions on a 2.1 GHz Xeon, in milliseconds, beside AstroPy 8.0.3, which uses one core:
+
+| Call | One core | Four cores | AstroPy |
+| --- | --- | --- | --- |
+| `one.position_angle(stars)` | 5.3 | 3.9 | 9.2 |
+| `stars.directional_offset_by(angle, distance)` | 5.6 | 4.4 | 6.7 |
+| `stars.separation_3d(others)` | 8.1 | 6.8 | 11 |
+| `stars.galactic` | 6.4 | 3.9 | 28 |
+| `stars.transform_to(FK5(equinox="J2025.5"))` | 4.2 | 3.0 | 15 |
+| `stars.transform_to("barycentrictrueecliptic")` | 4.3 | 3.1 | 15 |
+| `stars.transform_to(GCRS(obstime=when))` | 5.9 | 3.6 | 16 |
+| `placed.transform_to("galactocentric")`, with distances | 4.5 | 3.8 | 8.5 |
 
 How much memory and time many positions take is under
 [Cost](sky-coordinates.md#cost) on the page for one position, and what many positions cannot do

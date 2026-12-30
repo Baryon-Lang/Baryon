@@ -125,7 +125,12 @@ fn missing(program: &str) -> Option<Screen> {
 /// Builds `main` as the package `name` and checks that without a screen it raises
 /// `WindowError`, except on a Mac. Gives the package and the program.
 pub(super) fn build(name: &str, main: &str) -> io::Result<(Scratch, PathBuf)> {
-    let directory = package(name, &[("main.byn", main)])?;
+    build_files(name, &[("main.byn", main)])
+}
+
+/// [`build`] for a program of several `files`, each a name and its text.
+pub(super) fn build_files(name: &str, files: &[(&str, &str)]) -> io::Result<(Scratch, PathBuf)> {
+    let directory = package(name, files)?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     // A Mac always has a screen, on which the program would wait for a person.
@@ -158,22 +163,28 @@ def main() -> Raises[None, window.WindowError | ValueError]:
     view.show(picture)
     view.show(picture[10:20, 50:60, :], left=195, top=-5)
     print(view.width, view.height, view.scale)
+    last = 0.0
     while True:
         events = view.events(20.0)
         if len(events) == 0:
             print("nothing happened")
             return
         for e in events:
+            if e.pen or e.pressure != 1.0 or e.tilt != 0.0 or (e.time != 0.0 and e.time < last):
+                print("no mouse:", e.pen, e.pressure, e.tilt, last, e.time)
+            last = max(last, e.time)
             held = ("shift+" if e.shift else "") + ("control+" if e.control else "")
             held = held + ("alt+" if e.alt else "") + ("command+" if e.command else "")
             place = f"{e.x:.0f},{e.y:.0f} {e.across:.0f},{e.down:.0f}"
             print(f"{e.kind} {place} {e.button} {held}{e.key}{e.text}", flush=True)
             if e.kind == window.EventKind.KEY_RELEASE and e.key == "escape":
+                print("with times" if last > 0.0 else "without times")
                 return
 "#;
 
 /// What that program prints for what the test does: where the mouse is, a new size or a scroll,
-/// the button, and the key or character with the modifiers held.
+/// the button, and the key or character with the modifiers held. It says so when an event is not a
+/// mouse's or comes before the last one.
 const SEEN: &str = "\
 200 100 1.0
 FOCUS 0,0 0,0 0
@@ -204,7 +215,8 @@ KEY_RELEASE 50,60 0,0 0 😀
 LEAVE 400,300 0,0 0
 RESIZE 0,0 300,150 0
 KEY_PRESS 400,300 0,0 0 escape
-KEY_RELEASE 400,300 0,0 0 escape";
+KEY_RELEASE 400,300 0,0 0 escape
+with times";
 
 /// A line of the program's without the enum's name and the space that an event of no key leaves.
 fn plain(line: &str) -> String {
@@ -284,7 +296,7 @@ import window
 
 
 def main() -> Raises[None, ValueError]:
-    numbers: Array[f64, 1] = Array.zeros(6)
+    numbers: Array[f64, 1] = Array.zeros(10)
     view = window.Window(width=1, height=1, scale=1.0, _handle=4096, _numbers=numbers)
     picture: Array[u8, 3] = Array.zeros((4, 4, 3), dtype=u8)
     view.set_title("none")

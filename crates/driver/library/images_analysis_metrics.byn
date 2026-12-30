@@ -12,7 +12,7 @@ in `THIRD-PARTY-NOTICES.md`.
 from math import inf, log10, sqrt
 
 from images_analysis_edges import gaussian
-from images_analysis_levels import checked_pixels, flat
+from images_analysis_levels import checked_pixels
 from ndimage_filters import uniform_filter
 
 
@@ -48,8 +48,14 @@ def mean_squared_error(
     """The mean of the squared differences between two pictures, 0 for the same picture twice.
     Raises `ValueError` for pictures of different shapes or without a pixel."""
     _checked(image0.shape, image1.shape)
-    apart = _line(image0) - _line(image1)
-    return (apart * apart).mean()
+    rows, columns, channels = image0.shape
+    squares: Array[f64, 1] = Array.zeros(rows * columns * channels)
+    for i in range(rows):
+        for j in range(columns):
+            for k in range(channels):
+                apart = image0[i, j, k] - image1[i, j, k]
+                squares[(i * columns + j) * channels + k] = apart * apart
+    return squares.mean()
 
 
 def mean_squared_error(
@@ -57,8 +63,13 @@ def mean_squared_error(
 ) -> Raises[f64, ValueError]:
     """The same for two grey pictures."""
     _checked((image0.shape[0], image0.shape[1], 1), (image1.shape[0], image1.shape[1], 1))
-    apart = flat(image0) - flat(image1)
-    return (apart * apart).mean()
+    rows, columns = image0.shape
+    squares: Array[f64, 1] = Array.zeros(rows * columns)
+    for i in range(rows):
+        for j in range(columns):
+            apart = image0[i, j] - image1[i, j]
+            squares[i * columns + j] = apart * apart
+    return squares.mean()
 
 
 def mean_squared_error(image0: Array[u8, 3], image1: Array[u8, 3]) -> Raises[f64, ValueError]:

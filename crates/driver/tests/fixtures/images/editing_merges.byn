@@ -1,0 +1,100 @@
+"""Layers of an `Editor` merged: the picture stays, a step brings every layer back, and what cannot
+be merged is refused (roadmap 4.8.106)."""
+
+from random import default_rng
+
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor, Text
+from images.layers import Blend
+from images.selections import Selection
+
+
+def farthest(a: Array[u8, 3], b: Array[u8, 3]) -> int:
+    """The largest difference of a sample."""
+    return int(abs(a.astype(i32) - b.astype(i32)).max())
+
+
+def stack(seed: int, is_covering: bool) -> Raises[Editor, OSError | ValueError]:
+    """Four painted layers, some with a mask, an opacity and a blend mode. With `is_covering` only
+    the highest has a mode that needs what is below."""
+    rng = default_rng(seed)
+    editor = Editor.from_image(Image.new("RGB", (160, 90), "#6090c0"))
+    for k in range(3):
+        if k > 0:
+            editor.add_layer(f"Layer {k}")
+        editor.begin()
+        for color in ["#ff8000", "#00ff0080", "#3030ffc0"]:
+            x, y = 160.0 * rng.random(), 90.0 * rng.random()
+            editor.paint((x, y), (160.0 - x, 90.0 * rng.random()), Brush(30.0), color)
+        look = editor.look()
+        look.opacity = 0.4 + 0.6 * rng.random()
+        if k == 2 or not is_covering:
+            look.mode = [Blend.MULTIPLY, Blend.SCREEN, Blend.NORMAL][k]
+        editor.change_look(look)
+        if k != 1:
+            editor.add_mask()
+            editor.fill("#808080", Selection.ellipse(editor.size, (20, 10, 90, 80)))
+            editor.edit_mask(False)
+    return editor
+
+
+def named(editor: Editor) -> str:
+    """The names of the layers, with a star before the chosen one."""
+    marks = ["*" if k == editor.chosen else "" for k in range(len(editor.layers))]
+    return ", ".join([marks[k] + editor.layers[k].name for k in range(len(marks))])
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    most = 0
+    for seed in range(20):
+        editor = stack(seed, True)
+        before = editor.flat.copy()
+        while editor.chosen > 0:
+            editor.merge_down()
+            most = max(most, farthest(editor.flat, before))
+        while len(editor.layers) < 4:
+            editor.undo()
+        most += 0 if farthest(editor.flat, before) == 0 else 100
+    print("at most", most, "of 255")
+
+    editor = stack(3, False)
+    before = editor.flat.copy()
+    print(named(editor))
+    editor.merge_down()
+    look = editor.look()
+    print(named(editor), look.opacity, look.mode, editor.mask() is None)
+    editor.undo()
+    print(named(editor), editor.mask() is not None, farthest(editor.flat, before))
+    editor.flatten()
+    print(named(editor), farthest(editor.flat, before) <= 1)
+    editor.undo()
+    print(named(editor), farthest(editor.flat, before))
+    editor.redo()
+    print(named(editor), farthest(editor.flat, before) <= 1)
+    editor.undo()
+
+    # A hidden layer goes with `flatten`, and what is clear stays clear.
+    editor.choose(0)
+    editor.fill("#00000000", Selection.rectangle(editor.size, (0, 0, 160, 45)))
+    for k in range(1, 4):
+        editor.choose(k)
+        look = editor.look()
+        look.visible = False
+        editor.change_look(look)
+    editor.flatten()
+    print(editor.layers[0].image.getbbox())
+    editor.undo()
+    print(named(editor))
+    for chosen in [0, 2]:
+        editor.choose(chosen)
+        try:
+            editor.merge_down()
+        except ValueError as error:
+            print(error)
+    editor = Editor.from_image(Image.new("RGB", (160, 90), "#6090c0"))
+    editor.add_text(Text("Vega"))
+    editor.merge_down()
+    print(named(editor), editor.text() is None)
+    editor.undo()
+    print(named(editor), editor.text() is None)

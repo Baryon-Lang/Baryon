@@ -20,16 +20,17 @@ notes then say what to change.
 
 A 1.x release may add modules to the standard library. If your program already has a file of that
 name, `import` goes on finding your file. The module [`constants`](constants.md) of 1.0.0 already
-works that way.
+works that way, and so does [`scratch`](scratch.md).
 A union that a library defines, such as [`Model1D`](astrobaryon-modeling.md), may gain members in a
 1.x release, so end a `match` on one with `case _:`. A union of your own never changes by itself.
 
 The promise covers the names this reference describes. A name that starts with an underscore, or a
 library field, function or module that no reference page lists, may change in any release.
 
-Three parts are previews and may change in any release: the image library, the
-[`gpu` module](gpu.md) with the loops that run on a graphics card, and windows with their controls,
-the [`window`](window.md) and [`gui`](gui.md) modules. Each preview says so at the top of its page.
+Four parts are previews and may change in any release: the image library, the
+[`gpu` module](gpu.md) with the loops that run on a graphics card, windows with their controls, the
+[`window`](window.md) and [`gui`](gui.md) modules, and [large arrays on disk](scratch.md), the
+`scratch` module. Each preview says so at the top of its page.
 The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-promises.md).
 
 ## How it relates to the other documents
@@ -67,6 +68,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Errors and panics](errors.md) | `Raises`, `raise`, `try`/`except`, and failures that stop the program |
 | [Warnings](warnings.md) | The `warnings` module: `warn`, categories, filters and `catch_warnings`, with Python's names and lines, and the categories `erfa`, AstroBaryon and Photutils-Baryon warn with, `astrobaryon.utils.exceptions` among them |
 | [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
+| [Arrays larger than memory](scratch.md) | `scratch.allow` and `BARYON_SCRATCH`: arrays that do not fit in memory lie on disk, which ones, where, who can read them, and which loops suit them |
 | [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
 | [Windows, the mouse and the keyboard](window.md) | The `window` module: opening a window, showing pixels, and what a person does, as a list of events |
 | [Buttons, sliders and text fields](gui.md) | The `gui` module: controls in a window, the loop that shows them, the keyboard, and controls with the same label |
@@ -118,6 +120,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [The Learn AstroPy tutorials in Baryon](astropy-tutorials.md) | How far each tutorial of learn.astropy.org goes, and four whole programs in both languages: a header, fits, a spectrum from picture to speed, and distance against redshift |
 | [Changing a FITS file in place](fits-updates.md) | `fits.open(name, mode="update")`, `hdul.flush()` and `hdul.close()`: how changes are saved, and what a crash or a full disk leaves |
 | [Comparing FITS files](fits-compare.md) | `fits.FITSDiff`, `HDUDiff`, `HeaderDiff` and `printdiff`: what differs between two FITS files, HDUs or headers, with AstroPy's reports |
+| [Random groups in FITS files](fits-groups.md) | `fits.GroupsHDU`, `GroupData` and `Group`: the visibilities of radio interferometers in `.uvfits` files, read and written |
 | [FITS compressed images and checksums](fits-compressed.md) | Tile-compressed images read by `fits.getdata` and written by `fits.CompImageHDU` (`RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`, `NOCOMPRESS`, quantized floats), and the `CHECKSUM` and `DATASUM` cards, as AstroPy writes and checks them |
 | [FITS binary tables](fits-tables.md) | `fits.getdata(path, ext)` into a `DataFrame`: which type codes each field reads, `TSCAL` and `TZERO`, missing values, the errors, the cost, and the differences from AstroPy |
 | [Tables with units](astrobaryon-table.md) | `astrobaryon.table`: columns with units, of times and of positions in a `DataFrame`, `Table.read` and `Table.write` of ECSV, FITS, VOTable, IPAC, CDS, MRT and fixed-width files, `Table.info` for a file whose columns are not known, how a unit is converted, missing values, the errors, the cost, and what differs from AstroPy |
@@ -183,12 +186,13 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Comparing models, success rates, exposure and clustering](astrobaryon-stats-models.md) | `astrobaryon.stats`: the Akaike and Bayesian information criteria, `signal_to_noise_oir_ccd`, `binned_binom_proportion`, `SigmaClippedStats`, the biweight covariance and correlation, the exposure of folded phases, and `RipleysKEstimator`, and what differs from AstroPy |
 | [Convolution with kernels](astrobaryon-convolution.md) | `astrobaryon.convolution`: `convolve` of lines and images with its boundaries and NaN interpolation, the Gaussian, box, top-hat and custom kernels, with AstroPy's bits, and what differs from AstroPy |
 | [Models](astrobaryon-modeling.md) | `astrobaryon.modeling.models`: over fifty of AstroPy's models, from `Gaussian1D` and `Sersic2D` to polynomials, waves and disks, with named parameters, `fixed` and bounds, called on points, lines and grids, `evaluate` and `fit_deriv` with AstroPy's bits, and what differs from AstroPy |
+| [Models that give several values](astrobaryon-transforms.md) | `astrobaryon.modeling.models`: models side by side with `&`, fed into one another with `\|`, `Rotation2D`, `AffineTransformation2D`, `Mapping` and `Identity`, the rotations on the sky, `SIP`, their inverses, `is_separable`, and what differs from AstroPy |
 | [Fitting](astrobaryon-fitting.md) | `astrobaryon.modeling.fitting`: `LevMarLSQFitter`, `TRFLSQFitter`, `LinearLSQFitter`, `SimplexLSQFitter`, `DogBoxLSQFitter` and `LMLSQFitter` with `fixed` and bounds, on lines and grids, fits that drop outliers, AstroPy's results, `fit_info`, fitting a model of your own through the traits, and what differs from AstroPy |
 | [Cosmology](astrobaryon-cosmology.md) | `astrobaryon.cosmology`: AstroPy's FLRW models and built-in sets such as `Planck18()`, distances, ages, volumes and densities as quantities, arrays of redshifts, `z_at_value`, AstroPy's bits, and what differs from AstroPy |
 | [World coordinate systems](astrobaryon-wcs.md) | `astrobaryon.wcs`: celestial `WCS` from FITS header cards or filled in by hand, nine projections, pixel to world and back on numbers and arrays, pixel scales and areas, and what differs from AstroPy |
 | [Image cutouts and containers](astrobaryon-nddata.md) | `astrobaryon.nddata`: AstroPy's `Cutout2D`, `extract_array` and `overlap_slices`, `NDData` and `CCDData`, arithmetic with uncertainties, blocks of pixels, data quality flags, and what differs from AstroPy |
 | [Image stretches and normalizations](astrobaryon-visualization.md) | `astrobaryon.visualization`: AstroPy's stretches, intervals (zscale included), `ImageNormalize`, `simple_norm` and `imshow_norm` drawn with `byplot`, colour images with `make_lupton_rgb`, histograms with fitted bins, and what differs from AstroPy |
-| [Plots with sky axes](astrobaryon-sky-axes.md) | `astrobaryon.visualization.wcsaxes`: `WCSAxes`, a plot of an image with right ascension and declination along its edges, their grid, and catalog positions on it, and what differs from AstroPy |
+| [Plots with sky axes](astrobaryon-sky-axes.md) | `astrobaryon.visualization.wcsaxes`: `WCSAxes`, a plot of an image with right ascension and declination along its edges, their grid, and catalog positions on it, or of a spectrum with its wavelengths below, and what differs from AstroPy |
 | [Fundamental astronomy](erfa.md) | `erfa`: ERFA's time scales, calendars, Earth rotation, precession, nutation and astrometry, with `pyerfa`'s names and bits, `ErfaError`, and its limits |
 | [More of ERFA](erfa-further-routines.md) | The `erfa` routines the AstroBaryon prototype does not call: gnomonic projections, horizon coordinates and the parallactic angle, Galactic, FK4, FK5 and Hipparcos frames, long-term precession over ±200,000 years, the IAU 1976 and 1980 precession, nutation and sidereal time, the IAU 2000 and 2006 matrices and the abridged nutation 2000B, the CIO locator, sidereal time and celestial-to-terrestrial matrices of IAU 2000 and 2006, star places in one call, light deflection by several bodies, ecliptic coordinates, sexagesimal angles, rounded calendar dates, approximate planet positions, and the remaining vector and pv-vector helpers, with ERFA's names |
 | [Reducing camera frames](ccdproc.md) | `ccdproc`: overscan, trimming, bias, dark, flat, gain and uncertainty, many frames combined to one, cosmic rays and bad pixels, with ccdproc's names and numbers, and what differs |
@@ -235,16 +239,32 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [HDF5 files](hdf5-files.md) | `h5by.File`: an HDF5 file read and written with h5py's names, byte for byte as h5py writes it, with the errors, the cost and the differences from h5py |
 | [Image blurs](image-blurs.md) | The blurs of `images.filters`, from a Gaussian to a lens, a moving camera and a mask, and the filters that work on an area: tiles of one colour, and weights of your own |
 | [Image colours](image-colors.md) | The colour adjustments of `images.filters`: levels, curves, greys, hues, tints, colour maps, and colours taken apart into another model |
+| [Bending pictures](image-distorts.md) | The filters of `images.filters` that move pixels: waves, whirls, balls and glass, the bend of a lens taken back, rings and mirrors, wind, blinds, banners and pages |
+| [Pictures seen through another](image-mapping.md) | The filters of `images.filters` that press a relief into a picture, pull it about by a second one, or show a panorama as a planet or through a camera |
+| [Pictures laid in pieces](image-tiles.md) | The filters of `images.filters` that lay copies of a picture beside each other, without a seam or as pieces of paper, or a picture into itself |
+| [Light in a photograph](image-lights.md) | The filters of `images.filters` that let light places glow or sparkle, darken the corners, or put a burst of light or a lamp in the lens into a picture |
+| [Lamps, and pictures on solid bodies](image-lamps.md) | The filters of `images.filters` that hang lamps over a picture, give it a relief, a material or a mirror, and put it on a sheet in space, a ball, a box or a tin |
+| [Animations from pictures](image-animation.md) | The `images.animation` module: pictures that go over into each other, a title burnt in, a globe that turns, ripples and waves, for a GIF file |
+| [Pictures by depth, film strips and image maps](image-combine.md) | `depth_merge` and `filmstrip` of `images.filters`, and the `images.web` module, which writes the HTML of a picture whose parts are links |
+| [Frames, wear and stencils](image-decor.md) | The filters of `images.filters` that put a border, a torn edge, round corners or film around a picture, lay fog and stains on it, age it, or cut a stencil into it or make it of chrome |
+| [Drawings and paintings from a photograph](image-paintings.md) | The filters of `images.filters` that draw a picture in ink, copy it as an old machine does, paint it in oil, lay it of paper, show it through glass bricks, paint it anew with a brush, make patches of it, or print it on canvas, cloth or ribbons |
+| [Shadows, glows and edges of a shape](image-shadows.md) | The filters of `images.filters` that cast a shadow on a wall or on the ground, draw a long one, let the edge glow, slant it under a lamp, or lift the picture as a pane of glass |
+| [Relief, prints and tiles](image-prints.md) | The filters of `images.filters` that make a picture look hammered, engraved, printed in dots, shown on an old television or laid out of tiles |
 | [Image detail, edges and noise](image-detail.md) | The filters of `images.filters` that sharpen, take noise away or add it, split detail by size, and find edges, shapes and distances |
 | [Image tone mapping and dithering](image-range.md) | More of `images.filters`: a wide range of brightness brought onto a screen, contrast in dark and bright parts at once, greys that tell colours apart, and few colours that look like many |
 | [Image filters and layers](image-filters.md) | The `images.filters` and `images.layers` modules: how filters treat a picture's mode, and one picture on another through 33 blend modes |
-| [Image layers and GIMP files](image-layers.md) | The rest of `images.layers`: pictures kept apart as layers and groups, put together, and read from and written to XCF files |
+| [Image layers, GIMP and Photoshop files](image-layers.md) | The rest of `images.layers`: pictures kept apart as layers and groups, with effects such as shadows, put together, and read from and written to XCF, PSD and PSB files |
+| [Camera notes (Exif)](image-exif.md) | The `images.exif` module: when, how and where a photograph was taken, read, written, and the place left out |
+| [Filters in GIMP's files](image-gimp-filters.md) | The `images.gimp_filters` module: opens files in which GIMP 3 keeps filters on layers, and uses 35 filters by GIMP's names |
+| [Captions and copyright](image-captions.md) | The `images.captions` module: the title, author, copyright, keywords and place of a photograph, read, changed and written |
+| [OpenEXR files](image-exr.md) | The `images.exr` module: the light, the depth and other channels that renderers and film studios keep, read, written and turned into what a screen shows |
+| [Colour profiles](image-profiles.md) | The `images.profiles` module: what the numbers of a photograph mean as colours, turned into those of a screen and kept in files |
 | [Image editing](image-editing.md) | The `images.editing` module: a picture in layers with strokes, fills, filters, selections, undo and redo, for an image editor of your own |
 | [Image selections](image-selections.md) | The `images.selections` module: a part of a picture by shape or by colour, soft edges, and filters and layers limited to it |
 | [Image paths](image-paths.md) | The `images.paths` and `images.vectors` modules: curves through nodes, what they fill, pens with caps, joins and dashes, and the outline of a selection as a path, paths as SVG text, and layers of a path with colours |
 | [Image text](image-text.md) | The `images.fonts` module: a font file read, and text in it as a path to fill, stroke or lay on a picture |
 | [Image brushes](image-brushes.md) | The `images.brushes` module: pencil, paintbrush and eraser along a path or as a pen moves, and what pressure, speed and chance change |
-| [Image retouching](image-retouch.md) | The `images.retouch` module: a part of a picture copied over another, also along a wall or a floor, blemishes healed without a seam, colour smudged, and light added or taken away |
+| [Image retouching](image-retouch.md) | The `images.retouch` module: a part of a picture copied over another, also along a wall or a floor, blemishes healed without a seam, colour smudged, light added or taken away, and parts pushed, grown and turned |
 | [Image symmetry](image-symmetry.md) | The `images.symmetry` module: a path mirrored, turned around a place, or side by side, for patterns |
 | [Image fills](image-fills.md) | The `images.fills` module: gradients in five shapes, patterns, and filling a selection or a stroke with one or with a colour |
 | [Image render](image-render.md) | The `images.render`, `images.flames` and `images.figures` modules: Perlin and simplex noise, cells around random points, checkerboards, grids, ripples, the Mandelbrot and Julia sets, flames and ferns, spirograph curves and mazes |

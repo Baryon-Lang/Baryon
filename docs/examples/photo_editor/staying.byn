@@ -1,0 +1,229 @@
+"""The filters that stay on a layer in the photo editor: a panel in which a person changes their
+settings, their order and whether they are used, or takes them away.
+
+The pixels that they work on stay as they are, so no change is laid on another.
+"""
+
+import gui
+from filters import is_slow, needs_whole
+from gimps import OfGimp, is_gimps, label_of, made_as_gimp, needs_all, waits_for
+from images import Image
+from images.editing import Editor, LayerFilter
+from images.gimp_filters import use_filters
+from making import made_by
+from stand_in import StandIn
+from trial import Trial, filter_in, settings_in
+
+
+class Staying(Struct):
+    """The filters of a layer while a person changes them."""
+
+    below: Image  # the layer without them
+    filters: list[LayerFilter]  # the first to be used first
+    row: int  # which one the panel shows
+    trial: Trial | OfGimp  # that one, on what those before it make
+    worked: list[LayerFilter]  # the filters as the picture shows them, to go back to
+    said: str  # why it went back to those, or nothing
+
+    def begin(editor: InOut[Editor]) -> Raises[Staying, RuntimeError | ValueError]:
+        """The filters of the chosen layer of `editor`, the last one shown, and a step in which to
+        change them.
+
+        # Errors
+
+        `ValueError` when it has none."""
+        filters = editor.filters()
+        if len(filters) == 0:
+            raise ValueError("the layer has no filters that can be changed")
+        editor.edit_mask(False)
+        below = editor.unfiltered()
+        last = len(filters) - 1
+        trial = opened_again(filters[last], used(below, filters, 0, last, 1.0))
+        editor.change_filters(filters, editor.pixels())
+        return Staying(below, filters, last, trial, filters.copy(), "")
+
+    def title(self) -> str:
+        """What the panel is called."""
+        return "Filters of the layer"
+
+    def keep(self: InOut[Self]) -> bool:
+        """Whether the picture changes when the settings are kept: never, since a filter that it
+        does not show stays hidden."""
+        return False
+
+    def waits(self) -> bool:
+        """Whether a large picture is to wait for Keep, because a filter takes seconds for it."""
+        for each in self.filters:
+            if is_gimps(each):
+                if each.visible and waits_for(each):
+                    return True
+                continue
+            try:
+                filter = filter_in(each)
+                if each.visible and (is_slow(filter) or needs_whole(filter)):
+                    return True
+            except ValueError:
+                pass  # `begin` has refused one that is not known
+        return False
+
+    def change(
+        self: InOut[Self], editor: InOut[Editor]
+    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+        """Puts what the filters make on the chosen layer of `editor`, and gives the part that
+        changed. When one refuses its settings, such as a blur that needs more memory than a
+        picture may take, the filters are again what they were, and `said` tells why."""
+        self.said = ""
+        try:
+            changed = self._put(editor)
+            self.worked = self.filters.copy()
+            return changed
+        except ValueError as error:
+            self._go_back(error.message)
+        return self._put(editor)
+
+    def _go_back(self: InOut[Self], why: str) -> Raises[None, RuntimeError | ValueError]:
+        """Makes the filters what they were when they worked last."""
+        self.said = f"{why.capitalize()}."
+        self.filters = self.worked.copy()
+        self._turn_to(min(self.row, len(self.filters) - 1))
+
+    def _put(
+        self, editor: InOut[Editor]
+    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+        """Puts what the filters make on the chosen layer of `editor`, and gives the part that
+        changed."""
+        count = len(self.filters)
+        if count > 0:
+            first = 0
+            while first < count and is_gimps(self.filters[first]):
+                first += 1
+            if first > 0:
+                # GIMP's see the layer with its own edges, which `below` has no more when a file's
+                # layer is smaller than the picture.
+                use_filters(editor, [self.filters[k].copy() for k in range(first)], same_step=True)
+                made = used(editor.pixels(), self.filters, first, count, 1.0)
+            else:
+                made = used(self.trial.made(), self.filters, self.row + 1, count, 1.0)
+            changed = editor.change_filters(self.filters, made, same_step=True)
+            editor.name_step("Filters")
+            return changed
+        if len(editor.filters()) == 0:
+            return (0, 0, 0, 0)
+        editor.undo()  # to take them away is a step of its own, in place of the one so far
+        return editor.remove_filters()
+
+    def small(
+        self, editor: InOut[Editor], view: gui.View
+    ) -> Raises[StandIn, RuntimeError | ValueError]:
+        """A stand-in for what `view` shows of the picture."""
+        is_whole = False
+        for each in self.filters:
+            if is_gimps(each):
+                is_whole = is_whole or needs_all(each)
+            else:
+                is_whole = is_whole or needs_whole(filter_in(each))
+        return StandIn.of(editor, view, self.below, is_whole=is_whole)
+
+    def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
+        """Shows in the small picture what the filters do with their settings as they are now.
+        When one refuses them it stays as it is, and `change` tells why."""
+        step, count = float(stand_in.step), len(self.filters)
+        try:
+            small = used(stand_in.before, self.filters, 0, count, step)
+            # A selection does not hold them back, as it would `replace`.
+            stand_in.editor.change_filters([LayerFilter("All")], small, same_step=True)
+        except ValueError:
+            pass
+
+    def lines(self) -> Raises[list[tuple[f64, f64, f64, f64]], ValueError]:
+        """What to draw over the picture: nothing."""
+        return []
+
+    def panel(
+        self: InOut[Self], ui: InOut[gui.Ui], view: gui.View
+    ) -> Raises[bool, RuntimeError | ValueError]:
+        """Shows the settings for this turn, and gives whether one of them changed."""
+        try:
+            return self._panel(ui, view)
+        except ValueError as error:
+            self._go_back(error.message)  # those before the chosen one refuse their settings
+        ui.again()
+        return True
+
+    def _panel(
+        self: InOut[Self], ui: InOut[gui.Ui], view: gui.View
+    ) -> Raises[bool, RuntimeError | ValueError]:
+        """`panel`, but for what a filter refuses."""
+        if self.said != "":
+            ui.text(self.said)
+        if len(self.filters) == 0:
+            ui.text("None is left.")
+            return False
+        names = [f"{k + 1}  {label_of(each)}" for k, each in enumerate(self.filters)]
+        row = max(ui.drop_down("Filter", names, self.row), 0)
+        if row != self.row:
+            self._turn_to(row)
+        changed = self.trial.panel(ui, view)
+        if changed:
+            self.filters[self.row] = self.trial.kept()
+        to = self.row
+        if ui.button("Earlier"):
+            to = max(self.row - 1, 0)
+        ui.beside()
+        if ui.button("Later"):
+            to = min(self.row + 1, len(self.filters) - 1)
+        ui.beside()
+        if ui.button("Take away"):
+            self.filters.pop(self.row)
+            if len(self.filters) > 0:
+                self._turn_to(min(self.row, len(self.filters) - 1))
+            changed = True
+            ui.again()
+        elif to != self.row:
+            moved = self.filters.pop(self.row)
+            self.filters.insert(to, moved)
+            self._turn_to(to)
+            changed = True
+            ui.again()
+        return changed
+
+    def _turn_to(self: InOut[Self], row: int) -> Raises[None, RuntimeError | ValueError]:
+        """Shows the settings of another filter, which works on what those before it make."""
+        self.row = row
+        before = used(self.below, self.filters, 0, row, 1.0)
+        self.trial = opened_again(self.filters[row], before)
+
+
+def opened_again(filter: LayerFilter, layer: Image) -> Raises[Trial | OfGimp, ValueError]:
+    """The settings of `filter`, which a layer kept, on `layer`, what it works on."""
+    if is_gimps(filter):
+        return OfGimp.begin(filter, layer)
+    return Trial.again(filter, layer)
+
+
+def used(
+    layer: Image, filters: list[LayerFilter], first: int, end: int, step: f64
+) -> Raises[Image, RuntimeError | ValueError]:
+    """`layer`, a pixel of which is `step` pixels of the picture wide, after those of `filters` that
+    are visible, from the one `first` to the one before `end`."""
+    made = layer.copy()
+    for k in range(first, end):
+        if filters[k].visible and is_gimps(filters[k]):
+            made = made_as_gimp(filters[k], made, step)
+        elif filters[k].visible:
+            values, points = settings_in(filters[k])
+            made = made_by(filter_in(filters[k]), made, values, points, step)
+    return made
+
+
+def merge(editor: InOut[Editor]) -> Raises[None, ValueError]:
+    """Makes what the filters of the chosen layer made its own pixels, as a step.
+
+    # Errors
+
+    `ValueError` when it has none."""
+    if len(editor.filters()) == 0:
+        raise ValueError("the layer has no filters to merge")
+    editor.edit_mask(False)
+    editor.replace(editor.pixels())
+    editor.name_step("Merge filters")

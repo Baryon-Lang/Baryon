@@ -1,0 +1,232 @@
+"""Internal file of the image library (roadmap 4.8.150): takes the pixels of a picture apart by
+`images_parts`, into samples of the kind the picture has, and puts them together again. A program
+cannot import this file.
+
+A sample stands for the 32-bit float nearest to its share of white, and a result is rounded to such
+a float before it is rounded to a sample, as `Image.convert` does on the way through floats.
+"""
+
+from images_colors import encoded, linear
+from images_parts import Model, color_there, is_of_light, parts_there
+from images_tables import (
+    NUMBER_ERROR,
+    Tables,
+    float_for_number,
+    load_byte,
+    load_word,
+    no_tables,
+    number_in_float,
+    quick_number,
+    unchanged,
+    word_tables_back,
+)
+
+_MANY: Final = 4096  # pixels from which on a picture is worth the curve of `quick_number`
+# How far the curve and rounding to 32 bits together move a number from 0 to 1, and more.
+_DOUBT: Final = NUMBER_ERROR + 0.00000006
+
+
+def parts_in_bytes(samples: Array[u8, 3], model: Model) -> list[Array[u8, 3]]:
+    """The parts of a picture of 8 bits, which has 1 to 4 channels. An alpha is left out."""
+    if is_of_light(model) and samples.size < 256:
+        return _parted(samples, model, True, no_tables(), _share_in_byte, linear, _to_byte)
+    shares = _shares(255, is_of_light(model))
+    return _parted(samples, model, False, shares, load_byte, unchanged, _to_byte)
+
+
+def parts_in_words(samples: Array[u16, 3], model: Model) -> list[Array[u16, 3]]:
+    """The parts of a picture of 16 bits."""
+    none = no_tables()
+    if not is_of_light(model):
+        return _parted(samples, model, False, none, _share_in_word, unchanged, _to_word)
+    if samples.size < 65536:
+        return _parted(samples, model, True, none, _share_in_word, linear, _to_word)
+    return _parted(samples, model, False, _shares(65535, True), load_word, unchanged, _to_word)
+
+
+def parts_in_floats(samples: Array[f32, 3], model: Model) -> list[Array[f32, 3]]:
+    """The parts of a picture of floats."""
+    none = no_tables()
+    if is_of_light(model):
+        return _parted(samples, model, True, none, number_in_float, linear, float_for_number)
+    return _parted(samples, model, False, none, number_in_float, unchanged, float_for_number)
+
+
+def bytes_of_parts(parts: list[Array[u8, 3]], model: Model) -> Array[u8, 3]:
+    """The red, green and blue of `parts`, three or four grey pictures of one size, 8 bits each."""
+    none = no_tables()
+    if not is_of_light(model):
+        return _joined(parts, model, False, none, _share_in_byte, unchanged, _to_byte)
+    if parts[0].size < _MANY:
+        return _joined(parts, model, True, none, _share_in_byte, encoded, _to_byte)
+    return _joined(
+        parts, model, False, word_tables_back(), _share_in_byte, unchanged, _quick_to_byte
+    )
+
+
+def words_of_parts(parts: list[Array[u16, 3]], model: Model) -> Array[u16, 3]:
+    """The same for 16 bits."""
+    none = no_tables()
+    if not is_of_light(model):
+        return _joined(parts, model, False, none, _share_in_word, unchanged, _to_word)
+    if parts[0].size < _MANY:
+        return _joined(parts, model, True, none, _share_in_word, encoded, _to_word)
+    return _joined(
+        parts, model, False, word_tables_back(), _share_in_word, unchanged, _quick_to_word
+    )
+
+
+def floats_of_parts(parts: list[Array[f32, 3]], model: Model) -> Array[f32, 3]:
+    """The same for floats."""
+    none = no_tables()
+    if is_of_light(model):
+        return _joined(parts, model, True, none, number_in_float, encoded, float_for_number)
+    return _joined(parts, model, False, none, number_in_float, unchanged, float_for_number)
+
+
+def _parted[T: Number](
+    samples: Array[T, 3], model: Model, has_powers: bool, tables: Tables,
+    load: Callable[[T, Tables], f64], there: Callable[[f64], f64],
+    store: Callable[[f64, Tables], T],
+) -> list[Array[T, 3]]:
+    """The parts of `samples`. `load` and then `there` make a sample light or an sRGB number, as
+    `is_of_light` says. Where `there` `has_powers`, it has a loop of its own, since a processor works
+    out several powers at a time that do not wait for each other."""
+    rows, columns, channels = samples.shape
+    colors = 3 if channels >= 3 else 1
+    # How far green and blue lie from red.
+    step = 1 if colors == 3 else 0
+    has_four = model == Model.CMYK
+    first = Array.zeros((rows, columns, 1), T)
+    second, third = first.copy(), first.copy()
+    fourth = Array.zeros((rows if has_four else 0, columns, 1), T)
+    for row in prange(rows):
+        line = Array.zeros(columns * colors if has_powers else 0, f64)
+        for column in range(columns if has_powers else 0):
+            for channel in range(colors):
+                line[column * colors + channel] = load(samples[row, column, channel], tables)
+        for i in range(line.size):
+            line[i] = there(line[i])
+        for column in range(columns):
+            i = column * colors
+            if has_powers:
+                color = (line[i], line[i + step], line[i + 2 * step])
+            else:
+                color = (
+                    load(samples[row, column, 0], tables), load(samples[row, column, step], tables),
+                    load(samples[row, column, 2 * step], tables),
+                )
+            one, two, three, four = parts_there(color, model)
+            first[row, column, 0] = store(one, tables)
+            second[row, column, 0] = store(two, tables)
+            third[row, column, 0] = store(three, tables)
+            if has_four:
+                fourth[row, column, 0] = store(four, tables)
+    if has_four:
+        return [first, second, third, fourth]
+    return [first, second, third]
+
+
+def _joined[T: Number](
+    parts: list[Array[T, 3]], model: Model, has_powers: bool, tables: Tables,
+    load: Callable[[T, Tables], f64],
+    back: Callable[[f64], f64], store: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
+    """The inverse of `_parted`. `back` and then `store` are those of `there` and `load`."""
+    fourth = 3 if model == Model.CMYK else 2
+    return _put(
+        parts[0], parts[1], parts[2], parts[fourth], model, has_powers, tables, load, back, store
+    )
+
+
+def _put[T: Number](
+    first: Array[T, 3], second: Array[T, 3], third: Array[T, 3], fourth: Array[T, 3],
+    model: Model, has_powers: bool, tables: Tables, load: Callable[[T, Tables], f64],
+    back: Callable[[f64], f64], store: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
+    """`_joined` for each part by itself. The last counts for CMYK alone."""
+    rows, columns = first.shape[0], first.shape[1]
+    result = Array.zeros((rows, columns, 3), T)
+    for row in prange(rows):
+        line = Array.zeros(3 * columns if has_powers else 0, f64)
+        for column in range(columns):
+            some = (
+                load(first[row, column, 0], tables), load(second[row, column, 0], tables),
+                load(third[row, column, 0], tables), load(fourth[row, column, 0], tables),
+            )
+            red, green, blue = color_there(some, model)
+            if has_powers:
+                line[3 * column] = red
+                line[3 * column + 1] = green
+                line[3 * column + 2] = blue
+            else:
+                result[row, column, 0] = store(red, tables)
+                result[row, column, 1] = store(green, tables)
+                result[row, column, 2] = store(blue, tables)
+        for i in range(line.size):
+            line[i] = back(line[i])
+        for column in range(columns if has_powers else 0):
+            for channel in range(3):
+                result[row, column, channel] = store(line[3 * column + channel], tables)
+    return result
+
+
+def _shares(white: int, in_light: bool) -> Tables:
+    """The tables that make `load_byte` and `load_word` give what each sample up to `white` stands
+    for."""
+    shares = Array.zeros(white + 1, f64)
+    for i in prange(white + 1):
+        share = f64(f32(i) / f32(white))
+        shares[i] = linear(share) if in_light else share
+    none = no_tables()
+    return Tables(shares, none.ends.copy(), none.starts.copy(), none.curve.copy())
+
+
+def _share_in_byte(sample: u8, tables: Tables) -> f64:
+    """What an 8-bit sample stands for."""
+    return f64(f32(sample) / f32(255.0))
+
+
+def _share_in_word(sample: u16, tables: Tables) -> f64:
+    """What a 16-bit sample stands for."""
+    return f64(f32(sample) / f32(65535.0))
+
+
+def _rounded(number: f64, white: f64) -> int:
+    """The sample nearest to `number`, up to `white`, by way of a 32-bit float; 0 for NaN."""
+    share = f64(f32(number))
+    above = share if share > 0.0 else 0.0
+    return int((above if above < 1.0 else 1.0) * white + 0.5)
+
+
+def _to_byte(number: f64, tables: Tables) -> u8:
+    """The 8-bit sample for a part or an sRGB number."""
+    return u8(_rounded(number, 255.0) & 255)
+
+
+def _to_word(number: f64, tables: Tables) -> u16:
+    """The 16-bit sample."""
+    return u16(_rounded(number, 65535.0) & 65535)
+
+
+def _quick_to_byte(light: f64, tables: Tables) -> u8:
+    """`_to_byte` of the number of `light` without a power, but where that is so near the middle
+    between two samples that the curve or the 32-bit float could tip it."""
+    if light <= 0.0:
+        return u8(0)
+    place = 255.0 * quick_number(light, tables)
+    sample = int(place)
+    if abs(place - sample - 0.5) > 255.0 * _DOUBT:
+        return u8(int(place + 0.5) & 255)
+    return _to_byte(encoded(light), tables)
+
+
+def _quick_to_word(light: f64, tables: Tables) -> u16:
+    """The same for 16 bits."""
+    if light <= 0.0:
+        return u16(0)
+    place = 65535.0 * quick_number(light, tables)
+    sample = int(place)
+    if abs(place - sample - 0.5) > 65535.0 * _DOUBT:
+        return u16(int(place + 0.5) & 65535)
+    return _to_word(encoded(light), tables)

@@ -42,6 +42,8 @@ def time_number(t: Time[f64]) -> f64 | None:
         return t.galexsec
     if name == "stardate":
         return t.stardate
+    if name == "plot_date":
+        return t.plot_date
     if name == "decimalyear":
         return t.decimalyear
     if name == "jyear":

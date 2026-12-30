@@ -235,6 +235,15 @@ def main() -> Raises[None, OSError | ValueError]:
             print(name, one.when.iso)
         except ValueError as error:
             print(error.message)
+    with open("times-lost.ecsv") as file:
+        lost = file.read()
+    with open("times-later.ecsv", "w") as file:
+        file.write(lost.replace("format: plot_date", "format: datetime64"))
+    try:
+        one: DataFrame[One] = Table.read("times-later.ecsv", columns={"when": "plotted"})
+        print(one.when.iso)
+    except ValueError as error:
+        print(error.message)
     try:
         text: DataFrame[Text] = Table.read("times.ecsv", columns={"when": "t_iso"})
         print(text)
@@ -252,14 +261,15 @@ def main() -> Raises[None, OSError | ValueError]:
 /// What [`LOST`] prints.
 const LOST_PRINTED: &str = r#"column 'missing', row 2: there is no time here, and a `Time` cannot be missing
 times-lost.ecsv: the column 'placed' is stored as part of 'placed', a Time with a place on Earth, which `Table` does not read yet
-times-lost.ecsv: the column 'plotted' is stored as part of 'plotted', a Time in the format plot_date, which `Table` does not read yet
+plotted ['2024-01-01 00:00:00.000' '2025-01-02 00:00:00.000']
 times-lost.ecsv: the column 'rotated' is stored as part of 'rotated', a Time held in 2 columns, which `Table` does not read yet
 times-lost.ecsv: the column 'day' holds float64, not times; read it as that type and make a `Time` of it
+times-later.ecsv: the column 'plotted' is stored as part of 'plotted', a Time in the format datetime64, which `Table` does not read yet
 times.ecsv: the column 't_iso' holds times; declare the field as a `Time`
 class Lost(Struct):
     # "missing": Time, which `Table` does not read yet
     # "placed": Time with a place on Earth, which `Table` does not read yet
-    # "plotted": Time in the format plot_date, which `Table` does not read yet
+    plotted: Time
     # "rotated": Time held in 2 columns, which `Table` does not read yet
     # "rotated._delta_ut1_utc": Time held in 2 columns, which `Table` does not read yet
     day: f64

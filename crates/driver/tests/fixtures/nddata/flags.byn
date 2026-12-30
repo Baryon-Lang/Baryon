@@ -1,0 +1,23 @@
+from astrobaryon.nddata import FlagCollection
+
+
+def main() -> Raises[None, ValueError]:
+    flags = FlagCollection(shape=(2, 3))
+    flags["saturated"] = Array([[False, True, False], [False, False, False]])
+    flags["cosmic"] = Array([[True, True, False], [False, False, True]])
+    print(len(flags), "cosmic" in flags, flags.shape)
+    print(flags["saturated"] | flags["cosmic"])
+    for name in flags.keys():
+        print(name, flags[name].sum())
+    try:
+        flags["line"] = Array([[False, True]])
+    except ValueError as error:
+        print(error)
+    flags["cosmic"][1, 0] = True
+    print(flags["cosmic"])
+    del flags["saturated"]
+    print(len(flags), flags.get("saturated") is None, flags.get("cosmic") is None)
+    grades: FlagCollection[i64] = FlagCollection(shape=(1, 3))
+    grades["quality"] = Array([[0, 4, 5]])
+    grades["quality"] = Array([[8, 4, 5]])
+    print(len(grades), grades["quality"])

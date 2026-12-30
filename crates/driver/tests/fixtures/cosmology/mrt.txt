@@ -1,0 +1,294 @@
+Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: table.dat
+--------------------------------------------------------------------------------
+ Bytes Format Units  Label     Explanations
+--------------------------------------------------------------------------------
+ 1-13  A13          ---    cosmology Description of cosmology
+   15  A1           ---    name      Description of name
+17-33  F17.14 km.Mpc-1.s-1 H0        [67.12/67.13] Hubble constant at z=0.
+35-37  F3.1         ---    Om0       [0.3/0.3] Omega matter; matter
+                              density/critical density at z=0.
+39-41  F3.1         K      Tcmb0     [2.7/2.7] Temperature of the CMB at z=0.
+43-46  F4.2         ---    Neff      [3.04/3.04] Number of effective neutrino
+                              species.
+48-60  A13          ---    m_nu      [[0. 0. 0.]] Mass of neutrino species.
+62-64  F3.1         ---    Ob0       Omega baryon; baryonic matter
+                              density/critical density at z=0.
+--------------------------------------------------------------------------------
+Notes:
+--------------------------------------------------------------------------------
+FlatLambdaCDM x 67.12345678901235 0.3 2.7 3.04 [0.0,0.0,0.0] 0.0
+
+True FlatLambdaCDM(name="x", H0=67.12345678901235 km / (Mpc s), Om0=0.3, Tcmb0=2.7 K, Neff=3.04, m_nu=[0. 0. 0.] eV, Ob0=0.0)
+Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: table.dat
+--------------------------------------------------------------------------------
+ Bytes Format Units  Label     Explanations
+--------------------------------------------------------------------------------
+ 1- 9  A9           ---    cosmology Description of cosmology
+11-14  A4           ---    name      Description of name
+16-19  F4.1   km.Mpc-1.s-1 H0        [67.4/67.41] Hubble constant at z=0.
+21-25  F5.3         ---    Om0       [0.31/0.32] Omega matter; matter
+                              density/critical density at z=0.
+27-31  E5.1         ---    Ode0      [0.0/0.01] Omega dark energy; dark energy
+                              density/critical density at z=0.
+33-38  F6.4         K      Tcmb0     [2.72/2.73] Temperature of the CMB at z=0.
+40-44  F5.3         ---    Neff      [3.04/3.05] Number of effective neutrino
+                              species.
+46-59  A14          ---    m_nu      [[0.   0.05 0.1 ]] Mass of neutrino
+                              species.
+61-63  F3.1         ---    Ob0       Omega baryon; baryonic matter
+                              density/critical density at z=0.
+--------------------------------------------------------------------------------
+Notes:
+--------------------------------------------------------------------------------
+LambdaCDM mine 67.4 0.315 1e-05 2.7255 3.046 [0.0,0.05,0.1] 0.0
+
+True LambdaCDM(name="mine", H0=67.4 km / (Mpc s), Om0=0.315, Ode0=1e-05, Tcmb0=2.7255 K, Neff=3.046, m_nu=[0.   0.05 0.1 ] eV, Ob0=0.0)
+Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: table.dat
+--------------------------------------------------------------------------------
+ Bytes Format Units  Label     Explanations
+--------------------------------------------------------------------------------
+ 1- 8  A8           ---    cosmology Description of cosmology
+10-18  A9           ---    name      Description of name
+20-23  F4.1   km.Mpc-1.s-1 H0        [70.0/70.0] Hubble constant at z=0.
+25-27  F3.1         ---    Om0       [0.3/0.3] Omega matter; matter
+                              density/critical density at z=0.
+29-31  F3.1         K      Tcmb0     [2.7/2.7] Temperature of the CMB at z=0.
+33-36  F4.2         ---    Neff      [3.04/3.04] Number of effective neutrino
+                              species.
+38-50  A13          ---    m_nu      [[0. 0. 0.]] Mass of neutrino species.
+52-54  F3.1         ---    Ob0       Omega baryon; baryonic matter
+                              density/critical density at z=0.
+56-59  F4.1         ---    w0        [-0.9/-0.9] Dark energy equation of state.
+--------------------------------------------------------------------------------
+Notes:
+--------------------------------------------------------------------------------
+FlatwCDM two words 70.0 0.3 2.7 3.04 [0.0,0.0,0.0] 0.0 -0.9
+
+True FlatwCDM(name="two words", H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=2.7 K, Neff=3.04, m_nu=[0. 0. 0.] eV, Ob0=0.0, w0=-0.9)
+Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: table.dat
+--------------------------------------------------------------------------------
+ Bytes Format Units  Label     Explanations
+--------------------------------------------------------------------------------
+ 1- 4  A4           ---    cosmology Description of cosmology
+ 6-17  A12          ---    name      Description of name
+19-23  E5.1   km.Mpc-1.s-1 H0        [1e+20/1e+20] Hubble constant at z=0.
+25-27  F3.1         ---    Om0       [0.3/0.3] Omega matter; matter
+                              density/critical density at z=0.
+29-31  F3.1         ---    Ode0      [0.7/0.7] Omega dark energy; dark energy
+                              density/critical density at z=0.
+33-35  F3.1         K      Tcmb0     [2.7/2.7] Temperature of the CMB at z=0.
+37-40  F4.2         ---    Neff      [3.04/3.04] Number of effective neutrino
+                              species.
+42-54  A13          ---    m_nu      [[0. 0. 0.]] Mass of neutrino species.
+56-58  F3.1         ---    Ob0       Omega baryon; baryonic matter
+                              density/critical density at z=0.
+60-64  E5.1         ---    w0        [0.0/0.01] Dark energy equation of state.
+--------------------------------------------------------------------------------
+Notes:
+--------------------------------------------------------------------------------
+wCDM "quoted", #1 1e+20 0.3 0.7 2.7 3.04 [0.0,0.0,0.0] 0.0 1e-05
+
+True wCDM(name=""quoted", #1", H0=1e+20 km / (Mpc s), Om0=0.3, Ode0=0.7, Tcmb0=2.7 K, Neff=3.04, m_nu=[0. 0. 0.] eV, Ob0=0.0, w0=1e-05)
+Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: table.dat
+--------------------------------------------------------------------------------
+ Bytes Format Units  Label     Explanations
+--------------------------------------------------------------------------------
+ 1-11  A11          ---    cosmology Description of cosmology
+13-16  A4           ---    name      Description of name
+18-21  F4.1   km.Mpc-1.s-1 H0        [70.0/70.0] Hubble constant at z=0.
+23-25  F3.1         ---    Om0       [0.3/0.3] Omega matter; matter
+                              density/critical density at z=0.
+27-29  F3.1         K      Tcmb0     [2.7/2.7] Temperature of the CMB at z=0.
+31-34  F4.2         ---    Neff      [3.04/3.04] Number of effective neutrino
+                              species.
+36-48  A13          ---    m_nu      [[0. 0. 0.]] Mass of neutrino species.
+50-53  F4.2         ---    Ob0       [0.05/0.05] Omega baryon; baryonic matter
+                              density/critical density at z=0.
+55-58  F4.1         ---    w0        [-0.9/-0.9] Dark energy equation of state
+                              at z=0.
+60-62  F3.1         ---    wa        [0.1/0.1] Negative derivative of dark
+                              energy equation of state w.r.t. a.
+--------------------------------------------------------------------------------
+Notes:
+--------------------------------------------------------------------------------
+Flatw0waCDM nine 70.0 0.3 2.7 3.04 [0.0,0.0,0.0] 0.05 -0.9 0.1
+
+True Flatw0waCDM(name="nine", H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=2.7 K, Neff=3.04, m_nu=[0. 0. 0.] eV, Ob0=0.05, w0=-0.9, wa=0.1)
+Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: table.dat
+--------------------------------------------------------------------------------
+ Bytes Format Units  Label     Explanations
+--------------------------------------------------------------------------------
+ 1- 7  A7           ---    cosmology Description of cosmology
+ 9-11  A3           ---    name      Description of name
+13-16  F4.1   km.Mpc-1.s-1 H0        [70.0/70.0] Hubble constant at z=0.
+18-20  F3.1         ---    Om0       [0.3/0.3] Omega matter; matter
+                              density/critical density at z=0.
+22-24  F3.1         ---    Ode0      [0.6/0.6] Omega dark energy; dark energy
+                              density/critical density at z=0.
+26-28  F3.1         K      Tcmb0     [2.7/2.7] Temperature of the CMB at z=0.
+30-32  F3.1         ---    Neff      [1.5/1.5] Number of effective neutrino
+                              species.
+34-38  A5           ---    m_nu      [[0.]] Mass of neutrino species.
+40-42  F3.1         ---    Ob0       Omega baryon; baryonic matter
+                              density/critical density at z=0.
+44-47  F4.1         ---    w0        [-1.11/-1.1] Dark energy equation of state
+                              at z=0.
+49-52  F4.1         ---    wa        [-0.2/-0.2] Negative derivative of dark
+                              energy equation of state w.r.t. a.
+--------------------------------------------------------------------------------
+Notes:
+--------------------------------------------------------------------------------
+w0waCDM a,b 70.0 0.3 0.6 2.7 1.5 [0.0] 0.0 -1.1 -0.2
+
+True w0waCDM(name="a,b", H0=70.0 km / (Mpc s), Om0=0.3, Ode0=0.6, Tcmb0=2.7 K, Neff=1.5, m_nu=[0.] eV, Ob0=0.0, w0=-1.1, wa=-0.2)
+Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: table.dat
+--------------------------------------------------------------------------------
+ Bytes Format Units  Label     Explanations
+--------------------------------------------------------------------------------
+ 1-11  A11          ---    cosmology Description of cosmology
+13-38  A26          ---    name      Description of name
+40-43  F4.1   km.Mpc-1.s-1 H0        [70.0/70.0] Hubble constant at z=0.
+45-47  F3.1         ---    Om0       [0.3/0.3] Omega matter; matter
+                              density/critical density at z=0.
+49-51  F3.1         K      Tcmb0     [2.7/2.7] Temperature of the CMB at z=0.
+53-56  F4.2         ---    Neff      [3.04/3.04] Number of effective neutrino
+                              species.
+58-70  A13          ---    m_nu      [[0. 0. 0.]] Mass of neutrino species.
+72-74  F3.1         ---    Ob0       Omega baryon; baryonic matter
+                              density/critical density at z=0.
+76-79  F4.1         ---    wp        [-0.9/-0.9] Dark energy equation of state
+                              at the pivot redshift zp.
+81-83  F3.1         ---    wa        [0.2/0.2] Negative derivative of dark
+                              energy equation of state w.r.t. a.
+85-87  F3.1         ---    zp        [0.4/0.4] The pivot redshift, where w(z) =
+                              wp.
+--------------------------------------------------------------------------------
+Notes:
+--------------------------------------------------------------------------------
+FlatwpwaCDM a name of many words, long 70.0 0.3 2.7 3.04 [0.0,0.0,0.0] 0.0 -0.9 0.2 0.4
+
+True FlatwpwaCDM(name="a name of many words, long", H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=2.7 K, Neff=3.04, m_nu=[0. 0. 0.] eV, Ob0=0.0, wp=-0.9, wa=0.2, zp=0.4 redshift)
+Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: table.dat
+--------------------------------------------------------------------------------
+ Bytes Format Units  Label     Explanations
+--------------------------------------------------------------------------------
+ 1- 7  A7           ---    cosmology Description of cosmology
+    9  A1           ---    name      Description of name
+11-14  F4.1   km.Mpc-1.s-1 H0        [70.0/70.0] Hubble constant at z=0.
+16-18  F3.1         ---    Om0       [0.3/0.3] Omega matter; matter
+                              density/critical density at z=0.
+20-22  F3.1         ---    Ode0      [0.7/0.7] Omega dark energy; dark energy
+                              density/critical density at z=0.
+24-26  F3.1         K      Tcmb0     [2.7/2.7] Temperature of the CMB at z=0.
+28-31  F4.2         ---    Neff      [3.04/3.04] Number of effective neutrino
+                              species.
+33-46  A14          ---    m_nu      [[0.   0.05 0.1 ]] Mass of neutrino
+                              species.
+48-50  F3.1         ---    Ob0       Omega baryon; baryonic matter
+                              density/critical density at z=0.
+52-55  F4.1         ---    wp        [-0.9/-0.9] Dark energy equation of state
+                              at the pivot redshift zp.
+57-59  F3.1         ---    wa        Negative derivative of dark energy equation
+                              of state w.r.t. a.
+61-63  F3.1         ---    zp        [0.5/0.5] The pivot redshift, where w(z) =
+                              wp.
+--------------------------------------------------------------------------------
+Notes:
+--------------------------------------------------------------------------------
+wpwaCDM x 70.0 0.3 0.7 2.7 3.04 [0.0,0.05,0.1] 0.0 -0.9 0.0 0.5
+
+True wpwaCDM(name="x", H0=70.0 km / (Mpc s), Om0=0.3, Ode0=0.7, Tcmb0=2.7 K, Neff=3.04, m_nu=[0.   0.05 0.1 ] eV, Ob0=0.0, wp=-0.9, wa=0.0, zp=0.5 redshift)
+Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: table.dat
+--------------------------------------------------------------------------------
+ Bytes Format Units  Label     Explanations
+--------------------------------------------------------------------------------
+ 1-11  A11          ---    cosmology Description of cosmology
+   13  A1           ---    name      Description of name
+15-18  F4.1   km.Mpc-1.s-1 H0        [70.0/70.0] Hubble constant at z=0.
+20-22  F3.1         ---    Om0       [0.3/0.3] Omega matter; matter
+                              density/critical density at z=0.
+24-26  F3.1         K      Tcmb0     [2.7/2.7] Temperature of the CMB at z=0.
+28-30  F3.1         ---    Neff      [4.5/4.5] Number of effective neutrino
+                              species.
+32-48  A17          ---    m_nu      [[0. 0. 0. 0.]] Mass of neutrino species.
+50-52  F3.1         ---    Ob0       Omega baryon; baryonic matter
+                              density/critical density at z=0.
+54-57  F4.1         ---    w0        [-0.9/-0.9] Dark energy equation of state
+                              at z=0.
+59-61  F3.1         ---    wz        [0.1/0.1] Derivative of the dark energy
+                              equation of state w.r.t. z.
+--------------------------------------------------------------------------------
+Notes:
+--------------------------------------------------------------------------------
+Flatw0wzCDM x 70.0 0.3 2.7 4.5 [0.0,0.0,0.0,0.0] 0.0 -0.9 0.1
+
+True Flatw0wzCDM(name="x", H0=70.0 km / (Mpc s), Om0=0.3, Tcmb0=2.7 K, Neff=4.5, m_nu=[0. 0. 0. 0.] eV, Ob0=0.0, w0=-0.9, wz=0.1)
+Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: table.dat
+--------------------------------------------------------------------------------
+ Bytes Format Units  Label     Explanations
+--------------------------------------------------------------------------------
+ 1- 7  A7           ---    cosmology Description of cosmology
+    9  A1           ---    name      Description of name
+11-14  F4.1   km.Mpc-1.s-1 H0        [70.0/70.0] Hubble constant at z=0.
+16-18  F3.1         ---    Om0       [0.3/0.3] Omega matter; matter
+                              density/critical density at z=0.
+20-22  F3.1         ---    Ode0      [0.7/0.7] Omega dark energy; dark energy
+                              density/critical density at z=0.
+24-26  F3.1         K      Tcmb0     [2.7/2.7] Temperature of the CMB at z=0.
+28-31  F4.2         ---    Neff      [3.04/3.04] Number of effective neutrino
+                              species.
+33-45  A13          ---    m_nu      [[0. 0. 0.]] Mass of neutrino species.
+47-49  F3.1         ---    Ob0       Omega baryon; baryonic matter
+                              density/critical density at z=0.
+51-54  F4.1         ---    w0        [-1.0/-1.0] Dark energy equation of state
+                              at z=0.
+56-58  F3.1         ---    wz        [0.1/0.1] Derivative of the dark energy
+                              equation of state w.r.t. z.
+--------------------------------------------------------------------------------
+Notes:
+--------------------------------------------------------------------------------
+w0wzCDM x 70.0 0.3 0.7 2.7 3.04 [0.0,0.0,0.0] 0.0 -1.0 0.1
+
+True w0wzCDM(name="x", H0=70.0 km / (Mpc s), Om0=0.3, Ode0=0.7, Tcmb0=2.7 K, Neff=3.04, m_nu=[0. 0. 0.] eV, Ob0=0.0, w0=-1.0, wz=0.1)
+FlatLambdaCDM(name="Planck18", H0=67.66 km / (Mpc s), Om0=0.30966, Tcmb0=2.7255 K, Neff=3.046, m_nu=[0.   0.   0.06] eV, Ob0=0.04897)
+True

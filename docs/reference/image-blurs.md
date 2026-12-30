@@ -45,8 +45,7 @@ picture has an alpha, a pixel counts by it, so that a clear one adds no colour o
 ## That keep edges
 
 - `median_blur` replaces each sample by the middle one, in order, of its circle. Its time grows with
-  the radius for 8-bit and 16-bit pictures, and with its square for float ones, which take many
-  times as long. The radius goes up to 1000.
+  the radius, which goes up to 1000.
 - `selective_blur` mixes a pixel only with those whose numbers differ from its own by `threshold` at
   most. A `threshold` of 1 mixes all.
 - `mean_curvature_blur` moves each line of equal brightness inwards where it bends, in small steps.
@@ -144,18 +143,26 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 
 | Function | Seconds |
 | --- | --- |
-| `gaussian_blur`, `convolve` with 3 by 3 weights | 0.4, 1.2 |
-| `median_blur`, `tileable_blur`, `pixelize` | 0.2, 1.8, 1.9 |
-| `box_blur` | 1.4 |
-| `focus_blur`, `selective_blur`, `variable_blur` | 2.7, 2.7, 3.3 |
-| `motion_blur`, `lens_blur` | 4.2, 4.3 |
-| `zoom_blur`, `circular_blur` | 4.6, 5.5 |
-| `mean_curvature_blur` | 5.5 |
+| `gaussian_blur`, `convolve` with 3 by 3 weights | 0.4, 0.2 |
+| `median_blur`, `pixelize`, `tileable_blur` | 0.2, 0.1, 0.3 |
+| `box_blur` | 0.15 |
+| `focus_blur`, `variable_blur` | 1.1, 1.2 |
+| `selective_blur` | 0.9 |
+| `motion_blur`, `lens_blur` | 0.3, 0.4 |
+| `zoom_blur`, `circular_blur` | 1.3, 1.4 |
+| `mean_curvature_blur` | 1.4 |
 
-`gaussian_blur` needs 0.6 GB of memory at any radius. `zoom_blur` and `circular_blur` need
-about 2 GB. `motion_blur`, `lens_blur` and `mean_curvature_blur` hold the picture as 64-bit floats
-and need about 3 GB. `box_blur`, `zoom_blur` and `circular_blur` take the same time however far they
-reach.
+`gaussian_blur` needs 0.6 GB of memory at any radius. `zoom_blur` and `circular_blur` need about 2.2
+GB, and `mean_curvature_blur` 1.4 GB, or 0.5 GB for a grey picture, which takes 0.4 seconds.
+`zoom_blur` and `circular_blur` take the same time however far they reach, and `box_blur` up to a
+sixth more. `mean_curvature_blur` takes about as long for 5 steps as for 1, and from there on the
+time grows with the steps.
+
+`motion_blur` and `lens_blur` are that fast for 8-bit pictures without clear pixels, up to a length
+of 400 pixels, no longer than the shorter side of the picture, and up to a radius of 60. `lens_blur`
+also needs a `boost` of 0. With 16 bits they then take 0.5 seconds and with floats 1. Otherwise they
+work on a copy of the picture in 64-bit floats, which takes 10 or more times as long as with 8 bits
+and about 3 GB. The samples are the same either way.
 
 Seconds of a Gaussian blur on one core, for standard deviations of 1, 5 and 50 pixels:
 
@@ -169,10 +176,11 @@ Seconds of a Gaussian blur on one core, for standard deviations of 1, 5 and 50 p
 On one core Pillow's blur takes two thirds of the time. The filter itself is a seventh of
 `gaussian_blur`'s; turning samples into light and back is a third, which Pillow leaves out, and most
 of the rest is moving the light, held in 32-bit floats, to and from memory. `gaussian_blur` shares
-its work among all cores, and on 4 it takes 0.4 seconds.
+its work among all cores, and on 4 it takes 0.4 seconds, or 0.7 for a picture of floats.
 
 `median_blur` takes 0.2 seconds at its usual radius of 3 on 4 cores, and 0.6 on one, where SciPy's
 `median_filter` takes 26 with the same circle and Pillow's `MedianFilter(7)`, a square, 22. A 16-bit
 picture takes about four times as long. That goes for radii up to 8, or 6 in 16 bits, and pictures
 without clear pixels. For the others the values around each pixel are counted: at radius 3 on one
-core that takes 3 seconds or more.
+core that takes 3 seconds or more. A picture of floats takes 0.9 seconds on 4 cores at radius 3 and
+2.4 at 8.

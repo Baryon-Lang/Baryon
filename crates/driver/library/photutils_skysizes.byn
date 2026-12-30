@@ -6,14 +6,14 @@ under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon.units import arcsec as _arcsec
-from astrobaryon_table_positions import frame_fault
+from astrobaryon_table_positions import frame_fault, gathered
 from astrobaryon_wcs_wcs import WCS
 from coordinates_sky import SkyCoord
 from photutils_skywcs import DEGREES_TO_RADIANS, Ellipse, mean_scale, principal_axes
 from photutils_skywcs import sky_shape_to_pixel, sky_to_pixel_jacobian
 
 
-def centres_of(positions: list[SkyCoord], wcs: WCS) -> Raises[Array[f64, 2], ValueError]:
+def centres_of(positions: SkyCoord[Array[f64, 1]], wcs: WCS) -> Raises[Array[f64, 2], ValueError]:
     """The 0-based pixels of `positions`, one row `(x, y)` each."""
     x, y = wcs.world_to_pixel(positions)
     centres: Array[f64, 2] = Array.zeros((x.shape[0], 2))
@@ -47,7 +47,9 @@ def carried_shape(
     )
 
 
-def some_positions(positions: Owned[list[SkyCoord]]) -> Raises[list[SkyCoord], ValueError]:
+def some_positions(
+    positions: list[SkyCoord],
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
     """`positions`, which must hold at least one position, all in one frame, as the one
     `SkyCoord` that an aperture gives back."""
     if len(positions) == 0:
@@ -56,7 +58,17 @@ def some_positions(positions: Owned[list[SkyCoord]]) -> Raises[list[SkyCoord], V
         fault = frame_fault(positions[0], positions[k])
         if len(fault) > 0:
             raise ValueError(f"'positions' must have {fault}")
-    return positions
+    return gathered(positions)
+
+
+def some_positions(
+    positions: SkyCoord[Array[f64, 1]],
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The same for positions already in one `SkyCoord`, copied whole. Those in a frame at many
+    times are in as many frames, so they go through the list."""
+    if len(positions) == 0 or positions._rows is not None:
+        return some_positions(positions.each())
+    return positions.copy()
 
 
 def positive_angle(size: Quantity[_arcsec], name: str) -> Raises[Quantity[_arcsec], ValueError]:

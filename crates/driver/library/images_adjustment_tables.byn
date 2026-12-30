@@ -1,0 +1,117 @@
+"""Internal file of the image library (roadmap 4.8.23.3): what the adjustments that treat each
+channel alone make of a number, worked out beforehand for many of them. A program cannot import this
+file.
+
+A table has a row for each channel. Its entries lie so that every number of 8 bits hits one, and
+those between two entries are read off the straight line that joins these.
+
+Sources: Adobe's published "Photoshop File Formats Specification" for the settings. How the numbers
+come out was read off pictures that Photoshop saved, as `tests/fixtures/photoshop/README.md` of the
+driver says: a curve is the natural cubic spline through its points, an exposure works on the number
+to the power 2.2, and a gamma above 1 in Levels bends to a parabola in the darkest eighth, where the
+power alone would be too steep.
+"""
+
+STEPS: Final = 4080  # 16 for each step of 8 bits
+_TOE: Final = 30.0 / 255.0  # where the parabola ends
+
+
+def looked_up(table: Array[f64, 2], channel: int, value: f64) -> f64:
+    """What `table` makes of a number of a `channel`. One outside 0 to 1, or that is none, counts as
+    the end that is nearer, or 0."""
+    place = max(0.0, min(value, 1.0)) * f64(STEPS)
+    low = min(int(place), STEPS - 1)
+    share = place - f64(low)
+    return table[channel, low] + share * (table[channel, low + 1] - table[channel, low])
+
+
+def levels_table(settings: list[f64]) -> Array[f64, 2]:
+    """The table for the settings of `Adjustment.levels`: five numbers for all, and for each of the
+    three channels."""
+    table = Array.zeros((3, STEPS + 1), f64)
+    for channel in range(3):
+        for i in range(STEPS + 1):
+            own = _leveled(settings, 5 * (channel + 1), f64(i) / f64(STEPS))
+            table[channel, i] = _leveled(settings, 0, own)
+    return table
+
+
+def _leveled(settings: list[f64], at: int, value: f64) -> f64:
+    """What the five numbers from `at` on make of `value`."""
+    low, high, gamma = settings[at], settings[at + 1], settings[at + 2]
+    part = max(0.0, min((value - low) / (high - low), 1.0))
+    if gamma > 1.0 and part < _TOE:
+        # The parabola through 0 that goes on as the power does, as high and as steep.
+        height = _TOE ** (1.0 / gamma)
+        slope = height / (gamma * _TOE)
+        bend = (slope - height / _TOE) / _TOE
+        part = part * (height / _TOE + bend * (part - _TOE))
+    elif gamma != 1.0:
+        part = part ** (1.0 / gamma)
+    return settings[at + 3] + part * (settings[at + 4] - settings[at + 3])
+
+
+def exposure_table(settings: list[f64], power: f64) -> Array[f64, 2]:
+    """The table for the settings of `Adjustment.exposure`, where a number to the `power` is
+    light."""
+    table = Array.zeros((3, STEPS + 1), f64)
+    for i in range(STEPS + 1):
+        light = (f64(i) / f64(STEPS)) ** power * 2.0 ** settings[0] + settings[1]
+        made = max(light, 0.0) ** (1.0 / (settings[2] * power))
+        for channel in range(3):
+            table[channel, i] = min(made, 1.0)
+    return table
+
+
+def curves_table(settings: list[f64]) -> Array[f64, 2]:
+    """The table for the settings of `Adjustment.curves`: a curve for all, and one for each of the
+    three channels."""
+    table = Array.zeros((3, STEPS + 1), f64)
+    at = 1 + 2 * int(settings[0])
+    bends_of_all = _bends(settings, 0)
+    for channel in range(3):
+        bends = _bends(settings, at)
+        for i in range(STEPS + 1):
+            own = _curved(settings, at, bends, f64(i) / f64(STEPS))
+            table[channel, i] = _curved(settings, 0, bends_of_all, own)
+        at += 1 + 2 * int(settings[at])
+    return table
+
+
+def _bends(settings: list[f64], at: int) -> list[f64]:
+    """The second derivatives at the points of the curve that starts at `at`, 0 at both ends. The
+    slopes of a cubic spline must agree at each point between, which gives one equation for each,
+    with its two neighbours in it. They are solved from left to right and back."""
+    count = int(settings[at])
+    bends = [0.0 for _ in range(count)]
+    shares = [0.0 for _ in range(count)]
+    for i in range(1, count - 1):
+        x, y = settings[at + 1 + 2 * i], settings[at + 2 + 2 * i]
+        before, after = x - settings[at - 1 + 2 * i], settings[at + 3 + 2 * i] - x
+        turn = (settings[at + 4 + 2 * i] - y) / after - (y - settings[at + 2 * i]) / before
+        whole = 2.0 * (before + after) - before * shares[i - 1]
+        shares[i] = after / whole
+        bends[i] = (6.0 * turn - before * bends[i - 1]) / whole
+    for i in range(count - 2, 0, -1):
+        bends[i] -= shares[i] * bends[i + 1]
+    return bends
+
+
+def _curved(settings: list[f64], at: int, bends: list[f64], value: f64) -> f64:
+    """What the curve that starts at `at` makes of `value`, cut to 0 to 1."""
+    count = len(bends)
+    if count == 0:
+        return value
+    if value <= settings[at + 1]:
+        return settings[at + 2]
+    i = 0
+    while i < count - 1 and settings[at + 3 + 2 * i] < value:
+        i += 1
+    if i == count - 1:
+        return settings[at + 2 * count]
+    width = settings[at + 3 + 2 * i] - settings[at + 1 + 2 * i]
+    after = (value - settings[at + 1 + 2 * i]) / width
+    before = 1.0 - after
+    made = before * settings[at + 2 + 2 * i] + after * settings[at + 4 + 2 * i]
+    bent = (before ** 3.0 - before) * bends[i] + (after ** 3.0 - after) * bends[i + 1]
+    return max(0.0, min(made + bent * width * width / 6.0, 1.0))

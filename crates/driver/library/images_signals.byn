@@ -1,0 +1,90 @@
+"""Internal file of the image library (roadmap 4.8.10.33): the maths of Alien Map and Hot, GIMP's
+two tools that treat a colour as a signal, one pixel at a time. A program cannot import this file.
+
+Sources: GIMP's manual, <https://docs.gimp.org/3.2/en/>, for what the two do. The sine of Alien Map
+was read off GIMP 3.2.2's output. The limits of a television signal are those of SMPTE 170M and
+ITU-R BT.470. `crates/driver/tests/fixtures/gimp/sources.md` says more.
+"""
+
+from images_colors import hsl_to_rgb, rgb_to_hsl
+from math import hypot, pi, sin
+
+
+class Broadcast(Enum):
+    """A colour system of analogue television."""
+
+    NTSC = 0  # of North America and Japan
+    PAL = 1  # of most other countries
+
+
+class TooHot(Enum):
+    """What `broadcast_safe` does with a colour that is too strong for the signal."""
+
+    DARKEN = 0  # less light of the same colour
+    FADE = 1  # as light as before, but nearer to grey
+    BLACKEN = 2  # black, which shows where such colours are
+
+
+class Waves(Struct, Copy):
+    """The settings of Alien Map, one for each of red, green and blue, or of hue, saturation and
+    lightness."""
+
+    frequency: tuple[f64, f64, f64]  # how many whole waves lie between 0 and 1
+    phase: tuple[f64, f64, f64]  # how far along its wave the middle, 0.5, is, in degrees
+    keep: tuple[bool, bool, bool]  # which of the three stay as they are
+    in_hsl: bool  # whether they are hue, saturation and lightness
+
+
+def alien(rgb: tuple[f64, f64, f64], waves: Waves) -> tuple[f64, f64, f64]:
+    """Alien Map on the sRGB numbers `rgb`: each of the three goes through a sine wave that swings
+    between 0 and 1. A hue counts as a share of the circle."""
+    first, second, third = rgb
+    if waves.in_hsl:
+        hue, second, third = rgb_to_hsl(rgb[0], rgb[1], rgb[2])
+        first = hue / 360.0
+    if not waves.keep[0]:
+        first = _wave(first, waves.frequency[0], waves.phase[0])
+    if not waves.keep[1]:
+        second = _wave(second, waves.frequency[1], waves.phase[1])
+    if not waves.keep[2]:
+        third = _wave(third, waves.frequency[2], waves.phase[2])
+    return hsl_to_rgb(360.0 * first, second, third) if waves.in_hsl else (first, second, third)
+
+
+def cooled(
+    light: tuple[f64, f64, f64], system: Broadcast, change: TooHot
+) -> tuple[f64, f64, f64]:
+    """`light`, red, green and blue from 0 to 1, as a colour that the television signal of `system`
+    can carry, changed as `change` says. A colour within the limits stays exactly as it is.
+
+    The signal is the brightness Y with a wave on top, whose height is the colour's distance from
+    grey, C. It is measured in IRE: white is 100, and black is 0 for PAL and 7.5 for NTSC. C may
+    be up to 50 IRE, and Y and C together up to 110."""
+    gamma, black = (2.2, 7.5) if system == Broadcast.NTSC else (2.8, 0.0)
+    red = max(light[0], 0.0) ** (1.0 / gamma)
+    green = max(light[1], 0.0) ** (1.0 / gamma)
+    blue = max(light[2], 0.0) ** (1.0 / gamma)
+    level = 0.299 * red + 0.587 * green + 0.114 * blue
+    strength = hypot(0.492 * (blue - level), 0.877 * (red - level))
+    most, highest = 50.0 / (100.0 - black), (110.0 - black) / (100.0 - black)
+    if strength <= most and level + strength <= highest:
+        return light
+    if change == TooHot.BLACKEN:
+        return (0.0, 0.0, 0.0)
+    if change == TooHot.DARKEN:
+        share = min(most / max(strength, 1e-300), highest / (level + strength))
+        return ((share * red) ** gamma, (share * green) ** gamma, (share * blue) ** gamma)
+    # Only a picture of floats has a grey above the highest signal. It comes down to that.
+    grey = min(level, highest)
+    share = min(most, highest - grey) / max(strength, 1e-300)
+    return (
+        max(grey + share * (red - level), 0.0) ** gamma,
+        max(grey + share * (green - level), 0.0) ** gamma,
+        max(grey + share * (blue - level), 0.0) ** gamma,
+    )
+
+
+def _wave(place: f64, frequency: f64, phase: f64) -> f64:
+    """The sine wave at `place`, 0 to 1."""
+    turns = frequency * (place - 0.5) % 1.0 + phase % 360.0 / 360.0  # finite for any two numbers
+    return 0.5 + 0.5 * sin(2.0 * pi * turns)

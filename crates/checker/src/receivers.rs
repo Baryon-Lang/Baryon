@@ -21,6 +21,7 @@
 
 use crate::body::relations;
 use crate::lower::Lowerer;
+use crate::outline::outline;
 use database::Package;
 use syntax::NodeId;
 use types::{Declaration, Item, Nominal, Type, TypeDb, TypeKind};
@@ -46,6 +47,12 @@ pub(crate) fn receiver_arguments<'db>(
     let TypeKind::Struct(nominal) = receiver.kind(db) else {
         return None;
     };
+    // The first parameter of a class function, `def of(point: Point[f64]) -> Polar[f64]`, may be
+    // another struct, which is an argument and says nothing of the function's own.
+    let class = outline(db, method.file(db)).get(method.name(db))?.class?;
+    if (nominal.file, nominal.name) != (method.file(db), class) {
+        return None;
+    }
     let written = !nominal.arguments.is_empty()
         && !nominal
             .arguments

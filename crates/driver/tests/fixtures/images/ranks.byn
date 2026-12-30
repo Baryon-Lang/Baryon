@@ -1,6 +1,7 @@
 """`median_blur` of 8-bit and 16-bit pictures, which counts samples, against that of float ones,
-which sorts them: they must agree in every sample, also where the picture is clear, and where the
-circle is larger than the picture. At the largest radius a picture of one colour stays as it is.
+which puts them in order: they must agree in every sample, also where the picture is clear, where
+the circle is larger than the picture, and where a picture of floats is cut into tiles. At the
+largest radius a picture of one colour stays as it is.
 """
 
 from images import Image
@@ -35,6 +36,20 @@ def main() -> Raises[None, ValueError]:
                             if counted[row, column, channel] != ordered[row, column, channel]:
                                 differing += 1
         print(f"{columns} by {rows}: {pixels} pixels, {differing} samples differ")
+    for rows, columns in [(20, 300), (300, 20)]:
+        words = Array.zeros((rows, columns, 2), u16)
+        for row in range(rows):
+            for column in range(columns):
+                words[row, column, 0] = u16(random.uniform() * 65535.0)
+                words[row, column, 1] = u16(random.uniform() * 65535.0)
+        differing = 0
+        for mode, radius in [("LA;16", 2), ("I;16", 1), ("I;16", 6), ("I;16", 7)]:
+            fixed = Image.fromarray(words).convert(mode)
+            counted = median_blur(fixed, radius).to_array(u16)
+            floats = fixed.convert("LA;F" if mode == "LA;16" else "L;F")
+            ordered = median_blur(floats, radius).convert(mode).to_array(u16)
+            differing += (counted != ordered).sum()
+        print(f"{columns} by {rows}: {4 * rows * columns} pixels, {differing} samples differ")
     for mode in ["RGBA", "RGBA;16"]:
         flat = Image.new("RGBA", (5, 3), (9, 80, 200, 255)).convert(mode)
         same = 0

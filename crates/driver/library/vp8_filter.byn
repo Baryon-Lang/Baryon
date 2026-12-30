@@ -1,0 +1,94 @@
+"""Internal file of the image library (roadmap 4.8.110): smooths the edges between the blocks of a
+lossy WebP picture, as RFC 6386 describes it (section 15). A program cannot import this file.
+"""
+
+
+class Limits(Struct):
+    """How strongly the edges of one square are smoothed."""
+
+    square: int  # the most that the samples beside an edge between squares may differ
+    block: int  # the same for an edge inside one
+    inner: int  # the most that two samples on one side may differ
+    rough: int  # from where on an edge counts as part of the picture
+
+
+def limits_of(level: int, sharpness: int) -> Limits:
+    """The limits for a `level` of 1 to 63 and a `sharpness` of 0 to 7 (15.4)."""
+    inner = level
+    if sharpness > 0:
+        inner = min(inner >> (2 if sharpness > 4 else 1), 9 - sharpness)
+    inner = max(inner, 1)
+    rough = 2 if level >= 40 else 1 if level >= 15 else 0
+    return Limits(2 * (level + 2) + inner, 2 * level + inner, inner, rough)
+
+
+def _kept(value: int) -> int:
+    """`value` kept from -128 to 127."""
+    return max(-128, min(127, value))
+
+
+def _sample(value: int) -> u8:
+    """The sample for `value`, which counts from -128."""
+    return u8(max(-128, min(127, value)) + 128)
+
+
+def _push(plane: InOut[Array[u8, 1]], at: int, across: int, step: int) -> int:
+    """Brings the samples before and after an edge closer, by about an eighth of `step`, and gives
+    by how much."""
+    after = _kept(step + 4) >> 3
+    before = _kept(step + 3) >> 3
+    plane[at] = _sample(int(plane[at]) - 128 - after)
+    plane[at - across] = _sample(int(plane[at - across]) - 128 + before)
+    return after
+
+
+def smooth_simply(
+    plane: InOut[Array[u8, 1]], first: int, along: int, across: int, count: int, limit: int
+):
+    """The simple filter (15.2) for `count` samples of an edge: the first one after it is at
+    `first`, the next `along` further, and those before it are `across` back."""
+    for k in range(count):
+        at = first + k * along
+        p1, p0 = int(plane[at - 2 * across]), int(plane[at - across])
+        q0, q1 = int(plane[at]), int(plane[at + across])
+        if 2 * abs(p0 - q0) + (abs(p1 - q1) >> 1) <= limit:
+            _push(plane, at, across, _kept(_kept(p1 - q1) + 3 * (q0 - p0)))
+
+
+def smooth(
+    plane: InOut[Array[u8, 1]], first: int, along: int, across: int, count: int, limits: Limits,
+    is_square: bool,
+):
+    """The normal filter (15.3), with the same edge as `smooth_simply`: over three samples on each
+    side between squares, and over two inside one."""
+    limit = limits.square if is_square else limits.block
+    inner, rough = limits.inner, limits.rough
+    for k in range(count):
+        at = first + k * along
+        p1, p0 = int(plane[at - 2 * across]), int(plane[at - across])
+        q0, q1 = int(plane[at]), int(plane[at + across])
+        if 2 * abs(p0 - q0) + (abs(p1 - q1) >> 1) > limit:
+            continue
+        p3, p2 = int(plane[at - 4 * across]), int(plane[at - 3 * across])
+        q2, q3 = int(plane[at + 2 * across]), int(plane[at + 3 * across])
+        if abs(p3 - p2) > inner or abs(p2 - p1) > inner or abs(p1 - p0) > inner:
+            continue
+        if abs(q3 - q2) > inner or abs(q2 - q1) > inner or abs(q1 - q0) > inner:
+            continue
+        if abs(p1 - p0) > rough or abs(q1 - q0) > rough:
+            _push(plane, at, across, _kept(_kept(p1 - q1) + 3 * (q0 - p0)))
+        elif is_square:
+            step = _kept(_kept(p1 - q1) + 3 * (q0 - p0))
+            a = (27 * step + 63) >> 7
+            plane[at] = _sample(q0 - 128 - a)
+            plane[at - across] = _sample(p0 - 128 + a)
+            a = (18 * step + 63) >> 7
+            plane[at + across] = _sample(q1 - 128 - a)
+            plane[at - 2 * across] = _sample(p1 - 128 + a)
+            a = (9 * step + 63) >> 7
+            plane[at + 2 * across] = _sample(q2 - 128 - a)
+            plane[at - 3 * across] = _sample(p2 - 128 + a)
+        else:
+            a = (_push(plane, at, across, _kept(3 * (q0 - p0))) + 1) >> 1
+            plane[at + across] = _sample(q1 - 128 - a)
+            plane[at - 2 * across] = _sample(p1 - 128 + a)
