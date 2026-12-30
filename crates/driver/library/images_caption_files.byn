@@ -1,0 +1,216 @@
+"""Internal file of `images.captions` (roadmap 4.8.24.1): where the files of pictures carry the
+texts about a photograph, XMP and the older form of the IPTC, and the fields of that form. A program
+cannot import it.
+
+Sources: XMP Specification Part 3 (Adobe, 2020) for XMP in JPEG, PNG and TIFF files, RFC 9649,
+2.7.1.5, for WebP; Adobe Photoshop File Formats Specification, image resources 1028 and 1060; the
+IPTC Photo Metadata Standard 2025.1 for the numbers of the fields. How their bytes lie one after
+another is ported from Pillow's `IptcImagePlugin.py`: see THIRD-PARTY-NOTICES.md.
+"""
+
+from images_endings import written_as
+from images_exif_tags import PACKET, entries, first_list, letters_of
+from images_notes_lists import with_notes
+from images_profile_files import put32, put_in
+from jpeg_read import is_jpeg
+from png_read import is_png, word32
+from tiff_read import is_tiff
+from webp_read import TEXTS, is_webp, webp_chunk
+from webp_write import with_chunk
+from zlib import crc32
+from zlib_streams import first_bytes
+
+LONGEST_TEXT: Final = 65502  # the most bytes of XMP that one part of a JPEG file has room for
+_LARGEST: Final = 16777216  # the longest text that is taken out of a compressed chunk
+_IPTC: Final = 0x83BB  # tags of a TIFF file
+_RESOURCES: Final = 0x8649
+_IPTC_RESOURCE: Final = 1028  # one of Photoshop's resources
+
+
+def xmp_of(data: Array[u8, 1]) -> Array[u8, 1]:
+    """The XMP text in `data`, a whole JPEG, PNG, WebP or TIFF file, as its bytes; empty without
+    one, and for another format. The second half that a very long one can have in a JPEG file is not
+    read."""
+    if is_jpeg(data):
+        label = "http://ns.adobe.com/xap/1.0/\0".encode()
+        for start, end in _segments(data, 0xE1):
+            if end - start > len(label) and _starts(data, start, label):
+                return data[start + len(label) : end].copy()
+    elif is_png(data):
+        return _in_png(data)
+    elif is_webp(data):
+        return webp_chunk(data, TEXTS)
+    elif is_tiff(data):
+        return _tagged(data, PACKET)
+    return Array.zeros(0, u8)
+
+
+def iptc_of(data: Array[u8, 1]) -> Array[u8, 1]:
+    """The fields in the older form of the IPTC in `data`, a whole JPEG or TIFF file; empty without
+    any."""
+    if is_jpeg(data):
+        label = "Photoshop 3.0\0".encode()
+        joined: Array[u8, 1] = Array.zeros(len(data), u8)
+        size = 0
+        for start, end in _segments(data, 0xED):
+            first = start + len(label)
+            if _starts(data, start, label) and first <= end:
+                joined[size : size + end - first] = data[first:end]
+                size += end - first
+        return _in_resources(joined[:size].copy())
+    if is_tiff(data):
+        found = _tagged(data, _IPTC)
+        return found if len(found) > 0 else _in_resources(_tagged(data, _RESOURCES))
+    return Array.zeros(0, u8)
+
+
+def _segments(data: Array[u8, 1], marker: int) -> list[tuple[int, int]]:
+    """Where the segments `marker` of a JPEG file, ahead of its picture, start and end."""
+    found: list[tuple[int, int]] = []
+    at = 2
+    while at + 4 <= len(data):
+        if data[at] != 0xFF or data[at + 1] == 0xFF or data[at + 1] == 0:
+            at += 1
+            continue
+        kind = int(data[at + 1])
+        size = int(data[at + 2]) << 8 | int(data[at + 3])
+        if kind == 0xDA or size < 2 or at + 2 + size > len(data):
+            break
+        if kind == marker:
+            found.append((at + 4, at + 2 + size))
+        at += 2 + size
+    return found
+
+
+def _starts(data: Array[u8, 1], start: int, label: Array[u8, 1]) -> bool:
+    """Whether the bytes `label` stand at `start`."""
+    if start + len(label) > len(data):
+        return False
+    return bool((data[start : start + len(label)] == label).all())
+
+
+def _in_png(data: Array[u8, 1]) -> Array[u8, 1]:
+    """The text of the chunk `iTXt` whose keyword is that of XMP: after it come whether it is packed
+    and how, a language and the keyword in it."""
+    label = "XML:com.adobe.xmp\0".encode()
+    at = 8
+    while at + 12 <= len(data):
+        size = word32(data, at)
+        if size > len(data) - at - 12:
+            break
+        if word32(data, at + 4) == 0x69545874 and _starts(data, at + 8, label):  # "iTXt"
+            end = at + 8 + size
+            start = at + 8 + len(label) + 2
+            for _ in range(2):
+                while start < end and data[start] != 0:
+                    start += 1
+                start += 1
+            if start < end and data[at + 8 + len(label)] == 0:
+                return data[start:end].copy()
+            if start < end:
+                text, _ = first_bytes(data[start:end], _LARGEST)
+                return text
+        at += 12 + size
+    return Array.zeros(0, u8)
+
+
+def _tagged(data: Array[u8, 1], tag: int) -> Array[u8, 1]:
+    """The bytes of the note `tag` on the first page of a TIFF file. Some programs count them by
+    fours."""
+    for entry in entries(data, first_list(data)):
+        if entry.tag == tag and entry.kind in [1, 2, 4, 7]:
+            size = entry.count * (4 if entry.kind == 4 else 1)
+            return data[entry.place : entry.place + size].copy()
+    return Array.zeros(0, u8)
+
+
+def _in_resources(data: Array[u8, 1]) -> Array[u8, 1]:
+    """The resource of the IPTC among Photoshop's: each has the letters `8BIM`, a number, a name
+    after its length, and the count of its bytes, the last two filled up to an even count."""
+    at = 0
+    while at + 12 <= len(data):
+        kind = int(data[at + 4]) << 8 | int(data[at + 5])
+        at += 7 + int(data[at + 6]) + (int(data[at + 6]) + 1) % 2
+        if at + 4 > len(data):
+            break
+        size = word32(data, at)
+        at += 4
+        if size > len(data) - at:
+            break
+        if kind == _IPTC_RESOURCE:
+            return data[at : at + size].copy()
+        at += size + size % 2
+    return Array.zeros(0, u8)
+
+
+def iptc_fields(data: Array[u8, 1]) -> list[tuple[int, str]]:
+    """The fields of the second part of `data`, bytes in the older form of the IPTC, that tell about
+    the picture: each its number and its text. Text that is not UTF-8 is read as Latin-1."""
+    found: list[tuple[int, str]] = []
+    at = 0
+    while at + 5 <= len(data) and data[at] == 0x1C:
+        record, number = int(data[at + 1]), int(data[at + 2])
+        size = int(data[at + 3]) << 8 | int(data[at + 4])
+        at += 5
+        if size > 0x8004:
+            break
+        if size > 0x8000:  # the length itself has so many bytes
+            count = size - 0x8000
+            size = 0
+            for k in range(min(count, len(data) - at)):
+                size = size << 8 | int(data[at + k])
+            at += count
+        if size > len(data) - at:
+            break
+        if record == 2:
+            found.append((number, letters_of(data[at : at + size].copy())))
+        at += size
+    return found
+
+
+def first_of(text: str, other: str) -> str:
+    """`text`, or `other` when it is empty."""
+    return text.copy() if text != "" else other.copy()
+
+
+def with_xmp(
+    file: Array[u8, 1], extension: str, xmp: Array[u8, 1]
+) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """`file`, a whole PNG, JPEG, WebP or TIFF file that this library wrote, as `extension` says,
+    with the text `xmp` in it, unless that is empty.
+
+    # Errors
+
+    `ValueError` for another `extension`, and for a text that is too long for a JPEG file.
+    `OSError` for a `file` that is not whole.
+    """
+    if len(xmp) == 0:
+        return file.copy()
+    if extension == ".png":
+        label = "iTXtXML:com.adobe.xmp\0\0\0\0\0".encode()  # not packed, and no language
+        chunk: Array[u8, 1] = Array.zeros(len(label) + len(xmp) + 8, u8)
+        put32(chunk, 0, len(chunk) - 12)
+        chunk[4 : 4 + len(label)] = label
+        chunk[4 + len(label) : 4 + len(label) + len(xmp)] = xmp
+        put32(chunk, len(chunk) - 4, crc32(chunk[4 : len(chunk) - 4]))
+        return put_in(file, chunk, 33)  # after the signature and the `IHDR` chunk
+    if extension == ".webp":
+        written_as(".webp")
+        return with_chunk(file, TEXTS, xmp)
+    if extension == ".tif" or extension == ".tiff":
+        written_as(".tif .tiff")
+        return with_notes(file, None, xmp)
+    if not extension.startswith(".j"):
+        raise ValueError(f"a {extension} file has no room for XMP: use PNG, JPEG, TIFF or WebP")
+    if len(xmp) > LONGEST_TEXT:
+        size = f"{len(xmp):,}"
+        raise ValueError(f"a JPEG file has room for {LONGEST_TEXT:,} bytes of XMP, not {size}")
+    label = "http://ns.adobe.com/xap/1.0/\0".encode()
+    segment: Array[u8, 1] = Array.zeros(4 + len(label) + len(xmp), u8)
+    put32(segment, 0, 0xFFE1 << 16 | len(segment) - 2)
+    segment[4 : 4 + len(label)] = label
+    segment[4 + len(label) :] = xmp
+    at = 20  # after the marker of the start and the `JFIF` segment, and the notes of a camera
+    if file[at + 1] == 0xE1:
+        at += 2 + (int(file[at + 2]) << 8 | int(file[at + 3]))
+    return put_in(file, segment, at)

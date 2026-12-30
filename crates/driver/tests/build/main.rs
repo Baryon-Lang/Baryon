@@ -282,6 +282,7 @@ mod images;
 mod images_analysis;
 mod images_animation;
 mod images_brushes;
+mod images_captions;
 mod images_combine;
 mod images_damaged;
 mod images_decor;

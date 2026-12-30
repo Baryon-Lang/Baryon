@@ -2760,7 +2760,8 @@ and its `Paste.c`, `Blend.c`, `Filter.c`, `BoxBlur.c`, `UnsharpMask.c`, `ModeFil
 its own names (roadmap 4.8.38 and 4.8.39). The steps in which `Image.reduce` and
 `Image.alpha_composite` round are those of its `Reduce.c` and `AlphaComposite.c` (roadmap 4.8.59).
 The places `Image.rotate` and `Image.transform` read are those of
-its `Geometry.c` and `Image.py` (roadmap 4.8.69).
+its `Geometry.c` and `Image.py` (roadmap 4.8.69). How the fields of the IPTC's older form lie one
+after another is taken from its `IptcImagePlugin.py` (roadmap 4.8.24.1).
 Pillow is under the MIT-CMU license below.
 
 | File | Holds |
@@ -2779,6 +2780,7 @@ Pillow is under the MIT-CMU license below.
 | [`crates/driver/library/images.ImageOps.byn`](crates/driver/library/images.ImageOps.byn) | Each function |
 | [`crates/driver/library/images.ImageEnhance.byn`](crates/driver/library/images.ImageEnhance.byn) | The picture each slider starts from |
 | [`crates/driver/library/images.ImageChops.byn`](crates/driver/library/images.ImageChops.byn) | Each sum |
+| [`crates/driver/library/images_caption_files.byn`](crates/driver/library/images_caption_files.byn) | The steps of `iptc_fields` |
 
 ```text
 The Python Imaging Library (PIL) is

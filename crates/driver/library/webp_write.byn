@@ -5,7 +5,7 @@
 from vp8_samples import planes_of
 from vp8_write import level_of, lossy_chunk
 from webp_pack import alpha_chunk, lossless_chunk
-from webp_read import PROFILE, webp_parts
+from webp_read import NOTES, PROFILE, webp_parts
 
 _SIDE: Final = 16383  # the most pixels a side
 _LOSSLESS: Final = 0x4C385056  # "VP8L", the names of chunks as the number that their bytes make
@@ -85,13 +85,14 @@ def with_chunk(
     file: Array[u8, 1], name: int, data: Array[u8, 1]
 ) -> Raises[Array[u8, 1], OSError]:
     """`file`, a whole WebP file that this library wrote, with a chunk more: a colour profile as
-    `PROFILE`, which goes before the picture, or a camera's notes as `NOTES`, which go last."""
+    `PROFILE`, which goes before the picture, or a camera's notes as `NOTES`, or the text XMP as
+    `TEXTS`, which go last."""
     chunks = file[12:].copy()
     if file[15] != 0x58:  # the "X" of "VP8X", what a file of more than one chunk starts with
         held = webp_parts(file)
         head = _more(held.width, held.height, held.has_alpha)
         chunks = Array.concatenate([head, chunks])
-    chunks[8] = chunks[8] | (u8(0x20) if name == PROFILE else u8(0x08))
+    chunks[8] = chunks[8] | u8(0x20 if name == PROFILE else (0x08 if name == NOTES else 0x04))
     if name == PROFILE:
         return _file_of(Array.concatenate([chunks[:18], _chunk(name, data), chunks[18:]]))
     return _file_of(Array.concatenate([chunks, _chunk(name, data)]))
