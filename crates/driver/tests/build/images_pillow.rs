@@ -75,7 +75,10 @@ fn both_ways_of_turning_agree() -> io::Result<()> {
         include_str!("../fixtures/images/turned_ways.byn"),
         &[],
     )?;
-    assert_eq!(found, "wide and narrow: 0\ncolours with alpha: 0\n");
+    assert_eq!(
+        found,
+        "wide and narrow: 0\ntogether and alone: 0\ncolours with alpha: 0\n"
+    );
     Ok(())
 }
 
