@@ -887,6 +887,11 @@ Without that second argument `change_text` raises a `ValueError` for such a text
 nothing, so the letters and what you see cannot come apart. In `card.xcf` GIMP finds the words and
 the shadow, and can change both.
 
+GIMP keeps a text on a layer that is no larger than its letters. A shadow makes room for itself, and
+filters that change each pixel by itself, such as Levels or Sepia, need none. Under any other filter,
+such as a blur, the letters would look cut off there, so an `.xcf` file keeps the filter and the
+picture of the letters, and not the words.
+
 ## The whole picture
 
 `crop`, `resize` and `transpose` take what [`Image`'s methods of these names](images.md) take, change
