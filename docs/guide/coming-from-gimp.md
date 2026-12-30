@@ -102,10 +102,10 @@ Not here: camera raw files, and printing.
 | Scissors, Foreground Select | `Selection.scissors` ≠, `Selection.foreground` ≠ |
 | Add, Subtract, Intersect, Invert | `a \| b`, `a - b`, `a & b`, `~a` |
 | Feather, Sharpen, Shrink, Grow | `feather` ≠, `sharpen` ≠, `shrink` ≠, `grow` ≠ |
-| Border, Remove Holes | `border` ≠, `remove_holes` ≠ |
+| Border, Remove Holes, Distort | `border` ≠, `remove_holes` ≠, `distort` ≠ |
 | Save to Channel, Channel to Selection | `selection.to_image()`, `Selection.from_image(image)`; of an `Editor` [`put_channel(name, selection)`, `channels`](../reference/image-editing.md#kept-selections) |
 
-Not here: Distort. Quick Mask and Float belong to an editor.
+Quick Mask and Float belong to an editor.
 
 ## Image and Layer
 
@@ -143,7 +143,9 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 | Shadows-Highlights | [`shadows_highlights`](../reference/image-colors.md#photographs) ≠ |
 | Exposure, Levels, Curves | `exposure`, `levels`, `curves`; `channel="B"` for one channel |
 | Brightness-Contrast | `brightness_contrast` ≠ |
-| Invert, Value Invert | `invert`, `value_invert` |
+| Invert, Linear Invert, Value Invert | `invert`, `invert(image, as_light=True)`, `value_invert` |
+| RGB Clip | `Image.fromarray(image.to_array(f32).clip(0.0, 1.0))` |
+| Map > Color Exchange | `Selection.by_color(image, "#c02020").apply(image, other)` ≠, where `other` is a picture of the new colour |
 | Auto > Equalize, White Balance, Color Enhance | `equalize`, `white_balance` ≠, `color_enhance` |
 | Auto > Stretch Contrast, Stretch Contrast HSV | `stretch_contrast`, `stretch_contrast_hsv` |
 | Components > Channel Mixer, Mono Mixer | `channel_mixer`, `mono_mixer` |

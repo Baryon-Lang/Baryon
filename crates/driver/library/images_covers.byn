@@ -19,6 +19,7 @@ Box = tuple[int, int, int, int]
 Light = tuple[f64, f64, f64]  # red, green and blue light
 
 FARTHEST: Final = 1_000_000  # how far a shadow falls at most, in pixels
+_MOST_ROOM: Final = 4_294_967_296  # the most pixels of a sheet
 
 
 def cover_of(light: Array[f32, 3]) -> Array[f32, 2]:
@@ -62,15 +63,27 @@ def seen_from(cover: Array[f32, 2], at: tuple[int, int], box: Box, beyond: f64) 
     return made
 
 
-def room_for(box: Box, shape: Box, radius: f64, grow: f64) -> Box:
+def check_room(box: Box) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a `box` of more pixels than a sheet can have, which are 16
+    gigabytes."""
+    wide, high = box[2] - box[0], box[3] - box[1]
+    if wide * high > _MOST_ROOM:
+        raise ValueError(f"the shadow or glow reaches too far: it takes {wide} by {high} pixels")
+
+
+def room_for(box: Box, shape: Box, radius: f64, grow: f64) -> Raises[Box, ValueError]:
     """The box in which a cover of `shape` is grown and blurred, for what then shows in `box`. It
-    holds the whole shape with a free rim, but for what lies too far away to be seen."""
+    holds the whole shape with a free rim, but for what lies too far away to be seen.
+
+    Raises `ValueError` when it is too large to be made."""
     near = around(box, reach_of(radius, grow))
     seen = (
         min(max(shape[0], near[0]), near[2]), min(max(shape[1], near[1]), near[3]),
         max(min(shape[2], near[2]), near[0]), max(min(shape[3], near[3]), near[1]),
     )
-    return around(both(box, seen), int(ceil(max(grow, 0.0))) + 2)
+    room = around(both(box, seen), int(ceil(max(grow, 0.0))) + 2)
+    check_room(room)
+    return room
 
 
 def reach_of(radius: f64, grow: f64) -> int:

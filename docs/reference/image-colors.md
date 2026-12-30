@@ -13,7 +13,7 @@ promise](README.md#what-100-promises) to keep it as it is.
 | [`exposure(image, stops=0.0, black=0.0)`](#light-and-dark) | Exposes it longer or shorter |
 | [`posterize(image, count=3)`](#light-and-dark) | Leaves a few steps of brightness |
 | [`threshold(image, low=0.5, high=1.0, grey=Grey.VALUE)`](#light-and-dark) | Black and white only |
-| [`invert(image)`, `value_invert(image)`](#light-and-dark) | The negative, and one that keeps the hues |
+| [`invert(image, as_light=False)`, `value_invert(image)`](#light-and-dark) | The negative, and one that keeps the hues |
 | [`desaturate(image, grey=Grey.LUMINANCE)`](#into-greys) | Takes the colour away |
 | [`mono_mixer(image, red=0.333, green=0.333, blue=0.333, preserve_luminosity=False)`](#into-greys) | Takes it away as through a coloured glass |
 | [`hue_saturation(image, hue=0.0, saturation=0.0, lightness=0.0, around=None, overlap=0.0)`](#stronger-paler-and-turned) | Turns the hues and makes colours stronger or paler |
@@ -110,7 +110,8 @@ Brightness runs from 0, black, to 1, white, whatever the mode.
 - `threshold` makes white what lies from `low` to `high` and black the rest. `grey` says how light
   a colour is, as in [the next section](#into-greys).
 - `invert` turns each number round, so that red becomes cyan. `value_invert` makes dark colours
-  bright and bright ones dark and keeps their hues.
+  bright and bright ones dark and keeps their hues. `invert(photo, as_light=True)` turns the light
+  round in place of the numbers, GIMP's Linear Invert.
 
 `levels`, `curves`, `posterize`, `threshold` and the two negatives work on the sRGB numbers that a
 file holds. `brightness_contrast` and `exposure` work on light. All but
@@ -394,7 +395,9 @@ These differ too:
   Shadows-Highlights and Red Eye Removal.
 - `local_threshold` does not smooth the line between black and white.
 - `gradient_map` and `palette_map` take a list of colours and no gradient or palette by name.
-- Color Exchange and Alien Map are left out. GIMP's manual does not say what they work out.
+- Color Exchange and Alien Map are left out. GIMP's manual does not say what they work out. To put
+  one colour in the place of another, select it with
+  [`Selection.by_color`](image-selections.md#by-colour) and lay a picture of the new one there.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 published source or the measurement behind each.

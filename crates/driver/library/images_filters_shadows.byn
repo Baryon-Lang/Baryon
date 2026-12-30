@@ -11,8 +11,8 @@ from images import Image
 from images_box import box_of
 from images_checks import check_finite, check_radius, check_share
 from images_covers import (
-    Box, FARTHEST, around, both, cover_of, laid_under, mode_with_alpha, reach_of, room_for,
-    seen_from, shifted, softened,
+    Box, FARTHEST, around, both, check_room, cover_of, laid_under, mode_with_alpha, reach_of,
+    room_for, seen_from, shifted, softened,
 )
 from images_filters_glows import light_of_color
 from images_light import light_of
@@ -126,6 +126,7 @@ def long_shadow(
         # A hair less than the length, so that the shadow to 90 degrees adds no column.
         far = (_outwards(way[0] * length), _outwards(way[1] * length))
         box = both(box, shifted(box, far))
+        check_room(box)
     cover = seen_from(cover_of(light), (0, 0), box, 0.0)
     if cover.shape[0] > 0 and cover.shape[1] > 0:
         cover = _drawn(cover, way, length, midpoint)
