@@ -1,12 +1,12 @@
-"""The brushes of the photo editor: round, square and diamond tips, and brushes from the files of
-GIMP, `.gbr` and `.gih`, whose marks are pictures. The outline of the brush follows the mouse.
-The pen of a drawing tablet makes narrower marks the lighter it is pressed.
+"""The brushes of the photo editor: round, square and diamond tips, the nib of a pen, and brushes
+from the files of GIMP, `.gbr` and `.gih`, whose marks are pictures. The outline of the brush
+follows the mouse. The pen of a drawing tablet makes narrower marks the lighter it is pressed.
 """
 
 import math
 
 import gui
-from images.brushes import Brush, Dynamic, Input, Setting, Stamp, Tip, Touch
+from images.brushes import Brush, Stamp, Tip, Touch
 from images.editing import Editor
 from images.resources import load_brush
 
@@ -34,7 +34,7 @@ class Brushes(Struct):
 
     def first() -> Brushes:
         """A round brush with a hard edge."""
-        names = ["Round", "Square", "Diamond", _OPEN]
+        names = ["Round", "Square", "Diamond", "Nib", _OPEN]
         still = Touch(0.0, 0.0)
         return Brushes(names, [], 0, 8.0, 0.0, _USUAL, (-1.0, -1.0), still, still, [])
 
@@ -67,14 +67,15 @@ class Brushes(Struct):
         pen = Touch(end[0], end[1], self.now.pressure, self.now.tilt, self.now.time)
         last = Touch(start[0], start[1], self.held.pressure, self.held.tilt, self.held.time)
         self.held = self.now
-        if self.row < 3:
-            brush = self.plain()
-            brush.tip = Tip(self.row)
-            brush.dynamics = self.dynamics.copy()
+        if self.row < _TIPS:
+            brush = self.tip()
+            for dynamic in self.dynamics:
+                brush.dynamics.append(dynamic.copy())
             return editor.paint(last, pen, brush, ink)
-        self.stamps[self.row - 3].size = 2.0 * self.radius
-        self.stamps[self.row - 3].dynamics = self.dynamics.copy()
-        return editor.paint(last, pen, self.stamps[self.row - 3], ink)
+        stamp = self.row - _TIPS
+        self.stamps[stamp].size = 2.0 * self.radius
+        self.stamps[stamp].dynamics = self.dynamics.copy()
+        return editor.paint(last, pen, self.stamps[stamp], ink)
 
     def panel(self: InOut[Self], ui: InOut[gui.Ui], is_plain: bool) -> None:
         """Shows how large the brush is, and how soft, which holds for a tip alone."""

@@ -367,7 +367,7 @@ GIMP's Solid Noise and Plasma have no function of their own: octaves of noise do
 of its Fractal Explorer: Barnsley 1 to 3, Spider and Man-o-War.
 
 ## Retouching (`images.retouch`, `images_retouch_move`, `images_retouch_heal`, `images_retouch_light`,
-`images_retouch_warp`)
+`images_retouch_warp`, `images_retouch_cage`)
 
 | Function | Source |
 | --- | --- |
@@ -377,6 +377,7 @@ of its Fractal Explorer: Barnsley 1 to 3, Spider and Man-o-War.
 | `dragged` | Published: the upwind scheme of Courant, Isaacson and Rees (1952), "On the solution of nonlinear hyperbolic differential equations by finite differences". Equal to the same steps in NumPy |
 | `lit` | Published: photographic stops, and the lightness of CIE 15. The three ranges of tones are our own: Bernstein's polynomials (1912). Equal to the formula in NumPy |
 | `warp` | Published: reading a picture back along the inverse of a map, Heckbert (1989), as above; Catmull and Rom (1974), "A class of local interpolating splines". The marks, their fade (1 - t²)² and the length of their steps are our own rule. Equal to the formula for one mark within 0.01 of a pixel |
+| `cage` | Published: Floater (2003), "Mean value coordinates", Computer Aided Geometric Design 20; Hormann and Floater (2006), "Mean value coordinates for arbitrary planar polygons", ACM Transactions on Graphics 25. Our own: the moved polygon has the shares, so that the picture is read backwards; what is left behind; the soft edge. GIMP's manual names no method |
 
 Not built: GIMP's modes for keeping the strokes of a clone aligned.
 
