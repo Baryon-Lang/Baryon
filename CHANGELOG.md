@@ -38,6 +38,9 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
+- **A wall photographed from below or from the side is straightened** in the example photo editor:
+  in Scale and turn, a pull with Control takes one corner anywhere, and lines in the frame show what
+  is upright ([the window](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.210).
 - **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
   `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.
   `.xcf` files carry such texts to GIMP and back, where they were pixels until now, and in the
