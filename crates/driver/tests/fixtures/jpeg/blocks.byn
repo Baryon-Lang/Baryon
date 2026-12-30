@@ -1,0 +1,133 @@
+"""Checks the two halves of opening a JPEG file that work on many numbers at once.
+
+The blocks of a wide row are worked out 16 at a time in floats of 32 bits, and those of a row of one
+block alone in floats of 64: both must give the same samples, whatever the coefficients are. The
+colours are worked out in numbers of 16 bits: they must be those of the formulas in `jpeg_colors`,
+which this program follows pixel by pixel.
+"""
+
+from random import Random
+
+from jpeg_colors import colored
+from jpeg_pixels import Component, plane
+
+ACROSS: Final = 37  # blocks in a row: two full groups of 16 and a few more
+DOWN: Final = 6
+
+
+def part(
+    first: int, down: int, across: int, rows: int, columns: int, table: Array[int, 1]
+) -> Component:
+    """A channel of `rows` by `columns` samples with its blocks from `first` on. It has `down` by
+    `across` samples in a group."""
+    wide = (columns + 7) // 8
+    return Component(table.copy(), first, (rows + 7) // 8, wide, rows, columns, down, across, 0, 0)
+
+
+def different_samples(
+    random: InOut[Random], most: int, count: int, step: int, table: Array[int, 1]
+) -> int:
+    """How many samples differ between blocks worked out together and alone. Each block has up to
+    `count` coefficients of up to `most`, in every row and column that `step` divides."""
+    numbers: Array[i16, 2] = Array.zeros((DOWN * ACROSS, 64), i16)
+    for block in range(DOWN * ACROSS):
+        numbers[block, 0] = i16(random.randint(-1000, 1000))
+        for _ in range(random.randint(0, count)):
+            row, column = random.randrange(0, 8, step), random.randrange(0, 8, step)
+            numbers[block, 8 * row + column] = i16(random.randint(-most, most))
+    together = plane(numbers, part(0, 1, 1, 8 * DOWN, 8 * ACROSS, table))
+    different = 0
+    for block in range(DOWN * ACROSS):
+        alone = plane(numbers, part(block, 1, 1, 8, 8, table))
+        down, across = block // ACROSS, block % ACROSS
+        for i in range(8):
+            for j in range(8):
+                if together[down, i, 8 * across + j] != alone[0, i, j]:
+                    different += 1
+    return different
+
+
+def between(pixel: int, shared: int, size: int) -> tuple[int, int, int]:
+    """The two of `size` samples around `pixel`, and the way from the first to the second in parts
+    of which `2 * shared` are the whole."""
+    twice = max(0, 2 * pixel + 1 - shared)
+    first = twice // (2 * shared)
+    return min(first, size - 1), min(first + 1, size - 1), twice % (2 * shared)
+
+
+def chroma(samples: Array[u8, 3], row: int, column: int, way: tuple[int, int, int, int]) -> int:
+    """The chroma of a pixel less 128, times 4 and the pixels that share one. `way` is how many do
+    down and across, and the channel's height and width."""
+    down, across, rows, columns = way
+    above, below, low = between(row, down, rows)
+    left, right, late = between(column, across, columns)
+    upper = (2 * across - late) * int(samples[above // 8, above % 8, left])
+    upper += late * int(samples[above // 8, above % 8, right])
+    lower = (2 * across - late) * int(samples[below // 8, below % 8, left])
+    lower += late * int(samples[below // 8, below % 8, right])
+    return (2 * down - low) * upper + low * lower - 512 * down * across
+
+
+def bounded(level: int) -> int:
+    """`level` as a sample of 8 bits."""
+    return max(0, min(255, level))
+
+
+def noise(random: InOut[Random], part: Component) -> Array[u8, 3]:
+    """Random samples for the blocks of `part`."""
+    samples: Array[u8, 3] = Array.zeros((part.blocks_down, 8, 8 * part.blocks_across), u8)
+    for i in range(part.blocks_down):
+        for j in range(8):
+            for k in range(8 * part.blocks_across):
+                samples[i, j, k] = u8(random.randint(0, 255))
+    return samples
+
+
+def different_colours(
+    random: InOut[Random], down: int, across: int, height: int, width: int
+) -> int:
+    """How many samples of a random picture are not as the formulas say."""
+    table = Array.zeros(64, int)
+    rows, columns = (height + down - 1) // down, (width + across - 1) // across
+    first = part(0, down, across, height, width, table)
+    second = part(0, 1, 1, rows, columns, table)
+    planes = [noise(random, first), noise(random, second), noise(random, second)]
+    found = colored(planes, [first.copy(), second.copy(), second.copy()], height, width, True)
+    unit = 1048576.0 / float(down * across)
+    red_red, green_blue = round(1.402 * unit), round(0.344136286201022 * unit)
+    green_red, blue_blue = round(0.714136286201022 * unit), round(1.772 * unit)
+    half = 1 << 21
+    way = (down, across, rows, columns)
+    different = 0
+    for row in range(height):
+        for column in range(width):
+            light = int(planes[0][row // 8, row % 8, column])
+            blue = chroma(planes[1], row, column, way)
+            red = chroma(planes[2], row, column, way)
+            right = (
+                bounded(light + ((red_red * red + half) >> 22)),
+                bounded(light + ((half - green_blue * blue - green_red * red) >> 22)),
+                bounded(light + ((blue_blue * blue + half) >> 22)),
+            )
+            if int(found[row, column, 0]) != right[0]:
+                different += 1
+            if int(found[row, column, 1]) != right[1]:
+                different += 1
+            if int(found[row, column, 2]) != right[2]:
+                different += 1
+    return different
+
+
+def main() -> None:
+    random = Random(1)
+    table = Array.fill(64, 1)
+    for i in range(64):
+        table[i] = 1 + i // 4
+    for most, count in [(3, 4), (40, 20), (500, 64), (2000, 64)]:
+        print(f"up to {most}:", different_samples(random, most, count, 1, table), "samples differ")
+    # Rows and columns 0 and 4 alone give eighths of a level, of which many are halves.
+    print("eighths:", different_samples(random, 40, 4, 4, table), "samples differ")
+    for down, across in [(1, 1), (1, 2), (2, 1), (2, 2), (1, 4), (2, 4)]:
+        wrong = different_colours(random, down, across, 101, 203)
+        wrong += different_colours(random, down, across, 1, 1)
+        print(f"{down} by {across}:", wrong, "colours differ")

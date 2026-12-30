@@ -3,8 +3,8 @@ lays it out. A program cannot import this file.
 
 `read_jpeg` takes files of 8 bits a sample, grey or in three colours, whose scans are Huffman coded,
 one after another (baseline and extended) or in finer and finer steps (progressive). That is what
-cameras, phones and web pages use. `jpeg_codes` decodes the blocks and `jpeg_pixels` turns their
-coefficients into colours.
+cameras, phones and web pages use. `jpeg_codes` decodes the blocks, `jpeg_pixels` turns their
+coefficients into samples and `jpeg_colors` makes the picture of those.
 
 A file from a stranger gives a picture or an `OSError`. A scan that is cut short, a code that does
 not exist or scans out of the standard's order are errors, where libjpeg goes on with what it has.
@@ -25,7 +25,8 @@ from jpeg_codes import (
     whole_block,
     zigzag,
 )
-from jpeg_pixels import Component, colored, plane
+from jpeg_colors import colored
+from jpeg_pixels import Component, plane
 
 _MANY: Final = 200  # groups of blocks, for which a larger table pays
 _MOST_SCANS: Final = 100  # encoders write about 10; each costs time however short it is
