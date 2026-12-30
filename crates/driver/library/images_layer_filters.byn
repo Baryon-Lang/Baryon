@@ -23,7 +23,7 @@ class Filtered(Struct):
 
     filters: list[LayerFilter]  # at least one, the first to be used first
     before: Image  # the pixels before them, of any mode with alpha
-    at: tuple[int, int]  # where its upper left corner lies in the picture
+    at: tuple[int, int]  # where its upper left corner lies in the layer's
 
     def pixels(self, size: tuple[int, int], mode: str) -> Raises[Image, ValueError]:
         """What of `before` lies in a picture of `size`, a width and a height, in `mode`."""

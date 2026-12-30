@@ -19,8 +19,8 @@ from images.selections import Selection
 from images_blend import Blend, Composite, usual_composite
 from images_colors import encoded
 from images_guides import Guides
+from images_layer_filters import Filtered, LayerFilter
 from images_layered import Layer
-from images_limit import MOST_PIXELS
 from xcf_guides import guides_of, has_outside
 from xcf_paths import own_name, paths_of
 from xcf_read import (
@@ -68,9 +68,12 @@ class GimpPicture(Struct):
 
 
 def gimp_picture(
-    data: Owned[Array[u8, 1]], most_pixels: int = MOST_PIXELS
+    data: Owned[Array[u8, 1]], most_pixels: int,
+    filters_in: Callable[[Xcf, XcfLayer], Raises[list[LayerFilter], OSError]],
 ) -> Raises[GimpPicture, OSError]:
-    """The picture in `data`, all bytes of an XCF file, as `layered` takes it.
+    """The picture in `data`, all bytes of an XCF file, as `layered` takes it. `filters_in` reads
+    the filters of a layer that has some, or refuses them as `no_filters` does. Its `image` is still
+    what it is without them.
 
     # Errors
 
@@ -91,7 +94,7 @@ def gimp_picture(
             inside = waiting.pop()
         while len(waiting) < depth:
             waiting.append([])
-        waiting[depth - 1].append(_layer(file, file.layers[i], inside))
+        waiting[depth - 1].append(_layer(file, file.layers[i], inside, filters_in))
     depth = 8 if file.precision == 150 else 32
     if file.precision == 250:
         depth = 16
@@ -130,12 +133,21 @@ def _check_order(layers: list[XcfLayer]) -> Raises[None, OSError]:
         is_group = layer.is_group
 
 
-def _layer(file: Xcf, given: XcfLayer, inside: Owned[list[Layer]]) -> Raises[Layer, OSError]:
+def no_filters(file: Xcf, given: XcfLayer) -> Raises[list[LayerFilter], OSError]:
+    """Refuses the filters of the layer `given`: its pixels are those before them, so the picture
+    would look wrong. A program that does not use them has no use for the code of every filter."""
+    raise bad_xcf(
+        f"layer \"{given.name}\" has filters, which `images.gimp_filters` reads"
+    )
+
+
+def _layer(
+    file: Xcf, given: XcfLayer, inside: Owned[list[Layer]],
+    filters_in: Callable[[Xcf, XcfLayer], Raises[list[LayerFilter], OSError]],
+) -> Raises[Layer, OSError]:
     """The layer `given`, or the group of the layers `inside`."""
     if last(given.properties, FLOATING) >= 0:
         raise bad_xcf("it has a floating selection: anchor it in GIMP and save again")
-    if given.effects > 0:
-        raise bad_xcf(f"layer \"{given.name}\" has effects, which are not read: merge them in GIMP")
     mode = Blend.NORMAL
     is_older = given.mode >= 0 and given.mode < FIRST_MODE
     if not (given.is_group and given.mode == PASSES):
@@ -149,6 +161,9 @@ def _layer(file: Xcf, given: XcfLayer, inside: Owned[list[Layer]]) -> Raises[Lay
         made = Layer(_image(file, given.pixels), mode, at=(given.left, given.top))
         if len(given.mask.data) > 0:
             made.mask = _selection(_shares(file, given.mask))
+    if len(given.effects) > 0:
+        filters = filters_in(file, given)
+        made.filtered = [Filtered(filters, made.image.copy(), (0, 0))]
     made.name = given.name.copy()
     made.is_older = is_older
     made.in_numbers = _is_in_numbers(file, given)

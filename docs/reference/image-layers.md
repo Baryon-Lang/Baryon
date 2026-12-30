@@ -411,9 +411,10 @@ memory is taken for it, because a small file can claim to hold a very large pict
 
 Metadata and the letters of a text layer are left out; the text's pixels are kept. So is the
 colour profile, which [`profile_in`](image-profiles.md) reads. Something whose absence would make
-the picture look wrong is an error instead: layer effects, a floating selection, and the modes
-Dissolve, Behind, Erase, Merge and Split. The message names the layer, so that you can merge it in
-GIMP.
+the picture look wrong is an error instead: a floating selection, and the modes Dissolve, Behind,
+Erase, Merge and Split. The message names the layer, so that you can merge it in GIMP. Layers with
+filters, which GIMP 3 marks with fx, are read by [`open_filtered`](image-gimp-filters.md) of
+`images.gimp_filters`.
 
 ## Saving an XCF file
 
