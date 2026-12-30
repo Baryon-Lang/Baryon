@@ -6,9 +6,9 @@ layer anew from the old one, so no change is laid on another.
 
 import gui
 import math
-from filters import Filter, Group, parts_of, settings_of
+from filters import Filter, Group, is_slow, parts_of, settings_of
 from images import Image
-from images.editing import Editor
+from images.editing import Editor, LayerFilter
 from images.filters import curves
 from listing import named
 from making import made_by
@@ -27,6 +27,33 @@ def _start_of(filter: Filter) -> tuple[list[f64], list[list[tuple[f64, f64]]]]:
     return values, points
 
 
+def filter_in(kept: LayerFilter) -> Raises[Filter, ValueError]:
+    """Which filter a layer kept."""
+    for number in range(Filter.FEW_SHADES.value + 1):
+        if named(Filter(number).name) == kept.name:
+            return Filter(number)
+    raise ValueError(f"the filter {kept.name} is not known here")
+
+
+def settings_in(
+    kept: LayerFilter
+) -> Raises[tuple[list[f64], list[list[tuple[f64, f64]]]], ValueError]:
+    """The settings and the curves that `Trial.kept` wrote down."""
+    filter = filter_in(kept)
+    values, points = _start_of(filter)
+    count = len(values)
+    if filter == Filter.CURVES:
+        points = []
+        at = count
+        while at < len(kept.settings):
+            part: list[tuple[f64, f64]] = []
+            for k in range(int(kept.settings[at])):
+                part.append((kept.settings[at + 2 * k + 1], kept.settings[at + 2 * k + 2]))
+            at += 2 * len(part) + 1
+            points.append(part)
+    return kept.settings[:count].copy(), points
+
+
 class Trial(Struct):
     """A filter that a person tries on a layer, with its settings so far."""
 
@@ -41,6 +68,10 @@ class Trial(Struct):
     group: list[Filter]  # what the panel can turn to, none for one filter alone
     is_whole: bool  # whether a stand-in needs the whole picture, as in `Group`
     is_shown: bool  # whether the picture shows what the filter does
+    can_stay: bool = False  # whether the layer can keep the filter, to be changed later
+    stays: bool = False  # whether a person wants that
+    is_kept: bool = False  # whether the step made so far keeps it
+    others: list[LayerFilter] = []  # the filters that the layer has already
 
     def begin(filter: Filter, layer: Image) -> Raises[Trial, ValueError]:
         """The first try of `filter` on `layer`, one with alpha."""
@@ -60,6 +91,39 @@ class Trial(Struct):
         made.group = group.filters()
         made.is_whole = group.is_whole
         return made
+
+    def again(kept: LayerFilter, layer: Image) -> Raises[Trial, ValueError]:
+        """The filter that a layer kept, with its settings, on `layer`, what it works on."""
+        made = Trial.begin(filter_in(kept), layer)
+        made.values, made.points = settings_in(kept)
+        made.is_shown = kept.visible
+        return made
+
+    def start(
+        self: InOut[Self], editor: InOut[Editor]
+    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+        """Begins a step that changes nothing yet. The filter stays on the chosen layer of `editor`
+        unless a person says otherwise, but on a mask, or where only a part is selected, it is used
+        once and for all."""
+        self.can_stay = not editor.is_on_mask and editor.selection() is None
+        self.stays = self.can_stay
+        self.is_kept = self.can_stay
+        self.others = editor.filters()
+        changed = self._put(editor, self.before, False)
+        editor.name_step(self.title())
+        return changed
+
+    def kept(self) -> LayerFilter:
+        """The filter and its settings as a layer keeps them: the numbers of the sliders, and for
+        Curves the points of each part, after how many there are."""
+        settings = self.values.copy()
+        if self.filter == Filter.CURVES:
+            for part in self.points:
+                settings.append(float(len(part)))
+                for x, y in part:
+                    settings.append(x)
+                    settings.append(y)
+        return LayerFilter(named(self.filter.name), settings, self.is_shown)
 
     def turn_to(self: InOut[Self], filter: Filter) -> None:
         """Tries another filter, with its first settings."""
@@ -81,20 +145,29 @@ class Trial(Struct):
 
     def waits(self) -> bool:
         """Whether a large picture is to wait for Keep, because the filter takes seconds for it."""
-        slow = [
-            Filter.SMOOTH_SURFACES, Filter.MOTION_BLUR, Filter.LENS_BLUR, Filter.SMOOTH_STEPS,
-            Filter.NEON,
-        ]
-        return self.is_whole or self.filter in slow
+        return self.is_whole or is_slow(self.filter)
 
     def change(
-        self, editor: InOut[Editor]
+        self: InOut[Self], editor: InOut[Editor]
     ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
         """Puts what the filter makes on the chosen layer of `editor`, and gives the part that
         changed."""
-        changed = editor.replace(self.made(), same_step=True)
+        if self.stays != self.is_kept:
+            editor.undo()  # the step so far is one of the other kind
+            self.is_kept = self.stays
+        changed = self._put(editor, self.made(), True)
         editor.name_step(named(self.filter.name))
         return changed
+
+    def _put(
+        self, editor: InOut[Editor], image: Image, same_step: bool
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Puts `image` on the chosen layer, with the filter or in place of its pixels."""
+        if not self.is_kept:
+            return editor.replace(image, same_step=same_step)
+        filters = self.others.copy()
+        filters.append(self.kept())
+        return editor.change_filters(filters, image, same_step=same_step)
 
     def small(
         self, editor: InOut[Editor], view: gui.View
@@ -160,6 +233,10 @@ class Trial(Struct):
         if is_shown != self.is_shown:
             self.is_shown = is_shown
             changed = True
+        if self.can_stay:
+            stays = ui.check_box("Can be changed later", self.stays)
+            changed = changed or stays != self.stays
+            self.stays = stays
         if changed:
             ui.again()  # the chart was drawn before the mouse changed it
         return changed

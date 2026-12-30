@@ -97,7 +97,7 @@ def center(pixels: Array[u8, 3]) -> tuple[f64, f64]:
 
 
 def is_alike(
-    editor: Editor, handles: Handles, near: f64
+    editor: Editor, handles: InOut[Handles], near: f64
 ) -> Raises[bool, RuntimeError | ValueError]:
     """Whether the stand-in looks like the whole picture drawn as small, and what is on the layer
     lies in the same place, as `near` as that in pixels."""

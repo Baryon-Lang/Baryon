@@ -50,7 +50,8 @@ class Listing(Struct):
         side = int(_SIDE * scale)
         for k in range(count):
             row = count - 1 - k
-            self.rows[row].text = editor.layers[k].name.copy()
+            has_filters = len(editor.layers[k].filtered) > 0
+            self.rows[row].text = f"{editor.layers[k].name}{'  fx' if has_filters else ''}"
             self.rows[row].on = editor.layers[k].visible
             self.rows[row].depth = editor.layers[k].depth
             if is_new or is_changed and (k == editor.chosen or editor.layers[k].is_group):

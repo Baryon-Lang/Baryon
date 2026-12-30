@@ -44,7 +44,7 @@ class Cage(Struct):
         return True
 
     def change(
-        self, editor: InOut[Editor]
+        self: InOut[Self], editor: InOut[Editor]
     ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
         """Bends the chosen layer of `editor`, and gives the part that changed."""
         changed = editor.replace(self._made_of(self.before, 1.0), same_step=True)
