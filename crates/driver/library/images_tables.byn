@@ -133,7 +133,8 @@ def load_float(sample: f32, tables: Tables) -> f64:
 
 
 def store_byte(light: f64, tables: Tables) -> u8:
-    """The 8-bit sample nearest to `light`."""
+    """The 8-bit sample nearest to `light`. The `tables` have to be those of `byte_tables` or
+    `byte_tables_back`: a question whether they are would take a tenth of the time of a blur."""
     kept = max(0.0, min(light, 1.0))
     # Both places are inside, so the two checks are left out, a quarter of the time: `kept` is 0 to
     # 1, for a NaN too, and `starts` holds samples. The light of 255.5, the last in `ends`, is above
@@ -209,9 +210,11 @@ def word_at_number(number: f64, tables: Tables) -> u16:
 
 def quick_number(light: f64, tables: Tables) -> f64:
     """The sRGB number of `light`, 0 to 1, by the curve for 16 bits, without a power. It is right to
-    `NUMBER_ERROR`."""
+    `NUMBER_ERROR`. Without tables it takes a power."""
     if light <= 0.0031308:
         return light * 12.92
+    if tables.curve.size == 0:
+        return encoded(min(light, 1.0))
     place = _PIECES * sqrt(min(light, 1.0))
     piece = place + _WHOLE - _WHOLE
     first, apart = 3 * int(piece), place - piece
