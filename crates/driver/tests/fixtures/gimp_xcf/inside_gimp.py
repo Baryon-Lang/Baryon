@@ -169,11 +169,12 @@ def refused():
 
 
 def pasted():
-    """A picture with something pasted that still floats above a layer, and over its edge."""
+    """A picture with something pasted that still floats above a layer, below another."""
     image = Gimp.Image.new(12, 10, TYPES["RGB"])
     for name, kind, box, color in [
         ("Below", "RGB_IMAGE", (0, 0, 12, 10), "#4080c0"),
         ("Above", "RGBA_IMAGE", (2, 2, 7, 6), "#e0a040"),
+        ("Over", "RGBA_IMAGE", (5, 0, 4, 10), "#20c040"),
     ]:
         kind = getattr(Gimp.ImageType, kind)
         layer = Gimp.Layer.new(image, name, box[2], box[3], kind, 100.0, MODES.NORMAL)
@@ -181,8 +182,8 @@ def pasted():
         layer.set_offsets(box[0], box[1])
         Gimp.context_set_foreground(Gegl.Color.new(color))
         layer.edit_fill(Gimp.FillType.FOREGROUND)
-    image.select_rectangle(Gimp.ChannelOps.REPLACE, 3, 3, 5, 4)
-    Gimp.Selection.float(image, [layer], 3, 2)
+    image.select_rectangle(Gimp.ChannelOps.REPLACE, 2, 3, 5, 2)
+    Gimp.Selection.float(image, [image.get_layer_by_name("Above")], 1, 1)
     save(image, "floating-plain")
 
 

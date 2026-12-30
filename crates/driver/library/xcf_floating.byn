@@ -4,9 +4,18 @@ GIMP's own format. A program cannot import this file.
 What a person pastes in GIMP floats above a layer until it is anchored to that or made a layer. A
 file saved before then holds it as one more layer, whose property 5 says where in the file the layer
 starts that it belongs to. It becomes a layer here, as GIMP's To New Layer makes it one.
+
+GIMP shows the two as if the floating part were already anchored: it mixes that with its layer alone
+and does to both what the layer asks for. A layer on top looks the same only when there is nothing
+of that to do, which is what this file finds out.
 """
 
-from xcf_read import FLOATING, Xcf, XcfLayer, bad_xcf, last, place_at
+from xcf_read import (
+    COMPOSITE_MODE, FLOATING, VISIBLE, Xcf, XcfLayer, bad_xcf, last, place_at, setting,
+)
+
+ALPHA_LOCK: Final = 10  # the property that keeps a layer clear where it is clear
+UNION: Final = 1  # the way to composite that keeps all of both; 0 also stands for it
 
 
 def check_floating(file: Xcf, given: XcfLayer) -> Raises[None, OSError]:
@@ -15,18 +24,29 @@ def check_floating(file: Xcf, given: XcfLayer) -> Raises[None, OSError]:
 
     # Errors
 
-    `OSError` when it floats above a mask or a channel, or above a layer that is faded, masked,
-    filtered or mixed in another way than usual: GIMP does all of that to the two together."""
+    `OSError` when it is not mixed as usual, or when what lies right below it is not a layer that it
+    belongs to, in the same group, and that shows, plain, with its alpha free to change."""
     k = last(given.properties, FLOATING)
     if k < 0:
         return
     place = place_at(file.data, given.properties[k].start, 8 if file.version >= 11 else 4)
-    if not any(layer.place == place and _is_plain(layer) for layer in file.layers):
-        raise bad_xcf("it has a floating selection: anchor it in GIMP and save again")
+    for i in range(1, len(file.layers)):
+        if file.layers[i].place == place and file.layers[i - 1].place == given.place:
+            is_near = len(file.layers[i].path) == len(given.path)
+            if is_near and _is_usual(file, given) and _is_plain(file, file.layers[i]):
+                return
+    raise bad_xcf("it has a floating selection: anchor it in GIMP and save again")
 
 
-def _is_plain(layer: XcfLayer) -> bool:
-    """Whether `layer` is mixed as usual, in full, and has nothing that changes how it looks."""
-    is_usual = layer.mode == 0 or layer.mode == 28  # Normal, of GIMP 2.8 and of today
+def _is_usual(file: Xcf, layer: XcfLayer) -> Raises[bool, OSError]:
+    """Whether `layer` covers what is below it, as the mode Normal does."""
+    is_normal = layer.mode == 0 or layer.mode == 28  # that of GIMP 2.8 and of today
+    return is_normal and abs(setting(file.data, layer.properties, COMPOSITE_MODE, 0)) <= UNION
+
+
+def _is_plain(file: Xcf, layer: XcfLayer) -> Raises[bool, OSError]:
+    """Whether `layer` shows in full, and has nothing that changes how it or a part on it looks."""
+    shows = setting(file.data, layer.properties, VISIBLE, 1) != 0 and layer.opacity == 1.0
+    is_locked = setting(file.data, layer.properties, ALPHA_LOCK, 0) != 0
     has_more = layer.is_group or len(layer.mask.data) > 0 or len(layer.effects) > 0
-    return is_usual and layer.opacity == 1.0 and not has_more
+    return shows and _is_usual(file, layer) and not is_locked and not has_more

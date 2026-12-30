@@ -436,9 +436,10 @@ Metadata and data that plug-ins attached to the picture are left out. So is the 
 which [`profile_in`](image-profiles.md) reads. Something whose absence would make the picture look
 wrong is an error instead: the modes Dissolve, Behind, Erase, Merge and Split. The message names the
 layer, so that you can merge it in GIMP. What was pasted and still floated above a layer when the
-file was saved becomes a layer of its own, as GIMP's To New Layer makes it one. Above a mask, a
-channel or a layer that is faded, masked, filtered or in a mode other than Normal it is an error:
-GIMP mixes the two first. Names from before GIMP 2, which had one byte a letter, are read as Latin-1.
+file was saved becomes a layer of its own, as GIMP's To New Layer makes it one. It is an
+error when it has a mode other than Normal, or floats above a mask, a channel or a layer that is
+hidden, faded, masked, filtered, in another mode or locked against a change of its alpha: GIMP mixes
+the two first. Names from before GIMP 2, which had one byte a letter, are read as Latin-1.
 Layers with filters, which GIMP 3 marks with fx, are read by [`open_filtered`](image-gimp-filters.md) of `images.gimp_filters`.
 
 ### Locks, colour tags and data of plug-ins
