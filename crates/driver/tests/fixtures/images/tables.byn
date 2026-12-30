@@ -1,11 +1,14 @@
 """The way from light to 16-bit samples in `images_tables`, which works most of them out by a
-parabola, against the power itself: every sample has to be the same.
+parabola, against the power itself: every sample has to be the same. So it has to be without tables,
+where each light takes a power.
 """
 
 from math import inf, nan
 
 from images_colors import encoded, linear
-from images_tables import store_word, to_word, word_tables_back
+from images_tables import (
+    NUMBER_ERROR, no_tables, quick_number, store_word, to_word, word_tables_back
+)
 
 
 def main() -> None:
@@ -24,3 +27,17 @@ def main() -> None:
         seen += 1
         apart += int(store_word(light, tables) != to_word(encoded(light) * 65535.0))
     print(seen, "lights, samples that differ:", apart)
+    print("without tables:", differ_without())
+
+
+def differ_without() -> int:
+    """How many lights get another sample, or another sRGB number, without tables than with them."""
+    words, none = word_tables_back(), no_tables()
+    apart = 0
+    for i in range(-300, 100300):
+        light = i / 100000.0
+        apart += int(store_word(light, none) != store_word(light, words))
+        apart += int(abs(quick_number(light, none) - quick_number(light, words)) > NUMBER_ERROR)
+    for light in [inf, -inf, nan]:
+        apart += int(store_word(light, none) != store_word(light, words))
+    return apart
