@@ -721,6 +721,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "interpolate",
     "interpolate_banded",
     "interpolate_bispev",
+    "interpolate_bispev_grid",
     "interpolate_bivariate",
     "interpolate_bspline",
     "interpolate_clough",
