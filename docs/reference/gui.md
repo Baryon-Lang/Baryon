@@ -139,6 +139,10 @@ if use.moved >= 0:
 | `switched` | The row whose box was clicked, or -1 |
 | `picture` | Which picture of the chosen row was clicked, or -1 |
 | `moved`, `to`, `depth` | The row that was pulled and let go, or -1, the row it was let go above, `len(rows)` below the last, and how far to the right |
+| `first`, `shown` | The highest row that is in sight, and how many are from there on: a program with many rows need only make the pictures of those |
+
+A row with `has_box=False` has no box. `row_height=72.0` makes the rows higher than the usual 40
+units of the desktop, and the pictures may be 8 units less than that.
 
 A line shows where a pulled row will go. Space turns the box of the chosen row, and the arrow keys,
 Home and End choose a row as in a `list_box`.
@@ -239,6 +243,7 @@ of it 7 to 20 ms.
 | Call | What it gives |
 | --- | --- |
 | `gui.open_file(ui, title, folder="", endings=[])` | The path of a file the person chose, or `None` |
+| `gui.open_file(ui, title, folder="", endings=[], preview=small)` | The same, and the dialog shows [pictures of the files](#pictures-of-the-files) |
 | `gui.save_file(ui, title, name="", folder="")` | The path to save under, or `None`. Nothing is written yet |
 
 Both show the folders and files in the program's own window until the person has chosen, as
@@ -252,6 +257,37 @@ if ui.button("Open"):
     if path is not None:
         photo = Image.open(path)
 ```
+
+### Pictures of the files
+
+`open_file` with `preview` shows a small picture before the name of each file, and at the right one
+of the chosen file, up to 256 units of the desktop wide and high. `gui` reads no pictures itself, so
+that a program without them stays small: `preview` is a function of the program's, which gets a path
+and a number of pixels and gives the picture, no wider and no higher than that. A file for which it
+raises an error has none.
+
+```python
+import gui
+from images import Image
+
+
+def small(path: str, side: int) -> Raises[Array[u8, 3], OSError | ValueError]:
+    photo = Image.open(path)
+    photo.thumbnail((side, side))
+    return photo.convert("RGB").to_array(u8)
+
+
+def main() -> Raises[None, gui.WindowError | ValueError]:
+    ui = gui.open("Photographs", 900, 600)
+    path = gui.open_file(ui, "Open a picture", endings=[".jpg", ".png"], preview=small)
+    if path is not None:
+        print(path)
+```
+
+The dialog makes the pictures one after another while the person does nothing, the chosen file's
+first and then those of the rows that show, and keeps them until another folder shows. What the
+person does meanwhile waits for the one picture that is being made: about 0.13 seconds for a JPEG
+photograph of 12 million pixels in a release build, on 4 cores.
 
 ## A small photo editor
 

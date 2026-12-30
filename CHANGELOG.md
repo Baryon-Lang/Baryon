@@ -9,6 +9,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Pictures of the files in the Open dialog**: [`gui.open_file(ui, preview=small)`](docs/reference/gui.md#pictures-of-the-files)
+  shows a small picture before each name and a large one of the chosen file, as the example photo
+  editor does. The rows of `ui.picture_list` may be higher (`row_height=`) and have no box
+  (`Row(has_box=False)`), and `ListUse` says which are in sight (roadmap 4.8.203).
 - **Split view and settings kept by a name** in the example photo editor: a line in the picture has
   it without the filter at the left and with it at the right, and the menu Settings keeps what a
   filter is set to for other pictures (roadmap 4.8.200).

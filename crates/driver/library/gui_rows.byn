@@ -10,8 +10,8 @@ from gui_canvas import Box, Canvas
 from gui_input import Input
 from gui_popup import ACCENT, EDGE, FIELD, INK, TEXT
 
-ROW_HEIGHT: Final = 40.0  # how high a row is
-_PICTURE: Final = 32.0  # how wide and high the place of a picture is
+ROW_HEIGHT: Final = 40.0  # how high a row is, unless the program says otherwise
+_ROOM: Final = 8.0  # how much higher a row is than the place of a picture, which is as wide as high
 _BOX: Final = 16.0  # how wide and high the box is
 _START: Final = 28.0  # where a picture starts, right of the box
 _DEEPER: Final = 14.0  # how much further in a row of the next depth starts
@@ -22,9 +22,10 @@ class Row(Struct):
     """A row of `ui.picture_list`."""
 
     text: str  # what it says
-    pictures: list[Array[u8, 3]] = []  # beside each other, at most 32 by 32 units of the desktop
+    pictures: list[Array[u8, 3]] = []  # beside each other, 8 units smaller than a row is high
     on: bool = True  # whether its box is ticked
     depth: int = 0  # how far in it starts, 1 for what belongs to a row of depth 0
+    has_box: bool = True  # whether it has a box to switch it on and off
 
 
 class ListUse(Struct, Copy):
@@ -37,6 +38,8 @@ class ListUse(Struct, Copy):
     moved: int  # the row that was pulled to another place
     to: int  # above which row that is, or as many as there are for the end
     depth: int  # how far in it was pulled to, as `Row.depth`, but it may be less than 0
+    first: int = 0  # the highest row that shows
+    shown: int = 0  # how many show from there on, some of them in part
 
 
 class Pull(Struct, Copy):
@@ -55,12 +58,12 @@ def no_pull() -> Pull:
 
 def use_rows(
     rows: list[Row], chosen: int, inside: Box, scroll: f64, input: Input, has_keys: bool,
-    pull: InOut[Pull], scale: f64
+    pull: InOut[Pull], scale: f64, high: f64
 ) -> ListUse:
-    """What the mouse and the keyboard do with `rows` in the place `inside`, scrolled down by
-    `scroll` pixels. `has_keys` says whether the list has the keyboard, and `pull` is the row that
-    the mouse holds, which this keeps up to date."""
-    step = ROW_HEIGHT * scale
+    """What the mouse and the keyboard do with `rows`, each `high` units of the desktop, in the place
+    `inside`, scrolled down by `scroll` pixels. `has_keys` says whether the list has the keyboard,
+    and `pull` is the row that the mouse holds, which this keeps up to date."""
+    step = high * scale
     last = len(rows) - 1
     use = ListUse(max(min(chosen, last), -1), -1, -1, -1, 0, 0)
     if input.pressed:
@@ -68,12 +71,13 @@ def use_rows(
     if input.pressed and inside.holds(input.x, input.y):
         row = math.floor((input.y - inside.y + scroll) / step)
         along = input.x - inside.x
-        if row <= last and along < _START * scale:
+        if row <= last and rows[row].has_box and along < _START * scale:
             use.switched = row
         elif row <= last:
             use.chosen = row
-            start = scale * (_START + _DEEPER * float(rows[row].depth))
-            picture = math.floor((along - start) / (scale * (_PICTURE + 4.0)))
+            picture = math.floor(
+                (along - scale * _start_of(rows[row])) / (scale * (high - _ROOM + 4.0))
+            )
             if picture >= 0 and picture < len(rows[row].pictures):
                 use.picture = picture
             pull.row = row
@@ -87,7 +91,7 @@ def use_rows(
             pull.is_far = True
         if input.released and pull.is_far:
             use.moved = pull.row
-            use.to = _gap_at(rows, inside, scroll, input.y, scale)
+            use.to = _gap_at(rows, inside, scroll, input.y, step)
             deeper = round((input.x - pull.x) / (_DEEPER * scale))
             use.depth = rows[pull.row].depth + deeper
         if input.released:
@@ -101,24 +105,32 @@ def use_rows(
             use.chosen = 0
         elif input.key == "end":
             use.chosen = last
-        elif input.key == "space":
+        elif input.key == "space" and use.chosen >= 0 and rows[use.chosen].has_box:
             use.switched = use.chosen
     return use
 
 
-def _gap_at(rows: list[Row], inside: Box, scroll: f64, y: f64, scale: f64) -> int:
-    """The place between two rows that is nearest to `y`, as the row that lies under it."""
-    place = math.floor((y - inside.y + scroll) / (ROW_HEIGHT * scale) + 0.5)
+def _start_of(row: Row) -> f64:
+    """Where the first picture of `row` starts, in units of the desktop."""
+    return (_START if row.has_box else 4.0) + _DEEPER * float(row.depth)
+
+
+def _gap_at(rows: list[Row], inside: Box, scroll: f64, y: f64, step: f64) -> int:
+    """The place between two rows of `step` pixels that is nearest to `y`, as the row that lies
+    under it."""
+    place = math.floor((y - inside.y + scroll) / step + 0.5)
     return min(max(place, 0), len(rows))
 
 
 def draw_rows(
     canvas: InOut[Canvas], rows: list[Row], chosen: int, inside: Box, scroll: f64, y: f64,
-    pull: Pull, scale: f64
+    pull: Pull, scale: f64, high: f64
 ) -> None:
-    """Draws `rows` in the place `inside`, and a line where the pulled row would go for the mouse at
-    the height `y`."""
-    step = ROW_HEIGHT * scale
+    """Draws `rows`, each `high` units of the desktop, in the place `inside`, and a line where the
+    pulled row would go for the mouse at the height `y`."""
+    step = high * scale
+    side = _BOX * scale
+    room = (high - _ROOM) * scale
     canvas.clip = inside
     first = math.floor(scroll / step)
     end = min(first + math.ceil(inside.height / step) + 1, len(rows))
@@ -126,24 +138,24 @@ def draw_rows(
         top = inside.y + step * float(row) - scroll
         if row == chosen:
             canvas.rectangle(Box(inside.x, top, inside.width, step), 0.0, ACCENT)
-        side = _BOX * scale
-        mark = Box(inside.x + 6.0 * scale, top + 0.5 * (step - side), side, side)
-        canvas.rectangle(mark, 3.0 * scale, EDGE)
-        within = Box(mark.x + scale, mark.y + scale, side - 2.0 * scale, side - 2.0 * scale)
-        canvas.rectangle(within, 2.0 * scale, FIELD)
-        if rows[row].on:
-            canvas.tick(mark, INK)
-        x = inside.x + scale * (_START + _DEEPER * float(rows[row].depth))
+        if rows[row].has_box:
+            mark = Box(inside.x + 6.0 * scale, top + 0.5 * (step - side), side, side)
+            canvas.rectangle(mark, 3.0 * scale, EDGE)
+            within = Box(mark.x + scale, mark.y + scale, side - 2.0 * scale, side - 2.0 * scale)
+            canvas.rectangle(within, 2.0 * scale, FIELD)
+            if rows[row].on:
+                canvas.tick(mark, INK)
+        x = inside.x + scale * _start_of(rows[row])
         for picture in rows[row].pictures:
-            high, wide, _ = picture.shape
-            left = math.floor(x + 0.5 * (_PICTURE * scale - float(wide)))
-            canvas.picture(picture, left, math.floor(top + 0.5 * (step - float(high))))
-            x += (_PICTURE + 4.0) * scale
+            tall, wide, _ = picture.shape
+            left = math.floor(x + 0.5 * (room - float(wide)))
+            canvas.picture(picture, left, math.floor(top + 0.5 * (step - float(tall))))
+            x += room + 4.0 * scale
         size = TEXT * scale
         color = FIELD if row == chosen else INK
         canvas.text(rows[row].text, x + 4.0 * scale, top + 0.5 * step + 0.36 * size, size, color)
     if pull.row >= 0 and pull.is_far:
-        gap = inside.y + step * float(_gap_at(rows, inside, scroll, y, scale)) - scroll
+        gap = inside.y + step * float(_gap_at(rows, inside, scroll, y, step)) - scroll
         gap = min(max(gap, inside.y + scale), inside.y + inside.height - scale)
         canvas.rectangle(Box(inside.x, gap - scale, inside.width, 2.0 * scale), 0.0, INK)
     canvas.clip_nothing()
