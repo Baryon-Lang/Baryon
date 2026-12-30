@@ -241,7 +241,7 @@ fn within(folder: &Path) -> Vec<PathBuf> {
 /// What tells one version of the file at `path` from another without reading it: the disk and place
 /// it is at, its size, and when its content and its record on the disk last changed. The last is
 /// set by the system at every change, and no program can set it back. `None` when there is no file.
-fn stamp(path: &Path) -> Option<Vec<u8>> {
+pub(crate) fn stamp(path: &Path) -> Option<Vec<u8>> {
     let found = fs::metadata(path).ok()?;
     let mut bytes = Vec::with_capacity(48);
     bytes.extend_from_slice(&found.dev().to_le_bytes());
