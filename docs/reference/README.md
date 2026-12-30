@@ -242,6 +242,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Bending pictures](image-distorts.md) | The filters of `images.filters` that move pixels: waves, whirls, balls and glass, the bend of a lens taken back, rings and mirrors, wind, blinds, banners and pages |
 | [Pictures seen through another](image-mapping.md) | The filters of `images.filters` that press a relief into a picture, pull it about by a second one, or show a panorama as a planet or through a camera |
 | [Pictures laid in pieces](image-tiles.md) | The filters of `images.filters` that lay copies of a picture beside each other, without a seam or as pieces of paper, or a picture into itself |
+| [Light in a photograph](image-lights.md) | The filters of `images.filters` that let light places glow or sparkle, darken the corners, or put a burst of light or a lamp in the lens into a picture |
 | [Relief, prints and tiles](image-prints.md) | The filters of `images.filters` that make a picture look hammered, engraved, printed in dots, shown on an old television or laid out of tiles |
 | [Image detail, edges and noise](image-detail.md) | The filters of `images.filters` that sharpen, take noise away or add it, split detail by size, and find edges, shapes and distances |
 | [Image tone mapping and dithering](image-range.md) | More of `images.filters`: a wide range of brightness brought onto a screen, contrast in dark and bright parts at once, greys that tell colours apart, and few colours that look like many |
