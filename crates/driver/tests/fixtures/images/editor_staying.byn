@@ -1,0 +1,115 @@
+"""Filters that stay on a layer of the example photo editor, whose files lie beside this one: used
+again, in another order, taken away, merged, and with Fill and Gradient below them."""
+
+import gui
+from filling import Filling
+from filters import Filter
+from images import Image
+from images.editing import Editor, LayerFilter
+from images.selections import Selection
+from staying import Staying, merge, put_back, used
+from trial import Trial
+
+
+def same(image: Image, other: Image) -> bool:
+    """Whether two images hold the same samples."""
+    return image.size == other.size and bool((image.to_array(u8) == other.to_array(u8)).all())
+
+
+def keep(editor: InOut[Editor], filter: Filter) -> Raises[None, RuntimeError | ValueError]:
+    """Tries `filter` on the chosen layer and keeps it."""
+    trial = Trial.begin(filter, editor.pixels())
+    trial.start(editor)
+    trial.change(editor)
+
+
+def is_right(editor: Editor) -> Raises[bool, RuntimeError | ValueError]:
+    """Whether the chosen layer shows what its filters make."""
+    filters = editor.filters()
+    return same(used(editor.unfiltered(), filters, 0, len(filters), 1.0), editor.pixels())
+
+
+def named(editor: Editor) -> list[str]:
+    """The names of the chosen layer's filters."""
+    return [each.name.copy() for each in editor.filters()]
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    layer = Image.new("RGBA", (40, 30), "orange")
+    layer.line([(0, 0), (39, 22)], "navy", width=3)
+    wrong = 0
+    for number in range(56):
+        trial = Trial.begin(Filter(number), layer)
+        for k in range(len(trial.values)):
+            trial.values[k] *= 0.9
+        trial.points[-1].insert(1, (0.25, 0.75))
+        wrong += 0 if same(Trial.again(trial.kept(), layer).made(), trial.made()) else 1
+    print("wrong:", wrong)
+
+    editor = Editor.from_image(layer)
+    editor.choose(0)
+    for filter in [Filter.NEGATIVE, Filter.TILES, Filter.RIPPLES]:
+        keep(editor, filter)
+    print(named(editor), len(editor.steps()), is_right(editor))
+    staying = Staying.begin(editor)
+    staying.filters[1].visible = False
+    staying._turn_to(0)
+    staying.change(editor)
+    print(named(editor), len(editor.steps()), is_right(editor))
+    moved = staying.filters.pop(2)
+    staying.filters.insert(0, moved)
+    staying._turn_to(0)
+    staying.change(editor)
+    print(named(editor), len(editor.steps()), is_right(editor))
+    while len(staying.filters) > 0:
+        staying.filters.pop()
+    staying.change(editor)
+    staying.change(editor)
+    print(named(editor), len(editor.steps()), same(editor.pixels(), layer))
+    editor.undo()
+    print(named(editor), is_right(editor))
+
+    # Not to be changed later: one step all the same.
+    trial = Trial.begin(Filter.TILES, editor.pixels())
+    trial.start(editor)
+    trial.stays = False
+    trial.change(editor)
+    print(named(editor), len(editor.steps()), same(editor.pixels(), trial.made()))
+    editor.undo()
+    merge(editor)
+    print(named(editor), len(editor.steps()))
+    try:
+        merge(editor)
+    except ValueError as error:
+        print(error)
+    editor.select(Selection.rectangle(editor.size, (0, 0, 10, 10)))
+    keep(editor, Filter.NEGATIVE)
+    print(named(editor))
+
+    # Fill and Gradient go below the filter, each in one step.
+    editor.select(None)
+    filling = Filling.first()
+    filling.threshold = 100.0
+    filling.fill(editor, (20.0, 15.0), "#000000")
+    dots = editor.pixels().to_array(u8)[5:26:20, 5, 0].copy()
+    print(named(editor), len(editor.steps()), editor.steps()[-1], is_right(editor), dots)
+    filling.pull(editor, (0.0, 0.0), (20.0, 0.0), "red")
+    filling.pull(editor, (0.0, 0.0), (40.0, 0.0), "red")
+    filling.end()
+    put_back(editor)
+    print(named(editor), len(editor.steps()), editor.steps()[-1], is_right(editor))
+    editor.undo()
+    print(named(editor), editor.steps_made)
+
+    # A large picture drawn small.
+    large = Editor.from_image(Image.new("RGB", (1600, 1200), "#4080c0"))
+    large.choose(0)
+    keep(large, Filter.NEGATIVE)
+    keep(large, Filter.TILES)
+    again = Staying.begin(large)
+    view = gui.view()
+    view.zoom = 0.25
+    view.place = gui.Box(0.0, 0.0, 400.0, 300.0)
+    small = again.small(large, view)
+    again.follow(small)
+    print(small.step, small.editor.flat[100, 100, :], large.flat[400, 400, :], again.waits())

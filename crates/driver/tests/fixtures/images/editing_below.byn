@@ -1,0 +1,159 @@
+"""What changes the pixels below the filters of a layer: strokes, fills and `replace` after
+`lift_filters`, each against the same change of a layer without filters (roadmap 4.8.12.7)."""
+
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor, LayerFilter
+from images.filters import gaussian_blur, invert
+from images.gimp_filters import use_filters
+from images.selections import Selection
+
+
+def used(image: Image, filters: list[LayerFilter]) -> Raises[Image, ValueError]:
+    """`image` after `filters`."""
+    made = image.copy()
+    for each in filters:
+        after = gaussian_blur(made, each.settings[0]) if each.name == "Blur" else invert(made)
+        made = each.masked(made, after)
+    return made
+
+
+def put_back(editor: InOut[Editor]) -> Raises[None, ValueError]:
+    """Uses the filters that were lifted off on what the layer shows."""
+    filters = editor.filters()
+    editor.change_filters(filters, used(editor.unfiltered(), filters), same_step=True)
+
+
+def same(image: Image, other: Image) -> bool:
+    """Whether two images hold the same samples."""
+    return image.mode == other.mode and bool((image.to_array(u16) == other.to_array(u16)).all())
+
+
+def is_right(editor: Editor) -> Raises[bool, ValueError]:
+    """Whether the chosen layer shows what its filters make."""
+    return same(used(editor.unfiltered(), editor.filters()), editor.pixels())
+
+
+def change(editor: InOut[Editor], way: int) -> Raises[None, ValueError]:
+    """Changes the chosen layer in one of six ways."""
+    size = 18.0
+    if way == 0:
+        editor.begin()
+        editor.paint((20.0, 20.0), (60.0, 30.0), Brush(size), "#d02020")
+        editor.paint((60.0, 30.0), (70.0, 50.0), Brush(size), "#d02020")
+    elif way == 1:
+        editor.begin()
+        editor.heal((30.0, 30.0), (40.0, 34.0), Brush(size), (30.0, 5.0))
+        editor.heal((40.0, 34.0), (50.0, 34.0), Brush(size), (30.0, 5.0))
+    elif way == 2:
+        editor.begin()
+        editor.warp((30.0, 30.0), (40.0, 34.0), Brush(size))
+        editor.warp((40.0, 34.0), (41.0, 34.0), Brush(size))
+    elif way == 3:
+        editor.fill("#20a040", Selection.ellipse(editor.size, (10, 10, 50, 50)))
+    else:
+        if way == 4:
+            editor.select(Selection.rectangle(editor.size, (15, 5, 70, 40)))
+        before = editor.pixels()
+        editor.replace(invert(before))
+        editor.replace(gaussian_blur(before, 2.0), same_step=True)
+        editor.select(None)
+
+
+def photo() -> Raises[Image, ValueError]:
+    """A picture with something else everywhere."""
+    made = Array.zeros((60, 90, 3), u8)
+    for row in range(60):
+        for column in range(90):
+            made[row, column, 0] = u8((row * 37 + column * column) % 256)
+            made[row, column, 1] = u8((row * column) % 256)
+            made[row, column, 2] = u8((column * 5) % 256)
+    return Image.fromarray(made)
+
+
+def of_file() -> Raises[None, ValueError]:
+    """A layer smaller than the picture, as one from a file can be, keeps its own edges for GIMP's
+    filters, until something is painted beyond them."""
+    editor = Editor.from_image(Image.new("RGB", (60, 40), "white"))
+    editor.add_layer("Small")
+    blur = LayerFilter("gegl:box-blur", [3.0])
+    use_filters(editor, [blur.copy()])
+    chosen = editor.chosen
+    editor.layers[chosen].filtered[0].before = Image.new("RGBA", (20, 10), "navy")
+    editor.layers[chosen].filtered[0].at = (10, 15)
+    use_filters(editor, [blur.copy()], same_step=True)
+    for place in [15.0, 45.0]:
+        editor.lift_filters()
+        editor.begin()
+        editor.paint((place, 20.0), (place + 2.0, 20.0), Brush(6.0), "#ff8000")
+        use_filters(editor, editor.filters(), same_step=True)
+        filtered = editor.layers[chosen].filtered[0].copy()
+        shown = editor.pixels().to_array(u8)
+        print(filtered.at, filtered.before.size, shown[15, 28, :], shown[20, int(place), 0] > u8(0))
+    editor.undo()
+    print(editor.layers[chosen].filtered[0].at, editor.layers[chosen].filtered[0].before.size)
+
+
+def main() -> Raises[None, ValueError]:
+    left = Selection.rectangle((90, 60), (0, 0, 45, 60))
+    filters = [LayerFilter("Blur", [3.0]), LayerFilter("Negative", mask=left)]
+    for mode in ["RGBA", "RGBA;16"]:
+        editor = Editor.from_image(photo())
+        editor.choose(0)
+        editor.convert(mode)
+        plain = Editor.from_image(photo())
+        plain.choose(0)
+        plain.convert(mode)
+        editor.change_filters(filters, used(editor.unfiltered(), filters))
+        for way in range(6):
+            before, looked = editor.unfiltered(), editor.pixels()
+            steps = len(editor.steps())
+            changed = editor.lift_filters()
+            is_bare = same(editor.pixels(), before) and len(editor.filters()) == 2
+            change(editor, way)
+            change(plain, way)
+            title = editor.steps()[-1].copy()
+            put_back(editor)
+            after, shows = editor.unfiltered(), editor.pixels()
+            print(way, title, len(editor.steps()) - steps, changed, is_bare, end=" ")
+            print(same(after, plain.pixels()), not same(before, after), is_right(editor), end=" ")
+            editor.undo()
+            print(same(editor.unfiltered(), before), same(editor.pixels(), looked), end=" ")
+            editor.redo()
+            print(same(editor.unfiltered(), after), same(editor.pixels(), shows))
+        editor.go_to_step(0)
+        print(len(editor.filters()), editor.is_lifted)
+
+    # A small stroke on a large layer: its step takes little beside the 16 MB of the layer.
+    editor = Editor.from_image(Image.new("RGB", (2000, 2000), "#4080c0"))
+    editor.choose(0)
+    negative = [LayerFilter("Negative")]
+    editor.change_filters(negative, used(editor.unfiltered(), negative))
+    editor.settle()
+    editor.lift_filters()
+    editor.begin()
+    editor.paint((500.0, 500.0), (520.0, 500.0), Brush(20.0), "red")
+    put_back(editor)
+    editor.limit_steps(2_000_000_000)
+    print("memory", editor.steps_memory < 1_000_000, editor.flat[500, 510, :])
+
+    # Another step leaves the layer without them, and `undo` brings them back.
+    editor.lift_filters()
+    editor.add_layer("Other")
+    editor.choose(0)
+    print("left", editor.is_lifted, len(editor.filters()), len(editor.steps()))
+    editor.undo()
+    editor.undo()
+    print("back", len(editor.filters()), is_right(editor))
+    editor.lift_filters()
+    nothing = editor.lift_filters()
+    print("twice", nothing, len(editor.steps()))
+    editor.undo()
+    editor.add_mask()
+    nothing = editor.lift_filters()
+    print("mask", nothing, len(editor.steps()))
+    editor.edit_mask(False)
+    editor.remove_filters()
+    nothing = editor.lift_filters()
+    print("without", nothing, editor.is_lifted)
+    of_file()
