@@ -1,0 +1,159 @@
+"""Animations from a few pictures, against what can be worked out by hand (roadmap 4.8.10.20)."""
+
+from images import Image
+from images.animation import blend_frames, burn_in, globe_frames, ripple_frames, wave_frames
+from images.filters import gaussian_blur, waves
+from math import inf, nan
+
+
+def same(first: Image, second: Image) -> bool:
+    """Whether two pictures have the same samples."""
+    return (first.to_array(u8) == second.to_array(u8)).all()
+
+
+def lines(size: tuple[int, int]) -> Raises[Image, ValueError]:
+    """White with black lines every eight pixels."""
+    image = Image.new("RGB", size, "white")
+    for x in range(0, size[0], 8):
+        image.rectangle((x, 0, x + 1, size[1] - 1), "black")
+    return image
+
+
+def blends() -> Raises[None, ValueError]:
+    """As many steps as asked for, with the light in between."""
+    size = (24, 16)
+    red, blue = Image.new("RGB", size, "red"), Image.new("RGB", size, "blue")
+    round = blend_frames([red.copy(), blue.copy()], 3)
+    once = blend_frames([red.copy(), blue.copy()], 3, looped=False)
+    print("blend", len(round), len(once), same(round[0], red), same(round[4], blue), end=" ")
+    # A quarter, a half and three quarters of the light are the sRGB numbers 137, 188 and 225.
+    print(round[1].getpixel((4, 4)), round[2].getpixel((4, 4)), round[7].getpixel((4, 4)))
+    print("alone", len(blend_frames([red.copy()])), len(blend_frames([red.copy(), blue], 0)))
+    # In the middle the blur is the whole one.
+    grid = [lines(size), lines(size)]
+    soft = blend_frames(grid, 3, 2.0)
+    print("blur", same(soft[0], lines(size)), end=" ")
+    print(same(soft[2], gaussian_blur(lines(size), 2.0)), end=" ")
+    print(same(soft[1], lines(size)), same(soft[1], soft[3]))
+    glass = Image.new("RGBA", size, (0, 0, 255, 0))
+    clear = blend_frames([Image.new("RGBA", size, "red"), glass], 1)
+    print("clear", clear[1].getpixel((3, 3)))
+
+
+def burns() -> Raises[None, ValueError]:
+    """The flame passes, and leaves the writing."""
+    night = Image.new("RGB", (60, 20), "black")
+    bar = Image.new("RGBA", (60, 20))
+    bar.rectangle((10, 5, 49, 14), "#808080")
+    frames = burn_in(night, bar, "red", 10.0, 20.0, 0.0)
+    # The flame needs 80 pixels to go over and cool: 7 steps between the first and the last.
+    print("burn", len(frames), same(frames[0], night), frames[8].getpixel((20, 10)), end=" ")
+    # After 30 pixels: cold is what lies 20 behind, red the front, black what comes.
+    third = frames[3].copy()
+    print(third.getpixel((10, 10))[1], third.getpixel((29, 10)), third.getpixel((30, 10)), end=" ")
+    print(third.getpixel((20, 2)))
+    lit = burn_in(night, bar, "red", 10.0, 20.0, 2.0)[3].getpixel((27, 3))
+    print("corona", lit[0] > 0, lit[1], lit[2])
+    glass = burn_in(Image.new("RGBA", (60, 20)), bar, "red", 10.0, 20.0, 2.0)[3].copy()
+    print("glass", glass.getpixel((55, 10)), 0 < glass.getpixel((27, 3))[3])
+    print("cold", burn_in(night, bar, "red", 10.0, 0.0)[3].getpixel((25, 10)))
+
+
+def globes() -> Raises[None, ValueError]:
+    """The globe turns the way it should, and once round."""
+    world = Image.new("RGB", (80, 40), "blue")
+    world.rectangle((38, 0, 41, 39), "white")
+    frames = globe_frames(world, 8)
+    found: list[int] = []
+    for k in [0, 1, 7]:
+        place, most = -1, 0
+        for x in range(40):
+            red = int(frames[k].getpixel((x, 20))[0])
+            if red > most:
+                place, most = x, red
+        found.append(place)
+    print("globe", len(frames), frames[0].mode, frames[0].size, frames[0].getpixel((0, 0)), end=" ")
+    print(abs(found[0] - 20) < 5, found[1] > 25, found[2] < 15)
+    left = globe_frames(world, 8, False, background="lime")
+    print("left", left[1].mode, left[1].getpixel((0, 0)), left[1].getpixel((found[2], 20))[0] > 50)
+
+
+def water() -> Raises[None, ValueError]:
+    """Ripples and waves move and come back."""
+    image = lines((48, 40))
+    moved = ripple_frames(image, 3.0, 4, 16.0)
+    print("ripple", len(moved), same(moved[0], moved[1]), same(moved[0], image), end=" ")
+    print(same(ripple_frames(image, 0.0, 2)[1], image), end=" ")
+    print(same(moved[1], ripple_frames(image, 3.0, 4, 16.0)[1]), end=" ")
+    print(same(moved[1], ripple_frames(image, 3.0, 4, 16.0, seed=1)[1]))
+    out, back = wave_frames(image, 3.0, 20.0, 4), wave_frames(image, 3.0, 20.0, 4, True)
+    print("wave", len(out), same(out[0], waves(image, 3.0, 20.0)), end=" ")
+    print(same(out[1], back[3]), same(out[1], back[1]))
+
+
+def modes() -> Raises[None, ValueError]:
+    """Each effect keeps the mode; a globe on nothing gets an alpha."""
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGBA;16", "RGB;F"]:
+        image = Image.new(mode, (12, 8), "#a06040")
+        print(mode, blend_frames([image.copy(), image.copy()], 1, 1.0)[1].mode == mode, end=" ")
+        print(burn_in(image, image)[1].mode == mode, ripple_frames(image)[1].mode == mode, end=" ")
+        print(wave_frames(image)[1].mode == mode, globe_frames(image, 2)[1].mode)
+    empty = Image.new("RGB", (0, 5))
+    print(len(blend_frames([empty.copy(), empty.copy()])), len(burn_in(empty, empty)), end=" ")
+    print(len(globe_frames(empty)), len(ripple_frames(empty)), len(wave_frames(empty)))
+
+
+def refused(which: int) -> Raises[list[Image], ValueError]:
+    """One call that cannot be."""
+    image = Image.new("RGB", (8, 8))
+    nothing: list[Image] = []
+    match which:
+        case 0:
+            return blend_frames(nothing)
+        case 1:
+            return blend_frames([image, Image.new("RGB", (8, 9))])
+        case 2:
+            return blend_frames([image, Image.new("L", (8, 8))])
+        case 3:
+            return blend_frames([image], -1)
+        case 4:
+            return blend_frames([image], 1, nan)
+        case 5:
+            return burn_in(image, Image.new("RGB", (9, 8)))
+        case 6:
+            return burn_in(image, image, "no colour")
+        case 7:
+            return burn_in(image, image, speed=0.0)
+        case 8:
+            return burn_in(image, image, speed=1e-6)
+        case 9:
+            return burn_in(image, image, fade=-1.0)
+        case 10:
+            return globe_frames(image, 0)
+        case 11:
+            return globe_frames(image, tilt=inf)
+        case 12:
+            return ripple_frames(image, nan)
+        case 13:
+            return ripple_frames(image, scale=1.0)
+        case 14:
+            return ripple_frames(image, seed=-1)
+        case 15:
+            return wave_frames(image, count=0)
+        case 16:
+            return burn_in(image, image, speed=1e-310)
+        case _:
+            return wave_frames(image, period=0.0)
+
+
+def main() -> Raises[None, ValueError]:
+    blends()
+    burns()
+    globes()
+    water()
+    modes()
+    for which in range(18):
+        try:
+            refused(which)
+        except ValueError as error:
+            print(error)
