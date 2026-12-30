@@ -91,9 +91,26 @@ def tone_map(
     check_share("local", local)
     if is_empty(image):
         return image.convert(solid_mode(image))
-    return closed(
-        image, adapted(opened(image, True, 3), brightness, power, chromatic, local), True
-    )
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(
+            adapted(
+                image.to_array(u8), brightness, power, chromatic, local, byte_tables(), load_byte,
+                store_byte,
+            )
+        )
+    if depth == 16:
+        words = image.to_array(u16)
+        return Image._of(
+            adapted(
+                words, brightness, power, chromatic, local, word_tables_for(words), load_word,
+                store_word,
+            )
+        )
+    # The light of a float takes a power, so it is worked out once, not each time it is read.
+    light = opened(image, True, 3)
+    changed = adapted(light, brightness, power, chromatic, local, no_tables(), same, same)
+    return closed(image, changed, True)
 
 
 def stress(
