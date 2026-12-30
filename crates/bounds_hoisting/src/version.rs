@@ -17,13 +17,15 @@ use types::{Primitive, Type, TypeKind};
 /// does not.
 ///
 /// Adds the copy's headers, and the copies of headers already in `done`, to `done`, with the
-/// loop's own header, so no loop is versioned twice. A copied `simd` header keeps its mark.
+/// loop's own header, so no loop is versioned twice. Adds the loop's own header to `keeping`, the
+/// loops that keep checks a copy of them lacks, with the copies of headers already there. A copied
+/// `simd` header keeps its mark.
 pub(crate) fn version<'db>(
     db: &'db dyn salsa::Database,
     body: &mut Body<'db>,
     counted: &CountedLoop<'db>,
     (hoisted, ranges): (&[Hoisted], &[Range]),
-    done: &mut Vec<usize>,
+    [done, keeping]: [&mut Vec<usize>; 2],
 ) {
     let first = body.blocks.len();
     let copy_of = |block: usize| {
@@ -72,8 +74,12 @@ pub(crate) fn version<'db>(
         if block == counted.header || done.contains(&block) {
             done.push(first + position);
         }
+        if keeping.contains(&block) {
+            keeping.push(first + position);
+        }
     }
     done.push(counted.header);
+    keeping.push(counted.header);
 
     let span = body.blocks[counted.header].terminator.span;
     let int = body.locals[counted.counter.index()].ty;

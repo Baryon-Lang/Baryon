@@ -1,13 +1,16 @@
 """Internal file of the image library (roadmap 4.6.4.1): turns the coefficients of a JPEG file into
-colours. A program cannot import this file.
+samples. A program cannot import this file.
 
-`plane` undoes the cosine transform of ITU-T T.81 (A.3.3) in floating point and rounds each sample
-once, so it is as near to the exact one as 8 bits can be. libjpeg does it in whole numbers and can
-be one level off it. `colored` follows JFIF (ITU-T T.871): a colour channel with fewer samples has
-them in the middle of the pixels that each covers. T.81 does not say how to fill in the pixels
-between; here it is the straight line between the nearest samples, as in libjpeg.
+`samples_of` undoes the cosine transform of ITU-T T.81 (A.3.3) in floating point and rounds each
+sample once, so it is as near to the exact one as 8 bits can be. libjpeg does it in whole numbers
+and can be one level off it. `jpeg_cosines` works out most blocks, 16 at a time; what it cannot
+tell, and a few blocks alone, `_block` works out here. `jpeg_colors` makes the picture of the
+samples.
 """
 
+from jpeg_cosines import BLOCKS, Group, is_doubtful, new_group, put, transform
+
+_FEW: Final = 4  # fewer blocks than these are quicker one by one
 _C1: Final = 0.4903926402016152  # half the cosine of 1/16 of a half turn
 _C2: Final = 0.46193976625564337  # half the cosine of 2/16 of a half turn
 _C3: Final = 0.4157348061512726  # half the cosine of 3/16 of a half turn
@@ -15,7 +18,6 @@ _C4: Final = 0.3535533905932738  # half the cosine of 4/16 of a half turn
 _C5: Final = 0.27778511650980114  # half the cosine of 5/16 of a half turn
 _C6: Final = 0.19134171618254492  # half the cosine of 6/16 of a half turn
 _C7: Final = 0.09754516100806417  # half the cosine of 7/16 of a half turn
-_POINT: Final = 22  # bits after the point in the colour sums: the largest stay below 2 ** 31
 
 
 class Component(Struct):
@@ -23,6 +25,7 @@ class Component(Struct):
 
     divisors: Array[int, 1]  # what each of the 64 coefficients is multiplied by, in rows of 8
     first: int  # where the component's blocks start among those of the frame
+    start: int  # and its samples in a row of `samples_of`
     blocks_down: int  # how many rows of blocks it has, with those that fill up a group
     blocks_across: int  # how many blocks there are in a row
     rows: int  # its height in samples
@@ -33,55 +36,144 @@ class Component(Struct):
     table: int  # which quantization table it uses
 
 
-def plane(numbers: Array[i16, 2], part: Component) -> Array[u8, 3]:
-    """The samples of `part`, from the frame's coefficients: row `8 * i + j` is at `[i, j]`. There
-    are as many as its blocks hold, so a few rows and columns may lie past the picture."""
-    result: Array[u8, 3] = Array.zeros((part.blocks_down, 8, 8 * part.blocks_across), u8)
-    factors = Array.zeros(64, f64)
-    for i in range(64):
-        factors[i] = float(part.divisors[i])
-    first, stride = part.first, part.blocks_across
-    for down in prange(part.blocks_down):
-        half = Array.zeros(64, f64)  # a block transformed along its columns only
-        for across in range(stride):
-            block = first + down * stride + across
-            others = i32(0)
-            for place in range(1, 64):
-                others = others | i32(numbers[block, place])
-            if others == i32(0):  # a flat block, as in a clear sky
-                level = _nearest(factors[0] * float(numbers[block, 0]) / 8.0 + 128.0)
+class Factors(Struct):
+    """What the coefficients of each component are multiplied by, in rows of 8."""
+
+    doubles: Array[f64, 2]  # one row for each component
+    singles: Array[f32, 2]  # the same in 32 bits
+
+
+def factors_of(parts: list[Component]) -> Factors:
+    """The factors of the `parts`, from their quantization tables."""
+    doubles = Array.zeros((len(parts), 64), f64)
+    for i in range(len(parts)):
+        for place in range(64):
+            doubles[i, place] = float(parts[i].divisors[place])
+    singles = doubles.astype(f32)
+    return Factors(doubles, singles)
+
+
+def samples_of(numbers: Array[i16, 2], parts: list[Component], down: int) -> Array[u8, 2]:
+    """The samples of a picture of `down` rows of groups of blocks, from its coefficients: row
+    `8 * i + j` of a component's samples is part of row `i // part.down`, from place `part.start`
+    on, after the `8 * (i % part.down) + j` rows above it. A row has as many as its blocks hold, so
+    a few rows and columns may lie past the picture."""
+    factors = factors_of(parts)
+    result: Array[u8, 2] = Array.zeros((down, _size_of(parts)), u8)
+    for row in prange(down):
+        corners = [part.first + row * part.down * part.blocks_across for part in parts]
+        result[row, :] = group_row(numbers, corners, parts, factors)
+    return result
+
+
+def _size_of(parts: list[Component]) -> int:
+    """How many samples a row of `samples_of` has."""
+    size = 0
+    for part in parts:
+        size += 64 * part.down * part.blocks_across
+    return size
+
+
+def group_row(
+    numbers: Array[i16, 2], corners: list[int], parts: list[Component], factors: Factors
+) -> Array[u8, 1]:
+    """One row of `samples_of`, whose blocks of each component start at `corners`. `factors` are
+    those of the `parts`."""
+    result: Array[u8, 1] = Array.zeros(_size_of(parts), u8)
+    groups: list[Group] = []  # one group, once there is use for it
+    for i in range(len(parts)):
+        stride = parts[i].blocks_across
+        for down in range(parts[i].down):
+            _fill_blocks(
+                numbers, corners[i] + down * stride, stride, factors.doubles[i, :],
+                factors.singles[i, :], groups, result, parts[i].start + 64 * down * stride,
+            )
+    return result
+
+
+def _fill_blocks(
+    numbers: Array[i16, 2],
+    first: int,
+    stride: int,
+    factors: Array[f64, 1],
+    singles: Array[f32, 1],
+    groups: InOut[list[Group]],
+    result: InOut[Array[u8, 1]],
+    start: int,
+) -> None:
+    """Fills `result` from place `start` on with the samples of a row of `stride` blocks, from the
+    coefficients at `first`. `singles` are the `factors` in 32 bits."""
+    wide = 8 * stride
+    places = Fixed[int, (BLOCKS,)].zeros()  # the blocks of the row that wait to be worked out
+    count = 0
+    for across in range(stride):
+        others = i32(0)
+        for place in range(1, 64):
+            others = others | i32(numbers[first + across, place])
+        if others == i32(0):  # a flat block, as in a clear sky
+            level = _nearest(factors[0] * float(numbers[first + across, 0]) / 8.0 + 128.0)
+            for i in range(8):
+                at = start + i * wide + 8 * across
+                result[at : at + 8] = level
+        else:
+            places[count] = across
+            count += 1
+        if count < BLOCKS and across < stride - 1:
+            continue
+        together = count if count >= _FEW else 0
+        if together > 0:
+            if len(groups) == 0:
+                groups.append(new_group())
+            for k in range(together):
+                put(groups[0], k, numbers[first + places[k], :], singles)
+            transform(groups[0], together)
+        for k in range(count):
+            here = start + 8 * places[k]
+            if k >= together or is_doubtful(groups[0], k):
+                exact = _block(numbers[first + places[k], :], factors)
                 for i in range(8):
-                    for j in range(8 * across, 8 * across + 8):
-                        result[down, i, j] = level
+                    for j in range(8):
+                        result[here + i * wide + j] = exact[8 * i + j]
                 continue
             for i in range(8):
-                a = _waves(
-                    factors[i] * float(numbers[block, i]),
-                    factors[8 + i] * float(numbers[block, 8 + i]),
-                    factors[16 + i] * float(numbers[block, 16 + i]),
-                    factors[24 + i] * float(numbers[block, 24 + i]),
-                    factors[32 + i] * float(numbers[block, 32 + i]),
-                    factors[40 + i] * float(numbers[block, 40 + i]),
-                    factors[48 + i] * float(numbers[block, 48 + i]),
-                    factors[56 + i] * float(numbers[block, 56 + i]),
-                )
-                half[i], half[8 + i], half[16 + i], half[24 + i] = a[0], a[1], a[2], a[3]
-                half[32 + i], half[40 + i], half[48 + i], half[56 + i] = a[4], a[5], a[6], a[7]
-            for i in range(8):
-                k = 8 * i
-                b = _waves(
-                    half[k], half[k + 1], half[k + 2], half[k + 3],
-                    half[k + 4], half[k + 5], half[k + 6], half[k + 7],
-                )
-                column = 8 * across
-                result[down, i, column] = _nearest(b[0] + 128.0)
-                result[down, i, column + 1] = _nearest(b[1] + 128.0)
-                result[down, i, column + 2] = _nearest(b[2] + 128.0)
-                result[down, i, column + 3] = _nearest(b[3] + 128.0)
-                result[down, i, column + 4] = _nearest(b[4] + 128.0)
-                result[down, i, column + 5] = _nearest(b[5] + 128.0)
-                result[down, i, column + 6] = _nearest(b[6] + 128.0)
-                result[down, i, column + 7] = _nearest(b[7] + 128.0)
+                a, b = groups[0].samples[i, 8 * k], groups[0].samples[i, 8 * k + 1]
+                c, d = groups[0].samples[i, 8 * k + 2], groups[0].samples[i, 8 * k + 3]
+                e, f = groups[0].samples[i, 8 * k + 4], groups[0].samples[i, 8 * k + 5]
+                g, h = groups[0].samples[i, 8 * k + 6], groups[0].samples[i, 8 * k + 7]
+                at = here + i * wide
+                result[at], result[at + 1], result[at + 2], result[at + 3] = a, b, c, d
+                result[at + 4], result[at + 5], result[at + 6], result[at + 7] = e, f, g, h
+        count = 0
+
+
+def _block(numbers: Array[i16, 1], factors: Array[f64, 1]) -> Fixed[u8, (64,)]:
+    """The samples of the block with the coefficients `numbers`, row by row. `factors` are the
+    numbers of the quantization table."""
+    half = Fixed[f64, (64,)].zeros()
+    result = Fixed[u8, (64,)].zeros()
+    for i in range(8):
+        a = _waves(
+            factors[i] * float(numbers[i]),
+            factors[8 + i] * float(numbers[8 + i]),
+            factors[16 + i] * float(numbers[16 + i]),
+            factors[24 + i] * float(numbers[24 + i]),
+            factors[32 + i] * float(numbers[32 + i]),
+            factors[40 + i] * float(numbers[40 + i]),
+            factors[48 + i] * float(numbers[48 + i]),
+            factors[56 + i] * float(numbers[56 + i]),
+        )
+        half[i], half[8 + i], half[16 + i], half[24 + i] = a[0], a[1], a[2], a[3]
+        half[32 + i], half[40 + i], half[48 + i], half[56 + i] = a[4], a[5], a[6], a[7]
+    for i in range(8):
+        k = 8 * i
+        b = _waves(
+            half[k], half[k + 1], half[k + 2], half[k + 3],
+            half[k + 4], half[k + 5], half[k + 6], half[k + 7],
+        )
+        result[k], result[k + 1] = _nearest(b[0] + 128.0), _nearest(b[1] + 128.0)
+        result[k + 2], result[k + 3] = _nearest(b[2] + 128.0), _nearest(b[3] + 128.0)
+        result[k + 4], result[k + 5] = _nearest(b[4] + 128.0), _nearest(b[5] + 128.0)
+        result[k + 6], result[k + 7] = _nearest(b[6] + 128.0), _nearest(b[7] + 128.0)
     return result
 
 
@@ -107,105 +199,3 @@ def _waves(
 def _nearest(value: f64) -> u8:
     """`value` as the nearest number of 8 bits."""
     return u8(int(max(0.0, min(255.0, value)) + 0.5))
-
-
-def colored(
-    planes: list[Array[u8, 3]], parts: list[Component], height: int, width: int, is_ycc: bool
-) -> Array[u8, 3]:
-    """The picture from the samples of its one or three channels. With `is_ycc` three channels are
-    lightness, blue less lightness and red less lightness, as JFIF defines them from BT.601, and
-    else red, green and blue.
-
-    The work is in whole numbers, which vector instructions turn into bytes several times as fast
-    as floats. It is exact but for the factors of BT.601, which are rounded at the sixth digit."""
-    if len(planes) == 1:
-        grey: Array[u8, 3] = Array.zeros((height, width, 1), u8)
-        for row in prange(height):
-            for column in range(width):
-                grey[row, column, 0] = planes[0][row // 8, row % 8, column]
-        return grey
-    result: Array[u8, 3] = Array.zeros((height, width, 3), u8)
-    across = max(parts[0].across, parts[1].across, parts[2].across)
-    down = max(parts[0].down, parts[1].down, parts[2].down)
-    unit = float(1 << _POINT) / float(4 * across * down)  # `_row` gives this many parts of a level
-    one, half = i32(round(unit)), i32(1 << (_POINT - 1))
-    red_red, green_blue = i32(round(1.402 * unit)), i32(round(0.344136286201022 * unit))
-    green_red, blue_blue = i32(round(0.714136286201022 * unit)), i32(round(1.772 * unit))
-    middle = i32(128 * 4 * across * down)
-    for row in prange(height):
-        first = _row(planes[0], parts[0], width, row, across, down)
-        second = _row(planes[1], parts[1], width, row, across, down)
-        third = _row(planes[2], parts[2], width, row, across, down)
-        red: Array[u8, 1] = Array.zeros(width, u8)
-        green: Array[u8, 1] = Array.zeros(width, u8)
-        blue: Array[u8, 1] = Array.zeros(width, u8)
-        if is_ycc:  # a loop for each colour, because the compiler makes vector code of those
-            for column in range(width):
-                light, more = one * first[column] + half, third[column] - middle
-                red[column] = _level(light + red_red * more)
-            for column in range(width):
-                light, more = one * first[column] + half, second[column] - middle
-                green[column] = _level(
-                    light - green_blue * more - green_red * (third[column] - middle)
-                )
-            for column in range(width):
-                light, more = one * first[column] + half, second[column] - middle
-                blue[column] = _level(light + blue_blue * more)
-        else:
-            for column in range(width):
-                red[column] = _level(one * first[column] + half)
-                green[column] = _level(one * second[column] + half)
-                blue[column] = _level(one * third[column] + half)
-        for column in range(width):
-            result[row, column, 0] = red[column]
-            result[row, column, 1] = green[column]
-            result[row, column, 2] = blue[column]
-    return result
-
-
-def _level(value: i32) -> u8:
-    """`value` without its `_POINT` lowest bits, as a number of 8 bits."""
-    return u8(max(i32(0), min(i32(255), value >> i32(_POINT))))
-
-
-def _row(
-    samples: Array[u8, 3], part: Component, width: int, row: int, most_across: int, most_down: int
-) -> Array[i32, 1]:
-    """The samples of a channel for the `width` pixels of `row`, times 4 and times both
-    `most_across` and `most_down`, which makes them whole. The channel has `part.across` of them for
-    every `most_across` pixels across, and `part.down` for every `most_down` down."""
-    above, below, share = _between(row, part.down, most_down, part.rows)
-    count = part.columns
-    known = Array.zeros(count, i32)
-    low, high = i32(share), i32(2 * most_down - share)
-    upper, lower = above // 8, below // 8
-    upper_row, lower_row = above % 8, below % 8
-    for column in range(count):
-        near = high * i32(samples[upper, upper_row, column])
-        known[column] = near + low * i32(samples[lower, lower_row, column])
-    result = Array.zeros(width, i32)
-    if part.across == most_across:
-        whole = i32(2 * most_across)
-        for column in range(width):
-            result[column] = whole * known[column]
-        return result
-    if most_across == 2:  # nearly every photograph: a quarter of the way to one side or the other
-        for place in range(1, count - 1):
-            result[2 * place] = known[place - 1] + i32(3) * known[place]
-            result[2 * place + 1] = i32(3) * known[place] + known[place + 1]
-    done = max(0, 2 * count - 4) if most_across == 2 else 0
-    for place in range(width - done):
-        column = place if place < 2 else place + done
-        left, right, part_right = _between(column, part.across, most_across, count)
-        near = i32(2 * most_across - part_right) * known[left]
-        result[column] = near + i32(part_right) * known[right]
-    return result
-
-
-def _between(pixel: int, count: int, most: int, size: int) -> tuple[int, int, int]:
-    """The two of `size` samples that the middle of `pixel` lies between, when there are `count` of
-    them for every `most` pixels, and how far it is from the first to the second, in parts of which
-    `2 * most` are the whole way."""
-    twice = max(0, (2 * pixel + 1) * count - most)
-    first = twice // (2 * most)
-    return (min(first, size - 1), min(first + 1, size - 1), twice % (2 * most))

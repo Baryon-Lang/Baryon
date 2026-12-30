@@ -1,0 +1,444 @@
+"""Internal file of the image library (roadmap 4.8.188): the copy of one place of a picture that is
+laid on another, for `clone` and `heal` in `images.retouch`. A program cannot import this file.
+
+A picture of tens of millions of pixels takes longer to be written to new memory than to be worked
+on, so no whole picture is made on the way: each core takes a few pixels at a time, `_PIECE` of a
+row, from the samples of the one picture to those of the other.
+"""
+
+from math import inf
+
+from images import Image
+from images_blend import Blend, Composite, laid_over
+from images_colors import linear
+from images_depth import float_to_word
+from images_retouch_move import Move
+from images_tables import (
+    MANY_FLOATS,
+    Tables,
+    byte_for_share,
+    byte_of_grey,
+    byte_share,
+    byte_tables,
+    byte_tables_back,
+    float_tables_back,
+    float_tables_there,
+    from_float,
+    grey_byte,
+    load_byte,
+    load_float,
+    load_single,
+    load_word,
+    no_tables,
+    store_byte,
+    store_float,
+    store_word,
+    to_byte,
+    to_float,
+    to_word,
+    word_for_share,
+    word_share,
+    word_tables_for,
+)
+
+_PIECE: Final = 256  # pixels that go through every step together
+_EXACT: Final = 1048576.0  # pixels; a move by a whole number of up to these stays one
+
+
+class _Lights(Struct):
+    """How the numbers that `_read` gives become light."""
+
+    samples: Array[f32, 1]  # the light of each sample, which `_read` then gives itself, or empty
+    tables: Tables  # for `load_single`, or without any for `load_float`
+
+
+def copied(source: Image, move: Move, box: tuple[int, int, int, int]) -> Array[f32, 3]:
+    """What `move` brings into `box`, left, top, right and bottom, from `source`: red, green, blue
+    and alpha, 0 to 1, read between the four nearest pixels. What comes from outside, or from beyond
+    the horizon, is clear. `source` has no palette."""
+    height, width = box[3] - box[1], box[2] - box[0]
+    out = Array.zeros((height, width, 4), f32)
+    none = Array.zeros(0, f32)
+    most = min(width, _PIECE)
+    for row in prange(height):
+        line = Array.zeros((most, 4), f32)
+        xs, ys = Array.zeros(most, f64), Array.zeros(most, f64)
+        for first in range(0, width, _PIECE):
+            count = min(width - first, _PIECE)
+            _find(move, box[0] + first, box[1] + row, count, xs, ys)
+            _read_any(source, none, xs, ys, count, line)
+            for k in range(count):
+                if line[k, 3] > f32(0.0):
+                    for channel in range(4):
+                        out[row, first + k, channel] = line[k, channel]
+    return out
+
+
+def laid(
+    image: InOut[Image], source: Image, mask: Array[f32, 2], move: Move,
+    box: tuple[int, int, int, int],
+) -> None:
+    """Lays what `move` brings from `source` on `image` where `mask` is, which has its size and
+    holds nothing outside of `box`. Neither picture has a palette. The colours are mixed as light,
+    as `with_layer` does it."""
+    size = 3 * (box[2] - box[0]) * (box[3] - box[1])
+    lights = _lights_for(source, move, size)
+    if image._depth == 8:
+        if image._bytes.shape[2] >= 3:
+            _lay(
+                image._bytes, source, mask, move, box, lights, byte_tables(), _share_of_byte,
+                load_byte, store_byte, _grey_byte, _byte_of_share,
+            )
+        elif size < 3 * 256:
+            _lay(
+                image._bytes, source, mask, move, box, lights, byte_tables_back(), byte_share,
+                _load_grey_byte, store_byte, _grey_byte, byte_for_share,
+            )
+        else:
+            back = byte_tables_back()
+            tables = Tables(_lights_of(255), back.ends, back.starts, back.curve)
+            _lay(
+                image._bytes, source, mask, move, box, lights, tables, byte_share, load_byte,
+                store_byte, _grey_byte, byte_for_share,
+            )
+    elif image._depth == 16:
+        if image._words.shape[2] >= 3:
+            _lay(
+                image._words, source, mask, move, box, lights, word_tables_for(image._words),
+                _share_of_word, load_word, store_word, _grey_word, _word_of_share,
+            )
+        else:
+            _lay(
+                image._words, source, mask, move, box, lights, float_tables_back(size),
+                word_share, _load_grey_word, store_word, _grey_word, word_for_share,
+            )
+    else:
+        _lay(
+            image._floats, source, mask, move, box, lights, float_tables_back(size),
+            from_float, load_float, store_float, _grey_float, to_float,
+        )
+
+
+def _lay[T: Number](
+    samples: InOut[Array[T, 3]], source: Image, mask: Array[f32, 2], move: Move,
+    box: tuple[int, int, int, int], lights: _Lights, tables: Tables,
+    number: Callable[[T], f64], load: Callable[[T, Tables], f64], store: Callable[[f64, Tables], T],
+    grey: Callable[[f64, f64, f64, Tables], T], nearest: Callable[[f64], T],
+) -> None:
+    """`laid` for the `samples` of a picture of any number type. `number` gives the alpha of a
+    sample, 0 to 1, and `nearest` the sample for one; `load` gives the light of a sample, `store`
+    the sample for one, and `grey` that for three."""
+    channels = samples.shape[2]
+    colored, has_alpha = channels >= 3, channels % 2 == 0
+    is_whole = T(0.5) == T(0)
+    left, right = box[0], box[2]
+    most = min(right - left, _PIECE)
+    assert channels > 0 and mask.shape[0] == samples.shape[0] and mask.shape[1] == samples.shape[1]
+    assert 0 <= left and right <= samples.shape[1]
+    for row in prange(samples.shape[0]):
+        if row < box[1] or row >= box[3]:
+            continue
+        line = Array.zeros((most, 4), f32)
+        xs, ys = Array.zeros(most, f64), Array.zeros(most, f64)
+        for first in range(left, right, _PIECE):
+            count = min(right - first, _PIECE)
+            if not _is_wanted(mask, row, first, count):
+                continue
+            _find(move, first, row, count, xs, ys)
+            _read_any(source, lights.samples, xs, ys, count, line)
+            if lights.samples.size == 0:
+                _light(line, count, lights.tables)
+            with unsafe:  # `mask` has the size of the picture, and `line` holds `count` places
+                for k in range(count):
+                    share, alpha = f64(mask.unchecked[row, first + k]), f64(line.unchecked[k, 3])
+                    if share <= 0.0 or alpha <= 0.0:
+                        continue
+                    column = first + k
+                    red, green = f64(line.unchecked[k, 0]), f64(line.unchecked[k, 1])
+                    blue, under = f64(line.unchecked[k, 2]), 1.0
+                    if has_alpha:
+                        under = number(samples.unchecked[row, column, channels - 1])
+                    shows = 1.0 - alpha * share
+                    is_needed = under != 1.0 or shows != 0.0
+                    if not is_needed and not is_whole:
+                        # An infinity and NaN make something of a share of 0, and -0 a 0.
+                        all = red + green + blue + number(samples.unchecked[row, column, 0])
+                        if colored:
+                            rest = number(samples.unchecked[row, column, 1])
+                            all += rest + number(samples.unchecked[row, column, 2])
+                        is_needed = all - all != 0.0 or red == 0.0 or green == 0.0 or blue == 0.0
+                    if is_needed:
+                        old_red = load(samples.unchecked[row, column, 0], tables)
+                        old_green, old_blue = old_red, old_red
+                        if colored:
+                            old_green = load(samples.unchecked[row, column, 1], tables)
+                            old_blue = load(samples.unchecked[row, column, 2], tables)
+                        if under == 1.0:
+                            # `laid_over` for an opaque picture, which stays opaque.
+                            red += shows * (old_red - red)
+                            green += shows * (old_green - green)
+                            blue += shows * (old_blue - blue)
+                        else:
+                            made = laid_over(
+                                (old_red, old_green, old_blue, under), (red, green, blue, alpha),
+                                Blend.NORMAL, share, Composite.UNION,
+                            )
+                            red, green, blue, under = made[0], made[1], made[2], made[3]
+                    if colored:
+                        samples.unchecked[row, column, 0] = store(red, tables)
+                        samples.unchecked[row, column, 1] = store(green, tables)
+                        samples.unchecked[row, column, 2] = store(blue, tables)
+                    else:
+                        samples.unchecked[row, column, 0] = grey(red, green, blue, tables)
+                    if has_alpha:
+                        samples.unchecked[row, column, channels - 1] = nearest(under)
+
+
+def _is_wanted(mask: Array[f32, 2], row: int, first: int, count: int) -> bool:
+    """Whether `mask` holds anything in `count` places of a `row` from `first` on."""
+    for column in range(first, first + count):
+        if mask[row, column] > f32(0.0):
+            return True
+    return False
+
+
+def _find(
+    move: Move, first: int, row: int, count: int, xs: InOut[Array[f64, 1]],
+    ys: InOut[Array[f64, 1]],
+) -> None:
+    """Fills `xs` and `ys` with where `count` pixels of a `row`, from the column `first` on, come
+    from, counted from the middle of the first pixel. Both are -1, which is outside, for a place
+    beyond the horizon."""
+    if move.is_straight:
+        y = float(row) + 0.5 + move.step[1] - 0.5
+        for k in range(count):
+            xs[k] = float(first + k) + 0.5 + move.step[0] - 0.5
+            ys[k] = y
+        return
+    for k in range(count):
+        place = move.origin(float(first + k) + 0.5, float(row) + 0.5)
+        xs[k] = place[0] - 0.5 if place[2] > 0.0 else -1.0
+        ys[k] = place[1] - 0.5 if place[2] > 0.0 else -1.0
+
+
+def _read_any(
+    source: Image, lights: Array[f32, 1], xs: Array[f64, 1], ys: Array[f64, 1], count: int,
+    line: InOut[Array[f32, 2]],
+) -> None:
+    """Fills the first `count` rows of `line` with the red, green, blue and alpha that `source` has
+    at `xs` and `ys`. With `lights` it is light, and else sRGB numbers."""
+    if source._depth == 8:
+        if lights.size > 0:
+            _read(source._bytes, lights, _byte_light, _byte_number, xs, ys, count, line)
+        else:
+            _read(source._bytes, lights, _byte_value, _byte_number, xs, ys, count, line)
+    elif source._depth == 16:
+        if lights.size > 0:
+            _read(source._words, lights, _word_light, _word_number, xs, ys, count, line)
+        else:
+            _read(source._words, lights, _word_value, _word_number, xs, ys, count, line)
+    else:
+        _read(source._floats, lights, _float_value, _float_number, xs, ys, count, line)
+
+
+def _read[T: Number](
+    samples: Array[T, 3], lights: Array[f32, 1], value: Callable[[T, Array[f32, 1]], f32],
+    share_of: Callable[[T], f32], xs: Array[f64, 1], ys: Array[f64, 1], count: int,
+    line: InOut[Array[f32, 2]],
+) -> None:
+    """`_read_any` for `samples` of any number type, with `value` for what a sample of a colour
+    stands for, and `share_of` for an alpha. Alpha is multiplied in for the sum of four pixels.
+    Outside the picture is clear."""
+    rows, columns, channels = samples.shape
+    second, third = (1, 2) if channels >= 3 else (0, 0)
+    has_alpha = channels % 2 == 0
+    high, wide = float(rows), float(columns)
+    assert line.shape[0] >= count and line.shape[1] == 4 and len(xs) >= count and len(ys) >= count
+    with unsafe:  # a pixel is read only where the picture has one
+        for k in range(count):
+            x, y = xs.unchecked[k], ys.unchecked[k]
+            line.unchecked[k, 3] = f32(0.0)
+            if not (x > -1.0 and y > -1.0 and x < wide and y < high):
+                continue
+            left, top = int(x), int(y)
+            left -= int(float(left) > x)
+            top -= int(float(top) > y)
+            right, low = x - float(left), y - float(top)
+            if right == 0.0 and low == 0.0:
+                alpha = f32(1.0)
+                if has_alpha:
+                    alpha = share_of(samples.unchecked[top, left, channels - 1])
+                if alpha > f32(0.0) and alpha < f32(inf):
+                    # The sums below for one pixel, whose alpha goes in and out again. They begin at
+                    # 0, which makes a 0 of a -0.
+                    first_one = value(samples.unchecked[top, left, 0], lights)
+                    second_one = value(samples.unchecked[top, left, second], lights)
+                    third_one = value(samples.unchecked[top, left, third], lights)
+                    line.unchecked[k, 0] = first_one + f32(0.0)
+                    line.unchecked[k, 1] = second_one + f32(0.0)
+                    line.unchecked[k, 2] = third_one + f32(0.0)
+                    line.unchecked[k, 3] = alpha
+                    continue
+            red, green, blue, sum = 0.0, 0.0, 0.0, 0.0
+            for down in range(2):
+                for across in range(2):
+                    share = right if across == 1 else 1.0 - right
+                    share *= low if down == 1 else 1.0 - low
+                    row, column = top + down, left + across
+                    inside = row >= 0 and row < rows and column >= 0 and column < columns
+                    # A place a hair off a pixel, as rounding leaves it, is on it.
+                    if share > 1e-9 and inside:
+                        if has_alpha:
+                            share *= f64(share_of(samples.unchecked[row, column, channels - 1]))
+                        red += share * f64(value(samples.unchecked[row, column, 0], lights))
+                        green += share * f64(value(samples.unchecked[row, column, second], lights))
+                        blue += share * f64(value(samples.unchecked[row, column, third], lights))
+                        sum += share
+            if sum > 0.0:
+                line.unchecked[k, 0] = f32(red / sum)
+                line.unchecked[k, 1] = f32(green / sum)
+                line.unchecked[k, 2] = f32(blue / sum)
+                line.unchecked[k, 3] = f32(sum)
+
+
+def _light(line: InOut[Array[f32, 2]], count: int, tables: Tables) -> None:
+    """Makes light of the sRGB numbers in the first `count` rows of `line`."""
+    for k in range(count):
+        if not line[k, 3] > f32(0.0):
+            continue
+        red, green, blue = line[k, 0], line[k, 1], line[k, 2]
+        # A grey is worked out once.
+        is_grey = red == green and green == blue
+        if tables.light.size > 0:
+            line[k, 0] = f32(load_single(red, tables))
+            line[k, 1] = line[k, 0] if is_grey else f32(load_single(green, tables))
+            line[k, 2] = line[k, 0] if is_grey else f32(load_single(blue, tables))
+        else:
+            line[k, 0] = f32(load_float(red, tables))
+            line[k, 1] = line[k, 0] if is_grey else f32(load_float(green, tables))
+            line[k, 2] = line[k, 0] if is_grey else f32(load_float(blue, tables))
+
+
+def _lights_for(source: Image, move: Move, size: int) -> _Lights:
+    """What `laid` needs to make light of `size` samples. Where every pixel comes from one other the
+    light of each sample is looked up, if there are more to look up than kinds of them."""
+    across, down = move.step
+    is_whole = (
+        move.is_straight and abs(across) < _EXACT and abs(down) < _EXACT
+        and float(int(across)) == across and float(int(down)) == down
+    )
+    none = Array.zeros(0, f32)
+    if is_whole and source._depth < 32 and size >= (256 if source._depth == 8 else 65536):
+        lights = _lights_of(255 if source._depth == 8 else 65535)
+        singles = Array.zeros(lights.size, f32)
+        for i in range(lights.size):
+            singles[i] = f32(lights[i])
+        return _Lights(singles, no_tables())
+    return _Lights(none, no_tables() if size < MANY_FLOATS else float_tables_there())
+
+
+def _lights_of(white: int) -> Array[f64, 1]:
+    """The light of each sample from 0 to `white`, whose number is an `f32` on the way, as in a
+    float picture."""
+    lights = Array.zeros(white + 1, f64)
+    for i in prange(white + 1):
+        lights[i] = linear(f64(f32(i) / f32(white)))
+    return lights
+
+
+def _load_grey_byte(sample: u8, tables: Tables) -> f64:
+    """The light of an 8-bit sample, whose number is an `f32` on the way."""
+    return linear(f64(_byte_number(sample)))
+
+
+def _load_grey_word(sample: u16, tables: Tables) -> f64:
+    """The same for a 16-bit sample."""
+    return linear(f64(_word_number(sample)))
+
+
+def _weighed(red: f64, green: f64, blue: f64, tables: Tables) -> f64:
+    """The grey of three lights, by way of a float picture as `Image.convert` makes it, but not yet
+    rounded to an `f32`."""
+    first = f64(store_float(red, tables))
+    if red == green and green == blue:
+        return 0.299 * first + 0.587 * first + 0.114 * first
+    second, third = f64(store_float(green, tables)), f64(store_float(blue, tables))
+    return 0.299 * first + 0.587 * second + 0.114 * third
+
+
+def _grey_byte(red: f64, green: f64, blue: f64, tables: Tables) -> u8:
+    """The 8-bit grey of three lights."""
+    if red == green and green == blue:
+        return grey_byte(red, tables)
+    return byte_of_grey(red, green, blue)
+
+
+def _grey_word(red: f64, green: f64, blue: f64, tables: Tables) -> u16:
+    """The 16-bit grey of three lights."""
+    return float_to_word(_weighed(red, green, blue, tables))
+
+
+def _grey_float(red: f64, green: f64, blue: f64, tables: Tables) -> f32:
+    """The float grey of three lights."""
+    return f32(_weighed(red, green, blue, tables))
+
+
+def _share_of_byte(sample: u8) -> f64:
+    """The alpha of an 8-bit sample, 0 to 1. For that of a grey picture, which goes by way of a
+    float picture as `Image.convert` makes it, `byte_share` rounds it to an `f32`."""
+    return f64(sample) / 255.0
+
+
+def _share_of_word(sample: u16) -> f64:
+    """The same for a 16-bit sample, beside `word_share`."""
+    return f64(sample) / 65535.0
+
+
+def _byte_of_share(share: f64) -> u8:
+    """The way back from `_share_of_byte`."""
+    return to_byte(share * 255.0)
+
+
+def _word_of_share(share: f64) -> u16:
+    """The way back from `_share_of_word`."""
+    return to_word(share * 65535.0)
+
+
+def _byte_number(sample: u8) -> f32:
+    """The number, 0 to 1, that an 8-bit sample stands for."""
+    return f32(sample) / 255
+
+
+def _word_number(sample: u16) -> f32:
+    """The same for a 16-bit sample."""
+    return f32(sample) / 65535
+
+
+def _float_number(sample: f32) -> f32:
+    """The same for a float sample."""
+    return sample
+
+
+def _byte_value(sample: u8, lights: Array[f32, 1]) -> f32:
+    """`_byte_number`, for `_read` without `lights`."""
+    return f32(sample) / 255
+
+
+def _word_value(sample: u16, lights: Array[f32, 1]) -> f32:
+    """`_word_number`, for `_read` without `lights`."""
+    return f32(sample) / 65535
+
+
+def _float_value(sample: f32, lights: Array[f32, 1]) -> f32:
+    """`_float_number`, for `_read`."""
+    return sample
+
+
+def _byte_light(sample: u8, lights: Array[f32, 1]) -> f32:
+    """The light of an 8-bit sample."""
+    return lights[int(sample)]
+
+
+def _word_light(sample: u16, lights: Array[f32, 1]) -> f32:
+    """The light of a 16-bit sample."""
+    return lights[int(sample)]

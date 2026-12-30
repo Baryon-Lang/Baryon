@@ -27,6 +27,7 @@ from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, copied
 from astrobaryon_models_lines import Const1D
 from astrobaryon_models_moffat import Const2D
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_points import MANY_POINTS
 from astrobaryon_models_text import leaf_text, model_text, parameter_columns
 
 # What a step of the program does. An operator takes the two values made last and leaves one.
@@ -303,7 +304,8 @@ class Tree[A: Fittable1DModel, B: Fittable2DModel](Struct):
             else:
                 right = stack.pop()
                 left = stack.pop()
-                stack.append(operated(left, right, step.kind))
+                operate(left, right, step.kind)
+                stack.append(left)
         return stack.pop()
 
     def _leaf_values(
@@ -359,7 +361,8 @@ class Tree[A: Fittable1DModel, B: Fittable2DModel](Struct):
                 right = stack.pop()
                 left = stack.pop()
                 rows.append(chained(left, right, left_rows, right_rows, step.kind))
-                stack.append(operated(left, right, step.kind))
+                operate(left, right, step.kind)
+                stack.append(left)
         return rows.pop()
 
 
@@ -371,22 +374,30 @@ def _beside(given: Owned[Array[f64, 1]], held: HeldInput) -> _Inputs:
     return _Inputs(given, fixed)
 
 
-def operated(left: Array[f64, 1], right: Array[f64, 1], operator: int) -> Array[f64, 1]:
-    """`left` and `right` joined point by point by `operator`, as NumPy's arithmetic of two
-    arrays joins them; `**` is `pow`."""
-    out: Array[f64, 1] = Array.zeros(left.shape[0])
-    for k in range(left.shape[0]):
-        if operator == ADD:
-            out[k] = left[k] + right[k]
-        elif operator == SUBTRACT:
-            out[k] = left[k] - right[k]
-        elif operator == MULTIPLY:
-            out[k] = left[k] * right[k]
-        elif operator == DIVIDE:
-            out[k] = left[k] / right[k]
-        else:
-            out[k] = pow(left[k], right[k])
-    return out
+def operate(left: InOut[Array[f64, 1]], right: Array[f64, 1], operator: int):
+    """Joins `right` onto `left` point by point by `operator`, as NumPy's arithmetic of two arrays
+    joins them; `**` is `pow`. In place, since new memory for a long line costs more than the
+    arithmetic, and on every core from `MANY_POINTS` points on."""
+    count = len(left)
+    if count < MANY_POINTS:
+        for k in range(count):
+            left[k] = _joined(left[k], right[k], operator)
+        return
+    for k in prange(count):
+        left[k] = _joined(left[k], right[k], operator)
+
+
+def _joined(left: f64, right: f64, operator: int) -> f64:
+    """`left operator right`."""
+    if operator == ADD:
+        return left + right
+    if operator == SUBTRACT:
+        return left - right
+    if operator == MULTIPLY:
+        return left * right
+    if operator == DIVIDE:
+        return left / right
+    return pow(left, right)
 
 
 def chained(

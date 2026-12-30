@@ -289,9 +289,13 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::SystemNumber => {
                 self.number_of_number("baryon_rt_system_number", arguments, destination, target)
             }
+            Builtin::FromLibrary => Err(Unsupported::new("a question about a function's origin")),
             Builtin::Sleep => self.sleep(arguments, target),
             Builtin::Sort => self.list_sort(arguments, target, false),
             Builtin::RoundDigits => self.round_digits(arguments, destination, target),
+            Builtin::ReduceLines { reduction, axis } => {
+                self.reduce_lines((reduction, axis), arguments, target)
+            }
             Builtin::MatrixProduct { blas: true } => self.blas_product(arguments, target),
             Builtin::MatrixProduct { blas: false } => self.matrix_product(arguments, target),
             Builtin::Copy => self.copy_built(arguments, destination, target),

@@ -13,8 +13,6 @@ from zlib_deflate import deflate as _deflate
 from zlib_inflate import Bits as _Bits
 from zlib_inflate import Output as _Output
 from zlib_inflate import block as _block
-from zlib_inflate import fixed_tables as _fixed
-from zlib_inflate import symbol_bases as _bases
 from zlib_streams import adler32_range as _adler32
 from zlib_streams import crc32_range as _crc32
 from zlib_streams import crc_table as _crc_table
@@ -23,6 +21,7 @@ from zlib_streams import gzip_header as _gzip_header
 from zlib_streams import message as _message
 from zlib_streams import word as _word
 from zlib_streams import zlib_header as _zlib_header
+from zlib_tables import new_codes as _new_codes
 
 
 def compress(data: Array[u8, 1], level: int = -1, wbits: int = 15) -> Raises[Array[u8, 1], OSError]:
@@ -163,8 +162,7 @@ class Decompress(Struct):
         start = output.length
         folded = output.length
         position = 0
-        bases = _bases()
-        fixed = _fixed()
+        codes = _new_codes()
         waiting = False
         while not waiting:
             if self._stage == 0:
@@ -191,7 +189,7 @@ class Decompress(Struct):
                 if self._bit > 0 and position < len(pending):
                     bits = _Bits(position + 1, int(pending[position]) >> self._bit, 8 - self._bit)
                 mark = output.length
-                error, final = _block(bits, pending, output, bases, fixed)
+                error, final = _block(bits, pending, output, codes)
                 if error == 1:
                     output.length = mark
                     waiting = True
@@ -250,7 +248,8 @@ class Decompress(Struct):
         bits = _Bits(0, 0, 0)
         if self._bit > 0:
             bits = _Bits(1, int(self._pending[0]) >> self._bit, 8 - self._bit)
-        _block(bits, self._pending, output, _bases(), _fixed())
+        codes = _new_codes()
+        _block(bits, self._pending, output, codes)
         self._pending = Array.zeros(0, u8)
         return output.data[start : output.length].copy()
 
@@ -303,7 +302,7 @@ def _joined(first: Array[u8, 1], second: Array[u8, 1]) -> Array[u8, 1]:
 def crc32(data: Array[u8, 1], value: int = 0) -> int:
     """The CRC-32 of `data` (ISO 3309, as gzip and PNG use it), continuing the checksum `value`
     of the bytes before it, as `zlib.crc32(data, value)` gives it: a number from 0 to
-    2 ** 32 - 1. Costs one table lookup per byte.
+    2 ** 32 - 1. Costs one table lookup per byte; 512 KiB or more are split among the cores.
     """
     return _crc32(data, 0, len(data), value & 0xFFFFFFFF, _crc_table())
 
@@ -311,6 +310,7 @@ def crc32(data: Array[u8, 1], value: int = 0) -> int:
 def adler32(data: Array[u8, 1], value: int = 1) -> int:
     """The Adler-32 checksum of `data` (RFC 1950, as zlib streams end with it), continuing the
     checksum `value` of the bytes before it, as `zlib.adler32(data, value)` gives it: a number
-    from 0 to 2 ** 32 - 1. Costs two additions per byte.
+    from 0 to 2 ** 32 - 1. Costs about two additions per byte; 512 KiB or more are split among
+    the cores.
     """
     return _adler32(data, 0, len(data), value & 0xFFFFFFFF)

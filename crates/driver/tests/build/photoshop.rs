@@ -22,7 +22,8 @@ fn fixtures() -> PathBuf {
 fn run(name: &str, main: &str, has_written: bool, expected: &str) -> io::Result<Scratch> {
     let tell = include_str!("../fixtures/photoshop/tell.byn");
     let directory = package(name, &[("main.byn", main), ("tell.byn", tell)])?;
-    for entry in fs::read_dir(fixtures())? {
+    let files = fs::read_dir(fixtures())?.chain(fs::read_dir(fixtures().join("drawn"))?);
+    for entry in files {
         let path = entry?.path();
         let file = path.file_name().unwrap_or_default().to_string_lossy();
         let is_data = [".psd", ".psb", ".npy"]
@@ -127,5 +128,16 @@ fn damaged_photoshop_files_are_refused() -> io::Result<()> {
     let main = include_str!("../fixtures/photoshop/damaged.byn");
     let expected = include_str!("../fixtures/photoshop/damaged.txt");
     run("photoshop-damaged", main, true, expected)?;
+    Ok(())
+}
+
+/// What only says how it is drawn cannot stop a program or take more memory than the picture may
+/// have: a layer with wrong settings is named as left out, and a small file that asks for much is
+/// refused (roadmap 4.8.10.37).
+#[test]
+fn photoshop_files_that_ask_for_too_much_are_refused() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/drawn.byn");
+    let expected = include_str!("../fixtures/photoshop/drawn.txt");
+    run("photoshop-drawn", main, true, expected)?;
     Ok(())
 }

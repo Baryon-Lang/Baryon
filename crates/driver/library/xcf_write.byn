@@ -57,7 +57,7 @@ from xcf_read import (
     VISIBLE,
 )
 from xcf_texts import FLAGS, NAMED
-from xcf_texts_write import attached, cornered, says
+from xcf_texts_write import attached, cornered, says, shows_alike
 
 COLOR: Final = 16  # the property that holds the colour a channel shows in
 SHORTEST: Final = 3  # how many equal bytes make a run worth its two bytes
@@ -251,6 +251,8 @@ def _write_all(
         here.append(i)
         if can_keep(layers[len(layers) - 1 - i]):
             before = _unfiltered(layers[len(layers) - 1 - i])
+            if says(before) and not shows_alike(layers[len(layers) - 1 - i], before):
+                before.text = None  # the picture goes before the words
             _write(out, cornered(before) if says(before) else before, here, width, height)
         elif says(layers[len(layers) - 1 - i]):
             _write(out, cornered(layers[len(layers) - 1 - i]), here, width, height)

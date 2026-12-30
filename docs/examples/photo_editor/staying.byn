@@ -24,6 +24,7 @@ class Staying(Struct):
     trial: Trial | OfGimp  # that one, on what those before it make
     worked: list[LayerFilter]  # the filters as the picture shows them, to go back to
     said: str  # why it went back to those, or nothing
+    turns: int = 0  # how often the panel turned to another filter, or to another place of it
 
     def begin(editor: InOut[Editor]) -> Raises[Staying, RuntimeError | ValueError]:
         """The filters of the chosen layer of `editor`, the last one shown, and a step in which to
@@ -50,6 +51,20 @@ class Staying(Struct):
         """Whether the picture changes when the settings are kept: never, since a filter that it
         does not show stays hidden."""
         return False
+
+    def show(self: InOut[Self], shows: bool) -> bool:
+        """Lets the picture show what the filter in the panel does, or not. Gives whether it did
+        before."""
+        if len(self.filters) == 0:
+            return True
+        self.filters[self.row].visible = shows
+        return self.trial.show(shows)
+
+    def use(self: InOut[Self], settings: list[f64]) -> Raises[None, ValueError]:
+        """Gives the filter in the panel `settings`, as `Trial.use` does."""
+        if len(self.filters) > 0:
+            self.trial.use(settings)
+            self.filters[self.row] = self.trial.kept()
 
     def waits(self) -> bool:
         """Whether a large picture is to wait for Keep, because a filter takes seconds for it."""
@@ -183,6 +198,7 @@ class Staying(Struct):
     def _turn_to(self: InOut[Self], row: int) -> Raises[None, RuntimeError | ValueError]:
         """Shows the settings of another filter, which works on what those before it make."""
         self.row = row
+        self.turns += 1
         before = used(self.below, self.filters, 0, row, 1.0)
         self.trial = opened_again(self.filters[row], before)
 

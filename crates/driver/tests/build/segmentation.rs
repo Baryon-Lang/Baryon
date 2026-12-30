@@ -164,6 +164,18 @@ fn deblending_matches_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// A crowded field gives Photutils' labels whether a faint part's pixels are flooded alone or, where
+/// equal pixels could change places, with the whole source (roadmap 4.7.90): three contrasts, both
+/// connectivities, and pixels that are seldom, sometimes and mostly equal.
+#[test]
+fn a_crowded_field_is_split_as_photutils_splits_it() -> io::Result<()> {
+    prints(
+        "photutils-deblend-crowded",
+        include_str!("../fixtures/segmentation/crowded.byn"),
+        include_str!("../fixtures/segmentation/crowded.txt"),
+    )
+}
+
 /// The segmentation page's example, read from the page itself, prints what the page shows.
 #[test]
 fn the_reference_s_segmentation_example_runs() -> io::Result<()> {

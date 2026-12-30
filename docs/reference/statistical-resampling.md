@@ -116,6 +116,10 @@ its `low` and `high`.
 
 One core of a 2.3 GHz Xeon, `--release`, with the default 9,999 samples.
 
+`bootstrap` calls the statistic for one sample after the other, on one core, so what your function
+prints or reads keeps its order. The median of 1,000 samples of 10,000 values, and of the 10,000 with
+one value left out that `"BCa"` needs, takes 0.27 s.
+
 ## Accuracy
 
 With the same seed the samples are SciPy 1.18.1's, and so are the intervals, p-values and densities,

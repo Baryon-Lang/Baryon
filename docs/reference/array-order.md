@@ -54,13 +54,19 @@ def main() -> None:
   ([Sorting positions](array-methods.md#sorting-positions)).
 - `a` holds whole numbers or floats and has rank 1 or 2. An array of `str` is sorted by its
   positions, `words[words.argsort()]`. NumPy's `kind=` and `order=` are not built.
-- **Cost:** about `n` steps for `f64` and `i64`, whatever the values and on any processor: the sort
-  puts the numbers in order by their bits, eight at a time, and compares only neighbours. On one
-  core of a 2.3 GHz Xeon a million random `f64`s take 22 ms and four million 100, or 38 on four
-  cores, where NumPy takes 34 on one with AVX-512. An array that holds NaN or `-0.0` is sorted by
-  `a.argsort()` and one more pass, about 1.6 times as long. An array of another type, such as
-  `f32`, takes about `n log n` comparisons, 0.13 s for a million; `a[a.argsort()]` gives the same
-  array and converts it first, which is faster for a long one.
+- **Cost for `f64`:** with the vector instructions of an x86-64 processor, AVX2 or AVX-512, and on
+  every core from 300,000 numbers on. On one core of a 2.3 GHz Xeon a thousand random numbers take
+  3.7 microseconds, a million 8.7 ms and 16 million 215, or 102 on four cores, where NumPy takes 160
+  on one with AVX-512. NaN and `-0.0` add little.
+- **Cost for `i64`, and for `f64` on other processors:** about `n` steps, whatever the values. The
+  sort puts the numbers in order by their bits, eight at a time, and compares only neighbours. More
+  than 100,000 are divided into parts of 8,192 to 65,536 first, which every core sorts. A million
+  take 24 ms on one core of the same machine. Integers in a range not much wider than their number,
+  up to a million different ones, are counted. On those processors an array of `f64`s that holds NaN
+  or `-0.0` is sorted by `a.argsort()` and one more pass, about 1.6 times as long.
+- **Cost of the rest:** an array that rises already is copied, a million in 2 ms. An array of another
+  type, such as `f32`, takes about `n log n` comparisons, 0.13 s for a million; `a[a.argsort()]`
+  gives the same array and converts it first, which is faster for a long one.
 
 ## Reversing
 

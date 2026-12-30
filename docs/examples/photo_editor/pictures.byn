@@ -3,11 +3,16 @@ and the others rest here with all their layers and steps.
 """
 
 import gui
+import os.path
 from images import Image
 from images.editing import Editor
 from images.exr import to_screen
 from images.gimp_filters import open_editor
+from images.profiles import Profile, profile_in
+from squares import lay_squares
 
+# How many bytes a file with layers has at most of which the dialog shows a small picture.
+_QUICK: Final = 100_000_000
 UNSAVED: Final = "Not saved. Close it again to drop it."
 
 
@@ -87,8 +92,8 @@ def opened(path: str) -> Raises[Editor, OSError | ValueError]:
     """An editor of the file at `path`. The numbers of an OpenEXR file are light, and those of a
     layer sRGB. What is brighter than white stays so, in floats, though a screen cannot show it. The
     filters that GIMP 3 kept on the layers of an `.xcf` file are used, and can be changed. Of a file
-    without layers the picture itself is chosen, which a filter is for, and not the clear layer above
-    it."""
+    without layers the picture itself is chosen, which a filter is for, and not the clear layer
+    above it."""
     name = path.lower()
     is_light = name.endswith(".exr")
     editor = Editor.from_image(to_screen(Image.open(path))) if is_light else open_editor(path)
@@ -102,10 +107,36 @@ def known_endings() -> list[str]:
     return [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".xcf", ".psd", ".psb", ".exr"]
 
 
+def preview_of(path: str, side: int) -> Raises[Array[u8, 3], OSError | ValueError]:
+    """The picture in the file at `path`, at most `side` pixels wide and high, in the colours of the
+    screen and with grey squares where it is clear. Layers are put together first, but those of a
+    file so large that this takes seconds."""
+    name = path.lower()
+    profile: Profile | None = None
+    if any(name.endswith(ending) for ending in [".xcf", ".psd", ".psb"]):
+        if os.path.getsize(path) > _QUICK:
+            raise ValueError("this picture takes too long")
+        editor = open_editor(path)
+        photo = editor.to_screen(editor.picture())
+    elif name.endswith(".exr"):
+        photo = to_screen(Image.open(path))
+    else:
+        photo = Image.open(path)
+        try:
+            profile = profile_in(path)
+        except ValueError as error:
+            pass  # one that is not read, and its numbers show as they are
+    photo.thumbnail((side, side))
+    small = Editor.from_image(photo, profile)
+    shown = small.shown.copy()
+    lay_squares(shown, small.alpha((0, 0, small.size[0], small.size[1])), 8)
+    return shown
+
+
 def open_file(ui: InOut[gui.Ui]) -> Raises[tuple[Editor | None, str], OSError | ValueError]:
     """Asks for a file and opens it, and gives the picture and its name. When there is none it gives
     what to say about that, nothing when the person changed their mind."""
-    path = gui.open_file(ui, "Open a picture", endings=known_endings())
+    path = gui.open_file(ui, "Open a picture", endings=known_endings(), preview=preview_of)
     if path is None:
         return None, ""
     return _opened(path)
@@ -116,7 +147,7 @@ def open_as_layer(
 ) -> Raises[str, OSError | ValueError]:
     """Asks for a file and puts its picture on a layer above the chosen one, in the middle and in
     the colours of `editor`. Gives what to say about it."""
-    path = gui.open_file(ui, "Open as a layer", endings=known_endings())
+    path = gui.open_file(ui, "Open as a layer", endings=known_endings(), preview=preview_of)
     if path is None:
         return ""
     other, name = _opened(path)

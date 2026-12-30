@@ -5,6 +5,7 @@ back, and says where the form comes from.
 
 from images import Image
 from images.selections import Selection
+from images_layer_filters import Filtered, placed_filters
 from images_layered import Layer, shares_of
 from images_texts import Text
 from xcf_filters_write import can_keep
@@ -12,6 +13,15 @@ from xcf_texts import MARK, NAME
 
 _OWN: Final = "DejaVuSans"  # whose letters Baryon's own font has, and so what GIMP takes for it
 _LOW: Final = 0.236  # how far the letters of that font hang below the baseline, of its size
+
+# The filters whose outcome at a pixel depends on that pixel alone, and the shadow, which makes room
+# for itself. A blur ends at the edge of what it is used on, and vignettes lie by the whole of it.
+_ALIKE: Final = (
+    "gegl:dropshadow gimp:levels gimp:curves gimp:hue-saturation gimp:colorize gimp:threshold "
+    "gimp:posterize gimp:desaturate gegl:exposure gegl:saturation gegl:sepia gegl:channel-mixer "
+    "gegl:mono-mixer gegl:color-temperature gegl:hue-chroma gegl:color-to-alpha gegl:rgb-clip "
+    "gegl:alien-map gegl:invert-gamma gegl:invert-linear gegl:value-invert"
+)
 
 
 def says(layer: Layer) -> bool:
@@ -22,30 +32,64 @@ def says(layer: Layer) -> bool:
     return layer.image.getbbox() is not None
 
 
+def shows_alike(layer: Layer, before: Layer) -> Raises[bool, ValueError]:
+    """Whether the filters of `layer`, a text, give the same on its letters cut out as on the whole
+    layer. `before` is the layer with the pixels before them."""
+    whole = _letters(before)
+    if whole is None:
+        return True
+    for filter in layer.filtered[0].filters:
+        if not filter.visible:
+            continue
+        if filter.name not in _ALIKE.split():
+            return False
+        if filter.name == "gegl:dropshadow" and filter.mask is not None:
+            return False  # the mask may reach past the letters, as the shadow does
+        if filter.name == "gimp:levels" or filter.name == "gimp:curves":
+            # These can make opaque what is clear, all around the letters too.
+            image = layer.image.convert("RGBA")
+            across, down = layer.filtered[0].at
+            for x in [0, image.width - 1]:
+                for y in [0, image.height - 1]:
+                    i, j = x - across, y - down
+                    is_inside = i >= whole[0] and i < whole[2] and j >= whole[1] and j < whole[3]
+                    if not is_inside and image.getpixel((x, y))[3] > 0:
+                        return False
+    return True
+
+
 def cornered(layer: Layer) -> Raises[Layer, ValueError]:
     """`layer`, a text, cut to its letters, with its upper left corner where the text has its own:
     there GIMP writes the letters when a person changes them. One with filters has the pixels
     before them as its image."""
     made = layer.copy()
+    whole = _letters(layer)
+    if whole is not None:
+        made.image = layer.image.crop(whole)
+        made.at = (layer.at[0] + whole[0], layer.at[1] + whole[1])
+        if layer.mask is not None:
+            made.mask = Selection.from_image(Image.fromarray(shares_of(layer)).crop(whole))
+        if len(made.filtered) > 0:
+            size = (whole[2] - whole[0], whole[3] - whole[1])
+            filters = placed_filters(made.filtered[0].filters, (-whole[0], -whole[1]), size, True)
+            made.filtered[0] = Filtered(filters, made.image.copy(), (0, 0))
+    return made
+
+
+def _letters(layer: Layer) -> tuple[int, int, int, int] | None:
+    """The box to which `cornered` cuts `layer`, or `None` when the layer stays as it is: a text
+    that came from a file is as large as its letters, and one without any has no box."""
     box = layer.image.getbbox()
     match layer.text:
         case Text() as given:
             if box is None:
-                return made
+                return None
             left, top = min(given.at[0], box[0]), min(given.at[1], box[1])
-            right, low = max(given.at[0] + 1, box[2]), max(given.at[1] + 1, box[3])
-            whole = (left, top, right, low)
             if given.at == (0, 0) and (left, top) == (0, 0) and layer.at != (0, 0):
-                return made  # as it came from a file
-            made.image = layer.image.crop(whole)
-            made.at = (layer.at[0] + left, layer.at[1] + top)
-            if layer.mask is not None:
-                made.mask = Selection.from_image(Image.fromarray(shares_of(layer)).crop(whole))
-            if len(made.filtered) > 0:
-                made.filtered[0].before = made.image.copy()
+                return None
+            return (left, top, max(given.at[0] + 1, box[2]), max(given.at[1] + 1, box[3]))
         case None:
-            pass
-    return made
+            return None
 
 
 def attached(given: Text) -> Raises[list[int], ValueError]:

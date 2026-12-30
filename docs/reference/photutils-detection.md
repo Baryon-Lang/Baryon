@@ -103,7 +103,8 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 - **`centroid_func`** is a function of an image and a mask, such as `centroid_com`, or of an image,
   its errors and a mask, such as `centroid_1dg` and `centroid_2dg`, that returns `(x, y)`. For
   `centroid_quadratic`, or a centroid with arguments of its own, write a small function that calls
-  it, as [`centroid_sources`](photutils-centroids.md) takes it too.
+  it, as [`centroid_sources`](photutils-centroids.md) takes it too. Any function of your own, one
+  that only calls ours included, runs on one core, for one peak after the other.
 - **`error`** is each pixel's 1-sigma error, for a `centroid_func` that takes errors. With one that
   does not, it is a compile error.
 - **The pixels** are those of the `footprint` about the peak, or of the `box_size` square, which
@@ -163,12 +164,19 @@ It raises `ValueError` also for a `wcs` without celestial axes, or in a frame th
 
 ### Cost
 
-One [maximum filter](ndimage.md#cost) of the image, on every core for a box: two comparisons per
-pixel each time the box's width doubles and one for each of its rows, and for a footprint one per
-footprint pixel per pixel. A `min_separation` of 4 or
-more takes two box filters and checks the circle only at the few pixels they leave unsettled,
-as Photutils does; below 4 it filters with the circle itself. Thinning compares each peak only
-with the peaks of its own value, since no two peaks of different values can be that close. A
+As a rule few pixels lie above the threshold, and only those are looked at: one reading of the
+image, on every core, and for each pixel above the threshold a comparison with its neighbours until
+one is brighter. 4096 by 4096 pixels with 5,600 stars take 44 ms on one core and 14 on four;
+Photutils 3.2.0 takes 880 ms.
+
+When many pixels lie above it, more than about 4 comparisons for each pixel of the image, the whole
+image is filtered instead, with the same peaks, so a threshold within the noise costs more. That is
+one [maximum filter](ndimage.md#cost), on every core for a box: two comparisons per pixel each time
+the box's width doubles and one for each of its rows, and for a footprint one per footprint pixel
+per pixel. A `min_separation` of 4 or more then takes two box filters and checks the circle only at
+the few pixels they leave unsettled, as Photutils does; below 4 it filters with the circle itself.
+
+Thinning the ties of `min_separation` reads 25 entries of a small table for each peak. A
 `centroid_func` is then called once per peak.
 
 ## Star finders
@@ -332,7 +340,8 @@ A star is dropped when a measure is not finite or its largest pixel is above `pe
 One convolution of the image with the kernel, about one multiply-add per kernel pixel per
 image pixel, one peak search, then a few sums over a cutout the kernel's size for each
 candidate. A kernel of `fwhm` 3 is 7 by 7 pixels. The convolution and the peak search run on
-every core.
+every core. `IRAFStarFinder` and `DAOStarFinder` find 5,600 stars in 4096 by 4096 pixels in 0.17 s
+on one core and 0.06 on four; Photutils 3.2.0 takes 2.3 s.
 
 ## For Photutils users
 
@@ -375,6 +384,8 @@ square and oblong boxes, borders, threshold images, `n_peaks`, every kind of `mi
 from 0.5 to 8 pixels, 32 cases Photutils refuses, and 29 in which it finds nothing. Every
 table has Photutils' rows, ids and values on every platform, since finding a peak takes only
 comparisons. Under `n_peaks`, the peaks of one value are compared as a set.
+`peaks_of_wide_images_match_photutils` checks 100 more searches of images of 300 by 500 pixels,
+which the cores share, against Photutils 3.2.0: `wide.py` prints them.
 
 `centroided_peaks_match_photutils` checks `centroid_func` against 60 more, which
 `record_centroids.py` recorded: the four centroids with boxes, footprints, separations, borders,

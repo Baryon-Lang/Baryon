@@ -2,8 +2,10 @@
 Then it opens the files that are refused, uses the filters in an editor, and opens damaged files."""
 
 from images import Image
+from images.editing import Editor
 from images.gimp_filters import LayerFilter, open_editor, open_filtered, use_filters, with_filters
 from images.layers import merge_layers, open_layers
+from images.selections import Selection
 
 
 def farthest(ours: Image, theirs: Image, moved: int) -> Raises[f64, ValueError]:
@@ -77,6 +79,7 @@ def main() -> Raises[None, OSError | ValueError]:
     wrong()
     damaged("filters-part.xcf")
     damaged("filters-parts.xcf")
+    many_masks()
 
 
 def edited() -> Raises[None, OSError | ValueError]:
@@ -109,6 +112,23 @@ def wrong() -> Raises[None, OSError | ValueError]:
             print(filter.name, "was used")
         except ValueError as error:
             print(error.message)
+
+
+def many_masks() -> Raises[None, OSError | ValueError]:
+    """The masks of all filters together are held to the pixels that a program allows."""
+    paper = Image.new("RGBA", (20, 10), "orange")
+    part = Selection.rectangle((20, 10), (0, 0, 9, 9))
+    for count in [4, 5]:
+        invert = LayerFilter("gegl:invert-gamma", mask=part.copy())
+        editor = Editor.from_image(paper)
+        editor.remove_layer()
+        editor.change_filters([invert.copy() for _ in range(count)], paper)
+        editor.save("masks.xcf")
+        try:
+            opened = open_filtered("masks.xcf", 200)
+            print("masks:", len(opened.layers[0].filtered[0].filters))
+        except OSError as error:
+            print(error.strerror)
 
 
 def damaged(name: str) -> Raises[None, OSError | ValueError]:
