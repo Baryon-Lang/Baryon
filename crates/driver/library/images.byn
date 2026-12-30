@@ -56,7 +56,6 @@ from images_limit import MOST_PIXELS
 from images_modes import channels_in, check_channels, depth_in, mode_name, no_such_mode
 from images_modes import one_channel, picked, regrouped, with_alpha
 from images_named import color_of
-from images_palette import paletted
 from images_paste import cut, mixed_byte, mixed_float, mixed_word, put, put_channel
 from images_paste import put_through, repeated
 from images_places import Transform as Transform

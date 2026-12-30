@@ -16,6 +16,54 @@ each may carry new features as well as fixes.
   of a picture takes about half the time (roadmap 3.10.27).
 
 ### Added
+- **Nine groups in the Filter menu** of the example
+  [photo editor](docs/examples/photo_editor/main.byn): it has 56 filters where it had 31, and
+  turns from one to another of a group while the picture shows it (roadmap 4.8.10.23).
+- **Five more filters** of `images.filters`: `antialias`, `nl_filter`, `neon`, `hsv_noise` and
+  `lch_noise`, on [the page about detail](docs/reference/image-detail.md) (roadmap 4.8.10.22).
+- **Smaller GIF files**: `Image.save_all` stores of each frame only what changes, in a tenth to a
+  twentieth of the room for something that moves over a still ground. Such a frame reads back in
+  mode `"RGBA"`, no longer `"P"` (roadmap 4.8.10.21).
+- **Animations from pictures**: the module `images.animation` with `blend_frames`, `burn_in`,
+  `globe_frames`, `ripple_frames` and `wave_frames`, from
+  [GIMP's Animation menu](docs/reference/image-animation.md) (roadmap 4.8.10.20).
+- **Pictures by depth, film strips and image maps**: `depth_merge` and `filmstrip` of
+  `images.filters`, and the module `images.web` with `image_map`, from
+  [GIMP's menus Combine and Web](docs/reference/image-combine.md) (roadmap 4.8.10.19).
+- **Frames, wear and stencils**: `add_border`, `fuzzy_border`, `round_corners`, `slide`, `fog`,
+  `stains`, `old_photo`, `carve` and `chrome` of `images.filters`, from
+  [GIMP's Decor menu](docs/reference/image-decor.md) (roadmap 4.8.10.17 and 4.8.10.18).
+- **Strokes of a brush and patches of colour**: `brush_strokes`, `superpixels` and `waterpixels` of
+  `images.filters` complete [GIMP's Artistic menu](docs/reference/image-paintings.md) (roadmap
+  4.8.10.16).
+- **Canvas, cloth, ribbons and flowing strokes**: `apply_canvas`, `clothify`, `weave` and `van_gogh`
+  of `images.filters`, from [GIMP's Artistic menu](docs/reference/image-paintings.md) (roadmap
+  4.8.10.15).
+- **Drawings and paintings from a photograph**: `cartoon`, `photocopy`, `oilify`, `cubism` and
+  `glass_tile` of `images.filters`, from [GIMP's Artistic menu](docs/reference/image-paintings.md)
+  (roadmap 4.8.10.14).
+- **Lamps, and pictures on solid bodies**: `lighting` with suns, bulbs and spots, a relief, a
+  material and a mirror, and `on_plane`, `on_sphere`, `on_box` and `on_cylinder`, from
+  [GIMP's Lighting Effects and Map Object](docs/reference/image-lamps.md) (roadmap 4.8.10.13).
+- **Shadows, glows and edges of a shape**: `drop_shadow`, `long_shadow`, `perspective_shadow`,
+  `inner_glow`, `bevel` and `lift` of `images.filters`, from
+  [GIMP's Light and Shadow menu](docs/reference/image-shadows.md) (roadmap 4.8.10.12).
+- **Light in a photograph**: `bloom`, `vignette`, `supernova`, `sparkle` and `lens_flare` of
+  `images.filters`, from [GIMP's Light and Shadow menu](docs/reference/image-lights.md) (roadmap
+  4.8.10.11).
+- **Pictures laid in pieces**: `tile`, `small_tiles`, `tile_seamless`, `paper_tile` and
+  `recursive_transform` of `images.filters`, from [GIMP's Map menu](docs/reference/image-tiles.md)
+  (roadmap 4.8.10.10).
+- **Pictures seen through another**: `bump_map`, `displace`, `little_planet`, `panorama_view`,
+  `fractal_trace` and `illusion` of `images.filters`, from
+  [GIMP's Map menu](docs/reference/image-mapping.md) (roadmap 4.8.10.9).
+- **Wind, cloth and paper**: `wind`, `value_propagate`, `blinds`, `curve_bend` and `page_curl` of
+  `images.filters` complete [GIMP's Distorts](docs/reference/image-distorts.md). The example photo
+  editor has Wind and Page curl in its Filter menu (roadmap 4.8.10.8).
+- **Relief, prints and tiles**: `emboss`, `engrave`, `newsprint`, `video_degradation` and `mosaic`
+  of `images.filters` are five more of GIMP's Distorts, on a
+  [page of their own](docs/reference/image-prints.md). The example photo editor has three of them in
+  its Filter menu (roadmap 4.8.10.7).
 - **Arrays larger than memory**: after `scratch.allow()`, or with `BARYON_SCRATCH=/data` before the
   program's name, an array that does not fit in memory lies on disk, on Linux
   ([reference](docs/reference/scratch.md), a preview, roadmap 4.8.184).

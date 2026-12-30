@@ -170,8 +170,11 @@ The others follow published methods and GIMP's manual, and give other results th
   that astronomers use. Both are checked against NumPy.
 - `symmetric_nearest_neighbor` looks at every pair in its square, where GIMP takes one or two.
 - `spread` takes a colour from another place, where GIMP swaps the two.
-- GIMP's Antialias, Neon, NL Filter, HSV Noise and CIE LCh Noise are not here yet. For Red Eye
-  Removal there is [`remove_red_eye`](image-colors.md#photographs).
+- `antialias` is Mazzoleni's Scale3x, which GIMP's manual names, and then the mean of the nine.
+- `nl_filter`, `neon`, `hsv_noise` and `lch_noise` do what GIMP's manual says in words. Their
+  numbers are our own, so the same settings give another strength. The manual says that HSV Noise
+  only adds saturation and value; here they fall as often as they rise.
+- For Red Eye Removal there is [`remove_red_eye`](image-colors.md#photographs).
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 published source or the measurement behind each.
@@ -193,6 +196,8 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 | `noise_reduction` | 0.9 |
 | `deinterlace` | 0.1 |
 | `wavelet_decompose` into 3 sizes | 0.6 |
+| `hsv_noise`, `neon` | 0.6, 1.1 |
+| `antialias`, `lch_noise`, `nl_filter` | 1.9, 2.0, 3.0 |
 
 Most hold the picture as 64-bit floats, twice or more, and need about 3 GB. The five filters that
 add or stir noise need no more than one or two copies of the picture, and for pictures of 8 or 16

@@ -298,6 +298,18 @@ fn noise_follows_the_manual_and_the_seed() -> io::Result<()> {
                 "images_grain.byn",
                 include_str!("../../library/images_grain.byn"),
             ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_hues.byn",
+                include_str!("../../library/images_hues.byn"),
+            ),
+            (
+                "images_tones.byn",
+                include_str!("../../library/images_tones.byn"),
+            ),
         ],
         &["clean_in.npy", "noise.npy"],
     )?;
