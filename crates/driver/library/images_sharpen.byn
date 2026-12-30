@@ -16,8 +16,8 @@ from images_tables import (
 )
 
 
-# From how many pixels on the tables of `high_passed_bytes` save more time than they take to fill, on
-# one core and on four.
+# From how many pixels on the tables of `high_passed_bytes` save more time than they take to fill,
+# on one core and on four.
 LEAST_FOR_HIGH_PASS: Final = 8192
 
 

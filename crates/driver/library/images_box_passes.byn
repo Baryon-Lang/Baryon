@@ -7,8 +7,8 @@ numbers with 24 bits after the point; `THIRD-PARTY-NOTICES.md` has its license. 
 Gaussian is that of Gwosdek, Grewenig, Bruhn and Weickert, "Theoretical foundations of Gaussian
 convolution by extended box filtering" (SSVM, 2011).
 
-A picture is blurred along its rows, a few of them side by side, and turned over the diagonal, twice.
-So both directions use the same code, and a processor adds up several samples in one step.
+A picture is blurred along its rows, a few of them side by side, and turned over the diagonal,
+twice. So both directions use the same code, and a processor adds up several samples in one step.
 
 `images.filters.gaussian_blur` is nearer to a Gaussian and works on light, not on the sRGB numbers.
 """

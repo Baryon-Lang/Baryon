@@ -49,6 +49,14 @@ fn fast_blurs_are_near_the_exact_means() -> io::Result<()> {
                 "images_motion.byn",
                 include_str!("../../library/images_motion.byn"),
             ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
         ],
         &["motion_in.npy", "motion_out.npy"],
     )?;

@@ -16,11 +16,13 @@ from math import ceil, exp, sqrt
 
 from images_tables import (
     Tables,
+    byte_for_share,
+    byte_share,
     byte_tables,
     from_byte,
     from_float,
     from_word,
-    grey_byte,
+    in_singles,
     load_byte,
     load_float,
     load_word,
@@ -29,12 +31,17 @@ from images_tables import (
     same_float,
     store_byte,
     store_float,
+    store_single_byte,
+    store_single_grey,
+    store_single_word,
     store_word,
     to_byte,
     to_float,
     to_float_light,
     to_word,
     unchanged,
+    word_for_share,
+    word_share,
     word_tables_for,
 )
 
@@ -114,24 +121,24 @@ def seamless_bytes(samples: Array[u8, 3], deviation: f64) -> Array[u8, 3]:
     laid beside itself: past each edge comes the other side of the picture. A light is an `f32`
     before the blur and after it, as in `images_light`."""
     return _seamless(
-        samples, deviation, _singles(byte_tables()), _byte_share, load_byte, _store_single_byte,
-        _byte_for_share,
+        samples, deviation, in_singles(byte_tables()), byte_share, load_byte, store_single_byte,
+        byte_for_share,
     )
 
 
 def seamless_greys(samples: Array[u8, 3], deviation: f64) -> Array[u8, 3]:
     """The same for 8-bit grey `samples`, whose way back is that of `images_light.image_of`."""
     return _seamless(
-        samples, deviation, _singles(byte_tables()), _byte_share, load_byte, _store_single_grey,
-        _byte_for_share,
+        samples, deviation, in_singles(byte_tables()), byte_share, load_byte, store_single_grey,
+        byte_for_share,
     )
 
 
 def seamless_words(samples: Array[u16, 3], deviation: f64) -> Array[u16, 3]:
     """The same for 16-bit `samples`."""
     return _seamless(
-        samples, deviation, _singles(word_tables_for(samples)), _word_share, load_word,
-        _store_single_word, _word_for_share,
+        samples, deviation, in_singles(word_tables_for(samples)), word_share, load_word,
+        store_single_word, word_for_share,
     )
 
 
@@ -279,49 +286,6 @@ def _seamless[T: Number](
         wide, kernels, tables, 1.0, number, load, store, nearest, to_float, from_float
     )
     return blurred[more : more + rows, more : more + columns, :].copy()
-
-
-def _singles(tables: Tables) -> Tables:
-    """`tables` with each light rounded to an `f32`."""
-    light = tables.light.copy()
-    for i in range(len(light)):
-        light[i] = f64(f32(light[i]))
-    return Tables(light, tables.ends.copy(), tables.starts.copy(), tables.curve.copy())
-
-
-def _byte_share(sample: u8) -> f64:
-    """The alpha of an 8-bit sample, 0 to 1, rounded to an `f32`."""
-    return f64(f32(f64(sample) / 255.0))
-
-
-def _word_share(sample: u16) -> f64:
-    """The alpha of a 16-bit sample, rounded to an `f32`."""
-    return f64(f32(f64(sample) / 65535.0))
-
-
-def _store_single_byte(light: f64, tables: Tables) -> u8:
-    """`store_byte` for `light` rounded to an `f32`."""
-    return store_byte(f64(f32(light)), tables)
-
-
-def _store_single_grey(light: f64, tables: Tables) -> u8:
-    """`grey_byte` for `light` rounded to an `f32`."""
-    return grey_byte(f64(f32(light)), tables)
-
-
-def _store_single_word(light: f64, tables: Tables) -> u16:
-    """`store_word` for `light` rounded to an `f32`."""
-    return store_word(f64(f32(light)), tables)
-
-
-def _byte_for_share(share: f64) -> u8:
-    """The way back from `_byte_share`."""
-    return to_byte(f64(f32(share)) * 255.0)
-
-
-def _word_for_share(share: f64) -> u16:
-    """The way back from `_word_share`."""
-    return to_word(f64(f32(share)) * 65535.0)
 
 
 def _across[T: Number, B: Number](

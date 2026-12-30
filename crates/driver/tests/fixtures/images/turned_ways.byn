@@ -1,6 +1,6 @@
-"""The two ways by which `Image.transform` makes a picture (roadmap 4.8.128): in runs of pixels for a
-wide one and pixel by pixel for a narrow one. And every 8-bit colour with every alpha, multiplied by
-it and divided by it again.
+"""The two ways by which `Image.transform` makes a picture (roadmap 4.8.128): in runs of pixels for
+a wide one and pixel by pixel for a narrow one. And every 8-bit colour with every alpha, multiplied
+by it and divided by it again.
 """
 
 from images import Image, Resampling, Transform
