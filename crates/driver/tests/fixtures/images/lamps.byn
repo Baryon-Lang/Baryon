@@ -1,0 +1,245 @@
+"""Lamps and materials over a picture, and pictures on bodies, against numbers worked out by hand
+(roadmap 4.8.10.13)."""
+
+from images import Image
+from images.filters import (
+    Lamp,
+    Material,
+    lighting,
+    on_box,
+    on_cylinder,
+    on_plane,
+    on_sphere,
+)
+from math import inf, nan, pi, sqrt
+
+PLAIN: Final = "#808080"
+
+
+def linear(number: f64) -> f64:
+    """The light of an sRGB `number`."""
+    return number / 12.92 if number <= 0.04045 else ((number + 0.055) / 1.055) ** 2.4
+
+
+def paper() -> Material:
+    """What has no highlights."""
+    return Material(specular=0.0)
+
+
+def as_it_is() -> Material:
+    """What looks the same under any lamp."""
+    return Material(ambient=1.0, diffuse=0.0, specular=0.0)
+
+
+def light_at(image: Image, x: int, y: int, channel: int = 0) -> Raises[f64, ValueError]:
+    """The light of one pixel."""
+    return linear(f64(image.convert("RGBA;F").to_array(f32)[y, x, channel]))
+
+
+def times(image: Image, x: int, y: int, channel: int = 0) -> Raises[f64, ValueError]:
+    """How many times as light as the plain picture a pixel is."""
+    return light_at(image, x, y, channel) / linear(f64(128) / 255.0) + 1e-9
+
+
+def lamps_on_a_sheet() -> Raises[None, ValueError]:
+    """The three kinds of lamps on a sheet of 101 x 61 pixels, whose middle pixel is (50, 30)."""
+    sheet = Image.new("RGB;F", (101, 61), PLAIN)
+    dark = lighting(sheet, [], paper())
+    above = lighting(sheet, [Lamp.sun(0.0, 90.0)], paper())
+    low = lighting(sheet, [Lamp.sun(200.0, 30.0, "red", 2.0)], paper())
+    print(f"sun {times(dark, 3, 3):.3f} {times(above, 90, 50):.3f}", end=" ")
+    print(f"{times(low, 9, 9):.3f} {times(low, 9, 9, 1):.3f}")
+    # A bulb 30.5 pixels in front: beside it by as much, the light has a half of the strength and
+    # falls at 45 degrees.
+    bulb = lighting(sheet, [Lamp.point((0.5, 0.5), 0.5)], paper())
+    away = 0.3 + (1.0 + (30.0 / 30.5) ** 2) ** -1.5
+    print(f"bulb {times(bulb, 50, 30):.3f}", abs(times(bulb, 80, 30) - away) < 1e-5, end=" ")
+    print(abs(times(bulb, 50, 60) - away) < 1e-5)
+    # A cone of 40 degrees reaches 0.364 of its height far; its inner half is not fainter.
+    spot = lighting(sheet, [Lamp.spot((0.5, 0.5), 0.5, (0.5, 0.5), 40.0, 0.5)], paper())
+    inner = 0.3 + (1.0 + (5.0 / 30.5) ** 2) ** -1.5
+    print(f"spot {times(spot, 50, 30):.3f}", abs(times(spot, 55, 30) - inner) < 1e-5, end=" ")
+    print(times(spot, 58, 30) < inner - 0.1, f"{times(spot, 62, 30):.3f}")
+    aimed = lighting(sheet, [Lamp.spot((0.0, 0.5), 1.0, (0.8, 0.5), 10.0, 0.0)], paper())
+    print("aimed", [times(aimed, x, 30) > 0.31 for x in [20, 60, 80, 100]])
+
+
+def materials() -> Raises[None, ValueError]:
+    """Highlights, relief and mirrors."""
+    sheet = Image.new("RGB;F", (101, 61), "#800000")
+    lamp = [Lamp.sun(0.0, 90.0)]
+    own = linear(f64(128) / 255.0)
+    shiny = Material(ambient=0.0, diffuse=0.0, specular=2.0, shine=10.0)
+    glint = lighting(sheet, lamp, shiny)
+    # The eye is 202 pixels away, so 50 pixels beside the middle sees the mirrored lamp askew.
+    share = 2.0 * (202.0 / sqrt(202.0**2 + 50.0**2)) ** 10
+    print(f"glint {light_at(glint, 50, 30, 1):.3f}", end=" ")
+    print(abs(light_at(glint, 100, 30, 1) - share) < 1e-5)
+    metal = lighting(sheet, lamp, Material(0.0, 0.0, 2.0, 10.0, True))
+    print(f"metal {light_at(metal, 50, 30) / own:.3f} {light_at(metal, 50, 30, 1):.3f}")
+    # A slope that rises one pixel in each: it faces the left at 45 degrees.
+    grey = Image.new("RGB;F", (101, 61), PLAIN)
+    ramp = Array.zeros((61, 101), f32)
+    for column in range(101):
+        ramp[:, column] = f32(column) / f32(100.0)
+    hill = Image.fromarray(ramp)
+    left = lighting(grey, [Lamp.sun(180.0, 45.0)], paper(), hill, 100.0)
+    right = lighting(grey, [Lamp.sun(0.0, 45.0)], paper(), hill, 100.0)
+    print(f"slope {times(left, 50, 30):.3f} {times(right, 50, 30):.3f}")
+    sky = Image.new("RGB;F", (360, 180), "black")
+    sky.rectangle((0, 0, 179, 89), "red")
+    sky.rectangle((180, 0, 359, 89), "blue")
+    glass = Material(mirror=1.0, specular=0.0)
+    seen = lighting(grey, [], glass, around=sky)
+    print("mirror", end=" ")
+    for x, y in [(20, 9), (80, 9), (80, 50)]:
+        print([light_at(seen, x, y, channel) for channel in range(3)], end=" ")
+    print()
+
+
+def on_flat_ones() -> Raises[None, ValueError]:
+    """A sheet in space."""
+    sheet = Image.new("RGB;F", (100, 60), "red")
+    sheet.rectangle((0, 0, 49, 59), "blue")
+    same = on_plane(sheet, material=as_it_is()).to_array(f32)
+    plain = sheet.convert("RGBA;F").to_array(f32)
+    print("plane", bool(abs(same - plain).max() < 1e-5), end=" ")
+    back = on_plane(sheet, (0.0, 180.0, 0.0), material=as_it_is())
+    print([light_at(back, x, 30) for x in [20, 80]], end=" ")
+    upright = on_plane(sheet, (0.0, 0.0, 90.0), material=as_it_is())
+    print([light_at(upright, x, y, 3) for x, y in [(50, 5), (21, 30), (19, 30)]], end=" ")
+    print([light_at(upright, 50, y) for y in [10, 50]])
+    # The upper edge goes away from the eye by 30 sin 60 pixels, which is 200 away.
+    tipped = on_plane(sheet, (-60.0, 0.0, 0.0), material=as_it_is()).to_array(f32)
+    far = 200.0 / (200.0 + 30.0 * sqrt(0.75))
+    print("tipped", abs(100.0 * far - f64(tipped[17, :, 3].sum())) < 1.0, end=" ")
+    print(f"{30.0 - 15.0 * far:.1f}", [f64(tipped[row, 50, 3]) > 0.5 for row in [15, 17, 44, 48]])
+    floor = on_plane(sheet, (-80.0, 0.0, 0.0), tiled=True, material=as_it_is())
+    print("floor", light_at(floor, 50, 59, 3), light_at(floor, 50, 0, 3), light_at(floor, 0, 59))
+
+
+def faces() -> Raises[list[Image], ValueError]:
+    """Six pictures of one colour each."""
+    made: list[Image] = []
+    for color in ["red", "lime", "blue", "yellow", "aqua", "fuchsia"]:
+        made.append(Image.new("RGB", (80, 60), color))
+    return made
+
+
+def name_of(image: Image, x: int, y: int) -> Raises[str, ValueError]:
+    """The letters of the primary colours that a pixel has, or a dot when it is clear."""
+    made = ""
+    if light_at(image, x, y, 3) == 0.0:
+        return "."
+    for channel in range(3):
+        if light_at(image, x, y, channel) > 0.5:
+            made += "RGB"[channel]
+    return made
+
+
+def on_solid_ones() -> Raises[None, ValueError]:
+    """A ball, a box and a cylinder: how large they look, and which face is where."""
+    white = Image.new("RGB;F", (120, 100), "white")
+    ball = on_sphere(white, radius=0.3, material=as_it_is()).to_array(f32)
+    # The eye, 240 away, sees a ball of 30 as large as a disc of 30.24.
+    disc = 30.0 * 240.0 / sqrt(240.0**2 - 30.0**2)
+    print("ball", abs(f64(ball[:, :, 3].sum()) / (pi * disc * disc) - 1.0) < 1e-3, end=" ")
+    world = Image.new("RGB", (360, 180), "red")
+    world.rectangle((180, 0, 359, 179), "blue")
+    world.rectangle((0, 0, 359, 44), "lime")
+    turns = [(0.0, 0.0, 0.0), (0.0, 90.0, 0.0), (0.0, -90.0, 0.0), (90.0, 0.0, 0.0)]
+    for turn in turns:
+        globe = on_sphere(world, turn, material=as_it_is())
+        print(name_of(globe, 160, 90) + name_of(globe, 200, 90), end=" ")
+    print()
+    six = faces()
+    # The front of a box of 30 is 15 nearer than its middle, so it looks 160 / 145 times as wide.
+    front = on_box(six, (0.0, 0.0, 0.0), material=as_it_is()).to_array(u8)
+    print("box", front[30, :, 3].astype(f64).sum() / 255.0 - 30.0 * 160.0 / 145.0 < 1.0, end=" ")
+    for turn in [
+        (0.0, 0.0, 0.0), (0.0, 180.0, 0.0), (0.0, 90.0, 0.0), (0.0, -90.0, 0.0), (90.0, 0.0, 0.0),
+        (-90.0, 0.0, 0.0),
+    ]:
+        print(name_of(on_box(six, turn, material=as_it_is()), 40, 30), end=" ")
+    tin = [six[0].copy(), six[1].copy(), six[2].copy()]
+    print("tin", end=" ")
+    for turn in [(0.0, 0.0, 0.0), (90.0, 0.0, 0.0), (-90.0, 0.0, 0.0)]:
+        print(name_of(on_cylinder(tin, turn, material=as_it_is()), 40, 30), end=" ")
+    grey = Image.new("RGB;F", (80, 60), PLAIN)
+    turned = (0.0, 0.0, 0.0)
+    under = on_box([grey.copy()], turned, lamps=[Lamp.sun(0.0, 90.0)], material=paper())
+    unlit = on_box([grey.copy()], turned, lamps=[], material=paper())
+    print(f"{times(under, 40, 30):.3f} {times(unlit, 40, 30):.3f}")
+
+
+def modes() -> Raises[None, ValueError]:
+    """What becomes of the modes, and of pictures without pixels."""
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGBA;16", "RGB;F"]:
+        image = Image.new(mode, (20, 16))
+        made = [lighting(image, [Lamp.sun()]).mode, on_plane(image).mode, on_sphere(image).mode]
+        print(mode, made, on_box([image.copy()]).size, on_cylinder([image.copy()]).size)
+    none = Image.new("RGB", (0, 5))
+    print(lighting(none, []).size, on_plane(none).size, on_sphere(none).mode)
+
+
+def refused() -> Raises[None, ValueError]:
+    """What cannot be done."""
+    image = Image.new("RGB", (20, 16))
+    for case in range(22):
+        try:
+            if case == 0:
+                Lamp.sun(nan)
+            elif case == 1:
+                Lamp.sun(0.0, 0.0)
+            elif case == 2:
+                Lamp.sun(strength=-1.0)
+            elif case == 3:
+                Lamp.point((inf, 0.0))
+            elif case == 4:
+                Lamp.point(height=0.0)
+            elif case == 5:
+                Lamp.point(color="no colour")
+            elif case == 6:
+                Lamp.spot(angle=0.0)
+            elif case == 7:
+                Lamp.spot(softness=2.0)
+            elif case == 8:
+                Lamp.spot(aim=(nan, 0.0))
+            elif case == 9:
+                lighting(image, [], Material(shine=-1.0))
+            elif case == 10:
+                lighting(image, [], Material(mirror=1.5))
+            elif case == 11:
+                lighting(image, [], heights=Image.new("L", (20, 15)))
+            elif case == 12:
+                lighting(image, [], depth=inf)
+            elif case == 13:
+                lighting(image, [], distance=0.0)
+            elif case == 14:
+                on_plane(image, (0.0, nan, 0.0))
+            elif case == 15:
+                on_sphere(image, radius=0.0)
+            elif case == 16:
+                on_sphere(image, radius=3.0)
+            elif case == 17:
+                on_box([image.copy(), image.copy()])
+            elif case == 18:
+                on_box([image.copy()], size=(1.0, 1.0, 9.0), turn=(0.0, 0.0, 0.0))
+            elif case == 19:
+                on_box([image.copy()], size=(1.0, inf, 1.0))
+            elif case == 20:
+                on_cylinder([])
+            else:
+                on_cylinder([image.copy()], length=-1.0)
+            print(case, "was not refused")
+        except ValueError as error:
+            print(error.message)
+
+
+def main() -> Raises[None, ValueError]:
+    lamps_on_a_sheet()
+    materials()
+    on_flat_ones()
+    on_solid_ones()
+    modes()
+    refused()

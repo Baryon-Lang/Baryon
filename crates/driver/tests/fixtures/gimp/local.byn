@@ -3,6 +3,7 @@ Baryon in the order of `local.py`: `marks.byn` compares them with what GIMP gave
 """
 
 from images_local import locally_thresholded
+from images_tables import no_tables, same
 
 
 def soft_names() -> list[str]:
@@ -13,7 +14,7 @@ def soft_names() -> list[str]:
 def softly(case: int, soft: Array[f64, 3]) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
     """The case numbered `case` of `SOFTS` on the picture `soft`."""
     assert case == 0, "there is one case"
-    return locally_thresholded(soft, 0.0, 0.3, 0.8)
+    return locally_thresholded(soft, 0.0, 0.3, 0.8, 1.0, no_tables(), same, same)
 
 
 def spot_names() -> list[str]:
@@ -24,5 +25,5 @@ def spot_names() -> list[str]:
 def spotted(case: int, spot: Array[f64, 3]) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
     """The case numbered `case` of `SPOTS` on the picture `spot`."""
     if case == 0:
-        return locally_thresholded(spot, 2.0, 0.35, 1.0)
-    return locally_thresholded(spot, 0.8, 0.55, 0.75)
+        return locally_thresholded(spot, 2.0, 0.35, 1.0, 1.0, no_tables(), same, same)
+    return locally_thresholded(spot, 0.8, 0.55, 0.75, 1.0, no_tables(), same, same)

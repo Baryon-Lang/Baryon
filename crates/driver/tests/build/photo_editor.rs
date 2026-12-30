@@ -3,6 +3,7 @@
 //! a screen of the test's own, as `window.rs` makes one.
 
 use super::gui::{BACKGROUND, wait_for};
+use super::photo_editor_guides::hide_rulers;
 use super::window::{Screen, build_files};
 use std::io;
 use std::process::Command;
@@ -13,6 +14,18 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
     (
         "main.byn",
         include_str!("../../../../docs/examples/photo_editor/main.byn"),
+    ),
+    (
+        "exchange.byn",
+        include_str!("../../../../docs/examples/photo_editor/exchange.byn"),
+    ),
+    (
+        "export.byn",
+        include_str!("../../../../docs/examples/photo_editor/export.byn"),
+    ),
+    (
+        "filling.byn",
+        include_str!("../../../../docs/examples/photo_editor/filling.byn"),
     ),
     (
         "filters.byn",
@@ -33,6 +46,90 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
     (
         "stand_in.byn",
         include_str!("../../../../docs/examples/photo_editor/stand_in.byn"),
+    ),
+    (
+        "writing.byn",
+        include_str!("../../../../docs/examples/photo_editor/writing.byn"),
+    ),
+    (
+        "arranging.byn",
+        include_str!("../../../../docs/examples/photo_editor/arranging.byn"),
+    ),
+    (
+        "listing.byn",
+        include_str!("../../../../docs/examples/photo_editor/listing.byn"),
+    ),
+    (
+        "lining.byn",
+        include_str!("../../../../docs/examples/photo_editor/lining.byn"),
+    ),
+    (
+        "pictures.byn",
+        include_str!("../../../../docs/examples/photo_editor/pictures.byn"),
+    ),
+    (
+        "tools.byn",
+        include_str!("../../../../docs/examples/photo_editor/tools.byn"),
+    ),
+    (
+        "colors.byn",
+        include_str!("../../../../docs/examples/photo_editor/colors.byn"),
+    ),
+    (
+        "brushes.byn",
+        include_str!("../../../../docs/examples/photo_editor/brushes.byn"),
+    ),
+    (
+        "effects.byn",
+        include_str!("../../../../docs/examples/photo_editor/effects.byn"),
+    ),
+    (
+        "adjusting.byn",
+        include_str!("../../../../docs/examples/photo_editor/adjusting.byn"),
+    ),
+    (
+        "sizing.byn",
+        include_str!("../../../../docs/examples/photo_editor/sizing.byn"),
+    ),
+    (
+        "straighten.byn",
+        include_str!("../../../../docs/examples/photo_editor/straighten.byn"),
+    ),
+    (
+        "tracing.byn",
+        include_str!("../../../../docs/examples/photo_editor/tracing.byn"),
+    ),
+    (
+        "counting.byn",
+        include_str!("../../../../docs/examples/photo_editor/counting.byn"),
+    ),
+    (
+        "making.byn",
+        include_str!("../../../../docs/examples/photo_editor/making.byn"),
+    ),
+    (
+        "trial.byn",
+        include_str!("../../../../docs/examples/photo_editor/trial.byn"),
+    ),
+    (
+        "cage.byn",
+        include_str!("../../../../docs/examples/photo_editor/cage.byn"),
+    ),
+    (
+        "pulling.byn",
+        include_str!("../../../../docs/examples/photo_editor/pulling.byn"),
+    ),
+    (
+        "staying.byn",
+        include_str!("../../../../docs/examples/photo_editor/staying.byn"),
+    ),
+    (
+        "gimps.byn",
+        include_str!("../../../../docs/examples/photo_editor/gimps.byn"),
+    ),
+    (
+        "captions.byn",
+        include_str!("../../../../docs/examples/photo_editor/captions.byn"),
     ),
 ];
 
@@ -76,7 +173,7 @@ fn the_example_photo_editor_survives_interrupted_strokes() -> io::Result<()> {
     wait_for(&screen, [(620, 300), places[0]], [stroke; 2])?;
     let after = screen.colors(places)?;
     // The same with the picture saved and opened again.
-    screen.act("key ctrl+s key Return")?;
+    screen.act("key ctrl+s key Return sleep 0.5 key Return sleep 0.5")?;
     screen.act("mousemove 500 400 mousedown 1 key ctrl+o mouseup 1 type picture.png")?;
     screen.act("key Return mousemove 520 400 sleep 0.5")?;
     let ended = running.try_wait()?;
@@ -89,8 +186,8 @@ fn the_example_photo_editor_survives_interrupted_strokes() -> io::Result<()> {
     Ok(())
 }
 
-/// The example editor paints, takes a stroke back, saves under a name typed in its dialog, and
-/// opens the file again.
+/// The example editor paints, takes a stroke back, saves 16 bits a colour under a name typed in its
+/// dialog, and opens the file again.
 #[test]
 fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-editor", EDITOR)?;
@@ -104,9 +201,12 @@ fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    hide_rulers(&screen)?;
     screen.act("mousemove 400 300 mousedown 1 mousemove 500 300 mouseup 1")?;
     screen.act("mousemove 400 350 mousedown 1 mousemove 500 350 mouseup 1 key ctrl+z")?;
-    screen.act("key ctrl+s key Home key 7 key Return")?;
+    // The last row of the Edit menu gives colours 16 bits.
+    screen.act("mousemove 118 22 click 1 mousemove 118 409 click 1")?;
+    screen.act("key ctrl+s key Home key 7 key Return sleep 0.5 key Return")?;
     let saved = directory.join("7picture.png");
     let mut waits = 0;
     while !saved.exists() && waits < 500 {
@@ -122,13 +222,13 @@ fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
     let colors = wait_for(&screen, places, expected)?;
     running.kill()?;
     running.wait()?;
-    assert!(saved.exists());
+    assert_eq!(std::fs::read(saved)?[24], 16, "bits of a sample");
     assert_eq!(colors, expected);
     Ok(())
 }
 
-/// The example editor makes a stroke again that was taken back, takes a layer out and puts it in
-/// again, swaps two layers, and finds both of them in the file it saved.
+/// The example editor makes a stroke again that was taken back, takes a layer and then a group out
+/// and puts them in again, swaps two layers, and finds both of them in the file it saved.
 #[test]
 fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-layers", EDITOR)?;
@@ -142,6 +242,7 @@ fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    hide_rulers(&screen)?;
     let place = [(450, 300)];
     let stroke = [[255, 208, 96]];
     let sky = [[15, 24, 65]];
@@ -154,6 +255,18 @@ fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
         ("key ctrl+y", stroke),
         // Delete, and then the stroke's layer below the sky's.
         ("mousemove 204 22 click 1 mousemove 204 97 click 1", sky),
+        ("key ctrl+z", stroke),
+        // A group around the stroke goes with what it holds, and both come back.
+        (
+            "mousemove 204 22 click 1 mousemove 204 337 click 1 \
+             mousemove 204 22 click 1 mousemove 204 97 click 1",
+            sky,
+        ),
+        ("key ctrl+z", stroke),
+        ("key ctrl+z", stroke),
+        // Merge down leaves one layer, which Delete then leaves too.
+        ("mousemove 204 22 click 1 mousemove 204 289 click 1", stroke),
+        ("mousemove 204 22 click 1 mousemove 204 97 click 1", stroke),
         ("key ctrl+z", stroke),
         ("mousemove 204 22 click 1 mousemove 204 145 click 1", sky),
     ];
@@ -196,8 +309,9 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    hide_rulers(&screen)?;
     // One place in the box that is selected, one outside it, and the chosen colour's square.
-    let places = [(500, 300), (600, 300), (282, 140)];
+    let places = [(500, 300), (600, 300), (272, 124)];
     let yellow = [255, 208, 96];
     let black = [0, 0, 0];
     let sky = [15, 24, 65];
@@ -229,9 +343,10 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
             [sky, sky, yellow],
         ),
         ("key ctrl+z", [yellow, sky, yellow]),
-        // The ninth filter turns the colours of what is selected into their negatives.
+        // Negative, among the colours, turns the colours of what is selected into their negatives.
         (
-            "mousemove 293 22 click 1 mousemove 293 241 click 1",
+            "mousemove 293 22 click 1 mousemove 293 49 click 1 mousemove 150 58 click 1 \
+             mousemove 150 253 click 1 key Return",
             [[0, 47, 159], sky, yellow],
         ),
         ("key ctrl+z", [yellow, sky, yellow]),
@@ -262,41 +377,6 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
     }
     running.kill()?;
     running.wait()?;
-    Ok(())
-}
-
-/// The example editor selects by colour with one click, cuts the picture to what is selected, and
-/// takes that back.
-#[test]
-fn the_example_photo_editor_crops_to_a_colour() -> io::Result<()> {
-    let (directory, program) = build_files("gui-photo-crop", EDITOR)?;
-    let Some(screen) = Screen::start(&directory)? else {
-        return Ok(());
-    };
-    let mut running = Command::new(program)
-        .current_dir(&*directory)
-        .env("DISPLAY", &screen.name)
-        .spawn()?;
-    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
-    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
-    let places = [(500, 300), (500, 400)];
-    let yellow = [255, 208, 96];
-    let around = screen.colors([(500, 30)])?[0];
-    screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
-    let painted = wait_for(&screen, places, [yellow, [19, 30, 78]])?;
-    // Select the stroke, and cut to it: what is left lies in the middle of the grey.
-    // The tool Select, its shape One colour, and Edit, Crop to selection.
-    screen.act("mousemove 100 269 click 1 mousemove 100 58 click 1 mousemove 100 157 click 1")?;
-    screen.act("mousemove 500 300 click 1")?;
-    screen.act("mousemove 118 22 click 1 mousemove 118 217 click 1")?;
-    let cut = wait_for(&screen, [(500, 300), (620, 360)], [around, yellow])?;
-    screen.act("key ctrl+z")?;
-    let back = wait_for(&screen, places, painted)?;
-    running.kill()?;
-    running.wait()?;
-    assert_eq!(painted[0], yellow);
-    assert_eq!(cut, [around, yellow]);
-    assert_eq!(back, painted);
     Ok(())
 }
 

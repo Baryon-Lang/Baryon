@@ -422,6 +422,42 @@ FILES["blank_and_huge"] = tile([
     "TFORM1  = '1PB'",
 ], "0000001a00000000" + "dd990000ea600000ea60" + "00" * 16)
 
+# A primary header that is not a FITS file's, before a compressed image that claims 18 TB.
+FILES["not_simple_and_huge"] = tile([
+    "NAXIS1  =                    8",
+    "NAXIS2  =                    1",
+    "PCOUNT  =                    8",
+    "TFIELDS =                    1",
+    "ZCMPTYPE= 'RICE_1'",
+    "ZBITPIX =                   16",
+    "ZNAXIS  =                    1",
+    "ZNAXIS1 =        9000000000000",
+    "ZTILE1  =        9000000000000",
+    "TTYPE1  = 'COMPRESSED_DATA'",
+    "TFORM1  = '1PB'",
+], "0000000800000000" + "00" * 8).replace(b"SIMPLE  =                    T", b"SIMPLE  =                    F")
+
+# Floats whose dithering has lost the quotes of its name.
+FILES["dither_without_quotes"] = tile([
+    "NAXIS1  =                   24",
+    "NAXIS2  =                    1",
+    "PCOUNT  =                   16",
+    "TFIELDS =                    3",
+    "ZCMPTYPE= 'NOCOMPRESS'",
+    "ZBITPIX =                  -32",
+    "ZNAXIS  =                    1",
+    "ZNAXIS1 =                    4",
+    "ZTILE1  =                    4",
+    "ZQUANTIZ= SUBTRACTIVE_DITHER_1",
+    "ZDITHER0=                    1",
+    "TTYPE1  = 'COMPRESSED_DATA'",
+    "TFORM1  = '1PB'",
+    "TTYPE2  = 'ZSCALE'",
+    "TFORM2  = '1D'",
+    "TTYPE3  = 'ZZERO'",
+    "TFORM3  = '1D'",
+], "00000010000000003ff0000000000000000000000000000000000001000000020000000300000004")
+
 
 for name, data in FILES.items():
     with open(os.path.join(HERE, f"{name}.fits"), "wb") as f:

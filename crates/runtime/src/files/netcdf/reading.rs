@@ -20,7 +20,8 @@ use std::io::{self, Read, Seek, SeekFrom};
 /// # Errors
 ///
 /// Fails as the operating system does, and with `INVALID_DATA` when `pixel` cannot hold the
-/// values, they are scaled and `pixel` is an integer type, or the file ends before they do.
+/// values, they are scaled and `pixel` is an integer type or by an attribute of several numbers,
+/// or the file ends before they do.
 pub(crate) fn read_variable(
     path: &str,
     header: &Header,
@@ -149,9 +150,10 @@ pub(crate) fn deflated_chunks(
 ///
 /// # Errors
 ///
-/// The message of the `INVALID_DATA` error when `pixel` cannot hold the values.
+/// The message of the `INVALID_DATA` error when `pixel` cannot hold the values, and as
+/// [`scaling`] fails.
 fn checked(variable: &Variable, pixel: Pixel) -> Result<Option<Scale>, String> {
-    let scale = scaling(variable);
+    let scale = scaling(variable)?;
     let float = matches!(pixel, Pixel::F32 | Pixel::F64);
     if !variable.kind.fits(pixel) || (scale.is_some() && !float) {
         let reason = if scale.is_some() && variable.kind.fits(pixel) {
@@ -223,32 +225,42 @@ fn single(value: f64) -> f32 {
 }
 
 /// How `variable`'s values are scaled, or `None` when it has neither `scale_factor` nor
-/// `add_offset`. A factor is its attribute's first number; a text attribute is not one.
-pub(super) fn scaling(variable: &Variable) -> Option<Scale> {
+/// `add_offset`. A factor is its attribute's one number; a text attribute is not one.
+///
+/// # Errors
+///
+/// The message of the `INVALID_DATA` error when an attribute holds several numbers: which of
+/// them scales the values is unknown. `netCDF4` warns and leaves the values packed.
+pub(super) fn scaling(variable: &Variable) -> Result<Option<Scale>, String> {
     let find = |name: &str| {
-        variable
-            .attributes
-            .iter()
-            .find(|attribute| attribute.name == name)
-            .and_then(|attribute| match &attribute.values {
-                Values::Numbers(numbers) => numbers.first().map(|&value| (value, attribute.kind)),
-                Values::Text(_) => None,
-            })
+        let mut attributes = variable.attributes.iter();
+        let Some(attribute) = attributes.find(|attribute| attribute.name == name) else {
+            return Ok(None);
+        };
+        match &attribute.values {
+            Values::Numbers(numbers) if numbers.len() > 1 => Err(format!(
+                "the attribute {name} of the NetCDF variable {} holds {} numbers, not one",
+                variable.name,
+                numbers.len()
+            )),
+            Values::Numbers(numbers) => Ok(numbers.first().map(|&value| (value, attribute.kind))),
+            Values::Text(_) => Ok(None),
+        }
     };
-    let factor = find("scale_factor");
-    let offset = find("add_offset");
+    let factor = find("scale_factor")?;
+    let offset = find("add_offset")?;
     if factor.is_none() && offset.is_none() {
-        return None;
+        return Ok(None);
     }
     let small = matches!(variable.kind, Kind::Byte | Kind::Short | Kind::Float);
     let multiply_single = small && factor.is_none_or(|(_, kind)| kind == Kind::Float);
     let add_single = multiply_single && offset.is_some_and(|(_, kind)| kind == Kind::Float);
-    Some(Scale {
+    Ok(Some(Scale {
         factor: factor.map(|(value, _)| value),
         offset: offset.map(|(value, _)| value),
         multiply_single,
         add_single,
-    })
+    }))
 }
 
 /// Writes into `element` the value of one stored big-endian value `stored` of `kind` as an

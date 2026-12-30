@@ -1,36 +1,123 @@
-"""The Filter menu of the photo editor: what each filter does, the settings it takes, and the panel
-in which a person tries them on the picture before keeping one.
-
-A `Trial` holds the layer as it was and the settings so far. Whenever one changes, `made` gives the
-layer anew from the old one, so no change is laid on another.
+"""The filters of the photo editor: their names, the groups of the Filter menu and the settings that
+each one takes. `making.byn` has what they do, and `trial.byn` the panel that shows them.
 """
-
-import gui
-import math
-from images import Image
-from images.editing import Editor
-from images.filters import (
-    Edge, brightness_contrast, color_balance, curves, desaturate, edge, gaussian_blur,
-    hue_saturation, invert, levels, median_blur, pixelize, unsharp_mask,
-)
-from stand_in import StandIn
 
 
 class Filter(Enum):
-    """What the Filter menu does to the chosen layer, in its order."""
+    """What can be done to the chosen layer, group by group, and after `FOG` what only the Adjust
+    menu has."""
 
     LEVELS = 0
     CURVES = 1
     BRIGHTNESS_AND_CONTRAST = 2
     HUE_AND_SATURATION = 3
     COLOUR_BALANCE = 4
-    BLUR = 5
-    SHARPEN = 6
-    REMOVE_SPECKS = 7
-    NEGATIVE = 8
-    GREY = 9
-    EDGES = 10
-    TILES = 11
+    WHITE_BALANCE = 5
+    WARMTH = 6
+    NEGATIVE = 7
+    GREY = 8
+    OLD_PHOTOGRAPH = 9
+    STRANGE_COLOURS = 10
+    SAFE_FOR_TELEVISION = 11
+    SHADOWS_AND_LIGHTS = 12
+    CLEAR_OR_SOLID = 13
+    BLUR = 14
+    SMOOTH_SURFACES = 15
+    MOTION_BLUR = 16
+    LENS_BLUR = 17
+    TILES = 18
+    SHARPEN = 19
+    FINE_DETAIL = 20
+    REDUCE_NOISE = 21
+    REMOVE_SPECKS = 22
+    SMOOTH_STEPS = 23
+    RED_EYES = 24
+    RIPPLES = 25
+    WHIRL_AND_PINCH = 26
+    LENS = 27
+    BALL = 28
+    RELIEF = 29
+    NEWSPRINT = 30
+    MOSAIC = 31
+    WIND = 32
+    PAGE_CURL = 33
+    GLASS_BRICKS = 34
+    GLOW = 35
+    DARK_CORNERS = 36
+    SUN_IN_THE_LENS = 37
+    SUN_WITH_RAYS = 38
+    EXPLODING_STAR = 39
+    STAR_RAYS = 40
+    LONG_SHADOW = 41
+    GRAIN = 42
+    SPECKS = 43
+    FROSTED_GLASS = 44
+    EDGES = 45
+    NEON = 46
+    OIL = 47
+    CARTOON = 48
+    PHOTOCOPY = 49
+    BRUSH_STROKES = 50
+    FLOWING_STROKES = 51
+    PATCHES = 52
+    PAPER_SQUARES = 53
+    CANVAS = 54
+    WOVEN_RIBBONS = 55
+    ROUND_CORNERS = 56
+    TORN_EDGE = 57
+    OLD_PRINT = 58
+    COFFEE_STAINS = 59
+    FOG = 60
+    EXPOSURE = 61
+    BLACK_AND_WHITE = 62
+    ONE_COLOUR = 63
+    TWO_SHADES = 64
+    FEW_SHADES = 65
+
+
+class Group(Struct):
+    """A row of the Filter menu."""
+
+    label: str
+    first: Filter  # with `last` and those between them, the filters it holds
+    last: Filter
+    is_whole: bool  # whether any part of the picture may be needed to make another, since they move
+    # pixels about or lay a pattern that begins in the picture's corner
+
+    def filters(self) -> Raises[list[Filter], ValueError]:
+        """What it holds, in the order of the panel."""
+        return [Filter(k) for k in range(self.first.value, self.last.value + 1)]
+
+
+def groups() -> list[Group]:
+    """The rows of the Filter menu, from the top."""
+    return [
+        Group("Colours", Filter.LEVELS, Filter.CLEAR_OR_SOLID, is_whole=False),
+        Group("Blur", Filter.BLUR, Filter.TILES, is_whole=False),
+        Group("Improve", Filter.SHARPEN, Filter.RED_EYES, is_whole=False),
+        Group("Distort", Filter.RIPPLES, Filter.GLASS_BRICKS, is_whole=True),
+        Group("Light and shadow", Filter.GLOW, Filter.LONG_SHADOW, is_whole=True),
+        Group("Noise", Filter.GRAIN, Filter.FROSTED_GLASS, is_whole=False),
+        Group("Edges", Filter.EDGES, Filter.NEON, is_whole=False),
+        Group("Painting", Filter.OIL, Filter.WOVEN_RIBBONS, is_whole=True),
+        Group("Decoration", Filter.ROUND_CORNERS, Filter.FOG, is_whole=True),
+    ]
+
+
+def needs_whole(filter: Filter) -> bool:
+    """Whether `filter` may need any part of the picture to make another, as its group says."""
+    for group in groups():
+        if group.first.value <= filter.value and filter.value <= group.last.value:
+            return group.is_whole
+    return False
+
+
+def is_slow(filter: Filter) -> bool:
+    """Whether `filter` takes seconds for a large picture."""
+    return filter in [
+        Filter.SMOOTH_SURFACES, Filter.MOTION_BLUR, Filter.LENS_BLUR, Filter.SMOOTH_STEPS,
+        Filter.NEON,
+    ]
 
 
 class Setting(Struct):
@@ -74,6 +161,156 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [Setting("Amount", 0.0, 4.0, 1.0)]
         case Filter.TILES:
             return [Setting("Side", 2.0, 100.0, 16.0)]
+        case Filter.WARMTH:
+            return [Setting("Warmer", -100.0, 100.0, 0.0)]
+        case Filter.OLD_PHOTOGRAPH:
+            return [Setting("Strength", 0.0, 100.0, 80.0)]
+        case Filter.STRANGE_COLOURS:
+            return [
+                Setting("Red waves", 0.0, 10.0, 1.0), Setting("Red turn", -180.0, 180.0, 0.0),
+                Setting("Green waves", 0.0, 10.0, 1.0), Setting("Green turn", -180.0, 180.0, 0.0),
+                Setting("Blue waves", 0.0, 10.0, 1.0), Setting("Blue turn", -180.0, 180.0, 0.0),
+            ]
+        case Filter.REDUCE_NOISE:
+            return [Setting("Strength", 0.0, 6.0, 3.0)]
+        case Filter.SMOOTH_SURFACES:
+            return [Setting("Radius", 1.0, 8.0, 4.0), Setting("Difference", 1.0, 50.0, 10.0)]
+        case Filter.MOTION_BLUR:
+            return [Setting("Length", 1.0, 60.0, 15.0), Setting("Turn", -90.0, 90.0, 0.0)]
+        case Filter.LENS_BLUR:
+            return [Setting("Radius", 0.5, 15.0, 6.0), Setting("Bright lights", 0.0, 100.0, 0.0)]
+        case Filter.GRAIN:
+            return [Setting("Amount", 0.0, 100.0, 15.0)]
+        case Filter.FINE_DETAIL:
+            return [Setting("Radius", 0.5, 20.0, 4.0), Setting("Contrast", 0.0, 5.0, 1.0)]
+        case Filter.CLEAR_OR_SOLID:
+            return [Setting("Solid from", 0.0, 100.0, 50.0)]
+        case Filter.RIPPLES:
+            return [Setting("Height", 0.0, 100.0, 10.0), Setting("Length", 2.0, 500.0, 80.0)]
+        case Filter.WHIRL_AND_PINCH:
+            return [Setting("Whirl", -720.0, 720.0, 90.0), Setting("Pinch", -100.0, 100.0, 0.0)]
+        case Filter.LENS:
+            return [Setting("Bulge", -100.0, 100.0, 0.0), Setting("Zoom", 50.0, 200.0, 100.0)]
+        case Filter.BALL:
+            return [Setting("Bump", -100.0, 100.0, 100.0)]
+        case Filter.SHADOWS_AND_LIGHTS:
+            return [
+                Setting("Dark parts", -100.0, 100.0, 50.0),
+                Setting("Light parts", -100.0, 100.0, 0.0), Setting("Radius", 5.0, 200.0, 40.0),
+            ]
+        case Filter.RED_EYES:
+            return [Setting("Red from", 0.0, 100.0, 40.0)]
+        case Filter.RELIEF:
+            return [Setting("Light from", 0.0, 360.0, 135.0), Setting("Depth", -100.0, 100.0, 20.0)]
+        case Filter.NEWSPRINT:
+            return [Setting("Dots", 2.0, 60.0, 8.0), Setting("Black", 0.0, 100.0, 100.0)]
+        case Filter.MOSAIC:
+            return [
+                Setting("Tiles", 4.0, 200.0, 24.0), Setting("Joints", 0.0, 10.0, 1.0),
+                Setting("Broken", 0.0, 100.0, 35.0),
+            ]
+        case Filter.WIND:
+            return [Setting("To the right", -200.0, 200.0, 30.0), Setting("Edges", 0.0, 50.0, 5.0)]
+        case Filter.PAGE_CURL:
+            return [Setting("Lifted", 0.0, 100.0, 40.0), Setting("Roll", 2.0, 400.0, 60.0)]
+        case Filter.GLASS_BRICKS:
+            return [Setting("Side", 2.0, 200.0, 25.0)]
+        case Filter.LONG_SHADOW:
+            return [
+                Setting("Falls to", 0.0, 360.0, 45.0), Setting("Length", 0.0, 1000.0, 100.0),
+                Setting("Strength", 0.0, 100.0, 50.0),
+            ]
+        case Filter.GLOW:
+            return [
+                Setting("Light from", 0.0, 100.0, 70.0), Setting("Radius", 0.0, 60.0, 10.0),
+                Setting("Strength", 0.0, 200.0, 50.0),
+            ]
+        case Filter.DARK_CORNERS:
+            return [Setting("Radius", 20.0, 300.0, 100.0), Setting("Softness", 0.0, 100.0, 80.0)]
+        case Filter.SUN_IN_THE_LENS:
+            return [
+                Setting("Across", 0.0, 100.0, 25.0), Setting("Down", 0.0, 100.0, 25.0),
+                Setting("Size", 10.0, 300.0, 100.0), Setting("Strength", 0.0, 200.0, 100.0),
+            ]
+        case Filter.SUN_WITH_RAYS:
+            return [
+                Setting("Across", 0.0, 100.0, 25.0), Setting("Down", 0.0, 100.0, 25.0),
+                Setting("Radius", 1.0, 1000.0, 100.0), Setting("Turn", -180.0, 180.0, 0.0),
+                Setting("Hue", -180.0, 180.0, 0.0),
+            ]
+        case Filter.EXPLODING_STAR:
+            return [
+                Setting("Across", 0.0, 100.0, 50.0), Setting("Down", 0.0, 100.0, 50.0),
+                Setting("Radius", 1.0, 200.0, 20.0), Setting("Rays", 1.0, 300.0, 100.0),
+            ]
+        case Filter.STAR_RAYS:
+            return [
+                Setting("Light from", 0.0, 100.0, 90.0), Setting("Length", 2.0, 200.0, 40.0),
+                Setting("Rays", 1.0, 16.0, 4.0),
+            ]
+        case Filter.SPECKS:
+            return [Setting("Share", 0.0, 100.0, 5.0)]
+        case Filter.FROSTED_GLASS:
+            return [Setting("Radius", 0.0, 60.0, 5.0)]
+        case Filter.NEON:
+            return [Setting("Radius", 0.5, 30.0, 5.0), Setting("Strength", 0.0, 10.0, 2.0)]
+        case Filter.OIL:
+            return [Setting("Brush", 0.0, 40.0, 8.0), Setting("Sharpness", 0.0, 30.0, 8.0)]
+        case Filter.CARTOON:
+            return [Setting("Radius", 0.0, 60.0, 7.0), Setting("Black", 0.0, 100.0, 20.0)]
+        case Filter.PHOTOCOPY:
+            return [
+                Setting("Radius", 0.0, 60.0, 8.0), Setting("Black", 0.0, 100.0, 20.0),
+                Setting("White", 0.0, 100.0, 20.0),
+            ]
+        case Filter.BRUSH_STROKES:
+            return [
+                Setting("Width", 2.0, 80.0, 10.0), Setting("Length", 1.0, 10.0, 3.0),
+                Setting("Relief", 0.0, 100.0, 10.0),
+            ]
+        case Filter.FLOWING_STROKES:
+            return [Setting("Length", 0.0, 60.0, 10.0), Setting("Smoothness", 0.0, 30.0, 4.0)]
+        case Filter.PATCHES:
+            return [Setting("Size", 4.0, 200.0, 32.0), Setting("Evenness", 0.0, 100.0, 20.0)]
+        case Filter.PAPER_SQUARES:
+            return [Setting("Size", 2.0, 100.0, 10.0), Setting("Solid", 0.0, 100.0, 80.0)]
+        case Filter.CANVAS:
+            return [Setting("Threads", 2.0, 40.0, 4.0), Setting("Depth", 0.0, 20.0, 2.0)]
+        case Filter.WOVEN_RIBBONS:
+            return [Setting("Width", 2.0, 200.0, 30.0), Setting("Apart", 0.0, 100.0, 10.0)]
+        case Filter.ROUND_CORNERS:
+            return [Setting("Radius", 0.0, 500.0, 40.0)]
+        case Filter.TORN_EDGE:
+            return [Setting("Width", 0.0, 200.0, 16.0), Setting("Pieces", 1.0, 50.0, 4.0)]
+        case Filter.OLD_PRINT:
+            return [
+                Setting("Edge", 0.0, 200.0, 20.0), Setting("Brown", 0.0, 100.0, 100.0),
+                Setting("Blotches", 0.0, 100.0, 30.0),
+            ]
+        case Filter.COFFEE_STAINS:
+            return [Setting("Stains", 0.0, 20.0, 3.0), Setting("Size", 5.0, 100.0, 40.0)]
+        case Filter.FOG:
+            return [Setting("Thickness", 0.0, 100.0, 80.0), Setting("Torn", 0.0, 100.0, 50.0)]
+        case Filter.EXPOSURE:
+            return [
+                Setting("Stops", -5.0, 5.0, 0.0), Setting("Dark parts", -50.0, 50.0, 0.0),
+                Setting("Middle", -100.0, 100.0, 0.0),
+            ]
+        case Filter.BLACK_AND_WHITE:
+            return [
+                Setting("Reds", -200.0, 300.0, 40.0), Setting("Yellows", -200.0, 300.0, 60.0),
+                Setting("Greens", -200.0, 300.0, 40.0), Setting("Cyans", -200.0, 300.0, 60.0),
+                Setting("Blues", -200.0, 300.0, 20.0), Setting("Magentas", -200.0, 300.0, 80.0),
+            ]
+        case Filter.ONE_COLOUR:
+            return [
+                Setting("Hue", 0.0, 360.0, 30.0), Setting("Colour", 0.0, 100.0, 25.0),
+                Setting("Light", -100.0, 100.0, 0.0),
+            ]
+        case Filter.TWO_SHADES:
+            return [Setting("White from", 0.0, 100.0, 50.0)]
+        case Filter.FEW_SHADES:
+            return [Setting("Shades", 2.0, 64.0, 4.0)]
         case _:
             return []
 
@@ -93,252 +330,3 @@ def channel_of(part: int) -> str | None:
     if part == 0:
         return None
     return "R" if part == 1 else "G" if part == 2 else "B"
-
-
-class Trial(Struct):
-    """A filter that a person tries on a layer, with its settings so far."""
-
-    before: Image  # the layer as it was, in mode "RGBA"
-    counts: list[int]  # how many of its pixels have each value: 256 numbers a channel
-    values: list[f64]  # the settings, those of the first part first
-    points: list[list[tuple[f64, f64]]]  # for Curves, the points of each part's curve
-    part: int  # which part the panel shows
-    pulled: int  # the point of the curve that the mouse holds, -1 for none
-    filter: Filter
-    is_shown: bool  # whether the picture shows what the filter does
-
-    def begin(filter: Filter, layer: Image) -> Raises[Trial, ValueError]:
-        """The first try of `filter` on `layer`, in mode "RGBA"."""
-        values: list[f64] = []
-        points: list[list[tuple[f64, f64]]] = []
-        for _ in range(max(len(parts_of(filter)), 1)):
-            for setting in settings_of(filter):
-                values.append(setting.start)
-            points.append([(0.0, 0.0), (1.0, 1.0)])
-        # Only what can be seen counts.
-        counts = layer.histogram(mask=layer.getchannel("A"))
-        return Trial(layer.copy(), counts, values, points, 0, -1, filter, True)
-
-    def title(self) -> str:
-        """What the panel is called."""
-        return self.filter.name.replace("_", " ").capitalize()
-
-    def keep(self: InOut[Self]) -> bool:
-        """Makes ready to keep what the filter does, even when the picture does not show it. Gives
-        whether the picture changes by that."""
-        was_shown = self.is_shown
-        self.is_shown = True
-        return not was_shown
-
-    def change(
-        self, editor: InOut[Editor]
-    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
-        """Puts what the filter makes on the chosen layer of `editor`, and gives the part that
-        changed."""
-        return editor.replace(self.made(), same_step=True)
-
-    def small(
-        self, editor: InOut[Editor], view: gui.View
-    ) -> Raises[StandIn, RuntimeError | ValueError]:
-        """A stand-in for what `view` shows of the picture."""
-        return StandIn.of(editor, view, self.before)
-
-    def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
-        """Shows in the small picture what the filter does with its settings as they are now."""
-        if not stand_in.is_still:
-            small = self.made_of(stand_in.before, float(stand_in.step))
-            stand_in.editor.replace(small, same_step=True)
-
-    def lines(self) -> Raises[list[tuple[f64, f64, f64, f64]], ValueError]:
-        """What to draw over the picture: nothing."""
-        return []
-
-    def made(self) -> Raises[Image, RuntimeError | ValueError]:
-        """The layer after the filter with the settings as they are."""
-        return self.made_of(self.before, 1.0)
-
-    def made_of(self, layer: Image, step: f64) -> Raises[Image, RuntimeError | ValueError]:
-        """What the filter makes of `layer`, of which a pixel is `step` pixels of the picture wide:
-        a blur of the picture that is drawn small is as much smaller."""
-        image = layer.copy()
-        if not self.is_shown:
-            return image
-        v = self.values.copy()
-        match self.filter:
-            case Filter.LEVELS:
-                # Each colour by itself first, and then all of them.
-                for part in [1, 2, 3, 0]:
-                    black, middle, white = v[3 * part], v[3 * part + 1], v[3 * part + 2]
-                    if black != 0.0 or middle != 0.0 or white != 100.0:
-                        low, high = 0.01 * black, 0.01 * white
-                        if low == high:  # a hard step, with no shade between black and white
-                            low = max(high - 0.001, 0.0)
-                            high = low + 0.001
-                        gamma = 5.0 ** (0.01 * middle)
-                        image = levels(image, low, high, gamma, channel=channel_of(part))
-            case Filter.CURVES:
-                for part in [1, 2, 3, 0]:
-                    if self.points[part] != [(0.0, 0.0), (1.0, 1.0)]:
-                        image = curves(image, self.points[part], channel_of(part))
-            case Filter.BRIGHTNESS_AND_CONTRAST:
-                return brightness_contrast(image, 0.01 * v[0], 0.01 * v[1])
-            case Filter.HUE_AND_SATURATION:
-                return hue_saturation(image, v[0], 0.01 * v[1], 0.01 * v[2])
-            case Filter.COLOUR_BALANCE:
-                parts = [(0.01 * v[k], 0.01 * v[k + 1], 0.01 * v[k + 2]) for k in [0, 3, 6]]
-                return color_balance(image, parts[0], parts[1], parts[2])
-            case Filter.BLUR:
-                return gaussian_blur(image, v[0] / step)
-            case Filter.SHARPEN:
-                return unsharp_mask(image, v[0] / step, v[1])
-            case Filter.REMOVE_SPECKS:
-                return median_blur(image, max(round(v[0] / step), 1))
-            case Filter.NEGATIVE:
-                return invert(image)
-            case Filter.GREY:
-                return desaturate(image)
-            case Filter.EDGES:
-                return edge(image, Edge.SOBEL, v[0])
-            case Filter.TILES:
-                side = max(round(v[0] / step), 1)
-                return pixelize(image, (side, side))
-        return image
-
-    def panel(
-        self: InOut[Self], ui: InOut[gui.Ui], view: gui.View
-    ) -> Raises[bool, RuntimeError | ValueError]:
-        """Shows the settings for this turn, and gives whether one of them changed. The mouse does
-        nothing in the picture, which `view` shows."""
-        changed = False
-        parts = parts_of(self.filter)
-        if len(parts) > 0:
-            self.part = max(ui.drop_down("For", parts, self.part), 0)
-        scale = ui.view.scale
-        wide, high = int(324.0 * scale), int(120.0 * scale)
-        if self.filter == Filter.LEVELS:
-            ui.picture("How many pixels are dark and light", self.chart(wide, high))
-        elif self.filter == Filter.CURVES:
-            chart = self.chart(wide, wide)
-            self.draw_curve(chart, scale)
-            place = ui.picture("The curve", chart)
-            changed = self.pull(ui, place)
-        settings = settings_of(self.filter)
-        for k, setting in enumerate(settings):
-            at = self.part * len(settings) + k
-            now = ui.slider(setting.label, self.values[at], setting.low, setting.high)
-            if now != self.values[at]:
-                self.values[at] = now
-                changed = True
-        if self.filter == Filter.LEVELS and ui.button("Auto"):
-            self.stretch()
-            changed = True
-        is_shown = ui.check_box("Show it on the picture", self.is_shown)
-        if is_shown != self.is_shown:
-            self.is_shown = is_shown
-            changed = True
-        if changed:
-            ui.again()  # the chart was drawn before the mouse changed it
-        return changed
-
-    def stretch(self: InOut[Self]) -> None:
-        """Sets the black and the white of the chosen part's levels so that a two-hundredth of the
-        pixels lies beyond each."""
-        counts = self.seen()
-        total = sum(counts)
-        low, high = 0, 255
-        below, above = counts[0], counts[255]
-        while low < 255 and 200 * below < total:
-            low += 1
-            below += counts[low]
-        while high > 0 and 200 * above < total:
-            high -= 1
-            above += counts[high]
-        if low < high:
-            self.values[3 * self.part] = float(low) / 2.55
-            self.values[3 * self.part + 2] = float(high) / 2.55
-
-    def seen(self) -> list[int]:
-        """How many pixels have each of the 256 values in the chosen part, all colours together in
-        the first."""
-        first, last = (0, 3) if self.part == 0 else (self.part - 1, self.part)
-        found = [0 for _ in range(256)]
-        for channel in range(first, last):
-            for value in range(256):
-                found[value] += self.counts[256 * channel + value]
-        return found
-
-    def chart(self, width: int, height: int) -> Array[u8, 3]:
-        """A picture of `seen`, dark on the left. Heights are square roots, so that a few pixels
-        show beside many."""
-        chart: Array[u8, 3] = Array.fill((height, width, 3), u8(250))
-        counts = self.seen()
-        most = max(max(counts), 1)
-        for column in range(width):
-            count = counts[column * 256 // width]
-            tall = int(float(height) * math.sqrt(float(count) / float(most)))
-            chart[height - tall:, column, :] = 170
-        return chart
-
-    def draw_curve(
-        self, chart: InOut[Array[u8, 3]], scale: f64
-    ) -> Raises[None, ValueError]:
-        """Draws the chosen part's curve and its points on `chart`."""
-        rows, columns, _ = chart.shape
-        # The curve itself says where it goes: it is given every shade there is.
-        shades: Array[u8, 2] = Array.zeros((1, columns), u8)
-        for column in range(columns):
-            shades[0, column] = u8(column * 255 // (columns - 1))
-        bent = curves(Image.fromarray(shades), self.points[self.part]).to_array(u8)
-        drawn = Image.fromarray(chart)
-        for quarter in range(1, 4):
-            along = quarter * columns // 4
-            drawn.line([(along, 0), (along, rows)], "#d0d0d0")
-            drawn.line([(0, along), (columns, along)], "#d0d0d0")
-        line = [
-            (x, (rows - 1) * (255 - int(bent[0, x, 0])) // 255) for x in range(columns)
-        ]
-        drawn.line(line, "#1c1e22", width=max(round(1.5 * scale), 1))
-        reach = round(4.0 * scale)
-        for x, y in self.points[self.part]:
-            column, row = round(x * float(columns - 1)), round((1.0 - y) * float(rows - 1))
-            drawn.ellipse((column - reach, row - reach, column + reach, row + reach), "#2666cc")
-        chart[:, :, :] = drawn.to_array(u8)
-
-    def pull(self: InOut[Self], ui: gui.Ui, place: gui.Box) -> bool:
-        """Lets the mouse pull a point of the curve shown at `place`, or set a new one where there
-        is none. A point pulled past its neighbour, or out of the box, goes. Gives whether the curve
-        changed."""
-        changed = False
-        part = self.part
-        for event in ui.events:
-            along = (event.x - place.x) / place.width
-            up = 1.0 - (event.y - place.y) / place.height
-            if event.kind == gui.EventKind.PRESS and place.holds(event.x, event.y):
-                near = 0.05
-                self.pulled = -1
-                for k in range(len(self.points[part])):
-                    x, y = self.points[part][k]
-                    if math.hypot(x - along, y - up) < near:
-                        near = math.hypot(x - along, y - up)
-                        self.pulled = k
-                if self.pulled < 0:
-                    at = 0
-                    while at < len(self.points[part]) and self.points[part][at][0] < along:
-                        at += 1
-                    self.points[part].insert(at, (along, up))
-                    self.pulled = at
-                    changed = True
-            elif event.kind == gui.EventKind.MOVE and self.pulled >= 0:
-                changed = True
-                k, count = self.pulled, len(self.points[part])
-                low = self.points[part][k - 1][0] if k > 0 else -1.0
-                high = self.points[part][k + 1][0] if k + 1 < count else 2.0
-                is_out = up < -0.1 or up > 1.1 or along <= low or along >= high
-                if is_out and count > 2:
-                    self.points[part].pop(k)
-                    self.pulled = -1
-                elif not is_out:
-                    self.points[part][k] = (min(max(along, 0.0), 1.0), min(max(up, 0.0), 1.0))
-            elif event.kind == gui.EventKind.RELEASE or event.kind == gui.EventKind.BLUR:
-                self.pulled = -1
-        return changed

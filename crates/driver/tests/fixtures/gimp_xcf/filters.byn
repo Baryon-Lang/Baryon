@@ -1,0 +1,118 @@
+"""Opens the files of `record_filters.py` and compares what the filters make with what GIMP shows.
+Then it opens the files that are refused, uses the filters in an editor, and opens damaged files."""
+
+from images import Image
+from images.gimp_filters import LayerFilter, open_editor, open_filtered, use_filters, with_filters
+from images.layers import merge_layers, open_layers
+
+
+def farthest(ours: Image, theirs: Image, moved: int) -> Raises[f64, ValueError]:
+    """How far an sRGB number times its alpha, or an alpha, lies from GIMP's at most, of 1. GIMP's
+    picture is looked at `moved` pixels to the right and down."""
+    mine, other = ours.convert("RGBA;F").to_array(f32), theirs.convert("RGBA;F").to_array(f32)
+    most = 0.0
+    for row in range(ours.height - moved):
+        for column in range(ours.width - moved):
+            here = f64(mine[row, column, 3])
+            there = f64(other[row + moved, column + moved, 3])
+            most = max(most, abs(here - there))
+            for channel in range(3):
+                number = f64(mine[row, column, channel]) * here
+                goal = f64(other[row + moved, column + moved, channel]) * there
+                most = max(most, abs(number - goal))
+    return most
+
+
+def each_filter() -> Raises[None, OSError | ValueError]:
+    """Every filter on a layer of its own, in a picture of 16 bits. A step of 8 bits is 0.0039."""
+    picture, seen = open_filtered("filters.xcf"), open_layers("filters-seen.xcf")
+    for k in range(len(picture.layers)):
+        picture.layers[k].visible = False
+    for k in range(len(picture.layers)):
+        picture.layers[k].visible = True
+        ours = merge_layers(picture.layers, picture.size)
+        picture.layers[k].visible = False
+        name = picture.layers[k].filtered[0].filters[0].name.copy()
+        # GIMP 3.2.2 shows what Sobel makes one pixel away from its place.
+        far = farthest(ours, seen.layers[k].image, 1 if name == "gegl:edge-sobel" else 0)
+        print(f"{name}: {'as in GIMP' if far < 0.0016 else str(far)}")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    each_filter()
+    stack = open_filtered("filters-stack.xcf")
+    seen = open_layers("filters-stack-seen.xcf")
+    far = farthest(merge_layers(stack.layers, stack.size), seen.layers[0].image, 0)
+    print("a stack:", far < 0.0045)
+    for filter in stack.layers[2].filtered[0].filters:
+        print(" ", filter.name, filter.settings, filter.visible)
+    for name in ["part", "mode", "mask", "unknown", "group"]:
+        try:
+            open_filtered(f"filters-{name}.xcf")
+            print(name, "was read")
+        except OSError as error:
+            print(f"{name}: {error.strerror}")
+    try:
+        open_layers("filters-stack.xcf")
+    except OSError as error:
+        print(error.strerror)
+    edited()
+    wrong()
+    damaged()
+
+
+def edited() -> Raises[None, OSError | ValueError]:
+    """The filters of the topmost layer in an editor: one off, and then all of them away."""
+    editor = open_editor("filters-stack.xcf")
+    print("chosen:", editor.layers[editor.chosen].name, len(editor.filters()))
+    before = editor.flat.copy()
+    filters = editor.filters()
+    filters[2].visible = False
+    use_filters(editor, filters)
+    print("changed:", (editor.flat != before).any())
+    editor.undo()
+    print("as before:", (editor.flat == before).all())
+    # Used again, they give what the file gave.
+    use_filters(editor, editor.filters())
+    print("again:", (editor.flat == before).all())
+
+
+def wrong() -> Raises[None, OSError | ValueError]:
+    """Filters that are not there, and settings that are not right."""
+    paper = Image.new("RGB", (4, 3), (200, 100, 50))
+    print(with_filters(paper, [LayerFilter("gegl:invert-gamma")]).getpixel((0, 0)))
+    for filter in [
+        LayerFilter("gegl:waves"), LayerFilter("gegl:sepia"), LayerFilter("gegl:sepia", [2.0, 1.0]),
+        LayerFilter("gimp:curves", [2.0, 1.0]), LayerFilter("gimp:posterize", [1.0]),
+        LayerFilter("gegl:saturation", [1.0, 1.0]),
+    ]:
+        try:
+            with_filters(paper, [filter.copy()])
+            print(filter.name, "was used")
+        except ValueError as error:
+            print(error.message)
+
+
+def damaged() -> Raises[None, OSError | ValueError]:
+    """Changes bytes of a file one at a time, and cuts it short. What is read must be a picture."""
+    whole = Array.fromfile("filters-part.xcf", u8)
+    refused = 0
+    for at in range(0, len(whole), 7):
+        other = whole.copy()
+        other[at] = u8(255 - int(other[at]))
+        refused += is_refused(other)
+        refused += is_refused(whole[0:at].copy())
+    print("refused:", refused > len(whole) // 7)
+
+
+def is_refused(data: Array[u8, 1]) -> Raises[int, OSError]:
+    """1 when a file of `data` is refused, else 0."""
+    data.tofile("damaged.xcf")
+    try:
+        picture = open_filtered("damaged.xcf")
+        merge_layers(picture.layers, picture.size)
+    except OSError:
+        return 1
+    except ValueError:
+        return 1000000
+    return 0

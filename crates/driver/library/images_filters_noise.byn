@@ -1,5 +1,6 @@
-"""Internal file of `images.filters` (roadmap 4.8.10.4): the filters that take noise away, split the
-detail by size, or add noise. A program imports the functions from `images.filters`.
+"""Internal file of `images.filters` (roadmap 4.8.10.4 and 4.8.10.22): the filters that take noise
+away, split the detail by size, or add noise. A program imports the functions from
+`images.filters`.
 
 The maths is in `images_clean` and `images_noise`, which name their sources. The filters that add
 noise draw from a generator that `seed` starts: the same seed gives the same picture again, on any
@@ -8,10 +9,30 @@ number of cores.
 
 from images import Image
 from images_checks import check_count, check_radius, check_seed, check_share
-from images_clean import deinterlaced, neighbors_mean, quietened_light, wavelet_planes
+from images_clean import deinterlaced, quietened_light, wavelet_planes
 from images_modes import channels_in, depth_in, mode_name
-from images_noise import hurled, noisy, picked, scattered, slurred
+from images_nearer import mean_of_nearer
+from images_noise import hsv_noisy, hurled, lch_noisy, noisy, picked, scattered, slurred
 from images_solid import solid_mode
+from images_tables import (
+    byte_for_number,
+    byte_numbers,
+    byte_tables,
+    load_byte,
+    load_word,
+    no_tables,
+    number_in_byte,
+    number_in_float,
+    number_in_word,
+    same,
+    store_byte,
+    store_word,
+    to_byte,
+    to_float,
+    to_word,
+    word_for_number,
+    word_tables_for,
+)
 from images_whole import closed, is_empty, opened
 
 
@@ -42,8 +63,10 @@ def noise_reduction(
     held = channels_in(solid_mode(image))
     colors = held - 1 if held % 2 == 0 else held
     pixels = image.to_array(f32)
+    if colors == held:
+        return Image._of(quietened_light(pixels, levels, strength)).convert(solid_mode(image))
     pixels[:, :, :colors] = quietened_light(pixels[:, :, :colors].copy(), levels, strength)
-    return Image.fromarray(pixels).convert(solid_mode(image))
+    return Image._of(pixels).convert(solid_mode(image))
 
 
 def symmetric_nearest_neighbor(image: Image, radius: int = 2) -> Raises[Image, ValueError]:
@@ -61,7 +84,23 @@ def symmetric_nearest_neighbor(image: Image, radius: int = 2) -> Raises[Image, V
     `ValueError` when `radius` is not from 0 to 1000000.
     """
     check_count("radius", radius, 0, 1000000)
-    return closed(image, neighbors_mean(opened(image, True, 4), radius), True)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        bytes = mean_of_nearer(
+            image.to_array(u8), radius, byte_tables(), load_byte, number_in_byte, store_byte,
+            byte_for_number,
+        )
+        return Image._of(bytes)
+    if depth == 16:
+        words = image.to_array(u16)
+        words = mean_of_nearer(
+            words, radius, word_tables_for(words), load_word, number_in_word, store_word,
+            word_for_number,
+        )
+        return Image._of(words)
+    # The light of a float is a power, which is worked out once for each pixel.
+    light = mean_of_nearer(opened(image, True, 4), radius, no_tables(), same, same, same, same)
+    return closed(image, light, True)
 
 
 def deinterlace(image: Image, keep_even: bool = True) -> Raises[Image, ValueError]:
@@ -74,7 +113,26 @@ def deinterlace(image: Image, keep_even: bool = True) -> Raises[Image, ValueErro
         deinterlace(Image.open("frame.png")).save("mended.png")
     ```
     """
-    return closed(image, deinterlaced(opened(image, True, 4), keep_even), True)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(
+            deinterlaced(
+                image.to_array(u8), keep_even, True, byte_tables(), load_byte, number_in_byte,
+                store_byte, byte_for_number,
+            )
+        )
+    if depth == 16:
+        words = image.to_array(u16)
+        return Image._of(
+            deinterlaced(
+                words, keep_even, True, word_tables_for(words), load_word, number_in_word,
+                store_word, word_for_number,
+            )
+        )
+    # A float is changed into light once and not for each row it goes into, which takes powers.
+    light = opened(image, True, 4)
+    mended = deinterlaced(light, keep_even, False, no_tables(), same, same, same, same)
+    return closed(image, mended, True)
 
 
 def wavelet_decompose(image: Image, levels: int = 5) -> Raises[list[Image], ValueError]:
@@ -100,11 +158,14 @@ def wavelet_decompose(image: Image, levels: int = 5) -> Raises[list[Image], Valu
     `ValueError` when `levels` is not from 1 to 16.
     """
     check_count("levels", levels, 1, 16)
-    planes = wavelet_planes(opened(image, False, 3), levels)
-    colors = 1 if channels_in(solid_mode(image)) <= 2 else 3
-    return [
-        Image.fromarray(planes[i, :, :, :colors].copy().astype(f32)) for i in range(levels + 1)
-    ]
+    depth, none = depth_in(solid_mode(image)), no_tables()
+    if depth == 8:
+        planes = wavelet_planes(image.to_array(u8), levels, byte_numbers(), load_byte, to_float)
+    elif depth == 16:
+        planes = wavelet_planes(image.to_array(u16), levels, none, number_in_word, to_float)
+    else:
+        planes = wavelet_planes(image.to_array(f32), levels, none, number_in_float, to_float)
+    return [Image._of(planes.pop(0)) for _ in range(levels + 1)]
 
 
 def rgb_noise(
@@ -136,7 +197,88 @@ def rgb_noise(
         check_share("amount", amount)
     each = (amounts[0], amounts[1], amounts[2], alpha)
     check_seed(seed)
-    return _regreyed(image, noisy(opened(image, False, 4), each, normal, multiplied, seed))
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        bytes = image.to_array(u8)
+        noisy(bytes, each, normal, multiplied, seed, 255.0, _wide, to_byte)
+        return Image._of(bytes)
+    if depth == 16:
+        words = image.to_array(u16)
+        noisy(words, each, normal, multiplied, seed, 65535.0, _wide, to_word)
+        return Image._of(words)
+    floats = image.to_array(f32)
+    noisy(floats, each, normal, multiplied, seed, 1.0, _wide, to_float)
+    return Image._of(floats)
+
+
+def hsv_noise(
+    image: Image,
+    hue: f64 = 6.0,
+    saturation: f64 = 0.1,
+    value: f64 = 0.1,
+    dulling: int = 2,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture with a little other colour in each pixel: its hue turns by up to `hue` degrees,
+    and its saturation and value, which go from 0 to 1, move by up to as much as given. The higher
+    the `dulling`, the fewer pixels move that far. A grey pixel has no hue and only gets lighter or
+    darker.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        hsv_noise(Image.open("lawn.png"), 12.0).save("wild_lawn.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `hue` is not from 0 to 180, `saturation` or `value` is not from 0 to 1,
+    `dulling` is not from 1 to 8 or `seed` is below 0.
+    """
+    _check_hue(hue)
+    check_share("saturation", saturation)
+    check_share("value", value)
+    check_count("dulling", dulling, 1, 8)
+    check_seed(seed)
+    changed = hsv_noisy(opened(image, False, 3), (hue, saturation, value), dulling, seed)
+    return closed(image, changed, False)
+
+
+def lch_noise(
+    image: Image,
+    lightness: f64 = 10.0,
+    chroma: f64 = 10.0,
+    hue: f64 = 6.0,
+    dulling: int = 2,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The same in CIE LCh, in which equal steps look about equally large, so that dark and light
+    places get as much noise to the eye. `lightness` and `chroma` are in its units, where white has
+    a lightness of 100, and `hue` is in degrees.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        lch_noise(Image.open("lawn.png"), 0.0, 0.0, 15.0).save("wild_lawn.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `lightness` or `chroma` is not from 0 to 100, `hue` is not from 0 to 180,
+    `dulling` is not from 1 to 8 or `seed` is below 0.
+    """
+    for setting in [lightness, chroma]:
+        if not (setting >= 0.0 and setting <= 100.0):
+            raise ValueError(f"lightness and chroma are 0 to 100, not {setting}")
+    _check_hue(hue)
+    check_count("dulling", dulling, 1, 8)
+    check_seed(seed)
+    changed = lch_noisy(opened(image, True, 3), (lightness, chroma, hue), dulling, seed)
+    return closed(image, changed, True)
+
+
+def _check_hue(hue: f64) -> Raises[None, ValueError]:
+    """Refuses more than half a turn to either side."""
+    if not (hue >= 0.0 and hue <= 180.0):
+        raise ValueError(f"hue is 0 to 180, not {hue}")
 
 
 def hurl(image: Image, share: f64 = 0.5, seed: int = 0) -> Raises[Image, ValueError]:
@@ -154,7 +296,18 @@ def hurl(image: Image, share: f64 = 0.5, seed: int = 0) -> Raises[Image, ValueEr
     """
     check_share("share", share)
     check_seed(seed)
-    return _regreyed(image, hurled(opened(image, False, 4), share, seed))
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        bytes = image.to_array(u8)
+        hurled(bytes, share, seed, 255.0, to_byte)
+        return Image._of(bytes)
+    if depth == 16:
+        words = image.to_array(u16)
+        hurled(words, share, seed, 65535.0, to_word)
+        return Image._of(words)
+    floats = image.to_array(f32)
+    hurled(floats, share, seed, 1.0, to_float)
+    return Image._of(floats)
 
 
 def pick(
@@ -176,7 +329,12 @@ def pick(
     check_share("share", share)
     check_count("repeat", repeat, 0, 10000)
     check_seed(seed)
-    return closed(image, picked(opened(image, False, 4), share, repeat, seed), False)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(picked(image.to_array(u8), share, repeat, seed))
+    if depth == 16:
+        return Image._of(picked(image.to_array(u16), share, repeat, seed))
+    return Image._of(picked(image.to_array(f32), share, repeat, seed))
 
 
 def slur(
@@ -198,7 +356,12 @@ def slur(
     check_share("share", share)
     check_count("repeat", repeat, 0, 10000)
     check_seed(seed)
-    return closed(image, slurred(opened(image, False, 4), share, repeat, seed), False)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(slurred(image.to_array(u8), share, repeat, seed))
+    if depth == 16:
+        return Image._of(slurred(image.to_array(u16), share, repeat, seed))
+    return Image._of(slurred(image.to_array(f32), share, repeat, seed))
 
 
 def spread(
@@ -219,15 +382,24 @@ def spread(
     check_count("across", across, 0, 1000000)
     check_count("down", down, 0, 1000000)
     check_seed(seed)
-    return closed(image, scattered(opened(image, False, 4), across, down, seed), False)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(scattered(image.to_array(u8), across, down, seed))
+    if depth == 16:
+        return Image._of(scattered(image.to_array(u16), across, down, seed))
+    return Image._of(scattered(image.to_array(f32), across, down, seed))
 
 
-def _regreyed(image: Image, changed: Array[f64, 3]) -> Raises[Image, ValueError]:
-    """`closed` for sRGB numbers whose channels got noise of their own. A grey picture takes the
-    noise of the first alone: the mean of three would be weaker and no longer even."""
-    if channels_in(solid_mode(image)) >= 3:
-        return closed(image, changed, False)
-    greys = changed.copy()
-    for channel in range(1, 3):
-        greys[:, :, channel] = changed[:, :, 0]
-    return closed(image, greys, False)
+def _wide(sample: u8) -> f64:
+    """`sample` as a 64-bit float."""
+    return f64(sample)
+
+
+def _wide(sample: u16) -> f64:
+    """The same for 16 bits."""
+    return f64(sample)
+
+
+def _wide(sample: f32) -> f64:
+    """The same for a float."""
+    return f64(sample)

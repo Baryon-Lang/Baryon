@@ -1,0 +1,114 @@
+"""Internal file of the image library (roadmap 4.8.158): takes a colour out of a whole picture, as
+`color_to_alpha` of `images_hues` does with one pixel. A program cannot import this file.
+
+A sample stands for the 32-bit float nearest to its share of white, and a result is rounded to such
+a float before it is rounded to a sample, as `Image.convert` does on the way through floats.
+"""
+
+from images_hues import color_to_alpha
+
+
+class Taken(Struct, Copy):
+    """The colour to take out, and how."""
+
+    color: tuple[f64, f64, f64]
+    clear: f64  # how far a sample may lie from the colour and still become fully clear
+    opaque: f64  # how far it lies at least when it stays opaque
+
+
+def colors_cleared(samples: Array[u8, 3], taken: Taken) -> Array[u8, 3]:
+    """`samples`, rows by columns by channels, without the colour of `taken`. The result has an
+    alpha after its one or three colours, multiplied by the alpha that was there."""
+    rows, columns, channels = samples.shape
+    if channels > 1 or samples.size < 1024:
+        return _cleared(samples, taken, _from_byte, _to_byte)
+    # A grey picture asks once for each of the 256 greys.
+    greys = Array.zeros((1, 256, 1), u8)
+    for i in range(256):
+        greys[0, i, 0] = u8(i)
+    table = _cleared(greys, taken, _from_byte, _to_byte)
+    result = Array.zeros((rows, columns, 2), u8)
+    for row in prange(rows):
+        for column in range(columns):
+            grey = int(samples[row, column, 0])
+            result[row, column, 0] = table[0, grey, 0]
+            result[row, column, 1] = table[0, grey, 1]
+    return result
+
+
+def colors_cleared(samples: Array[u16, 3], taken: Taken) -> Array[u16, 3]:
+    """The same for 16 bits."""
+    return _cleared(samples, taken, _from_word, _to_word)
+
+
+def colors_cleared(samples: Array[f32, 3], taken: Taken) -> Array[f32, 3]:
+    """The same for floats."""
+    return _cleared(samples, taken, _same, _same)
+
+
+def _cleared[T: Number](
+    samples: Array[T, 3], taken: Taken, load: Callable[[T], f32], store: Callable[[f32], T]
+) -> Array[T, 3]:
+    """`colors_cleared` for any kind of sample. `load` and `store` change one into its share of
+    white and back."""
+    rows, columns, channels = samples.shape
+    is_grey, has_alpha = channels < 3, channels % 2 == 0
+    # How far green and blue lie from red.
+    step = 0 if is_grey else 1
+    color = taken.color
+    result = Array.zeros((rows, columns, 2 if is_grey else 4), T)
+    for row in prange(rows):
+        for column in range(columns):
+            red = f64(load(samples[row, column, 0]))
+            green = f64(load(samples[row, column, step]))
+            blue = f64(load(samples[row, column, 2 * step]))
+            alpha, share = color_to_alpha((red, green, blue), color, taken.clear, taken.opaque)
+            if alpha > 0.0:
+                red = color[0] + (red - color[0]) / share
+                green = color[1] + (green - color[1]) / share
+                blue = color[2] + (blue - color[2]) / share
+            clearness = f32(alpha)
+            if has_alpha:
+                clearness = load(samples[row, column, channels - 1]) * clearness
+            if is_grey:
+                # The weights of `Image.convert`.
+                grey = 0.299 * f64(f32(red)) + 0.587 * f64(f32(green)) + 0.114 * f64(f32(blue))
+                result[row, column, 0] = store(f32(grey))
+                result[row, column, 1] = store(clearness)
+            else:
+                result[row, column, 0] = store(f32(red))
+                result[row, column, 1] = store(f32(green))
+                result[row, column, 2] = store(f32(blue))
+                result[row, column, 3] = store(clearness)
+    return result
+
+
+def _from_byte(sample: u8) -> f32:
+    """The share of white of an 8-bit sample."""
+    return f32(sample) / f32(255.0)
+
+
+def _from_word(sample: u16) -> f32:
+    """The share of white of a 16-bit sample."""
+    return f32(sample) / f32(65535.0)
+
+
+def _same(sample: f32) -> f32:
+    """A float `sample` as it is."""
+    return sample
+
+
+def _stepped(share: f32, white: f64) -> int:
+    """The sample nearest to `share`, up to `white`; 0 for NaN."""
+    # In this order both give the number and not the share when that is NaN.
+    return int(min(1.0, max(0.0, f64(share))) * white + 0.5)
+
+
+def _to_byte(share: f32) -> u8:
+    """The 8-bit sample nearest to a `share` of white."""
+    return u8(_stepped(share, 255.0) & 255)
+
+
+def _to_word(share: f32) -> u16:
+    """The 16-bit sample nearest to a `share` of white."""
+    return u16(_stepped(share, 65535.0) & 65535)

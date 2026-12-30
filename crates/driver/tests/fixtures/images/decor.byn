@@ -1,0 +1,195 @@
+"""Frames, fog, stains, age and stencils, against what can be worked out by hand (roadmap 4.8.10.17
+and 4.8.10.18)."""
+
+from images import Image
+from images.filters import (
+    add_border, carve, chrome, fog, fuzzy_border, old_photo, round_corners, slide, stains,
+)
+from math import nan, pi
+
+
+def same(first: Image, second: Image) -> bool:
+    """Whether two pictures have the same samples."""
+    return (first.to_array(u8) == second.to_array(u8)).all()
+
+
+def share_of(image: Image, sample: int, box: tuple[int, int, int, int]) -> f64:
+    """Which share of the pixels of a box have this red sample."""
+    samples = image.to_array(u8)
+    count = 0
+    for row in range(box[1], box[3]):
+        for column in range(box[0], box[2]):
+            count += 1 if int(samples[row, column, 0]) == sample else 0
+    return f64(count) / f64((box[2] - box[0]) * (box[3] - box[1]))
+
+
+def frames() -> Raises[None, ValueError]:
+    """Borders are as light as the manual says, corners as round as a circle, film as large as film
+    is."""
+    grey = Image.new("RGB", (40, 30), "#808080")
+    framed = add_border(grey, (10, 6), "#261fcf", 24.0 / 255.0)
+    print("border", framed.size, same(framed.crop((10, 6, 50, 36)), grey))
+    # 38, 31 and 207, and 24, -12, -24 and 12 more.
+    print(framed.getpixel((30, 0)), framed.getpixel((59, 20)), framed.getpixel((30, 41)), end=" ")
+    print(framed.getpixel((0, 20)), framed.getpixel((8, 2)) == framed.getpixel((30, 0)))
+    print("bare", same(add_border(grey, (0, 0)), grey), add_border(grey, (0, 3)).size)
+    dark = add_border(Image.new("L", (4, 4)), (2, 2), "black", 1.0)
+    print("held", dark.getpixel((4, 0)), dark.getpixel((4, 7)))
+
+    round = round_corners(Image.new("RGB", (40, 40), "red"), 20.0)
+    area = 0.0
+    for row in range(40):
+        for column in range(40):
+            area += f64(round.getpixel((column, row))[3]) / 255.0
+    print("round", round.getpixel((0, 0)), round.getpixel((20, 0)), abs(area - 400.0 * pi) < 2.0)
+    square = round_corners(grey, 0.0)
+    print("square", square.mode, square.getpixel((0, 0)), round_corners(grey, 9.0).size)
+
+    film = slide(Image.new("RGB", (400, 240), "red"), "TEXT", "7", "#00ff00", "#0000ff")
+    # Ten pixels a millimetre: film of 35 mm, 38 mm for a picture of 36 x 24, 5.5 mm from its edge.
+    print("film", film.size, film.getpixel((9, 100)), film.getpixel((10, 55)), end=" ")
+    print(film.getpixel((369, 294)), film.getpixel((370, 294)), film.getpixel((190, 54)))
+    # The first hole goes from 1.385 to 3.365 mm and from 2 to 4.8, and there are eight a side.
+    print("holes", film.getpixel((23, 34)), film.getpixel((12, 34)), end=" ")
+    print(film.getpixel((23, 48)), end=" ")
+    print([film.getpixel((23 + int(47.5 * f64(k)), 316))[2] for k in range(8)])
+    print("written", share_of(film, 0, (0, 0, 380, 19)) == 1.0, end=" ")
+    print(max([film.getpixel((x, 10))[1] for x in range(380)]) > 200)
+    print("standing", slide(Image.new("RGB", (240, 360))).size, slide(Image.new("L", (3, 2))).size)
+
+
+def edges() -> Raises[None, ValueError]:
+    """A ragged edge covers nearly all at the border, half halfway in, and nothing inside."""
+    black = Image.new("RGB", (400, 400), "black")
+    torn = fuzzy_border(black, "white", 80.0, 4, 0.0)
+    outer = share_of(torn, 255, (0, 0, 4, 400))
+    middle = share_of(torn, 255, (36, 80, 44, 320))
+    print("torn", outer > 0.93, abs(middle - 0.5) < 0.1, share_of(torn, 0, (80, 80, 320, 320)))
+    # Squares of four pixels, and with a blur more shades than two.
+    print("squares", same(torn.crop((0, 0, 4, 1)).resize((4, 4)), torn.crop((0, 0, 4, 4))), end=" ")
+    print(share_of(torn, 0, (0, 0, 400, 400)) + share_of(torn, 255, (0, 0, 400, 400)))
+    white = Image.new("RGB", (100, 100), "white")
+    print("shadow", same(fuzzy_border(white), white), same(fuzzy_border(white, shadow=0.5), white))
+    print("clear", fuzzy_border(Image.new("RGBA", (60, 60)), "red", 10.0, 1, 3.0).getpixel((0, 30)))
+    print("none", same(fuzzy_border(black, size=0.0), black), end=" ")
+    print("seeds", same(fuzzy_border(black, seed=3), fuzzy_border(black, seed=3)), end=" ")
+    print(same(fuzzy_border(black, seed=3), fuzzy_border(black, seed=4)))
+
+
+def wear() -> Raises[None, ValueError]:
+    """Fog hides a part, stains darken alone, and an old print is brown on white."""
+    grey = Image.new("RGB", (200, 150), "#808080")
+    misty = fog(grey, "white")
+    clear, thick = share_of(misty, 128, (0, 0, 200, 150)), share_of(misty, 255, (0, 0, 200, 150))
+    print("fog", clear > 0.02, clear < 0.6, thick < 0.5, same(fog(grey, opacity=0.0), grey))
+    white = Image.new("RGB", (200, 150), "white")
+    spotted = stains(white, 3, 0.6).to_array(u8)
+    brown, clean = 0, 0
+    for row in range(150):
+        for column in range(200):
+            red, blue = int(spotted[row, column, 0]), int(spotted[row, column, 2])
+            brown += 1 if red > blue else 0
+            clean += 1 if red == 255 and blue == 255 else 0
+    print("stains", brown > 1000, clean > 5000, same(stains(white, 0), white), end=" ")
+    print(same(stains(Image.new("RGB", (50, 50))), Image.new("RGB", (50, 50))))
+    old = old_photo(grey)
+    print("old", sum([old.getpixel((0, y))[2] for y in range(150)]) > 150 * 200, end=" ")
+    aged = old_photo(grey, 0.0, mottle=0.0).getpixel((100, 75))
+    print(aged[0] > aged[1], aged[1] > aged[2], end=" ")
+    print(old_photo(Image.new("RGB", (9, 9)), 0.0, brown=0.0, mottle=0.0).getpixel((4, 4)))
+
+
+def stencils() -> Raises[None, ValueError]:
+    """What is cut has a dark wall towards the light and a light one opposite, and chrome has the
+    shape of the stencil and the colours of what is around it."""
+    letter = Image.new("L", (100, 80), "black")
+    letter.rectangle((30, 20, 69, 59), "white")
+    stone = Image.new("RGB", (100, 80), "#808080")
+    cut = carve(stone, letter)
+    print("cut", cut.getpixel((5, 5)), cut.getpixel((50, 45)), end=" ")
+    print(cut.getpixel((31, 40))[0] < 80, cut.getpixel((71, 40))[0] > 138)
+    raised = carve(stone, letter, inverted=True)
+    print("raised", raised.getpixel((30, 40))[0] > 135, raised.getpixel((71, 40))[0] < 80)
+    level = carve(stone, letter, 0.0, 0.0)
+    print("level", same(level, stone), same(carve(stone, Image.new("L", (100, 80))), stone))
+    badge = chrome(letter)
+    print("badge", badge.mode, badge.getpixel((5, 5)), badge.getpixel((50, 40))[3], end=" ")
+    above, below = badge.getpixel((50, 26)), badge.getpixel((50, 53))
+    # Seven pixels in, the edge of 12 leans by 0.46, and the dome by 0.06 more, so the sky seen is
+    # that at 0.82 of the way up: 0.35 of red light, the sRGB number 159.
+    print(abs(above[0] - 159) < 5, above[2] > above[0], below[0] > below[2])
+    room = Image.new("RGB", (7, 5), "#c08040")
+    print("mirror", chrome(letter, room).getpixel((50, 26)), end=" ")
+    print(chrome(letter, room, color="#ff0000", inverted=True).getpixel((5, 40)))
+
+
+def modes() -> Raises[None, ValueError]:
+    """Each filter keeps the mode, or gives it an alpha."""
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGBA;16", "RGB;F"]:
+        image = Image.new(mode, (72, 48), "#a06040")
+        kept = True
+        for one in [
+            add_border(image), fuzzy_border(image), slide(image), fog(image), stains(image),
+            old_photo(image), carve(image, image),
+        ]:
+            kept = kept and one.mode == mode
+        print(mode, kept, round_corners(image).mode, chrome(image).mode)
+    empty = Image.new("RGBA", (0, 5))
+    print(add_border(empty).size, fuzzy_border(empty).size, round_corners(empty).size, end=" ")
+    print(fog(empty).size, stains(empty).size, old_photo(empty).size, end=" ")
+    print(carve(empty, empty).size, chrome(empty).size, slide(empty).size)
+
+
+def refused(which: int) -> Raises[Image, ValueError]:
+    """One call that cannot be."""
+    image = Image.new("RGB", (8, 8))
+    match which:
+        case 0:
+            return add_border(image, (-1, 0))
+        case 1:
+            return add_border(image, contrast=1.5)
+        case 2:
+            return add_border(image, color="no colour")
+        case 3:
+            return fuzzy_border(image, granularity=0)
+        case 4:
+            return fuzzy_border(image, size=nan)
+        case 5:
+            return fuzzy_border(image, shadow=2.0)
+        case 6:
+            return round_corners(image, -1.0)
+        case 7:
+            return slide(image, background="no colour")
+        case 8:
+            return fog(image, scale=1.0)
+        case 9:
+            return fog(image, roughness=nan)
+        case 10:
+            return stains(image, -1)
+        case 11:
+            return stains(image, size=0.0)
+        case 12:
+            return stains(image, seed=-1)
+        case 13:
+            return old_photo(image, brown=2.0)
+        case 14:
+            return carve(image, Image.new("L", (8, 9)))
+        case 15:
+            return carve(image, image, -1.0)
+        case 16:
+            return chrome(image, width=0.0)
+        case _:
+            return chrome(image, Image.new("RGB", (0, 3)))
+
+
+def main() -> Raises[None, ValueError]:
+    frames()
+    edges()
+    wear()
+    stencils()
+    modes()
+    for which in range(18):
+        try:
+            refused(which)
+        except ValueError as error:
+            print(error)

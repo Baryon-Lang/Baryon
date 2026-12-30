@@ -1,5 +1,5 @@
-"""Internal file of the image library (roadmap 4.8.19.6): floats of 16 bits, which TIFF and DDS
-files hold and Baryon has no type for. A program cannot import this file.
+"""Internal file of the image library (roadmap 4.8.19.6): floats of 16 bits, which TIFF, DDS and
+OpenEXR files hold and Baryon has no type for. A program cannot import this file.
 """
 
 from math import inf, nan
@@ -17,3 +17,23 @@ def from_half(bits: int) -> f32:
     else:
         size = float((1024 + part) << power) / 33554432.0
     return f32(-size if bits >= 32768 else size)
+
+
+def to_half(bits: int) -> int:
+    """The bits of the float of 16 bits that is nearest to the one of 32 bits with these `bits`; of
+    two as near, the one whose last bit is 0. From 65520 on, that is infinity."""
+    sign = bits >> 16 & 0x8000
+    size = bits & 0x7FFFFFFF
+    if size > 0x7F800000:
+        return sign | 0x7E00  # not a number
+    if size >= 0x477FF000:
+        return sign | 0x7C00
+    if size >= 0x38800000:
+        size -= 112 << 23  # the power of 0 is 127 there and 15 here
+        return sign | (size + 0xFFF + (size >> 13 & 1)) >> 13
+    # Below 2 to the power of -14 the steps are all alike.
+    lost = 126 - (size >> 23)
+    if lost > 24:
+        return sign
+    part = size & 0x7FFFFF | 0x800000
+    return sign | (part + (1 << (lost - 1)) - 1 + (part >> lost & 1)) >> lost
