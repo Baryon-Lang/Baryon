@@ -46,6 +46,10 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+
+- **A brush shows the filters above it while it paints** in the example photo editor: a shadow, a
+  blur or Curves follow the stroke, as in GIMP 3, where the layer was shown without them until the
+  button came up. Filters that need all of the picture still wait (roadmap 4.8.220).
 - **A wall photographed from below or from the side is straightened** in the example photo editor:
   in Scale and turn, a pull with Control takes one corner anywhere, and lines in the frame show what
   is upright ([the window](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.210).

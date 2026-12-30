@@ -58,6 +58,17 @@ def needs_all(filter: LayerFilter) -> bool:
     return filter.name in _NEED_WHOLE.split()
 
 
+def pixels_in(filter: LayerFilter) -> Raises[f64, ValueError]:
+    """The sum of the settings of `filter` that count pixels: no filter looks farther than three
+    times that."""
+    total, at = 0.0, 0
+    for name, usual in settings_of(filter.name):
+        if name in _IN_PIXELS.split() and at < len(filter.settings):
+            total += abs(filter.settings[at])
+        at += len(usual)
+    return total
+
+
 def made_as_gimp(
     filter: LayerFilter, layer: Image, step: f64
 ) -> Raises[Image, ValueError]:
