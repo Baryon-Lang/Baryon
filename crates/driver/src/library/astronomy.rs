@@ -182,6 +182,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_table_csv",
     "astrobaryon_table_ecsv",
     "astrobaryon_table_ecsv_file",
+    "astrobaryon_table_ecsv_parts",
     "astrobaryon_table_ecsv_positions",
     "astrobaryon_table_ecsv_times",
     "astrobaryon_table_ecsv_write",
