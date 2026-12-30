@@ -509,6 +509,39 @@ True
     )
 }
 
+/// The rates and densities of 8,200 redshifts, which go through the steps a block at a time on
+/// every core, hold the scalar's bits for ten models and for redshifts no universe has (roadmap
+/// 4.2.8.7).
+#[test]
+fn rates_of_many_redshifts_give_the_scalar_methods_bits() -> io::Result<()> {
+    prints(
+        "cosmology-rates",
+        include_str!("../fixtures/cosmology/rates.byn"),
+        "(0,)\n",
+    )
+}
+
+/// `z_at_value` of many values finds `AstroPy`'s redshifts, those of one value at a time, and raises
+/// `AstroPy`'s error for a value out of reach (roadmap 4.2.8.8).
+#[test]
+fn redshifts_are_found_for_many_values() -> io::Result<()> {
+    prints(
+        "cosmology-many-redshifts",
+        include_str!("../fixtures/cosmology/redshifts.byn"),
+        "\
+True
+True
+True
+True
+True 0
+z_at_value cannot invert 'luminosity_distance' with a value of this unit
+very close to the lower z limit 1e-08.
+Try re-running with a different zmin.
+zmin and zmax must be finite, got inf and 1000.0
+",
+    )
+}
+
 /// `default_cosmology` gives `Planck18` and each built-in set by its name, and refuses another name
 /// in `AstroPy`'s words.
 #[test]

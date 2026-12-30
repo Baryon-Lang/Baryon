@@ -141,12 +141,14 @@ not from a count of users: what most photographs need comes first.
 | 29 | 4.8.163 | Make a small PNG file for a page or a letter |
 | 30 | 4.8.167 | Set how a layer of a Photoshop file mixes, or make a hole in the layers below |
 | 31 | 4.8.168 | Give a photograph the look that a `.cube` file holds |
-| 32 | 4.8.170 | Push, grow, shrink or swirl a part of a picture under the brush |
-| 33 | 4.8.174 | Empty edges cut off, also between things, and half clear pixels made clear or solid |
-| 34 | 4.8.10.6 to 4.8.10.8 | The filters of the menu Distorts: first those that move pixels, then relief, prints and tiles, then wind, cloth and paper |
-| 35 | 4.8.10.9, 4.8.10.10 | The filters of the menu Map: first those that show a picture through another, a sphere or a formula, then those that lay it in pieces |
-| 35 | 4.8.10.11 to 4.8.10.13 | The filters of the menu Light and Shadow: first light in a photograph, then the shadows, glows and edges of shapes, then lamps, with Map Object |
-| 35 | 4.8.105 | Edit a picture larger than memory |
+| 32 | 4.8.136 | Paint with the pen of a tablet, whose pressure counts |
+| 33 | 4.8.170 | Push, grow, shrink or swirl a part of a picture under the brush |
+| 34 | 4.8.174 | Empty edges cut off, also between things, and half clear pixels made clear or solid |
+| 35 | 4.8.5.10, 4.8.165 | Open the dark parts of a photograph, or take red eyes out |
+| 36 | 4.8.10.6 to 4.8.10.8 | The filters of the menu Distorts: first those that move pixels, then relief, prints and tiles, then wind, cloth and paper |
+| 37 | 4.8.10.9, 4.8.10.10 | The filters of the menu Map: first those that show a picture through another, a sphere or a formula, then those that lay it in pieces |
+| 38 | 4.8.10.11 to 4.8.10.13 | The filters of the menu Light and Shadow: first light in a photograph, then the shadows, glows and edges of shapes, then lamps, with Map Object |
+| 39 | 4.8.105 | Edit a picture larger than memory |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a
 little to `images.editing` and the rest to the example. They take the parts of the larger rows below

@@ -304,6 +304,11 @@ impl<'a> Importer<'a> {
                 "Quantity" => return Definition::Builtin("Quantity"),
                 "def_unit" => return Definition::Builtin("def_unit"),
                 "Unit" => return Definition::Builtin("Unit"),
+                // The classes of magnitudes and other logarithms (roadmap 4.2.3.5).
+                "Magnitude" => return Definition::Builtin("Magnitude"),
+                "Dex" => return Definition::Builtin("Dex"),
+                "Decibel" => return Definition::Builtin("Decibel"),
+                "LogQuantity" => return Definition::Builtin("LogQuantity"),
                 _ => {}
             }
         }

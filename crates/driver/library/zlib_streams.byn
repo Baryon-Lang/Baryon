@@ -8,6 +8,9 @@ from zlib_inflate import FULL as _FULL
 from zlib_inflate import Output as _Output
 from zlib_inflate import inflate as _inflate
 
+_PIECE: Final = 262144  # the bytes of long data whose checksum one core works out at a time
+_ROW: Final = 32  # the bytes that Adler-32 sums at a time
+
 
 def decode_stream(data: Array[u8, 1], wbits: int, output: InOut[_Output]) -> int:
     """Decodes `data` in the container `wbits` names, as `decompress` describes, into `output`;
@@ -57,20 +60,65 @@ def first_bytes(
 
 def adler32_range(data: Array[u8, 1], start: int, stop: int, value: int) -> int:
     """The Adler-32 checksum (RFC 1950, section 9) of `data[start:stop]`, continuing from
-    `value`, as `zlib.adler32(data, value)` gives it. The sums are reduced every 5552 bytes,
-    zlib's NMAX, the most that cannot overflow 32 bits."""
+    `value`, as `zlib.adler32(data, value)` gives it. Data of `2 * _PIECE` bytes or more is
+    split among the cores: a piece adds to the second sum what it gives alone, and the first sum
+    before it once for each of its bytes."""
+    if stop - start >= 2 * _PIECE:
+        count = (stop - start + _PIECE - 1) // _PIECE
+        sums = Array.zeros(count, int)
+        for k in prange(count):
+            first = start + k * _PIECE
+            sums[k] = _adler32(data, first, min(first + _PIECE, stop), 0)
+        low = value & 65535
+        high = (value >> 16) & 65535
+        for k in range(count):
+            size = min(_PIECE, stop - start - k * _PIECE)
+            high = (high + size * low + (sums[k] >> 16)) % 65521
+            low = (low + (sums[k] & 65535)) % 65521
+        return (high << 16) | low
+    return _adler32(data, start, stop, value)
+
+
+def _adler32(data: Array[u8, 1], start: int, stop: int, value: int) -> int:
+    """`adler32_range` on one core."""
     low = value & 65535
     high = (value >> 16) & 65535
     position = start
-    while position < stop:
-        chunk = min(stop, position + 5552)
-        for i in range(position, chunk):
-            low += int(data[i])
-            high += low
-        low = low % 65521
-        high = high % 65521
-        position = chunk
-    return (high << 16) | low
+    while stop - position >= _ROW:
+        rows = min((stop - position) // _ROW, 128)
+        plain, weighted = _sums(data, position, rows)
+        high = (high + rows * _ROW * low + weighted) % 65521
+        low = (low + plain) % 65521
+        position += rows * _ROW
+    for i in range(position, stop):
+        low += int(data[i])
+        high += low
+    return ((high % 65521) << 16) | (low % 65521)
+
+
+def _sums(data: Array[u8, 1], start: int, rows: int) -> tuple[int, int]:
+    """What `rows` rows of `_ROW` bytes of `data` from `start`, at most 128, add to the two sums of
+    Adler-32 when both are 0 before.
+
+    The second sum grows by the first one after each byte. So a row adds the first sum before it
+    `_ROW` times, and its own bytes `_ROW` times for the first down to once for the last. The
+    bytes at one place of all rows are summed first, many places at a time."""
+    places = Fixed[i16, (_ROW,)].zeros()  # 128 bytes of 255 are 32640
+    plain = i32(0)
+    before = i32(0)
+    # SAFETY: the caller asks for bytes that are there.
+    with unsafe:
+        for row in range(rows):
+            at = start + _ROW * row
+            before += plain
+            for i in range(_ROW):
+                byte = data.unchecked[at + i]
+                plain += i32(byte)
+                places[i] += i16(byte)
+    weighted = _ROW * int(before)
+    for i in range(_ROW):
+        weighted += int(places[i]) * (_ROW - i)
+    return (int(plain), weighted)
 
 
 def crc_table() -> Array[u32, 1]:
@@ -98,7 +146,49 @@ def crc32_range(data: Array[u8, 1], start: int, stop: int, value: int, table: Ar
 
     Folds in 8 bytes at a time with eight table lookups that do not wait on each other
     ("slicing by 8"), about four times faster than one lookup per byte, whose every step waits
-    on the last; the bytes left over go one at a time."""
+    on the last; the bytes left over go one at a time. Data of `2 * _PIECE` bytes or more is
+    split among the cores, and `_product` moves the checksum before a piece past it."""
+    if stop - start >= 2 * _PIECE:
+        count = (stop - start) // _PIECE
+        sums = Array.zeros(count, int)
+        for k in prange(count):
+            first = start + k * _PIECE
+            sums[k] = _crc32(data, first, first + _PIECE, 0, table)
+        whole = value
+        shift = _shift_past(_PIECE)
+        for k in range(count):
+            whole = _product(whole, shift) ^ sums[k]
+        return _crc32(data, start + count * _PIECE, stop, whole, table)
+    return _crc32(data, start, stop, value, table)
+
+
+def _shift_past(size: int) -> int:
+    """What a CRC-32 is multiplied by when `size` bytes follow: x to the power `8 * size`."""
+    result = 0x80000000  # 1: the highest bit is the coefficient of the lowest power
+    square = 0x00800000  # x to the power 8
+    left = size
+    while left > 0:
+        if left & 1 == 1:
+            result = _product(result, square)
+        square = _product(square, square)
+        left = left >> 1
+    return result
+
+
+def _product(a: int, b: int) -> int:
+    """The product of `a` and `b`, polynomials whose coefficients are bits, the highest bit that of
+    the lowest power, modulo the polynomial of CRC-32."""
+    result = 0
+    factor = b
+    for bit in range(31, -1, -1):
+        if (a >> bit) & 1 == 1:
+            result = result ^ factor
+        factor = (factor >> 1) ^ 0xEDB88320 if factor & 1 == 1 else factor >> 1
+    return result
+
+
+def _crc32(data: Array[u8, 1], start: int, stop: int, value: int, table: Array[u32, 1]) -> int:
+    """`crc32_range` on one core."""
     c = value ^ 0xFFFFFFFF
     i = start
     while i + 8 <= stop:

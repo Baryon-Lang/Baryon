@@ -90,7 +90,8 @@ half of each.
 - **`flush` on a list that is not open for update** warns, as in AstroPy, and `close` does nothing.
 - **Cost:** of a file of 256 MB on a local disk, a card changed in place takes less than a millisecond
   once the file itself is on the disk, and a new file 330 ms. AstroPy, which does not wait for the
-  disk, takes 2 and 100 ms. An HDU with a checksum is read to sum it, a few megabytes at a time.
+  disk, takes 2 and 100 ms. An HDU with a checksum is read to sum it, on every core: one of 64 MB takes
+  3 ms on four cores and 11 on one, where AstroPy takes 8.
 
 ## The calls that write in one step
 

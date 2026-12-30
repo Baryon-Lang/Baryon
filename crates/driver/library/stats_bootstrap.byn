@@ -8,7 +8,7 @@ numbers in the same order, so a seed gives SciPy's samples.
 from math import floor, inf, isnan, nan
 from random import default_rng
 from special import ndtr, ndtri
-from stats_resampling import known, taken
+from stats_resampling import drawn_statistics, known, left_out, shared, taken, together, without
 from stats_results import ConfidenceInterval
 
 
@@ -21,14 +21,6 @@ class BootstrapResult(Struct):
     """The statistic of each new sample."""
     standard_error: f64
     """The standard deviation of those."""
-
-
-def _without(sample: Array[f64, 1], place: int) -> Array[f64, 1]:
-    """`sample` without one value."""
-    found = Array.zeros(len(sample) - 1)
-    for i in range(len(found)):
-        found[i] = sample[i] if i < place else sample[i + 1]
-    return found
 
 
 def _leaning(parts: list[Array[f64, 1]]) -> f64:
@@ -48,6 +40,43 @@ def _leaning(parts: list[Array[f64, 1]]) -> f64:
         top += cubes / (1.0 * n) ** 3
         bottom += squares / (1.0 * n) ** 2
     return top / 6.0 / bottom**1.5
+
+
+def _pair_statistics(
+    x: Array[f64, 1], y: Array[f64, 1], first: Array[int, 2], second: Array[int, 2],
+    rows: int, statistic: Callable[[Array[f64, 1], Array[f64, 1]], f64],
+) -> Array[f64, 1]:
+    """The `statistic` of the two samples that each of the first `rows` rows of `first` draws from
+    `x` and of `second` from `y`, on every core."""
+    found = Array.zeros(rows)
+    if not shared(len(x) + len(y), rows):
+        for k in range(rows):
+            found[k] = statistic(taken(x, first[k, :]), taken(y, second[k, :]))
+        return found
+    for k in prange(rows):
+        found[k] = statistic(taken(x, first[k, :]), taken(y, second[k, :]))
+    return found
+
+
+def _pairs_left_out(
+    x: Array[f64, 1], y: Array[f64, 1], from_x: bool, from_y: bool,
+    statistic: Callable[[Array[f64, 1], Array[f64, 1]], f64],
+) -> Array[f64, 1]:
+    """The `statistic` of `x` and `y` without each value in turn, of `x`, of `y` or of both, on
+    every core."""
+    count = len(x) if from_x else len(y)
+    found = Array.zeros(count)
+    if not shared(len(x) + len(y), count):
+        for i in range(count):
+            found[i] = statistic(
+                without(x, i) if from_x else x.copy(), without(y, i) if from_y else y.copy()
+            )
+        return found
+    for i in prange(count):
+        found[i] = statistic(
+            without(x, i) if from_x else x.copy(), without(y, i) if from_y else y.copy()
+        )
+    return found
 
 
 def _checked(method: str, alternative: str, level: f64, count: int) -> Raises[None, ValueError]:
@@ -155,12 +184,14 @@ def bootstrap(
         raise ValueError("each sample in `data` must contain two or more observations.")
     generator = default_rng() if rng is None else default_rng(rng)
     drawn = Array.zeros(n_resamples)
-    for k in range(n_resamples):
-        drawn[k] = statistic(taken(sample, generator.integers(0, n, n)))
-    left = Array.zeros(n)
-    for i in range(n):
-        left[i] = statistic(_without(sample, i)) if method.lower() == "bca" else 0.0
-    parts = [left]
+    most = min(together(n), n_resamples)
+    places: Array[int, 2] = Array.zeros((most, n), int)
+    for start in range(0, n_resamples, most):
+        rows = min(most, n_resamples - start)
+        for k in range(rows):
+            places[k, :] = generator.integers(0, n, n)
+        drawn[start : start + rows] = drawn_statistics(sample, places, rows, statistic)
+    parts = [left_out(sample, statistic) if method.lower() == "bca" else Array.zeros(n)]
     return _interval(
         drawn, statistic(sample), parts, method.lower(), confidence_level, alternative
     )
@@ -189,27 +220,22 @@ def bootstrap(
     generator = default_rng() if rng is None else default_rng(rng)
     drawn = Array.zeros(n_resamples)
     if paired:
-        for k in range(n_resamples):
-            order = generator.integers(0, len(x), len(x))
-            drawn[k] = statistic(taken(x, order), taken(y, order))
+        most = min(together(len(x)), n_resamples)
+        places: Array[int, 2] = Array.zeros((most, len(x)), int)
+        for start in range(0, n_resamples, most):
+            rows = min(most, n_resamples - start)
+            for k in range(rows):
+                places[k, :] = generator.integers(0, len(x), len(x))
+            drawn[start : start + rows] = _pair_statistics(x, y, places, places, rows, statistic)
     else:
         first = generator.integers(0, len(x), (n_resamples, len(x)))
         second = generator.integers(0, len(y), (n_resamples, len(y)))
-        for k in range(n_resamples):
-            drawn[k] = statistic(
-                taken(x, first[k, :].copy()), taken(y, second[k, :].copy())
-            )
+        drawn = _pair_statistics(x, y, first, second, n_resamples, statistic)
     parts: list[Array[f64, 1]] = []
     if method.lower() == "bca":
-        left = Array.zeros(len(x))
-        for i in range(len(x)):
-            left[i] = statistic(_without(x, i), _without(y, i) if paired else y.copy())
-        parts.append(left)
+        parts.append(_pairs_left_out(x, y, True, paired, statistic))
         if not paired:
-            right = Array.zeros(len(y))
-            for i in range(len(y)):
-                right[i] = statistic(x, _without(y, i))
-            parts.append(right)
+            parts.append(_pairs_left_out(x, y, False, True, statistic))
     return _interval(
         drawn, statistic(x, y), parts, method.lower(), confidence_level, alternative
     )

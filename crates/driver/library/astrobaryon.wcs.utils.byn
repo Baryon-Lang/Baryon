@@ -10,6 +10,7 @@ from astrobaryon_wcs_convert import pixel_to_skycoord as pixel_to_skycoord
 from astrobaryon_wcs_convert import skycoord_to_pixel as skycoord_to_pixel
 from astrobaryon_wcs_fit import fit_wcs_from_points as fit_wcs_from_points
 from astrobaryon_wcs_made import celestial_frame_to_wcs as celestial_frame_to_wcs
+from astrobaryon_wcs_made import wcs_to_celestial_frame as wcs_to_celestial_frame
 from astrobaryon_wcs_scales import is_proj_plane_distorted as is_proj_plane_distorted
 from astrobaryon_wcs_scales import (
     local_partial_pixel_derivatives as local_partial_pixel_derivatives,

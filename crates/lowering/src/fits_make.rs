@@ -2,9 +2,9 @@
 //! `fits.BinTableHDU`, each a call of a function of `<std>/fits_made.byn`.
 //!
 //! - An image: `made_image(raw, shape, kind, primary, cards, given, name, version)`, where `raw` is
-//!   the array's bytes ([`Builtin::ToBytes`]), `shape` its lengths, `kind` the name of its element
-//!   type, `cards` the header's, which count when `given`, and `version` a list of one or none.
-//!   An HDU without data passes no bytes and no lengths. It cannot fail.
+//!   the array's bytes ([`Builtin::ToBytes`]), which the HDU keeps, `shape` its lengths, `kind` the
+//!   name of its element type, `cards` the header's, which count when `given`, and `version` a list
+//!   of one or none. An HDU without data passes no bytes and no lengths. It cannot fail.
 //! - A table: the columns go through `<std>/frame_fits_put.byn` as `fits.writeto` of a frame
 //!   sends them (the `fits_table` module), `fits_table_file` makes a FITS file of them in
 //!   memory, and `made_table(file, cards, given, name, version)` takes the HDU out of it. The
@@ -40,7 +40,6 @@ impl<'db> Builder<'db> {
             };
             let array = self.borrow(data);
             let raw = self.temporary(bytes, node);
-            self.drop_later(raw);
             self.then(node, |next| TerminatorKind::Call {
                 callee: Callee::Builtin(Builtin::ToBytes),
                 arguments: vec![Argument::Borrow(array.clone())],
@@ -55,9 +54,8 @@ impl<'db> Builder<'db> {
         } else {
             (None, Vec::new(), "u8")
         };
-        let mut given = Vec::with_capacity(8);
-        if let Some(raw) = raw {
-            given.push(raw);
+        let mut given = Vec::with_capacity(7);
+        if raw.is_some() {
             given.push(Place::from(self.table_list(int, shape, node)));
             let kind = self.table_text_constant(kind);
             let text = Type::new(self.db, TypeKind::Str);
@@ -74,9 +72,75 @@ impl<'db> Builder<'db> {
         let Some(hdu) = self.fits_hdu_type() else {
             return self.unsupported(node, "a FITS HDU without the standard library");
         };
-        if let Some(made) = self.frame_call(function, Vec::new(), given, hdu, node) {
-            self.assign(place, mir::Rvalue::Use(Operand::Move(made.into())), node);
-        }
+        let Some(item) = self.frame_function(function) else {
+            return self.unsupported(node, "a FITS HDU without the standard library");
+        };
+        let made = self.temporary(hdu, node);
+        let raw = raw.map(|raw| Argument::Owned(Operand::Move(raw)));
+        self.then(node, |next| TerminatorKind::Call {
+            callee: Callee::Function {
+                item,
+                type_arguments: Vec::new(),
+            },
+            arguments: raw
+                .into_iter()
+                .chain(given.into_iter().map(Argument::Borrow))
+                .collect(),
+            destination: made.into(),
+            target: next,
+            error: None,
+        });
+        self.assign(place, mir::Rvalue::Use(Operand::Move(made.into())), node);
+    }
+
+    /// `fits.GroupData(images, bitpix, pardata, parnames)`, the call `node`, into `place`: the
+    /// image HDU of `images`, then the call `groups_made(hdu, bitpix, pardata, parnames)` of
+    /// `<std>/fits_groups.byn`, which can fail. An argument left out is 0 or an empty list.
+    pub(crate) fn fits_group_data(
+        &mut self,
+        place: Place,
+        images: NodeId,
+        (bitpix, pardata, parnames): Named,
+        node: NodeId,
+    ) {
+        let (Some(hdu), Some(item)) = (
+            self.fits_hdu_type(),
+            self.library_item("fits_groups", "groups_made"),
+        ) else {
+            return self.unsupported(node, "`fits.GroupData` without the standard library");
+        };
+        let made = self.temporary(hdu, node);
+        self.fits_image_hdu(made.into(), (Some(images), true), (None, None, None), node);
+        self.drop_later(made);
+        let int = self.int_type();
+        let bitpix = match bitpix {
+            Some(bitpix) => self.operand_as(bitpix, int),
+            None => Operand::Constant(Constant::integer(int, 0)),
+        };
+        let bitpix = Place::from(self.held(int, bitpix, node));
+        let float = self.float_type();
+        let column = TypeKind::Array {
+            element: float,
+            rank: 1,
+        };
+        let column = Type::new(self.db, column);
+        let text = Type::new(self.db, TypeKind::Str);
+        let mut listed = |list: Option<NodeId>, element| match list {
+            Some(list) => self.borrow(list),
+            None => Place::from(self.table_list(element, Vec::new(), node)),
+        };
+        let given = [
+            Place::from(made),
+            bitpix,
+            listed(pardata, column),
+            listed(parnames, text),
+        ];
+        let callee = Callee::Function {
+            item,
+            type_arguments: Vec::new(),
+        };
+        let given = given.map(Argument::Borrow).into();
+        self.raising_callee(callee, given, place, node);
     }
 
     /// `fits.BinTableHDU(frame, header, name, ver=version)`, the call `node`, into `place`.

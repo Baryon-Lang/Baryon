@@ -10,7 +10,7 @@ use std::io;
 use std::path::Path;
 
 /// The files of the library that the program needs beside `images`.
-const PARTS: [&str; 38] = [
+const PARTS: [&str; 39] = [
     "css_colors",
     "images_adjusted",
     "images_adjustment_tables",
@@ -49,6 +49,7 @@ const PARTS: [&str; 38] = [
     "xcf_write",
     "zlib_inflate",
     "zlib_streams",
+    "zlib_tables",
 ];
 
 /// Builds the program `main`, runs it beside the files of the fixtures, checks that it prints

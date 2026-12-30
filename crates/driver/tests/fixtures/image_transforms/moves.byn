@@ -175,9 +175,53 @@ def nothing() -> Raises[None, ValueError]:
     resample(empty, Transform.shift(0.0, 0.0), shape=(2, 2))
 
 
+def shared() -> Raises[None, ValueError]:
+    """Colours are added up together, and a picture whose rows stay level row by row, each in a loop
+    of its own. This compares them: a picture with each channel moved alone, and a large picture
+    shifted with strips of it, which are too low for the way that goes row by row. One sample is
+    missing. The shifts are parts of a pixel that `f64` holds exactly."""
+    rows, columns, differ = 150, 40, 0
+    grey = noise(rows, 4 * columns)
+    pixels: Array[f32, 3] = Array.zeros((rows, columns, 3), f32)
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(3):
+                pixels[row, column, channel] = f32(grey[row, column * 4 + channel] / 65536.0)
+    pixels[70, 20, 1] = f32(nan)
+    picture = Image.fromarray(pixels)
+    shift = Transform.shift(1.25, -0.5)
+    for kernel in [Kernel.NEAREST, Kernel.LINEAR, Kernel.CUBIC, Kernel.MITCHELL, Kernel.LANCZOS]:
+        for move in [Transform.rotation(20.0), Transform.scaling(1.5, 0.7), shift.copy()]:
+            whole = resample(picture, move, kernel=kernel)
+            floats = whole.to_array(f32)
+            for channel in range(3):
+                alone = resample(pixels[:, :, channel].copy(), move, kernel=kernel, fill=0.0)
+                differ += unlike(floats[:, :, channel].copy(), alone)
+            bytes = resample(picture.convert("RGB"), move, kernel=kernel)
+            again = resample(picture.convert("RGB").convert("RGB;F"), move, kernel=kernel)
+            differ += int((bytes.to_array(u8) != again.to_array(u8)).any())
+        frame = pixels[:, :, 1].copy()
+        moved = resample(frame, shift, kernel=kernel)
+        for top in range(0, rows - 14, 7):
+            strip = resample(frame[top:top + 14, :].copy(), shift, kernel=kernel)
+            differ += unlike(moved[top + 4:top + 9, :].copy(), strip[4:9, :].copy())
+    print("moves that differ by the way they are added up:", differ)
+
+
+def unlike(one: Array[f32, 2], other: Array[f32, 2]) -> int:
+    """How many numbers differ, where NaN is like NaN."""
+    count = 0
+    for row in range(one.shape[0]):
+        for column in range(one.shape[1]):
+            a, b = f64(one[row, column]), f64(other[row, column])
+            count += int(a != b and not (isnan(a) and isnan(b)))
+    return count
+
+
 def main() -> Raises[None, OSError | ValueError]:
     listed()
     pictures()
+    shared()
     flat()
     move = Transform.rotation(20.0, center=(3.0, 4.0)).then(Transform.scaling(2.0, 3.0))
     x, y = move.apply(5.0, 7.0)

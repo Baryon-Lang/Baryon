@@ -8,10 +8,14 @@
 
 use super::Chunk;
 use super::chunks::{Entry, Grid, element};
-use super::cursor::{Failure, Source, UNDEFINED, checked};
+use super::cursor::{Cursor, Failure, Source, UNDEFINED, checked};
 
 /// What an extensible array's header says.
 struct Header {
+    /// The header's own address, which every block repeats.
+    address: u64,
+    /// The class of the entries, which every block repeats: 1 when the dataset has filters, else 0.
+    class: u8,
     /// The bytes of one entry.
     entry: u64,
     /// The bytes of a block's offset in the array.
@@ -44,15 +48,14 @@ pub(super) fn chunks(
     address: u64,
     grid: &Grid,
 ) -> Result<Vec<Chunk>, Failure> {
-    let header = read(source, address)?;
+    let header = read(source, address, u8::from(grid.filtered))?;
     let offsets = u64::from(source.offsets);
     let size =
         6 + offsets + header.inline * header.entry + (header.direct + header.supers) * offsets + 4;
     let bytes = source.bytes(header.index, size)?;
     checked(&bytes, "extensible array index block")?;
     let mut cursor = source.cursor(&bytes);
-    cursor.signature(*b"EAIB", "extensible array index block")?;
-    cursor.skip(2 + usize::from(source.offsets))?;
+    header.block(&mut cursor, *b"EAIB", "extensible array index block")?;
     let first = grid
         .most
         .iter()
@@ -133,14 +136,27 @@ pub(super) fn chunks(
     Ok(found)
 }
 
-/// The header at `address`.
-fn read(source: &mut Source, address: u64) -> Result<Header, Failure> {
+impl Header {
+    /// Checks the start of a block, `what`, of this array: its signature, version and class, and
+    /// the address of the header it belongs to.
+    fn block(
+        &self,
+        cursor: &mut Cursor<'_>,
+        signature: [u8; 4],
+        what: &str,
+    ) -> Result<(), Failure> {
+        cursor.structure(signature, self.class, what)?;
+        cursor.belongs(self.address, what)
+    }
+}
+
+/// The header at `address` of an array of entries of the class `class`.
+fn read(source: &mut Source, address: u64, class: u8) -> Result<Header, Failure> {
     let size = 12 + 6 * u64::from(source.lengths) + u64::from(source.offsets) + 4;
     let bytes = source.bytes(address, size)?;
     checked(&bytes, "extensible array header")?;
     let mut cursor = source.cursor(&bytes);
-    cursor.signature(*b"EAHD", "extensible array header")?;
-    cursor.skip(2)?;
+    cursor.structure(*b"EAHD", class, "extensible array header")?;
     let entry = u64::from(cursor.u8()?);
     let bits = u64::from(cursor.u8()?);
     let inline = u64::from(cursor.u8()?);
@@ -157,6 +173,8 @@ fn read(source: &mut Source, address: u64) -> Result<Header, Failure> {
     let blocks = 1 + bits.saturating_sub(u64::from(smallest.ilog2()));
     let listed = 2 * u64::from(pointers.ilog2());
     Ok(Header {
+        address,
+        class,
         entry,
         offset_size: usize::try_from(bits.div_ceil(8)).unwrap_or(usize::MAX),
         inline,
@@ -197,8 +215,8 @@ fn super_block(
     let bytes = source.bytes(address, size)?;
     checked(&bytes, "extensible array super block")?;
     let mut cursor = source.cursor(&bytes);
-    cursor.signature(*b"EASB", "extensible array super block")?;
-    cursor.skip(2 + usize::from(source.offsets) + header.offset_size)?;
+    header.block(&mut cursor, *b"EASB", "extensible array super block")?;
+    cursor.skip(header.offset_size)?;
     (0..blocks).map(|_| cursor.address()).collect()
 }
 
@@ -219,8 +237,8 @@ fn data_block(
     let bytes = source.bytes(address, size)?;
     checked(&bytes, "extensible array data block")?;
     let mut cursor = source.cursor(&bytes);
-    cursor.signature(*b"EADB", "extensible array data block")?;
-    cursor.skip(usize::try_from(prefix).unwrap_or(usize::MAX) - 4)?;
+    header.block(&mut cursor, *b"EADB", "extensible array data block")?;
+    cursor.skip(header.offset_size)?;
     (0..entries)
         .map(|at| Ok((at, element(&mut cursor, grid, header.entry)?)))
         .collect()

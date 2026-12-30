@@ -1,0 +1,139 @@
+"""The rotations on the sky, SIP and the separability of models (roadmap 4.2.7.13): a program that
+is Python too, whose output `record.py` records with AstroPy. An angle
+is one that AstroPy shows as it was given."""
+
+from astrobaryon.modeling import is_separable, separability_matrix
+from astrobaryon.modeling.models import (
+    SIP, EulerAngleRotation, Gaussian1D, Identity, InverseSIP, Mapping, Polynomial1D,
+    RotateCelestial2Native, RotateNative2Celestial, Rotation2D, RotationSequence3D, Scale, Shift,
+    SphericalRotationSequence, projcodes,
+)
+
+
+def text(values: Array[f64, 1]) -> str:
+    """The values to eleven decimals, a zero without its sign."""
+    return " ".join([f"{round(value, 11) + 0.0:.11f}" for value in values])
+
+
+def sky() -> Raises[None, RuntimeError]:
+    """Longitudes and latitudes turned."""
+    lon = Array([0.5, 10.0, -170.0, 200.0, 359.0])
+    lat = Array([89.0, -30.0, 0.0, 45.0, -80.0])
+    for middle in [(5.63056810618, -72.05457184279), (83.6, 22.0), (0.0, 90.0), (300.0, -10.0)]:
+        ra, dec = middle
+        for pole in [180.0, 0.0, 33.0]:
+            turn = RotateNative2Celestial(ra, dec, pole)
+            a, b = turn(lon, lat)
+            print(text(a), text(b))
+            back = turn.inverse
+            c, d = back(a, b)
+            print(text(c), text(d))
+            e, f = RotateCelestial2Native(ra, dec, pole)(lon, lat)
+            print(text(e), text(f))
+    for axes in ["xyz", "zxz", "zyx", "yxy"]:
+        euler = EulerAngleRotation(10.0, 20.0, 45.0, axes)
+        a, b = euler(lon, lat)
+        print(text(a), text(b))
+        back = euler.inverse
+        c, d = back(a, b)
+        print(text(c), text(d))
+    chain = SphericalRotationSequence([10.0, -20.0, 30.0, 4.0], "zyxz")
+    a, b = chain(lon, lat)
+    print(text(a), text(b))
+    chain_back = chain.inverse
+    c, d = chain_back(a, b)
+    print(text(c), text(d))
+    grid = Array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+    p, q = RotateNative2Celestial(83.6, 22.0, 180.0)(grid, grid)
+    print(p.shape, text(p.reshape(6)), text(q.reshape(6)))
+
+
+def space() -> Raises[None, RuntimeError]:
+    """Points of space turned."""
+    x = Array([1.0, 0.0, 0.5])
+    y = Array([0.0, 2.0, -0.5])
+    z = Array([0.25, 0.0, 3.0])
+    for axes in ["xyzx", "zxzy"]:
+        turn = RotationSequence3D([1.0, 2.0, 40.0, 50.0], axes)
+        a, b, c = turn(x, y, z)
+        print(text(a), text(b), text(c))
+        back = turn.inverse
+        d, e, f = back(a, b, c)
+        print(text(d), text(e), text(f))
+        a1, b1, c1 = turn(1.0, 2.0, 3.0)
+        print(text(Array([a1, b1, c1])))
+
+
+def bend() -> Raises[None, RuntimeError]:
+    """The distortion of an image."""
+    x = Array([1.0, 30.0, 99.5])
+    y = Array([2.0, 45.5, -10.0])
+    first = {"A_2_0": 1e-3, "A_1_1": -0.123456789012, "A_0_2": 2.0}
+    second = {"B_3_0": 1e-5, "B_1_2": 2e-6}
+    plain = SIP([31.0, 42.0], 2, 3, first, second)
+    a, b = plain(x, y)
+    print(text(a), text(b))
+    print(plain)
+    print(SIP([1.5, 2.0], 9, 4))
+    whole = SIP(
+        [31.0, 42.0], 2, 3, a_coeff=first, b_coeff=second, ap_order=1, bp_order=3,
+        ap_coeff={"AP_1_0": 1.5, "AP_0_0": 0.25}, bp_coeff={"BP_1_1": 2.0, "BP_0_3": 0.125},
+    )
+    print(whole.inverse)
+    whole_back = whole.inverse
+    c, d = whole_back(x, y)
+    print(text(c), text(d))
+    e, f = InverseSIP(2, 2, {"AP_2_0": 1.0}, {"BP_0_2": 3.0})(x, y)
+    print(text(e), text(f))
+    moved = Shift(1.0) & Shift(2.0) | whole
+    print(moved)
+    print(moved.inverse)
+
+
+def shown() -> Raises[None, RuntimeError]:
+    """What `print` writes."""
+    print(EulerAngleRotation(10.0, 20.0, 45.0, "xyz"))
+    print(EulerAngleRotation(10.0, 20.0, 45.0, "xyz").inverse)
+    print(RotationSequence3D([1.0, 2.0, 4.0, 5.0], "xyzx"))
+    print(SphericalRotationSequence([1.0, 2.0], "xy"))
+    print(SphericalRotationSequence([4.0], "x"))
+    print(RotateNative2Celestial(5.0, -72.0, 180.0))
+    print(RotateCelestial2Native(5.0, -72.0, 180.0))
+    chain = (
+        RotateNative2Celestial(5.0, -72.0, 180.0) | RotateCelestial2Native(5.0, -72.0, 180.0) |
+        SphericalRotationSequence([1.0, 2.0], "xy") | Identity(2)
+    )
+    print(chain)
+    print(chain.inverse)
+    codes = projcodes()
+    print(len(codes), codes[2], codes[26])
+
+
+def separable():
+    """Which outputs depend on which inputs."""
+    print(is_separable(Shift(1.0)), separability_matrix(Shift(1.0) | Scale(1.0)))
+    print(separability_matrix(Gaussian1D() + Gaussian1D()))
+    pair = Shift(1.0) & Shift(2.0)
+    print(is_separable(pair), separability_matrix(pair))
+    print(is_separable(pair + pair), separability_matrix(pair + pair))
+    turned = pair | Rotation2D(30.0)
+    print(is_separable(turned), separability_matrix(turned))
+    print(is_separable(Mapping((0, 0))), separability_matrix(Mapping((0, 0))))
+    print(is_separable(Mapping((0,), n_inputs=2)), separability_matrix(Mapping((0,), n_inputs=2)))
+    three = Rotation2D(30.0) & Polynomial1D(1)
+    print(is_separable(three), separability_matrix(three))
+    four = Mapping((0, 1, 0, 2)) | Shift(1.0) & Rotation2D(2.0) & Scale(3.0)
+    print(is_separable(four), separability_matrix(four))
+    for flat in [RotateNative2Celestial(1.0, 2.0, 3.0), SIP([1.0, 2.0], 2, 2)]:
+        print(is_separable(flat), separability_matrix(flat))
+    print(separability_matrix(RotationSequence3D([1.0], "x")))
+    back = Mapping((1, 0)) | pair | Mapping((1, 0))
+    print(is_separable(back), separability_matrix(back))
+
+
+def main() -> Raises[None, RuntimeError]:
+    sky()
+    space()
+    bend()
+    shown()
+    separable()

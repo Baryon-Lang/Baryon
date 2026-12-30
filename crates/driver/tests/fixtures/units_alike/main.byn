@@ -1,0 +1,27 @@
+"""The units of one kind, as AstroPy 8.0.3 lists them (roadmap 3.35.16). `generate.py` beside this
+file runs it with AstroPy and writes `expected.txt`."""
+
+from astrobaryon import units as u
+
+
+def main():
+    speed = 3.0 * u.km / u.s
+    for table in [
+        u.g.find_equivalent_units(),
+        u.km.find_equivalent_units(),
+        u.J.find_equivalent_units(),
+        u.Hz.find_equivalent_units(),
+        u.K.find_equivalent_units(),
+        u.rad.find_equivalent_units(),
+        u.mag.find_equivalent_units(),
+        u.V.find_equivalent_units(),
+        u.dimensionless_unscaled.find_equivalent_units(),
+        (u.kg * u.m / u.s**2).find_equivalent_units(),
+        speed.unit.find_equivalent_units(include_prefix_units=False),
+        u.m.find_equivalent_units(include_prefix_units=True),
+    ]:
+        print(len(table))
+        print(table)
+        print(f"{table}" == str(table), repr(table) == str(table))
+    for unit in u.J.find_equivalent_units():
+        print(unit)

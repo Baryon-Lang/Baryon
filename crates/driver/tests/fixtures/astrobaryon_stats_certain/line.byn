@@ -1,0 +1,64 @@
+"""Long lines clipped along their axis: the values left must be those inside the bounds that
+`SigmaClip.bounds` finds with AstroPy's own steps, one after another."""
+
+from math import inf, isfinite, nan
+from random import default_rng
+
+from astrobaryon.stats import SigmaClip
+
+
+def agrees(name: str, line: Array[f64, 1], clip: SigmaClip) -> Raises[None, ValueError]:
+    """Prints `name` when a value left differs from the one that the bounds leave."""
+    lower, upper = clip.bounds(line, axis=0)
+    left = clip(line, axis=0)
+    wrong = 0
+    for i in range(len(line)):
+        inside = isfinite(line[i]) and not (line[i] < lower or line[i] > upper)
+        same = left[i] == line[i] if inside else left[i] != left[i]
+        wrong += 0 if same else 1
+    if wrong > 0:
+        print(name, wrong)
+
+
+def every_way(name: str, line: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Clips `line` by each centre and spread, with and without a limit of passes."""
+    for cenfunc in ["median", "mean"]:
+        for stdfunc in ["std", "mad_std"]:
+            for sigma in [1.0, 3.0]:
+                agrees(name, line, SigmaClip(sigma=sigma, cenfunc=cenfunc, stdfunc=stdfunc))
+            agrees(name, line, SigmaClip(sigma=2.0, maxiters=1, cenfunc=cenfunc, stdfunc=stdfunc))
+            agrees(
+                name, line, SigmaClip(sigma=2.0, maxiters=None, cenfunc=cenfunc, stdfunc=stdfunc),
+            )
+    agrees(name, line, SigmaClip(sigma_lower=1.5, sigma_upper=4.0, maxiters=-1))
+    agrees(name, line, SigmaClip(sigma=0.0))
+    agrees(name, line, SigmaClip(sigma=2.0, maxiters=0))
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(11)
+    size = 33333
+    noise = rng.normal(100.0, 5.0, size)
+    every_way("noise", noise)
+    every_way("small", noise * 1e-170)
+    every_way("large", noise * 1e200)
+    for i in range(0, size, 97):
+        noise[i] = 1e4 + float(i)
+    every_way("stars", noise)
+    every_way("counts", (noise * 1.0).round())
+    for i in range(3, size, 501):
+        noise[i] = nan if i % 2 == 0 else inf
+    every_way("gaps", noise)
+    # The bounds of a pass by one standard deviation lie on the values themselves.
+    turns: Array[f64, 1] = Array.zeros(size)
+    for i in range(0, size, 2):
+        turns[i] = 1.0
+    every_way("turns", turns)
+    every_way("alike", Array.fill(size, 0.1))
+    every_way("nothing", Array.fill(20000, nan))
+    # A line long enough for every core to take a share.
+    long = rng.normal(100.0, 5.0, 250000)
+    for i in range(0, len(long), 97):
+        long[i] = nan if i % 2 == 0 else 1e4 + float(i)
+    every_way("long", long)
+    print("done")

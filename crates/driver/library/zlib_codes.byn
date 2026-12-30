@@ -20,23 +20,29 @@ class Block(Struct):
     """The symbols of the block being gathered: a literal byte has distance 0, a match its
     length (3 to 258) and distance (1 to 32768). Frequencies are counted as symbols arrive."""
 
-    lengths: Array[i32, 1]  # a literal's byte, or a match's length
-    distances: Array[i32, 1]  # 0 for a literal, or a match's distance
-    count: int  # symbols gathered
+    lengths: Array[u16, 1]  # a literal's byte, or a match's length
+    distances: Array[u16, 1]  # 0 for a literal, or a match's distance
+    count: int  # symbols gathered, at most the length of `lengths`
     start: int  # the input position of the block's first byte
     literal_counts: Array[int, 1]  # frequency of each literal/length symbol, 286 of them
     distance_counts: Array[int, 1]  # frequency of each distance code, 30 of them
+    length_symbols: Array[u16, 1]  # what the function `length_symbols` gives
+    distance_codes: Array[u8, 1]  # what the function `distance_codes` gives
+
+
+def room_for(writer: InOut[Writer], size: int):
+    """Makes room in `writer` for `size` more bytes, at least doubling `data` when it grows."""
+    if writer.length + size > len(writer.data):
+        grown = Array.zeros(max(2 * len(writer.data) + 16, writer.length + size), u8)
+        grown[0 : writer.length] = writer.data[0 : writer.length]
+        writer.data = grown
 
 
 def put(writer: InOut[Writer], value: int, n: int):
     """Writes the `n` lowest bits of `value`, at most 16, lowest first."""
     writer.buffer = writer.buffer | (value << writer.count)
     writer.count += n
-    if writer.length + 3 > len(writer.data):
-        grown = Array.zeros(2 * len(writer.data) + 16, u8)
-        for i in range(writer.length):
-            grown[i] = writer.data[i]
-        writer.data = grown
+    room_for(writer, 3)
     while writer.count >= 8:
         writer.data[writer.length] = u8(writer.buffer & 255)
         writer.length += 1
@@ -50,29 +56,60 @@ def align(writer: InOut[Writer]):
         put(writer, 0, 8 - writer.count)
 
 
-def length_symbol(length: int) -> int:
-    """The literal/length symbol, 257 to 285, of a match length from 3 to 258."""
-    if length == 258:
-        return 285
-    if length < 11:
-        return 254 + length
-    extra = 1
-    while (8 << extra) + 3 <= length:
-        extra += 1
-    # Each extra-bit group of four symbols starts at length 3 + 4 * 2 ** extra.
-    group_start = (4 << extra) + 3
-    return 261 + 4 * extra + (length - group_start) // (1 << extra)
+def length_symbols() -> Array[u16, 1]:
+    """The literal/length symbol, 257 to 285, of each match length from 3 to 258, that of a
+    length `length` at `length - 3`."""
+    symbols = Array.zeros(256, u16)
+    at = 0
+    for symbol in range(257, 285):
+        extra = max((symbol - 261) // 4, 0)
+        for _ in range(1 << extra):
+            symbols[at] = u16(symbol)
+            at += 1
+    # 258 has a symbol of its own, though 284's extra bits would reach it.
+    symbols[255] = u16(285)
+    return symbols
 
 
-def distance_code(distance: int) -> int:
-    """The distance code, 0 to 29, of a distance from 1 to 32768."""
-    if distance <= 4:
-        return distance - 1
-    extra = 1
-    while (4 << extra) < distance:
-        extra += 1
-    group_start = (2 << extra) + 1
-    return 2 + 2 * extra + (distance - group_start) // (1 << extra)
+def distance_codes() -> Array[u8, 1]:
+    """The distance code, 0 to 29, of each distance from 1 to 32768: that of a distance `d` up
+    to 256 at `d - 1`, and that of a longer one at `256 + (d - 1) // 128`, since the 128
+    distances that share a place there share a code."""
+    codes = Array.zeros(512, u8)
+    start = 0
+    for code in range(30):
+        stop = start + (1 << max((code - 2) // 2, 0))
+        if start < 256:
+            codes[start:stop] = u8(code)
+        else:
+            codes[256 + start // 128 : 256 + stop // 128] = u8(code)
+        start = stop
+    return codes
+
+
+def _by_count(leaves: Owned[Array[int, 1]]) -> Array[int, 1]:
+    """`leaves`, each a symbol's frequency above the 16 bits of its number, by frequency, the
+    smallest first, those of one frequency in the order given. The frequencies are sorted eight
+    bits at a time from the lowest, each time by counting, so 286 cost about a microsecond."""
+    largest = 0
+    for i in range(len(leaves)):
+        largest = max(largest, leaves[i] >> 16)
+    shift = 16
+    while largest > 0:
+        places = Array.zeros(257, int)
+        for i in range(len(leaves)):
+            places[((leaves[i] >> shift) & 255) + 1] += 1
+        for digit in range(256):
+            places[digit + 1] += places[digit]
+        sorted = Array.zeros(len(leaves), int)
+        for i in range(len(leaves)):
+            digit = (leaves[i] >> shift) & 255
+            sorted[places[digit]] = leaves[i]
+            places[digit] += 1
+        leaves = sorted
+        shift += 8
+        largest = largest >> 8
+    return leaves
 
 
 def limited_lengths(counts: Array[int, 1], size: int, limit: int) -> Array[i32, 1]:
@@ -93,36 +130,29 @@ def limited_lengths(counts: Array[int, 1], size: int, limit: int) -> Array[i32, 
             used.append(forced)
         forced += 1
     n = len(used)
-    # Leaves sorted by frequency (then symbol), smallest first: an insertion sort of at most
-    # 286 symbols.
+    leaves = Array.zeros(n, int)
+    for i in range(n):
+        leaves[i] = (max(counts[used[i]], 1) << 16) | used[i]
+    leaves = _by_count(leaves)
     order = Array.zeros(n, int)
     weights = Array.zeros(2 * n, int)
     for i in range(n):
-        symbol = used[i]
-        weight = counts[symbol] if counts[symbol] > 0 else 1
-        j = i
-        while j > 0 and weights[j - 1] > weight:
-            weights[j] = weights[j - 1]
-            order[j] = order[j - 1]
-            j -= 1
-        weights[j] = weight
-        order[j] = symbol
+        order[i] = leaves[i] & 65535
+        weights[i] = leaves[i] >> 16
     # Two-queue Huffman: leaves 0..n-1 in order, internal nodes n..2n-2 in the order made.
     parents = Array.zeros(2 * n, int)
     leaf = 0
     node = n
     for made in range(n, 2 * n - 1):
-        children = Array.zeros(2, int)
-        for k in range(2):
+        for _ in range(2):
+            child = node
             if leaf < n and (node >= made or weights[leaf] <= weights[node]):
-                children[k] = leaf
+                child = leaf
                 leaf += 1
             else:
-                children[k] = node
                 node += 1
-        weights[made] = weights[children[0]] + weights[children[1]]
-        parents[children[0]] = made
-        parents[children[1]] = made
+            weights[made] += weights[child]
+            parents[child] = made
     depths = Array.zeros(2 * n, int)
     for i in range(2 * n - 3, -1, -1):
         depths[i] = depths[parents[i]] + 1

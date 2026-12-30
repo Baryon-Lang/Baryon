@@ -4,7 +4,7 @@
 use crate::Unsupported;
 use crate::constant_lists;
 use crate::constants::Constants;
-use crate::debug::FRAME;
+use crate::debug::{FRAME, inlining};
 use crate::eight_lanes::Lanes;
 use crate::independent::Independent;
 use crate::large_fixed::LargeLoad;
@@ -79,6 +79,8 @@ pub(crate) struct Function<'f, 'a, 'db> {
     /// a view's header, written in the entry block so an instruction inside a loop does not
     /// grow the stack each time.
     pub(crate) slots: String,
+    /// The slot that a value of each type is copied to before a call drops it (roadmap 2.62).
+    pub(crate) drop_copies: Vec<(Type<'db>, String)>,
     /// Which locals are registers instead of stack slots, and their values (roadmap 2.7).
     ssa: ssa::Ssa,
     /// Which locals are lists [read in place](constant_lists) from constant data, by local.
@@ -128,6 +130,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             helpers: Vec::new(),
             outlined: Vec::new(),
             slots: String::new(),
+            drop_copies: Vec::new(),
             ssa: ssa::Ssa::default(),
             in_place: Vec::new(),
             block: BlockId::new(0),
@@ -210,7 +213,8 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             signature = signature.replacen("define ", "define internal ", 1);
         }
         if let Some(scope) = &self.scope {
-            let _ = write!(signature, " {FRAME} !dbg {scope}");
+            let inlining = inlining(body);
+            let _ = write!(signature, " {FRAME}{inlining} !dbg {scope}");
         }
         // Each jump to an earlier block, with where its line ends in the text, where a loop's
         // metadata goes once every block is written.
