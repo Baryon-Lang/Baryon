@@ -185,6 +185,8 @@ Exchange.
 | Distorts > Lens Distortion, Polar Coordinates, Kaleidoscope | `lens_distortion` ≠, `polar_coordinates` ≠, `kaleidoscope` ≠ |
 | Distorts > Emboss, Engrave, Newsprint | `emboss` ≠, `engrave` ≠, `newsprint` ≠ |
 | Distorts > Mosaic, Video Degradation | `mosaic` ≠, `video_degradation` ≠ |
+| Distorts > Wind, Value Propagate | `wind` ≠, `value_propagate` ≠ |
+| Distorts > Blinds, Curve Bend, Page Curl | `blinds` ≠, `curve_bend` ≠, `page_curl` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
