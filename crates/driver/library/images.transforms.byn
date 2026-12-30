@@ -26,14 +26,13 @@ The curves are in `images_kernels`, and the loop over the pixels in `images_warp
 from math import cos, isfinite, nan, radians, sin
 
 from images import Image
-from images_depth import from_float, to_float
+from images_depth import float_to_byte, float_to_word, from_float, to_float
 from images_kernels import Kernel as Kernel
 from images_match import CHANCE, best_match
+from images_modes import depth_in
 from images_phase import frame_shift
 from images_points import Motion as Motion
 from images_points import fitted
-from images_resample import divided, parted_float, times_float
-from images_resample import multiplied as with_alpha
 from images_solid import solid_mode
 from images_warp import Clamp as Clamp
 from images_warp import Matrix, Rules, determinant, inverted, multiplied, warped
@@ -372,14 +371,27 @@ def resample(
     width, height = image.size if size is None else size
     _check_sizes(height, width, image.height, image.width)
     pixels = image.to_array(f32)
-    rules = Rules(0.0, kernel, clamp, False)
+    has_alpha = pixels.shape[2] % 2 == 0
+    if has_alpha:
+        _multiply(pixels)
+    rules = Rules(0.0, kernel, clamp, False, has_alpha)
     back = inverted(transform._forward)
-    if pixels.shape[2] % 2 == 1:
-        moved = warped(pixels, back, height, width, rules, from_float, to_float)
-        return Image.fromarray(moved).convert(solid_mode(image))
-    whole = with_alpha(pixels, times_float)
-    moved = warped(whole, back, height, width, rules, from_float, to_float)
-    return Image.fromarray(divided(moved, parted_float)).convert(solid_mode(image))
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(warped(pixels, back, height, width, rules, from_float, float_to_byte))
+    if depth == 16:
+        return Image._of(warped(pixels, back, height, width, rules, from_float, float_to_word))
+    return Image._of(warped(pixels, back, height, width, rules, from_float, to_float))
+
+
+def _multiply(pixels: InOut[Array[f32, 3]]) -> None:
+    """Multiplies each colour of `pixels` by the alpha of its pixel."""
+    rows, columns, channels = pixels.shape
+    for row in prange(rows):
+        for column in range(columns):
+            alpha = f64(pixels[row, column, channels - 1])
+            for channel in range(channels - 1):
+                pixels[row, column, channel] = f32(f64(pixels[row, column, channel]) * alpha)
 
 
 def resample(
@@ -401,7 +413,7 @@ def resample(
 
     `ValueError` when a side of `shape` is less than 1, or `pixels` is empty.
     """
-    rules = Rules(fill, kernel, clamp, conserve_flux)
+    rules = Rules(fill, kernel, clamp, conserve_flux, False)
     return _moved(pixels, transform, shape, rules, _same, _same)
 
 
@@ -411,7 +423,7 @@ def resample(
     conserve_flux: bool = False,
 ) -> Raises[Array[f32, 2], ValueError]:
     """The same for an array of `f32`. The arithmetic is in `f64`."""
-    rules = Rules(fill, kernel, clamp, conserve_flux)
+    rules = Rules(fill, kernel, clamp, conserve_flux, False)
     return _moved(pixels, transform, shape, rules, from_float, to_float)
 
 

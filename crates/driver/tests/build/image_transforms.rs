@@ -26,8 +26,8 @@ fn printed(name: &str, text: &str) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
 }
 
-/// 200 moves give `NumPy`'s numbers, pictures with alpha move as `Image.resize` moves them, a flat
-/// field stays flat, and each misuse raises its error.
+/// 200 moves give `NumPy`'s numbers, pictures with alpha move as `Image.resize` moves them, the
+/// ways to add them up agree, a flat field stays flat, and each misuse raises its error.
 #[test]
 fn moves_follow_the_published_formulas() -> io::Result<()> {
     let found = printed(
@@ -42,6 +42,7 @@ fn moves_follow_the_published_formulas() -> io::Result<()> {
 const MOVES: &str = "\
 200 moves and 5740 numbers as NumPy
 as Image.resize: True
+moves that differ by the way they are added up: 0
 there and back: True
 from its matrix: True
 shrunk to 1e-20: 7.000000
