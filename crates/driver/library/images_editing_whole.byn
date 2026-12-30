@@ -16,6 +16,7 @@ from images_editing_starts import (
 from images_editing_steps import (
     Change, Step, changed_layer, clear_layer, exchange, with_image,
 )
+from images_editing_texts import Scaling, rewrite_as, scaling_between
 from images_editing_turns import turned_size, turned_way, turned_whole
 from images_guides import Guides, cut, scaled, turned
 from images_layer_filters import cut_filtered, moved_filtered
@@ -81,6 +82,8 @@ class Whole(Struct):
         self: InOut[Self], size: tuple[int, int], keep_filters: bool = False
     ) -> Raises[None, ValueError]:
         """Scales the picture to `size`, a width and a height, as `Image.resize` does, as one step.
+        A text is written anew in its new size when the picture keeps its shape, and otherwise it is
+        pixels.
 
         What the filters of a layer made becomes its own pixels. With `keep_filters` they stay: the
         layer shows what they made, scaled, and `unfiltered()` is what they work on, scaled too. Use
@@ -95,7 +98,7 @@ class Whole(Struct):
         across, down = f64(size[0]) / f64(columns), f64(size[1]) / f64(rows)
         self._change_all(
             lambda image: image.resize(size), lambda x, y: (x * across, y * down), "Resize",
-            scaled(self.guides, self.size, size), keep_filters,
+            scaled(self.guides, self.size, size), keep_filters, scaling_between(self.size, size),
         )
 
     def transpose(
@@ -204,12 +207,12 @@ class Whole(Struct):
     def _change_all(
         self: InOut[Self], change: Callable[[Image], Raises[Image, ValueError]],
         way: Callable[[f64, f64], Start], title: str, guides: Owned[Guides],
-        keep_filters: bool = False,
+        keep_filters: bool = False, scaling: Scaling | None = None,
     ) -> Raises[None, ValueError]:
         """Does `change` to each layer and its mask, all to one size, as a step called `title`,
         after which the picture has these `guides`. `way` says where a place of the picture goes,
         for the paths and for the start of a pattern that follows its layer. The filters of the
-        layers go along when asked to `keep_filters`."""
+        layers go along when asked to `keep_filters`, and texts are written anew after `scaling`."""
         self._finish()
         has_kept = False
         layers: list[Layer] = []
@@ -218,6 +221,8 @@ class Whole(Struct):
             if keep_filters:
                 layers[-1].filtered = fitted(layer.filtered, self.size, self.mode, change)
                 has_kept = has_kept or len(layer.filtered) > 0
+            if scaling is not None:
+                rewrite_as(layers[-1], layer, scaling)
             start_at(layers[-1].effects, sent(starts_of(layer.effects), way))
         step = Step(Change.SIZE, self.chosen, self.look())
         exchange(self.layers, layers)

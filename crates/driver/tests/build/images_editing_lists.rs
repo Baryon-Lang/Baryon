@@ -1,5 +1,5 @@
 //! What a window needs of `images.editing`: its lists of layers and of steps (roadmap 4.8.93), and
-//! a picture that follows a change near effects at once (roadmap 4.8.141).
+//! a picture that follows a change near effects (roadmap 4.8.141) and a new layer at once.
 
 use super::images::printed;
 use std::io;
@@ -127,6 +127,20 @@ effects of a clear layer 0
 of a small one 0
 in a group 0
 ";
+
+/// A clear layer above an adjustment with nothing below it changes the picture, and `undo` and
+/// `redo` take that back and make it again.
+#[test]
+fn a_clear_layer_above_an_adjustment_redraws_the_picture() -> io::Result<()> {
+    let found = printed(
+        "images-editing-above-adjustment",
+        include_str!("../fixtures/images/editing_above_adjustment.byn"),
+        &[],
+    )?;
+    let expected = "True [128  64  32]\nTrue [0 0 0]\nTrue [128  64  32]\nTrue [0 0 0]\n";
+    assert_eq!(found, expected);
+    Ok(())
+}
 
 /// The room that `Editor.crop` adds gets a colour as a layer below the others, in one step that an
 /// undo takes back and a redo makes again, with 8 bits, 16 bits and floats.
