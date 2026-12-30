@@ -26,8 +26,8 @@ def main() -> None:
             for channel in range(3):
                 light[row, column, channel] = exp(8.0 * draws.uniform() - 4.0)
     light[0, 0, 0], light[0, 0, 1], light[0, 0, 2] = 0.0, 0.0, 0.0
-    show("adapted", adapted(light, 0.0, -1.0, 0.0, 1.0))
-    show("adapted otherwise", adapted(light, 1.5, 0.6, 0.3, 0.8))
+    show("adapted", adapted(light, 0.0, -1.0, 0.0, 1.0, no_tables(), same, same))
+    show("adapted otherwise", adapted(light, 1.5, 0.6, 0.3, 0.8, no_tables(), same, same))
     small = light / light.max()
     show("stressed", by_range(small, 30.0, 5, 10, 3, False, no_tables(), same, same))
     show("greyed", by_range(small, 30.0, 5, 10, 3, True, no_tables(), same, same))
