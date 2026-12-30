@@ -33,6 +33,65 @@ fn kdtree_matches_scipy() -> io::Result<()> {
     Ok(())
 }
 
+/// A tree of 20,000 points, many of which share a coordinate, is split on every core into as many
+/// nodes as `SciPy`'s, in every way of splitting, and gives `SciPy`'s neighbours (roadmap
+/// 3.22.16).
+#[test]
+fn a_large_tree_is_split_as_scipy_splits_it() -> io::Result<()> {
+    prints(
+        "spatial-large-tree",
+        "\
+from spatial import KDTree
+
+
+def main() -> Raises[None, ValueError]:
+    points = Array.zeros((20000, 3))
+    for j in range(20000):
+        points[j, 0] = f64(j * 7919 % 20011) / 20011.0
+        points[j, 1] = f64(j * 104729 % 1009) / 1009.0
+        points[j, 2] = f64(j % 7) * 0.5
+    for balanced in [True, False]:
+        for compact in [True, False]:
+            tree = KDTree(points, 10, compact, balanced)
+            distances, indices = tree.query(points[:200, :] * 0.97 + 0.01, k=2)
+            print(len(tree.tree.axes), indices.sum(), distances.sum())
+",
+        "\
+6953 3314099 15.886974649182179
+6967 3314099 15.886974649182179
+6499 3314099 15.886974649182179
+6469 3314099 15.886974649182179
+",
+    )
+}
+
+/// Points whose coordinates rise and fall again, as those of a scan out and back do, leave a
+/// middle one that is hard to guess from three: finding it must not take a round for each point.
+/// A tree of 100,000 takes 0.05 s, and took 24 s with such rounds.
+#[test]
+fn points_out_and_back_are_split_in_time() -> io::Result<()> {
+    prints(
+        "spatial-out-and-back",
+        "\
+import time
+
+from spatial import KDTree
+
+
+def main() -> Raises[None, ValueError]:
+    points = Array.zeros((100000, 3))
+    for i in range(100000):
+        points[i, :] = f64(min(i, 100000 - i))
+    start = time.perf_counter()
+    tree = KDTree(points)
+    print(time.perf_counter() - start < 5.0)
+    distances, indices = tree.query(Array([[7.0, 7.0, 7.4]]), k=2)
+    print(indices.sum(), distances.max() < 0.5)
+",
+        "True\n100000 True\n",
+    )
+}
+
 /// Bad points and settings raise `SciPy`'s errors with its messages, a query past the last
 /// point gives `SciPy`'s infinite distance and index `n`, and the tree's fields are `SciPy`'s. An
 /// empty list of neighbours panicked (roadmap 1.9.1421, issue #2072).
@@ -114,6 +173,53 @@ def main() -> Raises[None, ValueError]:
          3 2 16 [1. 2.] [0. 0.]\n",
     )
     .unwrap();
+}
+
+/// The rows of a matrix are searched in blocks that share the memory of a search (roadmap 3.22.18):
+/// each gives what its point gives alone, on a grid full of ties too, for numbers of rows around
+/// the size from which cores share them and in one to four dimensions; and Shepard's interpolation
+/// of them gives each position's value alone.
+#[test]
+fn many_points_are_searched_as_one_is() {
+    let program = "\
+from math import inf
+from photutils.utils import ShepardIDWInterpolator
+from random import Philox
+from spatial import KDTree
+
+
+def spread(draws: InOut[Philox], rows: int, m: int, steps: f64) -> Array[f64, 2]:
+    points = Array.zeros((rows, m))
+    for i in range(rows):
+        for j in range(m):
+            points[i, j] = f64(int(draws.uniform() * steps)) * 5.0 / steps
+    return points
+
+
+def main() -> Raises[None, ValueError]:
+    draws = Philox(7)
+    for m in range(1, 5):
+        wrong = 0
+        for steps in [5.0, 1.0e6]:
+            known = spread(draws, 300, m, steps)
+            tree = KDTree(known, leafsize=3)
+            made = ShepardIDWInterpolator(known, known[:, 0].copy())
+            for rows in [1, 63, 64, 65, 400]:
+                wanted = spread(draws, rows, m, steps)
+                values = made(wanted)
+                for p in [1.0, 2.0, 3.0, inf]:
+                    for reach in [0.4, inf]:
+                        far, near = tree.query(wanted, k=5, p=p, distance_upper_bound=reach)
+                        for i in range(rows):
+                            point = wanted[i, :].copy()
+                            one, at = tree.query(point, k=5, p=p, distance_upper_bound=reach)
+                            is_same = (one == far[i, :]).all() and (at == near[i, :]).all()
+                            wrong += int(not is_same)
+                for i in range(rows):
+                    wrong += int(made(wanted[i : i + 1, :].copy())[0] != values[i])
+        print(m, wrong)
+";
+    prints("spatial-rows", program, "1 0\n2 0\n3 0\n4 0\n").unwrap();
 }
 
 /// The worked example `docs/examples/find_stars.byn` prints what its twin in `SciPy` printed:

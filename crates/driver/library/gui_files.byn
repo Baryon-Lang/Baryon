@@ -8,7 +8,12 @@ Each is a loop of its own in the program's window, so a call gives its answer th
 import os
 from pathlib import Path
 from gui_controls import Ui
+from gui_rows import Row
 from window import EventKind
+
+_HIGH: Final = 72.0  # a row with a small picture, in units of the desktop
+_LARGE: Final = 256.0  # how wide and high the picture of the chosen file is at most
+_AROUND: Final = 235  # the grey around it
 
 
 def open_file(
@@ -18,7 +23,26 @@ def open_file(
     Gives its path, or `None` when they press Cancel or Escape, or close the window. `endings`, such
     as `[".png", ".jpg"]`, leaves other files out, in capitals or not.
     """
-    return _choose(ui, title, "Open", folder, "", endings)
+    return _choose(ui, title, "Open", folder, "", endings, False, _no_preview)
+
+
+def open_file(
+    ui: InOut[Ui], title: str = "Open a file", folder: str = "", endings: list[str] = [], *,
+    preview: Callable[[str, int], Raises[Array[u8, 3], OSError | ValueError]]
+) -> Raises[str | None, ValueError]:
+    """The same with a small picture before the name of each file, and a large one of the chosen
+    file at the right.
+
+    `preview(path, side)` gives the picture of the file at `path`, rows of columns of red, green and
+    blue, at most `side` pixels wide and high. A file for which it raises an error has none. It is
+    called for one file at a time, and only for those that show, while the person does nothing; so
+    the dialog answers at once, or after the picture that is being made."""
+    return _choose(ui, title, "Open", folder, "", endings, True, preview)
+
+
+def _no_preview(path: str, side: int) -> Raises[Array[u8, 3], OSError | ValueError]:
+    """What a dialog without pictures has in place of `preview`, and never calls."""
+    raise ValueError("no picture was asked for")
 
 
 def save_file(
@@ -27,14 +51,64 @@ def save_file(
     """Asks the person where to save, with `name` filled in and starting in `folder`, by default the
     one the program runs in. Gives the path, or `None` when they press Cancel or Escape, or close
     the window. A name that exists has to be confirmed. Nothing is written."""
-    return _choose(ui, title, "Save", folder, name, [])
+    return _choose(ui, title, "Save", folder, name, [], False, _no_preview)
+
+
+class _Previews(Struct):
+    """The pictures of the files in a folder, as far as they are made."""
+
+    small: list[Row]  # what the list shows
+    is_done: list[bool]  # whether the picture of each was made, or cannot be
+    large: Array[u8, 3]  # that of the chosen file, or nothing
+    of: int  # which row that is, or -1
+    in_sight: tuple[int, int]  # the first row that shows, and the one after the last
+
+    def first(rows: list[str], folders: int) -> _Previews:
+        """None yet of `rows`, whose first ones are `folders` and never have one."""
+        return _Previews(
+            [Row(name.copy(), has_box=False) for name in rows],
+            [k < folders for k in range(len(rows))], Array.zeros((0, 0, 3), dtype=u8), -1, (0, 0),
+        )
+
+    def next(self, chosen: int) -> int:
+        """The row to make a picture of next: the chosen one, and then the highest that shows. -1
+        when all are made."""
+        if chosen >= 0 and chosen != self.of:
+            return chosen
+        for row in range(self.in_sight[0], self.in_sight[1]):
+            if not self.is_done[row]:
+                return row
+        return -1
+
+    def take(
+        self: InOut[Self], row: int, made: Owned[Array[u8, 3]], scale: f64, is_chosen: bool
+    ) -> None:
+        """Takes the picture `made` of `row`, or an empty one for a file that has none. Only that of
+        the chosen row stays large."""
+        self.is_done[row] = True
+        if made.shape[0] > 0 and made.shape[1] > 0:
+            self.small[row].pictures = [_shrunk(made, int((_HIGH - 8.0) * scale))]
+        if is_chosen:
+            self.large = made
+            self.of = row
+
+    def framed(self, chosen: int, side: int) -> Array[u8, 3]:
+        """The large picture of the `chosen` row in the middle of a square of `side` pixels, which
+        keeps its place while there is none."""
+        framed: Array[u8, 3] = Array.fill((side, side, 3), u8(_AROUND))
+        if self.of == chosen:
+            rows, columns = min(self.large.shape[0], side), min(self.large.shape[1], side)
+            top, left = (side - rows) // 2, (side - columns) // 2
+            framed[top:top + rows, left:left + columns, :] = self.large[:rows, :columns, :]
+        return framed
 
 
 def _choose(
-    ui: InOut[Ui], title: str, action: str, folder: str, name: str, endings: list[str]
+    ui: InOut[Ui], title: str, action: str, folder: str, name: str, endings: list[str],
+    has_previews: bool, preview: Callable[[str, int], Raises[Array[u8, 3], OSError | ValueError]]
 ) -> Raises[str | None, ValueError]:
-    """The dialog both are: a folder's files, a name to edit, and buttons for `action` and
-    Cancel."""
+    """The dialog both are: a folder's files, with pictures when it `has_previews`, a name to edit,
+    and buttons for `action` and Cancel."""
     ui.skip_turn()
     here = _whole(folder)
     asked = ""  # the path the person was asked about replacing
@@ -42,6 +116,7 @@ def _choose(
     rows, folders, said = _entries(here, endings)  # `said` is what went wrong last, or a question
     chosen = -1
     result: str | None = None
+    previews = _Previews.first(rows if has_previews else [], folders)
     ui.focus_field("Name")
     while ui.frame():
         scale = ui.view.scale
@@ -57,10 +132,30 @@ def _choose(
             entered = here.parent
         ui.beside()
         ui.text(str(here))
-        room = float(ui.view.height) - 188.0 * scale
-        picked = ui.list_box(
-            "Files", rows, chosen, float(ui.view.width) - 16.0 * scale, max(room, 60.0 * scale)
-        )
+        room = max(float(ui.view.height) - 188.0 * scale, 60.0 * scale)
+        wide = float(ui.view.width) - 16.0 * scale
+        picked = chosen
+        if has_previews:
+            side = int(min(_LARGE * scale, room, 0.5 * wide))  # of the large picture
+            use = ui.picture_list(
+                "Files", previews.small, chosen, wide - float(side) - 12.0 * scale, room,
+                row_height=_HIGH,
+            )
+            picked = use.chosen
+            previews.in_sight = (use.first, use.first + use.shown)
+            ui.beside()
+            ui.picture("The chosen file", previews.framed(chosen, side))
+            row = previews.next(chosen if chosen >= folders else -1)
+            if row >= 0 and picked == chosen and len(ui.events) == 0:
+                try:
+                    previews.take(row, preview(str(here / rows[row]), side), scale, row == chosen)
+                except (OSError, ValueError) as error:
+                    nothing: Array[u8, 3] = Array.zeros((0, 0, 3), dtype=u8)
+                    previews.take(row, nothing, scale, row == chosen)
+            if row >= 0:
+                ui.again()  # for the next one, without waiting for the person
+        else:
+            picked = ui.list_box("Files", rows, chosen, wide, room)
         if picked != chosen and picked >= 0:
             chosen = picked
             if picked < folders:
@@ -90,10 +185,33 @@ def _choose(
         if entered is not None:
             here = entered.copy()
             rows, folders, said = _entries(here, endings)
+            previews = _Previews.first(rows if has_previews else [], folders)
             chosen = -1
             ui.again()
     ui.skip_turn()
     return result
+
+
+def _shrunk(picture: Array[u8, 3], side: int) -> Array[u8, 3]:
+    """`picture` at most `side` pixels wide and high, each the mean of those it stands for."""
+    rows, columns, _ = picture.shape
+    longer = max(rows, columns)
+    if longer <= side:
+        return picture.copy()
+    high, wide = max(rows * side // longer, 1), max(columns * side // longer, 1)
+    small: Array[u8, 3] = Array.zeros((high, wide, 3), dtype=u8)
+    for row in range(high):
+        top, bottom = row * rows // high, (row + 1) * rows // high
+        for column in range(wide):
+            left, right = column * columns // wide, (column + 1) * columns // wide
+            for channel in range(3):
+                total = 0
+                for y in range(top, bottom):
+                    for x in range(left, right):
+                        total += int(picture[y, x, channel])
+                count = (bottom - top) * (right - left)
+                small[row, column, channel] = u8((total + count // 2) // count)
+    return small
 
 
 def _whole(folder: str) -> Path:

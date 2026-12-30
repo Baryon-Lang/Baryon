@@ -54,7 +54,7 @@ painted [64, 64, 64, 64, 64, 64, 64, 64, 255, 255, 192, 192]
 copy [192, 192, 255, 64, 64, 255, 64, 64, 64, 64, 64, 255]
 saved True
 merged True 0
-an XCF file has no room for the effects of "Square": save a .psd file, or merge the layers first
+an XCF file has no room for the color overlay of "Copy"
 an adjustment has no shape for effects
 a layer with effects cannot be composited by Composite.LAYER
 a layer with an older mode has no effects

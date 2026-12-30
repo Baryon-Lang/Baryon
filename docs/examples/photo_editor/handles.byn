@@ -76,6 +76,13 @@ class Handles(Struct):
         that."""
         return False
 
+    def show(self: InOut[Self], shows: bool) -> bool:
+        """Changes nothing: there is no filter that the picture could show or not."""
+        return True
+
+    def use(self: InOut[Self], settings: list[f64]) -> Raises[None, ValueError]:
+        """Changes nothing: there is no filter to take `settings`."""
+
     def waits(self) -> bool:
         """Whether a large picture is to wait for Keep. This is quick enough to show before."""
         return False

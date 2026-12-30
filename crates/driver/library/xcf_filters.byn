@@ -12,8 +12,7 @@ from images.selections import Selection
 from images_colors import encoded, hsl_to_rgb, linear
 from images_gimp_names import CHANNELS, HUES, LEVELS, settings_of
 from images_layer_filters import LayerFilter, placed, samples_in
-from images_limit import MOST_PIXELS
-from images_xcf import MASKS, shares_in
+from images_xcf import shares_in
 from xcf_read import (
     FLOAT_OPACITY,
     MODE,
@@ -37,13 +36,14 @@ REPLACE: Final = 62  # the mode in which a filter's result takes the place of wh
 MOST_FILTERS: Final = 100  # on one layer; each may claim the same bytes again
 
 
-def filters_of(file: Xcf, layer: XcfLayer) -> Raises[list[LayerFilter], OSError]:
-    """The filters of `layer`, the first to be used first.
+def filters_of(file: Xcf, layer: XcfLayer, left: int) -> Raises[list[LayerFilter], OSError]:
+    """The filters of `layer`, the first to be used first. Their masks may hold `left` numbers.
 
     # Errors
 
     `OSError` when they are damaged, and when the layer would look wrong: for a filter that is not
-    known here, or one that is mixed with what it changes."""
+    known here, or one that is mixed with what it changes, and when the masks hold too much. Many
+    filters may name one mask, so a small file can claim gigabytes."""
     if layer.is_group:
         raise bad_xcf(f"the group \"{layer.name}\" has filters, which are not read")
     if len(layer.effects) > MOST_FILTERS:
@@ -51,7 +51,7 @@ def filters_of(file: Xcf, layer: XcfLayer) -> Raises[list[LayerFilter], OSError]
     made: list[LayerFilter] = []
     for place in reversed(layer.effects):
         made.append(_filter(file, layer, place))
-        if samples_in(made) > MASKS * MOST_PIXELS:
+        if samples_in(made) > left:
             raise bad_xcf(f"the masks of layer \"{layer.name}\" are too large: merge some in GIMP")
     return made
 

@@ -31,6 +31,7 @@ OPEN_GROUP: Final = 1  # what `PsdLayer.divider` says: the line of a group
 SHUT_GROUP: Final = 2  # one that is folded in Photoshop's window
 GROUP_END: Final = 3  # the hidden line below the lowest layer of a group
 
+_FARTHEST: Final = 1_000_000_000  # pixels from the picture's corner to a side of a layer
 SOFTEST: Final = 1000.0  # the softest edge of a mask in Photoshop, in pixels
 
 
@@ -346,13 +347,16 @@ def _settings(
 
 
 def _box(data: Array[u8, 1], at: int) -> Raises[tuple[int, int, int, int], OSError]:
-    """The top, left, bottom and right at `at`, no side longer than a picture can be. An
-    empty layer of Photoshop can have its right side left of its left one."""
+    """The top, left, bottom and right at `at`, no side longer than a picture can be, and not so far
+    away that `merge_layers` cannot count there. An empty layer of Photoshop can have its right side
+    left of its left one."""
     top, left = signed(data, at, 4), signed(data, at + 4, 4)
     bottom, right = signed(data, at + 8, 4), signed(data, at + 12, 4)
     bottom, right = max(bottom, top), max(right, left)
     if bottom - top > 300000 or right - left > 300000:
         raise bad_psd(f"a layer is {right - left} by {bottom - top} pixels")
+    if min(top, left) < -_FARTHEST or max(bottom, right) > _FARTHEST:
+        raise bad_psd("a layer lies too far from the picture")
     return (top, left, bottom, right)
 
 

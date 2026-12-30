@@ -96,7 +96,8 @@ thousandths of a second in a `--release` build.
 ### A pen, and brushes from files
 
 `paint` also takes two [`Touch`es](image-brushes.md#a-pen) in place of the two places: where a pen
-was, how hard it was pressed, how it was tilted and when. Then a brush can follow the hand, by its
+was, how hard it was pressed, how it was tilted and when, which the events of a
+[window](window.md#a-pen) say. Then a brush can follow the hand, by its
 [dynamics](image-brushes.md#dynamics). And in place of a `Brush` it takes a
 [`Stamp`](image-brushes.md#marks-from-pictures), whose marks are pictures, such as
 [`load_brush`](image-resources.md#brushes) reads from GIMP's brush files:
@@ -633,6 +634,8 @@ def main() -> Raises[None, ValueError]:
 [255 255 255] 0
 ```
 
+`save` keeps effects in a `.psd` file, and in an `.xcf` file as
+[GIMP's Drop Shadow](image-layers.md#effects-in-an-xcf-file) where that can draw them.
 `merge_down()` draws them into the layer below for good. `ValueError` for an effect with a setting
 out of range, for an adjustment, which has no shape, and for a layer with an older mode of GIMP or
 one composited by `LAYER` or `INTERSECTION`. While a layer has an effect, a change
@@ -968,6 +971,11 @@ Full moon ['gegl:dropshadow']
 Without that second argument `change_text` raises a `ValueError` for such a text and changes
 nothing, so the letters and what you see cannot come apart. In `card.xcf` GIMP finds the words and
 the shadow, and can change both.
+
+GIMP keeps a text on a layer that is no larger than its letters. A shadow makes room for itself, and
+filters that change each pixel by itself, such as Levels or Sepia, need none. Under any other
+filter, such as a blur, the letters would look cut off there, so an `.xcf` file keeps the filter and
+the picture of the letters, and not the words.
 
 ## The whole picture
 
@@ -1311,6 +1319,11 @@ room for that and get the colour `background` there, black unless you say anothe
 an alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of the layers, without
 its alpha when nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF
 and JPEG files, and for any other the colours are turned into sRGB. The steps are not saved.
+
+A program builds faster where the names it opens and saves stand in its text, `"photo.png"` or
+`f"photo{k}.png"`: only the writers of those formats are compiled, and the readers of files with
+layers only where a name that `open` gets ends in `.xcf`, `.psd` or `.psb`. A name from outside, such
+as one of a file dialog, keeps them all.
 
 A window that shows squares where the picture is clear asks `alpha(box)` for them. It gives how
 solid each pixel of a part is, 0 to 255, or `None` when all of it is solid, which it finds out

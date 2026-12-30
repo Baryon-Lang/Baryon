@@ -67,13 +67,21 @@ overflows.
 
 ## Cost
 
+A tree of 200,000 points in three dimensions, built with `--release` on a 2.3 GHz Xeon, takes 66 ms
+on one core and 30 on four; SciPy, which builds on one, takes 63. A tree of more than 4,096 points is
+built on every core, and the points are kept once more in the order of the nodes, so a search reads
+neighbours that lie together (roadmap 3.22.16).
+
 Building the tree sorts the points into boxes: about `n log n` steps, and a copy of the points
 and their order. A query visits about `log n` boxes and measures the points of the few leaves
 nearest it, against `n` distances for a search through every point: for 100,000 stars, about 17
 levels of boxes and a few dozen distances. The cost grows with the dimension, and past about 20
 dimensions a tree is little better than measuring every distance. `query_ball_point` and
 `query_pairs` also visit every box wholly inside the distance and take its points without
-measuring them, so their cost grows with how many they find.
+measuring them, so their cost grows with how many they find. `query` shares the rows of a matrix of
+points among the cores, 64 of them at a time with one memory for their searches: 100,000 points
+among 10,000 in the plane take 37 ms on one core for the nearest and 90 for the nearest eight, where
+SciPy takes 40 and 90, and 13 and 27 on four (roadmap 3.22.18).
 
 ## For SciPy users
 

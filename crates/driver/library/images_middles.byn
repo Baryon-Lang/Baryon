@@ -1,0 +1,216 @@
+"""Internal file of the image library (roadmap 4.8.111): the median of what a smoothing took from
+each number of a picture, by which `images_clean` measures noise. A program cannot import this file.
+
+Sorting the sizes of 72 million changes takes seconds. Of a large picture some 60,000 are looked at
+first. Their order tells between which two sizes the median nearly always lies. Then one pass over
+the picture counts the sizes below those two and writes down the few between them, and the median is
+one of these. Where the picture's rows differ so much that the guess was wrong, and in a small
+picture, all sizes are counted in bins instead. Both give the exact median.
+"""
+
+from math import inf, nan
+from stats_select import selected
+
+_BINS: Final = 65536  # in the count of sizes
+_PARTS: Final = 16  # of the rows, for the cores to share
+_ASKED: Final = 65536  # how many pixels are looked at first
+_SPREAD: Final = 0.02  # how far from the middle of those the two bounds lie, as a share of them
+
+
+def middle_changes[T: Number](
+    now: Array[T, 2], smooth: Array[T, 2], channels: int, wide: Callable[[T], f64]
+) -> list[f64]:
+    """For each channel the median of how far `smooth` is from `now`, whichever way; NaN when a
+    difference is NaN or infinite. A row holds the `channels` of each pixel beside each other."""
+    rows, columns = now.shape[0], now.shape[1] // channels
+    if rows * columns < 8 * _ASKED:
+        return _counted_middles(now, smooth, channels, wide)
+    lows, highs = _bounds(now, smooth, channels, wide)
+    # For each part and channel the sizes that are finite, below the low bound, on it, between the
+    # two, and on the high bound.
+    counts = Array.zeros((_PARTS, channels, 5), int)
+    room = int(4.0 * _SPREAD * f64(rows * columns // _PARTS)) + columns
+    near = Array.zeros((_PARTS, channels, room), f64)
+    for part in prange(_PARTS):
+        sizes = Array.zeros(channels * columns, f64)
+        for row in range(rows * part // _PARTS, rows * (part + 1) // _PARTS):
+            _sizes_of_row(sizes, now[row, :], smooth[row, :], channels, wide)
+            for channel in range(channels):
+                own = channel * columns
+                low, high = lows[channel], highs[channel]
+                found = _placed(sizes[own : own + columns], low, high)
+                at = counts[part, channel, 3]
+                if found[3] > 0 and at + found[3] <= room:
+                    for size in range(own, own + columns):
+                        if sizes[size] > low and sizes[size] < high:
+                            near[part, channel, at] = sizes[size]
+                            at += 1
+                for i in range(5):
+                    counts[part, channel, i] += found[i]
+    middles: list[f64] = []
+    for channel in range(channels):
+        if counts[:, channel, 0].sum() < rows * columns:
+            middles.append(nan)
+            continue
+        if counts[:, channel, 3].max() > room:
+            return _counted_middles(now, smooth, channels, wide)
+        between = Array.zeros(counts[:, channel, 3].sum(), f64)
+        at = 0
+        for part in range(_PARTS):
+            for i in range(counts[part, channel, 3]):
+                between[at] = near[part, channel, i]
+                at += 1
+        total = 0.0
+        for rank in [(rows * columns - 1) // 2, rows * columns // 2]:
+            below = counts[:, channel, 1].sum()
+            first = below + counts[:, channel, 2].sum()
+            last = first + len(between)
+            if rank < below or rank >= last + counts[:, channel, 4].sum():
+                return _counted_middles(now, smooth, channels, wide)
+            if rank < first:
+                total += lows[channel]
+            elif rank < last:
+                total += selected(between, rank - first)
+            else:
+                total += highs[channel]
+        middles.append(0.5 * total)
+    return middles
+
+
+def _bounds[T: Number](
+    now: Array[T, 2], smooth: Array[T, 2], channels: int, wide: Callable[[T], f64]
+) -> tuple[list[f64], list[f64]]:
+    """For each channel two sizes that the median probably lies between, from pixels spread evenly
+    over the picture."""
+    rows, columns = now.shape[0], now.shape[1] // channels
+    apart = rows * columns // _ASKED
+    lows: list[f64] = []
+    highs: list[f64] = []
+    for channel in range(channels):
+        some = Array.zeros(_ASKED, f64)
+        for i in range(_ASKED):
+            row, place = i * apart // columns, i * apart % columns * channels + channel
+            size = abs(wide(now[row, place]) - wide(smooth[row, place]))
+            some[i] = size if size < inf else 0.0
+        lows.append(selected(some, int((0.5 - _SPREAD) * f64(_ASKED))))
+        highs.append(selected(some, int((0.5 + _SPREAD) * f64(_ASKED))))
+    return lows, highs
+
+
+def _sizes_of_row[T: Number](
+    sizes: InOut[Array[f64, 1]], now: Array[T, 1], smooth: Array[T, 1], channels: int,
+    wide: Callable[[T], f64],
+) -> None:
+    """Fills `sizes` with those of a row, one channel after another."""
+    columns = len(sizes) // channels
+    for channel in range(channels):
+        for column in range(columns):
+            place = column * channels + channel
+            sizes[channel * columns + column] = abs(wide(now[place]) - wide(smooth[place]))
+
+
+def _placed(sizes: Array[f64, 1], low: f64, high: f64) -> tuple[int, int, int, int, int]:
+    """How many of `sizes` are finite, below `low`, equal to it, between `low` and `high`, and equal
+    to `high` where that is another number."""
+    finite, below, upto, under, most = 0, 0, 0, 0, 0
+    for i in range(len(sizes)):
+        size = sizes[i]
+        finite += int(size < inf)
+        below += int(size < low)
+        upto += int(size <= low)
+        under += int(size < high)
+        most += int(size <= high)
+    if low == high:
+        return (finite, below, upto - below, 0, 0)
+    return (finite, below, upto - below, under - upto, most - under)
+
+
+def _counted_middles[T: Number](
+    now: Array[T, 2], smooth: Array[T, 2], channels: int, wide: Callable[[T], f64]
+) -> list[f64]:
+    """`middle_changes` for a picture of any size. The sizes are counted in bins, and only those of
+    the bins about the middle are written down and searched, so that it takes little memory. Sizes
+    of 0, of which a drawing has many, have a bin of their own and need no search."""
+    rows, columns = now.shape[0], now.shape[1] // channels
+    # Each part has bins of its own, which a small picture would take longer to clear than to fill.
+    parts = min(rows, 1 + rows * columns // (_BINS // 2), _PARTS)
+    # A larger size is counted in the last bin.
+    largest = _largest(now, wide)
+    top = largest if largest > 1e-300 else 1.0
+    scale = float(_BINS - 1) / top
+    unfit = Array.zeros((parts, channels), f64)
+    counts = Array.zeros((parts, channels, _BINS + 1), int)
+    for part in prange(parts):
+        for row in range(rows * part // parts, rows * (part + 1) // parts):
+            for channel in range(channels):
+                zero = 0.0
+                for column in range(columns):
+                    place = column * channels + channel
+                    size = abs(wide(now[row, place]) - wide(smooth[row, place]))
+                    counts[part, channel, _bin_for(size, top, scale)] += 1
+                    zero += 0.0 * size  # NaN from the first size that is not finite
+                unfit[part, channel] += zero
+    ranks = ((rows * columns - 1) // 2, rows * columns // 2)
+    firsts, lasts = [0 for _ in range(channels)], [0 for _ in range(channels)]
+    below = [0 for _ in range(channels)]
+    most = 0
+    for channel in range(channels):
+        bins = counts[:, channel, :].sum(axis=0)
+        firsts[channel], below[channel] = _bin_of(bins, ranks[0])
+        lasts[channel], _ = _bin_of(bins, ranks[1])
+        if lasts[channel] > 0:
+            some = counts[:, channel, firsts[channel] : lasts[channel] + 1].sum(axis=1)
+            most = max(most, some.max())
+    near = Array.fill((parts, channels, most), inf)
+    for part in prange(parts):
+        ats = [0 for _ in range(channels)]
+        for row in range(rows * part // parts, rows * (part + 1) // parts):
+            for channel in range(channels):
+                first, last, at = firsts[channel], lasts[channel], ats[channel]
+                if last == 0:
+                    continue
+                for column in range(columns):
+                    place = column * channels + channel
+                    size = abs(wide(now[row, place]) - wide(smooth[row, place]))
+                    bin = _bin_for(size, top, scale)
+                    if first <= bin and bin <= last:
+                        near[part, channel, at] = size
+                        at += 1
+                ats[channel] = at
+    middles: list[f64] = []
+    for channel in range(channels):
+        if not unfit[:, channel].sum() == 0.0:
+            middles.append(nan)
+        elif lasts[channel] == 0:
+            middles.append(0.0)
+        else:
+            sizes = near[:, channel, :].copy().reshape((parts * most,)).copy()
+            lower = selected(sizes, ranks[0] - below[channel])
+            middles.append(0.5 * (lower + selected(sizes, ranks[1] - below[channel])))
+    return middles
+
+
+def _largest[T: Number](now: Array[T, 2], wide: Callable[[T], f64]) -> f64:
+    """How far the finite number of `now` that is furthest from 0 is from it."""
+    tops = Array.zeros(now.shape[0], f64)
+    for row in prange(now.shape[0]):
+        top = 0.0
+        for place in range(now.shape[1]):
+            size = abs(wide(now[row, place]))
+            top = size if size > top and size < inf else top
+        tops[row] = top
+    return tops.max()
+
+
+def _bin_for(size: f64, top: f64, scale: f64) -> int:
+    """The bin of `size`: 0 for 0, and from 1 on for sizes up to `top` and larger ones."""
+    return int((size if size < top else top) * scale) + int(size != 0.0)
+
+
+def _bin_of(bins: Array[int, 1], rank: int) -> tuple[int, int]:
+    """The bin that holds the size with `rank` smaller ones, and how many lie in bins before it."""
+    below, bin = 0, 0
+    while below + bins[bin] <= rank:
+        below += bins[bin]
+        bin += 1
+    return bin, below

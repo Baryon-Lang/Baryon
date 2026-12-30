@@ -4,6 +4,7 @@
 //! - **Notation.** Scientific when the largest magnitude of the finite, non-zero elements
 //!   reaches 10⁸ (10⁶ for `f32`, whose precision `NumPy` takes as 6 digits), the smallest is
 //!   below 10⁻⁴, or the largest is more than 1000 times the smallest. Positional otherwise.
+//!   `NumPy` compares an `f32` with the `f32` nearest 10⁻⁴, so that one is positional.
 //! - **Digits.** Each element's fewest digits that read back as the same value, but at most 8
 //!   after the point; a value that needs more is rounded to 8 and its trailing zeros dropped.
 //!   So `0.1 + 0.2` prints `0.3`, and `1.0` prints `1.`.
@@ -30,6 +31,8 @@ pub(crate) trait Float: Copy + Display + LowerExp + PartialOrd + FromStr + Binar
     /// The magnitude from which a positional array switches to scientific notation: 10 to the
     /// power of the type's decimal precision, at most 8.
     const SCIENTIFIC_FROM: f64;
+    /// The magnitude below which it does too: the type's own value nearest 10⁻⁴, widened.
+    const SCIENTIFIC_BELOW: f64;
     /// The value, widened exactly to `f64`.
     fn wide(self) -> f64;
     /// `self / other` computed in the type's own arithmetic, as `NumPy` divides them, widened.
@@ -40,6 +43,7 @@ pub(crate) trait Float: Copy + Display + LowerExp + PartialOrd + FromStr + Binar
 
 impl Float for f32 {
     const SCIENTIFIC_FROM: f64 = 1e6;
+    const SCIENTIFIC_BELOW: f64 = 1e-4_f32 as f64;
     fn wide(self) -> f64 {
         f64::from(self)
     }
@@ -53,6 +57,7 @@ impl Float for f32 {
 
 impl Float for f64 {
     const SCIENTIFIC_FROM: f64 = 1e8;
+    const SCIENTIFIC_BELOW: f64 = 1e-4;
     fn wide(self) -> f64 {
         self
     }
@@ -117,7 +122,7 @@ impl FloatFormat {
             .zip(magnitudes.min_by(|a, b| a.0.total_cmp(&b.0)))
             .is_some_and(|((largest, wide), (smallest, narrow))| {
                 let ratio = wide.absolute().ratio(narrow.absolute());
-                largest >= T::SCIENTIFIC_FROM || smallest < 1e-4 || ratio > 1000.0
+                largest >= T::SCIENTIFIC_FROM || smallest < T::SCIENTIFIC_BELOW || ratio > 1000.0
             });
         let mut format = Self {
             sign,

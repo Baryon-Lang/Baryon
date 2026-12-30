@@ -146,6 +146,27 @@ fn a_private_member_of_a_standard_module_cannot_be_imported() {
     );
 }
 
+/// Nor can a program call one through the module: it gets the error for a name that `sys` lacks.
+#[test]
+fn a_private_member_of_a_standard_module_cannot_be_called() {
+    let program = "\
+import sys
+
+
+def twice(x: f64) -> f64:
+    return 2.0 * x
+
+
+def main():
+    print(sys._from_library(twice))
+";
+    let found = check(&[("main.byn", program)]);
+    assert!(
+        found.starts_with("error: `sys._from_library` is not in Baryon yet\n --> main.byn:9:11\n"),
+        "{found}"
+    );
+}
+
 /// The program's own module shows its nearest public name too, and a missing name that one file
 /// passes on to another is reported only in the first.
 #[test]

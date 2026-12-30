@@ -24,15 +24,21 @@ from math import isfinite
 
 from images import Image
 from images_blend import Blend, Composite
-from images_box import box_of
+from images_box import box_of, holds_shares
+from images_colors import linear
+from images_depth import to_floats
+from images_exchanged import exchanged_greys
 from images_masks import Join, distorted, feathered, grown, inverted, joined, sharpened_mask
 from images_masks import border as _border
 from images_masks import shrunk, without_holes
 from images_matting import cut_out
 from images_mixed import How, mixed
+from images_modes import depth_in
 from images_named import color_of
 from images_scissors import traced
-from images_select import alike, color_at, connected, filled, round_box
+from images_select import alike, alike_bytes, color_at, connected, filled, round_box
+from images_solid import solid_mode
+from images_thin import with_middles
 
 # The largest radius that is taken, in pixels. The time grows with it.
 _MOST_RADIUS: Final = 10000.0
@@ -160,9 +166,7 @@ class Selection(Struct):
         `ValueError` for a colour that cannot be read, or a `threshold` that is below 0 or not a
         number.
         """
-        wanted = color_of(color)
-        samples = _samples(image)
-        return Selection(_of_color(samples, _shares(wanted), threshold, transparent))
+        return Selection(_of_color(image, _shares(color_of(color)), threshold, transparent))
 
     def by_color(
         image: Image, place: tuple[int, int], threshold: f64 = 10.0, transparent: bool = False
@@ -174,9 +178,7 @@ class Selection(Struct):
 
         `ValueError` when `place` is outside the picture, or for the `threshold`.
         """
-        samples = _samples(image)
-        wanted = color_at(samples, place)
-        return Selection(_of_color(samples, wanted, threshold, transparent))
+        return Selection(_of_pixel(image, place, threshold, transparent))
 
     def region(
         image: Image,
@@ -200,9 +202,7 @@ class Selection(Struct):
         `ValueError` as for `by_color`. `RuntimeError` is for a failure inside, which no picture is
         known to cause.
         """
-        samples = _samples(image)
-        wanted = color_at(samples, place)
-        mask = _of_color(samples, wanted, threshold, transparent)
+        mask = _of_pixel(image, place, threshold, transparent)
         return Selection(connected(mask, place[1], place[0], diagonal))
 
     def scissors(
@@ -291,10 +291,10 @@ class Selection(Struct):
 
         `ValueError` when a number is not from 0 to 1.
         """
-        for row in range(mask.shape[0]):
-            for column in range(mask.shape[1]):
-                if not (mask[row, column] >= 0.0 and mask[row, column] <= 1.0):
-                    raise ValueError(f"a selection holds 0 to 1, not {mask[row, column]}")
+        if not holds_shares(mask):
+            for share in mask.flatten():
+                if not (share >= 0.0 and share <= 1.0):
+                    raise ValueError(f"a selection holds 0 to 1, not {share}")
         return Selection(mask.copy())
 
     def from_image(image: Image) -> Raises[Selection, ValueError]:
@@ -385,16 +385,24 @@ class Selection(Struct):
         _check_radius(radius)
         return Selection(grown(self._mask, radius))
 
-    def shrink(self, radius: f64, continues: bool = False) -> Raises[Selection, ValueError]:
+    def shrink(
+        self, radius: f64, continues: bool = False, keeps_thin: bool = False
+    ) -> Raises[Selection, ValueError]:
         """Shrink: `radius` pixels smaller on every side. `continues` is as for `feather`: without
         it a selection that touches the edge of the picture leaves it.
+
+        What is thinner than twice `radius` goes as a whole. With `keeps_thin` the middle fifth of
+        such a part stays, so that `foreground` still finds the legs of an animal.
 
         # Errors
 
         `ValueError` when `radius` is not from 0 to 10000.
         """
         _check_radius(radius)
-        return Selection(shrunk(self._mask, radius, continues))
+        less = shrunk(self._mask, radius, continues)
+        if keeps_thin:
+            less = with_middles(less, self._mask, radius, continues)
+        return Selection(less)
 
     def border(self, radius: f64, continues: bool = False) -> Raises[Selection, ValueError]:
         """Border: a band along the edge, `radius` pixels to each side of it. `continues` is as for
@@ -471,6 +479,10 @@ class Selection(Struct):
         rows, columns = self._mask.shape[0], self._mask.shape[1]
         if not (_fits(image, rows, columns) and _fits(changed, rows, columns)):
             raise ValueError("images and selection do not match")
+        if _is_plain_grey(image) and _is_plain_grey(changed):
+            return Image._of(
+                exchanged_greys(image.to_array(u8), changed.to_array(u8), self._mask)
+            )
         # Only the first of the settings counts here.
         how = How(True, Blend.NORMAL, Composite.UNION, 1.0)
         return mixed(image, changed, self._mask, how)
@@ -493,6 +505,12 @@ def _fits(image: Image, rows: int, columns: int) -> bool:
     return image.height == rows and image.width == columns
 
 
+def _is_plain_grey(image: Image) -> bool:
+    """Whether `image` is a grey picture of 8 bits, with or without an alpha."""
+    mode = solid_mode(image)
+    return mode == "L" or mode == "LA"
+
+
 def _covers(selection: Selection, rows: int, columns: int) -> bool:
     """Whether `selection` has that many rows and columns."""
     return selection._mask.shape[0] == rows and selection._mask.shape[1] == columns
@@ -511,13 +529,50 @@ def _shares(color: Array[u8, 1]) -> tuple[f64, f64, f64, f64]:
     return (f64(red) / 255.0, f64(green) / 255.0, f64(blue) / 255.0, f64(alpha) / 255.0)
 
 
-def _of_color(
+def _of_pixel(
+    image: Image, place: tuple[int, int], threshold: f64, transparent: bool
+) -> Raises[Array[f32, 2], ValueError]:
+    """The mask of what looks like the pixel at `place`, column and then row."""
+    if _is_small(image):
+        samples = _samples(image)
+        return _of_samples(samples, color_at(samples, place), threshold, transparent)
+    column, row = place
+    if not (0 <= row < image.height and 0 <= column < image.width):
+        raise ValueError(f"no pixel at {place}")
+    pixel = _samples(image.crop((column, row, column + 1, row + 1)))
+    return _of_color(image, color_at(pixel, (0, 0)), threshold, transparent)
+
+
+def _of_samples(
     samples: Array[f32, 3], wanted: tuple[f64, f64, f64, f64], threshold: f64, transparent: bool
 ) -> Raises[Array[f32, 2], ValueError]:
-    """The mask of what looks like `wanted`."""
+    """The mask of what looks like `wanted`, in samples of any size and depth."""
     if not (threshold >= 0.0):
         raise ValueError(f"threshold must be >= 0, not {threshold}")
     return alike(samples, wanted, threshold, transparent)
+
+
+def _is_small(image: Image) -> bool:
+    """Whether `image` needs fewer powers than the table of lights in `_of_color`, or not many more
+    where few of its neighbours are of one colour."""
+    return image.width * image.height < 1024
+
+
+def _of_color(
+    image: Image, wanted: tuple[f64, f64, f64, f64], threshold: f64, transparent: bool
+) -> Raises[Array[f32, 2], ValueError]:
+    """The mask of what looks like `wanted`."""
+    if _is_small(image) or depth_in(solid_mode(image)) != 8:
+        return _of_samples(_samples(image), wanted, threshold, transparent)
+    if not (threshold >= 0.0):
+        raise ValueError(f"threshold must be >= 0, not {threshold}")
+    every = Array.zeros((1, 256, 1), u8)
+    for i in range(256):
+        every[0, i, 0] = u8(i)
+    numbers, lights = to_floats(every), Array.zeros(256, f64)
+    for i in range(256):
+        lights[i] = linear(f64(numbers[0, i, 0]))
+    return alike_bytes(image.to_array(u8), lights, wanted, threshold, transparent)
 
 
 def _numbers(box: tuple[int, int, int, int]) -> tuple[f64, f64, f64, f64]:

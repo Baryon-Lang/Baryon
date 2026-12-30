@@ -12,7 +12,7 @@
 //! Each fails with the errors its signature declares, at the call or the assignment.
 
 use crate::builder::Builder;
-use mir::{Argument, Constant, Operand, Place, Projection};
+use mir::{Argument, Callee, Constant, Operand, Place, Projection};
 use syntax::NodeId;
 use types::{Type, TypeKind};
 
@@ -94,6 +94,27 @@ impl<'db> Builder<'db> {
         };
         let given = vec![Argument::InOut(changed), Argument::Owned(made)];
         self.csv_call("hdu_data_set", given, place, node);
+    }
+
+    /// `hdu.write(data)` of a `fits.StreamingHDU`, the call `node`, whose `bool` goes into `place`:
+    /// `stream_written` of `<std>/fits_stream.byn` with an image HDU of `data`, which holds its
+    /// numbers as a file does.
+    pub(crate) fn fits_stream(&mut self, place: Place, hdu: NodeId, data: NodeId, node: NodeId) {
+        let Some(item) = self.library_item("fits_stream", "stream_written") else {
+            return self.unsupported(node, "`hdu.write` without the standard library");
+        };
+        let Some(Operand::Move(made)) = self.fits_new_hdu((data, None), false, node) else {
+            return;
+        };
+        let Some(changed) = self.changed_place(hdu) else {
+            return;
+        };
+        let callee = Callee::Function {
+            item,
+            type_arguments: Vec::new(),
+        };
+        let given = vec![Argument::InOut(changed), Argument::Borrow(made)];
+        self.raising_callee(callee, given, place, node);
     }
 
     /// The HDU of `data`, an array or a frame, with the cards of `header`, in a temporary of the

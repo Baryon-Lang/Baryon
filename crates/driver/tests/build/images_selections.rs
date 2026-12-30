@@ -14,6 +14,10 @@ fn selections_follow_their_definitions() -> io::Result<()> {
         include_str!("../fixtures/images/select.byn"),
         &[
             (
+                "images_alike.byn",
+                include_str!("../../library/images_alike.byn"),
+            ),
+            (
                 "images_select.byn",
                 include_str!("../../library/images_select.byn"),
             ),
@@ -24,6 +28,14 @@ fn selections_follow_their_definitions() -> io::Result<()> {
             (
                 "images_colors.byn",
                 include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_distinct.byn",
+                include_str!("../../library/images_distinct.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
             ),
             ("raster.byn", include_str!("../../library/raster.byn")),
         ],
@@ -69,6 +81,10 @@ the same again: True, another seed: True
 only the clear ones: equal
 nor those: equal
 from outside: equal
+a large one from above: equal
+and from below: equal
+a large one from above: equal
+and from below: equal
 grown in small pictures, wrong: 0
 box
 [[0.    0.    0.    0.   ]
@@ -86,6 +102,50 @@ two points: 0.0
 circle: 3.14159
 round corners: 3114.16 of 3114.16
 ";
+
+/// What `alike.byn` prints.
+const ALIKE: &str = "\
+617738 selected, 0 wrong
+quick answers mostly: True wrong: 0
+greys mixed wrongly: 0
+";
+
+/// Selecting by colour in a picture of bytes, by a table or not, selects the pixels it selects in
+/// the same picture of floats. The quick way to compare two colours never says anything else than
+/// CIEDE2000, and grey pictures are mixed as the same pictures in floats are.
+#[test]
+fn bytes_are_as_alike_as_floats() -> io::Result<()> {
+    let found = printed_beside(
+        "images-alike",
+        include_str!("../fixtures/images/alike.byn"),
+        &[
+            (
+                "images_alike.byn",
+                include_str!("../../library/images_alike.byn"),
+            ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_distinct.byn",
+                include_str!("../../library/images_distinct.byn"),
+            ),
+            (
+                "images_select.byn",
+                include_str!("../../library/images_select.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            ("raster.byn", include_str!("../../library/raster.byn")),
+        ],
+        &[],
+    )?;
+    assert_eq!(found, ALIKE);
+    Ok(())
+}
 
 /// Every way that the scissors find costs what `SciPy`'s `dijkstra` says the cheapest one costs,
 /// and a circle in noise is followed to within a pixel or so.
@@ -155,6 +215,84 @@ fn selections_limit_filters_and_layers() -> io::Result<()> {
     assert_eq!(found, SELECTIONS);
     Ok(())
 }
+
+/// Shrinking keeps the middles of thin parts when it is told to: of a leg, of a line of one pixel
+/// and of a long point, and nothing of the sides of a wide part or of its corners.
+#[test]
+fn shrinking_keeps_the_middles_of_thin_parts() -> io::Result<()> {
+    let found = printed(
+        "images-thin",
+        include_str!("../fixtures/images/thin.byn"),
+        &[],
+    )?;
+    assert_eq!(found, THIN);
+    Ok(())
+}
+
+/// What `thin.byn` prints.
+const THIN: &str = "\
+shrunk
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ......#############.....................
+   ......#############.....................
+   ......############......................
+   ......############......................
+   ......############......................
+   ......############......................
+   ......############......................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+with thin parts
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   .......................##############...
+   ......#############.....#############...
+   ......#############.....................
+   ......############......................
+   ......############......................
+   ......############......................
+   ......############......................
+   ......############......................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+   ........................................
+a wide part: True
+a corner: True
+a long point: False (8, 23, 71, 27)
+a line: (10, 20, 60, 21)
+a faint line: 0.75
+at the edge, continues False (3, 3, 77, 7)
+at the edge, continues True (0, 0, 80, 3)
+nothing: 0.0
+by nothing: True
+";
 
 /// What `selections.byn` prints.
 const SELECTIONS: &str = "\
@@ -291,6 +429,6 @@ fn the_page_on_selections_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-selections",
         include_str!("../../../../docs/reference/image-selections.md"),
-        6,
+        7,
     )
 }

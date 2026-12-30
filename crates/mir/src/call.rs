@@ -4,8 +4,8 @@
 //! call computes live in the `math` module.
 
 use crate::{
-    ArrayFile, DeviceMethod, FileMethod, MathFunction, Operand, PathMethod, Place, TextArrayStep,
-    TextMethod, WarningsFunction,
+    ArrayFile, DeviceMethod, FileMethod, LineReduction, MathFunction, Operand, PathMethod, Place,
+    TextArrayStep, TextMethod, WarningsFunction,
 };
 use types::{Item, Type};
 
@@ -111,6 +111,19 @@ pub enum Builtin {
         /// multiplies, and each entry has the bits of adding its products one at a time from
         /// the first, as the loop nest does that lowering writes for a small product.
         blas: bool,
+    },
+    /// One number for each line of floats along an axis of a large array, on every core (roadmap
+    /// 3.10.31): three arguments, the array, an `Array` of rank 2 or more of `f32` or `f64`, passed
+    /// `Borrow`; a divisor of the element type for the sums, passed `Owned`; and the result passed
+    /// `InOut`, a new `Array` of the same element type with the array's lengths less the axis,
+    /// every element of which the call overwrites. The destination has type `None`. Lowering has
+    /// checked that a [`Min`](LineReduction::Min) or a
+    /// [`Max`](LineReduction::Max) has an element along the axis. The call cannot fail.
+    ReduceLines {
+        /// What becomes of each line.
+        reduction: LineReduction,
+        /// The dimension the lines lie along, from 0 and below the array's rank.
+        axis: u32,
     },
     /// How many leaves the pairwise tree of [`Sum`](Self::Sum) has for `count` values (decision
     /// 0041): one argument, `count`, an `i64` passed `Owned`; the destination is an `i64`, 1 for
@@ -281,18 +294,25 @@ pub enum Builtin {
     /// and 3 how many threads the machine runs at once. The standard `time` and `os` modules read
     /// them. The call cannot fail.
     SystemNumber,
+    /// `sys._from_library(given)` (roadmap 4.2.9.21): one argument, a function or a struct, passed
+    /// as a `Borrow`; the destination is a `bool`, whether calling the function, or the struct's
+    /// methods, runs the standard library's code alone. Only the library's own files can ask. The
+    /// answer is known once the body is compiled for the types it received: `monomorphize::origins`
+    /// puts it in place of the call, so no backend sees one. The call cannot fail.
+    FromLibrary,
     /// `time.sleep(seconds)` (roadmap 1.7.92): one argument, an `f64` passed `Owned`; the
     /// destination has type `None`. The thread that calls it waits that long, or a little longer,
     /// and uses no processor time. A negative number of seconds, a NaN and one too large for the
     /// system's clock panic.
     Sleep,
-    /// Sorts a `list` in place, for `sorted(values)` (roadmap 1.13.13): two arguments, the list
-    /// passed `InOut` and a `bool` passed `Owned`, set to sort from the largest; the destination
+    /// Sorts a `list` in place, for `sorted(values)` (roadmap 1.13.13), or an array of rank 1 whose
+    /// stride is 1, as a new one's is (roadmap 2.71): two arguments, the list or array passed
+    /// `InOut` and a `bool` passed `Owned`, set to sort from the largest; the destination
     /// has type `None`. The elements are numbers, `bool`s or `str`s, which Python orders: numbers
     /// by value, `str`s by code point with a prefix first. The sort is stable, also from the
     /// largest, so equal elements keep their order, as Python's does, and every float NaN goes
-    /// last either way, as `numpy.sort` puts it (chief designer, 2026-11-10). It is a merge sort:
-    /// O(n log n) comparisons and a buffer of half the list. The call cannot fail.
+    /// last either way, as `numpy.sort` puts it (chief designer, 2026-11-10). It takes
+    /// O(n log n) comparisons and a buffer of as many elements at most. The call cannot fail.
     Sort,
     /// `x.copy()` where the type of `x` is a type parameter (roadmap 1.9.60, decision 0066):
     /// one argument, the value, passed `Borrow`; the destination has its type and owns memory
@@ -452,6 +472,7 @@ impl Builtin {
             Self::Dot => "dot",
             Self::MatrixProduct { blas: true } => "@ through BLAS",
             Self::MatrixProduct { blas: false } => "@",
+            Self::ReduceLines { reduction, .. } => reduction.name(),
             Self::PairwiseLeaves => "pairwise leaves",
             Self::PairwiseLeafEnd => "pairwise leaf end",
             Self::PairwiseCombine => "pairwise combine",
@@ -480,6 +501,7 @@ impl Builtin {
             Self::WallClock => "time.time",
             Self::LocalOffset => "time._local_offset",
             Self::SystemNumber => "time._system_number",
+            Self::FromLibrary => "sys._from_library",
             Self::Sleep => "time.sleep",
             Self::Sort => "sorted",
             Self::Copy => "copy through a type parameter",

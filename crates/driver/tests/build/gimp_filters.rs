@@ -39,6 +39,8 @@ a setting is 2 to 65536, not 1.0
 gegl:saturation works on light here, not in another colour space
 refused: True
 refused: True
+masks: 4
+XCF file: the masks of layer \"Picture\" are too large: merge some in GIMP
 ";
 
 /// Every filter gives the picture that GIMP shows, one after the other too, and what cannot be read
@@ -175,6 +177,30 @@ fn filters_are_saved_as_gimp_keeps_them() -> io::Result<()> {
     assert_eq!(stderr(&ran), "");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), WRITTEN);
     let name = "written-filters-stack.xcf";
+    assert_eq!(
+        fs::read(directory.join(name))?,
+        fs::read(fixtures.join(name))?
+    );
+    Ok(())
+}
+
+/// A shadow, a glow and an outline of a layer go into a file as GIMP's Drop Shadow, which draws
+/// nearly the same, and the file is, byte for byte, one that GIMP opened (roadmap 4.8.18.10). What
+/// that filter does not draw is refused by name.
+#[test]
+fn layer_effects_are_saved_as_drop_shadows() -> io::Result<()> {
+    let main = include_str!("../fixtures/gimp_xcf/effects_written.byn");
+    let directory = package("gimp-effects-written", &[("main.byn", main)])?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/gimp_xcf/effects-printed.txt")
+    );
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp_xcf");
+    let name = "written-effects.xcf";
     assert_eq!(
         fs::read(directory.join(name))?,
         fs::read(fixtures.join(name))?

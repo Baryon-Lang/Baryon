@@ -144,6 +144,22 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
         include_str!("../../../../docs/examples/photo_editor/fitting.byn"),
     ),
     (
+        "picking.byn",
+        include_str!("../../../../docs/examples/photo_editor/picking.byn"),
+    ),
+    (
+        "panels.byn",
+        include_str!("../../../../docs/examples/photo_editor/panels.byn"),
+    ),
+    (
+        "presets.byn",
+        include_str!("../../../../docs/examples/photo_editor/presets.byn"),
+    ),
+    (
+        "split.byn",
+        include_str!("../../../../docs/examples/photo_editor/split.byn"),
+    ),
+    (
         "lettering.byn",
         include_str!("../../../../docs/examples/photo_editor/lettering.byn"),
     ),
@@ -557,10 +573,13 @@ fn the_example_photo_editor_paints_a_mask() -> io::Result<()> {
             [night[0], night[1]],
         ),
         ("key ctrl+z", [yellow, night[1]]),
-        // Layer, Turn mask off, the last row, and Turn mask on.
-        ("mousemove 204 22 click 1 key Up key Return", [yellow; 2]),
+        // Layer, Turn mask off, the last row but one, and Turn mask on.
         (
-            "mousemove 204 22 click 1 key Up key Return",
+            "mousemove 204 22 click 1 key Up key Up key Return",
+            [yellow; 2],
+        ),
+        (
+            "mousemove 204 22 click 1 key Up key Up key Return",
             [yellow, night[1]],
         ),
         // Layer, Delete mask.
