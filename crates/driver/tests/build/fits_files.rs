@@ -53,6 +53,14 @@ fn checksum_cards_are_renewed() -> io::Result<()> {
     Ok(())
 }
 
+/// The cores add up the data of a changed file in pieces, to the sum that writing it gave.
+#[test]
+fn sums_in_pieces_are_the_sums_of_the_whole() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_files/pieces.byn");
+    assert_eq!(printed("fits-sum-pieces", program, &[])?, "done\n");
+    Ok(())
+}
+
 /// Random calls of `setval` and `delval`, on seven types of HDU and with every argument, leave the
 /// file `AstroPy` leaves, byte for byte, and raise its `KeyError`s.
 #[test]
