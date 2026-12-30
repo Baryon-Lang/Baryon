@@ -453,6 +453,7 @@ mod photo_editor_guides;
 mod photo_editor_handles;
 mod photo_editor_joining;
 mod photo_editor_layers;
+mod photo_editor_picking;
 mod photo_editor_pulling;
 mod photo_editor_retouch;
 mod photo_editor_selecting;
