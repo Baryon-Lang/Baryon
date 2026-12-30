@@ -202,6 +202,9 @@ Exchange.
 | Artistic > Oilify, Cubism, Glass Tile | `oilify` ≠, `cubism` ≠, `glass_tile` ≠ |
 | Artistic > Apply Canvas, Clothify, Weave, Van Gogh | `apply_canvas` ≠, `clothify` ≠, `weave` ≠, `van_gogh` ≠ |
 | Artistic > SLIC, Waterpixels, GIMPressionist | `superpixels`, `waterpixels` ≠, `brush_strokes` ≠ |
+| Decor > Add Border, Fuzzy Border, Round Corners, Slide | [`add_border`](../reference/image-decor.md), `fuzzy_border` ≠, `round_corners`, `slide` ≠ |
+| Decor > Fog, Stain, Old Photo, Add Bevel | `fog` ≠, `stains` ≠, `old_photo` ≠, `bevel` ≠ |
+| Decor > Stencil Carve, Stencil Chrome | `carve` ≠, `chrome` ≠ |
 | Map > Map Object | `on_plane`, `on_sphere`, `on_box`, `on_cylinder` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
