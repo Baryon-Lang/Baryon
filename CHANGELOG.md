@@ -861,8 +861,8 @@ each may carry new features as well as fixes.
   core where it took 55, and 3 on four. `HistEqStretch` of an image takes a fifth less time on one
   core and a third less on four
   ([Cost](docs/reference/astrobaryon-blocks.md#cost), roadmap 4.2.9.11). Several percentiles asked
-  for together, `percentile(x, [16.0, 50.0, 84.0])`, of 2,500 values or more take half the time or
-  less.
+  for together, `percentile(x, [16.0, 50.0, 84.0])`, take half the time for 100,000 values on one
+  core and two fifths for a million.
 - `deblend_sources` takes four fifths of the time on one core and three fifths on four, with the same
   labels ([benchmark](bench/photutils/README.md), roadmap 4.7.85).
 - **Photometry in exact rectangles, rectangular rings and polygons takes about half to two thirds of
