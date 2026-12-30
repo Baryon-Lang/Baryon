@@ -413,10 +413,11 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | `white_balance`, `stretch_contrast`, `equalize` | 0.1 |
 | `match_colors` | 2 |
 | `stretch_contrast_hsv`, `color_enhance` | 2.3 to 2.7 |
-| `local_threshold` | 3.9 |
+| `local_threshold` | 0.6 |
 
-The last three lines work in 64-bit floats and take up to 3.8 GB of memory for such a picture. The
-rest take one more copy of the picture, but for `decompose`, `compose`, `color_to_alpha` and
+`match_colors`, `stretch_contrast_hsv`, `color_enhance` and `local_threshold` work in 64-bit floats
+and take up to 3.8 GB of memory for such a picture, `local_threshold` 1.9 GB. The rest
+take one more copy of the picture, but for `decompose`, `compose`, `color_to_alpha` and
 `semi_flatten`, which hold it in 32-bit floats.
 
 The six filters of the third line give a colour the same answer wherever it stands. In an 8-bit
