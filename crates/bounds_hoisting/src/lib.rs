@@ -89,6 +89,10 @@
 //! more, run when the stride between pixels is the number of channels (the `pixels` module,
 //! roadmap 2.16).
 //!
+//! A loop that has a copy without its checks gets neither itself. It runs only when one of the
+//! checks fails, or when a comparison before it could not tell, and its checks cost more than the
+//! multiplications. The copy without checks gets both (roadmap 2.68).
+//!
 //! # Where it runs
 //!
 //! In the instance query, last, after array expansion, so it also sees the loops array
@@ -97,8 +101,8 @@
 //!
 //! # Cost
 //!
-//! A versioned loop is in the program twice, and a loop nested `d` deep in versioned loops up
-//! to `2^d` times, or `d + 1` times when the outermost loop makes all its checks. The analysis of
+//! A loop with checks to hoist is in the program twice, and one nested `d` deep in such loops up to
+//! `2^d` times, or `d + 1` times when the outermost loop makes all its checks. The analysis of
 //! one loop walks its blocks and the definitions its indices are computed through, and the body
 //! once for each definition found in another block, and for each test that never changes with
 //! each check.
@@ -206,8 +210,8 @@ pub fn hoist<'db>(
     for outlined in &mut body.outlined {
         hoist(db, outlined, declared);
     }
-    hoist_own_checks(db, body);
-    unit::version_all(db, body, declared);
+    let checked = hoist_own_checks(db, body);
+    unit::version_all(db, body, checked, declared);
 }
 
 /// [`hoist`] without its copies for strides of 1, for a body that is compiled fast rather than made
@@ -238,9 +242,11 @@ pub fn hoist_checks<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
 }
 
 /// Versions every counted loop of `body` itself, not of its outlined bodies, that has checks it
-/// can make before the loop.
-fn hoist_own_checks<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
+/// can make before the loop. Returns the headers of the loops that have a copy without those
+/// checks and keep them themselves.
+fn hoist_own_checks<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) -> Vec<usize> {
     let mut done = Vec::new();
+    let mut checked = Vec::new();
     loop {
         let mut next = None;
         let predecessors = loops::predecessors(body);
@@ -256,10 +262,11 @@ fn hoist_own_checks<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
             }
         }
         let Some((counted, hoisted, ranges, early)) = next else {
-            return;
+            return checked;
         };
         let first = body.blocks.len();
-        version::version(db, body, &counted, (&hoisted, &ranges), &mut done);
+        let marks = [&mut done, &mut checked];
+        version::version(db, body, &counted, (&hoisted, &ranges), marks);
         early_reads::apply(body, &counted, first, &early);
     }
 }
