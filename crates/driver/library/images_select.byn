@@ -266,7 +266,7 @@ def connected(
     """Fuzzy Select: the part of a hard `mask` that hangs together with the pixel at `row` and
     `column`, by the sides of pixels, or with `diagonal` by their corners too. If that pixel is not
     selected, nothing is."""
-    around: Array[bool, 2] = Array.ones((3, 3)) != 0.0
+    around: Array[bool, 2] = Array.ones((3, 3), bool)
     for i in range(0, 3, 2):
         for j in range(0, 3, 2):
             around[i, j] = diagonal

@@ -414,7 +414,7 @@ def apply_hysteresis_threshold(
     whole objects, without the faint specks a single low level would keep. Pixels touch along an
     edge."""
     marked, count = label(image > min(low, high))
-    kept: Array[bool, 1] = Array.zeros(count + 1) != 0.0
+    kept: Array[bool, 1] = Array.zeros(count + 1, bool)
     for i in range(image.shape[0]):
         for j in range(image.shape[1]):
             if image[i, j] > high:
