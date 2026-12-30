@@ -94,20 +94,23 @@ def _numbers(
         strip = _strip(picture, channel, half, 8 * row, 8 * across)
         samples, waves = Array.zeros(64, f32), Array.zeros(64, f32)
         levels: Array[i32, 1] = Array.zeros(64, i32)
-        for column in range(across):
-            for i in range(8):
-                for j in range(8):
-                    samples[8 * i + j] = strip[i, 8 * column + j]
-            _turn(samples, waves)
-            for i in range(8):
-                for j in range(8):
-                    samples[8 * i + j] = waves[8 * j + i]
-            _turn(samples, waves)
-            for at in range(64):
-                value = waves[at] * shares[at]
-                levels[at] = i32(value + (f32(0.5) if value >= f32(0) else f32(-0.5)))
-            for place in range(64):
-                result[row, column, place] = i16(levels[order[place]])
+        with unsafe:  # a block has 64 numbers, and `strip` 8 columns for each
+            for column in range(across):
+                for i in range(8):
+                    for j in range(8):
+                        samples.unchecked[8 * i + j] = strip.unchecked[i, 8 * column + j]
+                _turn(samples, waves)
+                for i in range(8):
+                    for j in range(8):
+                        samples.unchecked[8 * i + j] = waves.unchecked[8 * j + i]
+                _turn(samples, waves)
+                for at in range(64):
+                    value = waves.unchecked[at] * shares.unchecked[at]
+                    levels.unchecked[at] = i32(value + (f32(0.5) if value >= f32(0) else f32(-0.5)))
+                for place in range(64):
+                    result.unchecked[row, column, place] = i16(
+                        levels.unchecked[order.unchecked[place]]
+                    )
     return result
 
 
@@ -127,21 +130,25 @@ def _strip(
     line = Array.zeros(size * half, f32)
     for i in range(8 * half):
         row = min(first * half + i, rows - 1)
-        if picture.shape[2] == 1:
-            for column in range(columns):
-                line[column] = f32(picture[row, column, 0]) - level
-        else:
-            for column in range(columns):
-                value = red * f32(picture[row, column, 0]) + green * f32(picture[row, column, 1])
-                line[column] = value + blue * f32(picture[row, column, 2]) - level
-        for column in range(columns, size * half):
-            line[column] = line[columns - 1]
-        if half == 1:
-            for column in range(size):
-                result[i, column] = line[column]
-        else:
-            for column in range(size):
-                result[i // 2, column] += line[2 * column] + line[2 * column + 1]
+        with unsafe:  # `line` has `size * half` places
+            if picture.shape[2] == 1:
+                for column in range(columns):
+                    line.unchecked[column] = f32(picture.unchecked[row, column, 0]) - level
+            else:
+                for column in range(columns):
+                    value = red * f32(picture.unchecked[row, column, 0])
+                    value = value + green * f32(picture.unchecked[row, column, 1])
+                    value = value + blue * f32(picture.unchecked[row, column, 2])
+                    line.unchecked[column] = value - level
+            for column in range(columns, size * half):
+                line.unchecked[column] = line.unchecked[columns - 1]
+            if half == 1:
+                for column in range(size):
+                    result.unchecked[i, column] = line.unchecked[column]
+            else:
+                for column in range(size):
+                    pair = line.unchecked[2 * column] + line.unchecked[2 * column + 1]
+                    result.unchecked[i // 2, column] += pair
     return result
 
 

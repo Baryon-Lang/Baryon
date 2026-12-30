@@ -1,5 +1,6 @@
 """The `cosmology_solve` library file: `FLRW.z_at_value`, AstroPy's `z_at_value`, which finds
-the redshift at which one of a cosmology's methods takes a given value (roadmap 4.2.8.1).
+the redshift at which one of a cosmology's methods takes a given value (roadmap 4.2.8.1), or each
+of an array of values, on every core.
 
 AstroPy passes the method itself, `z_at_value(cosmo.age, 2 * u.Gyr)`; Baryon cannot pass a
 bound method, so the method is named, `cosmo.z_at_value("age", 2 * u.Gyr)` (a prototype
@@ -133,31 +134,36 @@ def _side(difference: f64) -> int:
     return 0 if difference == 0.0 else 2
 
 
-def _warn_not_bracketed(
-    model: _Model, name: str, kind: int, target: f64, zmin: f64, zmax: f64
-) -> None:
-    """AstroPy's warning when `target` is not between the values the method `name` takes at the
-    ends of the range: there is no solution, or more than one."""
+def _ends(model: _Model, name: str, zmin: f64, zmax: f64) -> tuple[f64, f64] | None:
+    """The values the method `name` takes at the ends of the range, or None where an integral
+    misses its tolerance."""
     try:
-        low = _value(model, name, zmin)
-        high = _value(model, name, zmax)
-        below = _side(target - low)
-        if below == _side(high - target) and below != 2:
-            return
-        unit = ""
-        if kind == TIMES:
-            unit = " Gyr"
-        elif kind == DISTANCES:
-            unit = " Mpc"
-        elif kind == MAGNITUDES:
-            unit = " mag"
-        warnings.warn(
-            f"fval is not bracketed by func(zmin)={low}{unit} and func(zmax)={high}{unit}. This "
-            + "means either there is no solution, or that there is more than one solution between "
-            + "zmin and zmax satisfying fval = func(z).", AstropyUserWarning,
-        )
+        return (_value(model, name, zmin), _value(model, name, zmax))
     except IntegrationError:
+        return None
+
+
+def _warn_not_bracketed(ends: tuple[f64, f64] | None, kind: int, target: f64) -> None:
+    """AstroPy's warning when `target` is not between the values at the `ends` of the range: there
+    is no solution, or more than one."""
+    if ends is None:
         return
+    low, high = ends
+    below = _side(target - low)
+    if below == _side(high - target) and below != 2:
+        return
+    unit = ""
+    if kind == TIMES:
+        unit = " Gyr"
+    elif kind == DISTANCES:
+        unit = " Mpc"
+    elif kind == MAGNITUDES:
+        unit = " mag"
+    warnings.warn(
+        f"fval is not bracketed by func(zmin)={low}{unit} and func(zmax)={high}{unit}. This "
+        + "means either there is no solution, or that there is more than one solution between "
+        + "zmin and zmax satisfying fval = func(z).", AstropyUserWarning,
+    )
 
 
 def _rebuilt(model: _Model) -> _Model:
@@ -174,37 +180,88 @@ def _close(a: f64, b: f64) -> bool:
     return abs(a - b) <= 1e-8 + 1e-5 * abs(b)
 
 
-def z_at(
-    model: _Model, name: str, kind: int, target: f64, zmin: f64, zmax: f64, ztol: f64,
-    maxfun: int,
-) -> Raises[f64, ValueError | CosmologyError]:
-    """AstroPy's `z_at_value` for the method `name`, whose kind must be `kind`: SciPy's Brent
-    minimization of `_distance_from`, from its default bracket, then AstroPy's checks that the
-    best redshift is not at an end of the range. Warns as AstroPy does when the range does not
-    bracket `target`, and when the search did not settle."""
-    if _kind(name) != kind:
-        raise ValueError(f"z_at_value cannot invert '{name}' with a value of this unit")
-    # AstroPy fails on a NaN or infinite end with a `TypeError` from deep in its integrator;
-    # the ends of the search must be numbers (roadmap 1.9.1084).
-    if not (isfinite(zmin) and isfinite(zmax)):
-        raise ValueError(f"zmin and zmax must be finite, got {zmin} and {zmax}")
-    _warn_not_bracketed(model, name, kind, target, zmin, zmax)
+class _Found(Struct):
+    """What one search found."""
+
+    z: f64  # the best redshift
+    unsettled: str  # AstroPy's warning of a search that did not settle, or empty
+    error: str  # why there is no redshift, or empty
+    refused: str  # why the search could not run at all, such as a negative `ztol`, or empty
+
+
+def _searched(
+    model: _Model, name: str, target: f64, zmin: f64, zmax: f64, ztol: f64, maxfun: int
+) -> _Found:
+    """SciPy's Brent minimization of `_distance_from`, from its default bracket. It neither warns
+    nor raises, so that many searches run at once and tell in order."""
     try:
         found = minimize_scalar(
             _distance_from, args=(_rebuilt(model), name.copy(), target, zmin, zmax), xtol=ztol,
             maxiter=maxfun,
         )
     except RuntimeError as error:
-        raise CosmologyError(error.message)
+        return _Found(nan, "", error.message.copy(), "")
+    except ValueError as error:
+        return _Found(nan, "", "", error.message.copy())
+    unsettled = ""
     if not found.success:
-        warnings.warn(
+        unsettled = (
             f"Solver returned {found.status}: {found.message}\nPrecision {found.fun} reached after "
-            + f"{found.nfev} function calls.", AstropyUserWarning,
+            + f"{found.nfev} function calls."
         )
-    if _close(found.x, zmax):
-        raise CosmologyError(f"Best guess z={found.x} is very close to the upper z limit {zmax}."
+    return _Found(found.x, unsettled, "", "")
+
+
+def _told(
+    found: _Found, zmin: f64, zmax: f64
+) -> Raises[f64, ValueError | CosmologyError]:
+    """The redshift of a search, with AstroPy's warning when it did not settle, and AstroPy's error
+    for a best redshift at an end of the range."""
+    if len(found.refused) > 0:
+        raise ValueError(found.refused.copy())
+    if len(found.error) > 0:
+        raise CosmologyError(found.error.copy())
+    if len(found.unsettled) > 0:
+        warnings.warn(found.unsettled.copy(), AstropyUserWarning)
+    if _close(found.z, zmax):
+        raise CosmologyError(f"Best guess z={found.z} is very close to the upper z limit {zmax}."
                              + "\nTry re-running with a different zmax.")
-    if _close(found.x, zmin):
-        raise CosmologyError(f"Best guess z={found.x} is very close to the lower z limit {zmin}."
+    if _close(found.z, zmin):
+        raise CosmologyError(f"Best guess z={found.z} is very close to the lower z limit {zmin}."
                              + "\nTry re-running with a different zmin.")
-    return found.x
+    return found.z
+
+
+def z_at(
+    model: _Model, name: str, kind: int, target: f64, zmin: f64, zmax: f64, ztol: f64,
+    maxfun: int,
+) -> Raises[f64, ValueError | CosmologyError]:
+    """AstroPy's `z_at_value` for the method `name`, whose kind must be `kind`: `z_at_many` for one
+    value."""
+    return z_at_many(model, name, kind, Array([target]), zmin, zmax, ztol, maxfun)[0]
+
+
+def z_at_many(
+    model: _Model, name: str, kind: int, targets: Array[f64, 1], zmin: f64, zmax: f64, ztol: f64,
+    maxfun: int,
+) -> Raises[Array[f64, 1], ValueError | CosmologyError]:
+    """AstroPy's `z_at_value` for each of `targets` and the method `name`, whose kind must be
+    `kind`: the searches of `_searched`, shared among the cores, then AstroPy's checks that a best
+    redshift is not at an end of the range. Warns as AstroPy does when the range does not bracket a
+    target, and when a search did not settle. The warnings come in the targets' order, and the
+    first target without a redshift raises, as if one search followed the other."""
+    if _kind(name) != kind:
+        raise ValueError(f"z_at_value cannot invert '{name}' with a value of this unit")
+    # AstroPy fails on a NaN or infinite end with a `TypeError` from deep in its integrator;
+    # the ends of the search must be numbers (roadmap 1.9.1084).
+    if not (isfinite(zmin) and isfinite(zmax)):
+        raise ValueError(f"zmin and zmax must be finite, got {zmin} and {zmax}")
+    ends = _ends(model, name, zmin, zmax)
+    found = [_Found(nan, "", "", "") for target in targets]
+    for k in prange(len(targets)):
+        found[k] = _searched(model, name, targets[k], zmin, zmax, ztol, maxfun)
+    redshifts = Array.zeros(len(targets))
+    for k in range(len(targets)):
+        _warn_not_bracketed(ends, kind, targets[k])
+        redshifts[k] = _told(found[k], zmin, zmax)
+    return redshifts

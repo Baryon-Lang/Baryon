@@ -165,3 +165,13 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     print(Image.open("clear.dds").mode, Image.open("clear.dds").to_array(u8)[0, 1, :])
     grey_dds(16, 0x20001, [255, 0, 0, 0xFF00], [7, 9, 200, 100]).tofile("clear.dds")
     print(Image.open("clear.dds").mode, Image.open("clear.dds").to_array(u8)[0, 0, :])
+
+    # Every other pixel is clear. A sample that rounding puts a step before a pixel is still that
+    # pixel's, so of the clear ones only those whose sample lies farther off take a colour.
+    checked: Array[f32, 3] = Array.zeros((8, 8, 4), f32)
+    for row in range(8):
+        for column in range(8):
+            checked[row, column, 0] = 1.0
+            checked[row, column, 3] = f32((row + column) % 2)
+    least = zoom_blur(Image.fromarray(checked), 1.3e-16, (0.0, 0.0)).to_array(f32)
+    print("coloured after a tiny zoom:", (least[:, :, 0] > f32(0.5)).astype(int).sum())

@@ -8,7 +8,9 @@
 //! strides by the `strided` functions. Integer sums never call
 //! these: integer addition is exact, so compiled code adds in a loop.
 
-use crate::sum;
+use crate::sum::{self, Number};
+use crate::view::View;
+use std::ops::Mul;
 
 /// The pairwise sum of the `count` `f64` values at `values`, in `NumPy`'s order, so the result has
 /// the same bits as `numpy.sum`. Zero values sum to `0.0`.
@@ -132,8 +134,8 @@ pub(super) unsafe fn elements<'a, T>(values: *const T, count: i64) -> &'a [T] {
 /// contiguous copy of it. `data` is the header's element pointer, `lengths` and `strides` its
 /// `rank` lengths and strides in elements.
 ///
-/// Cost: a contiguous array is summed where it lies; any other is first copied into a buffer
-/// of its elements, one allocation and one pass.
+/// Cost: one pass. A contiguous array is summed where it lies; any other is copied up to 128
+/// elements at a time, without an allocation.
 ///
 /// # Safety
 ///
@@ -161,11 +163,7 @@ pub unsafe extern "C" fn baryon_rt_sum_strided_f64(
     strides: *const i64,
 ) -> f64 {
     // SAFETY: the caller's promise, passed on.
-    unsafe {
-        strided(data, rank, lengths, strides, |values| {
-            sum::sum(values, 0.0, -0.0)
-        })
-    }
+    unsafe { sum_strided(data, rank, [lengths, strides], 0.0, -0.0) }
 }
 
 /// The pairwise sum of the `f32` elements of an `Array` that may be a view, in `f32`
@@ -196,11 +194,7 @@ pub unsafe extern "C" fn baryon_rt_sum_strided_f32(
     strides: *const i64,
 ) -> f32 {
     // SAFETY: the caller's promise, passed on.
-    unsafe {
-        strided(data, rank, lengths, strides, |values| {
-            sum::sum(values, 0.0, -0.0)
-        })
-    }
+    unsafe { sum_strided(data, rank, [lengths, strides], 0.0, -0.0) }
 }
 
 /// The dot product of two rank-1 `f64` arrays of `count` elements that may be views, each
@@ -208,8 +202,8 @@ pub unsafe extern "C" fn baryon_rt_sum_strided_f32(
 /// pairwise order, as [`baryon_rt_dot_f64`] adds a contiguous pair's, so a view gives the same
 /// bits as a contiguous copy of it.
 ///
-/// Cost: a stride of 1 is read where it lies; any other is first copied into a buffer of its
-/// elements, one allocation and one pass per such operand.
+/// Cost: one pass. Two strides of 1 are read where they lie; otherwise both operands are copied up
+/// to 128 elements at a time, without an allocation.
 ///
 /// # Safety
 ///
@@ -236,28 +230,8 @@ pub unsafe extern "C" fn baryon_rt_dot_strided_f64(
     right_stride: i64,
     count: i64,
 ) -> f64 {
-    let with_right = |left: &[_]| {
-        // SAFETY: the caller guarantees `count` elements from `right`, `right_stride` apart.
-        unsafe {
-            strided(
-                right,
-                1,
-                &raw const count,
-                &raw const right_stride,
-                |right| sum::dot(left, right, 0.0, -0.0),
-            )
-        }
-    };
-    // SAFETY: the caller guarantees `count` elements from `left`, `left_stride` apart.
-    unsafe {
-        strided(
-            left,
-            1,
-            &raw const count,
-            &raw const left_stride,
-            with_right,
-        )
-    }
+    // SAFETY: the caller's promise, passed on.
+    unsafe { dot_strided((left, left_stride), (right, right_stride), count, 0.0, -0.0) }
 }
 
 /// The dot product of two rank-1 `f32` arrays that may be views, in `f32` arithmetic, as
@@ -287,93 +261,71 @@ pub unsafe extern "C" fn baryon_rt_dot_strided_f32(
     right_stride: i64,
     count: i64,
 ) -> f32 {
-    let with_right = |left: &[_]| {
-        // SAFETY: the caller guarantees `count` elements from `right`, `right_stride` apart.
-        unsafe {
-            strided(
-                right,
-                1,
-                &raw const count,
-                &raw const right_stride,
-                |right| sum::dot(left, right, 0.0, -0.0),
-            )
-        }
-    };
-    // SAFETY: the caller guarantees `count` elements from `left`, `left_stride` apart.
-    unsafe {
-        strided(
-            left,
-            1,
-            &raw const count,
-            &raw const left_stride,
-            with_right,
-        )
-    }
+    // SAFETY: the caller's promise, passed on.
+    unsafe { dot_strided((left, left_stride), (right, right_stride), count, 0.0, -0.0) }
 }
 
-/// Calls `reduce` with the elements of the array at `data` with these lengths and strides, in
-/// row-major order: in place when the strides are a contiguous array's, otherwise copied into a
-/// buffer first.
+/// [`sum::sum`] of the `rank`-dimensional array at `data`: where it lies when its elements are side
+/// by side, a leaf copied at a time otherwise.
 ///
 /// # Safety
 ///
 /// `lengths` and `strides` point to `rank` values each, and every element they reach from
 /// `data` is initialized and nothing writes it during the call.
 #[allow(unsafe_code, reason = "reads an array compiled code points to")]
-unsafe fn strided<T: Copy, R>(
+unsafe fn sum_strided<T: Number>(
     data: *const T,
     rank: u32,
-    lengths: *const i64,
-    strides: *const i64,
-    reduce: impl FnOnce(&[T]) -> R,
-) -> R {
+    [lengths, strides]: [*const i64; 2],
+    zero: T,
+    negative_zero: T,
+) -> T {
     let rank = rank as usize;
     // SAFETY: the caller guarantees `rank` lengths.
     let lengths = unsafe { std::slice::from_raw_parts(lengths, rank) };
     // SAFETY: the caller guarantees `rank` strides.
     let strides = unsafe { std::slice::from_raw_parts(strides, rank) };
-    if lengths.iter().any(|&length| length <= 0) {
-        return reduce(&[]);
+    // SAFETY: the caller guarantees the elements.
+    let view = unsafe { View::new(data, lengths, strides) };
+    if let Some(values) = view.whole() {
+        return sum::sum(values, zero, negative_zero);
     }
-    let count: i64 = lengths.iter().product();
-    // Row-major and contiguous: each stride is the product of the lengths after it.
-    let mut expected = 1;
-    let mut contiguous = true;
-    for (&length, &stride) in lengths.iter().zip(strides).rev() {
-        contiguous &= stride == expected;
-        expected *= length;
+    sum::sum_read(view.count(), zero, negative_zero, &|start, to| {
+        view.read(start, to);
+    })
+}
+
+/// [`sum::dot`] of the `count` elements of two arrays, each an address and a stride: where they lie
+/// when both strides are 1, a leaf copied at a time otherwise.
+///
+/// # Safety
+///
+/// `count` elements from each address, each a stride after the last, are initialized and nothing
+/// writes them during the call.
+#[allow(unsafe_code, reason = "reads arrays compiled code points to")]
+unsafe fn dot_strided<T: Number + Mul<Output = T>>(
+    left: (*const T, i64),
+    right: (*const T, i64),
+    count: i64,
+    zero: T,
+    negative_zero: T,
+) -> T {
+    let lengths = [count];
+    let strides = [[left.1], [right.1]];
+    // SAFETY: the caller guarantees the elements of `left`.
+    let left = unsafe { View::new(left.0, &lengths, &strides[0]) };
+    // SAFETY: and of `right`.
+    let right = unsafe { View::new(right.0, &lengths, &strides[1]) };
+    if let (Some(left), Some(right)) = (left.whole(), right.whole()) {
+        return sum::dot(left, right, zero, negative_zero);
     }
-    if contiguous {
-        // SAFETY: the caller guarantees the `count` elements from `data`.
-        return reduce(unsafe { elements(data, count) });
-    }
-    let mut values = Vec::with_capacity(usize::try_from(count).unwrap_or(0));
-    let mut index = vec![0_i64; rank];
-    loop {
-        let offset: i64 = index
-            .iter()
-            .zip(strides)
-            .map(|(i, stride)| i * stride)
-            .sum();
-        let offset = isize::try_from(offset).unwrap_or(isize::MAX);
-        // SAFETY: the index is below the lengths, so the caller guarantees the element there.
-        let element = unsafe { data.offset(offset) };
-        // SAFETY: as above, the element is initialized and nothing writes it.
-        values.push(unsafe { *element });
-        // The next index in row-major order: the last dimension fastest.
-        let mut dimension = rank;
-        loop {
-            if dimension == 0 {
-                return reduce(&values);
-            }
-            dimension -= 1;
-            index[dimension] += 1;
-            if index[dimension] < lengths[dimension] {
-                break;
-            }
-            index[dimension] = 0;
-        }
-    }
+    sum::dot_read(
+        left.count(),
+        zero,
+        negative_zero,
+        &|start, to| left.read(start, to),
+        &|start, to| right.read(start, to),
+    )
 }
 
 #[cfg(test)]

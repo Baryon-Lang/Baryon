@@ -68,6 +68,7 @@ def sub_keywords(prm: Wcsprm, axes: list[int]) -> Raises[Wcsprm, ValueError]:
     made.alt = prm.alt.copy()
     made.name = prm.name.copy()
     made.specsys = prm.specsys.copy()
+    made.aux = prm.aux
     take_tpv(made)
     return made
 

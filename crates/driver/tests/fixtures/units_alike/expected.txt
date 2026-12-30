@@ -1,0 +1,238 @@
+9
+  Primary name | Unit definition | Aliases                         
+[
+  M_e          | 9.10938e-31 kg  |                                  ,
+  M_p          | 1.67262e-27 kg  |                                  ,
+  earthMass    | 5.97217e+24 kg  | M_earth, Mearth                  ,
+  g            | 0.001 kg        | gram                             ,
+  jupiterMass  | 1.89812e+27 kg  | M_jup, Mjup, M_jupiter, Mjupiter ,
+  kg           | irreducible     | kilogram                         ,
+  solMass      | 1.98841e+30 kg  | M_sun, Msun                      ,
+  t            | 1000 kg         | tonne                            ,
+  u            | 1.66054e-27 kg  | Da, Dalton                       ,
+]
+True True
+11
+  Primary name | Unit definition | Aliases                         
+[
+  AU           | 1.49598e+11 m   | au, astronomical_unit            ,
+  Angstrom     | 1e-10 m         | AA, angstrom, Å                  ,
+  cm           | 0.01 m          | centimeter                       ,
+  earthRad     | 6.3781e+06 m    | R_earth, Rearth                  ,
+  jupiterRad   | 7.1492e+07 m    | R_jup, Rjup, R_jupiter, Rjupiter ,
+  lsec         | 2.99792e+08 m   | lightsecond                      ,
+  lyr          | 9.46073e+15 m   | lightyear                        ,
+  m            | irreducible     | meter                            ,
+  micron       | 1e-06 m         |                                  ,
+  pc           | 3.08568e+16 m   | parsec                           ,
+  solRad       | 6.957e+08 m     | R_sun, Rsun                      ,
+]
+True True
+5
+  Primary name | Unit definition        | Aliases     
+[
+  J            | m2 kg / s2             | Joule, joule ,
+  Ry           | 2.17987e-18 m2 kg / s2 | rydberg      ,
+  eV           | 1.60218e-19 m2 kg / s2 | electronvolt ,
+  erg          | 1e-07 m2 kg / s2       |              ,
+  foe          | 1e+44 m2 kg / s2       | Bethe, bethe ,
+]
+True True
+3
+  Primary name | Unit definition | Aliases     
+[
+  Bq           | 1 / s           | becquerel    ,
+  Ci           | 3.7e+10 / s     | curie        ,
+  Hz           | 1 / s           | Hertz, hertz ,
+]
+True True
+1
+  Primary name | Unit definition | Aliases
+[
+  K            | irreducible     | Kelvin  ,
+]
+True True
+8
+  Primary name | Unit definition | Aliases  
+[
+  arcmin       | 0.000290888 rad | arcminute ,
+  arcsec       | 4.84814e-06 rad | arcsecond ,
+  cycle        | 6.28319 rad     | cy        ,
+  deg          | 0.0174533 rad   | degree    ,
+  hourangle    | 0.261799 rad    |           ,
+  mas          | 4.84814e-09 rad |           ,
+  rad          | irreducible     | radian    ,
+  uas          | 4.84814e-12 rad | µas, μas  ,
+]
+True True
+3
+  Primary name | Unit definition | Aliases
+[
+  dB           | 0.1 dex         | decibel ,
+  dex          | irreducible     |         ,
+  mag          | -0.4 dex        |         ,
+]
+True True
+1
+  Primary name | Unit definition | Aliases   
+[
+  V            | m2 kg / (A s3)  | Volt, volt ,
+]
+True True
+1
+  Primary name | Unit definition | Aliases
+[
+  percent      | 0.01            | pct     ,
+]
+True True
+2
+  Primary name | Unit definition | Aliases       
+[
+  N            | kg m / s2       | Newton, newton ,
+  dyn          | 1e-05 kg m / s2 | dyne           ,
+]
+True True
+0
+There are no equivalent units
+True True
+131
+  Primary name | Unit definition | Aliases                                                          
+[
+  AU           | 1.49598e+11 m   | au, astronomical_unit                                             ,
+  Angstrom     | 1e-10 m         | AA, angstrom, Å                                                   ,
+  EAU          | 1.49598e+29 m   | Eau, exaastronomical_unit                                         ,
+  Elyr         | 9.46073e+33 m   | exalightyear                                                      ,
+  Em           | 1e+18 m         | exameter                                                          ,
+  Epc          | 3.08568e+34 m   | exaparsec                                                         ,
+  EsolRad      | 6.957e+26 m     | exaR_sun, exaRsun                                                 ,
+  GAU          | 1.49598e+20 m   | Gau, gigaastronomical_unit                                        ,
+  Glyr         | 9.46073e+24 m   | gigalightyear                                                     ,
+  Gm           | 1e+09 m         | gigameter                                                         ,
+  Gpc          | 3.08568e+25 m   | gigaparsec                                                        ,
+  GsolRad      | 6.957e+17 m     | gigaR_sun, gigaRsun                                               ,
+  MAU          | 1.49598e+17 m   | Mau, megaastronomical_unit                                        ,
+  Mlyr         | 9.46073e+21 m   | megalightyear                                                     ,
+  Mm           | 1e+06 m         | megameter                                                         ,
+  Mpc          | 3.08568e+22 m   | megaparsec                                                        ,
+  MsolRad      | 6.957e+14 m     | megaR_sun, megaRsun                                               ,
+  PAU          | 1.49598e+26 m   | Pau, petaastronomical_unit                                        ,
+  Plyr         | 9.46073e+30 m   | petalightyear                                                     ,
+  Pm           | 1e+15 m         | petameter                                                         ,
+  Ppc          | 3.08568e+31 m   | petaparsec                                                        ,
+  PsolRad      | 6.957e+23 m     | petaR_sun, petaRsun                                               ,
+  QAU          | 1.49598e+41 m   | Qau, quettaastronomical_unit                                      ,
+  Qlyr         | 9.46073e+45 m   | quettalightyear                                                   ,
+  Qm           | 1e+30 m         | quettameter                                                       ,
+  Qpc          | 3.08568e+46 m   | quettaparsec                                                      ,
+  QsolRad      | 6.957e+38 m     | quettaR_sun, quettaRsun                                           ,
+  RAU          | 1.49598e+38 m   | Rau, ronnaastronomical_unit                                       ,
+  Rlyr         | 9.46073e+42 m   | ronnalightyear                                                    ,
+  Rm           | 1e+27 m         | ronnameter                                                        ,
+  Rpc          | 3.08568e+43 m   | ronnaparsec                                                       ,
+  RsolRad      | 6.957e+35 m     | ronnaR_sun, ronnaRsun                                             ,
+  TAU          | 1.49598e+23 m   | Tau, teraastronomical_unit                                        ,
+  Tlyr         | 9.46073e+27 m   | teralightyear                                                     ,
+  Tm           | 1e+12 m         | terameter                                                         ,
+  Tpc          | 3.08568e+28 m   | teraparsec                                                        ,
+  TsolRad      | 6.957e+20 m     | teraR_sun, teraRsun                                               ,
+  YAU          | 1.49598e+35 m   | Yau, yottaastronomical_unit                                       ,
+  Ylyr         | 9.46073e+39 m   | yottalightyear                                                    ,
+  Ym           | 1e+24 m         | yottameter                                                        ,
+  Ypc          | 3.08568e+40 m   | yottaparsec                                                       ,
+  YsolRad      | 6.957e+32 m     | yottaR_sun, yottaRsun                                             ,
+  ZAU          | 1.49598e+32 m   | Zau, zettaastronomical_unit                                       ,
+  Zlyr         | 9.46073e+36 m   | zettalightyear                                                    ,
+  Zm           | 1e+21 m         | zettameter                                                        ,
+  Zpc          | 3.08568e+37 m   | zettaparsec                                                       ,
+  ZsolRad      | 6.957e+29 m     | zettaR_sun, zettaRsun                                             ,
+  aAU          | 1.49598e-07 m   | aau, attoastronomical_unit                                        ,
+  alyr         | 0.00946073 m    | attolightyear                                                     ,
+  am           | 1e-18 m         | attometer                                                         ,
+  apc          | 0.0308568 m     | attoparsec                                                        ,
+  asolRad      | 6.957e-10 m     | attoR_sun, attoRsun                                               ,
+  cAU          | 1.49598e+09 m   | cau, centiastronomical_unit                                       ,
+  clyr         | 9.46073e+13 m   | centilightyear                                                    ,
+  cm           | 0.01 m          | centimeter                                                        ,
+  cpc          | 3.08568e+14 m   | centiparsec                                                       ,
+  csolRad      | 6.957e+06 m     | centiR_sun, centiRsun                                             ,
+  dAU          | 1.49598e+10 m   | dau, deciastronomical_unit                                        ,
+  daAU         | 1.49598e+12 m   | daau, dekaastronomical_unit, decaastronomical_unit                ,
+  dalyr        | 9.46073e+16 m   | dekalightyear, decalightyear                                      ,
+  dam          | 10 m            | dekameter, decameter                                              ,
+  dapc         | 3.08568e+17 m   | dekaparsec, decaparsec                                            ,
+  dasolRad     | 6.957e+09 m     | dekaR_sun, dekaRsun, decaR_sun, decaRsun                          ,
+  dlyr         | 9.46073e+14 m   | decilightyear                                                     ,
+  dm           | 0.1 m           | decimeter                                                         ,
+  dpc          | 3.08568e+15 m   | deciparsec                                                        ,
+  dsolRad      | 6.957e+07 m     | deciR_sun, deciRsun                                               ,
+  earthRad     | 6.3781e+06 m    | R_earth, Rearth                                                   ,
+  fAU          | 0.000149598 m   | fau, femtoastronomical_unit                                       ,
+  flyr         | 9.46073 m       | femtolightyear                                                    ,
+  fm           | 1e-15 m         | femtometer                                                        ,
+  fpc          | 30.8568 m       | femtoparsec                                                       ,
+  fsolRad      | 6.957e-07 m     | femtoR_sun, femtoRsun                                             ,
+  hAU          | 1.49598e+13 m   | hau, hectoastronomical_unit                                       ,
+  hlyr         | 9.46073e+17 m   | hectolightyear                                                    ,
+  hm           | 100 m           | hectometer                                                        ,
+  hpc          | 3.08568e+18 m   | hectoparsec                                                       ,
+  hsolRad      | 6.957e+10 m     | hectoR_sun, hectoRsun                                             ,
+  jupiterRad   | 7.1492e+07 m    | R_jup, Rjup, R_jupiter, Rjupiter                                  ,
+  kAU          | 1.49598e+14 m   | kau, kiloastronomical_unit                                        ,
+  klyr         | 9.46073e+18 m   | kilolightyear                                                     ,
+  km           | 1000 m          | kilometer                                                         ,
+  kpc          | 3.08568e+19 m   | kiloparsec                                                        ,
+  ksolRad      | 6.957e+11 m     | kiloR_sun, kiloRsun                                               ,
+  lsec         | 2.99792e+08 m   | lightsecond                                                       ,
+  lyr          | 9.46073e+15 m   | lightyear                                                         ,
+  m            | irreducible     | meter                                                             ,
+  mAU          | 1.49598e+08 m   | mau, milliastronomical_unit                                       ,
+  mAngstrom    | 1e-13 m         | milliAngstrom, milliAA, milliangstrom, milliÅ, mAA, mangstrom, mÅ ,
+  micron       | 1e-06 m         |                                                                   ,
+  mlyr         | 9.46073e+12 m   | millilightyear                                                    ,
+  mm           | 0.001 m         | millimeter                                                        ,
+  mpc          | 3.08568e+13 m   | milliparsec                                                       ,
+  msolRad      | 695700 m        | milliR_sun, milliRsun                                             ,
+  nAU          | 149.598 m       | nau, nanoastronomical_unit                                        ,
+  nlyr         | 9.46073e+06 m   | nanolightyear                                                     ,
+  nm           | 1e-09 m         | nanometer                                                         ,
+  npc          | 3.08568e+07 m   | nanoparsec                                                        ,
+  nsolRad      | 0.6957 m        | nanoR_sun, nanoRsun                                               ,
+  pAU          | 0.149598 m      | pau, picoastronomical_unit                                        ,
+  pc           | 3.08568e+16 m   | parsec                                                            ,
+  plyr         | 9460.73 m       | picolightyear                                                     ,
+  pm           | 1e-12 m         | picometer                                                         ,
+  ppc          | 30856.8 m       | picoparsec                                                        ,
+  psolRad      | 0.0006957 m     | picoR_sun, picoRsun                                               ,
+  qAU          | 1.49598e-19 m   | qau, quectoastronomical_unit                                      ,
+  qlyr         | 9.46073e-15 m   | quectolightyear                                                   ,
+  qm           | 1e-30 m         | quectometer                                                       ,
+  qpc          | 3.08568e-14 m   | quectoparsec                                                      ,
+  qsolRad      | 6.957e-22 m     | quectoR_sun, quectoRsun                                           ,
+  rAU          | 1.49598e-16 m   | rau, rontoastronomical_unit                                       ,
+  rlyr         | 9.46073e-12 m   | rontolightyear                                                    ,
+  rm           | 1e-27 m         | rontometer                                                        ,
+  rpc          | 3.08568e-11 m   | rontoparsec                                                       ,
+  rsolRad      | 6.957e-19 m     | rontoR_sun, rontoRsun                                             ,
+  solRad       | 6.957e+08 m     | R_sun, Rsun                                                       ,
+  uAU          | 149598 m        | uau, µAU, µau, μAU, μau, microastronomical_unit                   ,
+  ulyr         | 9.46073e+09 m   | µlyr, μlyr, microlightyear                                        ,
+  um           | 1e-06 m         | µm, μm, micrometer                                                ,
+  upc          | 3.08568e+10 m   | µpc, μpc, microparsec                                             ,
+  usolRad      | 695.7 m         | µsolRad, μsolRad, microR_sun, microRsun                           ,
+  yAU          | 1.49598e-13 m   | yau, yoctoastronomical_unit                                       ,
+  ylyr         | 9.46073e-09 m   | yoctolightyear                                                    ,
+  ym           | 1e-24 m         | yoctometer                                                        ,
+  ypc          | 3.08568e-08 m   | yoctoparsec                                                       ,
+  ysolRad      | 6.957e-16 m     | yoctoR_sun, yoctoRsun                                             ,
+  zAU          | 1.49598e-10 m   | zau, zeptoastronomical_unit                                       ,
+  zlyr         | 9.46073e-06 m   | zeptolightyear                                                    ,
+  zm           | 1e-21 m         | zeptometer                                                        ,
+  zpc          | 3.08568e-05 m   | zeptoparsec                                                       ,
+  zsolRad      | 6.957e-13 m     | zeptoR_sun, zeptoRsun                                             ,
+]
+True True
+J
+Ry
+eV
+erg
+foe

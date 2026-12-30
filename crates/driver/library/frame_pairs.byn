@@ -13,11 +13,12 @@ such order is known.
 
 from frame_keys import (
     close_numbers,
-    few_numbers,
+    group_numbers,
     key_order,
     many_pairs,
     paired_keys,
     short_runs,
+    sorted_group_numbers,
 )
 from frame_lookup import SHORT
 from frame_order import run_starts
@@ -173,18 +174,21 @@ def _marked(
 
 def pair_numbers(
     first: Array[i64, 1], second: Array[i64, 1], first_floats: Array[f64, 1],
-    second_floats: Array[f64, 1], known: Array[i64, 1], close: bool, few: bool,
+    second_floats: Array[f64, 1], known: Array[i64, 1], close: bool, few: bool, unsorted: bool,
 ) -> Array[i64, 1]:
     """One number for each row from two columns of its key, equal and in order as `paired_keys`
-    gives them, with `close` as close together, and with `few` as `few_numbers` gives them. `known`
+    gives them, with `close` as close together, and with `few` as `group_numbers` gives them for
+    reductions that are `unsorted`, and else as `sorted_group_numbers` does. `known`
     is what `pair_rows` gave for the two columns. When it holds the rows and `close` is false, the
     numbers lie too far apart for a table with a place for each, so that the reductions read the
     rows in that order. Cost: one pass over the rows, or what `close_numbers` of the floats,
-    `paired_keys` and `few_numbers` cost."""
+    `paired_keys` and `group_numbers` cost."""
     rows = len(known)
     if rows == 0:
         paired = _paired(first, second, first_floats, second_floats, close)
-        return few_numbers(paired, False) if few else paired
+        if not few:
+            return paired
+        return group_numbers(paired, False) if unsorted else sorted_group_numbers(paired, False)
     result = Array.zeros(rows, dtype=i64)
     step = 1 if close else 2 * rows
     number = -step

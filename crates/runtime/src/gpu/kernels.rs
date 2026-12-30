@@ -124,9 +124,10 @@ pub(super) fn lacks(words: &[u32], able: &Abilities) -> Option<&'static str> {
 /// `block` is the loop's run of arguments, with its first words left for this function to fill
 /// in; `buffers` are the arrays the loop uses.
 ///
-/// Cost: some tens of microseconds to start, the kernel's first use on the device, a few
-/// milliseconds more to build it, and 8 bytes of device memory for each 256 iterations of each
-/// reduction, kept for the next loop.
+/// Cost: some tens of microseconds to start, and 8 bytes of device memory for each 256 iterations
+/// of each reduction, kept for the next loop. The kernel's first use on the device adds the time
+/// the driver takes to build it: a few milliseconds for a short loop, and a few seconds for one
+/// that calls `math.sin` with a driver that computes on the processor.
 ///
 /// # Errors
 ///
@@ -325,7 +326,11 @@ impl Recorder<'_> {
 
 impl Work {
     /// The pipelines of `kernel` on `device`, built now if this is its first use there.
-    fn built(&mut self, device: &Device, kernel: &Kernel<'_>) -> Result<(u64, u64), Fault> {
+    pub(super) fn built(
+        &mut self,
+        device: &Device,
+        kernel: &Kernel<'_>,
+    ) -> Result<(u64, u64), Fault> {
         let key = kernel.words.as_ptr().addr();
         if let Some(built) = self.kernels.get(&key) {
             return Ok((built.main, built.combine));
@@ -349,21 +354,30 @@ impl Work {
             (device.calls.create_module)(device.handle, &raw const request, null(), &raw mut module)
         };
         device.check(answer, "build a kernel")?;
-        let main = self.pipeline(device, module, c"main");
-        let combine = if kernel.reductions == 0 {
-            Ok(0)
-        } else {
-            self.pipeline(device, module, c"combine")
-        };
+        let built = self.pipelines(device, module, kernel.reductions > 0);
         // SAFETY: a pipeline does not need its module once it is made.
         unsafe { (device.calls.destroy_module)(device.handle, module, null()) };
-        let built = Built {
-            main: main?,
-            combine: combine?,
-        };
+        let built = built?;
         let pipelines = (built.main, built.combine);
         self.kernels.insert(key, built);
         Ok(pipelines)
+    }
+
+    /// Compiles `module`'s entry points for `device`, `combine` too when the loop `reduces`.
+    fn pipelines(&self, device: &Device, module: u64, reduces: bool) -> Result<Built, Fault> {
+        let main = self.pipeline(device, module, c"main")?;
+        if !reduces {
+            return Ok(Built { main, combine: 0 });
+        }
+        let combine = self.pipeline(device, module, c"combine");
+        if combine.is_err() {
+            // SAFETY: the pipeline was just made, and no commands use it.
+            unsafe { (device.calls.destroy_pipeline)(device.handle, main, null()) };
+        }
+        Ok(Built {
+            main,
+            combine: combine?,
+        })
     }
 
     /// Compiles the entry point `name` of `module` for `device`.

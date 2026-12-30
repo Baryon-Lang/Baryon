@@ -99,6 +99,7 @@ jobs:
           cargo xtask check-conflicts
           cargo xtask check-roadmap
           cargo xtask check-links
+          cargo xtask check-notices
       - name: Restore the build cache
         if: steps.scope.outputs.markdown_only != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
