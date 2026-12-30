@@ -1,0 +1,254 @@
+"""Internal file of the image library (roadmap 4.8.166): GIMP's Convolution Matrix, a sum over the
+pixels around each one with weights of the caller's own. A program cannot import this file.
+
+Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what the settings do. What it
+leaves open was settled by measuring what GIMP 3.2.2 gives, as `sources.md` in
+`crates/driver/tests/fixtures/gimp` says.
+"""
+
+from images_blur import Border
+from images_tables import Tables
+
+_BANDS: Final = 16  # the parts of a large picture that the cores share out
+_BAND_LEAST: Final = 16  # rows of a part, so that few are read for two of them
+_LOW: Final = 128  # a picture of fewer rows is not taken in parts, which would be too few
+
+
+class _Rows(Struct):
+    """Rows of the picture that lie under the matrix, with what lies past the edges on either
+    side."""
+
+    light: Array[f64, 2]  # the colours of each pixel after each other
+    # The same for the alpha by which a colour counts, once for each colour of a pixel, and for the
+    # alpha of each pixel. Both are empty where every pixel is opaque.
+    weight: Array[f64, 2]
+    alpha: Array[f64, 2]
+
+
+def balance(weights: Array[f64, 2]) -> tuple[f64, f64]:
+    """The divisor and offset of GIMP's Normalize, which keep the brightness: the sum of the
+    weights and 0; for a negative sum, its size and 1, which turns the result into a negative; and
+    for a sum of 0, 1 and a half, so that a flat area becomes a middling grey."""
+    total = weights.sum()
+    if total > 0.0:
+        return (total, 0.0)
+    return (-total, 1.0) if total < 0.0 else (1.0, 0.5)
+
+
+def convolved[T: Number](
+    samples: Array[T, 3],
+    weights: Array[f64, 2],
+    divisor: f64,
+    offset: f64,
+    border: Border,
+    weigh: bool,
+    tables: Tables,
+    load: Callable[[T, Tables], f64],
+    share: Callable[[T, Tables], f64],
+    store: Callable[[f64, Tables], T],
+    keep: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
+    """Convolution Matrix: each number becomes the sum of those around it times `weights`, divided
+    by `divisor`, plus `offset`. The matrix lies over the picture as it is written, not turned
+    round, with its middle on the pixel. It has odd sides, 5 in GIMP.
+
+    With `weigh`, GIMP's Alpha-weighting, colours count by their alpha and the alphas by their
+    share of the opacity under the matrix. As in GIMP the colours are not divided by the new alpha,
+    so they darken where the picture is half clear.
+
+    `samples` have 1 to 4 channels, of which an even last one is an alpha. `load` gives the light of
+    a sample and `share` an alpha, and `store` and `keep` are the ways back, all from `tables`."""
+    rows, columns, channels = samples.shape
+    has_alpha = channels % 2 == 0
+    colors = channels - 1 if has_alpha else channels
+    high, wide = weights.shape
+    up = high // 2
+    is_opaque = not has_alpha and border != Border.NONE
+    whole = abs(weights).sum()
+    clear = 0 if is_opaque else 1
+    around = columns + wide - 1
+    result = Array.zeros((rows, columns, channels), T)
+    if columns == 0:
+        return result
+    if rows < _LOW:
+        # Every row is read once, and then each core adds up what it needs. With a border of one
+        # colour, a row of it comes last, for all the rows past the edges.
+        is_repeated = border == Border.CLAMP or border == Border.LOOP
+        size = rows if is_repeated else rows + 1
+        under = _Rows(
+            Array.zeros((size, around * colors), f64),
+            Array.zeros((clear * size, around * colors), f64),
+            Array.zeros((clear * size, around), f64),
+        )
+        for at in prange(size):
+            one = _Rows(
+                Array.zeros((1, around * colors), f64), Array.zeros((clear, around * colors), f64),
+                Array.zeros((clear, around), f64),
+            )
+            _read(one, 0, samples, at, wide // 2, border, weigh, tables, load, share)
+            under.light[at, :] = one.light[0, :]
+            if not is_opaque:
+                under.weight[at, :] = one.weight[0, :]
+                under.alpha[at, :] = one.alpha[0, :]
+        for row in prange(rows):
+            made = Array.zeros((columns, channels), T)
+            lines = Array.zeros(high, int)
+            for i in range(high):
+                source = row + i - up
+                is_there = is_repeated or 0 <= source < rows
+                lines[i] = _place(source, rows, border) if is_there else rows
+            _add_up(made, under, lines, weights, whole, divisor, offset, weigh, tables, store, keep)
+            result[row, :, :] = made
+        return result
+    tall = max(_BAND_LEAST, (rows + _BANDS - 1) // _BANDS)
+    bands = (rows + tall - 1) // tall
+    # Within a band each row but the first few is read once.
+    parts = Array.zeros((bands, tall, columns, channels), T)
+    for band in prange(bands):
+        near = _Rows(
+            Array.zeros((high, around * colors), f64),
+            Array.zeros((clear * high, around * colors), f64),
+            Array.zeros((clear * high, around), f64),
+        )
+        line = Array.zeros((columns, channels), T)
+        lines = Array.zeros(high, int)
+        first = band * tall
+        for row in range(first - up, first + up):
+            _read(
+                near, (row + up) % high, samples, row, wide // 2, border, weigh, tables, load, share
+            )
+        for row in range(first, min(first + tall, rows)):
+            _read(
+                near, (row + 2 * up) % high, samples, row + up, wide // 2, border, weigh, tables,
+                load, share,
+            )
+            for i in range(high):
+                lines[i] = (row + i) % high
+            _add_up(line, near, lines, weights, whole, divisor, offset, weigh, tables, store, keep)
+            parts[band, row - first, :, :] = line
+    for row in prange(rows):
+        result[row, :, :] = parts[row // tall, row % tall, :, :]
+    return result
+
+
+def _add_up[T: Number](
+    made: InOut[Array[T, 2]],
+    under: _Rows,
+    lines: Array[int, 1],
+    weights: Array[f64, 2],
+    whole: f64,
+    divisor: f64,
+    offset: f64,
+    weigh: bool,
+    tables: Tables,
+    store: Callable[[f64, Tables], T],
+    keep: Callable[[f64, Tables], T],
+) -> None:
+    """Makes a row of the new picture from the rows of `under` that lie under the matrix, one of
+    `lines` for each row of `weights`."""
+    columns, channels = made.shape
+    has_alpha = channels % 2 == 0
+    colors = channels - 1 if has_alpha else channels
+    sums = Array.zeros(columns * colors, f64)
+    alphas = Array.zeros(columns if has_alpha else 0, f64)
+    seen = alphas.copy()
+    for i in range(weights.shape[0]):
+        line = lines[i]
+        for j in range(weights.shape[1]):
+            weight = weights[i, j]
+            if weight == 0.0:
+                continue
+            if under.alpha.size == 0:
+                _add(sums, under.light, line, j * colors, weight)
+            else:
+                _add_weighed(sums, under, line, j * colors, weight)
+            if has_alpha:
+                _add(alphas, under.alpha, line, j, weight)
+                _add(seen, under.alpha, line, j, abs(weight))
+    for column in range(columns):
+        for color in range(colors):
+            made[column, color] = store(sums[column * colors + color] / divisor + offset, tables)
+        if has_alpha:
+            alpha = alphas[column]
+            if weigh:
+                alpha = alpha * whole / seen[column] if seen[column] > 0.0 else 0.0
+            made[column, colors] = keep(alpha / divisor + offset, tables)
+
+
+def _read[T: Number](
+    under: InOut[_Rows],
+    at: int,
+    samples: Array[T, 3],
+    row: int,
+    back: int,
+    border: Border,
+    weigh: bool,
+    tables: Tables,
+    load: Callable[[T, Tables], f64],
+    share: Callable[[T, Tables], f64],
+) -> None:
+    """Puts the `row` of the picture, which may lie past its edges, into the row `at` of `under`,
+    with `back` pixels before it and after it."""
+    rows, columns, channels = samples.shape
+    has_alpha = channels % 2 == 0
+    colors = channels - 1 if has_alpha else channels
+    width = columns + 2 * back
+    is_clear = under.alpha.size > 0
+    is_repeated = border == Border.CLAMP or border == Border.LOOP
+    inside = 0 <= row < rows
+    fill = 1.0 if border == Border.WHITE else 0.0
+    if inside or is_repeated:
+        source = _place(row, rows, border)
+        for column in range(columns):
+            for color in range(colors):
+                light = load(samples[source, column, color], tables)
+                under.light[at, (back + column) * colors + color] = light
+        if is_clear:
+            for column in range(columns):
+                alpha = share(samples[source, column, colors], tables) if has_alpha else 1.0
+                under.alpha[at, back + column] = alpha
+    for x in range(width):
+        if (inside or is_repeated) and back <= x < back + columns:
+            continue
+        if is_repeated:
+            near = back + _place(x - back, columns, border)
+            for color in range(colors):
+                under.light[at, x * colors + color] = under.light[at, near * colors + color]
+            if is_clear:
+                under.alpha[at, x] = under.alpha[at, near]
+        else:
+            for color in range(colors):
+                under.light[at, x * colors + color] = fill
+            if is_clear:
+                under.alpha[at, x] = 0.0 if border == Border.NONE else 1.0
+    if is_clear:
+        for x in range(width):
+            for color in range(colors):
+                under.weight[at, x * colors + color] = under.alpha[at, x] if weigh else 1.0
+
+
+def _place(place: int, size: int, border: Border) -> int:
+    """The row or column inside the picture, which has `size` of them, that stands for `place`."""
+    return place % size if border == Border.LOOP else max(0, min(size - 1, place))
+
+
+def _add(
+    sums: InOut[Array[f64, 1]], numbers: Array[f64, 2], line: int, start: int, weight: f64
+) -> None:
+    """Adds the numbers of a `line` from `start` on, times `weight`, to `sums`. In a loop of its own
+    the processor takes several at once."""
+    assert 0 <= line < numbers.shape[0] and start + sums.size <= numbers.shape[1]
+    with unsafe:
+        for x in range(sums.size):
+            sums.unchecked[x] += weight * numbers.unchecked[line, start + x]
+
+
+def _add_weighed(
+    sums: InOut[Array[f64, 1]], under: _Rows, line: int, start: int, weight: f64
+) -> None:
+    """The same for the light of a `line` of `under`, each number also times its alpha."""
+    assert 0 <= line < under.weight.shape[0] and start + sums.size <= under.weight.shape[1]
+    with unsafe:
+        for x in range(sums.size):
+            share = weight * under.weight.unchecked[line, start + x]
+            sums.unchecked[x] += share * under.light.unchecked[line, start + x]

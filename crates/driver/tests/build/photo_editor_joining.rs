@@ -60,7 +60,7 @@ fn the_example_photo_editor_joins_two_pictures() -> io::Result<()> {
         // Without the mask, Layer, Mask by brightness, the last row, which lies below the screen.
         (
             "key ctrl+z sleep 0.3 mousemove 204 22 click 1 sleep 0.2 \
-             search --name Baryon windowmove 0 -240 sleep 0.3 mousemove 204 265 click 1 \
+             search --name Baryon windowmove 0 -240 sleep 0.3 mousemove 204 289 click 1 \
              search --name Baryon windowmove 0 0",
             [white, night],
         ),

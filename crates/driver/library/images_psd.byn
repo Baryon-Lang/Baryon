@@ -24,6 +24,7 @@ from images_knockout import Knockout
 from images_layered import Layer, layered
 from images_limit import MOST_PIXELS
 from images_modes import mode_name
+from images_tiles import Pattern
 from psd_adjustments import adjustment_in
 from psd_artboards import cut_to_artboard
 from psd_drawn import draw
@@ -42,7 +43,8 @@ from psd_extras import (
     paths_in,
 )
 from psd_masks import follow_outline, is_too_far, mask_of, off_mask
-from psd_parts import Plane, bad_psd
+from psd_parts import DENSEST, Plane, bad_psd, take_room
+from psd_patterns import take_tile
 from psd_planes import full_plane, is_soft, joined, selection_of, shares_in
 from psd_read import (
     COLORS,
@@ -94,8 +96,11 @@ def photoshop_picture(
         kind = "CMYK" if file.mode == 4 else "Lab" if file.mode == 9 else "multichannel"
         raise bad_psd(f"{kind} colours are not read: change the mode to RGB in Photoshop")
     left_out: list[str] = []
-    draw(file)
-    layers = _stack(file, left_out)
+    # What layers may need that the file only describes: as much as the largest picture with alpha,
+    # and as packed bytes of the file's length could hold.
+    room = 4 * max(file.depth // 8, 1) * min(most_pixels, 1 << 50) + DENSEST * len(file.data)
+    draw(file, room)
+    layers = _stack(file, left_out, room)
     colors = 3 if file.mode == COLORS else 1
     if file.channels < colors:
         raise bad_psd("the flat picture has too few channels")
@@ -120,8 +125,11 @@ def photoshop_picture(
     )
 
 
-def _stack(file: Psd, left_out: InOut[list[str]]) -> Raises[list[Layer], OSError]:
-    """The layers of `file`, nested. The words for what they lose go into `left_out`."""
+def _stack(
+    file: Psd, left_out: InOut[list[str]], room: InOut[int]
+) -> Raises[list[Layer], OSError]:
+    """The layers of `file`, nested. The words for what they lose go into `left_out`, and what is
+    drawn for them is taken from `room`, that of `take_room`."""
     # Each list holds the layers so far of one group inside the one before it. `bases` has where the
     # file has the last of them, or -1, and `is_clipping` whether that is a group that `_clip` made.
     waiting: list[list[Layer]] = [[]]
@@ -153,9 +161,9 @@ def _stack(file: Psd, left_out: InOut[list[str]]) -> Raises[list[Layer], OSError
             is_clipping.pop()
             bases.pop()
             made = Layer.group(waiting.pop(), pass_through=given.mode == "pass")
-        _set_look(file, given, made)
+        _set_look(file, given, made, room)
         if made.is_group:
-            cut_to_artboard(file, given, made)
+            cut_to_artboard(file, given, made, room)
         if made.adjustment is None and not given.is_clipped:
             made.knockout = knockout_of(file, given, len(waiting) == 1)
         is_cut = made.is_group and has_outer(made.effects) and _is_cut(made.layers, file)
@@ -357,8 +365,11 @@ def _alpha_of(
     return found
 
 
-def _set_look(file: Psd, given: PsdLayer, made: InOut[Layer]) -> Raises[None, OSError]:
-    """Gives `made` the name, look and mask of `given`."""
+def _set_look(
+    file: Psd, given: PsdLayer, made: InOut[Layer], room: InOut[int]
+) -> Raises[None, OSError]:
+    """Gives `made` the name, look and mask of `given`. A mask as large as the picture takes from
+    `room`, that of `take_room`."""
     made.name = given.name.copy()
     made.in_numbers = file.depth != 32  # Photoshop keeps floats as light
     made.visible = not given.is_hidden
@@ -369,11 +380,19 @@ def _set_look(file: Psd, given: PsdLayer, made: InOut[Layer]) -> Raises[None, OS
         made.gamma = TEXT_GAMMA
     if made.adjustment is None:
         made.effects = effects_in(file, given)[0].copy()
+        for effect in made.effects:
+            match effect.pattern:
+                case Pattern() as pattern:
+                    take_tile(room, pattern)
+                case None:
+                    pass
     if not made.pass_through:
         made.mode = _mode(given)
     box = (given.left, given.top, given.right, given.bottom)
     if not made.has_pixels():
         box = (0, 0, file.width, file.height)
+        if given.has_mask:
+            take_room(room, 4 * file.width * file.height)
     elif given.right == given.left or given.bottom == given.top:
         return
     shares = mask_of(file, given, box, not made.has_pixels())
@@ -383,7 +402,7 @@ def _set_look(file: Psd, given: PsdLayer, made: InOut[Layer]) -> Raises[None, OS
         made.mask = selection_of(off_mask(file, given, box))
         made.mask_is_off = made.mask is not None
     if made.has_pixels() and has_outer(made.effects) and is_fill(given):
-        follow_outline(file, given, made)
+        follow_outline(file, given, made, room)
 
 
 def _mode(given: PsdLayer) -> Raises[Blend, OSError]:

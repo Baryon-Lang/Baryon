@@ -62,9 +62,15 @@ def glass(light: tuple[f64, f64, f64], color: tuple[f64, f64, f64]) -> tuple[f64
 def cleared(case: int, rgb: tuple[f64, f64, f64]) -> tuple[f64, f64, f64, f64]:
     """The red, green, blue and alpha of the sRGB numbers `rgb` after a colour to alpha of
     `hues.py`."""
-    if case == 0:
-        return color_to_alpha(rgb, (1.0, 1.0, 1.0), 0.0, 1.0)
     green = (encoded(0.2), encoded(0.5), encoded(0.1))
-    if case == 1:
-        return color_to_alpha(rgb, green, 0.0, 1.0)
-    return color_to_alpha(rgb, green, 0.1, 0.6)
+    color = (1.0, 1.0, 1.0) if case == 0 else green
+    clear, opaque = (0.1, 0.6) if case == 2 else (0.0, 1.0)
+    alpha, share = color_to_alpha(rgb, color, clear, opaque)
+    if alpha == 0.0:
+        return (rgb[0], rgb[1], rgb[2], alpha)
+    return (
+        color[0] + (rgb[0] - color[0]) / share,
+        color[1] + (rgb[1] - color[1]) / share,
+        color[2] + (rgb[2] - color[2]) / share,
+        alpha,
+    )

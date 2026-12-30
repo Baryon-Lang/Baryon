@@ -7,9 +7,9 @@ use crate::opcode::Opcode;
 use crate::{FailedCheck, Failure};
 use mir::{
     BinaryOperator, BlockId, Check, Constant, ConstantValue, Local, LocalKind, Operand, Piece,
-    ReductionOperator, Rvalue, TerminatorKind,
+    Place, Projection, ReductionOperator, Rvalue, StatementKind, TerminatorKind,
 };
-use types::{FormatSpec, Mode};
+use types::{FormatSpec, Mode, Type, TypeKind};
 
 /// Each check that can fail is listed with its place in the source, so the host can report it.
 #[test]
@@ -127,4 +127,34 @@ fn unsupported_bodies_are_refused() {
         "a loop on a GPU does not support `**` of floats yet"
     );
     assert_eq!(refused.span(), Some(span(10)));
+}
+
+/// A part of a tuple no device can hold, such as a text, stops a loop only where the loop uses it
+/// (issue #3398).
+#[test]
+fn a_part_no_device_holds_is_refused_where_it_is_used() {
+    let database = Database::default();
+    let types = Types::new(&database);
+    let items = vec![types.str, types.array, types.f64];
+    let tuple = Type::new(&database, TypeKind::Tuple(items));
+    let part = |index| Place::from(Local::new(2)).project(Projection::Field(index));
+    let mut body = iteration(&types, &[("pair", tuple, Mode::Borrow)]);
+    let number = body.push_local(types.f64, LocalKind::Temporary, span(0));
+    let element = part(1).project(Projection::Index(vec![Local::new(1)]));
+    body.blocks.push(block(
+        vec![
+            (number.into(), Rvalue::Use(Operand::Copy(part(2)))),
+            (element, Rvalue::Use(copy(number.index()))),
+        ],
+        TerminatorKind::Return,
+    ));
+    compile(&database, &body, &[]).unwrap();
+    let text = body.push_local(types.str, LocalKind::Temporary, span(0));
+    let used = Rvalue::Use(Operand::Copy(part(0)));
+    body.blocks[0].statements[0].kind = StatementKind::Assign(text.into(), used);
+    let refused = compile(&database, &body, &[]).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "a loop on a GPU does not support a value of type `str` yet"
+    );
 }

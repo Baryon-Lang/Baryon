@@ -9,8 +9,31 @@ that 8-bit samples are the same; `THIRD-PARTY-NOTICES.md` has its license.
 
 from math import floor, isfinite
 
-from images_depth import from_byte, from_float, from_word, nearest_byte, nearest_word, to_float
-from images_resample import Resampling, divided, multiplied
+from images_between import (
+    RUN,
+    Run,
+    around,
+    before,
+    bicubic,
+    bicubic_run,
+    bilinear,
+    bilinear_run,
+    read,
+)
+from images_depth import from_byte, from_float, from_word, nearest_word, to_float
+from images_resample import (
+    Resampling,
+    divided,
+    multiplied,
+    parted_byte,
+    parted_float,
+    parted_word,
+    times_byte,
+    times_float,
+    times_word,
+)
+
+_MANY: Final = 256  # samples a row must have for `Run` to pay
 
 # The numbers of a formula, in the order of Pillow's `data`. An affine one has 0 in the last two.
 Numbers = tuple[f64, f64, f64, f64, f64, f64, f64, f64]
@@ -113,7 +136,7 @@ def mapped(
     if filter == Resampling.NEAREST and mapping.is_near(size):
         return _stepped_through(samples, size, mapping.numbers, outside)
     return _mapped(
-        samples, size, mapping, filter, outside, 255.0, from_byte, nearest_byte, _lower_byte
+        samples, size, mapping, filter, outside, times_byte, parted_byte, from_byte, _lower_byte
     )
 
 
@@ -123,7 +146,7 @@ def mapped(
 ) -> Array[u16, 3]:
     """The same for 16-bit `samples`, to the nearest."""
     return _mapped(
-        samples, size, mapping, filter, outside, 65535.0, from_word, nearest_word, nearest_word
+        samples, size, mapping, filter, outside, times_word, parted_word, from_word, nearest_word
     )
 
 
@@ -137,13 +160,13 @@ def mapped(
     if filter == Resampling.NEAREST and mapping.is_near(size):
         return _stepped_through(samples, size, mapping.numbers, outside)
     return _mapped(
-        samples, size, mapping, filter, outside, 1.0, from_float, to_float, to_float
+        samples, size, mapping, filter, outside, times_float, parted_float, from_float, to_float
     )
 
 
 def _lower_byte(number: f64) -> u8:
     """`number` clipped to 0 to 255 and rounded down."""
-    return u8(int(min(max(number, 0.0), 255.0)))
+    return u8(int(min(max(number, 0.0), 255.0)) & 255)
 
 
 def _scaled[T: Number](
@@ -200,23 +223,45 @@ def _stepped_through[T: Number](
     lean, down = _parts(b), _parts(e)
     out: Array[T, 3] = Array.zeros((height, width, channels), T)
     for row in prange(height):
-        x = left + row * lean
-        y = top + row * down
-        for column in range(width):
-            if x < 0 or x >= columns * 65536 or y < 0 or y >= rows * 65536:
-                for channel in range(channels):
-                    out[row, column, channel] = outside[0, 0, channel]
-            elif channels == 3:
-                # Written out, a tenth faster than the loop.
-                out[row, column, 0] = samples[y >> 16, x >> 16, 0]
-                out[row, column, 1] = samples[y >> 16, x >> 16, 1]
-                out[row, column, 2] = samples[y >> 16, x >> 16, 2]
-            else:
-                for channel in range(channels):
-                    out[row, column, channel] = samples[y >> 16, x >> 16, channel]
-            x += right
-            y += sink
+        x, y = left + row * lean, top + row * down
+        # A row crosses the old picture once, so the pixels inside are all beside each other.
+        across = _within(x, right, columns * 65536, width)
+        along = _within(y, sink, rows * 65536, width)
+        first = max(across[0], along[0])
+        last = max(first, min(across[1], along[1]))
+        for column in range(first):
+            for channel in range(channels):
+                out[row, column, channel] = outside[0, 0, channel]
+        for column in range(last, width):
+            for channel in range(channels):
+                out[row, column, channel] = outside[0, 0, channel]
+        with unsafe:
+            for column in range(first, last):
+                line, place = (y + column * sink) >> 16, (x + column * right) >> 16
+                if channels == 1:
+                    out[row, column, 0] = samples.unchecked[line, place, 0]
+                elif channels == 3:
+                    out[row, column, 0] = samples.unchecked[line, place, 0]
+                    out[row, column, 1] = samples.unchecked[line, place, 1]
+                    out[row, column, 2] = samples.unchecked[line, place, 2]
+                else:
+                    for channel in range(channels):
+                        out[row, column, channel] = samples.unchecked[line, place, channel]
     return out
+
+
+def _within(start: int, step: int, end: int, count: int) -> tuple[int, int]:
+    """The first of `count` steps from `start` on that is inside 0 to `end`, and the first after it
+    that no longer is; the same number twice when none is."""
+    if step == 0:
+        return (0, count) if start >= 0 and start < end else (0, 0)
+    # Rounded up: how many steps it takes to come to the near side and to the far one.
+    if step > 0:
+        first, last = -(start // step), (end - start + step - 1) // step
+    else:
+        first, last = (start - end) // -step + 1, start // -step + 1
+    first = max(0, min(first, count))
+    return (first, max(first, min(last, count)))
 
 
 def _parts(number: f64) -> int:
@@ -226,17 +271,17 @@ def _parts(number: f64) -> int:
 
 def _mapped[T: Number](
     samples: Array[T, 3], size: tuple[int, int], mapping: Mapping, filter: Resampling,
-    outside: Array[T, 3], white: f64, load: Callable[[T], f64], store: Callable[[f64], T],
-    store_mean: Callable[[f64], T],
+    outside: Array[T, 3], times: Callable[[T, T], T], parted: Callable[[T, T], T],
+    load: Callable[[T], f64], store: Callable[[f64], T],
 ) -> Array[T, 3]:
-    """`mapped` for any number type, whose full scale is `white`; `store_mean` rounds what is read
-    between samples. Colours count by their alpha, as in `resized`."""
+    """`mapped` for any number type; `store` rounds what is read between samples. Colours count by
+    their alpha, as in `resized`, with `times` and `parted` for that."""
     if filter == Resampling.NEAREST or samples.shape[2] % 2 == 1:
-        return _placed(samples, size, mapping, filter, outside, load, store_mean)
-    premultiplied = multiplied(samples, white, load, store)
-    ink = multiplied(outside, white, load, store)
-    out = _placed(premultiplied, size, mapping, filter, ink, load, store_mean)
-    return divided(out, white, load, store)
+        return _placed(samples, size, mapping, filter, outside, load, store)
+    premultiplied = multiplied(samples, times)
+    ink = multiplied(outside, times)
+    out = _placed(premultiplied, size, mapping, filter, ink, load, store)
+    return divided(out, parted)
 
 
 def _placed[T: Number](
@@ -245,12 +290,22 @@ def _placed[T: Number](
 ) -> Array[T, 3]:
     """The new picture by the formula of `mapping`, each channel by itself."""
     if mapping.method == Transform.AFFINE:
-        return _looked_up(samples, size, mapping.numbers, filter, outside, _affine, load, store)
+        return _chosen(samples, size, mapping.numbers, filter, outside, _affine, load, store)
     if mapping.method == Transform.PERSPECTIVE:
-        return _looked_up(
-            samples, size, mapping.numbers, filter, outside, _perspective, load, store
-        )
-    return _looked_up(samples, size, mapping.numbers, filter, outside, _quad, load, store)
+        return _chosen(samples, size, mapping.numbers, filter, outside, _perspective, load, store)
+    return _chosen(samples, size, mapping.numbers, filter, outside, _quad, load, store)
+
+
+def _chosen[T: Number](
+    samples: Array[T, 3], size: tuple[int, int], numbers: Numbers, filter: Resampling,
+    outside: Array[T, 3], placed: Callable[[Numbers, f64, f64], tuple[f64, f64]],
+    load: Callable[[T], f64], store: Callable[[f64], T],
+) -> Array[T, 3]:
+    """The new picture by the faster of two ways to the same one, with the places that `placed`
+    gives."""
+    if filter != Resampling.NEAREST and size[0] * samples.shape[2] >= _MANY:
+        return _in_runs(samples, size, numbers, filter, outside, placed, load, store)
+    return _looked_up(samples, size, numbers, filter, outside, placed, load, store)
 
 
 def _affine(numbers: Numbers, x: f64, y: f64) -> tuple[f64, f64]:
@@ -295,92 +350,88 @@ def _looked_up[T: Number](
                     out[row, column, channel] = samples[int(y), int(x), channel]
                 continue
             # The pixel whose centre is next to the left and above, and how far on the place is.
-            line, place = _before(y - 0.5), _before(x - 0.5)
+            line, place = before(y - 0.5), before(x - 0.5)
             under, beside = y - 0.5 - f64(line), x - 0.5 - f64(place)
             if filter == Resampling.BILINEAR:
                 if line >= 0 and line + 2 <= rows and place >= 0 and place + 2 <= columns:
                     for channel in range(channels):
-                        value = _bilinear(samples, line, place, channel, under, beside, load)
+                        value = bilinear(samples, line, place, channel, under, beside, load)
                         out[row, column, channel] = store(value)
                     continue
-                near = _around(samples, line, place, 2)
+                near = around(samples, line, place, 2)
                 for channel in range(channels):
-                    value = _bilinear(near, 0, 0, channel, under, beside, load)
+                    value = bilinear(near, 0, 0, channel, under, beside, load)
                     out[row, column, channel] = store(value)
                 continue
             if line >= 1 and line + 3 <= rows and place >= 1 and place + 3 <= columns:
-                found = _bicubic(
+                found = bicubic(
                     samples[line - 1 : line + 3, place - 1 : place + 3, :], under, beside, load
                 )
             else:
-                found = _bicubic(_around(samples, line - 1, place - 1, 4), under, beside, load)
+                found = bicubic(around(samples, line - 1, place - 1, 4), under, beside, load)
             for channel in range(channels):
                 out[row, column, channel] = store(found[channel])
     return out
 
 
-def _before(place: f64) -> int:
-    """`floor(place)` for a `place` from -1 up, without the call of a function that `floor` is on
-    most processors."""
-    return int(place) if place >= 0.0 else -1
-
-
-def _around[T: Number](samples: Array[T, 3], row: int, column: int, side: int) -> Array[T, 3]:
-    """The square of `side` by `side` pixels from `row` and `column` on. Past an edge the edge's own
-    pixel counts again."""
+def _in_runs[T: Number](
+    samples: Array[T, 3], size: tuple[int, int], numbers: Numbers, filter: Resampling,
+    outside: Array[T, 3], placed: Callable[[Numbers, f64, f64], tuple[f64, f64]],
+    load: Callable[[T], f64], store: Callable[[f64], T],
+) -> Array[T, 3]:
+    """`_looked_up` with `BILINEAR` or `BICUBIC` for large pictures: `RUN` pixels of a row at a
+    time, whose places are worked out together. Where a filter finds all it reads inside, which is
+    nearly everywhere, there is nothing left to ask for each pixel."""
     rows, columns, channels = samples.shape
-    near: Array[T, 3] = Array.zeros((side, side, channels), T)
-    for i in range(side):
-        for j in range(side):
-            line, place = min(max(row + i, 0), rows - 1), min(max(column + j, 0), columns - 1)
-            for channel in range(channels):
-                near[i, j, channel] = samples[line, place, channel]
-    return near
-
-
-def _bilinear[T: Number](
-    samples: Array[T, 3], row: int, column: int, channel: int, down: f64, right: f64,
-    load: Callable[[T], f64],
-) -> f64:
-    """The mean of the four samples around the place `down` and `right` of the centre of the pixel
-    at `row` and `column`, by how near each is. The sums are written as in Pillow, since another
-    order now and then rounds down to the byte below."""
-    upper = _between(samples, row, column, channel, right, load)
-    return upper + (_between(samples, row + 1, column, channel, right, load) - upper) * down
-
-
-def _between[T: Number](
-    samples: Array[T, 3], row: int, column: int, channel: int, right: f64, load: Callable[[T], f64]
-) -> f64:
-    """The value `right` of the way from `column` to the next, in `row`."""
-    first = load(samples[row, column, channel])
-    return first + (load(samples[row, column + 1, channel]) - first) * right
-
-
-def _bicubic[T: Number](
-    near: Array[T, 3], down: f64, right: f64, load: Callable[[T], f64]
-) -> Fixed[f64, (4,)]:
-    """For each channel the cubic through the sixteen pixels `near` a place, `down` and `right` of
-    the centre of the second one in the second row. It is Keys's with his a = -1, which Pillow uses
-    here though it resizes with -1/2."""
-    lines: Fixed[f64, (4, 4)] = Fixed[f64, (4, 4)].zeros()
-    found: Fixed[f64, (4,)] = Fixed[f64, (4,)].zeros()
-    for i in range(4):
-        for channel in range(near.shape[2]):
-            lines[i, channel] = _cubic(
-                load(near[i, 0, channel]), load(near[i, 1, channel]), load(near[i, 2, channel]),
-                load(near[i, 3, channel]), right,
-            )
-    for channel in range(near.shape[2]):
-        found[channel] = _cubic(
-            lines[0, channel], lines[1, channel], lines[2, channel], lines[3, channel], down
+    width, height = size
+    out: Array[T, 3] = Array.zeros((height, width, channels), T)
+    # From here to there a place has all samples inside that the filter reads.
+    first = 1.5 if filter == Resampling.BICUBIC else 0.5
+    bottom, right = f64(rows) - first, f64(columns) - first
+    for row in prange(height):
+        run = Run(
+            Array.zeros(RUN, int), Array.zeros(RUN, int), Array.zeros(RUN, f64),
+            Array.zeros(RUN, f64),
         )
-    return found
-
-
-def _cubic(before: f64, left: f64, right: f64, after: f64, at: f64) -> f64:
-    """The cubic through four values, `at` of the way from `left` to `right`."""
-    first = right - before
-    second = 2.0 * (before - left) + right - after
-    third = left - before - right + after
-    return left + at * (first + at * (second + at * third))
+        xs, ys, made = Array.zeros(RUN, f64), Array.zeros(RUN, f64), Array.zeros(RUN, T)
+        for begin in range(0, width, RUN):
+            count, inside = min(RUN, width - begin), 0
+            for i in range(count):
+                x, y = placed(numbers, f64(begin + i) + 0.5, f64(row) + 0.5)
+                xs[i], ys[i] = x, y
+                inside += int(x >= first and x < right and y >= first and y < bottom)
+            if inside == count and (filter == Resampling.BILINEAR or channels == 1):
+                for i in range(count):
+                    line, place = int(ys[i] - 0.5), int(xs[i] - 0.5)
+                    run.lines[i], run.places[i] = line, place
+                    run.unders[i] = ys[i] - 0.5 - f64(line)
+                    run.besides[i] = xs[i] - 0.5 - f64(place)
+                for channel in range(channels):
+                    if filter == Resampling.BILINEAR:
+                        bilinear_run(made, count, channel, samples, run, load, store)
+                    else:
+                        bicubic_run(made, count, channel, samples, run, load, store)
+                    for i in range(count):
+                        out[row, begin + i, channel] = made[i]
+                continue
+            if inside == count:
+                for i in range(count):
+                    line, place = int(ys[i] - 0.5), int(xs[i] - 0.5)
+                    under, beside = ys[i] - 0.5 - f64(line), xs[i] - 0.5 - f64(place)
+                    found = bicubic(
+                        samples[line - 1 : line + 3, place - 1 : place + 3, :], under, beside, load
+                    )
+                    for channel in range(channels):
+                        out[row, begin + i, channel] = store(found[channel])
+                continue
+            for i in range(count):
+                x, y = xs[i], ys[i]
+                # Written so that a place that is no number is outside.
+                if not (x >= 0.0 and x < f64(columns) and y >= 0.0 and y < f64(rows)):
+                    for channel in range(channels):
+                        out[row, begin + i, channel] = outside[0, 0, channel]
+                    continue
+                found = read(samples, x, y, filter, load)
+                for channel in range(channels):
+                    out[row, begin + i, channel] = store(found[channel])
+    return out

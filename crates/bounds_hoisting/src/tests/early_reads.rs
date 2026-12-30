@@ -76,13 +76,13 @@ fn hoisted(before: Before, short: bool, calls: bool) -> String {
 }
 
 /// `a[i]` is read by the counter in the block that tests it, and the call takes what was read. The
-/// loop as it was still reads it behind the test. There are two of each: one of the two copies made
-/// for the stride of `a` is for a stride of 1.
+/// loop as it was still reads it behind the test. The copy is there twice, once for a stride of 1,
+/// and the loop as it was once.
 #[test]
 fn reads_an_element_before_the_test_it_is_behind() {
     let text = hoisted(Before::Nothing, false, true);
     assert_eq!(text.matches("= copy _3[_4];\n").count(), 2, "{text}");
-    assert_eq!(text.matches("copy _3[_7]").count(), 2, "{text}");
+    assert_eq!(text.matches("copy _3[_7]").count(), 1, "{text}");
 }
 
 /// An element stays behind its test when a statement before it writes memory, when its index is

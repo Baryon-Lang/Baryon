@@ -26,8 +26,8 @@ def layer_names(chosen: Layer) -> list[str]:
         "New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
         "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
         "Merge group", "Effects" if chosen.adjustment is None else "Settings",
-        "Cage", "Filters", "Merge filters", "Mask by brightness",
-        "Turn mask on" if chosen.mask_is_off else "Turn mask off",
+        "Cage", "Filters", "Merge filters",
+        "Turn mask on" if chosen.mask_is_off else "Turn mask off", "Mask by brightness",
     ]
 
 
@@ -72,13 +72,13 @@ def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
         editor.merge_group()
     elif deed == 18:
         merge(editor)
-    elif deed == 19:
-        editor.add_mask(_brightness(editor))
-    elif deed == 20 and editor.mask() is not None:
+    elif deed == 19 and editor.mask() is not None:
         look = editor.look()
         look.mask_is_off = not look.mask_is_off
         editor.change_look(look)
         editor.name_step("Mask off" if look.mask_is_off else "Mask on")
+    elif deed == 20:
+        editor.add_mask(_brightness(editor))
 
 
 def _brightness(editor: Editor) -> Raises[Selection, ValueError]:
