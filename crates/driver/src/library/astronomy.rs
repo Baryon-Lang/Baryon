@@ -157,6 +157,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_stats_biweight",
     "astrobaryon_stats_blocks",
     "astrobaryon_stats_bounds",
+    "astrobaryon_stats_certain",
     "astrobaryon_stats_circular",
     "astrobaryon_stats_clip",
     "astrobaryon_stats_clipped",
