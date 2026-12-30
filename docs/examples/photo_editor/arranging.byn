@@ -25,7 +25,7 @@ def layer_names(chosen: Layer) -> list[str]:
     return [
         "New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
         "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
-        "Merge group", "Settings" if is_adjustment else "Effects",
+        "Merge group", "Effects" if chosen.adjustment is None else "Settings",
         "Cage", "Filters", "Merge filters", "Mask by brightness",
         "Turn mask on" if chosen.mask_is_off else "Turn mask off",
     ]
