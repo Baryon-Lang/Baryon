@@ -165,6 +165,12 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [Setting("Warmer", -100.0, 100.0, 0.0)]
         case Filter.OLD_PHOTOGRAPH:
             return [Setting("Strength", 0.0, 100.0, 80.0)]
+        case Filter.STRANGE_COLOURS:
+            return [
+                Setting("Red waves", 0.0, 10.0, 1.0), Setting("Red turn", -180.0, 180.0, 0.0),
+                Setting("Green waves", 0.0, 10.0, 1.0), Setting("Green turn", -180.0, 180.0, 0.0),
+                Setting("Blue waves", 0.0, 10.0, 1.0), Setting("Blue turn", -180.0, 180.0, 0.0),
+            ]
         case Filter.REDUCE_NOISE:
             return [Setting("Strength", 0.0, 6.0, 3.0)]
         case Filter.SMOOTH_SURFACES:
@@ -225,6 +231,12 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [
                 Setting("Across", 0.0, 100.0, 25.0), Setting("Down", 0.0, 100.0, 25.0),
                 Setting("Size", 10.0, 300.0, 100.0), Setting("Strength", 0.0, 200.0, 100.0),
+            ]
+        case Filter.SUN_WITH_RAYS:
+            return [
+                Setting("Across", 0.0, 100.0, 25.0), Setting("Down", 0.0, 100.0, 25.0),
+                Setting("Radius", 1.0, 1000.0, 100.0), Setting("Turn", -180.0, 180.0, 0.0),
+                Setting("Hue", -180.0, 180.0, 0.0),
             ]
         case Filter.EXPLODING_STAR:
             return [
