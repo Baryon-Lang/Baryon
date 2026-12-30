@@ -53,7 +53,7 @@ class RegionProperties(Struct):
     @property
     def area_filled(self) -> f64:
         """How many pixels it has with its holes filled."""
-        around: Array[bool, 2] = Array.zeros((3, 3)) == 0.0
+        around: Array[bool, 2] = Array.ones((3, 3), bool)
         try:
             return f64(binary_fill_holes(self.image, around).sum())
         except RuntimeError:
@@ -214,7 +214,7 @@ def _regions(
             continue
         rows = place.row_stop - place.row_start
         columns = place.column_stop - place.column_start
-        inside: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+        inside: Array[bool, 2] = Array.zeros((rows, columns), bool)
         light: Array[f64, 2] = Array.zeros((rows, columns))
         for i in range(rows):
             for j in range(columns):

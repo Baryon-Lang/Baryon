@@ -26,6 +26,7 @@ from astrobaryon_table_votable_binary import binary_row
 from astrobaryon_table_votable_cells import missing_or_plain, unescaped
 from astrobaryon_table_votable_choice import VotableChoice, table_not_found, tables_known
 from astrobaryon_table_votable_objects import VotableSystem
+from astrobaryon_table_votable_stream import stream_bytes
 from astrobaryon_units_votable import is_unit, votable_unit_read
 from xml_reader import DONE, END, START, XmlEvent, XmlReader, xml_reader
 from xml_scan import WHOLE, is_space, scan_markup, scan_section, scan_text, scan_reference
@@ -321,12 +322,26 @@ def _read_stream(
     encoding = _attribute(stream, "encoding")
     if encoding != "base64":
         raise ValueError(f"{path}: the table's rows are encoded as '{encoding}', not 'base64'")
+    if not file.reader.ending:
+        read = stream_bytes(file.reader.data, file.reader.at)
+        if read is not None:
+            rows, file.reader.at = read
+            _next(file)
+            file.bytes = rows
+            return _finish(path, file)
     parts: list[str] = []
     event = _next(file)
     while event.kind != END:
         parts.append(event.text.copy())
         event = _next(file)
     file.bytes = b64decode("".join(parts).encode())
+    _finish(path, file)
+
+
+def votable_end(path: str, file: InOut[VotableFile], at: int) -> Raises[None, ValueError]:
+    """Reads what follows the rows of text of `file`, whose table ends with the tag at the byte
+    `at`."""
+    file.reader.at = at
     _finish(path, file)
 
 
@@ -349,7 +364,7 @@ def _finish(path: str, file: InOut[VotableFile]) -> Raises[None, ValueError]:
         raise ValueError(f"{message}: {tables_known(file.tables)}")
 
 
-def _tag(data: Array[u8, 1], at: int, name: str, slash: bool) -> bool:
+def is_tag(data: Array[u8, 1], at: int, name: str, slash: bool) -> bool:
     """Whether the tag at `at` is one of the element `name`, its end tag when `slash`, whatever the
     prefix of its namespace."""
     start = at + 2 if slash else at + 1
@@ -403,13 +418,12 @@ def _text_row(
     at = file.reader.at
     at = _next_tag(path, file.reader, at)
     if int(file.reader.data[at + 1]) == _SLASH:
-        if not _tag(file.reader.data, at, "TABLEDATA", True):
+        if not is_tag(file.reader.data, at, "TABLEDATA", True):
             _fail(path, file.reader, at)
-        file.reader.at = at
-        _finish(path, file)
+        votable_end(path, file, at)
         return False
     found = scan_markup(file.reader.data, at)
-    if found.result != WHOLE or not _tag(file.reader.data, at, "TR", False):
+    if found.result != WHOLE or not is_tag(file.reader.data, at, "TR", False):
         _fail(path, file.reader, at)
     file.row += 1
     column = 0
@@ -422,11 +436,11 @@ def _text_row(
         if found.result != WHOLE:
             _fail(path, file.reader, found.at)
         if int(file.reader.data[at + 1]) == _SLASH:
-            if not _tag(file.reader.data, at, "TR", True):
+            if not is_tag(file.reader.data, at, "TR", True):
                 _fail(path, file.reader, at)
             at = found.at
             break
-        if not _tag(file.reader.data, at, "TD", False):
+        if not is_tag(file.reader.data, at, "TD", False):
             _fail(path, file.reader, at)
         first = found.at
         last = first
@@ -443,7 +457,7 @@ def _text_row(
                 found = scan_markup(file.reader.data, at)
                 if second == _SLASH:
                     last = at
-                    if found.result != WHOLE or not _tag(file.reader.data, at, "TD", True):
+                    if found.result != WHOLE or not is_tag(file.reader.data, at, "TD", True):
                         _fail(path, file.reader, at)
                     at = found.at
                     break

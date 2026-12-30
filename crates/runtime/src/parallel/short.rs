@@ -17,6 +17,13 @@
 //! loses one short stretch, once; and a loop with a long chunk, such as one that works only on
 //! the few rows that hold a star, is always shared a chunk at a time.
 //!
+//! A shared run can make a tiny loop look long. Workers that are awake (`awake.rs`) join it at once,
+//! and then most of its time goes into cache lines that the cores take from each other: 1,000
+//! numbers that one core writes in half a microsecond seemed to need 20 to 60. So a loop that a
+//! shared run finds only somewhat long is started alone once, to see how long it takes one core
+//! undisturbed, and again after every [`UNTIL_NEXT_TRY`] shared runs. [`LONGEST_ALONE`] keeps
+//! what that costs a loop that is long after all to less than a hundredth.
+//!
 //! Only who runs a chunk depends on the clock. The chunks and the order their results are
 //! combined in do not, so no result does either.
 
@@ -33,6 +40,13 @@ const SHORT: Duration = Duration::from_micros(20);
 /// Twice [`SHORT`], so that a loop near the limit does not wake them for its last chunks.
 const LONGEST_ALONE: Duration = Duration::from_micros(40);
 
+/// The longest that a shared run may make a loop look and still leave it in doubt, so that it is
+/// tried alone: well above the 60 microseconds that sharing makes of the tiniest loops.
+const DOUBTFUL: Duration = Duration::from_micros(320);
+
+/// How many shared runs follow a try alone that showed a loop to be long, before the next try.
+const UNTIL_NEXT_TRY: u8 = 100;
+
 /// How long the chunks a thread takes at once should last: long beside the tenth of a
 /// microsecond that taking them costs, short beside waking a thread.
 const AT_ONCE: Duration = Duration::from_micros(3);
@@ -42,7 +56,7 @@ const AT_ONCE: Duration = Duration::from_micros(3);
 const MOST_AT_ONCE: i64 = 16;
 
 /// How many loops the pool remembers: more than the inner parts of any program run in turn, and
-/// 8 KiB. Two loops that share a place take it from each other, and each runs as if new.
+/// 6 KiB. Two loops that share a place take it from each other, and each runs as if new.
 const PLACES: usize = 256;
 
 /// How a run of a loop starts.
@@ -67,6 +81,8 @@ struct Seen {
     body: ChunkBody,
     /// The most iterations it has run with in less than [`SHORT`], or 0.
     short: i64,
+    /// How many shared runs are left until it is tried alone, or `None` when nothing is in doubt.
+    next_try: Option<u8>,
 }
 
 /// The loops whose chunks were all short when they last ran.
@@ -95,7 +111,7 @@ impl KnownLoops {
     }
 
     /// How `task` should start: alone when it was short the last time, with at least as many
-    /// iterations.
+    /// iterations, or when it is time to try it alone.
     ///
     /// Always one at a time in a race-check build, whose purpose is that the threads take turns.
     pub(super) fn start(&self, task: &Task) -> Start {
@@ -103,16 +119,18 @@ impl KnownLoops {
             _ if cfg!(feature = "race-check") => Start::OneAtOnce,
             None => Start::OneAtOnce,
             Some(seen) if task.iterations <= seen.short => Start::Alone,
+            Some(seen) if seen.next_try == Some(0) => Start::Alone,
             Some(_) => Start::SeveralAtOnce,
         }
     }
 
-    /// Remembers a run of `task`: `ran` of its `chunks` chunks took one thread `time`, from which
-    /// the time of them all follows, and `longest` is the longest that chunks taken at once
-    /// took any thread.
+    /// Remembers a run of `task` that began as `start` says: `ran` of its `chunks` chunks took one
+    /// thread `time`, from which the time of them all follows, and `longest` is the longest that
+    /// chunks taken at once took any thread.
     pub(super) fn note(
         &mut self,
         task: &Task,
+        start: Start,
         chunks: i64,
         ran: i64,
         time: Duration,
@@ -126,17 +144,27 @@ impl KnownLoops {
             return;
         }
         let whole = time.as_nanos() * u128::from(chunks.unsigned_abs());
-        let mut short = seen.map_or(0, |seen| seen.short);
+        let limit = |time: Duration| time.as_nanos() * u128::from(ran.unsigned_abs());
+        let (mut short, mut next_try) = seen.map_or((0, None), |seen| (seen.short, seen.next_try));
         if ran == 0 {
             // The thread came too late for a chunk, and knows nothing of the whole.
-        } else if whole < SHORT.as_nanos() * u128::from(ran.unsigned_abs()) {
+        } else if whole < limit(SHORT) {
             short = short.max(task.iterations);
-        } else if task.iterations <= short {
-            short = 0;
+            next_try = None;
+        } else {
+            if task.iterations <= short {
+                short = 0;
+            }
+            next_try = match next_try {
+                _ if start == Start::Alone => Some(UNTIL_NEXT_TRY),
+                None if whole < limit(DOUBTFUL) => Some(0),
+                next_try => next_try.map(|runs| runs.saturating_sub(1)),
+            };
         }
         self.places[Self::place(task.body)] = Some(Seen {
             body: task.body,
             short,
+            next_try,
         });
     }
 }
@@ -251,35 +279,107 @@ mod tests {
         let mut loops = KnownLoops::new();
         assert_eq!(loops.start(&empty(100)), Start::OneAtOnce);
         // A quarter of the chunks took 4 microseconds, so all take 16.
-        loops.note(&empty(100), 100, 25, Duration::from_micros(4), LITTLE);
+        loops.note(
+            &empty(100),
+            Start::OneAtOnce,
+            100,
+            25,
+            Duration::from_micros(4),
+            LITTLE,
+        );
         assert_eq!(loops.start(&empty(100)), Start::Alone);
         assert_eq!(loops.start(&empty(8)), Start::Alone);
         // More iterations may take longer.
         assert_eq!(loops.start(&empty(101)), Start::SeveralAtOnce);
         // A thread that ran no chunk knows nothing.
-        loops.note(&empty(100), 100, 0, Duration::from_micros(500), LITTLE);
+        loops.note(
+            &empty(100),
+            Start::Alone,
+            100,
+            0,
+            Duration::from_micros(500),
+            LITTLE,
+        );
         assert_eq!(loops.start(&empty(100)), Start::Alone);
         // 24 microseconds are too long, but its chunks are short.
-        loops.note(&empty(100), 100, 25, Duration::from_micros(6), LITTLE);
+        loops.note(
+            &empty(100),
+            Start::Alone,
+            100,
+            25,
+            Duration::from_micros(6),
+            LITTLE,
+        );
         assert_eq!(loops.start(&empty(100)), Start::SeveralAtOnce);
     }
 
     #[test]
     fn a_loop_with_a_long_chunk_is_shared_one_at_a_time() {
         let mut loops = KnownLoops::new();
-        loops.note(&empty(100), 100, 25, LITTLE, LITTLE);
+        loops.note(&empty(100), Start::OneAtOnce, 100, 25, LITTLE, LITTLE);
         assert_eq!(loops.start(&empty(100)), Start::Alone);
         // The starting thread met only short ones; another had a long one.
-        loops.note(&empty(100), 100, 25, LITTLE, Duration::from_micros(90));
+        loops.note(
+            &empty(100),
+            Start::Alone,
+            100,
+            25,
+            LITTLE,
+            Duration::from_micros(90),
+        );
         assert_eq!(loops.start(&empty(100)), Start::OneAtOnce);
     }
 
     #[test]
     fn a_shorter_run_does_not_forget_the_longer_one() {
         let mut loops = KnownLoops::new();
-        loops.note(&empty(100), 100, 100, Duration::from_micros(5), LITTLE);
-        loops.note(&empty(8), 8, 8, LITTLE, LITTLE);
+        loops.note(
+            &empty(100),
+            Start::Alone,
+            100,
+            100,
+            Duration::from_micros(5),
+            LITTLE,
+        );
+        loops.note(&empty(8), Start::Alone, 8, 8, LITTLE, LITTLE);
         assert_eq!(loops.start(&empty(100)), Start::Alone);
+    }
+
+    #[test]
+    fn a_loop_that_sharing_made_look_long_is_tried_alone() {
+        let mut loops = KnownLoops::new();
+        let microseconds = Duration::from_micros;
+        // A quarter of the chunks took 10 microseconds, so all seem to take 40.
+        loops.note(
+            &empty(100),
+            Start::OneAtOnce,
+            100,
+            25,
+            microseconds(10),
+            LITTLE,
+        );
+        assert_eq!(loops.start(&empty(100)), Start::Alone);
+        // Alone it is short, and stays alone.
+        loops.note(&empty(100), Start::Alone, 100, 100, LITTLE, LITTLE);
+        assert_eq!(loops.start(&empty(100)), Start::Alone);
+    }
+
+    #[test]
+    fn a_loop_that_is_long_alone_is_tried_again_after_many_runs() {
+        let mut loops = KnownLoops::new();
+        let ran = Duration::from_micros(10);
+        loops.note(&empty(100), Start::OneAtOnce, 100, 25, ran, LITTLE);
+        // Its 40 microseconds alone were over before the end, so the others took the rest.
+        loops.note(&empty(100), Start::Alone, 100, 20, ran, LITTLE);
+        for _ in 0..UNTIL_NEXT_TRY {
+            assert_eq!(loops.start(&empty(100)), Start::SeveralAtOnce);
+            loops.note(&empty(100), Start::SeveralAtOnce, 100, 25, ran, LITTLE);
+        }
+        assert_eq!(loops.start(&empty(100)), Start::Alone);
+        // One that takes a millisecond is not in doubt.
+        let mut loops = KnownLoops::new();
+        loops.note(&empty(100), Start::OneAtOnce, 100, 25, 25 * ran, LITTLE);
+        assert_eq!(loops.start(&empty(100)), Start::SeveralAtOnce);
     }
 
     #[test]

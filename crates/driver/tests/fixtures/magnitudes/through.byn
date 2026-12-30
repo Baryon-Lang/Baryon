@@ -1,0 +1,27 @@
+"""Written by `generate.py`: magnitudes, dex and decibels with their reference."""
+
+from astrobaryon import units as u
+
+
+def main() -> Raises[None, u.UnitConversionError]:
+    star = 20.0 * u.ABmag
+    faint = 21.5 * u.ABmag
+    counts = 10.0 * u.ct / u.s
+    seen = u.Magnitude(counts)
+    gravity = 4.4 * u.dex(u.cm / u.s ** 2)
+    power = u.Decibel(200.0 * u.mW)
+    sun = 4.74 * u.M_bol
+    many = Array([20.0, 21.5, 23.0]) * u.ABmag
+    fluxes = Array([1.0, 0.0, -1.0]) * u.Jy
+    print(star.to(u.STmag, u.spectral_density(5500.0 * u.AA)))
+    print(star.to(u.STmag, equivalencies=u.spectral_density(5500.0 * u.AA)))
+    print(star.to(u.erg / u.s / u.cm ** 2 / u.AA, equivalencies=u.spectral_density(5500.0 * u.AA)))
+    print((1e-15 * u.erg / u.s / u.cm ** 2 / u.AA).to(u.ABmag, u.spectral_density(5500.0 * u.AA)))
+    print(star.to_value(u.STmag, u.spectral_density(5500.0 * u.AA)))
+    print(many.to(u.STmag, u.spectral_density(5500.0 * u.AA)))
+    print(many.to(u.erg / u.s / u.cm ** 2 / u.AA, equivalencies=u.spectral_density(5500.0 * u.AA)))
+    print(fluxes.to(u.STmag, equivalencies=u.spectral_density(5500.0 * u.AA)))
+    print(star.to(u.nmgy, u.zero_point_flux(3631.1 * u.Jy)))
+    print((10.0 * u.nmgy).to(u.ABmag, u.zero_point_flux(3631.1 * u.Jy)))
+    print(star.to(u.mag(u.mgy), u.zero_point_flux(3631.1 * u.Jy)))
+    print(star.to(u.Jy, u.spectral()))

@@ -64,6 +64,7 @@ from images_editing_stack import Going
 from images_editing_steps import Look as Look
 from images_editing_turns import transformed, transformed_mask
 from images_editing_warper import Warper
+from images_endings import opened_as
 from images_groups import is_whole, listed, pictures_in, start_of
 from images_layered import check, shares_of
 from images_layer_filters import LayerFilter as LayerFilter
@@ -167,6 +168,7 @@ class Editor(Struct):
         `Image.open` say.
         """
         if has_layers(path):
+            opened_as(".xcf .psd .psb")
             return Editor._opened(path, open_layers(path))
         profile, is_known = profile_of(path)
         editor = Editor.from_image(Image.open(path), profile)

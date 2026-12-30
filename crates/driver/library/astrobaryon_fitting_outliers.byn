@@ -360,7 +360,7 @@ def _values[M: FittableModel](model: M) -> Array[f64, 1]:
 
 def _all_kept(data: Array[f64, 1]) -> _Kept:
     """`data` with nothing clipped yet."""
-    return _Kept(data.copy(), Array.zeros(len(data)) != 0.0, 0)
+    return _Kept(data.copy(), Array.zeros(len(data), bool), 0)
 
 
 def _clip(kept: InOut[_Kept], fitted: Array[f64, 1], clip: SigmaClip) -> Raises[None, ValueError]:
@@ -411,7 +411,7 @@ def _weights_left(weights: Array[f64, 1] | None, kept: _Kept) -> Array[f64, 1] |
 
 def _image(flags: Array[bool, 1], columns: int) -> Array[bool, 2]:
     """`flags`, row after row, as an image of `columns` columns."""
-    out: Array[bool, 2] = Array.zeros((len(flags) // max(columns, 1), columns)) != 0.0
+    out: Array[bool, 2] = Array.zeros((len(flags) // max(columns, 1), columns), bool)
     for i in range(out.shape[0]):
         for j in range(columns):
             out[i, j] = flags[i * columns + j]

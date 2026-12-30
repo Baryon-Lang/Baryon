@@ -1,6 +1,8 @@
 """The filters of `images_noise.byn` (roadmap 4.8.8.4) against `noise.py`, which works them out with
 NumPy from the same draws, and what the manual promises: how strong the noise is, how many pixels
-Hurl changes, and that settings of 0 change nothing.
+Hurl changes, and that settings of 0 change nothing. The pictures are of 64-bit floats, whose noise
+is worked out in full. That of 8 and 16 bits comes from tables (roadmap 4.8.114) and must be the
+same, rounded.
 """
 
 from images_noise import hurled, noisy, picked, scattered, slurred
@@ -15,21 +17,22 @@ def main() -> Raises[None, OSError | ValueError]:
         most = abs(stirred(picture, case) - cases[case, :, :, :]).max()
         print(f"case {case}: {'equal' if most < 1e-14 else f'differs by {most}'}")
     nothing = (0.0, 0.0, 0.0, 0.0)
-    left = abs(noisy(picture, nothing, True, False, 1) - picture).max()
-    left += abs(hurled(picture, 0.0, 1) - picture).max()
+    left = abs(noised(picture, nothing, True, False, 1) - picture).max()
+    left += abs(spotted(picture, 0.0, 1) - picture).max()
     left += abs(picked(picture, 0.0, 2, 1) - picture).max()
     left += abs(slurred(picture, 1.0, 0, 1) - picture).max()
     left += abs(scattered(picture, 0, 0, 1) - picture).max()
     print(f"settings of 0 change {left}")
     counted()
+    rounded()
 
 
 def stirred(picture: Array[f64, 3], case: int) -> Array[f64, 3]:
     """The case numbered `case`, in the order of `noise.py`."""
     if case < 4:
-        return noisy(picture, (0.1, 0.2, 0.3, 0.4), case < 2, case % 2 == 1, 7)
+        return noised(picture, (0.1, 0.2, 0.3, 0.4), case < 2, case % 2 == 1, 7)
     if case == 4:
-        return hurled(picture, 0.4, 7)
+        return spotted(picture, 0.4, 7)
     if case == 5:
         return picked(picture, 0.5, 3, 7)
     if case == 6:
@@ -37,16 +40,87 @@ def stirred(picture: Array[f64, 3], case: int) -> Array[f64, 3]:
     return scattered(picture, 3, 2, 7)
 
 
+def noised(
+    picture: Array[f64, 3], amounts: tuple[f64, f64, f64, f64], normal: bool, multiplied: bool,
+    seed: int,
+) -> Array[f64, 3]:
+    """RGB Noise on a copy of `picture`."""
+    result = picture.copy()
+    noisy(result, amounts, normal, multiplied, seed, 1.0, same, same)
+    return result
+
+
+def spotted(picture: Array[f64, 3], share: f64, seed: int) -> Array[f64, 3]:
+    """Hurl on a copy of `picture`."""
+    result = picture.copy()
+    hurled(result, share, seed, 1.0, same)
+    return result
+
+
 def counted() -> None:
     """The strength of the noise and the share of Hurl on 90,000 middling pixels."""
     grey = Array.ones((300, 300, 4), f64) * 0.5
-    normal = noisy(grey, (0.2, 0.2, 0.2, 0.0), True, False, 3)
+    normal = noised(grey, (0.2, 0.2, 0.2, 0.0), True, False, 3)
     print(f"normal noise of 0.2: mean {normal[:, :, 0].mean():.2f}, sd {normal[:, :, 0].std():.3f}")
-    even = noisy(grey, (0.2, 0.2, 0.2, 0.0), False, False, 3)
+    even = noised(grey, (0.2, 0.2, 0.2, 0.0), False, False, 3)
     print(f"even noise of 0.2: {even[:, :, 0].min():.3f} to {even[:, :, 0].max():.3f}")
     changed = 0
-    spots = hurled(grey, 0.25, 3)
+    spots = spotted(grey, 0.25, 3)
     for row in range(300):
         for column in range(300):
             changed += 1 if spots[row, column, 0] != 0.5 else 0
     print(f"hurled at 0.25: {float(changed) / 90000.0:.2f} of the pixels")
+
+
+def rounded() -> None:
+    """How many samples of 8 and 16 bits differ from the noise worked out in full."""
+    amounts = (0.2, 1.0, 0.0, 0.5)
+    for channels in range(1, 5):
+        for multiplied in [False, True]:
+            words = Array.zeros((200, 300, channels), u16)
+            for row in range(200):
+                for column in range(300):
+                    for channel in range(channels):
+                        place = row * 7919 + column * 104729 + channel * 1299709
+                        words[row, column, channel] = u16(place % 65536)
+            bytes = (words // u16(257)).astype(u8)
+            full = bytes.astype(f64) / 255.0
+            fuller = words.astype(f64) / 65535.0
+            noisy(full, amounts, True, multiplied, 5, 1.0, same, same)
+            noisy(fuller, amounts, True, multiplied, 5, 1.0, same, same)
+            noisy(bytes, amounts, True, multiplied, 5, 255.0, of_byte, to_byte)
+            noisy(words, amounts, True, multiplied, 5, 65535.0, of_word, to_word)
+            wrong = 0
+            for row in range(200):
+                for column in range(300):
+                    for channel in range(channels):
+                        byte = to_byte(255.0 * full[row, column, channel])
+                        word = to_word(65535.0 * fuller[row, column, channel])
+                        wrong += int(byte != bytes[row, column, channel])
+                        wrong += int(word != words[row, column, channel])
+            print(f"{channels} channels, multiplied {multiplied}: {wrong} differ")
+
+
+def same(number: f64) -> f64:
+    """`number` itself."""
+    return number
+
+
+def of_byte(sample: u8) -> f64:
+    """An 8-bit sample as a float."""
+    return f64(sample)
+
+
+def of_word(sample: u16) -> f64:
+    """A 16-bit sample as a float."""
+    return f64(sample)
+
+
+def to_byte(number: f64) -> u8:
+    """The 8-bit sample nearest to `number`."""
+    return u8(int(max(0.0, min(number, 255.0)) + 0.5))
+
+
+def to_word(number: f64) -> u16:
+    """The 16-bit sample nearest to `number`."""
+    return u16(int(max(0.0, min(number, 65535.0)) + 0.5))

@@ -45,6 +45,13 @@ class Model(Enum):
     LCH_D65 = 8  # as LCH, under D65
 
 
+def is_of_light(model: Model) -> bool:
+    """Whether the parts of `model` are worked out from linear light and not from sRGB numbers."""
+    return model in (
+        Model.CMYK, Model.LAB, Model.LCH, Model.LAB_D65, Model.LCH_D65
+    )
+
+
 def parts_of(rgb: tuple[f64, f64, f64], model: Model) -> tuple[f64, f64, f64, f64]:
     """The parts of the sRGB numbers `rgb` in the order that `Model` names them. The fourth is 0
     but for CMYK.
@@ -52,6 +59,13 @@ def parts_of(rgb: tuple[f64, f64, f64], model: Model) -> tuple[f64, f64, f64, f6
     Hues are parts of a full turn, L* a hundredth of itself and chroma a two-hundredth. The parts
     that can be negative have their 0 in the middle: a* and b* run from -127.5 to 127.5, and the
     colour differences of BT.601 and BT.709 from -0.5 to 0.5."""
+    if is_of_light(model):
+        return parts_there((linear(rgb[0]), linear(rgb[1]), linear(rgb[2])), model)
+    return parts_there(rgb, model)
+
+
+def parts_there(rgb: tuple[f64, f64, f64], model: Model) -> tuple[f64, f64, f64, f64]:
+    """`parts_of` a colour given in what `is_of_light` says."""
     if model == Model.HSV:
         hue, saturation, value = rgb_to_hsv(rgb[0], rgb[1], rgb[2])
         return (hue / 360.0, saturation, value, 0.0)
@@ -62,10 +76,9 @@ def parts_of(rgb: tuple[f64, f64, f64], model: Model) -> tuple[f64, f64, f64, f6
         return _differences(rgb, 0.299, 0.114)
     if model == Model.YCBCR_709:
         return _differences(rgb, 0.2126, 0.0722)
-    light = (linear(rgb[0]), linear(rgb[1]), linear(rgb[2]))
     if model == Model.CMYK:
-        return rgb_to_cmyk(light[0], light[1], light[2])
-    level, a, b = _light_to_lab_d65(light) if _is_d65(model) else light_to_lab(light)
+        return rgb_to_cmyk(rgb[0], rgb[1], rgb[2])
+    level, a, b = _light_to_lab_d65(rgb) if _is_d65(model) else light_to_lab(rgb)
     if model == Model.LAB or model == Model.LAB_D65:
         return (level / 100.0, a / 255.0 + 0.5, b / 255.0 + 0.5, 0.0)
     level, chroma, hue = lab_to_lch(level, a, b)
@@ -76,6 +89,14 @@ def color_of(parts: tuple[f64, f64, f64, f64], model: Model) -> tuple[f64, f64, 
     """The sRGB numbers of a colour from its parts, the inverse of `parts_of`. Parts that were
     changed, or that come from different pictures, can give numbers outside 0 to 1, which no
     screen shows."""
+    rgb = color_there(parts, model)
+    if is_of_light(model):
+        return (encoded(rgb[0]), encoded(rgb[1]), encoded(rgb[2]))
+    return rgb
+
+
+def color_there(parts: tuple[f64, f64, f64, f64], model: Model) -> tuple[f64, f64, f64]:
+    """`color_of` some parts, in what `is_of_light` says."""
     if model == Model.HSV:
         return hsv_to_rgb(360.0 * parts[0], parts[1], parts[2])
     if model == Model.HSL:
@@ -85,13 +106,11 @@ def color_of(parts: tuple[f64, f64, f64, f64], model: Model) -> tuple[f64, f64, 
     if model == Model.YCBCR_709:
         return _undiffered(parts, 0.2126, 0.0722)
     if model == Model.CMYK:
-        light = cmyk_to_rgb(parts[0], parts[1], parts[2], parts[3])
-        return (encoded(light[0]), encoded(light[1]), encoded(light[2]))
+        return cmyk_to_rgb(parts[0], parts[1], parts[2], parts[3])
     color = (100.0 * parts[0], 255.0 * (parts[1] - 0.5), 255.0 * (parts[2] - 0.5))
     if model == Model.LCH or model == Model.LCH_D65:
         color = lch_to_lab(100.0 * parts[0], 200.0 * parts[1], 360.0 * parts[2])
-    light = _lab_d65_to_light(color) if _is_d65(model) else lab_to_light(color)
-    return (encoded(light[0]), encoded(light[1]), encoded(light[2]))
+    return _lab_d65_to_light(color) if _is_d65(model) else lab_to_light(color)
 
 
 def _is_d65(model: Model) -> bool:

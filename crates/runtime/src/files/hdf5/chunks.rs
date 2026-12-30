@@ -138,7 +138,15 @@ pub(super) fn chunks(
         Index::Fixed(address) => fixed(source, address, grid),
         Index::Extensible(address) => super::extensible::chunks(source, address, grid),
         Index::Tree2(address) => {
-            let records = btree2::records(source, address)?;
+            let records = btree2::records(
+                source,
+                address,
+                if grid.filtered {
+                    btree2::FILTERED_CHUNKS
+                } else {
+                    btree2::CHUNKS
+                },
+            )?;
             let entry = |record: &Vec<u8>| -> Result<Chunk, Failure> {
                 let mut cursor = source.cursor(record);
                 let address = cursor.address()?;
@@ -203,7 +211,7 @@ fn tree(
     visited.first(address, "B-tree node")?;
     let rank = grid.shape.len();
     let key = 8 + 8 * (rank as u64 + 1);
-    let (level, children) = node(source, address, key, depth)?;
+    let (level, children) = node(source, address, Some(key), depth)?;
     for child in children {
         if level > 0 {
             tree(source, child.address, grid, found, (depth + 1, visited))?;
@@ -213,6 +221,10 @@ fn tree(
         let size = u64::from(cursor.u32()?);
         let mask = cursor.u32()?;
         let offset = (0..rank).map(|_| cursor.u64()).collect::<Result<_, _>>()?;
+        // The offset inside an element, which is 0: a chunk holds whole elements.
+        if cursor.u64()? != 0 {
+            return Err("the HDF5 file has a chunk that starts inside an element".to_owned());
+        }
         found.push(Chunk {
             offset,
             address: child.address,
@@ -233,8 +245,8 @@ fn fixed(source: &mut Source, address: u64, grid: &Grid) -> Result<Vec<Chunk>, F
     let header = source.bytes(address, size)?;
     checked(&header, "fixed array header")?;
     let mut cursor = source.cursor(&header);
-    cursor.signature(*b"FAHD", "fixed array header")?;
-    cursor.skip(2)?;
+    let class = u8::from(grid.filtered);
+    cursor.structure(*b"FAHD", class, "fixed array header")?;
     let entry = u64::from(cursor.u8()?);
     let page_bits = cursor.u8()?;
     let count = cursor.length()?;
@@ -260,8 +272,8 @@ fn fixed(source: &mut Source, address: u64, grid: &Grid) -> Result<Vec<Chunk>, F
     let bytes = source.bytes(block, size)?;
     checked(&bytes, "fixed array data block")?;
     let mut cursor = source.cursor(&bytes);
-    cursor.signature(*b"FADB", "fixed array data block")?;
-    cursor.skip(2 + usize::from(source.offsets))?;
+    cursor.structure(*b"FADB", class, "fixed array data block")?;
+    cursor.belongs(address, "fixed array data block")?;
     let counts = grid.counts(grid.most);
     let mut found = Vec::new();
     let mut add = |cursor: &mut Cursor<'_>, first: u64, entries: u64| -> Result<(), Failure> {

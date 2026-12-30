@@ -71,7 +71,7 @@ class Writing(Struct):
         for k in range(1, len(self.fonts)):
             if self.fonts[k] == self.font:
                 row = k
-        chosen = ui.drop_down("Font", self.fonts, row)
+        chosen = ui.drop_down("Font", self.fonts, row, 230.0 * ui.view.scale)
         is_changed = text != self.text or size != self.size or chosen != row
         self.text = text.copy()
         self.size = size
