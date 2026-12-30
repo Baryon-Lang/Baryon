@@ -293,10 +293,11 @@ def _cuts(keys: list[Array[u64, 1]]) -> Array[i64, 2]:
 
 
 def _parts_of(keys: list[Array[u64, 1]], low: u64, shift: u64, parts: int) -> Array[i64, 1]:
-    """The part of each of the `_STEPS` steps of `2 ** shift` from the key `low` up, so that at most
-    `parts` parts, one after the other, hold about as many keys each. One key in 16 says how many
-    lie in each step. An empty array when a part would hold more than an eighth of them, as when one
-    key is far from all the others: too much for one core while the others wait."""
+    """The part of each of the `_STEPS` steps of `2 ** shift` from the key `low` up, so that about
+    `parts` parts, one after the other, hold about as many keys each, and a few more where the keys
+    of one step fill much of a part. One key in 16 says how many lie in each step. An empty array
+    when a part would hold more than an eighth of them, as when one key is far from all the others:
+    too much for one core while the others wait."""
     seen = Array.zeros(_STEPS, i64)
     looked = 0
     for piece in range(len(keys)):
@@ -307,7 +308,7 @@ def _parts_of(keys: list[Array[u64, 1]], low: u64, shift: u64, parts: int) -> Ar
     part = 0
     held = 0
     for step in range(_STEPS):
-        if held > 0 and (held + seen[step] // 2) * parts > looked and part < parts - 1:
+        if held > 0 and (held + seen[step] // 2) * parts > looked:
             part += 1
             held = 0
         result[step] = part

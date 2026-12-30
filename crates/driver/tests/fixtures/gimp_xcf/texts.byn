@@ -1,0 +1,143 @@
+"""Opens the files with text layers of `record_texts.py`, and says what each layer says. Writes the
+texts anew and compares where their lines lie, saves them with one of its own as
+`written-texts.xcf`, which `record_texts.py` has GIMP change, and opens damaged files."""
+
+from images import Image
+from images.editing import Editor, Text
+from images.layers import Layer, open_layers, save_layers
+
+
+def tell(layers: list[Layer]) -> None:
+    """What each layer says."""
+    for layer in layers:
+        match layer.text:
+            case Text() as given:
+                print(f"{layer.name} at {layer.at}:", [given.text.copy()], end=" ")
+                print(f"{given.size:.2f}", given.color, [given.font.copy()], given.at, end=" ")
+                print(given.align, given.spacing, given.as_gimp)
+            case None:
+                print(f"{layer.name} at {layer.at}: no text")
+
+
+def rows_of(picture: Image) -> list[int]:
+    """The rows where letters begin and end, those too faint to see left out."""
+    shares = picture.to_array(u8)
+    found: list[int] = []
+    was = False
+    for row in range(picture.height):
+        now = bool((shares[row, :, 3] > u8(100)).any())
+        if now != was:
+            found.append(row)
+        was = now
+    return found
+
+
+def written_anew() -> Raises[None, OSError | ValueError]:
+    """Writes the texts of GIMP's file again, in the letters of Baryon's own font, which are those
+    of DejaVu Sans. No line may move."""
+    editor = Editor.open("texts-newer.xcf")
+    print("simplified:", editor.is_simplified)
+    for k in range(5):
+        editor.choose(k)
+        said = editor.text()
+        if said is None:
+            continue
+        before = editor.layers[k].image.copy()
+        print(editor.layers[k].name, said.at, end=": ")
+        said.font = ""
+        editor.change_text(said)
+        after = editor.layers[k].image.copy()
+        print("the same rows" if rows_of(before) == rows_of(after) else "other rows", end=", ")
+        editor.undo()
+        again = editor.text()
+        print("DejaVuSans" if again is not None and again.font == "DejaVuSans" else "lost")
+
+
+def saved() -> Raises[None, OSError | ValueError]:
+    """Saves GIMP's texts and more, and opens them again."""
+    editor = Editor.open("texts-newer.xcf")
+    editor.add_text(Text(
+        "Own \"q\"\nfjörd \\", 20.0, "#ff8000", "", (30, 44), "center", 3.0, as_gimp=True,
+    ))
+    editor.add_text(Text("Two\nlines", 20.0, "#ff800080", at=(90, 10)))
+    editor.move_layer((-3, 2))
+    editor.save("written-texts.xcf")
+    opened = open_layers("written-texts.xcf")
+    tell(opened.layers)
+    # A layer that was painted on is no text, and one that filters work on is not saved as one.
+    editor.fill("navy")
+    print("painted on:", editor.text() is None)
+    editor.undo()
+    print("undone:", editor.text() is not None)
+
+
+def damaged() -> Raises[None, OSError | ValueError]:
+    """Changes bytes of a file one at a time. What is read must be a picture."""
+    whole = Array.fromfile("texts-older.xcf", u8)
+    texts = 0
+    for at in range(0, len(whole), 5):
+        other = whole.copy()
+        # A bracket, a backslash, a byte that no text has, or the other bits.
+        other[at] = [u8(40), u8(92), u8(3), u8(255) - whole[at]][at % 4]
+        other.tofile("damaged.xcf")
+        try:
+            for layer in open_layers("damaged.xcf").layers:
+                texts += int(layer.text is not None)
+        except OSError:
+            continue
+    print("still texts:", texts > len(whole) // 5)
+
+
+def numbers(values: list[int]) -> list[int]:
+    """The bytes of whole numbers of four each, the highest first."""
+    return [value >> 8 * (3 - k) & 255 for value in values for k in range(4)]
+
+
+def letters_of(text: str) -> list[int]:
+    """The bytes of `text`."""
+    return [int(byte) for byte in text.encode()]
+
+
+def told(name: str, letters: str) -> Raises[None, OSError]:
+    """Whether a file is read as a text whose one layer, 8 by 8 black pixels, has `letters` attached
+    as its text. The layer is the last thing in the file."""
+    held = numbers([16]) + letters_of("gimp-text-layer\0") + numbers([1, len(letters)])
+    held.extend(letters_of(letters))
+    whole = letters_of("gimp xcf v003\0") + numbers([8, 8, 0, 17, 1]) + [1] + numbers([0, 0])
+    tile = len(whole) + 12
+    whole.extend(numbers([tile + 48, 0, 0]) + [63, 0, 63, 0, 63, 0, 0, 0])
+    whole.extend(numbers([8, 8, tile, 0, 8, 8, 3, tile + 8, 0, 0]))
+    whole.extend(numbers([8, 8, 0, 2]) + letters_of("L\0") + numbers([21, len(held)]))
+    whole.extend(held)
+    whole.extend(numbers([0, 0, tile + 24, 0]))
+    Array(whole).astype(u8).tofile("damaged.xcf")
+    print(name, open_layers("damaged.xcf").layers[0].text is not None)
+
+
+def endless() -> Raises[None, OSError]:
+    """Texts that would take thousands of times their size in memory: each is no text."""
+    good = "(text \"Hp\") (font \"Sans\") (font-size 12) (font-size-unit pixels) "
+    told("good:", good)
+    told("a long name:", "(" + "a" * 100000 + " 1" * 100000 + ") " + good)
+    told("many values:", "(font" + " 1" * 100000 + ") " + good)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for name in ["texts-newer.xcf", "texts-older.xcf"]:
+        opened = open_layers(name)
+        print(name)
+        tell(opened.layers)
+        print(opened.left_out)
+        # What is saved says the same.
+        save_layers("again.xcf", opened.layers, opened.size)
+        again = open_layers("again.xcf")
+        same = len(again.layers) == len(opened.layers)
+        for k in range(len(again.layers)):
+            same = same and again.layers[k].at == opened.layers[k].at
+            one, other = again.layers[k].image.to_array(u8), opened.layers[k].image.to_array(u8)
+            same = same and one.shape == other.shape and bool((one == other).all())
+        print("saved again:", same, again.left_out)
+    written_anew()
+    saved()
+    damaged()
+    endless()

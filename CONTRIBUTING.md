@@ -192,7 +192,7 @@ dependency must be usable under both licenses (rule 6).
    Linux minutes, so CI saves it for the run that decides the merge. On Linux, CI splits the
    command into four parts on four machines at once (`cargo xtask ci --shard K/4`), which together
    run exactly what `cargo xtask ci` runs. A change to Markdown alone, outside `docs/guide/`, runs
-   only the conflict, roadmap and link checks.
+   only the conflict, roadmap, link and licence notice checks.
 8. Write commits as [Conventional Commits](https://www.conventionalcommits.org/):
    `type(scope): summary`, imperative mood, at most 72 characters, with a body that explains why.
    Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`.

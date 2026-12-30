@@ -3,6 +3,8 @@ edges or taken away. Each asks for a width and a height in place of the window's
 """
 
 import gui
+import math
+from fitting import use_again
 from images import Image
 from images.editing import Editor
 
@@ -39,7 +41,7 @@ class Sizing(Struct):
 
     def change(
         ui: InOut[gui.Ui], editor: InOut[Editor], ask: Ask
-    ) -> Raises[bool, OSError | ValueError]:
+    ) -> Raises[bool, OSError | RuntimeError | ValueError]:
         """Asks for another size of the picture and gives it that, as one step. Gives whether it
         has another size now."""
         before = editor.size
@@ -52,7 +54,10 @@ class Sizing(Struct):
         if not agrees or (asked.width, asked.height) == before:
             return False
         if ask == Ask.SCALE:
-            editor.resize((asked.width, asked.height))
+            editor.resize((asked.width, asked.height), keep_filters=True)
+            grown = float(asked.width) * float(asked.height) / float(before[0] * before[1])
+            last = len(editor.layers) - 1
+            use_again(editor, 0, last, math.sqrt(grown))
         else:
             editor.crop(canvas_box(before, (asked.width, asked.height), asked.choice))
             editor.name_step("Canvas size")
@@ -67,6 +72,7 @@ class Sizing(Struct):
         deeds = ["Make it", "Scale", "Change it"]
         agrees = False
         ui.skip_turn()
+        ui.focus_number("Width")
         while ui.frame():
             leaves = False
             agrees = False

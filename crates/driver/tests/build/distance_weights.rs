@@ -79,3 +79,58 @@ def main():
     if case == "metric":
         print(pdist(a, "seuclidean", w=Array([1.0, 1.0])))
 "#;
+
+/// The tables of the measures that go through the points coordinate by coordinate hold the bits of
+/// the measure of each pair, NaN among them, for more pairs than one core is given.
+#[test]
+fn weighted_tables_hold_the_measure_of_each_pair() -> io::Result<()> {
+    let directory = package("distance-weighted-tables", &[("main.byn", TABLES)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output()?;
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "euclidean 0\nsqeuclidean 0\ncityblock 0\nchebyshev 0\n"
+    );
+    Ok(())
+}
+
+/// Counts, for each measure, the entries of `cdist` and `pdist` that differ from the measure.
+const TABLES: &str = r#"from math import nan
+from spatial.distance import cdist, chebyshev, cityblock, euclidean, pdist, sqeuclidean
+
+
+def wrong(
+    points: Array[f64, 2], w: Array[f64, 1], name: str,
+    measure: Callable[[Array[f64, 1], Array[f64, 1]], f64],
+) -> int:
+    table = cdist(points, points, name, w=w)
+    pairs = pdist(points, name, w=w)
+    count = 0
+    place = 0
+    for i in range(points.shape[0]):
+        for j in range(points.shape[0]):
+            one = measure(points[i, :], points[j, :])
+            if table[i, j] != one and (table[i, j] == table[i, j] or one == one):
+                count += 1
+            if j > i:
+                if pairs[place] != one and (pairs[place] == pairs[place] or one == one):
+                    count += 1
+                place += 1
+    return count
+
+
+def main():
+    points = Array.zeros((90, 5))
+    for i in range(90):
+        for k in range(5):
+            points[i, k] = 1.0 / (1 + (i * 7 + k * 3) % 13)
+    points[4, 1] = nan
+    points[7, 2] = nan
+    w = Array([0.3, 1.7, 0.0, 2.0, 0.9])
+    print("euclidean", wrong(points, w, "euclidean", lambda u, v: euclidean(u, v, w)))
+    print("sqeuclidean", wrong(points, w, "sqeuclidean", lambda u, v: sqeuclidean(u, v, w)))
+    print("cityblock", wrong(points, w, "cityblock", lambda u, v: cityblock(u, v, w)))
+    print("chebyshev", wrong(points, w, "chebyshev", lambda u, v: chebyshev(u, v, w)))
+"#;
