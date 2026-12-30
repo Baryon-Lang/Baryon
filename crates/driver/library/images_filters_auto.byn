@@ -22,10 +22,11 @@ from images_spread import (
     spread_out, stretched, stretched_numbers, to_hsv, white_balanced,
 )
 from images_tables import (
-    Tables, byte_for_number, byte_tables, byte_tables_quick, byte_tables_there, float_for_number,
-    from_byte, from_word, load_byte, load_float, load_word, no_tables, number_in_byte,
-    number_in_float, number_in_word, same, store_byte, store_float, store_word, to_byte, to_word,
-    unchanged, word_for_number, word_tables, word_tables_back, word_tables_for,
+    Tables, byte_for_number, byte_tables, byte_tables_quick, byte_tables_there,
+    float_for_number, float_tables_back, from_byte, from_word, load_byte, load_float, load_word,
+    no_tables, number_in_byte, number_in_float, number_in_word, same, store_byte, store_float,
+    store_word, to_byte, to_word, unchanged, word_for_number, word_tables, word_tables_back,
+    word_tables_for,
 )
 from images_whole import closed, opened
 
@@ -107,7 +108,7 @@ def color_enhance(image: Image) -> Raises[Image, ValueError]:
         _enhance(words, word_tables_for(words), load_word, store_word)
         return Image._of(words)
     floats = image.to_array(f32)
-    _enhance(floats, no_tables(), load_float, store_float)
+    _enhance(floats, float_tables_back(floats.size), load_float, store_float)
     return Image._of(floats)
 
 

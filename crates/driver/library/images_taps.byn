@@ -11,11 +11,10 @@ the pixel is worked out the exact way. That is also done for the pixels whose ne
 in the picture. So the results are those of the exact way, every one.
 """
 
-from images_colors import encoded
 from images_tables import (
-    Tables, byte_for_number, byte_tables, float_for_number, from_float, load_byte, load_float,
-    load_word, no_tables, store_byte, store_float, store_word, to_float, unchanged,
-    word_for_number, word_tables_for
+    FINE_ERROR, Tables, byte_for_number, byte_tables, fine_number, float_for_number,
+    float_tables_back, from_float, load_byte, load_float, load_word, store_byte, store_float,
+    store_word, to_float, unchanged, word_for_number, word_tables_for,
 )
 
 # The rows that are worked on together, so that their light is looked up about once. A small picture
@@ -102,8 +101,8 @@ def averaged_floats[S](
 ) -> Array[f32, 3]:
     """The same for samples of 32-bit floats, which need not be from 0 to 1."""
     return _averaged(
-        samples, taps, no_tables(), settings, load_float, unchanged, unchanged, _fine_doubt,
-        _two_floats, store_float, float_for_number, exact,
+        samples, taps, float_tables_back(samples.size), settings, load_float, unchanged,
+        unchanged, _fine_doubt, _two_floats, store_float, float_for_number, exact,
     )
 
 
@@ -255,8 +254,8 @@ def _two_words(mean: f64, doubt: f64, tables: Tables) -> tuple[u16, u16]:
 
 def _two_floats(mean: f64, doubt: f64, tables: Tables) -> tuple[f32, f32]:
     """The same for floats, with one power. The curve is nowhere steeper than at 0."""
-    number = encoded(mean)
-    apart = 12.92 * doubt + _FINE_ROUNDING * abs(number)
+    number = fine_number(mean, tables)
+    apart = 12.92 * doubt + _FINE_ROUNDING * abs(number) + FINE_ERROR
     return f32(number - apart), f32(number + apart)
 
 
