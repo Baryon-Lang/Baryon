@@ -131,7 +131,7 @@ def _apart(spots: Array[f64, 2], overlap: f64) -> Array[f64, 2]:
     order. Cost: a comparison of every spot with each that stays."""
     count = spots.shape[0]
     order = spots[:, 2].copy().argsort()
-    stays: Array[bool, 1] = Array.zeros(count) != 0.0
+    stays: Array[bool, 1] = Array.zeros(count, bool)
     kept: list[int] = []
     for k in range(count):
         spot = order[count - 1 - k]

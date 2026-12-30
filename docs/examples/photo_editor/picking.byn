@@ -1,0 +1,132 @@
+"""The black, the grey and the white of a photograph, picked in the picture: what a person clicks on
+gets that colour, and all others go along.
+
+Levels stretches each colour's numbers by itself, as GIMP's does with its three pipettes. White
+balance multiplies the light of each colour, as another lamp would have done, so it takes the grey
+alone. The colour of a place is the mean of 5 by 5 pixels, since a single one may be noise.
+"""
+
+import math
+from images import Image
+
+_REACH: Final = 2  # how many pixels around the one that a person clicks on count
+
+
+class Pick(Enum):
+    """What the place that a person clicks on becomes."""
+
+    BLACK = 0
+    GREY = 1
+    WHITE = 2
+
+
+def label_of(pick: Pick) -> str:
+    """What the button for `pick` says."""
+    return "Black" if pick == Pick.BLACK else "Grey" if pick == Pick.GREY else "White"
+
+
+def color_near(image: Image, place: tuple[f64, f64]) -> Raises[list[f64], ValueError]:
+    """The mean red, green and blue around `place`, a column and a row of `image`, from 0 to 1. An
+    empty list where nothing is but clear pixels."""
+    column, row = math.floor(place[0]), math.floor(place[1])
+    box = (
+        max(column - _REACH, 0), max(row - _REACH, 0),
+        min(column + _REACH + 1, image.width), min(row + _REACH + 1, image.height),
+    )
+    if box[0] >= box[2] or box[1] >= box[3]:
+        return []
+    samples = image.crop(box).convert("RGBA;F").to_array(f32)
+    total = 0.0
+    sums = [0.0, 0.0, 0.0]
+    for down in range(samples.shape[0]):
+        for along in range(samples.shape[1]):
+            share = f64(samples[down, along, 3])
+            total += share
+            for channel in range(3):
+                sums[channel] += share * f64(samples[down, along, channel])
+    if total <= 0.0:
+        return []
+    return [each / total for each in sums]
+
+
+def set_levels(values: InOut[list[f64]], pick: Pick, color: list[f64]) -> str:
+    """Changes the settings of Levels, three for all colours and then three for each, so that
+    `color` becomes what `pick` says. Gives why it cannot, or nothing."""
+    if len(color) == 0:
+        return "Nothing is there."
+    if pick == Pick.GREY:
+        return _set_middles(values, color)
+    # What was set for all colours at once would move the picked ones again.
+    at = 0 if pick == Pick.BLACK else 2
+    for channel in range(3):
+        other = 0.01 * values[3 * channel + 5 - at]
+        if pick == Pick.BLACK and color[channel] >= other:
+            return "That is as light as the white."
+        if pick == Pick.WHITE and color[channel] <= other:
+            return "That is as dark as the black."
+    for channel in range(3):
+        values[3 * channel + 3 + at] = 100.0 * min(max(color[channel], 0.0), 1.0)
+    values[at] = 0.0 if pick == Pick.BLACK else 100.0
+    return ""
+
+
+def _set_middles(values: InOut[list[f64]], color: list[f64]) -> str:
+    """`set_levels` for the grey: a middle for each colour that makes the three alike, and as bright
+    as they are together."""
+    shares: list[f64] = []
+    for channel in range(3):
+        low, high = 0.01 * values[3 * channel + 3], 0.01 * values[3 * channel + 5]
+        share = (color[channel] - low) / max(high - low, 0.001)
+        if share <= 0.0 or share >= 1.0:
+            return "That is too dark or too light for a grey."
+        shares.append(share)
+    bright = _brightness(shares)
+    middles: list[f64] = []
+    for share in shares:
+        # Levels raises a number to 1 / gamma, and gamma is 5 to the power of the middle.
+        middle = 100.0 * math.log(math.log(share) / math.log(bright)) / math.log(5.0)
+        if abs(middle) > 100.0:
+            return "That has too strong a colour for a grey."
+        middles.append(middle)
+    for channel in range(3):
+        values[3 * channel + 4] = middles[channel]
+    return ""
+
+
+def set_balance(values: InOut[list[f64]], color: list[f64]) -> str:
+    """Changes the settings of White balance, how much is done by itself and then the light of each
+    colour, so that `color` becomes a grey as bright as it is. Gives why it cannot, or nothing."""
+    if len(color) == 0:
+        return "Nothing is there."
+    lights = [_light(each) for each in color]
+    bright = _brightness(lights)
+    steps: list[f64] = []
+    for light in lights:
+        if light <= 0.0 or light >= 1.0:
+            return "That is too dark or too light for a grey."
+        step = 50.0 * math.log2(bright / light)
+        if abs(step) > 100.0:
+            return "That has too strong a colour for a grey."
+        steps.append(step)
+    values[0] = 0.0
+    for channel in range(3):
+        values[channel + 1] = steps[channel]
+    return ""
+
+
+def gain_of(step: f64) -> f64:
+    """How many times as much light a colour of White balance gets for its setting, -100 to 100: 50
+    more double it."""
+    return 2.0 ** (0.02 * step)
+
+
+def _brightness(color: list[f64]) -> f64:
+    """How bright a red, a green and a blue are together, by the shares that sRGB gives them."""
+    return 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]
+
+
+def _light(number: f64) -> f64:
+    """The light of an sRGB number, both from 0 to 1."""
+    if number <= 0.04045:
+        return number / 12.92
+    return ((number + 0.055) / 1.055) ** 2.4

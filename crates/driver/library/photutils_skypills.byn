@@ -26,7 +26,7 @@ class SkyPillAperture(Struct, SkyAperture):
     Photutils' `SkyPillAperture`: `theta` turns the width `w` from north toward
     east."""
 
-    _places: list[SkyCoord]  # the centres
+    _places: SkyCoord[Array[f64, 1]]  # the centres
     length: Quantity[_arcsec]  # the full length from tip to tip
     width: Quantity[_arcsec]  # the full width
     theta: Quantity[_deg]  # the position angle of the length, east of north
@@ -37,7 +37,7 @@ class SkyPillAperture(Struct, SkyAperture):
     ) -> Raises[None, ValueError]:
         """Pills `length` by `width` at position angle `theta` about each of `positions`. Raises
         Photutils' `ValueError` for a size not above zero."""
-        self._places = some_positions(positions.copy())
+        self._places = some_positions(positions)
         self.length = positive_angle(length, "length")
         self.width = narrow_angle(positive_angle(width, "width"), length, "width", "length")
         self.theta = theta
@@ -47,7 +47,7 @@ class SkyPillAperture(Struct, SkyAperture):
         width: Quantity[_arcsec], *, theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """The same about every position `positions` holds."""
-        self._places = some_positions(positions.each())
+        self._places = some_positions(positions)
         self.length = positive_angle(length, "length")
         self.width = narrow_angle(positive_angle(width, "width"), length, "width", "length")
         self.theta = theta
@@ -57,14 +57,14 @@ class SkyPillAperture(Struct, SkyAperture):
         width: Quantity[_arcsec], *, theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """A pill about the one position `positions`."""
-        self._places = [positions]
+        self._places = gathered([positions])
         self.length = positive_angle(length, "length")
         self.width = narrow_angle(positive_angle(width, "width"), length, "width", "length")
         self.theta = theta
 
     def __init__(self, other: SkyPillAperture, at: Array[int, 1]):
         """The pills of `other` at the places `at`. Internal: indexing makes one."""
-        self._places = [other._places[k] for k in at]
+        self._places = other._places[at]
         self.length = other.length
         self.width = other.width
         self.theta = other.theta
@@ -72,7 +72,7 @@ class SkyPillAperture(Struct, SkyAperture):
     @property
     def positions(self) -> SkyCoord[Array[f64, 1]]:
         """The centres, as one `SkyCoord` of them all."""
-        return gathered(self._places)
+        return self._places.copy()
 
     def __len__(self) -> int:
         """How many pills there are."""
@@ -127,22 +127,18 @@ class SkyPillAperture(Struct, SkyAperture):
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
-        return sky_aperture_text(
-            "SkyPillAperture", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_text("SkyPillAperture", self._places, self._words())
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        return sky_aperture_brief(
-            "SkyPillAperture", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_brief("SkyPillAperture", self._places, self._words())
 
 
 class SkyPillAnnulus(Struct, SkyAperture):
     """Rings of one thickness between two pills of one position angle about positions on the sky,
     Photutils' `SkyPillAnnulus`."""
 
-    _places: list[SkyCoord]  # the centres
+    _places: SkyCoord[Array[f64, 1]]  # the centres
     length_in: Quantity[_arcsec]  # the inner full length from tip to tip
     length_out: Quantity[_arcsec]  # the outer full length
     width_in: Quantity[_arcsec]  # the inner full width
@@ -157,7 +153,7 @@ class SkyPillAnnulus(Struct, SkyAperture):
         `length_out` is longer, about each of `positions`. Raises Photutils' `ValueError` for a
         size not above zero, a `length_out` not above `length_in` or a `width_in` above
         `length_in`."""
-        self._places = some_positions(positions.copy())
+        self._places = some_positions(positions)
         self.length_in = positive_angle(length_in, "length_in")
         self.length_out = outer_angle(
             length_in, positive_angle(length_out, "length_out"), "length_in", "length_out",
@@ -173,7 +169,7 @@ class SkyPillAnnulus(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """The same about every position `positions` holds."""
-        self._places = some_positions(positions.each())
+        self._places = some_positions(positions)
         self.length_in = positive_angle(length_in, "length_in")
         self.length_out = outer_angle(
             length_in, positive_angle(length_out, "length_out"), "length_in", "length_out",
@@ -189,7 +185,7 @@ class SkyPillAnnulus(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """A ring about the one position `positions`."""
-        self._places = [positions]
+        self._places = gathered([positions])
         self.length_in = positive_angle(length_in, "length_in")
         self.length_out = outer_angle(
             length_in, positive_angle(length_out, "length_out"), "length_in", "length_out",
@@ -201,7 +197,7 @@ class SkyPillAnnulus(Struct, SkyAperture):
 
     def __init__(self, other: SkyPillAnnulus, at: Array[int, 1]):
         """The rings of `other` at the places `at`. Internal: indexing makes one."""
-        self._places = [other._places[k] for k in at]
+        self._places = other._places[at]
         self.length_in = other.length_in
         self.length_out = other.length_out
         self.width_in = other.width_in
@@ -210,7 +206,7 @@ class SkyPillAnnulus(Struct, SkyAperture):
     @property
     def positions(self) -> SkyCoord[Array[f64, 1]]:
         """The centres, as one `SkyCoord` of them all."""
-        return gathered(self._places)
+        return self._places.copy()
 
     def __len__(self) -> int:
         """How many rings there are."""
@@ -274,12 +270,8 @@ class SkyPillAnnulus(Struct, SkyAperture):
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
-        return sky_aperture_text(
-            "SkyPillAnnulus", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_text("SkyPillAnnulus", self._places, self._words())
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        return sky_aperture_brief(
-            "SkyPillAnnulus", self._places, self.positions, self._words(),
-        )
+        return sky_aperture_brief("SkyPillAnnulus", self._places, self._words())

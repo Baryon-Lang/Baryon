@@ -1,0 +1,47 @@
+"""Resizes pictures of noise whole and in narrow or low parts, which are weighed in another way, and
+compares the two."""
+
+from math import inf, nan
+
+from images import Image, Resampling
+
+
+def alike(first: Image, second: Image) -> bool:
+    """Whether two pictures hold the same samples, NaN being like NaN."""
+    ours, theirs = first.to_array(f32), second.to_array(f32)
+    if ours.shape != theirs.shape:
+        return False
+    return ((ours == theirs) | ((ours != ours) & (theirs != theirs))).all()
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints how many parts were compared and how many of them differ."""
+    state = 9
+    pixels = Array.zeros((41, 59, 4), u8)
+    for row in range(41):
+        for column in range(59):
+            for channel in range(4):
+                state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+                pixels[row, column, channel] = u8((state >> 16) & 255)
+    checked, different = 0, 0
+    modes = [
+        "L", "LA", "RGB", "RGBA", "I;16", "RGB;16", "RGBA;16", "L;F", "LA;F", "RGB;F", "RGBA;F",
+    ]
+    for mode in modes:
+        image = Image.fromarray(pixels).convert(mode)
+        if mode == "L;F" or mode == "RGB;F":
+            floats = image.to_array(f32)
+            floats[3, 30, 0], floats[25, 7, 0], floats[25, 40, 0] = f32(inf), f32(nan), f32(-inf)
+            image = Image.fromarray(floats)
+        for way in [Resampling.BOX, Resampling.BILINEAR, Resampling.BICUBIC, Resampling.LANCZOS]:
+            for length in [1, 4, 11, 30, 97, 150]:
+                high = image.resize((59, length), way)
+                for left, right in [(0, 1), (5, 9), (28, 39), (30, 59)]:
+                    part = image.crop((left, 0, right, 41)).resize((right - left, length), way)
+                    different += int(not alike(part, high.crop((left, 0, right, length))))
+                wide = image.resize((length, 41), way)
+                for upper, lower in [(0, 1), (3, 5), (20, 27), (1, 41)]:
+                    part = image.crop((0, upper, 59, lower)).resize((length, lower - upper), way)
+                    different += int(not alike(part, wide.crop((0, upper, length, lower))))
+                checked += 8
+    print(checked, different)

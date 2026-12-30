@@ -19,11 +19,15 @@ use super::logarithm2_tables::LOGARITHMS2;
 use super::pair::Pair;
 use super::reduction::nearest;
 use super::settled;
+use super::whole_power::whole_power;
 use super::wide::Wide;
 
 /// `x` to the power `y`, as C's `pow` has it.
 #[inline(always)]
 pub(super) fn pow(arithmetic: impl Arithmetic, x: f64, y: f64) -> f64 {
+    if let Some(power) = whole_power(arithmetic, x, y) {
+        return power;
+    }
     let size = y.abs();
     if size > power_of_two(-65)
         && size < power_of_two(65)

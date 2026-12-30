@@ -7,8 +7,8 @@ use std::io;
 use std::process::Command;
 
 /// What the program below prints: the filters that look otherwise with fitted settings than when a
-/// large picture is drawn small, because they hold a length that is no setting, and then after each deed the filters of the layer, whether it is
-/// what they make, and how many steps there are.
+/// large picture is drawn small, because they hold a length that is no setting, and then after each
+/// deed the filters of the layer, whether it is what they make, and how many steps there are.
 const FITTED: &str = "\
 another length: ['WOVEN_RIBBONS', 'TORN_EDGE', 'OLD_PRINT']
 a part: ['Blur [6.0]', 'Negative []'] (4, 0, 24, 30) True 2 steps

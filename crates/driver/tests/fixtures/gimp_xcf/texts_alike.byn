@@ -1,0 +1,51 @@
+"""Saves a text under filters of each kind in an `.xcf` file and opens it again. The picture stays
+the same, and the words stay where the filters give the same on the letters alone."""
+
+from images import Image
+from images.editing import Editor, LayerFilter, Text
+from images.gimp_filters import open_editor, open_filtered, settings_of, use_filters
+
+
+def usual(name: str) -> Raises[LayerFilter, ValueError]:
+    """The filter of GIMP with this `name` and its usual settings."""
+    settings: list[f64] = []
+    for _, numbers in settings_of(name):
+        settings.extend(numbers.copy())
+    return LayerFilter(name.copy(), settings)
+
+
+def told(name: str, editor: Editor) -> Raises[None, OSError | ValueError]:
+    """Saves the picture of `editor` and prints how the file differs from it."""
+    before = editor.picture().to_array(f32)
+    editor.save("text.xcf")
+    again = open_editor("text.xcf")
+    far = float(abs(again.picture().to_array(f32) - before).max()) * 255.0
+    kept = [layer.text is not None for layer in open_filtered("text.xcf").layers]
+    print(f"{name}: the same", far <= 1.0, "words", kept, "filters", len(again.filters()))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    blur = usual("gegl:gaussian-blur")
+    blur.settings[0], blur.settings[1] = 3.0, 3.0
+    hidden = blur.copy()
+    hidden.visible = False
+    around = usual("gimp:levels")
+    around.settings[26] = 0.5  # the least alpha that comes out, so the clear part shows too
+    shadow = usual("gegl:dropshadow")
+    kinds = [
+        ("blur", [blur.copy()]), ("hidden blur", [hidden.copy()]), ("shadow", [shadow.copy()]),
+        ("shadow and blur", [shadow.copy(), blur.copy()]), ("sepia", [usual("gegl:sepia")]),
+        ("levels", [usual("gimp:levels")]), ("levels all around", [around.copy()]),
+        ("edges", [usual("gegl:edge")]), ("large pixels", [usual("gegl:pixelize")]),
+        ("shadow and sepia", [shadow.copy(), usual("gegl:sepia")]),
+    ]
+    for name, filters in kinds:
+        editor = Editor.from_image(Image.new("RGB", (200, 120), "white"))
+        editor.add_text(Text("Moon", size=40.0, color="#203040", at=(60, 30)))
+        use_filters(editor, filters)
+        told(name, editor)
+    # A text that came from a file is as large as its letters, and stays so.
+    editor = open_editor("texts-filtered.xcf")
+    editor.choose(0)
+    use_filters(editor, [blur.copy()])
+    told("opened", editor)

@@ -168,6 +168,10 @@ The tests allow no difference, on Linux or macOS.
   table, whose last leap second is 2017-01-01. ERFA's `eraSetLeapSeconds` and `pyerfa`'s
   `leap_seconds` are not ported, since they change a table every caller shares; the Earth
   orientation data of roadmap 4.2.2.1 brings a newer table.
+- **Dates far from a leap second need no calendar.** `utctai`, `taiutc`, `utcut1` and `ut1utc` find
+  the count of leap seconds from the day number alone, unless a leap second is within a day (six for
+  `ut1utc`), the date is before 1972 or after 2028. `utctai` takes 30 ns on one core of a 2.3 GHz
+  Xeon and `taiutc` 70, a third of the time in 1.0.0, with the same bits (roadmap 4.2.18.77).
 - **The tables are read in place.** `epv00`, `moon98`, `s06`, `xy06` and `dtdb` hold their
   coefficient tables, and `dat` its leap seconds, as list displays of ERFA's C literals, which the
   compiler keeps as constant data, the same bits as ERFA's, and no call copies them (roadmap 2.10).

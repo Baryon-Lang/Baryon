@@ -1,0 +1,133 @@
+"""Saves layers with a shadow, a glow and an outline into XCF files, where GIMP's Drop Shadow draws
+them, opens those again, and compares the pictures (roadmap 4.8.18.10)."""
+
+from images import Image
+from images.editing import Editor, Text
+from images.gimp_filters import open_editor, open_filtered
+from images.layers import (
+    Blend,
+    Effect,
+    Layer,
+    Ramp,
+    StrokeSide,
+    merge_layers,
+    save_layers,
+)
+from images.selections import Selection
+
+WIDTH: Final = 120
+HEIGHT: Final = 80
+
+
+def sign() -> Raises[Layer, ValueError]:
+    """A layer with a corner that goes in and thin parts that are half clear."""
+    shape = Image.new("RGBA", (50, 30), "#00000000")
+    shape.paste(Image.new("RGBA", (30, 30), "#e0c040"), (0, 0))
+    shape.paste(Image.new("RGBA", (20, 10), "#e0c04080"), (30, 10))
+    return Layer(shape, at=(35, 25), name="Sign")
+
+
+def paper() -> Raises[Layer, ValueError]:
+    """What lies below."""
+    return Layer(Image.new("RGB", (WIDTH, HEIGHT), "#5080a0"), name="Paper")
+
+
+def compared() -> Raises[None, OSError | ValueError]:
+    """How far the picture of a file is from that of the effects, in steps of 8 bits."""
+    shadow = Effect.drop_shadow(distance=8.0, size=8.0)
+    line = Effect.stroke("red", 3.0)
+    glow = Effect.outer_glow("white", size=12.0)
+    off = line.copy()
+    off.visible = False
+    cases: list[tuple[str, list[Effect]]] = []
+    cases.append(("shadow", [shadow.copy()]))
+    cases.append(("spread", [Effect.drop_shadow("#102030", distance=9.0, size=10.0, spread=0.4,
+                                                mode=Blend.NORMAL)]))
+    cases.append(("glow", [glow.copy()]))
+    cases.append(("even glow", [Effect.outer_glow(size=12.0, is_even=True)]))
+    cases.append(("outline", [line.copy()]))
+    cases.append(("outline and shadow", [shadow.copy(), line.copy()]))
+    cases.append(("outline and glow", [glow.copy(), line.copy()]))
+    cases.append(("outline that is off", [shadow.copy(), off.copy()]))
+    for name, effects in cases:
+        layer = sign()
+        plain = merge_layers([paper(), layer.copy()], (WIDTH, HEIGHT)).to_array(f32)
+        layer.effects = effects.copy()
+        layers = [paper(), layer.copy()]
+        ours = merge_layers(layers, (WIDTH, HEIGHT)).to_array(f32)
+        save_layers("effects.xcf", layers, (WIDTH, HEIGHT))
+        read = open_filtered("effects.xcf")
+        found = merge_layers(read.layers, (WIDTH, HEIGHT)).to_array(f32)
+        shows = int((abs(ours - plain) > f32(0.002)).sum())
+        mean = 255.0 * float(abs(found - ours).sum()) / float(shows)
+        print(f"{name}: {mean:.1f} in the mean")
+        for filter in read.layers[1].filtered[0].filters:
+            numbers = [round(setting, 2) for setting in filter.settings]
+            print(" ", filter.name, numbers, filter.visible)
+
+
+def edited() -> Raises[None, OSError | ValueError]:
+    """A text with a shadow from an editor, whose words can still be changed in the file, and a grey
+    picture with a glow that has a colour. The last file is the one that GIMP opened."""
+    editor = Editor.from_image(Image.new("RGB", (WIDTH, HEIGHT), "#5080a0"))
+    editor.add_text(Text("Vega", size=24.0, color="gold", at=(20, 20)))
+    editor.change_effects([Effect.drop_shadow(distance=5.0, size=4.0), Effect.stroke("black", 1.0)])
+    editor.save("written-effects.xcf")
+    again = open_editor("written-effects.xcf")
+    again.choose(editor.chosen)
+    match again.text():
+        case Text() as text:
+            print("text", text.text, len(again.filters()), len(again.layers[again.chosen].effects))
+        case None:
+            print("no text")
+    print("still an effect here", len(editor.layers[editor.chosen].effects))
+    grey = Layer(Image.new("L", (20, 20), 128), at=(30, 30), name="Grey")
+    grey.effects = [Effect.outer_glow("#ffe0e0", size=6.0)]
+    save_layers("grey.xcf", [grey], (WIDTH, HEIGHT))
+    read = open_filtered("grey.xcf")
+    print("grey", read.layers[0].image.mode)
+
+
+def refused() -> Raises[None, OSError | ValueError]:
+    """What Drop Shadow does not draw, or not as here."""
+    shadow = Effect.drop_shadow()
+    many = Ramp.through([(0.0, "red"), (1.0, "gold")])
+    for effects in [
+        [Effect.color_overlay("red")],
+        [shadow.copy(), Effect.outer_glow()],
+        [shadow.copy(), shadow.copy()],
+        [Effect.stroke("red", 2.0), Effect.stroke("blue", 4.0)],
+        [Effect.stroke("red", 2.0, StrokeSide.CENTER)],
+        [Effect.stroke(ramp=many.copy())],
+        [Effect.stroke("red", 2.0, opacity=0.5), shadow.copy()],
+        [Effect.outer_glow("red")],
+        [Effect.stroke("red", 200.0)],
+    ]:
+        layer = sign()
+        layer.effects = effects.copy()
+        say(layer)
+    for k in range(4):
+        layer = Layer.group([sign()], name="Group") if k == 0 else sign()
+        layer.effects = [shadow.copy()]
+        if k == 1:
+            layer.mask = Selection.rectangle((50, 30), (0, 0, 20, 30))
+        elif k == 2:
+            layer.mode = Blend.MULTIPLY
+        elif k == 3:
+            layer.fill = 0.5
+        say(layer)
+
+
+def say(layer: Layer) -> Raises[None, OSError]:
+    """Prints why `layer` cannot be saved."""
+    try:
+        save_layers("no.xcf", [layer.copy()], (WIDTH, HEIGHT))
+        print("saved")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    compared()
+    edited()
+    refused()

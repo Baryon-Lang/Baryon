@@ -23,7 +23,7 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 43] = library!(
+const LIBRARY: [(&str, &str); 44] = library!(
     "astrobaryon_config.byn",
     "astrobaryon_ephemeris.byn",
     "astrobaryon_ephemeris_earth.byn",
@@ -66,6 +66,7 @@ const LIBRARY: [(&str, &str); 43] = library!(
     "coordinates_sky_many.byn",
     "coordinates_sky_parts.byn",
     "coordinates_sky_paths.byn",
+    "coordinates_turned_arrays.byn",
     "shown_numbers.byn",
 );
 
@@ -103,6 +104,16 @@ fn altaz_in_blocks_matches_the_scalar_transform_to_the_bit() -> io::Result<()> {
     passes(
         "sky_blocks",
         include_str!("../fixtures/sky_many/blocks.byn"),
+    )
+}
+
+/// Many positions turned between frames a step at a time (roadmap 4.2.18.74) hold the bits each
+/// gets alone.
+#[test]
+fn many_turned_positions_match_the_scalar_transforms_to_the_bit() -> io::Result<()> {
+    passes(
+        "sky_turned",
+        include_str!("../fixtures/sky_many/turned.byn"),
     )
 }
 

@@ -1,0 +1,33 @@
+"""Opens the files that `record_drawn.py` made: they say how layers are drawn, wrongly or in a rare
+way, or ask for more than so small a file can hold. A layer that cannot be drawn is named in
+`left_out`, a file that asks for too much raises an `OSError`, and nothing ends the program."""
+
+from images.layers import merge_layers, open_layers
+
+
+def show_large() -> Raises[None, OSError | ValueError]:
+    """Prints whether a gradient that is drawn in several strips gets darker evenly downwards or
+    upwards, with no line where one strip ends."""
+    blue = open_layers("sound-large.psd").layers[0].image.to_array(u8)[:, 0, 2].copy()
+    steps = [abs(int(blue[i + 1]) - int(blue[i])) for i in range(len(blue) - 1)]
+    ends = (min(blue[0], blue[-1]), max(blue[0], blue[-1]))
+    print(f"sound-large: {ends}, {max(steps)} at most, {sum(steps)} in all")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    names = [
+        "gradient-without-stops", "gradient-far-away", "gradient-too-long", "pattern-of-no-size",
+        "pattern-turned-by-a-switch", "pattern-far-away", "too-far", "sound-rare-kinds", "one-fill",
+        "many-fills", "many-shapes", "many-soft-masks", "many-masks", "many-artboards",
+        "many-patterns", "many-effects",
+    ]
+    for name in names:
+        try:
+            picture = open_layers(f"{name}.psd", max_pixels=1_000_000)
+        except OSError as error:
+            print(f"{name}: {error}")
+            continue
+        pixel = merge_layers(picture.layers, picture.size).getpixel((1, 1))
+        lost = ", ".join(picture.left_out)
+        print(f"{name}: {len(picture.layers)} layers, {pixel}, without: {lost}")
+    show_large()

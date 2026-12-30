@@ -380,7 +380,29 @@ def main() -> Raises[None, ValueError]:
 
 An adjustment layer, a layer whose `composite` is `LAYER` or `INTERSECTION` and one with an older
 mode of GIMP cannot have effects, which `merge_layers` says with a `ValueError`. A `.psd` file keeps
-effects, an `.xcf` file has no room for them.
+effects. GIMP has none, but its filter Drop Shadow draws a shadow, a glow and an outline too, so an
+`.xcf` file holds [that in their place](#effects-in-an-xcf-file).
+
+#### Effects in an XCF file
+
+`save_layers` and `Editor.save` write a drop shadow, an outer glow and a stroke of one colour
+outside the layer as GIMP's Drop Shadow, `gegl:dropshadow`, a filter that stays on the layer. GIMP
+3 shows them, and changes them in its list of filters. Opened here again, with
+[`images.gimp_filters`](image-gimp-filters.md), the layer has these filters and no effects.
+
+A shadow looks the same to about one step of 255. A stroke does too, but at its corners, which are
+rounded a little otherwise, and where the layer is half clear, where it is weaker. A glow falls off
+in a slightly other way: by 2 to 13 steps in the mean where it shows. A shadow in Multiply or a
+glow in Screen is written as Normal, which is the same for black and for white; with a part of its
+colour more than an eighth from that it is refused.
+
+Where GIMP could not draw it, `save_layers` raises a `ValueError` that names the effect or the
+layer: for an overlay, a stroke that lies inside or in the middle or has a ramp or a pattern, a
+shadow and a glow on the same layer or two of a kind, one that grows by more than 100 pixels, and
+for any effect of a group, of a layer with a mask that is on, with another mode than `NORMAL` or
+with `fill` below 1. A `.psd` file holds all of these. Or turn the effect into pixels first: put
+the layer in a group of its own, and call `merge_group()` of an
+[`Editor`](image-editing.md#groups).
 
 ## Putting layers together
 
@@ -679,6 +701,15 @@ saturation is raised far. A gradient of the method "Smooth" is read as `PERCEPTU
 it, and is named, and so is a turned pattern, whose pixels Photoshop mixes in a way of its own.
 CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.
 
+A Photoshop file often says how a layer is drawn and does not hold its pixels: a fill of one colour,
+an outline, a soft mask, an artboard. A file of a few hundred bytes can ask for hundreds of those,
+each as large as the picture. `open_layers` makes at most as many bytes of them as `max_pixels`
+pixels of four channels take in the depth of the file, and 1032 more for each byte of the file,
+then raises an `OSError`; give a larger `max_pixels` for a file you trust. A fill whose settings
+cannot be, such as a gradient without colours or a pattern of size 0, is left out and named in
+`left_out`, and so are the effects of a layer that has more than 100. A layer more than 1e9 pixels
+away is an `OSError`.
+
 A layer in Hue, Saturation, Color, Luminosity, Lighter Color or Darker Color looks different once it
 is saved in an [XCF file](#saving-an-xcf-file). A file whose layers are all left out opens as an
 empty list, and a `.psd` file saved from that shows white.
@@ -694,7 +725,7 @@ outside a clipping mask, `BACKDROP`.
 | --- | --- |
 | An opacity or a fill outside 0 to 1, a mask of another size than its layer, a channel of another size than the picture, a place of a path past 1e9 pixels, a size that is not positive | `ValueError` |
 | A side longer than 524288 pixels in an XCF file, 30000 in a `.psd` and 300000 in a `.psb` file, in `save_layers` | `ValueError` |
-| A setting of an `Adjustment`, an `Effect` or a `Ramp` out of its range, or an adjustment layer or effects in an XCF file | `ValueError` |
+| A setting of an `Adjustment`, an `Effect` or a `Ramp` out of its range, or an adjustment layer or an [effect that GIMP does not draw](#effects-in-an-xcf-file) in an XCF file | `ValueError` |
 | A layer that a [Photoshop file](#photoshop-files) has no room for | `ValueError`, which names it |
 | A file that cannot be read or written | `OSError` |
 | A file that is not XCF, PSD or PSB, is damaged, or holds something that cannot be left out | `OSError`, which says what |

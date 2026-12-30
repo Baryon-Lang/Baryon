@@ -18,6 +18,7 @@ from math import isnan, nan
 
 from astrobaryon_wcs_dates import date_mjd, mjd_date, whole_date
 from astrobaryon_wcs_letters import header_of_key
+from astrobaryon_wcs_parts import header_aux
 from astrobaryon_wcs_plate import has_plate, plate_sip, plate_wcsprm
 from astrobaryon_wcs_prm import Wcsprm, has_scamp, in_standard_units, reference_frame
 from astrobaryon_wcs_prm import sky_axes, take_ncp, take_tpv, takes_frame
@@ -96,6 +97,7 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
     prm.name = name.strip()
     system: str = header.get("SPECSYS", "")
     prm.specsys = system.strip()
+    prm.aux = header_aux(header)
     if takes_frame(prm):
         prm.radesys = _frame_name(header)
         prm.equinox = header.get("EQUINOX", nan)

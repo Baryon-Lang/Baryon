@@ -29,36 +29,41 @@ def distance_p(side: f64, p: f64) -> f64:
     return side ** p
 
 
-def point_distance(tree: Tree, point: int, x: Array[f64, 1], p: f64, bound: f64) -> f64:
-    """The `p`-th power of the distance from data point `point` to `x`, with SciPy's sums:
-    for `p` 2 four running sums over each run of four axes, added, then the axes left one by
-    one; for other `p` one sum that may stop once it passes `bound`."""
+def point_distance(
+    rows: Array[f64, 2], place: int, x: Array[f64, 1], p: f64, bound: f64,
+) -> f64:
+    """The `p`-th power of the distance from row `place` of `rows` to `x`, with SciPy's sums: for
+    `p` 2 four running sums over each run of four axes, added, then the axes left one by one; for
+    other `p` one sum that may stop once it passes `bound`. A tree holds its points twice: `rows` in
+    node order, as a search meets them, and `data` as they were given."""
     m = len(x)
+    assert 0 <= place < rows.shape[0] and m <= rows.shape[1], "a point of the tree has no such row"
     if p == 2.0:
         sum0 = 0.0
         sum1 = 0.0
         sum2 = 0.0
         sum3 = 0.0
         i = 0
-        while i + 4 <= m:
-            d0 = tree.data[point, i] - x[i]
-            d1 = tree.data[point, i + 1] - x[i + 1]
-            d2 = tree.data[point, i + 2] - x[i + 2]
-            d3 = tree.data[point, i + 3] - x[i + 3]
-            sum0 += d0 * d0
-            sum1 += d1 * d1
-            sum2 += d2 * d2
-            sum3 += d3 * d3
-            i += 4
-        total = sum0 + sum1 + sum2 + sum3
-        while i < m:
-            difference = tree.data[point, i] - x[i]
-            total += difference * difference
-            i += 1
+        with unsafe:  # the first line keeps every index in range
+            while i + 4 <= m:
+                d0 = rows.unchecked[place, i] - x.unchecked[i]
+                d1 = rows.unchecked[place, i + 1] - x.unchecked[i + 1]
+                d2 = rows.unchecked[place, i + 2] - x.unchecked[i + 2]
+                d3 = rows.unchecked[place, i + 3] - x.unchecked[i + 3]
+                sum0 += d0 * d0
+                sum1 += d1 * d1
+                sum2 += d2 * d2
+                sum3 += d3 * d3
+                i += 4
+            total = sum0 + sum1 + sum2 + sum3
+            while i < m:
+                difference = rows.unchecked[place, i] - x.unchecked[i]
+                total += difference * difference
+                i += 1
         return total
     total = 0.0
     for i in range(m):
-        side = abs(tree.data[point, i] - x[i])
+        side = abs(rows[place, i] - x[i])
         if isinf(p):
             total = max(total, side)
         elif p == 1.0:
@@ -93,54 +98,76 @@ def eps_factor(eps: f64, p: f64) -> f64:
 
 class Heap(Struct):
     """SciPy's binary min-heap of priorities, each with a number: a node to visit or a
-    neighbour found."""
+    neighbour found. It keeps its lists when it is emptied, for the next search."""
 
-    priorities: list[f64]  # the heap's priorities, the smallest first
+    count: int  # how many entries it holds
+    priorities: list[f64]  # their priorities, the smallest first, then unused places
     items: list[int]  # the number stored with each priority
 
 
 def push(heap: InOut[Heap], priority: f64, item: int):
     """Adds `item` with `priority`, moving it up past each parent with a larger priority."""
-    heap.priorities.append(priority)
-    heap.items.append(item)
-    i = len(heap.priorities) - 1
-    while i > 0 and heap.priorities[i] < heap.priorities[(i - 1) // 2]:
-        parent = (i - 1) // 2
-        swapped_priority = heap.priorities[parent]
-        swapped_item = heap.items[parent]
-        heap.priorities[parent] = heap.priorities[i]
-        heap.items[parent] = heap.items[i]
-        heap.priorities[i] = swapped_priority
-        heap.items[i] = swapped_item
-        i = parent
+    at = heap.count
+    heap.count += 1
+    if at == len(heap.items):
+        heap.priorities.append(priority)
+        heap.items.append(item)
+    while at > 0:
+        parent = (at - 1) // 2
+        above = heap.priorities[parent]
+        if not priority < above:
+            break
+        heap.priorities[at] = above
+        heap.items[at] = heap.items[parent]
+        at = parent
+    heap.priorities[at] = priority
+    heap.items[at] = item
 
 
 def remove(heap: InOut[Heap]):
     """Drops the first entry: the last moves to the top and sinks below each smaller child."""
-    last = len(heap.priorities) - 1
-    heap.priorities[0] = heap.priorities[last]
-    heap.items[0] = heap.items[last]
-    heap.priorities.pop()
-    heap.items.pop()
-    n = last
-    i = 0
-    j = 1
-    k = 2
-    while (j < n and heap.priorities[i] > heap.priorities[j]) or (
-        k < n and heap.priorities[i] > heap.priorities[k]
-    ):
-        child = j
-        if k < n and heap.priorities[j] > heap.priorities[k]:
-            child = k
-        swapped_priority = heap.priorities[child]
-        swapped_item = heap.items[child]
-        heap.priorities[child] = heap.priorities[i]
-        heap.items[child] = heap.items[i]
-        heap.priorities[i] = swapped_priority
-        heap.items[i] = swapped_item
-        i = child
-        j = 2 * i + 1
-        k = 2 * i + 2
+    heap.count -= 1
+    n = heap.count
+    priority = heap.priorities[n]
+    item = heap.items[n]
+    at = 0
+    while 2 * at + 1 < n:
+        child = 2 * at + 1
+        below = heap.priorities[child]
+        if child + 1 < n and below > heap.priorities[child + 1]:
+            child += 1
+            below = heap.priorities[child]
+        if not priority > below:
+            break
+        heap.priorities[at] = below
+        heap.items[at] = heap.items[child]
+        at = child
+    heap.priorities[at] = priority
+    heap.items[at] = item
+
+
+class Search(Struct):
+    """The memory of a search, for many searches one after the other: to allocate it for each took
+    half of a search's time."""
+
+    sides: Array[f64, 1]  # the distance to the present node's box along each axis, `p`-th power
+    queue: Heap  # the nodes to visit, by the least distance to their box; items count `nodes`
+    found: Heap  # the nearest points so far, the furthest first: priorities are negative distances
+    nodes: list[int]  # each node queued in this search
+    leasts: list[f64]  # each one's least distance
+    node_sides: list[f64]  # each one's `sides`, one after the other
+
+
+def search_of(m: int) -> Search:
+    """The memory of searches among points of `m` coordinates."""
+    return Search(
+        sides=Array.zeros(m),
+        queue=Heap(count=0, priorities=[], items=[]),
+        found=Heap(count=0, priorities=[], items=[]),
+        nodes=[],
+        leasts=[],
+        node_sides=[],
+    )
 
 
 def _side_from_box(x: f64, low: f64, high: f64) -> f64:
@@ -180,49 +207,112 @@ def _replaced(least: f64, old: f64, side: f64, p: f64) -> f64:
 def nearest(
     tree: Tree, x: Array[f64, 1], ks: list[int], eps: f64, p: f64, upper: f64,
 ) -> tuple[Array[f64, 1], Array[int, 1]]:
-    """The distances to and indices of the `ks`-th nearest points to `x` closer than `upper`,
-    as SciPy's `query_single_point` finds them: the nearer child of each node first, the
-    further one queued when its box may hold a nearer point, a heap of the best `max(ks)`
-    points so far, and the search bound shrunk to the furthest of them once it is full. A
-    missing neighbour is infinitely far, with index `n`."""
-    m = len(x)
-    count = tree.data.shape[0]
+    """The distances to and indices of the `ks`-th nearest points to `x` closer than `upper`, as
+    `find` finds them."""
+    search = search_of(len(x))
+    kmax = largest(ks)
+    find(search, tree, x, kmax, eps, p, upper)
+    distances: Array[f64, 1] = Array.zeros(len(ks))
+    indices: Array[int, 1] = Array.zeros(len(ks), dtype=int)
+    ordered(search, kmax, p, tree.data.shape[0])
+    for i in range(len(ks)):
+        distances[i] = search.found.priorities[ks[i] - 1]
+        indices[i] = search.found.items[ks[i] - 1]
+    return (distances, indices)
+
+
+def largest(ks: list[int]) -> int:
+    """The largest of `ks`, or 0."""
     kmax = 0
     for k in ks:
         kmax = max(kmax, k)
+    return kmax
+
+
+def _in_leaf(
+    search: InOut[Search], tree: Tree, x: Array[f64, 1], node: int, kmax: int, p: f64, within: f64,
+) -> f64:
+    """Puts the points of the leaf `node` closer than `within` among the best `kmax` found, and
+    returns the new bound: the distance of the furthest of them once there are so many."""
+    bound = within
+    m = len(x) if p == 2.0 else 0
+    x0 = x[0] if m > 0 else 0.0
+    x1 = x[1] if m > 1 else 0.0
+    x2 = x[2] if m > 2 else 0.0
+    for j in range(tree.starts[node], tree.ends[node]):
+        distance = 0.0
+        if 1 <= m <= 3:
+            # What `point_distance` does for so few axes, in line.
+            with unsafe:  # a leaf's points are rows of `tree.rows`, which have `m` axes
+                d0 = tree.rows.unchecked[j, 0] - x0
+                distance = d0 * d0
+                if m > 1:
+                    d1 = tree.rows.unchecked[j, 1] - x1
+                    distance += d1 * d1
+                if m > 2:
+                    d2 = tree.rows.unchecked[j, 2] - x2
+                    distance += d2 * d2
+        else:
+            distance = point_distance(tree.rows, j, x, p, bound)
+        if distance < bound:
+            if search.found.count == kmax:
+                remove(search.found)
+            push(search.found, -distance, tree.indices[j])
+            if search.found.count == kmax:
+                bound = -search.found.priorities[0]
+    return bound
+
+
+def _queued(search: InOut[Search], node: int, least: f64, axis: int, side: f64, item: int):
+    """Queues `node`, the `item`-th of this search, whose box is `least` away: by `search.sides`,
+    but `side` along `axis`."""
+    m = len(search.sides)
+    if item == len(search.nodes):
+        search.nodes.append(node)
+        search.leasts.append(least)
+        for i in range(m):
+            search.node_sides.append(search.sides[i])
+    else:
+        search.nodes[item] = node
+        search.leasts[item] = least
+        for i in range(m):
+            search.node_sides[item * m + i] = search.sides[i]
+    search.node_sides[item * m + axis] = side
+    push(search.queue, least, item)
+
+
+def find(
+    search: InOut[Search], tree: Tree, x: Array[f64, 1], kmax: int, eps: f64, p: f64, upper: f64,
+):
+    """Finds the `kmax` nearest points to `x` closer than `upper`, as SciPy's
+    `query_single_point` finds them: the nearer child of each node first, the further one queued
+    when its box may hold a nearer point, a heap of the best `kmax` points so far, and the search
+    bound shrunk to the furthest of them once it is full. `ordered` gives them."""
+    m = len(x)
+    search.queue.count = 0
+    search.found.count = 0
+    queued = 0
     node = 0
     least = 0.0
-    sides: Array[f64, 1] = Array.zeros(m)
+    for i in range(m):
+        search.sides[i] = 0.0
     for i in range(m):
         side = distance_p(_side_from_box(x[i], tree.mins[i], tree.maxes[i]), p)
-        least = _updated(least, sides, i, side, p)
+        least = _updated(least, search.sides, i, side, p)
     factor = eps_factor(eps, p)
     bound = power_of(upper, p)
-    queue = Heap(priorities=[], items=[])
-    found = Heap(priorities=[], items=[])
-    queued_nodes: list[int] = []
-    queued_least: list[f64] = []
-    queued_sides: list[f64] = []
     while True:
         axis = tree.axes[node]
         if axis == LEAF:
-            for j in range(tree.starts[node], tree.ends[node]):
-                point = tree.indices[j]
-                distance = point_distance(tree, point, x, p, bound)
-                if distance < bound:
-                    if len(found.items) == kmax:
-                        remove(found)
-                    push(found, -distance, point)
-                    if len(found.items) == kmax:
-                        bound = -found.priorities[0]
-            if len(queue.items) == 0:
+            bound = _in_leaf(search, tree, x, node, kmax, p, bound)
+            if search.queue.count == 0:
                 break
-            item = queue.items[0]
-            remove(queue)
-            node = queued_nodes[item]
-            least = queued_least[item]
+            item = search.queue.items[0]
+            remove(search.queue)
+            node = search.nodes[item]
+            least = search.leasts[item]
             for i in range(m):
-                sides[i] = queued_sides[item * m + i]
+                search.sides[i] = search.node_sides[item * m + i]
             continue
         if least > bound * factor:
             break
@@ -235,7 +325,7 @@ def nearest(
             side = split - x[axis]
         else:
             node = tree.greater[node]
-        near_side = sides[axis]
+        near_side = search.sides[axis]
         far_side = distance_p(side, p)
         far_least = _replaced(least, near_side, far_side, p)
         far_axis_side = far_side
@@ -246,35 +336,33 @@ def nearest(
             near_least = far_least
             far_least = least
             least = near_least
-            sides[axis] = far_side
+            search.sides[axis] = far_side
             far_axis_side = near_side
         if far_least <= bound * factor:
-            queued_nodes.append(far_node)
-            queued_least.append(far_least)
-            for i in range(m):
-                queued_sides.append(sides[i])
-            queued_sides[len(queued_sides) - m + axis] = far_axis_side
-            push(queue, far_least, len(queued_nodes) - 1)
-    held = len(found.items)
-    ordered: Array[f64, 1] = Array.zeros(max(held, 1))
-    ordered_points: Array[int, 1] = Array.zeros(max(held, 1), dtype=int)
-    for i in range(held - 1, -1, -1):
-        ordered[i] = found.priorities[0]
-        ordered_points[i] = found.items[0]
-        remove(found)
-    distances: Array[f64, 1] = Array.zeros(len(ks))
-    indices: Array[int, 1] = Array.zeros(len(ks), dtype=int)
-    for i in range(len(ks)):
-        if ks[i] - 1 >= held:
-            distances[i] = inf
-            indices[i] = count
-        else:
-            power = -ordered[ks[i] - 1]
-            indices[i] = ordered_points[ks[i] - 1]
-            if p == 2.0:
-                distances[i] = sqrt(power)
-            elif p == 1.0 or isinf(p):
-                distances[i] = power
-            else:
-                distances[i] = power ** (1.0 / p)
-    return (distances, indices)
+            _queued(search, far_node, far_least, axis, far_axis_side, queued)
+            queued += 1
+
+
+def ordered(search: InOut[Search], kmax: int, p: f64, missing: int):
+    """Puts what `find` found in `search.found` in order, the nearest first: the distances in
+    `priorities` and the points in `items`, `kmax` of each. A missing neighbour is infinitely far,
+    with the index `missing`."""
+    held = search.found.count
+    while len(search.found.items) < kmax:
+        search.found.priorities.append(inf)
+        search.found.items.append(missing)
+    for place in range(held, kmax):
+        search.found.priorities[place] = inf
+        search.found.items[place] = missing
+    for place in range(held - 1, -1, -1):
+        # The heap gives up the furthest, which leaves its last place free.
+        power = -search.found.priorities[0]
+        item = search.found.items[0]
+        remove(search.found)
+        distance = power
+        if p == 2.0:
+            distance = sqrt(power)
+        elif p != 1.0 and not isinf(p):
+            distance = power ** (1.0 / p)
+        search.found.priorities[place] = distance
+        search.found.items[place] = item

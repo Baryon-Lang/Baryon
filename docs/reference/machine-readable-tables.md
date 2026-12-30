@@ -98,8 +98,8 @@ print(Table.info("table1.dat.gz", format="ascii.cds", readme="ReadMe"))
   description leaves out, such as the colons of `05:16:41`. A number that goes on outside its column
   is a `ValueError` that names the row. AstroPy cuts it.
 - **Units** are those of the CDS: `mas/yr`, `10-3W/m2`, `Msun`, and `[-]`, which is `u.dex`. A column
-  with a unit in brackets, such as `[cm/s2]`, is the logarithm of that unit. Baryon has no such unit, so
-  `Table.info` shows it, and reading the column is an error.
+  with a unit in brackets, such as `[cm/s2]`, is the logarithm of that unit, `u.dex(u.cm / u.s ** 2)`.
+  AstroPy reads it too, but cannot write it; Baryon writes `[cm.s-2]`.
 - **A path that ends in `.gz`** is read as the file inside it.
 
 A position is often in seven columns, `RAh`, `RAm`, `RAs`, `DE-`, `DEd`, `DEm` and `DEs`. Read the sign
