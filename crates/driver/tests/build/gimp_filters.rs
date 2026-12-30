@@ -39,6 +39,8 @@ a setting is 2 to 65536, not 1.0
 gegl:saturation works on light here, not in another colour space
 refused: True
 refused: True
+masks: 4
+XCF file: the masks of layer \"Picture\" are too large: merge some in GIMP
 ";
 
 /// Every filter gives the picture that GIMP shows, one after the other too, and what cannot be read

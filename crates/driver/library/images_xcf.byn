@@ -70,7 +70,7 @@ class GimpPicture(Struct):
 
 def gimp_picture(
     data: Owned[Array[u8, 1]], most_pixels: int,
-    filters_in: Callable[[Xcf, XcfLayer], Raises[list[LayerFilter], OSError]],
+    filters_in: Callable[[Xcf, XcfLayer, int], Raises[list[LayerFilter], OSError]],
 ) -> Raises[GimpPicture, OSError]:
     """The picture in `data`, all bytes of an XCF file, as `layered` takes it. `filters_in` reads
     the filters of a layer that has some, or refuses them as `no_filters` does. Its `image` is still
@@ -135,7 +135,7 @@ def _check_order(layers: list[XcfLayer]) -> Raises[None, OSError]:
         is_group = layer.is_group
 
 
-def no_filters(file: Xcf, given: XcfLayer) -> Raises[list[LayerFilter], OSError]:
+def no_filters(file: Xcf, given: XcfLayer, left: int) -> Raises[list[LayerFilter], OSError]:
     """Refuses the filters of the layer `given`: its pixels are those before them, so the picture
     would look wrong. A program that does not use them has no use for the code of every filter."""
     raise bad_xcf(
@@ -145,7 +145,8 @@ def no_filters(file: Xcf, given: XcfLayer) -> Raises[list[LayerFilter], OSError]
 
 def _layer(
     file: Xcf, given: XcfLayer, inside: Owned[list[Layer]],
-    filters_in: Callable[[Xcf, XcfLayer], Raises[list[LayerFilter], OSError]], left: InOut[int],
+    filters_in: Callable[[Xcf, XcfLayer, int], Raises[list[LayerFilter], OSError]],
+    left: InOut[int],
 ) -> Raises[Layer, OSError]:
     """The layer `given`, or the group of the layers `inside`. The masks of its filters may hold
     `left` numbers."""
@@ -165,10 +166,8 @@ def _layer(
         if len(given.mask.data) > 0:
             made.mask = _selection(shares_in(file, given.mask))
     if len(given.effects) > 0:
-        filters = filters_in(file, given)
+        filters = filters_in(file, given, left)
         left -= samples_in(filters)
-        if left < 0:
-            raise bad_xcf("the masks of its filters are too large: merge some in GIMP")
         made.filtered = [Filtered(filters, made.image.copy(), (0, 0))]
     elif not given.is_group:
         made.text = letters_in(file, given.properties)
