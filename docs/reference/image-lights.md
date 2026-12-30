@@ -108,7 +108,8 @@ The rules behind all five are our own, so the same settings give another picture
 Colours are `color`, sizes in pixels, and shares go from 0 to 1. `sparkle` finds its points as
 described above, and its rays have one colour each. `lens_flare` has three settings, where GIMP's
 Lens Flare has only the place. Gradient Flare, which lets a person draw the parts of a flare, is not
-here. The shadows, the glows of a shape and the lamps of the same menu are planned.
+here. The shadows and glows of a shape are on [a page of their own](image-shadows.md), and the lamps
+of the same menu are planned.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 source of each.

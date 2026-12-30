@@ -1,0 +1,212 @@
+"""The filters of `images.filters` that follow the shape of a picture (roadmap 4.8.10.12), held
+against their rules."""
+
+from images import Image
+from images.filters import (
+    Bevel, Metric, bevel, drop_shadow, gaussian_blur, inner_glow, lift, long_shadow,
+    perspective_shadow,
+)
+from math import inf, nan
+
+
+def linear(number: f64) -> f64:
+    """The light of an sRGB `number`."""
+    return number / 12.92 if number <= 0.04045 else ((number + 0.055) / 1.055) ** 2.4
+
+
+def card() -> Raises[Image, ValueError]:
+    """A white card of 40 by 20 pixels, its corner at 30, 20, in a clear picture of 100 by 60."""
+    clear = Image.new("RGBA;F", (100, 60), "#00000000")
+    clear.rectangle((30, 20, 69, 39), "white")
+    return clear
+
+
+def solid(image: Image, column: int, row: int) -> Raises[f64, ValueError]:
+    """How solid a pixel is, 0 to 1."""
+    return f64(image.convert("RGBA;F").to_array(f32)[row, column, 3])
+
+
+def solids(image: Image, places: list[tuple[int, int]]) -> Raises[str, ValueError]:
+    """How solid some pixels are, with two digits."""
+    return " ".join([f"{solid(image, x, y) + 1e-9:.2f}" for x, y in places])
+
+
+def same(first: Image, second: Image) -> Raises[bool, ValueError]:
+    """Whether two pictures have the same mode, size and pixels, to a thousandth."""
+    if first.mode != second.mode or first.size != second.size:
+        return False
+    one, two = first.convert("RGBA;F").to_array(f32), second.convert("RGBA;F").to_array(f32)
+    return bool((abs(one - two) < 1e-3).all())
+
+
+def drops() -> Raises[None, ValueError]:
+    """The shadow lies where it should, grows by each measure, and is the blur of the shape."""
+    hard = drop_shadow(card(), (10, 5), 0.0, opacity=0.5, expand=False)
+    print("drop", solids(hard, [(29, 30), (50, 30), (70, 30), (79, 44), (80, 44), (45, 45)]))
+    pixels = hard.to_array(f32)
+    print(pixels[30, 50, 0], pixels[44, 79, 0], end=" ")
+    red = drop_shadow(card(), (10, 5), 0.0, "red", 2.0, expand=False).to_array(f32)
+    print(red[44, 79, :], red[30, 50, :])
+
+    for metric in [Metric.EUCLIDEAN, Metric.CHEBYSHEV, Metric.MANHATTAN]:
+        wide = drop_shadow(card(), (0, -5), 0.0, opacity=1.0, grow=6.0, metric=metric, expand=False)
+        print(solids(wide, [(35, 8), (35, 9), (75, 20), (76, 20), (73, 11), (74, 10)]))
+    less = drop_shadow(card(), (30, 0), 0.0, opacity=1.0, grow=-3.0, expand=False)
+    print(solids(less, [(80, 22), (80, 23), (96, 30), (97, 30)]))
+    ink = Image.new("RGBA;F", (100, 60), "#00000000")
+    ink.rectangle((40, 25, 79, 44), "black")
+    soft = drop_shadow(card(), (10, 5), 4.0, opacity=1.0, expand=False)
+    blurred = gaussian_blur(ink, 4.0)
+    away = [abs(solid(soft, x, 47) - solid(blurred, x, 47)) for x in range(100)]
+    print(max(away) < 1e-3, end=" ")
+    large = drop_shadow(card(), (10, 5), 4.0)
+    print(large.size, large.mode, solids(large, [(50, 30), (0, 0)]), end=" ")
+    # The shadow of a picture that is cut off by its edge is not cut off.
+    full = drop_shadow(Image.new("L", (50, 50), 200), (4, 4), 2.0, opacity=1.0)
+    print(full.size, full.mode, solids(full, [(53, 25), (54, 25), (25, 60)]))
+
+
+def long_ones() -> Raises[None, ValueError]:
+    """A long shadow ends where it should, fades to a half at its middle, and turns with its
+    angle."""
+    right = long_shadow(card(), 0.0, 20.0, expand=False)
+    print("long", solids(right, [(29, 30), (75, 30), (89, 30), (90, 30), (75, 19)]), end="; ")
+    left = long_shadow(card(), 180.0, 20.0, expand=False)
+    print(left.size, solids(left, [(9, 30), (10, 30), (29, 30)]), end="; ")
+    lower = long_shadow(card(), 45.0, 20.0 * 2.0**0.5)
+    print(lower.size, solids(lower, [(89, 59), (90, 59), (80, 40), (69, 25), (45, 45), (75, 25)]))
+    fading = long_shadow(card(), 90.0, 30.0, midpoint=10.0)
+    print(solids(fading, [(50, 49), (50, 59), (50, 69)]), end="; ")
+    endless = long_shadow(card(), 270.0, inf, midpoint=5.0, expand=False)
+    print(solids(endless, [(50, 15), (50, 10), (50, 5), (50, 40)]), end="; ")
+    print(solids(long_shadow(card(), -30.0, inf), [(99, 13), (70, 30), (29, 30)]))
+    glass = card()
+    glass.rectangle((30, 20, 69, 39), "#ffffff80")
+    seen = long_shadow(glass, 0.0, inf, opacity=1.0)
+    print(solids(seen, [(20, 30), (50, 30), (90, 30)]), end=" ")
+    print(same(long_shadow(card(), 70.0, 0.0), card()), end=" ")
+    # The sides towards the light stay sharp.
+    lit = long_shadow(card(), 33.0, 25.0, expand=False)
+    print(solids(lit, [(29, 30), (29, 21), (45, 19), (31, 19)]))
+
+
+def standing() -> Raises[None, ValueError]:
+    """A shadow on the ground: its tip lies where the rule says, and it gets narrower."""
+    straight = perspective_shadow(card(), 90.0, 1.5, 3.0, 0.0, opacity=1.0, expand=False)
+    # 30 pixels high, half as far as the horizon: half as wide at the tip, and the middle of the
+    # shape at 15 * 2 / 3 of the way.
+    print("standing", solids(straight, [(50, 11), (50, 8), (41, 11), (37, 11), (62, 11)]), end="; ")
+    aside = perspective_shadow(card(), 45.0, 2.0**0.5, 1000.0, 0.0, opacity=1.0)
+    print(aside.size, solids(aside, [(75, 32), (86, 22), (40, 15), (75, 38)]))
+    print(perspective_shadow(Image.new("LA", (9, 7), "#00000000")).size)
+
+
+def rims() -> Raises[None, ValueError]:
+    """A glow comes in from the edge, and a slope is as light as the angle to the light says."""
+    glow = inner_glow(card(), 0.0, "black", grow=5.0)
+    pixels = glow.to_array(f32)
+    print("glow", [pixels[30, x, 0] for x in [30, 34, 35, 64, 65]], end=" ")
+    print(solids(glow, [(20, 30), (30, 30)]))
+    aside = inner_glow(card(), 0.0, "black", grow=0.0, offset=(3, 0)).to_array(f32)
+    print([aside[30, x, 0] for x in [32, 33, 69]], end=" ")
+    whole = inner_glow(Image.new("RGB;F", (40, 40), "red"), 5.0, "blue").to_array(f32)
+    print(whole[20, 0, 2] > 0.85, whole[20, 20, 2] < 0.2, whole[0, 0, 2] > whole[20, 0, 2])
+    grey = Image.new("RGB;F", (60, 60), "#808080")
+    lit = bevel(grey, 12.0, azimuth=180.0, elevation=45.0).to_array(f32)
+    own = linear(128.0 / 255.0)
+    # A slope of 45 degrees that faces the light gets all of it, its neighbours the level share.
+    print("bevel", end=" ")
+    for row, column in [(30, 5), (30, 30), (30, 54), (5, 30)]:
+        print(f"{linear(f64(lit[row, column, 0])) / own + 1e-9:.3f}", end=" ")
+    deep = bevel(grey, 12.0, azimuth=180.0, depth=-1.0).to_array(f32)
+    print(abs(deep[30, 54, 0] - lit[30, 5, 0]) < 1e-3, end=" ")
+    round_ = bevel(grey, 12.0, Bevel.BUMP, 180.0).to_array(f32)
+    print(round_[30, 1, 0] > round_[30, 9, 0], abs(f64(round_[30, 30, 0]) - 128.0 / 255.0) < 1e-3)
+    raised = lift(
+        card(), (6, 6), 0.0, opacity=0.5, highlight="red", shine=0.0, edge=2, expand=False
+    )
+    pixels = raised.to_array(f32)
+    print("lift", solids(raised, [(27, 25), (28, 18), (35, 19), (75, 45), (50, 30)]), end=" ")
+    print(pixels[18, 28, :3], pixels[30, 50, :3], lift(card(), radius=2.0).size)
+
+
+def others() -> Raises[None, ValueError]:
+    """Every mode keeps its depth, and empty pictures are left alone."""
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGBA;16", "RGB;F"]:
+        small = Image.new("RGB", (12, 9), "#406080").convert(mode)
+        made = [
+            drop_shadow(small, (1, 1), 1.0, expand=False), long_shadow(small, length=3.0),
+            perspective_shadow(small, expand=False), inner_glow(small), bevel(small, 3.0),
+            lift(small, expand=False),
+        ]
+        print(mode, [picture.mode for picture in made])
+    empty = Image.new("RGB", (0, 5), "red")
+    print(drop_shadow(empty).size, long_shadow(empty).size, perspective_shadow(empty).size, end=" ")
+    print(inner_glow(empty).size, bevel(empty).size, lift(empty).size)
+
+
+def refused() -> Raises[None, ValueError]:
+    """Every setting that a filter cannot take."""
+    small = Image.new("RGB", (8, 6), "white")
+    for case in range(24):
+        try:
+            if case == 0:
+                drop_shadow(small, radius=-1.0)
+            elif case == 1:
+                drop_shadow(small, opacity=2.5)
+            elif case == 2:
+                drop_shadow(small, (2_000_000, 0))
+            elif case == 3:
+                drop_shadow(small, grow=nan)
+            elif case == 4:
+                drop_shadow(small, color="no colour")
+            elif case == 5:
+                long_shadow(small, inf)
+            elif case == 6:
+                long_shadow(small, length=-1.0)
+            elif case == 7:
+                long_shadow(small, length=nan)
+            elif case == 8:
+                long_shadow(small, length=20.0, midpoint=20.0)
+            elif case == 9:
+                long_shadow(small, opacity=-0.5)
+            elif case == 10:
+                perspective_shadow(small, 0.0)
+            elif case == 11:
+                perspective_shadow(small, 90.0, 0.0)
+            elif case == 12:
+                perspective_shadow(small, 90.0, 2.0, 2.0)
+            elif case == 13:
+                perspective_shadow(small, horizon=inf)
+            elif case == 14:
+                perspective_shadow(small, radius=nan)
+            elif case == 15:
+                inner_glow(small, -2.0)
+            elif case == 16:
+                inner_glow(small, grow=20000.0)
+            elif case == 17:
+                bevel(small, 0.0)
+            elif case == 18:
+                bevel(small, elevation=0.0)
+            elif case == 19:
+                bevel(small, depth=inf)
+            elif case == 20:
+                lift(small, shine=1.5)
+            elif case == 21:
+                lift(small, edge=-1)
+            elif case == 22:
+                lift(small, highlight="")
+            else:
+                lift(small, opacity=nan)
+            print("taken", case)
+        except ValueError as error:
+            print(error)
+
+
+def main() -> Raises[None, ValueError]:
+    drops()
+    long_ones()
+    standing()
+    rims()
+    others()
+    refused()

@@ -1,0 +1,166 @@
+"""Internal file of the image library (roadmap 4.8.10.12): the shape of a picture as how much it
+covers each place, which the shadows, glows and edges of `images.filters` start from. A program
+cannot import this file.
+
+The shape is the alpha of the picture; one without an alpha covers its whole rectangle. A `Box` is
+left, top, right and bottom in pixels of the picture, the last two left out, and may go past it. So
+that a blur sees what lies beyond the picture, covers are made for a larger box and cut afterwards.
+"""
+
+from images import Image
+from images_gauss import blurred_light
+from images_light import image_of
+from images_maps import Metric, distances_to
+from images_modes import channels_in, depth_in, mode_name
+from images_solid import solid_mode
+from math import ceil
+
+Box = tuple[int, int, int, int]
+Light = tuple[f64, f64, f64]  # red, green and blue light
+
+FARTHEST: Final = 1_000_000  # how far a shadow falls at most, in pixels
+
+
+def cover_of(light: Array[f32, 3]) -> Array[f32, 2]:
+    """How much of each pixel a picture covers, given as light."""
+    rows, columns, channels = light.shape
+    cover = Array.ones((rows, columns), f32)
+    if channels == 4:
+        for row in prange(rows):
+            for column in range(columns):
+                cover[row, column] = light[row, column, 3]
+    return cover
+
+
+def around(box: Box, by: int) -> Box:
+    """`box` with `by` pixels more on each side."""
+    return (box[0] - by, box[1] - by, box[2] + by, box[3] + by)
+
+
+def shifted(box: Box, by: tuple[int, int]) -> Box:
+    """`box`, `by` columns to the right and rows down."""
+    return (box[0] + by[0], box[1] + by[1], box[2] + by[0], box[3] + by[1])
+
+
+def both(first: Box, second: Box) -> Box:
+    """The least box that holds two."""
+    return (
+        min(first[0], second[0]), min(first[1], second[1]),
+        max(first[2], second[2]), max(first[3], second[3]),
+    )
+
+
+def seen_from(cover: Array[f32, 2], at: tuple[int, int], box: Box, beyond: f64) -> Array[f32, 2]:
+    """What `cover`, whose upper left corner lies `at`, covers in `box`, and `beyond` around it."""
+    rows, columns = cover.shape
+    made: Array[f32, 2] = Array.fill((box[3] - box[1], box[2] - box[0]), f32(beyond))
+    left, top = at[0] - box[0], at[1] - box[1]
+    last = min(box[2] - box[0], left + columns)
+    for row in prange(max(top, 0), min(box[3] - box[1], top + rows)):
+        for column in range(max(left, 0), last):
+            made[row, column] = cover[row - top, column - left]
+    return made
+
+
+def room_for(box: Box, shape: Box, radius: f64, grow: f64) -> Box:
+    """The box in which a cover of `shape` is grown and blurred, for what then shows in `box`. It
+    holds the whole shape with a free rim, but for what lies too far away to be seen."""
+    near = around(box, reach_of(radius, grow))
+    seen = (
+        min(max(shape[0], near[0]), near[2]), min(max(shape[1], near[1]), near[3]),
+        max(min(shape[2], near[2]), near[0]), max(min(shape[3], near[3]), near[1]),
+    )
+    return around(both(box, seen), int(ceil(max(grow, 0.0))) + 2)
+
+
+def reach_of(radius: f64, grow: f64) -> int:
+    """How far a cover grown by `grow` and blurred by `radius` goes past what it was. A thousandth
+    of the light of a Gaussian blur goes farther than three of its radii."""
+    return min(int(ceil(3.0 * radius + max(grow, 0.0))) + 1, FARTHEST)
+
+
+def softened(
+    cover: Owned[Array[f32, 2]], grow: f64, metric: Metric, radius: f64
+) -> Array[f32, 2]:
+    """`cover` with `grow` pixels more on all sides, or fewer below 0, and then blurred."""
+    made = grown(cover, grow, metric)
+    if radius <= 0.0:
+        return made
+    rows, columns = made.shape
+    return blurred_light(made.reshape((rows, columns, 1)).copy(), radius, radius, 0.0).reshape(
+        (rows, columns)
+    ).copy()
+
+
+def grown(cover: Owned[Array[f32, 2]], by: f64, metric: Metric) -> Array[f32, 2]:
+    """`cover` with `by` pixels more on all sides, or fewer below 0. Its soft edge stays soft."""
+    if by == 0.0:
+        return cover
+    rows, columns = cover.shape
+    free = Array.zeros((rows, columns), f64)
+    for row in prange(rows):
+        for column in range(columns):
+            here = f64(cover[row, column])
+            free[row, column] = 1.0 - here if by > 0.0 else here
+    far = distances_to(free, metric, True)
+    for row in prange(rows):
+        for column in range(columns):
+            here, away = f64(cover[row, column]), far[row, column]
+            if by > 0.0:
+                cover[row, column] = f32(max(here, min(max(by + 1.0 - away, 0.0), 1.0)))
+            else:
+                cover[row, column] = f32(here * min(max(away + by, 0.0), 1.0))
+    return cover
+
+
+def laid_under(
+    light: Array[f32, 3], cover: Array[f32, 2], box: Box, color: Light, opacity: f64, mode: str
+) -> Raises[Image, ValueError]:
+    """The picture `light` of the solid `mode` on a sheet of one `color` that covers `cover` of the
+    pixels of `box`, `opacity` times as opaque, and at most wholly. The result has the size of `box`
+    and an alpha."""
+    rows, columns, channels = light.shape
+    high, wide = cover.shape
+    made = Array.zeros((high, wide, 4), f32)
+    for row in prange(high):
+        i = row + box[1]
+        for column in range(wide):
+            j = column + box[0]
+            is_inside = i >= 0 and i < rows and j >= 0 and j < columns
+            own = 0.0
+            if is_inside:
+                own = f64(light[i, j, 3]) if channels == 4 else 1.0
+            share = min(max(opacity * f64(cover[row, column]), 0.0), 1.0) * (1.0 - own)
+            whole = own + share
+            made[row, column, 3] = f32(whole)
+            if whole <= 0.0:
+                if is_inside:
+                    for channel in range(3):
+                        made[row, column, channel] = light[i, j, channel]
+                continue
+            for channel in range(3):
+                shade = color[0] if channel == 0 else color[1] if channel == 1 else color[2]
+                value = own * f64(light[i, j, channel]) if is_inside else 0.0
+                made[row, column, channel] = f32((value + share * shade) / whole)
+    return image_of(made, mode_with_alpha(mode))
+
+
+def mode_with_alpha(mode: str) -> str:
+    """The mode of the same depth and colours as the solid `mode` that has an alpha."""
+    channels = channels_in(mode)
+    return mode_name(depth_in(mode), channels + channels % 2)
+
+
+def mixed_in(
+    light: InOut[Array[f32, 3]], cover: Array[f32, 2], color: Light, opacity: f64
+) -> None:
+    """Mixes `color` into each pixel of `light`, by `opacity` times what `cover` says and at most
+    wholly. What is clear stays clear."""
+    rows, columns = cover.shape
+    for row in prange(rows):
+        for column in range(columns):
+            share = min(max(opacity * f64(cover[row, column]), 0.0), 1.0)
+            for channel in range(3):
+                shade = color[0] if channel == 0 else color[1] if channel == 1 else color[2]
+                own = f64(light[row, column, channel])
+                light[row, column, channel] = f32(own + share * (shade - own))
