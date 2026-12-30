@@ -42,6 +42,7 @@ def main() -> Raises[None, ValueError]:
     single()
     alike()
     taken_apart()
+    alike_apart()
     broken_pixels()
     refused()
 
@@ -175,6 +176,32 @@ def taken_apart() -> Raises[None, ValueError]:
         numbers = [int(part.to_array(u8)[0, 0, 0]) for part in parts]
         whole = compose(parts, model)
         print(numbers, parts[0].mode, whole.mode, whole.to_array(u8)[0, 0, :])
+
+
+def alike_apart() -> Raises[None, ValueError]:
+    """Pictures of 8 and 16 bits, one so large that curves and tables take the place of powers, give
+    the samples that the same picture gives as floats, whose parts and colours are then rounded."""
+    differ = 0
+    for side in [5, 160]:
+        for deep in ["RGB", "RGB;16"]:
+            pixels: Array[u16, 3] = Array.zeros((side, side, 3), u16)
+            for row in range(side):
+                for column in range(side):
+                    place = row * side + column
+                    pixels[row, column, 0] = u16(place * 31 % 65536)
+                    pixels[row, column, 1] = u16(place * 7919 % 65536)
+                    pixels[row, column, 2] = u16(place * 104729 % 65536)
+            image = Image.fromarray(pixels).convert(deep)
+            for model in [Model.HSV, Model.CMYK, Model.LAB, Model.LCH, Model.YCBCR_601]:
+                parts, wide = decompose(image, model), decompose(image.convert("RGB;F"), model)
+                fine: list[Image] = []
+                for i, part in enumerate(parts):
+                    rounded = wide[i].convert(part.mode)
+                    differ += int((part.to_array(u16) != rounded.to_array(u16)).any())
+                    fine.append(part.convert("L;F"))
+                whole, rounded = compose(parts, model), compose(fine, model).convert(deep)
+                differ += int((whole.to_array(u16) != rounded.to_array(u16)).any())
+    print("parts and colours that differ from those of floats:", differ)
 
 
 def refused() -> Raises[None, ValueError]:
