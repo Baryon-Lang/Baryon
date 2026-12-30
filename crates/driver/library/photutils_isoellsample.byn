@@ -59,7 +59,7 @@ class EllipseSample(Struct):
         self.sigma_clip = clipper(sigma_clip, sclip, n_clip)
         clipping = clipping_of(self.sigma_clip)
         self.image = image.copy()
-        self.mask = Array.zeros((image.shape[0], image.shape[1])) != 0.0
+        self.mask = Array.zeros((image.shape[0], image.shape[1]), bool)
         self.masked = False
         if mask is not None:
             self.mask = mask.copy()

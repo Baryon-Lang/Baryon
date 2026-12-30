@@ -37,7 +37,7 @@ def _edge_middles(image: Array[bool, 2]) -> list[tuple[int, int]]:
     order of their rows and then their columns."""
     rows = image.shape[0]
     first: Array[int, 1] = Array.zeros(2 * rows + 1, dtype=int)
-    last: Array[int, 1] = Array.zeros(2 * rows + 1, dtype=int) - 1
+    last: Array[int, 1] = Array.fill(2 * rows + 1, -1)
     for i in range(rows):
         low = 0
         high = image.shape[1] - 1

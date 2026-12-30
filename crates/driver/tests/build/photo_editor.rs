@@ -549,6 +549,15 @@ fn the_example_photo_editor_paints_a_mask() -> io::Result<()> {
             [night[0], night[1]],
         ),
         ("key ctrl+z", [yellow, night[1]]),
+        // Layer, Turn mask off, the last row but one, and Turn mask on.
+        (
+            "mousemove 204 22 click 1 key Up key Up key Return",
+            [yellow; 2],
+        ),
+        (
+            "mousemove 204 22 click 1 key Up key Up key Return",
+            [yellow, night[1]],
+        ),
         // Layer, Delete mask.
         (
             "mousemove 204 22 click 1 mousemove 204 217 click 1",

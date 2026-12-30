@@ -124,6 +124,61 @@ fn psf_photometry_matches_photutils() -> io::Result<()> {
     )
 }
 
+/// Forty-nine stars that overlap, fitted together, have the places, fluxes and errors that
+/// Levenberg and Marquardt's method finds for them, which takes another way to its steps; so have
+/// they with near bounds on how far they move. Their 147 parameters are more than the 128 past which a
+/// step of the fit goes by matrix products (roadmap 4.7.91).
+#[test]
+fn a_large_group_of_stars_is_fitted_as_by_another_method() -> io::Result<()> {
+    let program = "\
+from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError, TRFLSQFitter
+from photutils.datasets import make_model_image
+from photutils.psf import CircularGaussianPRF, PSFInitParams, PSFPhotometry, SourceGrouper
+
+
+def main() -> Raises[None, ValueError | NonFiniteValueError | RuntimeError]:
+    x = Array.zeros(49)
+    y = Array.zeros(49)
+    flux = Array.zeros(49)
+    for k in range(49):
+        x[k] = 12.0 + f64(k % 7) * 7.0 + f64(k * 37 % 11) * 0.13
+        y[k] = 12.0 + f64(k // 7) * 7.0 + f64(k * 53 % 13) * 0.11
+        flux[k] = 300.0 + f64(k * 71 % 97) * 9.0
+    model = CircularGaussianPRF(fwhm=3.0)
+    places = {\"x_0\": x.copy(), \"y_0\": y.copy(), \"flux\": flux.copy()}
+    image = make_model_image((69, 69), model, places, model_shape=(15, 15))
+    for i in range(69):
+        for j in range(69):
+            image[i, j] += f64((i * 7919 + j * 104729) % 1009) * 0.002
+    start = PSFInitParams(x + 0.2, y - 0.1, flux=flux * 1.1)
+    group = SourceGrouper(12.0)
+    other = PSFPhotometry(
+        model, (5, 5), grouper=group, aperture_radius=4.0, fitter=LevMarLSQFitter(),
+        group_warning_threshold=50,
+    )(image, init_params=start)
+    for reach in [100.0, 1.0]:
+        found = PSFPhotometry(
+            model, (5, 5), grouper=group, aperture_radius=4.0, fitter=TRFLSQFitter(),
+            group_warning_threshold=50, xy_bounds=(reach, reach),
+        )(image, init_params=start)
+        if found is None or other is None:
+            return
+        print(
+            found.group_size.min(),
+            abs(found.x_fit - other.x_fit).max() < 1e-5,
+            abs(found.y_fit - other.y_fit).max() < 1e-5,
+            abs(found.flux_fit / other.flux_fit - 1.0).max() < 1e-7,
+            abs(found.x_err / other.x_err - 1.0).max() < 1e-6,
+            abs(found.flux_err / other.flux_err - 1.0).max() < 1e-6,
+        )
+";
+    prints(
+        "photutils-psf-large-group",
+        program,
+        &"49 True True True True True\n".repeat(2),
+    )
+}
+
 /// A fit finds the same place and the same share of the flux in every unit, from 1e-30 to 1e30,
 /// from starts 0.1 and 0.3 pixels off, with and without the pixels' errors, and gives the same errors. Near
 /// 1e-17 Photutils gives back the start without errors, and errors of 0 with them.
@@ -255,4 +310,68 @@ fn the_reference_s_psf_examples_run() -> io::Result<()> {
     let sky = page.split("## Stars on the sky\n").nth(1);
     let (program, shown) = example_of(sky.unwrap_or_default());
     prints("photutils-psf-photometry-sky-page", program, shown)
+}
+
+/// A star with turned axes has, on a grid and at points in any order, the bits it has at each point
+/// alone, although pixels that touch share their corners; and so have its derivatives (roadmap
+/// 4.7.104).
+#[test]
+fn a_turned_star_has_the_bits_of_each_pixel_alone() -> io::Result<()> {
+    let program = r"
+from photutils.psf import GaussianPRF
+
+
+def main():
+    rows = 203
+    columns = 211
+    x = Array.zeros((rows, columns))
+    y = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            x[i, j] = f64(j)
+            y[i, j] = f64(i)
+    for x_0, theta in [(100.0, 30.0), (97.3718, -71.0), (0.1, 45.0), (40.2, 90.0)]:
+        star = GaussianPRF(flux=70.0, x_0=x_0, y_0=x_0 / 3.0, x_fwhm=9.0, y_fwhm=4.0, theta=theta)
+        grid = star(x, y)
+        small = star(x[:20, :30].copy(), y[:20, :30].copy())
+        apart = 0
+        for i in range(rows):
+            for j in range(columns):
+                alone = star(x[i, j], y[i, j])
+                apart += int(alone != grid[i, j])
+                if i < 20 and j < 30:
+                    apart += int(alone != small[i, j])
+        # Rows with gaps, as masked pixels leave them, then the same backwards.
+        some_x: list[f64] = []
+        some_y: list[f64] = []
+        for k in range(900):
+            if k * 7919 % 11 > 2:
+                some_x.append(f64(k % 30) + 0.25)
+                some_y.append(f64(k // 30))
+        for k in range(len(some_x)):
+            some_x.append(some_x[len(some_x) - 1 - 2 * k])
+            some_y.append(some_y[len(some_y) - 1 - 2 * k])
+        across = Array(some_x)
+        up = Array(some_y)
+        values = star(across, up)
+        slopes = star.fit_deriv(across, up, 70.0, x_0, x_0 / 3.0, 9.0, 4.0, theta)
+        for k in range(len(across)):
+            one = star.fit_deriv(
+                across[k : k + 1], up[k : k + 1], 70.0, x_0, x_0 / 3.0, 9.0, 4.0, theta,
+            )
+            apart += int(star(across[k], up[k]) != values[k])
+            for row in range(6):
+                apart += int(one[row, 0] != slopes[row, k])
+        print(len(across), apart)
+";
+    let directory = package("photutils-psf-turned", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "1312 0\n1312 0\n1312 0\n1312 0\n",
+        "{run:?}"
+    );
+    Ok(())
 }

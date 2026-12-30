@@ -22,7 +22,6 @@ from png_read import (
     PngImage,
     channels_of,
 )
-from png_rows import paeth
 
 PIECE: Final = 1048576  # the bytes compressed as one piece, large enough to lose almost nothing
 LARGEST: Final = 0x7FFFFFFF  # the bytes a chunk may hold (section 5.3)
@@ -216,45 +215,100 @@ def _filtered(image: PngImage, row_size: int, step: int, plain: bool) -> Array[u
     out: Array[u8, 2] = Array.zeros((image.height, row_size + 1), u8)
     for row in prange(image.height):
         at = row * row_size
-        out[row, 1:] = image.rows[at : at + row_size]
         if plain:
+            out[row, 1:] = image.rows[at : at + row_size]
             continue
+        # `step` zeros stand before each row for what lies left of it.
+        line: Array[u8, 1] = Array.zeros(step + row_size, u8)
+        line[step:] = image.rows[at : at + row_size]
+        above: Array[u8, 1] = Array.zeros(step + row_size, u8)
+        if row > 0:
+            above[step:] = image.rows[at - row_size : at]
+        chosen = 0
+        best = _sizes(line)
+        kept: Array[u8, 1] = Array.zeros(row_size, u8)
         trial: Array[u8, 1] = Array.zeros(row_size, u8)
-        best = _filter_row(image.rows, at, row_size, step, 0, trial)
         for kind in range(1, 5):
             if row == 0 and kind != 1 and kind != 3:
                 continue  # with nothing above, Up is no filter and Paeth is Sub
-            total = _filter_row(image.rows, at, row_size, step, kind, trial)
+            if kind == 1:
+                _less_left(line, step, trial)
+            elif kind == 2:
+                _less_above(line, above, step, trial)
+            elif kind == 3:
+                _less_mean(line, above, step, trial)
+            else:
+                _less_paeth(line, above, step, trial)
+            total = _sizes(trial)
             if total < best:
                 best = total
-                out[row, 0] = u8(kind)
-                out[row, 1:] = trial
+                chosen = kind
+                kept, trial = trial, kept
+        out[row, 0] = u8(chosen)
+        out[row, 1:] = kept if chosen > 0 else line[step:]
     return out.reshape((row_size + 1) * image.height).copy()
 
 
-def _filter_row(
-    rows: Array[u8, 1], at: int, size: int, step: int, kind: int, out: InOut[Array[u8, 1]]
-) -> int:
-    """Writes the row of `size` bytes at `at` in `rows` to `out` through the filter `kind`, and
-    gives the sum of its bytes' sizes, each read as -128 to 127. `step` is the bytes a pixel
-    takes. Bytes left of the row and above the first row count as 0."""
-    first = at < size
+def _sizes(line: Array[u8, 1]) -> int:
+    """The sum of the bytes' sizes, each read as -128 to 127."""
     total = 0
-    for i in range(size):
-        guess = 0
-        if kind == 1:
-            guess = int(rows[at + i - step]) if i >= step else 0
-        elif kind == 2:
-            guess = int(rows[at + i - size])
-        elif kind >= 3:
-            left = int(rows[at + i - step]) if i >= step else 0
-            above = 0 if first else int(rows[at + i - size])
-            if kind == 3:
-                guess = (left + above) // 2
-            else:
-                corner = int(rows[at + i - size - step]) if i >= step else 0
-                guess = paeth(left, above, corner)
-        value = (int(rows[at + i]) - guess) & 255
-        out[i] = u8(value)
-        total += value if value < 128 else 256 - value
+    for start in range(0, len(line), 65536):
+        # At most 65536 times 128, so 32 bits hold it, which adds up twice as fast as 64.
+        part = i32(0)
+        with unsafe:
+            for i in range(start, min(start + 65536, len(line))):
+                value = i16(line.unchecked[i])
+                part += i32(min(value, i16(256) - value))
+        total += int(part)
     return total
+
+
+# The filters of a row, `line`, below the row `above`, both with `step` zeros in front, as many as
+# a pixel has bytes. Each is a loop of its own, which the compiler turns into vector code.
+
+
+def _less_left(line: Array[u8, 1], step: int, out: InOut[Array[u8, 1]]) -> None:
+    """Writes the filter Sub: each byte less that of the pixel to its left."""
+    with unsafe:
+        for i in range(len(out)):
+            value = i16(line.unchecked[step + i]) - i16(line.unchecked[i])
+            out.unchecked[i] = u8(value & i16(255))
+
+
+def _less_above(
+    line: Array[u8, 1], above: Array[u8, 1], step: int, out: InOut[Array[u8, 1]]
+) -> None:
+    """Writes the filter Up: each byte less the one above it."""
+    with unsafe:
+        for i in range(len(out)):
+            value = i16(line.unchecked[step + i]) - i16(above.unchecked[step + i])
+            out.unchecked[i] = u8(value & i16(255))
+
+
+def _less_mean(
+    line: Array[u8, 1], above: Array[u8, 1], step: int, out: InOut[Array[u8, 1]]
+) -> None:
+    """Writes the filter Average: each byte less the mean of those to its left and above it."""
+    with unsafe:
+        for i in range(len(out)):
+            both = i16(line.unchecked[i]) + i16(above.unchecked[step + i])
+            value = i16(line.unchecked[step + i]) - (both >> i16(1))
+            out.unchecked[i] = u8(value & i16(255))
+
+
+def _less_paeth(
+    line: Array[u8, 1], above: Array[u8, 1], step: int, out: InOut[Array[u8, 1]]
+) -> None:
+    """Writes the filter Paeth: each byte less the guess that `paeth` of `png_rows` makes."""
+    with unsafe:
+        for i in range(len(out)):
+            left = i16(line.unchecked[i])
+            over = i16(above.unchecked[step + i])
+            corner = i16(above.unchecked[i])
+            to_left = abs(over - corner)
+            to_above = abs(left - corner)
+            to_corner = abs(left + over - corner - corner)
+            other = over if to_above <= to_corner else corner
+            guess = left if to_left <= min(to_above, to_corner) else other
+            value = i16(line.unchecked[step + i]) - guess
+            out.unchecked[i] = u8(value & i16(255))

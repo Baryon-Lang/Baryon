@@ -86,4 +86,5 @@ def cooled(
 
 def _wave(place: f64, frequency: f64, phase: f64) -> f64:
     """The sine wave at `place`, 0 to 1."""
-    return 0.5 + 0.5 * sin(2.0 * pi * frequency * (place - 0.5) + phase * pi / 180.0)
+    turns = frequency * (place - 0.5) % 1.0 + phase % 360.0 / 360.0  # finite for any two numbers
+    return 0.5 + 0.5 * sin(2.0 * pi * turns)

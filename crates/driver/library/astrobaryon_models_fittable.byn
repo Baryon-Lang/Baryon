@@ -92,8 +92,9 @@ class Linear1DModel(Fittable1DModel, Protocol):
     """A model of one input that is linear in its parameters, as `AstroPy`'s models with
     `linear = True`, which `LinearLSQFitter` fits in one solve. Its `fit_derivatives` at any
     values are the columns of the system the fitter solves, at the points as `fit_mapped` gives
-    them. A model with a domain, as the polynomials have, maps the points from it to its window
-    first."""
+    them; it is asked for them a stretch of points at a time, so each point's column depends on that
+    point alone. A model with a domain, as the polynomials have, maps the points from it to its
+    window first."""
 
     def fit_domain(self, x: Array[f64, 1]) -> Raises[Self, ValueError]:
         """A copy of the model with the domain the fitter gives it: where it has none, the

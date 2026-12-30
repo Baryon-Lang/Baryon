@@ -606,8 +606,58 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
   is. Nothing is written then.
 - **A checksum that no longer fits is renewed**, also without `checksum=True`, where AstroPy keeps
   the old card and the file fails its check.
-- **Cost:** the file is built in memory and written in one call.
+- **Cost:** the file is built in memory, each HDU's data copied into it once, and written in one
+  call. Built with `--release`, on one core of a 2.3 GHz Xeon, an `f64` and an `f32` image of 2048 by
+  2048 become HDUs in 21 ms and a new file in the place of an old one in 48, or 64 with checksums
+  (roadmap 4.2.19.40). AstroPy takes 1, 26 and 41: it shares the arrays, and removes the old file
+  before it writes, where here the old one stays until the new one is whole.
 - **Not built yet:** a `fits.CompImageHDU` in a list, and `output_verify=`.
+
+### Writing an image piece by piece
+
+An image larger than memory is written with `fits.StreamingHDU`, as in AstroPy (roadmap 4.2.5.15):
+a header that says how large it is to be, then its numbers, some rows at a time.
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
+    header = fits.PrimaryHDU(Array.zeros((0, 4), f32)).header.copy()
+    header["NAXIS2"] = 300
+    with fits.StreamingHDU("long.fits", header) as hdu:
+        for part in range(3):
+            rows = Array.fill((100, 4), f32(part))
+            print(hdu.write(rows))
+    print(fits.getdata("long.fits").shape)
+```
+
+It prints:
+
+```text
+False
+False
+True
+(300, 4)
+```
+
+| Code | Gives | Does |
+| --- | --- | --- |
+| `fits.StreamingHDU(name, header)` | `fits.StreamingHDU` | writes the header to the end of the file `name`, which is made when it is not there. The header of an extension then follows an empty primary HDU, and a primary one in a file that has HDUs becomes that of an image extension |
+| `hdu.write(data)` | `bool` | adds the next numbers, an array of any shape, and says whether the image is complete, which fills its last block |
+| `hdu.writecomplete`, `hdu.size` | `bool`, `int` | whether it is complete, and the bytes of data the header promises |
+| `hdu.close()` | `None` | nothing more: no file stays open between two pieces. The end of a `with` block calls it |
+
+- **The file is AstroPy's**, byte for byte.
+- **Errors.** `write` raises `OSError` for more numbers than the header promises, and `ValueError`,
+  where AstroPy raises `TypeError`, for an array of another type than its `BITPIX`: `f32` for -32,
+  `f64` for -64, and `u8`, `i16`, `i32` and `i64`. Nothing of that piece is written then, nor of one
+  that the disk has no room for. A header without `BITPIX`, `NAXIS` or an axis raises `KeyError`,
+  and a gzipped file `OSError`.
+- **A file whose image is not complete** is short, as with AstroPy, and `fits.open` says so. Unlike
+  `writeto`, which puts a whole file in place, a program stopped halfway leaves what it had written.
+- **Cost:** the memory of one piece, twice. An image of 640 MB in pieces of 4 MB takes 0.3 s and 19
+  MB of memory, where AstroPy takes 0.7 s and 55 MB.
 
 ### Changing the HDUs of a file
 
@@ -791,7 +841,8 @@ as the same lines would in Python.
   precision NumPy gives it, so the numbers match `netCDF4`'s bit for bit: an `i1`, `i2` or `f4`
   value times an `f4` factor is a `float32`, rounded before an `f8` offset is added in
   `float64`; an `i4` or `f8` value, or an `f8` factor, makes the step `float64`. Reading a
-  packed variable into an integer array raises `OSError`.
+  packed variable into an integer array raises `OSError`, and so does an attribute of either name
+  that holds several numbers, where `netCDF4` warns and gives the values still packed.
 - **Any name or text is kept whole.** A dimension, variable or attribute name, or a text
   attribute, may hold a tab, a comma or a `%`; it is written to the file as it is and reads back
   the same.

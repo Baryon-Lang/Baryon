@@ -245,9 +245,13 @@ Each of these is a `ValueError`, and nothing is written:
 
 `Table.read` holds the file's bytes in memory, twice for a compressed file or one with rows in base64.
 
-Built with `--release` on a four-core Linux x86-64 container, a table of 300,000 rows and five columns
-reads in 0.52 seconds from text and 0.70 from `BINARY2`, and writes in 0.83 to 0.85. AstroPy 8.0.3 takes
-2.22, 2.63 and 5.2 seconds on the same machine. The same table is smaller and faster to read as
+Every core reads its own part of a long table. A file with a mistake in its rows is read a second
+time, one row after another, to name the row or the line.
+
+Built with `--release` on a four-core Linux x86-64 container, a table of 300,000 rows and six columns
+reads in 0.10 seconds from text and 0.14 from `BINARY2`, and on one core in 0.23 and 0.42. AstroPy
+8.0.3 takes 2.1 and 2.7 seconds on the same machine. A like table is written in 0.34 seconds, or 0.6
+on one core, where AstroPy takes 5.2. The same table is smaller and faster to read as
 [FITS](astrobaryon-table-fits.md).
 
 ## For AstroPy users
@@ -275,3 +279,7 @@ and reads them back, and reads an archive's times and positions, which are those
 `SkyCoord` make of the same numbers. During development, 400 random files AstroPy wrote, in every
 scale, five frames and the three forms, gave its times to the last bit and its positions to 3e-14
 degrees, and 3,200 damaged ones gave an error or a table, never a crash.
+
+`tests/build/table_votable_parts.rs` reads tables of 9,000 rows, long enough for several cores to
+share. During development, 700 random tables of up to 9,000 rows in the three forms, a third of them
+damaged, gave the rows and the messages that reading them row by row gives.

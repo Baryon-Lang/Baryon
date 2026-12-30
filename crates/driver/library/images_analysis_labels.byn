@@ -22,7 +22,7 @@ def _neighbours(connectivity: int) -> Raises[Array[bool, 2], ValueError]:
     `connectivity` of 1, all eight for 2. Raises `ValueError` for another."""
     if connectivity != 1 and connectivity != 2:
         raise ValueError(f"Connectivity value must be 1 or 2, not {connectivity}")
-    touching: Array[bool, 2] = Array.zeros((3, 3)) == 0.0
+    touching: Array[bool, 2] = Array.ones((3, 3), bool)
     if connectivity == 1:
         for k in range(4):
             touching[2 * (k // 2), 2 * (k % 2)] = False
@@ -109,7 +109,7 @@ def _at_the_border(
         raise ValueError("buffer size may not be greater than labels size")
     if mask is not None and (mask.shape[0] != rows or mask.shape[1] != columns):
         raise ValueError("labels and mask should have the same shape")
-    touches: Array[bool, 1] = Array.zeros(groups.max() + 1) != 0.0
+    touches: Array[bool, 1] = Array.zeros(groups.max() + 1, bool)
     if mask is not None:
         for i in range(rows):
             for j in range(columns):
@@ -235,7 +235,7 @@ def watershed(
             f"(shape {image.shape})"
         )
     touching = _neighbours(connectivity)
-    wet: Array[bool, 1] = Array.zeros(rows * columns) == 0.0
+    wet: Array[bool, 1] = Array.ones(rows * columns, bool)
     basins: Array[int, 1] = Array.zeros(rows * columns, dtype=int)
     for i in range(rows):
         for j in range(columns):

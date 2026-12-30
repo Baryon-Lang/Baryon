@@ -266,7 +266,9 @@ impl<'db> Body<'db> {
         };
         match (self.quantity_parts(parameter), self.quantity_parts(found)) {
             (Some((value, target)), Some((found_value, unit))) => {
-                value == found_value && unit != target && unit.conversion_factor(&target).is_ok()
+                value == found_value
+                    && unit != target
+                    && crate::units::conversion_unasked(&unit, &target).is_some()
             }
             _ => false,
         }

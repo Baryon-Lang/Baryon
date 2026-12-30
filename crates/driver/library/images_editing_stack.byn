@@ -434,6 +434,7 @@ class Stack(Struct):
         self._record(step, "Mask")
         self.is_on_mask = mask is not None
         self.layers[chosen].mask = mask
+        self.layers[chosen].mask_is_off = False
         self._refresh_all()
 
     def _fit(self: InOut[Self]) -> None:

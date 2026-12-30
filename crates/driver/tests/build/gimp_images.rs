@@ -224,7 +224,7 @@ rgba16.png: RGBA;16, equal
 grey16.png: LA;16, equal
 ";
 
-/// The program that compares, and the internal files of the library that it uses.
+/// The program with its parts, and copies of the internal files of the library that it calls.
 const SOURCES: &[(&str, &str)] = &[
     ("main.byn", include_str!("../fixtures/gimp/marks.byn")),
     ("tones.byn", include_str!("../fixtures/gimp/tones.byn")),
@@ -272,8 +272,8 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("../../library/images_smooth.byn"),
     ),
     (
-        "images_middles.byn",
-        include_str!("../../library/images_middles.byn"),
+        "images_middle_ranks.byn",
+        include_str!("../../library/images_middle_ranks.byn"),
     ),
     (
         "images_areas.byn",
@@ -284,12 +284,20 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("../../library/images_blur.byn"),
     ),
     (
+        "images_convolved.byn",
+        include_str!("../../library/images_convolved.byn"),
+    ),
+    (
         "images_gauss.byn",
         include_str!("../../library/images_gauss.byn"),
     ),
     (
         "images_tables.byn",
         include_str!("../../library/images_tables.byn"),
+    ),
+    (
+        "images_taps.byn",
+        include_str!("../../library/images_taps.byn"),
     ),
     (
         "images_blend.byn",

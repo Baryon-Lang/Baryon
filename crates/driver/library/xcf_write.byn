@@ -14,7 +14,7 @@ from images_blend import Blend, Composite, is_by_channel, is_hsv, usual_composit
 from images_guides import Guides, check_guides
 from images_knockout import Knockout
 from images_layer_filters import LayerFilter
-from images_layered import Layer, check, composite_of, shares_of
+from images_layered import Layer, check, composite_of, is_masked, shares_of
 from images_modes import mode_name
 from images_solid import solid_mode
 from images_texts import Text, text_name
@@ -358,7 +358,7 @@ def _put_settings(
     put_reversed(out, Array.fill((1,), f32(layer.opacity * layer.fill)).tobytes())
     for kind, value in [
         (VISIBLE, int(layer.visible)),
-        (APPLY_MASK, int(has_mask)),
+        (APPLY_MASK, int(is_masked(layer))),
         (MODE, PASSES if layer.pass_through else _number_of(layer)),
         (COMPOSITE_MODE, _composite_of(layer)),
     ]:
