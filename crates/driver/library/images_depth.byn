@@ -111,3 +111,13 @@ def nearest_word(number: f64) -> u16:
 def to_float(number: f64) -> f32:
     """`number` as a float sample, neither clipped nor rounded to a step."""
     return f32(number)
+
+
+def float_to_byte(number: f64) -> u8:
+    """`number`, rounded to a float sample, as the 8-bit sample that `to_bytes` gives for it."""
+    return u8(_stepped(f32(number), 255))
+
+
+def float_to_word(number: f64) -> u16:
+    """The same in 16 bits, as `to_words`."""
+    return u16(_stepped(f32(number), 65535))
