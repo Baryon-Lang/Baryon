@@ -23,7 +23,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
 | [`change_filters(filters, image, same_step=False)`, `filters()`, `unfiltered()`, `remove_filters()`](#filters-that-stay) | Filters that can be changed or taken away later |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
-| [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
+| [`crop(box, rim="#00000000")`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`rotate(angle, crop=True)`](#straightening) | Turn every layer by any angle |
 | [`convert(mode)`](#more-than-8-bits-for-a-colour) | More bits for a colour in every layer, or fewer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
@@ -1007,7 +1007,9 @@ def main() -> Raises[None, ValueError]:
 (200, 220)
 ```
 
-A side of `crop`'s box beyond the picture adds clear space, here 20 columns on the left. All three
+A side of `crop`'s box beyond the picture adds clear space, here 20 columns on the left. With
+`rim="white"` that space is white, in a new layer called "Rim" below the others: a frame around a
+photograph, in one step. All three
 end the selection, and so does taking them back. Such a step keeps every layer as it was: 96 MB for
 each layer of 24 million pixels.
 

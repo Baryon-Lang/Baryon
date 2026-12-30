@@ -447,7 +447,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             if edit == 6:
                 editor.name_step("Clear")
         elif edit == 12 or edit == 13:
-            if not Sizing.change(ui, editor, Ask.SCALE if edit == 12 else Ask.CANVAS):
+            ask = Ask.SCALE if edit == 12 else Ask.CANVAS
+            if not Sizing.change(ui, editor, ask, color):
                 edit = -1
             everything = True
         elif edit == 14:
