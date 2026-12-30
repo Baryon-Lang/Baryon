@@ -19,10 +19,15 @@ from datetime_calendar import SECOND, Fields, clock_seconds
 from datetime_writing import iso_date, offset_text
 from frame_csv import csv_refused
 from frame_csv_parts import csv_cell, csv_column, csv_rows
+from frame_csv_write import Cells, csv_part
 from frame_joins import wrapped
 from frames import shown
 
 _MIXED: Final[str] = "TypeError: can't compare offset-naive and offset-aware datetimes"
+
+# The forms of `_moment_form` that are no unit: each moment as `str` writes it, and days alone.
+_EACH: Final = -1
+_DAYS: Final = 0
 
 
 def _count(moment: datetime) -> int:
@@ -170,13 +175,12 @@ def dates_joined[T: Copy](first: Array[T, 1], second: Array[T, 1]) -> Array[T, 1
     return result
 
 
-def _moment_texts(column: Array[datetime, 1], rows: list[int]) -> list[str]:
-    """The moments at `rows` as pandas writes a column of them: the days alone when no moment has
-    a time of day or a distance from UTC, and otherwise all to the second, the millisecond or the
-    microsecond, whichever the finest needs. Moments at different distances from UTC are each
-    written as `str` writes one."""
+def _moment_form(column: Array[datetime, 1], rows: list[int]) -> int:
+    """How pandas writes the moments at `rows` as one column: `_EACH` when they are at different
+    distances from UTC, `_DAYS` when none has a time of day or a distance from UTC, and otherwise
+    the unit that the finest needs, in microseconds: a second, a millisecond or a microsecond."""
     if len(rows) == 0:
-        return []
+        return _DAYS
     first = column[rows[0]]._fields()
     days, alike, unit = True, True, SECOND
     for row in rows:
@@ -189,10 +193,23 @@ def _moment_texts(column: Array[datetime, 1], rows: list[int]) -> list[str]:
         elif micro != 0:
             unit = min(unit, 1000)
     if not alike:
-        return [str(column[row]) for row in rows]
-    if days and not first.aware:
-        return [iso_date(column[row]._fields()) for row in rows]
-    return [_to(column[row]._fields(), unit) for row in rows]
+        return _EACH
+    return _DAYS if days and not first.aware else unit
+
+
+def _in_form(moment: datetime, form: int) -> str:
+    """The text of `moment` in a column of the form that `_moment_form` gives."""
+    if form == _EACH:
+        return str(moment)
+    if form == _DAYS:
+        return iso_date(moment._fields())
+    return _to(moment._fields(), form)
+
+
+def _moment_texts(column: Array[datetime, 1], rows: list[int]) -> list[str]:
+    """The moments at `rows` as pandas writes a column of them, all in one form."""
+    form = _moment_form(column, rows)
+    return [_in_form(column[row], form) for row in rows]
 
 
 def _to(fields: Fields, unit: int) -> str:
@@ -270,9 +287,18 @@ def spans_shown(column: Array[timedelta, 1]) -> str:
     return _in_brackets(_span_texts(column, _listed(len(column))), len(column))
 
 
-def csv_moment_cells(column: Array[datetime, 1]) -> list[str]:
-    """Every moment as `to_csv` writes it, which `csv_moments` reads back as the same one."""
-    return _moment_texts(column, list(range(len(column))))
+def csv_moment_form(column: Array[datetime, 1]) -> int:
+    """The form in which `to_csv` writes every moment of `column`, for `csv_moment_part`."""
+    return _moment_form(column, list(range(len(column))))
+
+
+def csv_moment_part(table: InOut[Cells], group: int, column: Array[datetime, 1], form: int):
+    """Adds the cells of `column` to the parts of group `group` of a file that `to_csv` writes, as
+    `csv_float_part` does: every moment in the form `form`, which `csv_moments` reads back as the
+    same one."""
+    for part in prange(len(table)):
+        first, end = csv_part(group, part, len(column))
+        table[part].append([_in_form(column[row], form) for row in range(first, end)])
 
 
 def csv_span_cells(column: Array[timedelta, 1]) -> list[str]:
