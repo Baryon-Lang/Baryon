@@ -111,6 +111,10 @@ fn cleaning_filters_follow_their_papers() -> io::Result<()> {
                 include_str!("../../library/images_tables.byn"),
             ),
             (
+                "images_taps.byn",
+                include_str!("../../library/images_taps.byn"),
+            ),
+            (
                 "images_colors.byn",
                 include_str!("../../library/images_colors.byn"),
             ),
@@ -366,6 +370,10 @@ fn sharpening_with_tables_changes_no_sample() -> io::Result<()> {
                 include_str!("../../library/images_tables.byn"),
             ),
             (
+                "images_taps.byn",
+                include_str!("../../library/images_taps.byn"),
+            ),
+            (
                 "images_tones.byn",
                 include_str!("../../library/images_tones.byn"),
             ),
@@ -450,8 +458,8 @@ fn ranks_by_bits_are_those_of_sorting() -> io::Result<()> {
     Ok(())
 }
 
-/// The motion and lens blurs of pictures of 8 bits, added up in 32 bits, give the samples of the
-/// sums in 64.
+/// The motion and lens blurs that are added up a row at a time give the samples of the plain ways,
+/// with 8 bits, 16 bits and floats.
 #[test]
 fn sums_of_taps_change_no_sample() -> io::Result<()> {
     let found = printed_beside(
@@ -489,10 +497,7 @@ fn sums_of_taps_change_no_sample() -> io::Result<()> {
         ],
         &[],
     )?;
-    assert_eq!(
-        found,
-        "17071 samples, 4 pictures opaque, with one clearer pixel False\nmotion 0\nlens 0\n"
-    );
+    assert_eq!(found, "15151 samples\nmotion [0, 0, 0]\nlens [0, 0, 0]\n");
     Ok(())
 }
 
@@ -559,6 +564,10 @@ fn own_rules_give_the_numbers_worked_out() -> io::Result<()> {
             (
                 "images_tables.byn",
                 include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_taps.byn",
+                include_str!("../../library/images_taps.byn"),
             ),
             (
                 "images_tones.byn",
