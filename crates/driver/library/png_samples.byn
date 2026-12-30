@@ -8,6 +8,8 @@ transparent colours as an alpha channel.
 
 from png_read import GREY, INDEXED, PngImage, bad_png, channels_of
 
+_LARGE: Final = 100000  # the samples from which on waking the other cores pays
+
 
 def samples8(image: PngImage) -> Array[u8, 3]:
     """The samples of an image of 8 bits a sample or fewer as the file has them: indices for an
@@ -18,21 +20,43 @@ def samples8(image: PngImage) -> Array[u8, 3]:
     For 16 bits a sample, which `samples16` reads.
     """
     assert image.depth <= 8, "samples8 reads 8 bits a sample or fewer"
-    channels = channels_of(image.layout)
     if image.depth == 8:
-        whole: Array[u8, 3] = Array.zeros((image.height, image.width, channels), u8)
-        whole.reshape(len(image.rows))[:] = image.rows
-        return whole
-    samples: Array[u8, 3] = Array.zeros((image.height, image.width, 1), u8)
-    depth = image.depth
-    row_size = (image.width * depth + 7) // 8
-    mask = (1 << depth) - 1
-    for row in range(image.height):
-        start = row * row_size
-        for column in range(image.width):
-            byte = int(image.rows[start + column * depth // 8])
-            samples[row, column, 0] = u8((byte >> (8 - depth - column * depth % 8)) & mask)
-    return samples
+        return _copied(image.rows).reshape(image.height, image.width, channels_of(image.layout))
+    return _unpacked(image).reshape(image.height, image.width, 1)
+
+
+def _copied(rows: Array[u8, 1]) -> Array[u8, 1]:
+    """A copy of `rows`, a large one made on every core."""
+    if len(rows) < _LARGE:
+        return rows.copy()
+    copied: Array[u8, 1] = Array.zeros(len(rows), u8)
+    for i in prange(len(rows)):
+        copied[i] = rows[i]
+    return copied
+
+
+def _unpacked(image: PngImage) -> Array[u8, 2]:
+    """The samples of an image of fewer than 8 bits a sample, which has one for each pixel."""
+    size = len(image.rows) // image.height
+    lines: Array[u8, 2] = Array.zeros((image.height, image.width), u8)
+    if len(lines) * image.width < _LARGE:
+        for row in range(image.height):
+            for column in range(image.width):
+                lines[row, column] = _few_bits(image.rows, row * size, column, image.depth)
+    else:
+        for row in prange(image.height):
+            for column in range(image.width):
+                lines[row, column] = _few_bits(image.rows, row * size, column, image.depth)
+    return lines
+
+
+def _few_bits(rows: Array[u8, 1], start: int, column: int, depth: int) -> u8:
+    """The sample of `depth` bits at `column` of the row at byte `start` of `rows`."""
+    place = column * depth
+    # SAFETY: the row has a sample at `column`, so the array holds its byte.
+    with unsafe:
+        byte = int(rows.unchecked[start + (place >> 3)])
+    return u8((byte >> (8 - depth - (place & 7))) & ((1 << depth) - 1))
 
 
 def samples16(image: PngImage) -> Array[u16, 3]:
@@ -43,9 +67,20 @@ def samples16(image: PngImage) -> Array[u16, 3]:
     For fewer bits a sample, which `samples8` reads.
     """
     assert image.depth == 16, "samples16 reads 16 bits a sample"
-    channels = channels_of(image.layout)
-    flat: Array[u16, 1] = Array.frombuffer(image.rows, u16, byteorder=">")
-    return flat.reshape(image.height, image.width, channels).copy()
+    return _words(image.rows).reshape(image.height, image.width, channels_of(image.layout))
+
+
+def _words(rows: Array[u8, 1]) -> Array[u16, 1]:
+    """The numbers of 16 bits that `rows` holds, the high byte of each first."""
+    count = len(rows) // 2
+    words: Array[u16, 1] = Array.zeros(count, u16)
+    if count < _LARGE:
+        for i in range(count):
+            words[i] = (u16(rows[2 * i]) << u16(8)) | u16(rows[2 * i + 1])
+    else:
+        for i in prange(count):
+            words[i] = (u16(rows[2 * i]) << u16(8)) | u16(rows[2 * i + 1])
+    return words
 
 
 def expanded8(image: PngImage) -> Raises[Array[u8, 3], OSError]:
@@ -67,9 +102,10 @@ def expanded8(image: PngImage) -> Raises[Array[u8, 3], OSError]:
         top = (1 << image.depth) - 1
         if len(image.transparency) > 0:
             samples = _keyed8(image, samples)
+        step = 255 // top  # 255, 85 or 17, and nothing left over
         for row in range(image.height):
             for column in range(image.width):
-                samples[row, column, 0] = u8(int(samples[row, column, 0]) * 255 // top)
+                samples[row, column, 0] = u8(int(samples[row, column, 0]) * step)
         return samples
     if len(image.transparency) > 0:
         return _keyed8(image, samples)
