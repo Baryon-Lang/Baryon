@@ -89,7 +89,7 @@ const WRITTEN: &str = "\
 ";
 
 /// The library's files that read a TIFF file, by name, with the internal files of `zlib` they use.
-const READER: [(&str, &str); 7] = [
+const READER: [(&str, &str); 8] = [
     ("tiff_read.byn", include_str!("../../library/tiff_read.byn")),
     (
         "tiff_codes.byn",
@@ -110,6 +110,10 @@ const READER: [(&str, &str); 7] = [
     (
         "zlib_streams.byn",
         include_str!("../../library/zlib_streams.byn"),
+    ),
+    (
+        "zlib_tables.byn",
+        include_str!("../../library/zlib_tables.byn"),
     ),
     (
         "zlib_inflate.byn",
