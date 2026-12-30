@@ -54,6 +54,29 @@ impl Hdu {
     }
 }
 
+/// Checks that `decoded` is as many bytes as `image` has, which [`Hdu::tiled`] gave for the HDU in
+/// the file at `path`. A library decoder that read a damaged file, or took it for none, gives
+/// others. It is to be asked before memory is taken for the image, whose axes a header of a few
+/// bytes can claim to be of any length.
+///
+/// # Errors
+///
+/// Fails with `INVALID_DATA` when the sizes differ.
+pub(crate) fn check_decoded(path: &str, image: &Hdu, decoded: &[u8]) -> Result<(), OsFailure> {
+    if u64::try_from(decoded.len()).ok() == Some(image.size) {
+        return Ok(());
+    }
+    Err(OsFailure::new(
+        ErrorKind::InvalidData,
+        format!(
+            "the tiles of the compressed FITS image decode to {} bytes, not the {} of the image",
+            decoded.len(),
+            image.size
+        ),
+        path,
+    ))
+}
+
 /// Converts the decoded image `decoded`, the numbers of `image`'s `BITPIX` type in the
 /// machine's byte order, into `memory` as elements of `pixel`, after the checks and with the
 /// conversions of [`read_image`](super::read_image). `image` is what [`Hdu::tiled`] gave for
@@ -72,13 +95,7 @@ pub(crate) fn read_decoded(
 ) -> Result<(), OsFailure> {
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
     let width = fitting(image, pixel).map_err(invalid)?;
-    if u64::try_from(decoded.len()).ok() != Some(image.size) {
-        return Err(invalid(format!(
-            "the tiles of the compressed FITS image decode to {} bytes, not the {} of the image",
-            decoded.len(),
-            image.size
-        )));
-    }
+    check_decoded(path, image, decoded)?;
     // A chunk at a time, each number turned big-endian as a file stores it, then converted
     // as a plain read converts it.
     let mut stored = vec![0_u8; BUFFER - BUFFER % width];

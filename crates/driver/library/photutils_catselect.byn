@@ -6,7 +6,7 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from photutils_apselect import positions_at, shapes_at
+from photutils_apselect import shapes_at
 from photutils_catalog_core import CatalogCore
 from photutils_catkron import Kron
 from photutils_catlocal import LocalBackgrounds
@@ -135,10 +135,10 @@ def _sky(sky: CatalogSky | None, at: Array[int, 1]) -> CatalogSky | None:
 def _sky_part(sky: CatalogSky, at: Array[int, 1]) -> CatalogSky:
     """The sky properties `sky` of the sources at `at`."""
     return CatalogSky(
-        centroid=positions_at(sky.centroid, at), centroid_win=positions_at(sky.centroid_win, at),
-        centroid_quad=positions_at(sky.centroid_quad, at), centroid_cov=sky.centroid_cov[at],
+        centroid=sky.centroid[at], centroid_win=sky.centroid_win[at],
+        centroid_quad=sky.centroid_quad[at], centroid_cov=sky.centroid_cov[at],
         centroid_win_cov=sky.centroid_win_cov[at], centroid_quad_cov=sky.centroid_quad_cov[at],
-        bbox_ll=positions_at(sky.bbox_ll, at), bbox_ul=positions_at(sky.bbox_ul, at),
-        bbox_lr=positions_at(sky.bbox_lr, at), bbox_ur=positions_at(sky.bbox_ur, at),
+        bbox_ll=sky.bbox_ll[at], bbox_ul=sky.bbox_ul[at],
+        bbox_lr=sky.bbox_lr[at], bbox_ur=sky.bbox_ur[at],
         orientation=sky.orientation[at],
     )

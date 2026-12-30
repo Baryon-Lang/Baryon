@@ -1,0 +1,339 @@
+"""Internal file of the image library (roadmap 4.8.187): the smooth surface that heals a copy, for
+`images_retouch_heal`. A program cannot import this file.
+
+Each wanted place of the surface is the mean of its neighbours, and around them the values are
+given (Pérez, Gangnet and Blake 2003, "Poisson image editing"). That is solved by conjugate
+gradients (Hestenes and Stiefel 1952), led by a round of multigrid (Tatebe 1993, "The multigrid
+preconditioned conjugate gradient method").
+
+Every step goes over the runs of wanted places side by side. In a run whose places all have four
+neighbours there is nothing to ask, so that a processor does several places at once. The colours are
+solved apart, each on a core of its own.
+"""
+
+# What a place of the surface is.
+NOTHING: Final[u8] = 0  # outside, and not to be asked
+GIVEN: Final[u8] = 1  # on the rim, with its value given
+WANTED: Final[u8] = 2  # inside
+
+# The solution is good enough when what is left over is this share of what there was.
+_LEFT: Final = 1e-6
+
+# The most rounds. About 15 are enough; a shape that needs more than these stays a little off.
+_MOST_ROUNDS: Final = 200
+
+# The share of a full step that one sweep goes. For this problem 0.8 calms the finest waves fastest.
+_CALM: Final = 0.8
+
+
+class _Size(Struct, Copy):
+    """The places on one of the sizes that multigrid works on, each half the one before."""
+
+    start: int  # where its places begin among those of all sizes
+    height: int
+    width: int
+    first: int  # the first of its runs
+    end: int  # the run after its last
+
+
+class _Run(Struct, Copy):
+    """Wanted places side by side."""
+
+    start: int  # the first, among those of all sizes
+    count: int
+    row: int
+    is_inner: bool  # each has four neighbours that count
+
+
+class _Plan(Struct):
+    """What is solved for each colour alike."""
+
+    kinds: Array[u8, 1]  # of the places of all sizes, one size after the other
+    sizes: list[_Size]
+    runs: list[_Run]
+
+
+def surfaces(values: Array[f64, 2], kinds: Array[u8, 2]) -> Array[f64, 2]:
+    """`values`, a row for each colour with its places row by row, with each wanted one the mean of
+    its neighbours. A part that touches no given place stays 0. `kinds` says what a place is."""
+    plan = _planned(kinds)
+    out = Array.zeros(values.shape, f64)
+    for color in prange(values.shape[0]):
+        found = _solved(values[color, :].copy(), plan)
+        for place in range(len(found)):
+            out[color, place] = found[place]
+    return out
+
+
+def _planned(kinds: Array[u8, 2]) -> _Plan:
+    """The sizes from that of `kinds` down to 2 by 2, and the runs of each. On half the size a given
+    place wins over wanted ones beside it."""
+    height, width = kinds.shape
+    shapes = [(height, width)]
+    total = height * width
+    while height > 2 or width > 2:
+        height, width = (height + 1) // 2, (width + 1) // 2
+        shapes.append((height, width))
+        total += height * width
+    every = Array.zeros(total, u8)
+    for row in range(kinds.shape[0]):
+        for column in range(kinds.shape[1]):
+            every[row * kinds.shape[1] + column] = kinds[row, column]
+    sizes: list[_Size] = []
+    runs: list[_Run] = []
+    start = 0
+    for k, shape in enumerate(shapes):
+        height, width = shape
+        if k > 0:
+            _halve(every, sizes[k - 1], start, width)
+        first = len(runs)
+        size = _Size(start, height, width, first, first)
+        for row in range(height):
+            column = 0
+            while column < width:
+                if every[start + row * width + column] != WANTED:
+                    column += 1
+                    continue
+                begin, is_inner = column, _is_inner(every, size, row, column)
+                while (
+                    column < width and every[start + row * width + column] == WANTED
+                    and _is_inner(every, size, row, column) == is_inner
+                ):
+                    column += 1
+                runs.append(_Run(start + row * width + begin, column - begin, row, is_inner))
+        sizes.append(_Size(start, height, width, first, len(runs)))
+        start += height * width
+    return _Plan(every, sizes, runs)
+
+
+def _halve(every: InOut[Array[u8, 1]], size: _Size, start: int, width: int) -> None:
+    """Fills the places from `start` on, `width` to a row, from those of `size`, which is twice as
+    large."""
+    for row in range(size.height):
+        for column in range(size.width):
+            here = every[size.start + row * size.width + column]
+            there = start + row // 2 * width + column // 2
+            if here == GIVEN or here == WANTED and every[there] == NOTHING:
+                every[there] = here
+
+
+def _is_inner(every: Array[u8, 1], size: _Size, row: int, column: int) -> bool:
+    """Whether a place of `size` has four neighbours that count."""
+    if row == 0 or row + 1 == size.height or column == 0 or column + 1 == size.width:
+        return False
+    place = size.start + row * size.width + column
+    return (
+        every[place - size.width] != NOTHING and every[place + size.width] != NOTHING
+        and every[place - 1] != NOTHING and every[place + 1] != NOTHING
+    )
+
+
+def _solved(values: Owned[Array[f64, 1]], plan: _Plan) -> Array[f64, 1]:
+    """`values` of one colour with the wanted ones worked out."""
+    now = values
+    largest = plan.sizes[0]
+    places = len(now)
+    # What is still asked for, on all sizes, and two surfaces, of which each sweep reads one and
+    # fills the other.
+    rest = Array.zeros(len(plan.kinds), f64)
+    led = Array.zeros(len(plan.kinds), f64)
+    other = Array.zeros(len(plan.kinds), f64)
+    change = Array.zeros(places, f64)
+    _ask(now, plan, rest)
+    _lead(plan, rest, led, other)
+    along = led[:places].copy()
+    size, left = _two_products(rest, led, plan, largest)
+    enough = _LEFT * _LEFT * left
+    for _ in range(_MOST_ROUNDS):
+        if left <= enough:
+            break
+        # What a step changes is what it leaves unasked, with the other sign.
+        _ask(along, plan, change)
+        step = -size / _product(along, change, plan, largest)
+        for k in range(largest.first, largest.end):
+            _go(now, rest, along, change, plan.runs[k], step)
+        _lead(plan, rest, led, other)
+        before = size
+        size, left = _two_products(rest, led, plan, largest)
+        for k in range(largest.first, largest.end):
+            _turn(along, led, plan.runs[k], size / before)
+    return now
+
+
+def _ask(surface: Array[f64, 1], plan: _Plan, out: InOut[Array[f64, 1]]) -> None:
+    """For each wanted place of the largest size, by how much its neighbours together are above it,
+    each counted. It is 0 everywhere once the surface is right."""
+    size = plan.sizes[0]
+    for k in range(size.first, size.end):
+        run = plan.runs[k]
+        if run.is_inner:
+            _ask_inner(surface, size.width, run, out)
+        else:
+            for place in range(run.start, run.start + run.count):
+                out[place] = _above(surface, plan.kinds, size, place)
+
+
+def _ask_inner(
+    surface: Array[f64, 1], width: int, run: _Run, out: InOut[Array[f64, 1]]
+) -> None:
+    """`_ask` for a run whose places have four neighbours."""
+    start = run.start
+    with unsafe:  # an inner place has a neighbour on each side
+        for x in range(run.count):
+            here = surface.unchecked[start + x]
+            total = 0.0 + (surface.unchecked[start - width + x] - here)
+            total = total + (surface.unchecked[start + width + x] - here)
+            total = total + (surface.unchecked[start - 1 + x] - here)
+            out.unchecked[start + x] = total + (surface.unchecked[start + 1 + x] - here)
+
+
+def _above(surface: Array[f64, 1], kinds: Array[u8, 1], size: _Size, place: int) -> f64:
+    """By how much the neighbours that count are above a `place` of `size`."""
+    here, total = surface[place], 0.0
+    row, column = (place - size.start) // size.width, (place - size.start) % size.width
+    if row > 0 and kinds[place - size.width] != NOTHING:
+        total += surface[place - size.width] - here
+    if row + 1 < size.height and kinds[place + size.width] != NOTHING:
+        total += surface[place + size.width] - here
+    if column > 0 and kinds[place - 1] != NOTHING:
+        total += surface[place - 1] - here
+    if column + 1 < size.width and kinds[place + 1] != NOTHING:
+        total += surface[place + 1] - here
+    return total
+
+
+def _lead(
+    plan: _Plan, rest: InOut[Array[f64, 1]], led: InOut[Array[f64, 1]],
+    other: InOut[Array[f64, 1]],
+) -> None:
+    """Fills `led` with about the surface that asks for `rest` on the largest size, with 0 at the
+    given places: two sweeps on this size, the same on half the size for what they leave, and two
+    sweeps again. `other` is room to work in."""
+    last = len(plan.sizes) - 1
+    for k in range(last + 1):
+        size = plan.sizes[k]
+        for i in range(size.first, size.end):
+            _first_sweep(rest, plan.runs[i], other)
+        _sweep(plan, size, other, rest, led)
+        if k < last:
+            _hand_down(plan, k, led, rest)
+    for k in range(last, -1, -1):
+        size = plan.sizes[k]
+        if k < last:
+            below = plan.sizes[k + 1]
+            for i in range(size.first, size.end):
+                run = plan.runs[i]
+                row = below.start + run.row // 2 * below.width
+                column = run.start - size.start - run.row * size.width
+                for x in range(run.count):
+                    led[run.start + x] += led[row + (column + x) // 2]
+        _sweep(plan, size, led, rest, other)
+        _sweep(plan, size, other, rest, led)
+
+
+def _first_sweep(rest: Array[f64, 1], run: _Run, out: InOut[Array[f64, 1]]) -> None:
+    """`_sweep` from a surface that is 0 everywhere."""
+    with unsafe:
+        for place in range(run.start, run.start + run.count):
+            out.unchecked[place] = 0.0 + 0.25 * _CALM * (rest.unchecked[place] + 0.0)
+
+
+def _sweep(
+    plan: _Plan, size: _Size, surface: Array[f64, 1], rest: Array[f64, 1],
+    out: InOut[Array[f64, 1]],
+) -> None:
+    """Fills `out` with `surface` brought a step nearer to the one that asks for `rest`."""
+    for k in range(size.first, size.end):
+        run = plan.runs[k]
+        if run.is_inner:
+            _sweep_inner(surface, rest, size.width, run, out)
+        else:
+            for place in range(run.start, run.start + run.count):
+                left = _above(surface, plan.kinds, size, place)
+                out[place] = surface[place] + 0.25 * _CALM * (rest[place] + left)
+
+
+def _sweep_inner(
+    surface: Array[f64, 1], rest: Array[f64, 1], width: int, run: _Run,
+    out: InOut[Array[f64, 1]],
+) -> None:
+    """`_sweep` for a run whose places have four neighbours."""
+    start = run.start
+    with unsafe:  # an inner place has a neighbour on each side
+        for x in range(run.count):
+            here = surface.unchecked[start + x]
+            total = 0.0 + (surface.unchecked[start - width + x] - here)
+            total = total + (surface.unchecked[start + width + x] - here)
+            total = total + (surface.unchecked[start - 1 + x] - here)
+            total = total + (surface.unchecked[start + 1 + x] - here)
+            out.unchecked[start + x] = here + 0.25 * _CALM * (rest.unchecked[start + x] + total)
+
+
+def _hand_down(
+    plan: _Plan, k: int, surface: Array[f64, 1], rest: InOut[Array[f64, 1]]
+) -> None:
+    """Fills `rest` of the size after `k` with what `surface` leaves of that of size `k`, of which
+    four places are added up to one."""
+    size, below = plan.sizes[k], plan.sizes[k + 1]
+    rest[below.start : below.start + below.height * below.width] = 0.0
+    for i in range(size.first, size.end):
+        run = plan.runs[i]
+        there = below.start + run.row // 2 * below.width
+        column = run.start - size.start - run.row * size.width
+        for x in range(run.count):
+            place = run.start + x
+            if run.is_inner:
+                here = surface[place]
+                left = 0.0 + (surface[place - size.width] - here)
+                left += surface[place + size.width] - here
+                left += surface[place - 1] - here
+                left += surface[place + 1] - here
+            else:
+                left = _above(surface, plan.kinds, size, place)
+            rest[there + (column + x) // 2] += rest[place] + left
+
+
+def _go(
+    now: InOut[Array[f64, 1]], rest: InOut[Array[f64, 1]], along: Array[f64, 1],
+    change: Array[f64, 1], run: _Run, step: f64,
+) -> None:
+    """Goes a `step` of `along`, which changes what is left by `change`."""
+    with unsafe:
+        for place in range(run.start, run.start + run.count):
+            now.unchecked[place] += step * along.unchecked[place]
+            rest.unchecked[place] += step * change.unchecked[place]
+
+
+def _turn(along: InOut[Array[f64, 1]], led: Array[f64, 1], run: _Run, share: f64) -> None:
+    """Turns the way `along` to `led` and a `share` of the way before."""
+    with unsafe:
+        for place in range(run.start, run.start + run.count):
+            along.unchecked[place] = led.unchecked[place] + share * along.unchecked[place]
+
+
+def _product(one: Array[f64, 1], other: Array[f64, 1], plan: _Plan, size: _Size) -> f64:
+    """The products of `one` and `other` place by place, added up row by row."""
+    sums = Array.zeros(size.height, f64)
+    for k in range(size.first, size.end):
+        run = plan.runs[k]
+        total = sums[run.row]
+        for place in range(run.start, run.start + run.count):
+            total += one[place] * other[place]
+        sums[run.row] = total
+    return sums.sum()
+
+
+def _two_products(
+    rest: Array[f64, 1], led: Array[f64, 1], plan: _Plan, size: _Size
+) -> tuple[f64, f64]:
+    """`_product` of `rest` and `led`, and of `rest` with itself. A sum waits for the one before it,
+    so two take as long as one."""
+    sums, squares = Array.zeros(size.height, f64), Array.zeros(size.height, f64)
+    for k in range(size.first, size.end):
+        run = plan.runs[k]
+        total, square = sums[run.row], squares[run.row]
+        for place in range(run.start, run.start + run.count):
+            total += rest[place] * led[place]
+            square += rest[place] * rest[place]
+        sums[run.row], squares[run.row] = total, square
+    return (sums.sum(), squares.sum())

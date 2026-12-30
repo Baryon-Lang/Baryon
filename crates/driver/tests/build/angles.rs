@@ -271,3 +271,44 @@ def main() -> Raises[None, ValueError]:
     assert!(report.contains("index -3 is out of range"), "{report}");
     Ok(())
 }
+
+/// Thousands of places convert as each does alone, to the bit, although the cores share them; and
+/// of several that fail, the first is the one the error names (roadmap 4.2.4.17).
+#[test]
+fn thousands_of_places_convert_as_each_does_alone() -> io::Result<()> {
+    let program = r#"
+from astrobaryon.coordinates import earth_geocentric_many, earth_geodetic_many
+
+
+def main() -> Raises[None, ValueError]:
+    count = 10007
+    lon = Array([f64(k * 7919 % 720000) * 0.001 - 360.0 for k in range(count)])
+    lat = Array([f64(k * 104729 % 180000) * 0.001 - 90.0 for k in range(count)])
+    height = Array([f64(k % 9000) - 400.0 for k in range(count)])
+    x, y, z = earth_geocentric_many(lon, lat, height, "GRS80")
+    a, b, c = earth_geodetic_many(x, y, z, "GRS80")
+    other = 0
+    for k in range(count):
+        place = earth_geocentric_many(lon[k : k + 1], lat[k : k + 1], height[k : k + 1], "GRS80")
+        other += int(place[0][0] != x[k] or place[1][0] != y[k] or place[2][0] != z[k])
+        back = earth_geodetic_many(x[k : k + 1], y[k : k + 1], z[k : k + 1], "GRS80")
+        other += int(back[0][0] != a[k] or back[1][0] != b[k] or back[2][0] != c[k])
+    print(other)
+    for k in [9000, 5000, 7000]:
+        lat[k] = 90.0 + f64(k)
+    try:
+        earth_geocentric_many(lon, lat, height, "GRS80")
+    except ValueError as error:
+        print(error)
+"#;
+    let directory = package("angles-thousands", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "0\nLatitude angle(s) must be within -90 deg <= angle <= 90 deg, got 5090.0 deg\n",
+        "{run:?}"
+    );
+    Ok(())
+}

@@ -1,0 +1,89 @@
+"""What the Layer and Edit menus of the photo editor do to the list of layers and to the whole
+picture.
+"""
+
+from images import Transpose
+from images.editing import Editor
+from images.selections import Selection
+from staying import merge
+
+
+def edit_names(editor: Editor) -> list[str]:
+    """The rows of the Edit menu."""
+    return [
+        "Undo", "Redo", "Cut", "Copy", "Paste", "Fill", "Clear", "Crop to selection", "Turn left",
+        "Turn right", "Mirror", "Upside down", "Scale", "Canvas size", "Straighten",
+        "16 bits a colour" if editor.mode == "RGBA" else "8 bits a colour",
+    ]
+
+
+def layer_names(is_adjustment: bool) -> list[str]:
+    """The rows of the Layer menu, when the chosen layer is an adjustment or another one."""
+    return [
+        "New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
+        "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
+        "Merge group", "Settings" if is_adjustment else "Effects",
+        "Cage", "Filters", "Merge filters",
+    ]
+
+
+def refusal(editor: Editor) -> str:
+    """Why the pixels of the chosen layer cannot be changed, or nothing when they can. A group and
+    an adjustment have none, only perhaps a mask."""
+    if editor.is_on_mask or editor.layers[editor.chosen].has_pixels():
+        return ""
+    if editor.layers[editor.chosen].is_group:
+        return "Choose a layer of the group."
+    return "An adjustment has no pixels. Choose another layer."
+
+
+def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
+    """Does what the row `deed` of the Layer menu says, or raises why that is not possible."""
+    if deed == 0:
+        editor.add_layer(f"Paint {len(editor.layers)}")
+    elif deed == 1:
+        name = f"{editor.layers[editor.chosen].name} copy"
+        editor.copy_layer(name)
+    elif deed == 2:
+        editor.remove_layer()
+    elif deed == 3:
+        editor.raise_layer()
+    elif deed == 4:
+        editor.lower_layer()
+    elif deed == 5:
+        editor.add_mask()
+    elif deed == 6 or deed == 7:
+        editor.remove_mask(apply=deed == 6)
+    elif deed == 8 and editor.mask() is not None:
+        editor.select(editor.mask())
+    elif deed == 10:
+        editor.merge_down()
+    elif deed == 11:
+        editor.flatten()
+    elif deed == 12:
+        editor.add_group(f"Group {len(editor.layers)}")
+    elif deed == 13:
+        editor.remove_group()
+    elif deed == 14:
+        editor.merge_group()
+    elif deed == 18:
+        merge(editor)
+
+
+def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
+    """Cuts or turns the whole picture, or changes how many bits its colours have, as the rows of
+    the Edit menu from the eighth say, but for the two that `sizing.byn` asks about."""
+    if deed == 0:
+        match editor.selection():
+            case Selection() as chosen:
+                editor.crop(chosen.bounds())
+            case None:
+                pass
+    elif deed <= 4:
+        turns = [
+            Transpose.ROTATE_90, Transpose.ROTATE_270, Transpose.FLIP_LEFT_RIGHT,
+            Transpose.FLIP_TOP_BOTTOM,
+        ]
+        editor.transpose(turns[deed - 1])
+    else:
+        editor.convert("RGBA;16" if editor.mode == "RGBA" else "RGBA")

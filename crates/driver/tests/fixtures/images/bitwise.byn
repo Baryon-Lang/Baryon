@@ -1,0 +1,66 @@
+"""The samples that `images_bitwise` finds bit by bit, against those that sorting each area finds:
+every one has to be the same.
+"""
+
+from images_bitwise import ranked_bytes, ranked_words
+
+
+def drawn(rows: int, columns: int, channels: int, values: int) -> Array[int, 3]:
+    """A picture of noise with `values` different samples from 0 to 65,535, both among them."""
+    samples = Array.zeros((rows, columns, channels), int)
+    state = rows * 1000 + columns
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+                samples[row, column, channel] = (state >> 8) % values * 65535 // (values - 1)
+    return samples
+
+
+def in_order(
+    samples: Array[int, 3], row: int, column: int, channel: int, reaches: Array[int, 1]
+) -> list[int]:
+    """The samples of the area around a pixel, the smallest first."""
+    rows, columns, _ = samples.shape
+    found: list[int] = []
+    for i in range(len(reaches)):
+        y = max(0, min(row + i - len(reaches) // 2, rows - 1))
+        for j in range(-reaches[i], reaches[i] + 1):
+            found.append(samples[y, max(0, min(column + j, columns - 1)), channel])
+    return sorted(found)
+
+
+def apart(samples: Array[int, 3], reaches: Array[int, 1], rank: int) -> tuple[int, int]:
+    """How many bytes and how many 16-bit samples are wrong. The bytes are the upper halves."""
+    rows, columns, channels = samples.shape
+    bytes = ranked_bytes((samples // 256).astype(u8), reaches, rank)
+    words = ranked_words(samples.astype(u16), reaches, rank)
+    in_bytes, in_words = 0, 0
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                right = in_order(samples, row, column, channel, reaches)[rank]
+                in_bytes += int(int(bytes[row, column, channel]) != right // 256)
+                in_words += int(int(words[row, column, channel]) != right)
+    return in_bytes, in_words
+
+
+def main() -> None:
+    """Prints how many samples differ, over all pictures and areas."""
+    dot, circle = Array.zeros(1, int), Array([1, 2, 3, 3, 3, 2, 1])
+    square, largest = Array.fill(3, 1), Array.fill(15, 7)
+    in_bytes, in_words, seen = 0, 0, 0
+    for rows, columns, channels in [(1, 1, 1), (2, 5, 3), (9, 11, 4), (3, 700, 2), (20, 6, 3)]:
+        for values in [2, 5, 65536]:
+            samples = drawn(rows, columns, channels, values)
+            cases = [apart(samples, dot, 0), apart(samples, square, 0), apart(samples, square, 8)]
+            cases.append(apart(samples, circle, 18))
+            cases.append(apart(samples, circle, 30))
+            if columns < 100:
+                cases.append(apart(samples, largest, 112))
+                cases.append(apart(samples, largest, 224))
+            for wrong_bytes, wrong_words in cases:
+                in_bytes += wrong_bytes
+                in_words += wrong_words
+            seen += rows * columns * channels * len(cases)
+    print(seen, "samples,", in_bytes, "bytes and", in_words, "words wrong")

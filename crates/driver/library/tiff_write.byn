@@ -14,6 +14,7 @@ LARGEST: Final = 0xFFFFFFFF  # a file of more bytes needs BigTIFF's longer offse
 _STRIP: Final = 65536  # about how many bytes a strip has before it is compressed
 
 _SHORT: Final = 3  # the kinds of number that a tag holds
+_BYTES: Final = 7
 _LONG: Final = 4
 _RATIONAL: Final = 5
 _LONG8: Final = 16
@@ -104,6 +105,7 @@ def write_tiff(
     level: int = 6,
     predicted: bool = True,
     largest: int = LARGEST,
+    profile: Array[u8, 1] | None = None,
 ) -> Array[u8, 1]:
     """The bytes of a TIFF file holding `pages`, in `compression`, one that `tiff_codes` names.
 
@@ -111,7 +113,8 @@ def write_tiff(
     between neighbours, which makes most pictures smaller; a page with a palette or of fewer than 8
     bits a sample is never stored so. A file that may pass `largest` bytes is BigTIFF; only a test
     asks for fewer than an offset of 4 bytes can reach. Strips are compressed on every core at once,
-    and the file does not depend on how many there are. Holds the pages twice more at its peak.
+    and the file does not depend on how many there are. Each page gets the colour `profile`.
+    Holds the pages twice more at its peak.
 
     # Panics
 
@@ -124,11 +127,12 @@ def write_tiff(
     is_known = is_known or compression == LZW or compression == DEFLATE
     assert is_known, "a compression that is not written"
     strips = [_strips(page, compression, level, predicted) for page in pages]
+    profile_size = 0 if profile is None else len(profile)
     size = 16
     for i in range(len(pages)):
         # A page's entries take fewer than 512 bytes, and a palette 1536 at most; three tags have 2
         # bytes a channel; each strip has two numbers of 8 bytes and may need one to end evenly.
-        size += 2048 + 6 * pages[i].channels
+        size += 2048 + 6 * pages[i].channels + profile_size
         size += int(strips[i].sizes.sum()) + 17 * len(strips[i].sizes)
     is_wide = size > largest
     file = _File(Array.zeros(size, u8), 0, is_wide)
@@ -139,7 +143,7 @@ def write_tiff(
     link = file.length  # where the offset of the next page goes
     _put(file, 0, 8 if is_wide else 4)
     for i in range(len(pages)):
-        link = _add_page(file, pages[i], strips[i], compression, link)
+        link = _add_page(file, pages[i], strips[i], compression, link, profile)
     return file.data[: file.length].copy()
 
 
@@ -176,7 +180,8 @@ def _strips(page: TiffPage, compression: int, level: int, predicted: bool) -> _S
 
 
 def _add_page(
-    file: InOut[_File], page: TiffPage, strips: _Strips, compression: int, link: int
+    file: InOut[_File], page: TiffPage, strips: _Strips, compression: int, link: int,
+    profile: Array[u8, 1] | None,
 ) -> int:
     """Writes `page`, with its `strips`, at the end of `file`, and its place at byte `link`. Gives
     where the place of the page after it goes."""
@@ -214,6 +219,11 @@ def _add_page(
             extras[page.alpha_at - colours] = page.alpha
         tags.append(_Tag(extras, 338, _SHORT))
     tags.append(_Tag(Array.fill((page.channels,), 3 if page.is_float else 1), 339, _SHORT))
+    match profile:
+        case None:
+            pass
+        case held:
+            tags.append(_Tag(held.astype(int), 34675, _BYTES))
     offset = 8 if file.is_wide else 4
     places = [_put_values(file, tag, offset) for tag in tags]
     end = file.length
@@ -238,6 +248,8 @@ def _add_page(
 
 def _size_of(kind: int) -> int:
     """The bytes of a number of `kind`; a rational is two numbers of 4 bytes."""
+    if kind == _BYTES:
+        return 1
     if kind == _SHORT:
         return 2
     return 8 if kind == _LONG8 else 4

@@ -10,8 +10,10 @@
 //! backed by memory once written. On Linux the `large_blocks` module decides where in such a block
 //! an array starts, how large its pages are and whether the block is kept once the array is freed.
 //! What a program calls for each list, text and small array, [`allocate`] and [`deallocate`],
-//! leaves those blocks to functions of their own, so that the rest is short enough for the compiler
-//! to put into its callers (roadmap 2.37).
+//! leaves those blocks to functions of their own (`memory/large.rs`), so that the rest is short
+//! enough for the compiler to put into its callers (roadmap 2.37).
+
+mod large;
 
 use crate::large_blocks;
 use crate::panic::Failure;
@@ -66,22 +68,46 @@ pub(crate) fn layout(bytes: usize, align: usize) -> Result<Layout, Failure<'stat
 /// # Errors
 ///
 /// [`Failure::OutOfMemory`] when the system allocator returns null.
+#[inline]
 pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
+    if layout.size() >= large_blocks::SMALL {
+        return large::allocate(layout);
+    }
+    allocate_small(layout)
+}
+
+/// [`allocate`] for an array, whose large ones may lie on disk (`large_blocks/disk.rs`). A text
+/// never does, since the system allocator resizes it ([`resize`]).
+///
+/// # Errors
+///
+/// As [`allocate`], and [`Failure::Message`] when the array fits neither in memory nor on the disk
+/// that it may use.
+#[inline]
+pub(crate) fn allocate_array(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
+    if layout.size() >= large_blocks::SMALL {
+        return large::allocate_array(layout);
+    }
+    allocate_small(layout)
+}
+
+/// [`allocate`] for a layout of fewer than `large_blocks::SMALL` bytes. It is part of its callers,
+/// since a call of its own costs a small array 1 ns of its 10.
+///
+/// # Errors
+///
+/// As [`allocate`].
+#[inline]
+fn allocate_small(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
     if layout.size() == 0 {
         return Ok(dangling(layout));
     }
-    let pointer = if layout.size() < large_blocks::SMALL {
-        // SAFETY: `GlobalAlloc::alloc` requires a layout of non-zero size, checked above.
-        #[allow(unsafe_code, reason = "calls the system allocator")]
-        unsafe {
-            System.alloc(layout)
-        }
-    } else {
-        allocate_large(layout)
-    };
+    // SAFETY: `GlobalAlloc::alloc` requires a layout of non-zero size, checked above.
+    #[allow(unsafe_code, reason = "calls the system allocator")]
+    let pointer = unsafe { System.alloc(layout) };
     match NonNull::new(pointer) {
         Some(pointer) => Ok(pointer),
-        None => again(layout.size(), || allocate(layout)),
+        None => again(layout.size(), || allocate_small(layout)),
     }
 }
 
@@ -102,25 +128,6 @@ fn again(
         request()
     } else {
         Err(Failure::OutOfMemory { bytes })
-    }
-}
-
-/// [`allocate`] for a layout of at least `large_blocks::SMALL` bytes. Null when the system
-/// allocator returns null.
-#[cold]
-#[inline(never)]
-fn allocate_large(layout: Layout) -> *mut u8 {
-    large_blocks::raise();
-    if layout.size() < large_blocks::MAPPED {
-        // SAFETY: the caller's layout has at least `SMALL` bytes, so its size is not zero.
-        #[allow(unsafe_code, reason = "calls the system allocator")]
-        return unsafe { System.alloc(layout) };
-    }
-    match large_blocks::whole(layout) {
-        Some(whole) => large_blocks::allocate(whole, layout, false),
-        // SAFETY: the caller's layout has at least `SMALL` bytes, so its size is not zero.
-        #[allow(unsafe_code, reason = "calls the system allocator")]
-        None => large_blocks::plain(unsafe { System.alloc(large_blocks::apart(layout)) }, layout),
     }
 }
 
@@ -164,39 +171,7 @@ pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'st
         }
         return Ok(pointer);
     }
-    allocate_zeroed_large(layout)
-}
-
-/// [`allocate_zeroed`] for a layout of at least [`WRITTEN_ZEROS`] bytes. It stands alone so that
-/// the rest, which a program calls for each small `Array.zeros`, is part of its callers, as
-/// [`allocate`] is.
-///
-/// # Errors
-///
-/// [`Failure::OutOfMemory`] when the system allocator returns null.
-#[cold]
-#[inline(never)]
-fn allocate_zeroed_large(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
-    let pointer = match large_blocks::whole(layout) {
-        Some(whole) => large_blocks::allocate(whole, layout, true),
-        // SAFETY: `GlobalAlloc::alloc_zeroed` requires a layout of non-zero size, checked above.
-        #[allow(unsafe_code, reason = "calls the system allocator")]
-        None => large_blocks::plain(
-            unsafe { System.alloc_zeroed(large_blocks::apart(layout)) },
-            layout,
-        ),
-    };
-    match NonNull::new(pointer) {
-        Some(pointer) => {
-            // SAFETY: the allocation holds `layout.size()` zeros and nothing else refers to it.
-            #[allow(unsafe_code, reason = "writes into the new block")]
-            unsafe {
-                large_blocks::touch(pointer, layout.size());
-            }
-            Ok(pointer)
-        }
-        None => again(layout.size(), || allocate_zeroed_large(layout)),
-    }
+    large::allocate_zeroed(layout)
 }
 
 /// Frees memory [`allocate`] or [`allocate_zeroed`] returned.
@@ -215,30 +190,9 @@ pub(crate) unsafe fn deallocate(pointer: NonNull<u8>, layout: Layout) {
         // guarantees that it has not been freed.
         unsafe { System.dealloc(pointer.as_ptr(), layout) }
     } else {
-        // SAFETY: the caller guarantees what `deallocate_large` asks for.
-        unsafe { deallocate_large(pointer, layout) }
+        // SAFETY: the caller guarantees what `large::deallocate` asks for.
+        unsafe { large::deallocate(pointer, layout) }
     }
-}
-
-/// [`deallocate`] for a layout of at least `large_blocks::MAPPED` bytes.
-///
-/// # Safety
-///
-/// As for [`deallocate`].
-#[allow(unsafe_code, reason = "frees memory through the system allocator")]
-#[cold]
-#[inline(never)]
-unsafe fn deallocate_large(pointer: NonNull<u8>, layout: Layout) {
-    if let Some(whole) = large_blocks::whole(layout) {
-        // SAFETY: the caller guarantees `pointer` came from `allocate` with this layout, for which
-        // `whole` gives the same answer again.
-        unsafe { large_blocks::deallocate(pointer, whole, layout) }
-        return;
-    }
-    // SAFETY: `allocate` got `pointer` from `System` with the layout `apart` gives for this one,
-    // and the caller guarantees that it has not been freed.
-    unsafe { System.dealloc(pointer.as_ptr(), large_blocks::apart(layout)) }
-    large_blocks::freed(layout.size());
 }
 
 /// The longest text that moves to a block of its own when it outgrows the one it has, where a longer

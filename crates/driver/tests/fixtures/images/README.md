@@ -12,6 +12,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `channels.byn` | The program that takes one channel out of a picture in every mode and puts another alpha in |
 | `numbers.byn` | The program that changes every 8-bit and 16-bit value to the other types and back, and tries each error |
 | `pieces.byn` | The program that saves and opens pictures larger than one piece of the compressor |
+| `mixes.byn` | The program that compares pasting through a mask, `blend` and `offset` with what they are defined as |
 | `turns.txt` | 19 small JPEG and TIFF files with a note that says how the camera was held, a damaged one among them, and what Pillow makes of each |
 | `pages.txt` | A TIFF file of two pages that Pillow wrote |
 | `files.byn` | The program that opens these, saves every mode as TIFF and two as JPEG, and tries the size limit and each error |
@@ -56,16 +57,20 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
 | `adjust.byn` | The program that checks the colour adjustments of `images.filters` one pixel at a time: what each gives, that all depths agree, and each error |
 | `balance.byn` | The same for the colour adjustments that look at the whole picture |
+| `middles.byn` | The program that checks the median by which `noise_reduction` measures noise |
+| `seamless.byn` | The program that checks the short way from light to a grey sample against the powers, and Tileable Blur and Box Blur from the samples against those of a float picture |
+| `turned_ways.byn` | The program that checks `Image.transform` of a wide picture against that of its narrow parts, and every 8-bit colour multiplied by every alpha and divided by it |
+| `tiled.byn` | The program that checks that White Balance and Stretch Contrast, which look up the samples of a large picture, make of each of its tiles what they make of the tile alone, and that Selective Blur makes of a wide picture what it makes of its parts |
 | `range_maths.byn` | The program that prints what `images_range.byn`, `images_stress.byn` and `images_dither.byn` make of a picture of random light, for comparison with NumPy |
 | `range.byn` | The program that checks tone mapping, `stress`, `color_to_grey`, `retinex` and `dither` of `images.filters`: all depths, alpha, grey, what each is for, and every error |
 | `areas.byn` | The program that checks the blurs and area filters of `images.filters`: what each makes of a bright speck, that a flat picture stays flat, that all depths agree, and each error |
 | `detail.byn` | The program that checks the filters of `images.filters` for edges, detail and noise: what each makes of a bright speck, that all depths agree, what the measuring ones give, and each error |
 | `gauss.byn` | The program that compares the fast `gaussian_blur` with slower ways to the same numbers, and the filters that use tables with the formulas |
 | `ranks.byn` | The program that compares the two ways `median_blur` finds a median, by counting and by sorting |
-| `clean.byn` | The program that compares the filters of `images_clean.byn` with the `clean_*.npy` files, and checks what must hold for any picture |
+| `clean.byn` | The program that compares the filters of `images_clean.byn` and `images_nearer.byn` with the `clean_*.npy` files, and checks what must hold for any picture |
 | `clean_in.npy`, `clean_planes.npy`, `clean_quiet.npy`, `clean_neighbors.npy` | A picture of random numbers with a brighter block, its wavelet planes, and what noise reduction and Symmetric Nearest Neighbour make of it |
 | `clean.py` | The script that writes those four with NumPy and SciPy |
-| `noise.byn` | The program that compares the filters of `images_noise.byn` with `noise.npy`, and measures how strong the noise is |
+| `noise.byn` | The program that compares the filters of `images_noise.byn` with `noise.npy`, measures how strong the noise is, and checks that its tables change no sample |
 | `noise.npy` | What eight cases of those filters make of half of `clean_in.npy` |
 | `noise.py` | The script that writes it with NumPy, whose `Philox` gives the same draws |
 | `select.byn` | The program that compares `images_select.byn` and `images_masks.byn` with the other `select_*.npy` files, and checks what must hold for any selection |
@@ -74,6 +79,26 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `scissors.byn` | The program that compares the ways `images_scissors.byn` finds with `scissors_costs.npy`, and follows a circle in noise |
 | `scissors_in.npy`, `scissors_costs.npy` | A small noisy picture, and what the cheapest way from one pixel to each other costs after three blurs |
 | `scissors.py` | The script that writes those two with NumPy and SciPy |
+| `exif.byn` | The program that reads, tidies, writes and damages the notes of a camera with `images.exif` |
+| `exif_low.jpg`, `exif_high.jpg` | A photograph that lies on its side, with the same notes in both orders of bytes, a place and a small copy |
+| `record_exif.py` | The script that writes those two files with Pillow |
+| `webp.byn` | The program that opens every WebP file of `webp.npy`, compares it with `webp_colors.npy`, and damages it |
+| `webp.npy`, `webp_colors.npy` | The bytes of 45 small WebP files, one after another, and the samples that Pillow reads from them |
+| `notes.webp` | A small one with a colour profile and a camera's notes that say to turn it |
+| `webp_saved.byn` | The program that writes the pictures of `webp.npy`, and others, as WebP without loss and opens them again |
+| `record_webp.py` | The script that writes those three with Pillow, NumPy and a small maker of odd lossy pictures |
+| `captions.byn` | The program that reads, writes, edits and damages what is written about a picture, with `images.captions` and an `Editor` |
+| `captions.npy`, `captions_sizes.npy` | The bytes of 12 small pictures with such texts, one after another, and how many each has |
+| `record_captions.py` | The script that writes those two with NumPy and Pillow |
+| `exr.byn` | The program that opens every OpenEXR file of `exr.npy`, compares its channels with `exr_channels.npy`, and damages it |
+| `exr.npy`, `exr_sizes.npy`, `exr_channels.npy` | The bytes of 34 small OpenEXR files, one after another, how many each has, and the numbers that the official library reads from them |
+| `exr_black.npy` | The bytes of an OpenEXR file of 6000 by 40 black pixels, packed as small as any can be |
+| `exr_saved.byn` | The program that writes OpenEXR files and opens them again |
+| `record_exr.py` | The script that writes those three with NumPy and OpenEXR 3.5.5 |
+| `profiles.byn` | The program that compares `images.profiles` with the `profiles*.npy` files, and checks files, damaged bytes and what is refused |
+| `profiles.npy`, `profiles_in.npy`, `profiles_to.npy`, `profiles_from.npy` | 36 colour profiles made for the test, a small picture, and what Little CMS 2.19 makes of it, into sRGB and out of it |
+| `record_profiles.py` | The script that makes those profiles and writes the four files with Pillow's Little CMS |
+| `editing_profiles.byn`, `editing_clear.byn`, `editing_merges.byn` | Programs that print what an `Editor` does with a colour profile, clear parts of a picture and merged layers |
 | `focus.byn` | The program that compares the blurs of `images_focus.byn` with the `focus_*.npy` files, and checks the shapes of Focus Blur and what must hold for any picture |
 | `focus_in.npy`, `focus_shares.npy`, `focus_varied.npy`, `focus_tiled.npy` | A picture of random numbers with alpha, how much to blur each pixel, and the picture after Variable Blur and after Tileable Blur |
 | `rules.byn` | The program that holds the filters that follow published rules or our own, not GIMP's, against numbers worked out by hand, and the slower Zoom and Circular Motion Blur against `motion_out.npy` |
@@ -104,9 +129,13 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `fills.byn` | The program that checks gradients, patterns and fills against numbers worked out by hand |
 | `resources.byn` | The program that reads palettes, gradients, patterns and brushes written byte by byte, whole and damaged |
 | `boxes.byn` | The program that checks that painting and retouching change only what a mark can reach, over an edge and beside the picture too, with the sums of the same calls on the whole picture |
+| `clone_layer.byn` | The program that compares `clone` with a layer that holds the copy, between pictures of eight modes, by whole pixels and between them |
 | `retouch.byn` | The program that checks where `clone` copies from and to, also in perspective |
 | `heal.byn` | The program that checks `heal` against exact solutions of its equation |
+| `resize_parts.byn` | The program that resizes pictures of noise whole and in narrow or low parts and compares the two |
+| `dodge_light.byn` | The program that compares `dodge` with its definition, worked out with the powers of sRGB and CIE 15, and `getcolors` of greys with a count of each |
 | `smudge.byn` | The program that drags colours with `Brush.smudge` and lightens with `dodge`, against numbers worked out by hand |
+| `stroke_boxes.byn` | The program that smudges with tips whose marks are looked for in a narrow box and in a wide one and compares the two, and asks for selections of numbers that are none |
 | `symmetry.byn` | The program that checks where mirrored, turned and tiled copies of a path lie |
 | `render_noise.byn` | The program that checks noise and cells: their values, tiles and errors |
 | `render_more.byn` | The program that checks a flame's symmetry and last map, and `coupled_maps`, against numbers from NumPy |
@@ -160,4 +189,9 @@ python3 record_text.py
 python3 font_postscript.py
 python3 transfer.py
 python3 focus.py
+python3 record_profiles.py
+python3 record_exif.py
+python3 record_webp.py
+python3 record_exr.py
+python3 record_captions.py
 ```

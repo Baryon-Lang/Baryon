@@ -1,0 +1,349 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.18): fog, stains and age, and a stencil cut
+into a picture or made of chrome, the second part of GIMP's Decor menu. A program imports the
+functions from `images.filters`.
+
+What each is for is in GIMP's manual. The rules are our own;
+`crates/driver/tests/fixtures/gimp/sources.md` says what they rest on.
+"""
+
+from images import Image
+from images_checks import check_count, check_radius, check_same_size, check_seed, check_share
+from images_covers import mixed_in, softened
+from images_filters_blurs import gaussian_blur
+from images_filters_frames import fuzzy_border
+from images_filters_glows import light_of_color
+from images_filters_tones import levels, sepia as in_brown
+from images_light import image_of, light_of, numbers_of
+from images_light_between import Four, read_linearly
+from images_maps import Metric, distances_to
+from images_relief import heights_of, shades_of, slopes_at
+from images_render_noise import lattice_noise
+from images_solid import solid_mode
+from math import atan2, exp, hypot, pi, radians, sin, sqrt
+from random import Philox
+
+# Below which share of the noise there is no fog, and over how much more of it the fog gets thick.
+_THIN: Final = 0.3
+_THICK: Final = 0.5
+
+# How many waves the outline of a stain has at most, how far each goes in or out, and how wide the
+# dark rim is inside and outside of it, all as shares of the radius but the first.
+_WAVES: Final = 7
+_WAVY: Final = 0.03
+_RIM: Final = 0.08
+_EDGE: Final = 0.02
+
+# How much of the liquid is left in the middle of a stain.
+_LEFT: Final = 0.25
+
+# How much chrome that looks level bulges: its slope from one side of the picture to the other.
+_DOME: Final = 0.35
+
+
+def fog(
+    image: Image,
+    color: str = "#f0b446",
+    scale: f64 | None = None,
+    roughness: f64 = 0.5,
+    opacity: f64 = 1.0,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture behind drifting fog or smoke of one `color`. Its clouds are about `scale` pixels
+    wide, without one a quarter of the longer side. `roughness`, 0 to 1, is how torn they are, and
+    `opacity`, 0 to 1, how much the thickest hide. The same `seed` gives the same clouds.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        fog(Image.open("moor.png"), "#d0d8e0", opacity=0.8).save("morning.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `color` cannot be read, `scale` is not from 2 to 1000000, `roughness` or
+    `opacity` is not from 0 to 1 or `seed` is below 0.
+    """
+    ink = light_of_color(color)
+    wide = max(0.25 * f64(max(image.width, image.height)), 2.0)
+    if scale is not None:
+        check_radius(scale, "scale")
+        if scale < 2.0:
+            raise ValueError(f"scale must be >= 2, not {scale}")
+        wide = scale
+    check_share("roughness", roughness)
+    check_share("opacity", opacity)
+    check_seed(seed)
+    if image.width == 0 or image.height == 0:
+        return image.convert(solid_mode(image))
+    light = light_of(image)
+    clouds = lattice_noise(image.size, wide, 10, roughness, True, False, False, 0.0, seed)
+    columns = image.width
+    for row in prange(image.height):
+        for column in range(columns):
+            thick = (f64(clouds[row, column]) - _THIN) / _THICK
+            clouds[row, column] = f32(min(max(thick, 0.0), 1.0))
+    mixed_in(light, clouds, ink, opacity)
+    return image_of(light, solid_mode(image))
+
+
+def stains(
+    image: Image,
+    count: int = 3,
+    size: f64 = 0.4,
+    color: str = "#8a5a2c",
+    opacity: f64 = 0.7,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture with `count` stains, as cups of coffee leave them: a ring with a dark, sharp rim
+    and a paler middle, up to `size` times as wide as the shorter side of the picture and at least
+    a third of that. They lie by chance, some partly outside, and darken what is under them as
+    glass of the `color` does. `opacity`, 0 to 1, is how strong the rim is. The same `seed`
+    gives the same stains.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        stains(Image.open("letter.png"), 2).save("used.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `count` is not from 0 to 1000, `size` is not above 0 and at most 100, `color`
+    cannot be read, `opacity` is not from 0 to 1 or `seed` is below 0.
+    """
+    check_count("count", count, 0, 1000)
+    if not (size > 0.0 and size <= 100.0):
+        raise ValueError(f"size is above 0 and at most 100, not {size}")
+    ink = light_of_color(color)
+    check_share("opacity", opacity)
+    check_seed(seed)
+    light = light_of(image)
+    rows, columns = light.shape[0], light.shape[1]
+    # A layer that is as thick as it is dark lets a power of the light through (Beer's law).
+    parts = [max(ink[0], 1e-4), max(ink[1], 1e-4), max(ink[2], 1e-4)]
+    for stain in range(count):
+        draws = Philox(seed, stain)
+        x, y = draws.uniform() * f64(columns), draws.uniform() * f64(rows)
+        radius = 0.5 * size * f64(min(rows, columns)) * (1.0 + 2.0 * draws.uniform()) / 3.0
+        strength = opacity * (0.6 + 0.4 * draws.uniform())
+        # How far each wave of the outline goes out, and where it begins.
+        waves = [(_WAVY * draws.uniform(), 2.0 * pi * draws.uniform()) for k in range(_WAVES)]
+        reach = radius * 1.4 + 1.0
+        first, last = max(int(y - reach), 0), min(int(y + reach) + 1, rows)
+        start, end = max(int(x - reach), 0), min(int(x + reach) + 1, columns)
+        for row in prange(first, last):
+            for column in range(start, end):
+                across, down = f64(column) + 0.5 - x, f64(row) + 0.5 - y
+                far = hypot(across, down)
+                if far > reach:
+                    continue
+                angle, bend = atan2(down, across), 1.0
+                for k in range(_WAVES):
+                    bend += waves[k][0] * sin(f64(k + 2) * angle + waves[k][1])
+                cover = strength * _dried(far / (bend * radius))
+                for channel in range(3):
+                    through = parts[channel] ** cover
+                    light[row, column, channel] = f32(through * f64(light[row, column, channel]))
+    return image_of(light, solid_mode(image))
+
+
+def _dried(place: f64) -> f64:
+    """How much a drop leaves where it has dried, `place` being 0 at its middle and 1 at its rim:
+    most of it at the rim, to which the liquid flows while it dries."""
+    if place > 1.0:
+        out = (place - 1.0) / _EDGE
+        return exp(-out * out)
+    into = (1.0 - place) / _RIM
+    return _LEFT + (1.0 - _LEFT) * exp(-into)
+
+
+def old_photo(
+    image: Image,
+    border: f64 = 20.0,
+    blur: f64 = 1.5,
+    brown: f64 = 1.0,
+    mottle: f64 = 0.3,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture as an old print: out of focus by a `blur` of so many pixels, pale, turned to
+    sepia by `brown`, blotched by `mottle`, and with a ragged white edge that reaches `border`
+    pixels in. `brown` and `mottle` are from 0 to 1. The same `seed` gives the same blotches.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        old_photo(Image.open("grandparents.png")).save("found.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `border` or `blur` is not from 0 to 1000000, `brown` or `mottle` is not from 0
+    to 1 or `seed` is below 0.
+    """
+    check_radius(border, "border")
+    check_radius(blur, "blur")
+    check_share("brown", brown)
+    check_share("mottle", mottle)
+    check_seed(seed)
+    if image.width == 0 or image.height == 0:
+        return image.convert(solid_mode(image))
+    made = in_brown(gaussian_blur(image, blur), brown)
+    made = levels(made, low_output=0.1, high_output=0.92)
+    if mottle > 0.0:
+        light = light_of(made)
+        spots = lattice_noise(image.size, 24.0, 4, 0.6, True, False, False, 0.0, seed)
+        for row in prange(light.shape[0]):
+            for column in range(spots.shape[1]):
+                # The upper third of the noise makes spots, the rest is clean.
+                spot = min(max((f64(spots[row, column]) - 0.6) / 0.15, 0.0), 1.0)
+                shade = f32(1.0 - 0.7 * mottle * spot)
+                for channel in range(3):
+                    light[row, column, channel] = shade * light[row, column, channel]
+        made = image_of(light, solid_mode(image))
+    return fuzzy_border(made, "white", border, 4, 1.5, 0.0, seed)
+
+
+def carve(
+    image: Image,
+    stencil: Image,
+    depth: f64 = 6.0,
+    shadow: f64 = 0.6,
+    inverted: bool = False,
+) -> Raises[Image, ValueError]:
+    """The picture with the white of `stencil`, a picture of the same size, cut `depth` pixels deep
+    into it: letters in stone. Light comes from the upper left, so that the walls there lie in the
+    dark and those opposite shine, and the edge throws a `shadow`, 0 to 1, on the ground. With
+    `inverted` the black is cut, and the white stands out.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        carve(Image.open("marble.png"), Image.open("name.png")).save("plaque.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `stencil` has another size, `depth` is not from 0 to 1000 or `shadow` is not
+    from 0 to 1.
+    """
+    check_same_size(image.size, stencil.size)
+    if not 0.0 <= depth <= 1000.0:
+        raise ValueError(f"depth is 0 to 1000, not {depth}")
+    check_share("shadow", shadow)
+    light = light_of(image)
+    rows, columns = light.shape[0], light.shape[1]
+    if rows == 0 or columns == 0:
+        return image.convert(solid_mode(image))
+    cut = _cut(stencil, inverted)
+    ground = softened(cut.copy(), 0.0, Metric.EUCLIDEAN, max(0.25 * depth, 0.5))
+    dark = softened(cut.copy(), 0.0, Metric.EUCLIDEAN, max(0.4 * depth, 0.5))
+    # The deeper, the lower.
+    shades = shades_of(ground, 135.0, 45.0, -depth, False)
+    aside = int(0.7 * depth + 0.5)
+    flat = sin(radians(45.0))
+    for row in prange(rows):
+        i = max(row - aside, 0)
+        for column in range(columns):
+            j = max(column - aside, 0)
+            # The ground lies in the shadow where there is a wall between it and the light.
+            shade = 1.0 - shadow * f64(cut[row, column]) * (1.0 - f64(dark[i, j]))
+            shade *= f64(shades[row, column]) / flat
+            for channel in range(3):
+                light[row, column, channel] = f32(shade * f64(light[row, column, channel]))
+    return image_of(light, solid_mode(image))
+
+
+def _cut(stencil: Image, inverted: bool) -> Array[f32, 2]:
+    """How white each pixel of a stencil is, or with `inverted` how black, from 0 to 1."""
+    cut = heights_of(numbers_of(stencil))
+    for row in prange(cut.shape[0]):
+        for column in range(stencil.width):
+            here = min(max(cut[row, column], f32(0.0)), f32(1.0))
+            cut[row, column] = f32(1.0) - here if inverted else here
+    return cut
+
+
+def chrome(
+    stencil: Image,
+    surroundings: Image | None = None,
+    width: f64 = 12.0,
+    color: str = "white",
+    inverted: bool = False,
+) -> Raises[Image, ValueError]:
+    """The white of `stencil`, or with `inverted` the black, made of polished chrome, whose edge is
+    round for `width` pixels, on a clear ground: letters for a badge. It mirrors `surroundings`, a
+    picture of any size of what is around it, or a bright sky over dark land. `color` tints the
+    metal; "#ffd070" gives gold. `drop_shadow` puts a shadow behind it.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        chrome(Image.open("name.png")).save("badge.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `width` is not from 1 to 1000000, `surroundings` has no pixels or `color`
+    cannot be read.
+    """
+    check_radius(width, "width")
+    if width < 1.0:
+        raise ValueError(f"width must be >= 1, not {width}")
+    tint = light_of_color(color)
+    around = Array.zeros((0, 0, 3), f32)
+    if surroundings is not None:
+        if surroundings.width == 0 or surroundings.height == 0:
+            raise ValueError("surroundings has no pixels")
+        around = light_of(surroundings)
+    rows, columns = stencil.height, stencil.width
+    mode = "RGBA;16" if stencil.mode.endswith(";16") else "RGBA"
+    if rows == 0 or columns == 0:
+        return Image.new(mode, stencil.size)
+    cut = _cut(stencil, inverted)
+    heights = _rounded(cut, width)
+    parts = [tint[0], tint[1], tint[2]]
+    made = Array.zeros((rows, columns, 4), f32)
+    for row in prange(rows):
+        lines = (max(row - 1, 0), row, min(row + 1, rows - 1))
+        for column in range(columns):
+            made[row, column, 3] = cut[row, column]
+            if cut[row, column] <= f32(0.0):
+                continue
+            beside = (max(column - 1, 0), column, min(column + 1, columns - 1))
+            across, down = slopes_at(heights, lines, beside)
+            # A level place faces the eye. The faint dome lets it mirror more than one point.
+            across -= _DOME * ((f64(column) + 0.5) / f64(columns) - 0.5)
+            down -= _DOME * ((f64(row) + 0.5) / f64(rows) - 0.5)
+            # The eye looks straight down on it, and what it sees lies twice as far to the side.
+            long = 1.0 + across * across + down * down
+            right, up = -2.0 * across / long, 2.0 * down / long
+            if surroundings is None:
+                seen = _sky(up)
+            else:
+                x = 0.5 * (1.0 + right) * f64(around.shape[1]) - 0.5
+                seen = read_linearly(around, x, 0.5 * (1.0 - up) * f64(around.shape[0]) - 0.5)
+            for channel in range(3):
+                made[row, column, channel] = f32(parts[channel] * seen[channel])
+    return image_of(made, mode)
+
+
+def _rounded(cut: Array[f32, 2], width: f64) -> Array[f32, 2]:
+    """How high each pixel of a stencil stands out, in pixels: a quarter of a circle of `width`
+    pixels at the edge, and level inside."""
+    far = distances_to(cut.astype(f64), Metric.EUCLIDEAN, True)
+    rows, columns = cut.shape
+    heights = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            left = 1.0 - min(far[row, column] / width, 1.0)
+            heights[row, column] = f32(width * sqrt(1.0 - left * left))
+    # A distance goes from pixel to pixel, so a slanted edge would show steps.
+    return softened(heights, 0.0, Metric.EUCLIDEAN, min(0.1 * width, 2.0))
+
+
+def _sky(up: f64) -> Four:
+    """The light from a place in the open, `up` being 1 for straight above, 0 for the horizon and -1
+    for straight below: a sky that is white at the horizon, and land that is dark there."""
+    if up >= 0.0:
+        return Four(1.0 - 0.8 * up, 1.0 - 0.6 * up, 1.0 - 0.25 * up, 1.0)
+    # The horizon is a little out of focus.
+    share = max(1.0 + 20.0 * up, 0.0)
+    return Four(
+        share + (1.0 - share) * (0.05 - 0.55 * up), share + (1.0 - share) * (0.04 - 0.5 * up),
+        share + (1.0 - share) * (0.03 - 0.42 * up), 1.0,
+    )

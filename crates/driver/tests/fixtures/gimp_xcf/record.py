@@ -115,6 +115,13 @@ def repacked(data, kind):
         mask = pointer(inside + size)
         if mask:
             hierarchy(pointer(after_properties(after_text(mask + 8))))
+        effect = inside + 2 * size
+        while int(data[10:13]) >= 22 and pointer(effect):
+            place = pointer(effect)
+            for _ in range(4):
+                place = after_text(place)
+            hierarchy(pointer(after_properties(after_text(pointer(after_properties(place)) + 8))))
+            effect += size
         at += size
     return bytes(out)
 
