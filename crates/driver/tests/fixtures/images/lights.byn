@@ -1,0 +1,201 @@
+"""The filters of `images.filters` that add light to a picture or take it away (roadmap 4.8.10.11),
+held against their rules."""
+
+from images import Image
+from images.filters import Fade, bloom, lens_flare, sparkle, supernova, vignette
+from math import hypot, inf, nan
+
+
+def linear(number: f64) -> f64:
+    """The light of an sRGB `number`."""
+    return number / 12.92 if number <= 0.04045 else ((number + 0.055) / 1.055) ** 2.4
+
+
+def light(image: Image, column: int, row: int, channel: int = 0) -> Raises[f64, ValueError]:
+    """The light of one channel of a pixel."""
+    return linear(f64(image.convert("RGB;F").to_array(f32)[row, column, channel]))
+
+
+def same(first: Image, second: Image) -> Raises[bool, ValueError]:
+    """Whether two pictures have the same mode, size and pixels, to a hundred-thousandth."""
+    if first.mode != second.mode or first.size != second.size:
+        return False
+    one, two = first.convert("RGBA;F").to_array(f32), second.convert("RGBA;F").to_array(f32)
+    return bool((abs(one - two) < 1e-5).all())
+
+
+def blooms() -> Raises[None, ValueError]:
+    """Only light places glow, the glow holds their light, and `limit` keeps white from filling."""
+    night = Image.new("RGB;F", (81, 81), "black")
+    night.rectangle((40, 40, 40, 40), "white")
+    glowing = bloom(night, radius=4.0, strength=0.5)
+    samples = glowing.to_array(f32)
+    total = 0.0
+    for row in range(81):
+        for column in range(81):
+            total += linear(f64(samples[row, column, 1]))
+    print("bloom", f"{total:.2f}", light(glowing, 44, 40) > light(glowing, 48, 40), end=" ")
+    dim = Image.new("RGB", (30, 30), "#808080")
+    print(same(bloom(dim), dim), same(bloom(night, strength=0.0), night), end=" ")
+    lit = Image.new("RGB;F", (30, 30), "#e0e0e0")
+    own = linear(224.0 / 255.0)
+    print(abs(light(bloom(lit), 15, 15) - 1.5 * own) < 1e-4, end=" ")
+    screened = 1.0 - (1.0 - own) * (1.0 - 0.5 * own)
+    print(abs(light(bloom(lit, limit=True), 15, 15) - screened) < 1e-4)
+
+
+def vignettes() -> Raises[None, ValueError]:
+    """How much of the picture is left at each distance, in every shape."""
+    wall = Image.new("RGB;F", (200, 100), "white")
+    faded = vignette(wall, radius=1.0, softness=1.0, gamma=1.0)
+    # An ellipse as wide and as high as the picture: its corners are on the rim.
+    print("vignette", f"{light(faded, 0, 0):.2f} {light(faded, 199, 50):.3f}", end=" ")
+    print(f"{light(faded, 100, 99):.3f} {light(faded, 100, 50):.2f}")
+    half = hypot(100.0, 50.0)
+    circle = vignette(wall, radius=1.0, softness=1.0, gamma=1.0, proportion=0.0)
+    print(abs(light(circle, 199, 50) - 1.0 + 99.5 / half) < 1e-3, end=" ")
+    bent = vignette(wall, "red", radius=0.8, softness=0.5, gamma=2.0, proportion=0.0)
+    share = ((79.5 / half - 0.4) / 0.4) ** 2
+    print(abs(light(bent, 179, 50, 1) - 1.0 + share) < 1e-3, f"{light(bent, 179, 50):.1f}", end=" ")
+    for shape in [Fade.SQUARE, Fade.DIAMOND, Fade.ACROSS, Fade.DOWN]:
+        cut = vignette(wall, shape=shape, radius=0.25, softness=0.0, proportion=0.0)
+        seen = [light(cut, 100 + x, 50 + y) > 0.5 for x, y in [(20, 20), (24, 0), (90, 0), (0, 40)]]
+        print("".join(["#" if is_seen else "." for is_seen in seen]), end=" ")
+    across = vignette(wall, shape=Fade.ACROSS, radius=0.25, softness=0.0, proportion=0.0)
+    turned = vignette(
+        wall, shape=Fade.ACROSS, radius=0.25, softness=0.0, proportion=0.0, angle=90.0
+    )
+    down = vignette(wall, shape=Fade.DOWN, radius=0.25, softness=0.0, proportion=0.0)
+    print(same(turned, down), same(across, down))
+
+
+def stars() -> Raises[None, ValueError]:
+    """A supernova is white in the middle and fades, and sparkles sit on the lightest points."""
+    sky = Image.new("RGB;F", (300, 200), "black")
+    nova = supernova(sky, (0.5, 0.5), 10.0, color="blue")
+    print("supernova", f"{light(nova, 150, 100):.2f}", end=" ")
+    far = [sum([light(nova, 150 + x, 100, 2), light(nova, 150 - x, 100, 2)]) for x in [12, 40, 140]]
+    print(far[0] > far[1], far[1] > far[2], f"{light(nova, 290, 100):.3f}", end=" ")
+    print(same(supernova(sky, seed=3), supernova(sky, seed=3)), end=" ")
+    print(same(supernova(sky, seed=3), supernova(sky, seed=4)))
+    night = Image.new("RGB;F", (300, 200), "black")
+    for x in [50, 150, 250]:
+        night.rectangle((x - 2, 98, x + 2, 102), "white")
+    shining = sparkle(night, length=20, angle=0.0)
+    print("sparkle", [light(shining, x, 100) > 0.0 for x in [40, 60, 165, 175]], end=" ")
+    # Three quarters of the way out, a sixteenth is left.
+    print(f"{light(shining, 65, 100):.3f}", light(shining, 65, 101) > 0.0, end=" ")
+    print(light(shining, 50, 85) > 0.0, light(shining, 58, 108) > 0.0, end=" ")
+    print(same(sparkle(night, density=0.0), night), same(sparkle(sky), sky))
+
+
+def flares() -> Raises[None, ValueError]:
+    """The lamp is the lightest place, and the reflections lie on the line through the middle."""
+    dark = Image.new("RGB;F", (300, 200), "black")
+    flare = lens_flare(dark, (0.2, 0.2))
+    print("flare", light(flare, 60, 40) > 0.99, end=" ")
+    # At 1.6 of the way from the lamp to the middle, and as far beside the line.
+    print(light(flare, 60 + 144, 40 + 96) > 0.05, light(flare, 260, 50) < 0.02, end=" ")
+    print(same(lens_flare(dark, strength=0.0), dark))
+
+
+def refused() -> Raises[None, ValueError]:
+    """Every setting that a filter cannot take."""
+    small = Image.new("RGB", (8, 6), "white")
+    for case in range(27):
+        try:
+            if case == 0:
+                bloom(small, 1.5)
+            elif case == 1:
+                bloom(small, softness=-0.1)
+            elif case == 2:
+                bloom(small, radius=-1.0)
+            elif case == 3:
+                bloom(small, strength=inf)
+            elif case == 4:
+                vignette(small, "no colour")
+            elif case == 5:
+                vignette(small, radius=0.0)
+            elif case == 6:
+                vignette(small, gamma=nan)
+            elif case == 7:
+                vignette(small, softness=2.0)
+            elif case == 8:
+                vignette(small, proportion=-1.0)
+            elif case == 9:
+                vignette(small, squeeze=1.0)
+            elif case == 10:
+                vignette(small, center=(nan, 0.0))
+            elif case == 11:
+                vignette(small, angle=inf)
+            elif case == 12:
+                supernova(small, (2e9, 0.0))
+            elif case == 13:
+                supernova(small, radius=0.0)
+            elif case == 14:
+                supernova(small, spokes=0)
+            elif case == 15:
+                supernova(small, color="")
+            elif case == 16:
+                supernova(small, hues=1.1)
+            elif case == 17:
+                supernova(small, seed=-1)
+            elif case == 18:
+                sparkle(small, -0.1)
+            elif case == 19:
+                sparkle(small, length=0)
+            elif case == 20:
+                sparkle(small, points=101)
+            elif case == 21:
+                sparkle(small, angle=nan)
+            elif case == 22:
+                sparkle(small, strength=-1.0)
+            elif case == 23:
+                sparkle(small, density=1.5)
+            elif case == 24:
+                sparkle(small, color="none")
+            elif case == 25:
+                lens_flare(small, size=0.0)
+            else:
+                lens_flare(small, strength=nan)
+            print(case, "was taken")
+        except ValueError as error:
+            print(error.message)
+
+
+def everywhere() -> Raises[None, ValueError]:
+    """Every mode, alpha, empty pictures and huge settings."""
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGB;16", "RGBA;F"]:
+        picture = Image.new(mode, (30, 20), "white")
+        for image in [
+            bloom(picture), vignette(picture), supernova(picture), sparkle(picture),
+            lens_flare(picture),
+        ]:
+            if image.mode != mode or image.size != picture.size:
+                print(mode, "became", image.mode)
+    clear = Image.new("RGBA", (30, 20), "#ffffff40")
+    for image in [
+        bloom(clear), vignette(clear), supernova(clear), sparkle(clear), lens_flare(clear),
+    ]:
+        print(image.getchannel("A").getextrema(), end=" ")
+    for size in [(0, 0), (0, 5), (5, 0), (1, 1)]:
+        tiny = Image.new("RGB", size, "white")
+        for image in [
+            bloom(tiny), vignette(tiny), supernova(tiny), sparkle(tiny), lens_flare(tiny),
+        ]:
+            if image.size != size:
+                print("the size changed")
+    small = Image.new("RGB", (8, 6), "white")
+    print(vignette(small, radius=1e300, gamma=1e300).size, end=" ")
+    print(supernova(small, (1e9, -1e9), 1e6, 100000).size, end=" ")
+    print(sparkle(small, length=10000).size, end=" ")
+    print(bloom(small, radius=1e6, strength=1e300).size, lens_flare(small, (1e9, 0.0), 1000.0).size)
+
+
+def main() -> Raises[None, ValueError]:
+    blooms()
+    vignettes()
+    stars()
+    flares()
+    everywhere()
+    refused()

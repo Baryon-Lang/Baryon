@@ -63,3 +63,9 @@ physics programs have a `constants.byn` of their own, which the rule for the mod
 the rule of point 5 holds from 1.0.0 on: the program's own file wins, `baryon check` notes that the
 library has a module of that name, and the library's own imports always mean the standard module.
 Every other module of 1.0.0 keeps the rule of decision 0046.
+
+## Amendment, 2026-12-26: a fifth preview
+
+The chief designer accepted [decision 0126](0126-large-arrays-on-disk.md) on 2026-12-26. Its point 8
+makes the `scratch` module, which came after 1.0.0, a fifth preview beside the four of point 3. By
+point 5 a program's own `scratch.byn` wins over it.

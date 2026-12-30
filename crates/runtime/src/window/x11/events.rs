@@ -6,7 +6,13 @@ use super::super::picture::Area;
 use super::super::{ALT, COMMAND, CONTROL, Event, EventKind};
 use super::library::{Exposed, Pointer, Report};
 use super::{Window, keys};
-use std::ffi::{c_int, c_long};
+use std::ffi::{c_int, c_long, c_ulong};
+
+/// The server's `time`, in milliseconds, as an event has it.
+fn seconds(time: c_ulong) -> f64 {
+    // It has 32 bits, and starts again at 0 after 49 days.
+    f64::from(u32::try_from(time).unwrap_or(0)) / 1000.0
+}
 
 impl Window {
     /// Takes the next event from the server and adds what it means to the events waiting.
@@ -24,6 +30,7 @@ impl Window {
         // SAFETY: every event starts with these fields.
         let any = unsafe { report.any };
         match any.kind {
+            35 => return self.pens.told(&self.calls, self.display, &mut report),
             // SAFETY: event 28 is a property, of this window or of one that fetches a copy.
             28 => return self.property_changed(any.window, unsafe { report.property }),
             17 => self.requester_closed(any.window),
@@ -71,6 +78,7 @@ impl Window {
     fn pointer(&mut self, kind: c_int, pointer: Pointer, report: &mut Report) {
         let mut event = Event::new(EventKind::Move);
         (event.x, event.y) = (f64::from(pointer.x), f64::from(pointer.y));
+        event.time = seconds(pointer.time);
         // An event of a mouse that leaves holds something else there.
         event.modifiers = if kind < 7 {
             keys::modifiers(pointer.state)
@@ -114,6 +122,7 @@ impl Window {
             8 => event.kind = EventKind::Leave,
             _ => {}
         }
+        event.pen = self.pens.held(event.kind, pointer.time);
         self.waiting.push_back(event);
     }
 

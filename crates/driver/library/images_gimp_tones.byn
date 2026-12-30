@@ -1,0 +1,218 @@
+"""Internal file of the image library (roadmap 4.8.18.5): GIMP's adjustments of colours with every
+setting they have in a file, where the functions of `images.filters` take one channel or one range
+of hues at a time. A program cannot import this file.
+
+The maths is in `images_tones` and `images_hues`, which name their sources. How the changes of all
+channels and of one follow each other was tried against what GIMP 3.2.2 gives.
+"""
+
+from images import Image
+from images.filters import Grey, desaturate, threshold
+from images_checks import check_finite, check_share, check_signed
+from images_colors import encoded, linear, rgb_to_hsl
+from images_each import light_changed, numbers_changed, samples_changed
+from images_hues import color_to_alpha, colorized, hue_saturated, hue_weight
+from images_tones import Curve, curve_through, levels, sepia
+
+_Numbers = tuple[f64, f64, f64]
+
+
+class _Bend(Struct):
+    """What Levels or Curves does to one channel: its own change and then that of all channels."""
+
+    in_light: bool  # whether both work on light and not on sRGB numbers
+    settings: list[f64]  # of Levels: `LEVELS` of the channel, those of all, and the two cuts
+    own: list[Curve]  # of Curves: the channel's, or none
+    all: list[Curve]
+
+
+def leveled(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
+    """Levels with the settings `s` that `settings_of` describes."""
+    for setting in s:
+        check_finite(setting)
+    for block in range(5):
+        if s[3 + 5 * block] == s[4 + 5 * block]:
+            raise ValueError("low-input and high-input must differ")
+        if s[5 + 5 * block] <= 0.0:
+            raise ValueError("gamma must be > 0")
+    bends: list[_Bend] = []
+    for block in range(1, 5):
+        own = s[3 + 5 * block : 8 + 5 * block].copy()
+        own.extend(s[3:8] if block < 4 else [0.0, 1.0, 1.0, 0.0, 1.0])
+        own.extend(s[1:3])
+        bends.append(_Bend(s[0] == 0.0 and block < 4, own, [], []))
+    return _bent(image, bends, _level)
+
+
+def curved(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
+    """Curves with the settings `s` that `settings_of` describes."""
+    curves: list[list[Curve]] = []
+    at = 1
+    for _ in range(5):
+        points = [(s[k], s[k + 1]) for k in range(at + 1, at + 1 + 2 * int(s[at]), 2)]
+        at += 1 + 2 * int(s[at])
+        for k in range(len(points)):
+            check_finite(points[k][0])
+            check_finite(points[k][1])
+            if k > 0 and points[k][0] <= points[k - 1][0]:
+                raise ValueError("the points of a curve must go from dark to light")
+        curves.append([curve_through(points)] if len(points) > 0 else [])
+    bends: list[_Bend] = []
+    for channel in range(1, 5):
+        whole = curves[0].copy() if channel < 4 else []
+        bends.append(_Bend(s[0] == 0.0 and channel < 4, [], curves[channel].copy(), whole))
+    return _bent(image, bends, _curve)
+
+
+def _bent(
+    image: Image, bends: list[_Bend], change: Callable[[f64, _Bend], f64]
+) -> Raises[Image, ValueError]:
+    """`image` with each of its channels changed by its own of `bends`, for red, green, blue and
+    alpha. A grey one gets what all channels get, which is what stands with red."""
+    parts = image.split()
+    for k in range(len(parts)):
+        is_alpha = k == len(parts) - 1 and len(parts) % 2 == 0
+        parts[k] = samples_changed(parts[k], bends[3 if is_alpha else k], change)
+    return Image.merge(image.mode, parts)
+
+
+def _level(value: f64, bend: _Bend) -> f64:
+    """`leveled` on one sample."""
+    now = linear(value) if bend.in_light else value
+    for k in [0, 5]:
+        now = levels(
+            now, bend.settings[k], bend.settings[k + 1], bend.settings[k + 2],
+            bend.settings[k + 3], bend.settings[k + 4],
+        )
+    return encoded(now) if bend.in_light else now
+
+
+def _curve(value: f64, bend: _Bend) -> f64:
+    """`curved` on one sample."""
+    now = linear(value) if bend.in_light else value
+    if len(bend.own) > 0:
+        now = bend.own[0].at(now)
+    if len(bend.all) > 0:
+        now = bend.all[0].at(now)
+    return encoded(now) if bend.in_light else now
+
+
+def hues_turned(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
+    """Hue-Saturation with the settings `s` that `settings_of` describes."""
+    for k in range(21):
+        check_signed("a setting of gimp:hue-saturation", s[k])
+    check_share("overlap", s[21])
+    return numbers_changed(image, s, _turn)
+
+
+def _turn(numbers: _Numbers, s: list[f64]) -> _Numbers:
+    """`hues_turned` on one pixel: what is set for all hues and for the range that it lies in add
+    up."""
+    hue, saturation, _ = rgb_to_hsl(numbers[0], numbers[1], numbers[2])
+    turn, strength, lightness = s[0], s[1], s[2]
+    if saturation > 0.0:  # a grey has no hue
+        for k in range(6):
+            weight = hue_weight(hue, 60.0 * f64(k), s[21])
+            turn += weight * s[3 * k + 3]
+            strength += weight * s[3 * k + 4]
+            lightness += weight * s[3 * k + 5]
+    return hue_saturated(numbers, turn, strength, lightness, 1.0)
+
+
+def colorized_as(
+    image: Image, hue: f64, saturation: f64, lightness: f64
+) -> Raises[Image, ValueError]:
+    """Colorize with a hue in degrees."""
+    check_finite(hue)
+    check_share("saturation", saturation)
+    check_signed("lightness", lightness)
+    return light_changed(image, (hue, saturation, lightness), _tint)
+
+
+def _tint(light: _Numbers, s: _Numbers) -> _Numbers:
+    """`colorized_as` on one pixel."""
+    return colorized(light, s[0], s[1], s[2])
+
+
+def split(image: Image, channel: int, low: f64, high: f64) -> Raises[Image, ValueError]:
+    """Threshold by the largest number, one channel, or the luminance."""
+    if channel == 0 or channel == 5:
+        return threshold(image, low, high, Grey.VALUE if channel == 0 else Grey.LUMA)
+    if channel == 4:
+        raise ValueError("gimp:threshold does not go by the alpha here")
+    check_finite(low)
+    check_finite(high)
+    return numbers_changed(image, (low, high, channel - 1), _split)
+
+
+def _split(numbers: _Numbers, s: tuple[f64, f64, int]) -> _Numbers:
+    """`split` by one channel, on one pixel."""
+    red, green, blue = numbers
+    value = red if s[2] == 0 else green if s[2] == 1 else blue
+    made = 1.0 if value >= s[0] and value <= s[1] else 0.0
+    return (made, made, made)
+
+
+def greyed(image: Image, mode: int) -> Raises[Image, ValueError]:
+    """Desaturate, by GIMP's number for how light a colour is."""
+    kinds = [Grey.LIGHTNESS, Grey.LUMA, Grey.AVERAGE, Grey.LUMINANCE, Grey.VALUE]
+    return desaturate(image, kinds[mode])
+
+
+def browned(image: Image, strength: f64, in_light: bool) -> Raises[Image, ValueError]:
+    """Sepia, on light or on sRGB numbers."""
+    check_share("scale", strength)
+    if in_light:
+        return light_changed(image, strength, _brown)
+    return numbers_changed(image, strength, _brown)
+
+
+def _brown(color: _Numbers, strength: f64) -> _Numbers:
+    """`browned` on one pixel."""
+    return sepia(color[0], color[1], color[2], strength)
+
+
+def clipped(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
+    """Clip, where a number that is not 0 before each of the two limits turns it on."""
+    low = s[1] if s[0] != 0.0 else -1e300
+    high = s[3] if s[2] != 0.0 else 1e300
+    return samples_changed(image, (low, high), _clip)
+
+
+def _clip(value: f64, limits: tuple[f64, f64]) -> f64:
+    """`clipped` on one sample."""
+    return min(max(value, limits[0]), limits[1])
+
+
+def halved(image: Image) -> Raises[Image, ValueError]:
+    """`image` with half of each sRGB number."""
+    return samples_changed(image, 0.5, _times)
+
+
+def _times(value: f64, by: f64) -> f64:
+    """`halved` on one sample."""
+    return by * value
+
+
+def cleared(
+    image: Image, color: _Numbers, clear: f64, opaque: f64
+) -> Raises[Image, ValueError]:
+    """Color to Alpha, of a `color` in sRGB numbers."""
+    check_share("transparency-threshold", clear)
+    check_share("opacity-threshold", opaque)
+    if clear > opaque:
+        raise ValueError("transparency-threshold must be <= opacity-threshold")
+    pixels = image.convert("RGBA;F").to_array(f32)
+    for row in prange(image.height):
+        for column in range(image.width):
+            old = (
+                f64(pixels[row, column, 0]), f64(pixels[row, column, 1]),
+                f64(pixels[row, column, 2]),
+            )
+            alpha, share = color_to_alpha(old, color, clear, opaque)
+            if alpha > 0.0:
+                pixels[row, column, 0] = f32(color[0] + (old[0] - color[0]) / share)
+                pixels[row, column, 1] = f32(color[1] + (old[1] - color[1]) / share)
+                pixels[row, column, 2] = f32(color[2] + (old[2] - color[2]) / share)
+            pixels[row, column, 3] *= f32(alpha)
+    return Image.fromarray(pixels).convert(image.mode)

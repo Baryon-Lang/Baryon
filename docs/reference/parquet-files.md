@@ -186,9 +186,11 @@ lists them in its `Raises`, as with any [error](errors.md).
   | holds a time, a decimal of more than 38 digits, or another kind no field reads | `trades.parquet: the column 'when' holds a time, a decimal of more than 38 digits or another kind of value that is not read yet` |
   | holds a list, a map or a struct | `trades.parquet: the column 'items' is nested, which is not read yet` |
   | uses a codec the reader lacks | `trades.parquet: the file is compressed with Brotli, which is not read yet` |
+  | has definition levels in the deprecated `BIT_PACKED` encoding | `trades.parquet: the column 'price' has levels of the encoding 4, which is not read yet` |
   | is damaged | `trades.parquet: the metadata of the file is damaged`, or `the pages of the column 'price' are damaged` |
 
-  Rows count from 1. A damaged file is an error, never memory for rows its bytes do not hold
+  Rows count from 1. A column chunk whose type is not the one the schema gives its column, and a
+  column that is neither required, optional nor repeated, are damage. A damaged file is an error, never memory for rows its bytes do not hold
   and never a read outside the file's bytes, but the reader does not check the pages'
   checksums, so a file whose values were changed without breaking its structure is read as it
   stands.

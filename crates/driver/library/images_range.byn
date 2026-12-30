@@ -1,7 +1,7 @@
 """Internal file of the image library (roadmap 4.8.6.1): filters that bring a wide range of
 brightness into the one a screen has. A program cannot import this file.
 
-Both take 64-bit floats, red, green and blue first, and leave an alpha as it is.
+Both take the samples of a picture and leave an alpha as it is.
 
 Sources: Reinhard and Devlin, "Dynamic range reduction inspired by photoreceptor physiology" (IEEE
 Transactions on Visualization and Computer Graphics 11, 2005), for `adapted`; Petro, Sbert and
@@ -9,83 +9,156 @@ Morel, "Multiscale Retinex" (Image Processing On Line 4, 2014), their version MS
 Rahman and Woodell (1997), for `without_shade`.
 """
 
-from math import exp, inf, log
+from math import exp, inf, log, nan
 
 from images_gauss import blurred_fine_light
+from images_tables import Tables
 
 # How many steps the sizes of `without_shade` are counted in to find its ends.
 _STEPS: Final = 65536
+# How many rows `_whole` looks at before it adds them up.
+_ROWS: Final = 64
+# How many pixels are counted at a time, at least: far more than there are steps to add up.
+_PART: Final = 1000000
 
 
-def adapted(
-    light: Array[f64, 3], brightness: f64, contrast: f64, chromatic: f64, local: f64
-) -> Array[f64, 3]:
-    """`light` of any range as light from 0 to 1, as the cells of an eye answer it that is used to
-    the brightness of the picture. `contrast` below 0 stands for the paper's own choice."""
-    rows, columns, channels = light.shape
-    # Over all pixels: the mean of each colour and of the luminance, and over those that are not
-    # black the mean, the least and the most of the logarithm of the luminance.
-    means = [0.0, 0.0, 0.0, 0.0]
-    logs, count, low, high = 0.0, 0, inf, -inf
-    for row in range(rows):
-        for column in range(columns):
-            pixel = _at(light, row, column)
-            luminance = _luminance(pixel)
-            means[0] += pixel[0]
-            means[1] += pixel[1]
-            means[2] += pixel[2]
-            means[3] += luminance
-            if luminance > 0.0:
-                height = log(luminance)
-                logs += height
-                count += 1
-                low = min(low, height)
-                high = max(high, height)
-    power = contrast
-    if contrast < 0.0:
-        key = (high - logs / float(count)) / (high - low) if count > 0 and high > low else 0.0
-        power = 0.3 + 0.7 * max(key, 0.0) ** 1.4
+def adapted[T: Number](
+    samples: Array[T, 3], brightness: f64, contrast: f64, chromatic: f64, local: f64,
+    tables: Tables, load: Callable[[T, Tables], f64], store: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
+    """The picture with its light, of any range, from 0 to 1, as the cells of an eye answer it that
+    is used to the brightness of the picture. `contrast` below 0 stands for the paper's own choice.
+    `load` and `store` change a sample into light and back. An alpha, the last of 2 or 4 channels,
+    stays."""
+    rows, columns, channels = samples.shape
+    # How far green and blue lie from red.
+    step = 1 if channels >= 3 else 0
+    means, key = _whole(samples, tables, load)
+    power = 0.3 + 0.7 * key**1.4 if contrast < 0.0 else contrast
     pixels = float(rows * columns)
     strength = exp(-brightness)
-    result = light.copy()
+    answers = Array.zeros((rows, columns, 3 if channels >= 3 else 1), f64)
     lows, highs = Array.zeros((rows,), f64), Array.zeros((rows,), f64)
     for row in prange(rows):
         least, most = inf, -inf
+        # What red, green and blue are weighed against, and the powers of that. Often it is the same
+        # for all three, or as for the pixel before, and the power takes far longer than the rest.
+        used, dims = (nan, nan, nan), (nan, nan, nan)
         for column in range(columns):
-            pixel = _at(light, row, column)
+            pixel = _pixel(samples, row, column, step, tables, load)
             luminance = _luminance(pixel)
-            for channel in range(3):
-                own = pixel[0] if channel == 0 else pixel[1] if channel == 1 else pixel[2]
-                near = chromatic * own + (1.0 - chromatic) * luminance
-                far = chromatic * means[channel] + (1.0 - chromatic) * means[3]
-                used = local * near + (1.0 - local) * far / pixels
-                answer = own / (own + (strength * used) ** power) if own > 0.0 else 0.0
-                result[row, column, channel] = answer
-                least = min(least, answer)
-                most = max(most, answer)
+            wanted = (
+                _used(pixel[0], luminance, means[0], means[3], chromatic, local, pixels),
+                _used(pixel[1], luminance, means[1], means[3], chromatic, local, pixels),
+                _used(pixel[2], luminance, means[2], means[3], chromatic, local, pixels),
+            )
+            red, green, blue = dims
+            if wanted[0] != used[0]:
+                red = (strength * wanted[0]) ** power
+            if wanted[1] == wanted[0]:
+                green = red
+            elif wanted[1] != used[1]:
+                green = (strength * wanted[1]) ** power
+            if wanted[2] == wanted[0]:
+                blue = red
+            elif wanted[2] != used[2]:
+                blue = (strength * wanted[2]) ** power
+            used, dims = wanted, (red, green, blue)
+            answer = _answer(pixel[0], red)
+            answers[row, column, 0] = answer
+            least, most = min(least, answer), max(most, answer)
+            if channels >= 3:
+                other, last = _answer(pixel[1], green), _answer(pixel[2], blue)
+                answers[row, column, 1], answers[row, column, 2] = other, last
+                least, most = min(min(least, other), last), max(max(most, other), last)
         lows[row] = least
         highs[row] = most
     least, most = lows.min(), highs.max()
-    if most > least:
-        for row in prange(rows):
-            for column in range(columns):
-                for channel in range(3):
-                    result[row, column, channel] = (
-                        (result[row, column, channel] - least) / (most - least)
-                    )
+    # The numbers from the darkest to the brightest spread from 0 to 1.
+    start, size = (least, most - least) if most > least else (0.0, 1.0)
+    result = samples.copy()
+    for row in prange(rows):
+        for column in range(columns):
+            result[row, column, 0] = store((answers[row, column, 0] - start) / size, tables)
+            if channels >= 3:
+                result[row, column, 1] = store((answers[row, column, 1] - start) / size, tables)
+                result[row, column, 2] = store((answers[row, column, 2] - start) / size, tables)
     return result
 
 
-def without_shade(numbers: Array[f64, 3], scales: list[f64], cut: f64) -> Array[f64, 3]:
-    """`numbers`, sRGB ones from 0 to 1, with the brightness of each pixel next to its surroundings
-    in place of its own, and its colour kept. `scales` are how wide the surroundings are, and `cut`
-    is the share of the pixels at each end that become as dark or as bright as can be."""
-    rows, columns, _ = numbers.shape
+def _whole[T: Number](
+    samples: Array[T, 3], tables: Tables, load: Callable[[T, Tables], f64]
+) -> tuple[tuple[f64, f64, f64, f64], f64]:
+    """Over all pixels the sums of red, green, blue and the luminance, and how far the mean of the
+    logarithm of the luminance lies below its most, as a share of its range, over those that are not
+    black."""
+    rows, columns, channels = samples.shape
+    step = 1 if channels >= 3 else 0
+    reds, greens, blues, lights = 0.0, 0.0, 0.0, 0.0
+    logs, count, low, high = 0.0, 0, inf, -inf
+    together = min(rows, _ROWS)
+    colors = Array.zeros((together, columns, 4), f64)
+    heights = Array.zeros((together, columns), f64)
+    for first in range(0, rows, _ROWS):
+        some = min(_ROWS, rows - first)
+        for row in prange(some):
+            for column in range(columns):
+                pixel = _pixel(samples, first + row, column, step, tables, load)
+                luminance = _luminance(pixel)
+                colors[row, column, 0], colors[row, column, 1] = pixel[0], pixel[1]
+                colors[row, column, 2], colors[row, column, 3] = pixel[2], luminance
+                heights[row, column] = log(luminance) if luminance > 0.0 else nan
+        # In the order of the pixels, on which the last digit of a sum depends.
+        for row in range(some):
+            for column in range(columns):
+                reds += colors[row, column, 0]
+                greens += colors[row, column, 1]
+                blues += colors[row, column, 2]
+                lights += colors[row, column, 3]
+                if colors[row, column, 3] > 0.0:
+                    height = heights[row, column]
+                    logs += height
+                    count += 1
+                    low, high = min(low, height), max(high, height)
+    key = (high - logs / float(count)) / (high - low) if count > 0 and high > low else 0.0
+    return ((reds, greens, blues, lights), max(key, 0.0))
+
+
+def _used(
+    own: f64, luminance: f64, total: f64, light: f64, chromatic: f64, local: f64, pixels: f64
+) -> f64:
+    """The brightness that a cell is used to, of its `own` colour and the `luminance` of its pixel,
+    and of the sums `total` and `light` of both over all `pixels`."""
+    near = chromatic * own + (1.0 - chromatic) * luminance
+    far = chromatic * total + (1.0 - chromatic) * light
+    return local * near + (1.0 - local) * far / pixels
+
+
+def _answer(own: f64, dim: f64) -> f64:
+    """How strongly a cell answers its `own` light, 0 to 1, weighed against `dim`."""
+    return own / (own + dim) if own > 0.0 else 0.0
+
+
+def without_shade[T: Number](
+    samples: Array[T, 3], scales: list[f64], cut: f64, tables: Tables,
+    load: Callable[[T, Tables], f64], store: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
+    """The picture with the brightness of each pixel next to its surroundings in place of its own,
+    and its colour kept. `scales` are how wide the surroundings are, and `cut` is the share of the
+    pixels at each end that become as dark or as bright as can be. `load` and `store` change a
+    sample into an sRGB number from 0 to 1 and back. An alpha, the last of 2 or 4 channels,
+    stays."""
+    rows, columns, channels = samples.shape
+    # How far green and blue lie from red.
+    step = 1 if channels >= 3 else 0
     # From 1 to 256, as the paper's bytes, but not 0, which has no logarithm.
     means = Array.zeros((rows, columns, 1), f64)
     for row in prange(rows):
         for column in range(columns):
-            red, green, blue = _at(numbers, row, column)
+            # Not `_pixel`: three numbers from a call cost a quarter of the time for 16 bits.
+            red = max(load(samples[row, column, 0], tables), 0.0)
+            green = max(load(samples[row, column, step], tables), 0.0)
+            blue = max(load(samples[row, column, 2 * step], tables), 0.0)
             means[row, column, 0] = 1.0 + 255.0 * (red + green + blue) / 3.0
     ratios = Array.zeros((rows, columns), f64)
     for scale in scales:
@@ -95,10 +168,12 @@ def without_shade(numbers: Array[f64, 3], scales: list[f64], cut: f64) -> Array[
                 ratio = log(means[row, column, 0] / around[row, column, 0])
                 ratios[row, column] += ratio / float(len(scales))
     low, high = _ends(ratios, cut)
-    result = numbers.copy()
+    result = samples.copy()
     for row in prange(rows):
         for column in range(columns):
-            red, green, blue = _at(numbers, row, column)
+            red = max(load(samples[row, column, 0], tables), 0.0)
+            green = max(load(samples[row, column, step], tables), 0.0)
+            blue = max(load(samples[row, column, 2 * step], tables), 0.0)
             most, mean = max(red, max(green, blue)), (red + green + blue) / 3.0
             if most <= 0.0:
                 continue
@@ -107,18 +182,22 @@ def without_shade(numbers: Array[f64, 3], scales: list[f64], cut: f64) -> Array[
                 wanted = min(max((ratios[row, column] - low) / (high - low), 0.0), 1.0)
             # No colour passes 1, so that the hue stays.
             times = min(wanted / mean, 1.0 / most)
-            result[row, column, 0] = times * red
-            result[row, column, 1] = times * green
-            result[row, column, 2] = times * blue
+            result[row, column, 0] = store(times * red, tables)
+            if channels >= 3:
+                result[row, column, 1] = store(times * green, tables)
+                result[row, column, 2] = store(times * blue, tables)
     return result
 
 
-def _at(colors: Array[f64, 3], row: int, column: int) -> tuple[f64, f64, f64]:
-    """Red, green and blue of a pixel, none below 0."""
+def _pixel[T: Number](
+    samples: Array[T, 3], row: int, column: int, step: int, tables: Tables,
+    load: Callable[[T, Tables], f64],
+) -> tuple[f64, f64, f64]:
+    """Red, green and blue of a pixel, which lie `step` channels apart, none below 0."""
     return (
-        max(colors[row, column, 0], 0.0),
-        max(colors[row, column, 1], 0.0),
-        max(colors[row, column, 2], 0.0),
+        max(load(samples[row, column, 0], tables), 0.0),
+        max(load(samples[row, column, step], tables), 0.0),
+        max(load(samples[row, column, 2 * step], tables), 0.0),
     )
 
 
@@ -129,23 +208,40 @@ def _luminance(pixel: tuple[f64, f64, f64]) -> f64:
 
 def _ends(values: Array[f64, 2], cut: f64) -> tuple[f64, f64]:
     """What `cut` of `values` lie below and above, to a 65536th of their range."""
-    low, high = values.min(), values.max()
+    rows, columns = values.shape
+    lows, highs = Array.zeros(rows, f64), Array.zeros(rows, f64)
+    for row in prange(rows):
+        least, most, is_whole = inf, -inf, True
+        for column in range(columns):
+            value = values[row, column]
+            least, most = min(least, value), max(most, value)
+            is_whole = is_whole and value == value
+        # One NaN leaves no ends.
+        lows[row], highs[row] = least, most if is_whole else nan
+    low, high = lows.min(), highs.max()
     if not (high > low):
         return (low, high)
-    counts = Array.zeros((_STEPS,), i64)
-    rows, columns = values.shape
     step = (high - low) / float(_STEPS)
-    for row in range(rows):
-        for column in range(columns):
-            counts[min(int((values[row, column] - low) / step), _STEPS - 1)] += 1
+    # Each part of the rows is counted by itself, so that every core has some, and all are added to
+    # the first.
+    parts = max(1, min(rows, rows * columns // _PART))
+    counts = Array.zeros((parts, _STEPS), i64)
+    for part in prange(parts):
+        for row in range(part * rows // parts, (part + 1) * rows // parts):
+            for column in range(columns):
+                place = min(int((values[row, column] - low) / step), _STEPS - 1)
+                counts[part, place] += 1
+    for part in range(1, parts):
+        for place in range(_STEPS):
+            counts[0, place] += counts[part, place]
     allowed = int(cut * float(rows * columns))
-    first, passed = 0, counts[0]
+    first, passed = 0, counts[0, 0]
     while passed <= allowed:
         first += 1
-        passed += counts[first]
+        passed += counts[0, first]
     last = _STEPS - 1
-    passed = counts[last]
+    passed = counts[0, last]
     while passed <= allowed:
         last -= 1
-        passed += counts[last]
+        passed += counts[0, last]
     return (low + step * float(first), low + step * float(last + 1))

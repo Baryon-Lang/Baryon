@@ -32,6 +32,32 @@ def blend(height: int, width: int) -> Array[u8, 3]:
     return pixels
 
 
+def with_square(picture: Array[u8, 3], left: int, top: int, side: int) -> Array[u8, 3]:
+    """`picture` with a square on it, of a colour that `noise` does not have."""
+    pixels = picture.copy()
+    for row in range(top, top + side):
+        for column in range(left, left + side):
+            pixels[row, column, 0] = u8(255)
+            pixels[row, column, 1] = u8(0)
+            pixels[row, column, 2] = u8(254)
+    return pixels
+
+
+def moving() -> Raises[None, OSError | ValueError]:
+    """Writes animations in which only a part changes from one picture to the next."""
+    ground = noise(40, 60, 200, 5)
+    rest = with_square(ground, 13, 20, 6)
+    written("moves", [
+        with_square(ground, 3, 4, 6), with_square(ground, 13, 4, 6), rest.copy(), rest.copy()
+    ], 0)
+    smooth = blend(80, 120)
+    smooth[:, :, 3] = u8(255)
+    # The drawing has 256 colours, so none is left for what stays, and all must be exact.
+    written("photo", [
+        smooth.copy(), with_square(smooth, 40, 30, 10), smooth.copy(), noise(80, 120, 256, 11)
+    ], 0)
+
+
 def written(name: str, frames: list[Array[u8, 3]], loop: int | None) -> Raises[
     None, OSError | ValueError
 ]:
@@ -85,6 +111,7 @@ def main() -> Raises[None, OSError | ValueError]:
     written("flat", [noise(400, 500, 1, 1)], None)
     written("dot", [noise(1, 1, 1, 1)], None)
     written("blend", [blend(200, 300), blend(200, 300)], 65535)
+    moving()
 
     still = Image.fromarray(noise(5, 4, 20, 9))
     still.convert("LA;F").save("still.GIF")

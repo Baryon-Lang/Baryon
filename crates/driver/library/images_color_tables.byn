@@ -1,0 +1,69 @@
+"""Internal file of the image library (roadmap 4.8.23.12): tables that say what becomes of colours,
+which photographers call LUTs. A program cannot import this file.
+
+A table has the new colours of a grid of old ones, from black to white along red, green and blue.
+`Adjustment.color_lookup` keeps them as rows, with blue changing first, and `color_in` finds what
+lies between them.
+"""
+
+from images_checks import check_finite
+
+MOST_STEPS: Final = 255  # along one side of the grid, as many as an ICC profile has room for
+
+
+def rows_of(table: Array[f64, 4]) -> Raises[Array[f64, 2], ValueError]:
+    """The colours of `table`, one a row, with blue changing first and red last.
+
+    # Errors
+
+    `ValueError` when a side has not 2 to 255 colours, the last one is not 3 long, or a number is
+    none."""
+    red, green, blue, channels = table.shape
+    if min(red, green, blue) < 2 or max(red, green, blue) > MOST_STEPS:
+        raise ValueError(
+            f"a table of colours has 2 to {MOST_STEPS} along each side, not {red} by {green} by "
+            f"{blue}"
+        )
+    if channels != 3:
+        raise ValueError(f"a colour has 3 channels, not {channels}")
+    rows: Array[f64, 2] = Array.zeros((red * green * blue, 3), f64)
+    for i in range(red):
+        for j in range(green):
+            for k in range(blue):
+                for channel in range(3):
+                    check_finite(table[i, j, k, channel])
+                    rows[(i * green + j) * blue + k, channel] = table[i, j, k, channel]
+    return rows
+
+
+def color_in(
+    rows: Array[f64, 2], sides: list[f64], rgb: tuple[f64, f64, f64]
+) -> tuple[f64, f64, f64]:
+    """What a table makes of `rgb`, 0 to 1. `sides` says how many colours it has along red, green
+    and blue.
+
+    The box of the grid around the colour is cut into six tetrahedra along its diagonal from dark to
+    light, and the four corners of the one that it lies in are mixed. So greys come from two corners
+    alone and stay as clean as the table has them, which mixing all eight would not do."""
+    steps = [int(sides[2]) * int(sides[1]), int(sides[2]), 1]
+    left = [rgb[0], rgb[1], rgb[2]]  # how far to go along each side from the darkest corner
+    corner = 0
+    for axis in range(3):
+        last = int(sides[axis]) - 1
+        place = left[axis] * f64(last)
+        low = min(int(place), last - 1)
+        corner += low * steps[axis]
+        left[axis] = place - f64(low)
+    made = [0.0, 0.0, 0.0]
+    before = 1.0
+    for _ in range(4):
+        axis = 0 if left[0] >= left[1] and left[0] >= left[2] else 1 if left[1] >= left[2] else 2
+        next = max(left[axis], 0.0)
+        for channel in range(3):
+            made[channel] += (before - next) * rows[corner, channel]
+        if left[axis] < 0.0:
+            break  # the lightest corner, after all three steps
+        corner += steps[axis]
+        before = next
+        left[axis] = -1.0
+    return (made[0], made[1], made[2])

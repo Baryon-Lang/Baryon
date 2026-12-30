@@ -78,6 +78,8 @@ def _unfilter_row(
     first = at < size  # nothing is above the first row
     if kind == 0 or (kind == 2 and first):
         rows[at : at + size] = raw[source : source + size]
+    elif kind % 2 == 1 and step < 5 and step != 2 and not first:
+        _unfilter_pixels(raw, source, rows, at, size, step, kind)
     elif kind == 1 or (kind == 4 and first):  # Sub; Paeth with nothing above predicts the left
         for i in range(size):
             left = int(rows[at + i - step]) if i >= step else 0
@@ -93,25 +95,74 @@ def _unfilter_row(
     else:  # Paeth
         for i in range(min(step, size)):
             rows[at + i] = u8((int(raw[source + i]) + int(rows[at + i - size])) & 255)
-        for i in range(step, size):
-            left = int(rows[at + i - step])
-            above = int(rows[at + i - size])
-            corner = int(rows[at + i - size - step])
-            value = int(raw[source + i]) + paeth(left, above, corner)
-            rows[at + i] = u8(value & 255)
+        # SAFETY: the caller asks for `size` bytes, which are there in both arrays, as is the row
+        # above, and `i` is `step` or more.
+        with unsafe:
+            for i in range(step, size):
+                left = int(rows.unchecked[at + i - step])
+                above = int(rows.unchecked[at + i - size])
+                corner = int(rows.unchecked[at + i - size - step])
+                value = int(raw.unchecked[source + i]) + paeth(left, above, corner)
+                rows.unchecked[at + i] = u8(value & 255)
+
+
+def _unfilter_pixels(
+    raw: Array[u8, 1],
+    source: int,
+    rows: InOut[Array[u8, 1]],
+    at: int,
+    size: int,
+    step: int,
+    kind: int,
+) -> None:
+    """`_unfilter_row` for the filters 1 and 3 of a row that is not the first, of pixels of `step`
+    bytes: 1, 3 or 4, by far the most common. It holds the bytes of the pixel to the left, so that
+    the processor need not wait for them to be written and read again."""
+    a, b, c, d = i32(0), i32(0), i32(0), i32(0)
+    # SAFETY: the caller asks for `size` bytes, whole pixels, which are there in both arrays, as is
+    # the row above.
+    with unsafe:
+        if kind == 1:
+            for i in range(0, size - step + 1, step):
+                a = (i32(raw.unchecked[source + i]) + a) & i32(255)
+                rows.unchecked[at + i] = u8(a)
+                if step > 1:
+                    b = (i32(raw.unchecked[source + i + 1]) + b) & i32(255)
+                    c = (i32(raw.unchecked[source + i + 2]) + c) & i32(255)
+                    rows.unchecked[at + i + 1] = u8(b)
+                    rows.unchecked[at + i + 2] = u8(c)
+                if step == 4:
+                    d = (i32(raw.unchecked[source + i + 3]) + d) & i32(255)
+                    rows.unchecked[at + i + 3] = u8(d)
+        else:
+            for i in range(0, size - step + 1, step):
+                over = at + i - size
+                a = _mean(raw.unchecked[source + i], a, rows.unchecked[over])
+                rows.unchecked[at + i] = u8(a)
+                if step > 1:
+                    b = _mean(raw.unchecked[source + i + 1], b, rows.unchecked[over + 1])
+                    c = _mean(raw.unchecked[source + i + 2], c, rows.unchecked[over + 2])
+                    rows.unchecked[at + i + 1] = u8(b)
+                    rows.unchecked[at + i + 2] = u8(c)
+                if step == 4:
+                    d = _mean(raw.unchecked[source + i + 3], d, rows.unchecked[over + 3])
+                    rows.unchecked[at + i + 3] = u8(d)
+
+
+def _mean(byte: u8, left: i32, above: u8) -> i32:
+    """The byte that filter 3 stored as `byte`."""
+    return (i32(byte) + ((left + i32(above)) >> i32(1))) & i32(255)
 
 
 def paeth(left: int, above: int, corner: int) -> int:
     """Paeth's prediction of a byte: whichever of its neighbours is nearest to
-    `left + above - corner`, the first of them in that order on a tie."""
+    `left + above - corner`, the first of them in that order on a tie. It needs no branch, whose
+    way the processor could not foresee."""
     to_left = abs(above - corner)
     to_above = abs(left - corner)
     to_corner = abs(left + above - 2 * corner)
-    if to_left <= to_above and to_left <= to_corner:
-        return left
-    if to_above <= to_corner:
-        return above
-    return corner
+    other = above if to_above <= to_corner else corner
+    return left if to_left <= min(to_above, to_corner) else other
 
 
 def deinterlaced(raw: Array[u8, 1], width: int, height: int, bits: int) -> Array[u8, 1]:

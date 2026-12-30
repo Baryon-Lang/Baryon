@@ -143,7 +143,7 @@ def _filled(mask: Array[bool, 2]) -> Raises[Array[bool, 2], RuntimeError]:
     labels, groups = label(~mask)
     rows = mask.shape[0]
     columns = mask.shape[1]
-    outside: Array[bool, 1] = Array.zeros(groups + 1) != 0.0
+    outside: Array[bool, 1] = Array.zeros(groups + 1, bool)
     for j in range(columns):
         outside[labels[0, j]] = True
         outside[labels[rows - 1, j]] = True

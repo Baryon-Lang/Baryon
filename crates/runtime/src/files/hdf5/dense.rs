@@ -24,7 +24,12 @@ pub(super) fn records(
     links: bool,
 ) -> Result<Vec<Vec<u8>>, Failure> {
     let heap = Heap::read(source, heap)?;
-    btree2::records(source, index)?
+    let kind = if links {
+        btree2::LINKS
+    } else {
+        btree2::ATTRIBUTES
+    };
+    btree2::records(source, index, kind)?
         .iter()
         .map(|record| {
             // A link's record is a 4-byte hash and then the heap ID; an attribute's is the

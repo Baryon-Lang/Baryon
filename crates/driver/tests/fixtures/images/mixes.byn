@@ -1,0 +1,95 @@
+"""Compares pasting through a mask, `blend` and `offset` with what they are defined as, in pictures
+narrow and wide enough for either way they go through a row, and through masks full and mostly
+empty. `blend` also meets every pair of 8-bit samples.
+"""
+
+from images import Image
+
+HEIGHT: Final = 6
+MODES: Final = 6
+
+
+def main() -> Raises[None, ValueError]:
+    names = ["L", "RGB", "RGBA", "LA;16", "RGB;16", "RGB;F"]
+    tops = [255.0, 255.0, 255.0, 65535.0, 65535.0, 1.0]
+    for k in range(MODES):
+        same = True
+        for width in [5, 70]:
+            below, above = picture(3, width, names[k]), picture(11, width, names[k])
+            for step in [1, 7]:
+                mask = picture(5, width, "L").to_array(u8)
+                for row in range(HEIGHT):
+                    for column in range(width):
+                        if (row + column) % step > 0:
+                            mask[row, column, 0] = u8(0)
+                found = below.copy()
+                found.paste(above, (1, -1), Image.fromarray(mask))
+                same = same and is_mix(found, below, above, mask, tops[k])
+            same = same and is_moved(below.offset(3, -2), below)
+        print(names[k], same)
+    print("blend", is_blend(0.3), is_blend(-0.7), is_blend(1.9))
+
+
+def picture(seed: int, width: int, mode: str) -> Raises[Image, ValueError]:
+    """A picture in `mode` of numbers that follow no pattern."""
+    pixels = Array.zeros((HEIGHT, width, 4), u8)
+    number = seed
+    for row in range(HEIGHT):
+        for column in range(width):
+            for channel in range(4):
+                number = (number * 1103515245 + 12345) & 0x7FFFFFFF
+                pixels[row, column, channel] = u8((number >> 16) & 255)
+    return Image.fromarray(pixels).convert(mode)
+
+
+def is_mix(
+    found: Image, below: Image, above: Image, mask: Array[u8, 3], top: f64
+) -> Raises[bool, ValueError]:
+    """Whether `found` is `below` with `above` one to the right and one up, each sample the mix that
+    `mask` says, rounded to the nearest step of 1 in `top` unless that is 1."""
+    out, old, new = found.to_array(f32), below.to_array(f32), above.to_array(f32)
+    rows, columns, channels = old.shape
+    same = True
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                wanted = f64(old[row, column, channel])
+                if row + 1 < rows and column > 0:
+                    share = f64(f32(mask[row + 1, column - 1, 0]) / 255)
+                    wanted = (1.0 - share) * wanted
+                    wanted += share * f64(new[row + 1, column - 1, channel])
+                    if top > 1.0:
+                        wanted = f64(int(wanted * top + 0.5)) / top
+                same = same and out[row, column, channel] == f32(wanted)
+    return same
+
+
+def is_moved(found: Image, image: Image) -> Raises[bool, ValueError]:
+    """Whether `found` is `image` moved 3 to the right and 2 up, around the edges."""
+    out, old = found.to_array(f32), image.to_array(f32)
+    rows, columns, channels = old.shape
+    same = True
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                wanted = old[(row + 2) % rows, (column + columns - 3) % columns, channel]
+                same = same and out[row, column, channel] == wanted
+    return same
+
+
+def is_blend(share: f64) -> Raises[bool, ValueError]:
+    """Whether `Image.blend` gives for every pair of 8-bit samples the sum in 32 bits, its fraction
+    cut off."""
+    first, second = Array.zeros((512, 1024), u8), Array.zeros((512, 1024), u8)
+    for row in range(512):
+        for column in range(1024):
+            first[row, column] = u8(row & 255)
+            second[row, column] = u8(column & 255)
+    out = Image.blend(Image.fromarray(first), Image.fromarray(second), share).to_array(u8)
+    same = True
+    for row in range(512):
+        for column in range(1024):
+            old, new = f32(row & 255), f32(column & 255)
+            sum = old + f32(share) * (new - old)
+            same = same and int(out[row, column, 0]) == int(min(max(sum, f32(0)), f32(255)))
+    return same

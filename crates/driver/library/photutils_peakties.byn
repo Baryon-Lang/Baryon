@@ -1,0 +1,129 @@
+"""The thinning of tied peaks for `find_peaks` with `min_separation` (roadmap 4.7.8), from
+Photutils' `detection/peakfinder.py`: each connected plateau becomes its pixel nearest the
+plateau's centroid, and of the equal peaks still `min_separation` or closer, the one of the
+largest plateau is kept, the first in row order for equal plateaus.
+
+Two peaks `min_separation` or closer are always equal, since each is the other's neighbourhood
+maximum, so the last step need not compare their values. Photutils searches them with a k-d tree;
+this file keeps the peaks in a table of squares, which finds the same pairs.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import sqrt
+
+
+class Peaks(Struct):
+    """Peak pixels in row order: their rows, columns, values and plateau sizes."""
+
+    y: list[int]  # each peak's row
+    x: list[int]  # each peak's column
+    pixels: list[int]  # the pixels in each peak's plateau, 1 for a single pixel
+
+
+def _first_of(groups: InOut[Array[int, 1]], peak: int) -> int:
+    """The first peak of the plateau `peak` belongs to, the way there made shorter."""
+    first = peak
+    while groups[first] != first:
+        groups[first] = groups[groups[first]]
+        first = groups[first]
+    return first
+
+
+def _plateaus(peaks: Peaks, diagonals: bool) -> Array[int, 1]:
+    """The first peak, in row order, of the connected plateau each peak belongs to. Diagonal
+    pixels touch only with `diagonals`."""
+    count = len(peaks.y)
+    groups = Array([i for i in range(count)])
+    above = 0  # the first peak not before the pixel up and to the left
+    for i in range(count):
+        y = peaks.y[i]
+        x = peaks.x[i]
+        if i > 0 and peaks.y[i - 1] == y and peaks.x[i - 1] == x - 1:
+            beside = _first_of(groups, i - 1)
+            groups[i] = beside
+        while peaks.y[above] < y - 1 or (peaks.y[above] == y - 1 and peaks.x[above] < x - 1):
+            above += 1
+        near = above
+        while peaks.y[near] == y - 1 and peaks.x[near] <= x + 1:
+            if diagonals or peaks.x[near] == x:
+                one = _first_of(groups, near)
+                other = _first_of(groups, i)
+                groups[max(one, other)] = min(one, other)
+            near += 1
+    for i in range(count):
+        first = _first_of(groups, i)
+        groups[i] = first
+    return groups
+
+
+def collapse_plateaus(peaks: Peaks, radius: f64) -> Peaks:
+    """`peaks`, in row order, with each connected plateau cut to its pixel nearest the plateau's
+    centroid, the first in row order on a tie, as Photutils' `_collapse_plateaus`. Diagonal
+    pixels touch only for `radius` of at least the square root of 2; below 1 nothing touches."""
+    count = len(peaks.y)
+    cut = Peaks(y=[], x=[], pixels=[])
+    groups = _plateaus(peaks, radius * radius >= 2.0)
+    pixels: Array[int, 1] = Array.zeros(count, dtype=int)
+    y_sums: Array[int, 1] = Array.zeros(count, dtype=int)
+    x_sums: Array[int, 1] = Array.zeros(count, dtype=int)
+    for i in range(count):
+        if radius < 1.0:
+            groups[i] = i
+        pixels[groups[i]] += 1
+        y_sums[groups[i]] += peaks.y[i]
+        x_sums[groups[i]] += peaks.x[i]
+    # Photutils measures each pixel's squared distance from its plateau's centroid, times the
+    # plateau's size and less a constant, in integers, so that equal distances are equal.
+    nearest = Array.fill(count, -1)  # the peak nearest the centroid of each plateau
+    least: Array[int, 1] = Array.zeros(count, dtype=int)
+    for i in range(count):
+        group = groups[i]
+        y = peaks.y[i]
+        x = peaks.x[i]
+        distance = pixels[group] * (y * y + x * x) - 2 * (y * y_sums[group] + x * x_sums[group])
+        if nearest[group] < 0 or distance < least[group]:
+            nearest[group] = i
+            least[group] = distance
+    for i in range(count):
+        if nearest[groups[i]] == i:
+            cut.y.append(peaks.y[i])
+            cut.x.append(peaks.x[i])
+            cut.pixels.append(pixels[groups[i]])
+    return cut
+
+
+def remove_tied(peaks: Peaks, radius: f64, shape: tuple[int, int]) -> Array[bool, 1]:
+    """Which peaks of an image of `shape` to keep: of equal peaks `radius` or closer, the one of
+    the largest plateau, the first in row order for equal plateaus, kept greedily, as Photutils'
+    `_remove_tied_peaks`. Cost: a table of the image's squares of side `radius / sqrt(2)`, and
+    25 of them read for each peak."""
+    count = len(peaks.y)
+    keep = Array.ones(count, bool)
+    if radius < 1.0:
+        return keep
+    # No two peaks kept fit in one square, so each square names the one it holds.
+    reach = min(radius, float(shape[0] + shape[1]))
+    side = max(1.0, reach / sqrt(2.0) * (1.0 - 1e-9))
+    down = int(float(shape[0]) / side) + 1
+    across = int(float(shape[1]) / side) + 1
+    holds = Array.fill((down, across), -1)
+    largest_first = (-Array(peaks.pixels)).argsort()
+    for i in largest_first:
+        y = peaks.y[i]
+        x = peaks.x[i]
+        a = int(float(y) / side)
+        b = int(float(x) / side)
+        for row in range(max(a - 2, 0), min(a + 3, down)):
+            for column in range(max(b - 2, 0), min(b + 3, across)):
+                other = holds[row, column]
+                if other < 0:
+                    continue
+                dy = float(y - peaks.y[other])
+                dx = float(x - peaks.x[other])
+                if dy * dy + dx * dx <= reach * reach:
+                    keep[i] = False
+        if keep[i]:
+            holds[a, b] = i
+    return keep

@@ -1,0 +1,308 @@
+"""What a photographer writes about a picture: its title and caption, who made it, whose it is, and
+the words to find it by (roadmap 4.8.24.1).
+
+```python
+from images import Image
+from images.captions import Caption, caption_in
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    caption = Caption(
+        title="Morning fog", creators=["Ada Example"], copyright="© 2026 Ada Example",
+        keywords=["fog", "harbour"], city="Bergen",
+    )
+    image = Image.new("RGB", (60, 40), "#8899aa")
+    image.save("fog.jpg", xmp=caption.without_place().to_xmp())
+    found = caption_in("fog.jpg")
+    if found is not None:
+        print(found.title, found.creators, found.city == "")
+```
+
+The fields are those of the IPTC Photo Metadata Standard, which photo programs and news agencies
+use. A file carries them as a text called XMP, made here with the names that the standard gives. Old
+files have them in an older form of the IPTC, or a few of them among a camera's notes, and
+`caption_in` reads those too.
+
+The place that a caption names can say where a person lives. `without_place` takes it out.
+"""
+
+from images_caption_files import first_of, iptc_fields, iptc_of, xmp_of
+from images_caption_xmp import Value, values_in, xmp_text
+from images_exif_files import exif_of
+from images_notes_lists import (
+    ARTIST, AUTHOR, COMMENT, COPYRIGHT, DESCRIPTION, KEYWORDS, SUBJECT, TITLE, exif_in_tiff,
+    notes_in, said,
+)
+
+_DEFAULT: Final = "x-default"  # the language that XMP gives the text for everyone
+_ALT_TEXT: Final = "Iptc4xmpCore:AltTextAccessibility"
+
+
+class Caption(Struct):
+    """What is written about a picture. A field that says nothing is empty."""
+
+    title: str = ""  # a short name for the picture
+    headline: str = ""  # what it shows, in one line
+    description: str = ""  # the caption: what it shows, in sentences
+    alt_text: str = ""  # what to read to someone who cannot see it
+    creators: list[str] = []  # who made it
+    creator_title: str = ""  # their work, such as `Staff photographer`
+    credit: str = ""  # whom to name beside the picture
+    source: str = ""  # whom it was got from
+    copyright: str = ""  # whose it is, such as `© 2026 Ada Example`
+    usage_terms: str = ""  # what others may do with it
+    rights_url: str = ""  # where that is written on the web
+    instructions: str = ""  # to those who print it
+    job_id: str = ""  # the number of the order that it was made for
+    writer: str = ""  # who wrote the caption
+    keywords: list[str] = []  # words to find it by
+    rating: int = 0  # 1 to 5 stars, 0 for none, and -1 for one that was sorted out
+    digital_source_type: str = ""  # an address that says how it came to be, such as by a camera
+    sublocation: str = ""  # the place: a street, a park or the like
+    city: str = ""
+    state: str = ""  # or province
+    country: str = ""
+    country_code: str = ""  # two or three letters, such as `NO`
+    translations: list[tuple[str, str, str]] = []  # name in XMP, language and text of each
+
+    def from_xmp(data: Array[u8, 1]) -> Caption:
+        """What `data`, the bytes of an XMP text, says in these fields. Of a field in several
+        languages the text for everyone is read, or else the first, and the others are kept as
+        `translations`. A damaged text gives what stands before the damage."""
+        held = values_in(data)
+        translations: list[tuple[str, str, str]] = []
+        for name in ["dc:title", "dc:description", _ALT_TEXT, "dc:rights", "xmpRights:UsageTerms"]:
+            chosen = _chosen(held, name)
+            for k in range(len(held)):
+                if held[k].name == name and k != chosen and held[k].language != "":
+                    translations.append((name.copy(), held[k].language.copy(), held[k].text.copy()))
+        return Caption(
+            title=_one(held, "dc:title"),
+            headline=_one(held, "photoshop:Headline"),
+            description=_one(held, "dc:description"),
+            alt_text=_one(held, _ALT_TEXT),
+            creators=_all(held, "dc:creator"),
+            creator_title=_one(held, "photoshop:AuthorsPosition"),
+            credit=_one(held, "photoshop:Credit"),
+            source=_one(held, "photoshop:Source"),
+            copyright=_one(held, "dc:rights"),
+            usage_terms=_one(held, "xmpRights:UsageTerms"),
+            rights_url=_one(held, "xmpRights:WebStatement"),
+            instructions=_one(held, "photoshop:Instructions"),
+            job_id=_one(held, "photoshop:TransmissionReference"),
+            writer=_one(held, "photoshop:CaptionWriter"),
+            keywords=_all(held, "dc:subject"),
+            rating=_stars(_one(held, "xmp:Rating")),
+            digital_source_type=_one(held, "Iptc4xmpExt:DigitalSourceType"),
+            sublocation=_one(held, "Iptc4xmpCore:Location"),
+            city=_one(held, "photoshop:City"),
+            state=_one(held, "photoshop:State"),
+            country=_one(held, "photoshop:Country"),
+            country_code=_one(held, "Iptc4xmpCore:CountryCode"),
+            translations=translations,
+        )
+
+    def to_xmp(self) -> Array[u8, 1]:
+        """The bytes of an XMP text with these fields, for `xmp` of `Image.save`; empty when they
+        say nothing. The place goes in as well: see `without_place`."""
+        fields: list[tuple[str, str, list[tuple[str, str]]]] = []
+        for name, text in [
+            ("dc:title", self.title.copy()), ("dc:description", self.description.copy()),
+            (_ALT_TEXT, self.alt_text.copy()), ("dc:rights", self.copyright.copy()),
+            ("xmpRights:UsageTerms", self.usage_terms.copy()),
+        ]:
+            values = [(_DEFAULT, text.copy())] if text != "" else []
+            for field, language, other in self.translations:
+                if field == name:
+                    values.append((language.copy(), other.copy()))
+            if len(values) > 0:
+                fields.append((name.copy(), "Alt", values))
+        if len(self.creators) > 0:
+            fields.append(("dc:creator", "Seq", [("", text.copy()) for text in self.creators]))
+        if len(self.keywords) > 0:
+            fields.append(("dc:subject", "Bag", [("", text.copy()) for text in self.keywords]))
+        for name, text in [
+            ("photoshop:Headline", self.headline.copy()),
+            ("photoshop:AuthorsPosition", self.creator_title.copy()),
+            ("photoshop:Credit", self.credit.copy()),
+            ("photoshop:Source", self.source.copy()),
+            ("photoshop:Instructions", self.instructions.copy()),
+            ("photoshop:TransmissionReference", self.job_id.copy()),
+            ("photoshop:CaptionWriter", self.writer.copy()),
+            ("photoshop:City", self.city.copy()),
+            ("photoshop:State", self.state.copy()),
+            ("photoshop:Country", self.country.copy()),
+            ("xmp:Rating", str(self.rating) if self.rating != 0 else ""),
+            ("xmpRights:WebStatement", self.rights_url.copy()),
+            ("Iptc4xmpCore:Location", self.sublocation.copy()),
+            ("Iptc4xmpCore:CountryCode", self.country_code.copy()),
+            ("Iptc4xmpExt:DigitalSourceType", self.digital_source_type.copy()),
+        ]:
+            if text != "":
+                fields.append((name.copy(), "", [("", text.copy())]))
+        if len(fields) == 0:
+            return Array.zeros(0, u8)
+        return xmp_text(fields).encode()
+
+    def _for_camera(self) -> list[tuple[int, str]]:
+        """The texts that a camera's notes have room for, with the numbers of the notes."""
+        return [
+            (DESCRIPTION, self.description.copy()), (ARTIST, "; ".join(self.creators)),
+            (COPYRIGHT, self.copyright.copy()),
+        ]
+
+    @property
+    def has_place(self) -> bool:
+        """Whether a field names the place."""
+        return self.sublocation + self.city + self.state + self.country + self.country_code != ""
+
+    def without_place(self) -> Caption:
+        """The same caption with the five fields of the place empty. What a title, a description or
+        a keyword says stays: only a person can tell whether it names the place."""
+        made = self.copy()
+        made.sublocation = ""
+        made.city = ""
+        made.state = ""
+        made.country = ""
+        made.country_code = ""
+        return made
+
+
+def caption_in(path: str) -> Raises[Caption | None, OSError]:
+    """What is written about the picture in the JPEG, PNG, WebP or TIFF file at `path`, or `None`
+    when nothing is, and for a file of another format.
+
+    A field is taken from the XMP text, and one that says nothing there from the older form of the
+    IPTC, or from the description, artist and copyright among a camera's notes, or from those that
+    Windows adds to them.
+
+    # Errors
+
+    `OSError` when the file cannot be read.
+    """
+    data = Array.fromfile(path, u8)
+    caption = Caption.from_xmp(xmp_of(data))
+    _add_older(caption, iptc_fields(iptc_of(data)))
+    exif = exif_of(data)
+    _add_camera(caption, exif if len(exif) > 0 else exif_in_tiff(data))
+    return caption if len(caption.to_xmp()) > 0 else None
+
+
+def xmp_in(path: str) -> Raises[Array[u8, 1], OSError]:
+    """The XMP text in the JPEG, PNG, WebP or TIFF file at `path`, byte for byte, for a program that
+    reads other fields or keeps all of it with `Image.save`; empty without one. It can hold more
+    than a person wants to share, such as the place, a small copy of the picture, and what was done
+    to it when.
+
+    # Errors
+
+    `OSError` when the file cannot be read.
+    """
+    return xmp_of(Array.fromfile(path, u8))
+
+
+def _add_older(caption: InOut[Caption], fields: list[tuple[int, str]]):
+    """Fills what `caption` leaves empty from `fields` of the older form."""
+    creators: list[str] = []
+    keywords: list[str] = []
+    for number, written in fields:
+        text = written.strip()
+        if text == "":
+            continue
+        match number:
+            case 5:
+                caption.title = first_of(caption.title, text)
+            case 25:
+                keywords.append(text)
+            case 40:
+                caption.instructions = first_of(caption.instructions, text)
+            case 80:
+                creators.append(text)
+            case 85:
+                caption.creator_title = first_of(caption.creator_title, text)
+            case 90:
+                caption.city = first_of(caption.city, text)
+            case 92:
+                caption.sublocation = first_of(caption.sublocation, text)
+            case 95:
+                caption.state = first_of(caption.state, text)
+            case 100:
+                caption.country_code = first_of(caption.country_code, text)
+            case 101:
+                caption.country = first_of(caption.country, text)
+            case 103:
+                caption.job_id = first_of(caption.job_id, text)
+            case 105:
+                caption.headline = first_of(caption.headline, text)
+            case 110:
+                caption.credit = first_of(caption.credit, text)
+            case 115:
+                caption.source = first_of(caption.source, text)
+            case 116:
+                caption.copyright = first_of(caption.copyright, text)
+            case 120:
+                caption.description = first_of(caption.description, text)
+            case 122:
+                caption.writer = first_of(caption.writer, text)
+            case _:
+                pass
+    if len(caption.creators) == 0:
+        caption.creators = creators
+    if len(caption.keywords) == 0:
+        caption.keywords = keywords
+
+
+def _add_camera(caption: InOut[Caption], exif: Array[u8, 1]):
+    """Fills what `caption` leaves empty from the notes of a camera, `exif`."""
+    wanted = [
+        DESCRIPTION, ARTIST, COPYRIGHT, TITLE, COMMENT, AUTHOR, KEYWORDS, SUBJECT,
+    ]
+    lists = notes_in(exif, wanted)
+    for note in lists[0] if len(lists) > 0 else []:
+        text = said(note)
+        if note.tag == DESCRIPTION or note.tag == COMMENT:
+            caption.description = first_of(caption.description, text)
+        elif note.tag == COPYRIGHT:
+            caption.copyright = first_of(caption.copyright, text)
+        elif note.tag == TITLE:
+            caption.title = first_of(caption.title, text)
+        elif note.tag == SUBJECT:
+            caption.headline = first_of(caption.headline, text)
+        else:
+            parts = [part.strip() for part in text.split(";") if part.strip() != ""]
+            if note.tag == KEYWORDS:
+                if len(caption.keywords) == 0:
+                    caption.keywords = parts
+            elif len(caption.creators) == 0:
+                caption.creators = parts
+
+
+def _chosen(held: list[Value], name: str) -> int:
+    """Which of the values of the field `name` is for everyone, or the first, or -1."""
+    first = -1
+    for k in range(len(held)):
+        if held[k].name == name:
+            if held[k].language.lower() == _DEFAULT:
+                return k
+            first = k if first < 0 else first
+    return first
+
+
+def _one(held: list[Value], name: str) -> str:
+    """The value of the field `name`, or nothing."""
+    k = _chosen(held, name)
+    return held[k].text.strip() if k >= 0 else ""
+
+
+def _all(held: list[Value], name: str) -> list[str]:
+    """All values of the field `name` that say something."""
+    return [each.text.strip() for each in held if each.name == name and each.text.strip() != ""]
+
+
+def _stars(text: str) -> int:
+    """The rating in `text`, or 0 for none. Some programs write a fraction."""
+    try:
+        stars = float(text)
+        return int(stars) if -1.0 <= stars <= 5.0 else 0
+    except ValueError as error:
+        return 0

@@ -1,0 +1,83 @@
+"""Internal file of the image library (roadmap 4.8.112): from the pixels of a picture to the
+lightness and the two colours of a lossy WebP picture, which `webp_colors` undoes. A program cannot
+import this file.
+"""
+
+from vp8_read import Planes
+
+_HALF: Final = 32768  # a half, with 16 bits after the point
+
+
+def planes_of(pixels: Array[u32, 2]) -> Planes:
+    """The planes of a picture whose pixels hold alpha, red, green and blue from bit 24 down, filled
+    up to whole squares of 16 by 16 with the last row and column. A sample of a colour is that of
+    the mean of 4 pixels. Pixels that are clear all through get colours that take little room."""
+    if pixels.min() >> u32(24) == 0:
+        return _planes_of(_with_plain_clear(pixels))
+    return _planes_of(pixels)
+
+
+def _with_plain_clear(pixels: Array[u32, 2]) -> Array[u32, 2]:
+    """`pixels` with another colour where nothing shows: the mean of those that do show in their
+    square of 16 by 16, or in the last one before it where any do."""
+    height, width = pixels.shape
+    across, down = (width + 15) // 16, (height + 15) // 16
+    means: Array[u32, 2] = Array.zeros((down, across), u32)
+    for row in prange(down):
+        mean = u32(0)
+        for column in range(across):
+            red, green, blue, count = 0, 0, 0, 0
+            for y in range(16 * row, min(16 * row + 16, height)):
+                for x in range(16 * column, min(16 * column + 16, width)):
+                    pixel = int(pixels[y, x])
+                    if pixel >> 24 > 0:
+                        red += (pixel >> 16) & 255
+                        green += (pixel >> 8) & 255
+                        blue += pixel & 255
+                        count += 1
+            if count > 0:
+                mean = u32(red // count << 16 | green // count << 8 | blue // count)
+            means[row, column] = mean
+    made = pixels.copy()
+    for row in prange(height):
+        for column in range(width):
+            if pixels[row, column] >> u32(24) == 0:
+                made[row, column] = means[row // 16, column // 16]
+    return made
+
+
+def _planes_of(pixels: Array[u32, 2]) -> Planes:
+    """The planes of `pixels`, whatever their alpha."""
+    height, width = pixels.shape
+    across, down = (width + 15) // 16, (height + 15) // 16
+    stride, color_stride = 16 * across + 5, 8 * across + 1
+    light: Array[u8, 2] = Array.zeros((16 * down + 1, stride), u8)
+    blues: Array[u8, 2] = Array.zeros((8 * down + 1, color_stride), u8)
+    reds: Array[u8, 2] = Array.zeros((8 * down + 1, color_stride), u8)
+    for row in prange(1, 16 * down + 1):
+        from_ = min(row - 1, height - 1)
+        for column in range(16 * across):
+            pixel = int(pixels[from_, min(column, width - 1)])
+            red, green, blue = (pixel >> 16) & 255, (pixel >> 8) & 255, pixel & 255
+            value = 16829 * red + 33039 * green + 6416 * blue
+            light[row, column + 1] = u8(16 + ((value + _HALF) >> 16))
+    for row in prange(1, 8 * down + 1):
+        first, second = min(2 * row - 2, height - 1), min(2 * row - 1, height - 1)
+        for column in range(8 * across):
+            left, right = min(2 * column, width - 1), min(2 * column + 1, width - 1)
+            red, green, blue = 0, 0, 0
+            for pixel in (
+                int(pixels[first, left]), int(pixels[first, right]), int(pixels[second, left]),
+                int(pixels[second, right]),
+            ):
+                red += (pixel >> 16) & 255
+                green += (pixel >> 8) & 255
+                blue += pixel & 255
+            value = 28784 * blue - 9714 * red - 19070 * green
+            blues[row, column + 1] = u8(128 + ((value + 4 * _HALF) >> 18))
+            value = 28784 * red - 24103 * green - 4681 * blue
+            reds[row, column + 1] = u8(128 + ((value + 4 * _HALF) >> 18))
+    return Planes(
+        light.reshape(-1).copy(), blues.reshape(-1).copy(),
+        reds.reshape(-1).copy(), stride, color_stride, width, height,
+    )

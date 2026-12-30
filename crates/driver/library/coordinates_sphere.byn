@@ -20,8 +20,9 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon import units as u
+from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, wrap_longitude
 from coordinates_angle import Angle, Latitude, Longitude
-from coordinates_angles import angle_factor, angle_to, angle_wrap
+from coordinates_angles import angle_factor, angle_to
 from coordinates_sky_parts import bearing, vincenty
 from math import asin, atan2, cos, sin
 
@@ -80,9 +81,10 @@ def _across(
     n = lon1.shape[0]
     _lengths_checked(n, lon2.value.shape[0])
     out = Array.zeros(n)
+    same_unit = angle_factor(unit1, lon2.unit)
+    to_radians = angle_factor(lon2.unit, "rad")
     for i in prange(n):
-        apart = lon2.value[i] - angle_to(lon1[i], unit1, lon2.unit)
-        out[i] = angle_to(apart, lon2.unit, "rad")
+        out[i] = (lon2.value[i] - lon1[i] * same_unit) * to_radians
     return out
 
 
@@ -97,22 +99,31 @@ def offset_degrees(
     direction `posang`, the last two in `unit` and the point in `held`, by the cosine and sine
     rules, with AstroPy's operations in AstroPy's order. A point at a pole is taken an instant
     away from it, at its own longitude."""
-    away = angle_to(distance, unit, "rad")
-    up = angle_to(lat, held, "rad")
-    toward = angle_to(posang, unit, "rad")
+    to_radians = angle_factor(unit, "rad")
+    held_to_radians = angle_factor(held, "rad")
+    east, up = _offset_at(lon, lat, posang, distance, to_radians, held_to_radians)
+    return (wrap_longitude(east) * RAD_TO_DEG, up)
+
+
+def _offset_at(
+    lon: f64, lat: f64, posang: f64, distance: f64, to_radians: f64, held_to_radians: f64,
+) -> tuple[f64, f64]:
+    """`offset_degrees` with the factors that take its two units to radians, which many points
+    share: the longitude in radians and not yet wrapped, and the latitude in degrees. It chooses
+    between numbers and never jumps, so that the compiler computes eight points at a time."""
+    away = distance * to_radians
+    up = lat * held_to_radians
+    toward = posang * to_radians
     cos_a = cos(away)
     sin_a = sin(away)
     cos_c = sin(up)
     sin_c = cos(up)
     cos_b = cos_c * cos_a + sin_c * sin_a * cos(toward)
     turn = atan2(sin_a * sin(toward) * sin_c, cos_a - cos_b * cos_c)
-    if sin_c < _AT_POLE:
-        # Out of radians again, as AstroPy subtracts it: the last digit shows the way it went.
-        right = 90.0 - angle_to(toward, "rad", "deg")
-        turn = angle_to(90.0 + cos_c * right, "deg", "rad")
-    full = angle_to(360.0, "deg", "rad")
-    out_lon = angle_wrap(angle_to(lon, held, "rad") + turn, "rad", full)
-    return (angle_to(out_lon, "rad", "deg"), angle_to(asin(cos_b), "rad", "deg"))
+    # Out of radians again, as AstroPy subtracts it: the last digit shows the way it went.
+    at_pole = (90.0 + cos_c * (90.0 - toward * RAD_TO_DEG)) * DEG_TO_RAD
+    east = lon * held_to_radians + (at_pole if sin_c < _AT_POLE else turn)
+    return (east, asin(cos_b) * RAD_TO_DEG)
 
 
 def offsets_degrees(
@@ -126,10 +137,14 @@ def offsets_degrees(
     _lengths_checked(n, distance.shape[0])
     lons = Array.zeros(n)
     lats = Array.zeros(n)
+    to_radians = angle_factor(unit, "rad")
+    held_to_radians = angle_factor(held, "rad")
     for i in prange(n):
-        point = offset_degrees(lon[i], lat[i], posang[i], distance[i], unit, held)
+        point = _offset_at(lon[i], lat[i], posang[i], distance[i], to_radians, held_to_radians)
         lons[i] = point[0]
         lats[i] = point[1]
+    for i in prange(n):
+        lons[i] = wrap_longitude(lons[i]) * RAD_TO_DEG
     return (lons, lats)
 
 

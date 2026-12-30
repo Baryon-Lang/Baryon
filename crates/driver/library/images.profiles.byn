@@ -1,0 +1,288 @@
+"""Colour profiles: what the numbers of a photograph mean as colours (roadmap 4.8.90).
+
+```python
+from images import Image
+from images.profiles import Profile, profile_in
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    Image.new("RGB", (4, 4), "#ff8000").save("wide.png", icc_profile=Profile.display_p3().data)
+    image = Image.open("wide.png")
+    profile = profile_in("wide.png")
+    if profile is not None:
+        print(profile.name)
+        profile.to_srgb(image).save("screen.png")
+```
+
+A camera or a phone can write more vivid colours than sRGB has, the colours of most screens and of
+the web. The file then carries a profile (ICC.1:2022, the International Color Consortium's) that
+says what light its red, green and blue are. A program that passes it over shows such a photograph
+too pale.
+
+A `Profile` holds one, and turns pictures into sRGB and back. `profile_in` finds the one of a PNG,
+JPEG, TIFF or XCF file, and `Image.save` writes one with `icc_profile`.
+
+Profiles of three primaries and their curves, or of a grey curve, are read: those of cameras,
+phones, screens and colour spaces. One that has only tables of colours, as printers and scanners
+do, is refused; that is row 4.8.4 of the roadmap.
+"""
+
+from math import sqrt
+
+from images import Image
+from images_profile_curves import Curve, power_curve, srgb_curve
+from images_profile_files import profile_of
+from images_profile_tags import (
+    curve_in, fixed, inverse, name_in, primaries_of, profile_bytes, tag, word,
+)
+
+# How fine the table is that turns light into samples of 8 bits. It goes by the root of the light:
+# near black the samples of most curves rise too steeply for a table by the light itself.
+_FINE: Final = 16384
+# That for 16 bits is by the root too, and what lies between two of its numbers is on the line
+# through them.
+_ROOTS: Final = 4096
+
+
+class Converter(Struct):
+    """What turns the samples of one profile into those of another, worked out once for many
+    pictures. `Profile.converter` makes one."""
+
+    _light: list[Curve]  # of the picture's red, green and blue, or three times its grey
+    _bytes: Array[f32, 2]  # the light of each sample of 8 bits, by channel
+    _mixing: Array[f32, 2]  # from the light of the picture's primaries to that of the others
+    _samples: Array[u8, 2]  # by channel, the sample of 8 bits by the root of the light
+    _roots: Array[f32, 2]  # by channel, the sample from 0 to 1 by the root of the light
+
+    def pixels(self, samples: Array[u8, 3]) -> Raises[Array[u8, 3], ValueError]:
+        """`samples`, rows by columns by red, green and blue, and alpha or not, turned. Alpha stays
+        as it is.
+
+        # Errors
+
+        `ValueError` for another number of channels.
+        """
+        made = samples.copy()
+        self.turn(samples, made, (0, 0, samples.shape[1], samples.shape[0]))
+        return made
+
+    def turn(
+        self, samples: Array[u8, 3], made: InOut[Array[u8, 3]], box: tuple[int, int, int, int]
+    ) -> Raises[None, ValueError]:
+        """The same for the part `box`, its left, top, right and bottom, put into `made`, which is
+        as large as `samples`. 24 million pixels take about 0.08 seconds on four cores.
+
+        # Errors
+
+        `ValueError` when either has fewer than three channels, they differ in size, or `box` goes
+        beyond them.
+        """
+        rows, columns, channels = samples.shape
+        left, top, right, bottom = box
+        if channels < 3 or made.shape != samples.shape:
+            raise ValueError("a picture to convert has red, green and blue")
+        if left < 0 or top < 0 or right > columns or bottom > rows:
+            raise ValueError("the part to convert lies outside the picture")
+        m = self._mixing.copy()
+        bytes, table = self._bytes.copy(), self._samples.copy()
+        fine = f32(_FINE)
+        for row in prange(top, bottom):
+            for column in range(left, right):
+                red = bytes[0, int(samples[row, column, 0])]
+                green = bytes[1, int(samples[row, column, 1])]
+                blue = bytes[2, int(samples[row, column, 2])]
+                for k in range(3):
+                    light = m[k, 0] * red + m[k, 1] * green + m[k, 2] * blue
+                    root = sqrt(min(max(light, f32(0.0)), f32(1.0)))
+                    made[row, column, k] = table[k, int(root * fine + f32(0.5))]
+
+    def pixels(self, samples: Array[u16, 3]) -> Raises[Array[u16, 3], ValueError]:
+        """The same for samples of 16 bits, to within one of 65,535 or two."""
+        rows, columns, channels = samples.shape
+        if channels < 3:
+            raise ValueError("a picture to convert has red, green and blue")
+        every = Array.arange(65536).astype(f64) / 65535.0
+        light = Array.zeros((3, 65536), f32)
+        for k in range(3):
+            light[k, :] = self._light[k].light(every).astype(f32)
+        m = self._mixing.copy()
+        made = samples.copy()
+        for row in prange(rows):
+            for column in range(columns):
+                red = light[0, int(samples[row, column, 0])]
+                green = light[1, int(samples[row, column, 1])]
+                blue = light[2, int(samples[row, column, 2])]
+                for k in range(3):
+                    shown = m[k, 0] * red + m[k, 1] * green + m[k, 2] * blue
+                    root = sqrt(min(max(shown, f32(0.0)), f32(1.0))) * f32(_ROOTS)
+                    at = min(int(root), _ROOTS - 1)
+                    low, high = self._roots[k, at], self._roots[k, at + 1]
+                    sample = low + (high - low) * (root - f32(at))
+                    made[row, column, k] = u16(sample * f32(65535.0) + f32(0.5))
+        return made
+
+
+class Profile(Struct):
+    """What light the samples of a picture stand for: how bright and what colour its red, green and
+    blue are, and how each grows with its samples.
+
+    `profile_in` reads one from a file, `Profile.from_bytes` from its bytes, and `Profile.srgb`,
+    `Profile.display_p3` and `Profile.adobe_rgb` make those that photographs have most often."""
+
+    data: Array[u8, 1]  # the bytes of the profile, as a file carries them
+    name: str  # what it calls itself, such as "Display P3", or empty
+    is_grey: bool  # whether it is for grey pictures
+    _primaries: Array[f64, 2]  # by columns, the XYZ of red, green and blue under D50
+    _curves: list[Curve]  # of red, green and blue, or three times that of grey
+
+    def from_bytes(data: Array[u8, 1]) -> Raises[Profile, ValueError]:
+        """The profile whose bytes are `data`.
+
+        # Errors
+
+        `ValueError` for bytes that are no profile or a damaged one, and for one of ink or of tables
+        of colours alone.
+        """
+        if len(data) < 132 or word(data, 36) != 0x61637370:  # "acsp"
+            raise ValueError("this is no colour profile")
+        space = word(data, 16)
+        is_grey = space == 0x47524159  # "GRAY"
+        if not is_grey and space != 0x52474220:  # "RGB "
+            raise ValueError("a colour profile for another kind of colour than red, green and blue")
+        name = name_in(data)
+        if is_grey:
+            grey = curve_in(data, 0x6B545243)  # "kTRC"
+            curves = [grey.copy(), grey.copy(), grey]
+            return Profile(data.copy(), name, True, _srgb_primaries(), curves)
+        primaries = Array.zeros((3, 3), f64)
+        curves: list[Curve] = []
+        for k in range(3):
+            letter = [0x72, 0x67, 0x62][k] << 24
+            at, size = tag(data, letter | 0x58595A)  # "rXYZ", "gXYZ" and "bXYZ"
+            if size < 20:
+                raise ValueError("the colour profile has tables of colours alone, or is damaged")
+            for row in range(3):
+                primaries[row, k] = fixed(data, at + 8 + 4 * row)
+            curves.append(curve_in(data, letter | 0x545243))  # "rTRC", "gTRC" and "bTRC"
+        if not abs(inverse(primaries)).max() < 1000.0:
+            raise ValueError("the red, green and blue of the colour profile make no colours")
+        return Profile(data.copy(), name, False, primaries, curves)
+
+    def srgb() -> Profile:
+        """sRGB (IEC 61966-2-1), the colours of most screens, and what a picture without a profile
+        is taken for."""
+        return _made("sRGB", _srgb_primaries(), srgb_curve())
+
+    def display_p3() -> Profile:
+        """Display P3, the wider colours of newer phones and screens."""
+        return _made(
+            "Display P3", primaries_of([0.680, 0.320, 0.265, 0.690, 0.150, 0.060]), srgb_curve()
+        )
+
+    def adobe_rgb() -> Profile:
+        """The colours of Adobe RGB (1998), which many cameras offer: more greens than sRGB."""
+        corners = [0.64, 0.33, 0.21, 0.71, 0.15, 0.06]
+        curve = power_curve(563.0 / 256.0)
+        return _made("Compatible with Adobe RGB (1998)", primaries_of(corners), curve)
+
+    @property
+    def is_srgb(self) -> bool:
+        """Whether it means the same as sRGB, to within half a sample of 8 bits or so, as the
+        profile of most photographs does. There is nothing to convert then."""
+        if abs(self._primaries - _srgb_primaries()).max() > 0.001:
+            return False
+        every = Array.arange(256).astype(f64) / 255.0
+        wanted = srgb_curve()
+        for k in range(3):
+            if abs(wanted.samples(self._curves[k].light(every)) - every).max() > 0.6 / 255.0:
+                return False
+        return True
+
+    def converter(self, target: Profile) -> Converter:
+        """What turns pictures with this profile into pictures with `target`.
+
+        White stays white, and a colour that `target` lacks becomes the nearest by cutting each of
+        red, green and blue off at its ends: the relative colorimetric intent.
+        """
+        mixing = inverse(target._primaries) @ self._primaries
+        every = Array.arange(256).astype(f64) / 255.0
+        fine = Array.arange(_FINE + 1).astype(f64) / f64(_FINE)
+        root = Array.arange(_ROOTS + 1).astype(f64) / f64(_ROOTS)
+        light: list[Curve] = []
+        bytes = Array.zeros((3, 256), f32)
+        samples = Array.zeros((3, _FINE + 1), u8)
+        roots = Array.zeros((3, _ROOTS + 1), f32)
+        for k in range(3):
+            light.append(self._curves[k].copy())
+            bytes[k, :] = self._curves[k].light(every).astype(f32)
+            samples[k, :] = (target._curves[k].samples(fine * fine) * 255.0 + 0.5).astype(u8)
+            roots[k, :] = target._curves[k].samples(root * root).astype(f32)
+        return Converter(light, bytes, mixing.astype(f32), samples, roots)
+
+    def converted(self, image: Image, target: Profile) -> Raises[Image, ValueError]:
+        """`image`, which has this profile, with the samples that show the same colours under
+        `target`. Its alpha stays, and it keeps 8 or 16 bits. A grey picture becomes one of red,
+        green and blue. The new picture carries no profile: save it with `target.data`.
+
+        # Errors
+
+        `ValueError` for a picture of floats, a grey profile and a picture in colours, or the
+        other way round.
+        """
+        mode = image.mode
+        if mode.endswith(";F"):
+            raise ValueError('floats have no profile: change the picture first, `convert("RGB")`')
+        if self.is_grey != mode.startswith("L"):
+            raise ValueError(f"the colour profile does not fit a picture of mode {mode}")
+        turning = self.converter(target)
+        has_alpha = mode.startswith("RGBA") or mode.startswith("LA")
+        if mode.endswith(";16"):
+            words = image.convert("RGBA;16" if has_alpha else "RGB;16").to_array(u16)
+            return Image.fromarray(turning.pixels(words))
+        bytes = image.convert("RGBA" if has_alpha else "RGB").to_array(u8)
+        return Image.fromarray(turning.pixels(bytes))
+
+    def to_srgb(self, image: Image) -> Raises[Image, ValueError]:
+        """`image`, which has this profile, as a screen or a page of the web shows it.
+
+        # Errors
+
+        `ValueError` as for `converted`.
+        """
+        return self.converted(image, Profile.srgb())
+
+    def from_srgb(self, image: Image) -> Raises[Image, ValueError]:
+        """`image`, one without a profile, with the samples that show the same under this one.
+
+        # Errors
+
+        `ValueError` as for `converted`.
+        """
+        return Profile.srgb().converted(image, self)
+
+
+def profile_in(path: str) -> Raises[Profile | None, OSError | ValueError]:
+    """The colour profile of the PNG, JPEG, TIFF or XCF file at `path`, or `None` for one without,
+    whose colours are sRGB, or of another format.
+
+    # Errors
+
+    `OSError` when the file cannot be read, and `ValueError` as `Profile.from_bytes` for a profile
+    that is damaged or of a kind that is not read.
+    """
+    data = profile_of(Array.fromfile(path, u8))
+    if len(data) == 0:
+        return None
+    return Profile.from_bytes(data)
+
+
+def _made(name: str, primaries: Array[f64, 2], curve: Curve) -> Profile:
+    """The profile called `name`, with `primaries` and one `curve` for all three."""
+    curves = [curve.copy(), curve.copy(), curve.copy()]
+    data = profile_bytes(name, primaries, curve)
+    return Profile(data, name.copy(), False, primaries.copy(), curves)
+
+
+def _srgb_primaries() -> Array[f64, 2]:
+    """The red, green and blue of sRGB under D50."""
+    return primaries_of([0.64, 0.33, 0.30, 0.60, 0.15, 0.06])

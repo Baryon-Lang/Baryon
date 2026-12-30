@@ -1,0 +1,262 @@
+"""Internal file of the image library (roadmap 4.8.10.13): lamps, and how light a place under them
+is, for `lighting` and the pictures on a body of `images.filters`. A program cannot import this
+file.
+
+Places are in pixels, from the middle of the result: to the right, down, and towards the eye, which
+stands before the middle. Colours are light.
+
+Sources: Phong, "Illumination for computer generated pictures" (Communications of the ACM 18, 1975)
+for the three parts of the light; Lambert, *Photometria* (1760), for the cosine; Blinn and Newell,
+"Texture and reflection in computer generated images" (Communications of the ACM 19, 1976) for the
+picture of the surroundings. A lamp fades with the square of the distance.
+"""
+
+from images import Image
+from images_checks import check_center, check_finite, check_share
+from images_filters_glows import check_strength, light_of_color
+from images_light import light_of
+from images_light_between import Four, read_linearly
+from images_relief import check_sun
+from math import atan2, cos, hypot, isfinite, pi, radians, sin, sqrt
+
+Vec3 = Fixed[f64, (3,)]  # a place or a direction: right, down and towards the eye
+
+# The most pixels to a side that a picture of the surroundings keeps. A finer one would flicker.
+_WIDEST: Final = 2048
+
+
+class LampKind(Enum):
+    """What a `Lamp` is."""
+
+    SUN = 0  # so far away that its light comes from one direction
+    POINT = 1  # a bulb, which shines to all sides
+    SPOT = 2  # a bulb in a shade, which shines in a cone
+
+
+class Lamp(Struct, Copy):
+    """A lamp for `lighting`, `on_plane`, `on_sphere`, `on_box` and `on_cylinder`. One of the
+    functions below makes it.
+
+    ```python
+    lamps = [Lamp.sun(135.0, 30.0, strength=0.4), Lamp.spot((0.5, 0.0), 0.4, (0.5, 0.5))]
+    ```
+    """
+
+    kind: LampKind
+    at: tuple[f64, f64]  # above which place, in shares of the width and the height
+    height: f64  # how far in front of the picture, in shares of its shorter side
+    aim: tuple[f64, f64]  # which place a spot shines on, or the azimuth and elevation of a sun
+    angle: f64  # how wide the cone of a spot is, from side to side in degrees
+    softness: f64  # which share of a spot is its soft edge
+    light: tuple[f64, f64, f64]  # red, green and blue
+
+    def sun(
+        azimuth: f64 = 135.0, elevation: f64 = 45.0, color: str = "white", strength: f64 = 1.0
+    ) -> Raises[Lamp, ValueError]:
+        """The sun: its light comes from `azimuth` degrees against the clock, 135 being the upper
+        left, `elevation` degrees above the picture, and is as strong everywhere.
+
+        # Errors
+
+        `ValueError` when `azimuth` is not finite, `elevation` is not above 0 and at most 90,
+        `strength` is negative or not finite, or `color` is no colour."""
+        check_sun(azimuth, elevation)
+        light = _light(color, strength)
+        return Lamp(LampKind.SUN, (0.0, 0.0), 1.0, (azimuth, elevation), 0.0, 0.0, light)
+
+    def point(
+        at: tuple[f64, f64] = (0.5, 0.5), height: f64 = 0.5, color: str = "white",
+        strength: f64 = 1.0,
+    ) -> Raises[Lamp, ValueError]:
+        """A bulb above the place `at`, in shares of the width and the height, `height` shorter
+        sides in front of the picture. `strength` is how light it makes the place right below; its
+        light fades with the square of the distance.
+
+        # Errors
+
+        `ValueError` when `at` is not finite, `height` is not above 0 and at most 1000, `strength`
+        is negative or not finite, or `color` is no colour."""
+        _check_place(at, height)
+        return Lamp(LampKind.POINT, at, height, at, 0.0, 0.0, _light(color, strength))
+
+    def spot(
+        at: tuple[f64, f64] = (0.5, 0.0), height: f64 = 0.5, aim: tuple[f64, f64] = (0.5, 0.5),
+        angle: f64 = 40.0, softness: f64 = 0.3, color: str = "white", strength: f64 = 1.0,
+    ) -> Raises[Lamp, ValueError]:
+        """A bulb in a shade, which shines only in a cone towards the place `aim` of the picture.
+        The cone is `angle` degrees wide from side to side, and the outer `softness`, 0 to 1, of it
+        fades. The rest is as in `Lamp.point`.
+
+        # Errors
+
+        `ValueError` when `at` or `aim` is not finite, `height` is not above 0 and at most 1000,
+        `angle` is not above 0 and at most 180, `softness` is outside 0 to 1, `strength` is negative
+        or not finite, or `color` is no colour."""
+        _check_place(at, height)
+        check_center(aim)
+        if not (angle > 0.0 and angle <= 180.0):
+            raise ValueError(f"angle is above 0 to 180, not {angle}")
+        check_share("softness", softness)
+        return Lamp(LampKind.SPOT, at, height, aim, angle, softness, _light(color, strength))
+
+
+def _light(color: str, strength: f64) -> Raises[tuple[f64, f64, f64], ValueError]:
+    """The light of a lamp of `color`."""
+    check_strength(strength)
+    red, green, blue = light_of_color(color)
+    return (strength * red, strength * green, strength * blue)
+
+
+def _check_place(at: tuple[f64, f64], height: f64) -> Raises[None, ValueError]:
+    """Refuses a lamp that hangs nowhere, or in the picture."""
+    check_center(at)
+    if not (height > 0.0 and height <= 1000.0):
+        raise ValueError(f"height is above 0 and at most 1000, not {height}")
+
+
+class Material(Struct, Copy):
+    """What a picture or a body is made of, which says how it looks under a `Lamp`. The settings
+    count when a filter uses them: one that is negative or not finite is refused there.
+
+    ```python
+    paper = Material(specular=0.0)
+    foil = Material(ambient=0.2, diffuse=0.5, specular=2.0, shine=60.0, metallic=True)
+    ```
+    """
+
+    ambient: f64 = 0.3  # how much of the picture shows without any lamp
+    diffuse: f64 = 1.0  # how much of it shows more under light of strength 1 from straight above
+    specular: f64 = 0.5  # how strong the highlights are, 0 for paper
+    shine: f64 = 27.0  # how polished it is: the higher, the smaller the highlights
+    metallic: bool = False  # whether a highlight has the colour of the picture, not of the lamp
+    mirror: f64 = 0.0  # which share of what is seen is a mirror's view of the surroundings
+
+
+class _Shining(Struct, Copy):
+    """A lamp, ready for a result of a certain size."""
+
+    kind: LampKind
+    place: Vec3
+    ray: Vec3  # towards a sun, or where a spot shines, of length 1
+    light: Vec3
+    height: f64  # at which distance it has its strength
+    outer: f64  # the cosine at which the cone of a spot ends
+    inner: f64  # and where its soft edge begins
+
+
+class Scene(Struct):
+    """Everything that shines on a picture or a body."""
+
+    lamps: list[_Shining]
+    material: Material
+    eye: Vec3
+    around: Array[f32, 3]  # the light of the surroundings, or no rows
+
+
+def scene_of(
+    lamps: list[Lamp], material: Material, around: Image | None, size: tuple[int, int],
+    distance: f64,
+) -> Raises[Scene, ValueError]:
+    """The scene for a result of `size`, seen from `distance` longer sides before its middle."""
+    for setting in [material.ambient, material.diffuse, material.specular, material.shine]:
+        if not (setting >= 0.0 and isfinite(setting)):
+            raise ValueError(f"a setting of a material must be >= 0, not {setting}")
+    check_share("mirror", material.mirror)
+    if not (distance >= 0.1 and distance <= 1000.0):
+        raise ValueError(f"distance is 0.1 to 1000, not {distance}")
+    made: list[_Shining] = []
+    for lamp in lamps:
+        made.append(_shining(lamp, f64(size[0]), f64(size[1])))
+    sheet: Array[f32, 3] = Array.zeros((0, 0, 3), f32)
+    match around:
+        case Image() as picture:
+            if picture.width > 0 and picture.height > 0:
+                high = min(picture.height, _WIDEST // 2)
+                small = picture.resize((min(picture.width, _WIDEST), high))
+                sheet = light_of(small)
+        case None:
+            pass
+    return Scene(made, material, Vec3(0.0, 0.0, distance * f64(max(size[0], size[1]))), sheet)
+
+
+def _shining(lamp: Lamp, wide: f64, high: f64) -> _Shining:
+    """`lamp` over a result of so many columns and rows."""
+    side = max(min(wide, high), 1.0)
+    height = lamp.height * side
+    place = Vec3((lamp.at[0] - 0.5) * wide, (lamp.at[1] - 0.5) * high, height)
+    ray = Vec3((lamp.aim[0] - 0.5) * wide, (lamp.aim[1] - 0.5) * high, 0.0) - place
+    if lamp.kind == LampKind.SUN:
+        turn, rise = radians(lamp.aim[0]), radians(lamp.aim[1])
+        ray = Vec3(cos(turn) * cos(rise), -sin(turn) * cos(rise), sin(rise))
+    half = radians(0.5 * lamp.angle)
+    light = Vec3(lamp.light[0], lamp.light[1], lamp.light[2])
+    inner = cos((1.0 - lamp.softness) * half)
+    return _Shining(lamp.kind, place, as_long_as_one(ray), light, height, cos(half), inner)
+
+
+def dot(first: Vec3, second: Vec3) -> f64:
+    """The scalar product."""
+    return first[0] * second[0] + first[1] * second[1] + first[2] * second[2]
+
+
+def as_long_as_one(way: Vec3) -> Vec3:
+    """The direction of `way`, with the length 1. One without a length stays."""
+    return way / max(sqrt(dot(way, way)), 1e-300)
+
+
+def seen_under(own: Four, place: Vec3, normal: Vec3, scene: Scene) -> Four:
+    """How a `place` of the colour `own`, which has its alpha multiplied in and faces `normal`,
+    looks to the eye."""
+    view = as_long_as_one(scene.eye - place)
+    mirrored = 2.0 * dot(normal, view) * normal - view
+    lit = Vec3(0.0, 0.0, 0.0)  # what falls on it
+    glint = Vec3(0.0, 0.0, 0.0)  # what it throws towards the eye
+    for k in range(len(scene.lamps)):
+        lamp = scene.lamps[k]
+        way = lamp.ray
+        share = 1.0
+        if lamp.kind != LampKind.SUN:
+            way = lamp.place - place
+            far = max(sqrt(dot(way, way)), 1e-9)
+            way = way / far
+            share = (lamp.height / far) * (lamp.height / far)
+            if lamp.kind == LampKind.SPOT:
+                share *= _in_cone(-dot(way, lamp.ray), lamp.outer, lamp.inner)
+        facing = dot(normal, way)
+        if facing <= 0.0 or share <= 0.0:
+            continue
+        lit += share * facing * lamp.light
+        thrown = dot(mirrored, way)
+        if scene.material.specular > 0.0 and thrown > 0.0:
+            glint += share * thrown**scene.material.shine * lamp.light
+    around: Four = Four(0.0, 0.0, 0.0, 0.0)
+    mirror = scene.material.mirror if scene.around.shape[0] > 0 else 0.0
+    if mirror > 0.0:
+        around = _surroundings(scene.around, mirrored)
+    made: Four = Four(0.0, 0.0, 0.0, own[3])
+    for channel in range(3):
+        value = own[channel] * (scene.material.ambient + scene.material.diffuse * lit[channel])
+        over = own[channel] if scene.material.metallic else own[3]
+        value += (around[channel] * own[3] - value) * mirror
+        made[channel] = value + scene.material.specular * glint[channel] * over
+    return made
+
+
+def _in_cone(along: f64, outer: f64, inner: f64) -> f64:
+    """How much of a spot falls in a direction whose cosine with its middle is `along`."""
+    if along >= inner:
+        return 1.0 if along >= outer else 0.0
+    if along <= outer:
+        return 0.0
+    part = (along - outer) / (inner - outer)
+    return part * part * (3.0 - 2.0 * part)
+
+
+def _surroundings(sheet: Array[f32, 3], way: Vec3) -> Four:
+    """What the surroundings, once round on `sheet`, have in the direction `way`. The middle of the
+    sheet lies behind the eye, and as in a mirror its right is to the left."""
+    turn = 0.5 - atan2(way[0], way[2]) / (2.0 * pi)
+    fall = 0.5 + atan2(way[1], hypot(way[0], way[2])) / pi
+    return read_linearly(
+        sheet, turn * f64(sheet.shape[1]) - 0.5, fall * f64(sheet.shape[0]) - 0.5
+    )
