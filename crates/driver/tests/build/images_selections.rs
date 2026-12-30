@@ -184,7 +184,12 @@ fn foreground_select_solves_the_papers_equations() -> io::Result<()> {
             "images_matting.byn",
             include_str!("../../library/images_matting.byn"),
         )],
-        &["matting_in.npy", "matting_shares.npy"],
+        &[
+            "matting_in.npy",
+            "matting_shares.npy",
+            "matting_few_52.npy",
+            "matting_few_67.npy",
+        ],
     )?;
     assert_eq!(found, MATTING);
     Ok(())
@@ -194,6 +199,8 @@ fn foreground_select_solves_the_papers_equations() -> io::Result<()> {
 const MATTING: &str = "\
 from the direct solution: equal to 0.001
 from the shares it was made with: 0.06
+few marks: equal to 0.002
+few marks: equal to 0.002
 ";
 
 /// Selections as a program makes, joins, changes and uses them, on pictures small enough to work

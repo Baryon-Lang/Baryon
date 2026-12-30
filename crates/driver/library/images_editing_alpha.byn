@@ -1,0 +1,81 @@
+"""Internal file of `images.editing` (roadmap 4.8.197): where the picture of its layers is clear. A
+program cannot import it.
+"""
+
+from images.layers import Composite, Knockout, Layer
+from images_editing_steps import older_picture, reach_in, widened
+from images_flat import are_flat, flatten
+from images_groups import size_of
+from images_layered import composite_of, is_masked, opacity_of
+
+
+def alpha_in(
+    layers: list[Layer], box: tuple[int, int, int, int]
+) -> Raises[Array[u8, 2] | None, ValueError]:
+    """How solid the picture of `layers`, each as large as it, is in its part `box`, 0 where it is
+    clear and 255 where nothing shows through, or `None` when it is solid all over."""
+    if is_solid(layers, box):
+        return None
+    left, top, right, bottom = box
+    last = len(layers) - 1
+    alpha: Array[u8, 2] = Array.zeros((bottom - top, right - left), dtype=u8)
+    if are_flat(layers, 0, last):
+        columns, rows = size_of(layers)
+        # The system gives the memory of a page only when it is written, so a small part is quick.
+        made: Array[u8, 3] = Array.zeros((rows, columns, 4), dtype=u8)
+        flatten(made, layers, box, 0, last)
+        for row in prange(bottom - top):
+            for column in range(right - left):
+                alpha[row, column] = made[top + row, left + column, 3]
+    else:
+        reach = reach_in(layers)
+        columns, rows = size_of(layers)
+        part = (0, 0, columns, rows) if reach is None else widened(box, reach, (columns, rows))
+        merged = older_picture(layers, 0, last, part).to_array(u8)
+        across, down = left - part[0], top - part[1]
+        for row in prange(bottom - top):
+            for column in range(right - left):
+                alpha[row, column] = merged[down + row, across + column, 3]
+    return alpha if alpha.min() < 255 else None
+
+
+def is_solid(layers: list[Layer], box: tuple[int, int, int, int]) -> bool:
+    """Whether the lowest layer alone makes `box` solid and no other can change that, as in most
+    photographs. It looks at that layer's alpha and spares putting the layers together. `False` says
+    nothing."""
+    for k in range(1, len(layers)):
+        if layers[k].knockout != Knockout.NONE:
+            return False
+        # These two keep nothing of what lies below where the layer is clear.
+        if composite_of(layers[k]) in [Composite.LAYER, Composite.INTERSECTION]:
+            return False
+    return _covers(layers[0], box)
+
+
+def _covers(layer: Layer, box: tuple[int, int, int, int]) -> bool:
+    """Whether `layer`, the lowest one, shows in full in every pixel of `box`."""
+    if not layer.has_pixels() or layer.depth > 0 or not layer.visible:
+        return False
+    if is_masked(layer) or layer.knockout != Knockout.NONE:
+        return False
+    if opacity_of(layer, True) < 1.0:
+        return False
+    if layer.image.mode == "RGBA":
+        return _is_full(layer.image._bytes, u8(255), box)
+    if layer.image.mode == "RGBA;16":
+        return _is_full(layer.image._words, u16(65535), box)
+    return _is_full(layer.image._floats, f32(1.0), box)
+
+
+def _is_full[T: Number](
+    samples: Array[T, 3], most: T, box: tuple[int, int, int, int]
+) -> bool:
+    """Whether the alpha of `samples`, their fourth channel, is `most` or more all over `box`."""
+    left, top, right, bottom = box
+    fewer: Array[u8, 1] = Array.zeros(bottom - top, dtype=u8)
+    for row in prange(bottom - top):
+        for column in range(left, right):
+            if not samples[top + row, column, 3] >= most:
+                fewer[row] = 1
+                break
+    return int(fewer.max()) == 0

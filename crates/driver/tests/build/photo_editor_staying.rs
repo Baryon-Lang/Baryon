@@ -29,7 +29,7 @@ wrong: 0
 [] 4 True
 [] 4
 the layer has no filters to merge
-[]
+['Negative']
 4 [191 127  63] [191 127  63] False
 ";
 

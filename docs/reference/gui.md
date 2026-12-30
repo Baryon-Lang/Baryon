@@ -62,8 +62,8 @@ a turn that computes for a second leaves the buttons dead for a second.
 | `ui.button(label)` | `True` in the turn in which it was pressed |
 | `ui.check_box(label, on)` | Whether it is on now |
 | `ui.slider(label, value, low, high)` | The number it has now, always from `low` to `high` |
-| `ui.spin_box(label, value, low, high, step=1.0)` | The number it has now, typed or changed in steps, always from `low` to `high`. For an `int`, give it `int`s and it gives an `int`, right up to 15 digits |
-| `ui.text_field(label, value)` | The text it holds now |
+| `ui.spin_box(label, value, low, high, step=1.0)` | The number it has now, typed or changed in steps, always from `low` to `high`. For an `int`, give it `int`s and it gives an `int`, right up to 15 digits. `ui.focus_number(label)`, before the first turn of a dialog, gives it the keyboard with its number selected, so that a new one can be typed at once |
+| `ui.text_field(label, value)` | The text it holds now. `ui.focus_field(label)` gives it the keyboard, with the cursor after its text, and `ui.focus_field(label, 0, 5)` with the first five characters selected. `ui.selected_in(label)` says where the person is, as such a pair, or `None` when the field has not the keyboard, and `ui.leave_field()` takes the keyboard away |
 | `ui.list_box(label, rows, chosen)` | The place of the chosen row now, -1 for none; `rows` is a `list[str]` |
 | `ui.drop_down(label, rows, chosen)` | The same as `list_box` in one line: the rows open under it to choose another |
 | `ui.picture_list(label, rows, chosen)` | A `ListUse`: what the person did in a list whose rows have [small pictures and boxes, and can be pulled into order](#a-list-with-pictures) |
@@ -119,9 +119,9 @@ below their control open above it where there is more room, and scroll.
 ### A list with pictures
 
 `ui.picture_list` shows a `list[gui.Row]`, such as the layers of a picture. `Row(text, pictures, on,
-depth)` has small pictures before its text, each an `Array[u8, 3]`, a box that is ticked while it is
-`on`, and lies `depth` steps to the right. The list changes no row itself. It says what the person
-did, and the program does it:
+has_box, depth)` has small pictures before its text, each an `Array[u8, 3]`, a box that is ticked
+while it is `on`, and lies `depth` steps to the right. The list changes no row itself. It says what
+the person did, and the program does it:
 
 ```python
 use = ui.picture_list("Layers", rows, chosen)
@@ -139,6 +139,10 @@ if use.moved >= 0:
 | `switched` | The row whose box was clicked, or -1 |
 | `picture` | Which picture of the chosen row was clicked, or -1 |
 | `moved`, `to`, `depth` | The row that was pulled and let go, or -1, the row it was let go above, `len(rows)` below the last, and how far to the right |
+| `first`, `shown` | The highest row that is in sight, and how many are from there on: a program with many rows need only make the pictures of those |
+
+A row with `has_box=False` has no box. `row_height=72.0` makes the rows higher than the usual 40
+units of the desktop, and the pictures may be 8 units less than that.
 
 A line shows where a pulled row will go. Space turns the box of the chosen row, and the arrow keys,
 Home and End choose a row as in a `list_box`.
@@ -239,6 +243,7 @@ of it 7 to 20 ms.
 | Call | What it gives |
 | --- | --- |
 | `gui.open_file(ui, title, folder="", endings=[])` | The path of a file the person chose, or `None` |
+| `gui.open_file(ui, title, folder="", endings=[], preview=small)` | The same, and the dialog shows [pictures of the files](#pictures-of-the-files) |
 | `gui.save_file(ui, title, name="", folder="")` | The path to save under, or `None`. Nothing is written yet |
 
 Both show the folders and files in the program's own window until the person has chosen, as
@@ -252,6 +257,37 @@ if ui.button("Open"):
     if path is not None:
         photo = Image.open(path)
 ```
+
+### Pictures of the files
+
+`open_file` with `preview` shows a small picture before the name of each file, and at the right one
+of the chosen file, up to 256 units of the desktop wide and high. `gui` reads no pictures itself, so
+that a program without them stays small: `preview` is a function of the program's, which gets a path
+and a number of pixels and gives the picture, no wider and no higher than that. A file for which it
+raises an error has none.
+
+```python
+import gui
+from images import Image
+
+
+def small(path: str, side: int) -> Raises[Array[u8, 3], OSError | ValueError]:
+    photo = Image.open(path)
+    photo.thumbnail((side, side))
+    return photo.convert("RGB").to_array(u8)
+
+
+def main() -> Raises[None, gui.WindowError | ValueError]:
+    ui = gui.open("Photographs", 900, 600)
+    path = gui.open_file(ui, "Open a picture", endings=[".jpg", ".png"], preview=small)
+    if path is not None:
+        print(path)
+```
+
+The dialog makes the pictures one after another while the person does nothing, the chosen file's
+first and then those of the rows that show, and keeps them until another folder shows. What the
+person does meanwhile waits for the one picture that is being made: about 0.13 seconds for a JPEG
+photograph of 12 million pixels in a release build, on 4 cores.
 
 ## A small photo editor
 
@@ -327,8 +363,9 @@ is the window around it:
 | Control | What it does |
 | --- | --- |
 | File: New, Ctrl+N | A new picture beside the others, white, black or clear, of up to 100 million pixels |
-| File: Open, Ctrl+O | Opens a PNG, JPEG or BMP file as the lowest layer with a clear one above it to paint on, or an `.xcf` file, GIMP's own, or a `.psd` or `.psb` file, Photoshop's, with its layers |
-| File: Save as, Ctrl+S | A name that ends in `.xcf` keeps every layer, for this program and for GIMP, and one in `.psd` or `.psb` for Photoshop. Any other name saves what the window shows. A PNG file keeps all colours, or only greys, or 256, 64 or 16 colours, in which case it has 8 bits a sample and no notes of a camera; the size of the smaller file and its look show before Save, which Enter presses too |
+| File: Open, Ctrl+O | Opens a PNG, JPEG or BMP file as the lowest layer chosen, with a clear one above it to paint on, or an `.xcf` file, GIMP's own, or a `.psd` or `.psb` file, Photoshop's, with its layers |
+| File: Open as layer | Puts the picture of a file on a layer above the chosen one, in the middle, in place of beside this picture |
+| File: Save as, Ctrl+S | Begins with the name of the file that was opened. A name that ends in `.xcf` keeps every layer, for this program and for GIMP, and one in `.psd` or `.psb` for Photoshop. Any other name saves what the window shows. A PNG file keeps all colours, or only greys, or 256, 64 or 16 colours, in which case it has 8 bits a sample and no notes of a camera; the size of the smaller file and its look show before Save, which Enter presses too |
 | File: Close, Picture | Several pictures can be open. The list Picture turns to another, which keeps its layers, steps and place, and Close leaves the one that shows. One with changes since it was saved closes at the second time of asking |
 | Edit: Undo and Redo, Ctrl+Z and Ctrl+Y | Take back a stroke or a change of the layers, and make it again |
 | Brush, Soft | How far the brush reaches, in pixels of the picture, and how much of that is a soft edge, in percent. The keys `[` and `]` make it a fifth smaller or larger, past the 60 that the slider begins with, up to 500. An outline as large as the brush follows the mouse |
@@ -336,26 +373,31 @@ is the window around it:
 | Brush does, Strength | In place of the colours while the tool is Retouch: clone, heal, smudge, make lighter or darker, blur or sharpen what is on the layer; or push it along, grow, shrink or swirl it, which goes on while the button is down. Clone and Heal copy from the cross, which a click with Control sets; each stroke begins there again |
 | Threshold, Wherever it is | In place of the brush's two while the tool is Fill: how different from the place of the click a colour may look, 1 being the least an eye can see, and whether to fill it also where it does not hang together with the place |
 | Shape, Fades, Past its end | In place of the brush's two while the tool is Gradient: how the colours run, whether to nothing and not to the second colour, and what comes after the end |
-| Text, Size, Font | In place of the brush's two while the tool is Write: what to write, how large, in pixels of the picture, and in which of the installed fonts. The text gets a layer of its own where the button goes down, in the chosen colour, and dragging pulls it into place. A press on a text chooses it again, and these three and the colours then change it |
+| Text, Size, Font | In place of the brush's two while the tool is Write: what to write, how large, in pixels of the picture, and in which of the installed fonts. The text gets a layer of its own where the button goes down, in the chosen colour, and dragging pulls it into place. A press on a text chooses it again, and these controls and the colours then change it |
+| Typing on the picture | After a press with Write the keys are for the text: what is typed takes the place of a new text's words, or goes in where an old one was pressed, and a line in the picture shows where. Enter begins a new line, which the field Text shows as `¶`, the arrows go from letter to letter and from line to line, with Shift they select, and Escape ends the typing |
+| Left, Centre, Right | How the lines of a text lie: beginning together, each in the middle, or ending together |
+| B, I | Bold and italic letters: the font of that kind in the same family. A family that has none leaves the text as it is, and the window says so |
 | Path | In place of the brush's tip while the tool is Path: which of the picture's paths it is, or a new one. A click in the picture sets a point, and a pull while it is set bends the curve there. A click on the first point closes the curve. A point or one of its two handles can be pulled, Shift leaves the other handle where it is, a pull with Control gives a point new handles, a press on the line sets a point there, and Delete takes one out. "Select inside", or Enter, joins what the path goes round to the selection as Selects says, "Along edges" does so with an outline that follows the edges in the picture from each of 3 points or more to the next, "Paint along" goes round it with the brush, and "From selection" makes a path of the selection. Each change is a step, and files with layers keep the paths |
 | The colours | A click chooses one, and a click with the right button the second one, which a gradient ends in. The square beside them shows both |
 | The list of tools | What the left button does in the picture: paint on the chosen layer, erase from it, select a part, pick the colour under the mouse, pull the chosen layer about, write, retouch, fill all that looks like the place of a click, lay a gradient from where the button goes down to where it comes up, or draw a path. What is pulled over the edge is cut off, and comes back with another pull unless the picture was changed between |
-| Edit: Cut, Copy and Paste, Ctrl+X, Ctrl+C and Ctrl+V | Take what is selected of the chosen layer, or all of it, and put it on a layer of its own, in this picture, in the next one opened, or in another program. Paste also takes a picture that another program copied, of at most 64 million pixels, and puts it in the middle |
+| Edit: Cut, Copy and Paste, Ctrl+X, Ctrl+C and Ctrl+V | Take what is selected of the chosen layer, or all of it, and put it on a layer of its own, in this picture, in the next one opened, or in another program. Paste also takes a picture that another program copied, of at most 64 million pixels, and puts it in the middle. While the mask of a layer is painted, it goes into the mask |
 | Edit: Fill, Clear | Lay the colour on the chosen layer, or make it clear, where the picture is selected, or everywhere when nothing is |
-| Shape, Selects | In place of the text while the tool is Select: a box or an ellipse from corner to corner, a free line round what is wanted, or by a click what looks like that place and hangs together with it. That takes the place of what was selected, or with Shift is selected too, with Control is taken from it, and with both keys leaves what lies in both. "Selects" does the same without keys. A pull that begins inside the selection moves it |
+| Shape, Selects | In place of the text while the tool is Select: a box or an ellipse from corner to corner, a free line round what is wanted, or by a click what looks like that place and hangs together with it. The last four are boxes of a fixed shape, 3 to 2, 4 to 3, 16 to 9 and square, upright when the pull goes further down than across: with Crop to selection they cut a photograph for a print. That takes the place of what was selected, or with Shift is selected too, with Control is taken from it, and with both keys leaves what lies in both. "Selects" does the same without keys. A pull that begins inside the selection moves it |
 | Change, Width | Select all (Ctrl+A), nothing, or what was not selected (Ctrl+I). Soften the edge of the selection, let it grow or shrink, or select only its border, as far as Width says, in pixels of the picture. "Fine edges" finds hair and soft edges: it works out from the colours what belongs to the thing, up to Width away from the edge of a rough selection. "Uneven" bends the edge as if it were torn |
 | Kept | "Keep this" keeps what is selected by a name, also in files with layers. The menu then has it to select again, joined as Selects says, and to drop |
 | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down | Change the whole picture, every layer of it |
+| Squares | Two greys in turn, where the picture is clear. They are in the window alone: a file keeps those places clear, or white when its format has no room for that, as JPEG |
 | Edit: Scale, Canvas size | Ask for a width and a height, up to 100 million pixels. Scale brings all layers to that size, and one side follows the other unless "Keep its shape" is off. Canvas size leaves the layers as they are and adds clear room around them or cuts them off, with the picture at one of nine places. Enter agrees and Escape leaves |
 | Edit: Straighten | Shows the picture alone. A line drawn along the horizon, or along a wall, sets the angle that makes it level or upright, and a frame shows what is left. The angle can be typed too. "Cut off the corners" keeps only what is full to the corners |
 | Layer: New, Copy, Delete, Raise, Lower | Put a clear layer or a copy above the chosen one, take that one out, and swap it with the one above or below it |
 | Layers, Name | At the right of the window, the highest layer first, each with a small picture of itself and of its mask. A click chooses one, and the box before it hides or shows it. Pull a row to put the layer elsewhere, further right to put it into a group. Name is what the chosen one is called |
 | Layer: Add mask, Apply mask, Delete mask, Select by mask | Hide what is not selected of the layer without losing it; clear what the mask hides, or show all of it again; select what the mask shows |
+| Layer: Mask by brightness | A mask that shows the bright parts of the layer and hides the dark ones, as for two exposures of one place |
 | Layer: Merge down, Flatten | Lay the chosen layer on the one below for good, or make one layer of all |
 | Layer: Scale and turn | Shows a frame with handles round the layer, or round what is selected of it. Pull a corner or a side to scale, inside to move and outside to turn; Shift gives a corner any shape, and a turn steps of 15 degrees. The panel takes numbers, a slant and mirroring too, until Keep or Drop |
 | Mask, or a click on the second small picture, for a layer that has a mask | While it is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer and black hides it |
-| Filter | 61 filters for the chosen layer: Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges, Tiles, White balance, Warmth, Old photograph, Reduce noise, Smooth surfaces, Motion blur, Lens blur, Grain, Fine detail, Clear or solid, which leaves no half clear pixels, Ripples, Whirl and pinch, Lens, Ball, Relief, Newsprint, Mosaic, Wind, whose trails go to the left below 0, and Page curl. Negative, Grey and White balance act at once; the others show their settings |
-| A filter's settings | Take the place of the tools. The picture follows them until Keep, or Enter, makes them a step, or Drop, or Escape, puts the layer back. "Show it on the picture" shows the layer as it was. Levels and Curves, for all colours or one, show how many pixels are dark and light, and Auto sets the levels from that. A press on the curve sets a point, dragging pulls it, and a point pulled past the next one goes. In a picture above 1.5 million pixels the filter works on what the window shows, as small as it is shown, until the mouse lets go: a colour change of 24 million pixels then answers in less than a thirtieth of a second instead of up to half a second. Smooth surfaces, Motion blur and Lens blur take up to 13 seconds for that many, so the whole waits for Keep and only the small picture follows |
+| Filter | 61 filters for the chosen layer: Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges, Tiles, White balance, Warmth, Old photograph, Reduce noise, Smooth surfaces, Motion blur, Lens blur, Grain, Fine detail, Clear or solid, which leaves no half clear pixels, Ripples, Whirl and pinch, Lens, Ball, Relief, Newsprint, Mosaic, Wind, whose trails go to the left below 0, and Page curl. Negative and Grey act at once; the others show their settings |
+| A filter's settings | Take the place of the tools. The picture follows them until Keep, or Enter, makes them a step, or Drop, or Escape, puts the layer back. "Show it on the picture" shows the layer as it was. Levels and Curves, for all colours or one, show how many pixels are dark and light, and Auto sets the levels from that. After Pick: Black, Grey or White, a click in the picture makes what is there black, white or without colour, by the levels of red, green and blue; White balance does so for a grey by the light of each colour, as if the lamp had been another. What counts is the mean of 5 by 5 pixels, and a line says why when a place cannot be that. A press on the curve sets a point, dragging pulls it, and a point pulled past the next one goes. In a picture above 1.5 million pixels the filter works on what the window shows, as small as it is shown, until the mouse lets go: a colour change of 24 million pixels then answers in less than a thirtieth of a second instead of up to half a second. Smooth surfaces, Motion blur and Lens blur take up to 13 seconds for that many, so the whole waits for Keep and only the small picture follows. "Split view" has the picture without the filter at the left of a line, which the mouse pulls, and with it at the right. The menu Settings keeps the settings of the filter under a name, for any picture: they are in `baryon/photo_editor/filters.json` in the folder that `XDG_CONFIG_HOME` names, or in `~/.config` |
 | Adjust | Puts a layer above the chosen one that changes the colours of all below it, and none of their pixels: Levels, Curves, Brightness and contrast, Hue and saturation, Exposure, Black and white, One colour, Two shades, Few shades, Negative and Table from a file, which takes a look from a `.cube` file. When something is selected it works only there. Its settings show as those of a filter do |
 | Layer: Settings | In place of Effects while such a layer is the chosen one: opens its settings again. One from a Photoshop file may do more than the panel can show, and is then left as it is |
 | Layer: Effects | A shadow, a glow, an outline and one colour over the layer or the group, each with a colour, a strength and a size. They follow the layer when it is painted on or moved. A `.psd` file keeps them, and so it does adjustments; an `.xcf` file has no room for either |

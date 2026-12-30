@@ -24,7 +24,7 @@ from astrobaryon import units as u
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
-from astrobaryon_models_points import at_points, at_points_2d
+from astrobaryon_models_points import at_points, onto_points
 from astrobaryon_models_text import text_black_body
 from astrobaryon_units_equivalencies import C, C_AA_S, H, K_B
 
@@ -97,18 +97,12 @@ def cube(x: f64) -> f64:
 
 def lengths_in_hz(wavelengths: Array[f64, 1], metre_in_unit: f64) -> Array[f64, 1]:
     """`from_length` of each wavelength."""
-    out: Array[f64, 1] = Array.zeros(wavelengths.shape[0])
-    for k in range(wavelengths.shape[0]):
-        out[k] = from_length(wavelengths[k], metre_in_unit)
-    return out
+    return at_points(wavelengths, from_length, (metre_in_unit,))
 
 
 def energies_in_hz(energies: Array[f64, 1], joule_in_unit: f64) -> Array[f64, 1]:
     """`from_energy` of each energy."""
-    out: Array[f64, 1] = Array.zeros(energies.shape[0])
-    for k in range(energies.shape[0]):
-        out[k] = from_energy(energies[k], joule_in_unit)
-    return out
+    return at_points(energies, from_energy, (joule_in_unit,))
 
 
 def usable(frequency: f64) -> bool:
@@ -293,8 +287,9 @@ class BlackBodyNu(Struct, Fittable1DModel):
         finite."""
         if not all_usable(x):
             warn_invalid_light()
-        cubes = at_points(x, cube, ())
-        return at_points_2d(x, cubes, per_frequency_cubed, (temperature, scale))
+        values = at_points(x, cube, ())
+        onto_points(values, x, per_frequency_cubed, (temperature, scale))
+        return values
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,

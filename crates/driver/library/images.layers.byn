@@ -66,6 +66,8 @@ from images_layered import check, deepest, layered
 from images_limit import MOST_PIXELS
 from images_mixed import How, mixed
 from images_modes import mode_name
+from images_notes_layers import attached_notes, resources_of
+from images_print_files import PRINT, check_dpi, exif_with_dpi, print_resource
 from images_psd import PhotoshopPicture, photoshop_picture
 from images_texts import Text as Text
 from images_tiles import Pattern as Pattern
@@ -241,14 +243,19 @@ def save_layers(
     path: str, layers: list[Layer], size: tuple[int, int], *,
     channels: dict[str, Selection] | None = None, paths: dict[str, Path] | None = None,
     icc_profile: Array[u8, 1] | None = None, guides: Guides | None = None,
+    exif: Array[u8, 1] | None = None, xmp: Array[u8, 1] | None = None,
+    dpi: tuple[f64, f64] | None = None,
 ) -> Raises[None, OSError | ValueError]:
     """Saves `layers`, the lowest first, as an XCF file that GIMP 2.10 and later open, with `size`,
     the width and height of the picture. The file has colours when a layer has, and the depth of the
     deepest layer. `channels` are selections kept beside the layers under a name, which GIMP lists
     under Channels, `paths` are lines and shapes it lists under Paths, and `guides` lines to put
     things in line by, which only an XCF file keeps. `icc_profile` holds the bytes of the colour
-    profile that the samples have, `Profile.data` of `images.profiles`. A file at `path` is
-    replaced. The `layers` of an `Editor` do as well, and are copied when some lie in groups.
+    profile that the samples have, `Profile.data` of `images.profiles`, `exif` the notes of a
+    camera, `Exif.data` of `images.exif`, and `xmp` a caption, `Caption.to_xmp()` of
+    `images.captions`: they go in as they are, the place too. `dpi` says how many pixels are an
+    inch in print, across and down. A file at `path` is replaced. The `layers` of an `Editor` do as
+    well, and are copied when some lie in groups.
 
     Filters that stay on a layer of an `Editor` go along when GIMP 3 knows them, as
     `images.gimp_filters` says, which makes it a file for GIMP 3 alone. Of others the file holds
@@ -265,29 +272,43 @@ def save_layers(
 
     `ValueError` as for `merge_layers`, for a channel that is not as large as the picture, for
     a path with a place past 1e9 pixels, for a guide outside of the picture, and for a side longer
-    than 524288 pixels, 30000 in a PSD file and 300000 in a PSB file. Also for a layer that
+    than 524288 pixels, 30000 in a PSD file and 300000 in a PSB file, and for a `dpi` outside 1 to
+    30000. Also for a layer that
     Photoshop has no room for: in the mode `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`, `HSL_COLOR`,
     `GRAIN_EXTRACT` or `GRAIN_MERGE`, or composited by `LAYER` or `INTERSECTION`, and for one with
     an `Adjustment` in an XCF file, which has no place for it. `OSError` when the file cannot be
     written.
     """
     if is_listed(layers):
-        _write(path, copied_in_groups(layers), size, channels, paths, icc_profile, guides)
+        whole = copied_in_groups(layers)
+        _write(path, whole, size, channels, paths, icc_profile, guides, exif, xmp, dpi)
     else:
-        _write(path, layers, size, channels, paths, icc_profile, guides)
+        _write(path, layers, size, channels, paths, icc_profile, guides, exif, xmp, dpi)
 
 
 def _write(
     path: str, layers: list[Layer], size: tuple[int, int], channels: dict[str, Selection] | None,
     paths: dict[str, Path] | None, icc_profile: Array[u8, 1] | None, guides: Guides | None,
+    exif: Array[u8, 1] | None, xmp: Array[u8, 1] | None, dpi: tuple[f64, f64] | None,
 ) -> Raises[None, OSError | ValueError]:
     """What `save_layers` does, for layers that groups hold."""
     name = path.lower()
+    if dpi is not None:
+        check_dpi(dpi)
+    notes: Array[u8, 1] | None = None
+    if exif is not None:
+        notes = exif.copy() if dpi is None else exif_with_dpi(exif, dpi)
     if name.endswith(".psd") or name.endswith(".psb"):
         written_as(".psd .psb")
         is_large = name.endswith(".psb")
+        resources = resources_of(notes, xmp)
+        if dpi is not None:
+            resources.append((PRINT, print_resource(dpi)))
         photoshop_file(
-            layers, size[0], size[1], is_large, channels, paths, icc_profile
+            layers, size[0], size[1], is_large, channels, paths, icc_profile, resources
         ).tofile(path)
         return
-    written(layers, size[0], size[1], channels, paths, icc_profile, guides).tofile(path)
+    more = attached_notes(notes, xmp)
+    written(
+        layers, size[0], size[1], channels, paths, icc_profile, guides, more, dpi
+    ).tofile(path)

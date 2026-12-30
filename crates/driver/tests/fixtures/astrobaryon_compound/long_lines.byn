@@ -1,0 +1,39 @@
+"""Compounds and black bodies of a line long enough for every core give each point the bits that
+they give it in a short line."""
+from astrobaryon import units as u
+from astrobaryon.modeling.models import BlackBody, Const1D, Gaussian1D, Linear1D, Sine1D
+
+POINTS: Final = 140000  # above the length from which every core works
+PIECE: Final = 1000
+
+
+def main() -> Raises[None, ValueError]:
+    """Compares, and prints "done"."""
+    x = Array.linspace(-10.0, 10.0, POINTS)
+    first = Gaussian1D(5.0, 0.3, 1.2)
+    second = Linear1D(0.7, -0.2)
+    power = (Const1D(1.5) + Gaussian1D(1.0, 0.0, 3.0)) ** second.copy()
+    joined = (first + second * Sine1D(1.0, 0.3, 0.1)) / Const1D(3.0) - second
+    through = Linear1D(0.5, 1.0) | (first + second)
+    whole = [power(x), joined(x), through(x)]
+    for start in range(0, POINTS, PIECE):
+        piece = x[start:start + PIECE].copy()
+        parts = [power(piece), joined(piece), through(piece)]
+        for which in range(3):
+            for k in range(PIECE):
+                assert whole[which][start + k] == parts[which][k], f"{which} at {start + k}"
+    body = BlackBody(temperature=5000.0 * u.K)
+    lengths = (x + 11.0) * 1000.0
+    by_length = body(lengths * u.AA).value.copy()
+    by_energy = body(lengths / 5000.0 * u.eV).value.copy()
+    by_frequency = body(lengths * 1e11 * u.Hz).value.copy()
+    for start in range(0, POINTS, PIECE):
+        piece = lengths[start:start + PIECE].copy()
+        a = body(piece * u.AA).value.copy()
+        b = body(piece / 5000.0 * u.eV).value.copy()
+        c = body(piece * 1e11 * u.Hz).value.copy()
+        for k in range(PIECE):
+            assert by_length[start + k] == a[k], f"length at {start + k}"
+            assert by_energy[start + k] == b[k], f"energy at {start + k}"
+            assert by_frequency[start + k] == c[k], f"frequency at {start + k}"
+    print("done")

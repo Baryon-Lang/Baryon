@@ -209,10 +209,12 @@ def edited() -> Raises[None, OSError | ValueError]:
     editor.merge_down()
     print("merged", (editor.flat == before).all(), len(editor.layers[editor.chosen].effects))
     editor.undo()
+    editor.change_effects([Effect.color_overlay("red")])
     try:
         editor.save("edited.xcf")
     except ValueError as error:
         print(error.message)
+    editor.undo()
     editor.add_adjustment(Adjustment.invert())
     try:
         editor.change_effects([Effect.stroke()])

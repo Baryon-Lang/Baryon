@@ -1,0 +1,104 @@
+"""The part of `record_texts.py` that runs inside GIMP's own Python: saves files with text layers,
+or changes the texts of one that Baryon wrote. It uses only what GIMP's public API reference
+describes.
+"""
+
+import gi
+
+gi.require_version("Gegl", "0.4")
+gi.require_version("Gimp", "3.0")
+from gi.repository import Gegl, Gimp, Gio  # noqa: E402
+
+WORK = "/work/texts/"
+SIDE = Gimp.TextJustification
+
+
+def file_of(name):
+    """The file `name` in the work folder."""
+    return Gio.File.new_for_path(WORK + name)
+
+
+def save():
+    """Saves a picture of 160 by 120 pixels whose layers are texts, named for what is in them."""
+    image = Gimp.Image.new(160, 120, Gimp.ImageBaseType.RGB)
+    image.set_resolution(144.0, 144.0)
+    font = Gimp.Font.get_by_name("DejaVu Sans Book")
+
+    def put(name, words, size, at, unit=None):
+        layer = Gimp.TextLayer.new(image, words, font, size, unit or Gimp.Unit.pixel())
+        image.insert_layer(layer, None, 0)
+        layer.set_offsets(*at)
+        layer.set_name(name)
+        layer.set_hint_style(Gimp.TextHintStyle.NONE)
+        return layer
+
+    plain = put("Signs", 'é "q"\nback\\slash (x)', 14.0, (10, 5))
+    color = Gegl.Color.new("black")
+    color.set_rgba(0.2, 0.4, 0.9, 1.0)  # light, not sRGB numbers
+    plain.set_color(color)
+    put("Left", "Hxp\njfg\nHx", 24.0, (4, 6))
+    put("Center", "jf\nHxpq", 18.0, (12, -3)).set_justification(SIDE.CENTER)
+    right = put("Right", "jf\nHxpq", 30.5, (40, 20))
+    right.set_justification(SIDE.RIGHT)
+    right.set_line_spacing(7.0)
+    put("Points", "Hp", 12.0, (90, 60), Gimp.Unit.point())
+    put("Apart", "Hp", 12.0, (90, 60)).set_letter_spacing(3.0)
+    put("Indent", "Hp", 12.0, (90, 60)).set_indent(5.0)
+    put("Box", "words that go on", 12.0, (90, 60)).resize(40.0, 50.0)
+    put("Marks", "x", 12.0, (90, 60)).set_markup("<b>bold</b> not")
+    put("Outline", "Hp", 12.0, (90, 60)).set_outline(Gimp.TextOutline.STROKE_ONLY)
+    painted = put("Painted", "Hp", 12.0, (90, 60))
+    Gimp.context_set_foreground(color)
+    painted.edit_fill(Gimp.FillType.FOREGROUND)
+    Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("newer.xcf"), None)
+
+
+def save_filtered():
+    """Saves a picture of 160 by 120 pixels with texts that have filters."""
+    image = Gimp.Image.new(160, 120, Gimp.ImageBaseType.RGB)
+    font = Gimp.Font.get_by_name("DejaVu Sans Book")
+    for name, at, filters in [
+        ("Shadow", (10, 12), [("gegl:dropshadow", {"x": 3.0, "y": 4.0, "radius": 2.0}, True)]),
+        ("Two", (60, 60), [
+            ("gegl:invert-gamma", {}, True),
+            ("gegl:gaussian-blur", {"std-dev-x": 2.0, "std-dev-y": 2.0}, False),
+            ("gegl:dropshadow", {"x": 0.0, "y": 0.0, "radius": 0.0, "grow-radius": 3.0}, True),
+        ]),
+    ]:
+        layer = Gimp.TextLayer.new(image, name, font, 28.0, Gimp.Unit.pixel())
+        image.insert_layer(layer, None, 0)
+        layer.set_offsets(*at)
+        for operation, settings, is_visible in filters:
+            each = Gimp.DrawableFilter.new(layer, operation, operation)
+            for setting, value in settings.items():
+                each.get_config().set_property(setting, value)
+            each.update()
+            layer.append_filter(each)
+            each.set_visible(is_visible)
+    Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("filtered.xcf"), None)
+
+
+def change():
+    """Opens the file that `texts.byn` or `texts_filtered.byn` wrote, says what each text is and
+    which filters it has, and writes each anew."""
+    image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, file_of("written.xcf"))
+    for layer in image.get_layers():
+        if not layer.is_text_layer():
+            print("CHECK", layer.get_name(), "is no text", flush=True)
+            continue
+        size, unit = layer.get_font_size()
+        words, before = layer.get_text(), layer.get_offsets()[1:]
+        said = [words, layer.get_font().get_name(), round(size, 3), unit.get_name()]
+        said += [layer.get_justification().value_nick, round(layer.get_line_spacing(), 3)]
+        said += [[round(part, 4) for part in layer.get_color().get_rgba()]]
+        layer.set_text(words + " ")
+        layer.set_text(words)
+        kept = "stays" if layer.get_offsets()[1:] == before else "moved"
+        filters = [
+            each.get_operation_name() + ("" if each.get_visible() else " off")
+            for each in layer.get_filters()
+        ]
+        print("CHECK", layer.get_name(), said, kept, "at", before, filters, flush=True)
+
+
+{"save": save, "filter": save_filtered, "change": change}[ACTION]()  # noqa: F821

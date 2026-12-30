@@ -154,13 +154,21 @@ def settings_of(filter: Filter) -> list[Setting]:
         case Filter.BLUR:
             return [Setting("Radius", 0.0, 60.0, 4.0)]
         case Filter.SHARPEN:
-            return [Setting("Radius", 0.5, 20.0, 3.0), Setting("Amount", 0.0, 3.0, 0.6)]
+            return [
+                Setting("Radius", 0.5, 20.0, 3.0), Setting("Amount", 0.0, 3.0, 0.6),
+                Setting("Threshold", 0.0, 30.0, 0.0),  # in percent, so that noise stays as it is
+            ]
         case Filter.REMOVE_SPECKS:
             return [Setting("Radius", 1.0, 10.0, 2.0)]
         case Filter.EDGES:
             return [Setting("Amount", 0.0, 4.0, 1.0)]
         case Filter.TILES:
             return [Setting("Side", 2.0, 100.0, 16.0)]
+        case Filter.WHITE_BALANCE:
+            return [
+                Setting("Automatic", 0.0, 100.0, 100.0), Setting("Red", -100.0, 100.0, 0.0),
+                Setting("Green", -100.0, 100.0, 0.0), Setting("Blue", -100.0, 100.0, 0.0),
+            ]
         case Filter.WARMTH:
             return [Setting("Warmer", -100.0, 100.0, 0.0)]
         case Filter.OLD_PHOTOGRAPH:

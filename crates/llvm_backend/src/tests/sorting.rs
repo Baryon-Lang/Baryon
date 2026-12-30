@@ -80,6 +80,46 @@ fn sort_calls_the_runtime_with_the_element_type() {
     );
 }
 
+/// `def f(values: InOut[Array[f64, 1]]): values.sort()`, for the runtime's sort.
+fn sorted_array(database: &Database) -> Body<'_> {
+    let none = Type::new(database, TypeKind::None);
+    let array = Type::new(
+        database,
+        TypeKind::Array {
+            element: primitive(database, Primitive::Float(Float::F64)),
+            rank: 1,
+        },
+    );
+    let mut body = Body::new(none, span());
+    let values = body.push_local(array, parameter("values", Mode::InOut), span());
+    let flag = Operand::Constant(mir::Constant {
+        ty: primitive(database, Primitive::Bool),
+        value: mir::ConstantValue::Bool(false),
+    });
+    body.push_block(end(TerminatorKind::Call {
+        callee: mir::Callee::Builtin(mir::Builtin::Sort),
+        arguments: vec![
+            mir::Argument::InOut(values.into()),
+            mir::Argument::Owned(flag),
+        ],
+        destination: Local::RETURN.into(),
+        target: mir::BlockId::new(1),
+        error: None,
+    }));
+    body.push_block(end(TerminatorKind::Return));
+    body
+}
+
+/// A sort of an array of rank 1 passes its element pointer and its length along that axis (roadmap
+/// 2.71), with the number of `f64`, 10.
+#[test]
+fn sort_takes_an_array_of_rank_1() {
+    let database = Database::default();
+    let text = super::module(&database, &[("up", sorted_array(&database))]);
+    assert!(text.contains("i32 0, i32 1, i32 0\n"), "{text}");
+    assert!(text.contains(", i32 10, i1 zeroext false)\n"), "{text}");
+}
+
 /// `round(x, digits)` of an `f64` calls `baryon_rt_round_f64`, and of an `i64` calls
 /// `baryon_rt_round_i64` with the call's location, for its overflow panic.
 #[test]

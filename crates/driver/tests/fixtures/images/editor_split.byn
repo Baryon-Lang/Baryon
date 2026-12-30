@@ -1,0 +1,111 @@
+"""The two sides of the example photo editor's split view, for each panel that shows a filter."""
+
+import gui
+from adjusting import Adjusting
+from filters import Filter
+from images import Image
+from images.editing import Editor
+from panels import Panel, turn_of
+from split import Split
+from squares import Squares
+from staying import Staying
+from trial import Trial
+
+
+def told(
+    name: str, split: InOut[Split], panel: InOut[Panel], editor: InOut[Editor], wide: int = 8
+) -> Raises[None, RuntimeError | ValueError]:
+    """The two sides at one row, and whether the left one was taken again."""
+    squares = Squares.first()
+    is_new = split.take(panel, editor, squares, wide)
+    whole = (0, 0, editor.size[0], editor.size[1])
+    squares.follow(editor, whole, True, wide)
+    split.whole.lay(squares.seen if squares.are_there() else editor.shown, whole, int(split.line))
+    at = int(split.line)
+    print(name, split.whole.seen[5, at - 1, :], split.whole.seen[5, at, :], is_new)
+
+
+def begun(filter: Filter, editor: InOut[Editor]) -> Raises[Trial, RuntimeError | ValueError]:
+    """The panel of `filter`, which the picture shows."""
+    trial = Trial.begin(filter, editor.pixels())
+    trial.start(editor)
+    trial.change(editor)
+    return trial
+
+
+def split_at(line: f64) -> Split:
+    """A split view with its line there."""
+    split = Split.first()
+    split.is_on = True
+    split.line = line
+    return split
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (80, 60), "#4080c0"))
+    editor.choose(0)
+    split = split_at(40.0)
+    panel: Panel = begun(Filter.NEGATIVE, editor)
+    told("Trial", split, panel, editor)
+    # Only the columns between the old line and the new one are put together again.
+    part = split.whole.lay(editor.shown, (0, 0, 0, 0), 60)
+    assert part == (40, 0, 60, 60)
+    print("the line at 60", split.whole.seen[5, 59, :], split.whole.seen[5, 60, :])
+    assert split.whole.lay(editor.shown, (0, 0, 0, 0), 60) == (0, 0, 0, 0)
+    editor.undo()
+
+    split = split_at(40.0)
+    levels = begun(Filter.LEVELS, editor)
+    levels.values[2] = 1.0
+    panel = levels
+    split.take(panel, editor, Squares.first(), 8)
+    panel.change(editor)
+    told("other settings", split, panel, editor)
+    editor.undo()
+
+    clear = Editor.from_image(Image.new("RGBA", (80, 60), "#ffffff80"))
+    clear.choose(0)
+    split = split_at(8.0)
+    panel = begun(Filter.NEGATIVE, clear)
+    told("clear", split, panel, clear)
+
+    split = split_at(40.0)
+    hidden = begun(Filter.NEGATIVE, editor)
+    hidden.is_shown = False
+    panel = hidden
+    split.take(panel, editor, Squares.first(), 8)
+    print("hidden", split.whole.before[5, 5, :], editor.shown[5, 70, :])
+    editor.undo()
+
+    split = split_at(40.0)
+    panel = Adjusting.begin(Filter.NEGATIVE, editor)
+    told("Adjusting", split, panel, editor)
+    editor.undo()
+
+    # Two that stay: without the second, the first one still works.
+    begun(Filter.NEGATIVE, editor)
+    begun(Filter.NEGATIVE, editor)
+    split = split_at(40.0)
+    staying = Staying.begin(editor)
+    panel = staying.copy()
+    told("Staying", split, panel, editor)
+    staying._turn_to(0)
+    panel = staying.copy()
+    told("the first filter", split, panel, editor)
+    staying.filters = []
+    panel = staying
+    print("none left", turn_of(panel))
+
+    large = Editor.from_image(Image.new("RGB", (1600, 1200), "#4080c0"))
+    large.choose(0)
+    split = split_at(800.0)
+    panel = begun(Filter.NEGATIVE, large)
+    view = gui.view()
+    view.zoom = 0.25
+    view.place = gui.Box(0.0, 0.0, 400.0, 300.0)
+    small = panel.small(large, view)
+    split.take_small(panel, small, Squares.first(), 8)
+    panel.follow(small)
+    rows, columns, _ = small.editor.shown.shape
+    split.small.lay(small.editor.shown, (0, 0, columns, rows), 200)
+    print("small", split.small.seen[9, 199, :], split.small.seen[9, 200, :])

@@ -15,7 +15,7 @@ others. Everywhere else a group holds its layers in `Layer.layers`, which `neste
 into each other. A group in the list has no pixels, only a name, a mask and a look.
 """
 
-from images_layered import Layer
+from images_layered import Layer, is_masked
 
 
 class Deed(Enum):
@@ -65,7 +65,7 @@ def _plan(
                 tasks.append(Task(top, Deed.OPEN, True))
                 _plan(tasks, layers, start, top, depth + 1, True)
                 tasks.append(Task(top, Deed.CLOSE, is_lowest))
-            elif layers[top].opacity * layers[top].fill == 1.0 and layers[top].mask is None:
+            elif layers[top].opacity * layers[top].fill == 1.0 and not is_masked(layers[top]):
                 _plan(tasks, layers, start, top, depth + 1, is_lowest)
             else:
                 tasks.append(Task(top, Deed.COPY, is_lowest))
