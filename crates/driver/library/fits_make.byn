@@ -16,34 +16,36 @@ from fits_files import card_change, card_set, sums_set
 from fits_header_edit import edit_append, edit_find, edit_image, edit_insert
 from fits_header_edit import edit_keywords, edit_remove_card, edit_starts
 from fits_header_ops import entry_bool, entry_int, entry_str, op_text
-from fits_plan import joined
 from fits_tiles_header import plain
 from fits_tiles_header import value as field_of
 
+# The bytes of numbers turned at a time.
+_PIECE: Final = 32768
 
-def stored(raw: Array[u8, 1], kind: str) -> Array[u8, 1]:
+
+def stored(raw: Owned[Array[u8, 1]], kind: str) -> Array[u8, 1]:
     """The bytes `raw` of numbers of the type `kind`, in this machine's order, as a FITS file
     stores them: turned to big-endian, and a type FITS lacks, `i8` or an unsigned one, with its
-    top bit flipped, which is the shift `BZERO` stands for. Cost: one or two copies."""
-    if kind == "u8":
-        return raw.copy()
-    if kind == "i8":
-        flipped = raw.copy()
-        for at in range(len(flipped)):
-            flipped[at] = flipped[at] ^ u8(128)
-        return flipped
-    size = -bitpix_of(kind) // 8 if kind.startswith("f") else bitpix_of(kind) // 8
-    out: Array[u8, 1] = Array.zeros(0, u8)
+    top bit flipped, which is the shift `BZERO` stands for. Cost: the bytes are turned where they
+    are, a piece that stays in the processor's cache at a time."""
+    size = abs(bitpix_of(kind)) // 8
+    if size > 1:
+        for at in range(0, len(raw), _PIECE):
+            end = min(len(raw), at + _PIECE)
+            raw[at:end] = _turned(raw[at:end], size)
+    if kind == "i8" or kind.startswith("u") and size > 1:
+        for at in range(0, len(raw), size):
+            raw[at] = raw[at] ^ u8(128)
+    return raw
+
+
+def _turned(piece: Array[u8, 1], size: int) -> Array[u8, 1]:
+    """The bytes `piece` of numbers of `size` bytes, each number's in the other order."""
     if size == 2:
-        out = Array.frombuffer(raw, u16, byteorder=">").tobytes()
-    elif size == 4:
-        out = Array.frombuffer(raw, u32, byteorder=">").tobytes()
-    else:
-        out = Array.frombuffer(raw, u64, byteorder=">").tobytes()
-    if kind.startswith("u"):
-        for at in range(0, len(out), size):
-            out[at] = out[at] ^ u8(128)
-    return out
+        return Array.frombuffer(piece, u16, byteorder=">").tobytes()
+    if size == 4:
+        return Array.frombuffer(piece, u32, byteorder=">").tobytes()
+    return Array.frombuffer(piece, u64, byteorder=">").tobytes()
 
 
 def bitpix_of(kind: str) -> int:
@@ -198,21 +200,17 @@ def laid_out(records: list[str], layout: list[str]) -> list[str]:
     return out
 
 
-def hdu_bytes(
-    records: Owned[list[str]], data: Array[u8, 1], checksum: bool
-) -> Raises[Array[u8, 1], KeyError | ValueError]:
-    """One HDU as a file holds it: the header `records` and `data`, each filled to whole blocks.
-    Checksum cards are as `summed_header` says."""
-    size = (len(data) + 2879) // 2880 * 2880
-    datasum = 0
-    padded: Array[u8, 1] = Array.zeros(size, u8)
-    padded[: len(data)] = data
+def is_summed(records: list[str], checksum: bool) -> bool:
+    """Whether `summed_header` needs the sum of the data."""
+    return checksum or edit_find(records, "CHECKSUM") >= 0 or edit_find(records, "DATASUM") >= 0
+
+
+def filler(records: list[str]) -> int:
+    """The byte that fills the last block of an HDU's data: a space in a text table, as the standard
+    says, and 0 in any other."""
     if edit_find(records, "XTENSION") >= 0 and field_of(records, "XTENSION").find("'TABLE") >= 0:
-        # The standard fills a text table with spaces.
-        padded[len(data) :] = u8(32)
-    if checksum or edit_find(records, "CHECKSUM") >= 0 or edit_find(records, "DATASUM") >= 0:
-        datasum = fits_sum(padded, 0, size, 0)
-    return joined([summed_header(records, datasum, checksum).encode(), padded])
+        return 32
+    return 0
 
 
 def summed_header(

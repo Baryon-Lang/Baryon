@@ -1,0 +1,105 @@
+"""Internal file of the image library (roadmap 4.8.115): Symmetric Nearest Neighbour, which smooths
+a picture and keeps its edges. A program cannot import this file.
+
+Source: Harwood, Subbarao, Hakalahti and Davis, "A new class of edge-preserving smoothing filters"
+(Pattern Recognition Letters 6, 1987).
+
+The numbers are 64-bit floats, but only those of the few rows around the pixels at work are held at
+a time: a picture of 24 million pixels in floats is 768 MB, which takes longer to fetch from memory
+than to work on.
+"""
+
+from images_tables import Tables
+
+_PIECE: Final = 256  # pixels of a row that are worked on together, which fast memory holds
+
+
+def mean_of_nearer[T: Number](
+    samples: Array[T, 3], radius: int, tables: Tables, load: Callable[[T, Tables], f64],
+    share: Callable[[T, Tables], f64], store: Callable[[f64, Tables], T],
+    keep: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
+    """Of each two pixels that lie opposite each other around a pixel, up to `radius` rows and
+    columns away, the one whose colour is nearer to that of the pixel in the middle counts, and the
+    result is the mean of those and of the middle. Of two that are equally near, both count half.
+
+    `samples` are grey or red, green and blue, and with 2 or 4 channels the alpha last. With
+    `tables`, `load` gives the light of a colour's sample and `share` the alpha, `store` and `keep`
+    the way back. A colour counts by its alpha. Past the edges the nearest pixel repeats. The time
+    grows with the square of `radius`."""
+    rows, columns, held = samples.shape
+    result = samples.copy()
+    has_alpha, is_grey = held % 2 == 0, held < 3
+    high, wide = min(rows, 2 * radius + 1), min(columns, _PIECE + 2 * radius)
+    for row in prange(rows):
+        around = Array.zeros(4 * high * wide, f64)
+        top, bottom = max(0, row - radius), min(rows, row + radius + 1)
+        for start in range(0, columns, _PIECE):
+            left, right = max(0, start - radius), min(columns, start + _PIECE + radius)
+            for i in range(top, bottom):
+                for j in range(left, right):
+                    alpha = share(samples[i, j, held - 1], tables) if has_alpha else 1.0
+                    red = load(samples[i, j, 0], tables) * alpha
+                    green = red if is_grey else load(samples[i, j, 1], tables) * alpha
+                    blue = red if is_grey else load(samples[i, j, 2], tables) * alpha
+                    place = 4 * ((i - top) * wide + j - left)
+                    around[place], around[place + 1] = red, green
+                    around[place + 2], around[place + 3] = blue, alpha
+            size = (bottom - top, right - left)
+            for column in range(start, min(columns, start + _PIECE)):
+                red, green, blue, alpha = _mean(
+                    around, wide, size, row - top, column - left, radius
+                )
+                if has_alpha:
+                    result[row, column, held - 1] = keep(alpha, tables)
+                if not alpha > 0.0:
+                    red, green, blue, alpha = 0.0, 0.0, 0.0, 1.0  # a clear pixel is black
+                result[row, column, 0] = store(red / alpha, tables)
+                if not is_grey:
+                    result[row, column, 1] = store(green / alpha, tables)
+                    result[row, column, 2] = store(blue / alpha, tables)
+    return result
+
+
+def _mean(
+    source: Array[f64, 1], wide: int, size: tuple[int, int], row: int, column: int, radius: int
+) -> tuple[f64, f64, f64, f64]:
+    """The mean for the pixel at `row` and `column` of `source`, whose rows are `wide` pixels of
+    four numbers and of which `size` rows and columns count. Where they end within `radius` of the
+    pixel, the picture ends."""
+    rows, columns = size
+    is_inside = radius <= row and row < rows - radius
+    is_inside = is_inside and radius <= column and column < columns - radius
+    middle = 4 * (row * wide + column)
+    with unsafe:  # every place is inside, or `_place` holds it there
+        a, b = source.unchecked[middle], source.unchecked[middle + 1]
+        c, d = source.unchecked[middle + 2], source.unchecked[middle + 3]
+        red, green, blue, alpha = a, b, c, d
+        for down in range(-radius, 1):
+            for across in range(-radius, radius + 1 if down < 0 else 0):
+                step = 4 * (down * wide + across)
+                i, j = middle + step, middle - step
+                if not is_inside:
+                    i = _place(row + down, column + across, size, wide)
+                    j = _place(row - down, column - across, size, wide)
+                e, f = source.unchecked[i], source.unchecked[i + 1]
+                g, h = source.unchecked[i + 2], source.unchecked[i + 3]
+                p, q = source.unchecked[j], source.unchecked[j + 1]
+                r, s = source.unchecked[j + 2], source.unchecked[j + 3]
+                first = (e - a) ** 2 + (f - b) ** 2 + (g - c) ** 2 + (h - d) ** 2
+                second = (p - a) ** 2 + (q - b) ** 2 + (r - c) ** 2 + (s - d) ** 2
+                # 1, 0.5 or 0, without a branch that the processor would often guess wrongly.
+                part = 0.5 * f64(int(first <= second) + int(first < second))
+                rest = 1.0 - part
+                red = red + part * e + rest * p
+                green = green + part * f + rest * q
+                blue = blue + part * g + rest * r
+                alpha = alpha + part * h + rest * s
+    count = f64(((2 * radius + 1) * (2 * radius + 1) + 1) // 2)
+    return (red / count, green / count, blue / count, alpha / count)
+
+
+def _place(row: int, column: int, size: tuple[int, int], wide: int) -> int:
+    """Where the pixel is that is nearest to `row` and `column` within `size`."""
+    rows, columns = size
+    return 4 * (max(0, min(rows - 1, row)) * wide + max(0, min(columns - 1, column)))

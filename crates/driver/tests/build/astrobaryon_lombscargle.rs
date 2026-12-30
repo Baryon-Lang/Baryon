@@ -52,6 +52,23 @@ fn bad_periodograms_raise_astropy_s_errors() -> io::Result<()> {
     )
 }
 
+/// Periodograms and bootstraps divided among the cores give the bits of the undivided ones, and
+/// a fit that fails in one raises.
+#[test]
+fn periodograms_on_every_core_keep_their_bits() -> io::Result<()> {
+    prints(
+        "astrobaryon-lombscargle-shared",
+        include_str!("../fixtures/lombscargle/shared.byn"),
+        "slow True\n\
+         cython True\n\
+         scipy True\n\
+         chi2 True\n\
+         flexible True\n\
+         [1.         0.91333333 0.67333333 0.36666667 0.04      ]\n\
+         Singular matrix\n",
+    )
+}
+
 /// The reference page's example runs and prints the output the page shows.
 #[test]
 fn the_lombscargle_page_s_example_runs() -> io::Result<()> {

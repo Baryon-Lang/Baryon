@@ -2,8 +2,18 @@
 of `spread.py`: `marks.byn` compares them with what GIMP gave.
 """
 
-from images_colors import linear
-from images_spread import enhanced, equalized, hsv_stretched, stretched
+from images_colors import encoded, linear
+from images_hues import light_to_lch
+from images_spread import (
+    ALIKE,
+    equalized,
+    from_spread_hsv,
+    from_spread_lch,
+    spread_out,
+    stretched,
+    to_hsv,
+)
+from images_tables import no_tables, same, unchanged
 
 
 def spread_names() -> list[str]:
@@ -20,7 +30,11 @@ def spread(case: int, samples: Array[f64, 3]) -> Array[f64, 3]:
     if case == 2 or case == 3:
         return stretched(samples, case == 2)
     if case == 4:
-        return hsv_stretched(samples)
+        result = samples.copy()
+        spread_out(
+            result, no_tables(), same, to_hsv, from_spread_hsv, 0.0, same, unchanged, unchanged
+        )
+        return result
     if case == 6:
         return rounded(equalized(samples, 256))
     light = samples.copy()
@@ -29,7 +43,10 @@ def spread(case: int, samples: Array[f64, 3]) -> Array[f64, 3]:
             for channel in range(3):
                 light[row, column, channel] = linear(samples[row, column, channel])
     if case == 5:
-        return enhanced(light)
+        spread_out(
+            light, no_tables(), same, light_to_lch, from_spread_lch, ALIKE, same, encoded, linear
+        )
+        return light
     return stretched(light, case == 0)
 
 

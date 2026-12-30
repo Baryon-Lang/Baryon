@@ -1,0 +1,25 @@
+Knockout.GROUP alone: True True
+Knockout.GROUP in a group: True True
+Knockout.GROUP passing through: True True
+Knockout.LOWEST alone: True True
+Knockout.LOWEST in a group: True True
+Knockout.LOWEST passing through: True True
+Knockout.CLEAR alone: True True
+Knockout.CLEAR in a group: True True
+Knockout.CLEAR passing through: True True
+in part: True
+beside it: True
+with a line: [192 192 192 181  32  32]
+Knockout.GROUP RGB: Knockout.GROUP RGB True
+Knockout.GROUP RGBA: Knockout.GROUP RGBA True
+Knockout.LOWEST RGB: Knockout.LOWEST RGB True
+Knockout.LOWEST RGBA: Knockout.LOWEST RGB True
+Knockout.CLEAR RGB: Knockout.CLEAR RGBA True
+Knockout.CLEAR RGBA: Knockout.CLEAR RGBA True
+a Photoshop file has room for Knockout.LOWEST or Knockout.CLEAR, not for both
+a layer knocks out to the lowest, "Ground", which Photoshop takes only when that is a solid picture as large as the whole, without a mask
+an XCF file has no room for the knockout of "Top": save a .psd file, or merge the layers first
+in an editor: [120  24  84] [140 144 112]
+expected: [140 144 112 255]
+saved: [140 144 112]
+undone: [120  24  84]

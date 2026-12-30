@@ -652,10 +652,15 @@ One `exp` per point for a Gaussian, and a `sin`, a `cos` and a `sin` of twice th
 `AiryDisk2D`; one function of `math` or two per point for a wave, an exponential, a wavelet or a
 cluster profile, and none for a disk or a ring; one `gammaincinv` per call for a Sersic profile; one `wofz` per point for `Voigt1D`,
 about 32 complex terms; and one term per coefficient per point for a polynomial; one `pow` and one
-`expm1` per point for a black body. A table bisects each axis once per point. A compound makes an array per leaf and per operator, and its
-derivatives a row per parameter per operator. `fit_deriv` makes one array of one row per parameter
+`expm1` per point for a black body. A table finds its cell with one division
+per axis where its points have even steps, and bisects the axis where they do not. A compound makes
+an array per leaf and per operator, and its derivatives a row per parameter per operator. `fit_deriv` makes one array of one row per parameter
 and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 by 625 numbers.
 
+`Chebyshev2D` and `Legendre2D` take 256 points through each step together, and all seven polynomials
+share 16,384 points or more out between the cores, with the bits of one point alone. A
+`Chebyshev2D(2, 1)` image of a million pixels takes 19 ms on one core and 14 on four, where AstroPy
+takes 35, and a `Polynomial1D(5)` along a million points 5 and 2.5, where it takes 11.
 A functional model called at many points works them out on every core: a grid from 32,768 points on,
 about 181 by 181 pixels, and a line from 131,072 on, or from 4,000 for `Sersic2D`. The bits are
 those of one core. Smaller grids and lines, as a fit of one star has, stay on one core, where
@@ -671,7 +676,7 @@ in milliseconds, on a four-core 2.1 GHz Xeon beside AstroPy 8.0.3, which uses on
 | `Voigt1D` | 61 | 16 | 133 |
 | `PowerLaw1D` | 10 | 5.9 | 5.5 |
 | `BlackBody`, from wavelengths | 29 | 14 | 26 |
-| `Tabular1D` | 25 | 11 | 24 |
+| `Tabular1D` | 9.0 | 4.1 | 24 |
 
 On one core `PowerLaw1D`, `Sersic1D` and `Moffat2D` take 1.5 to 2 times AstroPy's time: it goes
 into `pow`, which Baryon rounds [correctly](array-functions.md#correct-rounding).

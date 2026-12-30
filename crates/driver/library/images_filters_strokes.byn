@@ -1,0 +1,126 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.15): strokes that follow what a picture shows,
+as GIMP's Van Gogh. A program imports `van_gogh` from `images.filters`.
+
+Sources: Cabral and Leedom, "Imaging vector fields using line integral convolution" (1993), for the
+mean along a line; Brox, Weickert, Burgeth and Mrazek, "Nonlinear structure tensors" (2006), and
+Kyprianidis and Doellner, "Image abstraction by structure adaptive filtering" (2008), for the
+direction of a picture where it has no edge itself.
+"""
+
+from images import Image
+from images_checks import check_radius, check_same_size
+from images_gauss import blurred_light
+from images_light import image_of, light_of, numbers_of
+from images_light_between import Four, by_alpha, read_linearly
+from images_relief import heights_of, slopes_at
+from images_solid import solid_mode
+from math import atan2, cos, floor, isfinite, pi, sin
+
+# The square of a slope too small to have a direction: a tenth of a step of 16 bits.
+_EVEN: Final = 1e-12
+
+
+def van_gogh(
+    image: Image,
+    guide: Image | None = None,
+    length: f64 = 10.0,
+    smoothness: f64 = 4.0,
+    across: bool = False,
+) -> Raises[Image, ValueError]:
+    """The picture drawn out into strokes that flow along its edges, as in a painting by Van Gogh.
+    Each pixel gets the mean colour of the line through it that goes `length` pixels both ways and
+    follows the edges of `guide`, or of the picture itself. With `across` it goes over them, which
+    blurs what is sharp and leaves the rest.
+
+    A blur of `smoothness` pixels carries the direction of an edge into the even places beside it. A
+    picture of noise with a photograph as its `guide` gives a texture that shows the photograph:
+
+    ```python
+    from images.render import noise
+
+
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("cypress.png")
+        van_gogh(photo).save("painted.png")
+        van_gogh(noise(photo.size, 2.0), photo, 20.0).save("texture.png")
+    ```
+
+    The time grows with `length`.
+
+    # Errors
+
+    `ValueError` when `guide` has another size, `length` is not from 0 to 10000 or `smoothness` is
+    not from 0 to 1000000.
+    """
+    check_radius(length, "length")
+    if length > 10000.0:
+        raise ValueError(f"length must be <= 10000, not {length}")
+    check_radius(smoothness, "smoothness")
+    if guide is None:
+        flow = flow_of(heights_of(numbers_of(image)), smoothness, across)
+    else:
+        check_same_size(image.size, guide.size)
+        flow = flow_of(heights_of(numbers_of(guide)), smoothness, across)
+    light = light_of(image)
+    by_alpha(light, False)
+    rows, columns, channels = light.shape
+    drawn = Array.zeros((rows, columns, channels), f32)
+    steps = int(length + 0.5)
+    for row in prange(rows):
+        for column in range(columns):
+            total: Four = Four(0.0, 0.0, 0.0, 0.0)
+            count = 1.0
+            for channel in range(channels):
+                total[channel] = f64(light[row, column, channel])
+            for way in range(2):
+                # A line has no front, so each step goes the way that turns the last one less.
+                right, low = f64(flow[row, column, 0]), f64(flow[row, column, 1])
+                if way == 1:
+                    right, low = -right, -low
+                x, y = f64(column), f64(row)
+                for step in range(steps):
+                    x, y = x + right, y + low
+                    j, i = int(floor(x + 0.5)), int(floor(y + 0.5))
+                    if j < 0 or i < 0 or j >= columns or i >= rows:
+                        break
+                    color = read_linearly(light, x, y)
+                    for channel in range(channels):
+                        total[channel] += color[channel]
+                    count += 1.0
+                    next, below = f64(flow[i, j, 0]), f64(flow[i, j, 1])
+                    if next * right + below * low < 0.0:
+                        next, below = -next, -below
+                    right, low = next, below
+            for channel in range(channels):
+                drawn[row, column, channel] = f32(total[channel] / count)
+    by_alpha(drawn, True)
+    return image_of(drawn, solid_mode(image))
+
+
+def flow_of(heights: Array[f32, 2], smoothness: f64, across: bool) -> Array[f32, 3]:
+    """The step of one pixel, right and down, along the edges at each place, or `across` them, and
+    none where there is not even one near."""
+    rows, columns = heights.shape
+    # The slope right times itself, right times down, and down times itself: a mean of these does
+    # not cancel out where a line has a dark side left and one right, as one of the slopes would.
+    products = Array.zeros((rows, columns, 3), f32)
+    for row in prange(rows):
+        around = (max(row - 1, 0), row, min(row + 1, rows - 1))
+        for column in range(columns):
+            beside = (max(column - 1, 0), column, min(column + 1, columns - 1))
+            right, down = slopes_at(heights, around, beside)
+            products[row, column, 0] = f32(right * right)
+            products[row, column, 1] = f32(right * down)
+            products[row, column, 2] = f32(down * down)
+    means = blurred_light(products, smoothness, smoothness, 0.0)
+    flow = Array.zeros((rows, columns, 2), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            first, both = f64(means[row, column, 0]), f64(means[row, column, 1])
+            last = f64(means[row, column, 2])
+            # Slopes too large for the numbers have no direction either.
+            if first + last > _EVEN and isfinite(first + last):
+                uphill = 0.5 * atan2(2.0 * both, first - last)
+                turn = uphill if across else uphill + 0.5 * pi
+                flow[row, column, 0], flow[row, column, 1] = f32(cos(turn)), f32(sin(turn))
+    return flow

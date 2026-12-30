@@ -1,0 +1,122 @@
+"""Internal file of the image library (roadmap 4.8.23.1): turns the planes of samples in a `.psd` or
+`.psb` file into images and masks. A program cannot import this file.
+
+`psd_parts` unpacks the planes, and `images_psd` makes layers of what this file gives.
+"""
+
+from images import Image
+from images.selections import Selection
+from images_colors import encoded
+from psd_parts import Plane, bad_psd
+from psd_read import PsdLayer
+
+
+def full_plane(given: PsdLayer) -> Plane:
+    """An alpha of 8 bits for `given` that hides nothing."""
+    return Plane(Array.fill((given.bottom - given.top, given.right - given.left), u8(255)))
+
+
+def is_soft(shares: Array[f32, 2]) -> bool:
+    """Whether some of `shares` lies between 0 and 1."""
+    rows, columns = shares.shape
+    for row in range(rows):
+        for column in range(columns):
+            if shares[row, column] > 0.0 and shares[row, column] < 1.0:
+                return True
+    return False
+
+
+def joined(
+    planes: list[Plane], channels: int, high: int, wide: int, depth: int
+) -> Raises[Image, OSError]:
+    """The image whose channels are `planes`, each `high` by `wide` samples, or a clear one. Floats
+    are light in the file, and sRGB numbers in the image."""
+    try:
+        if depth == 8 or len(planes) == 0:
+            samples: Array[u8, 3] = Array.zeros((high, wide, channels), u8)
+            for channel in range(len(planes)):
+                _put_bytes(samples, planes[channel].rows, channel)
+            return Image.fromarray(samples)
+        if depth == 16:
+            words: Array[u16, 3] = Array.zeros((high, wide, channels), u16)
+            for channel in range(channels):
+                _put_words(words, planes[channel].rows, channel)
+            return Image.fromarray(words)
+        if depth != 32:
+            raise bad_psd(f"it has layers of {depth} bits")
+        fine: Array[f32, 3] = Array.zeros((high, wide, channels), f32)
+        for channel in range(channels):
+            is_color = channels != 2 and channel < 3 or channel == 0
+            _put_floats(fine, planes[channel].rows, channel, is_color)
+        return Image.fromarray(fine)
+    except ValueError as error:
+        raise bad_psd(error.message)
+
+
+def _put_bytes(samples: InOut[Array[u8, 3]], rows: Array[u8, 2], channel: int) -> None:
+    """Writes a plane of 8 bits into a channel."""
+    high, wide, _ = samples.shape
+    for row in prange(high):
+        for column in range(wide):
+            samples[row, column, channel] = rows[row, column]
+
+
+def _put_words(samples: InOut[Array[u16, 3]], rows: Array[u8, 2], channel: int) -> None:
+    """The same for 16 bits."""
+    high, wide, _ = samples.shape
+    for row in prange(high):
+        for column in range(wide):
+            both = 256 * int(rows[row, 2 * column]) + int(rows[row, 2 * column + 1])
+            samples[row, column, channel] = u16(both)
+
+
+def _put_floats(
+    samples: InOut[Array[f32, 3]], rows: Array[u8, 2], channel: int, is_color: bool
+) -> None:
+    """The same for floats, light turned into an sRGB number when it `is_color`."""
+    high, wide, _ = samples.shape
+    numbers = Array.frombuffer(rows.tobytes(), f32, byteorder=">")
+    for row in prange(high):
+        for column in range(wide):
+            value = f64(numbers[row * wide + column])
+            samples[row, column, channel] = f32(encoded(value) if is_color else value)
+
+
+def shares_in(
+    plane: Plane, inside: tuple[int, int, int, int], outside: int, density: int, depth: int,
+    box: tuple[int, int, int, int],
+) -> Array[f32, 2]:
+    """How much a mask shows of each pixel in `box`, 0 to 1. `plane` has its samples for the part
+    `inside`, and elsewhere it is `outside`, of 255. A `density` below 255 lets more through. Both
+    boxes are a left, top, right and bottom in the picture."""
+    left, top, right, bottom = box
+    shares: Array[f32, 2] = Array.zeros((bottom - top, right - left), f32)
+    size = max(depth // 8, 1)
+    numbers: Array[f32, 1] = Array.zeros(0, f32)
+    if depth == 32:
+        numbers = Array.frombuffer(plane.rows.tobytes(), f32, byteorder=">")
+    has_samples = plane.rows.shape[0] > 0
+    wide = inside[2] - inside[0]
+    for row in prange(bottom - top):
+        for column in range(right - left):
+            y, x = row + top - inside[1], column + left - inside[0]
+            share = f64(outside) / 255.0
+            if has_samples and y >= 0 and y < inside[3] - inside[1] and x >= 0 and x < wide:
+                if size == 1:
+                    share = f64(plane.rows[y, x]) / 255.0
+                elif size == 2:
+                    both = 256 * int(plane.rows[y, 2 * x]) + int(plane.rows[y, 2 * x + 1])
+                    share = f64(both) / 65535.0
+                else:
+                    value = f64(numbers[y * wide + x])
+                    share = min(value, 1.0) if value > 0.0 else 0.0
+            shares[row, column] = f32(1.0 - (1.0 - share) * f64(density) / 255.0)
+    return shares
+
+
+def selection_of(shares: Array[f32, 2]) -> Raises[Selection, OSError]:
+    """The numbers of a mask as a selection."""
+    try:
+        return Selection.from_array(shares)
+    except ValueError as error:
+        raise bad_psd(error.message)

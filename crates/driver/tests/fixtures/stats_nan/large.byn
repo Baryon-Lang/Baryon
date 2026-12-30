@@ -1,0 +1,55 @@
+from math import inf, isnan, nan
+from stats import nanmax, nanmean, nanmin, nanstd, nansum
+
+
+def show(line: Array[f64, 1]):
+    """Prints what tells a long result apart from another: how many NaNs it holds, its sum without
+    them, and elements from its start, middle and end."""
+    print(isnan(line).sum(), nansum(line), line[0], line[1], line[line.size // 2], line[-1])
+
+
+def of_images(images: Array[f64, 3], axis: int):
+    """Prints every statistic of `images`, a stack of them, along `axis`."""
+    show(nansum(images, axis=axis).flatten())
+    show(nanmean(images, axis=axis).flatten())
+    show(nanstd(images, axis=axis, ddof=1).flatten())
+    show(nanmin(images, axis=axis).flatten())
+    show(nanmax(images, axis=axis).flatten())
+
+
+def of_matrix(matrix: Array[f64, 2]):
+    """Prints every statistic of `matrix` along each axis."""
+    for axis in range(2):
+        show(nansum(matrix, axis=axis))
+        show(nanmean(matrix, axis=axis))
+        show(nanstd(matrix, axis=axis, ddof=1))
+        show(nanmin(matrix, axis=axis))
+        show(nanmax(matrix, axis=axis))
+
+
+def main():
+    values = Array.zeros(210000)
+    for i in range(len(values)):
+        values[i] = ((i * 7919) % 100003) * 0.1 - 3000.0
+        if i * 31 % 17 == 0 or (1000 <= i and i < 1012):
+            values[i] = nan
+    of_matrix(values.reshape((3, 70000)).copy())
+    of_matrix(values.reshape((52500, 4)).copy())
+    of_matrix(values.reshape((420, 500)).copy())
+    images = values.reshape((7, 150, 200)).copy()
+    images[:, 3, 4] = nan
+    images[2, 5, :] = nan
+    images[6, 149, 199] = inf
+    images[0, 0, 1] = -inf
+    for axis in range(3):
+        of_images(images, axis)
+    # Short rows, many or few of them added onto each other, which are read many at a time.
+    for axis in range(3):
+        of_images(values.reshape((2, 35000, 3)).copy(), axis)
+        of_images(values.reshape((35000, 2, 3)).copy(), axis)
+        of_images(values.reshape((3500, 6, 10)).copy(), axis)
+        of_images(values.reshape((6, 3500, 10)).copy(), axis)
+        of_images(values.reshape((3, 70000, 1)).copy(), axis)
+    empty = Array.zeros((3, 0))
+    print(nansum(empty, axis=0), nanmean(empty, axis=0), nanstd(empty, axis=0))
+    print(nansum(empty, axis=1), nanmean(empty, axis=1), nanstd(empty, axis=1))
