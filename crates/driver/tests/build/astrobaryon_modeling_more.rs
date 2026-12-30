@@ -1,8 +1,8 @@
-//! `AstroBaryon`'s further models and fitters (roadmap 4.2.7.8): the waves, exponentials, power
-//! laws, cluster profiles, disks and Hermite series of `astrobaryon.modeling.models`, and
-//! `SimplexLSQFitter` and `FittingWithOutlierRemoval` of `astrobaryon.modeling.fitting`, against
-//! what `AstroPy` 8.0.3 recorded in `tests/fixtures/astrobaryon_functional_more/` and
-//! `tests/fixtures/astrobaryon_fitting_more/`.
+//! `AstroBaryon`'s further models and fitters (roadmap 4.2.7.8 and 4.2.7.12): the waves,
+//! exponentials, power laws, cluster profiles, disks and Hermite series of
+//! `astrobaryon.modeling.models`, and `SimplexLSQFitter` and `FittingWithOutlierRemoval` of
+//! `astrobaryon.modeling.fitting`, against what `AstroPy` 8.0.3 recorded in
+//! `tests/fixtures/astrobaryon_functional_more/` and `tests/fixtures/astrobaryon_fitting_more/`.
 
 use super::examples::prints;
 use super::{baryon_build, package, panic_report, stderr};
@@ -92,6 +92,63 @@ def main() -> Raises[None, ValueError | LinAlgError | NonFiniteValueError]:
     print(clipped.sum(), fitted.slope.value == wanted.slope.value, round(fitted.slope.value, 6))
 ";
     prints("one-weight-for-every-point", program, "1 True 2.0\n")
+}
+
+/// Lines of 131,100 points and grids of 32,870, long enough to be shared out between the cores,
+/// hold the bits the model gives at one point: every 23rd is compared.
+#[test]
+fn many_points_give_the_bits_of_one_point() -> io::Result<()> {
+    let program = r#"from astrobaryon import units as u
+from astrobaryon.modeling.models import (
+    AiryDisk2D, BlackBody, Gaussian1D, Gaussian2D, Moffat2D, PowerLaw1D, Sersic1D, Sersic2D,
+    Tabular1D, Tabular2D, Voigt1D,
+)
+
+ROWS: Final = 190
+COLUMNS: Final = 173
+POINTS: Final = 131100
+
+
+def main() -> Raises[None, ValueError]:
+    x, y = Array.zeros((ROWS, COLUMNS)), Array.zeros((ROWS, COLUMNS))
+    for i in range(ROWS):
+        for j in range(COLUMNS):
+            x[i, j] = f64(j) * 0.1
+            y[i, j] = f64(i) * 0.1
+    star = Gaussian2D(5.0, 9.0, 8.0, 3.0, 2.0, 0.4)
+    moffat = Moffat2D(5.0, 9.0, 8.0, 3.0, 2.5)
+    galaxy = Sersic2D(1.0, 5.0, 3.0, 9.0, 8.0, 0.4, 1.0)
+    airy = AiryDisk2D(5.0, 9.0, 8.0, 3.0)
+    table = Tabular2D(lookup_table=star(x, y), bounds_error=False)
+    stars, moffats, galaxies = star(x, y), moffat(x, y), galaxy(x, y)
+    rings, looked = airy(x, y), table(x, y)
+    strays = 0
+    for i in range(ROWS):
+        for j in range(i % 23, COLUMNS, 23):
+            a, b = x[i, j], y[i, j]
+            strays += int(stars[i, j] != star(a, b)) + int(moffats[i, j] != moffat(a, b))
+            strays += int(galaxies[i, j] != galaxy(a, b)) + int(rings[i, j] != airy(a, b))
+            strays += int(looked[i, j] != table(a, b))
+    print("grids", strays)
+    line = 0.5 + 0.0001 * Array.arange(f64(POINTS))
+    bell, voigt = Gaussian1D(5.0, 6.0, 1.2), Voigt1D(6.0, 1.0, 0.5, 0.3)
+    power, profile = PowerLaw1D(3.0, 1.0, 1.5), Sersic1D(2.0, 1.5, 4.0)
+    body, curve = BlackBody(5000.0 * u.K), Tabular1D(line, line * line)
+    bells, voigts, powers = bell(line), voigt(line), power(line)
+    profiles, curves = profile(line), curve(line)
+    light = body(line * 10000.0 * u.AA)
+    spots, lit = star(line, line), galaxy(line, line)
+    strays = 0
+    for k in range(0, POINTS, 23):
+        a = line[k]
+        strays += int(bells[k] != bell(a)) + int(voigts[k] != voigt(a))
+        strays += int(powers[k] != power(a)) + int(profiles[k] != profile(a))
+        strays += int(curves[k] != curve(a)) + int(spots[k] != star(a, a))
+        strays += int(lit[k] != galaxy(a, a))
+        strays += int(light.value[k] != body(a * 10000.0 * u.AA).value)
+    print("lines", strays, bells[POINTS - 1] > 0.0)
+"#;
+    prints("many-model-points", program, "grids 0\nlines 0 True\n")
 }
 
 /// The models' names, bounds and inverses, the ways to build a `Ring2D`, compounds of them,

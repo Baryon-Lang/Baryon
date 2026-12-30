@@ -68,6 +68,20 @@ fn colour_is_dragged_and_light_goes_by_stops() -> io::Result<()> {
     Ok(())
 }
 
+/// Each pixel of a warped picture comes from where the rule says, no part folds over another, what
+/// is beyond the brush stays, and an editor makes of the pieces of a stroke what the whole would.
+#[test]
+fn a_picture_is_pushed_grown_and_turned() -> io::Result<()> {
+    let found = printed_beside(
+        "images-warp",
+        include_str!("../fixtures/images/warp.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, WARPED);
+    Ok(())
+}
+
 /// A mark changes the same pixels whether they are looked for in a narrow box or a wide one, and a
 /// selection holds only numbers from 0 to 1.
 #[test]
@@ -108,6 +122,20 @@ True [(8192, [0]), (8192, [1])]
     Ok(())
 }
 
+/// What lies in a cage goes where its corners go: stretched, moved, dented as numbers worked out
+/// apart say, in every mode, and the rest of the picture stays.
+#[test]
+fn a_cage_takes_its_inside_along() -> io::Result<()> {
+    let found = printed_beside(
+        "images-cage",
+        include_str!("../fixtures/images/cage.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, CAGED);
+    Ok(())
+}
+
 /// Only the box that a mark can reach changes, and it changes as if the whole picture were worked
 /// on.
 #[test]
@@ -128,7 +156,7 @@ fn the_retouch_pages_print_what_they_say() -> io::Result<()> {
     page_holds(
         "image-retouch",
         include_str!("../../../../docs/reference/image-retouch.md"),
-        5,
+        7,
     )?;
     page_holds(
         "image-symmetry",
@@ -282,4 +310,78 @@ RGBA;F 2 heal 1451280.3701 0
 RGBA;F 2 dodge 1451280.3701 0
 RGBA;F 2 layer 1451280.3701 0
 RGBA;F fill 1551936.9810 12838
+";
+
+/// What `warp.byn` prints.
+const WARPED: &str = "\
+one mark, in hundredths of a pixel
+0
+0
+0
+many marks
+56
+151
+49.5 59.5
+0 0 0 0
+what stays
+True False
+True True
+True
+[255 255 255 255   0   0] [255 255 255 255   0   0]
+in an editor
+True without a stroke
+(30, 45, 160, 170)
+(50, 30, 175, 160)
+True
+True
+True
+True ['Stroke']
+True without a stroke
+(30, 45, 160, 170)
+(50, 30, 175, 160)
+True
+True
+True
+True ['Stroke']
+[1. 1. 1. 1. 1. 0. 0.] [1. 0. 0.]
+two tools in one stroke
+True
+True
+refused
+a place must be finite
+the amount of a push is 0 to 1, not 1.5
+a picture grows by more than -1 and at most 100, not -1.0
+a turn is at most 36,000 degrees, not inf
+a brush so small cannot go so far at once
+a brush so small cannot go so far at once
+a brush so small cannot go so far at once
+";
+
+/// What `cage.byn` prints.
+const CAGED: &str = "\
+stretched True
+outside True
+moved True
+old place True
+filled [0. 0. 1.] 0.0
+dent [0. 0. 0.] 0.166 0.294
+even True
+same True
+to a point True
+from a point [0.2 0.2 0. ]
+away True
+from away 0.005
+crossed True
+clear [0, 0, 0, 0] RGBA
+L L
+I;16 I;16
+RGB RGB
+RGB;16 RGB;16
+L;F L;F
+LA LA
+a cage has at least 3 corners, not 2
+a cage of 4 corners cannot get 3
+a corner must stay within 1e9 pixels of the picture
+a corner must stay within 1e9 pixels of the picture
+unknown color specifier: 'no colour'
 ";

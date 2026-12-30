@@ -38,6 +38,102 @@ are, and so is **Red Eye Removal**.
 | `temperature_gains` | Published: Krystek (1985). It differs a little from GIMP's |
 | `color_to_alpha` | Published: the manual says what the two thresholds do. Tried: how they act on each channel |
 
+## Empty edges and half clear pixels (`images_filters_clear`)
+
+| Function | Source |
+| --- | --- |
+| `crop_to_content` | Published: the manual says what Crop to Content and Zealous Crop take away. Our own: which corner gives the background, and the tolerance |
+| `threshold_alpha` | Published: the manual |
+| `semi_flatten` | Published: the manual, and the mix of `with_layer` in light |
+
+## Bending (`images_distort`, `images_light_between`, `images_filters_distorts`)
+
+What each filter is for and its settings are in GIMP's manual. The formulas are not from it.
+
+| Function | Source |
+| --- | --- |
+| `moved` | Published: Heckbert (1989), "Fundamentals of texture mapping and image warping", inverse mapping. Our own: the mean of up to 8 by 8 places where a picture shrinks |
+| `ripple`, `waves` | Our own: a wave of the height and the length given, across its way or along it |
+| `whirl_pinch` | Our own: the share (1 - d²)² of the turn, and the distance to the power of 4 to the power of -pinch |
+| `spherize` | Geometry: a cap of a ball seen from above, and its inverse |
+| `apply_lens` | Published: Snell's law, in half an ellipsoid of glass |
+| `lens_distortion` | Published: Brown (1966), "Decentering distortion of lenses", its two radial terms |
+| `polar_coordinates`, `kaleidoscope` | Geometry |
+| `shift` | Our own: a random whole number for each row |
+| `wind`, `value_propagate` | Our own, from what the manual says each does |
+| `blinds`, `curve_bend` | Geometry: a slat seen narrower by the cosine of its angle, and the way between two curves; the curves are those of `curves` |
+| `page_curl` | Geometry: a sheet rolled round a cylinder. Its shade and shadow are our choice |
+
+## Relief, prints and tiles (`images_filters_prints`, `images_filters_mosaic`)
+
+| Function | Source |
+| --- | --- |
+| `emboss` | Published: Lambert, *Photometria* (1760), the cosine law; the slope is Sobel's. The height is our choice, the luminance of the sRGB numbers |
+| `engrave` | Our own: a line in the middle of each band, as thick as keeps the mean light |
+| `newsprint` | Published: ordered halftones, the Euclidean spot function in the *PostScript Language Reference*, 3rd edition, chapter 6, and grey component replacement. The ranks of the places in a cell are geometry |
+| `mosaic` | Published: Voronoi tiles, with weights as in Aurenhammer, *Power Diagrams* (1987). Edges at 45 degrees lit by Lambert's law are our choice |
+| `video_degradation` | Our own: which of the three colours a pixel keeps |
+
+## Pictures seen through another (`images_filters_map`, `images_relief`)
+
+| Function | Source |
+| --- | --- |
+| `bump_map` | Published: Lambert, *Photometria* (1760), as for `emboss`. The three ways to bend a height are geometry: a line, a quarter of a circle and half a cosine wave |
+| `displace` | Published: the rule in GIMP's manual, whose four worked examples it gives. The polar form is our own |
+| `little_planet`, `panorama_view` | Published: Snyder, *Map Projections: A Working Manual* (1987), chapters 21 and 22, for the unit sphere |
+| `fractal_trace` | Published: Mandelbrot's z² + c. Which part of the picture a number shows is geometry |
+| `illusion` | Our own: half the picture, half a ring of copies |
+
+## Pictures laid in pieces (`images_filters_tiles`)
+
+| Function | Source |
+| --- | --- |
+| `tile`, `small_tiles` | Geometry: copies beside each other |
+| `tile_seamless` | Our own: the picture and the same moved by half its size, weighed by sin² and cos² of the way across |
+| `paper_tile` | Our own: pieces moved by random numbers |
+| `recursive_transform` | Geometry: one change of place made again and again. Porter and Duff, "Compositing digital images" (1984) for laying one copy on another |
+| `bloom` | Our own rule: scattered light in a lens is added to the picture, and a blur stands for the scattering. The smooth step where the glow sets in is the usual cubic |
+| `vignette` | Geometry: distances from the middle in five shapes. How the fade goes is our own |
+| `supernova` | Our own rule: light that falls as one over the distance, as the manual says, and rays whose strengths are drawn with `Philox` |
+| `sparkle` | Our own rule: straight rays that fade as the square of what is left of their length |
+| `gradient_flare` | Published: the manual names the parts of a flare and their settings. Our own: every rule, size, chance and colour |
+| `lens_flare` | Geometry: reflections in a lens lie on the line through the lamp and the middle of the picture. Their sizes, places and colours are our own |
+| `drop_shadow`, `inner_glow` | Geometry: the shape grown by the distances of `distance_map`, moved and blurred. Porter and Duff, "Compositing digital images" (1984) for laying the picture on its shadow |
+| `long_shadow` | Geometry: at each place the darkest thing on the line back to the light. The two ways to fade are our own |
+| `perspective_shadow` | Geometry: lines on level ground meet at the horizon (Alberti, *De pictura*, 1435) |
+| `bevel` | Published: Lambert, *Photometria* (1760), as for `emboss`. The two shapes of the edge are geometry: the distance to the edge, and a blurred shape |
+| `lift` | What the manual says that the Xach-Effect puts on a picture: a shadow, a rim and a shine. The numbers are our own |
+| `lighting` | Published: Phong, "Illumination for computer generated pictures" (Communications of the ACM 18, 1975); Lambert, *Photometria* (1760); Blinn and Newell, "Texture and reflection in computer generated images" (Communications of the ACM 19, 1976) for the surroundings; the inverse square law. The settings and their numbers are our own |
+| `on_plane`, `on_sphere`, `on_box`, `on_cylinder` | Published: Whitted, "An improved illumination model for shaded display" (Communications of the ACM 23, 1980) for a ray through each pixel; Williams, "Pyramidal parametrics" (Computer Graphics 17, 1983) for the smaller copies of a picture. Where a ray meets a body is geometry, and the light is that of `lighting` |
+| `cartoon`, `photocopy` | Published: Winnemöller, Kyprianidis and Olsen, "XDoG: an eXtended difference-of-Gaussians compendium" (Computers & Graphics 36, 2012), for ink where a fine blur is darker than a wide one. The curve from paper to ink and the settings are our own |
+| `oilify` | Published: Papari, Petkov and Campisi, "Artistic edge and corner enhancing smoothing" (IEEE Transactions on Image Processing 16, 2007), for places around a pixel that count by a power of how even they are. That the places are eight blurred ones beside the pixel, as the four windows of Kuwahara and others (1976), is our choice, and makes the cost independent of the radius |
+| `cubism` | Our own rule, after the strokes of Haeberli, "Paint by numbers" (Computer Graphics 24, 1990): squares in the colour of the picture under their middle |
+| `glass_tile` | Geometry: each brick is a lens that halves what lies behind it |
+| `apply_canvas` | Published: Peirce, "The geometry of cloth structure" (Journal of the Textile Institute 28, 1937), for round threads that go over and under each other; that they do so in a sine, and get thinner by chance, is our own. The light is that of `bump_map` |
+| `clothify` | Our own rule: chance dots, drawn out by the fast Gaussian of Young and van Vliet, one set across and one down. The light is that of `bump_map` |
+| `weave` | Geometry and our own rule: ribbons that bend in a sine, with threads by chance |
+| `van_gogh` | Published: Cabral and Leedom, "Imaging vector fields using line integral convolution" (SIGGRAPH 1993); Brox, Weickert, Burgeth and Mrázek, "Nonlinear structure tensors" (Image and Vision Computing 24, 2006), here with a Gaussian mean, as in Kyprianidis and Döllner, "Image abstraction by structure adaptive filtering" (2008), for the direction |
+| `superpixels` | Published: Achanta and others, "SLIC superpixels compared to state-of-the-art superpixel methods" (IEEE Transactions on Pattern Analysis and Machine Intelligence 34, 2012). Ours: each pixel looks at the clusters of its cell and the eight around, and islands stay |
+| `waterpixels` | Published: Machairas and others, "Waterpixels" (IEEE Transactions on Image Processing 24, 2015), and Meyer, "Topographic distance and watershed lines" (Signal Processing 38, 1994). Ours: the grid is of squares, and the water of a cell rises from its lowest pixel near the middle |
+| `brush_strokes` | Published: Litwinowicz, "Processing images and video for an impressionist effect" (SIGGRAPH 1997), and Hertzmann, "Painterly rendering with curved brush strokes of multiple sizes" (SIGGRAPH 1998). The strokes are straight, as in the first; bristles, relief and settings are our own |
+| `add_border` | GIMP's manual, "Add Border", which says how light each side is. That the corners are cut at a slant is our choice |
+| `fuzzy_border` | Our own rule: a square is there with a chance that falls evenly from the border inwards |
+| `round_corners` | Geometry |
+| `slide` | Published: ISO 1007, the sizes of 35 mm film for cameras. Where the letters stand is our choice |
+| `fog`, `old_photo` | Our own rules, from the noise of `images.render` and the filters above |
+| `stains` | Published: Deegan and others, "Capillary flow as the cause of ring stains from dried liquid drops" (Nature 389, 1997), for the dark rim, and Beer's law for how a layer darkens. The outline is our own |
+| `carve` | Lambert's law on the blurred stencil, as in `bump_map`, and a shadow of our own |
+| `chrome` | Published: Blinn and Newell, "Texture and reflection in computer generated images" (Communications of the ACM 19, 1976), for the mirror. The round edge is geometry, and the sky and the land are our own |
+| `depth_merge` | GIMP's manual, "Depth Merge", for what the settings do. How their numbers count and the straight ramp of `overlap` are our own |
+| `filmstrip` | Published: ISO 1007, as for `slide` |
+| `image_map` | Published: the HTML standard, "Image maps" |
+| `blend_frames`, `burn_in` | GIMP's manual for the names of the settings. The steps in light, the straight fall of the glow and its blurred light are our own |
+| `globe_frames`, `ripple_frames`, `wave_frames` | `on_sphere`, `displace` with the noise of `images.render`, and `waves`, moved a step from each picture to the next |
+| `antialias` | GIMP's manual names Scale3x. Published: Mazzoleni's rule, as "Pixel-art scaling algorithms" on Wikipedia gives it. Then the mean of the nine, in light |
+| `nl_filter` | The manual page of Netpbm's `pnmnlfilt`, which GIMP's manual points to, for the seven hexagons and the three ways. Published: Bednar and Watt, "Alpha-trimmed means and their relationship to median filters" (1984), and Lee, "Digital image enhancement and noise filtering by use of local statistics" (1980). What `alpha` counts in the last two ways is our own |
+| `neon` | Published: Canny, "A computational approach to edge detection" (1986), for the slope of a blurred picture. The scale is worked out so that a step from 0 to 1 gives 1 |
+| `hsv_noise`, `lch_noise` | GIMP's manual for what the settings do. The draws and the rule of `dulling` are our own |
+
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 
 | Function | Source |
@@ -48,7 +144,14 @@ are, and so is **Red Eye Removal**.
 | `brightness` | Published: the manual speaks of how dark or light a pixel is. Tried: eight measures. The sRGB number of the luminance fits both tools, to 0.00002 |
 | `hue_moved`, `hues_rotated` | Published: the manual. Not compared with GIMP. That it works in HSV is our choice |
 
-Color Exchange and Alien Map are left out. The manual does not say what they work out.
+Color Exchange is left out. The manual does not say what it works out.
+
+## Colours as signals (`images_signals`)
+
+| Function | Source |
+| --- | --- |
+| `alien` | Published: the manual speaks of a sine with a frequency and a phase for each channel. Read off: a sine fitted freely to 256 greys, at 28 pairs of a frequency and a phase, has its mean and its height at 0.5, one turn per unit of frequency, and the phase counted from the middle grey |
+| `cooled` | Published: brightness, the two colour differences and the 7.5 units of NTSC's black from SMPTE 170M, the display gammas 2.2 and 2.8 from ITU-R BT.470, and the limits of 50 and 110 units for composite video. Tried: whether GIMP puts the light or the numbers of the file in. Our own: `broadcast_safe` puts the light in, where GIMP puts the numbers |
 
 ## By other methods than GIMP's (`images_transfer`, `images_focus`)
 
@@ -61,6 +164,13 @@ NumPy and SciPy instead.
 | `variably_blurred` | Published: the manual for what the mask does, and Williams (1983) for mixing the two nearest of several blurs and for keeping the wide ones in larger cells. Our own: a mix with the variance asked for, a margin of cells, when the cells are doubled, and blurs that grow by the square root of 2, chosen by measuring how far the mix is from a true Gaussian |
 | `focus_shares` | Published: the manual, and Perlin and Hoffert (1989) for the midpoint. Our own: how the distance is measured in each shape |
 | `seamlessly_blurred` | Published: the manual |
+
+## Photographs (`images_filters_photos`)
+
+| Function | Source |
+| --- | --- |
+| `shadows_highlights` | Published: N. Moroney, "Local Color Correction Using Non-Linear Masking", IS&T/SID Eighth Color Imaging Conference, 2000, as equations 2 to 5 of J. G. Gomila Salas and J. L. Lisani, "Local Color Correction", Image Processing On Line, 2011. A strength for either end is ours. Not compared with GIMP, whose method is another. Within 2 of 255 steps of the formula in NumPy on SciPy's `gaussian_filter` |
+| `remove_red_eye` | Our own rule: the red becomes the mean of green and blue where it stands out by more than a threshold. Not compared with GIMP |
 
 ## Tone mapping and dithering (`images_range`, `images_stress`, `images_dither`)
 
@@ -178,6 +288,7 @@ than GIMP.
 | `grown`, `shrunk` | Published: Sternberg (1986). The disc of the pixels within the radius is our choice. GIMP's is another |
 | `border` | Published: the gradient of Rivest, Soille and Beucher (1993), and the manual's half inside, half outside |
 | `without_holes` | Published: Vincent (1993) |
+| `distorted` | Our own: each pixel reads the mask some way off, by value noise on a grid with the smooth step 3t² - 2t³. GIMP's Distort has other settings, which the manual calls hard to predict |
 | `traced` in `images_scissors` | Published: Mortensen and Barrett (1995) for the weights, and (1998) for the costs and the search. How far a way may leave its ends is our choice |
 | `cut_out` in `images_matting` | Published: Levin, Lischinski and Weiss (2006), solved as Hestenes and Stiefel (1952) and Tatebe (1993) describe. |
 | What is past the picture's edges, in all of them | Published: the manual's "Selected areas continue outside the image" |
@@ -235,6 +346,7 @@ Not built: gradients that follow an outline, and dithered ones.
 | Function | Source |
 | --- | --- |
 | `load_brush` | Published: the pages gbr and gih there, and GIMP's manual, "Creating animated brushes", for what chooses a picture. Measured: white in a grey brush paints in full. The speed that counts as full is our own |
+| `load_color_lookup` | Published: Adobe, "Cube LUT Specification", version 1.0. What it leaves open, letters beyond ASCII and words of single programs, is our own rule |
 | `load_palette`, `load_gradient`, `load_pattern` | Published: the pages gpl, ggr and pat of GIMP's developer site, https://developer.gimp.org/core/standards/. The order of the bytes in a pattern is not stated there; it is that of the files GIMP 2.10 installs |
 
 Read alike: 40 palettes and 58 patterns by a reader in Python, and 36 gradients by GIMP 2.10 itself,
@@ -263,7 +375,8 @@ GIMP's manual says what each filter of its Render menu is for. The random number
 GIMP's Solid Noise and Plasma have no function of their own: octaves of noise do the same. Not built
 of its Fractal Explorer: Barnsley 1 to 3, Spider and Man-o-War.
 
-## Retouching (`images.retouch`, `images_retouch_move`, `images_retouch_heal`, `images_retouch_light`)
+## Retouching (`images.retouch`, `images_retouch_move`, `images_retouch_heal`, `images_retouch_light`,
+`images_retouch_warp`, `images_retouch_cage`)
 
 | Function | Source |
 | --- | --- |
@@ -272,8 +385,24 @@ of its Fractal Explorer: Barnsley 1 to 3, Spider and Man-o-War.
 | `healed` | Published: Pérez, Gangnet and Blake (2003), "Poisson image editing", equations 2 to 7, solved as in Tatebe (1993), "The multigrid preconditioned conjugate gradient method". Within 0.000004 of 1 of SciPy's direct solver on 13,984 pixels |
 | `dragged` | Published: the upwind scheme of Courant, Isaacson and Rees (1952), "On the solution of nonlinear hyperbolic differential equations by finite differences". Equal to the same steps in NumPy |
 | `lit` | Published: photographic stops, and the lightness of CIE 15. The three ranges of tones are our own: Bernstein's polynomials (1912). Equal to the formula in NumPy |
+| `warp` | Published: reading a picture back along the inverse of a map, Heckbert (1989), as above; Catmull and Rom (1974), "A class of local interpolating splines". The marks, their fade (1 - t²)² and the length of their steps are our own rule. Equal to the formula for one mark within 0.01 of a pixel |
+| `cage` | Published: Floater (2003), "Mean value coordinates", Computer Aided Geometric Design 20; Hormann and Floater (2006), "Mean value coordinates for arbitrary planar polygons", ACM Transactions on Graphics 25. Our own: the moved polygon has the shares, so that the picture is read backwards; what is left behind; the soft edge. GIMP's manual names no method |
 
 Not built: GIMP's modes for keeping the strokes of a clone aligned.
+
+## Filters by GIMP's names (`images_gimp_names`, `images_gimp_tones`, `images_gimp_use`)
+
+These hand the settings that GIMP writes into a file to the functions above.
+
+| Function | Source |
+| --- | --- |
+| `settings_of` | Read off: the names, order and usual numbers in files that GIMP saved |
+| `leveled`, `curved` | Tried: a channel's own change comes first, then that of all channels |
+| `hues_turned` | Tried: what is set for all hues and for one range add up |
+| `browned`, `clipped`, `split`, `greyed` | Published: the manual says what each setting does. Tried: in which light |
+| the amount of Edge | Read off: GIMP's pictures at 1.5, 2 and 3 are the square root of the amount times what Sobel, gradient, Roberts and differential give here, and 1, 4, 4 and 2 times that |
+| `halved` | Read off: GIMP's picture of Laplace is half of ours |
+| how far a layer grows, and what lies past its edges | Read off: the size of the layer, and which pixels it then shows |
 
 ## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`,
 `images_fonts_tables`, `images_fonts_context`, `images_fonts_shape`, `images_fonts_postscript`,

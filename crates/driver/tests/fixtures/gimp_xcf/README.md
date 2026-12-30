@@ -23,6 +23,18 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `paths-*.xcf`, `paths-*.txt`, `paths.npy` | Files with paths: GIMP 3.2.2 saved `newer`, and GIMP 2.8.22 the three `older` ones; the points GIMP 3.2.2 finds in each; and how much it selects by the paths of `newer` |
 | `paths.byn`, `written-paths.xcf` | The program that opens those and saves the newer one again (roadmap 4.8.18.6), and the file it writes, in which GIMP finds the same points and by which it selects the same |
 | `record_paths.py`, `inside_gimp_paths.py`, `inside_gimp_2_8_paths.scm` | The scripts that write and check them, the last two run by GIMP |
+| `texts-newer.xcf`, `texts-older.xcf` | Files with text layers (roadmap 4.8.18.7) that GIMP 3.2.2 and GIMP 2.8.22 saved |
+| `texts.byn`, `texts-printed.txt`, `written-texts.xcf` | The program that reads them, writes the texts anew and saves them, what it prints, and the file, whose texts GIMP changes without moving them |
+| `record_texts.py`, `inside_gimp_texts.py`, `inside_gimp_2_8_texts.scm` | The scripts that write and check them, the last two run by GIMP |
+| `filters.xcf`, `filters-seen.xcf` | 54 layers of 16 bits, each with a filter that GIMP 3.2.2 keeps (roadmap 4.8.18.5), and what GIMP shows of each |
+| `filters-more.xcf`, `filters-more-seen.xcf` | 26 more of them, with the six filters of roadmap 4.8.10.36 |
+| `filters-stack.xcf`, `filters-stack-seen.xcf` | Filters one after the other, one that is off, one on a masked layer in a group, and what GIMP shows |
+| `filters-group.xcf`, `filters-mask.xcf`, `filters-mode.xcf`, `filters-part.xcf`, `filters-unknown.xcf` | Files whose filters are refused |
+| `filters.byn` | The program that opens those for [`gimp_filters.rs`](../../build/gimp_filters.rs) |
+| `filters_written.byn`, `written-filters-stack.xcf` | The program that saves the first three files again (roadmap 4.8.10.32), and one of the files it writes |
+| `check_filters.py` | Has GIMP open what that program writes and compares: each of the 80 layers, and the stack, looks the same within 2e-5 |
+| `filters_odd.byn` | The program that opens files with filters that GIMP would not write, which it makes from `filters-part.xcf` |
+| `filters.py`, `record_filters.py`, `inside_gimp_filters.py` | The filters with their settings, and the scripts that write the files, the last run by GIMP |
 | `tell.byn` | Prints a stack, for both programs |
 | `record.py`, `inside_gimp.py` | The scripts that write the files, the second run by GIMP |
 | `record_older.py`, `inside_gimp_2_8.scm` | The same for GIMP 2.8, which `../gimp/prepare_gimp.sh` unpacks too |
@@ -56,4 +68,12 @@ The specification leaves these open:
 | The strokes in `PROP_PATHS` | In one row. Each starts at its first node; the handle before that comes last when the stroke is closed, and is left out when it is open |
 | What the length of a path counts from version 18 on | Its properties too |
 | The order of the paths | The topmost first |
+| The order of a layer's filters | The one used last comes first |
+| The mode of a filter that is not mixed with what it changes | 62, Replace |
+| The mask of a filter that changes the whole layer | One of zeros, as large as the layer |
+| A colour in a filter's setting | The name of how it is written, such as `R'G'B'A float`, how many bytes follow, those, with the lowest byte first, and the length of a colour profile |
+| The setting `config` of Levels, Curves and Hue-Saturation | A text of names in brackets, each with its values after it. GIMP draws a curve by the 256 `samples`, not by the points |
+| The version of a filter | `1:0` for `gegl:exposure` and `0:0` for the others of the table. GIMP drops a filter with another |
+| The place of a filter's mask | 0 does for the whole layer |
+| Saved channels in a file of version 22 | The pointer to their pixels is enough, with nothing after it for filters: GIMP 3.2.2 opened `filters-stack.xcf`, saved again with a box and an ellipse kept as channels, without a warning, and found all filters and both channels |
 | What a mask or a saved channel holds in a file of linear or sRGB samples | Shares that count as they are, in both |

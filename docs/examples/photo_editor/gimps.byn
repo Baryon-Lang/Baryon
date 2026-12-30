@@ -1,0 +1,209 @@
+"""The filters that GIMP kept on a layer of an `.xcf` file, in the photo editor: the settings of one
+of them, shown with GIMP's names for them.
+"""
+
+import gui
+from images import Image
+from images.editing import LayerFilter
+from images.gimp_filters import settings_of, with_filters
+
+# The settings that are on or off.
+_SWITCHES: Final = (
+    "clip-extent high-precision horizontal vertical keep-sign srgb preserve-luminosity keep-colors "
+    "perceptual clip-low clip-high cpn-1-keep cpn-2-keep cpn-3-keep normalize alpha-weight alpha "
+    "flip-x flip-y full-z tileable"
+)
+# Those that count pixels, which are fewer when the picture is drawn small.
+_IN_PIXELS: Final = (
+    "std-dev std-dev-x std-dev-y radius radius1 radius2 length size-x size-y offset-x offset-y "
+    "x y grow-radius"
+)
+# Those that take whole numbers, where they are not switches, pixels or choices.
+_WHOLE: Final = "angle iterations levels percentile alpha-percentile averaging"
+# The choices, counted from 0 in the order of GIMP's list.
+_CHOICES: Final = (
+    "filter abyss-policy algorithm border-behavior channel mode norm neighborhood aa-factor "
+    "colorspace color-model grow-shape metric edge-handling x-component y-component border "
+    "output-mode"
+)
+# Those that a small picture shows only when all of the picture is in it.
+_NEED_WHOLE: Final = (
+    "gegl:stretch-contrast gegl:stretch-contrast-hsv gegl:color-enhance gegl:pixelize "
+    "gegl:distance-transform"
+)
+_SLOW: Final = (
+    "gegl:mean-curvature-blur gegl:motion-blur-linear gegl:median-blur gegl:dropshadow"
+)
+
+
+def is_gimps(filter: LayerFilter) -> bool:
+    """Whether `filter` has one of GIMP's names, and not one of this program's own."""
+    return filter.name.startswith("gegl:") or filter.name.startswith("gimp:")
+
+
+def label_of(filter: LayerFilter) -> str:
+    """What the panel calls `filter`: `Box blur` for `gegl:box-blur`."""
+    if not is_gimps(filter):
+        return filter.name.copy()
+    return _plain(filter.name.split(":")[1])
+
+
+def waits_for(filter: LayerFilter) -> bool:
+    """Whether a large picture is to wait for Keep, since `filter` takes seconds for it."""
+    return filter.name in _SLOW.split() or needs_all(filter)
+
+
+def needs_all(filter: LayerFilter) -> bool:
+    """Whether any part of the picture may change what `filter` makes of another."""
+    return filter.name in _NEED_WHOLE.split()
+
+
+def made_as_gimp(
+    filter: LayerFilter, layer: Image, step: f64
+) -> Raises[Image, ValueError]:
+    """What `filter` makes of `layer`, a pixel of which is `step` pixels of the picture wide."""
+    if step == 1.0:
+        return with_filters(layer, [filter.copy()])
+    drawn = filter.copy()
+    at = 0
+    for name, usual in settings_of(filter.name):
+        if name in _IN_PIXELS.split() and at < len(drawn.settings):
+            smaller = drawn.settings[at] / step
+            is_whole = not name.startswith("std-dev") and name not in ["x", "y"]
+            if is_whole and drawn.settings[at] >= 1.0:
+                smaller = max(float(round(smaller)), 1.0)
+            drawn.settings[at] = smaller
+        at += len(usual)
+    if filter.name == "gegl:gaussian-blur" and min(drawn.settings[0], drawn.settings[1]) < 1.0:
+        drawn.settings[2] = 0.0  # a small one is always the exact one
+    return with_filters(layer, [drawn])
+
+
+class Row(Struct):
+    """A number that the panel shows."""
+
+    label: str
+    place: int  # which of the filter's settings it is
+    step: f64  # by how much a button changes it, 0 for one that is on or off
+
+
+class OfGimp(Struct):
+    """A filter of GIMP while a person changes its settings."""
+
+    before: Image  # what it works on
+    filter: LayerFilter
+    part: int  # which of `parts_of` the panel shows
+
+    def begin(filter: LayerFilter, layer: Image) -> OfGimp:
+        """`filter` as a layer kept it, on `layer`."""
+        return OfGimp(layer.copy(), filter.copy(), 0)
+
+    def kept(self) -> LayerFilter:
+        """The filter with its settings as they are."""
+        return self.filter.copy()
+
+    def made(self) -> Raises[Image, RuntimeError | ValueError]:
+        """The layer after the filter."""
+        if not self.filter.visible:
+            return self.before.copy()
+        return made_as_gimp(self.filter, self.before, 1.0)
+
+    def panel(
+        self: InOut[Self], ui: InOut[gui.Ui], view: gui.View
+    ) -> Raises[bool, RuntimeError | ValueError]:
+        """Shows the settings for this turn, and gives whether one of them changed. A number that
+        the filter cannot take changes nothing, and nor does the mouse in the picture, which `view`
+        shows."""
+        parts = parts_of(self.filter.name)
+        if len(parts) > 0:
+            self.part = max(ui.drop_down("For", parts, self.part), 0)
+        if self.filter.name == "gimp:curves":
+            ui.text("Its curves are changed in GIMP.")
+        was = self.filter.copy()
+        changed = False
+        for row in rows_of(self.filter.name, self.part):
+            now = was.settings[row.place]
+            if row.step == 0.0:
+                if ui.check_box(row.label, now != 0.0) != (now != 0.0):
+                    self.filter.settings[row.place] = 1.0 if now == 0.0 else 0.0
+                    changed = True
+                continue
+            new = ui.spin_box(row.label, now, -1.0e6, 1.0e6, row.step)
+            if new != now:
+                self.filter.settings[row.place] = new
+                changed = True
+        if changed:
+            try:
+                with_filters(Image.new("RGBA", (4, 4), "gray"), [self._shown()])
+            except ValueError:
+                self.filter = was.copy()
+                changed = False
+        visible = ui.check_box("Show it on the picture", self.filter.visible)
+        changed = changed or visible != self.filter.visible
+        self.filter.visible = visible
+        return changed
+
+    def _shown(self) -> LayerFilter:
+        """The filter as if it was used."""
+        return LayerFilter(self.filter.name.copy(), self.filter.settings.copy())
+
+
+def parts_of(name: str) -> list[str]:
+    """The colours, or columns of numbers, that the filter called `name` has settings for, or none
+    when it has one set."""
+    if name == "gimp:levels":
+        return ["All colours", "Red", "Green", "Blue", "Alpha"]
+    if name == "gimp:hue-saturation":
+        return ["All colours", "Red", "Yellow", "Green", "Cyan", "Blue", "Magenta"]
+    if name == "gegl:convolution-matrix":
+        return ["Column a", "Column b", "Column c", "Column d", "Column e", "The rest"]
+    return []
+
+
+def rows_of(name: str, part: int) -> Raises[list[Row], ValueError]:
+    """The settings to show of the filter called `name`, for a `part` of `parts_of`."""
+    rows: list[Row] = []
+    if name == "gimp:levels":
+        labels = ["Low input", "High input", "Gamma", "Low output", "High output"]
+        for k, label in enumerate(labels):
+            rows.append(Row(label.copy(), 3 + 5 * part + k, 0.05))
+        return rows
+    if name == "gimp:hue-saturation":
+        for k, label in enumerate(["Hue", "Saturation", "Lightness"]):
+            rows.append(Row(label.copy(), 3 * part + k, 0.05))
+        rows.append(Row("Overlap", 21, 0.05))
+        return rows
+    if name == "gimp:curves":
+        return rows
+    place = 0
+    is_matrix = name == "gegl:convolution-matrix"
+    for setting, usual in settings_of(name):
+        if is_matrix and min(place // 5, 5) != part:
+            place += 1
+            continue
+        is_channel = is_matrix and setting in ["red", "green", "blue"]
+        if is_channel or setting in _SWITCHES.split():
+            step = 0.0
+        elif setting.endswith("phaseshift"):
+            step = 10.0
+        elif setting.endswith("temperature"):
+            step = 100.0
+        elif setting.startswith("std-dev"):
+            step = 0.5
+        elif setting in f"{_IN_PIXELS} {_WHOLE} {_CHOICES}".split():
+            step = 1.0
+        else:
+            step = 0.05
+        for k in range(len(usual)):
+            label = _plain(setting)
+            if len(usual) > 1:
+                label = f"{label}, {["red", "green", "blue", "alpha"][k]}"
+            if name != "gimp:colorize" or setting != "color":  # which says the same once more
+                rows.append(Row(label, place, step))
+            place += 1
+    return rows
+
+
+def _plain(name: str) -> str:
+    """`box-blur` as `Box blur`."""
+    return name.replace("-", " ").capitalize()

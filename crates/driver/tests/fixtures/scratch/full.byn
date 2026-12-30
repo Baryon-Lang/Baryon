@@ -1,0 +1,45 @@
+"""Makes arrays of zeros, which take memory only once they are written, until one lies on disk, and
+uses that one. Each counts as if it were full, so this needs no full memory."""
+
+import scratch
+from sys import argv
+
+
+def is_on_disk() -> Raises[bool, OSError | ValueError]:
+    """Whether a file that has no name in `/var/tmp` lies in the memory of this program."""
+    with open("/proc/self/maps") as maps:
+        for line in maps:
+            if "/var/tmp/" in line and "(deleted)" in line:
+                return True
+    return False
+
+
+def used(last: Owned[Array[f64, 1]], is_copied: bool) -> None:
+    """Reads and writes an array, and frees it."""
+    print(last.sum())
+    for i in range(0, len(last), 4096):
+        last[i] = 1.0
+    last[-1] = 0.5
+    print(last.sum())
+    if is_copied:
+        # The copy goes to the disk too.
+        print((last.copy() + 1.0).sum() - f64(len(last)))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    does_ask = argv[1] == "ask"
+    if does_ask:
+        scratch.allow()
+    arrays: list[Array[f64, 1]] = []
+    # 256 MiB and one number, for 256 GiB at most.
+    for _ in range(1024):
+        arrays.append(Array.zeros(33554433, f64))
+        if is_on_disk():
+            break
+    print("on disk", is_on_disk(), len(arrays) > 1)
+    used(arrays.pop(), does_ask)
+    print("on disk", is_on_disk())
+    # A text never goes there.
+    text = "a" * 70_000_000
+    text += "b" * 70_000_000
+    print(len(text), text[69_999_999:70_000_001])

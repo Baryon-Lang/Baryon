@@ -1,0 +1,338 @@
+"""Internal file of the image library (roadmap 4.8.18.5): uses a filter by GIMP's name and settings.
+A program cannot import this file; `images.gimp_filters` holds what it calls.
+
+Nothing here works anything out: it hands the settings to the functions of `images.filters` and to
+those behind them, whose files name their sources, in the units that those take.
+"""
+
+from math import ceil, cos, radians, sin, sqrt
+
+from images import Image
+from images.filters import (
+    alien_map,
+    box_blur,
+    channel_mixer,
+    color_enhance,
+    color_temperature,
+    difference_of_gaussians,
+    exposure,
+    high_pass,
+    hue_chroma,
+    invert,
+    laplace,
+    mean_curvature_blur,
+    mono_mixer,
+    motion_blur,
+    posterize,
+    saturation,
+    sobel,
+    stretch_contrast,
+    stretch_contrast_hsv,
+    unsharp_mask,
+    value_invert,
+)
+from images_blur import Block, Border, pixelized
+from images_checks import check_finite, check_radius, check_share
+from images_colors import linear
+from images_edges import Edge, edges
+from images_gauss import blurred_bytes, blurred_floats, blurred_words
+from images_gimp_names import settings_of
+from images_gimp_shapes import (
+    convolved_by, faced, measured, room_of_shadow, shadowed, steepened,
+)
+from images_gimp_tones import (
+    browned,
+    cleared,
+    clipped,
+    colorized_as,
+    curved,
+    greyed,
+    halved,
+    hues_turned,
+    leveled,
+    split,
+)
+from images_layer_filters import LayerFilter
+from images_local import locally_thresholded
+from images_modes import depth_in
+from images_smooth import Neighborhood, median_blurred
+from images_tables import no_tables, same
+from images_whole import closed, opened
+
+
+def used(
+    image: Image, filter: LayerFilter, most_pixels: int
+) -> Raises[tuple[Image, int, int], ValueError]:
+    """What `filter` makes of `image`, a picture with alpha, and how many pixels it added on the
+    left and the right, and at the top and the bottom: a blur reaches past what it blurs.
+
+    # Errors
+
+    `ValueError` for a filter that is not known, for wrong settings, and when it reaches so far past
+    `image` that `_check_room` refuses it."""
+    _check(filter)
+    s = filter.settings.copy()
+    match filter.name:
+        case "gegl:gaussian-blur":
+            return _blurred(image, s, most_pixels)
+        case "gegl:box-blur":
+            radius = _whole(s[0], 0, 10000)
+            _check_room(image, radius, radius, 2, most_pixels)
+            return (box_blur(_longer(image, radius, radius), radius), radius, radius)
+        case "gegl:motion-blur-linear":
+            if not (s[0] >= 0.0 and s[0] <= 1000.0):  # as in GIMP; the work grows with it
+                raise ValueError(f"length is 0 to 1000, not {s[0]}")
+            check_finite(s[1])
+            across = ceil(abs(0.5 * s[0] * cos(radians(s[1]))))
+            down = ceil(abs(0.5 * s[0] * sin(radians(s[1]))))
+            _check_room(image, across, down, 2, most_pixels)
+            return (motion_blur(_wider(image, across, down), s[0], s[1]), across, down)
+        case "gegl:edge-sobel":
+            # Clear pixels lie around it. GIMP 3.2.2 shows the result one pixel farther to the right
+            # and down than the layer lies, which is not copied here.
+            slopes = sobel(_wider(image, 1, 1), s[0] != 0.0, s[1] != 0.0, s[2] != 0.0)
+            return (slopes.crop((1, 1, 1 + image.width, 1 + image.height)), 0, 0)
+        case "gegl:edge-laplace":
+            # Read off GIMP's picture: half of what `laplace` gives.
+            return (halved(laplace(_longer(image, 2, 2))), 2, 2)
+        case "gegl:local-threshold":
+            check_radius(s[0])
+            reach = ceil(3.0 * s[0])
+            _check_room(image, reach, reach, 2, most_pixels)
+            if s[1] != 1.0:
+                raise ValueError("gegl:local-threshold is not smoothed here")
+            whole = _wider(image, reach, reach)
+            marks = locally_thresholded(
+                opened(whole, True, 4), s[0], s[2], s[3], 1.0, no_tables(), same, same
+            )
+            return (closed(whole, marks, True), reach, reach)
+        case "gegl:dropshadow":
+            _whole(s[3], 0, 2)
+            across, down = room_of_shadow(s)
+            _check_room(image, across, down, 6, most_pixels)
+            return (shadowed(image, s, (across, down)), across, down)
+        case _:
+            if filter.name == "gegl:mean-curvature-blur":
+                steps = _whole(s[0], 0, 500)  # as in GIMP; it works on as many pixels more
+                _check_room(image, steps, steps, 2, most_pixels)
+            return (_changed(image, filter), 0, 0)
+
+
+def _changed(image: Image, filter: LayerFilter) -> Raises[Image, ValueError]:
+    """`used` for a filter that looks around each pixel and keeps the size."""
+    s = filter.settings.copy()
+    match filter.name:
+        case "gegl:median-blur":
+            return _middle(image, s)
+        case "gegl:mean-curvature-blur":
+            return mean_curvature_blur(image, _whole(s[0], 0, 10000))
+        case "gegl:pixelize":
+            return _in_blocks(image, s)
+        case "gegl:unsharp-mask":
+            return unsharp_mask(image, s[0], s[1], s[2])
+        case "gegl:high-pass":
+            return high_pass(image, s[0], s[1])
+        case "gegl:difference-of-gaussians":
+            return difference_of_gaussians(image, s[0], s[1])
+        case "gegl:edge":
+            check_finite(s[1])
+            kinds = [
+                Edge.SOBEL, Edge.PREWITT, Edge.GRADIENT, Edge.ROBERTS, Edge.DIFFERENTIAL,
+                Edge.LAPLACE,
+            ]
+            borders = [Border.NONE, Border.CLAMP, Border.LOOP, Border.BLACK, Border.WHITE]
+            kind, border = kinds[_whole(s[0], 0, 5)], borders[_whole(s[2], 0, 4)]
+            # Read off GIMP's pictures at 1.5, 2 and 3: of what `edges` gives with an amount of 1,
+            # two of the ways take as many times as the setting says and four a share of its root.
+            share = [1.0, 0.0, 4.0, 4.0, 2.0, 0.0][_whole(s[0], 0, 5)]
+            amount = s[1] if share == 0.0 else share * sqrt(max(s[1], 0.0))
+            return closed(image, edges(opened(image, True, 4), kind, amount, border), True)
+        case "gegl:convolution-matrix":
+            _whole(s[33], 0, 4)
+            return convolved_by(image, s)
+        case "gegl:image-gradient":
+            return steepened(image, _whole(s[0], 0, 2))
+        case "gegl:distance-transform":
+            _whole(s[0], 0, 2)
+            _whole(s[4], 0, 1000)
+            return measured(image, s)
+        case "gegl:normal-map":
+            _whole(s[1], 0, 2)
+            _whole(s[2], 0, 2)
+            return faced(image, s)
+        case _:
+            return _recolored(image, filter)
+
+
+def _recolored(image: Image, filter: LayerFilter) -> Raises[Image, ValueError]:
+    """`used` for a filter that changes each pixel by itself."""
+    s = filter.settings.copy()
+    match filter.name:
+        case "gegl:alien-map":
+            keep = (s[7] != 0.0, s[8] != 0.0, s[9] != 0.0)
+            turns = (s[4], s[5], s[6])
+            return alien_map(image, (s[1], s[2], s[3]), turns, keep, _whole(s[0], 0, 1) == 1)
+        case "gimp:levels":
+            return leveled(image, s)
+        case "gimp:curves":
+            return curved(image, s)
+        case "gimp:hue-saturation":
+            return hues_turned(image, s)
+        case "gimp:colorize":
+            return colorized_as(image, 360.0 * s[0], s[1], s[2])
+        case "gimp:threshold":
+            return split(image, _whole(s[0], 0, 5), s[1], s[2])
+        case "gimp:posterize":
+            parts = image.split()  # it changes the alpha too, which `posterize` keeps
+            return Image.merge(
+                image.mode, [posterize(part, _whole(s[0], 2, 65536)) for part in parts]
+            )
+        case "gimp:desaturate":
+            return greyed(image, _whole(s[0], 0, 4))
+        case "gegl:exposure":
+            return exposure(image, s[1], s[0])
+        case "gegl:saturation":
+            if s[1] != 0.0:
+                raise ValueError("gegl:saturation works on light here, not in another colour space")
+            return saturation(image, s[0])
+        case "gegl:sepia":
+            return browned(image, s[0], s[1] == 0.0)
+        case "gegl:channel-mixer":
+            red, green, blue = (s[1], s[2], s[3]), (s[4], s[5], s[6]), (s[7], s[8], s[9])
+            return channel_mixer(image, red, green, blue, s[0] != 0.0)
+        case "gegl:mono-mixer":
+            return mono_mixer(image, s[1], s[2], s[3], s[0] != 0.0)
+        case "gegl:color-temperature":
+            return color_temperature(image, s[0], s[1])
+        case "gegl:hue-chroma":
+            return hue_chroma(image, s[0], s[1], s[2])
+        case "gegl:color-to-alpha":
+            return cleared(image, (s[0], s[1], s[2]), s[4], s[5])
+        case "gegl:stretch-contrast":
+            return stretch_contrast(image, s[0] != 0.0, s[1] != 0.0)
+        case "gegl:stretch-contrast-hsv":
+            return stretch_contrast_hsv(image)
+        case "gegl:color-enhance":
+            return color_enhance(image)
+        case "gegl:rgb-clip":
+            return clipped(image, s)
+        case "gegl:invert-gamma":
+            return invert(image)
+        case "gegl:invert-linear":
+            return invert(image, as_light=True)
+        case _:
+            return value_invert(image)
+
+
+def _check(filter: LayerFilter) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless `filter` is known and has as many settings as it needs."""
+    count = 0
+    try:
+        for _, usual in settings_of(filter.name):
+            count += len(usual)
+    except ValueError as error:
+        raise ValueError(f"there is no filter \"{filter.name}\" here")
+    if filter.name == "gimp:curves":
+        # Behind each channel's number of points lie the points.
+        at = 1
+        for _ in range(5):
+            if at < len(filter.settings):
+                at += 1 + 2 * _whole(filter.settings[at], 0, 1000)
+        count = at if at >= 6 else 6
+    if len(filter.settings) != count:
+        raise ValueError(f"{filter.name} has {count} settings, not {len(filter.settings)}")
+
+
+def _whole(setting: f64, low: int, high: int) -> Raises[int, ValueError]:
+    """`setting` as a whole number from `low` to `high`."""
+    if not (setting >= f64(low) and setting <= f64(high)):
+        raise ValueError(f"a setting is {low} to {high}, not {setting}")
+    return int(setting)
+
+
+def _check_room(
+    image: Image, across: int, down: int, times: int, most_pixels: int
+) -> Raises[None, ValueError]:
+    """Raises `ValueError` when `image` with so many pixels more on its left and right, and at its
+    top and bottom, is past `most_pixels`, or so much larger that a small file would take gigabytes
+    of memory: more than an eighth of those, and `times` as large as it was."""
+    wide, high = image.width + 2 * across, image.height + 2 * down
+    room = min(most_pixels, max(most_pixels // 8, times * image.width * image.height))
+    if wide * high > room and wide * high > image.width * image.height:
+        raise ValueError(f"it takes a picture of {wide} by {high}, more than {room} pixels")
+
+
+def _wider(image: Image, across: int, down: int) -> Raises[Image, ValueError]:
+    """`image` with so many clear pixels more on its left and right, and at its top and bottom."""
+    made = Image.new(image.mode, (image.width + 2 * across, image.height + 2 * down))
+    made.paste(image, (across, down))
+    return made
+
+
+def _longer(image: Image, across: int, down: int) -> Raises[Image, ValueError]:
+    """`_wider` with the nearest pixels of `image` in place of clear ones."""
+    made = _wider(image, across, down)
+    wide, high = image.width, image.height
+    for x in range(across):
+        made.paste(image.crop((0, 0, 1, high)), (x, down))
+        made.paste(image.crop((wide - 1, 0, wide, high)), (across + wide + x, down))
+    for y in range(down):
+        made.paste(made.crop((0, down, made.width, down + 1)), (0, y))
+        made.paste(made.crop((0, down + high - 1, made.width, down + high)), (0, down + high + y))
+    return made
+
+
+def _blurred(
+    image: Image, s: list[f64], most_pixels: int
+) -> Raises[tuple[Image, int, int], ValueError]:
+    """The Gaussian blur. Past the edges lie the nearest pixels or clear ones, and it may grow."""
+    check_radius(s[0])
+    check_radius(s[1])
+    border = _whole(s[3], 0, 3)
+    if border > 1:
+        raise ValueError("gegl:gaussian-blur has no black or white border here")
+    if s[2] == 2.0 and min(s[0], s[1]) < 1.0 and max(s[0], s[1]) > 0.0:
+        raise ValueError("gegl:gaussian-blur is not forced to be fast here when it is small")
+    cut = 3.25 if s[2] == 1.0 else 0.0
+    across, down = 0, 0
+    if border == 0:
+        across, down = ceil(3.25 * s[0]), ceil(3.25 * s[1])
+        _check_room(image, across, down, 6, most_pixels)
+    whole = _wider(image, across, down)
+    depth = depth_in(image.mode)
+    if depth == 8:
+        whole = Image._of(blurred_bytes(whole.to_array(u8), s[0], s[1], cut))
+    elif depth == 16:
+        whole = Image._of(blurred_words(whole.to_array(u16), s[0], s[1], cut))
+    else:
+        whole = Image._of(blurred_floats(whole.to_array(f32), s[0], s[1], cut))
+    if s[4] == 0.0:
+        return (whole, across, down)
+    return (whole.crop((across, down, across + image.width, down + image.height)), 0, 0)
+
+
+def _middle(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
+    """The median blur."""
+    if s[4] != 1.0:
+        raise ValueError("gegl:median-blur has only the nearest pixels past the edges here")
+    shapes = [Neighborhood.SQUARE, Neighborhood.CIRCLE, Neighborhood.DIAMOND]
+    shape, radius = shapes[_whole(s[0], 0, 2)], _whole(s[1], 0, 400)
+    check_share("percentile", 0.01 * s[2])
+    check_share("alpha-percentile", 0.01 * s[3])
+    middle = median_blurred(opened(image, False, 4), radius, shape, 0.01 * s[2], 0.01 * s[3])
+    return closed(image, middle, False)
+
+
+def _in_blocks(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
+    """Pixelize."""
+    shape = [Block.DIAMOND, Block.ROUND, Block.SQUARE][_whole(s[0], 0, 2)]
+    size = (_whole(s[1], 1, 1000000), _whole(s[2], 1, 1000000))
+    offset = (_whole(s[3], -1000000, 1000000), _whole(s[4], -1000000, 1000000))
+    check_share("ratio-x", s[5])
+    check_share("ratio-y", s[6])
+    around = (linear(s[7]), linear(s[8]), linear(s[9]), s[10])
+    blocks = pixelized(
+        opened(image, True, 4), size, offset, (s[5], s[6]), shape, around, no_tables(), same, same,
+        same, same,
+    )
+    return closed(image, blocks, True)

@@ -72,12 +72,50 @@ True
 True
 ";
 
+/// Plain layers of 8 bits make the same picture by the short way as by the one for any stack.
+#[test]
+fn plain_layers_make_the_same_picture_faster() -> io::Result<()> {
+    let found = printed(
+        "images-flat-layers",
+        include_str!("../fixtures/images/flat_layers.byn"),
+        &[],
+    )?;
+    assert_eq!(found, FLAT);
+    Ok(())
+}
+
+/// What `flat_layers.byn` prints: how many of 330 stacks agree, and whether the large ones do.
+const FLAT: &str = "\
+330
+Blend.SCREEN True
+Blend.MULTIPLY True
+Blend.SOFT_LIGHT True
+Blend.DIVIDE True
+Blend.LUMINANCE True
+half clear Blend.NORMAL True
+half clear Blend.MULTIPLY True
+half clear Blend.SOFT_LIGHT True
+half clear Blend.HSV_HUE True
+";
+
+/// Levels and the like over 8-bit layers make the same picture by a table as pixel by pixel.
+#[test]
+fn adjustments_make_the_same_picture_faster() -> io::Result<()> {
+    let found = printed(
+        "images-flat-adjustments",
+        include_str!("../fixtures/images/flat_adjustments.byn"),
+        &[],
+    )?;
+    assert_eq!(found, "compared\n");
+    Ok(())
+}
+
 /// Each program of the page on layers prints what the page says.
 #[test]
 fn the_page_on_layers_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-layers",
         include_str!("../../../../docs/reference/image-layers.md"),
-        3,
+        11,
     )
 }

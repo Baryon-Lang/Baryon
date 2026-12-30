@@ -1,0 +1,88 @@
+"""Internal file of the image library (roadmap 4.8.23.6): where the patterns among a layer's effects
+start, for `Editor` of `images.editing`. A program cannot import this file.
+
+A pattern that follows its layer starts at the layer's upper left corner, moved by its offset. Each
+layer of an `Editor` is as large as the picture, so the corner never moves there, and what moves or
+turns a layer has to change the offset. A pattern keeps its own size and angle, as the size of a
+shadow stays too. One that does not follow its layer stays with the corner of the picture.
+"""
+
+from images.transforms import Transform
+from images_effects import Effect
+from images_tiles import Pattern
+from images_turn import Transpose
+
+Start = tuple[f64, f64]  # a column and a row, counted from the corner of the picture
+
+_FARTHEST: Final = 1e6  # what `check_pattern` lets through
+
+
+def starts_of(effects: list[Effect]) -> list[Start]:
+    """The offset of each pattern that follows its layer, and twice 0 for every other effect."""
+    starts: list[Start] = []
+    for effect in effects:
+        start = (0.0, 0.0)
+        match effect.pattern:
+            case Pattern() as pattern:
+                if pattern.follows_layer:
+                    start = (pattern.offset[0], pattern.offset[1])
+            case None:
+                pass
+        starts.append(start)
+    return starts
+
+
+def start_at(effects: InOut[list[Effect]], starts: list[Start]) -> None:
+    """Gives the patterns that follow their layer the offsets `starts`, one for each effect."""
+    for i in range(min(len(effects), len(starts))):
+        moved: Pattern | None = None
+        match effects[i].pattern:
+            case Pattern() as pattern:
+                if pattern.follows_layer and pattern.offset != starts[i]:
+                    further = pattern.copy()
+                    further.offset = starts[i]
+                    moved = further
+            case None:
+                pass
+        if moved is not None:
+            effects[i].pattern = moved
+
+
+def sent(starts: list[Start], way: Callable[[f64, f64], Start]) -> list[Start]:
+    """Where `way` takes each of `starts`. One that it takes farther than a pattern may start stays
+    where it is."""
+    made: list[Start] = []
+    for start in starts:
+        x, y = way(start[0], start[1])
+        is_near = abs(x) <= _FARTHEST and abs(y) <= _FARTHEST
+        made.append((x, y) if is_near else start)
+    return made
+
+
+def shifted(start: Start, by: tuple[int, int]) -> Start:
+    """`start` so far to the right and down."""
+    return (start[0] + f64(by[0]), start[1] + f64(by[1]))
+
+
+def transformed_start(start: Start, transform: Transform) -> Start:
+    """Where `transform` takes `start`. Its places are the middles of pixels, and a pattern starts
+    at the corner of one."""
+    x, y = transform.apply(start[0] - 0.5, start[1] - 0.5)
+    return (x + 0.5, y + 0.5)
+
+
+def turned_start(start: Start, method: Transpose, size: tuple[int, int]) -> Start:
+    """Where `start` goes when a picture of `size`, a width and a height, is turned."""
+    x, y = start
+    right, up = f64(size[0]) - x, f64(size[1]) - y
+    if method == Transpose.FLIP_LEFT_RIGHT:
+        return (right, y)
+    if method == Transpose.FLIP_TOP_BOTTOM:
+        return (x, up)
+    if method == Transpose.ROTATE_90:
+        return (y, right)
+    if method == Transpose.ROTATE_180:
+        return (right, up)
+    if method == Transpose.ROTATE_270:
+        return (up, x)
+    return (y, x) if method == Transpose.TRANSPOSE else (up, right)

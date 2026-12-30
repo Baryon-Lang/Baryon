@@ -1,0 +1,209 @@
+"""`warp` of `images.retouch` and of an `Editor` (roadmap 4.8.170) on a picture whose light says
+where each pixel was: red its column and green its row, so that what comes out shows the way that
+each has gone."""
+
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor
+from images.retouch import Warp, warp
+from images.selections import Selection
+from math import cos, exp, hypot, inf, log, nan, pi, sin
+
+_SIDE: Final = 200
+
+
+def encoded(light: f64) -> f64:
+    """The sRGB number of a `light` from 0 to 1."""
+    return 12.92 * light if light <= 0.0031308 else 1.055 * light ** (1.0 / 2.4) - 0.055
+
+
+def linear(number: f64) -> f64:
+    """The light of an sRGB `number`."""
+    return number / 12.92 if number <= 0.04045 else ((number + 0.055) / 1.055) ** 2.4
+
+
+def places(image: Image) -> Raises[Array[f64, 3], ValueError]:
+    """Where each pixel of a warped picture comes from, a column and a row."""
+    pixels = image.to_array(f32)
+    found = Array.zeros((_SIDE, _SIDE, 2), f64)
+    for row in range(_SIDE):
+        for column in range(_SIDE):
+            for k in range(2):
+                found[row, column, k] = linear(f64(pixels[row, column, k])) * f64(_SIDE) - 0.5
+    return found
+
+
+def share(x: f64, y: f64, at: tuple[f64, f64], radius: f64, hard: f64) -> f64:
+    """How much of a mark's way the place `x` and `y` goes, by the rule of the documentation."""
+    out = max((hypot(x - at[0], y - at[1]) / radius - hard) / (1.0 - hard), 0.0)
+    return (1.0 - out * out) ** 2 if out < 1.0 else 0.0
+
+
+def off(
+    image: Image, way: Callable[[f64, f64], tuple[f64, f64]]
+) -> Raises[str, ValueError]:
+    """The most by which a pixel of `image` misses the place that `way` names for it, in hundredths
+    of a pixel."""
+    found = places(image)
+    most = 0.0
+    for row in range(_SIDE):
+        for column in range(_SIDE):
+            x, y = way(f64(column) + 0.5, f64(row) + 0.5)
+            most = max(most, abs(found[row, column, 0] + 0.5 - x))
+            most = max(most, abs(found[row, column, 1] + 0.5 - y))
+    return f"{100.0 * most:.0f}"
+
+
+def shrunk(x: f64, y: f64, at: tuple[f64, f64]) -> tuple[f64, f64]:
+    """Where a place comes from when the picture has grown by a tenth around `at`."""
+    scale = exp(-log(1.1) * share(x, y, at, 60.0, 0.0))
+    return (at[0] + scale * (x - at[0]), at[1] + scale * (y - at[1]))
+
+
+def back(x: f64, y: f64, at: tuple[f64, f64]) -> tuple[f64, f64]:
+    """Where a place comes from when the picture has made a quarter turn against the clock."""
+    angle = 0.5 * pi * share(x, y, at, 60.0, 0.5)
+    right, down = x - at[0], y - at[1]
+    return (
+        at[0] + cos(angle) * right - sin(angle) * down,
+        at[1] + sin(angle) * right + cos(angle) * down,
+    )
+
+
+def folds(image: Image) -> Raises[int, ValueError]:
+    """How many pixels have their right or lower neighbour on the wrong side."""
+    found = places(image)
+    count = 0
+    for row in range(_SIDE - 1):
+        for column in range(_SIDE - 1):
+            right = (
+                found[row, column + 1, 0] - found[row, column, 0],
+                found[row, column + 1, 1] - found[row, column, 1],
+            )
+            down = (
+                found[row + 1, column, 0] - found[row, column, 0],
+                found[row + 1, column, 1] - found[row, column, 1],
+            )
+            count += int(right[0] * down[1] - right[1] * down[0] < -1e-3)
+    return count
+
+
+def refused(places: list[tuple[f64, f64]], size: f64, way: Warp, amount: f64) -> None:
+    """Prints why `warp` does not take these."""
+    try:
+        warp(Image.new("RGB", (8, 8)), places, Brush(size), way, amount)
+        print("taken")
+    except ValueError as error:
+        print(error.message)
+
+
+def same(first: Image, second: Image) -> bool:
+    """Whether two pictures of 8 bits have the same pixels."""
+    return bool((first.to_array(u8) == second.to_array(u8)).all())
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    samples: Array[f32, 3] = Array.zeros((_SIDE, _SIDE, 3), f32)
+    for row in range(_SIDE):
+        for column in range(_SIDE):
+            samples[row, column, 0] = f32(encoded((f64(column) + 0.5) / f64(_SIDE)))
+            samples[row, column, 1] = f32(encoded((f64(row) + 0.5) / f64(_SIDE)))
+    ground = Image.fromarray(samples)
+    at = (90.0, 110.0)
+
+    print("one mark, in hundredths of a pixel")
+    soft, firm = Brush(120.0, hardness=0.0), Brush(120.0, hardness=0.5)
+    pushed = warp(ground, [at, (100.0, 104.0)], soft)
+    print(off(pushed, lambda x, y: (
+        x - 10.0 * share(x, y, at, 60.0, 0.0), y + 6.0 * share(x, y, at, 60.0, 0.0)
+    )))
+    half = warp(ground, [at, (94.0, 110.0)], firm, Warp.PUSH, 0.5)
+    print(off(half, lambda x, y: (x - 2.0 * share(x, y, at, 60.0, 0.5), y)))
+    grown = warp(ground, [at], soft, Warp.GROW, 0.1)
+
+    print(off(grown, lambda x, y: shrunk(x, y, at)))
+
+    print("many marks")
+    # Turns around one place add up, and leave each pixel as far from it as it was.
+    turned = warp(ground, [at], firm, Warp.TURN, 90.0)
+
+    print(off(turned, lambda x, y: back(x, y, at)))
+    away = warp(turned, [at], firm, Warp.TURN, -90.0)
+    print(off(away, lambda x, y: (x, y)))
+    # The hard part goes all the way, however long that is, and with less
+    # than the brush is wide nothing folds.
+    far = warp(ground, [(50.0, 60.0), (150.0, 140.0)], Brush(60.0))
+    came = places(far)
+    print(f"{came[139, 149, 0] + 0.5:.1f} {came[139, 149, 1] + 0.5:.1f}")
+    pushed = warp(ground, [at, (130.0, 130.0)], soft)
+    grown = warp(ground, [at], firm, Warp.GROW, 2.0)
+    less = warp(ground, [at], firm, Warp.GROW, -0.7)
+    print(folds(pushed), folds(grown), folds(less), folds(turned))
+
+    print("what stays")
+    photo = ground.convert("RGB")
+    moved = warp(photo, [at, (110.0, 110.0)], Brush(40.0))
+    around = Selection.rectangle(photo.size, (69, 89, 131, 131))
+    print(same(around.apply(photo, moved), moved), same(moved, photo))
+    print(same(warp(photo, [at, at], Brush(40.0)), photo), same(warp(photo, [], Brush(9.0)), photo))
+    print(same(warp(photo, [(900.0, 900.0), (950.0, 900.0)], Brush(40.0)), photo))
+    clear = Image.new("RGBA", (40, 40))
+    clear.rectangle((0, 0, 19, 39), fill="#ff0000")
+    drawn = warp(clear, [(20.0, 20.0), (27.0, 20.0)], Brush(20.0)).to_array(u8)
+    print(drawn[20, 16:32:3, 0], drawn[20, 16:32:3, 3])
+
+    print("in an editor")
+    for mode in ["RGB", "RGBA;16"]:
+        editor = Editor.from_image(photo.convert(mode))
+        editor.choose(0)
+        whole = warp(photo, [at, (110.0, 100.0), (120.0, 80.0)], soft)
+        editor.warp(at, (110.0, 100.0), soft)
+        print(same(Image.fromarray(editor.flat), photo), "without a stroke")
+        editor.begin()
+        print(editor.warp(at, (110.0, 100.0), soft))
+        print(editor.warp((110.0, 100.0), (120.0, 80.0), soft))
+        print(same(Image.fromarray(editor.flat), whole.convert("RGB")))
+        editor.undo()
+        print(same(Image.fromarray(editor.flat), photo))
+        editor.begin()
+        for _ in range(9):
+            editor.warp(at, at, firm, Warp.TURN, 10.0)
+        editor.undo()
+        print(same(Image.fromarray(editor.flat), photo))
+        editor.select(Selection.rectangle(editor.size, (0, 0, 90, 200)))
+        editor.begin()
+        editor.warp(at, at, firm, Warp.TURN, 90.0)
+        shown = editor.flat.copy()
+        print(bool((shown[:, 90:] == photo.to_array(u8)[:, 90:]).all()), editor.steps())
+    masked = Editor.from_image(photo)
+    masked.choose(0)
+    masked.select(Selection.rectangle(masked.size, (0, 0, 100, 200)))
+    masked.add_mask()
+    masked.select(None)
+    masked.edit_mask(True)
+    masked.begin()
+    masked.warp((100.0, 100.0), (120.0, 100.0), Brush(40.0))
+    match masked.mask():
+        case Selection() as mask:
+            print(mask.to_array()[100, 95:130:5], mask.to_array()[20, 95:110:5])
+        case None:
+            print("no mask")
+
+    print("two tools in one stroke")
+    mixed = Editor.from_image(photo)
+    mixed.choose(0)
+    for first in [at, (30.0, 30.0)]:
+        mixed.begin()
+        mixed.blur(first, first, firm, 2.0)
+        mixed.warp(at, (110.0, 100.0), soft)
+        mixed.undo()
+        print(same(Image.fromarray(mixed.flat), photo))
+
+    print("refused")
+    refused([(1.0, 1.0), (nan, 2.0)], 9.0, Warp.PUSH, 1.0)
+    refused([at], 9.0, Warp.PUSH, 1.5)
+    refused([at], 9.0, Warp.GROW, -1.0)
+    refused([at], 9.0, Warp.TURN, inf)
+    refused([(0.0, 0.0), (1e9, 0.0)], 1.0, Warp.PUSH, 1.0)
+    refused([(0.0, 3.0), (1e20, 3.0)], 9.0, Warp.PUSH, 1.0)
+    refused([(0.0, 3.0), (1e300, 3.0)], 1e-300, Warp.GROW, 1.0)

@@ -491,3 +491,87 @@ fn the_reference_s_example_of_little_h_runs() -> io::Result<()> {
         &shown[..shown.find("```").unwrap_or_default()],
     )
 }
+
+/// Every method of one redshift takes an array of them with the scalar's bits, for a flat model
+/// with massive neutrinos, a curved one and one without radiation, and gives `AstroPy`'s numbers.
+#[test]
+fn every_method_takes_an_array_of_redshifts() -> io::Result<()> {
+    prints(
+        "cosmology-each",
+        include_str!("../fixtures/cosmology/each.byn"),
+        "[ 67.66        89.22719344 120.63059001] km / (Mpc s)
+[8.59881426e-30 1.49544018e-29 2.73331374e-29] g / cm3
+[  0.          30.88844405 164.00285577] Gpc3
+[0.30966    0.60093626 0.779335  ] [1.         0.66666667 0.5       ]
+(0,)
+True
+",
+    )
+}
+
+/// The rates and densities of 8,200 redshifts, which go through the steps a block at a time on
+/// every core, hold the scalar's bits for ten models and for redshifts no universe has (roadmap
+/// 4.2.8.7).
+#[test]
+fn rates_of_many_redshifts_give_the_scalar_methods_bits() -> io::Result<()> {
+    prints(
+        "cosmology-rates",
+        include_str!("../fixtures/cosmology/rates.byn"),
+        "(0,)\n",
+    )
+}
+
+/// `z_at_value` of many values finds `AstroPy`'s redshifts, those of one value at a time, and raises
+/// `AstroPy`'s error for a value out of reach (roadmap 4.2.8.8).
+#[test]
+fn redshifts_are_found_for_many_values() -> io::Result<()> {
+    prints(
+        "cosmology-many-redshifts",
+        include_str!("../fixtures/cosmology/redshifts.byn"),
+        "\
+True
+True
+True
+True
+True 0
+z_at_value cannot invert 'luminosity_distance' with a value of this unit
+very close to the lower z limit 1e-08.
+Try re-running with a different zmin.
+zmin and zmax must be finite, got inf and 1000.0
+",
+    )
+}
+
+/// `default_cosmology` gives `Planck18` and each built-in set by its name, and refuses another name
+/// in `AstroPy`'s words.
+#[test]
+fn a_built_in_set_is_found_by_its_name() -> io::Result<()> {
+    prints(
+        "cosmology-default",
+        r#"
+from astrobaryon.cosmology import default_cosmology
+
+
+def main() -> Raises[None, ValueError]:
+    print(default_cosmology.get())
+    for name in ["WMAP1", "WMAP3", "WMAP5", "WMAP7", "WMAP9", "Planck13", "Planck15", "Planck18"]:
+        print(default_cosmology.validate(name).H0)
+    try:
+        print(default_cosmology.validate("WMAP2").H0)
+    except ValueError as error:
+        print(error.message)
+"#,
+        "FlatLambdaCDM(name=\"Planck18\", H0=67.66 km / (Mpc s), Om0=0.30966, Tcmb0=2.7255 K, Neff=3.046, m_nu=[0.   0.   0.06] eV, Ob0=0.04897)
+72.0 km / (Mpc s)
+70.1 km / (Mpc s)
+70.2 km / (Mpc s)
+70.4 km / (Mpc s)
+69.32 km / (Mpc s)
+67.77 km / (Mpc s)
+67.74 km / (Mpc s)
+67.66 km / (Mpc s)
+Unknown cosmology 'WMAP2'. Valid cosmologies:
+('WMAP1', 'WMAP3', 'WMAP5', 'WMAP7', 'WMAP9', 'Planck13', 'Planck15', 'Planck18')
+",
+    )
+}

@@ -1,0 +1,77 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.19): two pictures put together by how far each
+of their parts is away, as GIMP's Depth Merge. A program imports `depth_merge` from
+`images.filters`.
+
+GIMP's manual says which settings there are and that the darker map wins. How the numbers count and
+the straight ramp of `overlap` are our own.
+"""
+
+from images import Image
+from images_checks import check_finite, check_radius, check_same_size
+from images_covers import mode_with_alpha
+from images_light import image_of, light_of, numbers_of
+from images_light_between import by_alpha
+from images_relief import heights_of
+from images_solid import solid_mode
+
+
+def depth_merge(
+    first: Image,
+    second: Image,
+    first_depth: Image,
+    second_depth: Image,
+    overlap: f64 = 0.0,
+    offset: f64 = 0.0,
+    scales: tuple[f64, f64] = (1.0, 1.0),
+) -> Raises[Image, ValueError]:
+    """Two pictures put together so that at each pixel the nearer one shows. How far away their
+    parts are is in `first_depth` and `second_depth`: black is near and white is far, by the sRGB
+    numbers from 0 to 1. Where both are as far, the first shows.
+
+    Within an `overlap`, a difference of depth, one goes over into the other, and where they are as
+    far each has half. The depths are first multiplied by the two `scales`, and then `offset` is
+    added to the second, so above 0 it brings the first one forward. A clear pixel of a map is near.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        ship, ship_far = Image.open("ship.png"), Image.open("ship_depth.png")
+        rock, rock_far = Image.open("rock.png"), Image.open("rock_depth.png")
+        depth_merge(ship, rock, ship_far, rock_far, overlap=0.05).save("aground.png")
+    ```
+
+    # Errors
+
+    `ValueError` when the four have not one size, `overlap` is not from 0 to 1000000, or `offset`
+    or one of the `scales` is not finite.
+    """
+    for other in [second.size, first_depth.size, second_depth.size]:
+        check_same_size(first.size, other)
+    check_radius(overlap, "overlap")
+    for setting in [offset, scales[0], scales[1]]:
+        check_finite(setting)
+    near, far = heights_of(numbers_of(first_depth)), heights_of(numbers_of(second_depth))
+    light, behind = light_of(first), light_of(second)
+    by_alpha(light, False)
+    by_alpha(behind, False)
+    rows, columns = near.shape
+    channels = max(light.shape[2], behind.shape[2])
+    own, others = light.shape[2], behind.shape[2]
+    made = Array.zeros((rows, columns, channels), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            ahead = scales[1] * f64(far[row, column]) + offset
+            ahead -= scales[0] * f64(near[row, column])
+            share = 1.0 if ahead >= 0.0 else 0.0
+            if overlap > 0.0:
+                share = min(max(ahead / overlap + 0.5, 0.0), 1.0)
+            for channel in range(channels):
+                here = f64(light[row, column, channel]) if channel < own else 1.0
+                there = f64(behind[row, column, channel]) if channel < others else 1.0
+                # A picture that does not show has no part, not even with an infinite sample.
+                mixed = share * here if share > 0.0 else 0.0
+                made[row, column, channel] = f32(mixed + (1.0 - share) * there) if (
+                    share < 1.0
+                ) else f32(mixed)
+    by_alpha(made, True)
+    mode = solid_mode(first)
+    return image_of(made, mode_with_alpha(mode) if channels == 4 else mode)

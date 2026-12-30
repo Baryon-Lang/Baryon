@@ -125,6 +125,58 @@ fn a_keyword_after_spaces_reads_as_in_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// The program of `keywords_are_found_among_odd_cards`: where each keyword is among the cards.
+const ODD_CARDS: &str = r#"import fits
+
+
+def main():
+    cards = [
+        "KEY1    = 1", "key2    = 2", " KEY3   = 3", "KEY4= 4", "KEY10   = 10", "KEY1X",
+        "HIERARCH ESO DET = 5", "Hierarch eso gain = 6", "HISTORY KEY5 = 7", "A-B_C   = 8", "H",
+    ]
+    header = fits.Header(cards)
+    wanted = [
+        "KEY1", "key1", "KEY2", "KEY3", "KEY4", "KEY10", "KEY1X", "KEY", "KEY5", "ESO DET",
+        "eso gain", "HIERARCH ESO DET", "HISTORY", "A-B_C", "A", "H", "HIERARCH",
+    ]
+    for keyword in wanted:
+        try:
+            print(keyword, header.index(keyword))
+        except ValueError:
+            print(keyword, "none")
+"#;
+
+/// Keywords are found where `AstroPy` 8.0.3 finds them among cards that start with a space, are
+/// in lower case, end their keyword early, need HIERARCH or are shorter than a keyword, though
+/// most cards are told apart by their first letters alone (roadmap 4.2.14.18).
+#[test]
+fn keywords_are_found_among_odd_cards() -> io::Result<()> {
+    let places = [
+        "KEY1 0",
+        "key1 0",
+        "KEY2 1",
+        "KEY3 2",
+        "KEY4 3",
+        "KEY10 4",
+        "KEY1X 5",
+        "KEY none",
+        "KEY5 none",
+        "ESO DET 6",
+        "eso gain 7",
+        "HIERARCH ESO DET 6",
+        "HISTORY 8",
+        "A-B_C 9",
+        "A none",
+        "H 10",
+        "HIERARCH none",
+    ];
+    prints(
+        "fits-odd-cards",
+        ODD_CARDS,
+        &format!("{}\n", places.join("\n")),
+    )
+}
+
 /// The program of `a_value_no_card_can_hold_panics`: each case, named by the first argument,
 /// writes one value, keyword or comment that no FITS card can hold.
 const BAD_VALUES: &str = r#"import sys
@@ -419,4 +471,38 @@ fn a_header_with_bytes_past_ascii_is_read() -> io::Result<()> {
         "Zo?? caf?? 1.5\n[7 8 9]\n[4 5]\n"
     );
     Ok(())
+}
+
+/// A search finds a keyword in lower case, after a space, cut short, after `HIERARCH`
+/// in any case, and after a `CONTINUE`.
+#[test]
+fn a_search_finds_every_way_a_keyword_is_written() -> io::Result<()> {
+    let program = r#"import fits
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    header = fits.Header([
+        "HISTORY of the file",
+        "NAME    = 'one&'",
+        "CONTINUE  ' two'",
+        "exptime =                 30.0",
+        " GAIN   =                  1.5",
+        "HIERARCH ESO DET ID = 7",
+        "hierarch eso det no = 8",
+        "HIER    =                    9",
+        "Ünit    =                   10",
+        "CRPIX1  =                 11.0",
+        "END9",
+        "HDU",
+    ])
+    for key in ["EXPTIME", "exptime", "GAIN", "ESO DET ID", "HIER", "CRPIX1"]:
+        value: float = header[key]
+        print(key, value, header.index(key))
+    print(header.index("eso det no"))
+    print("CRPIX" in header, "CRPIX12" in header, "HIERARCH" in header, "END9" in header)
+    print("HISTORY" in header, "H" in header, "Ünit" in header, "" in header)
+"#;
+    let shown = "EXPTIME 30.0 2\nexptime 30.0 2\nGAIN 1.5 3\nESO DET ID 7.0 4\nHIER 9.0 6\n\
+                 CRPIX1 11.0 8\n5\nFalse False False True\nTrue False True False\n";
+    prints("fits-headers-search", program, shown)
 }

@@ -65,6 +65,18 @@ warmer: within 0.5
 colour to alpha 1: within 1e-05
 colour to alpha 2: within 1e-05
 colour to alpha 3: within 1e-05
+alien map: within 1e-05
+alien map, other waves: within 1e-05
+alien map, green kept: within 1e-05
+alien map in HSL: within 1e-05
+alien map, hues: within 1e-05
+alien map, hues kept: within 1e-05
+hot, NTSC, darker: within 0.004
+hot, NTSC, less colour: within 0.004
+hot, NTSC, black: within 0.004
+hot, PAL, darker: within 0.004
+hot, PAL, less colour: within 0.004
+hot, PAL, black: within 0.004
 stretch together: within 1e-05
 stretch apart: within 1e-05
 stretch together, perceptual: within 1e-05
@@ -217,6 +229,11 @@ const SOURCES: &[(&str, &str)] = &[
     ("main.byn", include_str!("../fixtures/gimp/marks.byn")),
     ("tones.byn", include_str!("../fixtures/gimp/tones.byn")),
     ("hues.byn", include_str!("../fixtures/gimp/hues.byn")),
+    ("signals.byn", include_str!("../fixtures/gimp/signals.byn")),
+    (
+        "images_signals.byn",
+        include_str!("../../library/images_signals.byn"),
+    ),
     ("spread.byn", include_str!("../fixtures/gimp/spread.byn")),
     ("blend.byn", include_str!("../fixtures/gimp/blend.byn")),
     ("blur.byn", include_str!("../fixtures/gimp/blur.byn")),

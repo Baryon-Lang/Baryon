@@ -1,5 +1,6 @@
-"""Internal file of `images.filters` (roadmap 4.8.10.4): the filters that take noise away, split the
-detail by size, or add noise. A program imports the functions from `images.filters`.
+"""Internal file of `images.filters` (roadmap 4.8.10.4 and 4.8.10.22): the filters that take noise
+away, split the detail by size, or add noise. A program imports the functions from
+`images.filters`.
 
 The maths is in `images_clean` and `images_noise`, which name their sources. The filters that add
 noise draw from a generator that `seed` starts: the same seed gives the same picture again, on any
@@ -11,7 +12,7 @@ from images_checks import check_count, check_radius, check_seed, check_share
 from images_clean import deinterlaced, quietened_light, wavelet_planes
 from images_modes import channels_in, depth_in, mode_name
 from images_nearer import mean_of_nearer
-from images_noise import hurled, noisy, picked, scattered, slurred
+from images_noise import hsv_noisy, hurled, lch_noisy, noisy, picked, scattered, slurred
 from images_solid import solid_mode
 from images_tables import (
     byte_for_number,
@@ -208,6 +209,76 @@ def rgb_noise(
     floats = image.to_array(f32)
     noisy(floats, each, normal, multiplied, seed, 1.0, _wide, to_float)
     return Image._of(floats)
+
+
+def hsv_noise(
+    image: Image,
+    hue: f64 = 6.0,
+    saturation: f64 = 0.1,
+    value: f64 = 0.1,
+    dulling: int = 2,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture with a little other colour in each pixel: its hue turns by up to `hue` degrees,
+    and its saturation and value, which go from 0 to 1, move by up to as much as given. The higher
+    the `dulling`, the fewer pixels move that far. A grey pixel has no hue and only gets lighter or
+    darker.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        hsv_noise(Image.open("lawn.png"), 12.0).save("wild_lawn.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `hue` is not from 0 to 180, `saturation` or `value` is not from 0 to 1,
+    `dulling` is not from 1 to 8 or `seed` is below 0.
+    """
+    _check_hue(hue)
+    check_share("saturation", saturation)
+    check_share("value", value)
+    check_count("dulling", dulling, 1, 8)
+    check_seed(seed)
+    changed = hsv_noisy(opened(image, False, 3), (hue, saturation, value), dulling, seed)
+    return closed(image, changed, False)
+
+
+def lch_noise(
+    image: Image,
+    lightness: f64 = 10.0,
+    chroma: f64 = 10.0,
+    hue: f64 = 6.0,
+    dulling: int = 2,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The same in CIE LCh, in which equal steps look about equally large, so that dark and light
+    places get as much noise to the eye. `lightness` and `chroma` are in its units, where white has
+    a lightness of 100, and `hue` is in degrees.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        lch_noise(Image.open("lawn.png"), 0.0, 0.0, 15.0).save("wild_lawn.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `lightness` or `chroma` is not from 0 to 100, `hue` is not from 0 to 180,
+    `dulling` is not from 1 to 8 or `seed` is below 0.
+    """
+    for setting in [lightness, chroma]:
+        if not (setting >= 0.0 and setting <= 100.0):
+            raise ValueError(f"lightness and chroma are 0 to 100, not {setting}")
+    _check_hue(hue)
+    check_count("dulling", dulling, 1, 8)
+    check_seed(seed)
+    changed = lch_noisy(opened(image, True, 3), (lightness, chroma, hue), dulling, seed)
+    return closed(image, changed, True)
+
+
+def _check_hue(hue: f64) -> Raises[None, ValueError]:
+    """Refuses more than half a turn to either side."""
+    if not (hue >= 0.0 and hue <= 180.0):
+        raise ValueError(f"hue is 0 to 180, not {hue}")
 
 
 def hurl(image: Image, share: f64 = 0.5, seed: int = 0) -> Raises[Image, ValueError]:

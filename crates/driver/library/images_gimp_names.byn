@@ -1,0 +1,140 @@
+"""Internal file of the image library (roadmap 4.8.18.5): GIMP's names of the filters that
+`images.gimp_filters` uses, and their settings. A program cannot import this file.
+
+The names, their order and what each setting usually is were read off files that GIMP 3.2.2 wrote.
+"""
+
+CHANNELS: Final = "value red green blue alpha"  # what Levels and Curves change, in this order
+HUES: Final = "all red yellow green cyan blue magenta"  # and Hue-Saturation
+LEVELS: Final = "low-input high-input gamma low-output high-output"  # for each channel
+
+
+def settings_of(operation: str) -> Raises[list[tuple[str, list[f64]]], ValueError]:
+    """The settings of a filter, each with its usual number, or red, green, blue and alpha of a
+    colour. A truth is 0 or 1, and a choice is counted from 0 in the order of GIMP's list.
+
+    Three have a list of numbers under one name. Levels: how it reads the samples, 0 as light and
+    more as sRGB numbers, whether it cuts what goes in and what comes out, and then `LEVELS` for
+    each of `CHANNELS`. Curves: how it reads the samples, and then for each of `CHANNELS` how many
+    points there are and two numbers for each. Hue-Saturation: hue, saturation and lightness for
+    each of `HUES`, and the overlap.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        for name, usual in settings_of("gegl:unsharp-mask"):
+            print(name, usual)
+    ```
+
+    # Errors
+
+    `ValueError`, the end of a sentence, when there is no such filter here."""
+    if operation == "gimp:levels":
+        channels = [0.0, 1.0, 1.0, 0.0, 1.0] * 5
+        return [("trc", [2.0]), ("clamp", [0.0, 0.0]), ("config", channels)]
+    if operation == "gimp:curves":
+        return [("trc", [2.0]), ("config", [0.0, 0.0, 0.0, 0.0, 0.0])]
+    if operation == "gimp:hue-saturation":
+        return [("config", [0.0] * 22)]
+    settings: list[tuple[str, list[f64]]] = []
+    for each in _listed(operation).split():
+        name, _, numbers = each.partition("=")
+        settings.append((name, [float(number) for number in numbers.split(",")]))
+    return settings
+
+
+def _listed(operation: str) -> Raises[str, ValueError]:
+    """The settings of `operation`: a name, `=` and what it usually is."""
+    match operation:
+        case "gegl:gaussian-blur":
+            return "std-dev-x=1.5 std-dev-y=1.5 filter=0 abyss-policy=1 clip-extent=1"
+        case "gegl:box-blur":
+            return "radius=4"
+        case "gegl:motion-blur-linear":
+            return "length=10 angle=0"
+        case "gegl:median-blur":
+            return (
+                "neighborhood=1 radius=3 percentile=50 alpha-percentile=50 abyss-policy=1 "
+                "high-precision=0"
+            )
+        case "gegl:mean-curvature-blur":
+            return "iterations=20"
+        case "gegl:pixelize":
+            return (
+                "norm=2 size-x=16 size-y=16 offset-x=0 offset-y=0 ratio-x=1 ratio-y=1 "
+                "background=1,1,1,1"
+            )
+        case "gegl:unsharp-mask":
+            return "std-dev=3 scale=0.5 threshold=0"
+        case "gegl:high-pass":
+            return "std-dev=4 contrast=1"
+        case "gegl:difference-of-gaussians":
+            return "radius1=1 radius2=2"
+        case "gegl:edge":
+            return "algorithm=0 amount=2 border-behavior=1"
+        case "gegl:edge-sobel":
+            return "horizontal=1 vertical=1 keep-sign=1"
+        case "gegl:local-threshold":
+            return "radius=200 aa-factor=1 low=0.5 high=1"
+        case "gimp:colorize":
+            return "hue=0.5 saturation=0.5 lightness=0 color=0.25,0.75,0.75,1"
+        case "gimp:threshold":
+            return "channel=0 low=0.5 high=1"
+        case "gimp:posterize":
+            return "levels=3"
+        case "gimp:desaturate":
+            return "mode=3"
+        case "gegl:exposure":
+            return "black-level=0 exposure=0"
+        case "gegl:saturation":
+            return "scale=1 colorspace=0"
+        case "gegl:sepia":
+            return "scale=1 srgb=1"
+        case "gegl:channel-mixer":
+            return (
+                "preserve-luminosity=0 rr-gain=1 rg-gain=0 rb-gain=0 gr-gain=0 gg-gain=1 "
+                "gb-gain=0 br-gain=0 bg-gain=0 bb-gain=1"
+            )
+        case "gegl:mono-mixer":
+            return "preserve-luminosity=0 red=0.333 green=0.333 blue=0.333"
+        case "gegl:color-temperature":
+            return "original-temperature=6500 intended-temperature=6500"
+        case "gegl:hue-chroma":
+            return "hue=0 chroma=0 lightness=0"
+        case "gegl:color-to-alpha":
+            return "color=1,1,1,1 transparency-threshold=0 opacity-threshold=1"
+        case "gegl:stretch-contrast":
+            return "keep-colors=1 perceptual=0"
+        case "gegl:rgb-clip":
+            return "clip-low=1 low-limit=0 clip-high=1 high-limit=1"
+        case "gegl:alien-map":
+            return (
+                "color-model=0 cpn-1-frequency=1 cpn-2-frequency=1 cpn-3-frequency=1 "
+                "cpn-1-phaseshift=0 cpn-2-phaseshift=0 cpn-3-phaseshift=0 "
+                "cpn-1-keep=0 cpn-2-keep=0 cpn-3-keep=0"
+            )
+        case "gegl:dropshadow":
+            return "x=20 y=20 radius=10 grow-shape=1 grow-radius=0 color=0,0,0,1 opacity=0.5"
+        case "gegl:image-gradient":
+            return "output-mode=0"
+        case "gegl:convolution-matrix":
+            return (
+                "a1=0 a2=0 a3=0 a4=0 a5=0 b1=0 b2=0 b3=0 b4=0 b5=0 c1=0 c2=0 c3=1 c4=0 c5=0 "
+                "d1=0 d2=0 d3=0 d4=0 d5=0 e1=0 e2=0 e3=0 e4=0 e5=0 divisor=1 offset=0 "
+                "red=1 green=1 blue=1 alpha=1 normalize=1 alpha-weight=1 border=1"
+            )
+        case "gegl:distance-transform":
+            return (
+                "metric=0 edge-handling=1 threshold-lo=0.0001 threshold-hi=1 averaging=0 "
+                "normalize=1"
+            )
+        case "gegl:normal-map":
+            return (
+                "scale=10 x-component=0 y-component=1 flip-x=0 flip-y=0 full-z=0 tileable=0"
+            )
+        case (
+            "gegl:edge-laplace" | "gegl:invert-gamma" | "gegl:invert-linear" | "gegl:value-invert"
+            | "gegl:stretch-contrast-hsv" | "gegl:color-enhance"
+        ):
+            return ""
+        case _:
+            raise ValueError("which is not known here: merge it in GIMP")

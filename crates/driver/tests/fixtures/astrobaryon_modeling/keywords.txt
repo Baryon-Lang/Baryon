@@ -1,0 +1,30 @@
+Parameter('c0', value=1.0) Parameter('c1', value=-2.0) Parameter('c2', value=0.0)
+-2.0 -3.0 [ 1. -2.  0.]
+True (None, 4.0) (None, None) False
+Model: Polynomial1D
+Inputs: ('x',)
+Outputs: ('y',)
+Model set size: 1
+Degree: 1
+Parameters:
+     c0  c1
+    --- ---
+    0.0 3.0
+0.65625 Parameter('c2', value=2.0)
+2.0
+Parameter('c1_1', value=0.5) True c0_0 c1_0 c2_0 c0_1 c0_2 c1_1
+2.0 [1.  0.  0.  0.  0.  0.5]
+3.0 -0.3125 c0_0 c1_0 c0_1 c1_1 c0_2 c1_2
+1.0
+True (None, 5.0) (None, None)
+Parameter('amplitude', value=1.0, bounds=(0.0, 10.0)) True (0.0, 10.0)
+True
+(0.5, None)
+True
+(1.0, 9.0)
+True
+(0.5, 8.0)
+1.0 2.0 -3.0 True
+2.5 0.200131 0.336818
+(0.0, 2.5)
+3.606530659712633

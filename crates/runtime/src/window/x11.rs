@@ -12,15 +12,19 @@
 
 #![allow(unsafe_code, reason = "calls Xlib")]
 
+mod clipboard;
 mod events;
 mod keys;
 mod library;
+mod pen;
 mod settings;
 mod typing;
 
 use super::picture::{Area, Canvas};
 use super::{Event, EventKind, Fault, Picture};
+use clipboard::Clipboard;
 use library::{Calls, Handle, Id, Image};
+use pen::Pens;
 use std::collections::VecDeque;
 use std::ffi::{CStr, c_int, c_long, c_uint, c_ulong};
 use std::ptr::{null, null_mut};
@@ -33,8 +37,9 @@ unsafe extern "C" {
 }
 
 /// The events a window asks for: keys, buttons, the mouse moving and leaving, parts uncovered,
-/// a new size, and the keyboard coming and going.
-const WANTED: c_long = 0x1 | 0x2 | 0x4 | 0x8 | 0x20 | 0x40 | 0x8000 | 0x2_0000 | 0x20_0000;
+/// a new size, the keyboard coming and going, and its properties, where what is pasted arrives.
+const WANTED: c_long =
+    0x1 | 0x2 | 0x4 | 0x8 | 0x20 | 0x40 | 0x8000 | 0x2_0000 | 0x20_0000 | 0x40_0000;
 
 /// A file to wait on: `struct pollfd`.
 #[repr(C)]
@@ -71,6 +76,10 @@ pub(crate) struct Window {
     canvas: Canvas,
     /// Events read and not given yet.
     waiting: VecDeque<Event>,
+    /// What it copied, and what it is pasting.
+    clipboard: Clipboard,
+    /// The pens of drawing tablets.
+    pens: Pens,
 }
 
 /// Carries on after the server refuses a request, such as one about a window that another
@@ -108,10 +117,13 @@ impl Window {
             depth: 0,
             canvas: Canvas::new(width as usize, height as usize),
             waiting: VecDeque::new(),
+            clipboard: Clipboard::default(),
+            pens: Pens::none(),
         };
         window.create(width, height)?;
         window.set_title(title);
         window.typing = Typing::open(&window.calls, display, window.window);
+        window.pens = Pens::open(&window.calls, display, window.window);
         // SAFETY: the connection and the window are open.
         unsafe { (window.calls.map)(display, window.window) };
         // SAFETY: the connection is open.

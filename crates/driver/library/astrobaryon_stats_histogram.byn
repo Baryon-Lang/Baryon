@@ -12,6 +12,7 @@ from math import ceil, inf, isfinite, isnan, log, nan
 from optimize_minimize import minimize
 from special_gamma import gammaln
 from stats import percentile
+from stats_histogram import counted_among, counted_equal
 
 from astrobaryon_stats_blocks import bayesian_blocks
 
@@ -22,16 +23,9 @@ _MOST_BINS: Final = 1152921504606846976
 
 def _sorted(data: Array[f64, 1]) -> Array[f64, 1]:
     """The elements of `data` that are not NaN, rising."""
-    kept: list[f64] = []
-    for i in range(len(data)):
-        if not isnan(data[i]):
-            kept.append(data[i])
-    values = Array(kept)
-    order = values.argsort()
-    ordered = Array.zeros(len(values))
-    for i in range(len(values)):
-        ordered[i] = values[order[i]]
-    return ordered
+    kept = data[~isnan(data)]
+    kept.sort()
+    return kept
 
 
 def _below(ordered: Array[f64, 1], length: int, edge: f64, inclusive: bool) -> int:
@@ -52,7 +46,11 @@ def _below(ordered: Array[f64, 1], length: int, edge: f64, inclusive: bool) -> i
 
 
 def _counts(data: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
-    """`numpy.histogram(data, bins=edges)` for an array of edges, NaNs in either included."""
+    """`numpy.histogram(data, bins=edges)` for an array of edges, NaNs in either included. Without a
+    NaN edge each element is placed by itself, on every core when there are many; NumPy's count for
+    a NaN edge follows from the sorted data."""
+    if len(edges) >= 2 and not isnan(edges).any():
+        return counted_among(data, edges)
     return _sorted_counts(_sorted(data), len(data), edges)
 
 
@@ -86,19 +84,7 @@ def _uniform(
     if not finite:
         message = f"Too many bins for data range. Cannot create {bins} finite-sized bins."
         raise ValueError(message)
-    counts = Array.zeros(bins, dtype=int)
-    for i in range(len(data)):
-        value = data[i]
-        if value >= first and value <= last:
-            index = int((value - first) / span * f64(bins))
-            if index == bins:
-                index -= 1
-            if value < edges[index]:
-                index -= 1
-            if value >= edges[index + 1] and index != bins - 1:
-                index += 1
-            counts[index] += 1
-    return (counts, edges)
+    return (counted_equal(data, edges), edges)
 
 
 def scott_bin_width(data: Array[f64, 1]) -> f64:
@@ -154,9 +140,8 @@ def freedman_bin_width(data: Array[f64, 1]) -> Raises[f64, ValueError]:
     n = len(data)
     if n < 4:
         raise ValueError("data should have more than three entries")
-    v25 = percentile(data, 25.0)
-    v75 = percentile(data, 75.0)
-    return 2.0 * (v75 - v25) / (f64(n) ** (1.0 / 3.0))
+    quarters = percentile(data, [25.0, 75.0])
+    return 2.0 * (quarters[1] - quarters[0]) / (f64(n) ** (1.0 / 3.0))
 
 
 def freedman_bin_width(

@@ -5,10 +5,14 @@ settings raise. The maths behind them is compared with GIMP in `../gimp`.
 
 from images import Image
 from images.filters import (
+    Broadcast,
     Grey,
     Greys,
     HueRange,
     Model,
+    TooHot,
+    alien_map,
+    broadcast_safe,
     channel_mixer,
     color_balance,
     color_enhance,
@@ -56,7 +60,8 @@ def broken_pixels() -> Raises[None, ValueError]:
     samples[0, 2, 2] = f32(1e30)
     image = Image.fromarray(samples)
     made = [
-        color_enhance(image), hue_chroma(image, 20.0, 5.0), posterize(image, 4),
+        color_enhance(image), alien_map(image), broadcast_safe(image),
+        hue_chroma(image, 20.0, 5.0), posterize(image, 4),
         compose(decompose(image, Model.LCH), Model.LCH),
         with_layer(image.convert("RGB"), image, Blend.LCH_COLOR),
     ]
@@ -78,6 +83,7 @@ def names() -> list[str]:
         "luma", "sepia", "saturation", "mono_mixer", "channel_mixer", "hue_saturation",
         "hue_saturation of others", "hue_chroma", "color_balance", "color_temperature", "colorize",
         "gradient_map", "palette_map", "rotate_colors", "color_to_alpha",
+        "invert as light", "alien_map", "alien_map in HSL", "broadcast_safe",
     ]
 
 
@@ -126,7 +132,15 @@ def changed(case: int, image: Image) -> Raises[Image, ValueError]:
     if case == 20:
         blues, reds = HueRange(start=180.0, sweep=60.0), HueRange(start=330.0, sweep=60.0)
         return rotate_colors(image, blues, reds)
-    return color_to_alpha(image, "white")
+    if case == 21:
+        return color_to_alpha(image, "white")
+    if case == 22:
+        return invert(image, as_light=True)
+    if case == 23:
+        return alien_map(image, (0.5, 1.0, 1.5), phase=(0.0, 90.0, 0.0))
+    if case == 24:
+        return alien_map(image, keep=(True, False, False), in_hsl=True)
+    return broadcast_safe(image, Broadcast.PAL, TooHot.FADE)
 
 
 def color(mode: str) -> Raises[Image, ValueError]:
@@ -160,7 +174,7 @@ def alike() -> Raises[None, ValueError]:
                 last = made.to_array(u8).shape[2]
                 most = f64(abs(wide.clip(0.0, 1.0) - narrow).max())
                 apart = max(apart, int(255.0 * most + 0.4))
-                if case < 21 and (last == 2 or last == 4):
+                if case != 21 and (last == 2 or last == 4):
                     cleared += int(made.to_array(u8)[0, 0, last - 1] != u8(128))
         if apart > 0 or cleared > 0:
             print(name, "differs by", apart, "steps and changes", cleared, "alphas")
@@ -213,7 +227,7 @@ def alike_apart() -> Raises[None, ValueError]:
 def refused() -> Raises[None, ValueError]:
     """Each wrong setting raises an error that names it."""
     image, nothing = color("RGB"), 0.0 / 0.0
-    for case in range(17):
+    for case in range(19):
         try:
             if case == 0:
                 curves(image, [])
@@ -248,6 +262,10 @@ def refused() -> Raises[None, ValueError]:
                 rotate_colors(image, long, long)
             elif case == 15:
                 compose([image.convert("L")], Model.HSV)
+            elif case == 16:
+                alien_map(image, (1.0, nothing, 1.0))
+            elif case == 17:
+                alien_map(image, phase=(inf, 0.0, 0.0))
             else:
                 below = Greys(below=2.0, hue=0.0, saturation=0.0, is_turned=False)
                 some = HueRange(start=0.0, sweep=60.0)

@@ -73,6 +73,11 @@ twice inverted: equal
 joined with itself: equal
 less itself: equal
 sharp twice: equal
+moved by nothing: equal
+a full one goes on: equal
+uneven, near: True moved: True
+the same again: True, another seed: True
+(0, 5) (1, 1) (3, 40) True
 only the clear ones: equal
 nor those: equal
 from outside: equal

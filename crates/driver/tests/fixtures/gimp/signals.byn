@@ -1,0 +1,41 @@
+"""The cases of Alien Map and Hot, worked out in Baryon in the order of `signals.py`: `marks.byn`
+compares them with what GIMP gave.
+"""
+
+from images_signals import Broadcast, TooHot, Waves, alien, cooled
+
+ALIENS: Final = 6  # how many cases Alien Map has; those of Hot come after them
+
+
+def signal_names() -> list[str]:
+    """What each case is called in the output."""
+    names = [
+        "alien map", "alien map, other waves", "alien map, green kept", "alien map in HSL",
+        "alien map, hues", "alien map, hues kept",
+    ]
+    for system in ["NTSC", "PAL"]:
+        for change in ["darker", "less colour", "black"]:
+            names.append(f"hot, {system}, {change}")
+    return names
+
+
+def signalled(case: int, rgb: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
+    """The colour `rgb`, in sRGB numbers, after `case`, in sRGB numbers too."""
+    if case >= ALIENS:
+        system = Broadcast.NTSC if case < ALIENS + 3 else Broadcast.PAL
+        change = [TooHot.DARKEN, TooHot.FADE, TooHot.BLACKEN][(case - ALIENS) % 3]
+        # GIMP takes the numbers of the picture for light, so they go in as they are.
+        return cooled(rgb, system, change)
+    none = (False, False, False)
+    if case == 1:
+        return alien(rgb, Waves((0.3, 2.0, 7.5), (0.0, 90.0, 200.0), none, False))
+    if case == 2:
+        kept = (False, True, False)
+        return alien(rgb, Waves((0.0, 0.7, 1.3), (30.0, 45.0, 360.0), kept, False))
+    if case == 4:
+        kept = (False, True, True)
+        return alien(rgb, Waves((0.6, 1.0, 1.0), (50.0, 0.0, 0.0), kept, True))
+    if case == 5:
+        kept = (True, False, False)
+        return alien(rgb, Waves((1.0, 2.0, 0.6), (0.0, 200.0, 50.0), kept, True))
+    return alien(rgb, Waves((1.0, 1.0, 1.0), (0.0, 0.0, 0.0), none, case == 3))

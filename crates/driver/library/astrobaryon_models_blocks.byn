@@ -1,0 +1,96 @@
+"""The call of a `Transform1` to `Transform4` on a number, a line of points or a grid for each
+input (roadmap 4.2.7.7). A line or grid goes through the network a block at a time: every model
+makes new arrays, and those of a block stay in the processor's cache, where those of a whole
+picture would each fetch new memory.
+
+Internal to the standard library.
+"""
+
+from astrobaryon_models_network import Network
+
+BLOCK: Final = 4096  # how many points a block has
+
+
+def at_numbers(
+    network: Network, x: f64, y: f64 | None, z: f64 | None, w: f64 | None
+) -> list[f64]:
+    """The outputs of `network` at one point."""
+    given = [Array([x])]
+    for value in [y, z, w]:
+        if value is not None:
+            given.append(Array([value]))
+    network.check_inputs(len(given))
+    return [value[0] for value in network.evaluated(given)]
+
+
+def at_lines(
+    network: Network, x: Array[f64, 1], y: Array[f64, 1] | None, z: Array[f64, 1] | None,
+    w: Array[f64, 1] | None,
+) -> list[Array[f64, 1]]:
+    """The outputs of `network` at each point of a line. Stops the program where the arrays have
+    several lengths."""
+    count = len(x)
+    given = 1
+    for length in [_length(y), _length(z), _length(w)]:
+        if length >= 0:
+            given += 1
+            assert length == count, "Expected input arrays to have the same shape"
+    network.check_inputs(given)
+    out: list[Array[f64, 1]] = [Array.zeros(count) for _ in range(network.whole().outputs)]
+    for start in range(0, count, BLOCK):
+        stop = min(start + BLOCK, count)
+        inputs = [x[start:stop].copy()]
+        if y is not None:
+            inputs.append(y[start:stop].copy())
+        if z is not None:
+            inputs.append(z[start:stop].copy())
+        if w is not None:
+            inputs.append(w[start:stop].copy())
+        values = network.evaluated(inputs)
+        for i in range(len(out)):
+            out[i][start:stop] = values[i]
+    return out
+
+
+def at_grids(
+    network: Network, x: Array[f64, 2], y: Array[f64, 2] | None, z: Array[f64, 2] | None,
+    w: Array[f64, 2] | None,
+) -> list[Array[f64, 2]]:
+    """The outputs of `network` at each point of a grid. Stops the program where the grids have
+    several shapes."""
+    rows, columns = x.shape
+    given = 1
+    for shape in [_shape(y), _shape(z), _shape(w)]:
+        if shape[0] >= 0:
+            given += 1
+            assert shape == x.shape, "Expected input arrays to have the same shape"
+    network.check_inputs(given)
+    out: list[Array[f64, 2]] = [
+        Array.zeros((rows, columns)) for _ in range(network.whole().outputs)
+    ]
+    step = max(1, BLOCK // max(1, columns))  # whole rows, so that a block is one piece of memory
+    for start in range(0, rows, step):
+        stop = min(start + step, rows)
+        inputs = [x[start:stop].copy().reshape(-1)]
+        if y is not None:
+            inputs.append(y[start:stop].copy().reshape(-1))
+        if z is not None:
+            inputs.append(z[start:stop].copy().reshape(-1))
+        if w is not None:
+            inputs.append(w[start:stop].copy().reshape(-1))
+        values = network.evaluated(inputs)
+        for i in range(len(out)):
+            for row in range(start, stop):
+                for column in range(columns):
+                    out[i][row, column] = values[i][(row - start) * columns + column]
+    return out
+
+
+def _length(values: Array[f64, 1] | None) -> int:
+    """How many `values` there are, or -1 for an input that was not given."""
+    return -1 if values is None else len(values)
+
+
+def _shape(values: Array[f64, 2] | None) -> tuple[int, int]:
+    """The shape of the grid `values`, or (-1, -1) for an input that was not given."""
+    return (-1, -1) if values is None else values.shape

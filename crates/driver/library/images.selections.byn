@@ -28,9 +28,9 @@ from images_box import box_of, holds_shares
 from images_colors import linear
 from images_depth import to_floats
 from images_exchanged import exchanged_greys
-from images_masks import Join, feathered, grown, inverted, joined, sharpened_mask, shrunk
+from images_masks import Join, distorted, feathered, grown, inverted, joined, sharpened_mask
 from images_masks import border as _border
-from images_masks import without_holes
+from images_masks import shrunk, without_holes
 from images_matting import cut_out
 from images_mixed import How, mixed
 from images_modes import depth_in
@@ -406,6 +406,29 @@ class Selection(Struct):
         """
         _check_radius(radius)
         return Selection(_border(self._mask, radius, continues))
+
+    def distort(
+        self, distance: f64 = 8.0, size: f64 = 16.0, seed: int = 0, continues: bool = False
+    ) -> Raises[Selection, ValueError]:
+        """Distort: an uneven outline, as if torn or drawn by hand. Each part of it moves up to
+        `distance` pixels in each direction, in bends about `size` pixels wide. Another `seed` gives
+        another outline. `continues` is as for `feather`.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            photo = Image.open("harbour.png")
+            paper = Selection.rectangle(photo.size, (40, 40, 600, 440)).distort(12.0, 20.0)
+            (~paper).apply(photo, Image.new("RGB", photo.size, "white")).save("torn.png")
+        ```
+
+        # Errors
+
+        `ValueError` when `distance` is not from 0 to 10000, or `size` not from 1 to 10000.
+        """
+        _check_radius(distance)
+        if not (size >= 1.0 and size <= _MOST_RADIUS):
+            raise ValueError(f"size is 1 to 10000, not {size}")
+        return Selection(distorted(self._mask, distance, size, seed, continues))
 
     def remove_holes(self) -> Selection:
         """Remove Holes: selects what the selection surrounds, as much as the weakest place of the

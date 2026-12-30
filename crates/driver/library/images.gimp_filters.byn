@@ -1,0 +1,176 @@
+"""The filters that GIMP 3 keeps on the layers of its `.xcf` files (roadmap 4.8.18.5), used by their
+own names.
+
+GIMP 3 does not change the pixels of a layer when a person uses a filter: it keeps the pixels and
+the filter's settings, and works out the result each time. `open_layers` refuses a file with such a
+layer, as it does not hold what the layer shows. These two open it, and use the filters:
+
+```python
+from images.gimp_filters import open_filtered
+from images.layers import merge_layers
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    picture = open_filtered("card.xcf")
+    merge_layers(picture.layers, picture.size).save("card.png")
+```
+
+They are in a module of their own because a program that imports it holds the code of every filter
+it knows, which takes seconds to compile. The page on layers of the reference lists the filters and
+their settings.
+
+The maths is that of `images.filters`, whose files name their sources. How GIMP writes the settings
+was read off files that it wrote. Where one filter differs from GIMP's, that page says by how much.
+"""
+
+from images import Image
+from images.editing import Editor
+from images.layers import Layer, LayeredImage, open_layers
+from images_gimp_names import settings_of as settings_of
+from images_gimp_use import used
+from images_layer_filters import LayerFilter as LayerFilter
+from images_limit import MOST_PIXELS
+from images_xcf import gimp_picture
+from xcf_filters import filters_of
+from xcf_read import bad_xcf, is_xcf
+
+
+def open_filtered(
+    path: str, max_pixels: int = MOST_PIXELS
+) -> Raises[LayeredImage, OSError]:
+    """What `open_layers` gives, also for an XCF file whose layers have filters of GIMP 3. The
+    `image` of such a layer is what its filters make of it, and `filtered` keeps the filters and
+    the pixels before them. A filter that is turned off is kept and not used.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        for layer in open_filtered("card.xcf").layers:
+            for kept in layer.filtered:
+                for filter in kept.filters:
+                    print(layer.name, filter.name, filter.settings)
+    ```
+
+    # Errors
+
+    `OSError` as for `open_layers`, and for a layer that would look wrong: one with a filter that is
+    not known here, one that has a mask, a blend mode or a strength of its own, and for a group
+    with filters. The message names the layer and the filter. Also when blurs reach so far past
+    their layers that these grow by more than `max_pixels` in all.
+    """
+    data = Array.fromfile(path, u8)
+    if not is_xcf(data):
+        return open_layers(path, max_pixels)
+    opened = LayeredImage._of_gimp(gimp_picture(data, max_pixels, filters_of))
+    left = max_pixels
+    _use(opened.layers, left)
+    return opened
+
+
+def open_editor(path: str) -> Raises[Editor, OSError | ValueError]:
+    """What `Editor.open` gives, also for an XCF file whose layers have filters of GIMP 3.
+    `Editor.filters` then gives the filters of the chosen layer, and `use_filters` uses them again
+    when they have changed:
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        editor = open_editor("card.xcf")
+        filters = editor.filters()
+        filters[0].visible = False
+        use_filters(editor, filters)
+        editor.save("card.png")
+    ```
+
+    # Errors
+
+    `OSError` as for `open_filtered`.
+    """
+    data = Array.fromfile(path, u8, count=14)
+    if not is_xcf(data):
+        return Editor.open(path)
+    return Editor._opened(path, open_filtered(path))
+
+
+def use_filters(
+    editor: InOut[Editor], filters: list[LayerFilter], same_step: bool = False
+) -> Raises[tuple[int, int, int, int], ValueError]:
+    """Puts `filters` on the chosen layer of `editor` in place of those it has, as one step that can
+    be undone, and gives the part of the picture that changed. It is `Editor.change_filters` with
+    what `filters` make, each by GIMP's name. A layer from a file can be smaller than the picture,
+    or reach past it: the filters see its pixels as GIMP does, with the edges where they were.
+
+    With `same_step`, a call that follows another on the same layer is part of its step, as while a
+    person pulls a slider.
+
+    # Errors
+
+    `ValueError` as for `with_filters` and `Editor.change_filters`. Nothing changes then.
+    """
+    chosen = editor.chosen
+    sheet = editor.unfiltered()  # which also refuses a layer without pixels
+    at = (0, 0)
+    if len(editor.layers[chosen].filtered) > 0:
+        sheet = editor.layers[chosen].filtered[0].before.copy()
+        at = editor.layers[chosen].filtered[0].at
+    made, across, down = _after(sheet, filters, MOST_PIXELS)
+    if at == (0, 0) and made.size == editor.size:
+        return editor.change_filters(filters, made, same_step)
+    whole = Image.new(made.mode, editor.size)
+    whole.paste(made, (at[0] - across, at[1] - down))
+    return editor.change_filters(filters, whole, same_step)
+
+
+def with_filters(image: Image, filters: list[LayerFilter]) -> Raises[Image, ValueError]:
+    """`image` after all of `filters` that are `visible`, one after the other, each by GIMP's name
+    and with every setting it has: `LayerFilter("gegl:unsharp-mask", [3.0, 0.5, 0.0])`. The result
+    is as large as `image`: what a blur moves past the edges is cut off.
+
+    # Errors
+
+    `ValueError` for a filter that is not known, for a wrong count of settings or a wrong one, and
+    for a blur that reaches so far that it would take gigabytes of memory.
+    """
+    made, across, down = _after(image, filters, MOST_PIXELS)
+    if (across, down) == (0, 0):
+        return made
+    return made.crop((across, down, across + image.width, down + image.height))
+
+
+def _use(layers: InOut[list[Layer]], left: InOut[int]) -> Raises[None, OSError]:
+    """Uses the filters of `layers` and of those in their groups. All together may grow by `left`
+    pixels."""
+    for k in range(len(layers)):
+        _use(layers[k].layers, left)
+        if len(layers[k].filtered) == 0:
+            continue
+        try:
+            before = layers[k].filtered[0].before.copy()
+            filters = layers[k].filtered[0].filters.copy()
+            wide, high = before.size
+            made, across, down = _after(before, filters, wide * high + left)
+            if layers[k].mask is not None:
+                # Nothing shows past the mask.
+                layers[k].image = made.crop((across, down, across + wide, down + high))
+                continue
+            left -= made.width * made.height - wide * high
+            layers[k].image = made
+            layers[k].at = (layers[k].at[0] - across, layers[k].at[1] - down)
+            layers[k].filtered[0].at = (across, down)
+        except ValueError as error:
+            raise bad_xcf(f"a filter of layer \"{layers[k].name}\": {error.message}")
+
+
+def _after(
+    image: Image, filters: list[LayerFilter], most_pixels: int
+) -> Raises[tuple[Image, int, int], ValueError]:
+    """What `filters` make of `image`, with alpha, and how many pixels that has more on the left and
+    the right, and at the top and the bottom. None may make a picture of over `most_pixels`."""
+    code = image.mode.split(";")
+    alpha = "LA" if code[0] == "L" or code[0] == "LA" or code[0] == "I" else "RGBA"
+    made = image.convert(alpha if len(code) == 1 else f"{alpha};{code[1]}")
+    across, down = 0, 0
+    for filter in filters:
+        if filter.visible:
+            made, right, below = used(made, filter, most_pixels)
+            across += right
+            down += below
+    return (made, across, down)

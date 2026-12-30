@@ -68,7 +68,7 @@ True
 L;F [  0 128 255   0 255   0] [    0 32768 65535     0 65535     0]
 [-0.5  0.5  1.7  nan  inf -inf]
 fine.PNG (3, 2)
-ValueError: unknown file extension: .webp
+ValueError: unknown file extension: .heic
 ValueError: unknown file extension: 
 ValueError: compress_level is 0 to 9, not 10
 OSError: ErrorKind.FILE_NOT_FOUND No such file or directory missing/picture.png
@@ -147,7 +147,7 @@ OSError cannot write mode RGBA as JPEG: change it first, `image.convert(\"RGB\")
 OSError cannot write mode I;16 as JPEG: change it first, `image.convert(\"L\")`
 OSError cannot write mode L;F as PNG: change it first, `image.convert(\"I;16\")`
 ValueError quality is 1 to 100, not 0
-ValueError unknown file extension: .webp
+ValueError unknown file extension: .heic
 ValueError cannot write empty image
 ";
 

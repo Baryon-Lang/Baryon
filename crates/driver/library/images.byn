@@ -33,6 +33,7 @@ from pathlib import Path
 from gif_write import GifFrame, gif_file
 from images_arcs import arc_spans, check_angles, check_corners, check_radius, chord_spans
 from images_arcs import outlined_polygon, pie_spans, regular_corners, rounded_spans
+from images_caption_files import with_xmp
 from images_counts import box_of, counted
 from images_depth import (
     from_byte,
@@ -46,15 +47,17 @@ from images_depth import (
     to_words,
 )
 from images_each_sample import blended, looked_up_each, rounded
+from images_endings import written_as
+from images_exif_files import with_exif
 from images_files import all_samples_in, file_of, format_in, samples_in
 from images_fonts_setting import DefaultFont, Setting, TextFont
+from images_gif_parts import changed_frame, screen_of, whole_frame
 from images_index import check_indexes, chosen, looked_up
 from images_matrices import convolved, kernel_named
 from images_limit import MOST_PIXELS
 from images_modes import channels_in, check_channels, depth_in, mode_name, no_such_mode
 from images_modes import one_channel, picked, regrouped, with_alpha
 from images_named import color_of
-from images_palette import paletted
 from images_paste import cut, mixed_byte, mixed_float, mixed_word, put, put_channel
 from images_paste import put_through, repeated
 from images_places import Transform as Transform
@@ -271,15 +274,15 @@ class Image(Struct):
     def open(
         fp: str, upright: bool = True, max_pixels: int = MOST_PIXELS, page: int = 0
     ) -> Raises[Image, OSError]:
-        """The picture in the file at `fp`, read whole: PNG, JPEG, TIFF, GIF or an older format. The
-        first bytes say which it is, not the name. A file of 16 bits or floats keeps them, and one
-        of fewer than 8 bits gets 8. One with a palette opens in mode `"P"`, and a colour marked
-        transparent becomes an alpha channel.
+        """The picture in the file at `fp`, read whole: PNG, JPEG, TIFF, GIF, WebP or an older
+        format. The first bytes say which it is, not the name. A file of 16 bits or floats keeps
+        them, and one of fewer than 8 bits gets 8. One with a palette opens in mode `"P"`, and a
+        colour marked transparent becomes an alpha channel.
 
         A photograph with a note that says how the camera was held is turned `upright`, which can
         swap its width and height; `upright=False` gives it as stored. A picture of more than
         `max_pixels`, 178,956,970 unless you say otherwise, is refused before memory is taken for
-        it. `page` picks a page of a TIFF file or a picture of a GIF animation, counted from 0.
+        it. `page` picks a page of a TIFF file or a picture of an animation, counted from 0.
 
         # Errors
 
@@ -317,7 +320,7 @@ class Image(Struct):
     def open_all(
         fp: str, upright: bool = True, max_pixels: int = MOST_PIXELS
     ) -> Raises[list[Image], OSError]:
-        """Every picture in the file at `fp`, in order: the pages of a TIFF file, what a GIF
+        """Every picture in the file at `fp`, in order: the pages of a TIFF file, what an
         animation shows in each picture's turn, or the one picture of another file. The rest is as
         for `open`, but `max_pixels` counts the pixels of all of them, since all are in memory.
 
@@ -440,8 +443,9 @@ class Image(Struct):
 
     @property
     def format(self) -> str | None:
-        """The kind of file the picture was opened from, `"PNG"`, `"JPEG"`, `"TIFF"`, `"GIF"` or an
-        older one, and `None` for one that a program made, copies and changed ones included."""
+        """The kind of file the picture was opened from, `"PNG"`, `"JPEG"`, `"TIFF"`, `"GIF"`,
+        `"WEBP"` or an older one, and `None` for one that a program made, copies and changed ones
+        included."""
         return None if self._format == "" else self._format.copy()
 
     def __enter__(self: Owned[Self]) -> Self:
@@ -2041,29 +2045,42 @@ class Image(Struct):
         self._write(xy, text, font, setting, ink, rim)
 
     def save(
-        self, fp: str, format: str | None = None, compress_level: int = 6, quality: int = 75
+        self, fp: str, format: str | None = None, compress_level: int = 6, quality: int = 75,
+        icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False,
     ) -> Raises[None, OSError | ValueError]:
         """Writes the image to a file at `fp`, replacing one already there. `format`, `"PNG"` or
         `"JPEG"` as `image.format` has them, says what kind. Without it the end of the name does, in
         capitals or not: `.png`, `.jpg` or `.jpeg`, `.tif` or `.tiff`, `.gif` for one picture as
-        `save_all` writes them, or that of an older format.
+        `save_all` writes them, `.webp`, or that of an older format.
 
         PNG and TIFF keep every sample. `compress_level` is `zlib`'s for them, from 0, which only
         stores, to 9, the smallest; the picture is the same at each. JPEG makes a photograph much
-        smaller and changes it a little; `quality` runs from 1, small and rough, to 100. A picture
-        in mode `"P"` keeps its palette in PNG, TIFF and GIF, and is saved as colours elsewhere.
+        smaller and changes it a little; `quality` runs from 1, small and rough, to 100. So does
+        WebP, in smaller files, and it keeps the alpha as it is. With `lossless` it keeps every
+        sample, and is smaller than PNG. A picture in mode `"P"` keeps its palette in PNG, TIFF and
+        GIF, and is saved as colours elsewhere.
+
+        `icc_profile` holds the bytes of the colour profile that the samples have, `Profile.data` of
+        `images.profiles`, for a PNG, JPEG, TIFF or WebP file to carry. The samples stay as they
+        are. `exif` holds the notes of a camera, `Exif.data` of `images.exif`, for PNG, JPEG,
+        TIFF and WebP. They are written as they stand, with a place that they name.
 
         # Errors
 
-        `ValueError` for another extension, a level outside 0 to 9, a quality outside 1 to 100, or
-        an image with no pixels. `OSError` for a mode the format cannot hold, floats in PNG and
-        alpha, 16 bits or floats in JPEG, or when the file cannot be written.
+        `ValueError` for a colour profile or notes in another format, another extension, a level
+        outside 0 to 9, a quality outside 1 to 100, or an image with no pixels. `OSError` for a mode
+        the format cannot hold, floats in PNG, 16 bits or floats in WebP, and those or alpha in
+        JPEG, or when the file cannot be written.
         """
         extension = Path(fp).suffix.lower() if format is None else "." + format.lower()
-        self._file(extension, compress_level, quality).tofile(fp)
+        file = self._file(extension, compress_level, quality, icc_profile, exif, lossless)
+        file.tofile(fp)
 
     def save(
-        self, fp: Path, format: str | None = None, compress_level: int = 6, quality: int = 75
+        self, fp: Path, format: str | None = None, compress_level: int = 6, quality: int = 75,
+        icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False,
     ) -> Raises[None, OSError | ValueError]:
         """The same for a file named by a `Path`.
 
@@ -2071,10 +2088,12 @@ class Image(Struct):
 
         `ValueError` and `OSError` as for the name as text.
         """
-        self.save(str(fp), format, compress_level, quality)
+        self.save(str(fp), format, compress_level, quality, icc_profile, exif, lossless)
 
     def save(
-        self, fp: InOut[BytesIO], format: str, compress_level: int = 6, quality: int = 75
+        self, fp: InOut[BytesIO], format: str, compress_level: int = 6, quality: int = 75,
+        icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False,
     ) -> Raises[None, OSError | ValueError]:
         """The same into a file in memory, from its position on. It has no name, so `format` says
         what kind of file it is, such as `"PNG"` or `"JPEG"`.
@@ -2083,17 +2102,72 @@ class Image(Struct):
 
         `ValueError` and `OSError` as for a file on disk.
         """
-        fp.write(self._file("." + format.lower(), compress_level, quality))
+        extension = "." + format.lower()
+        fp.write(self._file(extension, compress_level, quality, icc_profile, exif, lossless))
+
+    def save(
+        self, fp: str, format: str | None = None, compress_level: int = 6, quality: int = 75,
+        icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False, *, xmp: Array[u8, 1],
+    ) -> Raises[None, OSError | ValueError]:
+        """The same with what is written about the picture: `xmp` holds the bytes of a text in the
+        form called XMP, such as `Caption.to_xmp()` of `images.captions` makes, for PNG, JPEG, TIFF
+        and WebP. It is written as it stands, with a place that it names. An empty one is left out.
+
+        # Errors
+
+        `ValueError` and `OSError` as without, and `ValueError` for another format, and for a text
+        of more than 65,502 bytes in JPEG.
+        """
+        extension = Path(fp).suffix.lower() if format is None else "." + format.lower()
+        file = self._file(extension, compress_level, quality, icc_profile, exif, lossless)
+        with_xmp(file, extension, xmp).tofile(fp)
+
+    def save(
+        self, fp: Path, format: str | None = None, compress_level: int = 6, quality: int = 75,
+        icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False, *, xmp: Array[u8, 1],
+    ) -> Raises[None, OSError | ValueError]:
+        """The same for a file named by a `Path`.
+
+        # Errors
+
+        `ValueError` and `OSError` as for the name as text.
+        """
+        self.save(str(fp), format, compress_level, quality, icc_profile, exif, lossless, xmp=xmp)
+
+    def save(
+        self, fp: InOut[BytesIO], format: str, compress_level: int = 6, quality: int = 75,
+        icc_profile: Array[u8, 1] | None = None, exif: Array[u8, 1] | None = None,
+        lossless: bool = False, *, xmp: Array[u8, 1],
+    ) -> Raises[None, OSError | ValueError]:
+        """The same into a file in memory.
+
+        # Errors
+
+        `ValueError` and `OSError` as for a file on disk.
+        """
+        extension = "." + format.lower()
+        file = self._file(extension, compress_level, quality, icc_profile, exif, lossless)
+        fp.write(with_xmp(file, extension, xmp))
 
     def _file(
-        self, extension: str, compress_level: int, quality: int
+        self, extension: str, compress_level: int, quality: int, profile: Array[u8, 1] | None,
+        exif: Array[u8, 1] | None, lossless: bool,
     ) -> Raises[Array[u8, 1], OSError | ValueError]:
         """The bytes of the file that `save` writes under a name with `extension`."""
-        if extension == ".gif":
+        match exif:
+            case None:
+                pass
+            case notes:
+                plain = self._file(extension, compress_level, quality, profile, None, lossless)
+                return with_exif(plain, extension, notes)
+        if extension == ".gif" and profile is None:
+            written_as(".gif")
             return gif_file([self._gif_frame(0)], self.size, None)
         return file_of(
             extension, self._bytes, self._words, self._floats, self._palette, self._depth,
-            compress_level, quality,
+            compress_level, quality, profile, lossless,
         )
 
     def save_all(
@@ -2105,7 +2179,8 @@ class Image(Struct):
 
         A GIF picture has at most 256 colours. A frame with no more keeps its own; for another,
         the 256 that leave the least error are chosen. A pixel less than half opaque becomes
-        transparent.
+        transparent. Unless there are any, the file holds of each picture only what is not as in
+        the one before.
 
         # Errors
 
@@ -2120,11 +2195,25 @@ class Image(Struct):
         if duration < 0 or duration > 655359:
             raise ValueError(f"duration is 0 to 655359, not {duration}")
         size = frames[0].size
-        held: list[GifFrame] = []
+        solid = size[0] > 0 and size[1] > 0
         for frame in frames:
             if frame.width != size[0] or frame.height != size[1]:
                 raise ValueError("images do not match")
-            held.append(frame._gif_frame(duration // 10))
+            solid = solid and frame._is_solid()
+        held: list[GifFrame] = []
+        # What a reader shows so far, and the picture that it stands for.
+        shown, before = Array.zeros((0, 0, 3), u8), Array.zeros((0, 0, 3), u8)
+        for frame in frames:
+            if not solid:
+                held.append(frame._gif_frame(duration // 10))
+                continue
+            now = regrouped(frame._seen(), 3)
+            if len(held) == 0:
+                held.append(frame._gif_frame(duration // 10))
+                shown = screen_of(held[0])
+            else:
+                held.append(changed_frame(shown, before, now, duration // 10))
+            before = now
         gif_file(held, size, loop).tofile(fp)
 
     def save_all(
@@ -2205,10 +2294,18 @@ class Image(Struct):
         """The picture in at most 256 colours, shown for `delay` hundredths of a second."""
         if self._has_palette() and self._palette.shape[1] == 3:
             flat = self._bytes.copy().reshape(self.height * self.width).copy()
-            return GifFrame(flat, self._palette.copy(), -1, delay)
+            return GifFrame(flat, self._palette.copy(), -1, delay, (0, 0), self.size, True)
         samples = self.to_array(u8)
-        made = paletted(regrouped(samples, 4 if samples.shape[2] % 2 == 0 else 3), 256)
-        return GifFrame(made.indexes.copy(), made.palette.copy(), made.clear, delay)
+        return whole_frame(regrouped(samples, 4 if samples.shape[2] % 2 == 0 else 3), delay)
+
+    def _is_solid(self) -> bool:
+        """Whether a GIF file would show every pixel, as each is at least half opaque."""
+        channels = self._palette.shape[1] if self._has_palette() else channels_in(self.mode)
+        return channels % 2 == 1 or int(self._seen()[:, :, channels - 1].min()) >= 128
+
+    def _seen(self) -> Array[u8, 3]:
+        """The samples in 8 bits, those of the colours for an image in mode `"P"`."""
+        return looked_up(self._bytes, self._palette) if self._has_palette() else self.to_array(u8)
 
     def _has_palette(self) -> bool:
         """Whether the image is in mode `"P"`."""

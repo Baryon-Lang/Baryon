@@ -1,11 +1,13 @@
 """What a unit or a quantity is called in text the compiler cannot write alone (roadmap
 3.35.1): `unit.physical_type`, and `f"{distance:latex}"`, whose number only the running program
-knows; and `unit.to_string("fits")`, which some units have no answer to (roadmap 3.35.11). A
-program cannot import this file.
+knows; and `unit.to_string("fits")` and `to_string("vounit")`, which some units have no answer to
+(roadmap 3.35.11 and 3.35.15). A program cannot import this file.
 """
 
 from astrobaryon_units_fits import fits_unit
 from astrobaryon_units_physical import physical_type
+from astrobaryon_units_votable import votable_unit
+from math import inf
 
 
 class PhysicalType(Struct):
@@ -65,6 +67,20 @@ def physical_kind(units: str) -> PhysicalType:
     return PhysicalType(name.split("/"), units.copy())
 
 
+def get_physical_type(obj: PhysicalType) -> PhysicalType:
+    """What kind of thing `obj` measures, AstroPy's `u.get_physical_type`: `unit.physical_type` of a
+    unit, or of the unit of a quantity, which the compiler answers (its `quantities/members.rs`),
+    and a kind itself.
+
+    ```
+    from astrobaryon import units as u
+
+    print(u.get_physical_type(3.0 * u.km / u.s))
+    ```
+    """
+    return PhysicalType(obj.names.copy(), obj.units.copy())
+
+
 def _number(text: str) -> str:
     """A number's text in LaTeX: `1.5e-07` becomes `1.5 \\times 10^{-7}`."""
     parts = text.split("e")
@@ -88,3 +104,27 @@ def unit_in_header(text: str) -> Raises[str, ValueError]:
     """How a FITS file writes the unit AstroPy writes as `text`, `unit.to_string("fits")`. Raises
     `ValueError` for a unit that FITS has no way to write, such as a week."""
     return fits_unit(text)
+
+
+def unit_in_votable(text: str) -> Raises[str, ValueError]:
+    """How the IVOA's VOUnits standard writes the unit AstroPy writes as `text`,
+    `unit.to_string("vounit")`. Raises `ValueError` for a unit that is only a number."""
+    return votable_unit(text)
+
+
+def rounded(fixed: str, power: str, exact: str, unit: str) -> str:
+    """A quantity's text with the decimals asked for, `distance.to_string(precision=3)`: `fixed`, or
+    `power`, with a power of ten, for a number as large as 1e8 or below 1e-4, as NumPy chooses. No
+    decimals leave the point, `2. km`.
+    `exact` is the number itself, and `unit` its unit, empty for a plain number."""
+    size = 0.0
+    try:
+        size = abs(float(exact))
+    except ValueError:
+        pass  # what `:e` writes is a number
+    short = fixed.copy()
+    if size > 0.0 and size < 1e-4 or size >= 1e8 and size < inf:
+        short = power.copy()
+    if "." not in short and size < inf:
+        short = short.replace("e", ".e") if "e" in short else short + "."
+    return short if unit == "" else f"{short} {unit}"

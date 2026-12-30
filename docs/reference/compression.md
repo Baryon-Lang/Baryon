@@ -72,10 +72,11 @@ A `level` outside -1 to 9, or a `wbits` outside the forms above, raises `OSError
 `INVALID_DATA` and Python's message, `Bad compression level`.
 
 **Cost.** One pass over `data`, with a search at each position that grows with the level: at
-most 4 earlier positions at level 1, 128 at level 6 and 4096 at level 9. Where those searches turn
-out long, positions that share only three bytes are passed over, with the same result. In a release
-build level 6 took 1.2 to 1.3 times as long as C zlib on 1.3 MB of text and 6 MB of pixels. Memory
-is the output, a copy of `data` and up to 512 KiB of tables.
+most 4 earlier positions at level 1, 128 at level 6 and 4096 at level 9. It takes about as long as
+C zlib: 4 MB of times and numbers as text compress in 16, 38 and 226 ms at levels 1, 6 and 9 on
+one core, where Python's `zlib.compress` (C zlib 1.3.2) takes 15, 32 and 213 ms, and noise of 16
+bits with its bytes shuffled in less time than C zlib. Memory is the output plus 192 KiB of
+tables, kept on the stack, and up to 64 KiB for a block's symbols.
 
 ### `zlib.decompress`
 
@@ -215,10 +216,9 @@ the kind `INVALID_DATA` and Python's message:
 Python raises `gzip.BadGzipFile`, `EOFError` or `zlib.error` for these. Baryon raises
 `OSError` for all of them ([decision 0049](../decisions/0049-compression.md)).
 
-**Cost.** One pass over `data` and one over the output, plus a copy of the bytes after each
-member, as Python's makes, and one of the output to join the members. A file of thousands of
-small members, such as a BGZF file, copies its tail once per member and is better read with
-`gzip.open`.
+**Cost.** One pass over `data` and one over the output, plus two copies of the output to join the
+members. That holds for any number of members: a file of thousands of small ones, such as a BGZF
+file, is as quick to read as one large member of the same size.
 
 ### `gzip.open`
 

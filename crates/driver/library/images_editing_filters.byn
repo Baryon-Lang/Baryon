@@ -1,0 +1,102 @@
+"""Internal file of the image library (roadmap 4.8.12.6): filters that stay on a layer of an
+`Editor` of `images.editing`, so that their settings can be changed later. A program cannot import
+this file; it reaches this through its `Editor`.
+
+A layer's image is what its filters made, so whatever puts layers together, draws or saves them
+needs to know nothing of filters. What they were used on lies beside it, in `images_layer_filters`.
+"""
+
+from images import Image
+from images_editing_painter import Painter
+from images_editing_stack import Going
+from images_editing_steps import Change, Step, look_of, no_pixels, swap_filtered
+from images_layer_filters import Filtered, LayerFilter
+
+
+class Filtering(Struct):
+    """Layers with their steps and strokes, whose filters can stay."""
+
+    _painter: Embed[Painter]
+
+    def filters(self) -> list[LayerFilter]:
+        """A copy of the filters that stay on the chosen layer, the first to be used first, or none.
+        """
+        chosen = self.chosen
+        if len(self.layers[chosen].filtered) == 0:
+            return []
+        return self.layers[chosen].filtered[0].filters.copy()
+
+    def unfiltered(self) -> Raises[Image, ValueError]:
+        """A copy of the chosen layer's image as it is without its `filters()`, as large as the
+        picture. For a layer without any it is the image itself.
+
+        # Errors
+
+        `ValueError` for a group or an adjustment, which have no pixels."""
+        chosen = self.chosen
+        if not self.layers[chosen].has_pixels():
+            raise ValueError(no_pixels(self.layers[chosen]))
+        if len(self.layers[chosen].filtered) == 0:
+            return self.layers[chosen].image.copy()
+        return self.layers[chosen].filtered[0].pixels(self.size, self.mode)
+
+    def change_filters(
+        self: InOut[Self], filters: list[LayerFilter], image: Image, same_step: bool = False
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Keeps `filters`, at least one, on the chosen layer in place of those it had, and shows
+        `image`, which the caller made with them out of `unfiltered()`. Gives the part of the
+        picture that changed. A selection does not hold it back, and it goes to the layer also when
+        `is_on_mask`.
+
+        They stay for as long as only this, `move_layer`, `crop`, `convert`, a mask or the layer's
+        look changes the layer. Any other change of its pixels makes what they made the layer's own
+        pixels, and `undo` brings the filters back.
+
+        With `same_step`, a call that follows another on the same layer is part of its step, as
+        while a person pulls a slider.
+
+        # Errors
+
+        `ValueError` when `filters` is empty, `image` is not as large as the picture, or the chosen
+        layer is a group or an adjustment. Nothing changes then."""
+        chosen = self.chosen
+        if not self.layers[chosen].has_pixels():
+            raise ValueError(no_pixels(self.layers[chosen]))
+        if len(filters) == 0:
+            raise ValueError("no filters to keep: `remove_filters` takes them away")
+        if image.size != self.size:
+            raise ValueError("images do not match")
+        made = image.convert(self.mode)
+        is_first = not (
+            same_step and self._going == Going.FILTER and self._done[-1].layer == chosen
+        )
+        if is_first:
+            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Filters")
+            self.layers[chosen].text = None  # also when the mask is chosen, which spares it
+            if self._done[-1].ends_filters == 1:
+                swap_filtered(self.layers[chosen], self._done[-1])  # it keeps them
+            if len(self.layers[chosen].filtered) == 0:
+                before = self.layers[chosen].image.copy()
+                self.layers[chosen].filtered.append(Filtered([], before, (0, 0)))
+                self._done[-1].ends_filters = 1
+            else:
+                self._done[-1].filters = self.filters()
+        self.layers[chosen].filtered[0].filters = filters.copy()
+        self._swap_image(made, is_first)
+        self._going = Going.FILTER
+        columns, rows = self.size
+        return self._refresh((0, 0, columns, rows))
+
+    def remove_filters(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Takes the filters of the chosen layer away, so that it is as before them, as one step,
+        and gives the part of the picture that changed. Without any it does nothing."""
+        chosen = self.chosen
+        if len(self.filters()) == 0:
+            return (0, 0, 0, 0)
+        before = self.unfiltered()
+        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Remove filters")
+        if self._done[-1].ends_filters == 0:
+            swap_filtered(self.layers[chosen], self._done[-1])
+        self._swap_image(before, True)
+        columns, rows = self.size
+        return self._refresh((0, 0, columns, rows))

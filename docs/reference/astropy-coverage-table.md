@@ -54,8 +54,8 @@ the calls side by side.
 | `hstack` | Not provided | [`concat([first, second], axis=1)`](dataframe-operations.md#stacking-frames-with-other-columns), pandas's name |
 | `ipydatagrid` | Not provided | As `JSViewer` |
 | `join` | Not provided | [`stars.merge(other, on="name")`](dataframe-operations.md#joining), pandas's name, since a table is a frame |
-| `join_distance` | Coming | Roadmap 4.2.6: joining on values that are near each other |
-| `join_skycoord` | Coming | Roadmap 4.2.6: joining on positions; [`match_to_catalog_sky`](sky-matching.md) gives the matching rows meanwhile |
+| `join_distance` | Mapped | [`join_distance(0.2)(a.x, b.x)`](astrobaryon-table.md#joining-on-near-positions) gives the numbers `merge` joins on |
+| `join_skycoord` | Mapped | [`join_skycoord(2.0 * u.arcsec)(a.place, b.place)`](astrobaryon-table.md#joining-on-near-positions) gives the numbers `merge` joins on |
 | `register_mixin_handler` | Not provided | As `MixinRegistryError` |
 | `registry` | Not provided | A piece of AstroPy's own machinery: the list of file formats, which a program cannot add to |
 | `represent_mixins_as_columns` | Not provided | As `MixinRegistryError` |

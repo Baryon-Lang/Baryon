@@ -1,0 +1,34 @@
+  name        m             g
+        mag(AB)  dex(cm / s2)
+0    a     20.0           4.4
+1    b     21.0           2.5
+36.307805477010035 uJy
+own.ecsv written
+[20. 21.] mag(AB) [4.4 2.5] dex(cm / s2)
+own.vot written
+[20. 21.] mag(AB) [4.4 2.5] dex(cm / s2)
+1
+own.ecsv: 2 rows, 3 columns
+name  type     unit
+name  string
+m     float64  mag(AB)
+g     float64  dex(cm / s2)
+own.fits: the column 'm' cannot be written to a FITS file: FITS cannot write the unit 'mag(AB)', a logarithm with its reference; an ECSV file holds any unit
+own.csv: the column 'm' has the unit 'mag(AB)', which a CSV file cannot say; write an .ecsv file, or a plain column
+own.mrt: the column 'm': the format cannot write the unit 'mag(AB)', which counts from 'AB'
+[-80. -84.] dB(AB)
+qtable.ecsv: the column 'm' is in 'mag(AB)', which does not convert to 'mag(ST)' while the file is read; read it in its own unit and convert it with `to`
+qtable.ecsv: the column 'm' is in 'mag(AB)', which does not convert to 'mag'
+the unit 'mag(own)' counts from a unit the program defined, which no file can say; convert the column to a flux
+   name          logg
+         dex(cm / s2)
+0   Sun          4.44
+1  Vega          4.10
+2  SirB          8.57
+6-9  F4.2   [cm.s-2] logg    [4.09/8.57] Description of logg
+mag(AB)
+mag
+dex(s / cm2)
+mag(0.001 Jy)
+'mag(mag)' did not parse as unit: mag is not a physical unit. If this 
+'mag()' did not parse as unit: Syntax error parsing unit 'mag()' If th

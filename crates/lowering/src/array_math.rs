@@ -317,7 +317,7 @@ impl<'db> Builder<'db> {
 
 /// `function` called on each element of `arguments`, each converted to `float`, its value
 /// converted to `result`.
-fn call<'db>(
+pub(crate) fn call<'db>(
     function: MathFunction,
     arguments: Vec<Elementwise<'db>>,
     float: Type<'db>,

@@ -1,0 +1,243 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.16): a picture painted anew with strokes of a
+brush, as GIMP's GIMPressionist. A program imports `brush_strokes` from `images.filters`.
+
+Sources: Litwinowicz, "Processing images and video for an impressionist effect" (1997), for strokes
+along the edges, one on top of the other by chance; Hertzmann, "Painterly rendering with curved
+brush strokes of multiple sizes" (1998), for smaller ones where the larger miss the picture. The
+bristles are our own.
+"""
+
+from images import Image
+from images_checks import check_count, check_finite, check_radius, check_seed, check_share
+from images_colors import encoded
+from images_filters_strokes import flow_of
+from images_gauss import blurred_light
+from images_light import image_of, light_of, numbers_of
+from images_light_between import Four
+from images_relief import heights_of, shades_of
+from images_solid import solid_mode
+from math import ceil, cos, floor, hypot, inf, radians, sin, sqrt
+from random import Philox
+
+# How far apart the strokes begin, as a share of their width.
+_APART: Final = 0.7
+
+# How far around its middle a stroke looks for its colour, as a share of its width. More would mix
+# the colours of both sides of an edge.
+_UNDER: Final = 0.125
+
+# How many bristles a brush has, how many numbers by chance they share, and by how much of the
+# width of the brush the longest goes past the shortest at the end of a stroke.
+_BRISTLES: Final = 10
+_CHANCES: Final = 1024
+_RAGGED: Final = 0.5
+
+# How many brushes there can be, and one more for the bristles.
+_BRUSHES: Final = 11
+
+# From where the light falls on the paint.
+_AZIMUTH: Final = 135.0
+_ELEVATION: Final = 45.0
+
+
+class _Strokes(Struct):
+    """The strokes of one size, one in each cell of a grid."""
+
+    across: int  # how many cells lie beside each other, and how many below
+    down: int
+    apart: f64  # the size of a cell in pixels
+    half: f64  # half the width of a stroke, and half its length
+    reach: f64
+    # Of each its middle's column and row, the step along it, its place in the pile, from 1 up and 0
+    # for one that is not painted, and its colour.
+    places: Array[f32, 2]
+
+
+def brush_strokes(
+    image: Image,
+    width: f64 = 10.0,
+    length: f64 = 3.0,
+    sizes: int = 3,
+    detail: f64 = 0.05,
+    angle: f64 | None = None,
+    relief: f64 = 0.1,
+    variation: f64 = 0.1,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture painted anew with a flat brush. Its strokes are `width` pixels wide and `length`
+    times as long, lie on each other by chance and follow the edges, or all go `angle` degrees
+    against the clock from the right. Each has the mean colour of the picture under its middle, up
+    to `variation` lighter or darker, a share of the light.
+
+    Then brushes half as wide, a quarter as wide and so on, `sizes` in all, go over the places where
+    the painting is still off by more than `detail`, a share of the way from black to white. The
+    paint is `relief` times as thick as the brush is wide, and shines under a lamp at the upper
+    left.
+    The same `seed` gives the same strokes.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        brush_strokes(Image.open("sunflowers.png"), 16.0).save("painted.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `width` is not from 1 to 1000, `length` is not from 1 to 100, `sizes` is not
+    from 1 to 10, `detail` or `variation` is not from 0 to 1, `angle` is not finite, `relief` is not
+    from 0 to 1000000 or `seed` is below 0.
+    """
+    if not 1.0 <= width <= 1000.0:
+        raise ValueError(f"width is 1 to 1000, not {width}")
+    if not 1.0 <= length <= 100.0:
+        raise ValueError(f"length is 1 to 100, not {length}")
+    check_count("sizes", sizes, 1, 10)
+    check_share("detail", detail)
+    if angle is not None:
+        check_finite(angle)
+    check_radius(relief, "relief")
+    check_share("variation", variation)
+    check_seed(seed)
+    light = light_of(image)
+    rows, columns, channels = light.shape
+    if rows == 0 or columns == 0:
+        return image.convert(solid_mode(image))
+    flow = Array.zeros((rows, columns, 2), f32)
+    if angle is not None:
+        flow[:, :, 0] = f32(cos(radians(angle)))
+        flow[:, :, 1] = f32(-sin(radians(angle)))
+    else:
+        flow = flow_of(heights_of(numbers_of(image)), max(0.25 * width, 1.0), False)
+    # What shows in a gap between the strokes.
+    painted = blurred_light(light, 0.5 * width, 0.5 * width, 0.0)
+    heights = Array.zeros((rows, columns), f32)
+    draws = Philox(seed, _BRUSHES - 1)
+    chances = Array.zeros(_CHANCES, f32)
+    for k in range(_CHANCES):
+        chances[k] = f32(draws.uniform())
+    wide = width
+    for turn in range(sizes):
+        if turn > 0 and wide < 1.0:
+            break
+        off = detail if turn > 0 else -1.0
+        strokes = _laid(light, painted, flow, wide, length, off, variation, seed, turn)
+        _paint(strokes, chances, wide / width, painted, heights)
+        wide *= 0.5
+    shades = shades_of(heights, _AZIMUTH, _ELEVATION, relief * width, False)
+    flat = f32(sin(radians(_ELEVATION)))
+    for row in prange(rows):
+        for column in range(columns):
+            shade = shades[row, column] / flat
+            for channel in range(3):
+                light[row, column, channel] = shade * painted[row, column, channel]
+    return image_of(light, solid_mode(image))
+
+
+def _laid(
+    light: Array[f32, 3], painted: Array[f32, 3], flow: Array[f32, 3], wide: f64, length: f64,
+    detail: f64, variation: f64, seed: int, turn: int,
+) -> _Strokes:
+    """The strokes `wide` pixels wide in the colours of `light`, where what is `painted` is off by
+    more than `detail`, for the brush number `turn`."""
+    rows, columns = light.shape[0], light.shape[1]
+    apart = max(_APART * wide, 1.0)
+    across, down = int(f64(columns) / apart) + 1, int(f64(rows) / apart) + 1
+    places = Array.zeros((down * across, 8), f32)
+    for k in prange(down * across):
+        draws = Philox(seed, k * _BRUSHES + turn)
+        x = (f64(k % across) + draws.uniform()) * apart
+        y = (f64(k // across) + draws.uniform()) * apart
+        row, column = min(int(y), rows - 1), min(int(x), columns - 1)
+        wanted = _around(light, x, y, _UNDER * wide)
+        if wanted[3] <= 0.0:
+            continue
+        there = _around(painted, x, y, _UNDER * wide)
+        off = 0.0
+        shade = f32(1.0 + variation * (2.0 * draws.uniform() - 1.0))
+        for channel in range(3):
+            color = encoded(max(wanted[channel], 0.0))
+            off = max(off, abs(color - encoded(max(there[channel], 0.0))))
+            places[k, 5 + channel] = shade * f32(wanted[channel])
+        if off <= detail:
+            continue
+        right, low = flow[row, column, 0], flow[row, column, 1]
+        # Where nothing has a direction the brush goes across.
+        is_even = right == f32(0.0) and low == f32(0.0)
+        places[k, 0], places[k, 1] = f32(x), f32(y)
+        places[k, 2], places[k, 3] = f32(1.0) if is_even else right, low
+        places[k, 4] = f32(1.0 - draws.uniform())
+    return _Strokes(across, down, apart, 0.5 * wide, 0.5 * wide * length, places)
+
+
+def _around(light: Array[f32, 3], x: f64, y: f64, away: f64) -> Four:
+    """The mean colour of the pixels up to `away` to each side of a place, which count by their
+    alpha, and the sum of that."""
+    rows, columns, channels = light.shape
+    total: Four = Four(0.0, 0.0, 0.0, 0.0)
+    for row in range(max(int(y - away), 0), min(int(y + away) + 1, rows)):
+        for column in range(max(int(x - away), 0), min(int(x + away) + 1, columns)):
+            alpha = f64(light[row, column, 3]) if channels == 4 else 1.0
+            for channel in range(3):
+                total[channel] += alpha * f64(light[row, column, channel])
+            total[3] += alpha
+    if total[3] > 0.0:
+        for channel in range(3):
+            total[channel] /= total[3]
+    return total
+
+
+def _paint(
+    strokes: _Strokes, chances: Array[f32, 1], thick: f64, painted: InOut[Array[f32, 3]],
+    heights: InOut[Array[f32, 2]],
+) -> None:
+    """Paints the strokes over what is `painted`, and sets how high the paint lies, up to `thick`.
+    `chances` says how long each bristle is and how much paint it holds."""
+    rows, columns = painted.shape[0], painted.shape[1]
+    round = hypot(strokes.half, strokes.reach)
+    cells = int(ceil(round / strokes.apart)) + 1
+    bristles = f64(_BRISTLES) / (2.0 * strokes.half)
+    for row in prange(rows):
+        # Which stroke is on top so far, by its place in the pile.
+        top = Array.zeros(columns, f32)
+        y = f64(row) + 0.5
+        line = int(y / strokes.apart)
+        for i in range(max(line - cells, 0), min(line + cells + 1, strokes.down)):
+            for k in range(i * strokes.across, (i + 1) * strokes.across):
+                place = strokes.places[k, 4]
+                below = y - f64(strokes.places[k, 1])
+                if place <= f32(0.0) or abs(below) > round:
+                    continue
+                middle = f64(strokes.places[k, 0])
+                right, low = f64(strokes.places[k, 2]), f64(strokes.places[k, 3])
+                # Where this row of pixels enters and leaves the stroke, right of its middle.
+                first, last = _between(right, below * low, strokes.reach)
+                start, end = _between(-low, below * right, strokes.half)
+                first, last = max(first, start, -round), min(last, end, round)
+                if first > last:
+                    continue
+                begin = max(int(ceil(middle + first - 0.5)), 0)
+                for column in range(begin, min(int(floor(middle + last - 0.5)) + 1, columns)):
+                    if place <= top[column]:
+                        continue
+                    beyond = f64(column) + 0.5 - middle
+                    beside = beyond * -low + below * right
+                    along = beyond * right + below * low
+                    bristle = int((beside + strokes.half) * bristles) + k * (_BRISTLES + 1)
+                    chance = f64(chances[bristle % _CHANCES])
+                    if strokes.reach - abs(along) < _RAGGED * chance * strokes.half:
+                        continue
+                    top[column] = place
+                    # The paint is thickest in the middle, and thins out as the brush moves on.
+                    share = beside / strokes.half
+                    paint = (0.5 + 0.5 * chance) * sqrt(max(1.0 - share * share, 0.0))
+                    paint *= 1.0 - 0.25 * (1.0 + along / strokes.reach)
+                    heights[row, column] = f32(thick * paint)
+                    for channel in range(3):
+                        painted[row, column, channel] = strokes.places[k, 5 + channel]
+
+
+def _between(rise: f64, start: f64, limit: f64) -> tuple[f64, f64]:
+    """From where to where `start` plus `rise` times a number lies within `limit` of 0."""
+    if abs(rise) < 1e-6:
+        return (-inf, inf) if abs(start) <= limit else (inf, -inf)
+    one, other = (-limit - start) / rise, (limit - start) / rise
+    return (min(one, other), max(one, other))

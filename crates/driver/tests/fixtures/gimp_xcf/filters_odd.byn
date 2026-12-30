@@ -1,0 +1,117 @@
+"""Opens XCF files whose filters say what GIMP would not write (roadmap 4.8.18.5): settings of
+another kind, texts that belong to another filter, and blurs that reach a million pixels far. Each
+is an error, and none ends the program or takes much memory. `filters-part.xcf` lies beside it.
+"""
+
+from math import inf
+
+from images.gimp_filters import open_filtered
+
+USED: Final = "gegl:invert-gamma"  # the filter of `filters-part.xcf`
+
+
+def number(value: int, size: int = 4) -> list[int]:
+    """The bytes of `value`, the highest first."""
+    return [(value >> (8 * (size - 1 - k))) & 255 for k in range(size)]
+
+
+def text(words: str) -> list[int]:
+    """A text as the format has it."""
+    letters = words.encode()
+    return number(len(letters) + 1) + [int(letter) for letter in letters] + [0]
+
+
+def share(value: f64) -> list[int]:
+    """The bytes of a float, the highest first."""
+    held = Array.fill((1,), f32(value)).tobytes()
+    return [int(held[3 - k]) for k in range(4)]
+
+
+def setting(name: str, kind: int, value: list[int]) -> list[int]:
+    """One setting of a filter, as a property."""
+    whole = text(name) + number(kind) + value
+    return number(45) + number(len(whole)) + whole
+
+
+def config(words: str) -> list[int]:
+    """The setting that Levels, Curves and Hue-Saturation have as a text."""
+    return setting("config", 6, text(words))
+
+
+def place_of(data: Array[u8, 1], wanted: list[int]) -> int:
+    """Where the bytes `wanted` first lie in `data`."""
+    for at in range(len(data) - len(wanted)):
+        k = 0
+        while k < len(wanted) and int(data[at + k]) == wanted[k]:
+            k += 1
+        if k == len(wanted):
+            return at
+    return -1
+
+
+def with_filter(data: Array[u8, 1], operation: str, settings: list[int]) -> Array[u8, 1]:
+    """The file `data` with another filter in place of the one it has."""
+    filter = text("x") + text("") + text(operation) + text("0:0") + settings + number(0, 16)
+    made = Array.zeros(len(data) + len(filter), u8)
+    made[:len(data)] = data
+    for k in range(len(filter)):
+        made[len(data) + k] = u8(filter[k])
+    at = place_of(data, number(place_of(data, text(USED)), 8))
+    for k, byte in enumerate(number(len(data), 8)):
+        made[at + k] = u8(byte)
+    return made
+
+
+def told(name: str, data: Array[u8, 1]) -> Raises[None, OSError]:
+    """Says what comes of the file `data`."""
+    data.tofile("odd.xcf")
+    try:
+        print(f"{name}:", open_filtered("odd.xcf").layers[0].image.size)
+    except OSError as error:
+        print(f"{name}:", error.strerror)
+
+
+def main() -> Raises[None, OSError]:
+    data = Array.fromfile("filters-part.xcf", u8)
+    color = text("R'G'B'A float") + number(16) + number(0, 20)
+    far = share(1.0e6)
+    box, blur, curves = "gegl:box-blur", "gegl:gaussian-blur", "gimp:curves"
+    told("fine", with_filter(data, box, setting("radius", 1, number(2))))
+    told("a colour", with_filter(data, box, setting("radius", 8, color)))
+    told("no colour", with_filter(data, "gegl:color-to-alpha", setting("color", 3, far)))
+    told("text", with_filter(data, USED, config("(trc linear)")))
+    told("clamp", with_filter(data, box, config("(clamp-output yes)")))
+    told("clamp itself", with_filter(data, "gimp:levels", setting("clamp", 3, far)))
+    told("hue", with_filter(data, curves, config("(range magenta) (points 2 0 0)")))
+    told("hue of levels", with_filter(data, "gimp:levels", config("(range magenta) (gamma 2)")))
+    told("hue light", with_filter(data, "gimp:hue-saturation", config("(trc linear)")))
+    told("odd", with_filter(data, curves, config("(channel value) (points 3 0 0 1)")))
+    told("many", with_filter(data, curves, config("(points 99999999999999999999 0 0 1 1)")))
+    told("no number", with_filter(data, curves, config("(channel value) (points 4 0 nan 1 1)")))
+    sizes = setting("std-dev-x", 3, far) + setting("std-dev-y", 3, far)
+    sizes += setting("abyss-policy", 5, number(0)) + setting("clip-extent", 2, number(0))
+    told("blur", with_filter(data, blur, sizes))
+    told("endless", with_filter(data, blur, setting("std-dev-x", 3, share(inf))))
+    told("box", with_filter(data, box, setting("radius", 1, number(10000))))
+    # The work grows with the length and with the steps, so both end where GIMP's do.
+    motion = setting("length", 3, far) + setting("angle", 3, share(45.0))
+    told("motion", with_filter(data, "gegl:motion-blur-linear", motion))
+    told("threshold", with_filter(data, "gegl:local-threshold", setting("radius", 3, far)))
+    steps = setting("iterations", 1, number(10000))
+    told("steps", with_filter(data, "gegl:mean-curvature-blur", steps))
+    shadow = "gegl:dropshadow"
+    told("shadow", with_filter(data, shadow, setting("radius", 3, far)))
+    told("shadow far away", with_filter(data, shadow, setting("x", 3, far)))
+    told("grown", with_filter(data, shadow, setting("grow-radius", 3, share(101.0))))
+    # A shape that grows as far as it can takes no longer than one that grows by a pixel.
+    told("grown far", with_filter(data, shadow, setting("grow-radius", 3, share(100.0))))
+    told("clear", with_filter(data, shadow, setting("opacity", 3, share(-1.0))))
+    told("no ink", with_filter(data, shadow, setting("opacity", 3, share(inf))))
+    maps = setting("averaging", 1, number(1001))
+    told("maps", with_filter(data, "gegl:distance-transform", maps))
+    told("one channel", with_filter(data, "gegl:normal-map", setting("x-component", 5, number(1))))
+    matrix = setting("divisor", 3, share(0.0)) + setting("normalize", 2, number(0))
+    told("no divisor", with_filter(data, "gegl:convolution-matrix", matrix))
+    told("border", with_filter(data, "gegl:convolution-matrix", setting("border", 5, number(9))))
+    told("bands", with_filter(data, "gegl:alien-map", setting("cpn-1-frequency", 3, share(inf))))
+    told("empty blocks", with_filter(data, "gegl:pixelize", setting("size-x", 1, number(0))))
