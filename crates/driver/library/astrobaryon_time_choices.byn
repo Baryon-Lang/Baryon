@@ -147,7 +147,7 @@ def guess_end() -> str:
     )
 
 
-def _likely_format(val: str) -> int:
+def likely_format(val: str) -> int:
     """The code of the only one of ISO, ISOT and day-of-year that can read `val`, from the bytes
     those formats fix: a year of four digits, then `-` or `:`, and a `T` after the date for ISOT.
     −1 when none of the three can."""
@@ -174,7 +174,7 @@ def read_text(val: str, format: str | None, scale: str | None) -> Raises[Reading
             raise bad_format(format, known_formats())
         return text_in(val, code, scale)
     # The formats before the likely one would refuse the text, each with a message to write.
-    likely = _likely_format(val)
+    likely = likely_format(val)
     if likely >= 0:
         try:
             return text_in(val, likely, scale)

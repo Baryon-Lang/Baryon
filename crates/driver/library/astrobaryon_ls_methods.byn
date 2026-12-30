@@ -17,6 +17,8 @@ from astrobaryon_ls_fast import lombscargle_fast, lombscargle_fastchi2
 from astrobaryon_ls_fit import lombscargle_chi2
 from astrobaryon_ls_trig import TrigSettings, rint
 
+_TOGETHER: Final = 64  # the resamplings `bootstrap_maxima` draws before their periodograms
+
 
 def _regular(frequency: Array[f64, 1]) -> bool:
     """AstroPy's `_is_regular`: whether the steps between the frequencies all equal the first,
@@ -171,7 +173,8 @@ def bootstrap_maxima(
     replacement, the highest power of the `autopower` periodogram up to `fmax`, sorted
     rising. Each periodogram is AstroPy's default: a floating mean, centred data, one term
     and the method `"auto"`. Raises `ValueError` for fewer than one resampling, where AstroPy
-    raises `IndexError` or NumPy's negative-dimensions `ValueError`."""
+    raises `IndexError` or NumPy's negative-dimensions `ValueError`. The resamplings are drawn in
+    turn, `_TOGETHER` at a time, and their periodograms divided among the cores."""
     if count < 1:
         raise ValueError(f"n_bootstraps must be at least 1, not {count}")
     n = len(y)
@@ -180,22 +183,53 @@ def bootstrap_maxima(
     low, df, nf = frequency_limits(t, 5.0, 5.0, None, fmax)
     frequency = grid(low, df, nf)
     maxima = Array.zeros(count)
-    for b in range(count):
-        picked_y = Array.zeros(n)
-        picked_dy = Array.zeros(n)
-        picked = rng.integers(0, n, n)
-        for j in range(n):
-            picked_y[j] = y[picked[j]]
-            if dy is not None:
-                picked_dy[j] = dy[picked[j]]
-        errors: Array[f64, 1] | None = None
-        if dy is not None:
-            errors = picked_dy
-        power = lombscargle(
-            t, picked_y, errors, frequency, "auto", True, normalization, True, True, 1, settings
-        )
-        maxima[b] = power.max()
+    for start in range(0, count, _TOGETHER):
+        together = min(_TOGETHER, count - start)
+        picked: Array[int, 2] = Array.zeros((together, n), int)
+        for b in range(together):
+            picked[b, :] = rng.integers(0, n, n)
+        highest = Array.zeros(together)
+        failed = together
+        for b in prange(together):
+            try:
+                highest[b] = _resampled_maximum(
+                    t, y, dy, picked[b, :], frequency, normalization, settings
+                )
+            except (ValueError, LinAlgError):
+                failed = min(failed, b)
+        if failed < together:
+            highest[failed] = _resampled_maximum(
+                t, y, dy, picked[failed, :], frequency, normalization, settings
+            )
+        maxima[start:start + together] = highest
     return _rising(maxima)
+
+
+def _resampled_maximum(
+    t: Array[f64, 1],
+    y: Array[f64, 1],
+    dy: Array[f64, 1] | None,
+    picked: Array[int, 1],
+    frequency: Array[f64, 1],
+    normalization: str,
+    settings: TrigSettings,
+) -> Raises[f64, ValueError | LinAlgError]:
+    """The highest power of the periodogram that has at each time the observation numbered
+    `picked`. Raises as `lombscargle` does."""
+    n = len(y)
+    picked_y = Array.zeros(n)
+    picked_dy = Array.zeros(n)
+    for j in range(n):
+        picked_y[j] = y[picked[j]]
+        if dy is not None:
+            picked_dy[j] = dy[picked[j]]
+    errors: Array[f64, 1] | None = None
+    if dy is not None:
+        errors = picked_dy
+    power = lombscargle(
+        t, picked_y, errors, frequency, "auto", True, normalization, True, True, 1, settings
+    )
+    return power.max()
 
 
 def _rising(values: Array[f64, 1]) -> Array[f64, 1]:

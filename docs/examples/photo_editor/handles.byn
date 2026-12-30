@@ -6,6 +6,7 @@ the layer as it was, so a person can pull back and forth without blurring it.
 
 import gui
 import math
+from fitting import use_again
 from images.editing import Editor
 from images.transforms import Transform
 from stand_in import StandIn
@@ -75,6 +76,13 @@ class Handles(Struct):
         that."""
         return False
 
+    def show(self: InOut[Self], shows: bool) -> bool:
+        """Changes nothing: there is no filter that the picture could show or not."""
+        return True
+
+    def use(self: InOut[Self], settings: list[f64]) -> Raises[None, ValueError]:
+        """Changes nothing: there is no filter to take `settings`."""
+
     def waits(self) -> bool:
         """Whether a large picture is to wait for Keep. This is quick enough to show before."""
         return False
@@ -83,13 +91,20 @@ class Handles(Struct):
         self: InOut[Self], editor: InOut[Editor]
     ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
         """Pulls the chosen layer of `editor`, and gives the part that changed."""
-        return editor.transform_layer(self._transform(1.0), same_step=True)
+        changed = editor.transform_layer(self._transform(1.0), same_step=True, keep_filters=True)
+        wide, high = 0.01 * _at_least(self.pose.wide, 0.01), 0.01 * _at_least(self.pose.high, 0.01)
+        first, last = editor.chosen, editor.chosen
+        while first > 0 and editor.layers[first - 1].depth > editor.layers[last].depth:
+            first -= 1  # all that lies in a group
+        use_again(editor, first, last, math.sqrt(abs(wide * high)))
+        return changed
 
     def small(
         self, editor: InOut[Editor], view: gui.View
     ) -> Raises[StandIn, RuntimeError | ValueError]:
         """A stand-in for the whole picture, since a part that `view` does not show may come in."""
-        editor.transform_layer(Transform.shift(0.0, 0.0), same_step=True)  # as it was
+        # As it was.
+        editor.transform_layer(Transform.shift(0.0, 0.0), same_step=True, keep_filters=True)
         return StandIn.of(editor, view, editor.pixels(), is_whole=True)
 
     def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:

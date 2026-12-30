@@ -93,8 +93,9 @@ def _taken[T: Number](
             for channel in range(wanted):
                 source = channel if channel < colours else page.alpha_at
                 plane = line_of(page, source * page.height + row)
-                for column in range(page.width):
-                    out[row, column, channel] = plane[column]
+                with unsafe:  # every row has `page.width` samples of a channel
+                    for column in range(page.width):
+                        out.unchecked[row, column, channel] = plane.unchecked[column]
         else:
             line = line_of(page, row)
             for column in range(page.width):

@@ -189,9 +189,21 @@ def main() -> Raises[None, OSError | ValueError]:
         case None:
             print("no mask")
 
+    print("two tools in one stroke")
+    mixed = Editor.from_image(photo)
+    mixed.choose(0)
+    for first in [at, (30.0, 30.0)]:
+        mixed.begin()
+        mixed.blur(first, first, firm, 2.0)
+        mixed.warp(at, (110.0, 100.0), soft)
+        mixed.undo()
+        print(same(Image.fromarray(mixed.flat), photo))
+
     print("refused")
     refused([(1.0, 1.0), (nan, 2.0)], 9.0, Warp.PUSH, 1.0)
     refused([at], 9.0, Warp.PUSH, 1.5)
     refused([at], 9.0, Warp.GROW, -1.0)
     refused([at], 9.0, Warp.TURN, inf)
     refused([(0.0, 0.0), (1e9, 0.0)], 1.0, Warp.PUSH, 1.0)
+    refused([(0.0, 3.0), (1e20, 3.0)], 9.0, Warp.PUSH, 1.0)
+    refused([(0.0, 3.0), (1e300, 3.0)], 1e-300, Warp.GROW, 1.0)

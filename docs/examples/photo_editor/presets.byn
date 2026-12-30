@@ -1,0 +1,166 @@
+"""The settings of filters that a person keeps by a name in the photo editor, to use them on other
+pictures. They stay in a file of the person's own, `baryon/photo_editor/filters.json` in the folder
+that `XDG_CONFIG_HOME` names, or in `~/.config`.
+"""
+
+import gui
+import json
+import os
+from images.editing import LayerFilter
+from panels import Panel, filter_of, kept_by
+from pathlib import Path
+
+
+class Preset(Struct, json.Record):
+    """Settings under a name."""
+
+    filter: str  # as `LayerFilter.name`
+    name: str
+    settings: list[f64]  # as `LayerFilter.settings`
+
+
+class Presets(Struct):
+    """All that a person keeps, and why the last thing they asked for did not work."""
+
+    all: list[Preset]
+    said: str
+
+    def first() -> Presets:
+        """What the file has. One that does not open or is damaged counts as empty."""
+        try:
+            return Presets(_read(), "")
+        except (OSError, ValueError) as error:
+            return Presets([], "")
+
+    def names(self, filter: str) -> list[str]:
+        """What a person called their settings of `filter`, by the alphabet."""
+        return sorted([each.name.copy() for each in self.all if each.filter == filter])
+
+    def settings(self, filter: str, name: str) -> list[f64]:
+        """The settings of `filter` that a person called `name`, or none."""
+        for each in self.all:
+            if each.filter == filter and each.name == name:
+                return each.settings.copy()
+        return []
+
+    def put(
+        self: InOut[Self], filter: str, name: str, settings: list[f64] | None
+    ) -> Raises[None, OSError | ValueError]:
+        """Keeps `settings` of `filter` under `name`, in place of others called so, or for `None`
+        keeps none, and writes the file. What another window wrote there meanwhile stays.
+
+        # Errors
+
+        `OSError` when it cannot be written, and `ValueError` when it is damaged: then it stays as
+        it is, since a person may still repair it."""
+        self.all = _read()
+        self.all = [
+            each.copy() for each in self.all if each.filter != filter or each.name != name
+        ]
+        if settings is not None:
+            self.all.append(Preset(filter.copy(), name.copy(), settings.copy()))
+        path = _path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # The old file stays whole until the new one is.
+        fresh = path.with_suffix(".new")
+        fresh.write_text(f"{json.dumps(self.all, indent=2)}\n")
+        fresh.replace(path)
+
+    def menu(
+        self: InOut[Self], ui: InOut[gui.Ui], panel: InOut[Panel]
+    ) -> Raises[bool, OSError | ValueError]:
+        """The menu beside the title of `panel` when it shows a filter with settings: to keep them
+        under a name, and to use those a filter begins with or kept ones. Gives whether the settings
+        are others now."""
+        filter = filter_of(panel)
+        if filter == "":
+            return False
+        ui.beside()
+        names = self.names(filter)
+        chosen = ui.menu("Settings", ["Keep under a name", "As at first"] + names)
+        if self.said != "":
+            ui.text(self.said)
+        if chosen < 0:
+            return False
+        self.said = ""
+        ui.again()
+        if chosen == 0:
+            match kept_by(panel):
+                case LayerFilter() as kept:
+                    self.ask(ui, kept)
+                case None:
+                    pass
+            return False
+        try:
+            panel.use([] if chosen == 1 else self.settings(filter, names[chosen - 2]))
+        except ValueError as error:
+            self.said = f"{error.message.capitalize()}."
+            return False
+        return True
+
+    def ask(
+        self: InOut[Self], ui: InOut[gui.Ui], kept: LayerFilter
+    ) -> Raises[None, OSError | ValueError]:
+        """Asks for the name to keep the settings of `kept` under, in place of the picture. Kept
+        ones can be taken away there."""
+        name = ""
+        row = -1
+        ui.skip_turn()
+        ui.focus_field("Name")
+        while ui.frame():
+            agrees = False
+            leaves = False
+            for event in ui.events:
+                if event.kind == gui.EventKind.KEY_PRESS:
+                    agrees = agrees or event.key == "enter"
+                    leaves = leaves or event.key == "escape"
+            ui.text("Keep these settings of the filter")
+            name = ui.text_field("Name", name)
+            agrees = ui.button("Keep") or agrees
+            ui.beside()
+            leaves = ui.button("Cancel") or leaves
+            names = self.names(kept.name)
+            if len(names) > 0:
+                ui.text("Kept ones: a new one with the same name takes its place.")
+                now = ui.list_box("Kept", names, row)
+                if now != row and now >= 0:
+                    row = now
+                    name = names[now].copy()
+                if ui.button("Take it away") and row >= 0:
+                    self._try(kept.name, names[row], None)
+                    row = -1
+                    ui.again()
+            if self.said != "":
+                ui.text(self.said)
+            if leaves:
+                break
+            if agrees and name.strip() != "":
+                self._try(kept.name, name.strip(), kept.settings.copy())
+                if self.said == "":
+                    break
+        ui.skip_turn()
+
+    def _try(self: InOut[Self], filter: str, name: str, settings: list[f64] | None) -> None:
+        """`put`, with `said` telling why it did not work."""
+        self.said = ""
+        try:
+            self.put(filter, name, settings)
+        except OSError as error:
+            self.said = "The file with the settings cannot be written."
+        except ValueError as error:
+            self.said = f"{_path()} is damaged, so nothing was kept."
+
+
+def _path() -> Path:
+    """The file with the settings."""
+    folder = os.getenv("XDG_CONFIG_HOME", "")
+    root = Path(folder) if folder != "" else Path.home() / ".config"
+    return root / "baryon" / "photo_editor" / "filters.json"
+
+
+def _read() -> Raises[list[Preset], OSError | ValueError]:
+    """What the file has, or nothing when there is none."""
+    path = _path()
+    if not path.exists():
+        return []
+    return json.loads(path.read_text(), list[Preset])

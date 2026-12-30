@@ -29,6 +29,11 @@ their light 0.167
 discs True False True True False
 corners True True False True
 [(64, 64)] True True True (8, 6)
+(8, 6)
+(8, 6)
+(8, 6)
+True
+True
 a gradient needs a stop
 a stop is from 0 to 1, not 1.5
 unknown color specifier: 'whitish'

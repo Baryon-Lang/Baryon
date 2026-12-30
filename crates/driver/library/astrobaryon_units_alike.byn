@@ -1,0 +1,131 @@
+"""The units that measure the same thing as one of them, `u.g.find_equivalent_units()`, looked up in
+AstroPy's list of units when the program runs (roadmap 3.35.16). A program cannot import this
+file.
+"""
+
+from astrobaryon_units_names import unit_names, unit_sizes
+from astrobaryon_units_parts import UnitParts, irreducible, unit_entry
+from astrobaryon_units_text import parts_text
+
+
+class EquivalentUnits(Struct):
+    """The units of one kind, as AstroPy lists them: sorted by name, each with its size and its
+    other names. It prints as AstroPy's table, `len` counts them, and an index or a loop gives a
+    name, as text: a unit is part of a type, so none can be picked while a program runs.
+    """
+
+    names: list[str]
+    definitions: list[str]
+    aliases: list[str]
+
+    def __str__(self) -> str:
+        """The table, a line for each unit."""
+        if len(self.names) == 0:
+            return "There are no equivalent units"
+        first = _widest("Primary name", self.names)
+        second = _widest("Unit definition", self.definitions)
+        third = _widest("Aliases", self.aliases)
+        names = "Primary name".ljust(first)
+        definitions = "Unit definition".ljust(second)
+        aliases = "Aliases".ljust(third)
+        lines = [f"  {names} | {definitions} | {aliases}", "["]
+        for index in range(len(self.names)):
+            names = self.names[index].ljust(first)
+            definitions = self.definitions[index].ljust(second)
+            aliases = self.aliases[index].ljust(third)
+            lines.append(f"  {names} | {definitions} | {aliases} ,")
+        lines.append("]")
+        return "\n".join(lines)
+
+    def __repr__(self) -> str:
+        """The same table, as in AstroPy."""
+        return str(self)
+
+    def __len__(self) -> int:
+        """How many units there are."""
+        return len(self.names)
+
+    def __getitem__(self, index: int) -> str:
+        """The name of a unit by its place, which a loop over the units reads."""
+        return self.names[index].copy()
+
+    def __contains__(self, name: str) -> bool:
+        """Whether the unit written `name` is listed: `"solMass"`, not one of its other names."""
+        return name in self.names
+
+
+def _widest(heading: str, texts: list[str]) -> int:
+    """How many letters the longest of `texts` and `heading` has."""
+    widest = len(heading)
+    for text in texts:
+        widest = max(widest, len(text))
+    return widest
+
+
+def _has_prefix(name: str) -> bool:
+    """Whether `name`, which `unit_sizes` lists, is a unit with a prefix. The others it lists are
+    units of their own to AstroPy, `cm`, `mas` and `micron` among them."""
+    return name in [
+        "attoDa",
+        "centiday",
+        "decibyte",
+        "dekaDa",
+        "hectoannum",
+        "kl",
+        "petaannum",
+        "picocount",
+        "picohour",
+        "yoctoday",
+    ]
+
+
+def equivalent_units(units: str, prefixed: bool) -> EquivalentUnits:
+    """The units whose irreducible units are `units`, such as `"m:1 s:-2"`: those of their own, and
+    with `prefixed` also those with a prefix, `km` and `kiloparsec`'s `kpc`.
+
+    Cost: about 6 milliseconds, which reading the table takes, and 19 with `prefixed`.
+    """
+    sizes = unit_sizes()
+    rows: list[tuple[str, str, str]] = []
+    for group in unit_names().split("|"):
+        names = group.strip().split(" ")
+        # AstroPy writes `%`, and lists that unit as `percent`.
+        name = names[0].copy()
+        own = len(unit_entry(sizes, name)) > 0 and not _has_prefix(name)
+        if name == "" or not own and not prefixed:
+            continue
+        try:
+            parts = irreducible(UnitParts(1.0, [name.copy()], [1], [1]))
+        except ValueError:
+            continue
+        if parts is None or _kind(parts) != units:
+            continue
+        others = names[1:]
+        if name == "%":
+            name = others[0].copy()
+            others = others[1:]
+        definition = parts_text(parts)
+        if definition == name:
+            definition = "irreducible"
+        rows.append((name, definition, ", ".join(others)))
+    rows.sort()
+    found = EquivalentUnits([], [], [])
+    for name, definition, aliases in rows:
+        found.names.append(name.copy())
+        found.definitions.append(definition.copy())
+        found.aliases.append(aliases.copy())
+    return found
+
+
+def _kind(parts: UnitParts) -> str:
+    """The irreducible units of `parts` and their powers, sorted by name: `kg:1 m:2 s:-2`."""
+    words: list[str] = []
+    for index in range(len(parts.names)):
+        if parts.tops[index] == 0:
+            continue
+        word = f"{parts.names[index]}:{parts.tops[index]}"
+        if parts.bottoms[index] != 1:
+            word = f"{word}/{parts.bottoms[index]}"
+        words.append(word)
+    words.sort()
+    return " ".join(words)

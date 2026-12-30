@@ -10,11 +10,12 @@ four bytes more, and that the last channel of all is the alpha, was read off fil
 from images import Image
 from images_tiles import Pattern
 from psd_descriptors import Node, child, text_of, value_of
-from psd_parts import Plane, bad_psd, letters, number, signed, unpacked, wide_text
+from psd_parts import Plane, bad_psd, letters, number, signed, take_room, unpacked, wide_text
 from psd_planes import joined
 from psd_read import COLORS, GREY, INDEXED, Psd, PsdLayer, find
 
 LONGEST: Final = 30000  # the most pixels on a side of a pattern
+MOST_TILE: Final = 100_000_000  # and the most in all, as in the PAT files of GIMP
 
 
 def pattern_of(
@@ -79,7 +80,8 @@ def _read_tile(data: Array[u8, 1], mode: int, start: int) -> Raises[Image | None
     at = start + (772 if mode == INDEXED else 0) + 8
     top, left = signed(data, at, 4), signed(data, at + 4, 4)
     high, wide = signed(data, at + 8, 4) - top, signed(data, at + 12, 4) - left
-    if high < 1 or wide < 1 or high > LONGEST or wide > LONGEST:
+    is_long = high > LONGEST or wide > LONGEST
+    if high < 1 or wide < 1 or is_long or high * wide > MOST_TILE:
         raise bad_psd(f"a pattern is {wide} by {high} pixels")
     count = number(data, at + 16, 4)
     if count > 1000:
@@ -125,3 +127,9 @@ def _looked_up(
     if len(planes) > 1:
         made.append(Plane(planes[1].rows.copy()))
     return made
+
+
+def take_tile(room: InOut[int], pattern: Pattern) -> Raises[None, OSError]:
+    """Takes the pixels of `pattern` from `room`, that of `take_room`: many layers can use one large
+    pattern of a small file, and each gets its own."""
+    take_room(room, 4 * pattern.tile.width * pattern.tile.height)

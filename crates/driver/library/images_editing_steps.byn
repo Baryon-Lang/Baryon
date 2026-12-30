@@ -99,7 +99,8 @@ class Step(Struct):
     held: list[Layer] = []  # for `REMOVE`, the layer itself, for `SIZE` and `DEPTH` all, and for
     #                        `MERGE` those that lay there before
     count: int = 1  # for `MERGE`, how many layers took their place, and for `RAISE`, how many moved
-    to: int = 0  # for `RAISE`, where the lowest of them lies now, and for `CHANNEL` its row
+    to: int = 0  # for `RAISE`, where the lowest of them lies now, for `CHANNEL` its row, and for
+    #              `ADD` and `REMOVE` which layer is chosen while the added or removed one is away
     deeper: int = 0  # for `RAISE`, in how many groups more they lie now
     by: tuple[int, int] = (0, 0)  # for `MERGE` while a group is pulled, how far it went, and for
     #                               `PAINT` the same of what the layer's filters work on
@@ -183,7 +184,8 @@ def turn_back(
         look = look_of(layers[layer])
         show_as(layers[layer], step.look)
     columns, rows = size_of(layers)
-    return (Step(change, layer, look, held=step.held, inside=step.inside), (0, 0, columns, rows))
+    back = Step(change, layer, look, held=step.held, inside=step.inside, to=step.to)
+    return (back, (0, 0, columns, rows))
 
 
 def _turn_back_pixels(
@@ -400,7 +402,7 @@ def picture_of(layers: list[Layer], first: int, last: int) -> Raises[Image, Valu
     columns, rows = size_of(layers)
     whole = (0, 0, columns, rows)
     if not are_flat(layers, first, last):
-        return _older_picture(layers, first, last, whole).convert(mode_of(layers))
+        return older_picture(layers, first, last, whole).convert(mode_of(layers))
     if mode_of(layers) != "RGBA":
         return deep_picture(layers, whole, first, last, deepest(layers))
     made: Array[u8, 3] = Array.zeros((rows, columns, 4), u8)
@@ -447,7 +449,7 @@ def put_together(
     left, top, right, bottom = box
     # Effects at the rim of a part do not see what lies beyond it, so the part is larger.
     part = widened(box, reach, size_of(layers))
-    merged = _older_picture(layers, 0, last, part).to_array(u8)
+    merged = older_picture(layers, 0, last, part).to_array(u8)
     tables = byte_tables()
     for row in prange(top, bottom):
         for column in range(left, right):
@@ -457,7 +459,7 @@ def put_together(
                 flat[row, column, channel] = on_black(sample, alpha, tables)
 
 
-def _older_picture(
+def older_picture(
     layers: list[Layer], first: int, last: int, box: tuple[int, int, int, int]
 ) -> Raises[Image, ValueError]:
     """The part `box` of what the layers from `first` to `last` make, when some of them mix as in

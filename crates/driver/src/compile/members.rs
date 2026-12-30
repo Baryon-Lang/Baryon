@@ -9,7 +9,7 @@
 //! arms, and an arm that is cut panics if it is reached, so a mistake here stops a program and
 //! never makes it read the wrong memory.
 //!
-//! The writers of pictures that a program cannot ask for go the same way (the
+//! The writers of pictures that a program cannot ask for go the same way, and some readers (the
 //! [`saved_files`] module).
 
 use super::saved_files::{self, Endings};

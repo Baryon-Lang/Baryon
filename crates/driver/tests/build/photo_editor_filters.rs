@@ -21,6 +21,7 @@ fn with_filters(main: &'static str) -> Vec<(&'static str, &'static str)> {
         "filters.byn",
         "listing.byn",
         "making.byn",
+        "picking.byn",
         "stand_in.byn",
         "trial.byn",
     ];
@@ -113,7 +114,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     layer = Image.new("RGBA", (20, 20), "orange")
     layer.line([(0, 0), (19, 12)], "navy", width=3)
     tried = 0
-    for number in range(59):
+    for number in range(61):
         filter = Filter(number)
         settings = settings_of(filter)
         parts = max(len(parts_of(filter)), 1)
@@ -132,7 +133,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "1350\n");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1379\n");
     Ok(())
 }
 

@@ -45,12 +45,14 @@ from images.layers import Layer, LayeredImage, open_layers
 from images.profiles import Profile
 from images.selections import Selection
 from images.transforms import Transform
+from images_editing_alpha import alpha_in
 from images_editing_channels import copied_channels
 from images_editing_colors import profile_of
 from images_editing_cutouts import Cutout as Cutout
 from images_editing_files import has_layers, whole_picture, write
 from images_editing_depth import applied, clear_image, mode_for, mode_for_all
 from images_editing_filters import Filtering
+from images_editing_fitted import transformed_filtered
 from images_editing_masks import moved_mask, part_of, shares_from
 from images_editing_moves import Move
 from images_editing_paths import copied_paths
@@ -64,8 +66,10 @@ from images_editing_stack import Going
 from images_editing_steps import Look as Look
 from images_editing_turns import transformed, transformed_mask
 from images_editing_warper import Warper
+from images_endings import opened_as
 from images_groups import is_whole, listed, pictures_in, start_of
 from images_layered import check, shares_of
+from images_layer_filters import Filtered
 from images_layer_filters import LayerFilter as LayerFilter
 from images_texts import Text as Text
 from images_texts import around, copied_text, letters_of, moved_text, text_name
@@ -168,6 +172,7 @@ class Editor(Struct):
         `Image.open` say.
         """
         if has_layers(path):
+            opened_as(".xcf .psd .psb")
             return Editor._opened(path, open_layers(path))
         profile, is_known = profile_of(path)
         editor = Editor.from_image(Image.open(path), profile)
@@ -216,16 +221,38 @@ class Editor(Struct):
         `flat` is the same on black with 8 bits for a colour, and costs nothing."""
         return whole_picture(self.layers, self.flat)
 
+    def alpha(
+        self, box: tuple[int, int, int, int] | None = None
+    ) -> Raises[Array[u8, 2] | None, ValueError]:
+        """How solid the picture is that all layers make together, in rows and columns: 0 where it
+        is clear, 255 where nothing shows through it. `None` when it is solid all over, as a
+        photograph is, which is found out quicker. With a `box`, its left, top, right and bottom, it
+        looks at that part alone.
+
+        It is for a window that draws something under what is clear, which is black in `flat` and
+        `shown`: after each change it asks for the part that changed.
+
+        # Errors
+
+        `ValueError` for a `box` without pixels or one that reaches past the picture.
+        """
+        columns, rows = self.size
+        left, top, right, bottom = (0, 0, columns, rows) if box is None else box
+        if not (0 <= left < right <= columns and 0 <= top < bottom <= rows):
+            raise ValueError(f"the picture of {columns} by {rows} pixels has no such part")
+        return alpha_in(self.layers, (left, top, right, bottom))
+
     def save(
         self, path: str, quality: int = 75, notes: bool = True, place: bool = False,
-        lossless: bool = False,
+        lossless: bool = False, background: str = "black",
     ) -> Raises[None, OSError | ValueError]:
         """Saves the layers for a name that `Editor.open` takes them from, and otherwise the
         picture they make, in the format that the ending names, as `Image.save` does. An `.xcf` file
         keeps the filters of a layer too, when they are GIMP's (`images.gimp_filters`).
 
         PNG, WebP, TIFF, BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only
-        what is clear all through. The others have no room for that and get `flat`, on black.
+        what is clear all through. The others, such as JPEG, have no room for that: what is clear
+        gets the colour `background` there, black as in `flat` unless you say another.
 
         The `profile` goes into a file with layers and PNG, WebP, TIFF and JPEG files. For any other
         the colours are turned into sRGB. The notes in `exif` go into the same files, changed to say
@@ -242,13 +269,13 @@ class Editor(Struct):
         # Errors
 
         `OSError` when the file cannot be written, and `ValueError` for an ending of no format, a
-        quality outside 1 to 100, or a layer that Photoshop's files cannot hold, as `save_layers`
-        says.
+        quality outside 1 to 100, a `background` that is no colour, or a layer that Photoshop's
+        files cannot hold, as `save_layers` says.
         """
         write(
             path, self.layers, self.flat,
             self._warper._painter._order._whole._stack._colors, quality,
-            notes, place, lossless, self.guides, self.paths, self.channels,
+            notes, place, lossless, self.guides, self.paths, self.channels, background,
         )
 
     def fill(
@@ -535,7 +562,8 @@ class Editor(Struct):
         return box if box[0] >= box[2] else self._refresh(box)
 
     def transform_layer(
-        self: InOut[Self], transform: Transform, same_step: bool = False
+        self: InOut[Self], transform: Transform, same_step: bool = False,
+        keep_filters: bool = False,
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Scales, turns, slants or mirrors the chosen layer as `transform` says, as one step, and
         gives the part of the picture that changed. Its mask goes along. When a part is selected,
@@ -548,9 +576,12 @@ class Editor(Struct):
         With `same_step`, a call that follows another takes its place in the same step, as while a
         person pulls a handle: each starts from the layer as it was before the first, so nothing is
         blurred twice and what left the picture comes back. An empty layer stays, and that is no
-        step. Of a group each layer goes."""
+        step. Of a group each layer goes.
+
+        What the filters of the layer made becomes its own pixels, unless `keep_filters` is true and
+        nothing is selected: then they stay, as `resize` says."""
         if not self.layers[self.chosen].has_pixels():
-            return self._transform_group(transform, same_step)
+            return self._transform_group(transform, same_step, keep_filters)
         chosen = self.chosen
         columns, rows = self.size
         whole = (0, 0, columns, rows)
@@ -573,6 +604,11 @@ class Editor(Struct):
             if made is None:
                 return (0, 0, 0, 0)
             self._swap_image(made, False)
+        kept: list[Filtered] = []
+        if keep_filters and not self._area.is_set:
+            size, mode = self.size, self.mode
+            kept = transformed_filtered(self._done[-1].filtered, size, mode, transform)
+        self.layers[chosen].filtered = kept
         if len(self._done[-1].parts) > 0:
             shares = transformed_mask(self._done[-1].parts[0].before, transform)
             self.layers[chosen].mask = Selection.from_array(shares)

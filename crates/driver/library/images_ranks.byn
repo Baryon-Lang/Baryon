@@ -4,10 +4,12 @@
 Such a sample has few values, so the pixels of the circle need not be sorted. They are counted, one
 counter for each value, and from one pixel to the next only those that leave the circle and those
 that enter it are counted again. The middle one is found by adding up counters. Next to them are
-sums of some counters each, which let it skip most of them.
+sums of some counters each, which let it skip most of them. A small circle in a picture without
+clear pixels goes another way, that of `images_bitwise`.
 
 The order of sRGB numbers is the order of the light they stand for, so no sample is changed into
-light, and the result is that of `median_blurred` in `images_smooth`, to the last step.
+light, and the result is that of `median_blurred` in `images_smooth`, to the last step. Pictures of
+floats are for `images_order`.
 
 Source: Huang, Yang and Tang, "A fast two-dimensional median filtering algorithm" (IEEE Transactions
 on Acoustics, Speech, and Signal Processing 27, 1979).
@@ -15,7 +17,12 @@ on Acoustics, Speech, and Signal Processing 27, 1979).
 
 from math import floor, sqrt
 
+from images_bitwise import LEAST_WIDE, ranked_bytes, ranked_words
+
 _STEPS: Final = 1024.0  # the steps in which an alpha counts, as in `images_smooth`
+# The largest radii at which going by bits is faster than counting. The circle of 8 has 225 pixels.
+_MOST_FOR_BYTES: Final = 8
+_MOST_FOR_WORDS: Final = 6
 
 
 def median_bytes(samples: Array[u8, 3], radius: int) -> Array[u8, 3]:
@@ -25,11 +32,18 @@ def median_bytes(samples: Array[u8, 3], radius: int) -> Array[u8, 3]:
 
     The last of 2 or 4 channels is the alpha. A pixel counts for colour by it, so a clear one does
     not, and where all are clear the result is black. The time grows with the radius."""
+    is_wide = samples.shape[1] * samples.shape[2] >= LEAST_WIDE
+    if is_wide and radius <= _MOST_FOR_BYTES and is_opaque(samples, u8(255)):
+        reaches = reaches_of(radius)
+        return ranked_bytes(samples, reaches, _size_of(reaches) // 2)
     return _medians(samples, radius, 4, _from_byte, _to_byte)
 
 
 def median_words(samples: Array[u16, 3], radius: int) -> Array[u16, 3]:
     """The same for 16-bit `samples`."""
+    if radius <= _MOST_FOR_WORDS and is_opaque(samples, u16(65535)):
+        reaches = reaches_of(radius)
+        return ranked_words(samples, reaches, _size_of(reaches) // 2)
     return _medians(samples, radius, 8, _from_word, _to_word)
 
 
@@ -46,47 +60,54 @@ def _medians[T: Number](
     reaches = Array.zeros(2 * radius + 1, int)
     for i in range(len(reaches)):
         reaches[i] = _reach(radius, i - radius)
-    weights = Array.ones(group * group, i32)
+    # A circle of radius 1000 weighs 3.2 thousand million, which `u32` holds and `i32` does not.
+    weights = Array.ones(group * group, u32)
     if colors < channels:
         for i in range(len(weights)):
-            weights[i] = i32(floor(i / (group * group - 1) * _STEPS + 0.5))
+            weights[i] = u32(floor(i / (group * group - 1) * _STEPS + 0.5))
     for row in prange(rows):
         # What the circle can meet on its way along the row. The number at `[column + radius, i]` is
         # that of the row `i - radius` below and the column before `column`, where it starts.
         near = Array.zeros((columns + 2 * radius + 1, len(reaches)), i32)
-        shares = Array.ones((columns + 2 * radius + 1, len(reaches)), i32)
+        shares = Array.ones((columns + 2 * radius + 1, len(reaches)), u32)
         for channel in range(channels):
             is_weighed = channel < colors and colors < channels
             for i in range(len(reaches)):
                 y = max(0, min(row + i - radius, rows - 1))
-                for x in range(near.shape[0]):
-                    column = max(0, min(x - radius - 1, columns - 1))
-                    near[x, i] = i32(number(samples[y, column, channel]))
-                    if is_weighed:
-                        shares[x, i] = weights[number(samples[y, column, colors])]
+                with unsafe:  # `y` and `column` are kept inside the picture
+                    for x in range(near.shape[0]):
+                        column = max(0, min(x - radius - 1, columns - 1))
+                        near.unchecked[x, i] = i32(number(samples.unchecked[y, column, channel]))
+                        if is_weighed:
+                            alpha = number(samples.unchecked[y, column, colors])
+                            shares.unchecked[x, i] = weights.unchecked[alpha]
             if colors < channels and not is_weighed:
-                shares.fill(i32(1))
-            counts, sums = Array.zeros(group * group, i32), Array.zeros(group, i32)
+                shares.fill(u32(1))
+            counts, sums = Array.zeros(group * group, u32), Array.zeros(group, u32)
             total = 0
-            for i in range(len(reaches)):
-                for x in range(radius - reaches[i], radius + reaches[i] + 1):
-                    counts[int(near[x, i])] += shares[x, i]
-                    sums[int(near[x, i]) >> half] += shares[x, i]
-                    total += int(shares[x, i])
+            with unsafe:  # the circle around the column before the first lies in `near`
+                for i in range(len(reaches)):
+                    reach = reaches.unchecked[i]
+                    for x in range(radius - reach, radius + reach + 1):
+                        counts.unchecked[int(near.unchecked[x, i])] += shares.unchecked[x, i]
+                        sums.unchecked[int(near.unchecked[x, i]) >> half] += shares.unchecked[x, i]
+                        total += int(shares.unchecked[x, i])
             # The group with the middle one, and what is counted in those before it.
             place, before = 0, 0
             for column in range(columns):
-                for i in range(len(reaches)):
-                    left, right = column + radius - reaches[i], column + radius + 1 + reaches[i]
-                    old, new = int(near[left, i]), int(near[right, i])
-                    less, more = shares[left, i], shares[right, i]
-                    counts[old] -= less
-                    counts[new] += more
-                    sums[old >> half] -= less
-                    sums[new >> half] += more
-                    before -= int(less) if old >> half < place else 0
-                    before += int(more) if new >> half < place else 0
-                    total += int(more) - int(less)
+                with unsafe:  # so do those around every other column, and each number has its count
+                    for i in range(len(reaches)):
+                        reach = reaches.unchecked[i]
+                        left, right = column + radius - reach, column + radius + 1 + reach
+                        old, new = int(near.unchecked[left, i]), int(near.unchecked[right, i])
+                        less, more = shares.unchecked[left, i], shares.unchecked[right, i]
+                        counts.unchecked[old] -= less
+                        counts.unchecked[new] += more
+                        sums.unchecked[old >> half] -= less
+                        sums.unchecked[new >> half] += more
+                        before -= int(less) if old >> half < place else 0
+                        before += int(more) if new >> half < place else 0
+                        total += int(more) - int(less)
                 if total == 0:
                     continue
                 wanted = (total + 1) // 2
@@ -103,6 +124,36 @@ def _medians[T: Number](
                     so_far += int(counts[value])
                 out[row, column, channel] = sample(value)
     return out
+
+
+def is_opaque[T: Number](samples: Array[T, 3], most: T) -> bool:
+    """Whether no pixel is clear, not even in part: the alpha, if there is one, is `most`."""
+    rows, columns, channels = samples.shape
+    if channels % 2 == 1:
+        return True
+    for row in range(rows):
+        clear = 0
+        for column in range(columns):
+            clear += 1 if samples[row, column, channels - 1] != most else 0
+        if clear > 0:
+            return False
+    return True
+
+
+def reaches_of(radius: int) -> Array[int, 1]:
+    """`_reach` for each row of the circle."""
+    reaches = Array.zeros(2 * radius + 1, int)
+    for i in range(len(reaches)):
+        reaches[i] = _reach(radius, i - radius)
+    return reaches
+
+
+def _size_of(reaches: Array[int, 1]) -> int:
+    """How many pixels a circle of these `reaches` has, an odd number."""
+    size = 0
+    for reach in reaches:
+        size += 2 * reach + 1
+    return size
 
 
 def _reach(radius: int, away: int) -> int:

@@ -1,13 +1,12 @@
 """The helpers AstroBaryon's polynomials share (roadmap 4.2.7.3): the map of points from a
 domain to a window, as `AstroPy`'s `poly_map_domain` makes it, the range `LinearLSQFitter`
-gives a polynomial without a domain, the list of coefficients a polynomial starts with, and the
-turns of arrays a polynomial's calls share.
+gives a polynomial without a domain, and the values of a grid as one line.
 
 Internal to the standard library. `AstroPy` is copyright (c) 2011-2026, The Astropy
 Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from astrobaryon_models_parameter import Parameter
+import math
 
 
 class Window(Struct, Copy):
@@ -45,14 +44,12 @@ def low_high(x: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
         raise ValueError("zero-size array to reduction operation minimum which has no identity")
     low = x[0]
     high = x[0]
-    for k in range(x.shape[0]):
-        if x[k] != x[k]:
-            return (x[k], x[k])
-        if x[k] < low:
-            low = x[k]
-        if x[k] > high:
-            high = x[k]
-    return (low, high)
+    missing = 0
+    for k in simd(range(x.shape[0])):
+        low = min(low, x[k])
+        high = max(high, x[k])
+        missing += int(x[k] != x[k])
+    return (low, high) if missing == 0 else (math.nan, math.nan)
 
 
 def mapped_all(window: Window, x: Array[f64, 1]) -> Array[f64, 1]:
@@ -63,34 +60,6 @@ def mapped_all(window: Window, x: Array[f64, 1]) -> Array[f64, 1]:
     return out
 
 
-def named_coefficients(names: list[str], values: list[f64] | None) -> list[Parameter]:
-    """The coefficients named `names`, holding `values` or 0. Stops the program where `values`
-    has another length."""
-    out: list[Parameter] = []
-    if values is None:
-        for i in range(len(names)):
-            out.append(Parameter(names[i], 0.0))
-        return out
-    assert len(values) == len(names), "the coefficients must number as the parameter names"
-    for i in range(len(names)):
-        out.append(Parameter(names[i], values[i]))
-    return out
-
-
 def raveled(grid: Array[f64, 2]) -> Array[f64, 1]:
     """The values of `grid`, row after row."""
-    out: Array[f64, 1] = Array.zeros(grid.shape[0] * grid.shape[1])
-    for i in range(grid.shape[0]):
-        for j in range(grid.shape[1]):
-            out[i * grid.shape[1] + j] = grid[i, j]
-    return out
-
-
-def turned(rows: Array[f64, 2]) -> Array[f64, 2]:
-    """`rows` transposed: a polynomial's `fit_deriv`, one row per point, turned to one row per
-    coefficient, as a fitter takes it."""
-    out: Array[f64, 2] = Array.zeros((rows.shape[1], rows.shape[0]))
-    for i in range(rows.shape[0]):
-        for j in range(rows.shape[1]):
-            out[j, i] = rows[i, j]
-    return out
+    return grid.copy().reshape(grid.size)
