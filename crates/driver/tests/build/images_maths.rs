@@ -394,6 +394,9 @@ edge 0
 sobel 0
 laplace 0
 gradient 0
+high pass in 16 bits or floats 0
+difference in 16 bits or floats 0
+edge in 16 bits or floats 0
 ";
 
 /// A colour filter that works out each colour of a picture once gives the samples it gives when it
