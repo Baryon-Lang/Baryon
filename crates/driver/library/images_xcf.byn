@@ -21,6 +21,7 @@ from images_colors import encoded
 from images_guides import Guides
 from images_layer_filters import Filtered, LayerFilter, samples_in
 from images_layered import Layer
+from xcf_floating import check_floating
 from xcf_guides import guides_of, has_outside
 from xcf_paths import own_name, paths_of
 from xcf_kept import is_free, is_whole, kept_of, pieces_of
@@ -29,7 +30,6 @@ from xcf_read import (
     BLEND_SPACE,
     COMPOSITE_MODE,
     COMPOSITE_SPACE,
-    FLOATING,
     GREY,
     INDEXED,
     PARASITES,
@@ -39,7 +39,6 @@ from xcf_read import (
     XcfLayer,
     bad_xcf,
     is_xcf,
-    last,
     read_xcf,
     setting,
 )
@@ -150,8 +149,7 @@ def _layer(
 ) -> Raises[Layer, OSError]:
     """The layer `given`, or the group of the layers `inside`. The masks of its filters may hold
     `left` numbers."""
-    if last(given.properties, FLOATING) >= 0:
-        raise bad_xcf("it has a floating selection: anchor it in GIMP and save again")
+    check_floating(file, given)
     mode = Blend.NORMAL
     is_older = given.mode >= 0 and given.mode < FIRST_MODE
     if not (given.is_group and given.mode == PASSES):

@@ -81,6 +81,28 @@ older-stack: RGBA True
   Ground: 70x66 at 0,0 1.00
 older-gray: LA True
 older-indexed: RGBA True
+pasted: ['Below', 'Above', 'Floated Layer'] ['the metadata, such as Exif']
+  ------------
+  ------------
+  --aaaaaaa---
+  --a-----a---
+  --a-----a---
+  --a---aaaaa-
+  --a---aaaaa-
+  --aaaaaaaaa-
+  ------aaaaa-
+  ------------
+pasted: ['Below', 'Äbove', 'Floated Layer'] ['the metadata, such as Exif']
+  ------------
+  ------------
+  --aaaaaaa---
+  --a-----a---
+  --a-----a---
+  --a---aaaaa-
+  --a---aaaaa-
+  --aaaaaaaaa-
+  ------aaaaa-
+  ------------
 rgb-u8-non-linear: 1874 of 1874 cut and True changed files refused
 indexed: 1482 of 1482 cut and True changed files refused
 extras: 3073 of 3073 cut and True changed files refused

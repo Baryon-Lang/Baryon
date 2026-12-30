@@ -1,0 +1,32 @@
+"""Internal file of the image library (roadmap 4.8.218): the floating selection of an XCF file,
+GIMP's own format. A program cannot import this file.
+
+What a person pastes in GIMP floats above a layer until it is anchored to that or made a layer. A
+file saved before then holds it as one more layer, whose property 5 says where in the file the layer
+starts that it belongs to. It becomes a layer here, as GIMP's To New Layer makes it one.
+"""
+
+from xcf_read import FLOATING, Xcf, XcfLayer, bad_xcf, last, place_at
+
+
+def check_floating(file: Xcf, given: XcfLayer) -> Raises[None, OSError]:
+    """Refuses the layer `given` when it floats above something on which a layer would look
+    otherwise.
+
+    # Errors
+
+    `OSError` when it floats above a mask or a channel, or above a layer that is faded, masked,
+    filtered or mixed in another way than usual: GIMP does all of that to the two together."""
+    k = last(given.properties, FLOATING)
+    if k < 0:
+        return
+    place = place_at(file.data, given.properties[k].start, 8 if file.version >= 11 else 4)
+    if not any(layer.place == place and _is_plain(layer) for layer in file.layers):
+        raise bad_xcf("it has a floating selection: anchor it in GIMP and save again")
+
+
+def _is_plain(layer: XcfLayer) -> bool:
+    """Whether `layer` is mixed as usual, in full, and has nothing that changes how it looks."""
+    is_usual = layer.mode == 0 or layer.mode == 28  # Normal, of GIMP 2.8 and of today
+    has_more = layer.is_group or len(layer.mask.data) > 0 or len(layer.effects) > 0
+    return is_usual and layer.opacity == 1.0 and not has_more

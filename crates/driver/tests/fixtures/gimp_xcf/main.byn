@@ -75,6 +75,25 @@ def older() -> Raises[None, OSError | ValueError]:
             print("  left out:", what)
 
 
+def pasted() -> Raises[None, OSError | ValueError]:
+    """A file saved while what was pasted still floated above a layer, over its edge: a letter for
+    each pixel, "a" for the colour of the layer and "-" for that of the ground. Then the same with a
+    letter of Latin-1 in a name, as GIMP wrote them before version 2."""
+    data = Array.fromfile("floating-plain.xcf", u8)
+    for _ in range(2):
+        picture = gimp_picture(data.copy(), MOST_PIXELS, no_filters)
+        print("pasted:", [layer.name.copy() for layer in picture.layers], picture.left_out)
+        made = light_of(layered(picture.layers, picture.width, picture.height, picture.mode))
+        for row in range(made.shape[0]):
+            line = ""
+            for column in range(made.shape[1]):
+                line += "a" if made[row, column, 0] > f32(0.5) else "-"
+            print(" ", line)
+        for k in range(len(data) - 5):
+            if bool((data[k : k + 5] == "Above".encode()).all()):
+                data[k] = u8(0xC4)
+
+
 def damaged() -> Raises[None, OSError | ValueError]:
     """Cuts a file short at every byte, then changes each byte in turn, in three small files. What
     is read must still be a picture, and what is not must be refused."""
@@ -109,6 +128,7 @@ def main() -> Raises[None, OSError | ValueError]:
     large()
     small()
     older()
+    pasted()
     damaged()
     for name in [
         "dissolve", "erase", "blend-space", "composite-space", "effect", "floating",
