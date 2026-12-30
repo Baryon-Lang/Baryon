@@ -1,0 +1,83 @@
+//! Two pictures in one, in the example photo editor (`docs/examples/photo_editor`, roadmap
+//! 4.8.198): a file opened as a layer, and what is pasted into its mask or taken from its
+//! brightness.
+
+use super::gui::{BACKGROUND, wait_for};
+use super::photo_editor::EDITOR;
+use super::window::{Screen, build_files};
+use std::io;
+use std::process::Command;
+
+/// A BMP file of 1200 by 800 pixels, as large as the picture that the editor begins with: white in
+/// its first 240 columns and black in the others.
+fn two_parts() -> Vec<u8> {
+    let (columns, rows) = (1200_u32, 800_u32);
+    let mut data = b"BM".to_vec();
+    for number in [54 + 3 * columns * rows, 0, 54, 40, columns, rows] {
+        data.extend(number.to_le_bytes());
+    }
+    data.extend([1, 0, 24, 0]);
+    data.extend([0; 24]);
+    for _ in 0..rows {
+        data.extend(vec![255; 720]);
+        data.extend(vec![0; 2880]);
+    }
+    data
+}
+
+/// A mask of the layer's own picture, pasted or made of its brightness, shows the layer where it is
+/// white and what lies below where it is black, and each is one step.
+#[test]
+fn the_example_photo_editor_joins_two_pictures() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-joining", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    std::fs::write(directory.join("parts.bmp"), two_parts())?;
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    let places = [(420, 380), (630, 380)];
+    let [_, night] = screen.colors(places)?;
+    let (white, black) = ([255; 3], [0; 3]);
+    let steps = [
+        // File, Open as layer.
+        (
+            "mousemove 36 22 click 1 sleep 0.2 mousemove 60 169 click 1",
+            [white; 2],
+        ),
+        ("type parts.bmp", [white; 2]),
+        ("key Return", [white, black]),
+        // Layer, Add mask, and then what was copied goes into the mask.
+        (
+            "key ctrl+c mousemove 204 22 click 1 mousemove 204 169 click 1 sleep 0.3 key ctrl+v",
+            [white, night],
+        ),
+        ("key ctrl+z", [white, black]),
+        // Without the mask, Layer, Mask by brightness, the last row, which lies below the screen.
+        (
+            "key ctrl+z sleep 0.3 mousemove 204 22 click 1 sleep 0.2 \
+             search --name Baryon windowmove 0 -240 sleep 0.3 mousemove 204 289 click 1 \
+             search --name Baryon windowmove 0 0",
+            [white, night],
+        ),
+        ("key ctrl+z", [white, black]),
+        ("key ctrl+z", [night; 2]),
+    ];
+    for (action, expected) in steps {
+        screen.act(action)?;
+        let found = wait_for(&screen, places, expected)?;
+        // The sky is not the same in both places, so only the second one is compared with it.
+        if expected == [night; 2] {
+            assert_eq!(found[1], night, "after {action}");
+        } else {
+            assert_eq!(found, expected, "after {action}");
+        }
+    }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}

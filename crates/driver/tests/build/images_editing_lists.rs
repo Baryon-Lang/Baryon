@@ -82,6 +82,12 @@ wrong: 0
 ['Stroke', 'Green', 'Look', 'Fill']
 there is no step -1: there are 4
 there is no step 5: there are 4
+layer: New, Paint 1, New
+layer in a group: New, Both, New
+copy: New, Paint 1, New
+group: Both, Paint 1, Both
+no group: Paint 1, Both, Paint 1
+less: Picture, Paint 1, Picture
 ";
 
 /// After a small change to layers with effects, the picture is what the same layers make when they

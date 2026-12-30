@@ -31,6 +31,12 @@ ffff7f004300000050415231";
 /// Neon's issue #1581.
 const BOOLEAN_MAP: &str = "504152311b808080808080800211000b00000050415231";
 
+/// A 111-byte file of two `i64` rows that may miss values and do not, 7 and 9.
+const WHOLE: &str = "\
+504152311500152c152c2c150415001506150600000200000004010700000000000000090000000000000015\
+04192c4806736368656d6115020015042502180178001604191c191c26081c15041925000619180178150016\
+04164e164e26080000164e160400003c00000050415231";
+
 /// An 87-byte file whose footer says 2^61 rows of an `i64` column over a row group of none,
 /// from Neon's issue #1251.
 const HUGE_ROWS: &str = "\
@@ -153,6 +159,25 @@ fn a_run_of_no_positions_is_damage() {
 #[test]
 fn a_page_shorter_than_its_levels_is_damage() {
     reads_as_damaged("frame_parquet_negative_page", NEGATIVE_PAGE, ("i64", PAGES)).unwrap();
+}
+
+/// A column that may neither miss values nor always have one, a chunk whose type is not its
+/// column's, and levels of an encoding that is not read are errors (issue #3711): the reader took
+/// no notice of them and gave other numbers. `WHOLE` itself reads.
+#[test]
+fn fields_that_disagree_are_damage() {
+    let levels =
+        "damaged.parquet: the column 'x' has levels of the encoding 4, which is not read yet\n";
+    let cases = [
+        ("whole", "", "", "(2, 1)\n"),
+        ("repetition", "250218017800", "250618017800", METADATA),
+        ("type", "1c15041925", "1c150a1925", METADATA),
+        ("levels", "150415001506", "150415001508", levels),
+    ];
+    for (name, from, to, printed) in cases {
+        let name = format!("frame_parquet_disagree_{name}");
+        reads_as_damaged(&name, &WHOLE.replacen(from, to, 1), ("i64 | None", printed)).unwrap();
+    }
 }
 
 /// Builds a program that reads the Parquet file `hexadecimal` stands for as a frame of one

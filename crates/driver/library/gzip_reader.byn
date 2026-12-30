@@ -19,7 +19,7 @@ class Reader(Struct):
     _size: int  # the length of the current member's data so far
     _ready: Array[u8, 1]  # decoded data, of which `_at` bytes have been given
     _at: int  # the bytes of `_ready` already given
-    _input: Array[u8, 1]  # bytes read from the file and not yet decoded
+    _input: Array[u8, 1]  # bytes read from the file and not yet given to `_decoder`
     _ended: bool  # whether the last block of the file has been read
     _inside: bool  # whether `_decoder` is part way through a member
 
@@ -91,8 +91,11 @@ class Reader(Struct):
             if start < 0:
                 raise OSError(ErrorKind.INVALID_DATA, i32(0), ended(), "")
             self._decoder = zlib.decompressobj(-15)
-            self._ready = self._decoder.decompress(self._input[start:].copy())
-            self._input = Array.zeros(0, u8)
+            # A short first piece, so that a file of many small members does not make room for
+            # the rest of the block at each of them.
+            stop = min(len(self._input), start + 1024)
+            self._ready = self._decoder.decompress(self._input[start:stop].copy())
+            self._input = self._input[stop:].copy()
             self._inside = True
             self._crc = 0
             self._size = 0
@@ -113,7 +116,8 @@ class Reader(Struct):
             self._inside = False
             return self._advance()
         else:
-            if not self._more():
+            waiting = len(self._input) == 0
+            if waiting and not self._more():
                 raise OSError(ErrorKind.INVALID_DATA, i32(0), ended(), "")
             self._ready = self._decoder.decompress(self._input)
             self._input = Array.zeros(0, u8)

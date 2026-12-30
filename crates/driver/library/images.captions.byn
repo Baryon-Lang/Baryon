@@ -29,6 +29,7 @@ The place that a caption names can say where a person lives. `without_place` tak
 from images_caption_files import first_of, iptc_fields, iptc_of, xmp_of
 from images_caption_xmp import Value, values_in, xmp_text
 from images_exif_files import exif_of
+from images_notes_layers import exif_in_layers, older_in_layers, xmp_in_layers
 from images_notes_lists import (
     ARTIST, AUTHOR, COMMENT, COPYRIGHT, DESCRIPTION, KEYWORDS, SUBJECT, TITLE, exif_in_tiff,
     notes_in, said,
@@ -74,7 +75,8 @@ class Caption(Struct):
         for name in ["dc:title", "dc:description", _ALT_TEXT, "dc:rights", "xmpRights:UsageTerms"]:
             chosen = _chosen(held, name)
             for k in range(len(held)):
-                if held[k].name == name and k != chosen and held[k].language != "":
+                is_other = held[k].name == name and k != chosen and held[k].text.strip() != ""
+                if is_other and held[k].language != "":
                     translations.append((name.copy(), held[k].language.copy(), held[k].text.copy()))
         return Caption(
             title=_one(held, "dc:title"),
@@ -169,8 +171,8 @@ class Caption(Struct):
 
 
 def caption_in(path: str) -> Raises[Caption | None, OSError]:
-    """What is written about the picture in the JPEG, PNG, WebP or TIFF file at `path`, or `None`
-    when nothing is, and for a file of another format.
+    """What is written about the picture in the JPEG, PNG, WebP, TIFF, XCF, PSD or PSB file at
+    `path`, or `None` when nothing is, and for a file of another format.
 
     A field is taken from the XMP text, and one that says nothing there from the older form of the
     IPTC, or from the description, artist and copyright among a camera's notes, or from those that
@@ -181,24 +183,33 @@ def caption_in(path: str) -> Raises[Caption | None, OSError]:
     `OSError` when the file cannot be read.
     """
     data = Array.fromfile(path, u8)
-    caption = Caption.from_xmp(xmp_of(data))
+    caption = Caption.from_xmp(_text_in(data))
     _add_older(caption, iptc_fields(iptc_of(data)))
+    _add_older(caption, older_in_layers(data))
     exif = exif_of(data)
-    _add_camera(caption, exif if len(exif) > 0 else exif_in_tiff(data))
+    exif = exif if len(exif) > 0 else exif_in_tiff(data)
+    _add_camera(caption, exif if len(exif) > 0 else exif_in_layers(data))
     return caption if len(caption.to_xmp()) > 0 else None
 
 
 def xmp_in(path: str) -> Raises[Array[u8, 1], OSError]:
-    """The XMP text in the JPEG, PNG, WebP or TIFF file at `path`, byte for byte, for a program that
-    reads other fields or keeps all of it with `Image.save`; empty without one. It can hold more
-    than a person wants to share, such as the place, a small copy of the picture, and what was done
-    to it when.
+    """The XMP text in the JPEG, PNG, WebP, TIFF, PSD or PSB file at `path`, byte for byte, for a
+    program that reads other fields or keeps all of it with `Image.save`; empty without one. It can
+    hold more than a person wants to share, such as the place, a small copy of the picture, and what
+    was done to it when. An XCF file holds the fields in a form of GIMP's own, and those that a
+    `Caption` has names for are put into such a text.
 
     # Errors
 
     `OSError` when the file cannot be read.
     """
-    return xmp_of(Array.fromfile(path, u8))
+    return _text_in(Array.fromfile(path, u8))
+
+
+def _text_in(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
+    """The XMP text in the whole file `data`; empty without one."""
+    found = xmp_of(data)
+    return found if len(found) > 0 else xmp_in_layers(data)
 
 
 def _add_older(caption: InOut[Caption], fields: list[tuple[int, str]]):

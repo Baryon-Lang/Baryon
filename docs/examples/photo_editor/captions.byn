@@ -1,5 +1,6 @@
 """What the photo editor lets a person write about a picture: its title, who made it, whose it is,
-the words to find it by and the place. JPEG, PNG, WebP and TIFF files carry it.
+the words to find it by and the place. JPEG, PNG, WebP and TIFF files carry it, and those with
+layers.
 """
 
 import gui
@@ -80,7 +81,7 @@ class Captioning(Struct):
             asked.sublocation = ui.text_field("Street or park", asked.sublocation)
             asked.city = ui.text_field("City", asked.city)
             asked.country = ui.text_field("Country", asked.country)
-            ui.text("JPEG, PNG, WebP and TIFF files carry this, and those with layers do not.")
+            ui.text("JPEG, PNG, WebP and TIFF files carry this, and those with layers.")
             agrees = ui.button("Keep") or agrees
             ui.beside()
             leaves = ui.button("Cancel") or leaves

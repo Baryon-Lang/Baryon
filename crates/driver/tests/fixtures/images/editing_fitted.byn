@@ -1,0 +1,143 @@
+"""Filters that stay on the layers of an `Editor` while the picture, a layer or a group is scaled and
+turned, one of them on a part of its layer (roadmap 4.8.202)."""
+
+from images import Image, Transpose
+from images.editing import Editor, LayerFilter
+from images.filters import gaussian_blur, invert
+from images.selections import Selection
+from images.transforms import Transform
+
+
+def used(image: Image, filters: list[LayerFilter]) -> Raises[Image, ValueError]:
+    """`image` after `filters`."""
+    made = image.copy()
+    for each in filters:
+        after = gaussian_blur(made, each.settings[0]) if each.name == "Blur" else invert(made)
+        made = each.masked(made, after)
+    return made
+
+
+def use_again(editor: InOut[Editor], layers: list[int], scale: f64) -> Raises[None, ValueError]:
+    """Uses the filters of `layers` again, blurs `scale` times as wide."""
+    for k in layers:
+        editor.choose(k)
+        filters = editor.filters()
+        for i in range(len(filters)):
+            if filters[i].name == "Blur":
+                filters[i].settings[0] *= scale
+        editor.change_filters(filters, used(editor.unfiltered(), filters), same_step=True)
+
+
+def tell(what: str, editor: InOut[Editor]) -> Raises[None, ValueError]:
+    """What the layers of `editor` have."""
+    chosen, words = editor.chosen, ""
+    for k in range(2):
+        editor.choose(k)
+        filters = editor.filters()
+        for each in filters:
+            words += f" {each.name}{each.settings}"
+            match each.mask:
+                case Selection() as mask:
+                    words += f" in {mask.bounds()} of {mask.size}"
+                case None:
+                    pass
+        right = used(editor.unfiltered(), filters).to_array(u8) == editor.pixels().to_array(u8)
+        words += f" {right.all()};"
+    editor.choose(chosen)
+    print(f"{what} {editor.size}{words} {len(editor.steps())} steps")
+
+
+def main() -> Raises[None, ValueError]:
+    ground = Image.new("RGB", (60, 40), "#404040")
+    ground.paste("#ffffff", (20, 10, 40, 30))
+    editor = Editor.from_image(ground)
+    editor.choose(1)
+    editor.remove_layer()
+    editor.add_layer("Upper", Image.new("RGBA", (20, 20), "orange"), (5, 5))
+    editor.change_filters([LayerFilter("Negative")], invert(editor.unfiltered()))
+    editor.choose(0)
+    part = Selection.rectangle((60, 40), (0, 0, 30, 40))
+    editor.change_filters([LayerFilter("Blur", [4.0], mask=part)], editor.unfiltered())
+    use_again(editor, [0], 1.0)
+    tell("begun", editor)
+    before = editor.flat.copy()
+
+    editor.resize((30, 20), keep_filters=True)
+    tell("scaled", editor)
+    use_again(editor, [0, 1], 0.5)
+    tell("used again", editor)
+    editor.undo()
+    tell("undo", editor)
+    print((editor.flat == before).all())
+    editor.redo()
+    tell("redo", editor)
+    editor.transpose(Transpose.FLIP_LEFT_RIGHT, keep_filters=True)
+    use_again(editor, [0, 1], 1.0)
+    tell("mirrored", editor)
+    editor.rotate(90.0, keep_filters=True)
+    use_again(editor, [0, 1], 1.0)
+    tell("turned", editor)
+    editor.rotate(10.0, keep_filters=True)
+    use_again(editor, [0, 1], 1.0)
+    tell("straightened", editor)
+    for _ in range(3):
+        editor.undo()
+    tell("three undone", editor)
+
+    # A layer alone: each try starts from the layer as it was.
+    editor.choose(0)
+    for scale in [0.5, 0.25]:
+        editor.transform_layer(Transform.scaling(scale), same_step=True, keep_filters=True)
+        use_again(editor, [0], scale)
+    tell("a layer", editor)
+    editor.move_layer((3, 2))
+    tell("moved", editor)
+    editor.undo()
+    editor.undo()
+    tell("both undone", editor)
+    # The other layer is no part of the step, so what is done to it is another one.
+    editor.transform_layer(Transform.scaling(0.5), keep_filters=True)
+    use_again(editor, [1], 1.0)
+    tell("another layer", editor)
+    editor.undo()
+    editor.undo()
+
+    editor.choose(0)
+    editor.transform_layer(Transform.scaling(0.5))
+    editor.choose(1)
+    tell("not kept", editor)
+    editor.undo()
+    editor.select(Selection.rectangle(editor.size, (0, 0, 9, 9)))
+    editor.transform_layer(Transform.scaling(0.5), keep_filters=True)
+    tell("only a part", editor)
+    editor.undo()
+    editor.select(None)
+    editor.resize((60, 40))
+    tell("pixels", editor)
+    try:
+        wrong = LayerFilter("Blur", [1.0], mask=Selection.rectangle((9, 9), (0, 0, 5, 5)))
+        editor.change_filters([wrong.copy()], editor.pixels())
+    except ValueError as error:
+        print(error)
+    grouped()
+
+
+def grouped() -> Raises[None, ValueError]:
+    """The filters of two layers in a group that is scaled."""
+    editor = Editor.from_image(Image.new("RGB", (40, 40), "#c08040"))
+    for k in range(2):
+        editor.choose(k)
+        filter = LayerFilter("Blur", [2.0]) if k == 0 else LayerFilter("Negative")
+        editor.fill("#205080")
+        editor.change_filters([filter.copy()], editor.unfiltered())
+        use_again(editor, [k], 1.0)
+    editor.choose(1)
+    editor.add_group("Both")
+    editor.choose(0)
+    editor.raise_layer()
+    editor.choose(2)
+    editor.transform_layer(Transform.scaling(0.5), keep_filters=True)
+    use_again(editor, [0, 1], 0.5)
+    tell("a group", editor)
+    editor.undo()
+    tell("undone", editor)

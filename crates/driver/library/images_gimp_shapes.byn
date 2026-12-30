@@ -1,0 +1,208 @@
+"""Internal file of the image library (roadmap 4.8.10.36): GIMP's Drop Shadow, Convolution
+Matrix and maps with the settings they have in a file. A program cannot import this file.
+
+The functions behind `images.filters` work them out, and their files name their sources. What a
+setting means where those leave it open was read off pictures that GIMP 3.2.2 made.
+"""
+
+from math import ceil, floor, inf
+
+from images import Image
+from images_blur import Border
+from images_checks import check_finite, check_radius, check_share
+from images_colors import linear
+from images_convolved import balance, convolved
+from images_covers import Box, around, cover_of, laid_under, seen_from, softened
+from images_edges import gradient
+from images_light import light_of
+from images_maps import Metric, distance_map, normal_map, scaled_to
+from images_smooth import Neighborhood, is_near
+from images_solid import solid_mode
+from images_tables import no_tables, same
+from images_whole import closed, opened
+
+
+def room_of_shadow(s: list[f64]) -> Raises[tuple[int, int], ValueError]:
+    """How far Drop Shadow with the settings `s` reaches past a layer, across and down."""
+    check_finite(s[0])
+    check_finite(s[1])
+    check_radius(s[2])
+    if not (abs(s[4]) <= 100.0):
+        raise ValueError(f"grow-radius is -100 to 100, not {s[4]}")
+    for k in range(5, 8):
+        check_finite(s[k])
+    check_share("the alpha of color", s[8])
+    check_share("opacity", s[9])
+    if abs(s[0]) > 1.0e6 or abs(s[1]) > 1.0e6:
+        raise ValueError("gegl:dropshadow lies at most 1000000 pixels away")
+    reach = _reach_of(s)
+    return (reach + ceil(abs(s[0])), reach + ceil(abs(s[1])))
+
+
+def _reach_of(s: list[f64]) -> int:
+    """How far the shadow goes past the shape that casts it."""
+    return max(int(s[4]), 0) + ceil(3.0 * s[2])
+
+
+def shadowed(image: Image, s: list[f64], room: tuple[int, int]) -> Raises[Image, ValueError]:
+    """Drop Shadow, on `image` with the `room` of `room_of_shadow` on each side.
+
+    Read off GIMP's pictures: the shape grows by whole pixels, each place as solid as the most solid
+    one in reach, which for a circle is less than half a pixel past its radius; it ends three
+    deviations of the blur farther out; and for a part of a pixel it is mixed with its neighbours.
+    """
+    light = light_of(image)
+    whole: Box = (0, 0, image.width, image.height)
+    reach = _reach_of(s)
+    more = abs(int(s[4]))
+    given = seen_from(cover_of(light), (0, 0), around(whole, more), 0.0)
+    shape = _grown(given, int(s[4]), int(s[3]))
+    # A rim of clear pixels, so that the blur does not feel the edges.
+    rim = around(whole, reach + 2)
+    sheet = softened(seen_from(shape, (-more, -more), rim, 0.0), 0.0, Metric.EUCLIDEAN, s[2])
+    cut = seen_from(sheet, (rim[0], rim[1]), around(whole, reach), 0.0)
+    left, top = floor(s[0]), floor(s[1])
+    box: Box = (-room[0], -room[1], image.width + room[0], image.height + room[1])
+    shadow = _nudged(
+        seen_from(cut, (left - reach, top - reach), box, 0.0), s[0] - f64(left), s[1] - f64(top)
+    )
+    ink = (linear(s[5]), linear(s[6]), linear(s[7]))
+    return laid_under(light, shadow, box, ink, s[8] * s[9], solid_mode(image))
+
+
+def _grown(cover: Array[f32, 2], by: int, shape: int) -> Raises[Array[f32, 2], ValueError]:
+    """`cover` with the largest number in reach of each pixel, or the smallest for `by` below 0: at
+    most `by` pixels away in a square, a circle or a diamond."""
+    if by == 0:
+        return cover.copy()
+    rows, columns = cover.shape
+    radius = abs(by)
+    kind = [Neighborhood.SQUARE, Neighborhood.CIRCLE, Neighborhood.DIAMOND][shape]
+    sign = f32(1 if by > 0 else -1)  # the smallest number is the largest of the turned ones
+    sides = [_side(kind, i, radius) for i in range(radius + 1)]
+    made = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        best = Array.fill(columns, -f32(inf))
+        for i in range(-radius, radius + 1):
+            _raise_to(best, cover[max(0, min(rows - 1, row + i)), :], sides[abs(i)], sign)
+        for column in range(columns):
+            made[row, column] = sign * best[column]
+    return made
+
+
+def _side(kind: Neighborhood, i: int, radius: int) -> int:
+    """How far the shape reaches to each side in the row `i` below its middle."""
+    side = 0
+    while side < radius and is_near(kind, i, side + 1, radius):
+        side += 1
+    return side
+
+
+def _raise_to(best: InOut[Array[f32, 1]], line: Array[f32, 1], side: int, sign: f32) -> None:
+    """Raises each number of `best` to the largest of `sign` times those of `line` that are at most
+    `side` away. Three looks at each number do for any `side` (van Herk, Pattern Recognition Letters
+    13, 1992): `line` falls into blocks as long as the reach, and any reach is the end of one block
+    and the start of the next."""
+    count, block = len(line), 2 * side + 1
+    before = Array.fill(count + 2 * side, -f32(inf))  # the largest from the start of the block on
+    after = Array.fill(count + 2 * side, -f32(inf))  # and from here to its end
+    for at in range(count + 2 * side):
+        here = sign * line[at - side] if side <= at < side + count else -f32(inf)
+        before[at] = here if at % block == 0 else max(before[at - 1], here)
+    for at in range(count + 2 * side - 1, -1, -1):
+        here = sign * line[at - side] if side <= at < side + count else -f32(inf)
+        is_last = at % block == block - 1 or at == count + 2 * side - 1
+        after[at] = here if is_last else max(after[at + 1], here)
+    for column in range(count):
+        best[column] = max(best[column], after[column], before[column + 2 * side])
+
+
+def _nudged(cover: Array[f32, 2], right: f64, down: f64) -> Array[f32, 2]:
+    """`cover` moved by a part of a pixel, 0 to 1: each pixel mixed with the one to its left and
+    those above them by how much of each comes to lie on it. Past the edges is nothing."""
+    moved = cover.copy()
+    if right == 0.0 and down == 0.0:
+        return moved
+    rows, columns = cover.shape
+    x, y = f32(right), f32(down)
+    for row in prange(rows):
+        for column in range(columns):
+            total = cover[row, column] * (f32(1) - x) * (f32(1) - y)
+            if column > 0:
+                total += cover[row, column - 1] * x * (f32(1) - y)
+            if row > 0:
+                total += cover[row - 1, column] * (f32(1) - x) * y
+            if row > 0 and column > 0:
+                total += cover[row - 1, column - 1] * x * y
+            moved[row, column] = total
+    return moved
+
+
+def convolved_by(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
+    """Convolution Matrix: 25 weights, column by column, and then the divisor, the offset, which of
+    the four channels change, whether the brightness stays, whether the alpha counts and the border.
+    """
+    for setting in s:
+        check_finite(setting)
+    weights = Array.zeros((5, 5), f64)
+    for k in range(25):
+        weights[k % 5, k // 5] = s[k]
+    divisor, offset = balance(weights) if s[31] != 0.0 else (s[25], s[26])
+    if divisor == 0.0:
+        raise ValueError("divisor must not be 0")
+    borders = [Border.NONE, Border.CLAMP, Border.LOOP, Border.BLACK, Border.WHITE]
+    before = opened(image, True, 4)
+    made = convolved(
+        before, weights, divisor, offset, borders[int(s[33])], s[32] != 0.0, no_tables(), same,
+        same, same, same,
+    )
+    for channel in range(4):
+        if s[27 + channel] == 0.0:
+            made[:, :, channel] = before[:, :, channel]
+    return closed(image, made, True)
+
+
+def measured(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
+    """Distance Map."""
+    check_share("threshold-lo", s[2])
+    check_share("threshold-hi", s[3])
+    metrics = [Metric.EUCLIDEAN, Metric.MANHATTAN, Metric.CHEBYSHEV]
+    picture = opened(image, True, 4)
+    far = distance_map(picture, s[2], metrics[int(s[0])], int(s[4]), s[1] == 0.0)
+    if s[5] != 0.0:
+        far = scaled_to(far, s[3])
+    return _grey(image, picture, far)
+
+
+def _grey(
+    image: Image, picture: Array[f64, 3], numbers: Array[f64, 2]
+) -> Raises[Image, ValueError]:
+    """`image`, whose samples are `picture`, in greys of so much light, and nowhere clear."""
+    made = Array.ones(picture.shape, f64)
+    for channel in range(3):
+        made[:, :, channel] = numbers
+    return closed(image, made, True)
+
+
+def steepened(image: Image, output: int) -> Raises[Image, ValueError]:
+    """Image Gradient: how steep it is, or for an `output` of 1 which way. GIMP shows for both at
+    once how steep it is."""
+    picture = opened(image, True, 4)
+    return _grey(image, picture, gradient(picture)[:, :, output % 2].copy())
+
+
+def faced(image: Image, s: list[f64]) -> Raises[Image, ValueError]:
+    """Normal Map, with the two directions in the channels that the settings name."""
+    check_finite(s[0])
+    if s[1] == s[2]:
+        raise ValueError(
+            "gegl:normal-map has two directions in one channel, which is not done here"
+        )
+    flip = (s[3] != 0.0, s[4] != 0.0)
+    normals = normal_map(opened(image, True, 4), s[0], flip, s[5] != 0.0, s[6] != 0.0)
+    across, down = int(s[1]), int(s[2])
+    made = normals.copy()
+    made[:, :, across] = normals[:, :, 0]
+    made[:, :, down] = normals[:, :, 1]
+    made[:, :, 3 - across - down] = normals[:, :, 2]
+    return closed(image, made, True)
