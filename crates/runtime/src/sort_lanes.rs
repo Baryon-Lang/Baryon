@@ -66,6 +66,19 @@ macro_rules! on_lanes {
     }};
 }
 
+/// Whether [`sort`] sorts on this processor.
+pub(crate) fn is_known() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        // Every processor with AVX-512's foundation has AVX2.
+        std::arch::is_x86_feature_detected!("avx2")
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        false
+    }
+}
+
 /// Sorts `values`, among them no NaN and no `-0.0`, from the smallest, and gives `true`; or leaves
 /// them as they are and gives `false` on a processor without the instructions for it.
 ///

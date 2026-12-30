@@ -30,8 +30,9 @@ use std::ffi::c_void;
 /// Cost: O(n log n) comparisons, and no buffer. More than 64 `f64`s in no order take the sort of
 /// the `sort_doubles` module, on every core when there are very many, and many `f32`s the `radix`
 /// sort, with a buffer of as many. Up to 64 floats with a NaN or `-0.0` among them, and a few
-/// sorted pieces one after the other, take a stable merge sort, with a buffer of half the elements:
-/// O(n) comparisons for a sorted list with one more at its end.
+/// sorted pieces one after the other, take a stable merge sort, with a buffer of half the elements.
+/// That is O(n) comparisons for a sorted list with one more at its end; `f64`s take it only where
+/// `sort_doubles::fewest_pieces` says that it is the faster one.
 ///
 /// # Safety
 ///
@@ -99,14 +100,15 @@ pub unsafe extern "C" fn baryon_rt_sort(
         ELEMENT_F32 => sort_floats(
             unsafe { elements(values.cast::<f32>(), count) },
             reverse,
+            radix::MANY_PIECES,
             sort_singles,
         ),
         // SAFETY: as above.
-        ELEMENT_F64 => sort_floats(
-            unsafe { elements(values.cast::<f64>(), count) },
-            reverse,
-            sort_doubles::sort,
-        ),
+        ELEMENT_F64 => {
+            let values = unsafe { elements(values.cast::<f64>(), count) };
+            let many_pieces = sort_doubles::fewest_pieces(values.len());
+            sort_floats(values, reverse, many_pieces, sort_doubles::sort);
+        }
         _ => panic(
             Failure::Message("sorting an element type with no order"),
             None,
@@ -226,16 +228,21 @@ impl Text {
 const SHORT: usize = 64;
 
 /// Sorts `values` stably from the smallest, or from the largest when `reverse`, with every NaN
-/// last either way. A few sorted pieces are joined by comparing them, and many floats in no order
-/// go to `unordered`, which gives the same result in less time.
-fn sort_floats<T: Keyed>(values: &mut [T], reverse: bool, unordered: fn(&mut [T], bool)) {
+/// last either way. Fewer sorted pieces than `many_pieces` are joined by comparing them, and many
+/// floats in no order go to `unordered`, which gives the same result in less time.
+fn sort_floats<T: Keyed>(
+    values: &mut [T],
+    reverse: bool,
+    many_pieces: usize,
+    unordered: fn(&mut [T], bool),
+) {
     if values.len() <= SHORT {
         return sort_few(values, reverse);
     }
     let pieces = radix::pieces(values);
     if pieces == 1 && !reverse && values.first() <= values.last() {
         // One rising piece is in order: a NaN or a fall would have ended it.
-    } else if pieces < radix::MANY_PIECES {
+    } else if pieces < many_pieces {
         compare_floats(values, reverse);
     } else {
         unordered(values, reverse);
@@ -410,7 +417,7 @@ mod tests {
     #[test]
     fn a_few_sorted_pieces_sort_as_a_stable_sort_puts_them() {
         let rising = |count: i64| (0..count).map(|at| at / 2 * 3);
-        for count in [7, 70, 5000] {
+        for count in [7, 70, 5000, 20_000] {
             let one_more: Vec<i64> = rising(count).chain([-1]).collect();
             let joined: Vec<i64> = rising(count).chain(rising(count)).collect();
             let turned: Vec<i64> = joined.iter().rev().copied().collect();
@@ -427,6 +434,33 @@ mod tests {
                     let mut compared = floats.clone();
                     compare_floats(&mut compared, reverse);
                     assert_eq!(sorted(floats.clone(), ELEMENT_F64, reverse), compared);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sorted_pieces_keep_their_zeros_and_nans_in_order() {
+        let payload = f64::from_bits(f64::NAN.to_bits() | 1);
+        for pieces in 1..9_u32 {
+            for size in [70, 1000, 40_000] {
+                // -5 to 5 and more, each twice: the zeros of each piece are `-0.0` and `0.0`.
+                let values: Vec<f64> = (0..pieces * size)
+                    .map(|at| match at % size {
+                        10 => -0.0,
+                        place if place == size - 1 && at % 2 == 0 => payload,
+                        place if place == size - 1 => f64::NAN,
+                        place => f64::from(place / 2) - 5.0,
+                    })
+                    .collect();
+                for reverse in [false, true] {
+                    let mut compared = values.clone();
+                    compare_floats(&mut compared, reverse);
+                    let bits = |values: Vec<f64>| -> Vec<u64> {
+                        values.into_iter().map(f64::to_bits).collect()
+                    };
+                    let result = sorted(values.clone(), ELEMENT_F64, reverse);
+                    assert_eq!(bits(result), bits(compared), "{pieces}, {size}, {reverse}");
                 }
             }
         }
