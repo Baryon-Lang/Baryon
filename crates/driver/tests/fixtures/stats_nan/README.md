@@ -4,7 +4,9 @@
 statistics that leave out the NaNs of one, two and three dimensions, whole and along each axis, and
 several percentiles at once. [`../../build/stats_nan.rs`](../../build/stats_nan.rs) compares the
 program's output with it (roadmap 4.2.19.31). `large.txt` is the same for `large.byn`, whose arrays
-are large enough to be shared among the cores (roadmap 4.2.19.41). To record one again, run this in
+are large enough to be shared among the cores (roadmap 4.2.19.41).
+`extremes.byn` has no recorded output: it compares `nanmin` and `nanmax` with a plain loop itself
+(roadmap 4.2.19.42). To record one again, run this in
 this directory with the program's name as its argument:
 
 ```text

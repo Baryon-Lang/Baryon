@@ -14,7 +14,7 @@ Internal to the standard library: `stats` re-exports the public names.
 
 from math import inf, isnan, nan, sqrt
 from stats_lines import median_left, stack_medians
-from stats_nan_lines import LARGEST, LEAST, MEAN, SPREAD, SUM, reduced, row_leasts
+from stats_nan_lines import LARGEST, LEAST, MEAN, SPREAD, SUM, reduced, table_least
 from stats_select import quantile_of
 
 
@@ -58,7 +58,7 @@ def _spread(a: Array[f64, 3], ddof: int) -> f64:
 def _least(a: Array[f64, 3], sign: f64) -> f64:
     """`nanmin` of all of `a` for a `sign` of 1, and `nanmax` with its sign turned for -1."""
     assert a.size > 0, "an empty array has no smallest or largest element"
-    least = row_leasts(a, sign).min()
+    least = table_least(a, sign)
     return nan if least == inf and _kept(a) == 0 else least
 
 

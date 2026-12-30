@@ -29,6 +29,17 @@ fn statistics_without_nans_of_large_arrays_match_numpy() -> io::Result<()> {
     )
 }
 
+/// `nanmin` and `nanmax`, which read four numbers at a time or whole columns by the shape, give
+/// what one loop over each line gives, down to the sign of a 0 (roadmap 4.2.19.42).
+#[test]
+fn the_extremes_of_every_small_shape_are_those_of_a_plain_loop() -> io::Result<()> {
+    assert_prints(
+        "stats-nan-extremes",
+        include_str!("../fixtures/stats_nan/extremes.byn"),
+        "79848 0\n",
+    )
+}
+
 /// Asserts that `program`, built in a package called `name`, prints `expected`.
 fn assert_prints(name: &str, program: &str, expected: &str) -> io::Result<()> {
     let directory = package(name, &[("main.byn", program)])?;
