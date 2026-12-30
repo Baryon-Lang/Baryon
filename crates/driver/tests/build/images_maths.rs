@@ -358,6 +358,10 @@ fn sharpening_with_tables_changes_no_sample() -> io::Result<()> {
                 include_str!("../../library/images_outlines.byn"),
             ),
             (
+                "images_outlines_floats.byn",
+                include_str!("../../library/images_outlines_floats.byn"),
+            ),
+            (
                 "images_sharpen.byn",
                 include_str!("../../library/images_sharpen.byn"),
             ),
@@ -397,6 +401,9 @@ gradient 0
 high pass in 16 bits or floats 0
 difference in 16 bits or floats 0
 edge in 16 bits or floats 0
+edge of floats 0
+laplace of floats 0
+gradient of floats 0
 ";
 
 /// A colour filter that works out each colour of a picture once gives the samples it gives when it
