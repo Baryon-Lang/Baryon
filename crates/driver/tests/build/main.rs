@@ -518,6 +518,7 @@ mod scipy_guide;
 mod scipy_hard_inputs;
 mod scipy_refused_values;
 mod scipy_splines;
+mod scratch;
 mod segment_images;
 mod segment_regions;
 mod segmentation;
