@@ -550,6 +550,9 @@ each may carry new features as well as fixes.
 - **`Selection.foreground` in small pictures with few marks** could give shares up to 0.31 off, as
   in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7). It
   searches for longer now, and each step takes less time, so photographs take no longer.
+- `for name in f.attrs.keys():` builds, over the attributes of an HDF5 file, group or dataset, and
+  so do a comprehension and `sorted` over them; the checker said that the object has no `attrs`
+  ([#3750](https://github.com/Baryon-Lang/Baryon/issues/3750), roadmap 1.9.2272).
 - `median_blur` of a picture with an alpha channel ended the program at a radius from 817 to 1000
   ([#3705](https://github.com/Baryon-Lang/Baryon/issues/3705), found by Claude).
 - `LinearLSQFitter(calc_uncertainties=True)` stopped the program for a model whose parameters are
