@@ -19,6 +19,12 @@ def settings_of(operation: str) -> Raises[list[tuple[str, list[f64]]], ValueErro
     points there are and two numbers for each. Hue-Saturation: hue, saturation and lightness for
     each of `HUES`, and the overlap.
 
+    ```python
+    def main() -> Raises[None, ValueError]:
+        for name, usual in settings_of("gegl:unsharp-mask"):
+            print(name, usual)
+    ```
+
     # Errors
 
     `ValueError`, the end of a sentence, when there is no such filter here."""
