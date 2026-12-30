@@ -384,6 +384,10 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **ECSV files read on every core**: `Table.read` finds the rows of a long ECSV or CSV file on all
+  cores. A table of a million rows and four columns takes 0.10 s on four cores where it took 0.39, and
+  0.32 on one where it took 0.45; AstroPy takes 2.07
+  ([Cost](docs/reference/astrobaryon-table.md#cost), roadmap 4.2.6.29).
 - **`LombScargle` on several cores**: the `"fast"` and `"fastchi2"` methods, which stayed on one core,
   share their sums among all of them. 100,000 observations at 100,000 frequencies take 0.13 s on four
   cores where they took 0.22, with the same bits
