@@ -13,7 +13,7 @@ def main() -> Raises[None, OSError | ValueError]:
     clone(photo, spot, source=(180.0, 90.0), target=(120.0, 80.0)).save("clean.png")
 ```
 
-The maths, and where it comes from, is in the files `images_retouch_move`,
+The maths, and where it comes from, is in the files `images_retouch_move`, `images_retouch_copy`,
 `images_retouch_heal`, `images_retouch_light` and `images_retouch_warp`.
 """
 
@@ -27,10 +27,14 @@ from images_box import box_of, part_of, put_back
 from images_linear import light_of, of_light
 from images_retouch_heal import healed
 from images_retouch_light import Tones as Tones
-from images_retouch_light import lit
-from images_retouch_move import Move, along_plane, moved, seen, straight
+from images_retouch_light import (
+    byte_of, float_of, light_of_byte, light_of_word, lit, word_of,
+)
+from images_retouch_move import Move, along_plane, straight
 from images_retouch_warp import Warp as Warp
 from images_retouch_warp import box_of_marks, lay_marks, marks_of, seen_through, source_of
+from images_solid import solid_mode
+from images_tables import load_float
 
 
 def clone(

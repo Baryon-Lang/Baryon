@@ -1,13 +1,14 @@
 """The way from light to 16-bit samples in `images_tables`, which works most of them out by a
 parabola, against the power itself: every sample has to be the same. So it has to be without tables,
-where each light takes a power.
+where each light takes a power. The same goes for float samples and light, both ways.
 """
 
-from math import inf, nan
+from math import inf, isnan, nan
 
 from images_colors import encoded, linear
 from images_tables import (
-    NUMBER_ERROR, no_tables, quick_number, store_word, to_word, word_tables_back
+    FINE_ERROR, MANY_FLOATS, NUMBER_ERROR, fine_number, float_tables_back, float_tables_there,
+    load_single, no_tables, quick_number, store_float, store_word, to_word, word_tables_back,
 )
 
 
@@ -28,6 +29,7 @@ def main() -> None:
         apart += int(store_word(light, tables) != to_word(encoded(light) * 65535.0))
     print(seen, "lights, samples that differ:", apart)
     print("without tables:", differ_without())
+    print("floats:", differ_in_floats())
 
 
 def differ_without() -> int:
@@ -41,3 +43,25 @@ def differ_without() -> int:
     for light in [inf, -inf, nan]:
         apart += int(store_word(light, none) != store_word(light, words))
     return apart
+
+
+def differ_in_floats() -> int:
+    """How many floats get another light than by the power, or lights another float, and how many
+    numbers are off by more than a tenth of what they may be."""
+    there, back = float_tables_there(), float_tables_back(MANY_FLOATS)
+    apart = 0
+    # The step has no factor in common with the floats there are, so that all their digits change.
+    for i in range(-1000, 1100000):
+        sample = f32(i * 0.00000100003)
+        light = linear(f64(sample))
+        apart += int(load_single(sample, there) != f64(f32(light)))
+        apart += int(store_float(light, back) != f32(encoded(light)))
+        apart += int(store_float(f64(sample), back) != f32(encoded(f64(sample))))
+        apart += int(abs(fine_number(light, back) - encoded(light)) > 0.1 * FINE_ERROR)
+    for odd in [0.0, 0.0031308, 0.0031308001, 0.04045, 0.0404500001, 1.0, 1.0000002, 1e30, -0.5]:
+        apart += int(load_single(f32(odd), there) != f64(f32(linear(f64(f32(odd))))))
+        apart += int(store_float(odd, back) != f32(encoded(odd)))
+    for odd in [inf, -inf]:
+        apart += int(load_single(f32(odd), there) != odd) + int(store_float(odd, back) != f32(odd))
+    is_kept = isnan(load_single(f32(nan), there)) and isnan(store_float(nan, back))
+    return apart + int(not is_kept)

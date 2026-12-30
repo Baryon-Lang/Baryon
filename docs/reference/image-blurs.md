@@ -176,7 +176,7 @@ Seconds of a Gaussian blur on one core, for standard deviations of 1, 5 and 50 p
 On one core Pillow's blur takes two thirds of the time. The filter itself is a seventh of
 `gaussian_blur`'s; turning samples into light and back is a third, which Pillow leaves out, and most
 of the rest is moving the light, held in 32-bit floats, to and from memory. `gaussian_blur` shares
-its work among all cores, and on 4 it takes 0.4 seconds.
+its work among all cores, and on 4 it takes 0.4 seconds, or 0.7 for a picture of floats.
 
 `median_blur` takes 0.2 seconds at its usual radius of 3 on 4 cores, and 0.6 on one, where SciPy's
 `median_filter` takes 26 with the same circle and Pillow's `MedianFilter(7)`, a square, 22. A 16-bit

@@ -387,6 +387,24 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Release builds of programs that use pictures** take less time. One that blurs, resizes and saves
+  a photograph builds in 5.0 s where it took 6.2, and one with nine filters, cloning, resizing and
+  saving in 7.5 s where it took 9.8. The results are the same, and the programs as fast (roadmap
+  2.67).
+- **`threshold_li`, `match_histograms` and `shannon_entropy`** of `images.analysis` on pictures of
+  floats made from bytes, with the same results: a million pixels take 12, 12 and 3 ms on four cores
+  where they took 27, 41 and 16, and `mean_squared_error` 1.1 where it took 4.2 (roadmap 4.8.195).
+- **`flood`, `flood_fill` and `local_maxima`** of `images.analysis`, with the same results. On a
+  photograph of a million pixels `flood` takes 0.8 ms where it took 8.5, as it looks at the area
+  alone, and `local_maxima` 17 ms on four cores where it took 50. 34 other places of the image
+  library make their masks without an array of floats (roadmap 4.8.193 and 4.8.194).
+- **Opening PNG files**, with the same samples as before. Photographs of 24 million pixels take
+  0.50 s on four cores where they took 0.80, and Pillow 0.65; a drawn picture takes 0.23 s where it
+  took 0.60 ([Cost](docs/reference/images.md#cost), roadmap 4.8.192).
+- **`zlib`, `gzip` and every file that holds deflate streams**, such as PNG, `.npz`, HDF5 and FITS
+  files, are unpacked faster. The rows of a PNG file of photographs, 24 million pixels, take
+  0.27 s where they took 0.56, and 43.8 MB of numbers and text 0.16 s where they took 0.24
+  ([Cost](docs/reference/compression.md#zlibdecompress), roadmap 3.27.17).
 - **Stars with turned axes take a quarter of the time**: `GaussianPRF` finds each corner its pixels
   share once, so `PSFPhotometry` with it takes about half as long; and every PSF model on a large
   grid uses every core, 1024 by 1024 pixels of `GaussianPRF` 0.08 seconds from 1.2, with the same
@@ -662,6 +680,27 @@ each may carry new features as well as fixes.
   part of the memory ([Cost](docs/reference/image-blurs.md#cost), roadmap 4.8.104). Pictures of 16
   bits take 0.5 s on four cores where they took 2.4, and those of floats 1 s where they took 2.8
   (roadmap 4.8.176).
+- **`Image.resize`, `thumbnail` and all that resizes**, with the same samples as before. On one core
+  enlarging a grey picture to 24 million pixels with `BICUBIC` takes 0.04 s where it took 0.22,
+  one with alpha 0.37 s where it took 0.70, and a colour picture 0.16 s where it took 0.21
+  ([Cost](docs/reference/images.md#cost), roadmap 4.8.185).
+- **`dodge` and `Image.getcolors`**, with the same results as before. With a whole picture of 24
+  million pixels selected `dodge` takes 0.26 s on four cores where it took 1.4, and 0.12 on a grey
+  one ([Cost](docs/reference/image-retouch.md#cost), roadmap 4.8.186). `getcolors` counts the greys of
+  such a picture in 0.01 s where it took 0.09.
+- **Pasting through a mask, `composite`, `blend`, `offset` and `putalpha`**, with the same samples
+  as before. On one core, for a colour picture of 24 million pixels, `composite` takes 0.08 s where
+  it took 0.24, `blend` 0.05 where it took 0.13, and `offset` 0.02 where it took 0.06
+  ([Cost](docs/reference/images.md#cost), roadmap 4.8.189).
+- **`clone` of large parts of a picture**, with the same pixels as before. On four cores a copy laid
+  on all of a picture of 24 million pixels takes 0.10 s where it took 1.1, 0.09 s on a grey one
+  where it took 1.9, and 0.33 s on floats where it took 1.9, without the memory of three such
+  pictures on the way ([Cost](docs/reference/image-retouch.md#cost), roadmap 4.8.188).
+- **Brush strokes, `heal`, `clone` and `smudge`**, with the same pixels as before. On four cores a
+  stroke 500 pixels long on a picture of 24 million pixels takes 0.003 s in `Brush.stroke` where it
+  took 0.04, 0.02 s in `paint` where it took 0.07, and 0.04 s in `heal` where it took 0.19. `heal`
+  on a disc 1,000 pixels wide takes 0.3 s where it took 1.2, and `erase` from corner to corner 0.06
+  s where it took 0.7 ([Cost](docs/reference/image-retouch.md#cost), roadmap 4.8.187).
 - **`white_balance` and `stretch_contrast`** of pictures of 8 bits, and of 16 where they are large,
   with the same samples as before. On one core a picture of 24 million pixels takes 0.13 s where
   they took 1.3 and 1.4, with no more memory than one more copy of it
@@ -695,6 +734,11 @@ each may carry new features as well as fixes.
   took 1.9, and the last takes 1.1 s with floats where it took 2.5 (roadmap 4.8.177). `edge`,
   `laplace` and `image_gradient` of floats take 0.5 to 0.7 s where they took 4.5, 2.2 and 2.6
   (roadmap 4.8.178), and `high_pass` 2.4 s where it took 4.0 (roadmap 4.8.180).
+- **Filters of float pictures that work on light** take the way there and back in a third of the
+  time, with the same samples. On four cores and 24 million pixels `merge_layers` takes 0.7 s where
+  it took 1.3, `sobel` 0.75 where it took 0.95, `unsharp_mask` 0.6 where it took 1.0, `box_blur`
+  0.46 where it took 0.9 and `exposure` 0.53 where it took 1.2, and about twenty more gain a tenth
+  to a third (roadmap 4.8.181).
 - **Pillow's `GaussianBlur`** takes 0.46 s on one core for 24 million pixels of 8 bits where it took
   1.06, `BoxBlur` 0.30 where it took 0.55, and `UnsharpMask` 0.61 where it took 1.24, with the same
   samples. Small pictures take about a third of the time (roadmap 4.8.119).
