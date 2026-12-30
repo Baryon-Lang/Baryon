@@ -68,6 +68,8 @@ def edges_of_words(
     colors, wide = channels - 1 if channels % 2 == 0 else channels, columns * channels
     tables = word_tables_back()
     result = samples.copy()
+    if columns == 0:
+        return result
     flat = samples.copy().reshape((rows, wide))
     for row in prange(rows):
         near = _whole_around(flat, row, channels, border, 65535, _of_word)
