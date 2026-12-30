@@ -384,6 +384,12 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **`find_peaks` and the star finders look only at the pixels above the threshold**, with the same
+  results: `find_peaks` of 4096 by 4096 pixels takes 14 ms on four cores, from 183, and 44 on one,
+  from 340; `IRAFStarFinder` and `DAOStarFinder` take 0.06 s, from 0.37, and 0.17 on one core, from
+  0.82. An image of whole numbers with `min_separation` no longer compares every pair of equal
+  peaks: 2500 by 2500 pixels take 45 ms, from 4.5 s
+  ([cost](docs/reference/photutils-detection.md#cost), roadmap 4.7.102).
 - **VOTables are read on every core**, with the same rows and the same errors: 300,000 rows of six
   columns take 0.10 s on four cores as text, from 0.33, and 0.14 as `BINARY2`, from 0.46, where
   AstroPy takes 2.1 and 2.7. On one core text takes 0.23, from 0.34
