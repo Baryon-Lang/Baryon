@@ -10,9 +10,10 @@ from images.filters import (
     curves, desaturate, edge, emboss, fog, fuzzy_border, gaussian_blur, glass_tile, gradient_flare,
     high_pass, hue_saturation, hurl, invert, lens_blur, lens_distortion, lens_flare, levels,
     long_shadow, median_blur, mosaic, motion_blur, neon, newsprint, noise_reduction, oilify,
-    old_photo, page_curl, photocopy, pixelize, rgb_noise, ripple, round_corners, selective_blur,
-    sepia, sparkle, spherize, spread, stains, supernova, superpixels, threshold_alpha, unsharp_mask,
-    van_gogh, vignette, weave, whirl_pinch, white_balance, wind,
+    old_photo, page_curl, photocopy, pixelize, remove_red_eye, rgb_noise, ripple, round_corners,
+    selective_blur, sepia, shadows_highlights, sparkle, spherize, spread, stains, supernova,
+    superpixels, threshold_alpha, unsharp_mask, van_gogh, vignette, weave, whirl_pinch,
+    white_balance, wind,
 )
 from picking import gain_of
 
@@ -109,6 +110,10 @@ def made_by(
             return lens_distortion(image, 0.01 * v[0], zoom=0.01 * v[1])
         case Filter.BALL:
             return spherize(image, 0.01 * v[0])
+        case Filter.SHADOWS_AND_LIGHTS:
+            return shadows_highlights(image, 0.01 * v[0], 0.01 * v[1], v[2] / step)
+        case Filter.RED_EYES:
+            return remove_red_eye(image, 0.01 * v[0])
         case Filter.RELIEF:
             return emboss(image, v[0], depth=v[1] / step)
         case Filter.NEWSPRINT:

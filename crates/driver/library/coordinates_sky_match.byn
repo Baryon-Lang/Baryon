@@ -129,47 +129,42 @@ def _queue_push(
     """Adds a node as row `size` of `queue`, a binary min-heap of five-number rows ordered by
     their first, with room for it, moving the new row up past each parent with a larger least
     distance, as the `spatial` heap's `push` moves its entries."""
-    at = size * _QUEUED
+    i = size
+    while i > 0 and least < queue[((i - 1) // 2) * _QUEUED]:
+        parent = (i - 1) // 2
+        _move_row(queue, parent, i)
+        i = parent
+    at = i * _QUEUED
     queue[at] = least
     queue[at + 1] = float(node)
     queue[at + 2] = s0
     queue[at + 3] = s1
     queue[at + 4] = s2
-    i = size
-    while i > 0 and queue[i * _QUEUED] < queue[((i - 1) // 2) * _QUEUED]:
-        parent = (i - 1) // 2
-        _swap_rows(queue, i, parent)
-        i = parent
 
 
 def _queue_pop(queue: InOut[Array[f64, 1]], size: int):
     """Drops row 0 of the `size` rows of `queue`: the last moves to the top and sinks below
     each smaller child, as the `spatial` heap's `remove` moves its entries."""
-    last = size - 1
-    for k in range(_QUEUED):
-        queue[k] = queue[last * _QUEUED + k]
-    n = last
+    n = size - 1
+    least = queue[n * _QUEUED]
     i = 0
     j = 1
     k = 2
-    while (j < n and queue[i * _QUEUED] > queue[j * _QUEUED]) or (
-        k < n and queue[i * _QUEUED] > queue[k * _QUEUED]
-    ):
+    while (j < n and least > queue[j * _QUEUED]) or (k < n and least > queue[k * _QUEUED]):
         child = j
         if k < n and queue[j * _QUEUED] > queue[k * _QUEUED]:
             child = k
-        _swap_rows(queue, i, child)
+        _move_row(queue, child, i)
         i = child
         j = 2 * i + 1
         k = 2 * i + 2
+    _move_row(queue, n, i)
 
 
-def _swap_rows(queue: InOut[Array[f64, 1]], a: int, b: int):
-    """Swaps rows `a` and `b` of the queue."""
+def _move_row(queue: InOut[Array[f64, 1]], source: int, target: int):
+    """Copies row `source` of the queue over row `target`."""
     for k in range(_QUEUED):
-        kept = queue[a * _QUEUED + k]
-        queue[a * _QUEUED + k] = queue[b * _QUEUED + k]
-        queue[b * _QUEUED + k] = kept
+        queue[target * _QUEUED + k] = queue[source * _QUEUED + k]
 
 
 def _queue_room(queue: Owned[Array[f64, 1]], size: int) -> Array[f64, 1]:
@@ -200,27 +195,29 @@ def nearest_one(tree: Tree, x0: f64, x1: f64, x2: f64) -> int:
     bound = inf
     best = count
     node = 0
-    queue = Array.zeros(64 * _QUEUED)
+    queue = Array.zeros(12 * _QUEUED)
     size = 0
     while True:
         axis = tree.axes[node]
         if axis == LEAF:
             for j in range(tree.starts[node], tree.ends[node]):
-                point = tree.indices[j]
-                d0 = tree.data[point, 0] - x0
-                d1 = tree.data[point, 1] - x1
-                d2 = tree.data[point, 2] - x2
+                d0 = tree.rows[j, 0] - x0
+                d1 = tree.rows[j, 1] - x1
+                d2 = tree.rows[j, 2] - x2
                 total = 0.0
                 total += d0 * d0
                 total += d1 * d1
                 total += d2 * d2
                 if total < bound:
-                    best = point
+                    best = tree.indices[j]
                     bound = total
             if size == 0:
                 break
             least = queue[0]
             node = int(queue[1])
+            if least > bound and tree.axes[node] != LEAF:
+                # The search would end at this node: the queue need not be put in order for it.
+                break
             s0 = queue[2]
             s1 = queue[3]
             s2 = queue[4]

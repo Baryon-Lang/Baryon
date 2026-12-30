@@ -44,7 +44,7 @@ def _spaced(
         return kept
     height = rows.max() // apart + 3
     width = columns.max() // apart + 3
-    holder: Array[int, 2] = Array.zeros((height, width), dtype=int) - 1
+    holder: Array[int, 2] = Array.fill((height, width), -1)
     for k in range(len(rows)):
         if most is not None and len(kept) >= most:
             break
@@ -126,7 +126,7 @@ def peak_local_max(
                     kept[i, j] = 0
         places = _peaks_of_each(image, labels, kept, min_distance, threshold, num_peaks_per_label)
         if num_peaks is not None and len(places) > num_peaks:
-            chosen: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+            chosen: Array[bool, 2] = Array.zeros((rows, columns), bool)
             for row, column in places:
                 chosen[row, column] = True
             places = _brightest_first(image, chosen, min_distance, num_peaks)
@@ -154,8 +154,8 @@ def _peaks_of_each(
         left = box.column_start
         height = box.row_stop - top
         width = box.column_stop - left
-        light: Array[f64, 2] = Array.zeros((height, width)) - 1.7976931348623157e308
-        inside: Array[bool, 2] = Array.zeros((height, width)) != 0.0
+        light: Array[f64, 2] = Array.fill((height, width), -1.7976931348623157e308)
+        inside: Array[bool, 2] = Array.zeros((height, width), bool)
         for i in range(height):
             for j in range(width):
                 if labels[top + i, left + j] == number + 1:

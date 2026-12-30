@@ -1,0 +1,41 @@
+"""Internal file of the image library (roadmap 4.8.13.2): puts one grey picture in the place of
+another where selected, for `images.selections`. A program cannot import this file.
+
+`images_mixed` does so for every pair of pictures, by way of three channels of light for each. For
+two of 8 bits in greys the three are alike, and one takes a tenth of the time.
+"""
+
+from images_colors import linear
+from images_tables import byte_tables, grey_byte, to_byte
+
+
+def exchanged_greys(
+    samples: Array[u8, 3], above: Array[u8, 3], shares: Array[f32, 2]
+) -> Array[u8, 3]:
+    """`samples` where so much of each pixel as `shares` says has given way to that of `above`, the
+    two mixed as light and by their alphas. Both have one channel, or an alpha as a second, and one
+    size. `mixed` in `images_mixed` gives the same samples with `exchanges`."""
+    rows, columns, channels = samples.shape
+    result, tables = samples.copy(), byte_tables()
+    has_alpha, is_clear = channels == 2, above.shape[2] == 2
+    # The light as `mixed` has it: below from the number in 32 bits, and above in 32 bits itself.
+    below = Array.zeros(256, f64)
+    for i in range(256):
+        below[i] = linear(f64(f32(i / 255.0)))
+    for row in prange(rows):
+        for column in range(columns):
+            share = f64(shares[row, column])
+            if share <= 0.0:
+                continue
+            own = f64(f32(samples[row, column, 1] / 255.0)) if has_alpha else 1.0
+            other = f64(f32(above[row, column, 1] / 255.0)) if is_clear else 1.0
+            before, after = (1.0 - share) * own, share * other
+            alpha = before + after
+            light = f64(f32(tables.light[int(above[row, column, 0])]))
+            if before != 0.0:
+                old = below[int(samples[row, column, 0])]
+                light = old if after <= 0.0 else (before * old + after * light) / alpha
+            result[row, column, 0] = grey_byte(light, tables)
+            if has_alpha:
+                result[row, column, 1] = to_byte(255.0 * f64(f32(alpha)))
+    return result

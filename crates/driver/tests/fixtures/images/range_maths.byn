@@ -7,7 +7,8 @@ from random import Philox
 
 from images_dither import bayer_matrix, blue_noise, diffused, ordered
 from images_range import adapted, without_shade
-from images_stress import greyed, stressed
+from images_stress import by_range
+from images_tables import no_tables, same
 
 
 def show(name: str, colors: Array[f64, 3]) -> None:
@@ -25,12 +26,15 @@ def main() -> None:
             for channel in range(3):
                 light[row, column, channel] = exp(8.0 * draws.uniform() - 4.0)
     light[0, 0, 0], light[0, 0, 1], light[0, 0, 2] = 0.0, 0.0, 0.0
-    show("adapted", adapted(light, 0.0, -1.0, 0.0, 1.0))
-    show("adapted otherwise", adapted(light, 1.5, 0.6, 0.3, 0.8))
+    show("adapted", adapted(light, 0.0, -1.0, 0.0, 1.0, no_tables(), same, same))
+    show("adapted otherwise", adapted(light, 1.5, 0.6, 0.3, 0.8, no_tables(), same, same))
     small = light / light.max()
-    show("stressed", stressed(small, 30.0, 5, 10, 3))
-    show("greyed", greyed(small, 30.0, 5, 10, 3))
-    show("diffused", diffused(small, (2, 4, 16)))
+    show("stressed", by_range(small, 30.0, 5, 10, 3, False, no_tables(), same, same))
+    show("greyed", by_range(small, 30.0, 5, 10, 3, True, no_tables(), same, same))
+    # With a reach of 4 most pixels lie so far inside that no place is past an edge.
+    show("stressed near", by_range(small, 4.0, 5, 10, 3, False, no_tables(), same, same))
+    show("greyed near", by_range(small, 4.0, 5, 10, 3, True, no_tables(), same, same))
+    show("diffused", diffused(small, (2, 4, 16), no_tables(), same, same))
     show("ordered", ordered(small, (2, 4, 16), bayer_matrix()))
 
     # Blue noise holds each limit once. Any two of its first 300 dots are far apart: 300 points
@@ -56,7 +60,7 @@ def main() -> None:
             wall[row, column, 0] = shade * bright
             wall[row, column, 1] = 0.6 * shade * bright
             wall[row, column, 2] = 0.3 * shade * bright
-    even = without_shade(wall, [6.0], 0.01)
+    even = without_shade(wall, [6.0], 0.01, no_tables(), same, same)
     for column in [12, 40, 68]:
         low, high = even[33, column + 1, 0], even[29, column + 1, 0]
         print(f"{low:.2f} {high:.2f} {even[29, column + 1, 1] / high:.6f}")

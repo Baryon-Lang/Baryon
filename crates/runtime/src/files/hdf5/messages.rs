@@ -38,11 +38,15 @@ pub(super) fn dataspace(source: &Source, data: &[u8]) -> Result<Option<Shape>, F
     let flags = cursor.u8()?;
     match version {
         1 => cursor.skip(5)?,
-        2 => {
-            if cursor.u8()? == 2 {
-                return Ok(None);
+        // The type: 0 for one value, 1 for a shape and 2 for no value. Only a shape has a rank.
+        2 => match cursor.u8()? {
+            0 if rank == 0 => {}
+            1 => {}
+            2 if rank == 0 => return Ok(None),
+            _ => {
+                return Err("the HDF5 file has a dataspace whose type and rank disagree".to_owned());
             }
-        }
+        },
         _ => return Err(unknown("dataspace", version)),
     }
     let shape = (0..rank)
@@ -107,6 +111,10 @@ pub(super) fn datatype(data: &[u8]) -> Result<Datatype, Failure> {
     let class_and_version = cursor.u8()?;
     let bits = cursor.take(3)?;
     let size = cursor.u32()?;
+    // Version 5 is the newest, of HDF5 2.0.
+    if !matches!(class_and_version >> 4, 1..=5) {
+        return Err(unknown("datatype", class_and_version >> 4));
+    }
     let big = bits[0] & 1 != 0;
     // Every element is at least a byte; a size of 0 comes only from a damaged file, and would
     // leave the values with no width to step by.

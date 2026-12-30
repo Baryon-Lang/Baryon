@@ -25,6 +25,8 @@ from fits_make import int_of, stored
 from fits_open import HDU
 from fits_opening import open as fits_opened
 
+_LONGEST: Final = 10_000  # characters: a line about a column has 8 words of up to 68 each
+
 
 def tabledump(
     filename: str, datafile: str | None = None, cdfile: str | None = None,
@@ -131,7 +133,7 @@ def _cells_told(column: Column, cells: Array[u8, 1]) -> list[str]:
         "B": "u8", "I": "i16", "J": "i32", "K": "i64", "E": "f32", "D": "f64", "C": "f32",
         "M": "f64",
     }
-    raw = stored(cells, kinds[code])
+    raw = stored(cells.copy(), kinds[code])
     if code in "EDCM":
         values = Array.frombuffer(raw, f64) if code in "DM" else (
             Array.frombuffer(raw, f32).astype(f64)
@@ -281,6 +283,11 @@ def _columns_read(path: str) -> Raises[list[Column], OSError | ValueError | Veri
     for number in range(len(lines)):
         if lines[number].strip() == "":
             continue
+        if len(lines[number]) > _LONGEST:
+            raise ValueError(
+                f"{path}, line {number + 1}: more than {_LONGEST} characters, where a column has "
+                + "8 short words"
+            )
         words = _line_words(lines[number])
         if len(words) != 8:
             raise ValueError(

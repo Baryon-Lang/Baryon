@@ -144,6 +144,34 @@ pub(crate) struct Event {
     /// The modifier keys that were down, as a sum of [`SHIFT`], [`CONTROL`], [`ALT`] and
     /// [`COMMAND`].
     pub(crate) modifiers: u8,
+    /// When it happened, in seconds from a moment that the system chose; 0 for what no mouse,
+    /// pen or key did.
+    pub(crate) time: f64,
+    /// How the pen was held that did this, or `None` for a mouse.
+    pub(crate) pen: Option<Pen>,
+}
+
+/// How a person holds the pen of a drawing tablet.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Pen {
+    /// How hard it is pressed, from 0 to 1.
+    pub(crate) pressure: f64,
+    /// How far it leans, in degrees from upright, 0 to 90.
+    pub(crate) tilt: f64,
+}
+
+impl Pen {
+    /// A pen pressed with `pressure`, brought into 0 to 1, that leans `right` degrees to the right
+    /// and `down` degrees towards the person. What is no number counts as 0.
+    pub(crate) fn new(pressure: f64, right: f64, down: f64) -> Self {
+        let slope = |lean: f64| lean.clamp(-89.0, 89.0).to_radians().tan();
+        let tilt = slope(right).hypot(slope(down)).atan().to_degrees();
+        let known = |value: f64| if value.is_nan() { 0.0 } else { value };
+        Self {
+            pressure: known(pressure).clamp(0.0, 1.0),
+            tilt: known(tilt),
+        }
+    }
 }
 
 impl Event {
@@ -157,6 +185,34 @@ impl Event {
             down: 0.0,
             detail: 0,
             modifiers: 0,
+            time: 0.0,
+            pen: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A pen that leans one way leans as far as that says, one that leans two ways further, and
+    /// no tablet can give a program a number outside of what it expects.
+    #[test]
+    fn a_pen_leans_from_upright() {
+        let near = |pen: Pen, pressure: f64, tilt: f64| {
+            assert!((pen.pressure - pressure).abs() < 1e-12, "{pen:?}");
+            assert!((pen.tilt - tilt).abs() < 1e-9, "{pen:?}");
+        };
+        near(Pen::new(0.25, 0.0, 0.0), 0.25, 0.0);
+        near(Pen::new(0.5, -30.0, 0.0), 0.5, 30.0);
+        near(Pen::new(0.5, 0.0, 60.0), 0.5, 60.0);
+        near(
+            Pen::new(1.0, 45.0, 45.0),
+            1.0,
+            2f64.sqrt().atan().to_degrees(),
+        );
+        near(Pen::new(7.0, 1e300, 0.0), 1.0, 89.0);
+        near(Pen::new(-1.0, 0.0, 0.0), 0.0, 0.0);
+        near(Pen::new(f64::NAN, f64::NAN, 5.0), 0.0, 0.0);
     }
 }

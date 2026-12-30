@@ -78,8 +78,6 @@ class Layer(Struct):
     opacity: f64  # 0 to 1
     fill: f64  # 0 to 1, as `opacity`, but one that `fills_color` takes it another way
     gamma: f64  # at which its colour mixes when `in_numbers`, or 0 to mix numbers as they are
-    alpha_fills: bool  # whether these modes take what is half clear in it that way too
-    knockout: Knockout  # what it mixes with, instead of all that lies below
     at: tuple[int, int]  # where its left and upper edges lie in the picture; not used in a group
     mask: Selection | None  # where it shows, as large as the layer, or without `has_pixels` as the
     # picture
@@ -93,6 +91,8 @@ class Layer(Struct):
     kept: Array[u8, 1]  # what an XCF file says of it that changes no pixel, such as a lock, as
     # `xcf_kept` has it, for the next file
     depth: int  # how many groups it lies in, in the list of an `Editor`, and 0 anywhere else
+    alpha_fills: bool  # whether these modes take what is half clear in it as `fill` too
+    knockout: Knockout  # what it mixes with, instead of all that lies below
     mode: Blend  # how its colours mix with what is below
     visible: bool  # False for a layer that is kept but not shown
     composite: Composite | None  # what is kept where one of the two is clear; None as is usual
@@ -100,6 +100,7 @@ class Layer(Struct):
     pass_through: bool  # a group whose layers mix with what lies below the group
     is_older: bool  # whether `mode` mixes as in GIMP 2.8 and before, which few still want
     in_numbers: bool  # whether it mixes sRGB numbers as they are, as in Photoshop, and not light
+    mask_is_off: bool  # whether all of it shows, as if it had no `mask`, which waits meanwhile
 
     def __init__(
         self, image: Image, mode: Blend = Blend.NORMAL, opacity: f64 = 1.0, *,
@@ -117,6 +118,7 @@ class Layer(Struct):
         self.alpha_fills = False
         self.at = at
         self.mask = mask
+        self.mask_is_off = False
         self.name = name.copy()
         self.visible = visible
         self.composite = composite
@@ -173,6 +175,17 @@ def shares_of(layer: Layer) -> Array[f32, 2]:
             return mask.to_array()
         case None:
             return Array.zeros((0, 0), f32)
+
+
+def is_masked(layer: Layer) -> bool:
+    """Whether `layer` has a mask that is turned on."""
+    return layer.mask is not None and not layer.mask_is_off
+
+
+def shown_shares(layer: Layer) -> Array[f32, 2]:
+    """How much of each pixel shows, as `shares_of` gives it, or no rows also when the
+    mask is turned off."""
+    return Array.zeros((0, 0), f32) if layer.mask_is_off else shares_of(layer)
 
 
 def deepest(layers: list[Layer]) -> int:
@@ -326,12 +339,12 @@ def _lay_all(
             if _knocks_out(layer.layers, Knockout.GROUP) and not lowest:
                 inside.group = picture.copy()
             opacity = layer.opacity * layer.fill
-            if opacity == 1.0 and layer.mask is None:
+            if opacity == 1.0 and not is_masked(layer):
                 _lay_all(picture, layer.layers, lowest, is_plain, False, inside)
             else:
                 before = picture.copy()
                 _lay_all(picture, layer.layers, lowest, is_plain, False, inside)
-                give_back(picture, before, shares_of(layer), opacity,
+                give_back(picture, before, shown_shares(layer), opacity,
                           layer.in_numbers and not is_plain)
         elif layer.adjustment is not None:
             _adjust(picture, layer, is_plain)
@@ -375,7 +388,7 @@ def _knock_out(
     light = _shown(picture.shape, layer, is_plain)
     is_faded = not (fills_color(layer) and layer.alpha_fills)  # whether its alpha says so too
     at = (0, 0) if layer.is_group else layer.at
-    shape = shape_in(picture.shape, light, at, shares_of(layer), layer.opacity, is_faded)
+    shape = shape_in(picture.shape, light, at, shown_shares(layer), layer.opacity, is_faded)
     is_turned = layer.in_numbers and not is_plain
     before = picture.copy()
     lay_ground(picture, ground)
@@ -405,6 +418,8 @@ def _row_of_mask(layer: Layer, row: int, columns: int) -> Array[f32, 1]:
     """How much the mask of `layer`, one as large as the picture, shows of a row."""
     match layer.mask:
         case Selection() as mask:
+            if layer.mask_is_off:
+                return Array.fill(columns, f32(1.0))
             return mask._mask[row, :].copy()
         case None:
             return Array.fill(columns, f32(1.0))
@@ -433,7 +448,7 @@ def _lay(
     rows, columns, _ = picture.shape
     # Where the layer does not reach, these two leave nothing of the picture, and the others all.
     clears = composite == Composite.LAYER or composite == Composite.INTERSECTION
-    shares = shares_of(layer)
+    shares = shown_shares(layer)
     is_masked = shares.shape[0] > 0
     for row in prange(rows):
         for column in range(columns):
@@ -481,7 +496,7 @@ def _lay_effects(
     left, top = (0, 0) if layer.is_group else layer.at
     rows, columns, _ = picture.shape
     high, wide, channels = light.shape
-    shares = shares_of(layer)
+    shares = shown_shares(layer)
     is_masked = shares.shape[0] > 0
     in_numbers = is_plain or layer.in_numbers
     alpha_fills = layer.alpha_fills and in_numbers  # so its effects follow its mask alone

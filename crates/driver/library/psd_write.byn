@@ -402,7 +402,8 @@ def _put_layer(
     if has_mask:
         for edge in [masked[1], masked[0], masked[3], masked[2]]:
             put(out, edge, 4)
-        put(out, 0, 4)
+        is_off = look.mask_is_off if is_base else layer.mask_is_off
+        put(out, 2 << 16 if is_off else 0, 4)  # 2: the mask is turned off
     put(out, 0, 4)
     put_name(out, look.name, 4)
     if layer.is_group:

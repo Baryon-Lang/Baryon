@@ -225,8 +225,10 @@ fn read(
         })
         .unwrap_or(i64::MAX);
     // A compressed image's pixels are not in the file as they are in memory: they arrive
-    // already decoded, and `read_decoded` checks that they are the image's size.
-    if tiled.is_none() {
+    // already decoded, and must be the image's size before memory is taken for it.
+    if tiled.is_some() {
+        fits::check_decoded(path, hdu, decoded)?;
+    } else {
         fits::image_in_file(source, hdu)?;
     }
     if !fits_memory(hdu.axes.iter().map(|&length| length as u64), pixel.size()) {
