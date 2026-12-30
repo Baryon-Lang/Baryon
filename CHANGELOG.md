@@ -9,6 +9,11 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
+  `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.
+  `.xcf` files carry such texts to GIMP and back, where they were pixels until now, and in the
+  example photo editor a pull with Write makes the box
+  ([a text in a box](docs/reference/image-editing.md#a-text-in-a-box), roadmap 4.8.206).
 - **Texts are typed on the picture** in the example photo editor, with a cursor where the click was
   and Enter for a new line. They can be bold, italic, centred or to the right, and a click beside a
   letter finds the text too. For this `ui.focus_field` can select a part of a text field,

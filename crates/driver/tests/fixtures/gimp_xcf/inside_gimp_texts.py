@@ -53,6 +53,26 @@ def save():
     Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("newer.xcf"), None)
 
 
+def save_boxes():
+    """Saves a picture of 300 by 200 pixels with texts in boxes, whose lines break by themselves."""
+    image = Gimp.Image.new(300, 200, Gimp.ImageBaseType.RGB)
+    font = Gimp.Font.get_by_name("DejaVu Sans Book")
+    words = "The moon rises over the sea, and\nnobody  sees it from the harbour."
+    for name, side, at, wide, high in [
+        ("Left", SIDE.LEFT, (0, 0), 140, 150), ("Right", SIDE.RIGHT, (150, 0), 140, 150),
+        ("Center", SIDE.CENTER, (0, 20), 111, 160), ("Fill", SIDE.FILL, (150, 20), 140, 150),
+        ("Low", SIDE.LEFT, (20, 150), 180, 27),
+    ]:
+        layer = Gimp.TextLayer.new(image, words, font, 16.0, Gimp.Unit.pixel())
+        image.insert_layer(layer, None, 0)
+        layer.set_offsets(*at)
+        layer.set_name(name)
+        layer.set_hint_style(Gimp.TextHintStyle.NONE)
+        layer.set_justification(side)
+        layer.resize(wide, high)
+    Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("boxes.xcf"), None)
+
+
 def save_filtered():
     """Saves a picture of 160 by 120 pixels with texts that have filters."""
     image = Gimp.Image.new(160, 120, Gimp.ImageBaseType.RGB)
@@ -79,7 +99,7 @@ def save_filtered():
 
 
 def change():
-    """Opens the file that `texts.byn` or `texts_filtered.byn` wrote, says what each text is and
+    """Opens the file that one of the programs `texts*.byn` wrote, says what each text is and
     which filters it has, and writes each anew."""
     image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, file_of("written.xcf"))
     for layer in image.get_layers():
@@ -88,6 +108,7 @@ def change():
             continue
         size, unit = layer.get_font_size()
         words, before = layer.get_text(), layer.get_offsets()[1:]
+        room = (layer.get_width(), layer.get_height())
         said = [words, layer.get_font().get_name(), round(size, 3), unit.get_name()]
         said += [layer.get_justification().value_nick, round(layer.get_line_spacing(), 3)]
         said += [[round(part, 4) for part in layer.get_color().get_rgba()]]
@@ -98,7 +119,9 @@ def change():
             each.get_operation_name() + ("" if each.get_visible() else " off")
             for each in layer.get_filters()
         ]
-        print("CHECK", layer.get_name(), said, kept, "at", before, filters, flush=True)
+        after = (layer.get_width(), layer.get_height())
+        print("CHECK", layer.get_name(), said, kept, "at", before, filters, room, after, flush=True)
 
 
-{"save": save, "filter": save_filtered, "change": change}[ACTION]()  # noqa: F821
+ACTIONS = {"save": save, "box": save_boxes, "filter": save_filtered, "change": change}
+ACTIONS[ACTION]()  # noqa: F821

@@ -882,8 +882,9 @@ Vega
 | `color` | As `Image.new` takes it, white if left out. `"#ffd06080"` is half clear |
 | `font` | What [`Font.truetype`](image-text.md#which-font-file) reads: a file, or an installed font by name. Empty for [the built-in font](image-text.md#the-built-in-font) |
 | `at` | The column and row of the upper left corner of the first line, on the layer |
-| `align`, `spacing` | How [several lines](image-text.md#several-lines) lie, `"left"`, `"center"` or `"right"`, and the pixels between them |
+| `align`, `spacing` | How [several lines](image-text.md#several-lines) lie, `"left"`, `"center"` or `"right"`, in [a box](#a-text-in-a-box) also `"justify"`, and the pixels between them |
 | `as_gimp` | `False`: lines lie as in Pillow, `spacing` below the baseline. `True`: as in GIMP, each with room for what hangs below it, and no letter leans out to the left of `at` |
+| `box` | The width and height of [a box](#a-text-in-a-box) that the text fills, `(0, 0)` for none |
 
 A layer with the default name of its text changes that name along with the words. Calls of
 `change_text` that follow each other are one step, as while a person types, until `settle` or
@@ -895,6 +896,41 @@ shows, and under filters that stay. Anything else that changes its pixels, such 
 `replace`, `transform_layer` or `resize`, makes it a layer like any other, for which `text()` is
 `None`; `undo` makes it a text again. An [`.xcf` file](image-layers.md#the-letters-of-a-text) keeps
 the words, for GIMP too. In one of another format the letters are pixels.
+
+### A text in a box
+
+With a `box` a text fills lines of that many pixels, which break at its spaces. `"justify"` widens
+the spaces until each line but the last of a paragraph fills the box. Nothing shows outside of it: a
+height of 0 leaves it open below. `lines()` says where each line and each letter stands, for a cursor
+between two of them or to find the letter under the mouse:
+
+```python
+from images import Image
+from images.editing import Editor, Text
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    text = Text(
+        "The moon rises over the sea while the harbour sleeps.", size=32.0, at=(40, 60),
+        align="justify", box=(300, 200),
+    )
+    editor.add_text(text)
+    for line in text.lines():
+        print(line.start, line.text, round(line.places[0]), round(line.places[-1]))
+```
+
+```text
+0 The moon rises 40 340
+15 over the sea while 40 340
+34 the harbour 40 340
+46 sleeps. 40 152
+```
+
+A `TextLine` has its letters as `text`, the place of the first of them in the whole text as `start`,
+the column before each and after the last as `places`, and the rows `top` and `bottom`. The spaces at
+which a line breaks are in none. A word that no line holds breaks inside, without a hyphen; GIMP puts
+one there. `lines()` works without a box too. A page of 1,100 letters takes it 0.005 seconds.
 
 ### A text with filters
 

@@ -443,8 +443,9 @@ The `font` is the name by which the file of the font is most often called, such 
 `text.font` another name then. GIMP before 3.0 writes names like `Sans`, which stand for a font that
 the computer picks, and no file has.
 
-Some texts have more to them than a `Text` can say: several fonts or colours, space between
-letters, an indent, a box of a fixed size, an outline or a turn. Those stay pixels, `text` is
+A text in a box of a fixed size has that as its [`box`](image-editing.md#a-text-in-a-box), and its
+lines break where they do in GIMP. Some texts have more to them than a `Text` can say: several fonts
+or colours, space between letters, an indent, an outline or a turn. Those stay pixels, `text` is
 `None`, and `left_out` names the layer. So do texts that a person painted on. One with
 [filters](image-gimp-filters.md) is a text that [keeps them](image-editing.md#a-text-with-filters).
 

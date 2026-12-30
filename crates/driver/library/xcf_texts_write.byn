@@ -6,7 +6,7 @@ back, and says where the form comes from.
 from images import Image
 from images.selections import Selection
 from images_layered import Layer, shares_of
-from images_texts import Text
+from images_texts import Text, copied_text
 from xcf_filters_write import can_keep
 from xcf_texts import MARK, NAME
 
@@ -25,7 +25,7 @@ def says(layer: Layer) -> bool:
 def cornered(layer: Layer) -> Raises[Layer, ValueError]:
     """`layer`, a text, cut to its letters, with its upper left corner where the text has its own:
     there GIMP writes the letters when a person changes them. One with filters has the pixels
-    before them as its image."""
+    before them as its image. One in a box has all of that, as GIMP has it."""
     made = layer.copy()
     box = layer.image.getbbox()
     match layer.text:
@@ -34,6 +34,10 @@ def cornered(layer: Layer) -> Raises[Layer, ValueError]:
                 return made
             left, top = min(given.at[0], box[0]), min(given.at[1], box[1])
             right, low = max(given.at[0] + 1, box[2]), max(given.at[1] + 1, box[3])
+            if given.box[0] > 0:
+                left, right = given.at[0], given.at[0] + given.box[0]
+                top = given.at[1]
+                low = top + given.box[1] if given.box[1] > 0 else max(box[3], top + 1)
             whole = (left, top, right, low)
             if given.at == (0, 0) and (left, top) == (0, 0) and layer.at != (0, 0):
                 return made  # as it came from a file
@@ -41,6 +45,11 @@ def cornered(layer: Layer) -> Raises[Layer, ValueError]:
             made.at = (layer.at[0] + left, layer.at[1] + top)
             if layer.mask is not None:
                 made.mask = Selection.from_image(Image.fromarray(shares_of(layer)).crop(whole))
+            if given.box[0] > 0:
+                said = copied_text(given)
+                if said is not None:
+                    said.box = (given.box[0], low - top)  # a file has no box without an end
+                made.text = said
             if len(made.filtered) > 0:
                 made.filtered[0].before = made.image.copy()
         case None:
@@ -75,12 +84,19 @@ def _words_of(given: Text) -> Raises[str, ValueError]:
     mark = f"{MARK} {given.font}".strip()
     # Pillow has `spacing` below the baseline, and GIMP below what hangs under it.
     spacing = given.spacing if given.as_gimp else given.spacing - _LOW * given.size
+    align, box = given.align.copy(), "(box-mode dynamic)"
+    if given.box[0] > 0:
+        align = "fill" if align == "justify" else align
+        box = (
+            f"(box-mode fixed)\n(box-width {given.box[0]})\n(box-height {max(given.box[1], 1)})\n"
+            "(box-unit pixels)"
+        )
     return (
         f"(text {_in_quotes(given.text)})\n(font \"GimpFont\"\n    (fullname {_in_quotes(mark)})\n"
         f"    (psname {_in_quotes(_OWN if name == "" else name)}))\n"
         f"(font-size {given.size:.6f})\n(font-size-unit pixels)\n"
         f"(color\n    (color \"R'G'B'A float\" 16 \"{held}\" 0))\n"
-        f"(justify {given.align})\n(line-spacing {spacing:.6f})\n(box-mode dynamic)\n"
+        f"(justify {align})\n(line-spacing {spacing:.6f})\n{box}\n"
     )
 
 

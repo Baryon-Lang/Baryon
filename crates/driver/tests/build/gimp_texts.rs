@@ -25,6 +25,23 @@ fn text_layers_of_gimp_stay_texts() -> io::Result<()> {
     Ok(())
 }
 
+/// Texts of GIMP in boxes stay texts whose lines break where GIMP has them break, justified ones
+/// too, and GIMP takes over the boxes of the file that is saved, the one without an end as well.
+#[test]
+fn texts_in_boxes_break_as_in_gimp() -> io::Result<()> {
+    let found = printed(
+        "gimp-texts-boxes",
+        include_str!("../fixtures/gimp_xcf/texts_boxes.byn"),
+        &["texts-boxes.xcf"],
+        "written-texts-boxes.xcf",
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/gimp_xcf/texts-boxes-printed.txt")
+    );
+    Ok(())
+}
+
 /// Texts under filters of GIMP stay texts: their words change and the filters work on the new
 /// letters, back and forth through the steps, and in the file that is saved GIMP finds both.
 #[test]

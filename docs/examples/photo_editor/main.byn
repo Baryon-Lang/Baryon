@@ -32,10 +32,11 @@ selected, the brush, Fill, Clear and the filters change that part alone; a click
 that. With Shift Select adds to it, with Control it takes from it, and a pull inside moves it.
 Control and A select everything, Control and I all that was not selected. Move the layer pulls the
 chosen layer about. Write puts a text on a layer of its own where the button goes down, and dragging
-then pulls it into place. What is typed then goes into the text, on the picture; Enter begins a new
-line and Escape ends the typing. A click on a text chooses it again: its words, size, font and
-colour can still be changed. Left, Centre and Right lay its lines, and B and I take the bold and the italic
-font of the family; `lettering.byn` finds both, and the place of the cursor.
+then makes a box that it fills; the box has a corner to pull at the lower right. What is typed then
+goes into the text, on the picture; Enter begins a new line and Escape ends the typing. A click on a
+text chooses it again: its words, size, font and colour can still be changed. Left, Centre, Right
+and Justify lay its lines, and B and I take the bold and the italic font of the family;
+`lettering.byn` finds both, and the place of the cursor.
 
 Add mask, in the Layer menu, hides what is not selected of a layer without losing it. While Mask is
 ticked, or after a click on its small picture, the brush, Fill, Clear and the filters change the
@@ -239,13 +240,14 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 elif tool == Tool.WRITE:
                     try:
                         said = ""
-                        if not writing.begin(editor, began, color):
+                        if not writing.begin(editor, began, color, 8.0 * scale / view.zoom):
                             last = None
                     except (OSError, ValueError) as error:
                         said = "That text cannot be written."
                         last = None
                     everything = True
-                if (tool == Tool.MOVE or tool == Tool.WRITE) and last is not None:
+                is_pulled = tool == Tool.MOVE or tool == Tool.WRITE and not writing.stretches
+                if is_pulled and last is not None:
                     lining.lift(editor)
             elif event.kind == gui.EventKind.MOVE:
                 tip = (view.column(event.x), view.row(event.y))
@@ -274,6 +276,11 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 changed = tips.pull(editor, last, tip, ink)
             elif tool == Tool.PICK:
                 color = seen_at(editor, int(tip[0]), int(tip[1]))
+            elif tool == Tool.WRITE and writing.stretches:
+                try:
+                    changed = writing.stretch(editor, began, tip)
+                except (OSError, RuntimeError, ValueError) as error:
+                    said = "That text cannot be written."
             elif tool == Tool.MOVE or tool == Tool.WRITE:
                 way = (tip[0] - began[0], tip[1] - began[1])
                 changed = pulling.move(editor, lining.moved(editor, view, way[0], way[1], scale))
