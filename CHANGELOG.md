@@ -685,6 +685,9 @@ each may carry new features as well as fixes.
 - **`wavelet_decompose`** into 3 sizes takes 0.6 s on four cores for 24 million RGB pixels where it
   took 3.2, and grey pictures 0.2 s for 2.5. It needs 2.3 GB for 4.2. The results are the same
   (roadmap 4.8.146).
+- **`mean_curvature_blur`** takes 1.4 s on four cores for 24 million RGB pixels where it took 3.4,
+  and grey pictures 0.4 s for 3.5. It needs 1.4 GB for 3.5, or 0.5 GB for a grey picture. The
+  results are the same (roadmap 4.8.149).
 - **Saving PNG and TIFF files**, with the same bytes as before: the filters of the rows are chosen in
   less time. On one core a photograph of 24 million pixels is saved as TIFF in 3.4 s where it took
   4.7 ([Cost](docs/reference/images.md#cost), roadmap 4.8.107).
