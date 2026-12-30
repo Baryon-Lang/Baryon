@@ -39,11 +39,12 @@ small pictures of layers in `images_editing_small`, and saving in `images_editin
 
 from images import Image
 from images.exif import exif_in
-from images.layers import Layer, open_layers
-from images.profiles import Profile, profile_in
+from images.layers import Layer, LayeredImage, open_layers
+from images.profiles import Profile
 from images.selections import Selection
 from images.transforms import Transform
 from images_editing_channels import copied_channels
+from images_editing_colors import profile_of
 from images_editing_cutouts import Cutout as Cutout
 from images_editing_files import has_layers, whole_picture, write
 from images_editing_depth import applied, clear_image, mode_for, mode_for_all
@@ -162,24 +163,23 @@ class Editor(Struct):
         `OSError` when the file cannot be read, or is not a picture, as `open_layers` and
         `Image.open` say.
         """
-        profile: Profile | None = None
-        is_known = True
+        if has_layers(path):
+            return Editor._opened(path, open_layers(path))
+        profile, is_known = profile_of(path)
+        editor = Editor.from_image(Image.open(path), profile)
+        editor.is_simplified = not is_known
         try:
-            profile = profile_in(path)
+            editor._warper._painter._order._whole._stack._colors.exif = exif_in(path)
         except ValueError as error:
-            is_known = False
-        if not has_layers(path):
-            editor = Editor.from_image(Image.open(path), profile)
-            editor.is_simplified = not is_known
-            try:
-                editor._warper._painter._order._whole._stack._colors.exif = exif_in(path)
-            except ValueError as error:
-                pass  # damaged notes are none
-            return editor
+            pass  # damaged notes are none
+        return editor
+
+    def _opened(path: str, opened: Owned[LayeredImage]) -> Raises[Editor, OSError | ValueError]:
+        """An editor of what was read of the file with layers at `path`."""
+        profile, is_known = profile_of(path)
         if profile is not None and profile.is_grey:
             profile = None  # the layers here have colours
             is_known = False
-        opened = open_layers(path)
         extras = 0
         for what in opened.left_out:
             if not (is_known and what.startswith("the colour profile")):
