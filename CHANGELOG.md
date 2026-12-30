@@ -690,14 +690,6 @@ each may carry new features as well as fixes.
   million pixels selected `dodge` takes 0.26 s on four cores where it took 1.4, and 0.12 on a grey
   one ([Cost](docs/reference/image-retouch.md#cost), roadmap 4.8.186). `getcolors` counts the greys of
   such a picture in 0.01 s where it took 0.09.
-- **Pasting through a mask, `composite`, `blend`, `offset` and `putalpha`**, with the same samples
-  as before. On one core, for a colour picture of 24 million pixels, `composite` takes 0.08 s where
-  it took 0.24, `blend` 0.05 where it took 0.13, and `offset` 0.02 where it took 0.06
-  ([Cost](docs/reference/images.md#cost), roadmap 4.8.189).
-- **`clone` of large parts of a picture**, with the same pixels as before. On four cores a copy laid
-  on all of a picture of 24 million pixels takes 0.10 s where it took 1.1, 0.09 s on a grey one
-  where it took 1.9, and 0.33 s on floats where it took 1.9, without the memory of three such
-  pictures on the way ([Cost](docs/reference/image-retouch.md#cost), roadmap 4.8.188).
 - **Brush strokes, `heal`, `clone` and `smudge`**, with the same pixels as before. On four cores a
   stroke 500 pixels long on a picture of 24 million pixels takes 0.003 s in `Brush.stroke` where it
   took 0.04, 0.02 s in `paint` where it took 0.07, and 0.04 s in `heal` where it took 0.19. `heal`

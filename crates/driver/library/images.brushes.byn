@@ -253,4 +253,4 @@ class Brush(Struct):
         """The marks `dabs` on a picture of `size`, width first."""
         if size[0] < 1 or size[1] < 1:
             raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
-        return Selection.from_array(stroked((size[1], size[0]), self.tip, dabs, self.hard))
+        return Selection(stroked((size[1], size[0]), self.tip, dabs, self.hard))
