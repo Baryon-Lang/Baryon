@@ -30,6 +30,9 @@ wrong: 0
 [] 4
 the layer has no filters to merge
 ['Negative']
+['Negative'] 6 Fill True [255   0]
+['Negative'] 7 Gradient True
+['Negative'] 6
 4 [191 127  63] [191 127  63] False
 ";
 
@@ -87,109 +90,50 @@ fn the_example_photo_editor_changes_a_filter_later() -> io::Result<()> {
     Ok(())
 }
 
+/// A stroke goes below the filters of a layer: they are off while the button is down, and work on
+/// what was painted when it comes up. Fill does the same, and undo takes each back in one step.
+#[test]
+fn the_example_photo_editor_paints_below_the_filters() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-below", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    let (yellow, red) = ([255, 208, 96], [255, 0, 0]);
+    for action in [
+        "mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1",
+        "mousemove 293 22 click 1 mousemove 293 49 click 1",
+        "mousemove 150 258 click 1 key End key Return",
+    ] {
+        screen.act(action)?;
+    }
+    let place = [(500, 300)];
+    assert_eq!(wait_for(&screen, place, [red])?, [red]);
+    let places = [(500, 300), (500, 360)];
+    let sky = [17, 27, 72];
+    screen.act("mousemove 400 360 mousedown 1 mousemove 600 360")?;
+    assert_eq!(wait_for(&screen, places, [yellow; 2])?, [yellow; 2]);
+    screen.act("mouseup 1")?;
+    assert_eq!(wait_for(&screen, places, [red; 2])?, [red; 2]);
+    screen.act("key ctrl+z")?;
+    let found = wait_for(&screen, [(500, 360), (500, 300)], [sky, red])?;
+    assert_eq!(found, [sky, red]);
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
 /// What a layer keeps of every filter makes the same picture again. Filters change places, are
 /// hidden and taken away, each time as if they had been used so from the start, and the small
 /// stand-in shows them too.
 #[test]
 fn the_example_photo_editor_uses_kept_filters_again() -> io::Result<()> {
-    let main = r##"
-import gui
-from filters import Filter
-from images import Image
-from images.editing import Editor, LayerFilter
-from images.selections import Selection
-from staying import Staying, merge, used
-from trial import Trial
-
-
-def same(image: Image, other: Image) -> bool:
-    """Whether two images hold the same samples."""
-    return image.size == other.size and bool((image.to_array(u8) == other.to_array(u8)).all())
-
-
-def keep(editor: InOut[Editor], filter: Filter) -> Raises[None, RuntimeError | ValueError]:
-    """Tries `filter` on the chosen layer and keeps it."""
-    trial = Trial.begin(filter, editor.pixels())
-    trial.start(editor)
-    trial.change(editor)
-
-
-def is_right(editor: Editor) -> Raises[bool, RuntimeError | ValueError]:
-    """Whether the chosen layer shows what its filters make."""
-    filters = editor.filters()
-    return same(used(editor.unfiltered(), filters, 0, len(filters), 1.0), editor.pixels())
-
-
-def named(editor: Editor) -> list[str]:
-    """The names of the chosen layer's filters."""
-    return [each.name.copy() for each in editor.filters()]
-
-
-def main() -> Raises[None, RuntimeError | ValueError]:
-    layer = Image.new("RGBA", (40, 30), "orange")
-    layer.line([(0, 0), (39, 22)], "navy", width=3)
-    wrong = 0
-    for number in range(56):
-        trial = Trial.begin(Filter(number), layer)
-        for k in range(len(trial.values)):
-            trial.values[k] *= 0.9
-        trial.points[-1].insert(1, (0.25, 0.75))
-        wrong += 0 if same(Trial.again(trial.kept(), layer).made(), trial.made()) else 1
-    print("wrong:", wrong)
-
-    editor = Editor.from_image(layer)
-    editor.choose(0)
-    for filter in [Filter.NEGATIVE, Filter.TILES, Filter.RIPPLES]:
-        keep(editor, filter)
-    print(named(editor), len(editor.steps()), is_right(editor))
-    staying = Staying.begin(editor)
-    staying.filters[1].visible = False
-    staying._turn_to(0)
-    staying.change(editor)
-    print(named(editor), len(editor.steps()), is_right(editor))
-    moved = staying.filters.pop(2)
-    staying.filters.insert(0, moved)
-    staying._turn_to(0)
-    staying.change(editor)
-    print(named(editor), len(editor.steps()), is_right(editor))
-    while len(staying.filters) > 0:
-        staying.filters.pop()
-    staying.change(editor)
-    staying.change(editor)
-    print(named(editor), len(editor.steps()), same(editor.pixels(), layer))
-    editor.undo()
-    print(named(editor), is_right(editor))
-
-    # Not to be changed later: one step all the same.
-    trial = Trial.begin(Filter.TILES, editor.pixels())
-    trial.start(editor)
-    trial.stays = False
-    trial.change(editor)
-    print(named(editor), len(editor.steps()), same(editor.pixels(), trial.made()))
-    editor.undo()
-    merge(editor)
-    print(named(editor), len(editor.steps()))
-    try:
-        merge(editor)
-    except ValueError as error:
-        print(error)
-    editor.select(Selection.rectangle(editor.size, (0, 0, 10, 10)))
-    keep(editor, Filter.NEGATIVE)
-    print(named(editor))
-
-    # A large picture drawn small.
-    large = Editor.from_image(Image.new("RGB", (1600, 1200), "#4080c0"))
-    large.choose(0)
-    keep(large, Filter.NEGATIVE)
-    keep(large, Filter.TILES)
-    again = Staying.begin(large)
-    view = gui.view()
-    view.zoom = 0.25
-    view.place = gui.Box(0.0, 0.0, 400.0, 300.0)
-    small = again.small(large, view)
-    again.follow(small)
-    print(small.step, small.editor.flat[100, 100, :], large.flat[400, 400, :], again.waits())
-"##;
+    let main = include_str!("../fixtures/images/editor_staying.byn");
     let files: Vec<_> = std::iter::once(("main.byn", main))
         .chain(
             EDITOR
