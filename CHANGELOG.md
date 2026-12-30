@@ -384,6 +384,9 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Many places on Earth convert on every core**: `earth_geocentric_many` and `earth_geodetic_many`
+  take a million places there and back in 28 ms on four cores, from 96, with the same digits
+  ([places](docs/reference/angles-and-locations.md#many-places-in-one-call), roadmap 4.2.4.17).
 - **Changing a FITS file that has checksums takes a fraction of the time**, since every core adds
   up its own part of the data: `fits.setval` in an image of 64 MB takes 2.9 ms on four cores, from
   33, and 11 on one, from 37 ([cost](docs/reference/fits-updates.md), roadmap 4.2.5.20).
