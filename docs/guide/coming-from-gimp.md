@@ -192,6 +192,8 @@ Exchange.
 | Map > Fractal Trace, Illusion | `fractal_trace` ≠, `illusion` ≠ |
 | Map > Tile, Small Tiles, Tile Seamless | [`tile`, `small_tiles`, `tile_seamless` ≠](../reference/image-tiles.md) |
 | Map > Paper Tile, Recursive Transform | `paper_tile` ≠, `recursive_transform` ≠ |
+| Light and Shadow > Bloom, Supernova, Lens Flare | [`bloom`](../reference/image-lights.md) ≠, `supernova` ≠, `lens_flare` ≠ |
+| Light and Shadow > Sparkle, Vignette | `sparkle` ≠, `vignette` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |

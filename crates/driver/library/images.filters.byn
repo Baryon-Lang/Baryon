@@ -67,6 +67,12 @@ from images_filters_edges import image_gradient as image_gradient
 from images_filters_edges import laplace as laplace
 from images_filters_edges import normal_map as normal_map
 from images_filters_edges import sobel as sobel
+from images_filters_flares import lens_flare as lens_flare
+from images_filters_glows import Fade as Fade
+from images_filters_glows import bloom as bloom
+from images_filters_glows import sparkle as sparkle
+from images_filters_glows import supernova as supernova
+from images_filters_glows import vignette as vignette
 from images_filters_hues import color_balance as color_balance
 from images_filters_hues import color_temperature as color_temperature
 from images_filters_hues import color_to_alpha as color_to_alpha
