@@ -384,6 +384,12 @@ each may carry new features as well as fixes.
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
 
 ### Speed
+- **Photutils' background estimators measure an image on every core**, with the same digits:
+  `MMMBackground()(image)` of 4096 by 4096 pixels takes 0.37 s on four cores, from 1.60, and 1.27 on
+  one, from 1.68. The other estimators of the background and its noise gain as much, and so does
+  `SigmaClip` along a line of 200,000 values or more; shorter ones, from 20,000 values on, take
+  about two thirds of the time on one core
+  ([cost](docs/reference/photutils-background.md#cost), roadmap 4.2.9.20).
 - **`detect_sources` takes under half the time**: 4096 by 4096 pixels with 4,000 sources take 60 ms on
   one core where they took 130, and 29 on four, from 72. `ndimage.binary_dilation` and
   `binary_erosion` gain up to a quarter on four cores

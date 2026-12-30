@@ -14,6 +14,8 @@ from math import isnan, nan, sqrt
 from stats import median
 
 from astrobaryon_stats_passes import mean_of, spread_of
+from astrobaryon_stats_rows import ALONE, finite_rows, median_of_rows
+from astrobaryon_stats_stretches import stretches, stretches_added
 
 
 def numbers(values: Array[f64, 1]) -> Array[f64, 1]:
@@ -42,9 +44,29 @@ def _total(values: Array[f64, 1], running: bool) -> f64:
     return total
 
 
+def _shared_total(values: Array[f64, 1], squares: bool, mean: f64) -> f64:
+    """The pairwise sum of `values` with each NaN taken as 0, or with `squares` that of the squares
+    of their distances from `mean`, on every core, with the bits of adding them on one."""
+    starts = stretches(len(values))
+    sums: Array[f64, 1] = Array.zeros(len(starts) - 1)
+    for p in prange(len(sums)):
+        part = values[starts[p] : starts[p + 1]].copy()
+        if squares:
+            for i in range(len(part)):
+                away = part[i] - mean
+                part[i] = 0.0 if part[i] != part[i] else away * away
+        else:
+            for i in range(len(part)):
+                part[i] = 0.0 if part[i] != part[i] else part[i]
+        sums[p] = part.sum()
+    return stretches_added(sums, len(values))
+
+
 def nan_sum(values: Array[f64, 1], running: bool = False) -> f64:
     """The sum of `values` with each NaN taken as 0, as `numpy.nansum`: pairwise, or one after
     another with `running`."""
+    if len(values) >= ALONE and not running:
+        return _shared_total(values, False, 0.0)
     zeroed = values.copy()
     for i in range(len(zeroed)):
         if isnan(zeroed[i]):
@@ -55,9 +77,12 @@ def nan_sum(values: Array[f64, 1], running: bool = False) -> f64:
 def _count(values: Array[f64, 1]) -> int:
     """How many of `values` are not NaN."""
     count = 0
+    if len(values) >= ALONE:
+        for i in prange(len(values)):
+            count += int(values[i] == values[i])
+        return count
     for i in range(len(values)):
-        if not isnan(values[i]):
-            count += 1
+        count += int(values[i] == values[i])
     return count
 
 
@@ -73,7 +98,14 @@ def nan_mean(values: Array[f64, 1], running: bool = False) -> f64:
 
 def nan_median(values: Array[f64, 1]) -> f64:
     """The median of the values that are not NaN, as `numpy.nanmedian`: NaN when all are."""
-    return median(values) if _count(values) == len(values) else median(numbers(values))
+    count = _count(values)
+    if count == len(values):
+        return median(values)
+    if count >= ALONE:
+        rows = finite_rows(values)
+        if rows.size() == count:  # no infinite value, which `finite_rows` leaves out
+            return median_of_rows(rows)
+    return median(numbers(values))
 
 
 def nan_std(values: Array[f64, 1], ddof: int = 0, running: bool = False) -> f64:
@@ -86,6 +118,8 @@ def nan_std(values: Array[f64, 1], ddof: int = 0, running: bool = False) -> f64:
     if count == len(values) and not running:
         return spread_of(values, count, ddof)
     mean = nan_sum(values, running) / float(count)
+    if len(values) >= ALONE and not running:
+        return sqrt(_shared_total(values, True, mean) / float(count - ddof))
     squares: Array[f64, 1] = Array.zeros(len(values))
     for i in range(len(values)):
         if not isnan(values[i]):
