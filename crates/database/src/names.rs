@@ -220,7 +220,7 @@ pub const BUILTINS: [&str; 84] = [
 /// of complex numbers. `tempfile` is roadmap 1.7.157's folders for a while. `shlex`, `calendar`,
 /// `html` and `colorsys` are roadmap 1.7.161's. `urllib.parse` is roadmap 1.7.162's text of web
 /// addresses. `scratch` is roadmap 4.8.184's large arrays on disk.
-pub const STANDARD_MODULES: [&str; 132] = [
+pub const STANDARD_MODULES: [&str; 134] = [
     "math",
     "cmath",
     "random",

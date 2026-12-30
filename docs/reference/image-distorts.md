@@ -127,8 +127,9 @@ half a turn divided by `mirrors` wide, and repeats it round `center`, every othe
 The formulas are geometry or our own, stand with each function, and give another picture for the
 same settings: `whirl_pinch` works in a circle and not in an oval, and `lens_distortion` takes k1
 and k2 and not -100 to 100. Ripple's Tileable, Brighten of Lens Distortion, Spherize's Angle of View
-and the Offset, Trim and Expand of Kaleidoscope are not here. Emboss, Engrave, Mosaic, Newsprint,
-Value Propagate, Video Degradation, Wind, Blinds, Curve Bend and Page Curl are planned.
+and the Offset, Trim and Expand of Kaleidoscope are not here.
+[Relief, prints and tiles](image-prints.md) has Emboss, Engrave, Mosaic, Newsprint and Video
+Degradation; Value Propagate, Wind, Blinds, Curve Bend and Page Curl are planned.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 published source of each.

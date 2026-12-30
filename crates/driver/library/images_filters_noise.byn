@@ -11,7 +11,7 @@ from images_checks import check_count, check_radius, check_seed, check_share
 from images_clean import deinterlaced, quietened_light, wavelet_planes
 from images_modes import channels_in, depth_in, mode_name
 from images_nearer import mean_of_nearer
-from images_noise import hurled, noisy, picked, scattered, slurred
+from images_noise import hsv_noisy, hurled, lch_noisy, noisy, picked, scattered, slurred
 from images_solid import solid_mode
 from images_tables import (
     byte_for_number,
