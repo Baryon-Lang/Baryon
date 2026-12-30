@@ -10,83 +10,194 @@ the whole picture, which each pixel reads from a place of its own on."""
 from math import cos, floor, pi, sin, sqrt
 from random import Philox
 
+from images_tables import Tables
+
 # How many random places there are; a power of 2.
 _PLACES: Final = 65536
+# How many places are looked up at once, at most, but for a single round of more.
+_AT_ONCE: Final = 64
+# A place is one whole number: this times its row, its column, and `_INSIDE`. One addition moves it,
+# and as `_INSIDE` is two bits, each above all rows or columns there can be, a row or column below 0
+# takes its bit away.
+_ROW: Final = 4294967296
+_INSIDE: Final = 2305843010287435776
 
 
-def stressed(
-    numbers: Array[f64, 3], radius: f64, samples: int, rounds: int, seed: int
-) -> Array[f64, 3]:
-    """Where each colour of `numbers` lies between the darkest and the brightest around it, 0 to 1,
-    each colour by itself."""
-    return _gone_by(numbers, radius, samples, rounds, seed, False)
+def by_range[T: Number](
+    samples: Array[T, 3], radius: f64, count: int, rounds: int, seed: int, to_grey: bool,
+    tables: Tables, load: Callable[[T, Tables], f64], store: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
+    """Where each colour of `samples` lies between the darkest and the brightest among `count`
+    places around it, 0 to 1, as the mean of so many `rounds`: each colour by itself, or with
+    `to_grey` as greys that tell colours apart, by how far each pixel lies on the way from the
+    darkest to the brightest colour around it. An alpha, the last of 2 or 4 channels, stays.
 
-
-def greyed(
-    light: Array[f64, 3], radius: f64, samples: int, rounds: int, seed: int
-) -> Array[f64, 3]:
-    """`light` as greys that tell colours apart: how far each pixel lies on the way from the darkest
-    to the brightest colour around it."""
-    return _gone_by(light, radius, samples, rounds, seed, True)
-
-
-def _gone_by(
-    colors: Array[f64, 3], radius: f64, samples: int, rounds: int, seed: int, to_grey: bool
-) -> Array[f64, 3]:
-    """`stressed`, or `greyed` when `to_grey`."""
-    across, down = _places(radius, seed)
-    rows, columns = colors.shape[0], colors.shape[1]
-    result = colors.copy()
+    `load` changes a sample into the number that counts, and `store` changes this into a sample."""
+    ways = _ways(radius, seed)
+    rows, columns, channels = samples.shape
+    result = samples.copy()
+    times = 1.0 / float(rounds)
+    # How far green and blue lie from red.
+    step = 1 if channels >= 3 else 0
+    # `_INSIDE` twice, and the last place: less a place it has both bits of `_INSIDE` where the
+    # place is not past an edge.
+    most = 2 * _INSIDE + (rows - 1) * _ROW + columns - 1
+    # As far from every edge, all places lie inside.
+    reach = int(radius) + 1
+    # So many rounds at a time that the memory brings many places at once.
+    together = max(1, min(rounds, _AT_ONCE // count))
     for row in prange(rows):
         draws = Philox(seed, row + 1)
+        near = Array.zeros(together * count, int)
         for column in range(columns):
             place = int(draws.uniform() * float(_PLACES))
-            own = (colors[row, column, 0], colors[row, column, 1], colors[row, column, 2])
-            ranges, shares = (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
-            for _ in range(rounds):
-                low, high = own, own
+            here = _INSIDE + row * _ROW + column
+            own = (
+                load(samples[row, column, 0], tables), load(samples[row, column, step], tables),
+                load(samples[row, column, 2 * step], tables),
+            )
+            sums = _Sums((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+            done, size = 0, together
+            if min(row, rows - 1 - row, column, columns - 1 - column) >= reach:
+                sums = _clear(
+                    samples, ways, place, row, column, count, rounds, own, tables, load
+                )
+                done = rounds
+            while done < rounds:
+                now, before = min(size, rounds - done), place
                 found, tried = 0, 0
-                while found < samples and tried < _PLACES:
-                    place = (place + 1) % _PLACES
+                # Each place is written down, and the next takes its room unless it lies inside: a
+                # processor cannot foresee which do, so it is quicker without a condition.
+                while found < now * count and tried < _PLACES:
+                    place = (place + 1) & (_PLACES - 1)
                     tried += 1
-                    at_row, at_column = row + down[place], column + across[place]
-                    if not (0 <= at_row < rows and 0 <= at_column < columns):
-                        continue
-                    if at_row == row and at_column == column:
-                        continue
-                    found += 1
-                    red = colors[at_row, at_column, 0]
-                    green, blue = colors[at_row, at_column, 1], colors[at_row, at_column, 2]
-                    low = (min(low[0], red), min(low[1], green), min(low[2], blue))
-                    high = (max(high[0], red), max(high[1], green), max(high[2], blue))
-                ranges = (
-                    ranges[0] + high[0] - low[0],
-                    ranges[1] + high[1] - low[1],
-                    ranges[2] + high[2] - low[2],
-                )
-                shares = (
-                    shares[0] + _share(own[0], low[0], high[0]),
-                    shares[1] + _share(own[1], low[1], high[1]),
-                    shares[2] + _share(own[2], low[2], high[2]),
-                )
-            times = 1.0 / float(rounds)
-            shares = (times * shares[0], times * shares[1], times * shares[2])
+                    # `place` is inside for its mask, and `found` for the condition of the loop.
+                    with unsafe:
+                        at = here + ways.unchecked[place]
+                        near.unchecked[found] = at
+                    found += int(at & (most - at) & _INSIDE == _INSIDE) & int(at != here)
+                if found < now * count and now > 1:
+                    # Hardly a place lies inside. Each round gives up by itself, so they go one by
+                    # one from here on.
+                    place, size = before, 1
+                    continue
+                done += now
+                for k in range(now):
+                    low, high = _ends(
+                        samples, near, k * count, min(found, (k + 1) * count), own, tables, load
+                    )
+                    sums.add(own, low, high)
+            ranges = sums.ranges
+            shares = (times * sums.shares[0], times * sums.shares[1], times * sums.shares[2])
             if to_grey:
-                # The pixel less the darkest is its share of the range, in each colour.
-                ahead, size = 0.0, 0.0
-                ahead += shares[0] * ranges[0] * ranges[0]
-                ahead += shares[1] * ranges[1] * ranges[1]
-                ahead += shares[2] * ranges[2] * ranges[2]
-                size = ranges[0] * ranges[0] + ranges[1] * ranges[1] + ranges[2] * ranges[2]
-                # Where all is of one colour there is no way to go along.
-                grey = 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2]
-                if size > 0.0:
-                    grey = ahead / size
+                grey = _grey(own, ranges, shares)
                 shares = (grey, grey, grey)
-            result[row, column, 0] = shares[0]
-            result[row, column, 1] = shares[1]
-            result[row, column, 2] = shares[2]
+            result[row, column, 0] = store(shares[0], tables)
+            if channels >= 3:
+                result[row, column, 1] = store(shares[1], tables)
+                result[row, column, 2] = store(shares[2], tables)
     return result
+
+
+class _Sums(Struct):
+    """What the rounds of a pixel have added up to, for red, green and blue."""
+
+    ranges: tuple[f64, f64, f64]  # from the darkest to the brightest
+    shares: tuple[f64, f64, f64]  # where the pixel lies between them
+
+    def add(
+        self: InOut[Self], own: tuple[f64, f64, f64], low: tuple[f64, f64, f64],
+        high: tuple[f64, f64, f64],
+    ) -> None:
+        """Adds a round with the darkest colour `low` and the brightest `high`."""
+        ranges, shares = self.ranges, self.shares
+        self.ranges = (
+            ranges[0] + high[0] - low[0], ranges[1] + high[1] - low[1],
+            ranges[2] + high[2] - low[2],
+        )
+        self.shares = (
+            shares[0] + _share(own[0], low[0], high[0]),
+            shares[1] + _share(own[1], low[1], high[1]),
+            shares[2] + _share(own[2], low[2], high[2]),
+        )
+
+
+def _clear[T: Number](
+    samples: Array[T, 3], ways: Array[i64, 1], start: int, row: int, column: int, count: int,
+    rounds: int, own: tuple[f64, f64, f64], tables: Tables, load: Callable[[T, Tables], f64],
+) -> _Sums:
+    """All `rounds` of a pixel of the colour `own` that lies so far from the edges that every place
+    lies inside, the first place after `start`. It keeps no places, as none has to be left out."""
+    sums = _Sums((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+    step = 1 if samples.shape[2] >= 3 else 0
+    here = row * _ROW + column
+    place = start
+    for _ in range(rounds):
+        low_red, low_green, low_blue = own
+        high_red, high_green, high_blue = own
+        found, last = 0, place + _PLACES
+        while found < count and place < last:
+            place += 1
+            # `place` is inside for its mask, and what it leads to as the caller promises.
+            with unsafe:
+                way = ways.unchecked[place & (_PLACES - 1)]
+                if way == 0:
+                    continue
+                y, x = (here + way) >> 32, (here + way) & (_ROW - 1)
+                red = load(samples.unchecked[y, x, 0], tables)
+                low_red, high_red = min(low_red, red), max(high_red, red)
+                if step == 1:
+                    green = load(samples.unchecked[y, x, 1], tables)
+                    blue = load(samples.unchecked[y, x, 2], tables)
+                    low_green, high_green = min(low_green, green), max(high_green, green)
+                    low_blue, high_blue = min(low_blue, blue), max(high_blue, blue)
+            found += 1
+        if step == 1:
+            sums.add(own, (low_red, low_green, low_blue), (high_red, high_green, high_blue))
+        else:
+            sums.add(own, (low_red, low_red, low_red), (high_red, high_red, high_red))
+    return sums
+
+
+def _ends[T: Number](
+    samples: Array[T, 3], near: Array[int, 1], start: int, end: int, own: tuple[f64, f64, f64],
+    tables: Tables, load: Callable[[T, Tables], f64],
+) -> tuple[tuple[f64, f64, f64], tuple[f64, f64, f64]]:
+    """The darkest and the brightest of `own` and the places in `near` from `start` on and before
+    `end`, which all lie inside and have `_INSIDE` added."""
+    step = 1 if samples.shape[2] >= 3 else 0
+    low_red, low_green, low_blue = own
+    high_red, high_green, high_blue = own
+    for k in range(start, end):
+        # The callers' `start` and `end` lie inside, and so do the places.
+        with unsafe:
+            at = near.unchecked[k] - _INSIDE
+            y, x = at >> 32, at & (_ROW - 1)
+            red = load(samples.unchecked[y, x, 0], tables)
+            low_red, high_red = min(low_red, red), max(high_red, red)
+            if step == 1:
+                green = load(samples.unchecked[y, x, 1], tables)
+                blue = load(samples.unchecked[y, x, 2], tables)
+                low_green, high_green = min(low_green, green), max(high_green, green)
+                low_blue, high_blue = min(low_blue, blue), max(high_blue, blue)
+    if step == 0:
+        return ((low_red, low_red, low_red), (high_red, high_red, high_red))
+    return ((low_red, low_green, low_blue), (high_red, high_green, high_blue))
+
+
+def _grey(
+    own: tuple[f64, f64, f64], ranges: tuple[f64, f64, f64], shares: tuple[f64, f64, f64]
+) -> f64:
+    """How far `own` lies on the way from the darkest colour to the brightest. The colour less the
+    darkest is its share of the range, in each of red, green and blue."""
+    ahead = 0.0 + shares[0] * ranges[0] * ranges[0]
+    ahead += shares[1] * ranges[1] * ranges[1]
+    ahead += shares[2] * ranges[2] * ranges[2]
+    size = ranges[0] * ranges[0] + ranges[1] * ranges[1] + ranges[2] * ranges[2]
+    # Where all is of one colour there is no way to go along.
+    if size > 0.0:
+        return ahead / size
+    return 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2]
 
 
 def _share(own: f64, low: f64, high: f64) -> f64:
@@ -94,13 +205,18 @@ def _share(own: f64, low: f64, high: f64) -> f64:
     return (own - low) / (high - low) if high > low else 0.5
 
 
-def _places(radius: f64, seed: int) -> tuple[Array[i64, 1], Array[i64, 1]]:
-    """How far across and down the random places lie: in every direction alike, and at every
-    distance up to `radius` alike, so that they are the closer together the nearer they are."""
+def _ways(radius: f64, seed: int) -> Array[i64, 1]:
+    """How far the random places lie, `_ROW` times the rows down and the columns across: in every
+    direction alike, and at every distance up to `radius` alike, so that they are the closer
+    together the nearer they are."""
     draws = Philox(seed, 0)
-    across, down = Array.zeros((_PLACES,), i64), Array.zeros((_PLACES,), i64)
+    distances, angles = Array.zeros(_PLACES, f64), Array.zeros(_PLACES, f64)
     for k in range(_PLACES):
-        distance, angle = radius * draws.uniform(), 2.0 * pi * draws.uniform()
-        across[k] = int(floor(distance * cos(angle) + 0.5))
-        down[k] = int(floor(distance * sin(angle) + 0.5))
-    return (across, down)
+        distances[k] = radius * draws.uniform()
+        angles[k] = 2.0 * pi * draws.uniform()
+    ways = Array.zeros(_PLACES, i64)
+    for k in prange(_PLACES):
+        distance, angle = distances[k], angles[k]
+        across = int(floor(distance * cos(angle) + 0.5))
+        ways[k] = int(floor(distance * sin(angle) + 0.5)) * _ROW + across
+    return ways
