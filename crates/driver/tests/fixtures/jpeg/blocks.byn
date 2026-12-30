@@ -9,19 +9,21 @@ which this program follows pixel by pixel.
 from random import Random
 
 from jpeg_colors import colored
-from jpeg_pixels import Component, plane
+from jpeg_pixels import Component, samples_of
 
 ACROSS: Final = 37  # blocks in a row: two full groups of 16 and a few more
 DOWN: Final = 6
 
 
 def part(
-    first: int, down: int, across: int, rows: int, columns: int, table: Array[int, 1]
+    first: int, start: int, down: int, across: int, rows: int, columns: int, table: Array[int, 1]
 ) -> Component:
-    """A channel of `rows` by `columns` samples with its blocks from `first` on. It has `down` by
-    `across` samples in a group."""
+    """A channel of `rows` by `columns` samples with its blocks from `first` on, and its samples
+    from `start` on in a row of groups. It has `down` by `across` samples in a group."""
     wide = (columns + 7) // 8
-    return Component(table.copy(), first, (rows + 7) // 8, wide, rows, columns, down, across, 0, 0)
+    return Component(
+        table.copy(), first, start, (rows + 7) // 8, wide, rows, columns, down, across, 0, 0
+    )
 
 
 def different_samples(
@@ -35,14 +37,14 @@ def different_samples(
         for _ in range(random.randint(0, count)):
             row, column = random.randrange(0, 8, step), random.randrange(0, 8, step)
             numbers[block, 8 * row + column] = i16(random.randint(-most, most))
-    together = plane(numbers, part(0, 1, 1, 8 * DOWN, 8 * ACROSS, table))
+    together = samples_of(numbers, [part(0, 0, 1, 1, 8 * DOWN, 8 * ACROSS, table)], DOWN)
     different = 0
     for block in range(DOWN * ACROSS):
-        alone = plane(numbers, part(block, 1, 1, 8, 8, table))
+        alone = samples_of(numbers, [part(block, 0, 1, 1, 8, 8, table)], 1)
         down, across = block // ACROSS, block % ACROSS
         for i in range(8):
             for j in range(8):
-                if together[down, i, 8 * across + j] != alone[0, i, j]:
+                if together[down, 8 * (ACROSS * i + across) + j] != alone[0, 8 * i + j]:
                     different += 1
     return different
 
@@ -55,16 +57,24 @@ def between(pixel: int, shared: int, size: int) -> tuple[int, int, int]:
     return min(first, size - 1), min(first + 1, size - 1), twice % (2 * shared)
 
 
-def chroma(samples: Array[u8, 3], row: int, column: int, way: tuple[int, int, int, int]) -> int:
-    """The chroma of a pixel less 128, times 4 and the pixels that share one. `way` is how many do
-    down and across, and the channel's height and width."""
-    down, across, rows, columns = way
-    above, below, low = between(row, down, rows)
-    left, right, late = between(column, across, columns)
-    upper = (2 * across - late) * int(samples[above // 8, above % 8, left])
-    upper += late * int(samples[above // 8, above % 8, right])
-    lower = (2 * across - late) * int(samples[below // 8, below % 8, left])
-    lower += late * int(samples[below // 8, below % 8, right])
+def sample(samples: Array[u8, 2], channel: Component, row: int, column: int) -> int:
+    """The sample of `channel` at `row` and `column`, in rows of groups as `samples_of` says."""
+    high = 8 * channel.down
+    return int(
+        samples[row // high, channel.start + row % high * 8 * channel.blocks_across + column]
+    )
+
+
+def chroma(
+    samples: Array[u8, 2], channel: Component, row: int, column: int, down: int, across: int
+) -> int:
+    """The chroma of a pixel less 128, times 4 and the `down` by `across` pixels that share one."""
+    above, below, low = between(row, down, channel.rows)
+    left, right, late = between(column, across, channel.columns)
+    upper = (2 * across - late) * sample(samples, channel, above, left)
+    upper += late * sample(samples, channel, above, right)
+    lower = (2 * across - late) * sample(samples, channel, below, left)
+    lower += late * sample(samples, channel, below, right)
     return (2 * down - low) * upper + low * lower - 512 * down * across
 
 
@@ -73,37 +83,35 @@ def bounded(level: int) -> int:
     return max(0, min(255, level))
 
 
-def noise(random: InOut[Random], part: Component) -> Array[u8, 3]:
-    """Random samples for the blocks of `part`."""
-    samples: Array[u8, 3] = Array.zeros((part.blocks_down, 8, 8 * part.blocks_across), u8)
-    for i in range(part.blocks_down):
-        for j in range(8):
-            for k in range(8 * part.blocks_across):
-                samples[i, j, k] = u8(random.randint(0, 255))
-    return samples
-
-
 def different_colours(
     random: InOut[Random], down: int, across: int, height: int, width: int
 ) -> int:
     """How many samples of a random picture are not as the formulas say."""
     table = Array.zeros(64, int)
     rows, columns = (height + down - 1) // down, (width + across - 1) // across
-    first = part(0, down, across, height, width, table)
-    second = part(0, 1, 1, rows, columns, table)
-    planes = [noise(random, first), noise(random, second), noise(random, second)]
-    found = colored(planes, [first.copy(), second.copy(), second.copy()], height, width, True)
+    groups = (rows + 7) // 8
+    wide = (columns + 7) // 8
+    light_size = 64 * down * across * wide
+    parts = [
+        part(0, 0, down, across, height, 8 * across * wide, table),
+        part(0, light_size, 1, 1, rows, columns, table),
+        part(0, light_size + 64 * wide, 1, 1, rows, columns, table),
+    ]
+    samples: Array[u8, 2] = Array.zeros((groups, light_size + 128 * wide), u8)
+    for i in range(samples.shape[0]):
+        for j in range(samples.shape[1]):
+            samples[i, j] = u8(random.randint(0, 255))
+    found = colored(samples, parts, height, width, True)
     unit = 1048576.0 / float(down * across)
     red_red, green_blue = round(1.402 * unit), round(0.344136286201022 * unit)
     green_red, blue_blue = round(0.714136286201022 * unit), round(1.772 * unit)
     half = 1 << 21
-    way = (down, across, rows, columns)
     different = 0
     for row in range(height):
         for column in range(width):
-            light = int(planes[0][row // 8, row % 8, column])
-            blue = chroma(planes[1], row, column, way)
-            red = chroma(planes[2], row, column, way)
+            light = sample(samples, parts[0], row, column)
+            blue = chroma(samples, parts[1], row, column, down, across)
+            red = chroma(samples, parts[2], row, column, down, across)
             right = (
                 bounded(light + ((red_red * red + half) >> 22)),
                 bounded(light + ((half - green_blue * blue - green_red * red) >> 22)),
