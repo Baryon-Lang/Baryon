@@ -44,3 +44,6 @@ the HDU is an image and has no columns
 the column 'n' of the format 'J' cannot hold 'x'
 rows.txt, line 2: 1 values, where the columns of rows.cd take 2
 rows.cd, line 1: 2 words, where a column has 8: its name, format, display format, unit, shape, missing number, scale and zero, `""` for one it does not have
+`bzero` stores unsigned numbers: 32768 in a column of the format 'I', 2147483648 in 'J', 2.0**63 in 'K', or -128 in 'B' for signed ones
+`bzero` stores unsigned numbers: 32768 in a column of the format 'I', 2147483648 in 'J', 2.0**63 in 'K', or -128 in 'B' for signed ones
+rows.cd, line 1: more than 10000 characters, where a column has 8 short words

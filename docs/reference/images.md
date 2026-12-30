@@ -10,7 +10,8 @@ program needs a changed import and the few changes [listed below](#differences-f
 files and a dozen older formats. [Pillow's filters and tools](image-pillow.md) has `ImageFilter`,
 `ImageOps`, `ImageEnhance`, `ImageChops` and `ImageStat`, [Image filters and
 layers](image-filters.md) has the adjustments, blurs and blend modes, [Image layers and GIMP
-files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, and [Image
+files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, [those in which layers have
+filters](image-gimp-filters.md) are for a module of their own, and [Image
 selections](image-selections.md) limits them to a part of a picture. [Image
 editing](image-editing.md) joins these for an image editor, with undo and redo. [Image
 paths](image-paths.md) has curves to fill and to draw along, [Image text](image-text.md) letters, [Image
@@ -933,12 +934,24 @@ together.
 A picture takes its samples and nothing more: 72 MB for 24 million 8-bit RGB pixels, twice that in
 16 bits and four times in float. `to_array`, `fromarray` and `convert` make a copy, in one pass.
 
-A photograph of that size takes about 0.9 seconds to open and 5 to save on 4 cores, where Pillow
-takes 0.6 and 9 ([the benchmark](../../bench/images/README.md)). Saving uses every core: on one it
-takes about 21 seconds. `compress_level=1` is faster and gives a larger file.
+Photographs of that size take 0.50 seconds to open as PNG on 4 cores and 0.53 on one, where Pillow
+takes 0.65. A drawn picture opens in half that time or less. Saving takes about 1 second, where
+Pillow takes 5 to 8 ([the benchmark](../../bench/images/README.md)). It uses every core: on one it
+takes about 2.8 seconds. `compress_level=1` is faster and gives a larger file.
 
-Shrinking it to 1500 by 1000 takes 0.12 seconds with `BICUBIC` and 0.17 with `LANCZOS` on 4 cores,
-and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with `BICUBIC`.
+JPEG photographs of 24 million pixels and 4 MB open in 0.09 seconds on 4 cores and 0.21 on one, of
+11 MB in 0.18 and 0.47, and progressive ones of 4 MB in 0.37 and 0.46. Pillow, which uses one core,
+takes 0.09, 0.15 and 0.24. From 100 KB on, every core reads some of a file's rows; the scans
+of a progressive one are read one after another.
+
+Shrinking it to 1500 by 1000 takes 0.04 seconds with `BICUBIC` and 0.05 with `LANCZOS` on 4 cores,
+and enlarging the result back 0.05 and 0.07. Rotating it takes 0.6 seconds with `BICUBIC`.
+On one core, enlarging a colour picture to 24 million pixels with `BICUBIC` takes 0.16 seconds, a
+grey one 0.04, and one with alpha 0.37.
+
+Pasting a colour picture of that size through a mask, as `composite` does, takes 0.08 seconds on one
+core and 0.03 on 4, `blend` 0.05 and 0.02, and `offset` 0.02 and 0.01. The rows of a mask that are
+mostly empty cost about as much as what they let through.
 
 ## Differences from Pillow
 

@@ -21,6 +21,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`, `warp`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
 | [`fill(color, area=None)`](#a-first-edit) | One colour over the layer, or over [an area of it](#a-part-of-the-picture) |
 | [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
+| [`change_filters(filters, image, same_step=False)`, `filters()`, `unfiltered()`, `remove_filters()`](#filters-that-stay) | Filters that can be changed or taken away later |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`rotate(angle, crop=True)`](#straightening) | Turn every layer by any angle |
@@ -94,7 +95,8 @@ thousandths of a second in a `--release` build.
 ### A pen, and brushes from files
 
 `paint` also takes two [`Touch`es](image-brushes.md#a-pen) in place of the two places: where a pen
-was, how hard it was pressed, how it was tilted and when. Then a brush can follow the hand, by its
+was, how hard it was pressed, how it was tilted and when, which the events of a
+[window](window.md#a-pen) say. Then a brush can follow the hand, by its
 [dynamics](image-brushes.md#dynamics). And in place of a `Brush` it takes a
 [`Stamp`](image-brushes.md#marks-from-pictures), whose marks are pictures, such as
 [`load_brush`](image-resources.md#brushes) reads from GIMP's brush files:
@@ -299,6 +301,83 @@ def main() -> Raises[None, ValueError]:
 `undo` drops the try. Any other step, another layer or another selection in between ends it, and the
 next `replace` is a step of its own. In [`photo_editor`](../examples/photo_editor/main.byn) a slider
 calls it for every movement.
+
+### Filters that stay
+
+A filter that `replace` puts on a layer is there for good. `change_filters` keeps it apart: the
+layer remembers which filters it has, with their numbers, and its pixels before them. So a blur can
+be made weaker tomorrow, or go away, and nothing is blurred twice.
+
+The editor does not run the filters. You make the picture out of `unfiltered()`, and it keeps what
+you say you did: a list of `LayerFilter`, each with a name and numbers that mean what you decide. So
+a filter of your own can stay too:
+
+```python
+from images import Image
+from images.editing import Editor, LayerFilter
+from images.filters import gaussian_blur, vignette
+
+
+def used(image: Image, filters: list[LayerFilter]) -> Raises[Image, ValueError]:
+    """`image` after those of `filters` that are visible, the first one first."""
+    made = image.copy()
+    for each in filters:
+        if not each.visible:
+            continue
+        if each.name == "Blur":
+            made = gaussian_blur(made, each.settings[0])
+        elif each.name == "Vignette":
+            made = vignette(made)
+    return made
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#ffffff"))
+    editor.choose(0)
+    filters = [LayerFilter("Blur", [4.0]), LayerFilter("Vignette")]
+    editor.change_filters(filters, used(editor.unfiltered(), filters))
+    print(editor.flat[0, 0, :], [each.name.copy() for each in editor.filters()])
+
+    # Later: without the vignette for now.
+    filters = editor.filters()
+    filters[1].visible = False
+    editor.change_filters(filters, used(editor.unfiltered(), filters))
+    print(editor.flat[0, 0, :], len(editor.filters()))
+    editor.undo()
+    print(editor.flat[0, 0, :])
+    editor.remove_filters()
+    print(editor.flat[0, 0, :], len(editor.filters()))
+```
+
+```text
+[165 165 165] ['Blur', 'Vignette']
+[255 255 255] 2
+[165 165 165]
+[255 255 255] 0
+```
+
+| Field of `LayerFilter` | What it holds |
+| --- | --- |
+| `name` | Which filter it is, a word of your choice |
+| `settings` | Its numbers, a `list[f64]` in an order of your choice |
+| `visible` | Whether you use it, or pass over it for now |
+
+`change_filters(filters, image, same_step=True)` takes the place of the call before it in the same
+step, as while a person pulls a slider. A selection does not hold it back. To keep a filter to what
+is selected, mix the two yourself: `selection.apply(editor.unfiltered(), made)`. Each call gives the
+part of the picture that changed.
+
+The filters stay through `move_layer`, `crop`, `convert`, `copy_layer`, a mask, and changes of how
+the layer shows. Anything else that changes its pixels, such as a stroke, `replace`,
+`transform_layer` or `resize`, makes what the filters made the layer's own pixels, and `filters()`
+is empty then; `undo` brings them back. `replace(pixels())` does only that. GIMP lets you paint
+below the filters; here you take them away first and put them back after it.
+
+A layer with filters takes twice the memory, 192 MB for 24 million pixels. On 4 cores
+`change_filters` takes about 0.17 seconds for so many, beside the time of the filters. A text
+becomes pixels under a filter. `save` keeps filters with GIMP's names in an `.xcf` file, for GIMP 3
+and for [`images.gimp_filters`](image-gimp-filters.md#saving-a-file), which runs them. With any
+other the layer is saved as what they made.
 
 ## Layers
 
@@ -755,8 +834,9 @@ Vega
 | `size` | The height of the font's em in pixels, 48 if left out, as in [`images.fonts`](image-text.md) |
 | `color` | As `Image.new` takes it, white if left out. `"#ffd06080"` is half clear |
 | `font` | What [`Font.truetype`](image-text.md#which-font-file) reads: a file, or an installed font by name. Empty for [the built-in font](image-text.md#the-built-in-font) |
-| `at` | The column and row of the upper left corner of the first line |
+| `at` | The column and row of the upper left corner of the first line, on the layer |
 | `align`, `spacing` | How [several lines](image-text.md#several-lines) lie, `"left"`, `"center"` or `"right"`, and the pixels between them |
+| `as_gimp` | `False`: lines lie as in Pillow, `spacing` below the baseline. `True`: as in GIMP, each with room for what hangs below it, and no letter leans out to the left of `at` |
 
 A layer with the default name of its text changes that name along with the words. Calls of
 `change_text` that follow each other are one step, as while a person types, until `settle` or
@@ -766,7 +846,8 @@ takes about 0.06 seconds and each after it less than 0.01, on 4 cores.
 The layer stays a text through `move_layer`, `crop`, `copy_layer`, a mask, and changes of how it
 shows. Anything else that changes its pixels, such as a stroke, a filter, `transform_layer` or
 `resize`, makes it a layer like any other, for which `text()` is `None`; `undo` makes it a text
-again. A file does not keep the words yet: in one that is opened again, the letters are pixels.
+again. An [`.xcf` file](image-layers.md#the-letters-of-a-text) keeps the words, for GIMP too. In
+one of another format the letters are pixels.
 
 ## The whole picture
 
@@ -1109,6 +1190,11 @@ alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of th
 its alpha when nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF
 and JPEG files, and for any other the colours are turned into sRGB. The steps are not saved.
 
+A program builds faster where the names it opens and saves stand in its text, `"photo.png"` or
+`f"photo{k}.png"`: only the writers of those formats are compiled, and the readers of files with
+layers only where a name that `open` gets ends in `.xcf`, `.psd` or `.psb`. A name from outside, such
+as one of a file dialog, keeps them all.
+
 The layers of a Photoshop file mix as they do there, and a layer or a group that is added mixes as
 the chosen one does. An `.xcf` file keeps that for the modes that GIMP can mix so. `save` raises
 `ValueError` for a layer that a Photoshop file has no room for, such as one in the mode `HSV_HUE`.
@@ -1142,7 +1228,8 @@ become 8.
 The editor keeps layers and [groups](#groups), with a mask or without, [paths](#paths) and
 [channels](#kept-selections). `is_simplified` is `True` when it left something out, such as a colour
 profile that is damaged or not read, so a program can say so before it saves over such a file.
-[`open_layers`](image-layers.md#opening-an-xcf-file) lists what is not read of such files.
+[`open_layers`](image-layers.md#opening-an-xcf-file) lists what is not read of such files. A file in
+which GIMP 3 keeps filters on layers is for [`open_editor`](image-gimp-filters.md).
 
 ## Errors
 

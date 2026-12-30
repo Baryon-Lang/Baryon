@@ -15,12 +15,12 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import floor, fmod
 
-from ndimage_lines import CONSTANT, MIRROR, NEAREST, REFLECT, WRAP, axis_index, line_count
-from ndimage_lines import line_of, set_line
+from ndimage_lines import CONSTANT, MIRROR, NEAREST, REFLECT, WRAP, axis_index
 
 GRID_WRAP: Final = 5  # the image repeated, period its length (interpolation only)
 GRID_CONSTANT: Final = 6  # `cval` past the edge, inside the spline's reach (interpolation only)
 PREPAD: Final = 12  # how far SciPy pads the image for "nearest" and "grid-constant"
+_STRIP: Final = 8  # the columns filtered side by side: a line of the processor's cache
 
 
 def interpolation_mode(mode: str) -> Raises[int, RuntimeError]:
@@ -44,55 +44,62 @@ def interpolation_mode(mode: str) -> Raises[int, RuntimeError]:
     raise RuntimeError("boundary mode not supported")
 
 
-def spline_weights(x: f64, order: int) -> Array[f64, 1]:
-    """The `order + 1` weights of the B-spline of `order` at coordinate `x`, for the points
-    from the first one the spline reaches, as `get_spline_interpolation_weights` computes
-    them: each from its piece of the spline, the last as 1 minus the others."""
-    weights: Array[f64, 1] = Array.zeros(order + 1)
-    if order == 0:
-        weights[0] = 1.0
-        return weights
-    knot = floor(x + 0.5)
-    if order % 2 == 1:
-        knot = floor(x)
-    d = x - f64(knot)
-    y = d
-    z = 1.0 - d
+def weights_beside(d: Array[f64, 1], order: int) -> Array[f64, 2]:
+    """The weights of the B-spline of `order` for each coordinate `d[k]` past its knot, the whole
+    number below the coordinate for an odd order and the nearest one for an even order: column
+    `k` holds those of the `order + 1` points the spline reaches. They are worked out as
+    `get_spline_interpolation_weights` does: each from its piece of the spline, the last as 1
+    minus the others."""
+    weights: Array[f64, 2] = Array.zeros((order + 1, len(d)))
     if order == 1:
-        weights[0] = 1.0 - d
+        for k in range(len(d)):
+            weights[0, k] = 1.0 - d[k]
     elif order == 2:
-        weights[1] = 0.75 - d * d
-        y = 0.5 - d
-        weights[0] = 0.5 * y * y
+        for k in range(len(d)):
+            weights[1, k] = 0.75 - d[k] * d[k]
+            y = 0.5 - d[k]
+            weights[0, k] = 0.5 * y * y
     elif order == 3:
-        weights[1] = (y * y * (y - 2.0) * 3.0 + 4.0) / 6.0
-        weights[2] = (z * z * (z - 2.0) * 3.0 + 4.0) / 6.0
-        weights[0] = z * z * z / 6.0
+        for k in range(len(d)):
+            y = d[k]
+            z = 1.0 - y
+            weights[1, k] = (y * y * (y - 2.0) * 3.0 + 4.0) / 6.0
+            weights[2, k] = (z * z * (z - 2.0) * 3.0 + 4.0) / 6.0
+            weights[0, k] = z * z * z / 6.0
     elif order == 4:
-        t = d * d
-        weights[2] = t * (t * 0.25 - 0.625) + 115.0 / 192.0
-        y = 1.0 + d
-        weights[1] = y * (y * (y * (5.0 - y) / 6.0 - 1.25) + 5.0 / 24.0) + 55.0 / 96.0
-        weights[3] = z * (z * (z * (5.0 - z) / 6.0 - 1.25) + 5.0 / 24.0) + 55.0 / 96.0
-        y = 0.5 - d
-        t = y * y
-        weights[0] = t * t / 24.0
-    else:
-        t = y * y
-        weights[2] = t * (t * (0.25 - y / 12.0) - 0.5) + 0.55
-        t = z * z
-        weights[3] = t * (t * (0.25 - z / 12.0) - 0.5) + 0.55
-        y += 1.0
-        weights[1] = y * (y * (y * (y * (y / 24.0 - 0.375) + 1.25) - 1.75) + 0.625) + 0.425
-        z += 1.0
-        weights[4] = z * (z * (z * (z * (z / 24.0 - 0.375) + 1.25) - 1.75) + 0.625) + 0.425
-        y = 1.0 - d
-        t = y * y
-        weights[0] = y * t * t / 120.0
-    last = 1.0
-    for i in range(order):
-        last -= weights[i]
-    weights[order] = last
+        for k in range(len(d)):
+            t = d[k] * d[k]
+            weights[2, k] = t * (t * 0.25 - 0.625) + 115.0 / 192.0
+            y = 1.0 + d[k]
+            weights[1, k] = y * (y * (y * (5.0 - y) / 6.0 - 1.25) + 5.0 / 24.0) + 55.0 / 96.0
+            z = 1.0 - d[k]
+            weights[3, k] = z * (z * (z * (5.0 - z) / 6.0 - 1.25) + 5.0 / 24.0) + 55.0 / 96.0
+            y = 0.5 - d[k]
+            t = y * y
+            weights[0, k] = t * t / 24.0
+    elif order == 5:
+        for k in range(len(d)):
+            y = d[k]
+            z = 1.0 - y
+            t = y * y
+            weights[2, k] = t * (t * (0.25 - y / 12.0) - 0.5) + 0.55
+            t = z * z
+            weights[3, k] = t * (t * (0.25 - z / 12.0) - 0.5) + 0.55
+            y += 1.0
+            weights[1, k] = (
+                y * (y * (y * (y * (y / 24.0 - 0.375) + 1.25) - 1.75) + 0.625) + 0.425
+            )
+            z += 1.0
+            weights[4, k] = (
+                z * (z * (z * (z * (z / 24.0 - 0.375) + 1.25) - 1.75) + 0.625) + 0.425
+            )
+            y = 1.0 - d[k]
+            t = y * y
+            weights[0, k] = y * t * t / 120.0
+    weights[order, :] = 1.0
+    for a in range(order):
+        for k in range(len(d)):
+            weights[order, k] -= weights[a, k]
     return weights
 
 
@@ -110,6 +117,22 @@ def _poles(order: int) -> Array[f64, 1]:
         poles[0] = -0.430575347099973791851434783493520110
         poles[1] = -0.043096288203264653822712376822550182
     return poles
+
+
+def _gain(poles: Array[f64, 1]) -> f64:
+    """What the filter with `poles` multiplies every value by."""
+    gain = 1.0
+    for p in range(len(poles)):
+        gain *= (1.0 - poles[p]) * (1.0 - 1.0 / poles[p])
+    return gain
+
+
+def _extension(mode: int) -> int:
+    """How `mode` extends the image for the first value of each pass: by repetition (1), by
+    reflection (2), or by mirror (0) for every mode without coefficients of its own."""
+    if mode == GRID_WRAP:
+        return 1
+    return 2 if mode == NEAREST or mode == REFLECT else 0
 
 
 def _causal_start(c: InOut[Array[f64, 1]], z: f64, kind: int):
@@ -155,7 +178,7 @@ def _anticausal_start(c: InOut[Array[f64, 1]], z: f64, kind: int):
         c[n - 1] *= z / (z - 1.0)
 
 
-def filtered_line(line: Array[f64, 1], order: int, mode: int) -> Array[f64, 1]:
+def _filtered_line(line: Array[f64, 1], order: int, mode: int) -> Array[f64, 1]:
     """The spline coefficients of `line`, as `apply_filter` computes them: the values times
     the filter's gain, then a forward and a backward pass for each pole. A line of one value
     is its own coefficient."""
@@ -163,17 +186,9 @@ def filtered_line(line: Array[f64, 1], order: int, mode: int) -> Array[f64, 1]:
     n = len(c)
     if n <= 1:
         return c
-    kind = 0
-    if mode == GRID_WRAP:
-        kind = 1
-    elif mode == NEAREST or mode == REFLECT:
-        kind = 2
+    kind = _extension(mode)
     poles = _poles(order)
-    gain = 1.0
-    for p in range(len(poles)):
-        gain *= (1.0 - poles[p]) * (1.0 - 1.0 / poles[p])
-    for i in range(n):
-        c[i] *= gain
+    c *= _gain(poles)
     for p in range(len(poles)):
         z = poles[p]
         _causal_start(c, z, kind)
@@ -185,14 +200,117 @@ def filtered_line(line: Array[f64, 1], order: int, mode: int) -> Array[f64, 1]:
     return c
 
 
+def _filtered_strip(
+    image: Array[f64, 2], first: int, order: int, mode: int,
+) -> Array[f64, 1]:
+    """The spline coefficients along axis 0 of the `_STRIP` columns of `image` from `first`, a row
+    of them after the other, as `apply_filter` computes them: the values times the filter's gain,
+    then a forward and a backward pass for each pole. The columns take each step side by side, so
+    the processor does two at once and waits for none. Columns past the image's edge are 0."""
+    n = image.shape[0]
+    size = n * _STRIP
+    c: Array[f64, 1] = Array.zeros(size)
+    width = min(_STRIP, image.shape[1] - first)
+    for i in range(n):
+        for k in range(width):
+            c[i * _STRIP + k] = image[i, first + k]
+    poles = _poles(order)
+    c *= _gain(poles)
+    kind = _extension(mode)
+    last = size - _STRIP
+    for z in poles:
+        begin = _strip_start(c, z, kind)
+        for k in range(_STRIP):
+            c[k] = begin[k]
+        for i in range(_STRIP, size, _STRIP):
+            for k in range(_STRIP):
+                c[i + k] += z * c[i - _STRIP + k]
+        end = _strip_end(c, z, kind)
+        for k in range(_STRIP):
+            c[last + k] = end[k]
+        for i in range(last - _STRIP, -1, -_STRIP):
+            for k in range(_STRIP):
+                c[i + k] = z * (c[i + _STRIP + k] - c[i + k])
+    return c
+
+
+def _strip_start(c: Array[f64, 1], z: f64, kind: int) -> Array[f64, 1]:
+    """The first coefficient of each column of the strip `c` before the forward pass, for an image
+    extended by repetition, by reflection, or by mirror for every mode without coefficients of
+    its own."""
+    size = len(c)
+    n = size // _STRIP
+    first = c[:_STRIP].copy()
+    z_i = z
+    if kind == 1:
+        for i in range(_STRIP, size, _STRIP):
+            for k in range(_STRIP):
+                first[k] += z_i * c[size - i + k]
+            z_i *= z
+        first /= 1.0 - z_i
+    elif kind == 2:
+        z_n = z ** f64(n)
+        total = first + z_n * c[size - _STRIP:]
+        for i in range(_STRIP, size, _STRIP):
+            for k in range(_STRIP):
+                total[k] += z_i * (c[i + k] + z_n * c[size - _STRIP - i + k])
+            z_i *= z
+        first += total * z / (1.0 - z_n * z_n)
+    else:
+        z_n_1 = z ** f64(n - 1)
+        first += z_n_1 * c[size - _STRIP:]
+        for i in range(_STRIP, size - _STRIP, _STRIP):
+            for k in range(_STRIP):
+                first[k] += z_i * (c[i + k] + z_n_1 * c[size - _STRIP - i + k])
+            z_i *= z
+        first /= 1.0 - z_n_1 * z_n_1
+    return first
+
+
+def _strip_end(c: Array[f64, 1], z: f64, kind: int) -> Array[f64, 1]:
+    """The last coefficient of each column of the strip `c` before the backward pass, for the same
+    three extensions."""
+    size = len(c)
+    last = c[size - _STRIP:].copy()
+    if kind == 1:
+        z_i = z
+        for i in range(0, size - _STRIP, _STRIP):
+            for k in range(_STRIP):
+                last[k] += z_i * c[i + k]
+            z_i *= z
+        last *= z / (z_i - 1.0)
+    elif kind == 2:
+        last *= z / (z - 1.0)
+    else:
+        for k in range(_STRIP):
+            last[k] = (z * c[size - 2 * _STRIP + k] + last[k]) * z / (z * z - 1.0)
+    return last
+
+
+def _filtered_turned(image: Array[f64, 2], order: int, mode: int) -> Array[f64, 2]:
+    """The spline coefficients of `image` along axis 0, its rows and columns exchanged, so a second
+    call filters the other axis and turns the image back. A few columns are filtered one by one;
+    of more, the strips of columns, then the rows of the result, are shared among the cores."""
+    height = image.shape[0]
+    width = image.shape[1]
+    turned: Array[f64, 2] = Array.zeros((width, height))
+    if width < _STRIP or height <= 1:
+        for j in range(width):
+            turned[j, :] = _filtered_line(image[:, j], order, mode)
+        return turned
+    count = (width + _STRIP - 1) // _STRIP
+    strips: list[Array[f64, 1]] = [Array.zeros(0) for _ in range(count)]
+    for s in prange(count):
+        strips[s] = _filtered_strip(image, s * _STRIP, order, mode)
+    for j in prange(width):
+        for i in range(height):
+            turned[j, i] = strips[j // _STRIP][i * _STRIP + j % _STRIP]
+    return turned
+
+
 def filtered_image(input: Array[f64, 2], order: int, mode: int) -> Array[f64, 2]:
     """The image's spline coefficients: the line filter along axis 0, then along axis 1."""
-    result = input.copy()
-    for axis in range(2):
-        for index in range(line_count(result, axis)):
-            line = filtered_line(line_of(result, axis, index), order, mode)
-            set_line(result, axis, index, line)
-    return result
+    return _filtered_turned(_filtered_turned(input, order, mode), order, mode)
 
 
 def spline_filter1d(
@@ -207,11 +325,9 @@ def spline_filter1d(
         return input.copy()
     along = axis_index(axis, 2)
     code = interpolation_mode(mode)
-    result = input.copy()
-    for index in range(line_count(result, along)):
-        line = filtered_line(line_of(result, along, index), order, code)
-        set_line(result, along, index, line)
-    return result
+    if along == 0:
+        return _filtered_turned(input, order, code).T.copy()
+    return _filtered_turned(input.T, order, code)
 
 
 def spline_filter(

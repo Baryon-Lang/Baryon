@@ -1,0 +1,45 @@
+"""The inverse of a model of one input where it has one (roadmap 4.2.7.7), for the `inverse` of a
+`Transform1` to `Transform4`.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+"""
+
+from astrobaryon_models_arcs import ArcCosine1D, ArcSine1D, ArcTangent1D
+from astrobaryon_models_compound_leaves import Model1D
+from astrobaryon_models_exponentials import Exponential1D, Logarithmic1D, RedshiftScaleFactor
+from astrobaryon_models_lines import Linear1D
+from astrobaryon_models_shifts import Multiply, Scale, Shift
+from astrobaryon_models_waves import Cosine1D, Sine1D, Tangent1D
+
+
+def undone(model: Model1D) -> Model1D | None:
+    """The model's `inverse`, or None for a model without one."""
+    match model:
+        case ArcCosine1D() as arc_cosine1d:
+            return arc_cosine1d.inverse
+        case ArcSine1D() as arc_sine1d:
+            return arc_sine1d.inverse
+        case ArcTangent1D() as arc_tangent1d:
+            return arc_tangent1d.inverse
+        case Cosine1D() as cosine1d:
+            return cosine1d.inverse
+        case Sine1D() as sine1d:
+            return sine1d.inverse
+        case Tangent1D() as tangent1d:
+            return tangent1d.inverse
+        case Exponential1D() as exponential1d:
+            return exponential1d.inverse
+        case Logarithmic1D() as logarithmic1d:
+            return logarithmic1d.inverse
+        case RedshiftScaleFactor() as redshift_scale_factor:
+            return redshift_scale_factor.inverse
+        case Linear1D() as linear1d:
+            return linear1d.inverse
+        case Shift() as shift:
+            return shift.inverse
+        case Scale() as scale:
+            return scale.inverse
+        case Multiply() as multiply:
+            return multiply.inverse
+        case _:
+            return None

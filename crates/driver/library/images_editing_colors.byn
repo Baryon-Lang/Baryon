@@ -6,7 +6,7 @@ screen shows of them. A program cannot import it.
 from images import Image
 from images.captions import Caption
 from images.exif import Exif
-from images.profiles import Converter, Profile
+from images.profiles import Converter, Profile, profile_in
 
 
 class Colors(Struct):
@@ -83,3 +83,16 @@ class Colors(Struct):
             case None:
                 for row in prange(box[1], box[3]):
                     shown[row, left:right, :] = flat[row, left:right, :]
+
+
+def profile_of(path: str) -> Raises[tuple[Profile | None, bool], OSError]:
+    """The colour profile in the file at `path`, if any, and whether it is one that is read. One
+    that is not counts as none.
+
+    # Errors
+
+    `OSError` when the file cannot be read, or its start is damaged."""
+    try:
+        return (profile_in(path), True)
+    except ValueError as error:
+        return (None, False)

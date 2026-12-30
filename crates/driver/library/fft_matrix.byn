@@ -3,9 +3,7 @@ column transformed alone, and the options of the two-dimensional transforms. `ff
 public functions; this file is internal.
 """
 
-from fft_lines import (
-    LINES, grouped_rows, transform_2d, transform_columns, transform_rows,
-)
+from fft_in_place import transform_2d, transform_each_column, transform_each_row
 from fft_real import scale_of
 
 
@@ -77,27 +75,6 @@ def transformed_2d(
     return _scaled(transform_2d(resized(x, shape), sign), scale)
 
 
-def _ungrouped(lines: Array[complex128, 3], rows: int, columns: int) -> Array[complex128, 2]:
-    """The first `columns` columns of the matrix `lines` holds as `grouped_rows` says."""
-    result = Array.zeros((rows, columns), complex128)
-    for i in prange(rows):
-        for j in range(columns):
-            result[i, j] = lines[i // LINES, j, i % LINES]
-    return result
-
-
-def _columns(x: Array[complex128, 2], sign: f64) -> Array[complex128, 2]:
-    """The unscaled transform of each column of `x`."""
-    rows, columns = x.shape
-    lines = grouped_rows(rows, columns)
-    for group in prange(lines.shape[0]):
-        first = group * LINES
-        for j in range(columns):
-            for m in range(min(LINES, rows - first)):
-                lines[group, j, m] = x[first + m, j]
-    return transform_columns(lines, rows, columns, sign)
-
-
 def transformed_lines(
     x: Array[complex128, 2], n: int | None, axis: int, norm: str | None, inverse: bool
 ) -> Array[complex128, 2]:
@@ -111,5 +88,5 @@ def transformed_lines(
     sign = 1.0 if inverse else -1.0
     scale = scale_of(norm, length, inverse)
     if by_rows:
-        return _scaled(_ungrouped(transform_rows(x, sign), rows, columns), scale)
-    return _scaled(_columns(x, sign), scale)
+        return transform_each_row(x, sign, scale)
+    return transform_each_column(x, sign, scale)

@@ -1,0 +1,68 @@
+"""Pulls a layer with the mouse, and shows a pull or a slider beside the layers on a stand-in.
+
+Whole, a photograph of 24 million pixels takes a fifth of a second each time its layers are put
+together. So while the button is down on a large picture only the small `StandIn` changes, and the
+picture itself once the person lets go.
+"""
+
+import gui
+from images.editing import Editor, Look
+from stand_in import StandIn, is_large
+
+
+class Pulling(Struct):
+    """How far the layer is pulled since the button went down, to the right and down."""
+
+    way: tuple[int, int]  # by the mouse
+    done: tuple[int, int]  # of the picture itself
+    shown: tuple[int, int]  # of the stand-in, in its pixels
+
+    def first() -> Pulling:
+        """Nothing is pulled."""
+        return Pulling((0, 0), (0, 0), (0, 0))
+
+    def move(
+        self: InOut[Self], editor: InOut[Editor], way: tuple[int, int]
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Pulls the layer to `way` from where it was, or a large picture's only on the stand-in.
+        Gives the part of the picture that changed."""
+        self.way = way
+        if is_large(editor):
+            return (0, 0, 0, 0)
+        return self.end(editor)
+
+    def waits(self) -> bool:
+        """Whether the picture is behind the mouse."""
+        return self.way != self.done
+
+    def end(
+        self: InOut[Self], editor: InOut[Editor]
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Brings the picture to where the mouse is, and gives the part that changed."""
+        by = (self.way[0] - self.done[0], self.way[1] - self.done[1])
+        self.done = self.way
+        return editor.move_layer(by)
+
+    def small(
+        self: InOut[Self], editor: Editor, view: gui.View
+    ) -> Raises[StandIn, ValueError]:
+        """A stand-in that shows a pull or a slider. A pull may bring in what `view` does not show,
+        so all of the picture is there then."""
+        self.shown = (0, 0)
+        return StandIn.of(
+            editor, view, editor.layers[editor.chosen].image, is_whole=self.waits()
+        )
+
+    def follow(
+        self: InOut[Self], stand_in: InOut[StandIn], look: Look | None
+    ) -> Raises[None, ValueError]:
+        """Shows in the small picture how far the layer is pulled, and how it looks by a slider."""
+        if look is not None:
+            stand_in.editor.change_look(look)
+        step = float(stand_in.step)
+        to = (
+            round(float(self.way[0] - self.done[0]) / step),
+            round(float(self.way[1] - self.done[1]) / step),
+        )
+        stand_in.editor.move_layer((to[0] - self.shown[0], to[1] - self.shown[1]))
+        self.shown = to

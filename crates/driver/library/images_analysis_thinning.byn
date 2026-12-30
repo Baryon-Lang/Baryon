@@ -140,7 +140,7 @@ def medial_axis(
         i, j = down[turns[k]], along[turns[k]]
         squared = int(round(apart[i, j] * apart[i, j]))
         keys[k] = squared * 16 + 8 - _count(_around(now, i + 1, j + 1))
-    stays: Array[bool, 1] = Array.zeros(512) != 0.0
+    stays: Array[bool, 1] = Array.zeros(512, bool)
     for around in range(512):
         stays[around] = around >> 4 & 1 == 0 and _holds_together(around)
     for place in keys.argsort():

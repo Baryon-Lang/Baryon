@@ -72,7 +72,7 @@ class XcfLayer(Struct):
     mode: int
     is_group: bool
     has_mask: bool  # also when the mask is turned off, and `mask` has no data then
-    effects: int  # how many layer effects it has
+    effects: list[int]  # where each of its layer effects starts, the topmost first
 
 
 class XcfChannel(Struct):
@@ -95,6 +95,8 @@ class Xcf(Struct):
     height: int
     base: int  # 0, `GREY` or `INDEXED`
     precision: int  # 100 for 8 bits up to 750, as version 7 of the format numbers them
+    version: int  # of the format
+    compression: int  # 0 none, 1 runs, 2 zlib
 
 
 class _File(Struct):
@@ -194,7 +196,7 @@ def read_xcf(
     if version >= 4:
         precision = _precision(version, word(data, at))
         at += 4
-    properties, at = _properties(data, at, version)
+    properties, at = properties_at(data, at, version)
     file = _File(8 if version >= 11 else 4, 0, _depth(precision), DENSEST * len(data))
     i = last(properties, COMPRESSION)
     if i >= 0:
@@ -202,18 +204,33 @@ def read_xcf(
     if file.compression > 2:
         raise bad_xcf(f"there is no compression {file.compression}")
     palette = _palette(data, properties) if base == INDEXED else Array.zeros(0, u8)
-    places, at = _pointers(data, at, file.pointer)
-    channel_places, at = _pointers(data, at, file.pointer)
+    places, at = places_at(data, at, file.pointer)
+    channel_places, at = places_at(data, at, file.pointer)
     paths: list[int] = []
     if version >= 18:
-        paths, _ = _pointers(data, at, file.pointer)
+        paths, _ = places_at(data, at, file.pointer)
     layers: list[XcfLayer] = []
     for place in places:
         layers.append(_layer(data, place, version, base, file))
     channels: list[XcfChannel] = []
     for place in channel_places:
         channels.append(_channel(data, place, version, width, height, file))
-    return Xcf(data, layers, channels, properties, palette, paths, width, height, base, precision)
+    return Xcf(
+        data, layers, channels, properties, palette, paths, width, height, base, precision, version,
+        file.compression,
+    )
+
+
+def has_samples(file: Xcf, place: int) -> Raises[bool, OSError]:
+    """Whether the channel at `place`, the mask of a layer effect, holds any number but 0. GIMP
+    writes one of zeros where the effect changes the whole layer."""
+    reader = _File(8, file.compression, _depth(file.precision), DENSEST * len(file.data))
+    width, height = word(file.data, place), word(file.data, place + 4)
+    _check_size(width, height, "the mask of a filter")
+    for sample in _channel(file.data, place, file.version, width, height, reader).pixels.data:
+        if sample != u8(0):
+            return True
+    return False
 
 
 def profile_in_xcf(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
@@ -224,7 +241,7 @@ def profile_in_xcf(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
 
     `OSError` when the start of the file is damaged."""
     version = _version(data)
-    properties, _ = _properties(data, 30 if version >= 4 else 26, version)
+    properties, _ = properties_at(data, 30 if version >= 4 else 26, version)
     for item in properties:
         at = item.start
         while item.kind == PARASITES and at < item.start + item.length:
@@ -253,7 +270,7 @@ def _number(data: Array[u8, 1], at: int, size: int) -> Raises[int, OSError]:
     return value
 
 
-def _place(data: Array[u8, 1], at: int, size: int) -> Raises[int, OSError]:
+def place_at(data: Array[u8, 1], at: int, size: int) -> Raises[int, OSError]:
     """The pointer of `size` bytes at `at`: a place in the file, or 0 for none."""
     high = _number(data, at, 4) if size == 8 else 0
     low = _number(data, at + size - 4, 4)
@@ -308,7 +325,7 @@ def _check_size(width: int, height: int, what: str) -> Raises[None, OSError]:
         raise bad_xcf(f"{what} is {width} by {height} pixels")
 
 
-def _properties(
+def properties_at(
     data: Array[u8, 1], start: int, version: int
 ) -> Raises[tuple[list[Property], int], OSError]:
     """The properties that start at `start`, and where what follows them starts. GIMP wrote a wrong
@@ -334,14 +351,14 @@ def _properties(
         at += length
 
 
-def _pointers(
+def places_at(
     data: Array[u8, 1], start: int, size: int
 ) -> Raises[tuple[list[int], int], OSError]:
     """The places listed from `start` up to a 0, and where what follows the list starts."""
     places: list[int] = []
     at = start
     while True:
-        place = _place(data, at, size)
+        place = place_at(data, at, size)
         at += size
         if place == 0:
             return (places, at)
@@ -370,17 +387,17 @@ def _layer(
     name, at = text(data, place + 12)
     if kind // 2 != base:
         raise bad_xcf(f"layer \"{name}\" is of type {kind}, which its picture cannot hold")
-    properties, at = _properties(data, at, version)
+    properties, at = properties_at(data, at, version)
     file.left -= at - place  # many layers may claim the same bytes
     is_group = last(properties, GROUP) >= 0
     made = XcfLayer(
-        name, _nothing(), _nothing(), [], properties, 0, 0, 1.0, 0, is_group, False, 0
+        name, _nothing(), _nothing(), [], properties, 0, 0, 1.0, 0, is_group, False, []
     )
-    pixels = _place(data, at, file.pointer)
-    mask = _place(data, at + file.pointer, file.pointer)
+    pixels = place_at(data, at, file.pointer)
+    mask = place_at(data, at + file.pointer, file.pointer)
     made.has_mask = mask != 0
     if version >= 20:
-        made.effects = len(_pointers(data, at + 2 * file.pointer, file.pointer)[0])
+        made.effects, _ = places_at(data, at + 2 * file.pointer, file.pointer)
     # The pixels of a group follow from its layers.
     if not is_group:
         _check_size(width, height, f"layer \"{made.name}\"")
@@ -390,8 +407,8 @@ def _layer(
         if word(data, mask) != width or word(data, mask + 4) != height:
             raise bad_xcf(f"the mask of layer \"{made.name}\" is not as large as the layer")
         _check_size(width, height, f"layer \"{made.name}\"")
-        after = _properties(data, text(data, mask + 8)[1], version)[1]
-        inside = _place(data, after, file.pointer)
+        after = properties_at(data, text(data, mask + 8)[1], version)[1]
+        inside = place_at(data, after, file.pointer)
         made.mask = _pixels(data, inside, width, height, 1, file)
     _set_place(data, made)
     return made
@@ -404,9 +421,9 @@ def _channel(
     name, at = text(data, place + 8)
     if word(data, place) != width or word(data, place + 4) != height:
         raise bad_xcf(f"the channel \"{name}\" is not as large as the picture")
-    at = _properties(data, at, version)[1]
+    at = properties_at(data, at, version)[1]
     file.left -= at - place  # many channels may claim the same bytes
-    pixels = _pixels(data, _place(data, at, file.pointer), width, height, 1, file)
+    pixels = _pixels(data, place_at(data, at, file.pointer), width, height, 1, file)
     return XcfChannel(name, pixels)
 
 
@@ -442,10 +459,10 @@ def _pixels(
         raise bad_xcf("the pixels of a layer are not as large as the layer")
     if word(data, place + 8) != pixel:
         raise bad_xcf(f"a pixel of {word(data, place + 8)} bytes, not {pixel}")
-    level = _place(data, place + 12, file.pointer)
+    level = place_at(data, place + 12, file.pointer)
     if word(data, level) != width or word(data, level + 4) != height:
         raise bad_xcf("the pixels of a layer are not as large as the layer")
-    tiles, _ = _pointers(data, level + 8, file.pointer)
+    tiles, _ = places_at(data, level + 8, file.pointer)
     across, down = (width + SIDE - 1) // SIDE, (height + SIDE - 1) // SIDE
     if len(tiles) != across * down:
         raise bad_xcf(f"a layer has {len(tiles)} tiles and not {across * down}")

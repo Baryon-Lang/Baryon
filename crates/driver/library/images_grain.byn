@@ -1,0 +1,82 @@
+"""Internal file of the image library (roadmap 4.8.114): the normal numbers of `images_noise`, near
+enough to round a sample. A program cannot import this file.
+
+A normal number is the square root of a logarithm times a cosine, as Box and Muller found. Here both
+come from tables, with the first two terms of Taylor's series for the way from the middle of a step.
+That is off by less than `_OFF`, far less than a sample is wide. So only where the error could tip a
+sample to the next one, and in the two ends of the root, the full way is needed.
+"""
+
+from math import cos, log, pi, sin, sqrt
+
+_ROOTS: Final = 2048  # steps of the table of roots
+_ENDS: Final = 32  # of them at each end are not used: the root bends too much there
+_TURNS: Final = 1024  # steps of the table of cosines
+# The most that half a root times a cosine is off: 1.8e-7 for half the root, and 4.9e-9 for the
+# cosine, which half a root of at most 1.5 multiplies, and room for the rounding.
+_OFF: Final = 2.0e-7
+
+
+def random_change(first: f64, second: f64, normal: bool) -> f64:
+    """A number from two draws of 0 up to 1: a normal one of standard deviation 0.5, or without
+    `normal` one from -1 to 1, each as likely, which the first draw alone gives."""
+    number = 2.0 * first - 1.0
+    if normal:
+        size = sqrt(-2.0 * log(0.5 - 0.5 * number))
+        number = 0.5 * size * cos(2.0 * pi * second)
+    return number
+
+
+def root_step(first: f64) -> int:
+    """Where the root for this first draw is in the tables, or -1 where they do not have it."""
+    step = int(first * f64(_ROOTS))
+    return step if _ENDS <= step and step < _ROOTS - _ENDS else -1
+
+
+def turn_step(second: f64) -> int:
+    """Where the cosine for this second draw is."""
+    return int(second * f64(_TURNS))
+
+
+def near_change(
+    roots: Array[f64, 1], turns: Array[f64, 1], step: int, turn: int, first: f64, second: f64
+) -> f64:
+    """`random_change(first, second, True)`, off by less than `_OFF`, with the steps of both, which
+    are in the tables."""
+    with unsafe:
+        way = first - roots.unchecked[4 * step]
+        bend = roots.unchecked[4 * step + 2] + way * roots.unchecked[4 * step + 3]
+        root = roots.unchecked[4 * step + 1] + way * bend
+        angle = 2.0 * pi * (second - (f64(turn) + 0.5) / f64(_TURNS))
+        across = turns.unchecked[2 * turn] * (1.0 - 0.5 * angle * angle)
+        return root * (across - turns.unchecked[2 * turn + 1] * angle)
+
+
+def room_for(scale: f64) -> f64:
+    """The most that a sample is off with `scale` times such a number added to it."""
+    return scale * _OFF + 1.0e-9
+
+
+def roots_near() -> Array[f64, 1]:
+    """For each step of the first draw four numbers: its middle, and half the root there with its
+    first and half its second derivative. Of `r = sqrt(-2 log(v))`, with `v` 1 less the draw, the
+    derivatives are `1 / (v r)` and `(1 - 1 / r**2) / (v**2 r)`."""
+    result = Array.zeros(4 * _ROOTS, f64)
+    for step in range(_ENDS, _ROOTS - _ENDS):
+        middle = (f64(step) + 0.5) / f64(_ROOTS)
+        rest = 1.0 - middle
+        root = sqrt(-2.0 * log(rest))
+        result[4 * step] = middle
+        result[4 * step + 1] = 0.5 * root
+        result[4 * step + 2] = 0.5 / (rest * root)
+        result[4 * step + 3] = 0.25 * (1.0 - 1.0 / (root * root)) / (rest * rest * root)
+    return result
+
+
+def turns_near() -> Array[f64, 1]:
+    """The cosine and the sine of the middle of each step of a full turn."""
+    result = Array.zeros(2 * _TURNS, f64)
+    for step in range(_TURNS):
+        angle = 2.0 * pi * (f64(step) + 0.5) / f64(_TURNS)
+        result[2 * step], result[2 * step + 1] = cos(angle), sin(angle)
+    return result

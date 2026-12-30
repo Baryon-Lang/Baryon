@@ -125,7 +125,7 @@ fn the_example_photo_editor_asks_before_it_saves_a_photograph() -> io::Result<()
     // With the place, and at the lowest quality.
     save_as("second.jpg")?;
     assert_eq!(wait_for(&screen, places, asking)?, asking);
-    screen.act("mousemove 228 94 click 1 mousemove 72 58 click 1 sleep 0.3")?;
+    screen.act("mousemove 306 94 click 1 mousemove 72 58 click 1 sleep 0.3")?;
     screen.act("mousemove 36 130 click 1")?;
     let second = written(&directory.join("second.jpg"))?;
     // The place makes the notes longer, so the sizes of the pictures behind them are compared.

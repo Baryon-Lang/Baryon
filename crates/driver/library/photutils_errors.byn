@@ -8,6 +8,8 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import sqrt
 
+_MANY: Final = 65536  # pixels; below it one core is done before the others have started
+
 
 def calc_total_error(
     data: Array[f64, 2], bkg_error: Array[f64, 2], effective_gain: f64,
@@ -16,13 +18,21 @@ def calc_total_error(
     error and the source's Poisson error added in quadrature, `sqrt(max(data / gain, 0) +
     bkg_error**2)`, where `effective_gain` turns `data` into counts. A gain of 0 leaves the
     background error alone. Raises `ValueError` with Photutils' messages for a background error
-    of another shape or a negative gain. Cost: one pass over the image."""
+    of another shape or a negative gain. Cost: one pass over the image, on every core."""
     if bkg_error.shape[0] != data.shape[0] or bkg_error.shape[1] != data.shape[1]:
         raise ValueError("bkg_error must have the same shape as the input data.")
     if effective_gain < 0.0:
         raise ValueError("effective_gain must be nonnegative everywhere")
-    gains: Array[f64, 2] = Array.zeros((data.shape[0], data.shape[1])) + effective_gain
-    return _total(data, bkg_error, gains)
+    total: Array[f64, 2] = Array.zeros((data.shape[0], data.shape[1]))
+    if data.size < _MANY:
+        for i in range(data.shape[0]):
+            for j in range(data.shape[1]):
+                total[i, j] = _in_quadrature(data[i, j], bkg_error[i, j], effective_gain)
+        return total
+    for i in prange(data.shape[0]):
+        for j in range(data.shape[1]):
+            total[i, j] = _in_quadrature(data[i, j], bkg_error[i, j], effective_gain)
+    return total
 
 
 def calc_total_error(
@@ -39,24 +49,24 @@ def calc_total_error(
         )
     if (effective_gain < 0.0).any():
         raise ValueError("effective_gain must be nonnegative everywhere")
-    return _total(data, bkg_error, effective_gain)
-
-
-def _total(
-    data: Array[f64, 2], bkg_error: Array[f64, 2], gains: Array[f64, 2],
-) -> Array[f64, 2]:
-    """`sqrt(max(data / gains, 0) + bkg_error**2)`, the source term 0 where the gain is 0 and
-    NaN where the data is, as NumPy's `maximum` keeps it."""
     total: Array[f64, 2] = Array.zeros((data.shape[0], data.shape[1]))
-    for i in range(data.shape[0]):
+    if data.size < _MANY:
+        for i in range(data.shape[0]):
+            for j in range(data.shape[1]):
+                total[i, j] = _in_quadrature(data[i, j], bkg_error[i, j], effective_gain[i, j])
+        return total
+    for i in prange(data.shape[0]):
         for j in range(data.shape[1]):
-            source = 0.0
-            if gains[i, j] != 0.0:
-                source = data[i, j] / gains[i, j]
-            if source < 0.0:
-                source = 0.0
-            total[i, j] = sqrt(source + bkg_error[i, j] * bkg_error[i, j])
+            total[i, j] = _in_quadrature(data[i, j], bkg_error[i, j], effective_gain[i, j])
     return total
+
+
+def _in_quadrature(value: f64, bkg_error: f64, gain: f64) -> f64:
+    """`sqrt(max(value / gain, 0) + bkg_error**2)`, the source term 0 where the gain is 0 and NaN
+    where the data is, as NumPy's `maximum` keeps it."""
+    source = value / (gain if gain != 0.0 else 1.0)
+    source = 0.0 if gain == 0.0 or source < 0.0 else source
+    return sqrt(source + bkg_error * bkg_error)
 
 
 def circular_footprint(radius: int) -> Raises[Array[int, 2], ValueError]:

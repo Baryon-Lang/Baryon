@@ -1,0 +1,161 @@
+2. km / s
+1.5 km / s
+1.500 km / s
+1.500000000 km / s
+1. km / s
+1.2 km / s
+1.235 km / s
+1.234560000 km / s
+-2. km / s
+-2.5 km / s
+-2.500 km / s
+-2.500000000 km / s
+0. km / s
+0.0 km / s
+0.000 km / s
+0.000000000 km / s
+-0. km / s
+-0.0 km / s
+-0.000 km / s
+-0.000000000 km / s
+3.e-10 km / s
+3.3e-10 km / s
+3.333e-10 km / s
+3.333333333e-10 km / s
+1.e+08 km / s
+1.2e+08 km / s
+1.235e+08 km / s
+1.234567890e+08 km / s
+100000000. km / s
+100000000.0 km / s
+100000000.000 km / s
+99999999.999999985 km / s
+1.e+08 km / s
+1.0e+08 km / s
+1.000e+08 km / s
+1.000000000e+08 km / s
+0. km / s
+0.0 km / s
+0.000 km / s
+0.000100000 km / s
+1.e-04 km / s
+1.0e-04 km / s
+1.000e-04 km / s
+9.999999000e-05 km / s
+-1.e+300 km / s
+-1.0e+300 km / s
+-1.000e+300 km / s
+-1.000000000e+300 km / s
+5.e-324 km / s
+4.9e-324 km / s
+4.941e-324 km / s
+4.940656458e-324 km / s
+nan km / s
+nan km / s
+nan km / s
+nan km / s
+inf km / s
+inf km / s
+inf km / s
+inf km / s
+-inf km / s
+-inf km / s
+-inf km / s
+-inf km / s
+1234567. km / s
+1234567.0 km / s
+1234567.000 km / s
+1234567.000000000 km / s
+2. km / s
+2.0 km / s
+2.000 km / s
+2.000000000 km / s
+0. km / s
+0.0 km / s
+0.045 km / s
+0.045000000 km / s
+2.50
+m
+km
+Angstrom
+um
+kpc
+AU
+lyr
+min
+h
+d
+7d
+yr
+Myr
+MHz
+deg
+arcmin
+arcsec
+mas
+1e-06arcsec
+sr
+g
+solMass
+solLum
+J
+erg
+keV
+N
+Pa
+100000Pa
+mJy
+uJy
+K
+G
+T
+C
+Ohm
+count
+photon
+adu
+pixel
+beam
+mag
+Ry
+barn
+15deg
+voxel
+bin
+3.7e+10s**-1
+cm.g.s**-2
+g.cm**-1.s**-1
+cm**2.s**-1
+cm.s**-2
+kyr
+10N
+chan
+R
+s**-1
+
+erg.s**-1.cm**-2
+erg.Angstrom**-1.s**-1.cm**-2
+km.Mpc**-1.s**-1
+m**(1/2)
+Jy.beam**-1
+mas.yr**-1
+m**2.kg.s**-2
+m**3.kg**-1.s**-2
+Jy.km.s**-1
+100000Pa.s**-1
+W.Hz**-1.m**-2
+solMass.yr**-1
+photon.s**-1.cm**-2
+pc**(1/4)
+mag.arcsec**-2
+PhysicalType({'energy', 'torque', 'work'})
+PhysicalType({'speed', 'velocity'})
+PhysicalType('length')
+PhysicalType('column density')
+PhysicalType('volume')
+PhysicalType('unknown')
+PhysicalType('temperature')
+PhysicalType('dimensionless')
+PhysicalType('spectral flux density')
+PhysicalType('temperature')
+PhysicalType({'energy', 'torque', 'work'})

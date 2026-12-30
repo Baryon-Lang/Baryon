@@ -17,57 +17,62 @@ class Filter(Enum):
     NEGATIVE = 7
     GREY = 8
     OLD_PHOTOGRAPH = 9
-    CLEAR_OR_SOLID = 10
-    BLUR = 11
-    SMOOTH_SURFACES = 12
-    MOTION_BLUR = 13
-    LENS_BLUR = 14
-    TILES = 15
-    SHARPEN = 16
-    FINE_DETAIL = 17
-    REDUCE_NOISE = 18
-    REMOVE_SPECKS = 19
-    SMOOTH_STEPS = 20
-    RIPPLES = 21
-    WHIRL_AND_PINCH = 22
-    LENS = 23
-    BALL = 24
-    RELIEF = 25
-    NEWSPRINT = 26
-    MOSAIC = 27
-    WIND = 28
-    PAGE_CURL = 29
-    GLASS_BRICKS = 30
-    GLOW = 31
-    DARK_CORNERS = 32
-    SUN_IN_THE_LENS = 33
-    EXPLODING_STAR = 34
-    STAR_RAYS = 35
-    LONG_SHADOW = 36
-    GRAIN = 37
-    SPECKS = 38
-    FROSTED_GLASS = 39
-    EDGES = 40
-    NEON = 41
-    OIL = 42
-    CARTOON = 43
-    PHOTOCOPY = 44
-    BRUSH_STROKES = 45
-    FLOWING_STROKES = 46
-    PATCHES = 47
-    PAPER_SQUARES = 48
-    CANVAS = 49
-    WOVEN_RIBBONS = 50
-    ROUND_CORNERS = 51
-    TORN_EDGE = 52
-    OLD_PRINT = 53
-    COFFEE_STAINS = 54
-    FOG = 55
-    EXPOSURE = 56
-    BLACK_AND_WHITE = 57
-    ONE_COLOUR = 58
-    TWO_SHADES = 59
-    FEW_SHADES = 60
+    STRANGE_COLOURS = 10
+    SAFE_FOR_TELEVISION = 11
+    SHADOWS_AND_LIGHTS = 12
+    CLEAR_OR_SOLID = 13
+    BLUR = 14
+    SMOOTH_SURFACES = 15
+    MOTION_BLUR = 16
+    LENS_BLUR = 17
+    TILES = 18
+    SHARPEN = 19
+    FINE_DETAIL = 20
+    REDUCE_NOISE = 21
+    REMOVE_SPECKS = 22
+    SMOOTH_STEPS = 23
+    RED_EYES = 24
+    RIPPLES = 25
+    WHIRL_AND_PINCH = 26
+    LENS = 27
+    BALL = 28
+    RELIEF = 29
+    NEWSPRINT = 30
+    MOSAIC = 31
+    WIND = 32
+    PAGE_CURL = 33
+    GLASS_BRICKS = 34
+    GLOW = 35
+    DARK_CORNERS = 36
+    SUN_IN_THE_LENS = 37
+    SUN_WITH_RAYS = 38
+    EXPLODING_STAR = 39
+    STAR_RAYS = 40
+    LONG_SHADOW = 41
+    GRAIN = 42
+    SPECKS = 43
+    FROSTED_GLASS = 44
+    EDGES = 45
+    NEON = 46
+    OIL = 47
+    CARTOON = 48
+    PHOTOCOPY = 49
+    BRUSH_STROKES = 50
+    FLOWING_STROKES = 51
+    PATCHES = 52
+    PAPER_SQUARES = 53
+    CANVAS = 54
+    WOVEN_RIBBONS = 55
+    ROUND_CORNERS = 56
+    TORN_EDGE = 57
+    OLD_PRINT = 58
+    COFFEE_STAINS = 59
+    FOG = 60
+    EXPOSURE = 61
+    BLACK_AND_WHITE = 62
+    ONE_COLOUR = 63
+    TWO_SHADES = 64
+    FEW_SHADES = 65
 
 
 class Group(Struct):
@@ -89,13 +94,29 @@ def groups() -> list[Group]:
     return [
         Group("Colours", Filter.LEVELS, Filter.CLEAR_OR_SOLID, is_whole=False),
         Group("Blur", Filter.BLUR, Filter.TILES, is_whole=False),
-        Group("Improve", Filter.SHARPEN, Filter.SMOOTH_STEPS, is_whole=False),
+        Group("Improve", Filter.SHARPEN, Filter.RED_EYES, is_whole=False),
         Group("Distort", Filter.RIPPLES, Filter.GLASS_BRICKS, is_whole=True),
         Group("Light and shadow", Filter.GLOW, Filter.LONG_SHADOW, is_whole=True),
         Group("Noise", Filter.GRAIN, Filter.FROSTED_GLASS, is_whole=False),
         Group("Edges", Filter.EDGES, Filter.NEON, is_whole=False),
         Group("Painting", Filter.OIL, Filter.WOVEN_RIBBONS, is_whole=True),
         Group("Decoration", Filter.ROUND_CORNERS, Filter.FOG, is_whole=True),
+    ]
+
+
+def needs_whole(filter: Filter) -> bool:
+    """Whether `filter` may need any part of the picture to make another, as its group says."""
+    for group in groups():
+        if group.first.value <= filter.value and filter.value <= group.last.value:
+            return group.is_whole
+    return False
+
+
+def is_slow(filter: Filter) -> bool:
+    """Whether `filter` takes seconds for a large picture."""
+    return filter in [
+        Filter.SMOOTH_SURFACES, Filter.MOTION_BLUR, Filter.LENS_BLUR, Filter.SMOOTH_STEPS,
+        Filter.NEON,
     ]
 
 
@@ -144,6 +165,12 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [Setting("Warmer", -100.0, 100.0, 0.0)]
         case Filter.OLD_PHOTOGRAPH:
             return [Setting("Strength", 0.0, 100.0, 80.0)]
+        case Filter.STRANGE_COLOURS:
+            return [
+                Setting("Red waves", 0.0, 10.0, 1.0), Setting("Red turn", -180.0, 180.0, 0.0),
+                Setting("Green waves", 0.0, 10.0, 1.0), Setting("Green turn", -180.0, 180.0, 0.0),
+                Setting("Blue waves", 0.0, 10.0, 1.0), Setting("Blue turn", -180.0, 180.0, 0.0),
+            ]
         case Filter.REDUCE_NOISE:
             return [Setting("Strength", 0.0, 6.0, 3.0)]
         case Filter.SMOOTH_SURFACES:
@@ -166,6 +193,13 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [Setting("Bulge", -100.0, 100.0, 0.0), Setting("Zoom", 50.0, 200.0, 100.0)]
         case Filter.BALL:
             return [Setting("Bump", -100.0, 100.0, 100.0)]
+        case Filter.SHADOWS_AND_LIGHTS:
+            return [
+                Setting("Dark parts", -100.0, 100.0, 50.0),
+                Setting("Light parts", -100.0, 100.0, 0.0), Setting("Radius", 5.0, 200.0, 40.0),
+            ]
+        case Filter.RED_EYES:
+            return [Setting("Red from", 0.0, 100.0, 40.0)]
         case Filter.RELIEF:
             return [Setting("Light from", 0.0, 360.0, 135.0), Setting("Depth", -100.0, 100.0, 20.0)]
         case Filter.NEWSPRINT:
@@ -197,6 +231,12 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [
                 Setting("Across", 0.0, 100.0, 25.0), Setting("Down", 0.0, 100.0, 25.0),
                 Setting("Size", 10.0, 300.0, 100.0), Setting("Strength", 0.0, 200.0, 100.0),
+            ]
+        case Filter.SUN_WITH_RAYS:
+            return [
+                Setting("Across", 0.0, 100.0, 25.0), Setting("Down", 0.0, 100.0, 25.0),
+                Setting("Radius", 1.0, 1000.0, 100.0), Setting("Turn", -180.0, 180.0, 0.0),
+                Setting("Hue", -180.0, 180.0, 0.0),
             ]
         case Filter.EXPLODING_STAR:
             return [

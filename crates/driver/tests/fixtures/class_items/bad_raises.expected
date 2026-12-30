@@ -1,0 +1,41 @@
+error: `__getitem__` can fail with `Odd`, which is not handled here
+  --> main.byn:18:30
+   |
+18 |     return len(list(reversed(b)))
+   |                              ^ can fail with `Odd`
+   = note: catch it with `try:` and `except Odd:`, or let it pass on by declaring `-> Raises[i64, Odd]`
+
+error: `__getitem__` can fail with `Odd`, which is not handled here
+  --> main.byn:22:31
+   |
+22 |     return len(list(enumerate(b)))
+   |                               ^ can fail with `Odd`
+   = note: catch it with `try:` and `except Odd:`, or let it pass on by declaring `-> Raises[i64, Odd]`
+
+error: `__getitem__` can fail with `Odd`, which is not handled here
+  --> main.byn:26:25
+   |
+26 |     return len(list(zip(b, [1, 2])))
+   |                         ^ can fail with `Odd`
+   = note: catch it with `try:` and `except Odd:`, or let it pass on by declaring `-> Raises[i64, Odd]`
+
+error: `__getitem__` can fail with `Odd`, which is not handled here
+  --> main.byn:30:25
+   |
+30 |     return max(reversed(b)) + len(set(reversed(b))) + sorted(reversed(b))[0]
+   |                         ^ can fail with `Odd`
+   = note: catch it with `try:` and `except Odd:`, or let it pass on by declaring `-> Raises[i64, Odd]`
+
+error: `__getitem__` can fail with `Odd`, which is not handled here
+  --> main.byn:30:48
+   |
+30 |     return max(reversed(b)) + len(set(reversed(b))) + sorted(reversed(b))[0]
+   |                                                ^ can fail with `Odd`
+   = note: catch it with `try:` and `except Odd:`, or let it pass on by declaring `-> Raises[i64, Odd]`
+
+error: `__getitem__` can fail with `Odd`, which is not handled here
+  --> main.byn:30:71
+   |
+30 |     return max(reversed(b)) + len(set(reversed(b))) + sorted(reversed(b))[0]
+   |                                                                       ^ can fail with `Odd`
+   = note: catch it with `try:` and `except Odd:`, or let it pass on by declaring `-> Raises[i64, Odd]`

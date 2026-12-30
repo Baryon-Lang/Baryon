@@ -30,6 +30,8 @@ promise](README.md#what-100-promises) to keep it as it is.
 | [`threshold_alpha(image, threshold=0.5)`, `semi_flatten(image, color="white")`](#half-clear-pixels) | Makes half clear pixels clear or solid |
 | [`stretch_contrast(image, keep_colors=True, perceptual=False)`, `stretch_contrast_hsv(image)`](#by-themselves) | Spreads brightness over the full range |
 | [`white_balance(image)`, `color_enhance(image)`, `equalize(image)`](#by-themselves) | Takes a tint away, strengthens colours, shows faint detail |
+| [`shadows_highlights(image, shadows=0.5, highlights=0.0, radius=40.0)`](#photographs) | Opens dark parts and holds bright ones back |
+| [`remove_red_eye(image, threshold=0.4)`](#photographs) | Takes the red of a flash out of eyes |
 | [`alien_map(image, frequency=(1.0, 1.0, 1.0), phase=(0.0, 0.0, 0.0), keep=(False, False, False), in_hsl=False)`](#bands-of-strange-colours) | Turns slow changes into bands of colour |
 | [`broadcast_safe(image, system=Broadcast.NTSC, change=TooHot.DARKEN)`](#colours-too-strong-for-television) | Changes colours that old television cannot carry |
 | [`match_colors(image, sample)`](#other-colours-and-black-and-white) | Gives it the mood of another picture |
@@ -177,6 +179,47 @@ odd pixel can mislead them.
   neither.
 - `color_enhance` spreads the strength of the colours, and keeps hue and lightness.
 - `equalize` makes every brightness as common as any other. Faint detail shows, in no natural way.
+
+## Photographs
+
+`shadows_highlights` is for a face against a window or a wall in the sun. It judges by the
+surroundings, a blur of `radius` pixels, whether a place is dark, and opens it there by a power of
+its numbers. Fine detail keeps its contrast, which `levels` or `curves` would flatten. `shadows` and
+`highlights` go from 0 to 1, and below 0 to -1 they do the opposite. A small `radius` flattens the
+picture and leaves halos along edges; a quarter of the picture's side is not too large.
+
+`remove_red_eye` makes the red of a pixel the mean of its green and blue, where it stands out by
+more than `threshold`: `1 - max(green, blue) / red`, about 0.2 for skin and 0.6 or more for an eye
+that the flash lit. Lips and red clothes are as red, so use it on a selection around the eyes:
+
+```python
+from images import Image
+from images.filters import remove_red_eye, shadows_highlights
+from images.selections import Selection
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    # A dark face before a bright window, with an eye that the flash turned red.
+    photo = Image.new("RGB", (200, 120), "#f0f0f0")
+    photo.rectangle((0, 0, 119, 119), fill="#503828")
+    photo.ellipse((50, 50, 60, 60), fill="#a02020")
+    eye = Selection.ellipse(photo.size, (45, 45, 66, 66))
+    photo = eye.apply(photo, remove_red_eye(photo))
+    lit = shadows_highlights(photo, shadows=0.8, highlights=0.3, radius=20.0)
+    for name, picture in [("before", photo), ("after", lit)]:
+        pixels = picture.to_array(u8)
+        print(name, "eye", pixels[55, 55, :], "face", pixels[20, 20, :])
+        print(name, "window", pixels[60, 180, :])
+```
+
+It prints:
+
+```text
+before eye [32 32 32] face [80 56 40]
+before window [240 240 240]
+after eye [55 55 55] face [108  83  65]
+after window [237 237 237]
+```
 
 ## Other colours, and black and white
 
@@ -393,7 +436,10 @@ These differ too:
 - A curve keeps its points where they are put. GIMP moves each by up to 0.002.
 - `match_colors` follows a published paper and not GIMP, so its results differ from those of Sample
   Colorize. It is checked against NumPy.
-- Shadows-Highlights is not here.
+- `shadows_highlights` is the method that N. Moroney of Hewlett-Packard published as "Local Color
+  Correction Using Non-Linear Masking" (IS&T/SID Eighth Color Imaging Conference, 2000), and
+  `remove_red_eye` a rule of our own. Their settings mean something else than those of GIMP's
+  Shadows-Highlights and Red Eye Removal.
 - `local_threshold` does not smooth the line between black and white.
 - `gradient_map` and `palette_map` take a list of colours and no gradient or palette by name.
 - `broadcast_safe` works out the signal from the light of a colour, as the standards do. GIMP's Hot
@@ -413,20 +459,38 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | | Seconds |
 | --- | --- |
 | `levels`, `curves`, `brightness_contrast`, `exposure`, `posterize`, `invert`, `threshold` | 0.2 to 0.3 |
-| `desaturate`, `sepia`, `saturation`, the mixers, `color_balance`, `color_temperature`, `colorize` | 0.3 to 0.4 |
-| `hue_saturation`, `rotate_colors` | 0.4 to 0.5 |
+| `desaturate`, `sepia`, `saturation`, the mixers, `color_temperature`, `colorize` | 0.3 to 0.4 |
+| `hue_saturation`, `rotate_colors`, `color_balance`, `gradient_map`, `palette_map`, `hue_chroma` | 0.1 |
+| `remove_red_eye`, `shadows_highlights` | 0.1, 0.7 |
 | `broadcast_safe` | 0.5 |
-| `gradient_map`, `palette_map` | 1 |
-| `hue_chroma` | 1.4 |
 | `alien_map` | 1.6 to 1.8 |
-| `color_to_alpha` | 1.8 |
+| `color_to_alpha` | 0.2 |
 | `threshold_alpha`, `semi_flatten` | 0.2 and 1.2 |
-| `decompose` and `compose` with `Model.LAB` | 2.7 and 2.3 |
-| `white_balance`, `equalize` | 1.3 |
-| `match_colors` | 2 |
-| `stretch_contrast`, `stretch_contrast_hsv`, `color_enhance` | 2.3 to 2.7 |
-| `local_threshold` | 3.9 |
+| `decompose` and `compose` with `Model.HSV`, with `Model.LAB` | 0.1 and 0.2, 0.5 and 0.4 |
+| `white_balance`, `stretch_contrast`, `equalize` | 0.1 |
+| `match_colors` | 0.2 |
+| `stretch_contrast_hsv`, `color_enhance` | 0.1, 0.5 |
+| `local_threshold` | 0.6 |
 
-The last four lines work in 64-bit floats and take up to 3.8 GB of memory for such a picture. The
-rest take one more copy of the picture, but for `decompose`, `compose`, `color_to_alpha` and
-`semi_flatten`, which hold it in 32-bit floats.
+`local_threshold` works in 64-bit floats and takes 1.9 GB of memory for such a picture.
+`stretch_contrast_hsv` and `color_enhance` take 80 MB, or 0.6 GB where they cannot look the colours
+up. The rest take one more copy of the picture, with room for an alpha in `color_to_alpha`, but for
+`semi_flatten`, which holds it in 32-bit floats, and `match_colors` of a picture of floats, which it
+holds twice in 64-bit floats.
+
+The six filters of the third line, `stretch_contrast_hsv`, `color_enhance` and `match_colors` give a
+colour the same answer wherever it stands. In an 8-bit colour picture of 3 million pixels or more (1
+million for `hue_chroma`, `color_enhance` and `match_colors`) they work out each colour once and
+look the pixels up, which takes up to 80 MB more memory. A picture that hardly repeats a colour,
+such as one of pure noise, and pictures of 16 bits, floats or greys are worked out pixel by pixel.
+For 24 million pixels that takes 0.2 to 0.3 seconds in `hue_saturation`, `rotate_colors` and
+`color_balance`, 0.8 in `gradient_map` and `palette_map`, 1.1 in `hue_chroma`, 0.3 in
+`stretch_contrast_hsv`, 1.2 to 1.7 in `color_enhance` and 0.6 to 1.8 in `match_colors`, but 0.1 for
+8-bit greys. The least gain is in noise that was made larger with `NEAREST`, so that each colour
+stands a few times: there looking the colours up can take a little longer than working out every
+pixel. The samples are the same either way.
+
+`white_balance` and `stretch_contrast` change each channel by itself, so they count its samples,
+work out what each of the 256 becomes and look the pixels up. In 16 bits they do that from 500,000
+pixels on. Smaller ones of 16 bits, and floats, are worked out pixel by pixel in 64-bit floats, at
+some 60 to 90 nanoseconds a pixel on one core.

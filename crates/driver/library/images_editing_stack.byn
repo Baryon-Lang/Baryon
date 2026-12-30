@@ -18,7 +18,8 @@ from images_editing_paths import check_paths, copied_paths
 from images_editing_small import small_layer, small_mask, small_size
 from images_editing_starts import starts_of
 from images_editing_steps import (
-    Change, Look, Step, look_of, put_together, reach_in, show_as, turn_back, widened,
+    Change, Look, Step, look_of, put_together, reach_in, show_as, swap_filtered,
+    turn_back, widened,
 )
 from images_editing_tiles import finish, keep_changed, memory_of
 from images_groups import size_of
@@ -40,6 +41,7 @@ class Going(Enum):
     TRANSFORM = 4  # a try of `transform_layer`, with the same selection
     TEXT = 5  # a change of a text
     ADJUST = 6  # a try of `change_adjustment`
+    FILTER = 7  # a try of `change_filters`
 
 
 class Stack(Struct):
@@ -378,6 +380,8 @@ class Stack(Struct):
             step.starts = starts_of(self.layers[step.layer].effects)
             if step.change == Change.PAINT and not self.is_on_mask:
                 self.layers[step.layer].text = None
+                if len(self.layers[step.layer].filtered) > 0:
+                    swap_filtered(self.layers[step.layer], step)
         step.title = title.copy()
         self._undone = []
         self._finish()

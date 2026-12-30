@@ -94,14 +94,15 @@ alone. That is Photoshop's "Transparency Shapes Layer" when it is off. A group t
 has no mode, so its `fill` is plain opacity. Two more are [`gamma`](#the-gamma-of-a-layer) and
 [`knockout`](#knockout).
 
-Seven more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
+Eight more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
 [`Layer.adjust`](#adjustment-layers), `is_older` by `open_layers`, for a layer whose mode mixes as
 in GIMP 2.8 and before, `in_numbers` for one that mixes [as in Photoshop](#photoshop-files), `text`
-by [`Editor.add_text`](image-editing.md#texts), for a layer that is a text, and `depth` in the [list
-of an `Editor`](image-editing.md#groups), in how many groups the layer lies. `merge_layers` and
-`save_layers` take such a list too, or a part of it: `save_layers("a.xcf", editor.layers,
-editor.size)`. `layer.has_pixels()` says whether a layer has a picture of its own, which a group and
-an adjustment have not.
+by [`Editor.add_text`](image-editing.md#texts), for a layer that is a text, `filtered` by
+[`Editor.change_filters`](image-editing.md#filters-that-stay), for one whose filters stay, and
+`depth` in the [list of an `Editor`](image-editing.md#groups), in how many groups the layer lies.
+`merge_layers` and `save_layers` take such a list too, or a part of it: `save_layers("a.xcf",
+editor.layers, editor.size)`. `layer.has_pixels()` says whether a layer has a picture of its own,
+which a group and an adjustment have not.
 
 ### The gamma of a layer
 
@@ -408,11 +409,33 @@ a palette. It gives a `LayeredImage`:
 A picture of more than `max_pixels`, 178,956,970 unless you say otherwise, raises `OSError` before
 memory is taken for it, because a small file can claim to hold a very large picture.
 
-Metadata and the letters of a text layer are left out; the text's pixels are kept. So is the
-colour profile, which [`profile_in`](image-profiles.md) reads. Something whose absence would make
-the picture look wrong is an error instead: layer effects, a floating selection, and the modes
-Dissolve, Behind, Erase, Merge and Split. The message names the layer, so that you can merge it in
-GIMP.
+Metadata is left out. So is the colour profile, which [`profile_in`](image-profiles.md) reads.
+Something whose absence would make the picture look wrong is an error instead: a floating selection,
+and the modes Dissolve, Behind, Erase, Merge and Split. The message names the layer, so that you can
+merge it in GIMP. Layers with filters, which GIMP 3 marks with fx, are read by
+[`open_filtered`](image-gimp-filters.md) of `images.gimp_filters`.
+
+### The letters of a text
+
+For a text layer, `layer.text` is a [`Text`](image-editing.md#texts) with its words, size, colour,
+font and lines, laid `as_gimp`, and `layer.image` shows it as GIMP drew it. An
+[`Editor`](image-editing.md#texts) writes the letters anew when something is changed. A size in
+points becomes pixels by the resolution in the file.
+
+The `font` is the name by which the file of the font is most often called, such as
+`"DejaVuSans-Bold"`. It need not be installed to open the file, but to change the text: give
+`text.font` another name then. GIMP before 3.0 writes names like `Sans`, which stand for a font that
+the computer picks, and no file has.
+
+Some texts have more to them than a `Text` can say: several fonts or colours, space between
+letters, an indent, a box of a fixed size, an outline or a turn. Those stay pixels, `text` is
+`None`, and `left_out` names the layer. So do texts that a person painted on, and those with
+[filters](image-gimp-filters.md).
+
+`save_layers` and `Editor.save` write the letters back with the pixels, so that GIMP 3 opens the
+layer as a text. When its words change there, GIMP draws it anew in the font of that name, or in one
+it picks when there is none; for the font that is part of Baryon it takes DejaVu Sans. Lines of a
+text that is not `as_gimp` can then lie a little closer or wider.
 
 ## Saving an XCF file
 

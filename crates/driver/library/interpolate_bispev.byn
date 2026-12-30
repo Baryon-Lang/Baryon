@@ -13,6 +13,7 @@ bit-for-bit, reusing `de_boor` from `interpolate_bspline`.
 The compiler reads this file for `<std>/interpolate_bivariate.byn`; a program cannot import it.
 """
 
+from interpolate_bispev_grid import fpbisp
 from interpolate_bspline import de_boor
 
 
@@ -92,89 +93,6 @@ def _fpbisp_point_work(
             l2 += 1
         l1 += nky1
     return sp
-
-
-def fpbisp(
-    tx: Array[f64, 1],
-    ty: Array[f64, 1],
-    c: Array[f64, 1],
-    kx: int,
-    ky: int,
-    x: Array[f64, 1],
-    y: Array[f64, 1],
-) -> Array[f64, 2]:
-    """Evaluates `(tx, ty, c, kx, ky)` on grid `(x, y)` into shape `(len(x), len(y))`, matching
-    `dfitpack.c::fpbisp` / `bispev`. Assumes non-decreasing `x` and `y` and clamps coordinates
-    to `[tx[kx], tx[nx - kx - 1]]` x `[ty[ky], ty[ny - ky - 1]]`."""
-    nx = len(tx)
-    ny = len(ty)
-    mx = len(x)
-    my = len(y)
-    z: Array[f64, 2] = Array.zeros((mx, my))
-    if mx == 0 or my == 0:
-        return z
-    kx1 = kx + 1
-    ky1 = ky + 1
-    nkx1 = nx - kx1
-    nky1 = ny - ky1
-    wx: Array[f64, 1] = Array.zeros(mx * kx1)
-    wy: Array[f64, 1] = Array.zeros(my * ky1)
-    lx: list[int] = []
-    ly: list[int] = []
-    maxk = kx if kx > ky else ky
-    h: Array[f64, 1] = Array.zeros(2 * maxk + 2)
-
-    tb = tx[kx1 - 1]
-    te = tx[nkx1]
-    l = kx1
-    l1 = l + 1
-    for i in range(1, mx + 1):
-        arg = x[i - 1]
-        if arg < tb:
-            arg = tb
-        if arg > te:
-            arg = te
-        while not (arg < tx[l1 - 1] or l == nkx1):
-            l = l1
-            l1 = l + 1
-        de_boor(tx, arg, kx, l - 1, 0, h)
-        lx.append(l - kx1)
-        for j in range(1, kx1 + 1):
-            wx[(i - 1) + (j - 1) * mx] = h[j - 1]
-
-    tb = ty[ky1 - 1]
-    te = ty[nky1]
-    l = ky1
-    l1 = l + 1
-    for i in range(1, my + 1):
-        arg = y[i - 1]
-        if arg < tb:
-            arg = tb
-        if arg > te:
-            arg = te
-        while not (arg < ty[l1 - 1] or l == nky1):
-            l = l1
-            l1 = l + 1
-        de_boor(ty, arg, ky, l - 1, 0, h)
-        ly.append(l - ky1)
-        for j in range(1, ky1 + 1):
-            wy[(i - 1) + (j - 1) * my] = h[j - 1]
-
-    for i in range(1, mx + 1):
-        base = lx[i - 1] * nky1
-        for i1 in range(1, kx1 + 1):
-            h[i1 - 1] = wx[(i - 1) + (i1 - 1) * mx]
-        for j in range(1, my + 1):
-            l1 = base + ly[j - 1]
-            sp = 0.0
-            for i1 in range(1, kx1 + 1):
-                l2 = l1
-                for j1 in range(1, ky1 + 1):
-                    l2 += 1
-                    sp = sp + c[l2 - 1] * h[i1 - 1] * wy[(j - 1) + (j1 - 1) * my]
-                l1 += nky1
-            z[i - 1, j - 1] = sp
-    return z
 
 
 def pardtc(

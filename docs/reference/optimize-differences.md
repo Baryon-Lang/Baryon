@@ -56,7 +56,8 @@ Signature, error-handling, and measured numerical accuracy differences between B
 - For `method="lm"`, `grad` and `optimality` are summed in a different order than OpenBLAS sums
   them, so where the gradient nearly cancels they agree to fewer digits. For `method="trf"`,
   Baryon's `linalg.svd` uses Jacobi SVD rather than LAPACK divide-and-conquer (from 1,000
-  residuals on, of the small square factor of the Jacobian; roadmap 4.7.42), producing exact
+  residuals on, of the small square factor of the Jacobian, roadmap 4.7.42, found a block of rows at
+  a time from 8,192 residuals on, roadmap 4.2.14.19), producing exact
   bit matches on simple trajectories and small ULP differences where singular vectors round:
   - Bit-exact results: 18 of the 48 TRF oracle cases (empty/exact cases, unbounded and
     active-bound Rosenbrock including tight/broadcast boxes, `mgh_brown_bad_fd`, `mgh_beale`,

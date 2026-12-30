@@ -821,13 +821,14 @@ blur 0.51, and 0.82 out of focus
 - **`sato`, `frangi`, `meijering` and `hessian`** take their widths as a list of floats, such as
   `[1.0, 2.0]`. Those of 0 or below are a `ValueError`. `beta`, `gamma` and the arguments after
   them go by name. Where a pixel bends equally up one way and down the other, rounding decides
-  whether `frangi` sees a line there, here as in scikit-image, and the two can differ.
+  whether `frangi` and `meijering` see a line there, here as in scikit-image, and the two can
+  differ.
 - **`thin`** goes on to the end for a `max_num_iter` of 0, as in scikit-image.
 - **`manders_overlap_coeff`** takes bytes as the numbers they are. scikit-image squares them as
   bytes, which goes past 255 and gives a wrong share, so give it floats to compare.
 - **`adapted_rand_error` and `variation_of_information`** have no `table`.
 - **`hausdorff_distance`** wants two masks of one shape, and **`blur_effect`** takes the worse of the
-  two directions, with no other `reduce_func`.
+  two directions, with no other `reduce_func`, and wants a picture of at least 4 pixels each way.
 - **`local_maxima`, `h_maxima` and their opposites** take no `footprint`, and `local_maxima` no
   `indices`: `nonzero()` of the mask gives the places. `h_maxima` gives a mask, where scikit-image
   gives bytes of 0 and 1.
@@ -852,18 +853,22 @@ levels, 5 classes are 170 million. `phase_cross_correlation` makes three Fourier
 `slic` compares each pixel with about 16 centres,
 `max_num_iter` times. `denoise_nl_means` compares
 each pixel with `(2 * patch_distance + 1) ** 2` others. `match_histograms`
-sorts pictures of floats, on one core. `blob_log` and `blob_dog` blur the picture for each size and
+sorts pictures of floats with many levels, on one core. `blob_log` and `blob_dog` blur the picture for each size and
 hold every result at once. `rolling_ball` compares each pixel with those under the ball, up to
 31,000 for a `radius` of 100. `match_template` makes three Fourier transforms. `local_binary_pattern` blends `P` neighbours for each pixel, and
 `graycomatrix` passes over the picture once for each step. `hough_line` counts each pixel of the mask for each angle, and
 `hough_circle` for each pixel of each circle. `ransac` measures every point for each try, and
 `probabilistic_hough_line` counts like `hough_line` but on one core. `radon` turns the picture once for each
 angle, and `iradon` takes a step for each angle and pixel. `richardson_lucy` makes two convolutions
-for each round. `flood` looks at each pixel of the area and its neighbours, and
-`felzenszwalb` sorts four numbers for each pixel, both on one core. `chan_vese` passes over the
+for each round. `flood` looks about three times at each pixel of the area and beside it, and at no
+other, and `felzenszwalb` sorts four numbers for each pixel, both on one core. `chan_vese` passes over the
 picture once for each round. `sato`, `frangi`, `meijering` and `hessian` make ten blurs along
 one axis for each width. `thin` passes over the picture twice for each pixel it takes off, and
-`medial_axis` sorts the pixels of the objects, both on one core. `hausdorff_distance` makes two distance transforms, `shannon_entropy`
-sorts a picture of floats, and `adapted_rand_error` and `variation_of_information` look up each pixel
-in a dictionary, on one core. `local_maxima` looks at each pixel and its neighbours, on one
-core, and `h_maxima` costs what `reconstruction` does.
+`medial_axis` sorts the pixels of the objects, both on one core. `hausdorff_distance` makes two
+distance transforms, and `shannon_entropy` sorts a picture of floats. `adapted_rand_error` and
+`variation_of_information` number the labels through a table and look up each run of pixels that
+share both labels in a dictionary, on one core, so scattered labels take longer than whole areas.
+`relabel_sequential` needs a dictionary for each pixel only when the largest label is more than
+about four times the number of pixels. `local_maxima` looks at each pixel and its neighbours on
+every core, and once more on one core at level stretches and at the picture's edge. `h_maxima`
+costs what `reconstruction` does.

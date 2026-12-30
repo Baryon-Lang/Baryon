@@ -343,7 +343,7 @@ def _painted(
     right, bottom = 0, 0
     editor.settle()
     editor.begin()
-    tips.begin()
+    tips.begin_alone()
     for curve in path.curves:
         last = curve.nodes[0].point
         for i in range(max(_pieces(curve), 1)):
