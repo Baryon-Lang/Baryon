@@ -69,6 +69,10 @@ goes into the file, and `open_editor` then refuses the file. Put filters on with
 
 GIMP 3.2.2 shows for each filter of a file saved here what it shows for its own file.
 
+A shadow, a glow or an outline made with
+[`change_effects`](image-editing.md#layer-effects) is written as `gegl:dropshadow` too, as
+[effects in an XCF file](image-layers.md#effects-in-an-xcf-file) says.
+
 ## A filter by its name
 
 `with_filters` needs no file. Every setting of the filter has to be there, in the order of the

@@ -385,23 +385,24 @@ effects. GIMP has none, but its filter Drop Shadow draws a shadow, a glow and an
 
 #### Effects in an XCF file
 
-`save_layers` and `Editor.save` write a drop shadow, an outer glow and a stroke of one colour outside
-the layer as GIMP's Drop Shadow, `gegl:dropshadow`, a filter that stays on the layer. GIMP 3 shows
-them, and changes them in its list of filters. Opened here again, with
+`save_layers` and `Editor.save` write a drop shadow, an outer glow and a stroke of one colour
+outside the layer as GIMP's Drop Shadow, `gegl:dropshadow`, a filter that stays on the layer. GIMP
+3 shows them, and changes them in its list of filters. Opened here again, with
 [`images.gimp_filters`](image-gimp-filters.md), the layer has these filters and no effects.
 
 A shadow looks the same to about one step of 255. A stroke does too, but at its corners, which are
-rounded a little otherwise, and where the layer is half clear, where it is weaker. A glow falls off in
-a slightly other way: by 2 to 13 steps in the mean where it shows. A shadow in Multiply or a glow in
-Screen is written as Normal, which is the same for black and for white; with a part of its colour
-more than an eighth from that it is refused.
+rounded a little otherwise, and where the layer is half clear, where it is weaker. A glow falls off
+in a slightly other way: by 2 to 13 steps in the mean where it shows. A shadow in Multiply or a
+glow in Screen is written as Normal, which is the same for black and for white; with a part of its
+colour more than an eighth from that it is refused.
 
 Where GIMP could not draw it, `save_layers` raises a `ValueError` that names the effect or the
 layer: for an overlay, a stroke that lies inside or in the middle or has a ramp or a pattern, a
-shadow and a glow on the same layer or two of a kind, one that grows by more than 100 pixels, and for
-any effect of a group, of a layer with a mask that is on, with another mode than `NORMAL` or with
-`fill` below 1. A `.psd` file holds all of these. Or turn the effect into pixels first: put the layer
-in a group of its own, and call `merge_group()` of an [`Editor`](image-editing.md#groups).
+shadow and a glow on the same layer or two of a kind, one that grows by more than 100 pixels, and
+for any effect of a group, of a layer with a mask that is on, with another mode than `NORMAL` or
+with `fill` below 1. A `.psd` file holds all of these. Or turn the effect into pixels first: put
+the layer in a group of its own, and call `merge_group()` of an
+[`Editor`](image-editing.md#groups).
 
 ## Putting layers together
 
